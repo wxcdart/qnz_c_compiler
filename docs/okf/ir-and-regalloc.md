@@ -73,7 +73,7 @@ Both `<setjmp.h>` (`setjmp` / `_setjmp` / `sigsetjmp` and `longjmp` / `_longjmp`
 
 ### Raw FP ABI-Boundary Ops (Sprint 115m)
 
-ZeroCC keeps scalar floats **and** doubles as double-width 64-bit patterns in the FP registers on all three ISAs; the psABI's non-variadic `float` traffic is a 32-bit pattern in the register's low half. The model is never changed globally — the conversion happens at call boundaries with three dedicated ops (each present in both emitters: MC dispatch in `ast_lowering_mc.c`, text in `asm_emitter.c`, vtable slots `emit_vloadss_raw`/`emit_vstoress_raw`/`emit_cvttsd2ss`):
+ZeroCC keeps scalar floats **and** doubles as double-width 64-bit patterns in the FP registers on all **five** ISAs; the psABI's non-variadic `float` traffic is a 32-bit pattern in the register's low half. The model is never changed globally — the conversion happens at call boundaries with three dedicated ops (each present in both emitters: MC dispatch in `ast_lowering_mc.c`, text in `asm_emitter.c`, vtable slots `emit_vloadss_raw`/`emit_vstoress_raw`/`emit_cvttsd2ss`):
 - `OP_VLOADSS_RAW` (`ir_emit_vloadss_raw`): a **raw 4-byte** float load with no model conversion — `movss` (no `cvtss2sd`), `LDR S` (no `fcvt d,s`), `flw` (no `fcvt.d.s`).
 - `OP_VSTORESS_RAW` (`ir_emit_vstoress_raw`): a raw 4-byte float store — `movss` (no `cvttsd2ss`), `STR S`, `fsw`. This is what the callee prologue uses for `float` parameters (`emit_param_save_fp`, `is_single` form) and what the `_Complex float` return epilogue's predecessor uses for the two halves.
 - `OP_CVTTSD2SS` (`ir_emit_cvttsd2ss`): in-register model double → ABI float (`cvttsd2ss` / `fcvt s,d` / `fcvt.s.d`), emitted by the `float` return epilogue before `ret`.
@@ -229,7 +229,7 @@ ZeroCC intentionally uses Poletto & Sarkar's Linear-Scan Register Allocation alg
    - Graph coloring requires building, maintaining, and iteratively updating an interference graph, which takes tens to hundreds of milliseconds.
    - Linear scan allocates physical registers in a single forward pass over sorted intervals in microseconds. The earlier "~2.8 ms (78× faster than GCC)" figure was **retracted in Sprint 35 Phase 4**: re-measured on `test/bench/synth_large.c`, the JIT compiles+runs in ~234 ms vs `gcc -O0` ~164 ms / `gcc -O2` ~365 ms. See [Performance Measurements](./perf-measurements.md) for the full matrix and methodology.
 2. **Scratch-Register Spill Safety**:
-   - Reserving fixed scratch registers outside the allocatable pool guarantees that spilling a temporary can *never trigger a secondary spill*. This permanently prevents spill-cascade loops and allocator thrashing across all three supported ISAs (x86-64, AArch64, RISC-V).
+   - Reserving fixed scratch registers outside the allocatable pool guarantees that spilling a temporary can *never trigger a secondary spill*. This permanently prevents spill-cascade loops and allocator thrashing across all **five** ISAs (x86-64, AArch64, AArch32, RISC-V64, RISC-V32).
 3. **The Architectural Division of Labor**:
    - Modern 64-bit architectures have ample physical registers (14 allocatable GPRs on x86-64, 30 on AArch64, 32 on RISC-V).
    - In production compiler design, the register allocator is not meant to rescue poor intermediate representation. Hot inner loops typically require only 3 to 6 simultaneously live variables (induction variables, accumulators, loop bounds).
@@ -258,7 +258,7 @@ The IR is a flat, non-SSA linear array with implicit control flow (`OP_LABEL`/`O
 - **ABI**: vectors ≤ 8 B travel in `VREG_0`; 9–16 B in `VREG_0`+`VREG_2` (`label_idx = 0x0100 | size` signals the 9–16 B return width); > 16 B use the hidden `sret` pointer (`callee_uses_sret` extended to vectors). All vectors block parameter promotion (no AL→FP moves).
 - **`__builtin_shuffle(v1, v2, {idx...})`** lowers to a per-lane branchless select: `m = idx & (n-1)`, `from_a = (idx & n) == 0` (via `ir_emit_cond_set(CC_EQ)`), result = `(sel & a[m]) | (~sel & b[m])` with `~sel = xor(sel, -1)` (`ir_emit_not` does not exist).
 - **Compound assignment** (`v += x`, `*w += v`) is per-lane in place, int lanes via load/arith/store with width-correct extension, float lanes via the double FP model; the RHS is read per-lane (vector) or broadcast (scalar).
-- **Raw emitters**: `VLOADSS`/`VSTORESS`/`VLOADSD`/`VSTORESD`/`CVTSS2SD`/`CVTSD2SS` exist in both the asm and raw paths of all three ISAs. x86 encodings: `CVTSS2SD = F3 0F 5A /r`, `CVTSD2SS = F2 0F 5A /r` (`F3 0F 2A` is `CVTSI2SS` — an earlier mix-up silently converted int→float). The cvt emitters must **not** early-return on `dst == src`.
+- **Raw emitters**: `VLOADSS`/`VSTORESS`/`VLOADSD`/`VSTORESD`/`CVTSS2SD`/`CVTSD2SS` exist in both the asm and raw paths of all **five** ISAs. x86 encodings: `CVTSS2SD = F3 0F 5A /r`, `CVTSD2SS = F2 0F 5A /r` (`F3 0F 2A` is `CVTSI2SS` — an earlier mix-up silently converted int→float). The cvt emitters must **not** early-return on `dst == src`.
 
 ## VLA Hybrid Rules, Goto-Crossing Rejection & Block-Scope Symbol Resolution (Sprint 61)
 

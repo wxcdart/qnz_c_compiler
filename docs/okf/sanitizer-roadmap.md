@@ -174,7 +174,7 @@ MC emitter (`ast_lowering_mc.c`, CPU OF flag) and the AOT asm emitter (`asm_emit
   check a truncated value and be meaningless. The lowering skip (`ISA_RISCV32 && w == 8`) stays until
   the 4-phase rv32 64-bit implementation reaches Phase 4 (see [rv32-i64-roadmap.md](./rv32-i64-roadmap.md)).
 
-### 4e. Sprint 166 follow-on — div-by-zero, rem-by-zero, shift-count checks (all 4 ISAs)
+### 4e. Sprint 166 follow-on — div-by-zero, rem-by-zero, shift-count checks (all 5 ISAs)
 
 The v1 check covered signed `+ - *` (incl. compound/inc-dec) only. This follow-on extends the same
 `OP_OVF_TRAP` mechanism to the other two UB classes that share the per-op trap design:
@@ -233,7 +233,7 @@ Surfaced by the new `div32(-100,-7)` smoke case. (The original cross smoke had n
 is why it was never caught.)
 
 **Known pre-existing issue (documented here, FIXED in Sprint 168 — §4g):** `san_ok_cross_smoke.c`'s `f64loop` case
-failed at **-O2/-O3 on all three cross ISAs** (returned 7; `f64loop(10) != 123450L`) — reproduced on
+failed at **-O2/-O3 on all cross ISAs** (returned 7; `f64loop(10) != 123450L`) — reproduced on
 the pre-change file, so unrelated to this work. The sweep ran the ok-smoke at -O1 only (the
 cross-trap files cover -O0..-O3), which is why the gate stayed green. Root cause: the OVF check
 emitters clobbered their operand registers (assumed dead); -O2 LICM hoists a loop-invariant
@@ -285,7 +285,7 @@ op+width+value report is the v1 scope).
 - **JIT `--run`:** the driver links a host-compiled copy
   (`zero_rt/jit/san_report_host.c` → `jit_san_report.o`, the `JIT_INT128_OBJ` pattern) and the
   JIT's abs-call relocation resolves it via `zero_cc_resolve_symbol`/`dlsym` at load.
-- **AOT `-o` / `--zerocc-link`:** `san.o` is a member of all four `zero_rt_<isa>.a` fallback
+- **AOT `-o` / `--zerocc-link`:** `san.o` is a member of all five `zero_rt_<isa>.a` fallback
   archives (already on the system/cross link line) — pulled in only when the report call is
   present, so flag-OFF builds are byte-identical in content.
 
@@ -688,8 +688,8 @@ It is a *separate, cheaper, non-codegen* workstream: leaks are about allocation 
 single instruction, so they don't fit `OP_OVF_TRAP`. `zero_rt/core/heap.c` (a 180-line single-arena
 allocator) plus `zeroc_rt_leak_ignore` / at-exit reporting cover the freestanding leak-report
 use case (shipped Sprint 169, §4h). Full LSan reachability requires shadow memory + per-access
-tracing ×4 ISAs + a DWARF emitter for useful reports — ZeroCC does not currently emit DWARF,
-and the risk × opportunity cost is unfavorable: rewriting every memory op in three backends is
+tracing ×5 ISAs + a DWARF emitter for useful reports — ZeroCC does not currently emit DWARF,
+and the risk × opportunity cost is unfavorable: rewriting every memory op in five backends is
 disproportionately likely to introduce the exact miscompiles this project exists to prevent.
 Re-enter only if the goal shifts from "correct multi-ISA research compiler" to "production
 toolchain for large codebases," where leak reachability becomes table stakes.

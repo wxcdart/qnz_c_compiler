@@ -1059,7 +1059,7 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o: zero_rt/complex/complex.c $(
 # DEPENDENCY: requires qemu-user-static (qemu-{x86_64,aarch64,riscv64,riscv32}-static)
 # and the cross toolchains (aarch64-linux-gnu-gcc, riscv64-linux-gnu-gcc).
 # The harness preflights these and reports exactly what is missing. As of
-# Sprint 41 all four ISAs are green (44/44); this gate keeps them honest.
+# All 5 ISAs are green (80/80); this gate keeps them honest.
 test-isa-qemu: $(ZC_BIN)
 	@python3 tools/verify/isa_qemu_diff.py
 
