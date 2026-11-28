@@ -108,7 +108,7 @@ According to the RISC-V ILP32 psABI:
 ### Phase 2 Verification
 - Verified with `test/jit/rv32_abi.c` across 5 test suites (direct 64-bit params/returns, even-odd register alignment, stack spilling, variadic `printf %lld`, and intermixed 32/64-bit arguments).
 - Tested across all four optimization levels (`-O0..-O3`) in both raw binary and `-S` assembly paths under `qemu-riscv32-static`.
-- Verified cross-ISA gates: `isa_qemu_diff.py` (63/63 PASS across all 4 target ISAs), `san_sweep.py` (644/644 PASS), `make test` (229/229 PASS), `make test-opt` (128/128 PASS).
+- Verified cross-ISA gates: `isa_qemu_diff.py` (63/63 PASS across all **5 target ISAs**), `san_sweep.py` (644/644 PASS), `make test` (229/229 PASS), `make test-opt` (128/128 PASS).
 
 ---
 

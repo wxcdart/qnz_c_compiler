@@ -31,7 +31,7 @@ Stock Makefile/CMake invocations work: the ubiquitous gcc flags are **accepted a
 
 Newly **implemented** flags: `-U<macro>` (command-line undefine, applied in order with `-D` — `gcc -DFOO -UFOO` leaves FOO undefined), `-include <file>` (force-include, as if `#include "file"` on line 1; virtual headers resolve, missing file is a fatal error), `-isystem <dir>` (behaves like `-I`; no system-header diagnostic distinction yet). Unknown flags are still a hard error.
 
-Driver gate: `make test-driver` (`tools/driver_tests.py`, 37 cases in
+Driver gate: `make test-driver` (`tools/driver_tests.py`, 40 cases in
 `test/driver/` — multi-TU JIT/AOT, cross-TU globals & doubles, 3-file call
 chains, per-input `-c`/`-S`, duplicate-definition & missing-`main` errors,
 plus `-MMD/-MF/-MT` dependency generation, `-E` preprocess-only, and the

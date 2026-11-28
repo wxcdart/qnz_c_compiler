@@ -341,12 +341,12 @@ python3 tools/verify/sret_verifier.py --verify-all
 
 # Verify prologue/epilogue emission: selective CSR omission, fallthrough jump
 # elimination, Red Zone, frameless leaves, and omit-frame-pointer shapes
-# (balanced SP adjustments, SP-based CSR symmetry) on all 4 target ISAs
+# (balanced SP adjustments, SP-based CSR symmetry) on all **5 target ISAs**
 python3 tools/verify/prologue_epilogue_verifier.py
 
 # Own-linker (T2) differential battery: link zerocc objects + .a archives with
 # --zerocc-link into a static ET_EXEC, run it, and compare against a
-# gcc -no-pie link of the same objects (21/21 as of Sprint 100).
+# gcc -no-pie link of the same objects (57/57).
 # The own linker also supports the x86-64 far-rel32 detour-thunk pool and a
 # static-PIE (ET_DYN, self-relocating _start) link via --zerocc-link-pie;
 # both are pinned by the driver tests test/linker/far_thunk.c and
@@ -381,7 +381,7 @@ python3 tools/verify/sret_verifier.py --target-all
 # width-4 (sxtw/uxtw) case.
 # Cross-target output defaults to direct RAW binary object emission via
 # elf_writer (ELF64/ELF32), with ZC_TEXT_AOT=1 available as a text escape hatch.
-# All 4 target ISAs pass 63/63 cleanly under QEMU (see isa-backends.md).
+# All **5 target ISAs** pass **80/80** cleanly under QEMU (see isa-backends.md).
 
 # Differential-test EVERY target ISA's RAW binary emitter under QEMU (make target below).
 make test-isa-qemu
@@ -542,7 +542,7 @@ consistent:
 
 ### Cross-ISA Dynamic Loading Differential Gate (`make test-dlfcn-isa`)
 
-`tools/verify/dlfcn_isa_diff.py` (Sprint 182) differential-tests the in-process dynamic loader (`zero_rt/dlfcn/dynlink.c`) across all 4 target ISAs (x86-64 native, AArch64 under `qemu-aarch64-static`, RISC-V 64 under `qemu-riscv64-static`, and RISC-V 32 under `qemu-riscv32-static`). For each architecture, it compiles a test DSO with internal calls, relocated data pointers, constructors, and destructors, compiles a static-musl test runner linked with `dynlink.c`, executes under QEMU user emulation, and verifies:
+`tools/verify/dlfcn_isa_diff.py` (Sprint 182) differential-tests the in-process dynamic loader (`zero_rt/dlfcn/dynlink.c`) across all **5 target ISAs** (x86-64 native, AArch64 under `qemu-aarch64-static`, AArch32 under `qemu-arm-static`, RISC-V 64 under `qemu-riscv64-static`, and RISC-V 32 under `qemu-riscv32-static`). For each architecture, it compiles a test DSO with internal calls, relocated data pointers, constructors, and destructors, compiles a static-musl test runner linked with `dynlink.c`, executes under QEMU user emulation, and verifies:
 - `zc_dlopen()` loads and maps the DSO.
 - Constructors run before user code.
 - `zc_dlsym()` resolves functions and relocated data pointers.

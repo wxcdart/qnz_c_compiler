@@ -1,9 +1,9 @@
 ---
 type: Concept
-title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC/PIE Output (x86-64, AArch64, RISC-V64)
-description: ZeroCC's own static linker - the ELF64-LE object reader, the classic ar archive reader with greedy member extraction, symbol resolution, section layout at conventional x86-64/AArch64/RISC-V64 bases, the x86-64 far-rel32 detour-thunk pool, the static-PIE (ET_DYN) self-relocating link, supported relocation sets, and per-ISA generated _start stubs. Gate: make test-linker (21/21) + test/linker/far_thunk.c + test/linker/pie_test.c.
+title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (all 5 ISAs)
+description: ZeroCC's own static linker - the ELF object reader, the classic ar archive reader with greedy member extraction, symbol resolution, section layout at conventional x86-64/AArch64/AArch32/RISC-V64/RISC-V32 bases, the x86-64 far-rel32 detour-thunk pool, supported relocation sets, and per-ISA generated _start stubs. Gate: make test-linker (57/57).
 resource: linker
-tags: [linker, elf, ar, aot, x86-64, aarch64, riscv64, relocations, zero-rt, static-pie, thunks]
+tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
 timestamp: 2026-11-28T21:02:29Z
 generated: pi-agent
 verified: engineering-lead
@@ -42,7 +42,7 @@ linker** → T3 runtime): zero_rt Phase 0 is its first customer.
 | `linker.{h,c}` | `zero_cc_link_exec(out, objects, archives, err)`: the pipeline below. |
 
 Driver integration (`src/main.c`): `--zerocc-link` (with `-o`) selects the
-own linker; supports x86-64, aarch64, and riscv64 (rejected with a clear error otherwise).
+own linker; supports x86-64, aarch64, aarch32, riscv64, and riscv32 (rejected with a clear error otherwise).
 `--zerocc-link-pie` selects the **static-PIE** variant (x86-64 only; see
 below). Inputs may be `.c` (compiled to a temp `.o`), prebuilt `.o` (passed
 through), or `.a` (archive extraction).

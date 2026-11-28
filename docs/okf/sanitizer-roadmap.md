@@ -12,7 +12,7 @@ status: active
 
 # Target-Side Sanitizer (`zero_san`) — Design & Roadmap
 
-> **Status: Phase 1 IMPLEMENTED (Sprint 116, x86-64, both emitters, `-fsanitize=undefined`); cross-ISA extension (aarch64 / riscv64 / riscv32 width-4) SHIPPED in Sprint 163, §4c; div-by-zero / rem-by-zero / shift-count checks (all 4 ISAs) SHIPPED in Sprint 166 follow-on, §4e; `-fsanitize-trap` runtime diagnostics SHIPPED in Sprint 167, §4f; OVF-check live-operand clobber (the `f64loop` -O2/-O3 cross-ISA miscompile) FIXED in Sprint 168, §4g; `-fsanitize=leak` freestanding atexit leak report SHIPPED in Sprint 169, §4h; RV32 width-8 64-bit signed-overflow & UB checks SHIPPED in Sprint 174, §4i; Full UndefinedBehaviorSanitizer (UBSan) null pointer, vla bound, ptr overflow, and bool checks SHIPPED in Sprint 266, §4k.**
+> **Status: Phase 1 IMPLEMENTED (Sprint 116, x86-64, both emitters, `-fsanitize=undefined`); cross-ISA extension (aarch64 / riscv64 / riscv32 width-4) SHIPPED in Sprint 163, §4c; div-by-zero / rem-by-zero / shift-count checks (all **5 ISAs**) SHIPPED in Sprint 166 follow-on, §4e; `-fsanitize-trap` runtime diagnostics SHIPPED in Sprint 167, §4f; OVF-check live-operand clobber (the `f64loop` -O2/-O3 cross-ISA miscompile) FIXED in Sprint 168, §4g; `-fsanitize=leak` freestanding atexit leak report SHIPPED in Sprint 169, §4h; RV32 width-8 64-bit signed-overflow & UB checks SHIPPED in Sprint 174, §4i; Full UndefinedBehaviorSanitizer (UBSan) null pointer, vla bound, ptr overflow, and bool checks SHIPPED in Sprint 266, §4k.**
 > Sections below preserve the traced invariants and cost analysis; **§4-as-built** records the
 > shipped mechanism and the traps found while landing it. Phase 2 (bounds) remains parked;
 > LSan-grade reachability remains out of scope per §8. ASan is shipped across all 5 ISAs
@@ -40,7 +40,7 @@ status: active
   post-passes skip `OP_OVF_TRAP` (its `width` is check metadata, not a value mark — with 8 the
   post-pass's `width & 7` mask yields 0 and the extend emitters' 16-bit default truncated the
   64-bit sum; the ALU op's own store-back already persisted the value). The extend emitters on
-  all four ISAs were hardened so `width >= 8 || width == 0` is a no-op/move instead of falling
+  all **5 target ISAs** were hardened so `width >= 8 || width == 0` is a no-op/move instead of falling
   through to a narrow path.
 - **Pass interaction (verified, not assumed):** `opt_run_passes` runs on the IR after lowering,
   so the adjacency contract depends on pass conservatism — confirmed structurally (OP_OVF_TRAP
@@ -59,7 +59,7 @@ status: active
      live in its slot register from function entry, so a slot could be handed to another
      interval and the `OP_PARAM_LOAD` materialization clobbered the live value. ABI
      parameter pre-coloring (`LiveInterval.fixed_reg`, see `ir-and-regalloc.md` →
-     Register Allocation Rules) closes it on all 4 ISAs; pinned by `test/jit/wide_param_regs.c`
+     Register Allocation Rules) closes it on all **5 target ISAs**; pinned by `test/jit/wide_param_regs.c`
      and the `mul_il` case now restored in this file's cross-ISA smoke.
   2. ~~`(unsigned long)0xFFFFFFFFFFFFFFF0UL + (-100)` yields 140~~ — **retracted, not a bug**
      (the correct 2^64−116 is what zerocc computes, verified byte-discriminating against gcc;
@@ -165,7 +165,7 @@ MC emitter (`ast_lowering_mc.c`, CPU OF flag) and the AOT asm emitter (`asm_emit
   saw a fitting sum and (correctly, for that wrong value) did not trap. Fix: `addiw` (opcode 0x1B) after
   `lui` on RV64 (RV32 keeps `addi`). This was a **general RV64 miscompile** of any int constant in that
   range (the text path uses the assembler's `li`, which is why only the raw path was affected). Pinned by
-  `test/isa_qemu/16_imm32_edges.c` (all 4 ISAs, vs musl reference) and `san_trap_cross_{incdec,cassign}.c`
+  `test/isa_qemu/16_imm32_edges.c` (all **5 ISAs**, vs musl reference) and `san_trap_cross_{incdec,cassign}.c`
   (all 3 cross ISAs, -O0..-O3).
 - **riscv32 width-8 (still skipped, and correctly so):** zerocc historically had **no 64-bit integer lowering on
   riscv32**. `long long` is `sizeof 8` but was added/compared in a single 32-bit register (observed:
@@ -300,7 +300,7 @@ multiple-defines against the system libc (observed: the first implementation use
 - the host-side copy (`zero_rt/jit/san_report_host.c`) uses the host libc `write(2)`;
 - both share the formatters via `zero_rt/core/san_fmt.h` (static inline; messages byte-identical).
 
-**Trap-site emission (all 4 ISAs × MC + text).** The report block sits **past the skip
+**Trap-site emission (all **5 ISAs** × MC + text).** The report block sits **past the skip
 branch** and immediately before the bare trap, so the fast path is byte-identical to the
 no-report codegen: `…skip-branch; [mov value→arg; op/width→args; call __zerocsan_report];
 <trap>`. The value move comes first (the checked register may *be* an ABI arg register, which

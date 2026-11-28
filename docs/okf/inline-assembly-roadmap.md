@@ -78,7 +78,7 @@ flowchart TD
 ### Phase 1: AOT Register Allocation & Passthrough (Milestone 1) — ✅ IMPLEMENTED (Sprint 135)
 
 **As built** (see [Two-Pass IR & Register Allocation](./ir-and-regalloc.md) §“Inline-Asm Operand Side Table” and [Optimization Passes](./optimization-passes.md) §“OP_ASM barrier contract” for the invariants):
-- `OP_ASM` IR op + `IRAsmArgsArena` side table (template, `ops[16]` in **GCC order: outputs then inputs**, `clobber_mask`, `has_memory`); remapped through every arena-rebuilding pass (LICM/branchless rebuilds, DCE compaction).
+- `OP_ASM` IR op with operand, clobber, and `asm goto` label payload carried in-stream as `OP_ASM_ARG` / `OP_ASM_LABEL` pseudo-instructions (template, `ops[16]` in **GCC order: outputs then inputs**, `clobber_mask`, `has_memory`); remapped through every arena-rebuilding pass (LICM/branchless rebuilds, DCE compaction) via `ir_asm_args_collect` (the former `IRAsmArgsArena` side table was removed in Sprint 154).
 - Constraint subset: `r`/`m` with `=`/`+`, matching digits `0`-`7` (a digit input on an `=r` output seeds the register with the input expression’s value), fixed letters `a`/`b`/`c`/`d`/`S`/`D` in the LRA’s **hardware** index space (`c` / `%rcx` enabled in Sprint 242 with guarded parameter slot and allocation pool exclusion); `m` operands must be lvalue forms (a value operand would be dereferenced as a pointer). Everything else — earlyclobber `&`, other constraints, FP/struct/128-bit operands, `rsp`/`rbp` clobbers, non-x86-64 targets — is a clean reject.
 - LRA: operand temps `no_spill` (pressure → clean diagnostic); fixed letters pre-colored; `forbidden_mask` = the asm’s `clobber_mask` keeps operands out of clobbered registers; a post-allocation pass spills non-operand values live across a clobbered register (def-sensitive pending-return check).
 - Barrier: `"memory"`/`volatile` → `has_memory`; DCE/LICM/GVN/mem2reg treat the op as a barrier, CSE/copy-prop reset their tables at it.
@@ -138,7 +138,7 @@ flowchart TD
    - Added pre-filtering dialect extractors `x86_filter_dialect` and `x86_mc_filter_dialect` that evaluate `{att_syntax | intel_syntax}` alternative blocks inside template strings, selecting the default AT&T dialect prior to operand interpolation.
 3. **Verification**:
    - Added `test/asm/asm_goto.c` exercising unconditional jumps, conditional branch fallthrough/taken paths, multi-target jumps, `asm goto` with outputs, empty templates, and dialect alternatives across `-O0..-O3`.
-   - All 48/48 runs pass cleanly under `tools/asm_diff.py` across text (`-S`), JIT (`--run`), and raw AOT (`ZC_RAW_AOT=1`).
+   - All **80/80** runs pass cleanly under `tools/asm_diff.py` across text (`-S`), JIT (`--run`), and raw AOT (`ZC_RAW_AOT=1`).
 
 ---
 
