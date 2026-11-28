@@ -1537,6 +1537,92 @@ bool zero_cc_pe_link_objects(const char *filename,
     bool is_gui = (opts && opts->is_gui);
     size_t stub_size = is_dll ? 16 : 32;
 
+    uint8_t **sec_live = (uint8_t **)calloc(obj_count, sizeof(uint8_t *));
+    for (size_t i = 0; i < obj_count; i++) {
+        sec_live[i] = (uint8_t *)calloc(objs[i].section_count > 0 ? objs[i].section_count : 1, sizeof(uint8_t));
+    }
+
+    if (opts && opts->gc_sections) {
+        typedef struct {
+            size_t obj;
+            size_t sec;
+        } PeGcWorkItem;
+        size_t q_cap = 256, q_head = 0, q_tail = 0;
+        PeGcWorkItem *q = (PeGcWorkItem *)malloc(q_cap * sizeof(PeGcWorkItem));
+
+        #define PE_GC_ENQUEUE(o_idx, s_idx) do { \
+            size_t _oi = (o_idx); size_t _si = (s_idx); \
+            if (_oi < obj_count && _si < objs[_oi].section_count) { \
+                if (!sec_live[_oi][_si]) { \
+                    sec_live[_oi][_si] = 1; \
+                    if (q_tail >= q_cap) { \
+                        q_cap *= 2; \
+                        q = (PeGcWorkItem *)realloc(q, q_cap * sizeof(PeGcWorkItem)); \
+                    } \
+                    q[q_tail].obj = _oi; \
+                    q[q_tail].sec = _si; \
+                    q_tail++; \
+                } \
+            } \
+        } while (0)
+
+        /* Seed roots */
+        for (size_t i = 0; i < obj_count; i++) {
+            for (size_t s = 0; s < objs[i].symbol_count; s++) {
+                ZeroCCCoffSymParsed *cs = &objs[i].symbols[s];
+                if (cs->section_number > 0) {
+                    size_t sidx = (size_t)(cs->section_number - 1);
+                    bool is_root = false;
+                    if (is_dll) {
+                        if (cs->storage_class == 2) is_root = true;
+                    } else {
+                        if (strcmp(cs->name, "main") == 0 ||
+                            strcmp(cs->name, "_main") == 0 ||
+                            strcmp(cs->name, "WinMain") == 0 ||
+                            strcmp(cs->name, "_start") == 0) {
+                            is_root = true;
+                        }
+                    }
+                    if (is_root) {
+                        PE_GC_ENQUEUE(i, sidx);
+                    }
+                }
+            }
+        }
+
+        /* Worklist propagation */
+        while (q_head < q_tail) {
+            PeGcWorkItem item = q[q_head++];
+            const ZeroCCCoffSectParsed *sec = &objs[item.obj].sections[item.sec];
+            for (size_t r = 0; r < sec->reloc_count; r++) {
+                const ZeroCCCoffRelocParsed *rel = &sec->relocs[r];
+                if (rel->symbol_index >= objs[item.obj].symbol_count) continue;
+                const ZeroCCCoffSymParsed *cs = &objs[item.obj].symbols[rel->symbol_index];
+                if (cs->section_number > 0) {
+                    PE_GC_ENQUEUE(item.obj, (size_t)(cs->section_number - 1));
+                } else if (cs->name[0] != '\0') {
+                    for (size_t k = 0; k < obj_count; k++) {
+                        for (size_t ks = 0; ks < objs[k].symbol_count; ks++) {
+                            const ZeroCCCoffSymParsed *t = &objs[k].symbols[ks];
+                            if (t->section_number > 0 && strcmp(t->name, cs->name) == 0) {
+                                PE_GC_ENQUEUE(k, (size_t)(t->section_number - 1));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        free(q);
+        #undef PE_GC_ENQUEUE
+    } else {
+        for (size_t i = 0; i < obj_count; i++) {
+            for (size_t s = 0; s < objs[i].section_count; s++) {
+                sec_live[i][s] = 1;
+            }
+        }
+    }
+
     uint32_t *text_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
     uint32_t *rdata_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
     uint32_t *data_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
@@ -1549,28 +1635,43 @@ bool zero_cc_pe_link_objects(const char *filename,
 
     for (size_t i = 0; i < obj_count; i++) {
         const ZeroCCCoffSectParsed *st = zero_cc_coff_find_section(&objs[i], ".text");
-        if (st && st->size_of_raw_data > 0) {
+        size_t st_idx = st ? (size_t)(st - objs[i].sections) : 0;
+        if (st && st->size_of_raw_data > 0 && sec_live[i][st_idx]) {
             total_text_size = pe_align_up(total_text_size, 16);
             text_offs[i] = total_text_size;
             total_text_size += st->size_of_raw_data;
+        } else if (st && st->size_of_raw_data > 0 && opts && opts->print_gc_sections && !sec_live[i][st_idx]) {
+            printf("zerocc: [gc-sections] discarding section '.text' from '%s'\n", objs[i].name);
         }
+
         const ZeroCCCoffSectParsed *sr = zero_cc_coff_find_section(&objs[i], ".rdata");
-        if (sr && sr->size_of_raw_data > 0) {
+        size_t sr_idx = sr ? (size_t)(sr - objs[i].sections) : 0;
+        if (sr && sr->size_of_raw_data > 0 && sec_live[i][sr_idx]) {
             total_rdata_size = pe_align_up(total_rdata_size, 16);
             rdata_offs[i] = total_rdata_size;
             total_rdata_size += sr->size_of_raw_data;
+        } else if (sr && sr->size_of_raw_data > 0 && opts && opts->print_gc_sections && !sec_live[i][sr_idx]) {
+            printf("zerocc: [gc-sections] discarding section '.rdata' from '%s'\n", objs[i].name);
         }
+
         const ZeroCCCoffSectParsed *sd = zero_cc_coff_find_section(&objs[i], ".data");
-        if (sd && sd->size_of_raw_data > 0) {
+        size_t sd_idx = sd ? (size_t)(sd - objs[i].sections) : 0;
+        if (sd && sd->size_of_raw_data > 0 && sec_live[i][sd_idx]) {
             total_data_size = pe_align_up(total_data_size, 16);
             data_offs[i] = total_data_size;
             total_data_size += sd->size_of_raw_data;
+        } else if (sd && sd->size_of_raw_data > 0 && opts && opts->print_gc_sections && !sec_live[i][sd_idx]) {
+            printf("zerocc: [gc-sections] discarding section '.data' from '%s'\n", objs[i].name);
         }
+
         const ZeroCCCoffSectParsed *sb = zero_cc_coff_find_section(&objs[i], ".bss");
-        if (sb && sb->size_of_raw_data > 0) {
+        size_t sb_idx = sb ? (size_t)(sb - objs[i].sections) : 0;
+        if (sb && sb->size_of_raw_data > 0 && sec_live[i][sb_idx]) {
             total_bss_size = pe_align_up(total_bss_size, 16);
             bss_offs[i] = total_bss_size;
             total_bss_size += sb->size_of_raw_data;
+        } else if (sb && sb->size_of_raw_data > 0 && opts && opts->print_gc_sections && !sec_live[i][sb_idx]) {
+            printf("zerocc: [gc-sections] discarding section '.bss' from '%s'\n", objs[i].name);
         }
     }
 
@@ -1600,7 +1701,7 @@ bool zero_cc_pe_link_objects(const char *filename,
                         sec_type = 4;
                         sym_offset = bss_offs[i] + cs->value;
                     }
-                    if (sec_type > 0 && sym_count < MAX_PE_SYMS) {
+                    if (sec_live[i][sidx] && sec_type > 0 && sym_count < MAX_PE_SYMS) {
                         bool exists = false;
                         for (size_t k = 0; k < sym_count; k++) {
                             if (strcmp(syms[k].name, cs->name) == 0) {
@@ -1634,6 +1735,7 @@ bool zero_cc_pe_link_objects(const char *filename,
     for (size_t i = 0; i < obj_count; i++) {
         for (size_t s = 0; s < objs[i].section_count; s++) {
             ZeroCCCoffSectParsed *sec = &objs[i].sections[s];
+            if (!sec_live[i][s]) continue;
             for (size_t r = 0; r < sec->reloc_count; r++) {
                 ZeroCCCoffRelocParsed *rel = &sec->relocs[r];
                 if (rel->symbol_index >= objs[i].symbol_count) continue;
@@ -1799,15 +1901,18 @@ bool zero_cc_pe_link_objects(const char *filename,
     /* Copy object payloads */
     for (size_t i = 0; i < obj_count; i++) {
         const ZeroCCCoffSectParsed *st = zero_cc_coff_find_section(&objs[i], ".text");
-        if (st && st->size_of_raw_data > 0 && st->data) {
+        size_t st_idx = st ? (size_t)(st - objs[i].sections) : 0;
+        if (st && st->size_of_raw_data > 0 && st->data && sec_live[i][st_idx]) {
             memcpy(merged_text + text_offs[i], st->data, st->size_of_raw_data);
         }
         const ZeroCCCoffSectParsed *sr = zero_cc_coff_find_section(&objs[i], ".rdata");
-        if (sr && sr->size_of_raw_data > 0 && sr->data) {
+        size_t sr_idx = sr ? (size_t)(sr - objs[i].sections) : 0;
+        if (sr && sr->size_of_raw_data > 0 && sr->data && sec_live[i][sr_idx]) {
             memcpy(merged_rdata + rdata_offs[i], sr->data, sr->size_of_raw_data);
         }
         const ZeroCCCoffSectParsed *sd = zero_cc_coff_find_section(&objs[i], ".data");
-        if (sd && sd->size_of_raw_data > 0 && sd->data) {
+        size_t sd_idx = sd ? (size_t)(sd - objs[i].sections) : 0;
+        if (sd && sd->size_of_raw_data > 0 && sd->data && sec_live[i][sd_idx]) {
             memcpy(merged_data + data_offs[i], sd->data, sd->size_of_raw_data);
         }
     }
@@ -1884,6 +1989,7 @@ bool zero_cc_pe_link_objects(const char *filename,
     for (size_t i = 0; i < obj_count; i++) {
         for (size_t s = 0; s < objs[i].section_count; s++) {
             ZeroCCCoffSectParsed *sec = &objs[i].sections[s];
+            if (!sec_live[i][s]) continue;
             if (sec->reloc_count == 0) continue;
 
             uint8_t *sec_buf = NULL;
@@ -1977,7 +2083,11 @@ bool zero_cc_pe_link_objects(const char *filename,
         free(merged_text); free(merged_rdata); free(merged_data); free(idata_buf);
         free(syms); free(imports);
         free(text_offs); free(rdata_offs); free(data_offs); free(bss_offs);
-        for (size_t k = 0; k < obj_count; k++) zero_cc_coff_parsed_object_free(&objs[k]);
+        for (size_t k = 0; k < obj_count; k++) {
+            zero_cc_coff_parsed_object_free(&objs[k]);
+            free(sec_live[k]);
+        }
+        free(sec_live);
         free(objs);
         return false;
     }
@@ -2137,7 +2247,11 @@ bool zero_cc_pe_link_objects(const char *filename,
     free(rdata_offs);
     free(data_offs);
     free(bss_offs);
-    for (size_t k = 0; k < obj_count; k++) zero_cc_coff_parsed_object_free(&objs[k]);
+    for (size_t k = 0; k < obj_count; k++) {
+        zero_cc_coff_parsed_object_free(&objs[k]);
+        free(sec_live[k]);
+    }
+    free(sec_live);
     free(objs);
 
     return true;

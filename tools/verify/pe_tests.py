@@ -638,6 +638,51 @@ def test_pe_static_archive_linking():
         report("Linked PE with archive has MZ magic", len(data) >= 2 and data[:2] == b"MZ")
 
 
+def test_pe_gc_sections():
+    """Verify dead section stripping (--gc-sections) and --print-gc-sections for PE."""
+    with tempfile.TemporaryDirectory() as td:
+        main_c = Path(td) / "main.c"
+        live_c = Path(td) / "live.c"
+        dead_c = Path(td) / "dead.c"
+        main_obj = Path(td) / "main.obj"
+        live_obj = Path(td) / "live.obj"
+        dead_obj = Path(td) / "dead.obj"
+        exe_nogc = Path(td) / "app_nogc.exe"
+        exe_gc = Path(td) / "app_gc.exe"
+
+        main_c.write_text("int live_func(void);\nint main(void) { return live_func(); }\n")
+        live_c.write_text("int live_func(void) { return 42; }\n")
+        dead_c.write_text("int unused_data[1000] = {1, 2, 3};\nint unused_func(void) { return unused_data[0]; }\n")
+
+        subprocess.run([str(ZEROCC), "-mpe", "-c", str(main_c), "-o", str(main_obj)], check=True)
+        subprocess.run([str(ZEROCC), "-mpe", "-c", str(live_c), "-o", str(live_obj)], check=True)
+        subprocess.run([str(ZEROCC), "-mpe", "-c", str(dead_c), "-o", str(dead_obj)], check=True)
+
+        # Link without gc-sections
+        r_nogc = subprocess.run([str(ZEROCC), "-mpe", str(main_obj), str(live_obj), str(dead_obj), "-o", str(exe_nogc)],
+                                capture_output=True, text=True)
+        report("Link PE without --gc-sections", r_nogc.returncode == 0, r_nogc.stderr)
+
+        # Link with gc-sections and print-gc-sections
+        r_gc = subprocess.run([str(ZEROCC), "-mpe", "-Wl,--gc-sections", "-Wl,--print-gc-sections",
+                               str(main_obj), str(live_obj), str(dead_obj), "-o", str(exe_gc)],
+                              capture_output=True, text=True)
+        report("Link PE with --gc-sections", r_gc.returncode == 0, r_gc.stderr)
+        report("PE --print-gc-sections logs discarded dead.obj section",
+               "discarding section" in r_gc.stdout and "dead.obj" in r_gc.stdout,
+               f"stdout={r_gc.stdout}")
+
+        # Size check and execution
+        size_nogc = exe_nogc.stat().st_size if exe_nogc.exists() else 0
+        size_gc = exe_gc.stat().st_size if exe_gc.exists() else 0
+        report("PE --gc-sections strips dead sections", size_gc < size_nogc,
+               f"nogc={size_nogc} bytes, gc={size_gc} bytes")
+
+        p_run = subprocess.run([str(ZEROCC), "--run", str(exe_gc)], capture_output=True, text=True)
+        report("Execute PE --gc-sections binary via foreign loader", p_run.returncode == 42,
+               f"rc={p_run.returncode}, err={p_run.stderr}")
+
+
 def main():
     if not ZEROCC.exists():
         print(f"Error: {ZEROCC} not found. Run make first.", file=sys.stderr)
@@ -657,6 +702,7 @@ def main():
     test_pe_dllimport_dllexport()
     test_pe_seh_unwind_tables()
     test_pe_static_archive_linking()
+    test_pe_gc_sections()
 
     total = passed + failed
     print(f"\nResults: {passed}/{total} passed, {failed} failed.")

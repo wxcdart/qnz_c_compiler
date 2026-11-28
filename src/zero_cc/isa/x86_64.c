@@ -1530,17 +1530,30 @@ static void x86_emit_v512_round_pd(ZeroCCCompiler *c, int dst, int src1, int src
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
-static void x86_emit_v512_bcast_arith(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type) {
+static void x86_emit_vl_mask_arith(ZeroCCCompiler *c, int dst, int src1, int src2, int z, int is_double, int op_type, int vl) {
     c->used_avx512 = true;
     c->used_avx = true;
-    if (is_double) x86_evex_ex(c, 1, 1, 1, dst, base, src1, 2, 1, 0, 0);
-    else           x86_evex_ex(c, 1, 0, 0, dst, base, src1, 2, 1, 0, 0);
+    x86_evex(c, 1, is_double ? 1 : 0, is_double ? 1 : 0, dst, src2, src1, vl, 1, z ? 1 : 0);
+    uint8_t opc = (op_type == 1) ? 0x5C : ((op_type == 2) ? 0x59 : ((op_type == 3) ? 0x5E : 0x58));
+    me_emit_u8(c, opc);
+    x86_modrm(c, 3, dst & 7, src2 & 7);
+}
+
+static void x86_emit_vl_bcast_arith(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    if (is_double) x86_evex_ex(c, 1, 1, 1, dst, base, src1, vl, 1, 0, 0);
+    else           x86_evex_ex(c, 1, 0, 0, dst, base, src1, vl, 1, 0, 0);
     uint8_t opc = (op_type == 1) ? 0x5C : ((op_type == 2) ? 0x59 : ((op_type == 3) ? 0x5E : 0x58));
     me_emit_u8(c, opc);
     int mod = ((base & 7) == 5) ? 1 : 0;
     x86_modrm(c, mod, dst & 7, base & 7);
     if ((base & 7) == 4) me_emit_u8(c, 0x24);
     if (mod == 1) me_emit_u8(c, 0);
+}
+
+static void x86_emit_v512_bcast_arith(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type) {
+    x86_emit_vl_bcast_arith(c, dst, src1, base, is_double, op_type, 2);
 }
 
 static void x86_emit_neg(ZeroCCCompiler *c, int dst, int src);
@@ -3517,6 +3530,8 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_round_ps = x86_emit_v512_round_ps,
     .emit_v512_round_pd = x86_emit_v512_round_pd,
     .emit_v512_bcast_arith = x86_emit_v512_bcast_arith,
+    .emit_vl_mask_arith = x86_emit_vl_mask_arith,
+    .emit_vl_bcast_arith = x86_emit_vl_bcast_arith,
     .emit_cvtss2sd = x86_emit_fp_cvtss2sd,
     .emit_cvtsi2ss = x86_emit_fp_cvtsi2ss,
     .emit_cvtsd2ss = x86_emit_fp_cvtsd2ss,
@@ -3609,6 +3624,8 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_mfence = x86_emit_mfence,
     .emit_trap = x86_emit_trap,
     .emit_trap_asm = x86_emit_trap_asm,
+    .emit_semihosting = x86_emit_semihosting,
+    .emit_semihosting_asm = x86_emit_semihosting_asm,
     .emit_syscall = x86_emit_syscall,
     .emit_clone = x86_emit_clone,
     .emit_cmp_zero = x86_emit_cmp_zero,
@@ -3805,6 +3822,8 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_round_ps_asm = x86_emit_v512_round_ps_asm,
     .emit_v512_round_pd_asm = x86_emit_v512_round_pd_asm,
     .emit_v512_bcast_arith_asm = x86_emit_v512_bcast_arith_asm,
+    .emit_vl_mask_arith_asm = x86_emit_vl_mask_arith_asm,
+    .emit_vl_bcast_arith_asm = x86_emit_vl_bcast_arith_asm,
     };
 
 /* NOTE (Sprint 114): the global ISA backend registry (zero_cc_get_backend,

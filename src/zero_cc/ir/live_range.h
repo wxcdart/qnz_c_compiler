@@ -829,7 +829,15 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_V512_ADDPS_BCAST || instr->op == OP_V512_SUBPS_BCAST ||
                     instr->op == OP_V512_MULPS_BCAST || instr->op == OP_V512_DIVPS_BCAST ||
                     instr->op == OP_V512_ADDPD_BCAST || instr->op == OP_V512_SUBPD_BCAST ||
-                    instr->op == OP_V512_MULPD_BCAST || instr->op == OP_V512_DIVPD_BCAST) {
+                    instr->op == OP_V512_MULPD_BCAST || instr->op == OP_V512_DIVPD_BCAST ||
+                    instr->op == OP_V128_ADDPS_BCAST || instr->op == OP_V128_SUBPS_BCAST ||
+                    instr->op == OP_V128_MULPS_BCAST || instr->op == OP_V128_DIVPS_BCAST ||
+                    instr->op == OP_V128_ADDPD_BCAST || instr->op == OP_V128_SUBPD_BCAST ||
+                    instr->op == OP_V128_MULPD_BCAST || instr->op == OP_V128_DIVPD_BCAST ||
+                    instr->op == OP_V256_ADDPS_BCAST || instr->op == OP_V256_SUBPS_BCAST ||
+                    instr->op == OP_V256_MULPS_BCAST || instr->op == OP_V256_DIVPS_BCAST ||
+                    instr->op == OP_V256_ADDPD_BCAST || instr->op == OP_V256_SUBPD_BCAST ||
+                    instr->op == OP_V256_MULPD_BCAST || instr->op == OP_V256_DIVPD_BCAST) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* base pointer */
                 } else if (instr->op == OP_RVV_VLSE) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* stride */

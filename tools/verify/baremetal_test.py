@@ -675,7 +675,21 @@ def run_rv32_sim(elf_path, max_cycles=1000000):
                 write32(addr, to_unsigned(val + regs[rs2]))
                 if rd: regs[rd] = to_unsigned(val)
         elif opcode == 0x73:
-            if insn == 0x10500073 or insn == 0x00000073 or insn == 0x00100073:
+            if insn == 0x00100073 and read32(pc - 4) == 0x01f01013 and read32(pc + 4) == 0x40705013:
+                # Standard RISC-V Semihosting sequence
+                op = regs[10]
+                arg_ptr = regs[11]
+                if op == 0x05: # SYS_WRITE
+                    fd = read32(arg_ptr)
+                    buf = read32(arg_ptr + 4)
+                    cnt = read32(arg_ptr + 8)
+                    for k in range(cnt):
+                        uart_tx.append(chr(read8(buf + k)))
+                    regs[10] = 0
+                elif op == 0x18: # SYS_EXIT
+                    break
+                next_pc = pc + 8
+            elif insn == 0x10500073 or insn == 0x00000073 or insn == 0x00100073:
                 break
 
         if next_pc == pc:
@@ -826,6 +840,77 @@ void Reset_Handler(void) {
 
         print("ok   cortex-m vector table generation (-mthumb Phase 2, initial SP, Reset_Handler, ISR stubs)")
 
+def test_baremetal_semihosting():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        ld_script = tmp / "bm_semi.ld"
+        ld_script.write_text("""
+ENTRY(Reset_Handler)
+MEMORY {
+    FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 64K
+    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
+}
+SECTIONS {
+    .text : { *(.text*) } > FLASH
+    .rodata : { *(.rodata*) } > FLASH
+    .data : { *(.data*) } > RAM AT > FLASH
+    .bss  : { *(.bss*) } > RAM
+}
+""")
+
+        # 1. RISC-V 32 Semihosting
+        c_src_rv = tmp / "semi_rv32.c"
+        c_src_rv.write_text("""
+extern int zeroc_rt_write(int fd, const void *buf, unsigned long count);
+int val = 10;
+void Reset_Handler(void) {
+    const char msg[] = "RISCV_SEMI_OK";
+    zeroc_rt_write(1, msg, sizeof(msg) - 1);
+    val = 42;
+}
+""")
+        elf_rv = tmp / "semi_rv32.elf"
+        cmd_rv = [
+            str(ZEROCC),
+            str(c_src_rv),
+            "--target", "riscv32",
+            "--semihosting",
+            "-T", str(ld_script),
+            "-o", str(elf_rv)
+        ]
+        res = subprocess.run(cmd_rv, capture_output=True, text=True)
+        assert res.returncode == 0, f"Compilation failed: {res.stderr}\n{res.stdout}"
+
+        sim_res = run_rv32_sim(elf_rv, max_cycles=10000)
+        assert "RISCV_SEMI_OK" in sim_res["uart_output"], f"Semihosting output mismatch: '{sim_res['uart_output']}'"
+        print("ok   baremetal semihosting execution (RISC-V 32 slli/ebreak/srai SYS_WRITE sequence)")
+
+        # 2. Cortex-M Thumb Semihosting
+        c_src_thumb = tmp / "semi_thumb.c"
+        c_src_thumb.write_text("""
+extern int zeroc_rt_write(int fd, const void *buf, unsigned long count);
+void Reset_Handler(void) {
+    const char msg[] = "THUMB_SEMI_OK";
+    zeroc_rt_write(1, msg, sizeof(msg) - 1);
+}
+""")
+        elf_thumb = tmp / "semi_thumb.elf"
+        cmd_thumb = [
+            str(ZEROCC),
+            str(c_src_thumb),
+            "--target", "thumb",
+            "--semihosting",
+            "-o", str(elf_thumb)
+        ]
+        res2 = subprocess.run(cmd_thumb, capture_output=True, text=True)
+        assert res2.returncode == 0, f"Compilation failed: {res2.stderr}\n{res2.stdout}"
+
+        with open(elf_thumb, "rb") as f:
+            data = f.read()
+        # Assert bkpt 0xab (0xbeab) is present in the binary
+        assert b"\xab\xbe" in data, "bkpt #0xab (0xbeab) instruction missing in Thumb semihosting ELF"
+        print("ok   baremetal semihosting emission (ARM Thumb-2 bkpt #0xab instruction)")
+
 def main():
     print("=== ZeroCC Baremetal CPU Scope Verification ===")
     assert ZEROCC.exists(), f"Compiler binary {ZEROCC} does not exist"
@@ -833,6 +918,7 @@ def main():
     test_baremetal_preproc()
     test_interrupt_handlers()
     test_cortex_m_vector_table()
+    test_baremetal_semihosting()
     test_overflow_check()
     test_extended_linker_script()
 

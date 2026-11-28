@@ -678,6 +678,37 @@ static void aarch64_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
     fprintf(out, "\tbrk #0\n");
 }
 
+static void aarch64_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg) {
+    if (arg_reg == 0) {
+        aarch64_emit_mov_reg(c, 1, 0);
+        if (op_reg != 0 && op_reg != -1) aarch64_emit_mov_reg(c, 0, op_reg);
+    } else {
+        if (op_reg != 0 && op_reg != -1) aarch64_emit_mov_reg(c, 0, op_reg);
+        if (arg_reg != 1 && arg_reg != -1) aarch64_emit_mov_reg(c, 1, arg_reg);
+    }
+    arm64_emit_u32(c, 0xD45E0000u); /* hlt 0xf000 */
+    if (dst != 0 && dst != -1) {
+        aarch64_emit_mov_reg(c, dst, 0);
+    }
+}
+
+static void aarch64_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out) {
+    const char *dst_name = (dst >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(dst) : "x0";
+    const char *op_name = (op_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(op_reg) : "x0";
+    const char *arg_name = (arg_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(arg_reg) : "x1";
+    if (arg_reg == 0) {
+        fprintf(out, "\tmov x1, x0\n");
+        if (op_reg != 0 && op_reg != -1) fprintf(out, "\tmov x0, %s\n", op_name);
+    } else {
+        if (op_reg != 0 && op_reg != -1) fprintf(out, "\tmov x0, %s\n", op_name);
+        if (arg_reg != 1 && arg_reg != -1) fprintf(out, "\tmov x1, %s\n", arg_name);
+    }
+    fprintf(out, "\thlt #0xf000\n");
+    if (dst != 0 && dst != -1) {
+        fprintf(out, "\tmov %s, x0\n", dst_name);
+    }
+}
+
 /* zero_san (Sprint 163): compare-based signed-overflow check + trap.
  * `res` holds the raw result of the preceding add/sub/mul; `a`, `b` are the
  * two clean operands (dead after this check, so clobbered in place).
@@ -2730,6 +2761,9 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .emit_atomic_xchg = aarch64_emit_atomic_xchg,
     .emit_mfence = aarch64_emit_mfence,
     .emit_trap = aarch64_emit_trap,
+    .emit_trap_asm = aarch64_emit_trap_asm,
+    .emit_semihosting = aarch64_emit_semihosting,
+    .emit_semihosting_asm = aarch64_emit_semihosting_asm,
     .emit_ovf_trap = aarch64_emit_ovf_trap,
     .emit_asan_check = aarch64_emit_asan_check,
     .emit_trap_asm = aarch64_emit_trap_asm,

@@ -1,6 +1,84 @@
 # CHANGELOG
 
-## [Sprint 283] - 2026-11-29 - Cortex-M Baremetal Microcontroller Toolchain (-mthumb Phase 2)
+## [Sprint 288] - 2026-11-29 - Modern ISO C23 Preprocessor #elifdef / #elifndef & unreachable()
+
+- **C23 Preprocessor Directives & Utilities (`src/zero_cc/core/preprocessor.c`, `src/zero_cc/core/virtual_headers.h`)**:
+  - Implemented ISO C23 6.10.1 `#elifdef` and `#elifndef` conditional compilation directives:
+    - Properly evaluates macro existence without expanding macro operands or triggering syntax errors on undefined symbols.
+    - Preserves inactive-branch evaluation discipline: when a prior `#if`, `#ifdef`, or `#elif*` branch was already active (`cond_seen_true`), subsequent `#elifdef` / `#elifndef` branches are cleanly skipped.
+    - Handles arbitrary depth nested conditionals with full scoping isolation.
+  - Implemented ISO C23 7.21 `unreachable()` macro in `<stddef.h>` virtual header:
+    - Defined as `__builtin_unreachable()`, lowering to `OP_TRAP` / CPU trap instructions (`ud2`, `brk #0`, `unimp`) or dead block pruning in CFG analysis.
+- **Verification (`tools/c23/test_c23.py`, `make test-c23`, `make test-preproc`)**:
+  - Added comprehensive C23 test case `c23_elifdef_chain_and_unreachable` testing multi-branch chaining, taken-branch skipping, and `unreachable()` in switch statements.
+  - `make test-c23` passes 44/44 test cases across all optimization levels and execution modes.
+  - `make test-preproc` matches GCC 15 reference output bit-for-bit across all 18 cases.
+
+## [Sprint 287] - 2026-11-29 - Own-Linker Dead Section Stripping (--gc-sections) for PE/COFF & Mach-O
+
+- **Dead Section Elimination for PE/COFF (`src/zero_cc/linker/pe_writer.c`, `src/zero_cc/linker/pe_writer.h`)**:
+  - Implemented mark-and-sweep dead section garbage collection (`--gc-sections`, `-Wl,--gc-sections`):
+    - Root seeding: entry points (`main`, `_main`, `WinMain`, `_start`) and dynamic export symbols (`__declspec(dllexport)` / storage class 2).
+    - Worklist propagation: BFS traversing section relocations intra-object and resolving inter-object external symbol references to target sections.
+    - Dropping dead sections: unreferenced `.text`, `.rdata`, `.data`, `.bss` sections are completely excluded from payload combination, section headers, relocation lists, and symbol tables.
+    - Added `--print-gc-sections` logging (`zerocc: [gc-sections] discarding section '.text' from 'foo.obj'`).
+- **Dead Section Elimination for macOS Mach-O (`src/zero_cc/linker/macho_writer.c`, `src/zero_cc/linker/macho_writer.h`)**:
+  - Implemented mark-and-sweep dead section garbage collection for 64-bit Mach-O (`MH_EXECUTE` and `MH_DYLIB`):
+    - Root seeding: `_main`, `main`, `_start`, `start` for executables; all defined external symbols for dylibs.
+    - Relocation traversal: follows `rel->is_extern` symbol index references and local section ordinal relocations (`rel->symbolnum - 1`).
+    - Excludes unreferenced sections from `__TEXT,__text`, `__TEXT,__cstring`, `__DATA,__data`, `__DATA,__bss`, and prevents dead sections from pulling unused external symbols into dynamic import stubs (`import_names` / `__stubs`).
+    - Added `--print-gc-sections` logging.
+- **Verification (`tools/verify/pe_tests.py`, `tools/verify/macho_tests.py`)**:
+  - Added `test_pe_gc_sections` in `pe_tests.py` verifying dead section discarding, size reduction, and foreign-loader execution (82/82 PASS).
+  - Added `test_macho_gc_sections` in `macho_tests.py` verifying dead section discarding, size reduction, and foreign-loader execution (88/88 PASS).
+
+## [Sprint 286] - 2026-11-29 - AVX-512VL: 128-bit & 256-bit Vector Length Extensions
+
+- **AVX-512VL Architecture & IR Opcodes (`src/zero_cc/ir/ir.h`, `src/zero_cc/ir/ir.c`, `src/zero_cc/ir/live_range.h`)**:
+  - Added 32 IR opcodes for vector length extensions (128-bit and 256-bit EVEX):
+    - 128-bit opmask-predicated arithmetic: `OP_V128_MASK_{ADD,SUB,MUL,DIV}PS`, `OP_V128_MASK_{ADD,SUB,MUL,DIV}PD`.
+    - 256-bit opmask-predicated arithmetic: `OP_V256_MASK_{ADD,SUB,MUL,DIV}PS`, `OP_V256_MASK_{ADD,SUB,MUL,DIV}PD`.
+    - 128-bit embedded broadcast arithmetic: `OP_V128_{ADD,SUB,MUL,DIV}PS_BCAST` (`{1to4}`), `OP_V128_{ADD,SUB,MUL,DIV}PD_BCAST` (`{1to2}`).
+    - 256-bit embedded broadcast arithmetic: `OP_V256_{ADD,SUB,MUL,DIV}PS_BCAST` (`{1to8}`), `OP_V256_{ADD,SUB,MUL,DIV}PD_BCAST` (`{1to4}`).
+- **Backend Machine Code & ASM Emitters (`src/zero_cc/isa/isa_backend.h`, `src/zero_cc/isa/x86_64.c`, `src/zero_cc/isa/x86_64_asm.c`)**:
+  - Added `emit_vl_mask_arith` and `emit_vl_bcast_arith` backend vtable methods and implementations.
+  - Supported EVEX Byte 2 vector length field `L'L` (0b00 = 128-bit, 0b01 = 256-bit).
+  - Supported AT&T GAS assembly emission with mask registers (`{k1}` / `{k1}{z}`) and broadcast decorators (`{1to4}`, `{1to8}`, `{1to2}`).
+- **Intrinsics Virtual Header & Cross-ISA Lowering (`src/zero_cc/core/virtual_headers.h`, `src/zero_cc/ir/ast_lowering_builtins.c`)**:
+  - Added `_mm_mask_*_ps/pd`, `_mm_maskz_*_ps/pd`, `_mm256_mask_*_ps/pd`, `_mm256_maskz_*_ps/pd`, `_mm_add_bcast_ps/pd`, `_mm256_add_bcast_ps/pd` in `<immintrin.h>`.
+  - Added scalar lane fallback lowering for portability across ISAs.
+- **Verification (`test/jit/avx512_vl_test.c`, `tools/verify/avx512_diff.py`)**:
+  - Differential gas disassembly verification via `make test-avx512` passes 24/24 runs with 82 distinct mnemonics and 0 FAIL.
+  - JIT and AOT bit-exact verification passes across all optimization levels (-O0..-O3).
+
+## [Sprint 285] - 2026-11-29 - Baremetal ARM & RISC-V Semihosting (--semihosting)
+
+- **Semihosting Architecture & CLI Option (`src/zero_cc/driver/driver_opts.h`, `src/main.c`)**:
+  - Added `--semihosting` CLI flag enabling debugger host system call trap traps for baremetal execution.
+  - Added `OP_SEMIHOSTING` IR opcode with backend emitters across all 5 target ISAs:
+    - Thumb-2 / Thumb: `bkpt 0xab` (opcode `0xbeab`).
+    - ARM / AArch32: `svc 0x123456`.
+    - RISC-V 32 & 64: `slli x0, x0, 31; ebreak; srai x0, x0, 7`.
+    - AArch64: `hlt 0xf000`.
+    - x86-64: non-trapping return 0.
+- **Baremetal Runtime Integration (`zero_rt/baremetal/os.c`)**:
+  - Updated `zero_rt` baremetal I/O backend (`baremetal_semihosting_call`) to route `sys_write`, `sys_read`, `sys_open`, `sys_close`, `sys_exit` through host semihosting traps.
+  - Rebuilt all baremetal static archives (`zero_rt_baremetal_thumb.a`, `zero_rt_baremetal_aarch32.a`, `zero_rt_baremetal_riscv32.a`, `zero_rt_baremetal_riscv64.a`, `zero_rt_baremetal_aarch64.a`, `zero_rt_baremetal_x86_64.a`).
+- **Verification (`tools/verify/baremetal_test.py`)**:
+  - Added semihosting trap instruction disassembly checks across Thumb, AArch32, and RISC-V 32/64.
+  - `make test-baremetal` passes cleanly across all targets.
+
+## [Sprint 284] - 2026-11-29 - Modern ISO C23 <stdckdint.h> Checked Integer Arithmetic
+
+- **ISO C23 `<stdckdint.h>` Virtual Header (`src/zero_cc/core/virtual_headers.h`)**:
+  - Implemented C23 checked arithmetic macros: `ckd_add(result, a, b)`, `ckd_sub(result, a, b)`, `ckd_mul(result, a, b)`.
+  - Mapped directly to compiler builtins `__builtin_ckd_add`, `__builtin_ckd_sub`, `__builtin_ckd_mul`.
+- **AST Lowering & Overflow Detection (`src/zero_cc/ir/ast_lowering_builtins.c`)**:
+  - Supported mixed-sign and mixed-width checked arithmetic.
+  - Lowered via pointer indirection to assign wrapped results into `*result` while returning a boolean overflow indicator.
+  - Corrected signed subtraction overflow condition inversion for signed operands.
+- **Verification (`tools/c23/test_c23.py`, `make test-c23`)**:
+  - Verified bit-exact differential execution against GCC 15 across -O0..-O3 in JIT and AOT modes (44/44 green).
 
 - **Cortex-M Hardware Vector Table Generation (`src/zero_cc/linker/linker.c`, `src/zero_cc/linker/linker.h`)**:
   - Implemented automatic initial Cortex-M vector table generation at offset 0 of `.text` (FLASH base) when linking in baremetal mode with `-mthumb`:

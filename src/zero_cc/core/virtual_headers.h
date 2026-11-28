@@ -135,6 +135,16 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#endif\n"
         );
     }
+    if (strcmp(name, "stdckdint.h") == 0) {
+        return strdup(
+            "#ifndef _STDCKDINT_H\n#define _STDCKDINT_H 1\n"
+            "#define __STDC_VERSION_STDCKDINT_H__ 202311L\n"
+            "#define ckd_add(R, A, B) __builtin_add_overflow((A), (B), (R))\n"
+            "#define ckd_sub(R, A, B) __builtin_sub_overflow((A), (B), (R))\n"
+            "#define ckd_mul(R, A, B) __builtin_mul_overflow((A), (B), (R))\n"
+            "#endif\n"
+        );
+    }
     if (strcmp(name, "stdbit.h") == 0) {
         return strdup(
             "#ifndef _STDBIT_H\n#define _STDBIT_H 1\n"
@@ -1396,7 +1406,56 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "static inline __mmask16 _mm512_mask_cmpeq_ps_mask(__mmask16 __k, __m512 __a, __m512 __b) { return _mm512_cmpeq_ps_mask(__a, __b) & __k; }\n"
             "static inline __mmask16 _mm512_mask_cmplt_ps_mask(__mmask16 __k, __m512 __a, __m512 __b) { return _mm512_cmplt_ps_mask(__a, __b) & __k; }\n"
             "static inline __mmask8 _mm512_mask_cmpeq_pd_mask(__mmask8 __k, __m512d __a, __m512d __b) { return _mm512_cmpeq_pd_mask(__a, __b) & __k; }\n"
-            "static inline __mmask8 _mm512_mask_cmplt_pd_mask(__mmask8 __k, __m512d __a, __m512d __b) { return _mm512_cmplt_pd_mask(__a, __b) & __k; }\n";
+            "static inline __mmask8 _mm512_mask_cmplt_pd_mask(__mmask8 __k, __m512d __a, __m512d __b) { return _mm512_cmplt_pd_mask(__a, __b) & __k; }\n"
+            /* AVX-512VL 128-bit & 256-bit Vector Length Extensions (Sprint 286) */
+            "static inline __m128 _mm_mask_add_ps(__m128 __src, __mmask8 __k, __m128 __a, __m128 __b) { return __builtin_zerocc_v128_mask_addps(__src, __k, __a, __b); }\n"
+            "static inline __m128 _mm_maskz_add_ps(__mmask8 __k, __m128 __a, __m128 __b) { return __builtin_zerocc_v128_maskz_addps(__a, __b, __k); }\n"
+            "static inline __m128 _mm_mask_sub_ps(__m128 __src, __mmask8 __k, __m128 __a, __m128 __b) { return __builtin_zerocc_v128_mask_subps(__src, __k, __a, __b); }\n"
+            "static inline __m128 _mm_maskz_sub_ps(__mmask8 __k, __m128 __a, __m128 __b) { return __builtin_zerocc_v128_maskz_subps(__a, __b, __k); }\n"
+            "static inline __m128 _mm_mask_mul_ps(__m128 __src, __mmask8 __k, __m128 __a, __m128 __b) { return __builtin_zerocc_v128_mask_mulps(__src, __k, __a, __b); }\n"
+            "static inline __m128 _mm_maskz_mul_ps(__mmask8 __k, __m128 __a, __m128 __b) { return __builtin_zerocc_v128_maskz_mulps(__a, __b, __k); }\n"
+            "static inline __m128 _mm_mask_div_ps(__m128 __src, __mmask8 __k, __m128 __a, __m128 __b) { return __builtin_zerocc_v128_mask_divps(__src, __k, __a, __b); }\n"
+            "static inline __m128 _mm_maskz_div_ps(__mmask8 __k, __m128 __a, __m128 __b) { return __builtin_zerocc_v128_maskz_divps(__a, __b, __k); }\n"
+            "static inline __m128d _mm_mask_add_pd(__m128d __src, __mmask8 __k, __m128d __a, __m128d __b) { return __builtin_zerocc_v128_mask_addpd(__src, __k, __a, __b); }\n"
+            "static inline __m128d _mm_maskz_add_pd(__mmask8 __k, __m128d __a, __m128d __b) { return __builtin_zerocc_v128_maskz_addpd(__a, __b, __k); }\n"
+            "static inline __m128d _mm_mask_sub_pd(__m128d __src, __mmask8 __k, __m128d __a, __m128d __b) { return __builtin_zerocc_v128_mask_subpd(__src, __k, __a, __b); }\n"
+            "static inline __m128d _mm_maskz_sub_pd(__mmask8 __k, __m128d __a, __m128d __b) { return __builtin_zerocc_v128_maskz_subpd(__a, __b, __k); }\n"
+            "static inline __m128d _mm_mask_mul_pd(__m128d __src, __mmask8 __k, __m128d __a, __m128d __b) { return __builtin_zerocc_v128_mask_mulpd(__src, __k, __a, __b); }\n"
+            "static inline __m128d _mm_maskz_mul_pd(__mmask8 __k, __m128d __a, __m128d __b) { return __builtin_zerocc_v128_maskz_mulpd(__a, __b, __k); }\n"
+            "static inline __m128d _mm_mask_div_pd(__m128d __src, __mmask8 __k, __m128d __a, __m128d __b) { return __builtin_zerocc_v128_mask_divpd(__src, __k, __a, __b); }\n"
+            "static inline __m128d _mm_maskz_div_pd(__mmask8 __k, __m128d __a, __m128d __b) { return __builtin_zerocc_v128_maskz_divpd(__a, __b, __k); }\n"
+            "static inline __m256 _mm256_mask_add_ps(__m256 __src, __mmask8 __k, __m256 __a, __m256 __b) { return __builtin_zerocc_v256_mask_addps(__src, __k, __a, __b); }\n"
+            "static inline __m256 _mm256_maskz_add_ps(__mmask8 __k, __m256 __a, __m256 __b) { return __builtin_zerocc_v256_maskz_addps(__a, __b, __k); }\n"
+            "static inline __m256 _mm256_mask_sub_ps(__m256 __src, __mmask8 __k, __m256 __a, __m256 __b) { return __builtin_zerocc_v256_mask_subps(__src, __k, __a, __b); }\n"
+            "static inline __m256 _mm256_maskz_sub_ps(__mmask8 __k, __m256 __a, __m256 __b) { return __builtin_zerocc_v256_maskz_subps(__a, __b, __k); }\n"
+            "static inline __m256 _mm256_mask_mul_ps(__m256 __src, __mmask8 __k, __m256 __a, __m256 __b) { return __builtin_zerocc_v256_mask_mulps(__src, __k, __a, __b); }\n"
+            "static inline __m256 _mm256_maskz_mul_ps(__mmask8 __k, __m256 __a, __m256 __b) { return __builtin_zerocc_v256_maskz_mulps(__a, __b, __k); }\n"
+            "static inline __m256 _mm256_mask_div_ps(__m256 __src, __mmask8 __k, __m256 __a, __m256 __b) { return __builtin_zerocc_v256_mask_divps(__src, __k, __a, __b); }\n"
+            "static inline __m256 _mm256_maskz_div_ps(__mmask8 __k, __m256 __a, __m256 __b) { return __builtin_zerocc_v256_maskz_divps(__a, __b, __k); }\n"
+            "static inline __m256d _mm256_mask_add_pd(__m256d __src, __mmask8 __k, __m256d __a, __m256d __b) { return __builtin_zerocc_v256_mask_addpd(__src, __k, __a, __b); }\n"
+            "static inline __m256d _mm256_maskz_add_pd(__mmask8 __k, __m256d __a, __m256d __b) { return __builtin_zerocc_v256_maskz_addpd(__a, __b, __k); }\n"
+            "static inline __m256d _mm256_mask_sub_pd(__m256d __src, __mmask8 __k, __m256d __a, __m256d __b) { return __builtin_zerocc_v256_mask_subpd(__src, __k, __a, __b); }\n"
+            "static inline __m256d _mm256_maskz_sub_pd(__mmask8 __k, __m256d __a, __m256d __b) { return __builtin_zerocc_v256_maskz_subpd(__a, __b, __k); }\n"
+            "static inline __m256d _mm256_mask_mul_pd(__m256d __src, __mmask8 __k, __m256d __a, __m256d __b) { return __builtin_zerocc_v256_mask_mulpd(__src, __k, __a, __b); }\n"
+            "static inline __m256d _mm256_maskz_mul_pd(__mmask8 __k, __m256d __a, __m256d __b) { return __builtin_zerocc_v256_maskz_mulpd(__a, __b, __k); }\n"
+            "static inline __m256d _mm256_mask_div_pd(__m256d __src, __mmask8 __k, __m256d __a, __m256d __b) { return __builtin_zerocc_v256_mask_divpd(__src, __k, __a, __b); }\n"
+            "static inline __m256d _mm256_maskz_div_pd(__mmask8 __k, __m256d __a, __m256d __b) { return __builtin_zerocc_v256_maskz_divpd(__a, __b, __k); }\n"
+            "static inline __m128 _mm_add_bcast_ps(__m128 __a, const float *__p) { return __builtin_zerocc_v128_add_bcast_ps(__a, __p); }\n"
+            "static inline __m128 _mm_sub_bcast_ps(__m128 __a, const float *__p) { return __builtin_zerocc_v128_sub_bcast_ps(__a, __p); }\n"
+            "static inline __m128 _mm_mul_bcast_ps(__m128 __a, const float *__p) { return __builtin_zerocc_v128_mul_bcast_ps(__a, __p); }\n"
+            "static inline __m128 _mm_div_bcast_ps(__m128 __a, const float *__p) { return __builtin_zerocc_v128_div_bcast_ps(__a, __p); }\n"
+            "static inline __m128d _mm_add_bcast_pd(__m128d __a, const double *__p) { return __builtin_zerocc_v128_add_bcast_pd(__a, __p); }\n"
+            "static inline __m128d _mm_sub_bcast_pd(__m128d __a, const double *__p) { return __builtin_zerocc_v128_sub_bcast_pd(__a, __p); }\n"
+            "static inline __m128d _mm_mul_bcast_pd(__m128d __a, const double *__p) { return __builtin_zerocc_v128_mul_bcast_pd(__a, __p); }\n"
+            "static inline __m128d _mm_div_bcast_pd(__m128d __a, const double *__p) { return __builtin_zerocc_v128_div_bcast_pd(__a, __p); }\n"
+            "static inline __m256 _mm256_add_bcast_ps(__m256 __a, const float *__p) { return __builtin_zerocc_v256_add_bcast_ps(__a, __p); }\n"
+            "static inline __m256 _mm256_sub_bcast_ps(__m256 __a, const float *__p) { return __builtin_zerocc_v256_sub_bcast_ps(__a, __p); }\n"
+            "static inline __m256 _mm256_mul_bcast_ps(__m256 __a, const float *__p) { return __builtin_zerocc_v256_mul_bcast_ps(__a, __p); }\n"
+            "static inline __m256 _mm256_div_bcast_ps(__m256 __a, const float *__p) { return __builtin_zerocc_v256_div_bcast_ps(__a, __p); }\n"
+            "static inline __m256d _mm256_add_bcast_pd(__m256d __a, const double *__p) { return __builtin_zerocc_v256_add_bcast_pd(__a, __p); }\n"
+            "static inline __m256d _mm256_sub_bcast_pd(__m256d __a, const double *__p) { return __builtin_zerocc_v256_sub_bcast_pd(__a, __p); }\n"
+            "static inline __m256d _mm256_mul_bcast_pd(__m256d __a, const double *__p) { return __builtin_zerocc_v256_mul_bcast_pd(__a, __p); }\n"
+            "static inline __m256d _mm256_div_bcast_pd(__m256d __a, const double *__p) { return __builtin_zerocc_v256_div_bcast_pd(__a, __p); }\n";
         static const char k_immintrin_p6[] =
             /* AVX-512 Integer SIMD Intrinsics (Sprint 202) */
             "static inline __m512i _mm512_add_epi32(__m512i __a, __m512i __b) { return __builtin_zerocc_v512_paddd(__a, __b); }\n"

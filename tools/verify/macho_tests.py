@@ -684,6 +684,51 @@ def test_macho_static_archive_linking():
                f"rc={p_run.returncode}, out={p_run.stdout}, err={p_run.stderr}")
 
 
+def test_macho_gc_sections():
+    """Verify dead section stripping (--gc-sections) and --print-gc-sections for Mach-O."""
+    with tempfile.TemporaryDirectory() as td:
+        main_c = Path(td) / "main.c"
+        live_c = Path(td) / "live.c"
+        dead_c = Path(td) / "dead.c"
+        main_obj = Path(td) / "main.o"
+        live_obj = Path(td) / "live.o"
+        dead_obj = Path(td) / "dead.o"
+        exe_nogc = Path(td) / "app_nogc"
+        exe_gc = Path(td) / "app_gc"
+
+        main_c.write_text("int live_func(void);\nint main(void) { return live_func(); }\n")
+        live_c.write_text("int live_func(void) { return 42; }\n")
+        dead_c.write_text("int unused_data[1000] = {1, 2, 3};\nint unused_func(void) { return unused_data[0]; }\n")
+
+        subprocess.run([str(ZEROCC), "-mmacho", "-c", str(main_c), "-o", str(main_obj)], check=True)
+        subprocess.run([str(ZEROCC), "-mmacho", "-c", str(live_c), "-o", str(live_obj)], check=True)
+        subprocess.run([str(ZEROCC), "-mmacho", "-c", str(dead_c), "-o", str(dead_obj)], check=True)
+
+        # Link without gc-sections
+        r_nogc = subprocess.run([str(ZEROCC), "-mmacho", str(main_obj), str(live_obj), str(dead_obj), "-o", str(exe_nogc)],
+                                capture_output=True, text=True)
+        report("Link Mach-O without --gc-sections", r_nogc.returncode == 0, r_nogc.stderr)
+
+        # Link with gc-sections and print-gc-sections
+        r_gc = subprocess.run([str(ZEROCC), "-mmacho", "-Wl,--gc-sections", "-Wl,--print-gc-sections",
+                               str(main_obj), str(live_obj), str(dead_obj), "-o", str(exe_gc)],
+                              capture_output=True, text=True)
+        report("Link Mach-O with --gc-sections", r_gc.returncode == 0, r_gc.stderr)
+        report("Mach-O --print-gc-sections logs discarded dead.o section",
+               "discarding section" in r_gc.stdout and "dead.o" in r_gc.stdout,
+               f"stdout={r_gc.stdout}")
+
+        # Size check and execution
+        size_nogc = exe_nogc.stat().st_size if exe_nogc.exists() else 0
+        size_gc = exe_gc.stat().st_size if exe_gc.exists() else 0
+        report("Mach-O --gc-sections strips dead sections", size_gc < size_nogc,
+               f"nogc={size_nogc} bytes, gc={size_gc} bytes")
+
+        p_run = subprocess.run([str(ZEROCC), "--run", str(exe_gc)], capture_output=True, text=True)
+        report("Execute Mach-O --gc-sections binary via foreign loader", p_run.returncode == 42,
+               f"rc={p_run.returncode}, err={p_run.stderr}")
+
+
 def main():
     print("=== macOS Mach-O 64-bit Verification Battery ===")
     test_macho_exe_headers()
@@ -702,6 +747,7 @@ def main():
     test_host_file_utility()
     test_macho_fat_universal_binary()
     test_macho_static_archive_linking()
+    test_macho_gc_sections()
 
     print(f"\nResult: {passed} passed, {failed} failed")
     if failed > 0:

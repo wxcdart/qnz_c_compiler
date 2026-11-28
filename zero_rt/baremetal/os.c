@@ -15,10 +15,25 @@ extern unsigned char _stack_top;
 
 volatile int g_baremetal_exit_code = 0;
 volatile int g_baremetal_has_exited = 0;
+#ifdef __SEMIHOSTING__
+volatile int g_baremetal_semihosting = 1;
+#else
+volatile int g_baremetal_semihosting = 0;
+#endif
+
+long __builtin_zerocc_semihosting(long op, void *arg);
 
 static uintptr_t s_bm_brk_cur = 0;
 
 int zeroc_rt_write(int fd, const void *buf, uint64_t count) {
+    if (g_baremetal_semihosting) {
+        long args[3];
+        args[0] = (long)(fd == 2 ? 2 : 1);
+        args[1] = (long)(uintptr_t)buf;
+        args[2] = (long)count;
+        long not_written = __builtin_zerocc_semihosting(0x05 /* SYS_WRITE */, args);
+        return (int)(count - (uint64_t)not_written);
+    }
     (void)fd;
     const char *s = (const char *)buf;
     for (uint64_t i = 0; i < count; i++) {
@@ -64,6 +79,13 @@ int zeroc_rt_getpid(void) {
 void zeroc_rt_exit_group(int code) {
     g_baremetal_exit_code = code;
     g_baremetal_has_exited = 1;
+
+    if (g_baremetal_semihosting) {
+        long args[2];
+        args[0] = 0x20026; /* ADP_Stopped_ApplicationExit */
+        args[1] = (long)code;
+        __builtin_zerocc_semihosting(0x18 /* SYS_EXIT */, args);
+    }
 
     for (;;) { }
 }

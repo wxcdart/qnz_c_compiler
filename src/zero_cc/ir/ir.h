@@ -206,6 +206,7 @@ typedef enum {
     OP_MFENCE,              /* memory fence (serialization) */
     OP_TRAP,                /* __builtin_trap / __builtin_unreachable: emit a
                              * target-specific illegal/trap instruction */
+    OP_SEMIHOSTING,         /* ARM/RISC-V semihosting call: dest = call(src1=op, src2=arg) */
     OP_SYSCALL,             /* OS syscall intrinsic (zero_rt OS boundary).
                              * Arguments (number + up to 6 operands) are packed
                              * like OP_CALL: temp_dest = arg_count, first two
@@ -625,6 +626,39 @@ typedef enum {
     OP_SVE_FMINV,      /* sve float min reduction */
     OP_SVE_FMAXV,      /* sve float max reduction */
     OP_ASAN_CHECK,     /* target-side AddressSanitizer memory access check */
+    /* AVX-512VL 128-bit & 256-bit Vector Length Extensions (Sprint 286) */
+    OP_V128_MASK_ADDPS,
+    OP_V128_MASK_SUBPS,
+    OP_V128_MASK_MULPS,
+    OP_V128_MASK_DIVPS,
+    OP_V128_MASK_ADDPD,
+    OP_V128_MASK_SUBPD,
+    OP_V128_MASK_MULPD,
+    OP_V128_MASK_DIVPD,
+    OP_V256_MASK_ADDPS,
+    OP_V256_MASK_SUBPS,
+    OP_V256_MASK_MULPS,
+    OP_V256_MASK_DIVPS,
+    OP_V256_MASK_ADDPD,
+    OP_V256_MASK_SUBPD,
+    OP_V256_MASK_MULPD,
+    OP_V256_MASK_DIVPD,
+    OP_V128_ADDPS_BCAST,
+    OP_V128_SUBPS_BCAST,
+    OP_V128_MULPS_BCAST,
+    OP_V128_DIVPS_BCAST,
+    OP_V128_ADDPD_BCAST,
+    OP_V128_SUBPD_BCAST,
+    OP_V128_MULPD_BCAST,
+    OP_V128_DIVPD_BCAST,
+    OP_V256_ADDPS_BCAST,
+    OP_V256_SUBPS_BCAST,
+    OP_V256_MULPS_BCAST,
+    OP_V256_DIVPS_BCAST,
+    OP_V256_ADDPD_BCAST,
+    OP_V256_SUBPD_BCAST,
+    OP_V256_MULPD_BCAST,
+    OP_V256_DIVPD_BCAST,
 } Opcode;
 
 #define OP_SVE_UADDV OP_SVE_ADDV
@@ -726,6 +760,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_ATOMIC_XCHG: return "ATOMIC_XCHG";
         case OP_MFENCE: return "MFENCE";
         case OP_TRAP: return "TRAP";
+        case OP_SEMIHOSTING: return "SEMIHOSTING";
         case OP_FMOV_IMM: return "FMOV_IMM";
         case OP_FLOAD: return "FLOAD";
         case OP_FSTORE: return "FSTORE";
@@ -1029,6 +1064,38 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_SVE_FMINV: return "SVE_FMINV";
         case OP_SVE_FMAXV: return "SVE_FMAXV";
         case OP_ASAN_CHECK: return "ASAN_CHECK";
+        case OP_V128_MASK_ADDPS: return "V128_MASK_ADDPS";
+        case OP_V128_MASK_SUBPS: return "V128_MASK_SUBPS";
+        case OP_V128_MASK_MULPS: return "V128_MASK_MULPS";
+        case OP_V128_MASK_DIVPS: return "V128_MASK_DIVPS";
+        case OP_V128_MASK_ADDPD: return "V128_MASK_ADDPD";
+        case OP_V128_MASK_SUBPD: return "V128_MASK_SUBPD";
+        case OP_V128_MASK_MULPD: return "V128_MASK_MULPD";
+        case OP_V128_MASK_DIVPD: return "V128_MASK_DIVPD";
+        case OP_V256_MASK_ADDPS: return "V256_MASK_ADDPS";
+        case OP_V256_MASK_SUBPS: return "V256_MASK_SUBPS";
+        case OP_V256_MASK_MULPS: return "V256_MASK_MULPS";
+        case OP_V256_MASK_DIVPS: return "V256_MASK_DIVPS";
+        case OP_V256_MASK_ADDPD: return "V256_MASK_ADDPD";
+        case OP_V256_MASK_SUBPD: return "V256_MASK_SUBPD";
+        case OP_V256_MASK_MULPD: return "V256_MASK_MULPD";
+        case OP_V256_MASK_DIVPD: return "V256_MASK_DIVPD";
+        case OP_V128_ADDPS_BCAST: return "V128_ADDPS_BCAST";
+        case OP_V128_SUBPS_BCAST: return "V128_SUBPS_BCAST";
+        case OP_V128_MULPS_BCAST: return "V128_MULPS_BCAST";
+        case OP_V128_DIVPS_BCAST: return "V128_DIVPS_BCAST";
+        case OP_V128_ADDPD_BCAST: return "V128_ADDPD_BCAST";
+        case OP_V128_SUBPD_BCAST: return "V128_SUBPD_BCAST";
+        case OP_V128_MULPD_BCAST: return "V128_MULPD_BCAST";
+        case OP_V128_DIVPD_BCAST: return "V128_DIVPD_BCAST";
+        case OP_V256_ADDPS_BCAST: return "V256_ADDPS_BCAST";
+        case OP_V256_SUBPS_BCAST: return "V256_SUBPS_BCAST";
+        case OP_V256_MULPS_BCAST: return "V256_MULPS_BCAST";
+        case OP_V256_DIVPS_BCAST: return "V256_DIVPS_BCAST";
+        case OP_V256_ADDPD_BCAST: return "V256_ADDPD_BCAST";
+        case OP_V256_SUBPD_BCAST: return "V256_SUBPD_BCAST";
+        case OP_V256_MULPD_BCAST: return "V256_MULPD_BCAST";
+        case OP_V256_DIVPD_BCAST: return "V256_DIVPD_BCAST";
         default: return "UNKNOWN";
     }
 }
@@ -1102,6 +1169,14 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_PANDD: case OP_V512_PORD: case OP_V512_PXORD: case OP_V512_PANDND:
         case OP_V512_PADDB: case OP_V512_PSUBB:
         case OP_V512_PADDW: case OP_V512_PSUBW: case OP_V512_PMULLW:
+        case OP_V128_MASK_ADDPS: case OP_V128_MASK_SUBPS: case OP_V128_MASK_MULPS: case OP_V128_MASK_DIVPS:
+        case OP_V128_MASK_ADDPD: case OP_V128_MASK_SUBPD: case OP_V128_MASK_MULPD: case OP_V128_MASK_DIVPD:
+        case OP_V256_MASK_ADDPS: case OP_V256_MASK_SUBPS: case OP_V256_MASK_MULPS: case OP_V256_MASK_DIVPS:
+        case OP_V256_MASK_ADDPD: case OP_V256_MASK_SUBPD: case OP_V256_MASK_MULPD: case OP_V256_MASK_DIVPD:
+        case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST: case OP_V128_MULPS_BCAST: case OP_V128_DIVPS_BCAST:
+        case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST:
+        case OP_V256_ADDPS_BCAST: case OP_V256_SUBPS_BCAST: case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST:
+        case OP_V256_ADDPD_BCAST: case OP_V256_SUBPD_BCAST: case OP_V256_MULPD_BCAST: case OP_V256_DIVPD_BCAST:
         case OP_V512_PMINSD:
         case OP_V512_PMAXSD:
         case OP_V512_PMINUD:
@@ -1690,6 +1765,13 @@ static inline void ir_emit_mfence(ZeroCCCompiler *c) {
 
 static inline void ir_emit_trap(ZeroCCCompiler *c) {
     ir_emit(c, (Instr){.op = OP_TRAP, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = 0, .label_idx = 0});
+}
+
+static inline void ir_emit_semihosting(ZeroCCCompiler *c, int temp_dest, int temp_op, int temp_arg) {
+    ir_emit(c, (Instr){.op = OP_SEMIHOSTING, .temp_dest = (uint32_t)temp_dest,
+                       .temp_src1 = (uint32_t)temp_op, .temp_src2 = (uint32_t)temp_arg,
+                       .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                       .imm = 0, .imm64 = 0, .label_idx = 0});
 }
 
 /* Float literal load via RIP-relative (imm64 holds rodata offset) */

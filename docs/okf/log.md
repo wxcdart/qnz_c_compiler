@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-11-28T21:02:29Z
+timestamp: 2026-11-28T23:00:02Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1848,3 +1848,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-11-28 — Updated `own-linker.md`
 - Sprint 282/283: PE/Mach-O static archive linking and Cortex-M vector table generation
+
+## 2026-11-28 — Updated `own-linker.md`
+- Sprint 284-288: C23 stdckdint, semihosting across 5 ISAs, AVX-512VL 128/256-bit extensions, PE/COFF and Mach-O gc-sections, C23 elifdef/unreachable

@@ -2109,6 +2109,8 @@ static int compile_and_link(CompileOptions *opts) {
             pe_opts.is_dll = (opts->is_shared != 0);
             pe_opts.is_gui = (opts->is_windows_gui != 0);
             pe_opts.dll_name = output;
+            pe_opts.gc_sections = (opts->gc_sections != 0);
+            pe_opts.print_gc_sections = (opts->print_gc_sections != 0);
 
             bool ok = zero_cc_pe_link_objects(output, obj_ptrs, (size_t)obj_count, &pe_opts);
 
@@ -2282,6 +2284,8 @@ static int compile_and_link(CompileOptions *opts) {
             memset(&macho_opts, 0, sizeof(macho_opts));
             macho_opts.is_dylib = (opts->is_shared != 0);
             macho_opts.dylib_name = output;
+            macho_opts.gc_sections = (opts->gc_sections != 0);
+            macho_opts.print_gc_sections = (opts->print_gc_sections != 0);
             ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
             macho_opts.cputype = (target_isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
 

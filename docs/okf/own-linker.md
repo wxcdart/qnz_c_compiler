@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's own static linker - the ELF object reader, the classic ar archive reader with greedy member extraction, symbol resolution, section layout at conventional x86-64/AArch64/AArch32/RISC-V64/RISC-V32 bases, the x86-64 far-rel32 detour-thunk pool, supported relocation sets, and per-ISA generated _start stubs. Gate: make test-linker (57/57).
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-11-28T21:02:29Z
+timestamp: 2026-11-28T23:00:02Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -327,6 +327,11 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
     - Explicit `.isr_vector` / `.vectors` section prioritization at offset 0 of `.text`.
     - Automatic default microcontroller memory map without `-T` (FLASH at `0x08000000`, 256KB; RAM at `0x20000000`, 64KB).
     - `zero_rt_baremetal_thumb.a` runtime target built and linked automatically under `-mthumb`.
+
+12. **Dead Section Stripping (--gc-sections) for PE/COFF & Mach-O (Sprint 287)**:
+    - Extended `--gc-sections` and `--print-gc-sections` dead code/data elimination to native Windows PE32+ and macOS Mach-O 64-bit multi-object linking:
+      - **PE/COFF (`pe_writer.c`)**: Roots seeded from entry points (`main`, `_main`, `WinMain`, `_start`) and dllexport symbols; worklist BFS traverses relocations and external symbol definitions across objects; unreferenced `.text`, `.rdata`, `.data`, `.bss` sections are completely excluded from the output binary.
+      - **Mach-O (`macho_writer.c`)**: Roots seeded from `_main`/`main`/`_start` (or exported symbols for dylibs); worklist BFS traverses symbol-index and section-ordinal relocations across objects; dead sections are stripped from `__text`, `__cstring`, `__data`, `__bss` and suppressed from pulling unused external symbols into `__stubs`.
 
 ## Known limitations (documented, not bugs)
 

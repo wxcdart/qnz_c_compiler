@@ -223,6 +223,8 @@ typedef struct {
     bool is_dylib;            /* Emit dynamic library (.dylib) instead of executable */
     const char *dylib_name;   /* Install name for LC_ID_DYLIB (default: filename or @rpath/name) */
     uint32_t cputype;         /* CPU_TYPE_X86_64 or CPU_TYPE_ARM64 */
+    bool gc_sections;         /* --gc-sections: dead section elimination */
+    bool print_gc_sections;   /* --print-gc-sections: log discarded sections */
 } ZeroCCMachoOptions;
 
 /**

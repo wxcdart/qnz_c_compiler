@@ -341,6 +341,8 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_round_ps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type, FILE *out);
     void (*emit_v512_round_pd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type, FILE *out);
     void (*emit_v512_bcast_arith_asm)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, FILE *out);
+    void (*emit_vl_mask_arith_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int z, int is_double, int op_type, int vl, FILE *out);
+    void (*emit_vl_bcast_arith_asm)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl, FILE *out);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue_asm)(ZeroCCCompiler *c, int pd, int esz, int pat, FILE *out);
     void (*emit_sve_pfalse_asm)(ZeroCCCompiler *c, int pd, FILE *out);
@@ -719,6 +721,8 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_round_ps)(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type);
     void (*emit_v512_round_pd)(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type);
     void (*emit_v512_bcast_arith)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type);
+    void (*emit_vl_mask_arith)(ZeroCCCompiler *c, int dst, int src1, int src2, int z, int is_double, int op_type, int vl);
+    void (*emit_vl_bcast_arith)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue)(ZeroCCCompiler *c, int pd, int esz, int pat);
     void (*emit_sve_pfalse)(ZeroCCCompiler *c, int pd);
@@ -822,6 +826,9 @@ typedef struct ZeroCCISABackend {
      * instruction (x86-64 ud2, AArch64 brk #0, RISC-V unimp). */
     void (*emit_trap)(ZeroCCCompiler *c);
     void (*emit_trap_asm)(ZeroCCCompiler *c, FILE *out);
+    /* ARM/RISC-V Semihosting call (Sprint 285) */
+    void (*emit_semihosting)(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg);
+    void (*emit_semihosting_asm)(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out);
     /* zero_san (Sprint 163+): compare-based signed-integer-overflow trap for
      * non-x86 ISAs. `res` holds the raw result of the immediately-preceding
      * add/sub/mul; `a`, `b` are the two operands (clean sign-extended, and

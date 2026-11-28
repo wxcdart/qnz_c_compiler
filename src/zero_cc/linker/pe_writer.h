@@ -221,6 +221,8 @@ typedef struct {
     bool is_gui;            /* Windows GUI subsystem instead of CUI */
     const char *dll_name;   /* Basename for export table */
     bool emit_seh;          /* Emit Windows x64 SEH .pdata/.xdata unwind tables */
+    bool gc_sections;       /* --gc-sections: dead section elimination */
+    bool print_gc_sections; /* --print-gc-sections: log discarded sections */
 } ZeroCCPeOptions;
 
 /**

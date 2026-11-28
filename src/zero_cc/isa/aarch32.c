@@ -1625,6 +1625,45 @@ static void aarch32_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
     fprintf(out, "\tudf #0\n");
 }
 
+static void aarch32_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg) {
+    if (arg_reg == 0) {
+        aarch32_emit_mov_reg(c, 1, 0);
+        if (op_reg != 0 && op_reg != -1) aarch32_emit_mov_reg(c, 0, op_reg);
+    } else {
+        if (op_reg != 0 && op_reg != -1) aarch32_emit_mov_reg(c, 0, op_reg);
+        if (arg_reg != 1 && arg_reg != -1) aarch32_emit_mov_reg(c, 1, arg_reg);
+    }
+    if (c->is_thumb) {
+        thumb_emit_u16(c, 0xBEABu); /* bkpt 0xab */
+    } else {
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0x0F123456u); /* svc 0x123456 */
+    }
+    if (dst != 0 && dst != -1) {
+        aarch32_emit_mov_reg(c, dst, 0);
+    }
+}
+
+static void aarch32_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out) {
+    const char *dst_name = (dst >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(dst) : "r0";
+    const char *op_name = (op_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(op_reg) : "r0";
+    const char *arg_name = (arg_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(arg_reg) : "r1";
+    if (arg_reg == 0) {
+        fprintf(out, "\tmov r1, r0\n");
+        if (op_reg != 0 && op_reg != -1) fprintf(out, "\tmov r0, %s\n", op_name);
+    } else {
+        if (op_reg != 0 && op_reg != -1) fprintf(out, "\tmov r0, %s\n", op_name);
+        if (arg_reg != 1 && arg_reg != -1) fprintf(out, "\tmov r1, %s\n", arg_name);
+    }
+    if (c->is_thumb) {
+        fprintf(out, "\tbkpt #0xab\n");
+    } else {
+        fprintf(out, "\tsvc #0x123456\n");
+    }
+    if (dst != 0 && dst != -1) {
+        fprintf(out, "\tmov %s, r0\n", dst_name);
+    }
+}
+
 static void aarch32_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, int op) {
     int t = BE(c)->scratch_reg1;
     if (op == ZC_OVF_OP_ADD || op == ZC_OVF_OP_SUB) {
@@ -2327,6 +2366,8 @@ void aarch32_init_backend(void) {
 
     aarch32_backend.emit_trap = aarch32_emit_trap;
     aarch32_backend.emit_trap_asm = aarch32_emit_trap_asm;
+    aarch32_backend.emit_semihosting = aarch32_emit_semihosting;
+    aarch32_backend.emit_semihosting_asm = aarch32_emit_semihosting_asm;
     aarch32_backend.emit_ovf_trap = aarch32_emit_ovf_trap;
     aarch32_backend.emit_ovf_trap_asm = aarch32_emit_ovf_trap_asm;
     aarch32_backend.emit_asan_check = aarch32_emit_asan_check;

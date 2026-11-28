@@ -176,6 +176,8 @@ void x86_emit_atomic_xchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_
 void x86_emit_mfence(ZeroCCCompiler *c);
 void x86_emit_trap(ZeroCCCompiler *c);
 void x86_emit_trap_asm(ZeroCCCompiler *c, FILE *out);
+void x86_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg);
+void x86_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out);
 void x86_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
 void x86_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
 

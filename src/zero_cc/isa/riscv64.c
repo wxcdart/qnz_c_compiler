@@ -1754,6 +1754,39 @@ static void riscv64_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
     fprintf(out, "\tunimp\n");
 }
 
+static void riscv_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg) {
+    if (arg_reg == 10) {
+        riscv_emit_u32(c, rv64_I(11, 10, 0, 0, 0x13)); /* addi a1, a0, 0 */
+        if (op_reg != 10 && op_reg != -1) riscv_emit_u32(c, rv64_I(10, op_reg, 0, 0, 0x13));
+    } else {
+        if (op_reg != 10 && op_reg != -1) riscv_emit_u32(c, rv64_I(10, op_reg, 0, 0, 0x13));
+        if (arg_reg != 11 && arg_reg != -1) riscv_emit_u32(c, rv64_I(11, arg_reg, 0, 0, 0x13));
+    }
+    riscv_emit_u32(c, 0x01f01013u); /* slli x0, x0, 31 */
+    riscv_emit_u32(c, 0x00100073u); /* ebreak */
+    riscv_emit_u32(c, 0x40705013u); /* srai x0, x0, 7 */
+    if (dst != 10 && dst != -1) {
+        riscv_emit_u32(c, rv64_I(dst, 10, 0, 0, 0x13));
+    }
+}
+
+static void riscv_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out) {
+    const char *dst_name = (dst >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(dst) : "a0";
+    const char *op_name = (op_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(op_reg) : "a0";
+    const char *arg_name = (arg_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(arg_reg) : "a1";
+    if (arg_reg == 10) {
+        fprintf(out, "\tmv a1, a0\n");
+        if (op_reg != 10 && op_reg != -1) fprintf(out, "\tmv a0, %s\n", op_name);
+    } else {
+        if (op_reg != 10 && op_reg != -1) fprintf(out, "\tmv a0, %s\n", op_name);
+        if (arg_reg != 11 && arg_reg != -1) fprintf(out, "\tmv a1, %s\n", arg_name);
+    }
+    fprintf(out, "\t.balign 16\n\t.option push\n\t.option norvc\n\tslli x0, x0, 0x1f\n\tebreak\n\tsrai x0, x0, 0x7\n\t.option pop\n");
+    if (dst != 10 && dst != -1) {
+        fprintf(out, "\tmv %s, a0\n", dst_name);
+    }
+}
+
 /* zero_san (Sprint 163): compare-based signed-overflow check + unimp.
  * `res` = raw result of the preceding add/sub/mul; `a`, `b` = the two
  * operands. Encodings verified against riscv64-linux-gnu-as (Sprint 163):
@@ -2587,6 +2620,9 @@ ZeroCCISABackend riscv64_backend = {  /* writable: ASM emit pointers are filled 
     .emit_atomic_xchg = riscv64_emit_atomic_xchg,
     .emit_mfence = riscv64_emit_mfence,
     .emit_trap = riscv64_emit_trap,
+    .emit_trap_asm = riscv64_emit_trap_asm,
+    .emit_semihosting = riscv_emit_semihosting,
+    .emit_semihosting_asm = riscv_emit_semihosting_asm,
     .emit_ovf_trap = riscv64_emit_ovf_trap,
     .emit_asan_check = riscv64_emit_asan_check,
     .emit_trap_asm = riscv64_emit_trap_asm,

@@ -2421,18 +2421,35 @@ static void x86_emit_v512_broadcastsd_asm(ZeroCCCompiler *c, int dst, int base, 
     fprintf(out, "\tvbroadcastsd\t(%%%s),%%%s\n", base_name, dst_name);
 }
 
-static void x86_emit_v512_bcast_arith_asm(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, FILE *out) {
-    const char *dst_name = x86_get_zmm_reg_name(dst);
-    const char *src1_name = x86_get_zmm_reg_name(src1);
+static void x86_emit_vl_mask_arith_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int z, int is_double, int op_type, int vl, FILE *out) {
+    (void)c;
+    const char *mnem = is_double ?
+        ((op_type == 1) ? "vsubpd" : ((op_type == 2) ? "vmulpd" : ((op_type == 3) ? "vdivpd" : "vaddpd"))) :
+        ((op_type == 1) ? "vsubps" : ((op_type == 2) ? "vmulps" : ((op_type == 3) ? "vdivps" : "vaddps")));
+    const char *d_name = (vl == 0) ? x86_get_vec_reg_name(dst) : ((vl == 1) ? x86_get_ymm_reg_name(dst) : x86_get_zmm_reg_name(dst));
+    const char *s1_name = (vl == 0) ? x86_get_vec_reg_name(src1) : ((vl == 1) ? x86_get_ymm_reg_name(src1) : x86_get_zmm_reg_name(src1));
+    const char *s2_name = (vl == 0) ? x86_get_vec_reg_name(src2) : ((vl == 1) ? x86_get_ymm_reg_name(src2) : x86_get_zmm_reg_name(src2));
+    fprintf(out, "\t%s\t%%%s,%%%s,%%%s{%%k1}%s\n", mnem, s2_name, s1_name, d_name, z ? "{z}" : "");
+}
+
+static void x86_emit_vl_bcast_arith_asm(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl, FILE *out) {
+    const char *dst_name = (vl == 0) ? x86_get_vec_reg_name(dst) : ((vl == 1) ? x86_get_ymm_reg_name(dst) : x86_get_zmm_reg_name(dst));
+    const char *src1_name = (vl == 0) ? x86_get_vec_reg_name(src1) : ((vl == 1) ? x86_get_ymm_reg_name(src1) : x86_get_zmm_reg_name(src1));
     const char *base_name = BE(c)->get_hw_reg_name(base);
     const char *mnem;
+    const char *bcast_spec;
     if (is_double) {
         mnem = (op_type == 1) ? "vsubpd" : ((op_type == 2) ? "vmulpd" : ((op_type == 3) ? "vdivpd" : "vaddpd"));
-        fprintf(out, "\t%s\t(%%%s){1to8},%%%s,%%%s\n", mnem, base_name, src1_name, dst_name);
+        bcast_spec = (vl == 0) ? "{1to2}" : ((vl == 1) ? "{1to4}" : "{1to8}");
     } else {
         mnem = (op_type == 1) ? "vsubps" : ((op_type == 2) ? "vmulps" : ((op_type == 3) ? "vdivps" : "vaddps"));
-        fprintf(out, "\t%s\t(%%%s){1to16},%%%s,%%%s\n", mnem, base_name, src1_name, dst_name);
+        bcast_spec = (vl == 0) ? "{1to4}" : ((vl == 1) ? "{1to8}" : "{1to16}");
     }
+    fprintf(out, "\t%s\t(%%%s)%s,%%%s,%%%s\n", mnem, base_name, bcast_spec, src1_name, dst_name);
+}
+
+static void x86_emit_v512_bcast_arith_asm(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, FILE *out) {
+    x86_emit_vl_bcast_arith_asm(c, dst, src1, base, is_double, op_type, 2, out);
 }
 
 /* =========================================================================

@@ -1380,6 +1380,11 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                     BE(c)->emit_trap(c);
                 }
                 break;
+            case OP_SEMIHOSTING:
+                if (BE(c)->emit_semihosting) {
+                    BE(c)->emit_semihosting(c, phys_dst, phys_src1, phys_src2);
+                }
+                break;
 
             case OP_SYSCALL: {
                 /* OS syscall intrinsic. Arguments are packed like OP_CALL:
@@ -2450,6 +2455,50 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                     BE(c)->emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 1, op_type, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->emit_v512_bcast_arith) {
                     BE(c)->emit_v512_bcast_arith(c, phys_dst, phys_src1, phys_src2, 1, op_type);
+                }
+                break;
+            }
+
+            case OP_V128_MASK_ADDPS: case OP_V128_MASK_SUBPS: case OP_V128_MASK_MULPS: case OP_V128_MASK_DIVPS:
+            case OP_V128_MASK_ADDPD: case OP_V128_MASK_SUBPD: case OP_V128_MASK_MULPD: case OP_V128_MASK_DIVPD:
+            case OP_V256_MASK_ADDPS: case OP_V256_MASK_SUBPS: case OP_V256_MASK_MULPS: case OP_V256_MASK_DIVPS:
+            case OP_V256_MASK_ADDPD: case OP_V256_MASK_SUBPD: case OP_V256_MASK_MULPD: case OP_V256_MASK_DIVPD: {
+                int vl = (instr->op >= OP_V256_MASK_ADDPS) ? 1 : 0;
+                int is_double = (instr->op >= OP_V128_MASK_ADDPD && instr->op <= OP_V128_MASK_DIVPD) ||
+                                (instr->op >= OP_V256_MASK_ADDPD && instr->op <= OP_V256_MASK_DIVPD);
+                int op_type = 0;
+                if (instr->op == OP_V128_MASK_SUBPS || instr->op == OP_V128_MASK_SUBPD ||
+                    instr->op == OP_V256_MASK_SUBPS || instr->op == OP_V256_MASK_SUBPD) op_type = 1;
+                else if (instr->op == OP_V128_MASK_MULPS || instr->op == OP_V128_MASK_MULPD ||
+                         instr->op == OP_V256_MASK_MULPS || instr->op == OP_V256_MASK_MULPD) op_type = 2;
+                else if (instr->op == OP_V128_MASK_DIVPS || instr->op == OP_V128_MASK_DIVPD ||
+                         instr->op == OP_V256_MASK_DIVPS || instr->op == OP_V256_MASK_DIVPD) op_type = 3;
+                if (c->emit_asm && BE(c)->emit_vl_mask_arith_asm) {
+                    BE(c)->emit_vl_mask_arith_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, is_double, op_type, vl, c->asm_out);
+                } else if (!c->emit_asm && BE(c)->emit_vl_mask_arith) {
+                    BE(c)->emit_vl_mask_arith(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, is_double, op_type, vl);
+                }
+                break;
+            }
+
+            case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST: case OP_V128_MULPS_BCAST: case OP_V128_DIVPS_BCAST:
+            case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST:
+            case OP_V256_ADDPS_BCAST: case OP_V256_SUBPS_BCAST: case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST:
+            case OP_V256_ADDPD_BCAST: case OP_V256_SUBPD_BCAST: case OP_V256_MULPD_BCAST: case OP_V256_DIVPD_BCAST: {
+                int vl = (instr->op >= OP_V256_ADDPS_BCAST) ? 1 : 0;
+                int is_double = (instr->op >= OP_V128_ADDPD_BCAST && instr->op <= OP_V128_DIVPD_BCAST) ||
+                                (instr->op >= OP_V256_ADDPD_BCAST && instr->op <= OP_V256_DIVPD_BCAST);
+                int op_type = 0;
+                if (instr->op == OP_V128_SUBPS_BCAST || instr->op == OP_V128_SUBPD_BCAST ||
+                    instr->op == OP_V256_SUBPS_BCAST || instr->op == OP_V256_SUBPD_BCAST) op_type = 1;
+                else if (instr->op == OP_V128_MULPS_BCAST || instr->op == OP_V128_MULPD_BCAST ||
+                         instr->op == OP_V256_MULPS_BCAST || instr->op == OP_V256_MULPD_BCAST) op_type = 2;
+                else if (instr->op == OP_V128_DIVPS_BCAST || instr->op == OP_V128_DIVPD_BCAST ||
+                         instr->op == OP_V256_DIVPS_BCAST || instr->op == OP_V256_DIVPD_BCAST) op_type = 3;
+                if (c->emit_asm && BE(c)->emit_vl_bcast_arith_asm) {
+                    BE(c)->emit_vl_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, is_double, op_type, vl, c->asm_out);
+                } else if (!c->emit_asm && BE(c)->emit_vl_bcast_arith) {
+                    BE(c)->emit_vl_bcast_arith(c, phys_dst, phys_src1, phys_src2, is_double, op_type, vl);
                 }
                 break;
             }

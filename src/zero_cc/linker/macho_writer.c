@@ -1608,11 +1608,108 @@ bool zero_cc_macho_link_objects(const char *filename,
     size_t *obj_data_off = (size_t *)calloc(obj_count, sizeof(size_t));
     size_t *obj_bss_off = (size_t *)calloc(obj_count, sizeof(size_t));
 
+    bool is_dylib = (opts && opts->is_dylib);
+
+    uint8_t **sec_live = (uint8_t **)calloc(obj_count, sizeof(uint8_t *));
+    for (size_t i = 0; i < obj_count; i++) {
+        sec_live[i] = (uint8_t *)calloc(parsed[i].section_count > 0 ? parsed[i].section_count : 1, sizeof(uint8_t));
+    }
+
+    if (opts && opts->gc_sections) {
+        typedef struct {
+            size_t obj;
+            size_t sec;
+        } MachoGcWorkItem;
+        size_t q_cap = 256, q_head = 0, q_tail = 0;
+        MachoGcWorkItem *q = (MachoGcWorkItem *)malloc(q_cap * sizeof(MachoGcWorkItem));
+
+        #define MACHO_GC_ENQUEUE(o_idx, s_idx) do { \
+            size_t _oi = (o_idx); size_t _si = (s_idx); \
+            if (_oi < obj_count && _si < parsed[_oi].section_count) { \
+                if (!sec_live[_oi][_si]) { \
+                    sec_live[_oi][_si] = 1; \
+                    if (q_tail >= q_cap) { \
+                        q_cap *= 2; \
+                        q = (MachoGcWorkItem *)realloc(q, q_cap * sizeof(MachoGcWorkItem)); \
+                    } \
+                    q[q_tail].obj = _oi; \
+                    q[q_tail].sec = _si; \
+                    q_tail++; \
+                } \
+            } \
+        } while (0)
+
+        /* Seed roots */
+        for (size_t i = 0; i < obj_count; i++) {
+            for (size_t s = 0; s < parsed[i].symbol_count; s++) {
+                const ZeroCCMachoSymParsed *sym = &parsed[i].symbols[s];
+                if (sym->sect > 0 && sym->sect <= parsed[i].section_count) {
+                    size_t sidx = (size_t)(sym->sect - 1);
+                    bool is_root = false;
+                    if (is_dylib) {
+                        if (sym->is_extern && (sym->type & ZERO_CC_N_SECT)) is_root = true;
+                    } else {
+                        if (strcmp(sym->name, "_main") == 0 ||
+                            strcmp(sym->name, "main") == 0 ||
+                            strcmp(sym->name, "_start") == 0 ||
+                            strcmp(sym->name, "start") == 0) {
+                            is_root = true;
+                        }
+                    }
+                    if (is_root) {
+                        MACHO_GC_ENQUEUE(i, sidx);
+                    }
+                }
+            }
+        }
+
+        /* Worklist propagation */
+        while (q_head < q_tail) {
+            MachoGcWorkItem item = q[q_head++];
+            const ZeroCCMachoSectParsed *sec = &parsed[item.obj].sections[item.sec];
+            for (size_t r = 0; r < sec->reloc_count; r++) {
+                const ZeroCCMachoRelocParsed *rel = &sec->relocs[r];
+                if (rel->is_extern) {
+                    if (rel->symbolnum < parsed[item.obj].symbol_count) {
+                        const ZeroCCMachoSymParsed *sym = &parsed[item.obj].symbols[rel->symbolnum];
+                        if (sym->sect > 0 && sym->sect <= parsed[item.obj].section_count) {
+                            MACHO_GC_ENQUEUE(item.obj, (size_t)(sym->sect - 1));
+                        } else if (sym->name[0] != '\0') {
+                            for (size_t k = 0; k < obj_count; k++) {
+                                for (size_t ks = 0; ks < parsed[k].symbol_count; ks++) {
+                                    const ZeroCCMachoSymParsed *t = &parsed[k].symbols[ks];
+                                    if (t->sect > 0 && t->sect <= parsed[k].section_count &&
+                                        t->is_extern && strcmp(t->name, sym->name) == 0) {
+                                        MACHO_GC_ENQUEUE(k, (size_t)(t->sect - 1));
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (rel->symbolnum > 0 && rel->symbolnum <= parsed[item.obj].section_count) {
+                        MACHO_GC_ENQUEUE(item.obj, (size_t)(rel->symbolnum - 1));
+                    }
+                }
+            }
+        }
+        free(q);
+        #undef MACHO_GC_ENQUEUE
+    } else {
+        for (size_t i = 0; i < obj_count; i++) {
+            for (size_t s = 0; s < parsed[i].section_count; s++) {
+                sec_live[i][s] = 1;
+            }
+        }
+    }
+
     /* 1. Combine sections across all objects */
     for (size_t i = 0; i < obj_count; i++) {
         /* __text */
         const ZeroCCMachoSectParsed *s_text = zero_cc_macho_find_section(&parsed[i], "__TEXT", "__text");
-        if (s_text && s_text->size > 0 && s_text->data) {
+        size_t st_idx = s_text ? (size_t)(s_text - parsed[i].sections) : 0;
+        if (s_text && s_text->size > 0 && s_text->data && sec_live[i][st_idx]) {
             text_size = macho_align_up((uint32_t)text_size, 16);
             obj_text_off[i] = text_size;
             while (text_size + s_text->size > text_cap) {
@@ -1621,11 +1718,14 @@ bool zero_cc_macho_link_objects(const char *filename,
             }
             memcpy(text_buf + text_size, s_text->data, s_text->size);
             text_size += s_text->size;
+        } else if (s_text && s_text->size > 0 && opts && opts->print_gc_sections && !sec_live[i][st_idx]) {
+            printf("zerocc: [gc-sections] discarding section '__TEXT,__text' from '%s'\n", parsed[i].name);
         }
 
         /* __cstring / rodata */
         const ZeroCCMachoSectParsed *s_ro = zero_cc_macho_find_section(&parsed[i], "__TEXT", "__cstring");
-        if (s_ro && s_ro->size > 0 && s_ro->data) {
+        size_t sr_idx = s_ro ? (size_t)(s_ro - parsed[i].sections) : 0;
+        if (s_ro && s_ro->size > 0 && s_ro->data && sec_live[i][sr_idx]) {
             rodata_size = macho_align_up((uint32_t)rodata_size, 8);
             obj_rodata_off[i] = rodata_size;
             while (rodata_size + s_ro->size > rodata_cap) {
@@ -1634,11 +1734,14 @@ bool zero_cc_macho_link_objects(const char *filename,
             }
             memcpy(rodata_buf + rodata_size, s_ro->data, s_ro->size);
             rodata_size += s_ro->size;
+        } else if (s_ro && s_ro->size > 0 && opts && opts->print_gc_sections && !sec_live[i][sr_idx]) {
+            printf("zerocc: [gc-sections] discarding section '__TEXT,__cstring' from '%s'\n", parsed[i].name);
         }
 
         /* __data */
         const ZeroCCMachoSectParsed *s_data = zero_cc_macho_find_section(&parsed[i], "__DATA", "__data");
-        if (s_data && s_data->size > 0 && s_data->data) {
+        size_t sd_idx = s_data ? (size_t)(s_data - parsed[i].sections) : 0;
+        if (s_data && s_data->size > 0 && s_data->data && sec_live[i][sd_idx]) {
             data_size = macho_align_up((uint32_t)data_size, 8);
             obj_data_off[i] = data_size;
             while (data_size + s_data->size > data_cap) {
@@ -1647,14 +1750,19 @@ bool zero_cc_macho_link_objects(const char *filename,
             }
             memcpy(data_buf + data_size, s_data->data, s_data->size);
             data_size += s_data->size;
+        } else if (s_data && s_data->size > 0 && opts && opts->print_gc_sections && !sec_live[i][sd_idx]) {
+            printf("zerocc: [gc-sections] discarding section '__DATA,__data' from '%s'\n", parsed[i].name);
         }
 
         /* __bss */
         const ZeroCCMachoSectParsed *s_bss = zero_cc_macho_find_section(&parsed[i], "__DATA", "__bss");
-        if (s_bss && s_bss->size > 0) {
+        size_t sb_idx = s_bss ? (size_t)(s_bss - parsed[i].sections) : 0;
+        if (s_bss && s_bss->size > 0 && sec_live[i][sb_idx]) {
             bss_size = macho_align_up((uint32_t)bss_size, 8);
             obj_bss_off[i] = bss_size;
             bss_size += s_bss->size;
+        } else if (s_bss && s_bss->size > 0 && opts && opts->print_gc_sections && !sec_live[i][sb_idx]) {
+            printf("zerocc: [gc-sections] discarding section '__DATA,__bss' from '%s'\n", parsed[i].name);
         }
     }
 
@@ -1673,6 +1781,7 @@ bool zero_cc_macho_link_objects(const char *filename,
             const ZeroCCMachoSymParsed *sym = &parsed[i].symbols[s];
             if (sym->is_extern && (sym->type & ZERO_CC_N_SECT) &&
                 sym->sect > 0 && sym->sect <= parsed[i].section_count) {
+                if (!sec_live[i][sym->sect - 1]) continue;
                 const ZeroCCMachoSectParsed *sec = &parsed[i].sections[sym->sect - 1];
                 int kind = 0;
                 uint64_t base = 0;
@@ -1707,11 +1816,11 @@ bool zero_cc_macho_link_objects(const char *filename,
     /* 3b. Collect unresolved external symbols for dynamic stubs */
     const char *import_names[128];
     uint32_t import_count = 0;
-    bool is_dylib = (opts && opts->is_dylib);
 
     if (!is_dylib) {
         for (size_t i = 0; i < obj_count; i++) {
             for (size_t s = 0; s < parsed[i].section_count; s++) {
+                if (!sec_live[i][s]) continue;
                 const ZeroCCMachoSectParsed *sec = &parsed[i].sections[s];
                 if (!sec->relocs || sec->reloc_count == 0) continue;
                 for (size_t r = 0; r < sec->reloc_count; r++) {
@@ -1793,6 +1902,7 @@ bool zero_cc_macho_link_objects(const char *filename,
     /* 5. Apply Relocations */
     for (size_t i = 0; i < obj_count; i++) {
         for (size_t s = 0; s < parsed[i].section_count; s++) {
+            if (!sec_live[i][s]) continue;
             const ZeroCCMachoSectParsed *sec = &parsed[i].sections[s];
             if (!sec->relocs || sec->reloc_count == 0) continue;
 
@@ -1955,6 +2065,10 @@ bool zero_cc_macho_link_objects(const char *filename,
     }
 
     /* Cleanup */
+    for (size_t i = 0; i < obj_count; i++) {
+        free(sec_live[i]);
+    }
+    free(sec_live);
     free(text_buf);
     free(rodata_buf);
     free(data_buf);

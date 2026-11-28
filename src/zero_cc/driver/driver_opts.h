@@ -58,6 +58,7 @@ typedef struct {
     const char *dep_target; /* -MT: target name in dependency file */
     int stack_protector;    /* -fstack-protector[-all|-strong]: 0=off, 1=basic, 2=all, 3=strong */
     int baremetal;          /* --baremetal / -ffreestanding */
+    int semihosting;        /* --semihosting */
     const char *linker_script; /* -T <file> */
     int gc_sections;        /* --gc-sections / -Wl,--gc-sections */
     int gc_sections_explicit; /* --gc-sections or --no-gc-sections explicitly passed */
@@ -521,6 +522,12 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         else if (strcmp(arg, "--baremetal") == 0) {
             opts->baremetal = 1;
             opts->zerocc_link = 1;
+        }
+        else if (strcmp(arg, "--semihosting") == 0) {
+            opts->semihosting = 1;
+            opts->baremetal = 1;
+            opts->zerocc_link = 1;
+            add_macro_opt(opts, 'D', "__SEMIHOSTING__=1");
         }
         else if (strcmp(arg, "-ffreestanding") == 0) {
             opts->baremetal = 1;

@@ -422,6 +422,67 @@ int main(void) {
 """, dialects=["gnu23"]),
 
     # -------------------------------------------------------------
+    # #elifdef / #elifndef chaining & unreachable() in switch
+    # -------------------------------------------------------------
+    C23Case("c23_elifdef_chain_and_unreachable", "preproc_c23", """
+#include <stddef.h>
+
+#define FOO 1
+#undef BAR
+
+static int test_directives(void) {
+    int res = 0;
+#if 0
+    res = 1;
+#elifdef BAR
+    res = 2;
+#elifdef FOO
+    res = 3;
+#else
+    res = 4;
+#endif
+
+#if 1
+    int active = 10;
+#elifdef FOO
+    int active = 20;
+#elifndef BAR
+    int active = 30;
+#else
+    int active = 40;
+#endif
+
+#if 0
+    int none = 100;
+#elifndef FOO
+    int none = 200;
+#elifndef BAR
+    int none = 300;
+#endif
+
+    return res + active + none; /* 3 + 10 + 300 = 313 */
+}
+
+static int test_unreach(int x) {
+    switch (x) {
+        case 1: return 10;
+        case 2: return 20;
+        default:
+            if (x < 0) return 0;
+            unreachable();
+    }
+}
+
+int main(void) {
+    if (test_directives() != 313) return 1;
+    if (test_unreach(1) != 10) return 2;
+    if (test_unreach(2) != 20) return 3;
+    if (test_unreach(-5) != 0) return 4;
+    return 0;
+}
+""", dialects=["gnu23"]),
+
+    # -------------------------------------------------------------
     # <stddef.h> nullptr_t, unreachable(), max_align_t (C23 7.21)
     # -------------------------------------------------------------
     C23Case("stddef_c23_features", "stddef_c23", """
@@ -744,6 +805,53 @@ int main(void) {
     if (stdc_bit_floor(ull) != (1ULL << 60)) return 29;
     unsigned long long ull2 = (1ULL << 60) + 1;
     if (stdc_bit_ceil(ull2) != (1ULL << 61)) return 30;
+
+    return 0;
+}
+""", dialects=["gnu23"]),
+
+    # -------------------------------------------------------------
+    # <stdckdint.h> checked integer arithmetic (C23 7.20)
+    # -------------------------------------------------------------
+    C23Case("stdckdint_checked_arithmetic", "stdckdint", """
+#include <stdckdint.h>
+#include <limits.h>
+#include <stdbool.h>
+
+int main(void) {
+#if !defined(__STDC_VERSION_STDCKDINT_H__) || __STDC_VERSION_STDCKDINT_H__ != 202311L
+    return 1;
+#endif
+
+    int res_i = 0;
+    bool ovf = ckd_add(&res_i, 10, 20);
+    if (ovf || res_i != 30) return 2;
+
+    ovf = ckd_add(&res_i, INT_MAX, 1);
+    if (!ovf) return 3;
+
+    ovf = ckd_sub(&res_i, 50, 20);
+    if (ovf || res_i != 30) return 4;
+
+    ovf = ckd_sub(&res_i, INT_MIN, 1);
+    if (!ovf) return 5;
+
+    ovf = ckd_mul(&res_i, 5, 6);
+    if (ovf || res_i != 30) return 6;
+
+    ovf = ckd_mul(&res_i, INT_MAX, 2);
+    if (!ovf) return 7;
+
+    unsigned int res_u = 0;
+    ovf = ckd_add(&res_u, (unsigned int)UINT_MAX, 1U);
+    if (!ovf) return 8;
+
+    ovf = ckd_sub(&res_u, 0U, 1U);
+    if (!ovf) return 9;
+
+    long long res_ll = 0;
+    ovf = ckd_mul(&res_ll, (long long)1000000, (long long)2000000);
+    if (ovf || res_ll != 2000000000000LL) return 10;
 
     return 0;
 }

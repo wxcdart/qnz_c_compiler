@@ -316,6 +316,20 @@ void x86_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
     fprintf(out, "\tud2\n");
 }
 
+void x86_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg) {
+    (void)op_reg;
+    (void)arg_reg;
+    if (dst >= 0) x86_emit_mov_imm(c, dst, 0);
+}
+
+void x86_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out) {
+    (void)op_reg;
+    (void)arg_reg;
+    if (dst >= 0 && BE(c)->get_hw_reg_name) {
+        fprintf(out, "\tmovq\t$0, %%%s\n", BE(c)->get_hw_reg_name(dst));
+    }
+}
+
 /* OS syscall (SysV AMD64): eax = number, rdi/rsi/rdx/r10/r8/r9 = args 1-6.
  * The result is left in rax (VREG_0). */
 void x86_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *arg_temps) {
