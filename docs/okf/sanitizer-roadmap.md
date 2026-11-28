@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Target-Side Sanitizer (zero_san) Design & Roadmap
-description: Analysis and phased roadmap for an optional, parked target-side safety-check feature (zero_san) — a codegen-first UBSan-lite signed-overflow check, with bounds, leaks, and ASan/LSan scoped out and justified.
+description: Analysis and phased roadmap for the implemented target-side safety-check feature (zero_san) — v1 codegen-first signed-integer-overflow checks (`OP_OVF_TRAP`, both x86-64 emitters) SHIPPED in Sprint 116; cross-ISA extension shipped Sprints 163/166/174; div/zero/rem/zero/shift-count traps shipped Sprint 166; `-fsanitize-trap` reporting shipped Sprint 167; `-fsanitize=leak` freestanding atexit report shipped Sprint 169; full UBSan (null/vla-bound/ptr-overflow/bool) shipped across all 5 ISAs in Sprint 266; Target-Side AddressSanitizer (ASan) shipped across all 5 ISAs in Sprints 256/268/271. Bounds checking and LSan-grade reachability remain scoped out.
 resource: sanitizer/roadmap
 tags: [sanitizer, zero_san, codegen, ubsan, overflow, bounds, asan, lsan, leak, roadmap, design, safety]
 timestamp: 2026-11-28T03:40:56Z
@@ -12,10 +12,11 @@ status: active
 
 # Target-Side Sanitizer (`zero_san`) — Design & Roadmap
 
-> **Status: Phase 1 IMPLEMENTED (Sprint 116, x86-64, both emitters, `-fsanitize=undefined`); cross-ISA extension (aarch64 / riscv64 / riscv32 width-4) SHIPPED in Sprint 163, §4c; div-by-zero / rem-by-zero / shift-count checks (all 4 ISAs) SHIPPED in Sprint 166 follow-on, §4e; `-fsanitize-trap` runtime diagnostics SHIPPED in Sprint 167, §4f; OVF-check live-operand clobber (the `f64loop` -O2/-O3 cross-ISA miscompile) FIXED in Sprint 168, §4g; `-fsanitize=leak` freestanding atexit leak report SHIPPED in Sprint 169, §4h; RV32 width-8 64-bit signed-overflow & UB checks SHIPPED in Sprint 174, §4i; Full UndefinedBehaviorSanitizer (UBSan) null pointer, vla bound, ptr overflow, and bool checks SHIPPED in Sprint 266, §4j.**
+> **Status: Phase 1 IMPLEMENTED (Sprint 116, x86-64, both emitters, `-fsanitize=undefined`); cross-ISA extension (aarch64 / riscv64 / riscv32 width-4) SHIPPED in Sprint 163, §4c; div-by-zero / rem-by-zero / shift-count checks (all 4 ISAs) SHIPPED in Sprint 166 follow-on, §4e; `-fsanitize-trap` runtime diagnostics SHIPPED in Sprint 167, §4f; OVF-check live-operand clobber (the `f64loop` -O2/-O3 cross-ISA miscompile) FIXED in Sprint 168, §4g; `-fsanitize=leak` freestanding atexit leak report SHIPPED in Sprint 169, §4h; RV32 width-8 64-bit signed-overflow & UB checks SHIPPED in Sprint 174, §4i; Full UndefinedBehaviorSanitizer (UBSan) null pointer, vla bound, ptr overflow, and bool checks SHIPPED in Sprint 266, §4k.**
 > Sections below preserve the traced invariants and cost analysis; **§4-as-built** records the
 > shipped mechanism and the traps found while landing it. Phase 2 (bounds) remains parked;
-> ASan/LSan remain out of scope per §8.
+> LSan-grade reachability remains out of scope per §8. ASan is shipped across all 5 ISAs
+> (§4j Sprint 256 x86-64, §4l Sprint 268 AArch64/RISC-V 64, §4m Sprint 271 AArch32).
 
 ## 4-as-built. Phase 1 as shipped (Sprint 116)
 
@@ -250,9 +251,11 @@ shift). `[ovf=0/1/2]` keep the original post-ALU rule.
 
 ZeroCC today has **host-side** sanitizers only — `make asan` builds the *compiler* with
 `-fsanitize=address,undefined`, which finds bugs in ZeroCC's own C, not in compiled programs.
-It has **no target-side** instrumentation: `zerocc -fsanitize=address prog.c` is tolerated and
-ignored, and the output contains no `__asan` symbols. This page plans the (optional)
-target-side feature.
+It also has **target-side** instrumentation: `zerocc -fsanitize=undefined prog.c` (and the
+`-fsanitize=address`, `-fsanitize=null`, `-fsanitize=vla-bound`, `-fsanitize=pointer-overflow`,
+`-fsanitize=bool`, and `-fsanitize-trap` variants) emits `OP_OVF_TRAP`/`OP_ASAN_CHECK` checks
+in both JIT and AOT paths across all 5 ISAs (see §4-as-built through §4m). This page
+documents the design, the shipped mechanism, and the remaining scoped-out work.
 
 ### 4f. Sprint 167 — `-fsanitize-trap` runtime diagnostics (op + width + value report)
 
@@ -479,7 +482,7 @@ Sprint 256 implements target-side AddressSanitizer (`-fsanitize=address`) for x8
 - **Verification (`tools/verify/asan_tests.py`, `Makefile`)**:
   - Added `make test-target-asan` executing clean memory operations and buffer overflow trap tests across `-O0..-O3` in both JIT and AOT modes (16/16 green).
 
-### 4j. Sprint 266 — Full UndefinedBehaviorSanitizer (UBSan) Soundness & Trapping Battery
+### 4k. Sprint 266 — Full UndefinedBehaviorSanitizer (UBSan) Soundness & Trapping Battery
 
 Sprint 266 implements full GCC/Clang-compatible UBSan runtime checking and error reporting across all target ISAs:
 
@@ -536,7 +539,8 @@ the freestanding path) sits on a thinner test track than the host path.
 | **Alignment** | per-access (size in opcode) | Low, **but non-conformant to trap on x86** | excluded from v1 |
 | **Type-based bounds** | thread array-length to codegen, all backends | **High**, and *inherently partial* (array-lvalues only, not pointers) | later / parked |
 | **Leaks** | allocator + at-exit (in `zero_rt/heap.c`) | Low (freestanding), **no codegen** | later, separate |
-| **ASan / LSan-grade** | shadow memory + per-access ×3 + redzone allocator + DWARF | **Major** | **out of scope** |
+| **ASan** | shadow memory + per-access ×3 + redzone allocator | **Major** | **shipped** — Sprints 256/268/271, all 5 ISAs (§4j/§4l/§4m) |
+| **LSan-grade** | shadow memory + per-access tracing + DWARF emitter | **Major** | **out of scope** — no DWARF emitter yet; see §8 |
 
 Two structural facts drive the costs:
 - **The per-access surface is the wall.** There are ~49 memory-access emission sites in the
@@ -611,16 +615,31 @@ analogue of `__lsan_ignore_object`).
 | **1 — v1** | Signed-int-overflow, x86-64, *both* emitters, opt-in, checks-on validation | Small-to-medium, low-risk (additive) | **Optional** — architecture de-risk + freestanding-debug niche |
 | **2 — bounds** | Thread array-length to codegen, 3 backends, array-lvalue-only (partial) | Large, cross-cutting | Parked — only if v1 proves out *and* there's demand |
 | **3 — leaks** | Crude at-exit report in `zero_rt/heap.c` + root/ignore set. No codegen | Low (runtime-only) | Later — once the freestanding path is a real deliverable |
-| **ASan/LSan** | Shadow memory + per-access ×3 + redzone allocator + DWARF | Major, high-risk | **Out of scope** — re-enter only if the goal shifts to "production toolchain" |
+| **ASan** | Shadow memory + per-access ×3 + redzone allocator + DWARF | Major, high-risk | **Shipped** — Sprints 256/268/271, all 5 ISAs (§4j/§4l/§4m) |
+| **LSan-grade** | Shadow memory + per-access tracing + DWARF | Major, high-risk | **Out of scope** — re-enter only if the goal shifts to "production toolchain" |
 
 ## 6. Gating — when this actually starts
 
-`zero_san` was originally parked behind three prerequisites, two of which are now **complete**:
-1. ✅ **Conformance `REJECT` burn-down (Completed in Sprint 89):** `REJECT` is now **0** and `MISCOMPILE` is **0** across the entire 3,940-test `c-torture` corpus (**3,676 `PASS`** as of Sprint 109; see [c-torture Conformance Gate](./c-torture-gate.md) — since raised to **3,740 `PASS`** at Sprint 115l, still 0/0).
-2. ✅ **Header-monolith modularization (Completed in Sprints 76–83):** `preprocessor.h` (`preprocessor.c` + `virtual_headers.h`), `definitions.h` (`decl_struct.c`, `decl_local.h`, `type_parser.h`), `compile_unit.h` (`compile_unit.c`), and `ast_lowering_expr.c` (`ast_lowering_{expr,call,builtins,assign,binop}.c`) are now split into dedicated translation units (see [Architecture](./architecture-pipeline.md)).
-3. **Remaining priority before `zero_san`:** the `SKIP-TARGET:int128` item is effectively closed — the cross-ISA `__int128` gate (`make test-isa128`) is green (144/144) and the residual c-torture `SKIP-TARGET` entries are explicit DejaGnu target/extension skips. The remaining listed prerequisite is the "compile a real project" differential gate (a higher-value miscompile oracle than target-side sanitizers).
+`zero_san` Phase 1 (signed-integer-overflow) shipped in **Sprint 116**; the remaining
+prerequisites that were tracked before it shipped are now **complete**:
 
-**Entry condition for Phase 1:** after `int128` and the real-project gate, *and* only if the team wants (a) the small, safe, conformant piece that de-risks the `zero_san` architecture, or (b) a freestanding-debug differentiator. **v1 is optional and niche** — worth doing as a bounded, conformant, architecture-de-risking step, *not* as a strategic priority.
+1. ✅ **Conformance `REJECT` burn-down (Completed in Sprint 89):** `REJECT` is now **0** and
+   `MISCOMPILE` is **0** across the entire 3,940-test `c-torture` corpus (**3,676 `PASS`** as of
+   Sprint 109; see [c-torture Conformance Gate](./c-torture-gate.md) — since raised to **3,740
+   `PASS`** at Sprint 115l, still 0/0).
+2. ✅ **Header-monolith modularization (Completed in Sprints 76–83):** `preprocessor.h`
+   (`preprocessor.c` + `virtual_headers.h`), `definitions.h` (`decl_struct.c`, `decl_local.h`,
+   `type_parser.h`), `compile_unit.h` (`compile_unit.c`), and
+   `ast_lowering_expr.c` (`ast_lowering_{expr,call,builtins,assign,binop}.c`) are now split
+   into dedicated translation units (see [Architecture](./architecture-pipeline.md)).
+3. ✅ **`SKIP-TARGET:int128`:** effectively closed — the cross-ISA `__int128` gate
+   (`make test-isa128`) is green (144/144); residual c-torture `SKIP-TARGET` entries are
+   explicit DejaGnu target/extension skips.
+
+The companion "compile a real project" differential gate remains open in parallel (it is a
+higher-value miscompile oracle than target-side sanitizers) but is no longer a hard blocker for
+`zero_san` — Phase 1 is promoted to **Current Priorities #1** in
+[`docs/ZEROCC_Development_Plan.md`](../../docs/ZEROCC_Development_Plan.md).
 
 > **Re-evaluated (promoted):** `zero_san` Phase 1 (signed-integer-overflow) is now **Current Priorities #1** in [`docs/ZEROCC_Development_Plan.md`](../../docs/ZEROCC_Development_Plan.md), started under clause (a) above (architecture de-risking) — the real-project differential gate remains open in parallel and is no longer a hard blocker. The companion canary-stack work (`-fstack-protector`) is Current Priorities #2 and follows this page’s *runtime-follows-link-mode* pattern (cookie/`__stack_chk_fail` in `zero_rt` for the freestanding path).
 
@@ -640,7 +659,7 @@ analogue of `__lsan_ignore_object`).
    stderr before the bare trap (report first, trap second, per-ISA signal kept). Site info
    stays op-level: no file:line until a DWARF emitter exists.
 
-### 4g. Sprint 268 — Target-Side AddressSanitizer (ASan) Multi-ISA Raw Emitters (AArch64 & RISC-V 64)
+### 4l. Sprint 268 — Target-Side AddressSanitizer (ASan) Multi-ISA Raw Emitters (AArch64 & RISC-V 64)
 
 Sprint 268 brings full Target-Side ASan (`-fsanitize=address`) support to AArch64 and RISC-V 64:
 - **`OP_ASAN_CHECK` Raw & ASM Emitters**: Implemented in `aarch64.c`, `aarch64_asm.c`, `riscv64.c`, `riscv_asm.c`. Computes shadow address `(addr >> 3) + __asan_shadow_offset`, checks poisoned byte, and reports stack/global buffer overflows.
@@ -648,7 +667,7 @@ Sprint 268 brings full Target-Side ASan (`-fsanitize=address`) support to AArch6
 - **Early `__asan_init` Entry Hook**: Emits `ir_emit_call(c, "__asan_init")` at `main` entry so shadow mapping is initialized deterministically before any stack unpoisoning occurs.
 - **Verified**: Fully verified under QEMU on stack overflow (`asan_overflow.c`), global overflow (`asan_global_overflow.c`), and clean execution (`san_ok_no_overflow.c`). Passed full `san_sweep.py` battery (786 ok, 0 FAIL).
 
-### 4h. Sprint 271 — Target-Side AddressSanitizer (ASan) AArch32 Multi-ISA Completion
+### 4m. Sprint 271 — Target-Side AddressSanitizer (ASan) AArch32 Multi-ISA Completion
 
 Sprint 271 completes the 5-ISA target ASan matrix by adding AArch32 raw and assembly emitters:
 - **AArch32 `OP_ASAN_CHECK` Emitter**: Implemented raw binary machine code and text assembly emission in `src/zero_cc/isa/aarch32.c`. Computes shadow byte address `(addr >> 3) + __asan_shadow_offset`, loads shadow byte, and checks poisoned state `(addr & 7) >= val`.
@@ -656,20 +675,24 @@ Sprint 271 completes the 5-ISA target ASan matrix by adding AArch32 raw and asse
 - **Runtime Normalization**: Normalized `zeroc_rt_mmap` signatures across 32-bit and 64-bit architectures in `zero_rt/rt_os.h`, `zero_rt/linux/os.c`, `zero_rt/baremetal/os.c`.
 - **Verified**: Full 5-ISA ASan matrix (x86-64, AArch64, AArch32, RISC-V 64, RISC-V 32) passes 38/38 in `tools/verify/asan_tests.py`.
 
-## 8. Why ASan/LSan is out of scope (cost decomposition)
+## 8. Why LSan-grade reachability is out of scope (cost decomposition)
 
-Full parity requires: **per-access codegen** (~49 memory-op sites in x86-64 ×3 ISAs, all
-correctness-critical), **shadow memory** laid out per-ISA, a **redzone allocator**,
-**stack-frame redzone** instrumentation, a **runtime** (`libasan` equivalent + libc
-interceptors), and — for a *useful* report — a **DWARF emitter**, which **ZeroCC does not
-currently emit at all**.
+**Target-Side AddressSanitizer (ASan) is shipped** across all 5 ISAs (x86-64 Sprint 256,
+AArch64/RISC-V 64 Sprint 268, AArch32 Sprint 271 — see §4l/§4m), verified 38/38 in
+`tools/verify/asan_tests.py`. ASan itself required per-access codegen (~49 memory-op sites
+in x86-64 ×3 ISAs), shadow memory per-ISA, a redzone allocator, stack-frame redzone
+instrumentation, and runtime shims — all implemented.
 
-The decisive reason isn't line count; it's **risk × opportunity cost, specific to ZeroCC**:
-a feature that rewrites *every memory op in three backends* is disproportionately likely to
-*introduce* the exact failure mode this project exists to prevent (miscompiles), and the effort
-earns more on conformance and multi-ISA correctness. Re-enter only if the goal shifts from
-"correct multi-ISA research compiler" to "production toolchain for large codebases," where ASan
-becomes table stakes.
+**LSan-grade reachability** (heap leak detection via object-graph tracing) remains out of scope.
+It is a *separate, cheaper, non-codegen* workstream: leaks are about allocation *lifetime*, not a
+single instruction, so they don't fit `OP_OVF_TRAP`. `zero_rt/core/heap.c` (a 180-line single-arena
+allocator) plus `zeroc_rt_leak_ignore` / at-exit reporting cover the freestanding leak-report
+use case (shipped Sprint 169, §4h). Full LSan reachability requires shadow memory + per-access
+tracing ×4 ISAs + a DWARF emitter for useful reports — ZeroCC does not currently emit DWARF,
+and the risk × opportunity cost is unfavorable: rewriting every memory op in three backends is
+disproportionately likely to introduce the exact miscompiles this project exists to prevent.
+Re-enter only if the goal shifts from "correct multi-ISA research compiler" to "production
+toolchain for large codebases," where leak reachability becomes table stakes.
 
 ---
 
