@@ -1077,9 +1077,10 @@ test-avx512: $(ZC_BIN)
 	@python3 tools/verify/avx512_diff.py
 
 # Cross-ISA dynamic loading differential gate (Sprint 182): tests in-process
-# dynamic loader (zero_rt/dlfcn/dynlink.c) across all 4 target ISAs (x86-64,
-# aarch64, riscv64, riscv32 under QEMU), verifying DSO mapping, relocation
-# handlers, constructor/destructor ordering, dladdr, and architecture rejection.
+# dynamic loader (zero_rt/dlfcn/dynlink.c) across all 5 target ISAs (x86-64,
+# aarch64, aarch32, riscv64, riscv32 under QEMU), verifying DSO mapping,
+# relocation handlers, constructor/destructor ordering, dladdr, and
+# architecture rejection.
 test-dlfcn-isa:
 	@python3 tools/verify/dlfcn_isa_diff.py
 
