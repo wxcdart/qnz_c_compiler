@@ -180,3 +180,82 @@ Key distinction after Sprints 22–29: every former **C-tier** correctness bug w
 13. ~~**`-S` float emit completeness**~~ — **Fixed (Sprint 30)**: 3-operand `addsd`/`subsd`/`mulsd`/`divsd` aliasing, `ucomisd`/`fcmp` compares (`emit_fp_cmp_asm`), `movsd` for 8-byte rodata doubles, `VLOADSS` widen / `VSTORESS` narrow via `xmm15`, `OP_CMP_ZERO` (`testq`). Also surfaced two MC-path bugs: **C12** (`ucomisd` leaves SF/OF clear → signed setcc wrong; now `CC_FLT_*` → `setb/setbe/seta/setae`) and **C13** (REX emitted before the `0x66`/`F2` legacy prefix in `fp_cmp`/`vstoress`/`fp_neg`). `-S` float parity verified: 84/84 battery, a5/e11 rc=0.
 8. **M1** ~~error (not truncate) on identifiers >127~~ — **Fixed**: emit clean fatal diagnostic on identifiers exceeding 127 chars.
 9. **H1** ~~raise parser stack or iterate the expression recursion~~ — **Fixed**: raised stack to 64MB and added expression depth guard (clean error at 151+).
+
+---
+
+## Sprint 283 Addendum — Newer-Feature Fragility Probes (Sprint 29+)
+
+**Method**: Probe-based differential testing — zerocc JIT (`--run`) and AOT (`-o`)
+vs gcc-15 reference at `-O0` and `-O2`. Targets features added after the original
+(Sprint ~29) analysis: C23, `__float128`, LTO, `--gc-sections`, PE/COFF, Mach-O,
+AVX-512 EVEX, target ASan.
+
+---
+
+### CONFIRMED FRAGILITY
+
+#### N1. `__float128` `Q` literal suffix not parsed — LOW/MEDIUM
+
+**Symptom**: `__float128 a = 1.5Q;` fails with
+`error: expected ';' after declaration of 'a' (near 'Q')`.
+
+The `__float128` type itself works correctly in both JIT and AOT when initialized
+from a double (`a = 1.0;`). Only the GCC `Q`/`q` suffix for `__float128` float
+literals is unrecognized by the lexer.
+
+**Probe**: `/tmp/frag_probes/float128_arith.c` — zerocc JIT rc=1, AOT rc=1;
+gcc-15 rc=0 out=`3.8`. `/tmp/frag_probes/float128_notype.c` (double init) passes
+both modes.
+
+**Root cause**: Lexer (`scan.h`/`lexer.c`) does not recognize `Q`/`q` as a
+`__float128` float-literal suffix.
+
+**Fix direction**: Add `Q`/`q` suffix handling in the lexer float-literal path,
+producing `__float128`-typed literal nodes.
+
+**Scope**: Isolated to literal syntax. `__float128` arithmetic, comparisons, ABI,
+and return paths are verified working (`test/jit/int128_float128.c` passes;
+`make test-isa128` 144/144).
+
+---
+
+### NO FRAGILITY FOUND
+
+All probes below pass zerocc JIT + AOT vs gcc-15 at `-O0` and `-O2`:
+
+| Feature | Probe | Result |
+|---------|-------|--------|
+| C23 `true`/`false` keywords | c23_truefalse.c | PASS (`sizeof(true)==1`) |
+| C23 `constexpr` data | c23_constexpr.c | PASS |
+| C23 `nullptr` | c23_nullptr.c | PASS (rc=0; cosmetic `printf` `(nil)` vs `0` diff only) |
+| C23 `#embed` w/ params | c23_embed.c | PASS |
+| `__float128` type (double init) | float128_simple/notype.c | PASS JIT + AOT |
+| `__float128` comparison | float128_compare.c | PASS (double init) |
+| LTO cross-TU inlining | lto_cross_tu_*.c | PASS (both rc=0, out=`42`) |
+| `--gc-sections` dead stripping | gc_sections.c | PASS |
+| PE/COFF `.exe` output | pe_output.c | PASS (MZ magic `4d5a`) |
+| Mach-O `.o` output | macho_output.c | PASS (MH_MAGIC_64 `feedfacf`) |
+| AVX-512 EVEX encoding | `make test-avx512` | PASS 20/20, 82 mnemonics, 0 FAIL |
+| Target ASan (x86-64) | asan_stack_sanitize.c | PASS (matches gcc-15 exactly) |
+
+---
+
+### NOT REPRODUCIBLE / INCONCLUSIVE
+
+**ASan stack/heap redzone** — Probes writing `buf[32]`/`buf[256]` on a 16-byte
+buffer with `-fsanitize=address` did not trap under either zerocc or gcc-15 — the
+overflow did not hit a redzone due to stack layout. Matches gcc behavior exactly;
+not a zerocc-specific issue. The `test-san` gate (786 ok / 0 FAIL) confirms ASan
+traps on patterns that actually hit redzones (`test/san/san_trap_*.c`).
+
+---
+
+### RECOMMENDATIONS
+
+1. **Fix `__float128` `Q` suffix lexing** — low effort, eliminates the only
+   confirmed fragility in this addendum.
+2. **Add `Q`-suffix probe to test corpus** — extend
+   `test/jit/int128_float128.c` with `Q`-suffix literal initialization.
+3. **No action needed** for ASan, AVX-512, LTO, `--gc-sections`, PE/Mach-O, or
+   C23 — all verified passing against gcc-15 references.
+
