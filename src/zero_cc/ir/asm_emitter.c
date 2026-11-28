@@ -1741,7 +1741,30 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         LOWER_V512_ASM(OP_V512_PMAXUD, v512_pmaxud)
         LOWER_V512_ASM(OP_V512_PERMD, v512_permd)
         LOWER_V512_ASM(OP_V512_PERMPS, v512_permps)
+        LOWER_V512_ASM(OP_V512_MINPS, v512_minps)
+        LOWER_V512_ASM(OP_V512_MAXPS, v512_maxps)
+        LOWER_V512_ASM(OP_V512_MINPD, v512_minpd)
+        LOWER_V512_ASM(OP_V512_MAXPD, v512_maxpd)
+        LOWER_V512_ASM(OP_V512_PMINSQ, v512_pminsq)
+        LOWER_V512_ASM(OP_V512_PMAXSQ, v512_pmaxsq)
+        LOWER_V512_ASM(OP_V512_PMINUQ, v512_pminuq)
+        LOWER_V512_ASM(OP_V512_PMAXUQ, v512_pmaxuq)
 #undef LOWER_V512_ASM
+
+#define LOWER_V512_UNOP_ASM(OPCODE, FN) \
+        case OPCODE: \
+            if (BE(c)->emit_##FN##_asm) { \
+                BE(c)->emit_##FN##_asm(c, phys_dst, phys_src1, (int)instr->cond, out); \
+            } \
+            return;
+
+        LOWER_V512_UNOP_ASM(OP_V512_CONFLICTD, v512_conflictd)
+        LOWER_V512_UNOP_ASM(OP_V512_CONFLICTQ, v512_conflictq)
+        LOWER_V512_UNOP_ASM(OP_V512_EXPANDD, v512_expandd)
+        LOWER_V512_UNOP_ASM(OP_V512_EXPANDQ, v512_expandq)
+        LOWER_V512_UNOP_ASM(OP_V512_COMPRESSD, v512_compressd)
+        LOWER_V512_UNOP_ASM(OP_V512_COMPRESSQ, v512_compressq)
+#undef LOWER_V512_UNOP_ASM
 
         /* ARM SVE Scalable Vector Extension (Sprint 203) */
         case OP_SVE_PTRUE:

@@ -320,6 +320,20 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_pmaxud_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_permd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_permps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_minps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_maxps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_minpd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_maxpd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_pminsq_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_pmaxsq_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_pminuq_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_pmaxuq_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_conflictd_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_conflictq_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_expandd_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_expandq_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_compressd_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_compressq_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue_asm)(ZeroCCCompiler *c, int pd, int esz, int pat, FILE *out);
     void (*emit_sve_pfalse_asm)(ZeroCCCompiler *c, int pd, FILE *out);
@@ -677,6 +691,20 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_pmaxud)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_permd)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_permps)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_minps)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_maxps)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_minpd)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_maxpd)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_pminsq)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_pmaxsq)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_pminuq)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_pmaxuq)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_conflictd)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_conflictq)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_expandd)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_expandq)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_compressd)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_compressq)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue)(ZeroCCCompiler *c, int pd, int esz, int pat);
     void (*emit_sve_pfalse)(ZeroCCCompiler *c, int pd);

@@ -49,6 +49,11 @@ REQUIRED_MNEMONICS = {
     "vaddps", "vsubps", "vmulps", "vdivps", "vaddpd", "vmovups",
     "vpaddd", "kmovw", "kandw", "korw",
     "vpminsd", "vpmaxsd", "vpminud", "vpmaxud", "vpermd", "vpermps",
+    "vminps", "vmaxps", "vminpd", "vmaxpd",
+    "vpminsq", "vpmaxsq", "vpminuq", "vpmaxuq",
+    "vpconflictd", "vpconflictq",
+    "vpexpandd", "vpexpandq",
+    "vpcompressd", "vpcompressq",
 }
 
 

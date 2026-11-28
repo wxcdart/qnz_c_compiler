@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-11-28T16:02:54Z
+timestamp: 2026-11-28T17:16:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1839,3 +1839,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-11-28 — Updated `isa-backends.md`
 - Sprint 275 Cortex-M Thumb-2 & Sprint 276 RV32 soft-float
+
+## 2026-11-28 — Updated `frontend-and-types.md`
+- Sprint 279 Declarator stack parameter bounds protection
+
+## 2026-11-28 — Updated `isa-backends.md`
+- Sprint 278 AVX-512 extensions: float/double min/max, 64-bit int min/max, CD conflict detection, expand/compress

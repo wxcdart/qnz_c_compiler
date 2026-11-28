@@ -2321,6 +2321,53 @@ static void x86_emit_v512_permd_asm(ZeroCCCompiler *c, int dst, int src1, int sr
 static void x86_emit_v512_permps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpermps", dst, src1, src2, mask_mode, out);
 }
+static void x86_emit_v512_unop_asm(ZeroCCCompiler *c, const char *mnem, int dst, int src, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    fprintf(out, "\t%s\t%%%s,%%%s%s\n", mnem, x86_get_zmm_reg_name(src), x86_get_zmm_reg_name(dst), mstr);
+}
+static void x86_emit_v512_minps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vminps", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_maxps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vmaxps", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_minpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vminpd", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_maxpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vmaxpd", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_pminsq_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vpminsq", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_pmaxsq_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vpmaxsq", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_pminuq_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vpminuq", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_pmaxuq_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vpmaxuq", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_conflictd_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpconflictd", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_conflictq_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpconflictq", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_expandd_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpexpandd", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_expandq_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpexpandq", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_compressd_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpcompressd", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_compressq_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpcompressq", dst, src, mask_mode, out);
+}
 
 /* =========================================================================
  * GNU __int128 (Sprint 109): 128-bit ops, GAS text forms. Mirrors the raw

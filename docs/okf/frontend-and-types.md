@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-11-28T03:40:56Z
+timestamp: 2026-11-28T17:16:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -615,6 +615,13 @@ ZeroCC supports key C23 language and preprocessor features verified by the diffe
   - Enumerator values wrap modulo underlying type range (e.g. 256 wraps to 0 in `uint8_t`, two's complement wrapping).
 - **Standard Library Headers (`<stddef.h>`)**:
   - `nullptr_t` (typedef of `typeof(nullptr)`), `unreachable()` (`__builtin_unreachable()`), and `max_align_t`.
+
+## Declarator Stack Parameter Bounds & Protection (Sprint 279)
+
+The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) constructs function prototype chains and parameter lists:
+- **Parameter Capacity**: `ZeroCCDeclaratorChunk.param_tis` capacity was expanded from 16 to 64 (`param_tis[64]`), matching compiler prototype capacity requirements for complex multi-argument API signatures.
+- **Bounds Guards**: Explicit bounds checks (`< sizeof(param_tis)/sizeof(param_tis[0])`) guard all write and read sites in `zero_cc_parse_param_list`, `zero_cc_declarator_apply`, `zero_cc_parse_fn_declarator` (`src/zero_cc/jit/compile.c`), and `decl_local.c`, completely preventing out-of-bounds parameter indexing.
+- **K&R Declarations**: Parameter match tracking array `kr_matched` in `src/zero_cc/parser/decl_local.c` was expanded to 64 (`kr_matched[64]`) with bounds guards.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

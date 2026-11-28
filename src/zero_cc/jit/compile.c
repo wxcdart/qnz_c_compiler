@@ -255,7 +255,7 @@ bool zero_cc_parse_fn_declarator(
             (*param_types)[*param_count] =
                 (d.param_zt && d.param_zt_cap > pi)
                     ? d.param_zt[pi]
-                    : (pi < 16
+                    : ((pi < sizeof(fc->param_tis) / sizeof(fc->param_tis[0]) && fc->param_tis[pi])
                          ? typeinfo_to_zero_cc_type(fc->param_tis[pi])
                          : zero_cc_type_int());
             /* Recover the param name from the AST param list (in darena). */

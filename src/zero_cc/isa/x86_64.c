@@ -1352,6 +1352,76 @@ static void x86_emit_v512_permps(ZeroCCCompiler *c, int dst, int src1, int src2,
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x16);
 }
 
+static void x86_emit_v512_unop(ZeroCCCompiler *c, int dst, int src, int mask_mode, int mm, int pp, int w, uint8_t op, bool reg_is_src) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int mask = (mask_mode > 0) ? 1 : 0;
+    int z = (mask_mode == 2) ? 1 : 0;
+    x86_evex(c, mm, pp, w, reg_is_src ? src : dst, reg_is_src ? dst : src, 0, 2, mask, z);
+    me_emit_u8(c, op);
+    if (reg_is_src) {
+        x86_modrm(c, 3, src & 7, dst & 7);
+    } else {
+        x86_modrm(c, 3, dst & 7, src & 7);
+    }
+}
+
+static void x86_emit_v512_minps(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 1, 0, 0, 0x5D);
+}
+
+static void x86_emit_v512_maxps(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 1, 0, 0, 0x5F);
+}
+
+static void x86_emit_v512_minpd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 1, 1, 1, 0x5D);
+}
+
+static void x86_emit_v512_maxpd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 1, 1, 1, 0x5F);
+}
+
+static void x86_emit_v512_pminsq(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 1, 0x39);
+}
+
+static void x86_emit_v512_pmaxsq(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 1, 0x3D);
+}
+
+static void x86_emit_v512_pminuq(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 1, 0x3B);
+}
+
+static void x86_emit_v512_pmaxuq(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 1, 0x3F);
+}
+
+static void x86_emit_v512_conflictd(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 0, 0xC4, false);
+}
+
+static void x86_emit_v512_conflictq(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0xC4, false);
+}
+
+static void x86_emit_v512_expandd(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 0, 0x89, false);
+}
+
+static void x86_emit_v512_expandq(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0x89, false);
+}
+
+static void x86_emit_v512_compressd(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 0, 0x8B, true);
+}
+
+static void x86_emit_v512_compressq(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0x8B, true);
+}
+
 static void x86_emit_neg(ZeroCCCompiler *c, int dst, int src);
 
 static void x86_emit_sub(ZeroCCCompiler *c, int dst, int src1, int src2) {
@@ -3305,6 +3375,20 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_pmaxud = x86_emit_v512_pmaxud,
     .emit_v512_permd = x86_emit_v512_permd,
     .emit_v512_permps = x86_emit_v512_permps,
+    .emit_v512_minps = x86_emit_v512_minps,
+    .emit_v512_maxps = x86_emit_v512_maxps,
+    .emit_v512_minpd = x86_emit_v512_minpd,
+    .emit_v512_maxpd = x86_emit_v512_maxpd,
+    .emit_v512_pminsq = x86_emit_v512_pminsq,
+    .emit_v512_pmaxsq = x86_emit_v512_pmaxsq,
+    .emit_v512_pminuq = x86_emit_v512_pminuq,
+    .emit_v512_pmaxuq = x86_emit_v512_pmaxuq,
+    .emit_v512_conflictd = x86_emit_v512_conflictd,
+    .emit_v512_conflictq = x86_emit_v512_conflictq,
+    .emit_v512_expandd = x86_emit_v512_expandd,
+    .emit_v512_expandq = x86_emit_v512_expandq,
+    .emit_v512_compressd = x86_emit_v512_compressd,
+    .emit_v512_compressq = x86_emit_v512_compressq,
     .emit_cvtss2sd = x86_emit_fp_cvtss2sd,
     .emit_cvtsi2ss = x86_emit_fp_cvtsi2ss,
     .emit_cvtsd2ss = x86_emit_fp_cvtsd2ss,
@@ -3572,6 +3656,20 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_pmaxud_asm = x86_emit_v512_pmaxud_asm,
     .emit_v512_permd_asm = x86_emit_v512_permd_asm,
     .emit_v512_permps_asm = x86_emit_v512_permps_asm,
+    .emit_v512_minps_asm = x86_emit_v512_minps_asm,
+    .emit_v512_maxps_asm = x86_emit_v512_maxps_asm,
+    .emit_v512_minpd_asm = x86_emit_v512_minpd_asm,
+    .emit_v512_maxpd_asm = x86_emit_v512_maxpd_asm,
+    .emit_v512_pminsq_asm = x86_emit_v512_pminsq_asm,
+    .emit_v512_pmaxsq_asm = x86_emit_v512_pmaxsq_asm,
+    .emit_v512_pminuq_asm = x86_emit_v512_pminuq_asm,
+    .emit_v512_pmaxuq_asm = x86_emit_v512_pmaxuq_asm,
+    .emit_v512_conflictd_asm = x86_emit_v512_conflictd_asm,
+    .emit_v512_conflictq_asm = x86_emit_v512_conflictq_asm,
+    .emit_v512_expandd_asm = x86_emit_v512_expandd_asm,
+    .emit_v512_expandq_asm = x86_emit_v512_expandq_asm,
+    .emit_v512_compressd_asm = x86_emit_v512_compressd_asm,
+    .emit_v512_compressq_asm = x86_emit_v512_compressq_asm,
     };
 
 /* NOTE (Sprint 114): the global ISA backend registry (zero_cc_get_backend,

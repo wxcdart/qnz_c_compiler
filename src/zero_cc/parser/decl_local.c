@@ -821,9 +821,9 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     kr_fc.param_count = (size_t)kr_nested_count;
                     kr_fc.has_prototype = false;
                     kr_fc.is_variadic = false;
-                    bool kr_matched[16];
-                    for (int mi = 0; mi < 16; mi++) kr_matched[mi] = false;
-                    for (int pi = 0; pi < kr_nested_count; pi++) {
+                    bool kr_matched[64];
+                    for (int mi = 0; mi < 64; mi++) kr_matched[mi] = false;
+                    for (int pi = 0; pi < kr_nested_count && pi < 64; pi++) {
                         ZeroCCType kt = zero_cc_type_int(); /* int default (C89) */
                         kr_fc.param_tis[pi] = zero_cc_type_to_typeinfo(ctx->perm_arena, kt);
                     }
@@ -991,7 +991,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     if (kr_nested) {
                                         for (size_t ui = 0; ui < fc->param_count && ui < (size_t)kr_nested_count; ui++, pi++) {
                                             nf->param_names[pi] = zero_cc_intern_string(c, kr_nested_names[ui]);
-                                            nf->param_types[pi] = typeinfo_to_zero_cc_type(fc->param_tis[ui]);
+                                            TypeInfo *ti = (ui < sizeof(fc->param_tis) / sizeof(fc->param_tis[0])) ? fc->param_tis[ui] : NULL;
+                                            nf->param_types[pi] = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
                                         }
                                     } else {
                                     ASTRef pl = param_list;
@@ -999,7 +1000,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         ZeroCCASTNode *pn = zero_cc_ast_get(arena, pl);
                                         nf->param_names[pi] = (pn && pn->s.str && pn->s.str[0])
                                             ? zero_cc_intern_string(c, pn->s.str) : "";
-                                        nf->param_types[pi] = typeinfo_to_zero_cc_type(fc->param_tis[ui]);
+                                        TypeInfo *ti = (ui < sizeof(fc->param_tis) / sizeof(fc->param_tis[0])) ? fc->param_tis[ui] : NULL;
+                                        nf->param_types[pi] = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
                                     }
                                     }
                                 }
@@ -1014,7 +1016,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     if (kr_nested) {
                                         for (size_t pi2 = 0; pi2 < fc->param_count && pi2 < (size_t)kr_nested_count; pi2++) {
                                             nf->param_names[pi2] = zero_cc_intern_string(c, kr_nested_names[pi2]);
-                                            nf->param_types[pi2] = typeinfo_to_zero_cc_type(fc->param_tis[pi2]);
+                                            TypeInfo *ti = (pi2 < sizeof(fc->param_tis) / sizeof(fc->param_tis[0])) ? fc->param_tis[pi2] : NULL;
+                                            nf->param_types[pi2] = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
                                         }
                                     } else {
                                     ASTRef pl = param_list;
@@ -1022,7 +1025,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         ZeroCCASTNode *pn = zero_cc_ast_get(arena, pl);
                                         nf->param_names[pi] = (pn && pn->s.str && pn->s.str[0])
                                             ? zero_cc_intern_string(c, pn->s.str) : "";
-                                        nf->param_types[pi] = typeinfo_to_zero_cc_type(fc->param_tis[pi]);
+                                        TypeInfo *ti = (pi < sizeof(fc->param_tis) / sizeof(fc->param_tis[0])) ? fc->param_tis[pi] : NULL;
+                                        nf->param_types[pi] = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
                                         pl = pn ? pn->next : AST_NULL;
                                     }
                                     }

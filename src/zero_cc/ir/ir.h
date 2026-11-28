@@ -364,6 +364,21 @@ typedef enum {
     OP_V512_PMAXUD,    /* Sprint 277 */
     OP_V512_PERMD,    /* Sprint 277 */
     OP_V512_PERMPS,    /* Sprint 277 */
+    /* AVX-512 extensions: float/double min/max, 64-bit int min/max, CD, expand/compress (Sprint 278) */
+    OP_V512_MINPS,     /* 512-bit packed single min */
+    OP_V512_MAXPS,     /* 512-bit packed single max */
+    OP_V512_MINPD,     /* 512-bit packed double min */
+    OP_V512_MAXPD,     /* 512-bit packed double max */
+    OP_V512_PMINSQ,    /* 512-bit packed int64 signed min */
+    OP_V512_PMAXSQ,    /* 512-bit packed int64 signed max */
+    OP_V512_PMINUQ,    /* 512-bit packed int64 unsigned min */
+    OP_V512_PMAXUQ,    /* 512-bit packed int64 unsigned max */
+    OP_V512_CONFLICTD, /* 512-bit packed int32 conflict detection */
+    OP_V512_CONFLICTQ, /* 512-bit packed int64 conflict detection */
+    OP_V512_EXPANDD,   /* 512-bit packed int32 expand */
+    OP_V512_EXPANDQ,   /* 512-bit packed int64 expand */
+    OP_V512_COMPRESSD, /* 512-bit packed int32 compress */
+    OP_V512_COMPRESSQ, /* 512-bit packed int64 compress */
     /* ARM SVE Scalable Vector Extension Opcodes (Sprint 203) */
     OP_SVE_PTRUE,      /* sve ptrue predicate */
     OP_SVE_PFALSE,     /* sve pfalse predicate */
@@ -829,6 +844,20 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_PMAXUD: return "V512_PMAXUD";
         case OP_V512_PERMD: return "V512_PERMD";
         case OP_V512_PERMPS: return "V512_PERMPS";
+        case OP_V512_MINPS: return "V512_MINPS";
+        case OP_V512_MAXPS: return "V512_MAXPS";
+        case OP_V512_MINPD: return "V512_MINPD";
+        case OP_V512_MAXPD: return "V512_MAXPD";
+        case OP_V512_PMINSQ: return "V512_PMINSQ";
+        case OP_V512_PMAXSQ: return "V512_PMAXSQ";
+        case OP_V512_PMINUQ: return "V512_PMINUQ";
+        case OP_V512_PMAXUQ: return "V512_PMAXUQ";
+        case OP_V512_CONFLICTD: return "V512_CONFLICTD";
+        case OP_V512_CONFLICTQ: return "V512_CONFLICTQ";
+        case OP_V512_EXPANDD: return "V512_EXPANDD";
+        case OP_V512_EXPANDQ: return "V512_EXPANDQ";
+        case OP_V512_COMPRESSD: return "V512_COMPRESSD";
+        case OP_V512_COMPRESSQ: return "V512_COMPRESSQ";
         case OP_SVE_PTRUE: return "SVE_PTRUE";
         case OP_SVE_PFALSE: return "SVE_PFALSE";
         case OP_SVE_WHILELT: return "SVE_WHILELT";
@@ -1027,6 +1056,11 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_PMAXUD:
         case OP_V512_PERMD:
         case OP_V512_PERMPS:
+        case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD: case OP_V512_MAXPD:
+        case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ:
+        case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ:
+        case OP_V512_EXPANDD: case OP_V512_EXPANDQ:
+        case OP_V512_COMPRESSD: case OP_V512_COMPRESSQ:
         case OP_SVE_LD1: case OP_SVE_ST1:
         case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV:
         case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR:

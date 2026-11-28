@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## [Sprint 279] - 2026-11-28 - Type System Hardening: Declarator Stack Parameter Bounds & Protection
+
+- **Declarator Stack Capacity & Bounds Guards (`src/zero_cc/parser/zero_cc_declarator_stack.h`)**:
+  - Expanded `ZeroCCDeclaratorChunk.param_tis[16]` to `param_tis[64]` to accommodate wide prototypes without stack truncation.
+  - Added strict bounds checks (`< sizeof(param_tis)/sizeof(param_tis[0])`) in `zero_cc_parse_param_list` and `zero_cc_declarator_apply`.
+- **Parser & AST Lowering Hardening (`src/zero_cc/jit/compile.c`, `src/zero_cc/parser/decl_local.c`)**:
+  - Hardened prototype extraction in `zero_cc_parse_fn_declarator` with bounds guards.
+  - Expanded `kr_matched[16]` to `kr_matched[64]` in K&R declaration matching in `decl_local.c`.
+- **Verification**:
+  - All 284 core test suites pass (`make test`).
+  - Full sanitizer soundness sweep (`make test-san`: 786 ok, 0 FAIL) and baremetal gate (`make test-baremetal`: 11/11 ok) pass cleanly.
+
+## [Sprint 278] - 2026-11-28 - AVX-512 Extensions: Float/Double Min/Max, 64-bit Lane Min/Max, CD Conflict Detection, Expand/Compress
+
+- **IR Opcodes & Pipeline (`src/zero_cc/ir/ir.h`, `src/zero_cc/ir/ir.c`)**:
+  - Added 14 new opcodes: `OP_V512_MINPS`, `OP_V512_MAXPS`, `OP_V512_MINPD`, `OP_V512_MAXPD`, `OP_V512_PMINSQ`, `OP_V512_PMAXSQ`, `OP_V512_PMINUQ`, `OP_V512_PMAXUQ`, `OP_V512_CONFLICTD`, `OP_V512_CONFLICTQ`, `OP_V512_EXPANDD`, `OP_V512_EXPANDQ`, `OP_V512_COMPRESSD`, `OP_V512_COMPRESSQ`.
+  - Registered IR dump formatting and purity tags for all 14 instructions.
+- **x86-64 EVEX Machine Code & Text Assembly (`src/zero_cc/isa/x86_64.c`, `src/zero_cc/isa/x86_64_asm.c`)**:
+  - Binary emitters: `vminps`, `vmaxps`, `vminpd`, `vmaxpd`, `vpminsq`, `vpmaxsq`, `vpminuq`, `vpmaxuq`.
+  - Unary EVEX emitters: `x86_emit_v512_unop` and `x86_emit_v512_unop_asm` handling operand direction differences between conflict/expand (ModRM `reg=dst`, `rm=src`) and compress (ModRM `reg=src`, `rm=dst`).
+  - Integrated into ISA backend vtables in `isa_backend.h`.
+- **Cross-ISA Scalar Emulation & Builtins (`src/zero_cc/ir/ast_lowering_builtins.c`)**:
+  - Portable branchless scalar emulation for 64-bit integer min/max (`zc_simd_emul_minmax64`), single/double float min/max, CD conflict detection (`zc_simd_emul_conflict`), expand (`zc_simd_emul_expand`), and compress (`zc_simd_emul_compress`).
+  - Unified builtin lowering handler for conflict, expand, and compress supporting unmasked, masked (`{%k1}`), and zeroing (`{%k1}{z}`) forms.
+- **Intrinsics Virtual Header (`src/zero_cc/core/virtual_headers.h`)**:
+  - Added 38 inline wrapper intrinsics to `<immintrin.h>` (`_mm512_min_ps`, `_mm512_max_ps`, `_mm512_min_pd`, `_mm512_max_pd`, `_mm512_min_epi64`, `_mm512_max_epi64`, `_mm512_min_epu64`, `_mm512_max_epu64`, `_mm512_conflict_epi32`, `_mm512_conflict_epi64`, `_mm512_mask_expand_epi32`, `_mm512_maskz_expand_epi32`, `_mm512_mask_compress_epi32`, `_mm512_maskz_compress_epi32`, and 64-bit equivalents).
+- **Verification (`tools/verify/avx512_diff.py`, `test/jit/avx512_ext_test.c`)**:
+  - Added 14 new mnemonics to `REQUIRED_MNEMONICS` (72 distinct EVEX/mask mnemonics total).
+  - `make test-avx512` passes 20/20 runs ok with 0 `(bad)` decodes and 0 diffs.
+  - Direct execution in `test/jit/avx512_ext_test.c` verifies bit-exact execution across JIT, AOT, and cross-ISA emulation under QEMU.
+
 ## [Sprint 277] - 2026-11-28 - AVX-512 Encoding Differential Gate, Min/Max & Permutes
 
 - **Finding**: QEMU user-mode (TCG) cannot execute AVX-512 and the dev host has no AVX-512, so EVEX code cannot be run here. The gate therefore validates *encodings* with independent tools instead of execution (and executes + diffs against `gcc-15` automatically when the host really has `avx512f`).

@@ -44,12 +44,10 @@ typedef struct ZeroCCDeclaratorChunk {
     /* Function */
     ASTRef param_list;          /* AST linked list of NODE_DECL */
     size_t param_count;
-    /* Total params parsed (uncapped).  param_count/param_tis are capped
-     * at 16; callers must fall back to the legacy parser when
-     * param_total exceeds the cap (c-torture compile/limits-fnargs.c
-     * declares a prototype with 10,000 parameters). */
+    /* Total params parsed (uncapped). param_count/param_tis are capped
+     * at 64; param_zt handles unbounded parameters. */
     size_t param_total;
-    TypeInfo *param_tis[16];
+    TypeInfo *param_tis[64];
     bool has_prototype;         /* true if prototype list or (void), false if K&R () */
     bool is_variadic;
     bool is_ms_abi;
@@ -833,7 +831,7 @@ static inline void zero_cc_parse_param_list(
             ? zero_cc_type_to_typeinfo(ctx->perm_arena, ptype) : NULL;
         decl_node_set_type(ctx, p_node, ptype_ti);
 
-        if (fn_chunk->param_count < 16) {
+        if (fn_chunk->param_count < sizeof(fn_chunk->param_tis) / sizeof(fn_chunk->param_tis[0])) {
             fn_chunk->param_tis[fn_chunk->param_count] = ptype_ti;
         }
         /* Sprint 122 2b: store the canonical ZeroCCType (heap-allocated on
@@ -1353,7 +1351,7 @@ static inline ZeroCCType zero_cc_chunk_apply(const ZeroCCDeclaratorChunk *chunk,
                 (ZeroCCType *)zero_cc_type_pool_alloc_fn_params(chunk->param_count);
             if (params) {
                 for (size_t p = 0; p < chunk->param_count; p++) {
-                    params[p] = chunk->param_tis[p] ?
+                    params[p] = (p < sizeof(chunk->param_tis) / sizeof(chunk->param_tis[0]) && chunk->param_tis[p]) ?
                         typeinfo_to_zero_cc_type(chunk->param_tis[p]) : zero_cc_type_int();
                 }
                 target.fn_params = params;

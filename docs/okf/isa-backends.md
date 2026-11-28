@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-11-28T16:02:54Z
+timestamp: 2026-11-28T17:16:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -771,9 +771,18 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
   - Built into both `zero_rt_riscv32.a` and `zero_rt_baremetal_rv32.a`.
 - **Verification**: 2,512 test vectors covering basic arithmetic, edge cases (subnormals, NaNs, infinities, zeroes), conversions, and comparisons; executed natively and under `qemu-riscv32-static`.
 
-### AVX-512 Verification Gate & Min/Max/Permute (Sprint 277)
+### AVX-512 Verification Gate & Coverage Extensions (Sprint 277, Sprint 278)
 
-- **No execution oracle available**: QEMU TCG does not implement AVX-512 and the dev host lacks it. `make test-avx512` (`tools/verify/avx512_diff.py`) instead diffs the `objdump -d` of the raw EVEX object against the GNU-as assembly of the `-S` output (EVEX-bearing lines only), rejects `(bad)` decodes, and enforces a mnemonic coverage floor. On a host with real `avx512f` it also runs and diffs against `gcc-15 -O2`.
-- **New ops** (`x86_emit_v512_int_binop`, mm=0F38, pp=66, W0): `vpminsd` 39, `vpmaxsd` 3D, `vpminud` 3B, `vpmaxud` 3F, `vpermd` 36, `vpermps` 16 (`vvvv`=index, `rm`=data for the permutes). Scalar fallback in `ast_lowering_builtins.c`: `zc_simd_emul_minmax32` (64-bit-extended `m=(a-b)&((a-b)>>63)`), `zc_simd_emul_permute32` (index `&15`). Pitfall: `OP_SEXT32_64`/`OP_ZEXT32_64` are 32-bit-target register-pair ops - never use them for x86-64/AArch64/RV64 emulation; use in-place `OP_SEXT32`/`OP_ZEXT32`.
-- **Not yet implemented**: AVX-512VL / high vector registers (`x86_evex` never sets EVEX.X for rm>=16), CD, gather/scatter, compress/expand, `{1toN}`/`{sae}`.
+- **Verification Gate (`tools/verify/avx512_diff.py` / `make test-avx512`)**: QEMU TCG does not implement AVX-512 and the dev host lacks it. `make test-avx512` diffs the `objdump -d` of the raw EVEX object against the GNU-as assembly of the `-S` output (EVEX-bearing lines only), rejects `(bad)` decodes, and enforces a mnemonic coverage floor across 72 required mnemonics. On a host with real `avx512f` it also runs and diffs against `gcc-15 -O2`.
+- **Sprint 277 Emitters & Intrinsics**: `vpminsd` (39), `vpmaxsd` (3D), `vpminud` (3B), `vpmaxud` (3F), `vpermd` (36), `vpermps` (16) (`vvvv`=index, `rm`=data for permutes). Scalar fallback in `ast_lowering_builtins.c`: `zc_simd_emul_minmax32` (in-place extended `m=(a-b)&((a-b)>>63)`), `zc_simd_emul_permute32` (index `&15`).
+- **Sprint 278 EVEX Emitters & Intrinsics**:
+  - Float/Double min/max: `vminps` (0x5D, W0), `vmaxps` (0x5F, W0), `vminpd` (0x5D, W1), `vmaxpd` (0x5F, W1).
+  - 64-bit integer min/max: `vpminsq` (0x39, W1), `vpmaxsq` (0x3D, W1), `vpminuq` (0x3B, W1), `vpmaxuq` (0x3F, W1).
+  - Unary EVEX ops: `x86_emit_v512_unop` and `x86_emit_v512_unop_asm`:
+    - Conflict detection: `vpconflictd` (0xC4, W0), `vpconflictq` (0xC4, W1) (ModRM `reg=dst`, `rm=src`).
+    - Expand: `vpexpandd` (0x89, W0), `vpexpandq` (0x89, W1) (ModRM `reg=dst`, `rm=src`).
+    - Compress: `vpcompressd` (0x8B, W0), `vpcompressq` (0x8B, W1) (ModRM `reg=src`, `rm=dst`).
+  - Bit-exact scalar fallback emulation across all non-AVX-512 targets in `ast_lowering_builtins.c` with support for unmasked, masked (`{%k1}`), and zeroing (`{%k1}{z}`) forms. Dynamic lane indexing uses runtime IR temps (`t_curr`) within branch blocks.
+- **Not yet implemented**: AVX-512VL / high vector registers (`x86_evex` never sets EVEX.X for rm>=16), gather/scatter with k-masks, embedded broadcast `{1toN}` / rounding `{sae}`.
+
 
