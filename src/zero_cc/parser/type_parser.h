@@ -424,6 +424,9 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         uint8_t suf = c->tokens[*pos].int_suffix;
         (*pos)++;
         if (suf == 1) return zero_cc_type_float();
+        /* Q/q suffix (bit 5) or _Float128 width suffix (bit 7) -> __float128 */
+        if (suf & 32) return zero_cc_type_float128();
+        if (suf & 128) return zero_cc_type_float128();
         return zero_cc_type_double();
     }
     if (t == TK_CHAR_LIT) {

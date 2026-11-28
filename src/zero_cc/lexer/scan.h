@@ -464,6 +464,12 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
             else break;
             s++; offset++; col++;
         }
+        /* Q/q suffix -> __float128 literal (GCC extension).  Bit 5 (0x20)
+         * is otherwise unused by the float/integer suffix domains. */
+        if (*s == 'Q' || *s == 'q') {
+            suf |= 32;   /* __float128 literal */
+            s++; offset++; col++;
+        }
         if (suf & 1) {
             /* C23 _FloatN literal width after the float suffix. Extended
              * spellings first (f32x/f64x/f128x/f16b), then plain width; the

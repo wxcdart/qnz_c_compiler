@@ -146,6 +146,14 @@ int main(void) {
     __float128 pv = 3.5;
     printf("%.1f\n", (double)pv);
 
+    /* 16. GCC Q/q __float128 literal suffix */
+    __float128 q1 = 1.5Q;    /* uppercase Q suffix */
+    __float128 q2 = 2.25q;   /* lowercase q suffix */
+    CHK((double)q1 == 1.5, "q1=%.17g", (double)q1);
+    CHK((double)q2 == 2.25, "q2=%.17g", (double)q2);
+    __float128 qsum = q1 + q2;
+    CHK((double)qsum == 3.75, "qsum=%.17g", (double)qsum);
+
     printf("F128-OK\n");
     return 0;
 }
