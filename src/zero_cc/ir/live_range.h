@@ -773,6 +773,11 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_V512_MASK_LOAD ||
                     instr->op == OP_V128_LOAD_STRIDED || instr->op == OP_V128_STORE_STRIDED ||
                     instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
+                    instr->op == OP_V512_GATHERDPS || instr->op == OP_V512_SCATTERDPS ||
+                    instr->op == OP_V512_PGATHERDD || instr->op == OP_V512_PSCATTERDD ||
+                    instr->op == OP_V512_GATHERQPD || instr->op == OP_V512_SCATTERQPD ||
+                    instr->op == OP_V512_PGATHERQQ || instr->op == OP_V512_PSCATTERQQ ||
+                    instr->op == OP_V512_BROADCASTSS || instr->op == OP_V512_BROADCASTSD ||
                     instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE ||
                     instr->op == OP_V512_MASK_STORE || instr->op == OP_KMOVW_TO_K1 ||
                     instr->op == OP_KMOVW_TO_K ||
@@ -820,11 +825,19 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
         if (instr->temp_src2 != TEMP_NONE) {
             live_range_add_use(lra, i, instr->temp_src2, false);
             if (zc_temp_is_user(instr->temp_src2) && (size_t)instr->temp_src2 < lra->temp_capacity) {
-                if (instr->op == OP_FSTORE) {
+                if (instr->op == OP_FSTORE ||
+                    instr->op == OP_V512_ADDPS_BCAST || instr->op == OP_V512_SUBPS_BCAST ||
+                    instr->op == OP_V512_MULPS_BCAST || instr->op == OP_V512_DIVPS_BCAST ||
+                    instr->op == OP_V512_ADDPD_BCAST || instr->op == OP_V512_SUBPD_BCAST ||
+                    instr->op == OP_V512_MULPD_BCAST || instr->op == OP_V512_DIVPD_BCAST) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* base pointer */
                 } else if (instr->op == OP_RVV_VLSE) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* stride */
-                } else if (instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE || instr->op == OP_V512_MASK_STORE || instr->op == OP_SVE_ST1 || instr->op == OP_RVV_VSE || instr->op == OP_V128_STORE_STRIDED || instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER) {
+                } else if (instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE || instr->op == OP_V512_MASK_STORE || instr->op == OP_SVE_ST1 || instr->op == OP_RVV_VSE || instr->op == OP_V128_STORE_STRIDED || instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
+                           instr->op == OP_V512_GATHERDPS || instr->op == OP_V512_SCATTERDPS ||
+                           instr->op == OP_V512_PGATHERDD || instr->op == OP_V512_PSCATTERDD ||
+                           instr->op == OP_V512_GATHERQPD || instr->op == OP_V512_SCATTERQPD ||
+                           instr->op == OP_V512_PGATHERQQ || instr->op == OP_V512_PSCATTERQQ) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_VEC; /* vector value to store or vector index */
                 } else if (instr->op == OP_VSTORESS || instr->op == OP_VSTORESD || instr->op == OP_VSTORESS_RAW) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_XMM; /* scalar float/double value to store */

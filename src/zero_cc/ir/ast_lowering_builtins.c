@@ -409,6 +409,102 @@ static void zc_simd_emul_compress(ZeroCCCompiler *c, int res_addr, int src_addr,
     }
 }
 
+/* Scalar emulation of AVX-512 gather (Sprint 280) */
+static void zc_simd_emul_gather(ZeroCCCompiler *c, int res_addr, int base_gpr, int idx_addr, int scale, size_t esz, int k_val, int mask_mode, int src_orig_addr) {
+    size_t lanes = 64 / esz;
+    if (mask_mode == 1 && src_orig_addr) {
+        zc_simd_copy512(c, res_addr, src_orig_addr);
+    } else {
+        int zt = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, zt, 0);
+        for (size_t i = 0; i < 16; i++) {
+            int da = zc_simd_lane_addr(c, res_addr, i * 4);
+            ir_emit_store_32(c, zt, da);
+        }
+    }
+    int t_scale = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, t_scale, (int64_t)scale);
+
+    for (size_t i = 0; i < lanes; i++) {
+        uint16_t l_skip = 0;
+        if (mask_mode > 0) {
+            int t_mask = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
+            int t_bit = zc_alloc_temp(c);
+            ir_emit_and(c, t_bit, k_val, t_mask);
+            l_skip = (uint16_t)c->ir_next_label++;
+            ir_emit_je(c, (uint32_t)t_bit, l_skip);
+        }
+
+        int idx_lane = zc_simd_lane_addr(c, idx_addr, i * esz);
+        int idx_val = zc_alloc_temp(c);
+        if (esz == 4) ir_emit_load_32(c, idx_val, idx_lane);
+        else          ir_emit_deref(c, idx_val, idx_lane);
+
+        int mul_t = zc_alloc_temp(c);
+        ir_emit_mul(c, mul_t, idx_val, t_scale);
+        int eff_addr = zc_alloc_temp(c);
+        ir_emit_add(c, eff_addr, base_gpr, mul_t);
+
+        int elem_val = zc_alloc_temp(c);
+        int res_lane = zc_simd_lane_addr(c, res_addr, i * esz);
+        if (esz == 4) {
+            ir_emit_load_32(c, elem_val, eff_addr);
+            ir_emit_store_32(c, elem_val, res_lane);
+        } else {
+            ir_emit_deref(c, elem_val, eff_addr);
+            ir_emit_store_64(c, elem_val, res_lane);
+        }
+
+        if (mask_mode > 0) {
+            ir_emit_label(c, l_skip);
+        }
+    }
+}
+
+/* Scalar emulation of AVX-512 scatter (Sprint 280) */
+static void zc_simd_emul_scatter(ZeroCCCompiler *c, int base_gpr, int idx_addr, int data_addr, int scale, size_t esz, int k_val, int mask_mode) {
+    size_t lanes = 64 / esz;
+    int t_scale = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, t_scale, (int64_t)scale);
+
+    for (size_t i = 0; i < lanes; i++) {
+        uint16_t l_skip = 0;
+        if (mask_mode > 0) {
+            int t_mask = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
+            int t_bit = zc_alloc_temp(c);
+            ir_emit_and(c, t_bit, k_val, t_mask);
+            l_skip = (uint16_t)c->ir_next_label++;
+            ir_emit_je(c, (uint32_t)t_bit, l_skip);
+        }
+
+        int idx_lane = zc_simd_lane_addr(c, idx_addr, i * esz);
+        int idx_val = zc_alloc_temp(c);
+        if (esz == 4) ir_emit_load_32(c, idx_val, idx_lane);
+        else          ir_emit_deref(c, idx_val, idx_lane);
+
+        int mul_t = zc_alloc_temp(c);
+        ir_emit_mul(c, mul_t, idx_val, t_scale);
+        int eff_addr = zc_alloc_temp(c);
+        ir_emit_add(c, eff_addr, base_gpr, mul_t);
+
+        int elem_val = zc_alloc_temp(c);
+        int data_lane = zc_simd_lane_addr(c, data_addr, i * esz);
+        if (esz == 4) {
+            ir_emit_load_32(c, elem_val, data_lane);
+            ir_emit_store_32(c, elem_val, eff_addr);
+        } else {
+            ir_emit_deref(c, elem_val, data_lane);
+            ir_emit_store_64(c, elem_val, eff_addr);
+        }
+
+        if (mask_mode > 0) {
+            ir_emit_label(c, l_skip);
+        }
+    }
+}
+
 /* Scalar emulation of vpermd/vpermps: res[i] = data[idx[i] & 15] (32-bit lanes). */
 static void zc_simd_emul_permute32(ZeroCCCompiler *c, int res_addr, int idx_addr, int data_addr) {
     for (size_t i = 0; i < 16; i++) {
@@ -442,6 +538,10 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     ASTRef arg1_ref = arg0 ? arg0->next : AST_NULL;
     ZeroCCASTNode *arg1 = arg1_ref ? zero_cc_ast_get(arena, arg1_ref) : NULL;
     ASTRef arg2_ref = arg1 ? arg1->next : AST_NULL;
+    ZeroCCASTNode *arg2 = arg2_ref ? zero_cc_ast_get(arena, arg2_ref) : NULL;
+    ASTRef arg3_ref = arg2 ? arg2->next : AST_NULL;
+    ZeroCCASTNode *arg3 = arg3_ref ? zero_cc_ast_get(arena, arg3_ref) : NULL;
+    ASTRef arg4_ref = arg3 ? arg3->next : AST_NULL;
 
     /* 0. 512-bit AVX-512 Operations (hardware EVEX encoding on x86-64 when -mavx512f, else 16-lane/8-lane scalar fallback) */
     if (strncmp(suf, "512_", 4) == 0) {
@@ -814,6 +914,270 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     zc_simd_emul_expand(c, res_addr, a_addr, esz, k_val, mask_mode, src_addr);
                 } else {
                     zc_simd_emul_compress(c, res_addr, a_addr, esz, k_val, mask_mode, src_addr);
+                }
+            }
+            c->last_expr_is_float = 0;
+            *out_temp = res_addr;
+            return true;
+        }
+
+        /* AVX-512 Gather and Scatter (Sprint 280) */
+        bool is_gather = (strstr(s512, "gather") != NULL);
+        bool is_scatter = (strstr(s512, "scatter") != NULL);
+        if (is_gather || is_scatter) {
+            bool is_mask = (strncmp(s512, "mask_", 5) == 0);
+            bool is_maskz = (strncmp(s512, "maskz_", 6) == 0);
+            size_t esz = (strstr(s512, "pd") != NULL || strstr(s512, "qq") != NULL) ? 8 : 4;
+            int mask_mode = is_maskz ? 2 : (is_mask ? 1 : 0);
+
+            Opcode op;
+            if (is_gather) {
+                if (strstr(s512, "dps")) op = OP_V512_GATHERDPS;
+                else if (strstr(s512, "dd")) op = OP_V512_PGATHERDD;
+                else if (strstr(s512, "qpd")) op = OP_V512_GATHERQPD;
+                else op = OP_V512_PGATHERQQ;
+            } else {
+                if (strstr(s512, "dps")) op = OP_V512_SCATTERDPS;
+                else if (strstr(s512, "dd")) op = OP_V512_PSCATTERDD;
+                else if (strstr(s512, "qpd")) op = OP_V512_SCATTERQPD;
+                else op = OP_V512_PSCATTERQQ;
+            }
+
+            ASTRef base_ref = AST_NULL;
+            ASTRef vidx_ref = AST_NULL;
+            ASTRef vdata_ref = AST_NULL;
+            ASTRef scale_ref = AST_NULL;
+            ASTRef k_ref = AST_NULL;
+            ASTRef src_ref = AST_NULL;
+
+            if (is_gather) {
+                if (is_mask) {
+                    src_ref = arg0_ref;
+                    k_ref = arg1_ref;
+                    vidx_ref = arg2_ref;
+                    base_ref = arg3_ref;
+                    scale_ref = arg4_ref;
+                } else if (is_maskz) {
+                    k_ref = arg0_ref;
+                    vidx_ref = arg1_ref;
+                    base_ref = arg2_ref;
+                    scale_ref = arg3_ref;
+                } else {
+                    vidx_ref = arg0_ref;
+                    base_ref = arg1_ref;
+                    scale_ref = arg2_ref;
+                }
+            } else {
+                if (is_mask) {
+                    base_ref = arg0_ref;
+                    k_ref = arg1_ref;
+                    vidx_ref = arg2_ref;
+                    vdata_ref = arg3_ref;
+                    scale_ref = arg4_ref;
+                } else {
+                    base_ref = arg0_ref;
+                    vidx_ref = arg1_ref;
+                    vdata_ref = arg2_ref;
+                    scale_ref = arg3_ref;
+                }
+            }
+
+            int scale = (int)esz;
+            if (scale_ref) {
+                ZeroCCASTNode *sn = zero_cc_ast_get(arena, scale_ref);
+                if (sn && sn->tag == NODE_INT && sn->int_val > 0) scale = (int)sn->int_val;
+            }
+
+            int base_gpr = base_ref ? lower_expr(c, arena, base_ref) : 0;
+            int idx_addr = vidx_ref ? lower_expr(c, arena, vidx_ref) : 0;
+            int data_addr = vdata_ref ? lower_expr(c, arena, vdata_ref) : 0;
+            int src_addr = src_ref ? lower_expr(c, arena, src_ref) : 0;
+
+            int k_val = 0;
+            if (k_ref) {
+                k_val = lower_expr(c, arena, k_ref);
+            } else {
+                k_val = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, k_val, (esz == 8) ? 0xFF : 0xFFFF);
+            }
+
+            if (is_gather) {
+                int res_addr = zc_simd_alloc_res512(c, NULL);
+                if (zc_simd_has_hw512(c)) {
+                    c->used_avx512 = true;
+                    c->used_avx = true;
+                    ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                    int vr = zc_alloc_temp(c);
+                    if (mask_mode == 1 && src_addr) zc_simd_emit_v512_load(c, vr, src_addr);
+                    int vidx = zc_alloc_temp(c);
+                    zc_simd_emit_v512_load(c, vidx, idx_addr);
+                    ir_emit(c, (Instr){.op = op, .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)base_gpr, .temp_src2 = (uint32_t)vidx, .imm = (uint32_t)scale, .flags_out = 0xFF, .flags_in = 0xFF});
+                    zc_simd_emit_v512_store(c, res_addr, vr);
+                } else {
+                    zc_simd_emul_gather(c, res_addr, base_gpr, idx_addr, scale, esz, k_val, mask_mode, src_addr);
+                }
+                c->last_expr_is_float = 0;
+                *out_temp = res_addr;
+                return true;
+            } else {
+                if (zc_simd_has_hw512(c)) {
+                    c->used_avx512 = true;
+                    c->used_avx = true;
+                    ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                    int vdata = zc_alloc_temp(c);
+                    zc_simd_emit_v512_load(c, vdata, data_addr);
+                    int vidx = zc_alloc_temp(c);
+                    zc_simd_emit_v512_load(c, vidx, idx_addr);
+                    ir_emit(c, (Instr){.op = op, .temp_dest = (uint32_t)vdata, .temp_src1 = (uint32_t)base_gpr, .temp_src2 = (uint32_t)vidx, .imm = (uint32_t)scale, .flags_out = 0xFF, .flags_in = 0xFF});
+                } else {
+                    zc_simd_emul_scatter(c, base_gpr, idx_addr, data_addr, scale, esz, k_val, mask_mode);
+                }
+                c->last_expr_is_float = 0;
+                *out_temp = 0;
+                return true;
+            }
+        }
+
+        /* AVX-512 Broadcast (Sprint 281) */
+        if (strcmp(s512, "broadcastss_ps") == 0 || strcmp(s512, "broadcastsd_pd") == 0) {
+            bool is_pd = (strcmp(s512, "broadcastsd_pd") == 0);
+            size_t esz = is_pd ? 8 : 4;
+            size_t lanes = 64 / esz;
+            ASTRef ptr_ref = arg1_ref ? arg1_ref : arg0_ref;
+            int ptr_val = lower_expr(c, arena, ptr_ref);
+            int res_addr = zc_simd_alloc_res512(c, NULL);
+            if (zc_simd_has_hw512(c)) {
+                c->used_avx512 = true;
+                c->used_avx = true;
+                int vr = zc_alloc_temp(c);
+                ir_emit(c, (Instr){.op = is_pd ? OP_V512_BROADCASTSD : OP_V512_BROADCASTSS,
+                                   .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)ptr_val,
+                                   .flags_out = 0xFF, .flags_in = 0xFF});
+                zc_simd_emit_v512_store(c, res_addr, vr);
+            } else {
+                int val = zc_alloc_temp(c);
+                if (is_pd) {
+                    ir_emit_vloadsd(c, (uint32_t)val, (uint32_t)ptr_val);
+                    for (size_t i = 0; i < lanes; i++) {
+                        int da = zc_simd_lane_addr(c, res_addr, i * 8);
+                        ir_emit_vstoresd(c, (uint32_t)da, (uint32_t)val);
+                    }
+                } else {
+                    ir_emit_vloadss(c, (uint32_t)val, (uint32_t)ptr_val);
+                    for (size_t i = 0; i < lanes; i++) {
+                        int da = zc_simd_lane_addr(c, res_addr, i * 4);
+                        ir_emit_vstoress(c, (uint32_t)da, (uint32_t)val);
+                    }
+                }
+            }
+            c->last_expr_is_float = 0;
+            *out_temp = res_addr;
+            return true;
+        }
+
+        /* AVX-512 Rounding Control (Sprint 281) */
+        if (strstr(s512, "_round_ps") != NULL || strstr(s512, "_round_pd") != NULL) {
+            bool is_pd = (strstr(s512, "_round_pd") != NULL);
+            size_t esz = is_pd ? 8 : 4;
+            size_t lanes = 64 / esz;
+            Opcode op;
+            uint8_t alu = 0;
+            if (strncmp(s512, "add", 3) == 0)      { op = is_pd ? OP_V512_ADDPD_ROUND : OP_V512_ADDPS_ROUND; alu = 0; }
+            else if (strncmp(s512, "sub", 3) == 0) { op = is_pd ? OP_V512_SUBPD_ROUND : OP_V512_SUBPS_ROUND; alu = 1; }
+            else if (strncmp(s512, "mul", 3) == 0) { op = is_pd ? OP_V512_MULPD_ROUND : OP_V512_MULPS_ROUND; alu = 2; }
+            else                                   { op = is_pd ? OP_V512_DIVPD_ROUND : OP_V512_DIVPS_ROUND; alu = 3; }
+
+            int a_addr = lower_expr(c, arena, arg0_ref);
+            int b_addr = lower_expr(c, arena, arg1_ref);
+            int rc_val = 0;
+            if (arg2_ref) {
+                ZeroCCASTNode *rn = zero_cc_ast_get(arena, arg2_ref);
+                if (rn && rn->tag == NODE_INT) rc_val = (int)rn->int_val;
+            }
+            int res_addr = zc_simd_alloc_res512(c, NULL);
+            if (zc_simd_has_hw512(c)) {
+                c->used_avx512 = true;
+                c->used_avx = true;
+                int va = zc_alloc_temp(c), vb = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+                zc_simd_emit_v512_load(c, va, a_addr);
+                zc_simd_emit_v512_load(c, vb, b_addr);
+                ir_emit(c, (Instr){.op = op, .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)vb, .imm = (uint32_t)(rc_val & 3), .flags_out = 0xFF, .flags_in = 0xFF});
+                zc_simd_emit_v512_store(c, res_addr, vr);
+            } else {
+                for (size_t i = 0; i < lanes; i++) {
+                    int sa = zc_simd_lane_addr(c, a_addr, i * esz);
+                    int sb = zc_simd_lane_addr(c, b_addr, i * esz);
+                    int da = zc_simd_lane_addr(c, res_addr, i * esz);
+                    int va = zc_alloc_temp(c), vb = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+                    if (is_pd) {
+                        ir_emit_vloadsd(c, (uint32_t)va, (uint32_t)sa);
+                        ir_emit_vloadsd(c, (uint32_t)vb, (uint32_t)sb);
+                        if (alu == 0) ir_emit_fadd(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else if (alu == 1) ir_emit_fsub(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else if (alu == 2) ir_emit_fmul(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else ir_emit_fdiv(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        ir_emit_vstoresd(c, (uint32_t)da, (uint32_t)vr);
+                    } else {
+                        ir_emit_vloadss(c, (uint32_t)va, (uint32_t)sa);
+                        ir_emit_vloadss(c, (uint32_t)vb, (uint32_t)sb);
+                        if (alu == 0) ir_emit_fadd(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else if (alu == 1) ir_emit_fsub(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else if (alu == 2) ir_emit_fmul(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else ir_emit_fdiv(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        ir_emit_vstoress(c, (uint32_t)da, (uint32_t)vr);
+                    }
+                }
+            }
+            c->last_expr_is_float = 0;
+            *out_temp = res_addr;
+            return true;
+        }
+
+        /* AVX-512 Embedded Broadcast Arithmetic (Sprint 281) */
+        if (strstr(s512, "_bcast_ps") != NULL || strstr(s512, "_bcast_pd") != NULL) {
+            bool is_pd = (strstr(s512, "_bcast_pd") != NULL);
+            size_t esz = is_pd ? 8 : 4;
+            size_t lanes = 64 / esz;
+            Opcode op;
+            uint8_t alu = 0;
+            if (strncmp(s512, "add", 3) == 0)      { op = is_pd ? OP_V512_ADDPD_BCAST : OP_V512_ADDPS_BCAST; alu = 0; }
+            else if (strncmp(s512, "sub", 3) == 0) { op = is_pd ? OP_V512_SUBPD_BCAST : OP_V512_SUBPS_BCAST; alu = 1; }
+            else if (strncmp(s512, "mul", 3) == 0) { op = is_pd ? OP_V512_MULPD_BCAST : OP_V512_MULPS_BCAST; alu = 2; }
+            else                                   { op = is_pd ? OP_V512_DIVPD_BCAST : OP_V512_DIVPS_BCAST; alu = 3; }
+
+            int a_addr = lower_expr(c, arena, arg0_ref);
+            int ptr_val = lower_expr(c, arena, arg1_ref);
+            int res_addr = zc_simd_alloc_res512(c, NULL);
+            if (zc_simd_has_hw512(c)) {
+                c->used_avx512 = true;
+                c->used_avx = true;
+                int va = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+                zc_simd_emit_v512_load(c, va, a_addr);
+                ir_emit(c, (Instr){.op = op, .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)ptr_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                zc_simd_emit_v512_store(c, res_addr, vr);
+            } else {
+                int vb = zc_alloc_temp(c);
+                if (is_pd) ir_emit_vloadsd(c, (uint32_t)vb, (uint32_t)ptr_val);
+                else       ir_emit_vloadss(c, (uint32_t)vb, (uint32_t)ptr_val);
+                for (size_t i = 0; i < lanes; i++) {
+                    int sa = zc_simd_lane_addr(c, a_addr, i * esz);
+                    int da = zc_simd_lane_addr(c, res_addr, i * esz);
+                    int va = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+                    if (is_pd) {
+                        ir_emit_vloadsd(c, (uint32_t)va, (uint32_t)sa);
+                        if (alu == 0) ir_emit_fadd(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else if (alu == 1) ir_emit_fsub(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else if (alu == 2) ir_emit_fmul(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else ir_emit_fdiv(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        ir_emit_vstoresd(c, (uint32_t)da, (uint32_t)vr);
+                    } else {
+                        ir_emit_vloadss(c, (uint32_t)va, (uint32_t)sa);
+                        if (alu == 0) ir_emit_fadd(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else if (alu == 1) ir_emit_fsub(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else if (alu == 2) ir_emit_fmul(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        else ir_emit_fdiv(c, (uint32_t)vr, (uint32_t)va, (uint32_t)vb);
+                        ir_emit_vstoress(c, (uint32_t)da, (uint32_t)vr);
+                    }
                 }
             }
             c->last_expr_is_float = 0;
@@ -4146,7 +4510,7 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
          * C23 7.12.1.4; all width spellings share the name (GCC
          * overloads by the argument type; ZeroCC holds every FP value
          * as 64-bit double, so the double bit test is the test).
-         * (c-torture execute/ieee/*-builtin-issignaling-1.) */
+         * (c-torture execute/ieee/ builtin-issignaling-1.) */
         if (callee_is_ident && callee->s.str &&
             strcmp(callee->s.str, "__builtin_issignaling") == 0) {
             int arg_temp = lower_expr(c, arena, node->right);

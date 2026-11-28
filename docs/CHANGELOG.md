@@ -1,5 +1,75 @@
 # CHANGELOG
 
+## [Sprint 283] - 2026-11-29 - Cortex-M Baremetal Microcontroller Toolchain (-mthumb Phase 2)
+
+- **Cortex-M Hardware Vector Table Generation (`src/zero_cc/linker/linker.c`, `src/zero_cc/linker/linker.h`)**:
+  - Implemented automatic initial Cortex-M vector table generation at offset 0 of `.text` (FLASH base) when linking in baremetal mode with `-mthumb`:
+    - Offset 0: Initial Stack Pointer value (`_estack`, `_stack_top`, or default `0x20008000`).
+    - Offset 4: `Reset_Handler` entry address with Thumb LSB bit set (`| 1`).
+    - Offsets 8..24: Core system exception vectors (`NMI_Handler`, `HardFault_Handler`, `MemManage_Handler`, `BusFault_Handler`, `UsageFault_Handler`).
+    - Offsets 28..40, 52: Reserved words (0).
+    - Offsets 44..60: `SVC_Handler` (or `SVCall_Handler`), `DebugMon_Handler`, `PendSV_Handler`, `SysTick_Handler`.
+    - Offset 64: Dedicated 4-byte `Default_Handler` infinite loop stub (`0xE7FE` `b .`, `0xBF00` `nop`).
+  - Automatically resolves user-defined exception handlers if present; synthesizes weak fallback symbols pointing to `Default_Handler` for unprovided ISRs.
+  - Prioritizes user-provided `.isr_vector` / `.vectors` sections when present, placing them at offset 0 of `.text` without redundant synthesis.
+- **Default Cortex-M Embedded Memory Map (`src/zero_cc/linker/linker.c`, `src/zero_cc/driver/driver_opts.h`)**:
+  - Automatically configures standard microcontroller memory regions (FLASH at `0x08000000`, 256KB; RAM at `0x20000000`, 64KB) when linking `--baremetal` with `-mthumb` in the absence of an explicit `-T` script.
+  - Automatically routes `--baremetal` invocations to ZeroCC's own linker (`opts->zerocc_link = 1`).
+  - Added boundary symbols `_estack` and `__estack` alongside `_stack_top`.
+  - Added GC roots in `--gc-sections` for all 10 standard Cortex-M core exception handlers.
+- **Baremetal Runtime Target (`Makefile`, `src/main.c`)**:
+  - Added `zero_rt_baremetal_thumb.a` built with `--target thumb -O0 --baremetal -Izero_rt`.
+  - Updated driver runtime selection to automatically link `zero_rt_baremetal_thumb.a` when `-mthumb` is active.
+- **Verification (`tools/verify/baremetal_test.py`)**:
+  - Added `test_cortex_m_vector_table()` verifying vector table synthesis, SP, Reset_Handler, weak ISR stubs, custom handler overriding, explicit `.isr_vector` prioritization, and default memory map.
+  - `make test-baremetal` passes cleanly across all 6 target architectures.
+
+## [Sprint 282] - 2026-11-29 - Own-Linker Native Windows PE32+ & macOS Mach-O Static Archive Linking
+
+- **Own-Linker PE/COFF & Mach-O Static Archive (`.a`) Ingestion (`src/main.c`)**:
+  - Extended `compile_and_link` for native Windows PE (`-mpe` / `--pe`) and macOS Mach-O (`-mmacho` / `--target=*-apple-darwin`):
+    - Detects static archives by `.a` extension or `!<arch>\n` magic header.
+    - Uses `zc_ar_open` from `src/zero_cc/linker/ar_reader.h` to unpack member objects into temporary files.
+    - Aggregates extracted COFF/Mach-O member objects with direct object inputs for `zero_cc_pe_link_objects` and `zero_cc_macho_link_objects`.
+    - Automatically cleans up extracted temporary member objects after linking.
+  - Supported single-TU and multi-TU driver workflows with `--zerocc-link` across Windows PE and macOS Mach-O.
+- **Verification (`tools/verify/pe_tests.py`, `tools/verify/macho_tests.py`)**:
+  - Added `test_pe_static_archive_linking` in `tools/verify/pe_tests.py` (77/77 PASS, 0 fail).
+  - Added `test_macho_static_archive_linking` in `tools/verify/macho_tests.py` (83/83 PASS, 0 fail).
+
+## [Sprint 281] - 2026-11-29 - AVX-512 Embedded Broadcast ({1to16}) & Rounding Control ({sae})
+
+- **EVEX Header & Framing (`src/zero_cc/isa/x86_64_common.h`)**:
+  - Extended `x86_evex_ex` with EVEX Byte 3 `b_flag` supporting embedded broadcast (`b=1` with memory operand) and static rounding / suppress-all-exceptions (`b=1` with register operands).
+- **IR Opcodes & Live Range Pipeline (`src/zero_cc/ir/ir.h`, `src/zero_cc/ir/ir.c`, `src/zero_cc/ir/live_range.h`)**:
+  - Added 18 opcodes:
+    - Dedicated broadcast: `OP_V512_BROADCASTSS`, `OP_V512_BROADCASTSD`.
+    - Static rounding arithmetic: `OP_V512_ADDPS_ROUND`, `OP_V512_SUBPS_ROUND`, `OP_V512_MULPS_ROUND`, `OP_V512_DIVPS_ROUND`, `OP_V512_ADDPD_ROUND`, `OP_V512_SUBPD_ROUND`, `OP_V512_MULPD_ROUND`, `OP_V512_DIVPD_ROUND`.
+    - Embedded memory broadcast arithmetic: `OP_V512_ADDPS_BCAST`, `OP_V512_SUBPS_BCAST`, `OP_V512_MULPS_BCAST`, `OP_V512_DIVPS_BCAST`, `OP_V512_ADDPD_BCAST`, `OP_V512_SUBPD_BCAST`, `OP_V512_MULPD_BCAST`, `OP_V512_DIVPD_BCAST`.
+  - Registered IR dump formatting and purity tags for all 18 instructions.
+- **x86-64 EVEX Machine Code & GAS Text Emitters (`src/zero_cc/isa/x86_64.c`, `src/zero_cc/isa/x86_64_asm.c`)**:
+  - Raw binary and GAS text emitters for `vbroadcastss`, `vbroadcastsd`, rounding control forms (e.g. `vaddps {rn-sae}, %zmm2, %zmm1, %zmm0`), and embedded broadcast memory forms (e.g. `vaddps (%rsi){1to16}, %zmm1, %zmm0`).
+- **Cross-ISA Emulation & Builtin Lowering (`src/zero_cc/ir/ast_lowering_builtins.c`)**:
+  - Bit-exact scalar lowering fallbacks using scalar FP memory loads and operations.
+- **Intrinsics Virtual Header (`src/zero_cc/core/virtual_headers.h`)**:
+  - Added rounding constants (`_MM_FROUND_TO_NEAREST_INT`, `_MM_FROUND_TO_NEG_INF`, `_MM_FROUND_TO_POS_INF`, `_MM_FROUND_TO_ZERO`, `_MM_FROUND_NO_EXC`) and intrinsics (`_mm512_broadcastss_ps`, `_mm512_broadcastsd_pd`, `_mm512_add_round_ps`, `_mm512_add_bcast_ps`, etc.).
+- **Verification (`tools/verify/avx512_diff.py`, `test/jit/avx512_ext_test.c`)**:
+  - `make test-avx512` passes 20/20 runs ok with 82 distinct EVEX/mask mnemonics and 0 FAIL.
+  - Direct execution in `test/jit/avx512_ext_test.c` passes bit-exact JIT verification.
+
+## [Sprint 280] - 2026-11-28 - AVX-512 k-Masked Gather & Scatter
+
+- **IR Opcodes & Pipeline (`src/zero_cc/ir/ir.h`, `src/zero_cc/ir/ir.c`, `src/zero_cc/ir/live_range.h`)**:
+  - Added 8 opcodes: `OP_V512_GATHERDPS`, `OP_V512_SCATTERDPS`, `OP_V512_PGATHERDD`, `OP_V512_PSCATTERDD`, `OP_V512_GATHERQPD`, `OP_V512_SCATTERQPD`, `OP_V512_PGATHERQQ`, `OP_V512_PSCATTERQQ`.
+- **x86-64 EVEX VSIB Machine Code & GAS Text Emitters (`src/zero_cc/isa/x86_64.c`, `src/zero_cc/isa/x86_64_asm.c`)**:
+  - Implemented EVEX VSIB emitters with SIB index vector register (`%zmm`) addressing and k-mask conditional predicates.
+- **Cross-ISA Emulation & Builtins (`src/zero_cc/ir/ast_lowering_builtins.c`)**:
+  - Portable bit-exact scalar gather/scatter emulation reading/writing memory elements per lane according to k-mask bits.
+- **Intrinsics Virtual Header (`src/zero_cc/core/virtual_headers.h`)**:
+  - Added 8 gather/scatter intrinsics (`_mm512_mask_i32gather_ps`, `_mm512_mask_i32scatter_ps`, `_mm512_mask_i32gather_epi32`, `_mm512_mask_i32scatter_epi32`, and 64-bit equivalents).
+- **Verification (`tools/verify/avx512_diff.py`, `test/jit/avx512_ext_test.c`)**:
+  - Verified bit-exact JIT execution and EVEX encoding parity.
+
 ## [Sprint 279] - 2026-11-28 - Type System Hardening: Declarator Stack Parameter Bounds & Protection
 
 - **Declarator Stack Capacity & Bounds Guards (`src/zero_cc/parser/zero_cc_declarator_stack.h`)**:

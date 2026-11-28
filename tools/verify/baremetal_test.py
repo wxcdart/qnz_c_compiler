@@ -693,12 +693,146 @@ def run_rv32_sim(elf_path, max_cycles=1000000):
         "uart_output": "".join(uart_tx)
     }
 
+def test_cortex_m_vector_table():
+    ld_script = ROOT / "test" / "baremetal" / "flash_ram.ld"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+
+        # 1. Automatic vector table synthesis
+        c_src1 = tmp / "cm_auto.c"
+        c_src1.write_text("""
+extern unsigned char _estack;
+int val = 42;
+void Reset_Handler(void) {
+    val++;
+}
+""")
+        elf1_path = tmp / "cm_auto.elf"
+        cmd = [
+            str(ZEROCC),
+            str(c_src1),
+            "--target", "thumb",
+            "-T", str(ld_script),
+            "-o", str(elf1_path)
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        assert res.returncode == 0, f"Compilation failed: {res.stderr}\n{res.stdout}"
+
+        elf1 = parse_elf(elf1_path)
+        with open(elf1_path, "rb") as f:
+            elf_data = f.read()
+
+        rx_ph = next(p for p in elf1["phdrs"] if p["type"] == 1 and p["vaddr"] == 0x08000000)
+        table_raw = elf_data[rx_ph["offset"]:rx_ph["offset"] + 68]
+        words = struct.unpack("<16I", table_raw[:64])
+
+        assert "_estack" in elf1["syms"], "_estack symbol missing"
+        estack_val = elf1["syms"]["_estack"]["value"]
+        assert words[0] == estack_val, f"Word 0 (SP) 0x{words[0]:x} != _estack 0x{estack_val:x}"
+        assert words[0] == 0x20008000, f"Word 0 (SP) 0x{words[0]:x} != 0x20008000"
+
+        reset_val = elf1["syms"]["Reset_Handler"]["value"]
+        assert (reset_val & 1) == 1, "Reset_Handler must have Thumb LSB bit set"
+        assert words[1] == reset_val, f"Word 1 (Reset) 0x{words[1]:x} != Reset_Handler 0x{reset_val:x}"
+        assert elf1["entry"] == reset_val, f"e_entry 0x{elf1['entry']:x} != Reset_Handler 0x{reset_val:x}"
+
+        # Default handler stub check
+        assert "Default_Handler" in elf1["syms"], "Default_Handler symbol missing"
+        dh_val = elf1["syms"]["Default_Handler"]["value"]
+        assert (dh_val & 1) == 1, "Default_Handler must have Thumb bit set"
+        assert words[2] == dh_val, f"Word 2 (NMI) 0x{words[2]:x} != Default_Handler 0x{dh_val:x}"
+        assert words[3] == dh_val, f"Word 3 (HardFault) 0x{words[3]:x} != Default_Handler 0x{dh_val:x}"
+        assert words[7] == 0 and words[8] == 0 and words[9] == 0 and words[10] == 0, "Reserved vectors must be 0"
+        assert words[11] == dh_val, f"Word 11 (SVC) 0x{words[11]:x} != Default_Handler"
+        assert words[12] == dh_val, f"Word 12 (DebugMon) 0x{words[12]:x} != Default_Handler"
+        assert words[13] == 0, "Word 13 must be 0"
+        assert words[14] == dh_val, f"Word 14 (PendSV) 0x{words[14]:x} != Default_Handler"
+        assert words[15] == dh_val, f"Word 15 (SysTick) 0x{words[15]:x} != Default_Handler"
+
+        # Default_Handler stub instructions: b . (0xE7FE) and nop (0xBF00)
+        stub_bytes = table_raw[64:68]
+        assert stub_bytes == b"\xfe\xe7\x00\xbf", f"Default_Handler stub mismatch: {stub_bytes.hex()}"
+
+        # 2. Custom user exception handlers
+        c_src2 = tmp / "cm_custom.c"
+        c_src2.write_text("""
+void Reset_Handler(void) { }
+void HardFault_Handler(void) { }
+void SysTick_Handler(void) { }
+""")
+        elf2_path = tmp / "cm_custom.elf"
+        res = subprocess.run([str(ZEROCC), str(c_src2), "--target", "thumb", "-T", str(ld_script), "-o", str(elf2_path)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, f"Compilation failed: {res.stderr}\n{res.stdout}"
+
+        elf2 = parse_elf(elf2_path)
+        with open(elf2_path, "rb") as f:
+            elf_data2 = f.read()
+
+        rx_ph2 = next(p for p in elf2["phdrs"] if p["type"] == 1 and p["vaddr"] == 0x08000000)
+        words2 = struct.unpack("<16I", elf_data2[rx_ph2["offset"]:rx_ph2["offset"] + 64])
+
+        hf_val = elf2["syms"]["HardFault_Handler"]["value"]
+        st_val = elf2["syms"]["SysTick_Handler"]["value"]
+        assert words2[3] == hf_val, f"Word 3 (HardFault) 0x{words2[3]:x} != HardFault_Handler 0x{hf_val:x}"
+        assert words2[15] == st_val, f"Word 15 (SysTick) 0x{words2[15]:x} != SysTick_Handler 0x{st_val:x}"
+
+        # 3. Explicit .isr_vector section prioritization
+        c_src3 = tmp / "cm_explicit.c"
+        c_src3.write_text("""
+void Reset_Handler(void) { }
+__attribute__((section(".isr_vector"))) const unsigned int custom_vectors[4] = {
+    0x20008000, 0x08000011, 0x11223344, 0x55667788
+};
+""")
+        elf3_path = tmp / "cm_explicit.elf"
+        res = subprocess.run([str(ZEROCC), str(c_src3), "--target", "thumb", "-T", str(ld_script), "-o", str(elf3_path)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, f"Compilation failed: {res.stderr}\n{res.stdout}"
+
+        elf3 = parse_elf(elf3_path)
+        with open(elf3_path, "rb") as f:
+            elf_data3 = f.read()
+
+        rx_ph3 = next(p for p in elf3["phdrs"] if p["type"] == 1 and p["vaddr"] == 0x08000000)
+        words3 = struct.unpack("<4I", elf_data3[rx_ph3["offset"]:rx_ph3["offset"] + 16])
+        assert words3[0] == 0x20008000
+        assert words3[1] == 0x08000011
+        assert words3[2] == 0x11223344
+        assert words3[3] == 0x55667788
+
+        # 4. Default Cortex-M memory map without linker script (-T)
+        c_src4 = tmp / "cm_default_map.c"
+        c_src4.write_text("""
+int my_data = 100;
+int my_bss;
+void Reset_Handler(void) {
+    my_data += 1;
+    my_bss = 2;
+}
+""")
+        elf4_path = tmp / "cm_default_map.elf"
+        res = subprocess.run([str(ZEROCC), str(c_src4), "--target", "thumb", "--baremetal", "-o", str(elf4_path)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, f"Compilation failed: {res.stderr}\n{res.stdout}"
+
+        elf4 = parse_elf(elf4_path)
+        rx4 = next(p for p in elf4["phdrs"] if p["type"] == 1 and (p["flags"] & 1))
+        rw4 = next(p for p in elf4["phdrs"] if p["type"] == 1 and (p["flags"] & 2))
+        assert rx4["vaddr"] == 0x08000000, f"Default Flash base 0x{rx4['vaddr']:x} != 0x08000000"
+        assert rw4["vaddr"] == 0x20000000, f"Default RAM base 0x{rw4['vaddr']:x} != 0x20000000"
+        assert "_estack" in elf4["syms"], "Default _estack missing"
+        assert elf4["syms"]["_estack"]["value"] == 0x20010000, f"_estack != 0x20010000"
+
+        print("ok   cortex-m vector table generation (-mthumb Phase 2, initial SP, Reset_Handler, ISR stubs)")
+
 def main():
     print("=== ZeroCC Baremetal CPU Scope Verification ===")
     assert ZEROCC.exists(), f"Compiler binary {ZEROCC} does not exist"
 
     test_baremetal_preproc()
     test_interrupt_handlers()
+    test_cortex_m_vector_table()
     test_overflow_check()
     test_extended_linker_script()
 

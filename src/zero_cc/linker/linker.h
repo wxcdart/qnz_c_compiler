@@ -38,6 +38,7 @@ extern "C" {
 typedef struct {
     const char *linker_script; /* path to linker script (-T script.ld) */
     bool        baremetal;     /* baremetal mode (--baremetal / -ffreestanding) */
+    bool        is_thumb;      /* ARM Thumb / Thumb-2 mode (-mthumb) */
     bool        pie;           /* static PIE (x86-64) */
     bool        gc_sections;   /* --gc-sections: dead code/data elimination */
     bool        print_gc_sections; /* --print-gc-sections: log discarded sections */

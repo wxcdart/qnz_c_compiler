@@ -157,6 +157,8 @@ typedef struct ZcLink {
      * no static-PIE self-relocation of its own). */
     bool pie;
     bool baremetal;
+    bool is_thumb;
+    bool cortex_m_vector_table;
     bool gc_sections;
     bool print_gc_sections;
     const char *entry_symbol;
@@ -179,6 +181,17 @@ static uint64_t align_up(uint64_t v, uint64_t a) {
 
 static bool is_power_of_two_64(uint64_t v) {
     return v != 0 && (v & (v - 1)) == 0;
+}
+
+static void put8(uint8_t **p, uint8_t v) { **p = v; (*p)++; }
+static void put16(uint8_t **p, uint16_t v) {
+    for (int b = 0; b < 2; b++) { **p = (uint8_t)(v >> (8 * b)); (*p)++; }
+}
+static void put32(uint8_t **p, uint32_t v) {
+    for (int b = 0; b < 4; b++) { **p = (uint8_t)(v >> (8 * b)); (*p)++; }
+}
+static void put64(uint8_t **p, uint64_t v) {
+    for (int b = 0; b < 8; b++) { **p = (uint8_t)(v >> (8 * b)); (*p)++; }
 }
 
 /* ---------------- symbol table ---------------- */
@@ -700,6 +713,19 @@ static int gc_mark_and_sweep(ZcLink *L, char *err, size_t errsz) {
     GC_ROOT_SYM("_start");
     GC_ROOT_SYM("Reset_Handler");
     GC_ROOT_SYM("main");
+    if (L->baremetal && L->is_thumb) {
+        GC_ROOT_SYM("NMI_Handler");
+        GC_ROOT_SYM("HardFault_Handler");
+        GC_ROOT_SYM("MemManage_Handler");
+        GC_ROOT_SYM("BusFault_Handler");
+        GC_ROOT_SYM("UsageFault_Handler");
+        GC_ROOT_SYM("SVC_Handler");
+        GC_ROOT_SYM("SVCall_Handler");
+        GC_ROOT_SYM("DebugMon_Handler");
+        GC_ROOT_SYM("DebugMonitor_Handler");
+        GC_ROOT_SYM("PendSV_Handler");
+        GC_ROOT_SYM("SysTick_Handler");
+    }
     if (L->entry_wrapper) {
         GC_ROOT_SYM(L->entry_wrapper);
     }
@@ -882,6 +908,69 @@ int linker_reserve_thunks_x86_64(ZcLink *L, char *err, size_t errsz) {
     return 0;
 }
 
+static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errsz) {
+    const ZcSection *ins = &L->objs[oi]->secs[si];
+    if (ins->type != SHT_PROGBITS && ins->type != SHT_NOBITS) return 0;
+    if (!(ins->flags & SHF_ALLOC)) return 0;
+    if (L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][si]) return 0;
+    int out = outsec_for_section(L, ins);
+    if (out < 0) {
+        /* Sections a static ET_EXEC need not carry (unwind info). */
+        if (strncmp(ins->name, ".eh_frame", 9) == 0) return 0;
+        snprintf(err, errsz,
+                 "%s: unsupported alloc section `%s' "
+                 "(the own linker merges .text*/.rodata*/.data*/.bss*)",
+                 L->objs[oi]->path, ins->name);
+        return -1;
+    }
+    uint64_t al = ins->addralign;
+    if (al < 8) al = 8;
+    if (!is_power_of_two_64(al)) al = 8;
+    ZcOutSec *os = &L->outsec[out];
+    if (al > os->max_align) os->max_align = al;
+    if (out == 0 && os->cursor == 0 && L->stub_at_front) {
+        const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
+        size_t stub_sz = lops ? lops->plt_stub_size : 16;
+        if (L->pie) stub_sz = ZC_PIE_STUB_SIZE; /* self-relocating */
+        if (outsec_zero_extend(os, stub_sz) != 0) {
+            snprintf(err, errsz, "out of memory");
+            return -1;
+        }
+    }
+    os->cursor = align_up(os->cursor, al);
+    if (L->map_count >= L->map_cap) {
+        size_t nc = L->map_cap ? L->map_cap * 2 : 64;
+        ZcInsecMap *nm = realloc(L->map, nc * sizeof(ZcInsecMap));
+        if (!nm) {
+            snprintf(err, errsz, "out of memory");
+            return -1;
+        }
+        L->map = nm;
+        L->map_cap = nc;
+    }
+    L->map[L->map_count].obj = L->objs[oi];
+    L->map[L->map_count].insec = si;
+    L->map[L->map_count].out_off = os->cursor;
+    L->map_count++;
+    if (ins->type == SHT_PROGBITS && !os->nobits) {
+        if (outsec_add(os, L->objs[oi]->data + ins->offset,
+                       ins->size) != 0) {
+            snprintf(err, errsz, "out of memory");
+            return -1;
+        }
+    } else {
+        /* NOBITS (.bss / NOLOAD): no file content, but the address space is
+         * consumed - advance the cursor so successive objects' BSS
+         * sections are laid out back-to-back, not on top of each
+         * other (which silently aliased their symbols). The output
+         * .bss section's file size stays 0; memsz is its vsize. */
+        os->memsz += ins->size;
+        os->cursor += ins->size;
+    }
+    if (out == 3) L->have_bss = true;
+    return 0;
+}
+
 static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     const char *names[4] = {".text", ".rodata", ".data", ".bss"};
     for (int i = 0; i < 4; i++) {
@@ -913,67 +1002,59 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     }
     L->stub_at_front = !have_start && !L->baremetal;
 
+    /* Check for .isr_vector or .vectors section in any object */
+    bool have_isr_vector = false;
     for (int oi = 0; oi < L->obj_count; oi++) {
         for (int si = 0; si < L->objs[oi]->shnum; si++) {
             const ZcSection *ins = &L->objs[oi]->secs[si];
             if (ins->type != SHT_PROGBITS && ins->type != SHT_NOBITS) continue;
             if (!(ins->flags & SHF_ALLOC)) continue;
             if (L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][si]) continue;
-            int out = outsec_for_section(L, ins);
-            if (out < 0) {
-                /* Sections a static ET_EXEC need not carry (unwind info). */
-                if (strncmp(ins->name, ".eh_frame", 9) == 0) continue;
-                snprintf(err, errsz,
-                         "%s: unsupported alloc section `%s' "
-                         "(the own linker merges .text*/.rodata*/.data*/.bss*)",
-                         L->objs[oi]->path, ins->name);
-                return -1;
+            if (strncmp(ins->name, ".isr_vector", 11) == 0 ||
+                strncmp(ins->name, ".vectors", 8) == 0) {
+                have_isr_vector = true;
+                break;
             }
-            uint64_t al = ins->addralign;
-            if (al < 8) al = 8;
-            if (!is_power_of_two_64(al)) al = 8;
-            ZcOutSec *os = &L->outsec[out];
-            if (al > os->max_align) os->max_align = al;
-            if (out == 0 && os->cursor == 0 && L->stub_at_front) {
-                const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
-                size_t stub_sz = lops ? lops->plt_stub_size : 16;
-                if (L->pie) stub_sz = ZC_PIE_STUB_SIZE; /* self-relocating */
-                if (outsec_zero_extend(os, stub_sz) != 0) {
-                    snprintf(err, errsz, "out of memory");
-                    return -1;
+        }
+        if (have_isr_vector) break;
+    }
+
+    /* Pass 1: Prioritize .isr_vector / .vectors at the start of .text (offset 0) */
+    if (have_isr_vector) {
+        for (int oi = 0; oi < L->obj_count; oi++) {
+            for (int si = 0; si < L->objs[oi]->shnum; si++) {
+                const ZcSection *ins = &L->objs[oi]->secs[si];
+                if (strncmp(ins->name, ".isr_vector", 11) == 0 ||
+                    strncmp(ins->name, ".vectors", 8) == 0) {
+                    if (place_input_section(L, oi, si, err, errsz) != 0) return -1;
                 }
             }
-            os->cursor = align_up(os->cursor, al);
-            if (L->map_count >= L->map_cap) {
-                size_t nc = L->map_cap ? L->map_cap * 2 : 64;
-                ZcInsecMap *nm = realloc(L->map, nc * sizeof(ZcInsecMap));
-                if (!nm) {
-                    snprintf(err, errsz, "out of memory");
-                    return -1;
-                }
-                L->map = nm;
-                L->map_cap = nc;
+        }
+    } else if (L->baremetal && L->is_thumb) {
+        /* Generate initial Cortex-M vector table: 64 bytes (16 words) + 4-byte Default_Handler stub */
+        L->cortex_m_vector_table = true;
+        size_t vt_size = 68;
+        ZcOutSec *os = &L->outsec[0];
+        if (outsec_zero_extend(os, vt_size) != 0) {
+            snprintf(err, errsz, "out of memory");
+            return -1;
+        }
+        /* Default_Handler stub at offset 64: b . (0xE7FE) and nop (0xBF00) */
+        uint8_t *p = os->content + 64;
+        p[0] = 0xfe; p[1] = 0xe7;
+        p[2] = 0x00; p[3] = 0xbf;
+        os->cursor = vt_size;
+    }
+
+    /* Pass 2: Lay out all other sections */
+    for (int oi = 0; oi < L->obj_count; oi++) {
+        for (int si = 0; si < L->objs[oi]->shnum; si++) {
+            const ZcSection *ins = &L->objs[oi]->secs[si];
+            if (have_isr_vector && (strncmp(ins->name, ".isr_vector", 11) == 0 ||
+                                    strncmp(ins->name, ".vectors", 8) == 0)) {
+                continue;
             }
-            L->map[L->map_count].obj = L->objs[oi];
-            L->map[L->map_count].insec = si;
-            L->map[L->map_count].out_off = os->cursor;
-            L->map_count++;
-            if (ins->type == SHT_PROGBITS && !os->nobits) {
-                if (outsec_add(os, L->objs[oi]->data + ins->offset,
-                               ins->size) != 0) {
-                    snprintf(err, errsz, "out of memory");
-                    return -1;
-                }
-            } else {
-                /* NOBITS (.bss / NOLOAD): no file content, but the address space is
-                 * consumed - advance the cursor so successive objects' BSS
-                 * sections are laid out back-to-back, not on top of each
-                 * other (which silently aliased their symbols). The output
-                 * .bss section's file size stays 0; memsz is its vsize. */
-                os->memsz += ins->size;
-                os->cursor += ins->size;
-            }
-            if (out == 3) L->have_bss = true;
+            if (place_input_section(L, oi, si, err, errsz) != 0) return -1;
         }
     }
 
@@ -1254,7 +1335,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     }
 
     /* Stack top symbol */
-    static const char *const stack_syms[] = {"_stack_top", "__stack_top"};
+    static const char *const stack_syms[] = {"_stack_top", "__stack_top", "_estack", "__estack"};
     for (size_t si = 0; si < sizeof(stack_syms) / sizeof(stack_syms[0]); si++) {
         ZcLinkSym *ls = L->baremetal ? sym_get(L, stack_syms[si]) : sym_find(L, stack_syms[si]);
         if (ls && ls->obj < 0) {
@@ -1329,6 +1410,77 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             if (ss->is_hidden) {
                 ls->is_hidden = true;
             }
+        }
+    }
+
+    if (L->cortex_m_vector_table) {
+        uint64_t default_handler_vma = (L->outsec[0].vma + 64) | 1;
+        ZcLinkSym *dh = sym_get(L, "Default_Handler");
+        if (dh && dh->obj < 0) {
+            dh->vma = default_handler_vma;
+            dh->obj = 0;
+        }
+
+        uint64_t sp_val = 0;
+        const char *const sp_candidates[] = {"_estack", "__estack", "_stack_top", "__stack_top"};
+        for (size_t si = 0; si < sizeof(sp_candidates) / sizeof(sp_candidates[0]); si++) {
+            const ZcLinkSym *s = sym_find(L, sp_candidates[si]);
+            if (s && s->obj >= 0) {
+                sp_val = s->vma;
+                break;
+            }
+        }
+        if (sp_val == 0) {
+            sp_val = 0x20008000;
+        }
+
+        static const char *const isr_names[16] = {
+            NULL,                  /* 0: Initial SP */
+            "Reset_Handler",       /* 1: Reset */
+            "NMI_Handler",         /* 2: NMI */
+            "HardFault_Handler",   /* 3: HardFault */
+            "MemManage_Handler",   /* 4: MemManage */
+            "BusFault_Handler",    /* 5: BusFault */
+            "UsageFault_Handler",  /* 6: UsageFault */
+            NULL,                  /* 7: Reserved */
+            NULL,                  /* 8: Reserved */
+            NULL,                  /* 9: Reserved */
+            NULL,                  /* 10: Reserved */
+            "SVC_Handler",         /* 11: SVCall */
+            "DebugMon_Handler",    /* 12: DebugMonitor */
+            NULL,                  /* 13: Reserved */
+            "PendSV_Handler",      /* 14: PendSV */
+            "SysTick_Handler",     /* 15: SysTick */
+        };
+
+        uint8_t *vp = L->outsec[0].content;
+        put32(&vp, (uint32_t)sp_val);
+
+        for (int vi = 1; vi < 16; vi++) {
+            if (!isr_names[vi]) {
+                put32(&vp, 0);
+                continue;
+            }
+            uint64_t addr = default_handler_vma;
+            const ZcLinkSym *h = sym_find(L, isr_names[vi]);
+            if (!h || h->obj < 0) {
+                if (strcmp(isr_names[vi], "SVC_Handler") == 0) {
+                    h = sym_find(L, "SVCall_Handler");
+                } else if (strcmp(isr_names[vi], "DebugMon_Handler") == 0) {
+                    h = sym_find(L, "DebugMonitor_Handler");
+                }
+            }
+            if (h && h->obj >= 0) {
+                addr = h->vma | 1;
+            } else {
+                ZcLinkSym *stub = sym_get(L, isr_names[vi]);
+                if (stub && stub->obj < 0) {
+                    stub->vma = default_handler_vma;
+                    stub->obj = 0;
+                    stub->is_weak = true;
+                }
+            }
+            put32(&vp, (uint32_t)addr);
         }
     }
     return 0;
@@ -1727,17 +1879,6 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
 }
 
 /* ---------------- output ---------------- */
-
-static void put8(uint8_t **p, uint8_t v) { **p = v; (*p)++; }
-static void put16(uint8_t **p, uint16_t v) {
-    for (int b = 0; b < 2; b++) { **p = (uint8_t)(v >> (8 * b)); (*p)++; }
-}
-static void put32(uint8_t **p, uint32_t v) {
-    for (int b = 0; b < 4; b++) { **p = (uint8_t)(v >> (8 * b)); (*p)++; }
-}
-static void put64(uint8_t **p, uint64_t v) {
-    for (int b = 0; b < 8; b++) { **p = (uint8_t)(v >> (8 * b)); (*p)++; }
-}
 
 static bool sym_is_live(const ZcLink *L, const ZcLinkSym *ls) {
     if (!L->gc_sections) return true;
@@ -2440,6 +2581,7 @@ int zero_cc_link_exec_ext(const char *out_path,
     L->pie = pie;
     L->entry_wrapper = entry_wrapper;
     L->baremetal = baremetal;
+    L->is_thumb = opts ? opts->is_thumb : false;
     L->gc_sections = opts ? opts->gc_sections : false;
     L->print_gc_sections = opts ? opts->print_gc_sections : false;
     L->entry_symbol = opts ? opts->entry_symbol : NULL;
@@ -2458,6 +2600,32 @@ int zero_cc_link_exec_ext(const char *out_path,
     int rc = -1;
     for (int i = 0; i < object_count; i++) {
         if (load_input_file(L, objects[i], err, errsz) != 0) goto done;
+    }
+    if (!L->is_thumb && L->machine == EM_ARM) {
+        for (int oi = 0; oi < L->obj_count; oi++) {
+            const ZcSection *st = zc_elf_symtab(L->objs[oi]);
+            if (!st) continue;
+            for (size_t i = 1; i < st->sym_count; i++) {
+                if ((st->syms[i].value & 1) && (st->syms[i].shndx != 0)) {
+                    L->is_thumb = true;
+                    break;
+                }
+            }
+            if (L->is_thumb) break;
+        }
+    }
+    if (L->baremetal && L->is_thumb && !L->has_script) {
+        L->has_script = true;
+        L->script.has_flash = true;
+        L->script.flash.origin = 0x08000000;
+        L->script.flash.length = 256 * 1024;
+        snprintf(L->script.flash.name, sizeof(L->script.flash.name), "FLASH");
+        L->script.flash.flags = 5; /* rx */
+        L->script.has_ram = true;
+        L->script.ram.origin = 0x20000000;
+        L->script.ram.length = 64 * 1024;
+        snprintf(L->script.ram.name, sizeof(L->script.ram.name), "RAM");
+        L->script.ram.flags = 7; /* rwx */
     }
     if (pie && L->machine != EM_X86_64) {
         snprintf(err, errsz,
@@ -2552,6 +2720,9 @@ int zero_cc_link_exec_ext(const char *out_path,
                  "undefined reference to `main' "
                  "(provide a main(), Reset_Handler(), or a _start CRT object)");
         goto done;
+    }
+    if (L->is_thumb && entry != 0 && (entry & 1) == 0) {
+        entry |= 1;
     }
     if (emit_exec(L, out_path, entry, main_vma, err, errsz) != 0) goto done;
     rc = 0;

@@ -7,6 +7,16 @@
 #include <immintrin.h>
 
 #ifndef __ZEROCC__
+#define _mm512_broadcastss_ps(p) _mm512_set1_ps(*(p))
+#define _mm512_broadcastsd_pd(p) _mm512_set1_pd(*(p))
+#define _mm512_add_bcast_ps(a, p) _mm512_add_ps((a), _mm512_set1_ps(*(p)))
+#define _mm512_sub_bcast_ps(a, p) _mm512_sub_ps((a), _mm512_set1_ps(*(p)))
+#define _mm512_mul_bcast_ps(a, p) _mm512_mul_ps((a), _mm512_set1_ps(*(p)))
+#define _mm512_div_bcast_ps(a, p) _mm512_div_ps((a), _mm512_set1_ps(*(p)))
+#define _mm512_add_bcast_pd(a, p) _mm512_add_pd((a), _mm512_set1_pd(*(p)))
+#define _mm512_sub_bcast_pd(a, p) _mm512_sub_pd((a), _mm512_set1_pd(*(p)))
+#define _mm512_mul_bcast_pd(a, p) _mm512_mul_pd((a), _mm512_set1_pd(*(p)))
+#define _mm512_div_bcast_pd(a, p) _mm512_div_pd((a), _mm512_set1_pd(*(p)))
 __attribute__((target("avx512f,avx512dq,avx512cd")))
 #endif
 static int run_ext_tests(void) {
@@ -235,7 +245,189 @@ static int run_ext_tests(void) {
         comp_idx++;
     }
 
-    printf("AVX-512 ext (min/max/permutexvar/conflict/expand/compress) OK\n");
+    /* gather & scatter tests (Sprint 280) */
+    float table_f[32];
+    int table_i[32];
+    double table_d[16];
+    long long table_q[16];
+    for (int i = 0; i < 32; i++) {
+        table_f[i] = (float)i * 3.14f;
+        table_i[i] = 100 + i * 7;
+    }
+    for (int i = 0; i < 16; i++) {
+        table_d[i] = (double)i * 2.718;
+        table_q[i] = 1000LL + (long long)i * 123LL;
+    }
+
+    int g_idx32[16] = {5, 3, 0, 7, 12, 15, 2, 8, 1, 4, 6, 9, 11, 14, 10, 13};
+    __m512i vg_idx32 = _mm512_loadu_si512((const __m512i *)g_idx32);
+
+    /* i32gather_ps */
+    __m512 vg_fps = _mm512_i32gather_ps(vg_idx32, table_f, 4);
+    _mm512_storeu_ps(fo, vg_fps);
+    for (int i = 0; i < 16; i++) {
+        float expected = table_f[g_idx32[i]];
+        if (fo[i] != expected) {
+            printf("FAIL i32gather_ps[%d] got %f expected %f\n", i, fo[i], expected);
+            return 1;
+        }
+    }
+
+    /* i32gather_epi32 */
+    __m512i vg_i32 = _mm512_i32gather_epi32(vg_idx32, table_i, 4);
+    _mm512_storeu_si512((__m512i *)out, vg_i32);
+    for (int i = 0; i < 16; i++) {
+        int expected = table_i[g_idx32[i]];
+        if (out[i] != expected) {
+            printf("FAIL i32gather_epi32[%d] got %d expected %d\n", i, out[i], expected);
+            return 1;
+        }
+    }
+
+    /* mask_i32gather_ps */
+    __mmask16 g_mask16 = 0x0F0F;
+    __m512 vg_src_f = _mm512_set1_ps(-999.0f);
+    __m512 vg_fps_m = _mm512_mask_i32gather_ps(vg_src_f, g_mask16, vg_idx32, table_f, 4);
+    _mm512_storeu_ps(fo, vg_fps_m);
+    for (int i = 0; i < 16; i++) {
+        float expected = ((g_mask16 >> i) & 1) ? table_f[g_idx32[i]] : -999.0f;
+        if (fo[i] != expected) {
+            printf("FAIL mask_i32gather_ps[%d] got %f expected %f\n", i, fo[i], expected);
+            return 1;
+        }
+    }
+
+    /* i64gather_pd & i64gather_epi64 */
+    long long g_idx64[8] = {7, 2, 5, 1, 0, 6, 3, 4};
+    __m512i vg_idx64 = _mm512_loadu_si512((const __m512i *)g_idx64);
+    __m512d vg_fpd = _mm512_i64gather_pd(vg_idx64, table_d, 8);
+    _mm512_storeu_pd(d_out, vg_fpd);
+    for (int i = 0; i < 8; i++) {
+        double expected = table_d[g_idx64[i]];
+        if (d_out[i] != expected) {
+            printf("FAIL i64gather_pd[%d] got %f expected %f\n", i, d_out[i], expected);
+            return 1;
+        }
+    }
+
+    __m512i vg_i64 = _mm512_i64gather_epi64(vg_idx64, table_q, 8);
+    _mm512_storeu_si512((__m512i *)q_out, vg_i64);
+    for (int i = 0; i < 8; i++) {
+        long long expected = table_q[g_idx64[i]];
+        if (q_out[i] != expected) {
+            printf("FAIL i64gather_epi64[%d] got %lld expected %lld\n", i, q_out[i], expected);
+            return 1;
+        }
+    }
+
+    /* scatter tests */
+    float target_f[32];
+    int target_i[32];
+    double target_d[16];
+    long long target_q[16];
+    memset(target_f, 0, sizeof(target_f));
+    memset(target_i, 0, sizeof(target_i));
+    memset(target_d, 0, sizeof(target_d));
+    memset(target_q, 0, sizeof(target_q));
+
+    _mm512_i32scatter_ps(target_f, vg_idx32, vg_fps, 4);
+    for (int i = 0; i < 16; i++) {
+        if (target_f[g_idx32[i]] != table_f[g_idx32[i]]) {
+            printf("FAIL i32scatter_ps[%d] got %f expected %f\n", i, target_f[g_idx32[i]], table_f[g_idx32[i]]);
+            return 1;
+        }
+    }
+
+    _mm512_i32scatter_epi32(target_i, vg_idx32, vg_i32, 4);
+    for (int i = 0; i < 16; i++) {
+        if (target_i[g_idx32[i]] != table_i[g_idx32[i]]) {
+            printf("FAIL i32scatter_epi32[%d] got %d expected %d\n", i, target_i[g_idx32[i]], table_i[g_idx32[i]]);
+            return 1;
+        }
+    }
+
+    _mm512_i64scatter_pd(target_d, vg_idx64, vg_fpd, 8);
+    for (int i = 0; i < 8; i++) {
+        if (target_d[g_idx64[i]] != table_d[g_idx64[i]]) {
+            printf("FAIL i64scatter_pd[%d] got %f expected %f\n", i, target_d[g_idx64[i]], table_d[g_idx64[i]]);
+            return 1;
+        }
+    }
+
+    _mm512_i64scatter_epi64(target_q, vg_idx64, vg_i64, 8);
+    for (int i = 0; i < 8; i++) {
+        if (target_q[g_idx64[i]] != table_q[g_idx64[i]]) {
+            printf("FAIL i64scatter_epi64[%d] got %lld expected %lld\n", i, target_q[g_idx64[i]], table_q[g_idx64[i]]);
+            return 1;
+        }
+    }
+
+    /* Broadcast & Rounding (Sprint 281) */
+    float bcast_f = 42.5f;
+    double bcast_d = 84.25;
+    float bcast_f_out[16];
+    double bcast_d_out[8];
+    _mm512_storeu_ps(bcast_f_out, _mm512_broadcastss_ps(&bcast_f));
+    for (int i = 0; i < 16; i++) {
+        if (bcast_f_out[i] != bcast_f) {
+            printf("FAIL broadcastss_ps[%d] got %f expected %f\n", i, bcast_f_out[i], bcast_f);
+            return 1;
+        }
+    }
+    _mm512_storeu_pd(bcast_d_out, _mm512_broadcastsd_pd(&bcast_d));
+    for (int i = 0; i < 8; i++) {
+        if (bcast_d_out[i] != bcast_d) {
+            printf("FAIL broadcastsd_pd[%d] got %f expected %f\n", i, bcast_d_out[i], bcast_d);
+            return 1;
+        }
+    }
+
+    /* Rounding arithmetic */
+    __m512 r_fa = _mm512_broadcastss_ps(&bcast_f);
+    float bcast_f2 = 1.25f;
+    __m512 r_fb = _mm512_broadcastss_ps(&bcast_f2);
+    _mm512_storeu_ps(bcast_f_out, _mm512_add_round_ps(r_fa, r_fb, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC));
+    if (bcast_f_out[0] != 43.75f) { printf("FAIL add_round_ps got %f\n", bcast_f_out[0]); return 1; }
+    _mm512_storeu_ps(bcast_f_out, _mm512_sub_round_ps(r_fa, r_fb, _MM_FROUND_TO_NEG_INF | _MM_FROUND_NO_EXC));
+    if (bcast_f_out[0] != 41.25f) { printf("FAIL sub_round_ps got %f\n", bcast_f_out[0]); return 1; }
+    _mm512_storeu_ps(bcast_f_out, _mm512_mul_round_ps(r_fa, r_fb, _MM_FROUND_TO_POS_INF | _MM_FROUND_NO_EXC));
+    if (bcast_f_out[0] != 53.125f) { printf("FAIL mul_round_ps got %f\n", bcast_f_out[0]); return 1; }
+    _mm512_storeu_ps(bcast_f_out, _mm512_div_round_ps(r_fa, r_fb, _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC));
+    if (bcast_f_out[0] != 34.0f) { printf("FAIL div_round_ps got %f\n", bcast_f_out[0]); return 1; }
+
+    /* Double rounding */
+    __m512d r_da = _mm512_broadcastsd_pd(&bcast_d);
+    double bcast_d2 = 2.0;
+    __m512d r_db = _mm512_broadcastsd_pd(&bcast_d2);
+    _mm512_storeu_pd(bcast_d_out, _mm512_add_round_pd(r_da, r_db, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC));
+    if (bcast_d_out[0] != 86.25) { printf("FAIL add_round_pd got %f\n", bcast_d_out[0]); return 1; }
+    _mm512_storeu_pd(bcast_d_out, _mm512_sub_round_pd(r_da, r_db, _MM_FROUND_TO_NEG_INF | _MM_FROUND_NO_EXC));
+    if (bcast_d_out[0] != 82.25) { printf("FAIL sub_round_pd got %f\n", bcast_d_out[0]); return 1; }
+    _mm512_storeu_pd(bcast_d_out, _mm512_mul_round_pd(r_da, r_db, _MM_FROUND_TO_POS_INF | _MM_FROUND_NO_EXC));
+    if (bcast_d_out[0] != 168.5) { printf("FAIL mul_round_pd got %f\n", bcast_d_out[0]); return 1; }
+    _mm512_storeu_pd(bcast_d_out, _mm512_div_round_pd(r_da, r_db, _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC));
+    if (bcast_d_out[0] != 42.125) { printf("FAIL div_round_pd got %f\n", bcast_d_out[0]); return 1; }
+
+    /* Embedded broadcast arithmetic */
+    _mm512_storeu_ps(bcast_f_out, _mm512_add_bcast_ps(r_fa, &bcast_f2));
+    if (bcast_f_out[0] != 43.75f) { printf("FAIL add_bcast_ps got %f\n", bcast_f_out[0]); return 1; }
+    _mm512_storeu_ps(bcast_f_out, _mm512_sub_bcast_ps(r_fa, &bcast_f2));
+    if (bcast_f_out[0] != 41.25f) { printf("FAIL sub_bcast_ps got %f\n", bcast_f_out[0]); return 1; }
+    _mm512_storeu_ps(bcast_f_out, _mm512_mul_bcast_ps(r_fa, &bcast_f2));
+    if (bcast_f_out[0] != 53.125f) { printf("FAIL mul_bcast_ps got %f\n", bcast_f_out[0]); return 1; }
+    _mm512_storeu_ps(bcast_f_out, _mm512_div_bcast_ps(r_fa, &bcast_f2));
+    if (bcast_f_out[0] != 34.0f) { printf("FAIL div_bcast_ps got %f\n", bcast_f_out[0]); return 1; }
+
+    _mm512_storeu_pd(bcast_d_out, _mm512_add_bcast_pd(r_da, &bcast_d2));
+    if (bcast_d_out[0] != 86.25) { printf("FAIL add_bcast_pd got %f\n", bcast_d_out[0]); return 1; }
+    _mm512_storeu_pd(bcast_d_out, _mm512_sub_bcast_pd(r_da, &bcast_d2));
+    if (bcast_d_out[0] != 82.25) { printf("FAIL sub_bcast_pd got %f\n", bcast_d_out[0]); return 1; }
+    _mm512_storeu_pd(bcast_d_out, _mm512_mul_bcast_pd(r_da, &bcast_d2));
+    if (bcast_d_out[0] != 168.5) { printf("FAIL mul_bcast_pd got %f\n", bcast_d_out[0]); return 1; }
+    _mm512_storeu_pd(bcast_d_out, _mm512_div_bcast_pd(r_da, &bcast_d2));
+    if (bcast_d_out[0] != 42.125) { printf("FAIL div_bcast_pd got %f\n", bcast_d_out[0]); return 1; }
+
+    printf("AVX-512 ext (min/max/permutexvar/conflict/expand/compress/gather/scatter/bcast/round) OK\n");
     return 0;
 }
 

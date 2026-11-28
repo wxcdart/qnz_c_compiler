@@ -602,6 +602,42 @@ def test_pe_seh_unwind_tables():
         report(".pdata entries sorted and reference valid .xdata RVAs", sorted_ok)
 
 
+def test_pe_static_archive_linking():
+    """Verify multi-object static .a archive linking into PE32+."""
+    with tempfile.TemporaryDirectory() as td:
+        lib_src1 = Path(td) / "lib1.c"
+        lib_src2 = Path(td) / "lib2.c"
+        main_src = Path(td) / "main.c"
+        lib_obj1 = Path(td) / "lib1.obj"
+        lib_obj2 = Path(td) / "lib2.obj"
+        archive = Path(td) / "libhelper.a"
+        exe = Path(td) / "app.exe"
+
+        lib_src1.write_text("int helper_add(int a, int b) { return a + b; }\n")
+        lib_src2.write_text("int helper_mul(int a, int b) { return a * b; }\n")
+        main_src.write_text(
+            "int helper_add(int, int);\n"
+            "int helper_mul(int, int);\n"
+            "int main(void) { return helper_add(10, helper_mul(3, 4)); }\n"
+        )
+
+        r1 = subprocess.run([str(ZEROCC), "-mpe", "-c", str(lib_src1), "-o", str(lib_obj1)], capture_output=True, text=True)
+        r2 = subprocess.run([str(ZEROCC), "-mpe", "-c", str(lib_src2), "-o", str(lib_obj2)], capture_output=True, text=True)
+        if r1.returncode != 0 or r2.returncode != 0:
+            report("PE archive member compilation", False, f"r1={r1.stderr} r2={r2.stderr}")
+            return
+        report("PE archive member compilation", True)
+
+        ar_res = subprocess.run([str(ZEROCC), "--ar", "rcs", str(archive), str(lib_obj1), str(lib_obj2)], capture_output=True, text=True)
+        report("Create static archive via zerocc --ar", ar_res.returncode == 0, ar_res.stderr)
+
+        link_res = subprocess.run([str(ZEROCC), "-mpe", str(main_src), str(archive), "-o", str(exe)], capture_output=True, text=True)
+        report("Link .c and .a into PE executable", link_res.returncode == 0, link_res.stderr)
+
+        data = exe.read_bytes() if exe.exists() else b""
+        report("Linked PE with archive has MZ magic", len(data) >= 2 and data[:2] == b"MZ")
+
+
 def main():
     if not ZEROCC.exists():
         print(f"Error: {ZEROCC} not found. Run make first.", file=sys.stderr)
@@ -620,6 +656,7 @@ def main():
     test_mixed_c_and_obj_linking()
     test_pe_dllimport_dllexport()
     test_pe_seh_unwind_tables()
+    test_pe_static_archive_linking()
 
     total = passed + failed
     print(f"\nResults: {passed}/{total} passed, {failed} failed.")

@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC/PIE Output
 description: ZeroCC's own static linker - the ELF64-LE object reader, the classic ar archive reader with greedy member extraction, symbol resolution, section layout at conventional x86-64/AArch64/RISC-V64 bases, the x86-64 far-rel32 detour-thunk pool, the static-PIE (ET_DYN) self-relocating link, supported relocation sets, and per-ISA generated _start stubs. Gate: make test-linker (21/21) + test/linker/far_thunk.c + test/linker/pie_test.c.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, riscv64, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-11-26T22:52:42Z
+timestamp: 2026-11-28T21:02:29Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -311,6 +311,22 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
    - `-flto -c` emits a normal standalone ELF object plus a non-allocatable `.zc.lto` (`SHT_PROGBITS`, `flags = 0`) section carrying preprocessed source text.
    - `compile_and_link` under `-flto` inspects `.o` and `.a` inputs via `zc_elf_obj_load` / `zc_ar_open`, feeding Fat-LTO members into `ZeroCCLTOContext`, registering `SHN_UNDEF` symbols from non-LTO objects/members as `ext_roots`, and auto-enabling `--gc-sections` when invoked with `--zerocc-link` (unless `--no-gc-sections` is explicitly passed).
    - `write_compiled_object` skips `lto_eliminated` functions, globals, symbols, and dead `.data` relocations; `linker.c` ignores non-`SHF_ALLOC` `.zc.lto` sections automatically.
+
+10. **PE/COFF & Mach-O Static Archive Ingestion (Sprint 282)**:
+    - Extended native PE32+ (`-mpe`) and Mach-O 64-bit (`-mmacho`) linking to support static archives (`.a`).
+    - Uses `zc_ar_open` from `ar_reader.h` to unpack member objects and feed them into `zero_cc_pe_link_objects` and `zero_cc_macho_link_objects`.
+11. **Cortex-M Microcontroller Toolchain & Hardware Vector Table Generation (Sprint 283)**:
+    - Automatic hardware exception vector table generation at offset 0 of `.text` (FLASH base) when linking in baremetal mode with `-mthumb`:
+      - Word 0: Initial Stack Pointer value (`_estack`, `_stack_top`, or default `0x20008000`).
+      - Word 1: `Reset_Handler` entry address with Thumb LSB bit set (`| 1`).
+      - Words 2..6: Core system exception vectors (`NMI_Handler`, `HardFault_Handler`, `MemManage_Handler`, `BusFault_Handler`, `UsageFault_Handler`).
+      - Words 7..10, 13: Reserved words (0).
+      - Words 11..15: `SVC_Handler` (or `SVCall_Handler`), `DebugMon_Handler`, `PendSV_Handler`, `SysTick_Handler`.
+      - Offset 64: Dedicated 4-byte `Default_Handler` infinite loop stub (`0xE7FE` `b .`, `0xBF00` `nop`).
+    - Weak fallback symbol generation pointing to `Default_Handler` for unprovided ISRs.
+    - Explicit `.isr_vector` / `.vectors` section prioritization at offset 0 of `.text`.
+    - Automatic default microcontroller memory map without `-T` (FLASH at `0x08000000`, 256KB; RAM at `0x20000000`, 64KB).
+    - `zero_rt_baremetal_thumb.a` runtime target built and linked automatically under `-mthumb`.
 
 ## Known limitations (documented, not bugs)
 

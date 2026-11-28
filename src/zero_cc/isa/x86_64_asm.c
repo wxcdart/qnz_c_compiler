@@ -2369,6 +2369,72 @@ static void x86_emit_v512_compressq_asm(ZeroCCCompiler *c, int dst, int src, int
     x86_emit_v512_unop_asm(c, "vpcompressq", dst, src, mask_mode, out);
 }
 
+static void x86_emit_v512_gather_asm(ZeroCCCompiler *c, int dst, int base, int idx, int scale, int op_type, FILE *out) {
+    const char *dst_name = x86_get_zmm_reg_name(dst);
+    const char *idx_name = x86_get_zmm_reg_name(idx);
+    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *mnem = "vgatherdps";
+    if (op_type == 1) mnem = "vpgatherdd";
+    else if (op_type == 2) mnem = "vgatherqpd";
+    else if (op_type == 3) mnem = "vpgatherqq";
+    fprintf(out, "\t%s\t(%%%s,%%%s,%d),%%%s{%%k1}\n", mnem, base_name, idx_name, scale, dst_name);
+}
+
+static void x86_emit_v512_scatter_asm(ZeroCCCompiler *c, int src, int base, int idx, int scale, int op_type, FILE *out) {
+    const char *src_name = x86_get_zmm_reg_name(src);
+    const char *idx_name = x86_get_zmm_reg_name(idx);
+    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *mnem = "vscatterdps";
+    if (op_type == 1) mnem = "vpscatterdd";
+    else if (op_type == 2) mnem = "vscatterqpd";
+    else if (op_type == 3) mnem = "vpscatterqq";
+    fprintf(out, "\t%s\t%%%s,(%%%s,%%%s,%d){%%k1}\n", mnem, src_name, base_name, idx_name, scale);
+}
+
+static void x86_emit_v512_round_ps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type, FILE *out) {
+    (void)c;
+    static const char *const rc_names[] = {"rn-sae", "rd-sae", "ru-sae", "rz-sae"};
+    const char *rc_str = rc_names[rc & 3];
+    const char *mnem = (op_type == 1) ? "vsubps" : ((op_type == 2) ? "vmulps" : ((op_type == 3) ? "vdivps" : "vaddps"));
+    fprintf(out, "\t%s\t{%s},%%%s,%%%s,%%%s\n", mnem, rc_str,
+            x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1), x86_get_zmm_reg_name(dst));
+}
+
+static void x86_emit_v512_round_pd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type, FILE *out) {
+    (void)c;
+    static const char *const rc_names[] = {"rn-sae", "rd-sae", "ru-sae", "rz-sae"};
+    const char *rc_str = rc_names[rc & 3];
+    const char *mnem = (op_type == 1) ? "vsubpd" : ((op_type == 2) ? "vmulpd" : ((op_type == 3) ? "vdivpd" : "vaddpd"));
+    fprintf(out, "\t%s\t{%s},%%%s,%%%s,%%%s\n", mnem, rc_str,
+            x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1), x86_get_zmm_reg_name(dst));
+}
+
+static void x86_emit_v512_broadcastss_asm(ZeroCCCompiler *c, int dst, int base, FILE *out) {
+    const char *dst_name = x86_get_zmm_reg_name(dst);
+    const char *base_name = BE(c)->get_hw_reg_name(base);
+    fprintf(out, "\tvbroadcastss\t(%%%s),%%%s\n", base_name, dst_name);
+}
+
+static void x86_emit_v512_broadcastsd_asm(ZeroCCCompiler *c, int dst, int base, FILE *out) {
+    const char *dst_name = x86_get_zmm_reg_name(dst);
+    const char *base_name = BE(c)->get_hw_reg_name(base);
+    fprintf(out, "\tvbroadcastsd\t(%%%s),%%%s\n", base_name, dst_name);
+}
+
+static void x86_emit_v512_bcast_arith_asm(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, FILE *out) {
+    const char *dst_name = x86_get_zmm_reg_name(dst);
+    const char *src1_name = x86_get_zmm_reg_name(src1);
+    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *mnem;
+    if (is_double) {
+        mnem = (op_type == 1) ? "vsubpd" : ((op_type == 2) ? "vmulpd" : ((op_type == 3) ? "vdivpd" : "vaddpd"));
+        fprintf(out, "\t%s\t(%%%s){1to8},%%%s,%%%s\n", mnem, base_name, src1_name, dst_name);
+    } else {
+        mnem = (op_type == 1) ? "vsubps" : ((op_type == 2) ? "vmulps" : ((op_type == 3) ? "vdivps" : "vaddps"));
+        fprintf(out, "\t%s\t(%%%s){1to16},%%%s,%%%s\n", mnem, base_name, src1_name, dst_name);
+    }
+}
+
 /* =========================================================================
  * GNU __int128 (Sprint 109): 128-bit ops, GAS text forms. Mirrors the raw
  * emitters in x86_64.c (same carry/borrow chains, rax/rdx mul scratch).

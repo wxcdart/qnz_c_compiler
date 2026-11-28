@@ -54,6 +54,11 @@ REQUIRED_MNEMONICS = {
     "vpconflictd", "vpconflictq",
     "vpexpandd", "vpexpandq",
     "vpcompressd", "vpcompressq",
+    "vgatherdps", "vscatterdps",
+    "vpgatherdd", "vpscatterdd",
+    "vgatherqpd", "vscatterqpd",
+    "vpgatherqq", "vpscatterqq",
+    "vbroadcastss", "vbroadcastsd",
 }
 
 

@@ -73,7 +73,7 @@ static inline void x86_vex(ZeroCCCompiler *c, int mm, int pp, int w, int reg, in
  * mask: opmask register k0-k7 (0 = k0 / no mask)
  * z: zeroing-masking (0 = merge, 1 = zero)
  */
-static inline void x86_evex(ZeroCCCompiler *c, int mm, int pp, int w, int reg, int base_rm, int vvvv, int l_prime_l, int mask, int z) {
+static inline void x86_evex_ex(ZeroCCCompiler *c, int mm, int pp, int w, int reg, int base_rm, int vvvv, int l_prime_l, int b_flag, int mask, int z) {
     int r = (reg >> 3) & 1;
     int b = (base_rm >> 3) & 1;
     int x = 0;
@@ -89,7 +89,11 @@ static inline void x86_evex(ZeroCCCompiler *c, int mm, int pp, int w, int reg, i
     me_emit_u8(c, 0x62);
     me_emit_u8(c, (uint8_t)((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | (r_prime_inv << 4) | (mm & 3)));
     me_emit_u8(c, (uint8_t)(((w & 1) << 7) | (v_inv << 3) | (1 << 2) | (pp & 3)));
-    me_emit_u8(c, (uint8_t)(((z & 1) << 7) | ((l_prime_l & 3) << 5) | (v_prime_inv << 3) | (mask & 7)));
+    me_emit_u8(c, (uint8_t)(((z & 1) << 7) | ((l_prime_l & 3) << 5) | ((b_flag & 1) << 4) | (v_prime_inv << 3) | (mask & 7)));
+}
+
+static inline void x86_evex(ZeroCCCompiler *c, int mm, int pp, int w, int reg, int base_rm, int vvvv, int l_prime_l, int mask, int z) {
+    x86_evex_ex(c, mm, pp, w, reg, base_rm, vvvv, l_prime_l, 0, mask, z);
 }
 
 /* Emit a 64-bit register-register instruction: REX.W <op...> ModRM(11, reg, rm) */

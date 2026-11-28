@@ -518,7 +518,11 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                 opts->is_thumb = 1;
             }
         }
-        else if (strcmp(arg, "--baremetal") == 0 || strcmp(arg, "-ffreestanding") == 0) {
+        else if (strcmp(arg, "--baremetal") == 0) {
+            opts->baremetal = 1;
+            opts->zerocc_link = 1;
+        }
+        else if (strcmp(arg, "-ffreestanding") == 0) {
             opts->baremetal = 1;
         }
         else if (strcmp(arg, "-nostdlib") == 0 || strcmp(arg, "-nodefaultlibs") == 0) {

@@ -2002,22 +2002,29 @@ static int compile_and_link(CompileOptions *opts) {
             const char *in = opts->input_files[i];
             size_t len = strlen(in);
             if ((len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
-                (len >= 4 && strcmp(in + len - 4, ".obj") == 0)) {
+                (len >= 4 && strcmp(in + len - 4, ".obj") == 0) ||
+                (len >= 2 && strcmp(in + len - 2, ".a") == 0)) {
                 has_obj_input = true;
                 break;
             }
             FILE *fprobe = fopen(in, "rb");
             if (fprobe) {
-                uint16_t machine = 0;
-                if (fread(&machine, 2, 1, fprobe) == 1 && machine == ZERO_CC_IMAGE_FILE_MACHINE_AMD64) {
+                char magic[8];
+                if (fread(magic, 1, 8, fprobe) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
                     has_obj_input = true;
+                } else {
+                    fseek(fprobe, 0, SEEK_SET);
+                    uint16_t machine = 0;
+                    if (fread(&machine, 2, 1, fprobe) == 1 && machine == ZERO_CC_IMAGE_FILE_MACHINE_AMD64) {
+                        has_obj_input = true;
+                    }
                 }
                 fclose(fprobe);
                 if (has_obj_input) break;
             }
         }
 
-        if (has_obj_input || opts->input_count > 1) {
+        if (has_obj_input || opts->input_count > 1 || opts->zerocc_link) {
             char obj_paths[ZERO_CC_MAX_INPUTS][512];
             int obj_temp[ZERO_CC_MAX_INPUTS];
             int obj_count = 0;
@@ -2030,6 +2037,38 @@ static int compile_and_link(CompileOptions *opts) {
             for (int i = 0; i < opts->input_count; i++) {
                 const char *in = opts->input_files[i];
                 size_t len = strlen(in);
+                bool is_ar = (len >= 2 && strcmp(in + len - 2, ".a") == 0);
+                if (!is_ar) {
+                    FILE *fp = fopen(in, "rb");
+                    if (fp) {
+                        char magic[8];
+                        if (fread(magic, 1, 8, fp) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
+                            is_ar = true;
+                        }
+                        fclose(fp);
+                    }
+                }
+                if (is_ar) {
+                    char err[256];
+                    ZcAr ar;
+                    if (zc_ar_open(in, &ar, err, sizeof(err)) == 0) {
+                        for (size_t m = 0; m < ar.member_count; m++) {
+                            if (obj_count >= ZERO_CC_MAX_INPUTS) break;
+                            snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_pe_%d_%d_%zu.obj",
+                                     getpid(), i, m);
+                            FILE *fout = fopen(obj_paths[obj_count], "wb");
+                            if (fout) {
+                                fwrite(ar.members[m].data, 1, ar.members[m].size, fout);
+                                fclose(fout);
+                                obj_temp[obj_count] = 1;
+                                obj_count++;
+                            }
+                        }
+                        zc_ar_free(&ar);
+                        continue;
+                    }
+                }
+
                 bool is_obj = (len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
                               (len >= 4 && strcmp(in + len - 4, ".obj") == 0);
                 if (!is_obj) {
@@ -2137,22 +2176,29 @@ static int compile_and_link(CompileOptions *opts) {
             const char *in = opts->input_files[i];
             size_t len = strlen(in);
             if ((len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
-                (len >= 4 && strcmp(in + len - 4, ".obj") == 0)) {
+                (len >= 4 && strcmp(in + len - 4, ".obj") == 0) ||
+                (len >= 2 && strcmp(in + len - 2, ".a") == 0)) {
                 has_obj_input = true;
                 break;
             }
             FILE *fprobe = fopen(in, "rb");
             if (fprobe) {
-                uint32_t magic = 0;
-                if (fread(&magic, 4, 1, fprobe) == 1 && magic == ZERO_CC_MH_MAGIC_64) {
+                char magic[8];
+                if (fread(magic, 1, 8, fprobe) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
                     has_obj_input = true;
+                } else {
+                    fseek(fprobe, 0, SEEK_SET);
+                    uint32_t magic32 = 0;
+                    if (fread(&magic32, 4, 1, fprobe) == 1 && magic32 == ZERO_CC_MH_MAGIC_64) {
+                        has_obj_input = true;
+                    }
                 }
                 fclose(fprobe);
                 if (has_obj_input) break;
             }
         }
 
-        if (has_obj_input || opts->input_count > 1) {
+        if (has_obj_input || opts->input_count > 1 || opts->zerocc_link) {
             char obj_paths[ZERO_CC_MAX_INPUTS][512];
             int obj_temp[ZERO_CC_MAX_INPUTS];
             int obj_count = 0;
@@ -2165,6 +2211,38 @@ static int compile_and_link(CompileOptions *opts) {
             for (int i = 0; i < opts->input_count; i++) {
                 const char *in = opts->input_files[i];
                 size_t len = strlen(in);
+                bool is_ar = (len >= 2 && strcmp(in + len - 2, ".a") == 0);
+                if (!is_ar) {
+                    FILE *fp = fopen(in, "rb");
+                    if (fp) {
+                        char magic[8];
+                        if (fread(magic, 1, 8, fp) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
+                            is_ar = true;
+                        }
+                        fclose(fp);
+                    }
+                }
+                if (is_ar) {
+                    char err[256];
+                    ZcAr ar;
+                    if (zc_ar_open(in, &ar, err, sizeof(err)) == 0) {
+                        for (size_t m = 0; m < ar.member_count; m++) {
+                            if (obj_count >= ZERO_CC_MAX_INPUTS) break;
+                            snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_macho_%d_%d_%zu.o",
+                                     getpid(), i, m);
+                            FILE *fout = fopen(obj_paths[obj_count], "wb");
+                            if (fout) {
+                                fwrite(ar.members[m].data, 1, ar.members[m].size, fout);
+                                fclose(fout);
+                                obj_temp[obj_count] = 1;
+                                obj_count++;
+                            }
+                        }
+                        zc_ar_free(&ar);
+                        continue;
+                    }
+                }
+
                 bool is_obj = (len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
                               (len >= 4 && strcmp(in + len - 4, ".obj") == 0);
                 if (!is_obj) {
@@ -2536,8 +2614,13 @@ static int compile_and_link(CompileOptions *opts) {
             rt_filename = "zero_rt_baremetal_rv32.a";
             env_var = "ZERO_RT_BAREMETAL_RV32_A";
         } else if (target_isa == ISA_AARCH32) {
-            rt_filename = "zero_rt_baremetal_arm.a";
-            env_var = "ZERO_RT_BAREMETAL_ARM_A";
+            if (opts->is_thumb) {
+                rt_filename = "zero_rt_baremetal_thumb.a";
+                env_var = "ZERO_RT_BAREMETAL_THUMB_A";
+            } else {
+                rt_filename = "zero_rt_baremetal_arm.a";
+                env_var = "ZERO_RT_BAREMETAL_ARM_A";
+            }
         } else if (target_isa == ISA_RISCV64) {
             rt_filename = "zero_rt_baremetal_riscv64.a";
             env_var = "ZERO_RT_BAREMETAL_RISCV64_A";
@@ -2648,6 +2731,7 @@ static int compile_and_link(CompileOptions *opts) {
         ZcLinkOpts lopts = {0};
         lopts.linker_script = opts->linker_script;
         lopts.baremetal = opts->baremetal ? true : false;
+        lopts.is_thumb = opts->is_thumb ? true : false;
         lopts.entry_wrapper = entry_wrapper;
         lopts.pie = opts->zerocc_link_pie ? true : false;
         lopts.gc_sections = (opts->gc_sections || (opts->lto && !opts->gc_sections_explicit)) ? true : false;

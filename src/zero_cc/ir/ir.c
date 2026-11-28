@@ -615,6 +615,15 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_V128_HADD: case OP_V128_HMIN: case OP_V128_HMAX:
             case OP_V128_LOAD_STRIDED: case OP_V128_STORE_STRIDED:
             case OP_V128_GATHER: case OP_V128_SCATTER:
+            case OP_V512_GATHERDPS: case OP_V512_SCATTERDPS:
+            case OP_V512_PGATHERDD: case OP_V512_PSCATTERDD:
+            case OP_V512_GATHERQPD: case OP_V512_SCATTERQPD:
+            case OP_V512_PGATHERQQ: case OP_V512_PSCATTERQQ:
+            case OP_V512_BROADCASTSS: case OP_V512_BROADCASTSD:
+            case OP_V512_ADDPS_ROUND: case OP_V512_SUBPS_ROUND: case OP_V512_MULPS_ROUND: case OP_V512_DIVPS_ROUND:
+            case OP_V512_ADDPD_ROUND: case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND:
+            case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST:
+            case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST:
             case OP_V128_CMP: case OP_V128_SELECT:
             case OP_VMINPS: case OP_VMAXPS: case OP_VMINPD: case OP_VMAXPD:
             case OP_VPMINSD: case OP_VPMAXSD:

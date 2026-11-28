@@ -1422,6 +1422,127 @@ static void x86_emit_v512_compressq(ZeroCCCompiler *c, int dst, int src, int mas
     x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0x8B, true);
 }
 
+static void x86_emit_v512_gather(ZeroCCCompiler *c, int dst, int base, int idx, int scale, int op_type) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int mm = 2, pp = 1;
+    int w = (op_type == 2 || op_type == 3) ? 1 : 0;
+    uint8_t op = 0x92;
+    if (op_type == 1) op = 0x90;
+    else if (op_type == 2) op = 0x93;
+    else if (op_type == 3) op = 0x91;
+
+    int r = (dst >> 3) & 1;
+    int x = (idx >> 3) & 1;
+    int b = (base >> 3) & 1;
+    int r_prime = (dst >> 4) & 1;
+    int r_inv = r ? 0 : 1;
+    int x_inv = x ? 0 : 1;
+    int b_inv = b ? 0 : 1;
+    int r_prime_inv = r_prime ? 0 : 1;
+
+    me_emit_u8(c, 0x62);
+    me_emit_u8(c, (uint8_t)((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | (r_prime_inv << 4) | (mm & 3)));
+    me_emit_u8(c, (uint8_t)(((w & 1) << 7) | (0x0F << 3) | (1 << 2) | (pp & 3)));
+    me_emit_u8(c, (uint8_t)((2 << 5) | (1 << 3) | 1));
+    me_emit_u8(c, op);
+
+    int mod = ((base & 7) == 5) ? 1 : 0;
+    me_emit_u8(c, (uint8_t)((mod << 6) | ((dst & 7) << 3) | 4));
+    int scale_bits = (scale == 8) ? 3 : ((scale == 4) ? 2 : ((scale == 2) ? 1 : 0));
+    me_emit_u8(c, (uint8_t)((scale_bits << 6) | ((idx & 7) << 3) | (base & 7)));
+    if (mod == 1) {
+        me_emit_u8(c, 0);
+    }
+}
+
+static void x86_emit_v512_scatter(ZeroCCCompiler *c, int src, int base, int idx, int scale, int op_type) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int mm = 2, pp = 1;
+    int w = (op_type == 2 || op_type == 3) ? 1 : 0;
+    uint8_t op = 0xA2;
+    if (op_type == 1) op = 0xA0;
+    else if (op_type == 2) op = 0xA3;
+    else if (op_type == 3) op = 0xA1;
+
+    int r = (src >> 3) & 1;
+    int x = (idx >> 3) & 1;
+    int b = (base >> 3) & 1;
+    int r_prime = (src >> 4) & 1;
+    int r_inv = r ? 0 : 1;
+    int x_inv = x ? 0 : 1;
+    int b_inv = b ? 0 : 1;
+    int r_prime_inv = r_prime ? 0 : 1;
+
+    me_emit_u8(c, 0x62);
+    me_emit_u8(c, (uint8_t)((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | (r_prime_inv << 4) | (mm & 3)));
+    me_emit_u8(c, (uint8_t)(((w & 1) << 7) | (0x0F << 3) | (1 << 2) | (pp & 3)));
+    me_emit_u8(c, (uint8_t)((2 << 5) | (1 << 3) | 1));
+    me_emit_u8(c, op);
+
+    int mod = ((base & 7) == 5) ? 1 : 0;
+    me_emit_u8(c, (uint8_t)((mod << 6) | ((src & 7) << 3) | 4));
+    int scale_bits = (scale == 8) ? 3 : ((scale == 4) ? 2 : ((scale == 2) ? 1 : 0));
+    me_emit_u8(c, (uint8_t)((scale_bits << 6) | ((idx & 7) << 3) | (base & 7)));
+    if (mod == 1) {
+        me_emit_u8(c, 0);
+    }
+}
+
+static void x86_emit_v512_broadcastss(ZeroCCCompiler *c, int dst, int base) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    x86_evex(c, 2, 1, 0, dst, base, 0, 2, 0, 0);
+    me_emit_u8(c, 0x18);
+    int mod = ((base & 7) == 5) ? 1 : 0;
+    x86_modrm(c, mod, dst & 7, base & 7);
+    if ((base & 7) == 4) me_emit_u8(c, 0x24);
+    if (mod == 1) me_emit_u8(c, 0);
+}
+
+static void x86_emit_v512_broadcastsd(ZeroCCCompiler *c, int dst, int base) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    x86_evex(c, 2, 1, 1, dst, base, 0, 2, 0, 0);
+    me_emit_u8(c, 0x19);
+    int mod = ((base & 7) == 5) ? 1 : 0;
+    x86_modrm(c, mod, dst & 7, base & 7);
+    if ((base & 7) == 4) me_emit_u8(c, 0x24);
+    if (mod == 1) me_emit_u8(c, 0);
+}
+
+static void x86_emit_v512_round_ps(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    x86_evex_ex(c, 1, 0, 0, dst, src2, src1, rc & 3, 1, 0, 0);
+    uint8_t opc = (op_type == 1) ? 0x5C : ((op_type == 2) ? 0x59 : ((op_type == 3) ? 0x5E : 0x58));
+    me_emit_u8(c, opc);
+    x86_modrm(c, 3, dst & 7, src2 & 7);
+}
+
+static void x86_emit_v512_round_pd(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    x86_evex_ex(c, 1, 1, 1, dst, src2, src1, rc & 3, 1, 0, 0);
+    uint8_t opc = (op_type == 1) ? 0x5C : ((op_type == 2) ? 0x59 : ((op_type == 3) ? 0x5E : 0x58));
+    me_emit_u8(c, opc);
+    x86_modrm(c, 3, dst & 7, src2 & 7);
+}
+
+static void x86_emit_v512_bcast_arith(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    if (is_double) x86_evex_ex(c, 1, 1, 1, dst, base, src1, 2, 1, 0, 0);
+    else           x86_evex_ex(c, 1, 0, 0, dst, base, src1, 2, 1, 0, 0);
+    uint8_t opc = (op_type == 1) ? 0x5C : ((op_type == 2) ? 0x59 : ((op_type == 3) ? 0x5E : 0x58));
+    me_emit_u8(c, opc);
+    int mod = ((base & 7) == 5) ? 1 : 0;
+    x86_modrm(c, mod, dst & 7, base & 7);
+    if ((base & 7) == 4) me_emit_u8(c, 0x24);
+    if (mod == 1) me_emit_u8(c, 0);
+}
+
 static void x86_emit_neg(ZeroCCCompiler *c, int dst, int src);
 
 static void x86_emit_sub(ZeroCCCompiler *c, int dst, int src1, int src2) {
@@ -3389,6 +3510,13 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_expandq = x86_emit_v512_expandq,
     .emit_v512_compressd = x86_emit_v512_compressd,
     .emit_v512_compressq = x86_emit_v512_compressq,
+    .emit_v512_gather = x86_emit_v512_gather,
+    .emit_v512_scatter = x86_emit_v512_scatter,
+    .emit_v512_broadcastss = x86_emit_v512_broadcastss,
+    .emit_v512_broadcastsd = x86_emit_v512_broadcastsd,
+    .emit_v512_round_ps = x86_emit_v512_round_ps,
+    .emit_v512_round_pd = x86_emit_v512_round_pd,
+    .emit_v512_bcast_arith = x86_emit_v512_bcast_arith,
     .emit_cvtss2sd = x86_emit_fp_cvtss2sd,
     .emit_cvtsi2ss = x86_emit_fp_cvtsi2ss,
     .emit_cvtsd2ss = x86_emit_fp_cvtsd2ss,
@@ -3670,6 +3798,13 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_expandq_asm = x86_emit_v512_expandq_asm,
     .emit_v512_compressd_asm = x86_emit_v512_compressd_asm,
     .emit_v512_compressq_asm = x86_emit_v512_compressq_asm,
+    .emit_v512_gather_asm = x86_emit_v512_gather_asm,
+    .emit_v512_scatter_asm = x86_emit_v512_scatter_asm,
+    .emit_v512_broadcastss_asm = x86_emit_v512_broadcastss_asm,
+    .emit_v512_broadcastsd_asm = x86_emit_v512_broadcastsd_asm,
+    .emit_v512_round_ps_asm = x86_emit_v512_round_ps_asm,
+    .emit_v512_round_pd_asm = x86_emit_v512_round_pd_asm,
+    .emit_v512_bcast_arith_asm = x86_emit_v512_bcast_arith_asm,
     };
 
 /* NOTE (Sprint 114): the global ISA backend registry (zero_cc_get_backend,

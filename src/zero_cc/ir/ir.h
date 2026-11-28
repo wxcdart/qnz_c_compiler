@@ -379,6 +379,32 @@ typedef enum {
     OP_V512_EXPANDQ,   /* 512-bit packed int64 expand */
     OP_V512_COMPRESSD, /* 512-bit packed int32 compress */
     OP_V512_COMPRESSQ, /* 512-bit packed int64 compress */
+    OP_V512_GATHERDPS, /* 512-bit gather float with 32-bit indices */
+    OP_V512_SCATTERDPS,/* 512-bit scatter float with 32-bit indices */
+    OP_V512_PGATHERDD, /* 512-bit gather int32 with 32-bit indices */
+    OP_V512_PSCATTERDD,/* 512-bit scatter int32 with 32-bit indices */
+    OP_V512_GATHERQPD, /* 512-bit gather double with 64-bit indices */
+    OP_V512_SCATTERQPD,/* 512-bit scatter double with 64-bit indices */
+    OP_V512_PGATHERQQ, /* 512-bit gather int64 with 64-bit indices */
+    OP_V512_PSCATTERQQ,/* 512-bit scatter int64 with 64-bit indices */
+    OP_V512_BROADCASTSS, /* 512-bit broadcast single float */
+    OP_V512_BROADCASTSD, /* 512-bit broadcast double */
+    OP_V512_ADDPS_ROUND, /* 512-bit packed single add with rounding/SAE */
+    OP_V512_SUBPS_ROUND, /* 512-bit packed single sub with rounding/SAE */
+    OP_V512_MULPS_ROUND, /* 512-bit packed single mul with rounding/SAE */
+    OP_V512_DIVPS_ROUND, /* 512-bit packed single div with rounding/SAE */
+    OP_V512_ADDPD_ROUND, /* 512-bit packed double add with rounding/SAE */
+    OP_V512_SUBPD_ROUND, /* 512-bit packed double sub with rounding/SAE */
+    OP_V512_MULPD_ROUND, /* 512-bit packed double mul with rounding/SAE */
+    OP_V512_DIVPD_ROUND, /* 512-bit packed double div with rounding/SAE */
+    OP_V512_ADDPS_BCAST, /* 512-bit packed single add with embedded broadcast */
+    OP_V512_SUBPS_BCAST, /* 512-bit packed single sub with embedded broadcast */
+    OP_V512_MULPS_BCAST, /* 512-bit packed single mul with embedded broadcast */
+    OP_V512_DIVPS_BCAST, /* 512-bit packed single div with embedded broadcast */
+    OP_V512_ADDPD_BCAST, /* 512-bit packed double add with embedded broadcast */
+    OP_V512_SUBPD_BCAST, /* 512-bit packed double sub with embedded broadcast */
+    OP_V512_MULPD_BCAST, /* 512-bit packed double mul with embedded broadcast */
+    OP_V512_DIVPD_BCAST, /* 512-bit packed double div with embedded broadcast */
     /* ARM SVE Scalable Vector Extension Opcodes (Sprint 203) */
     OP_SVE_PTRUE,      /* sve ptrue predicate */
     OP_SVE_PFALSE,     /* sve pfalse predicate */
@@ -858,6 +884,32 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_EXPANDQ: return "V512_EXPANDQ";
         case OP_V512_COMPRESSD: return "V512_COMPRESSD";
         case OP_V512_COMPRESSQ: return "V512_COMPRESSQ";
+        case OP_V512_GATHERDPS: return "V512_GATHERDPS";
+        case OP_V512_SCATTERDPS: return "V512_SCATTERDPS";
+        case OP_V512_PGATHERDD: return "V512_PGATHERDD";
+        case OP_V512_PSCATTERDD: return "V512_PSCATTERDD";
+        case OP_V512_GATHERQPD: return "V512_GATHERQPD";
+        case OP_V512_SCATTERQPD: return "V512_SCATTERQPD";
+        case OP_V512_PGATHERQQ: return "V512_PGATHERQQ";
+        case OP_V512_PSCATTERQQ: return "V512_PSCATTERQQ";
+        case OP_V512_BROADCASTSS: return "V512_BROADCASTSS";
+        case OP_V512_BROADCASTSD: return "V512_BROADCASTSD";
+        case OP_V512_ADDPS_ROUND: return "V512_ADDPS_ROUND";
+        case OP_V512_SUBPS_ROUND: return "V512_SUBPS_ROUND";
+        case OP_V512_MULPS_ROUND: return "V512_MULPS_ROUND";
+        case OP_V512_DIVPS_ROUND: return "V512_DIVPS_ROUND";
+        case OP_V512_ADDPD_ROUND: return "V512_ADDPD_ROUND";
+        case OP_V512_SUBPD_ROUND: return "V512_SUBPD_ROUND";
+        case OP_V512_MULPD_ROUND: return "V512_MULPD_ROUND";
+        case OP_V512_DIVPD_ROUND: return "V512_DIVPD_ROUND";
+        case OP_V512_ADDPS_BCAST: return "V512_ADDPS_BCAST";
+        case OP_V512_SUBPS_BCAST: return "V512_SUBPS_BCAST";
+        case OP_V512_MULPS_BCAST: return "V512_MULPS_BCAST";
+        case OP_V512_DIVPS_BCAST: return "V512_DIVPS_BCAST";
+        case OP_V512_ADDPD_BCAST: return "V512_ADDPD_BCAST";
+        case OP_V512_SUBPD_BCAST: return "V512_SUBPD_BCAST";
+        case OP_V512_MULPD_BCAST: return "V512_MULPD_BCAST";
+        case OP_V512_DIVPD_BCAST: return "V512_DIVPD_BCAST";
         case OP_SVE_PTRUE: return "SVE_PTRUE";
         case OP_SVE_PFALSE: return "SVE_PFALSE";
         case OP_SVE_WHILELT: return "SVE_WHILELT";
@@ -1061,6 +1113,15 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ:
         case OP_V512_EXPANDD: case OP_V512_EXPANDQ:
         case OP_V512_COMPRESSD: case OP_V512_COMPRESSQ:
+        case OP_V512_GATHERDPS: case OP_V512_SCATTERDPS:
+        case OP_V512_PGATHERDD: case OP_V512_PSCATTERDD:
+        case OP_V512_GATHERQPD: case OP_V512_SCATTERQPD:
+        case OP_V512_PGATHERQQ: case OP_V512_PSCATTERQQ:
+        case OP_V512_BROADCASTSS: case OP_V512_BROADCASTSD:
+        case OP_V512_ADDPS_ROUND: case OP_V512_SUBPS_ROUND: case OP_V512_MULPS_ROUND: case OP_V512_DIVPS_ROUND:
+        case OP_V512_ADDPD_ROUND: case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND:
+        case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST:
+        case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST:
         case OP_SVE_LD1: case OP_SVE_ST1:
         case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV:
         case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR:

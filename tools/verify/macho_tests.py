@@ -643,6 +643,47 @@ def test_macho_fat_universal_binary():
                f"rc={p_run.returncode}, out={p_run.stdout}, err={p_run.stderr}")
 
 
+def test_macho_static_archive_linking():
+    """Verify multi-object static .a archive linking into Mach-O 64-bit executable."""
+    with tempfile.TemporaryDirectory() as td:
+        lib_src1 = Path(td) / "lib1.c"
+        lib_src2 = Path(td) / "lib2.c"
+        main_src = Path(td) / "main.c"
+        lib_obj1 = Path(td) / "lib1.o"
+        lib_obj2 = Path(td) / "lib2.o"
+        archive = Path(td) / "libhelper.a"
+        exe = Path(td) / "app_macho"
+
+        lib_src1.write_text("int helper_add(int a, int b) { return a + b; }\n")
+        lib_src2.write_text("int helper_mul(int a, int b) { return a * b; }\n")
+        main_src.write_text(
+            "int helper_add(int, int);\n"
+            "int helper_mul(int, int);\n"
+            "int main(void) { return helper_add(10, helper_mul(3, 4)); }\n"
+        )
+
+        r1 = subprocess.run([str(ZEROCC), "-mmacho", "-c", str(lib_src1), "-o", str(lib_obj1)], capture_output=True, text=True)
+        r2 = subprocess.run([str(ZEROCC), "-mmacho", "-c", str(lib_src2), "-o", str(lib_obj2)], capture_output=True, text=True)
+        if r1.returncode != 0 or r2.returncode != 0:
+            report("Mach-O archive member compilation", False, f"r1={r1.stderr} r2={r2.stderr}")
+            return
+        report("Mach-O archive member compilation", True)
+
+        ar_res = subprocess.run([str(ZEROCC), "--ar", "rcs", str(archive), str(lib_obj1), str(lib_obj2)], capture_output=True, text=True)
+        report("Create Mach-O static archive via zerocc --ar", ar_res.returncode == 0, ar_res.stderr)
+
+        link_res = subprocess.run([str(ZEROCC), "-mmacho", str(main_src), str(archive), "-o", str(exe)], capture_output=True, text=True)
+        report("Link .c and .a into Mach-O executable", link_res.returncode == 0, link_res.stderr)
+
+        data = exe.read_bytes() if exe.exists() else b""
+        report("Linked Mach-O executable has MH_MAGIC_64", len(data) >= 4 and struct.unpack_from("<I", data, 0)[0] == 0xFEEDFACF)
+
+        # Run via foreign loader
+        p_run = subprocess.run([str(ZEROCC), "--run", str(exe)], capture_output=True, text=True)
+        report("Execute archive-linked Mach-O binary via foreign loader", p_run.returncode == 22,
+               f"rc={p_run.returncode}, out={p_run.stdout}, err={p_run.stderr}")
+
+
 def main():
     print("=== macOS Mach-O 64-bit Verification Battery ===")
     test_macho_exe_headers()
@@ -660,6 +701,7 @@ def main():
     test_macho_multi_object_dynamic_linking()
     test_host_file_utility()
     test_macho_fat_universal_binary()
+    test_macho_static_archive_linking()
 
     print(f"\nResult: {passed} passed, {failed} failed")
     if failed > 0:

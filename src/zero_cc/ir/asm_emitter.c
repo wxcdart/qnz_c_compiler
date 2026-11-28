@@ -1766,6 +1766,61 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         LOWER_V512_UNOP_ASM(OP_V512_COMPRESSQ, v512_compressq)
 #undef LOWER_V512_UNOP_ASM
 
+        case OP_V512_GATHERDPS:
+        case OP_V512_PGATHERDD:
+        case OP_V512_GATHERQPD:
+        case OP_V512_PGATHERQQ: {
+            int op_type = 0;
+            if (instr->op == OP_V512_PGATHERDD) op_type = 1;
+            else if (instr->op == OP_V512_GATHERQPD) op_type = 2;
+            else if (instr->op == OP_V512_PGATHERQQ) op_type = 3;
+            if (BE(c)->emit_v512_gather_asm) {
+                BE(c)->emit_v512_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
+            }
+            break;
+        }
+
+        case OP_V512_SCATTERDPS:
+        case OP_V512_PSCATTERDD:
+        case OP_V512_SCATTERQPD:
+        case OP_V512_PSCATTERQQ: {
+            int op_type = 0;
+            if (instr->op == OP_V512_PSCATTERDD) op_type = 1;
+            else if (instr->op == OP_V512_SCATTERQPD) op_type = 2;
+            else if (instr->op == OP_V512_PSCATTERQQ) op_type = 3;
+            if (BE(c)->emit_v512_scatter_asm) {
+                BE(c)->emit_v512_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
+            }
+            break;
+        }
+
+        case OP_V512_BROADCASTSS:
+            if (BE(c)->emit_v512_broadcastss_asm) BE(c)->emit_v512_broadcastss_asm(c, phys_dst, phys_src1, out);
+            break;
+        case OP_V512_BROADCASTSD:
+            if (BE(c)->emit_v512_broadcastsd_asm) BE(c)->emit_v512_broadcastsd_asm(c, phys_dst, phys_src1, out);
+            break;
+        case OP_V512_ADDPS_ROUND: case OP_V512_SUBPS_ROUND: case OP_V512_MULPS_ROUND: case OP_V512_DIVPS_ROUND: {
+            int op_type = (instr->op == OP_V512_SUBPS_ROUND) ? 1 : ((instr->op == OP_V512_MULPS_ROUND) ? 2 : ((instr->op == OP_V512_DIVPS_ROUND) ? 3 : 0));
+            if (BE(c)->emit_v512_round_ps_asm) BE(c)->emit_v512_round_ps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
+            break;
+        }
+        case OP_V512_ADDPD_ROUND: case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND: {
+            int op_type = (instr->op == OP_V512_SUBPD_ROUND) ? 1 : ((instr->op == OP_V512_MULPD_ROUND) ? 2 : ((instr->op == OP_V512_DIVPD_ROUND) ? 3 : 0));
+            if (BE(c)->emit_v512_round_pd_asm) BE(c)->emit_v512_round_pd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
+            break;
+        }
+        case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST: {
+            int op_type = (instr->op == OP_V512_SUBPS_BCAST) ? 1 : ((instr->op == OP_V512_MULPS_BCAST) ? 2 : ((instr->op == OP_V512_DIVPS_BCAST) ? 3 : 0));
+            if (BE(c)->emit_v512_bcast_arith_asm) BE(c)->emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 0, op_type, out);
+            break;
+        }
+        case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: {
+            int op_type = (instr->op == OP_V512_SUBPD_BCAST) ? 1 : ((instr->op == OP_V512_MULPD_BCAST) ? 2 : ((instr->op == OP_V512_DIVPD_BCAST) ? 3 : 0));
+            if (BE(c)->emit_v512_bcast_arith_asm) BE(c)->emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 1, op_type, out);
+            break;
+        }
+
         /* ARM SVE Scalable Vector Extension (Sprint 203) */
         case OP_SVE_PTRUE:
             if (BE(c)->emit_sve_ptrue_asm) BE(c)->emit_sve_ptrue_asm(c, phys_dst, instr->imm, (int)instr->imm64, out);
