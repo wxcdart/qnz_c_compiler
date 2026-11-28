@@ -426,7 +426,7 @@ malloc'd pointer, which `exit()` then called). Fixed by advancing the cursor for
 merges too (address space without file content; the output `.bss` keeps `size = 0`,
 `memsz` as its vsize). See `own-linker.md`.
 
-**Gate:** `tools/verify/linker_tests.py` `case_leak_report()` — 4 ISAs (native + 3 qemu)
+**Gate:** `tools/verify/linker_tests.py` `case_leak_report()` — 5 ISAs (native + 4 qemu)
 × 5 checks: leak → rc 23 + `zerocc: leak: 1 block(s), 64 byte(s)` line; all-freed → rc 0
 silent; ignored block → rc 0 silent; leak + `return 7` → rc 7 (status kept) with report;
 no-flag control → rc 0 silent. `make test-linker`: 49/49.
