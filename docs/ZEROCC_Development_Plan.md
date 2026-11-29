@@ -5,7 +5,7 @@
 ZeroCC is a multi-ISA C99/C11/C23 compiler targeting x86-64, AArch64, AArch32, RISC-V 64, and RISC-V 32 with both an in-memory `W^X` JIT (`--run`) and AOT assembly/ELF backends (`-S`, `-c`, `-o`).
 
 - **Knowledge Graph Navigator**: [`docs/okf/index.md`](./okf/index.md)
-- **Full Changelog**: [`docs/CHANGELOG.md`](./CHANGELOG.md) — per-sprint entries through Sprint 283
+- **Full Changelog**: [`docs/CHANGELOG.md`](./CHANGELOG.md) — per-sprint entries through Sprint 288
 
 ## ✅ Completed Features (summary)
 
@@ -98,6 +98,95 @@ Remaining active work streams (architectural detail in `docs/okf/`):
 4. **GPU compute**: standalone `zero_gpu` repository (PTX & SPIR-V), driven by ZeroCC host binaries via GPU runtime APIs (`libcuda.so`, `libvulkan.so`, `libOpenCL.so`)
 5. **Toolchain independence burn-down**: flip x86-64 default to `--zerocc-link`, pin the reference gcc oracle as a build artifact, complete the remaining `zero_san` phases only if the goal shifts to a production toolchain
 6. **Type system hardening**: prototype unification, type tags on the IR `Instr` stream (see OKF `frontend-and-types.md`)
+7. **Developer ergonomics & hermetic toolchain** (expands item 5): see the detailed task list below
+
+### Roadmap Stream 7 — Developer Ergonomics & Hermetic Toolchain
+
+**Goal.** Two audiences: (a) **users** compile their own C code with zerocc on a bare Linux/container image with no gcc, no binutils and no admin rights; (b) **contributors** on any of the 5 ISAs build and test with minimal dependencies (no apt, no root; prebuilt Bootlin toolchains, a downloadable static qemu).
+
+**Decision (design direction, not yet implemented).** Static musl via the own linker is the default when no system toolchain is found. The system gcc/ld stays the fallback for anything the own linker cannot do (`-shared`, dynamic glibc output, `.so` inputs, PIE other than x86-64 static-PIE). ELF dynamic linking (`PT_INTERP`, PLT/GOT, symbol versioning) is explicitly out of scope until users ask for it. GitHub release tarballs are an acceptable distribution channel.
+
+**Current state (audited 2026-11-29).**
+- The own linker (`--zerocc-link`) produces static `ET_EXEC` for all 5 ISAs (x86-64 static-PIE too) and links the full compiler plus musl `libc.a` bit-identically (`make test-self-host-ownlink`), so the capability exists.
+- The driver still shells out to `gcc` / `<triple>-gcc` / `<triple>-as` unless `--zerocc-link` is passed (`src/main.c`, "Linking with system linker"), links `-lc -lm` from the host, and uses `gcc -print-libgcc-file-name` in `tools/toolchain/build_stage1.py`.
+- Reference gates (`test-torture`, `test-c23`, `test-preproc`, `test-fuzz`, `test-isa128`, `test-isa-qemu`) hard-require `gcc-15`, qemu-user and the musl cross wrappers.
+
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 7.1 | **libgcc replacement** — drop the host `libgcc` from the build and link lines | Open | See details below |
+| 7.2 | AArch32 / RV32 relocation coverage audit in `linker.c` | Open | OKF `own-linker.md` details only x86-64, AArch64 and RISC-V64 relocation sets; confirm the AArch32 and RV32 sets before relying on them for the default path |
+| 7.3 | Bundled sysroot (`$ORIGIN/../`): musl headers, `libc.a`, `libm.a`, `crt1.o`/`crti.o`/`crtn.o`, `zero_rt*.a` per ISA | Open | Driver resolves it relative to its own binary (as `find_rv32_musl_prefix` already does for riscv32) |
+| 7.4 | Toolchain probing and default selection: no gcc/ld found → own linker + bundled sysroot; `--static` forces the own linker; one-line note of which path was chosen (`-v`) | Open | Keeps today's behaviour when gcc is present unless `--static`/`--zerocc-link` |
+| 7.5 | No-toolchain gate: run zerocc with `PATH` stripped of `gcc`, `ld`, `as` on each ISA under qemu; hello-world + stdio/malloc/math programs; compare output to the gcc path | Open | New gate; wire into `make test` or a dedicated target |
+| 7.6 | GitHub release pipeline: per-arch tarballs (zerocc + sysroot), SHA-256 sums, `install.sh` writing to `~/.local` | Open | Rebuild seed = previous release pinned by hash, with a documented gcc-based bootstrap fallback |
+| 7.7 | Contributor setup: `make doctor` (lists missing tools and the gates they disable); `tools/toolchain/fetch_deps.py` (pinned, hash-checked Bootlin musl cross toolchains and a static `qemu-user`); gates SKIP with a reason locally when a reference is missing, strict FAIL in CI; Dockerfile/devcontainer | Open | Replaces apt `*-linux-gnu-gcc` and `qemu-user-static` requirements; `setup_musl_cross.sh` fetches instead of building |
+| 7.10 | **Release readiness tiers** (Alpha → Beta → Default): lower-bar criteria for an opt-in public release, so it is not blocked on the full default-readiness scorecard | Open | See "Release Readiness Tiers" below |
+| 7.9 | **Default-readiness scorecard**: ten measurable criteria that must be green before zerocc replaces gcc as the default when gcc is installed | Open | See "Default-Readiness Scorecard" below |
+| 7.8 | (Deferred) ELF dynamic linking / `-shared`: `.dynsym`, `.gnu.hash`, PLT/GOT, `PT_INTERP`/`PT_DYNAMIC`, `.so` input reading, glibc symbol versioning; x86-64 first | Deferred | Only on user demand |
+
+**7.1 libgcc replacement — details.**
+Audit method: (1) compiled the whole `test/jit` corpus with zerocc at `-O0`/`-O2` on all 5 ISAs and collected undefined `__*` runtime symbols; (2) compared undefined symbols in the host-built compiler objects and musl `libc.a` against the symbols libgcc defines.
+- **Compiler-emitted references:** none on x86-64, AArch64, RISC-V64 and AArch32. RISC-V32 references only the 64-bit divide/modulo quartet `__divdi3`, `__moddi3`, `__udivdi3`, `__umoddi3`. 128-bit arithmetic and atomics lower inline; there is no `__udivti3` or `__atomic_*` dependency.
+- **Host-build references still resolved by libgcc:** `__muldc3`, `__mulsc3`, `__mulxc3` (complex multiply; also referenced by musl `libc.a`) and `__popcountdi2`. `__divdc3` is already provided by `zero_rt/complex/complex.c` (Sprint 144).
+- **Work items:**
+  1. Add clean-room `__muldc3`, `__mulsc3`, `__mulxc3` (ISO C99 Annex G.5.1 infinity/NaN recovery, same approach as `__divdc3`) and `__popcountdi2` to `zero_rt`, with differential tests against host gcc for bit-exact results, including NaN/infinity recovery cases.
+  2. Move the RV32 64-bit div/mod shim (currently built by `tools/toolchain/setup_musl_cross.sh`) into `zero_rt`, keeping the single-provider rule on the rv32 link line (`zero_rt`'s rv32 `int128.o` must not duplicate the `__*di3` pair).
+  3. Remove `get_libgcc_path()` from `tools/toolchain/build_stage1.py`; link the `zero_rt` archive instead.
+  4. Prove it: `make test-self-host` and `make test-self-host-ownlink` fixed points with no libgcc on the link line, plus `make test-linker` and `make test-isa128`.
+- **Known audit limits (to close during implementation):** `test/jit` is not exhaustive. Rare soft-float conversions on AArch32, odd-width `__atomic_*`, and `long double` on non-x86 targets could reference additional helpers. The no-toolchain gate (7.5) and a fresh `nm -u` sweep over the project-diff corpus (cJSON, zlib, sqlite3.c) are the confirmation. The compiler-object list was taken from the gcc-built host binary; the self-hosted stage-1 build may differ slightly.
+
+**Risks.** musl-header compatibility (code expecting glibc headers or extensions may fail to compile against the bundled headers; document in release notes); the new default path needs a gate that diffs own-linker static output against the gcc path to expose link-level differences; confirm `-g`/DWARF behaviour through the bundled path before advertising it; prebuilt self-hosted binaries need pinned hashes and a reproducible-build story.
+
+#### Release Readiness Tiers (task 7.10)
+
+"Ready for public use" and "ready to be the default compiler" are separate bars. The scorecard below (7.9) is the *highest* tier; earlier tiers are deliberately lower so that an opt-in release is not held back by criteria that only matter for unattended default use. Tier names are release labels; ISAs not yet covered by a tier's criteria ship marked **experimental** in the support matrix.
+
+| Tier | Audience | Scope | Entry criteria |
+|------|----------|-------|----------------|
+| **Alpha** (opt-in, x86-64 first) | Users who choose zerocc and accept pre-1.0 behaviour | x86-64 verified; AArch64, RISC-V64 usable but flagged experimental; AArch32 and RISC-V32 experimental | A1–A6 below |
+| **Beta** | Wider opt-in use, cross-compilation | x86-64, AArch64 and RISC-V64 verified | All Alpha criteria, plus B1–B4 below |
+| **Default** (when gcc is present) | Everyone, including unattended builds | Scorecard 7.9 fully Green | Every scorecard row Green (x86-64), R1/R2 Green on AArch64 and RISC-V64 |
+
+**Alpha criteria**
+- **A1. Install without gcc** — tasks 7.1 (libgcc replacement), 7.3 (bundled sysroot), 7.4 (toolchain probing) and 7.5 (no-toolchain gate) done; a fresh container with no gcc, ld or as compiles and runs hello-world, a stdio/malloc/math program, and a multi-TU program.
+- **A2. Reproducible release** — task 7.6: per-arch tarballs with SHA-256 sums and `install.sh` writing to `~/.local` with no root.
+- **A3. Honest support matrix** — README and release notes state which ISAs are verified and how (x86-64 against c-torture; others via the smaller QEMU battery) and mark the rest experimental.
+- **A4. Real-world smoke set** — scorecard R3 reduced to ≥ 3–5 projects beyond cJSON/zlib/sqlite3 (candidates: Lua, zstd, bzip2, jq, libpng) building and passing their own tests at `-O0` and `-O2`.
+- **A5. Known limitations documented** — the "Known Limitations (summary)" list (static ELF only, no `-shared` or dynamic glibc output, linker-script subset, musl-header compatibility) moves into the README and release notes.
+- **A6. Support and stability policy** — "pre-1.0: CLI, ABI and baseline numbers may change" statement; bug-report template asking for the gcc-15 comparison and the exact `zerocc` invocation; `SECURITY`/contribution notes.
+
+**Beta criteria (in addition)**
+- **B1.** Scorecard R2 Green on AArch64 and RISC-V64 (cross-ISA c-torture under qemu).
+- **B2.** Scorecard R3 reaches the full ≥ 8-project target.
+- **B3.** Scorecard R7 (`-g` DWARF) and R6 (warning coverage) audited and either Green or documented with a concrete remaining-gap list.
+- **B4.** Scorecard R9 (ABI interop with gcc objects) extended beyond x86-64.
+
+**Explicitly not blocking Alpha:** R4 (run-time ratios vs `gcc -O2` are published for information, not gated), R6/R7 gaps (documented), R8 and dynamic ELF output (system-linker fallback covers it when gcc is present), R2 on the non-x86 ISAs (those stay experimental).
+
+**Why separate tiers.** Compilers such as tcc, cproc and early Clang were public and useful long before anyone made them the system default, because users who opt in accept known gaps. Silent wrong code and a broken install are the failure modes that matter for a first release; slower code, fewer warnings and weaker debug info are visible and can be documented.
+
+#### Default-Readiness Scorecard (task 7.9)
+
+**Purpose.** Decide *when* zerocc may replace gcc as the default compiler even when gcc is installed (the third tier above, task 7.10). Until the scorecard is green, the default stays: zerocc is used automatically only when no system toolchain is found (task 7.4); gcc remains the default when present, with `--static` / `--zerocc-link` as opt-in.
+
+**Rules.** Each row needs a measurable gate (script plus ratcheted baseline, like the existing `test/*/baseline.json` gates). A row is **Green** only when its gate passes at HEAD; "Not audited" counts as not green. The flip to default needs every row Green on x86-64 and rows R1/R2 Green on at least AArch64 and RISC-V64 (the ISAs users are most likely to cross-compile for).
+
+| # | Criterion | Target | Status at 2026-11-29 | Gate / how to measure |
+|---|-----------|--------|----------------------|-----------------------|
+| R1 | c-torture conformance, x86-64 | 0 `REJECT`, 0 `MISCOMPILE`; PASS count never regresses | **Green** — 3,811 PASS of 3,940; `REJECT` 0, `MISCOMPILE` 0; rest are skip classes | `make test-torture` (gcc-15 oracle) |
+| R2 | c-torture conformance, non-x86 ISAs (AArch64, AArch32, RISC-V64, RISC-V32) | Execute-tests sampled or full under qemu; same bucket rules as R1 | **Not green** — only the `test-isa-qemu` battery (16 cases per ISA) plus the int128, linker and baremetal gates run cross-ISA | New `torture_run.py --isa <isa>` mode (static-musl cross reference, qemu-user), baseline per ISA |
+| R3 | Real-world project builds | ≥ 8 projects build with zerocc and pass their own test suites at `-O0` and `-O2` (candidates: Lua, zstd, libpng, SQLite test suite, bzip2, mbedTLS, jq, tcc-style tools) | **Not green** — `test-project-diff` covers 3 (cJSON, zlib, sqlite3.c) and only checks acceptance, not each project's own test results | Extend `tools/verify/project_diff.py`: build, run project tests, diff results vs gcc |
+| R4 | Generated-code performance | Run-time ratio vs `gcc -O2` within an agreed bound (proposed: geometric mean ≤ 1.5× slower; no single benchmark worse than 3×) | **Not green** — only compile-time budgets exist (`make test-perf`); no run-time benchmark ratios against gcc | New `tools/verify/runtime_perf.py` over `test/bench` workloads plus the R3 projects' benchmarks; ratcheted baseline |
+| R5 | Compiler robustness and memory safety | Zero crashes or hangs over fuzzing and the R3 corpus; compiler's own ASan/UBSan clean | Partial — `make test-fuzz` (seeded generator, gcc-15 oracle) and `make asan` exist; no long-run or large-corpus soak | Extend fuzz seeds count; run `make asan` over R3 builds |
+| R6 | Diagnostics quality | Error categories match gcc on the corpus; warning coverage reviewed for `-Wall`/`-Wextra` core set | Partial — `diag_battery.py` ratchets error categories; warning coverage **not audited** | `tools/verify/diag_battery.py`; add a warnings corpus |
+| R7 | Debug info | `-g` produces DWARF that gdb and `readelf`/`dwarfdump` consume correctly for functions, locals, lines and types | **Not audited** for the own-linker and bundled-sysroot path (DWARF module exists, see OKF `dwarf-debug-info.md`) | New `tools/verify/dwarf_check.py` (line table and variable location differential vs gcc `-g`) |
+| R8 | Link and output coverage | Static executables (own linker) and, via the system-linker fallback, shared libs and dynamic glibc binaries produced by one `zerocc` invocation without user flags | Partial — own linker is static `ET_EXEC` only (static-PIE x86-64); system-linker fallback produces the rest only when gcc is installed | Task 7.4 selection logic and the 7.5 no-toolchain gate; dynamic ELF output stays deferred (7.8) |
+| R9 | ABI interop with gcc objects | Mixed zerocc/gcc link works for all 5 ISAs (structs by value, varargs, `__int128`, TLS, weak/common symbols) | x86-64 **Green** (`make test-abi-interop`); other ISAs **Not audited** | Extend `test-abi-interop` per ISA under qemu |
+| R10 | Reference oracle reproducibility | Reference gcc pinned as a downloadable, hash-checked artifact so every gate is reproducible by contributors | **Not green** — gates require a host `gcc-15`; no pinned artifact | Task 7.7 fetch script |
+
+**Reporting.** `make scorecard` (new) prints the table above from live gate outputs and exits non-zero if any required row is not Green; `docs/okf/build-and-verification.md` links the target once it exists. Rows flip from **Not green** to **Green** only in the same commit that adds the passing gate and baseline.
+
+**Suggested order.** R2 (largest unknown, reuses `torture_run.py` plus qemu), then R3 and R4 together (shared project corpus), then R7 and R6 (audits), then R9, R5 and R10 (extensions of existing gates and the 7.7 fetch tooling).
 
 ## Known Limitations (summary)
 
