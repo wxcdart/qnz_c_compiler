@@ -26,14 +26,7 @@ from tools import find_repo_root
 ROOT = Path(find_repo_root())
 MUSL_GCC = ROOT / "build" / "bin" / "musl-gcc"
 MUSL_LIBC = ROOT / "build" / "musl" / "lib" / "libc.a"
-
-def get_libgcc_path():
-    res = subprocess.run(["gcc", "-print-libgcc-file-name"], capture_output=True, text=True)
-    if res.returncode == 0 and res.stdout.strip():
-        p = Path(res.stdout.strip())
-        if p.exists():
-            return str(p)
-    return None
+ZERO_RT_A = ROOT / "build" / "lib" / "zero_rt.a"
 
 def parse_makefile_objects():
     with open(ROOT / "Makefile") as f:
@@ -136,16 +129,13 @@ def build_stage(stage=1, own_linker=False):
     if own_linker:
         print(f"[Stage {stage}{suffix}] Linking {out_bin} with ZeroCC own-linker...")
         crt1 = ROOT / "build" / "musl" / "lib" / "crt1.o"
-        libgcc = get_libgcc_path()
         link_cmd = [
             str(compiler),
             "--zerocc-link",
             "--no-zerocc-rt",
             "-o", str(out_bin),
             str(crt1),
-        ] + [str(o) for o in all_objs] + [str(MUSL_LIBC)]
-        if libgcc:
-            link_cmd.append(str(libgcc))
+        ] + [str(o) for o in all_objs] + [str(MUSL_LIBC), str(ZERO_RT_A)]
     else:
         print(f"[Stage {stage}] Linking {out_bin} with musl-gcc...")
         link_cmd = [

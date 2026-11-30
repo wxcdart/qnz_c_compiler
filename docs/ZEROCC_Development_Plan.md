@@ -116,7 +116,7 @@ Remaining active work streams (architectural detail in `docs/okf/`):
 | 7.1 | **libgcc replacement** — drop the host `libgcc` from the build and link lines | Open | Parent task; see 7.1a–7.1d below |
 | 7.1a | Add `__muldc3`, `__mulsc3`, `__mulxc3`, `__popcountdi2` to `zero_rt` | Done | Added to `zero_rt/complex/complex.c`; differential test `test/jit/libgcc_replacement.c` passes with host gcc and zerocc at -O0..-O3 in AOT mode |
 | 7.1b | Move RV32 64-bit div/mod shim into `zero_rt` | Done | `__*di3` always defined in `zero_rt/core/int128.c` (rv32 exclusion removed); removed from `setup_musl_cross.sh` shim (kept `__tf2` helpers only) |
-| 7.1c | Remove `get_libgcc_path()` from `build_stage1.py`; link zero_rt archive instead | Open | Depends on 7.1a + 7.1b being present |
+| 7.1c | Remove `get_libgcc_path()` from `build_stage1.py`; link zero_rt archive instead | Done | Replaced `get_libgcc_path()` + `libgcc` with `ZERO_RT_A` (`build/lib/zero_rt.a`) in `own_linker` link path |
 | 7.1d | Prove no-libgcc self-host | Open | `make test-self-host`, `make test-self-host-ownlink`, `make test-linker`, `make test-isa128` green |
 | 7.2 | AArch32 / RV32 relocation coverage audit in `linker.c` | Open | OKF `own-linker.md` details only x86-64, AArch64 and RISC-V64 relocation sets; confirm the AArch32 and RV32 sets before relying on them for the default path |
 | 7.3 | Bundled sysroot (`$ORIGIN/../`): musl headers, `libc.a`, `libm.a`, `crt1.o`/`crti.o`/`crtn.o`, `zero_rt*.a` per ISA | Open | Driver resolves it relative to its own binary (as `find_rv32_musl_prefix` already does for riscv32) |
