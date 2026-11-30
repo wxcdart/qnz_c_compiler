@@ -688,9 +688,44 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             return ty;
         }
         /* Check for function: the operand decays to a function pointer
-         * (C99 6.3.2.1) - sizeof of a function name is the pointer size. */
+         * (C99 6.3.2.1) - sizeof of a function name is the pointer size.
+         * Extern objects registered in the function table (is_object) carry
+         * the variable's type in return_type and may have postfix indexing
+         * or member access. */
         ZeroCCFunction *fn = zero_cc_find_function(c, name);
         if (fn) {
+            if (fn->is_object) {
+                ZeroCCType ty = fn->return_type;
+                while (true) {
+                    ZeroCCTokType mt = c->tokens[*pos].type;
+                    if (mt == TK_INC || mt == TK_DEC) {
+                        (*pos)++;
+                        continue;
+                    }
+                    if (mt == TK_DOT || mt == TK_ARROW) {
+                        (*pos)++;
+                        if (c->tokens[*pos].type == TK_IDENT) {
+                            const char *mem_name = c->tokens[*pos].str_val;
+                            (*pos)++;
+                            ty = zero_cc_type_find_member(c, ty, mem_name);
+                        }
+                        continue;
+                    }
+                    if (mt == TK_LBRACKET) {
+                        (*pos)++;
+                        zero_cc_type_of_equality(c, pos);
+                        if (c->tokens[*pos].type == TK_RBRACKET) (*pos)++;
+                        if (ty.tag == TYPE_ARRAY && ty.base) {
+                            ty = *ty.base;
+                        } else if (ty.tag == TYPE_PTR && ty.base) {
+                            ty = *ty.base;
+                        }
+                        continue;
+                    }
+                    break;
+                }
+                return ty;
+            }
             return zc_type_from_function(fn);
         }
         /* Check for typedef/struct/enum */

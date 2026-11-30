@@ -811,16 +811,16 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos,
             return 0;
         }
     }
-    (*pos)++; /* consume the identifier */
+    size_t cur = *pos + 1; /* consume the identifier */
     /* Chained subscripts (a[i], a[i][j], p[i]): each `[...]` reduces the
      * type to its element/pointee, so `sizeof a[i][j]` yields the innermost
      * element size (c-torture split-path-6 uses a single subscript).
      * When the peeled array still contains a VLA dim deeper down, the
      * peeled dim is a CONSTANT factor dividing the runtime slot size. */
     unsigned strip = 1;
-    while (c->tokens[*pos].type == TK_LBRACKET) {
+    while (cur < c->token_count && c->tokens[cur].type == TK_LBRACKET) {
         /* a[expr] -> element size */
-        size_t q = *pos;
+        size_t q = cur;
         q++; /* [ */
         int depth = 1;
         while (q < c->token_count && depth > 0) {
@@ -828,7 +828,7 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos,
             else if (c->tokens[q].type == TK_RBRACKET) depth--;
             q++;
         }
-        *pos = q; /* past ] */
+        cur = q; /* past ] */
         if (ty.tag == TYPE_ARRAY && ty.base) {
             if (zc_type_chain_has_vla(*ty.base) &&
                 ty.base->size > 0 && ty.size > 0 && (ty.size % ty.base->size) == 0) {
@@ -839,6 +839,18 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos,
             ty = *ty.base;
         }
     }
+    /* A postfix continuation after the subscript chain (e.g.
+     * `sizeof(arr[i].field)`) means the operand is a full postfix
+     * expression: leave `*pos` untouched and fall through to
+     * zero_cc_type_of_equality. */
+    if (cur < c->token_count) {
+        ZeroCCTokType after = c->tokens[cur].type;
+        if (after == TK_DOT || after == TK_ARROW || after == TK_LPAREN ||
+            after == TK_INC || after == TK_DEC) {
+            return 0;
+        }
+    }
+    *pos = cur;
     if (out_vla_local && ls && zc_type_chain_has_vla(ty)) {
         *out_vla_local = (int)(ls - c->locals);
         if (out_vla_strip) *out_vla_strip = strip;
@@ -891,9 +903,9 @@ size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos) {
             return 0;
         }
     }
-    (*pos)++; /* consume the identifier */
-    if (c->tokens[*pos].type == TK_LBRACKET) {
-        size_t q = *pos;
+    size_t cur = *pos + 1; /* consume the identifier */
+    while (cur < c->token_count && c->tokens[cur].type == TK_LBRACKET) {
+        size_t q = cur;
         q++;
         int depth = 1;
         while (q < c->token_count && depth > 0) {
@@ -901,8 +913,21 @@ size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos) {
             else if (c->tokens[q].type == TK_RBRACKET) depth--;
             q++;
         }
-        *pos = q;
+        cur = q;
+        if (ty.tag == TYPE_ARRAY && ty.base) {
+            ty = *ty.base;
+        } else if (ty.tag == TYPE_PTR && ty.base) {
+            ty = *ty.base;
+        }
     }
+    if (cur < c->token_count) {
+        ZeroCCTokType after = c->tokens[cur].type;
+        if (after == TK_DOT || after == TK_ARROW || after == TK_LPAREN ||
+            after == TK_INC || after == TK_DEC) {
+            return 0;
+        }
+    }
+    *pos = cur;
     return ty.align ? ty.align : 1;
 }
 int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)

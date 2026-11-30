@@ -26,7 +26,7 @@ from tools import find_repo_root
 ROOT = Path(find_repo_root())
 MUSL_GCC = ROOT / "build" / "bin" / "musl-gcc"
 MUSL_LIBC = ROOT / "build" / "musl" / "lib" / "libc.a"
-ZERO_RT_A = ROOT / "build" / "lib" / "zero_rt.a"
+JIT_ASAN_O = ROOT / "build" / "obj" / "zero_rt" / "jit_asan.o"
 
 def parse_makefile_objects():
     with open(ROOT / "Makefile") as f:
@@ -135,7 +135,7 @@ def build_stage(stage=1, own_linker=False):
             "--no-zerocc-rt",
             "-o", str(out_bin),
             str(crt1),
-        ] + [str(o) for o in all_objs] + [str(MUSL_LIBC), str(ZERO_RT_A)]
+        ] + [str(o) for o in all_objs] + [str(JIT_ASAN_O), str(MUSL_LIBC)]
     else:
         print(f"[Stage {stage}] Linking {out_bin} with musl-gcc...")
         link_cmd = [
@@ -143,7 +143,7 @@ def build_stage(stage=1, own_linker=False):
             "-static", "-no-pie",
             "-Wl,--whole-archive", str(MUSL_LIBC), "-Wl,--no-whole-archive",
             "-o", str(out_bin)
-        ] + [str(o) for o in all_objs]
+        ] + [str(o) for o in all_objs] + [str(JIT_ASAN_O)]
     res = subprocess.run(link_cmd, cwd=str(ROOT), capture_output=True, text=True)
     if res.returncode != 0:
         print("Link failed:", file=sys.stderr)
