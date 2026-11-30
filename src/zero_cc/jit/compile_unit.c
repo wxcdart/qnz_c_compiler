@@ -298,7 +298,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     int ptr_sz = zc_target_ptr_size(c);
     type_set_target_metrics(ptr_sz, ptr_sz);
 
-    zero_cc_init_standard_types(c);
+    (void)zero_cc_init_standard_types(c);
     c->thread_local_count = 0;
     /* Initialise default TLS backend */
     zero_cc_set_tls_backend(c, NULL);
