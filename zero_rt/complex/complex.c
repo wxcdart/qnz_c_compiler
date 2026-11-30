@@ -135,3 +135,95 @@ double _Complex __divdc3(double a, double b, double c, double d) {
     __imag__ quotient = imag_part;
     return quotient;
 }
+
+/* zero_rt/complex/complex.c — additional libgcc replacements.
+ *
+ * __muldc3, __mulsc3, __mulxc3: complex multiply for _Complex double,
+ * _Complex float, and _Complex long double respectively.
+ * __popcountdi2: population count of a 64-bit integer.
+ *
+ * These are called by zerocc's own host-built objects and by musl libc.a
+ * when linking statically. Providing them here removes the host libgcc
+ * dependency from the build and link lines.
+ *
+ * Complex multiplication follows ISO C99 Annex G.5.1 special-value rules:
+ *   - NaN * (not Inf)  -> NaN
+ *   - (not Inf) * NaN  -> NaN
+ *   - Inf * 0          -> NaN
+ *   - Inf * finite     -> Inf
+ *   - Inf * Inf        -> Inf
+ */
+
+float _Complex __mulsc3(float a, float b, float c, float d) {
+    float real = a * c - b * d;
+    float imag = a * d + b * c;
+
+    int a_inf = __builtin_isinf(a) || __builtin_isinf(b);
+    int b_inf = __builtin_isinf(c) || __builtin_isinf(d);
+    int a_zero = (a == 0.0f && b == 0.0f);
+    int b_zero = (c == 0.0f && d == 0.0f);
+    int a_nan = __builtin_isnan(a) || __builtin_isnan(b);
+    int b_nan = __builtin_isnan(c) || __builtin_isnan(d);
+
+    if ((a_nan && !b_inf) || (b_nan && !a_inf) ||
+        (a_inf && b_zero) || (b_inf && a_zero)) {
+        real = __builtin_nanf("");
+        imag = __builtin_nanf("");
+    }
+
+    float _Complex result;
+    __real__ result = real;
+    __imag__ result = imag;
+    return result;
+}
+
+double _Complex __muldc3(double a, double b, double c, double d) {
+    double real = a * c - b * d;
+    double imag = a * d + b * c;
+
+    int a_inf = __builtin_isinf(a) || __builtin_isinf(b);
+    int b_inf = __builtin_isinf(c) || __builtin_isinf(d);
+    int a_zero = (a == 0.0 && b == 0.0);
+    int b_zero = (c == 0.0 && d == 0.0);
+    int a_nan = __builtin_isnan(a) || __builtin_isnan(b);
+    int b_nan = __builtin_isnan(c) || __builtin_isnan(d);
+
+    if ((a_nan && !b_inf) || (b_nan && !a_inf) ||
+        (a_inf && b_zero) || (b_inf && a_zero)) {
+        real = __builtin_nan("");
+        imag = __builtin_nan("");
+    }
+
+    double _Complex result;
+    __real__ result = real;
+    __imag__ result = imag;
+    return result;
+}
+
+long double _Complex __mulxc3(long double a, long double b,
+                              long double c, long double d) {
+    long double real = a * c - b * d;
+    long double imag = a * d + b * c;
+
+    int a_inf = __builtin_isinfl(a) || __builtin_isinfl(b);
+    int b_inf = __builtin_isinfl(c) || __builtin_isinfl(d);
+    int a_zero = (a == 0.0L && b == 0.0L);
+    int b_zero = (c == 0.0L && d == 0.0L);
+    int a_nan = __builtin_isnanl(a) || __builtin_isnanl(b);
+    int b_nan = __builtin_isnanl(c) || __builtin_isnanl(d);
+
+    if ((a_nan && !b_inf) || (b_nan && !a_inf) ||
+        (a_inf && b_zero) || (b_inf && a_zero)) {
+        real = __builtin_nanl("");
+        imag = __builtin_nanl("");
+    }
+
+    long double _Complex result;
+    __real__ result = real;
+    __imag__ result = imag;
+    return result;
+}
+
+int __popcountdi2(long long a) {
+    return __builtin_popcountll((unsigned long long)a);
+}
