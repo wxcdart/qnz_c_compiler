@@ -3049,6 +3049,47 @@ int main(int argc, char **argv) {
         return ret == 0 ? 0 : 1;
     }
 
+    /* Task 7.4: toolchain probing & default selection.
+     * - `-static` / `--static` forces the own linker (+ bundled sysroot if available).
+     * - When linking an ELF executable with no system linker on PATH, automatically
+     *   fall back to the own linker + bundled sysroot (or error clearly for -shared). */
+    if (!opts.use_sysroot && !opts.baremetal && !opts.is_pe && !opts.is_macho &&
+        !opts.emit_object && !opts.emit_asm && !opts.emit_preproc && !opts.run_mode &&
+        opts.output_file) {
+        ZeroCCISA probe_isa = parse_target_arch(opts.target_arch);
+        const char *sys_ld = zc_sys_linker_name(probe_isa);
+        char probed_sr[1024];
+        if (opts.force_static) {
+            opts.zerocc_link = 1;
+            if (zc_sysroot_resolve(probe_isa, opts.sysroot_dir, false,
+                                   probed_sr, sizeof probed_sr)) {
+                opts.use_sysroot = 1;
+                if (opts.verbose)
+                    fprintf(stderr, "zerocc: -static: using built-in linker + bundled sysroot (%s)\n", probed_sr);
+            } else if (opts.verbose) {
+                fprintf(stderr, "zerocc: -static: using built-in linker (no bundled sysroot)\n");
+            }
+        } else if (!opts.zerocc_link && !zc_find_in_path(sys_ld)) {
+            if (opts.is_shared) {
+                fprintf(stderr, "zerocc: error: -shared requires a system linker (%s not found on PATH); install gcc/binutils or link statically\n", sys_ld);
+                return 1;
+            }
+            if (zc_sysroot_resolve(probe_isa, opts.sysroot_dir, false,
+                                   probed_sr, sizeof probed_sr)) {
+                opts.use_sysroot = 1;
+                opts.zerocc_link = 1;
+                if (opts.verbose)
+                    fprintf(stderr, "zerocc: %s not found on PATH; using built-in linker + bundled sysroot (%s)\n", sys_ld, probed_sr);
+            } else {
+                opts.zerocc_link = 1;
+                if (opts.verbose)
+                    fprintf(stderr, "zerocc: %s not found on PATH and no bundled sysroot; using built-in linker\n", sys_ld);
+            }
+        } else if (opts.verbose && !opts.zerocc_link) {
+            fprintf(stderr, "zerocc: using system linker (%s)\n", sys_ld);
+        }
+    }
+
     /* Task 7.3: bundled sysroot.  Resolve it for the target ISA, take headers
      * from <sysroot>/include only (no host /usr/include), and link through
      * the own linker with the sysroot's crt/libc/libm. */

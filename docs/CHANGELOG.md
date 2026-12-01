@@ -2,6 +2,7 @@
 
 ## [Unreleased] - 2026-12-01 - Long-double ABI and SLP vectorization correctness
 
+- Added toolchain probing & default selection (task 7.4): when no system linker (`gcc` / `<triple>-gcc`) is on `PATH`, `zerocc` automatically selects the built-in linker + bundled sysroot (and emits a clear error for `-shared`); `-static` / `--static` forces the built-in linker + bundled sysroot even when `gcc` is present (`-v` logs which path was chosen). Verified in `tools/verify/sysroot_gate.py` (17/17 passed).
 - Added the bundled sysroot (task 7.3): `--bundled-sysroot`, `--sysroot=<dir>` and `$ZC_SYSROOT` resolve `<exe>/../sysroot/<arch>`, use only its musl headers and link with the own linker (crt1, libc, libm, `libzerort.a`). `make sysroot`, `make sysroot-repro`, `make test-sysroot`; builder is `tools/toolchain/build_sysroot.sh`. x86-64 and riscv32 verified (`14/14` in `sysroot_gate.py`).
 - Extended the RISC-V own-linker with `__global_pointer$` synthesis, `R_RISCV_GOT_HI20` static relaxation, `R_RISCV_RVC_BRANCH` (44), `R_RISCV_{ADD,SUB}{32,64}` (35/36/39/40), and null-symbol skip for `R_RISCV_{ALIGN,RELAX}`.
 - Fixed FP call argument marshalling in `x86_64_asm.c` and `ast_lowering_mc_call.c` to use cycle-safe parallel register moves (via `xmm15` / `fp_scratch_reg1`) so `double _Complex` / multi-FP calls never clobber live argument registers; added a warning in `compile_unit.c` when file-scope `asm()` is encountered on raw `-c` targets without `emit_filescope_asm_mc`.

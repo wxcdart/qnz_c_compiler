@@ -154,6 +154,33 @@ def main():
                       env=os.environ.copy(), cwd=work)
         check("default (no flag) still finds host headers", rc == 0, e)
 
+        # 5b. Task 7.4: automatic PATH probing & --static selection
+        auto_exe = os.path.join(work, "auto_hello")
+        rc, o, e = sh([Z, "-v", src("hello_stdio.c"), "-o", auto_exe], env=env, cwd=work)
+        r = subprocess.run([auto_exe], capture_output=True, text=True, env=env, timeout=30) if rc == 0 else None
+        check("auto-probe (empty PATH, no flags): uses bundled sysroot and runs",
+              rc == 0 and "not found on PATH; using built-in linker + bundled sysroot" in e
+              and r is not None and r.returncode == 0
+              and r.stdout.startswith("hello 42-musl 141.42 errno=2 argc=1 strlen=7\n"),
+              e + (r.stdout if r else ""))
+
+        static_exe = os.path.join(work, "static_hello")
+        rc, o, e = sh([Z, "--static", "-v", src("hello_stdio.c"), "-o", static_exe],
+                      env=os.environ.copy(), cwd=work)
+        r = subprocess.run([static_exe], capture_output=True, text=True, env=env, timeout=30) if rc == 0 else None
+        kind = subprocess.run(["file", static_exe], capture_output=True, text=True).stdout if rc == 0 else ""
+        check("--static (with gcc on PATH): forces built-in linker + bundled sysroot",
+              rc == 0 and "-static: using built-in linker + bundled sysroot" in e
+              and ("statically linked" in kind or "static-pie" in kind)
+              and r is not None and r.returncode == 0
+              and r.stdout.startswith("hello 42-musl 141.42 errno=2 argc=1 strlen=7\n"),
+              e + kind)
+
+        rc, o, e = sh([Z, "-shared", src("multi_b.c"), "-o", os.path.join(work, "libm.so")],
+                      env=env, cwd=work)
+        check("-shared with empty PATH: clear error, non-zero exit",
+              rc != 0 and "-shared requires a system linker" in e, e)
+
         # 6. riscv32: headers always come from the sysroot; the link needs the
         # cross-built crt objects (not buildable without a riscv cross gcc).
         rv = os.path.join(prefix, "sysroot", "riscv32")

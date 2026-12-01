@@ -51,6 +51,7 @@ typedef struct {
     int zerocc_link_pie;  /* --zerocc-link-pie: static-PIE variant (x86-64) */
     int no_zerocc_rt;     /* --no-zerocc-rt: don't auto-link zero_rt.a */
     int use_sysroot;      /* --sysroot[=dir] / --bundled-sysroot (task 7.3) */
+    int force_static;     /* -static / --static: force own linker + bundled sysroot (task 7.4) */
     const char *sysroot_dir; /* explicit --sysroot=<dir> (NULL: bundled/$ZC_SYSROOT) */
     char sysroot_path[1024]; /* Internal: resolved per-ISA sysroot ('' = inactive) */
     int zerocc_rt_linked; /* Internal: compiling TU for a link that includes zero_rt */
@@ -757,8 +758,10 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         else if (strcmp(arg, "-shared") == 0) {
             opts->is_shared = 1;
         }
+        else if (strcmp(arg, "-static") == 0 || strcmp(arg, "--static") == 0) {
+            opts->force_static = 1;
+        }
         else if (strcmp(arg, "-pthread") == 0 || strcmp(arg, "-pipe") == 0 ||
-                 strcmp(arg, "-static") == 0 ||
                  strcmp(arg, "-pie") == 0 || strcmp(arg, "-no-pie") == 0) {
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (not applicable to zerocc's static output)\n", arg);
         }

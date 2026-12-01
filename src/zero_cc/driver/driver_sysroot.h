@@ -106,4 +106,39 @@ static bool zc_sysroot_resolve(ZeroCCISA isa, const char *explicit_dir,
     return zc_sysroot_try_root(root, isa, out, out_len);
 }
 
+/* System linker binary name for `isa` (matches compile_and_link in main.c). */
+static const char *zc_sys_linker_name(ZeroCCISA isa) {
+    switch (isa) {
+    case ISA_AARCH64: return "aarch64-linux-gnu-gcc";
+    case ISA_AARCH32: return "arm-linux-gnueabihf-gcc";
+    case ISA_RISCV64: return "riscv64-linux-gnu-gcc";
+    case ISA_RISCV32: return "riscv32-linux-gnu-gcc";
+    default:          return "gcc";
+    }
+}
+
+/* Task 7.4: probe PATH for an executable without shelling out. */
+static bool zc_find_in_path(const char *prog) {
+    if (!prog || !prog[0]) return false;
+    if (strchr(prog, '/')) return access(prog, X_OK) == 0;
+    const char *path = getenv("PATH");
+    if (!path || !path[0]) return false;
+    char cand[PATH_MAX];
+    const char *p = path;
+    while (*p) {
+        const char *colon = strchr(p, ':');
+        size_t len = colon ? (size_t)(colon - p) : strlen(p);
+        size_t plen = strlen(prog);
+        if (len > 0 && len + 1 + plen < sizeof cand) {
+            memcpy(cand, p, len);
+            cand[len] = '/';
+            memcpy(cand + len + 1, prog, plen + 1);
+            if (access(cand, X_OK) == 0) return true;
+        }
+        if (!colon) break;
+        p = colon + 1;
+    }
+    return false;
+}
+
 #endif
