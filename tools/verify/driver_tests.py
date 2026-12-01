@@ -623,6 +623,32 @@ def main():
                   f"erc={erc} jrc={jrc} jerr={jerr!r}")
         else:
             check("lto_static_isolation", False, f"compile failed: {err}")
+        # -S: local labels emitted for FP ==/!= and sanitizer traps must be
+        # unique across functions (they used to restart per function, so a
+        # second function reused .Lfp_eq_N and the assembler rejected it).
+        lbl_c = os.path.join(tmp, "lbl_dup.c")
+        lbl_s = os.path.join(tmp, "lbl_dup.s")
+        with open(lbl_c, "w") as f:
+            f.write(
+                "int f1(double a, double b) { return a == b; }\n"
+                "int f2(double a, double b) { return a == b; }\n"
+                "int n1(float a, float b) { return a != b; }\n"
+                "int n2(float a, float b) { return a != b; }\n"
+                "int d1(int a, int b) { return a / b; }\n"
+                "int d2(int a, int b) { return a / b; }\n"
+            )
+        ok_all = True
+        for flags in ([], ["-fsanitize=undefined"]):
+            rc, out, err = run_zerocc(flags + ["-S", lbl_c, "-o", lbl_s])
+            if rc != 0 or not os.path.exists(lbl_s):
+                ok_all = False
+                break
+            defs = [ln.strip() for ln in open(lbl_s)
+                    if ln.startswith((".Lfp_", ".Lovf_")) and ln.rstrip().endswith(":")]
+            if not defs or len(defs) != len(set(defs)):
+                ok_all = False
+                break
+        check("asm_local_labels_unique", ok_all, "duplicate or missing .Lfp_/.Lovf_ labels")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
