@@ -1,0 +1,7 @@
+{
+  "name": "ZeroCC",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "postCreateCommand": "make doctor"
+}

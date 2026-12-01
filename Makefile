@@ -148,7 +148,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -444,6 +444,10 @@ release-tarball: $(ZC_BIN) sysroot
 	@sh tools/toolchain/install.sh --tarball $(BUILD_DIR)/release/zerocc-*.tar.gz \
 		--sha256 $(BUILD_DIR)/release/zerocc-*.tar.gz.sha256 \
 		--prefix $(BUILD_DIR)/release/test-install
+
+# Contributor environment doctor (task 7.7).
+doctor:
+	@python3 tools/toolchain/doctor.py
 
 # Reproducibility: rebuild the x86_64 sysroot twice and compare manifests.
 sysroot-repro: $(ZC_BIN) $(SYSROOT_RT)
