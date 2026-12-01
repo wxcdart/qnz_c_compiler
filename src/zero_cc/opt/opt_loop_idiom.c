@@ -465,6 +465,31 @@ static void idiom_ensure_fn_declared(ZeroCCCompiler *c, const char *name) {
 }
 
 /* Transform qualifying loop using two-pass arena rebuild */
+/* The per-call side tables (ir_ctx.call_fp_spills & co) are filled during AST
+ * lowering, one entry per call in source order, and are consumed at machine-code
+ * emission by the running index of OP_CALL instructions. A call inserted here
+ * must get its own (empty) entry at its position, otherwise every later call in
+ * the function reads the previous call's float-argument slots and passes
+ * whatever happens to be on the stack (stack-alignment dependent garbage). */
+static void idiom_insert_call_side_entry(ZeroCCCompiler *c, int pos) {
+    IREmitterContext *ctx = &c->lowering.ir_ctx;
+    if (pos < 0 || pos > ctx->call_count) return;
+    if (ctx->call_count >= ZC_MAX_TRACKED_CALLS) return;
+    for (int k = ctx->call_count; k > pos; k--) {
+        memcpy(ctx->call_fp_spills[k], ctx->call_fp_spills[k - 1], sizeof ctx->call_fp_spills[k]);
+        ctx->call_fp_spill_counts[k] = ctx->call_fp_spill_counts[k - 1];
+        ctx->call_range_counts[k] = ctx->call_range_counts[k - 1];
+        ctx->call_range_offs[k] = ctx->call_range_offs[k - 1];
+        ctx->call_range_pos[k] = ctx->call_range_pos[k - 1];
+    }
+    memset(ctx->call_fp_spills[pos], 0, sizeof ctx->call_fp_spills[pos]);
+    ctx->call_fp_spill_counts[pos] = 0;
+    ctx->call_range_counts[pos] = 0;
+    ctx->call_range_offs[pos] = 0;
+    ctx->call_range_pos[pos] = 0;
+    ctx->call_count++;
+}
+
 static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *plan) {
     int count = (int)ir_get_count(c);
     int E = plan->E;
@@ -533,6 +558,15 @@ static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *plan) {
                 .flags_out = 0xFF, .flags_in = 0xFF
             });
         }
+    }
+
+    {
+        int call_pos = 0;
+        for (int i = 0; i <= bh_end; i++) {
+            Instr *ci = ir_get(c, i);
+            if (ci && ci->op == OP_CALL) call_pos++;
+        }
+        idiom_insert_call_side_entry(c, call_pos);
     }
 
     if (plan->kind == IDIOM_MEMSET) {
