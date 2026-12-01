@@ -2,6 +2,7 @@
 
 ## [Unreleased] - 2026-12-01 - Long-double ABI and SLP vectorization correctness
 
+- Fix: `__builtin_sqrtl` and the other long double libm builtins (`floorl`, `ceill`, `roundl`, `truncl`, `expl`, `logl`, `log2l`, `log10l`, `sinl`, `cosl`, `tanl`, `fmaxl`, `fminl`, `fmodl`, `powl`, `atan2l`) now pass an 80-bit argument and read the long double result from x87 ST0; `sqrtl` was also missing from the libm alias and semantic return tables. A host libm call with a prototyped long double return had the same ST0 bug. Test: `test/jit/builtin_sqrtl_long_double.c`.
 - Fix: `__builtin_sqrtf`/`floorf`/`ceilf`/`roundf`/`truncf`/`expf`/`logf`/`log2f`/`log10f`/`sinf`/`cosf`/`tanf` and `fmaxf`/`fminf`/`fmodf`/`powf`/`atan2f` passed float args default-promoted to double to libm (`__builtin_sqrtf(2.25f)` gave 0.0). They now pass real float parameters. Test: `test/jit/builtin_sqrtf_float_arg.c`.
 - Added the seed-binary bootstrap script (task 7.12): `tools/toolchain/bootstrap_seed.json`, `tools/toolchain/bootstrap.sh` (`--seed-bin`, `--dry-run`, `ZC_SEED_URL`/`ZC_SEED_SHA256` overrides), and `make bootstrap`.
 - Added hermetic CLI compatibility flags (task 7.11): `-dumpmachine`, `-dumpversion`, generic `-Wl,...` / `--specs=` handling in `driver_opts.h`, and `@file` response-file expansion in `src/main.c`.

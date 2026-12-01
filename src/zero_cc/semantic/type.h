@@ -200,7 +200,7 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name) 
         return type_void(perm);
     }
     if (strcmp(base, "sqrtf") == 0) return type_float(perm);
-    if (strcmp(base, "sqrt") == 0) return type_double(perm);
+    if (strcmp(base, "sqrt") == 0 || strcmp(base, "sqrtl") == 0) return type_double(perm); /* long double: double model */
     /* C23 FP special constants (Sprint 160): __builtin_inf{,f,l,f16,f32,
      * f64,f128,f32x,f64x,f128x,f16b} / __builtin_nan.../ __builtin_nans...
      * return the indicated floating type (the lowering emits a double-model

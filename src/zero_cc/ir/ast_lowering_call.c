@@ -188,7 +188,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 strcmp(base_fn, "snprintf") == 0 || strcmp(base_fn, "puts") == 0 ||
                 strcmp(base_fn, "putchar") == 0 || strcmp(base_fn, "fputc") == 0 ||
                 strcmp(base_fn, "fputs") == 0 || strcmp(base_fn, "sqrt") == 0 ||
-                strcmp(base_fn, "sqrtf") == 0 ||
+                strcmp(base_fn, "sqrtf") == 0 || strcmp(base_fn, "sqrtl") == 0 ||
                 strcmp(base_fn, "fabsl") == 0 || strcmp(base_fn, "fabsf") == 0 ||
                 strcmp(base_fn, "fabs") == 0 || strcmp(base_fn, "fmax") == 0 ||
                 strcmp(base_fn, "fmaxf") == 0 || strcmp(base_fn, "fmaxl") == 0 ||
@@ -948,6 +948,30 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     eff_params[fi].size = 4;
                 }
                 eff_param_count = nf;
+            }
+            bool builtin_x87_ret = false; /* __builtin_<fn>l: long double in ST0 */
+            /* Same for the long double aliases (sqrtl, floorl, powl, ...):
+             * without a prototype the long double argument would be passed
+             * as a double in xmm0 instead of 80-bit on the stack. */
+            if (eff_param_count == 0 && callee_is_ident && callee &&
+                strncmp(callee->s.str, "__builtin_", 10) == 0 && name &&
+                strcmp(name, callee->s.str + 10) == 0) {
+                static const char *const l1[] = {"sqrtl", "floorl", "ceill", "roundl", "truncl",
+                    "expl", "logl", "log2l", "log10l", "sinl", "cosl", "tanl"};
+                static const char *const l2[] = {"fmaxl", "fminl", "fmodl", "powl", "atan2l"};
+                int nl = 0;
+                for (size_t li = 0; li < sizeof(l1) / sizeof(l1[0]); li++)
+                    if (strcmp(name, l1[li]) == 0) nl = 1;
+                for (size_t li = 0; li < sizeof(l2) / sizeof(l2[0]); li++)
+                    if (strcmp(name, l2[li]) == 0) nl = 2;
+                for (int li = 0; li < nl && li < IR_CALL_MAX_ARGS; li++) {
+                    memset(&eff_params[li], 0, sizeof(eff_params[li]));
+                    eff_params[li].tag = TYPE_DOUBLE;
+                    eff_params[li].size = 16;
+                    eff_params[li].is_long_double = true;
+                }
+                eff_param_count = nl;
+                builtin_x87_ret = (nl > 0);
             }
             int gp_regs_avail = BE(c)->conv->int_arg_reg_count;
             int fp_regs_avail = BE(c)->conv->fp_arg_reg_count;
@@ -2597,7 +2621,17 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * expression) to xmm0 and clobber the result before it
                  * is consumed. */
                 int fp_res = zc_alloc_temp(c);
-                if (call_ret_type.tag == TYPE_FLOAT) {
+                if ((call_ret_type.is_long_double || builtin_x87_ret) && callee_uses_x87_long_double_abi) {
+                    /* SysV AMD64: a scalar `long double` return from an
+                     * external (host libm/libc) callee arrives in x87 ST0,
+                     * not xmm0. Pop it as a 64-bit real into a frame slot
+                     * and reload it as the model double. */
+                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                    c->current_stack_frame += 8;
+                    int32_t ld_slot = c->current_stack_frame;
+                    ir_emit_fstp_m64real(c, -ld_slot);
+                    ir_emit_fload(c, (uint32_t)fp_res, TEMP_NONE, -ld_slot);
+                } else if (call_ret_type.tag == TYPE_FLOAT) {
                     /* Sprint 115m: a `float` return arrives with the float
                      * pattern in the LOW 32 bits of xmm0 (upper bits
                      * undefined); cvtss2sd reinterprets that low half as a
