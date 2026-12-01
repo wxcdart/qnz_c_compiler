@@ -216,6 +216,12 @@ static char *preprocess_with_options(const char *source, const CompileOptions *o
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
     }
+    for (size_t xi = 0; xi < sizeof(zc_avx512_exts) / sizeof(zc_avx512_exts[0]); xi++) {
+        if (!(opts->avx512_ext & zc_avx512_exts[xi].bit)) continue;
+        defines.defs[defines.count].name = strdup(zc_avx512_exts[xi].macro);
+        defines.defs[defines.count].value = strdup("1");
+        defines.undef[defines.count++] = 0;
+    }
     if (opts->has_sve) {
         defines.defs[defines.count].name = strdup("__ARM_FEATURE_SVE");
         defines.defs[defines.count].value = strdup("1");

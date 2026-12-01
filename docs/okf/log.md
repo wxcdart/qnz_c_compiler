@@ -1902,3 +1902,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `isa-backends.md`
 - x86-64 vzeroupper is now per-function: before calls without wide args and in the epilogue
+
+## 2026-12-01 — Updated `isa-backends.md`
+- AVX-512 VNNI and VPOPCNTDQ ops added; optional AVX-512 extensions use -mavx512<ext> flags and __AVX512<EXT>__ macros

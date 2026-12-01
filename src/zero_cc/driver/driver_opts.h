@@ -83,6 +83,7 @@ typedef struct {
     int has_avx512f;        /* -mavx512f: enable 512-bit AVX-512 foundation */
     int has_avx512bw;       /* -mavx512bw: enable AVX-512 byte and word instructions */
     int has_avx512dq;       /* -mavx512dq: enable AVX-512 doubleword and quadword instructions */
+    int avx512_ext;         /* bitmask of ZC_AVX512_EXT_* (-mavx512vnni, -mavx512vpopcntdq, ...) */
     int has_sve;            /* -msve: enable ARM Scalable Vector Extension */
     int has_sve2;           /* -msve2: enable ARM SVE2 */
     int has_rvv;            /* -mrvv: enable RISC-V Vector Extension (RVV 1.0) */
@@ -99,6 +100,29 @@ typedef struct {
     int jit_argc;           /* JIT main argc */
     char **jit_argv;        /* JIT main argv */
 } CompileOptions;
+
+/* Optional AVX-512 extensions: -mavx512<name> enables F + AVX and defines __AVX512<NAME>__. */
+typedef struct { const char *name; const char *macro; int bit; } ZcAvx512Ext;
+static const ZcAvx512Ext zc_avx512_exts[] = {
+    {"vnni", "__AVX512VNNI__", 1}, {"vpopcntdq", "__AVX512VPOPCNTDQ__", 2},
+    {"vbmi", "__AVX512VBMI__", 4}, {"vbmi2", "__AVX512VBMI2__", 8},
+    {"bf16", "__AVX512BF16__", 16}, {"fp16", "__AVX512FP16__", 32},
+};
+
+static int zc_parse_avx512_ext_flag(const char *arg, CompileOptions *opts) {
+    int neg = 0;
+    if (strncmp(arg, "-mno-avx512", 11) == 0) { neg = 1; arg += 11; }
+    else if (strncmp(arg, "-mavx512", 8) == 0) { arg += 8; }
+    else return 0;
+    for (size_t i = 0; i < sizeof(zc_avx512_exts) / sizeof(zc_avx512_exts[0]); i++) {
+        if (strcmp(arg, zc_avx512_exts[i].name) != 0) continue;
+        if (neg) { opts->avx512_ext &= ~zc_avx512_exts[i].bit; return 1; }
+        opts->has_avx = 1; opts->has_avx2 = 1; opts->has_avx512f = 1;
+        opts->avx512_ext |= zc_avx512_exts[i].bit;
+        return 1;
+    }
+    return 0;
+}
 
 static void print_usage(const char *prog) {
     fprintf(stderr, "Usage: %s [options] <source.c> [more.c ...]\n", prog);
@@ -429,6 +453,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-mno-avx512dq") == 0) {
             opts->has_avx512dq = 0;
+        }
+        else if (zc_parse_avx512_ext_flag(arg, opts)) {
+            /* -m[no-]avx512{vnni,vpopcntdq,vbmi,vbmi2,bf16,fp16} handled */
         }
         else if (strcmp(arg, "-msve") == 0) {
             opts->has_sve = 1;

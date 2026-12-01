@@ -388,6 +388,12 @@ typedef enum {
     OP_V512_SQRTPD,  /* AVX-512 vsqrtpd */
     OP_V512_PABSD,  /* AVX-512 vpabsd */
     OP_V512_PABSQ,  /* AVX-512 vpabsq */
+    OP_V512_DPWSSDS,  /* AVX-512 vpdpwssds */
+    OP_V512_DPWSSD,  /* AVX-512 vpdpwssd */
+    OP_V512_DPBUSDS,  /* AVX-512 vpdpbusds */
+    OP_V512_DPBUSD,  /* AVX-512 vpdpbusd */
+    OP_V512_POPCNTQ,  /* AVX-512 vpopcntq */
+    OP_V512_POPCNTD,  /* AVX-512 vpopcntd */
     OP_V512_CONFLICTD, /* 512-bit packed int32 conflict detection */
     OP_V512_CONFLICTQ, /* 512-bit packed int64 conflict detection */
     OP_V512_EXPANDD,   /* 512-bit packed int32 expand */
@@ -952,6 +958,12 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_SQRTPD: return "V512_SQRTPD";
         case OP_V512_PABSD: return "V512_PABSD";
         case OP_V512_PABSQ: return "V512_PABSQ";
+        case OP_V512_DPWSSDS: return "V512_DPWSSDS";
+        case OP_V512_DPWSSD: return "V512_DPWSSD";
+        case OP_V512_DPBUSDS: return "V512_DPBUSDS";
+        case OP_V512_DPBUSD: return "V512_DPBUSD";
+        case OP_V512_POPCNTQ: return "V512_POPCNTQ";
+        case OP_V512_POPCNTD: return "V512_POPCNTD";
         case OP_V512_CONFLICTD: return "V512_CONFLICTD";
         case OP_V512_CONFLICTQ: return "V512_CONFLICTQ";
         case OP_V512_EXPANDD: return "V512_EXPANDD";
@@ -1226,6 +1238,12 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ:
         case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ:
         case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ: case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD: case OP_V512_PABSD: case OP_V512_PABSQ:
+        case OP_V512_DPWSSDS:
+        case OP_V512_DPWSSD:
+        case OP_V512_DPBUSDS:
+        case OP_V512_DPBUSD:
+        case OP_V512_POPCNTQ:
+        case OP_V512_POPCNTD:
         case OP_V512_EXPANDD: case OP_V512_EXPANDQ:
         case OP_V512_COMPRESSD: case OP_V512_COMPRESSQ:
         case OP_V512_GATHERDPS: case OP_V512_SCATTERDPS:

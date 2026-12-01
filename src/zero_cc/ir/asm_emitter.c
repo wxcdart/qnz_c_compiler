@@ -1781,6 +1781,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         LOWER_V512_ASM(OP_V512_PSLLVQ, v512_psllvq)
         LOWER_V512_ASM(OP_V512_PSRLVQ, v512_psrlvq)
         LOWER_V512_ASM(OP_V512_PSRAVQ, v512_psravq)
+        LOWER_V512_ASM(OP_V512_DPWSSDS, v512_dpwssds)
+        LOWER_V512_ASM(OP_V512_DPWSSD, v512_dpwssd)
+        LOWER_V512_ASM(OP_V512_DPBUSDS, v512_dpbusds)
+        LOWER_V512_ASM(OP_V512_DPBUSD, v512_dpbusd)
 #undef LOWER_V512_ASM
 
 #define LOWER_V512_UNOP_ASM(OPCODE, FN) \
@@ -1799,6 +1803,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         LOWER_V512_UNOP_ASM(OP_V512_SQRTPD, v512_sqrtpd)
         LOWER_V512_UNOP_ASM(OP_V512_PABSD, v512_pabsd)
         LOWER_V512_UNOP_ASM(OP_V512_PABSQ, v512_pabsq)
+        LOWER_V512_UNOP_ASM(OP_V512_POPCNTQ, v512_popcntq)
+        LOWER_V512_UNOP_ASM(OP_V512_POPCNTD, v512_popcntd)
         LOWER_V512_UNOP_ASM(OP_V512_EXPANDD, v512_expandd)
         LOWER_V512_UNOP_ASM(OP_V512_EXPANDQ, v512_expandq)
         LOWER_V512_UNOP_ASM(OP_V512_COMPRESSD, v512_compressd)
