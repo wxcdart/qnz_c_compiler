@@ -2481,6 +2481,12 @@ static void x86_emit_v512_conflictq_asm(ZeroCCCompiler *c, int dst, int src, int
 static void x86_emit_v512_psllvd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpsllvd", dst, src1, src2, mask_mode, out);
 }
+static void x86_emit_v512_cvtne2ps2bf16_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vcvtne2ps2bf16", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_dpbf16ps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vdpbf16ps", dst, src1, src2, mask_mode, out);
+}
 static void x86_emit_v512_permi2b_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpermi2b", dst, src1, src2, mask_mode, out);
 }

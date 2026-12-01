@@ -595,6 +595,8 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD: case OP_V512_MAXPD:
             case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ:
             case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ:
+            case OP_V512_CVTNE2PS2BF16:
+            case OP_V512_DPBF16PS:
             case OP_V512_MULTISHIFTQB:
             case OP_V512_PERMI2B:
             case OP_V512_PERMB:
