@@ -285,6 +285,17 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
   ```
 - Work lands in numbered sprints with a `docs/CHANGELOG.md` entry each.
 
+## Support Matrix
+
+| Target ISA | Status | How Verified | Notes |
+|------------|--------|--------------|-------|
+| **x86-64 (Linux)** | **Verified (Alpha)** | GCC `c-torture` (`make test-torture`, 3,811 PASS, 0 `REJECT`/0 `MISCOMPILE`), `make test-opt`, `make test-abi-interop` (16/16), `make test-self-host`, `make test-sysroot`, `make test-no-toolchain` | Static ELF (`ET_EXEC` / static-PIE) via own linker + bundled musl sysroot; system linker fallback for `-shared` / dynamic glibc |
+| **AArch64 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` (3/3 under QEMU) | Cross-ISA `c-torture` not yet run |
+| **RISC-V 64 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` (3/3 under QEMU) | Cross-ISA `c-torture` not yet run |
+| **AArch32 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-dlfcn-isa`, `make test-linker` | `no-toolchain` musl link blocked on `R_ARM_TLS_GOTDESC` (task 7.11) |
+| **RISC-V 32 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-dlfcn-isa`, `make test-linker` | `no-toolchain` `multi_tu` passes; `hello_stdio` (`%.2f` binary128) hits `SIGILL` in `soft_quad.o` |
+| **Windows PE/COFF & macOS Mach-O** | **Experimental** | `make test-pe`, `make test-macho` | Dedicated writers; not in ZeroCC's generic linker |
+
 ## Known Limitations (summary)
 
 - **Shared-library output (ELF)**: ZeroCC's own ELF linker produces static `ET_EXEC` only; no ELF `ET_DYN` / shared-library linking at link time (PE `.dll` and Mach-O `.dylib` writers exist, and runtime `dlopen` works via `dynlink.c`).

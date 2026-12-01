@@ -61,13 +61,15 @@ def main():
     ])
     r9_ok = os.path.isfile(os.path.join(ROOT, "tools/verify/abi_interop.py"))
     r10_partial = os.path.isfile(os.path.join(ROOT, "tools/toolchain/fetch_deps.py"))
+    readme_p = os.path.join(ROOT, "README.md")
+    a3_ok = os.path.isfile(readme_p) and "## Support Matrix" in open(readme_p, encoding="utf-8").read()
 
     print("ZeroCC Release Readiness Tiers (Task 7.10)")
     print("=" * 72)
     alpha_rows = [
         ("A1", "Install without gcc (7.1/7.3/7.4/7.5)", "Green (64-bit)" if a1_ok else "Not green"),
         ("A2", "Reproducible release + install.sh (7.6)", "Green" if a2_ok else "Not green"),
-        ("A3", "Honest support matrix in README", "Open"),
+        ("A3", "Honest support matrix in README", "Green" if a3_ok else "Open"),
         ("A4", "Real-world smoke set (3-5 projects)", "Partial (cJSON, zlib, sqlite3.c)"),
         ("A5", "Known limitations documented", "Green (Development Plan)"),
         ("A6", "Support & stability policy", "Open"),
