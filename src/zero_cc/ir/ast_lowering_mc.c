@@ -2427,6 +2427,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             LOWER_V512_UNOP(OP_V512_SQRTPD, v512_sqrtpd)
             LOWER_V512_UNOP(OP_V512_PABSD, v512_pabsd)
             LOWER_V512_UNOP(OP_V512_PABSQ, v512_pabsq)
+            LOWER_V512_UNOP(OP_V512_CVTNEPS2BF16, v512_cvtneps2bf16)
             LOWER_V512_UNOP(OP_V512_SQRTPH, v512_sqrtph)
             LOWER_V512_UNOP(OP_V512_POPCNTQ, v512_popcntq)
             LOWER_V512_UNOP(OP_V512_POPCNTD, v512_popcntd)

@@ -1465,6 +1465,10 @@ static void x86_emit_v512_cvtne2ps2bf16(ZeroCCCompiler *c, int dst, int src1, in
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 3, 0, 0x72);
 }
 
+static void x86_emit_v512_cvtneps2bf16(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 2, 0, 0x72, false);
+}
+
 static void x86_emit_v512_dpbf16ps(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 2, 0, 0x52);
 }
@@ -3742,6 +3746,7 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_subph = x86_emit_v512_subph,
     .emit_v512_addph = x86_emit_v512_addph,
     .emit_v512_cvtne2ps2bf16 = x86_emit_v512_cvtne2ps2bf16,
+    .emit_v512_cvtneps2bf16 = x86_emit_v512_cvtneps2bf16,
     .emit_v512_dpbf16ps = x86_emit_v512_dpbf16ps,
     .emit_v512_permi2b = x86_emit_v512_permi2b,
     .emit_v512_multishiftqb = x86_emit_v512_multishiftqb,
@@ -4084,6 +4089,7 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_pabsq_asm = x86_emit_v512_pabsq_asm,
     .emit_v512_sqrtph_asm = x86_emit_v512_sqrtph_asm,
     .emit_v512_cvtne2ps2bf16_asm = x86_emit_v512_cvtne2ps2bf16_asm,
+    .emit_v512_cvtneps2bf16_asm = x86_emit_v512_cvtneps2bf16_asm,
     .emit_v512_fmadd231ph_asm = x86_emit_v512_fmadd231ph_asm,
     .emit_v512_maxph_asm = x86_emit_v512_maxph_asm,
     .emit_v512_minph_asm = x86_emit_v512_minph_asm,

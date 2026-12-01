@@ -1817,6 +1817,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         LOWER_V512_UNOP_ASM(OP_V512_SQRTPD, v512_sqrtpd)
         LOWER_V512_UNOP_ASM(OP_V512_PABSD, v512_pabsd)
         LOWER_V512_UNOP_ASM(OP_V512_PABSQ, v512_pabsq)
+        LOWER_V512_UNOP_ASM(OP_V512_CVTNEPS2BF16, v512_cvtneps2bf16)
         LOWER_V512_UNOP_ASM(OP_V512_SQRTPH, v512_sqrtph)
         LOWER_V512_UNOP_ASM(OP_V512_POPCNTQ, v512_popcntq)
         LOWER_V512_UNOP_ASM(OP_V512_POPCNTD, v512_popcntd)

@@ -338,6 +338,7 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_subph_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_addph_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_cvtne2ps2bf16_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_cvtneps2bf16_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_dpbf16ps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_permi2b_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_multishiftqb_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
@@ -755,6 +756,7 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_subph)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_addph)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_cvtne2ps2bf16)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_cvtneps2bf16)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_dpbf16ps)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_permi2b)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_multishiftqb)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);

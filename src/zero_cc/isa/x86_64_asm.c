@@ -2505,6 +2505,12 @@ static void x86_emit_v512_addph_asm(ZeroCCCompiler *c, int dst, int src1, int sr
 static void x86_emit_v512_cvtne2ps2bf16_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vcvtne2ps2bf16", dst, src1, src2, mask_mode, out);
 }
+static void x86_emit_v512_cvtneps2bf16_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    /* zmm source, ymm destination */
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    fprintf(out, "\tvcvtneps2bf16\t%%%s,%%ymm%d%s\n", x86_get_zmm_reg_name(src), dst, mstr);
+}
 static void x86_emit_v512_dpbf16ps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vdpbf16ps", dst, src1, src2, mask_mode, out);
 }

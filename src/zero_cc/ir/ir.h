@@ -397,6 +397,7 @@ typedef enum {
     OP_V512_SUBPH,  /* AVX-512 vsubph */
     OP_V512_ADDPH,  /* AVX-512 vaddph */
     OP_V512_CVTNE2PS2BF16,  /* AVX-512 vcvtne2ps2bf16 */
+    OP_V512_CVTNEPS2BF16,  /* AVX-512 vcvtneps2bf16 */
     OP_V512_DPBF16PS,  /* AVX-512 vdpbf16ps */
     OP_V512_COMPRESSW,  /* AVX-512 vpcompressw */
     OP_V512_COMPRESSB,  /* AVX-512 vpcompressb */
@@ -984,6 +985,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_SUBPH: return "V512_SUBPH";
         case OP_V512_ADDPH: return "V512_ADDPH";
         case OP_V512_CVTNE2PS2BF16: return "V512_CVTNE2PS2BF16";
+        case OP_V512_CVTNEPS2BF16: return "V512_CVTNEPS2BF16";
         case OP_V512_DPBF16PS: return "V512_DPBF16PS";
         case OP_V512_COMPRESSW: return "V512_COMPRESSW";
         case OP_V512_COMPRESSB: return "V512_COMPRESSB";
@@ -1281,6 +1283,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_SUBPH:
         case OP_V512_ADDPH:
         case OP_V512_CVTNE2PS2BF16:
+        case OP_V512_CVTNEPS2BF16:
         case OP_V512_DPBF16PS:
         case OP_V512_COMPRESSW:
         case OP_V512_COMPRESSB:
