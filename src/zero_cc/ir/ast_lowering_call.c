@@ -863,7 +863,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             /* Determine return type of the call */
             ZeroCCType call_ret_type;
             memset(&call_ret_type, 0, sizeof(call_ret_type));
-            if (callee_fn) {
+            if (callee_fn && !(callee_fn->is_external && !callee_fn->has_prototype)) {
                 call_ret_type = callee_fn->return_type;
             } else if (callee_sym && callee_sym->type.tag == TYPE_PTR && callee_sym->type.base) {
                 call_ret_type = *callee_sym->type.base;
@@ -925,6 +925,30 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             int eff_param_count = zero_cc_effective_call_params(c, callee_fn,
                                     zero_cc_ast_get(arena, node->left),
                                     eff_params, IR_CALL_MAX_ARGS);
+            /* __builtin_<fn>f(...) aliases (sqrtf, floorf, powf, ...) are
+             * lowered as calls to the libm symbol with no prototype in
+             * scope, so a float argument would be default-promoted to
+             * double and libm would read a double bit pattern as float
+             * (e.g. __builtin_sqrtf(2.25f) == 0.0). Give the known
+             * single-precision libm names their real float parameters. */
+            if (eff_param_count == 0 && callee_is_ident && callee &&
+                strncmp(callee->s.str, "__builtin_", 10) == 0 && name &&
+                strcmp(name, callee->s.str + 10) == 0) {
+                static const char *const f1[] = {"sqrtf", "floorf", "ceilf", "roundf", "truncf",
+                    "expf", "logf", "log2f", "log10f", "sinf", "cosf", "tanf"};
+                static const char *const f2[] = {"fmaxf", "fminf", "fmodf", "powf", "atan2f"};
+                int nf = 0;
+                for (size_t fi = 0; fi < sizeof(f1) / sizeof(f1[0]); fi++)
+                    if (strcmp(name, f1[fi]) == 0) nf = 1;
+                for (size_t fi = 0; fi < sizeof(f2) / sizeof(f2[0]); fi++)
+                    if (strcmp(name, f2[fi]) == 0) nf = 2;
+                for (int fi = 0; fi < nf && fi < IR_CALL_MAX_ARGS; fi++) {
+                    memset(&eff_params[fi], 0, sizeof(eff_params[fi]));
+                    eff_params[fi].tag = TYPE_FLOAT;
+                    eff_params[fi].size = 4;
+                }
+                eff_param_count = nf;
+            }
             int gp_regs_avail = BE(c)->conv->int_arg_reg_count;
             int fp_regs_avail = BE(c)->conv->fp_arg_reg_count;
             int gp_stream = 0, fp_stream = 0, stack_arg_count = 0;
