@@ -1899,3 +1899,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `isa-backends.md`
 - SysV x86-64 + -mavx512f: 64-byte vectors pass in ZMM0-7 and return in ZMM0 (gcc-compatible)
+
+## 2026-12-01 — Updated `isa-backends.md`
+- x86-64 vzeroupper is now per-function: before calls without wide args and in the epilogue

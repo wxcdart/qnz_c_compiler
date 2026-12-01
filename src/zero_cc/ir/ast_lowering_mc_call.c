@@ -6,8 +6,25 @@
 #include "zero_cc/ir/ast_lowering_internal.h"
 #include "zero_cc/ir/machine_emitter.h"
 
+/* x86: should a vzeroupper precede call number cidx of this function? Yes when
+ * the function wrote YMM/ZMM state and the call passes no YMM/ZMM argument
+ * (vzeroupper would destroy it). Needs the call side table, so calls beyond
+ * its cap are left alone (always safe). */
+bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, int cidx) {
+    if (!c->lowering.fn_dirty_upper) return false;
+    if (cidx < 0 || cidx >= ZC_MAX_TRACKED_CALLS || cidx >= c->lowering.ir_ctx.call_count) return false;
+    int n = c->lowering.ir_ctx.call_fp_spill_counts[cidx];
+    for (int f = 0; f < n && f < 16; f++) {
+        int kind = c->lowering.ir_ctx.call_fp_spills[cidx][f] >> 24;
+        if (kind == ZC_FPSLOT_V256 || kind == ZC_FPSLOT_V512) return false;
+    }
+    return true;
+}
+
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                   int32_t spill_base_offset, int *call_idx) {
+    if (!c->emit_asm && BE(c)->emit_v256_zeroupper && zc_call_wants_vzeroupper(c, *call_idx))
+        BE(c)->emit_v256_zeroupper(c);
     /* Extract function name from imm64 (stored as pointer during lowering) */
     const char *fn_name = (const char *)(intptr_t)instr->imm64;
 

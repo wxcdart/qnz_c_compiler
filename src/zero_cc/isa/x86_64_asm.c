@@ -189,7 +189,7 @@ static void x86_emit_epilogue_asm(ZeroCCCompiler *c) {
         const ZeroCCType *rt = &c->functions[c->lowering.current_func_idx].return_type;
         wide_ret = zero_cc_abi_vec256_in_ymm_cur(c, rt) || zero_cc_abi_vec512_in_zmm_cur(c, rt);
     }
-    if (c->used_avx && !wide_ret) {
+    if (c->lowering.fn_dirty_upper && !wide_ret) {
         fprintf(out, "\tvzeroupper\n");
     }
     if (c->lowering.is_frameless) {
@@ -710,8 +710,12 @@ static void x86_emit_deref_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
     fprintf(out, "\tmovq\t(%%%s),%%%s\n", src_name, dst_name);
 }
 
+bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, int cidx);
+
 /* CALL - Full x86-64 ABI compliance */
 static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, int *arg_temps, int *is_fp, int *stack_pos, FILE *out) {
+    if (c->asm_call_seq > 0 && zc_call_wants_vzeroupper(c, c->asm_call_seq - 1))
+        fprintf(out, "\tvzeroupper\n");
     /* x86-64 System V ABI argument registers */
     static const char *int_arg_regs[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
     static const char *fp_arg_regs[] = {"xmm0", "xmm1", "xmm2", "xmm3",

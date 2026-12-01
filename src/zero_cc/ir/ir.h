@@ -3,6 +3,7 @@
 #define ZERO_CC_IR_H
 
 #include <stdint.h>
+#include <string.h>
 #include <stddef.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -1904,6 +1905,20 @@ static inline void ir_emit_vmovss(ZeroCCCompiler *c, uint32_t temp_dest, uint32_
 }
 static inline void ir_emit_vmovsd(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_src) {
     ir_emit(c, (Instr){.op = OP_VMOVSD, .temp_dest = temp_dest, .temp_src1 = temp_src, .temp_src2= TEMP_NONE, .imm = 0, .label_idx = 0});
+}
+/* x86: true when the instruction writes the upper lanes of a YMM/ZMM register. */
+static inline bool ir_instr_dirties_upper(const Instr *in) {
+    uint16_t op = in->op;
+    if (op == OP_PARAM_SAVE_FP) return in->cond >= 3;  /* ymm/zmm incoming arg */
+    if (op == OP_V256_ZEROUPPER) return false;
+    /* Opcode numbers of the wide ops are not contiguous (later additions sit at the
+     * end of the enum), so classify by name: V256_* / V512_* write YMM/ZMM. */
+    const char *nm = ir_opcode_name((Opcode)op);
+    return nm && nm[0] == 'V' && (strncmp(nm, "V256_", 5) == 0 || strncmp(nm, "V512_", 5) == 0);
+}
+static inline bool ir_buffer_dirties_upper(const Instr *buf, size_t n) {
+    for (size_t i = 0; i < n; i++) if (ir_instr_dirties_upper(&buf[i])) return true;
+    return false;
 }
 /* Vector load/store operations */
 static inline void ir_emit_vload(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr) {

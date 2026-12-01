@@ -128,6 +128,7 @@ static void x86mc_emit_san_check_branch(ZeroCCCompiler *c, uint8_t jcc,
 void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
     const Instr *instrs = ir_get_buffer(c);
     size_t count = ir_get_count(c);
+    c->lowering.fn_dirty_upper = ir_buffer_dirties_upper(instrs, count);
     size_t label_count = c->ir_next_label;
     bool *label_defined = label_count ? (bool *)calloc(label_count, sizeof(bool)) : NULL;
     size_t *label_offsets = label_count ? (size_t *)calloc(label_count, sizeof(size_t)) : NULL;

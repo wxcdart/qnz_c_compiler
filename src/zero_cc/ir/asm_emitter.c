@@ -2963,6 +2963,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     /* Get IR from buffer */
     const Instr *instrs = ir_get_buffer(c);
     size_t count = ir_get_count(c);
+    c->lowering.fn_dirty_upper = ir_buffer_dirties_upper(instrs, count);
     size_t func_idx = c->lowering.current_func_idx;
 
     /* Emit all IR instructions */

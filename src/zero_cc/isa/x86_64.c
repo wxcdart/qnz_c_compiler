@@ -206,7 +206,7 @@ static void x86_emit_epilogue(ZeroCCCompiler *c) {
         const ZeroCCType *rt = &c->functions[c->lowering.current_func_idx].return_type;
         wide_ret = zero_cc_abi_vec256_in_ymm_cur(c, rt) || zero_cc_abi_vec512_in_zmm_cur(c, rt);
     }
-    if (c->used_avx && !wide_ret) {
+    if (c->lowering.fn_dirty_upper && !wide_ret) {
         x86_emit_v256_zeroupper(c);
     }
     if (!c->lowering.is_frameless) {
