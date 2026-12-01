@@ -21,6 +21,11 @@
 #include "zero_cc/core/virtual_headers.h"
 #include "zero_cc/lexer/scan.h"
 
+/* Task 7.3: with a bundled sysroot active the driver adds <sysroot>/include
+ * and turns off the host /usr/include fallback so no host header can leak in. */
+static int g_zc_no_host_includes = 0;
+void zero_cc_cpp_set_no_host_includes(int on) { g_zc_no_host_includes = on ? 1 : 0; }
+
 char* zero_cc_read_file(const char *filepath) {
     FILE *f = fopen(filepath, "rb");
     if (!f) return NULL;
@@ -69,7 +74,11 @@ char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename,
             return zero_cc_read_file(path);
         }
     }
-    /* 4. Host fallback paths if needed */
+    /* 4. Host fallback paths if needed (skipped with a bundled sysroot) */
+    if (g_zc_no_host_includes) {
+        if (out_path && out_cap) out_path[0] = '\0';
+        return NULL;
+    }
     static const char *sys_paths[] = {
         "/usr/include",
         "/usr/local/include",
@@ -243,6 +252,7 @@ unsigned char *zero_cc_cpp_read_binary_resource(ZeroCCPreprocessor *cpp,
         }
     }
 
+    if (g_zc_no_host_includes) return NULL;
     static const char *sys_paths[] = {
         "/usr/include",
         "/usr/local/include",

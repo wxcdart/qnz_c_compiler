@@ -37,7 +37,7 @@ TEST_BIN_DIR ?= $(BUILD_DIR)/test
 # corpus: san_trap_* tests DIE with SIGILL by design, so they cannot run
 # through the host-gcc suite; tools/verify/san_sweep.py (make test-san) drives them
 # with zerocc directly at -O0..-O3 in JIT + AOT.
-TEST_SRCS = $(filter-out test/diag/% test/driver/% test/linker/% test/baremetal/% test/san/% test/abi_interop/% test/preproc/% test/jit/builtin_apply.c test/jit/unroll_nonlocal_goto.c test/jit/sve_test.c test/jit/rvv_test.c,$(wildcard test/*/*.c))
+TEST_SRCS = $(filter-out test/diag/% test/driver/% test/linker/% test/baremetal/% test/san/% test/abi_interop/% test/preproc/% test/sysroot/% test/jit/builtin_apply.c test/jit/unroll_nonlocal_goto.c test/jit/sve_test.c test/jit/rvv_test.c,$(wildcard test/*/*.c))
 TESTS = $(patsubst test/%.c,$(TEST_BIN_DIR)/%,$(TEST_SRCS))
 
 # Category-scoped test lists (Fix stale-build Root Cause 3: avoid relinking
@@ -148,7 +148,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -401,6 +401,40 @@ test-driver: $(ZC_BIN)
 # stdout+exit against the system-linker reference.
 test-linker: $(ZC_BIN)
 	@python3 tools/verify/linker_tests.py
+
+# Bundled sysroot (task 7.3): <BUILD_DIR>/sysroot/<arch>/{include,lib} next to
+# <BUILD_DIR>/bin/zerocc, so `zerocc --bundled-sysroot` resolves it from its own
+# location ($ORIGIN/../sysroot) with no host headers/libs.  x86_64 is compiled
+# from the vendored musl; riscv32 reuses the committed vendored musl prefix.
+# `make sysroot-cross` builds aarch64/aarch32/riscv64 with the Debian cross gccs.
+# libzerort.a in each sysroot is the compiler-support subset of that ISA's zero_rt.
+SYSROOT_CC ?= $(HOST_GCC) -static
+SYSROOT_RT = $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_aarch64.a \
+	$(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a \
+	$(BUILD_DIR)/lib/zero_rt_riscv32.a
+sysroot: $(ZC_BIN) $(SYSROOT_RT)
+	@sh tools/toolchain/build_sysroot.sh --arch x86_64 --cc "$(SYSROOT_CC)" \
+		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+	@sh tools/toolchain/build_sysroot.sh --arch riscv32 \
+		--from-prefix third_party/vendor/musl-cross/riscv32 \
+		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+
+sysroot-cross: $(ZC_BIN) $(SYSROOT_RT)
+	@sh tools/toolchain/build_sysroot.sh --arch aarch64 --cc "aarch64-linux-gnu-gcc -static" \
+		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+	@sh tools/toolchain/build_sysroot.sh --arch aarch32 --cc "arm-linux-gnueabihf-gcc -static -march=armv7ve -mfloat-abi=hard" \
+		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+	@sh tools/toolchain/build_sysroot.sh --arch riscv64 --cc "riscv64-linux-gnu-gcc -static" \
+		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+
+# Gate: compile+link+run through the bundled sysroot with an empty PATH (no
+# gcc/ld/as), from a relocated copy of the install tree.
+test-sysroot: sysroot
+	@python3 tools/verify/sysroot_gate.py
+
+# Reproducibility: rebuild the x86_64 sysroot twice and compare manifests.
+sysroot-repro: $(ZC_BIN) $(SYSROOT_RT)
+	@python3 tools/verify/sysroot_gate.py --repro
 
 # Cross-TU Link-Time Optimization (-flto) tests: multi-TU inlining, dead-code
 # elimination, constant propagation, Fat-LTO .o/.a archives, and mixed objects.

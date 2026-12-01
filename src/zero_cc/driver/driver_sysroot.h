@@ -1,0 +1,109 @@
+/*
+ * driver_sysroot.h - bundled sysroot discovery (dev-plan task 7.3).
+ *
+ * A zerocc release (or a `make sysroot` build tree) carries a sysroot next
+ * to the binary so a compile + link needs nothing from the host:
+ *
+ *     <prefix>/bin/zerocc
+ *     <prefix>/lib/zero_rt*.a                 (existing runtime archives)
+ *     <prefix>/sysroot/<arch>/include/        musl headers
+ *     <prefix>/sysroot/<arch>/lib/            crt1.o crti.o crtn.o libc.a libm.a
+ *                                             libzerort.a (compiler-support
+ *                                             subset of zero_rt for that ISA)
+ *
+ * <arch> is one of x86_64, aarch64, aarch32, riscv64, riscv32.  The driver
+ * resolves the sysroot relative to /proc/self/exe ($ORIGIN/../sysroot), the
+ * same way it already finds zero_rt and (for riscv32) the musl-cross prefix.
+ *
+ * Lookup order (first valid wins):
+ *   1. --sysroot=<dir>      explicit; <dir>/<arch> or <dir> itself
+ *   2. $ZC_SYSROOT          same shapes
+ *   3. <exe_dir>/../sysroot the bundled one
+ * A candidate is valid only if include/stdio.h and lib/libc.a are readable
+ * (lib/crt1.o is checked at link time, so header-only compiles work for an
+ * ISA whose crt objects are not built yet).
+ */
+#ifndef ZERO_CC_DRIVER_DRIVER_SYSROOT_H
+#define ZERO_CC_DRIVER_DRIVER_SYSROOT_H
+
+#include <stdio.h>
+#include <string.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <limits.h>
+
+#include "zero_cc/types/types.h"
+
+static const char *zc_sysroot_arch_name(ZeroCCISA isa) {
+    switch (isa) {
+    case ISA_AARCH64: return "aarch64";
+    case ISA_AARCH32: return "aarch32";
+    case ISA_RISCV64: return "riscv64";
+    case ISA_RISCV32: return "riscv32";
+    default:          return "x86_64";
+    }
+}
+
+static bool zc_sysroot_valid(const char *dir) {
+    char p[PATH_MAX + 64];
+    static const char *need[] = { "include/stdio.h", "lib/libc.a", NULL };
+    for (int i = 0; need[i]; i++) {
+        if (snprintf(p, sizeof p, "%s/%s", dir, need[i]) >= (int)sizeof p) return false;
+        if (access(p, R_OK) != 0) return false;
+    }
+    return true;
+}
+
+/* Try <root>/<arch>, then <root> itself. */
+static bool zc_sysroot_try_root(const char *root, ZeroCCISA isa, char *out, size_t out_len) {
+    char cand[PATH_MAX];
+    if (!root || !root[0]) return false;
+    if (snprintf(cand, sizeof cand, "%s/%s", root, zc_sysroot_arch_name(isa)) < (int)sizeof cand &&
+        zc_sysroot_valid(cand)) {
+        snprintf(out, out_len, "%s", cand);
+        return true;
+    }
+    if (zc_sysroot_valid(root)) {
+        snprintf(out, out_len, "%s", root);
+        return true;
+    }
+    return false;
+}
+
+/* Directory of the running binary (no trailing slash). */
+static bool zc_exe_dir(char *out, size_t out_len) {
+    char self[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+    if (n <= 0) return false;
+    self[n] = 0;
+    char *slash = strrchr(self, '/');
+    if (!slash) return false;
+    *slash = '\0';
+    snprintf(out, out_len, "%s", self);
+    return true;
+}
+
+/* Path of the bundled sysroot root (<exe_dir>/../sysroot), valid or not. */
+static bool zc_bundled_sysroot_root(char *out, size_t out_len) {
+    char exe[PATH_MAX];
+    if (!zc_exe_dir(exe, sizeof exe)) return false;
+    return snprintf(out, out_len, "%s/../sysroot", exe) < (int)out_len;
+}
+
+/* Resolve the sysroot for `isa`.  `explicit_dir` is --sysroot (or NULL).
+ * Only the bundled location is tried when `bundled_only` is set. */
+static bool zc_sysroot_resolve(ZeroCCISA isa, const char *explicit_dir,
+                               bool bundled_only, char *out, size_t out_len) {
+    if (!bundled_only) {
+        if (explicit_dir && explicit_dir[0])
+            return zc_sysroot_try_root(explicit_dir, isa, out, out_len);
+        const char *env = getenv("ZC_SYSROOT");
+        if (env && env[0] && zc_sysroot_try_root(env, isa, out, out_len)) return true;
+    }
+    char root[PATH_MAX + 16];
+    if (!zc_bundled_sysroot_root(root, sizeof root)) return false;
+    return zc_sysroot_try_root(root, isa, out, out_len);
+}
+
+#endif

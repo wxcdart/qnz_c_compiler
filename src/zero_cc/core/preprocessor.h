@@ -105,5 +105,7 @@ char* zero_cc_preprocess_ext2(const char *source, ZeroCCIncludeDirs *inc_dirs,
 char* zero_cc_preprocess_ext(const char *source, ZeroCCIncludeDirs *inc_dirs, ZeroCCDefines *defines,
                              const char *std_version);
 char* zero_cc_preprocess(const char *source, ZeroCCIncludeDirs *inc_dirs);
+/* Task 7.3: disable the host /usr/include fallback (bundled sysroot active). */
+void zero_cc_cpp_set_no_host_includes(int on);
 
 #endif /* ZERO_CC_CORE_PREPROCESSOR_H */

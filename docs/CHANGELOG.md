@@ -2,6 +2,7 @@
 
 ## [Unreleased] - 2026-12-01 - Long-double ABI and SLP vectorization correctness
 
+- Added the bundled sysroot (task 7.3): `--bundled-sysroot`, `--sysroot=<dir>` and `$ZC_SYSROOT` resolve `<exe>/../sysroot/<arch>`, use only its musl headers and link with the own linker (crt1, libc, libm, `libzerort.a`). `make sysroot`, `make sysroot-repro`, `make test-sysroot`; builder is `tools/toolchain/build_sysroot.sh`. x86-64 verified with an empty PATH; other ISAs need their cross-built archives.
 - Added x87 marshalling and return capture for direct external `long double` calls while preserving ZeroCC's internal convention for runtime-linked `__mulxc3` and indirect function pointers.
 - Kept the implicit x87 IR operations across optimization passes and added JIT/AOT coverage at `-O0..-O3`.
 - Replaced the runtime `__popcountdi2` builtin implementation that recursively resolved to itself in JIT mode.

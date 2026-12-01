@@ -42,6 +42,7 @@ void __zc_pgo_set_file(const char *path);
 void __zc_pgo_dump(void);
 
 #include "zero_cc/driver/driver_opts.h"
+#include "zero_cc/driver/driver_sysroot.h"
 #include "zero_cc/driver/driver_asm.h"
 #include "zero_cc/dwarf/dwarf.h"
 
@@ -1977,21 +1978,28 @@ static int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
 static bool find_rv32_musl_prefix(char *out, size_t out_len) {
     const char *env = getenv("ZC_RV32_MUSL");
     char cand[512];
+    char probe[560];
     if (env && env[0]) {
         if (strlen(env) >= sizeof cand) return false;
         snprintf(cand, sizeof cand, "%s", env);
     } else {
-        char self[512];
-        ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
-        if (n <= 0) return false;
-        self[n] = 0;
-        char *slash = strrchr(self, '/');
-        if (!slash) return false;
-        *slash = '\0';
+        /* Task 7.3: the bundled sysroot (<exe_dir>/../sysroot/riscv32) wins
+         * over the in-tree vendored prefix; it must also carry libgcc.a. */
+        char bundled[PATH_MAX];
+        char exe[PATH_MAX];
+        if (zc_sysroot_resolve(ISA_RISCV32, NULL, true, bundled, sizeof bundled)) {
+            snprintf(probe, sizeof probe, "%s/lib/libgcc.a", bundled);
+            char probe2[560];
+            snprintf(probe2, sizeof probe2, "%s/lib/crt1.o", bundled);
+            if (access(probe, R_OK) == 0 && access(probe2, R_OK) == 0) {
+                snprintf(out, out_len, "%s", bundled);
+                return true;
+            }
+        }
+        if (!zc_exe_dir(exe, sizeof exe)) return false;
         snprintf(cand, sizeof cand,
-                 "%s/../../third_party/vendor/musl-cross/riscv32", self);
+                 "%s/../../third_party/vendor/musl-cross/riscv32", exe);
     }
-    char probe[560];
     snprintf(probe, sizeof probe, "%s/lib/crt1.o", cand);
     if (access(probe, R_OK) != 0) return false;
     snprintf(out, out_len, "%s", cand);
@@ -2358,6 +2366,12 @@ static int compile_and_link(CompileOptions *opts) {
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     opts->zerocc_rt_linked = target_isa == ISA_X86_64 &&
         !opts->no_zerocc_rt && x86_zero_rt_archive_available(opts);
+    if (opts->sysroot_path[0] && target_isa == ISA_X86_64 && !opts->no_zerocc_rt) {
+        /* Task 7.3: the sysroot's libzerort.a carries the same complex ABI. */
+        char rtp[1100];
+        snprintf(rtp, sizeof rtp, "%s/lib/libzerort.a", opts->sysroot_path);
+        if (access(rtp, R_OK) == 0) opts->zerocc_rt_linked = 1;
+    }
 
     /* All target ISAs (x86-64, aarch64, riscv64, riscv32) default to direct
      * RAW binary object emission via elf_writer, validated by the 44/44 cross-ISA
@@ -2697,6 +2711,16 @@ static int compile_and_link(CompileOptions *opts) {
         }
     }
 
+    /* Task 7.3: with a bundled sysroot the runtime archive is the sysroot's
+     * slim libzerort.a (compiler-support members only): the full zero_rt.a
+     * also defines malloc/free/stdio, which collide with the musl libc.a. */
+    if (opts->sysroot_path[0] && !opts->baremetal) {
+        rt_path[0] = '\0';
+        char rtp[1100];
+        snprintf(rtp, sizeof rtp, "%s/lib/libzerort.a", opts->sysroot_path);
+        if (access(rtp, R_OK) == 0) snprintf(rt_path, sizeof rt_path, "%s", rtp);
+    }
+
     /* T2: ZeroCC's own linker (x86-64, AArch64, AArch32, RISC-V 64/32; zero_rt is its
      * first customer). */
     if (opts->zerocc_link) {
@@ -2719,8 +2743,36 @@ static int compile_and_link(CompileOptions *opts) {
             printf("Linking with ZeroCC's own linker...\n");
         }
         char link_err[1024];
-        const char *objs_ref[ZERO_CC_MAX_INPUTS];
-        for (int i = 0; i < obj_count; i++) objs_ref[i] = obj_paths[i];
+        const char *objs_ref[ZERO_CC_MAX_INPUTS + 4];
+        int ref_count = 0;
+        char sys_crt1[1100];
+        char sys_libc[1100], sys_libm[1100], sys_libgcc[1100];
+        const char *sys_archs[3] = { NULL, NULL, NULL };
+        if (opts->sysroot_path[0] && !opts->baremetal) {
+            /* Task 7.3: crt1 first, then user objects; libc/libm as archives
+             * (pulled on demand).  No host path involved.  crti.o/crtn.o are
+             * shipped in the sysroot for system-linker use but not linked
+             * here: they only carry legacy .init/.fini sections, which the
+             * own linker does not merge and musl's init_array start-up does
+             * not need. */
+            snprintf(sys_crt1, sizeof sys_crt1, "%s/lib/crt1.o", opts->sysroot_path);
+            snprintf(sys_libc, sizeof sys_libc, "%s/lib/libc.a", opts->sysroot_path);
+            snprintf(sys_libm, sizeof sys_libm, "%s/lib/libm.a", opts->sysroot_path);
+            snprintf(sys_libgcc, sizeof sys_libgcc, "%s/lib/libgcc.a", opts->sysroot_path);
+            if (access(sys_crt1, R_OK) != 0) {
+                fprintf(stderr, "Error: bundled sysroot %s has no lib/crt1.o "
+                        "(build the per-ISA musl archives: tools/toolchain/"
+                        "build_sysroot.sh / make sysroot-cross)\n", opts->sysroot_path);
+                for (int i = 0; i < obj_count; i++) if (obj_temp[i]) unlink(obj_paths[i]);
+                return 1;
+            }
+            objs_ref[ref_count++] = sys_crt1;
+            sys_archs[0] = sys_libc;
+            if (access(sys_libm, R_OK) == 0) sys_archs[1] = sys_libm;
+            if (access(sys_libgcc, R_OK) == 0) sys_archs[2] = sys_libgcc;
+            if (opts->verbose) printf("Linking bundled sysroot: %s\n", opts->sysroot_path);
+        }
+        for (int i = 0; i < obj_count; i++) objs_ref[ref_count++] = obj_paths[i];
 
         /* -fsanitize=leak (Sprint 169): the leak report lives in the
          * freestanding zero_rt heap, so the stub must route main through
@@ -2728,7 +2780,7 @@ static int compile_and_link(CompileOptions *opts) {
          * flag is a no-op for host-linked / JIT builds - the host allocator
          * cannot be inspected (use the host LSan/Valgrind there). */
         const char *entry_wrapper = NULL;
-        if (opts->sanitize_leak) {
+        if (opts->sanitize_leak && !opts->sysroot_path[0]) {
             if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
                 entry_wrapper = "zeroc_leak_main_wrapper";
             } else {
@@ -2738,6 +2790,9 @@ static int compile_and_link(CompileOptions *opts) {
                         "missing); the atexit leak report is disabled\n");
             }
         }
+
+        for (int k = 0; k < 3; k++)
+            if (sys_archs[k] && arch_count < 64) arch_paths[arch_count++] = sys_archs[k];
 
         if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0
             && arch_count < 64) {
@@ -2772,7 +2827,7 @@ static int compile_and_link(CompileOptions *opts) {
         lopts.undefined_syms = opts->undefined_syms;
         lopts.undefined_sym_count = opts->undefined_sym_count;
 
-        int lr = zero_cc_link_exec_ext(output, objs_ref, obj_count,
+        int lr = zero_cc_link_exec_ext(output, objs_ref, ref_count,
                                        arch_paths, arch_count,
                                        &lopts, link_err,
                                        sizeof link_err);
@@ -2992,6 +3047,33 @@ int main(int argc, char **argv) {
     int ret = parse_args(argc, argv, &opts);
     if (ret <= 0) {
         return ret == 0 ? 0 : 1;
+    }
+
+    /* Task 7.3: bundled sysroot.  Resolve it for the target ISA, take headers
+     * from <sysroot>/include only (no host /usr/include), and link through
+     * the own linker with the sysroot's crt/libc/libm. */
+    if (opts.use_sysroot) {
+        ZeroCCISA sr_isa = parse_target_arch(opts.target_arch);
+        if (!zc_sysroot_resolve(sr_isa, opts.sysroot_dir, false,
+                                opts.sysroot_path, sizeof opts.sysroot_path)) {
+            char root[PATH_MAX + 16];
+            fprintf(stderr,
+                    "zerocc: error: no usable sysroot for %s (looked in %s, "
+                    "$ZC_SYSROOT and %s).  Build one with `make sysroot` or pass "
+                    "--sysroot=<dir> (needs include/stdio.h and lib/libc.a).\n",
+                    zc_sysroot_arch_name(sr_isa),
+                    opts.sysroot_dir ? opts.sysroot_dir : "(no --sysroot)",
+                    zc_bundled_sysroot_root(root, sizeof root) ? root : "<exe>/../sysroot");
+            return 1;
+        }
+        char inc[1100];
+        snprintf(inc, sizeof inc, "%s/include", opts.sysroot_path);
+        add_include_dir_opt(&opts, inc);
+        zero_cc_cpp_set_no_host_includes(1);
+        if (!opts.emit_object && !opts.emit_asm && !opts.emit_preproc && !opts.run_mode)
+            opts.zerocc_link = 1;
+        if (opts.verbose)
+            fprintf(stderr, "zerocc: using sysroot %s\n", opts.sysroot_path);
     }
 
     /* Determine mode: -E -> preprocess only, -c -> object file,

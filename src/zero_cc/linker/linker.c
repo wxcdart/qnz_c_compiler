@@ -1333,6 +1333,15 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             ls->obj = 0; /* mark as defined */
         }
     }
+    /* RISC-V global pointer symbol (__global_pointer$ = .data + 0x800). */
+    {
+        ZcLinkSym *gp = L->baremetal ? sym_get(L, "__global_pointer$") : sym_find(L, "__global_pointer$");
+        if (gp && gp->obj < 0) {
+            uint64_t base = L->outsec[2].vma ? L->outsec[2].vma : L->outsec[3].vma;
+            gp->vma = base + 0x800;
+            gp->obj = 0;
+        }
+    }
 
     /* Stack top symbol */
     static const char *const stack_syms[] = {"_stack_top", "__stack_top", "_estack", "__estack"};
@@ -1525,7 +1534,8 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
             if (!st) continue;
             for (size_t r = 0; r < rs->reloc_count; r++) {
                 const ZcReloc *rel = &rs->relocs[r];
-                if (rel->type != 23 /* R_RISCV_PCREL_HI20 */) continue;
+                if (rel->type != 23 /* R_RISCV_PCREL_HI20 */ &&
+                    rel->type != 20 /* R_RISCV_GOT_HI20 */) continue;
                 uint64_t P = L->outsec[out].vma + in_off + rel->offset;
                 int64_t A = rel->addend;
                 int64_t S = 0;
@@ -1533,8 +1543,9 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
                 const ZcSymbol *sym = &st->syms[rel->sym];
                 if (sym->shndx == 0) {
                     ZcLinkSym *ls = sym_find(L, sym->name);
-                    if (!ls || (ls->obj == -1 && !ls->is_section)) continue;
-                    S = (int64_t)ls->vma;
+                    if (!ls) continue;
+                    if (ls->obj == -1 && !ls->is_section && sym->bind != ZC_STB_WEAK) continue;
+                    S = (ls->obj == -1 && !ls->is_section) ? 0 : (int64_t)ls->vma;
                 } else if (sym->type == ZC_STT_SECTION) {
                     if (sym->shndx >= o->shnum) continue;
                     const char *secname = o->secs[sym->shndx].name;
@@ -1572,6 +1583,7 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
                 }
                 pcrel_tab[pcrel_cnt].p_hi = P;
                 pcrel_tab[pcrel_cnt].delta = delta;
+                pcrel_tab[pcrel_cnt].is_got = (rel->type == 20 /* R_RISCV_GOT_HI20 */);
                 pcrel_cnt++;
             }
         }
@@ -1616,6 +1628,7 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
             for (size_t r = 0; r < rs->reloc_count; r++) {
                 const ZcReloc *rel = &rs->relocs[r];
                 if (rel->type == 0) continue;
+                if (L->machine == EM_RISCV && (rel->type == 43 || rel->type == 51)) continue;
                 uint64_t P = os->vma + in_off + rel->offset;
                 int64_t A = rel->addend;
                 int64_t S = 0;

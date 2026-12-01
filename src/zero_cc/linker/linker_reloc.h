@@ -13,6 +13,7 @@ typedef struct ZcLink ZcLink;
 typedef struct ZcRiscvPcrel {
     uint64_t p_hi;
     int64_t delta;
+    bool is_got;
 } ZcRiscvPcrel;
 
 typedef struct TargetLinkerOps {
@@ -239,6 +240,28 @@ static inline int linker_reloc_riscv(ZcLink *L, uint8_t *site, uint32_t type,
         for (int b = 0; b < 4; b++)
             site[b] = (uint8_t)((uint32_t)(uint64_t)(S + A) >> (8 * b));
         return 0;
+    case 35: /* R_RISCV_ADD32 */
+    case 39: /* R_RISCV_SUB32 */
+    {
+        uint32_t cur = w;
+        uint32_t v = (type == 35) ? (cur + (uint32_t)(uint64_t)(S + A))
+                                  : (cur - (uint32_t)(uint64_t)(S + A));
+        for (int b = 0; b < 4; b++)
+            site[b] = (uint8_t)(v >> (8 * b));
+        return 0;
+    }
+    case 36: /* R_RISCV_ADD64 */
+    case 40: /* R_RISCV_SUB64 */
+    {
+        uint64_t cur = 0;
+        for (int b = 0; b < 8; b++)
+            cur |= ((uint64_t)site[b] << (8 * b));
+        uint64_t v = (type == 36) ? (cur + (uint64_t)(S + A))
+                                  : (cur - (uint64_t)(S + A));
+        for (int b = 0; b < 8; b++)
+            site[b] = (uint8_t)(v >> (8 * b));
+        return 0;
+    }
     case 16: /* R_RISCV_BRANCH */
     {
         int64_t d = S + A - (int64_t)P;
@@ -268,6 +291,27 @@ static inline int linker_reloc_riscv(ZcLink *L, uint8_t *site, uint32_t type,
                          ((u & 0x800u) << 9) | (u & 0xFF000u);
         nw = (w & 0xFFFu) | patch;
         break;
+    }
+    case 44: /* R_RISCV_RVC_BRANCH (c.beqz / c.bnez) */
+    {
+        int64_t d = S + A - (int64_t)P;
+        if ((d & 1) != 0 || d < -(1LL << 8) || d >= (1LL << 8)) {
+            snprintf(err, errsz,
+                     "R_RISCV_RVC_BRANCH out of range for `%s' at 0x%lx in %s",
+                     sym_name, (unsigned long)P, obj_path);
+            return -1;
+        }
+        uint32_t u = (uint32_t)d & 0x1FFu;
+        uint16_t w16 = (uint16_t)site[0] | ((uint16_t)site[1] << 8);
+        uint16_t patch = (uint16_t)((((u >> 8) & 1) << 12) |
+                                    (((u >> 3) & 3) << 10) |
+                                    (((u >> 6) & 3) << 5)  |
+                                    (((u >> 1) & 3) << 3)  |
+                                    (((u >> 5) & 1) << 2));
+        w16 = (uint16_t)((w16 & ~0x1C7Cu) | patch);
+        site[0] = (uint8_t)w16;
+        site[1] = (uint8_t)(w16 >> 8);
+        return 0;
     }
     case 45: /* R_RISCV_RVC_JUMP (c.j) */
     {
@@ -307,6 +351,7 @@ static inline int linker_reloc_riscv(ZcLink *L, uint8_t *site, uint32_t type,
         site[6] = (uint8_t)(nw1 >> 16); site[7] = (uint8_t)(nw1 >> 24);
         break;
     }
+    case 20: /* R_RISCV_GOT_HI20 (static relaxation: auipc rd, %pcrel_hi(sym)) */
     case 23: /* R_RISCV_PCREL_HI20 */
     {
         int64_t delta = S + A - (int64_t)P;
@@ -318,9 +363,11 @@ static inline int linker_reloc_riscv(ZcLink *L, uint8_t *site, uint32_t type,
     {
         int64_t delta = 0;
         bool found = false;
+        bool is_got = false;
         for (size_t k = 0; k < pcrel_count; k++) {
             if (pcrel_tab[k].p_hi == (uint64_t)S) {
                 delta = pcrel_tab[k].delta;
+                is_got = pcrel_tab[k].is_got;
                 found = true;
                 break;
             }
@@ -332,7 +379,12 @@ static inline int linker_reloc_riscv(ZcLink *L, uint8_t *site, uint32_t type,
             return -1;
         }
         int32_t lo = (int32_t)((delta + A) & 0xFFF);
-        nw = (w & 0x000FFFFFu) | (((uint32_t)lo & 0xFFFu) << 20);
+        if (is_got && (w & 0x7Fu) == 0x03u) {
+            /* Relax GOT load (lw/ld rd, off(rs1)) to addi rd, rs1, lo */
+            nw = (w & 0x000F8F80u) | 0x13u | (((uint32_t)lo & 0xFFFu) << 20);
+        } else {
+            nw = (w & 0x000FFFFFu) | (((uint32_t)lo & 0xFFFu) << 20);
+        }
         break;
     }
     case 25: /* R_RISCV_PCREL_LO12_S */

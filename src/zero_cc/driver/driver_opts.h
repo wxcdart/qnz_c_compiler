@@ -50,6 +50,9 @@ typedef struct {
     int zerocc_link;      /* --zerocc-link: link with ZeroCC's own linker (T2) */
     int zerocc_link_pie;  /* --zerocc-link-pie: static-PIE variant (x86-64) */
     int no_zerocc_rt;     /* --no-zerocc-rt: don't auto-link zero_rt.a */
+    int use_sysroot;      /* --sysroot[=dir] / --bundled-sysroot (task 7.3) */
+    const char *sysroot_dir; /* explicit --sysroot=<dir> (NULL: bundled/$ZC_SYSROOT) */
+    char sysroot_path[1024]; /* Internal: resolved per-ISA sysroot ('' = inactive) */
     int zerocc_rt_linked; /* Internal: compiling TU for a link that includes zero_rt */
     const char *libs[32]; /* -l<lib> */
     int lib_count;
@@ -138,6 +141,9 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  -ffreestanding  Freestanding execution environment (__STDC_HOSTED__=0)\n");
     fprintf(stderr, "  -T <file>       Use specified linker script for section layout and regions\n");
     fprintf(stderr, "  --zerocc-link  With -o: link with ZeroCC's own linker (T2; all 4 target ISAs)\n");
+    fprintf(stderr, "  --bundled-sysroot  Use the sysroot next to the binary (../sysroot/<arch>): musl headers\n"
+                    "                  only (no host /usr/include), own linker, no host toolchain\n");
+    fprintf(stderr, "  --sysroot=<dir> Same with an explicit sysroot (<dir>/<arch> or <dir>); also $ZC_SYSROOT\n");
     fprintf(stderr, "  --ar [options]  Archive tool (create/update static archive, e.g. --ar rcs lib.a obj...)\n");
     fprintf(stderr, "  --zerocc-link-pie  Static-PIE (ET_DYN, self-relocating _start) variant of --zerocc-link (x86-64)\n");
     fprintf(stderr, "  -MMD            Generate dependency file\n");
@@ -548,6 +554,17 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "--zerocc-link") == 0) {
             opts->zerocc_link = 1;
+        }
+        else if (strcmp(arg, "--bundled-sysroot") == 0) {
+            opts->use_sysroot = 1;
+        }
+        else if (strncmp(arg, "--sysroot=", 10) == 0 && arg[10]) {
+            opts->use_sysroot = 1;
+            opts->sysroot_dir = arg + 10;
+        }
+        else if (strcmp(arg, "--sysroot") == 0 && i + 1 < argc) {
+            opts->use_sysroot = 1;
+            opts->sysroot_dir = argv[++i];
         }
         else if (strcmp(arg, "--zerocc-link-pie") == 0) {
             opts->zerocc_link = 1;
