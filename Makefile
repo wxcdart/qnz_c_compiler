@@ -437,6 +437,14 @@ test-sysroot: sysroot
 test-no-toolchain: $(ZC_BIN)
 	@python3 tools/verify/no_toolchain_gate.py
 
+# Release tarball + install.sh smoke test (task 7.6).
+release-tarball: $(ZC_BIN) sysroot
+	@chmod +x tools/toolchain/package_release.sh tools/toolchain/install.sh
+	@sh tools/toolchain/package_release.sh --arch x86_64 --out-dir $(BUILD_DIR)/release
+	@sh tools/toolchain/install.sh --tarball $(BUILD_DIR)/release/zerocc-*.tar.gz \
+		--sha256 $(BUILD_DIR)/release/zerocc-*.tar.gz.sha256 \
+		--prefix $(BUILD_DIR)/release/test-install
+
 # Reproducibility: rebuild the x86_64 sysroot twice and compare manifests.
 sysroot-repro: $(ZC_BIN) $(SYSROOT_RT)
 	@python3 tools/verify/sysroot_gate.py --repro

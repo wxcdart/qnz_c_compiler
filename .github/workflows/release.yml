@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. v0.1.0)'
+        required: false
+        default: 'dev'
+
+permissions:
+  contents: write
+
+jobs:
+  release-x86_64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build zerocc and x86_64 sysroot
+        run: |
+          make build/bin/zerocc
+          make sysroot
+      - name: Run sysroot & no-toolchain gates
+        run: |
+          make test-sysroot
+          python3 tools/verify/no_toolchain_gate.py --isa x86_64
+      - name: Package release tarball
+        run: |
+          VER="${{ github.event.inputs.version || github.ref_name }}"
+          chmod +x tools/toolchain/package_release.sh tools/toolchain/install.sh
+          tools/toolchain/package_release.sh --arch x86_64 --version "$VER" --out-dir dist
+          tools/toolchain/install.sh --tarball "dist/zerocc-${VER}-linux-x86_64.tar.gz" \
+            --sha256 "dist/zerocc-${VER}-linux-x86_64.tar.gz.sha256" --prefix /tmp/zc-test-install
+      - name: Upload GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+            tools/toolchain/install.sh
