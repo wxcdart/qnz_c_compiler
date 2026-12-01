@@ -1,6 +1,8 @@
 # CHANGELOG
 
-## [Unreleased] - 2026-12-01 - Long-double ABI and SLP vectorization correctness
+## [Unreleased]
+
+## [Sprint 289] - 2026-12-01 - Hermetic Toolchain, AVX-512F/FP16/BF16, and SysV Vector/Libm ABI
 
 - Fix: `__builtin_sqrtl` and the other long double libm builtins (`floorl`, `ceill`, `roundl`, `truncl`, `expl`, `logl`, `log2l`, `log10l`, `sinl`, `cosl`, `tanl`, `fmaxl`, `fminl`, `fmodl`, `powl`, `atan2l`) now pass an 80-bit argument and read the long double result from x87 ST0; `sqrtl` was also missing from the libm alias and semantic return tables. A host libm call with a prototyped long double return had the same ST0 bug. Test: `test/jit/builtin_sqrtl_long_double.c`.
 - Fix: `__builtin_sqrtf`/`floorf`/`ceilf`/`roundf`/`truncf`/`expf`/`logf`/`log2f`/`log10f`/`sinf`/`cosf`/`tanf` and `fmaxf`/`fminf`/`fmodf`/`powf`/`atan2f` passed float args default-promoted to double to libm (`__builtin_sqrtf(2.25f)` gave 0.0). They now pass real float parameters. Test: `test/jit/builtin_sqrtf_float_arg.c`.
