@@ -1279,7 +1279,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         Arena *farena = zero_cc_get_fn_arena(c);
                                         sf->param_names = (const char **)arena_alloc(farena, uc * sizeof(const char *));
                                         sf->param_types = (ZeroCCType *)arena_alloc(farena, uc * sizeof(ZeroCCType));
-                                        const char *up = nf->param_names + nf->nested_captured_count +
+                                        const char **up = nf->param_names + nf->nested_captured_count +
                                                           2 * nf->goto_pair_count;
                                         const ZeroCCType *ut = nf->param_types + nf->nested_captured_count +
                                                                2 * nf->goto_pair_count;

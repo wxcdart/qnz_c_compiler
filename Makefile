@@ -11,7 +11,7 @@
 # See docs/INCREMENTAL_BUILD_NOTES.md for details.
 
 CC ?= gcc
-CFLAGS ?= -Wall -Wextra -Isrc -Iinclude -fcommon -g -MMD -MP
+CFLAGS ?= -std=gnu17 -Wall -Wextra -Isrc -Iinclude -fcommon -g -MMD -MP
 LDFLAGS ?=
 
 BUILD_DIR ?= build
@@ -361,9 +361,12 @@ $(ZC_BIN): $(MAIN_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SAN_OBJ) $(JIT_
 .PHONY: zerocc
 zerocc: $(ZC_BIN)
 
+# K&R old-style function definitions require pre-C23 mode and implicit-int under GCC 14/15.
+$(TEST_BIN_DIR)/aot/kr_oldstyle: CFLAGS += -std=gnu89 -Wno-implicit-int
+
 $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
-	$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
+	$(ZC_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
 
 test: all
 	@python3 tools/verify/test_runner.py
