@@ -2742,11 +2742,10 @@ static int compile_and_link(CompileOptions *opts) {
             if (opts->verbose) printf("Linking zero_rt: %s\n", rt_path);
         }
 
-        /* Sprint 173 (rv32 i64 Phase 3): 64-bit div/rem lowers to a libgcc
-         * __*di3 call. On rv32 the committed musl-cross prefix's libgcc.a
-         * (the shim - single provider, Sprint 167) supplies them for the
-         * own-link path, mirroring the system link line. (Skipped in baremetal). */
-        if (!opts->baremetal && target_isa == ISA_RISCV32 && arch_count < 64) {
+        /* Task 7.1b: zero_rt_riscv32.a now provides __*di3 directly in
+         * int128.o, so only fall back to the external musl-cross libgcc.a
+         * shim when zero_rt is disabled (--no-zerocc-rt). */
+        if (!opts->baremetal && opts->no_zerocc_rt && target_isa == ISA_RISCV32 && arch_count < 64) {
             char musl_prefix[512];
             char gcc_path[600];
             if (find_rv32_musl_prefix(musl_prefix, sizeof musl_prefix)) {

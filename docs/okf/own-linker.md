@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's own static linker - the ELF object reader, the classic ar archive reader with greedy member extraction, symbol resolution, section layout at conventional x86-64/AArch64/AArch32/RISC-V64/RISC-V32 bases, the x86-64 far-rel32 detour-thunk pool, supported relocation sets, and per-ISA generated _start stubs. Gate: make test-linker (57/57).
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-11-28T23:00:02Z
+timestamp: 2026-12-01T13:43:02Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -120,7 +120,7 @@ through), or `.a` (archive extraction).
      cross toolchain, not the naive `<<5` form), `ADD_ABS_LO12_NC` writes
      imm12 to bits [21:10], `CALL26` writes `imm26 = (S+A-P)>>2` to bits
      [25:0] (branch-aligned, ±128 MB).
-   - **RISC-V64**: `R_RISCV_64` (2), `R_RISCV_32` (1), `R_RISCV_JAL` (17, J-type `imm20 = (S+A-P)>>1`),
+   - **RISC-V (RV64 & RV32)**: `R_RISCV_64` (2), `R_RISCV_32` (1), `R_RISCV_BRANCH` (16), `R_RISCV_JAL` (17, J-type `imm20 = (S+A-P)>>1`), `R_RISCV_RVC_JUMP` (45, compressed `c.j`),
      `R_RISCV_CALL` / `R_RISCV_CALL_PLT` (18/19, 8-byte macro pair auipc+jalr),
      `R_RISCV_PCREL_HI20` (23, `(Δ + 0x800) >> 12` into bits [31:12]),
      `R_RISCV_PCREL_LO12_I` (24, `(Δ + A) & 0xFFF` into bits [31:20]),
@@ -129,6 +129,13 @@ through), or `.a` (archive extraction).
      *PCREL Pairing Invariant*: `LO12` references a local marker symbol placed at the companion `HI20`
      `auipc`. The linker collects all `HI20` delta values in a first pass, then looks up the delta
      keyed by marker symbol address to patch `LO12`.
+   - **AArch32 (`EM_ARM` = 40, text base `0x8000`, `linker_reloc.h`)**: `R_ARM_NONE` (0), `R_ARM_V4BX` (40),
+     `R_ARM_ABS32` (2), `R_ARM_REL32` (3),
+     `R_ARM_PC24` (1) / `R_ARM_CALL` (28) / `R_ARM_JUMP24` (29) (`(S+A-(P+8))>>2`, ±32 MB),
+     `R_ARM_MOVW_ABS_NC` (43) / `R_ARM_MOVT_ABS` (44) (ARM `movw`/`movt`),
+     `R_ARM_THM_MOVW_ABS_NC` (47) / `R_ARM_THM_MOVT_ABS` (48) (Thumb-2 `movw`/`movt`),
+     and `R_ARM_THM_CALL` (10) / `R_ARM_THM_JUMP24` (30) (Thumb-2 `bl`/`b.w`).
+     The 16-byte `_start` stub supports ARM/Thumb interworking (`blx` when `main_vma & 1`, else `bl`).
    Unknown types are a hard error. Section symbols resolve to the final
    section VMA (+ value); UND symbols must be resolved or the link fails
    with `undefined symbol`.
