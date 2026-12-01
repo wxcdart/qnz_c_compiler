@@ -1917,3 +1917,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 - Updated `isa-backends.md`
 - Added AVX-512 BF16 vdpbf16ps and vcvtne2ps2bf16.
+
+## 2026-12-01 - Updated `isa-backends.md`
+- Added AVX-512 FP16 packed arithmetic subset.

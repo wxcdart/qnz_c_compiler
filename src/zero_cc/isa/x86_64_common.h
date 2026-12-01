@@ -128,7 +128,7 @@ static inline void x86_evex_ex(ZeroCCCompiler *c, int mm, int pp, int w, int reg
     int v_inv = (~vvvv) & 0x0F;
 
     me_emit_u8(c, 0x62);
-    me_emit_u8(c, (uint8_t)((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | (r_prime_inv << 4) | (mm & 3)));
+    me_emit_u8(c, (uint8_t)((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | (r_prime_inv << 4) | (mm & 7)));
     me_emit_u8(c, (uint8_t)(((w & 1) << 7) | (v_inv << 3) | (1 << 2) | (pp & 3)));
     me_emit_u8(c, (uint8_t)(((z & 1) << 7) | ((l_prime_l & 3) << 5) | ((b_flag & 1) << 4) | (v_prime_inv << 3) | (mask & 7)));
 }

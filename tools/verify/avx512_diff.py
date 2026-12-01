@@ -37,8 +37,8 @@ REPO = find_repo_root()
 ZEROC = REPO / "build" / "bin" / "zerocc"
 TEST_DIR = REPO / "test" / "jit"
 TEST_GLOB = "avx512_*.c"
-FLAGS = ["-mavx512f", "-mavx512bw", "-mavx512dq", "-mavx512vl", "-mavx512cd", "-mavx512vnni", "-mavx512vpopcntdq", "-mavx512vbmi", "-mavx512vbmi2", "-mavx512bf16"]
-GCC_FLAGS = ["-mavx512f", "-mavx512bw", "-mavx512dq", "-mavx512vl", "-mavx512cd", "-mavx512vnni", "-mavx512vpopcntdq", "-mavx512vbmi", "-mavx512vbmi2", "-mavx512bf16"]
+FLAGS = ["-mavx512f", "-mavx512bw", "-mavx512dq", "-mavx512vl", "-mavx512cd", "-mavx512vnni", "-mavx512vpopcntdq", "-mavx512vbmi", "-mavx512vbmi2", "-mavx512bf16", "-mavx512fp16"]
+GCC_FLAGS = ["-mavx512f", "-mavx512bw", "-mavx512dq", "-mavx512vl", "-mavx512cd", "-mavx512vnni", "-mavx512vpopcntdq", "-mavx512vbmi", "-mavx512vbmi2", "-mavx512bf16", "-mavx512fp16"]
 LEVELS = [0, 1, 2, 3]
 
 EVEX_RE = re.compile(
@@ -61,7 +61,7 @@ REQUIRED_MNEMONICS = {
     "vbroadcastss", "vbroadcastsd",
     "vpsllvd", "vpsrlvd", "vpsravd", "vpsllvq", "vpsrlvq", "vpsravq",
     "vpdpbusd", "vpdpbusds", "vpdpwssd", "vpdpwssds", "vpopcntd", "vpopcntq",
-    "vpermb", "vpmultishiftqb", "vpexpandb", "vpexpandw", "vpcompressb", "vpcompressw", "vpermi2b", "vdpbf16ps", "vcvtne2ps2bf16",
+    "vpermb", "vpmultishiftqb", "vpexpandb", "vpexpandw", "vpcompressb", "vpcompressw", "vpermi2b", "vdpbf16ps", "vcvtne2ps2bf16", "vaddph", "vsubph", "vmulph", "vdivph", "vminph", "vmaxph", "vsqrtph", "vfmadd231ph",
     "vcvtdq2ps", "vcvtps2dq", "vcvttps2dq", "vsqrtps", "vsqrtpd", "vpabsd", "vpabsq",
 }
 

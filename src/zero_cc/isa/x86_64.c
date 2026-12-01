@@ -1433,6 +1433,34 @@ static void x86_emit_v512_psllvd(ZeroCCCompiler *c, int dst, int src1, int src2,
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x47);
 }
 
+static void x86_emit_v512_fmadd231ph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 6, 1, 0, 0xB8);
+}
+
+static void x86_emit_v512_maxph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 5, 0, 0, 0x5F);
+}
+
+static void x86_emit_v512_minph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 5, 0, 0, 0x5D);
+}
+
+static void x86_emit_v512_divph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 5, 0, 0, 0x5E);
+}
+
+static void x86_emit_v512_mulph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 5, 0, 0, 0x59);
+}
+
+static void x86_emit_v512_subph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 5, 0, 0, 0x5C);
+}
+
+static void x86_emit_v512_addph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 5, 0, 0, 0x58);
+}
+
 static void x86_emit_v512_cvtne2ps2bf16(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 3, 0, 0x72);
 }
@@ -1515,6 +1543,10 @@ static void x86_emit_v512_pabsd(ZeroCCCompiler *c, int dst, int src, int mask_mo
 
 static void x86_emit_v512_pabsq(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
     x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0x1F, false);
+}
+
+static void x86_emit_v512_sqrtph(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 5, 0, 0, 0x51, false);
 }
 
 static void x86_emit_v512_compressw(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
@@ -3702,6 +3734,13 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_pminuq = x86_emit_v512_pminuq,
     .emit_v512_pmaxuq = x86_emit_v512_pmaxuq,
     .emit_v512_psllvd = x86_emit_v512_psllvd,
+    .emit_v512_fmadd231ph = x86_emit_v512_fmadd231ph,
+    .emit_v512_maxph = x86_emit_v512_maxph,
+    .emit_v512_minph = x86_emit_v512_minph,
+    .emit_v512_divph = x86_emit_v512_divph,
+    .emit_v512_mulph = x86_emit_v512_mulph,
+    .emit_v512_subph = x86_emit_v512_subph,
+    .emit_v512_addph = x86_emit_v512_addph,
     .emit_v512_cvtne2ps2bf16 = x86_emit_v512_cvtne2ps2bf16,
     .emit_v512_dpbf16ps = x86_emit_v512_dpbf16ps,
     .emit_v512_permi2b = x86_emit_v512_permi2b,
@@ -3723,6 +3762,7 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_sqrtpd = x86_emit_v512_sqrtpd,
     .emit_v512_pabsd = x86_emit_v512_pabsd,
     .emit_v512_pabsq = x86_emit_v512_pabsq,
+    .emit_v512_sqrtph = x86_emit_v512_sqrtph,
     .emit_v512_permi2b = x86_emit_v512_permi2b,
     .emit_v512_popcntq = x86_emit_v512_popcntq,
     .emit_v512_popcntd = x86_emit_v512_popcntd,
@@ -4042,7 +4082,16 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_sqrtpd_asm = x86_emit_v512_sqrtpd_asm,
     .emit_v512_pabsd_asm = x86_emit_v512_pabsd_asm,
     .emit_v512_pabsq_asm = x86_emit_v512_pabsq_asm,
+    .emit_v512_sqrtph_asm = x86_emit_v512_sqrtph_asm,
     .emit_v512_cvtne2ps2bf16_asm = x86_emit_v512_cvtne2ps2bf16_asm,
+    .emit_v512_fmadd231ph_asm = x86_emit_v512_fmadd231ph_asm,
+    .emit_v512_maxph_asm = x86_emit_v512_maxph_asm,
+    .emit_v512_minph_asm = x86_emit_v512_minph_asm,
+    .emit_v512_divph_asm = x86_emit_v512_divph_asm,
+    .emit_v512_mulph_asm = x86_emit_v512_mulph_asm,
+    .emit_v512_subph_asm = x86_emit_v512_subph_asm,
+    .emit_v512_addph_asm = x86_emit_v512_addph_asm,
+    .emit_v512_dpbf16ps_asm = x86_emit_v512_dpbf16ps_asm,
     .emit_v512_dpbf16ps_asm = x86_emit_v512_dpbf16ps_asm,
     .emit_v512_permi2b_asm = x86_emit_v512_permi2b_asm,
     .emit_v512_popcntq_asm = x86_emit_v512_popcntq_asm,

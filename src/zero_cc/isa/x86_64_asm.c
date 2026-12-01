@@ -2481,6 +2481,27 @@ static void x86_emit_v512_conflictq_asm(ZeroCCCompiler *c, int dst, int src, int
 static void x86_emit_v512_psllvd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpsllvd", dst, src1, src2, mask_mode, out);
 }
+static void x86_emit_v512_fmadd231ph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vfmadd231ph", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_maxph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vmaxph", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_minph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vminph", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_divph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vdivph", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_mulph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vmulph", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_subph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vsubph", dst, src1, src2, mask_mode, out);
+}
+static void x86_emit_v512_addph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vaddph", dst, src1, src2, mask_mode, out);
+}
 static void x86_emit_v512_cvtne2ps2bf16_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vcvtne2ps2bf16", dst, src1, src2, mask_mode, out);
 }
@@ -2543,6 +2564,9 @@ static void x86_emit_v512_pabsd_asm(ZeroCCCompiler *c, int dst, int src, int mas
 }
 static void x86_emit_v512_pabsq_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
     x86_emit_v512_unop_asm(c, "vpabsq", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_sqrtph_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vsqrtph", dst, src, mask_mode, out);
 }
 static void x86_emit_v512_compressw_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
     x86_emit_v512_unop_asm(c, "vpcompressw", dst, src, mask_mode, out);

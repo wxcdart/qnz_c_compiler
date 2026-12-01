@@ -597,6 +597,13 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ:
             case OP_V512_CVTNE2PS2BF16:
             case OP_V512_DPBF16PS:
+            case OP_V512_FMADD231PH:
+            case OP_V512_MAXPH:
+            case OP_V512_MINPH:
+            case OP_V512_DIVPH:
+            case OP_V512_MULPH:
+            case OP_V512_SUBPH:
+            case OP_V512_ADDPH:
             case OP_V512_MULTISHIFTQB:
             case OP_V512_PERMI2B:
             case OP_V512_PERMB:
@@ -610,6 +617,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_V512_POPCNTQ:
             case OP_V512_POPCNTD:
             case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD: case OP_V512_PABSD: case OP_V512_PABSQ:
+            case OP_V512_SQRTPH:
             case OP_V512_EXPANDD: case OP_V512_EXPANDQ:
             case OP_V512_COMPRESSD: case OP_V512_COMPRESSQ:
             case OP_V512_COMPRESSW: case OP_V512_COMPRESSB:

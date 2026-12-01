@@ -388,6 +388,14 @@ typedef enum {
     OP_V512_SQRTPD,  /* AVX-512 vsqrtpd */
     OP_V512_PABSD,  /* AVX-512 vpabsd */
     OP_V512_PABSQ,  /* AVX-512 vpabsq */
+    OP_V512_FMADD231PH,  /* AVX-512 vfmadd231ph */
+    OP_V512_SQRTPH,  /* AVX-512 vsqrtph */
+    OP_V512_MAXPH,  /* AVX-512 vmaxph */
+    OP_V512_MINPH,  /* AVX-512 vminph */
+    OP_V512_DIVPH,  /* AVX-512 vdivph */
+    OP_V512_MULPH,  /* AVX-512 vmulph */
+    OP_V512_SUBPH,  /* AVX-512 vsubph */
+    OP_V512_ADDPH,  /* AVX-512 vaddph */
     OP_V512_CVTNE2PS2BF16,  /* AVX-512 vcvtne2ps2bf16 */
     OP_V512_DPBF16PS,  /* AVX-512 vdpbf16ps */
     OP_V512_COMPRESSW,  /* AVX-512 vpcompressw */
@@ -967,6 +975,14 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_SQRTPD: return "V512_SQRTPD";
         case OP_V512_PABSD: return "V512_PABSD";
         case OP_V512_PABSQ: return "V512_PABSQ";
+        case OP_V512_FMADD231PH: return "V512_FMADD231PH";
+        case OP_V512_SQRTPH: return "V512_SQRTPH";
+        case OP_V512_MAXPH: return "V512_MAXPH";
+        case OP_V512_MINPH: return "V512_MINPH";
+        case OP_V512_DIVPH: return "V512_DIVPH";
+        case OP_V512_MULPH: return "V512_MULPH";
+        case OP_V512_SUBPH: return "V512_SUBPH";
+        case OP_V512_ADDPH: return "V512_ADDPH";
         case OP_V512_CVTNE2PS2BF16: return "V512_CVTNE2PS2BF16";
         case OP_V512_DPBF16PS: return "V512_DPBF16PS";
         case OP_V512_COMPRESSW: return "V512_COMPRESSW";
@@ -1256,6 +1272,14 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ:
         case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ:
         case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ: case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD: case OP_V512_PABSD: case OP_V512_PABSQ:
+        case OP_V512_FMADD231PH:
+        case OP_V512_SQRTPH:
+        case OP_V512_MAXPH:
+        case OP_V512_MINPH:
+        case OP_V512_DIVPH:
+        case OP_V512_MULPH:
+        case OP_V512_SUBPH:
+        case OP_V512_ADDPH:
         case OP_V512_CVTNE2PS2BF16:
         case OP_V512_DPBF16PS:
         case OP_V512_COMPRESSW:
