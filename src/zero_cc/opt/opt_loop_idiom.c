@@ -332,7 +332,10 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, LoopInfo *loop, IdiomPlan *pla
         bool is_load = (ins->op == OP_LOAD_BYTE || ins->op == OP_LOAD_16 ||
                         ins->op == OP_LOAD_32 || ins->op == OP_LOAD64 ||
                         ins->op == OP_FLOAD || ins->op == OP_VLOADSS ||
-                        ins->op == OP_VLOADSD);
+                        ins->op == OP_VLOADSD ||
+                        /* a second, differently encoded read (d[i >> 3]) means the body
+                         * is a computation, not a plain copy */
+                        ins->op == OP_DEREF);
 
         if (is_store) {
             store_idx = i;
@@ -396,6 +399,20 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, LoopInfo *loop, IdiomPlan *pla
                         break;
                     }
                 }
+            }
+        }
+        if (val_matches) {
+            /* Temps are reused (not SSA): the stored temp only holds the loaded value if
+             * nothing between the load and the store overwrote it with something else
+             * (other than an extension/copy of itself). */
+            for (int i = load_idx + 1; i < store_idx; i++) {
+                Instr *mi = ir_get(c, i);
+                if (!mi || mi->op == OP_DEAD || mi->op == OP_NOP) continue;
+                if (mi->temp_dest != (uint32_t)ld->temp_dest) continue;
+                bool self_ext = (mi->op == OP_SEXT8 || mi->op == OP_SEXT16 || mi->op == OP_SEXT32 ||
+                                 mi->op == OP_ZEXT8 || mi->op == OP_ZEXT16 || mi->op == OP_ZEXT32 ||
+                                 mi->op == OP_MOV_REG) && mi->temp_src1 == (uint32_t)ld->temp_dest;
+                if (!self_ext) { val_matches = false; break; }
             }
         }
         if (val_matches) {
