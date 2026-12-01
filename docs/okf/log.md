@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-01T01:42:53Z
+timestamp: 2026-12-01T01:45:28Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1860,3 +1860,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `frontend-and-types.md`
 - Add C23 <stdckdint.h> checked arithmetic documentation (Sprint 284)
+
+## 2026-12-01 — Updated `multi-tu.md`
+- Fix stale 'DWARF not implemented' note — DWARF 4/5 implemented in Sprint 258
+
+## 2026-12-01 — Updated `ir-and-regalloc.md`
+- Correct stale 'dominators not implemented' note — dominators implemented in Sprint 149

@@ -4,7 +4,7 @@ title: Multi-Translation-Unit Driver (T1) & JIT Image Merge
 description: How zerocc compiles multiple .c inputs - per-TU compile, the multi-TU JIT image merge (zero_cc_tu_merge), the global-registry snapshot discipline, and the extern-object store/load paths that make cross-TU globals work.
 resource: driver/multi-tu
 tags: [driver, multi-tu, jit, merge, relocations, globals, linker]
-timestamp: 2026-11-26T13:17:00Z
+timestamp: 2026-12-01T01:45:14Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -27,7 +27,7 @@ into one executable image before running `main`.
 
 ### Build-system compatibility (Sprint 52)
 
-Stock Makefile/CMake invocations work: the ubiquitous gcc flags are **accepted and ignored** (`-v` notes each one) — `-g*` (DWARF not implemented), `-W*` (warning controls), remaining `-f*` (after `-fomit-frame-pointer`/`-fno-omit-frame-pointer`), `-m*`, `-std=c89..gnu23`, `-pthread`, `-pipe`, `-static`, `-shared`, `-pie`, `-no-pie`, `-x c|assembly|none`. Optimization aliases: `-O`→1, `-Os`→2, `-Oz`/`-Ofast`→3.
+Stock Makefile/CMake invocations work: the ubiquitous gcc flags are **accepted and ignored** (`-v` notes each one) — `-g*` (DWARF 4/5 via [`dwarf-debug-info.md`](./dwarf-debug-info.md)), `-W*` (warning controls), remaining `-f*` (after `-fomit-frame-pointer`/`-fno-omit-frame-pointer`), `-m*`, `-std=c89..gnu23`, `-pthread`, `-pipe`, `-static`, `-shared`, `-pie`, `-no-pie`, `-x c|assembly|none`. Optimization aliases: `-O`→1, `-Os`→2, `-Oz`/`-Ofast`→3.
 
 Newly **implemented** flags: `-U<macro>` (command-line undefine, applied in order with `-D` — `gcc -DFOO -UFOO` leaves FOO undefined), `-include <file>` (force-include, as if `#include "file"` on line 1; virtual headers resolve, missing file is a fatal error), `-isystem <dir>` (behaves like `-I`; no system-header diagnostic distinction yet). Unknown flags are still a hard error.
 
