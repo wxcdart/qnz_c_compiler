@@ -1890,3 +1890,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `isa-backends.md`
 - SysV x86-64 ABI: 16-byte vectors pass in XMM0-5 and return in XMM0 (gcc-compatible); call side tables raised to 2048 calls
+
+## 2026-12-01 — Updated `isa-backends.md`
+- SysV x86-64: FP/vector argument registers are xmm0-7 (was xmm0-5), matching gcc
