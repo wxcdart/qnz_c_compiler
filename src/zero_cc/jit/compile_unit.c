@@ -708,6 +708,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                             fprintf(c->asm_out, "#APP\n\t%s\n#NO_APP\n", asm_buf);
                         } else if (!c->emit_asm && BE(c)->emit_filescope_asm_mc) {
                             BE(c)->emit_filescope_asm_mc(c, asm_buf);
+                        } else if (!c->emit_asm) {
+                            fprintf(stderr, "zerocc: warning: file-scope asm() is not supported by the raw binary emitter for this target; use -S with a system assembler\n");
                         }
                     }
                     continue;

@@ -133,26 +133,56 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
          * Without this, functions with >64 calls pass garbage
          * FP args on the MC path while -S/JIT-via-asm work. */
         int fp_reg_cap = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
+        if (fp_reg_cap > 8) fp_reg_cap = 8;
         int fp_seen = 0;
+        int p_dst[8], p_src[8], p_sp[8], pending[8];
         for (int ai = 0; ai < total_arg_count && fp_seen < fp_reg_cap; ai++) {
             if (call_arg_is_fp[ai] != 1) continue;
             if (call_arg_stack_pos[ai] < 255) continue; /* FP stack arg, pushed below */
             int temp = call_arg_temps[ai];
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_seen);
             if (fp_arg_reg < 0) break;
-            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
-            if (sp >= 0) {
-                int32_t off = spill_base_offset + (sp + 1) * 8;
-                if (BE(c)->emit_load_fp) {
-                    BE(c)->emit_load_fp(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off));
+            p_dst[fp_seen] = fp_arg_reg;
+            p_sp[fp_seen] = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
+            p_src[fp_seen] = regalloc_get_reg_for_temp(&c->regalloc, temp);
+            pending[fp_seen] = (p_sp[fp_seen] < 0 && p_src[fp_seen] >= 0 && p_src[fp_seen] != fp_arg_reg) ? 1 : 0;
+            fp_seen++;
+        }
+        int fp_scratch = BE(c)->fp_scratch_reg1;
+        for (;;) {
+            int rem = 0, ready = -1;
+            for (int k = 0; k < fp_seen; k++) {
+                if (!pending[k]) continue;
+                rem++;
+                bool clobbers = false;
+                for (int j = 0; j < fp_seen; j++) {
+                    if (pending[j] && j != k && p_src[j] == p_dst[k]) { clobbers = true; break; }
                 }
+                if (!clobbers) { ready = k; break; }
+            }
+            if (rem == 0) break;
+            if (ready >= 0) {
+                if (BE(c)->emit_fp_mov) BE(c)->emit_fp_mov(c, p_dst[ready], p_src[ready]);
+                pending[ready] = 0;
             } else {
-                int phys = regalloc_get_reg_for_temp(&c->regalloc, temp);
-                if (phys >= 0 && phys != fp_arg_reg && BE(c)->emit_fp_mov) {
-                    BE(c)->emit_fp_mov(c, fp_arg_reg, phys);
+                int cyc = -1;
+                for (int k = 0; k < fp_seen; k++) if (pending[k]) { cyc = k; break; }
+                int saved = p_dst[cyc];
+                if (BE(c)->emit_fp_mov) {
+                    BE(c)->emit_fp_mov(c, fp_scratch, saved);
+                    BE(c)->emit_fp_mov(c, saved, p_src[cyc]);
+                }
+                pending[cyc] = 0;
+                for (int j = 0; j < fp_seen; j++) {
+                    if (pending[j] && p_src[j] == saved) p_src[j] = fp_scratch;
                 }
             }
-            fp_seen++;
+        }
+        for (int k = 0; k < fp_seen; k++) {
+            if (p_sp[k] >= 0 && BE(c)->emit_load_fp) {
+                int32_t off = spill_base_offset + (p_sp[k] + 1) * 8;
+                BE(c)->emit_load_fp(c, p_dst[k], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off));
+            }
         }
     }
     (*call_idx)++;

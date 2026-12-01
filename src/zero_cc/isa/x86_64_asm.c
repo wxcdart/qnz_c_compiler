@@ -740,13 +740,17 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
     int ms_fp_count = 0;
 
     /* Handle FP args first (register phase only: the first 8 FP args in
-     * stream order; FP args beyond that are stack args, pushed below) */
+     * stream order; FP args beyond that are stack args, pushed below).
+     * Collect register-to-register moves and resolve cycles via xmm15 before
+     * loading spilled slots so sequential moves never clobber a source reg
+     * (e.g. double _Complex real/imag in xmm1/xmm0 -> xmm0/xmm1). */
+    int fp_dst_idx[8];
+    int fp_src_reg[8];
+    int fp_spill_sp[8];
+    int fp_move_cnt = 0;
     for (int i = 0; i < arg_count; i++) {
         int temp = arg_temps[i];
         int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
-        const char *reg_name = (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs)
-                                   ? BE(c)->regs->fp_regs[phys_reg]
-                                   : BE(c)->get_vec_reg_name(phys_reg);
         int arg_is_fp = is_fp ? is_fp[i] : 0;
         int arg_pos = stack_pos ? stack_pos[i] : 255;
         if (is_ms_call) {
@@ -756,18 +760,74 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
                 ms_fp_count++;
             }
         } else {
-            if (arg_is_fp == 1 && arg_pos >= 255 && fp_arg_idx < BE(c)->conv->fp_arg_reg_count) {
-                int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_arg_idx);
-                int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
-                if (sp >= 0) {
-                    int32_t off = spill_base_offset + (sp + 1) * 8;
-                    if (BE(c)->emit_load_fp_asm && fp_arg_reg >= 0) {
-                        BE(c)->emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-                    }
-                } else if (phys_reg >= 0) {
-                    fprintf(out, "\tmovsd\t%%%s, %%%s\n", reg_name, fp_arg_regs[fp_arg_idx]);
-                }
+            if (arg_is_fp == 1 && arg_pos >= 255 && fp_arg_idx < BE(c)->conv->fp_arg_reg_count && fp_move_cnt < 8) {
+                fp_dst_idx[fp_move_cnt] = fp_arg_idx;
+                fp_spill_sp[fp_move_cnt] = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
+                fp_src_reg[fp_move_cnt] = phys_reg;
+                fp_move_cnt++;
                 fp_arg_idx++;
+            }
+        }
+    }
+    if (!is_ms_call && fp_move_cnt > 0) {
+        /* 1. Parallel register-to-register FP moves (cycle-safe via xmm15). */
+        int pending[8];
+        int p_src[8];
+        int p_dst[8];
+        for (int k = 0; k < fp_move_cnt; k++) {
+            int dreg = backend_get_fp_arg_reg(BE(c), fp_dst_idx[k]);
+            p_dst[k] = dreg;
+            p_src[k] = fp_src_reg[k];
+            pending[k] = (fp_spill_sp[k] < 0 && p_src[k] >= 0 && dreg >= 0 && p_src[k] != dreg) ? 1 : 0;
+        }
+        for (;;) {
+            int rem = 0;
+            int ready = -1;
+            for (int k = 0; k < fp_move_cnt; k++) {
+                if (!pending[k]) continue;
+                rem++;
+                bool clobbers = false;
+                for (int j = 0; j < fp_move_cnt; j++) {
+                    if (pending[j] && j != k && p_src[j] == p_dst[k]) {
+                        clobbers = true;
+                        break;
+                    }
+                }
+                if (!clobbers) { ready = k; break; }
+            }
+            if (rem == 0) break;
+            if (ready >= 0) {
+                const char *sname = (p_src[ready] < BE(c)->regs->num_fp_regs)
+                                        ? BE(c)->regs->fp_regs[p_src[ready]]
+                                        : BE(c)->get_vec_reg_name(p_src[ready]);
+                fprintf(out, "\tmovsd\t%%%s, %%%s\n", sname, fp_arg_regs[fp_dst_idx[ready]]);
+                pending[ready] = 0;
+            } else {
+                /* Break cycle using xmm15 */
+                int cyc = -1;
+                for (int k = 0; k < fp_move_cnt; k++) {
+                    if (pending[k]) { cyc = k; break; }
+                }
+                int saved = p_dst[cyc];
+                fprintf(out, "\tmovsd\t%%%s, %%xmm15\n", fp_arg_regs[fp_dst_idx[cyc]]);
+                const char *sname = (p_src[cyc] < BE(c)->regs->num_fp_regs)
+                                        ? BE(c)->regs->fp_regs[p_src[cyc]]
+                                        : BE(c)->get_vec_reg_name(p_src[cyc]);
+                fprintf(out, "\tmovsd\t%%%s, %%%s\n", sname, fp_arg_regs[fp_dst_idx[cyc]]);
+                pending[cyc] = 0;
+                for (int j = 0; j < fp_move_cnt; j++) {
+                    if (pending[j] && p_src[j] == saved) p_src[j] = 15;
+                }
+            }
+        }
+        /* 2. Spilled FP loads (cannot clobber any remaining reg-to-reg source). */
+        for (int k = 0; k < fp_move_cnt; k++) {
+            if (fp_spill_sp[k] >= 0) {
+                int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_dst_idx[k]);
+                int32_t off = spill_base_offset + (fp_spill_sp[k] + 1) * 8;
+                if (BE(c)->emit_load_fp_asm && fp_arg_reg >= 0) {
+                    BE(c)->emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+                }
             }
         }
     }
