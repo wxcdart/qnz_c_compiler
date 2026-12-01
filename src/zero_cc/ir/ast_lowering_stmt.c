@@ -143,6 +143,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
         /* General Sibling Call Optimization (TCO Phase 2 - Sprint 234) */
         if (strcmp(cur_fn->name, "main") == 0) return false;
         if (callee_fn->is_variadic) return false;
+        if (callee_fn->is_ms_abi || cur_fn->is_ms_abi) return false;
         if (zero_cc_abi_type_uses_sret(c, &callee_fn->return_type)) return false;
         if (c->lowering.has_stack_protector) return false;
 
@@ -157,7 +158,10 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
             if (cur_is_fp != cal_is_fp) return false;
         }
 
-        /* Argument checks: up to 6 register arguments, none taking address of local variable */
+        /* Argument checks: only register-passed scalar arguments (no stack args,
+         * no by-value structs/unions/long-double/128-bit/complex that may spill
+         * onto the stack and corrupt RSP across the tail jump), and none taking
+         * the address of a local variable. */
         size_t arg_count = 0;
         ASTRef arg_ref = call_node->right;
         while (arg_ref != AST_NULL) {
@@ -167,7 +171,20 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
             arg_count++;
             arg_ref = an->next;
         }
-        if (arg_count > 6) return false;
+        size_t max_reg_args = zc_target_is_32bit(c) ? 4 : 6;
+        if (arg_count > max_reg_args) return false;
+        if (arg_count > 0 && (!callee_fn->has_prototype || !callee_fn->param_types || callee_fn->param_count < arg_count)) {
+            return false;
+        }
+        size_t max_scalar_sz = zc_target_is_32bit(c) ? 4 : 8;
+        for (size_t pi = 0; pi < arg_count; pi++) {
+            ZeroCCType pt = callee_fn->param_types[pi];
+            if (pt.tag == TYPE_STRUCT || pt.tag == TYPE_UNION ||
+                pt.tag == TYPE_INT128 || pt.tag == TYPE_UINT128 ||
+                pt.size > max_scalar_sz) {
+                return false;
+            }
+        }
 
         /* Emit the call */
         size_t before_count = ir_get_count(c);

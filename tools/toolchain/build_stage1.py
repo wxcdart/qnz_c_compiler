@@ -44,7 +44,7 @@ def compile_obj(compiler, src_path, obj_path):
     obj_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         str(compiler),
-        "-O0",
+        "-O1",
         "-Isrc",
         "-Iinclude",
         "-c",
