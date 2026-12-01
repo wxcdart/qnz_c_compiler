@@ -64,7 +64,7 @@ if [ -n "$FROM" ]; then
   echo "==> $ARCH: reusing musl prefix $FROM"
   [ -d "$FROM/include" ] && [ -f "$FROM/lib/libc.a" ] || { echo "build_sysroot: $FROM is not a musl prefix" >&2; exit 1; }
   cp -r "$FROM/include/." "$DEST/include/"
-  for f in crt1.o crti.o crtn.o rcrt1.o Scrt1.o libc.a libm.a libgcc.a; do
+  for f in crt1.o crti.o crtn.o rcrt1.o Scrt1.o libc.a libm.a; do
     [ -f "$FROM/lib/$f" ] && cp "$FROM/lib/$f" "$DEST/lib/$f"
   done
 else
@@ -106,7 +106,10 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
   else
     ar x "$RT_DIR/$RT" int128.o complex.o 2>/dev/null || true
   fi
-  case "$ARCH" in riscv32|aarch32) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;; esac
+  case "$ARCH" in
+    riscv32) ar x "$RT_DIR/$RT" soft_float.o soft_quad.o 2>/dev/null || true;;
+    aarch32) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
+  esac
   set -- *.o
   [ -e "$1" ] || { echo "build_sysroot: no runtime members found in $RT" >&2; exit 1; }
   rm -f "$DEST/lib/libzerort.a"

@@ -852,7 +852,8 @@ ZERO_RT_RISCV32_OBJS = $(BUILD_DIR)/obj/zero_rt_riscv32/os.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/san.o $(BUILD_DIR)/obj/zero_rt_riscv32/asan.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/dynlink.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/dlfcn.o \
-                       $(BUILD_DIR)/obj/zero_rt_riscv32/soft_float.o
+                       $(BUILD_DIR)/obj/zero_rt_riscv32/soft_float.o \
+                       $(BUILD_DIR)/obj/zero_rt_riscv32/soft_quad.o
 $(BUILD_DIR)/lib/zero_rt_riscv32.a: $(ZERO_RT_RISCV32_OBJS) $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --ar rcs $@ $(ZERO_RT_RISCV32_OBJS)
@@ -902,6 +903,9 @@ $(BUILD_DIR)/obj/zero_rt_riscv32/dlfcn.o: zero_rt/dlfcn/dlfcn.c zero_rt/dlfcn/dy
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv32/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_riscv32/soft_quad.o: zero_rt/core/soft_quad.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@
 
