@@ -3050,6 +3050,53 @@ int main(int argc, char **argv) {
 #endif
     CompileOptions opts;
 
+    /* Expand @file response files (hermetic CLI compatibility, task 7.11) */
+    int exp_argc = 0;
+    int exp_cap = argc + 16;
+    char **exp_argv = (char **)malloc((size_t)exp_cap * sizeof(char *));
+    if (exp_argv) {
+        for (int ai = 0; ai < argc; ai++) {
+            if (ai > 0 && argv[ai][0] == '@' && argv[ai][1] != '\0') {
+                FILE *rf = fopen(argv[ai] + 1, "rb");
+                if (rf) {
+                    fseek(rf, 0, SEEK_END);
+                    long rsz = ftell(rf);
+                    fseek(rf, 0, SEEK_SET);
+                    if (rsz > 0 && rsz < (1 << 20)) {
+                        char *rbuf = (char *)malloc((size_t)rsz + 1);
+                        if (rbuf) {
+                            size_t nr = fread(rbuf, 1, (size_t)rsz, rf);
+                            rbuf[nr] = '\0';
+                            char *p = rbuf;
+                            while (*p) {
+                                while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+                                if (!*p) break;
+                                char *tok = p;
+                                while (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') p++;
+                                if (*p) *p++ = '\0';
+                                if (exp_argc + 1 >= exp_cap) {
+                                    exp_cap *= 2;
+                                    exp_argv = (char **)realloc(exp_argv, (size_t)exp_cap * sizeof(char *));
+                                }
+                                exp_argv[exp_argc++] = tok;
+                            }
+                        }
+                    }
+                    fclose(rf);
+                    continue;
+                }
+            }
+            if (exp_argc + 1 >= exp_cap) {
+                exp_cap *= 2;
+                exp_argv = (char **)realloc(exp_argv, (size_t)exp_cap * sizeof(char *));
+            }
+            exp_argv[exp_argc++] = argv[ai];
+        }
+        exp_argv[exp_argc] = NULL;
+        argc = exp_argc;
+        argv = exp_argv;
+    }
+
     int ret = parse_args(argc, argv, &opts);
     if (ret <= 0) {
         return ret == 0 ? 0 : 1;

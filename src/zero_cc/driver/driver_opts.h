@@ -788,8 +788,23 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         else if (strcmp(arg, "-static") == 0 || strcmp(arg, "--static") == 0) {
             opts->force_static = 1;
         }
+        else if (strcmp(arg, "-dumpmachine") == 0) {
+            const char *t = opts->target_arch ? opts->target_arch : "x86_64";
+            if (strcmp(t, "aarch64") == 0 || strcmp(t, "arm64") == 0) printf("aarch64-linux-musl\n");
+            else if (strcmp(t, "aarch32") == 0 || strcmp(t, "arm") == 0) printf("arm-linux-musleabihf\n");
+            else if (strcmp(t, "riscv64") == 0) printf("riscv64-linux-musl\n");
+            else if (strcmp(t, "riscv32") == 0) printf("riscv32-linux-musl\n");
+            else printf("x86_64-linux-musl\n");
+            return 0;
+        }
+        else if (strcmp(arg, "-dumpversion") == 0) {
+            printf("11.0.0\n");
+            return 0;
+        }
         else if (strcmp(arg, "-pthread") == 0 || strcmp(arg, "-pipe") == 0 ||
-                 strcmp(arg, "-pie") == 0 || strcmp(arg, "-no-pie") == 0) {
+                 strcmp(arg, "-pie") == 0 || strcmp(arg, "-no-pie") == 0 ||
+                 strncmp(arg, "-Wl,", 4) == 0 ||
+                 strncmp(arg, "--specs=", 8) == 0 || strncmp(arg, "-specs=", 7) == 0) {
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (not applicable to zerocc's static output)\n", arg);
         }
         else if (strcmp(arg, "-w") == 0 || strcmp(arg, "-Wno-pragma-float") == 0) {

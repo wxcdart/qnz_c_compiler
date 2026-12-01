@@ -2,6 +2,7 @@
 
 ## [Unreleased] - 2026-12-01 - Long-double ABI and SLP vectorization correctness
 
+- Added hermetic CLI compatibility flags (task 7.11): `-dumpmachine`, `-dumpversion`, generic `-Wl,...` / `--specs=` handling in `driver_opts.h`, and `@file` response-file expansion in `src/main.c`.
 - Added contributor setup tooling (task 7.7): `tools/toolchain/doctor.py` (`make doctor`), `tools/toolchain/fetch_deps.py` (pinned Bootlin musl cross toolchains), and `.devcontainer/{Dockerfile,devcontainer.json}`.
 - Added the GitHub release pipeline (task 7.6): `tools/toolchain/package_release.sh` (deterministic per-arch `zerocc-<ver>-linux-<arch>.tar.gz` + `.sha256`), `tools/toolchain/install.sh` (SHA-256 verification, `~/.local` install, empty-PATH smoke test), `.github/workflows/release.yml`, and `make release-tarball` (verified 5.8M x86_64 tarball).
 - Fixed a flaky wrong-code bug at `-O2`/`-O3`: `loop_idiom` inserts a `memset`/`memcpy` call but did not add it to the per-call side tables (float-argument spill slots, range args) that machine-code emission indexes by call order, so every later call in the function read the previous call's slots and passed stack garbage as float/double arguments (results depended on stack alignment, which looked like ASLR flakiness; `simd_strided_test` failed about half of the runs). The pass now inserts an empty entry at the new call's position. New regression test `test/jit/loop_idiom_call_table.c`.
