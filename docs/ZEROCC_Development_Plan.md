@@ -36,7 +36,7 @@ ZeroCC is feature-complete for a freestanding C99/C11/C23 compiler with GNU exte
 ### Toolchain & self-hosting
 - Hermetic static-musl host binary (`ldd` → "not a dynamic executable"), in-process ELF dynamic loader (`dynlink.c`, `dlopen`/`dlsym`/`dladdr`/`dlvsym` from statically-linked JIT)
 - PE/COFF (`.exe`/`.dll`/`.obj`) and Mach-O (`.dylib`/`.o`, universal fat) native output
-- Full self-hosting: all 76 TUs compile with `zerocc -c`; 3-stage bootstrap Stage 1 == Stage 2 bit-for-bit identical (`53,553,224 bytes`); own-linker self-hosting fixed point identical
+- Full self-hosting: all 99 TUs compile with `zerocc -c`; 3-stage bootstrap Stage 1 == Stage 2 bit-for-bit identical; own-linker self-hosting fixed point identical
 
 ## 📊 Test & Verification Coverage
 
@@ -61,7 +61,7 @@ Exact per-case counts ratchet in baseline files (`test/*/baseline.json`); status
 | Cross-ISA `__int128` QEMU | `make test-isa128` | ✅ Pass |
 | Cross-ISA dynamic loading (`dlopen`) | `make test-dlfcn-isa` | ✅ Pass |
 | Self-hosting bootstrap (Stage 1 == Stage 2) | `make test-self-host*` | ✅ Pass |
-| Self-hosting audit (76 TUs) | `make audit-self-host` | ✅ Pass |
+| Self-hosting audit (99 TUs) | `make audit-self-host` | ✅ Pass |
 | PE/COFF battery | `make test-pe` | ✅ Pass |
 | Mach-O battery | `make test-macho` | ✅ Pass |
 | AVX-512 encoding differential | `make test-avx512` | ✅ Pass |
@@ -108,13 +108,13 @@ Remaining active work streams (architectural detail in `docs/okf/`):
 
 **Current state (audited 2026-11-29).**
 - The own linker (`--zerocc-link`) produces static `ET_EXEC` for all 5 ISAs (x86-64 static-PIE too) and links the full compiler plus musl `libc.a` bit-identically (`make test-self-host-ownlink`), so the capability exists.
-- The driver still shells out to `gcc` / `<triple>-gcc` / `<triple>-as` unless `--zerocc-link` is passed (`src/main.c`, "Linking with system linker"), links `-lc -lm` from the host, and uses `gcc -print-libgcc-file-name` in `tools/toolchain/build_stage1.py`.
+- The driver still shells out to `gcc` / `<triple>-gcc` / `<triple>-as` unless `--zerocc-link` is passed (`src/main.c`, "Linking with system linker"), and links `-lc -lm` from the host (`tools/toolchain/build_stage1.py` no longer calls `gcc -print-libgcc-file-name` as of task 7.1c).
 - Reference gates (`test-torture`, `test-c23`, `test-preproc`, `test-fuzz`, `test-isa128`, `test-isa-qemu`) hard-require `gcc-15`, qemu-user and the musl cross wrappers.
 
 | # | Task | Status | Notes |
 |---|------|--------|-------|
 | 7.1 | **libgcc replacement** — drop the host `libgcc` from the build and link lines | Done | All sub-tasks 7.1a–7.1d complete. Self-host fixed point achieved with `-O0` compilation (zerocc `-O1` codegen bug when self-compiling). |
-| 7.1a | Add `__muldc3`, `__mulsc3`, `__mulxc3`, `__popcountdi2` to `zero_rt` | Done | Added to `zero_rt/complex/complex.c`; differential test `test/jit/libgcc_replacement.c` passes with host gcc and zerocc at -O0..-O3 in AOT mode |
+| 7.1a | Add `__muldc3`, `__mulsc3`, `__mulxc3`, `__popcountdi2` to `zero_rt` | Done | Added to `zero_rt/complex/complex.c`; differential test `test/jit/libgcc_replacement.c` passes with host gcc and zerocc at -O0..-O3 in JIT and AOT modes |
 | 7.1b | Move RV32 64-bit div/mod shim into `zero_rt` | Done | `__*di3` always defined in `zero_rt/core/int128.c` (rv32 exclusion removed); removed from `setup_musl_cross.sh` shim (kept `__tf2` helpers only) |
 | 7.1c | Remove `get_libgcc_path()` from `build_stage1.py`; link zero_rt archive instead | Done | Removed `get_libgcc_path()` and host `libgcc`. Added `jit_asan.o` to both link paths (musl-gcc and own-linker) because zerocc emits ASan instrumentation when compiling its own sources. `stage1` and `stage1-ownlink` now link successfully. |
 | 7.1d | Prove no-libgcc self-host | Done | `stage1` and `stage1-ownlink` link successfully with `jit_asan.o` added. `test-isa128` green (168/168). `test-self-host` and `test-self-host-ownlink` both pass: 99/99 objects bit-for-bit identical, linked binaries bit-for-bit identical. Root cause of earlier segfault: zerocc's `-O1` codegen has a bug when compiling its own source (NULL pointer deref in `zero_cc_compile_c99`). Fixed by compiling stage sources with `-O0` in `build_stage1.py`. `test-linker` partially passes (42/57, 15 pre-existing cross-ISA failures unrelated to libgcc removal). |
