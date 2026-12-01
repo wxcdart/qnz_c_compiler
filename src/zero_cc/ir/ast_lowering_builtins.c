@@ -1388,7 +1388,7 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     int src_addr = lower_expr(c, arena, src_ref);
                     zc_simd_emit_v512_load(c, vr, src_addr);
                 }
-                ir_emit(c, (Instr){.op = OP_V512_MASK_LOAD, .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)ptr_val, .imm = 0, .cond = (uint8_t)(is_z ? 1 : 0), .flags_out = 0xFF, .flags_in = 0xFF});
+                ir_emit(c, (Instr){.op = OP_V512_MASK_LOAD, .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)ptr_val, .imm = 0, .cond = (uint8_t)((is_z ? 1 : 0) | (is_pd ? 2 : 0)), .flags_out = 0xFF, .flags_in = 0xFF});
                 zc_simd_emit_v512_store(c, res_addr, vr);
             } else {
                 if (!is_z && src_ref) {
@@ -1445,7 +1445,7 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
                 int vt = zc_alloc_temp(c);
                 zc_simd_emit_v512_load(c, vt, vec_addr);
-                ir_emit(c, (Instr){.op = OP_V512_MASK_STORE, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ptr_val, .temp_src2 = (uint32_t)vt, .imm = 0, .flags_out = 0xFF, .flags_in = 0xFF});
+                ir_emit(c, (Instr){.op = OP_V512_MASK_STORE, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ptr_val, .temp_src2 = (uint32_t)vt, .imm = 0, .cond = (uint8_t)(is_pd ? 1 : 0), .flags_out = 0xFF, .flags_in = 0xFF});
             } else {
                 for (size_t i = 0; i < lanes; i++) {
                     int t_mask = zc_alloc_temp(c);
@@ -3358,7 +3358,7 @@ static bool zc_lower_kmask_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
             ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)tb, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
             ir_emit(c, (Instr){.op = OP_KORTESTW, .temp_dest = (uint32_t)res, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                               .imm = 1 | (2 << 4) | ((is_c ? 1 : 0) << 8), .flags_out = 0xFF, .flags_in = 0xFF});
+                               .imm = 1 | (2 << 4) | ((is_c ? 1 : 0) << 8) | ((is_8 ? 1 : 0) << 9), .flags_out = 0xFF, .flags_in = 0xFF});
         } else {
             int tor = zc_alloc_temp(c);
             ir_emit_or(c, tor, ta, tb);

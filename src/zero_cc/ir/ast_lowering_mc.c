@@ -2232,9 +2232,9 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
             case OP_KORTESTW:
                 if (c->emit_asm && BE(c)->emit_kortest_asm) {
-                    BE(c)->emit_kortest_asm(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 1), c->asm_out);
+                    BE(c)->emit_kortest_asm(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3), c->asm_out);
                 } else if (!c->emit_asm && BE(c)->emit_kortest) {
-                    BE(c)->emit_kortest(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 1));
+                    BE(c)->emit_kortest(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3));
                 }
                 break;
 
@@ -2264,9 +2264,9 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
             case OP_V512_MASK_STORE:
                 if (c->emit_asm && BE(c)->emit_v512_mask_store_asm) {
-                    BE(c)->emit_v512_mask_store_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
+                    BE(c)->emit_v512_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->emit_v512_mask_store) {
-                    BE(c)->emit_v512_mask_store(c, phys_src2, phys_src1, instr->imm);
+                    BE(c)->emit_v512_mask_store(c, phys_src2, phys_src1, instr->imm, (int)instr->cond);
                 }
                 break;
 

@@ -1078,6 +1078,7 @@ test-isa128: $(ZC_BIN)
 
 test-avx512: $(ZC_BIN)
 	@python3 tools/verify/avx512_diff.py
+	@sh tools/verify/avx512_hw_exec.sh $(ZC_BIN)
 
 # Cross-ISA dynamic loading differential gate (Sprint 182): tests in-process
 # dynamic loader (zero_rt/dlfcn/dynlink.c) across all 5 target ISAs (x86-64,

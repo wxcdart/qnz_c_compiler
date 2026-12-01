@@ -2165,10 +2165,10 @@ static void x86_emit_knot_asm(ZeroCCCompiler *c, int k_dst, int k_src, FILE *out
 
 static void x86_emit_kortest_asm(ZeroCCCompiler *c, int dst_gpr, int k_src1, int k_src2, int test_type, FILE *out) {
     (void)c;
-    fprintf(out, "\tkortestw\t%%k%d,%%k%d\n", k_src2 & 7, k_src1 & 7);
+    fprintf(out, "\tkortest%c\t%%k%d,%%k%d\n", ((test_type >> 1) & 1) ? 'b' : 'w', k_src2 & 7, k_src1 & 7);
     const char *rname = x86_reg32_name(dst_gpr);
     const char *bname = x86_reg8_name(dst_gpr);
-    if (test_type == 0) {
+    if ((test_type & 1) == 0) {
         fprintf(out, "\tsete\t%%%s\n", bname);
     } else {
         fprintf(out, "\tsetc\t%%%s\n", bname);
@@ -2191,11 +2191,11 @@ static void x86_emit_v512_blendpd_asm(ZeroCCCompiler *c, int dst, int src1, int 
 }
 
 static void x86_emit_v512_mask_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, int z, FILE *out) {
-    fprintf(out, "\tvmovups\t%d(%%%s),%%%s{%%k1}%s\n", offset, BE(c)->get_hw_reg_name(base), x86_get_zmm_reg_name(dst), z ? "{z}" : "");
+    fprintf(out, "\tvmovup%c\t%d(%%%s),%%%s{%%k1}%s\n", (z & 2) ? 'd' : 's', offset, BE(c)->get_hw_reg_name(base), x86_get_zmm_reg_name(dst), (z & 1) ? "{z}" : "");
 }
 
-static void x86_emit_v512_mask_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
-    fprintf(out, "\tvmovups\t%%%s,%d(%%%s){%%k1}\n", x86_get_zmm_reg_name(src), offset, BE(c)->get_hw_reg_name(base));
+static void x86_emit_v512_mask_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, int pd, FILE *out) {
+    fprintf(out, "\tvmovup%c\t%%%s,%d(%%%s){%%k1}\n", pd ? 'd' : 's', x86_get_zmm_reg_name(src), offset, BE(c)->get_hw_reg_name(base));
 }
 
 static void x86_emit_v512_mask_addps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int z, FILE *out) {

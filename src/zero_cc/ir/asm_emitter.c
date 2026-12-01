@@ -1657,7 +1657,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         case OP_KORTESTW:
             if (BE(c)->emit_kortest_asm) {
-                BE(c)->emit_kortest_asm(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 1), out);
+                BE(c)->emit_kortest_asm(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3), out);
             }
             return;
 
@@ -1681,7 +1681,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         case OP_V512_MASK_STORE:
             if (BE(c)->emit_v512_mask_store_asm) {
-                BE(c)->emit_v512_mask_store_asm(c, phys_src2, phys_src1, instr->imm, out);
+                BE(c)->emit_v512_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, out);
             }
             return;
 

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-01T13:43:02Z
+timestamp: 2026-12-01T14:03:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1878,3 +1878,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `own-linker.md`
 - Task 7.2: document AArch32 and RV32 relocation sets; fix rv32 duplicate __udivdi3 on --zerocc-link (test-linker 57/57)
+
+## 2026-12-01 — Updated `isa-backends.md`
+- Fix AVX-512 hardware execution (UND STT_NOTYPE, kortestb for __mmask8, vmovupd 64-bit mask ld/st, V512 scatter side effects, avx512_hw_exec.sh)

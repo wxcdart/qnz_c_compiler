@@ -34,7 +34,7 @@ static bool loop_delete_has_external_side_effect(uint16_t op) {
         case OP_V512_STORE: case OP_V512_MASK_STORE: case OP_VSTORESS: case OP_VSTORESD:
         case OP_VSTORESS_RAW: case OP_KMOVW_TO_K1: case OP_SVE_ST1:
         case OP_RVV_VSE: case OP_RVV_VSSE: case OP_RVV_VSUXEI:
-        case OP_V128_STORE_STRIDED: case OP_V128_SCATTER:
+        case OP_V128_STORE_STRIDED: case OP_V128_SCATTER: case OP_V512_SCATTERDPS: case OP_V512_PSCATTERDD: case OP_V512_SCATTERQPD: case OP_V512_PSCATTERQQ:
         case OP_PUSH: case OP_POP:
         case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32: case OP_LOAD64:
         case OP_LOAD128: case OP_DEREF: case OP_FLOAD:

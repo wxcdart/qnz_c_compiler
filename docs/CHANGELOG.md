@@ -7,6 +7,12 @@
 - Replaced the runtime `__popcountdi2` builtin implementation that recursively resolved to itself in JIT mode.
 - Fixed O3 SLP broadcast vectorization using stale IR instruction indexes after insertion; the AVX-512VL intrinsic regression now passes in JIT and AOT.
 - Fixed sibling tail-call optimization (`zc_try_lower_tail_call` in `src/zero_cc/ir/ast_lowering_stmt.c`) emitting tail jumps for callees with stack-passed arguments (by-value structs/unions, >scalar-width args, MS ABI, unprototyped calls), which corrupted `RSP` across frame teardown; re-enabled `-O1` in `tools/toolchain/build_stage1.py` with both `make test-self-host` and `make test-self-host-ownlink` reaching 100% bit-for-bit fixed-point convergence (99/99 objects).
+- Fixed x86-64 AVX-512 hardware-execution bugs:
+  - Emit `STT_NOTYPE` (instead of `STT_FUNC`) for undefined ELF symbols in `src/main.c` so GNU `ld` properly resolves IFUNC `IRELATIVE` slots (`memcpy`/`memset`) in static glibc binaries.
+  - Emit `kortestb` (`VEX.66.0F 98`) for 8-bit `__mmask8` `kortestz`/`kortestc` checks instead of `kortestw`.
+  - Emit `vmovupd` (`EVEX.66.0F.W1`) for 64-bit-lane `_mm512_mask(z)_loadu_pd` / `_mm512_mask_storeu_pd`.
+  - Marked `OP_V512_{SCATTERDPS,PSCATTERDD,SCATTERQPD,PSCATTERQQ}` as side-effecting stores in DCE, ADCE, loop-delete, and loop-unroll passes.
+  - Fixed `tools/verify/avx512_diff.py` hardware-exec linking on Linux and added `tools/verify/avx512_hw_exec.sh` to `make test-avx512`.
 
 ## [Sprint 288] - 2026-11-29 - Modern ISO C23 Preprocessor #elifdef / #elifndef & unreachable()
 

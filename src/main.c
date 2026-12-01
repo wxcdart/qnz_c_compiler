@@ -1402,7 +1402,7 @@ static int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             /* Estimate function size (simplified - in reality would need more analysis) */
             size_t fn_size = 0;  /* Could be computed from next function's offset */
             int binding = fn->is_static ? ELF_STB_LOCAL : (fn->is_weak ? ELF_STB_WEAK : ELF_STB_GLOBAL);
-            int sym_type = fn->is_external ? ELF_STT_NOTYPE : ELF_STT_FUNC;
+            int sym_type = (fn->is_external || fn->is_prototype) ? ELF_STT_NOTYPE : ELF_STT_FUNC;
             if (fn->section[0]) {
                 /* Sprint 108: function in a named section - symbol lives in the
                  * named text section at its placed offset.  If the section was not
@@ -1568,14 +1568,17 @@ static int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             bool is_chk_alias = (strncmp(alias, "__", 2) == 0 && strstr(alias, "_chk") != NULL);
             if (symbol_idx == 0 && (dlsym(RTLD_DEFAULT, alias) || is_chk_alias)) {
                 elf_writer_add_symbol(&elf_ctx, alias, ELF_STB_GLOBAL,
-                                      ELF_STT_FUNC, SHN_UNDEF, 0, 0);
+                                      ELF_STT_NOTYPE, SHN_UNDEF, 0, 0);
                 symbol_idx = (int)elf_ctx.symbol_count;
             }
         }
         if (symbol_idx == 0 && r->target_symbol[0]) {
-            int sym_type = r->is_call ? ELF_STT_FUNC : ELF_STT_NOTYPE;
+            /* Undefined references must be STT_NOTYPE (as gcc emits). An
+             * STT_FUNC UND makes GNU ld bind to libc's non-IFUNC alias of
+             * memcpy/memset/..., skipping the IRELATIVE slot and crashing
+             * static glibc startup (__libc_setup_tls memcpy). */
             elf_writer_add_symbol(&elf_ctx, r->target_symbol, ELF_STB_GLOBAL,
-                                  sym_type, SHN_UNDEF, 0, 0);
+                                  ELF_STT_NOTYPE, SHN_UNDEF, 0, 0);
             symbol_idx = (int)elf_ctx.symbol_count;
         }
         uint16_t cur_sec = text_idx;
@@ -1881,7 +1884,7 @@ static int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 }
                 if (sym_idx == 0) {
                     elf_writer_add_symbol(&elf_ctx, dr->target_extern_name,
-                                          ELF_STB_GLOBAL, ELF_STT_FUNC,
+                                          ELF_STB_GLOBAL, ELF_STT_NOTYPE,
                                           SHN_UNDEF, 0, 0);
                     sym_idx = elf_ctx.symbol_count;
                 }

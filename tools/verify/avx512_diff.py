@@ -149,7 +149,13 @@ def main():
                     continue
                 if hw:
                     exe, ref = td / "z.exe", td / "g.exe"
-                    run([str(ZEROC), f"-O{lv}", *FLAGS, str(t), "-o", str(exe)])
+                    # zerocc's own link step emits a PE32+ image on Linux, which
+                    # cannot run natively: link the ELF object with the host gcc.
+                    lk = run(["gcc-15", "-static", str(raw), "-o", str(exe), "-lm"])
+                    if lk.returncode:
+                        print(f"  FAIL {tag}: host link failed: {lk.stderr[:200]}")
+                        fails += 1
+                        continue
                     run(["gcc-15", "-O2", *GCC_FLAGS, "-static", str(t), "-o", str(ref)])
                     ra, rb = run([str(exe)]), run([str(ref)])
                     if (ra.returncode, ra.stdout) != (rb.returncode, rb.stdout):

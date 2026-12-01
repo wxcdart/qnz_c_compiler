@@ -1107,10 +1107,15 @@ static void x86_emit_cond_set(ZeroCCCompiler *c, int dst, int cond);
 static void x86_emit_kortest(ZeroCCCompiler *c, int dst_gpr, int k_src1, int k_src2, int test_type) {
     c->used_avx512 = true;
     c->used_avx = true;
-    x86_vex(c, 1, 0, 0, k_src1 & 7, k_src2 & 7, 0, 0);
+    /* test_type bit0: 0 = kortestz (ZF), 1 = kortestc (CF).
+     * test_type bit1: 8-bit mask. kortestb (VEX.66.0F 98, AVX512DQ) only
+     * looks at the low 8 bits; kortestw would see 16 bits and never set CF
+     * for a zero-extended 0xFF | 0xFF. */
+    int is_byte = (test_type >> 1) & 1;
+    x86_vex(c, 1, is_byte ? 1 : 0, 0, k_src1 & 7, k_src2 & 7, 0, 0);
     me_emit_u8(c, 0x98);
     x86_modrm(c, 3, k_src1 & 7, k_src2 & 7);
-    x86_emit_cond_set(c, dst_gpr, (test_type == 0) ? 4 /* CC_EQ */ : 6 /* CC_ULT */);
+    x86_emit_cond_set(c, dst_gpr, ((test_type & 1) == 0) ? 4 /* CC_EQ */ : 6 /* CC_ULT */);
 }
 
 static void x86_emit_v512_blendps(ZeroCCCompiler *c, int dst, int src1, int src2, int k_mask) {
@@ -1132,7 +1137,9 @@ static void x86_emit_v512_blendpd(ZeroCCCompiler *c, int dst, int src1, int src2
 static void x86_emit_v512_mask_load(ZeroCCCompiler *c, int dst, int base, int32_t offset, int z) {
     c->used_avx512 = true;
     c->used_avx = true;
-    x86_evex(c, 1, 0, 0, dst, base, 0, 2, 1, z ? 1 : 0);
+    /* z bit0: zeroing, bit1: pd (vmovupd, EVEX.66.0F.W1: 64-bit mask lanes) */
+    int pd = (z >> 1) & 1;
+    x86_evex(c, 1, pd, pd, dst, base, 0, 2, 1, z & 1);
     me_emit_u8(c, 0x10);
     int mod;
     if (offset == 0 && (base & 7) != X86_RBP) {
@@ -1148,10 +1155,11 @@ static void x86_emit_v512_mask_load(ZeroCCCompiler *c, int dst, int base, int32_
     else if (mod == 2) me_emit_u32(c, (uint32_t)offset);
 }
 
-static void x86_emit_v512_mask_store(ZeroCCCompiler *c, int src, int base, int32_t offset) {
+static void x86_emit_v512_mask_store(ZeroCCCompiler *c, int src, int base, int32_t offset, int pd) {
     c->used_avx512 = true;
     c->used_avx = true;
-    x86_evex(c, 1, 0, 0, src, base, 0, 2, 1, 0);
+    /* pd: vmovupd (EVEX.66.0F.W1) so the opmask selects 64-bit lanes */
+    x86_evex(c, 1, pd ? 1 : 0, pd ? 1 : 0, src, base, 0, 2, 1, 0);
     me_emit_u8(c, 0x11);
     int mod;
     if (offset == 0 && (base & 7) != X86_RBP) {

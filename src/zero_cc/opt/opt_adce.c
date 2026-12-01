@@ -52,7 +52,7 @@ static bool instr_is_adce_root(Instr *instr) {
         case OP_RVV_VSSE:
         case OP_RVV_VSUXEI:
         case OP_V128_STORE_STRIDED:
-        case OP_V128_SCATTER:
+        case OP_V128_SCATTER: case OP_V512_SCATTERDPS: case OP_V512_PSCATTERDD: case OP_V512_SCATTERQPD: case OP_V512_PSCATTERQQ:
         case OP_VSTORESS:
         case OP_VSTORESD:
         case OP_VSTORESS_RAW:

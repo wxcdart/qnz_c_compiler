@@ -288,7 +288,7 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_blendps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int k_mask, FILE *out);
     void (*emit_v512_blendpd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int k_mask, FILE *out);
     void (*emit_v512_mask_load_asm)(ZeroCCCompiler *c, int dst, int base, int32_t offset, int z, FILE *out);
-    void (*emit_v512_mask_store_asm)(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
+    void (*emit_v512_mask_store_asm)(ZeroCCCompiler *c, int src, int base, int32_t offset, int pd, FILE *out);
     void (*emit_v512_mask_addps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int z, FILE *out);
     void (*emit_v512_mask_subps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int z, FILE *out);
     void (*emit_v512_mask_mulps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int z, FILE *out);
@@ -668,7 +668,7 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_blendps)(ZeroCCCompiler *c, int dst, int src1, int src2, int k_mask);
     void (*emit_v512_blendpd)(ZeroCCCompiler *c, int dst, int src1, int src2, int k_mask);
     void (*emit_v512_mask_load)(ZeroCCCompiler *c, int dst, int base, int32_t offset, int z);
-    void (*emit_v512_mask_store)(ZeroCCCompiler *c, int src, int base, int32_t offset);
+    void (*emit_v512_mask_store)(ZeroCCCompiler *c, int src, int base, int32_t offset, int pd);
     void (*emit_v512_mask_addps)(ZeroCCCompiler *c, int dst, int src1, int src2, int z);
     void (*emit_v512_mask_subps)(ZeroCCCompiler *c, int dst, int src1, int src2, int z);
     void (*emit_v512_mask_mulps)(ZeroCCCompiler *c, int dst, int src1, int src2, int z);
