@@ -1879,6 +1879,11 @@ static void x86_emit_v128_hmax_asm(ZeroCCCompiler *c, int dst, int src, int esz,
 static void x86_emit_v128_load_strided_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz, FILE *out) {
     const char *dst_name = BE(c)->get_vec_reg_name(dst);
     const char *base_name = BE(c)->get_hw_reg_name(base);
+    if (esz == 1 || esz == 2) {
+        for (int lane = 0; lane < 16 / esz; lane++)
+            fprintf(out, "\t%s\t$%d,%d(%%%s),%%%s\n", esz == 2 ? "pinsrw" : "pinsrb", lane, lane * stride, base_name, dst_name);
+        return;
+    }
     if (esz == 8) {
         fprintf(out, "\tmovsd\t(%%%s),%%%s\n", base_name, dst_name);
         fprintf(out, "\tpinsrq\t$1,%d(%%%s),%%%s\n", stride, base_name, dst_name);
@@ -1893,6 +1898,11 @@ static void x86_emit_v128_load_strided_asm(ZeroCCCompiler *c, int dst, int base,
 static void x86_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out) {
     const char *src_name = BE(c)->get_vec_reg_name(src);
     const char *base_name = BE(c)->get_hw_reg_name(base);
+    if (esz == 1 || esz == 2) {
+        for (int lane = 0; lane < 16 / esz; lane++)
+            fprintf(out, "\t%s\t$%d,%%%s,%d(%%%s)\n", esz == 2 ? "pextrw" : "pextrb", lane, src_name, lane * stride, base_name);
+        return;
+    }
     if (esz == 8) {
         fprintf(out, "\tmovsd\t%%%s,(%%%s)\n", src_name, base_name);
         fprintf(out, "\tpextrq\t$1,%%%s,%d(%%%s)\n", src_name, stride, base_name);

@@ -2754,7 +2754,34 @@ static inline void x86_pextrq(ZeroCCCompiler *c, int xmm_src, int base, int32_t 
     me_emit_u8(c, lane);
 }
 
+/* 66 [0F 3A | 0F] op /r ib with a [base + disp] memory operand, for the 1/2-byte
+ * strided lane moves (pinsrb 3A/20, pinsrw 0F/C4, pextrb 3A/14, pextrw 3A/15). */
+static void x86_xmm_lane_mem(ZeroCCCompiler *c, bool three_byte, uint8_t op, int xmm, int base, int32_t disp, uint8_t lane) {
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, (xmm >> 3) & 1, 0, (base >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    if (three_byte) me_emit_u8(c, 0x3A);
+    me_emit_u8(c, op);
+    int mod;
+    if (disp == 0 && (base & 7) != X86_RBP) mod = 0;
+    else if (disp >= -128 && disp <= 127) mod = 1;
+    else mod = 2;
+    x86_modrm(c, mod, xmm & 7, base & 7);
+    if ((base & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    if (mod == 1) me_emit_u8(c, (uint8_t)(int8_t)disp);
+    else if (mod == 2) me_emit_u32(c, (uint32_t)disp);
+    me_emit_u8(c, lane);
+}
+
 static void x86_emit_v128_load_strided(ZeroCCCompiler *c, int dst, int base, int stride, int esz) {
+    if (esz == 1 || esz == 2) {
+        int lanes = 16 / esz;
+        for (int lane = 0; lane < lanes; lane++) {
+            if (esz == 2) x86_xmm_lane_mem(c, false, 0xC4, dst, base, lane * stride, (uint8_t)lane);
+            else x86_xmm_lane_mem(c, true, 0x20, dst, base, lane * stride, (uint8_t)lane);
+        }
+        return;
+    }
     if (esz == 8) {
         me_emit_u8(c, 0xF2);
         x86_rex(c, 0, (dst >> 3) & 1, 0, (base >> 3) & 1);
@@ -2783,6 +2810,12 @@ static void x86_emit_v128_load_strided(ZeroCCCompiler *c, int dst, int base, int
 }
 
 static void x86_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
+    if (esz == 1 || esz == 2) {
+        int lanes = 16 / esz;
+        for (int lane = 0; lane < lanes; lane++)
+            x86_xmm_lane_mem(c, true, esz == 2 ? 0x15 : 0x14, src, base, lane * stride, (uint8_t)lane);
+        return;
+    }
     if (esz == 8) {
         me_emit_u8(c, 0xF2);
         x86_rex(c, 0, (src >> 3) & 1, 0, (base >> 3) & 1);
