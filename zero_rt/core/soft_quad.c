@@ -49,11 +49,17 @@ static inline tf_t tf_pack(uint32_t sign, uint32_t exp, tf_t frac) {
     return ((tf_t)(sign & 1) << 127) | ((tf_t)(exp & TF_EXP_MASK) << 112) | (frac & TF_FRAC_MASK);
 }
 
+#if defined(__riscv) && __riscv_xlen == 32
+/* RV32 ILP32 ABI: 128-bit binary128 (> 2*XLEN) is passed by reference
+ * (const tf_t *) and returned via hidden sret pointer (tf_t *out). */
+#define SQ_RV32_REF 1
+#endif
+
 /* =========================================================================
  * Conversions: float/double <-> binary128
  * ========================================================================= */
 
-tf_t __extenddftf2(double a) {
+static tf_t sq_extenddftf2(double a) {
     uint64_t u = sq_d2u(a);
     uint32_t sign = (uint32_t)(u >> 63);
     uint32_t exp = (uint32_t)((u >> 52) & 0x7FFU);
@@ -79,7 +85,7 @@ tf_t __extenddftf2(double a) {
     return tf_pack(sign, exp - 1023 + TF_EXP_BIAS, (tf_t)frac << 60);
 }
 
-double __trunctfdf2(tf_t a) {
+static double sq_trunctfdf2(tf_t a) {
     uint32_t sign = (uint32_t)(a >> 127);
     int32_t exp = (int32_t)((a >> 112) & TF_EXP_MASK);
     tf_t frac = a & TF_FRAC_MASK;
@@ -121,18 +127,19 @@ double __trunctfdf2(tf_t a) {
     return sq_u2d(((uint64_t)sign << 63) | ((uint64_t)df_exp << 52) | df_frac);
 }
 
-tf_t __extendsftf2(float a) {
-    return __extenddftf2((double)a);
+static tf_t sq_extendsftf2(float a) {
+    return sq_extenddftf2((double)a);
 }
 
-float __trunctfsf2(tf_t a) {
-    return (float)__trunctfdf2(a);
+static float sq_trunctfsf2(tf_t a) {
+    return (float)sq_trunctfdf2(a);
 }
 
 /* =========================================================================
  * Unary & Comparisons
  * ========================================================================= */
 
+#ifndef SQ_RV32_REF
 tf_t __negtf2(tf_t a) {
     return a ^ TF_SIGN_BIT;
 }
@@ -140,6 +147,7 @@ tf_t __negtf2(tf_t a) {
 int __unordtf2(tf_t a, tf_t b) {
     return tf_is_nan(a) || tf_is_nan(b);
 }
+#endif
 
 static int tf_cmp_core(tf_t a, tf_t b, int nan_ret) {
     if (tf_is_nan(a) || tf_is_nan(b)) return nan_ret;
@@ -154,18 +162,20 @@ static int tf_cmp_core(tf_t a, tf_t b, int nan_ret) {
     return sa ? (lt ? 1 : -1) : (lt ? -1 : 1);
 }
 
+#ifndef SQ_RV32_REF
 int __eqtf2(tf_t a, tf_t b) { return tf_cmp_core(a, b, 1); }
 int __netf2(tf_t a, tf_t b) { return tf_cmp_core(a, b, 1); }
 int __lttf2(tf_t a, tf_t b) { return tf_cmp_core(a, b, 1); }
 int __letf2(tf_t a, tf_t b) { return tf_cmp_core(a, b, 1); }
 int __gttf2(tf_t a, tf_t b) { return tf_cmp_core(a, b, -1); }
 int __getf2(tf_t a, tf_t b) { return tf_cmp_core(a, b, -1); }
+#endif
 
 /* =========================================================================
  * Integer <-> binary128 Conversions
  * ========================================================================= */
 
-tf_t __floatunsitf(uint32_t a) {
+static tf_t sq_floatunsitf(uint32_t a) {
     if (a == 0) return 0;
     int msb = 31;
     while (msb > 0 && ((a >> msb) & 1U) == 0) msb--;
@@ -173,14 +183,14 @@ tf_t __floatunsitf(uint32_t a) {
     return tf_pack(0, (uint32_t)(TF_EXP_BIAS + msb), frac);
 }
 
-tf_t __floatsitf(int32_t a) {
+static tf_t sq_floatsitf(int32_t a) {
     if (a == 0) return 0;
     uint32_t sign = (a < 0) ? 1U : 0U;
     uint32_t ua = (a < 0) ? (uint32_t)(-(int64_t)a) : (uint32_t)a;
-    return __floatunsitf(ua) | ((tf_t)sign << 127);
+    return sq_floatunsitf(ua) | ((tf_t)sign << 127);
 }
 
-tf_t __floatunditf(uint64_t a) {
+static tf_t sq_floatunditf(uint64_t a) {
     if (a == 0) return 0;
     int msb = 63;
     while (msb > 0 && ((a >> msb) & 1ULL) == 0) msb--;
@@ -188,14 +198,14 @@ tf_t __floatunditf(uint64_t a) {
     return tf_pack(0, (uint32_t)(TF_EXP_BIAS + msb), frac);
 }
 
-tf_t __floatditf(int64_t a) {
+static tf_t sq_floatditf(int64_t a) {
     if (a == 0) return 0;
     uint32_t sign = (a < 0) ? 1U : 0U;
     uint64_t ua = (a < 0) ? (0ULL - (uint64_t)a) : (uint64_t)a;
-    return __floatunditf(ua) | ((tf_t)sign << 127);
+    return sq_floatunditf(ua) | ((tf_t)sign << 127);
 }
 
-uint64_t __fixunstfdi(tf_t a) {
+static uint64_t sq_fixunstfdi(tf_t a) {
     uint32_t sign = (uint32_t)(a >> 127);
     int32_t exp = (int32_t)((a >> 112) & TF_EXP_MASK) - TF_EXP_BIAS;
     if (sign || exp < 0) return 0;
@@ -204,7 +214,7 @@ uint64_t __fixunstfdi(tf_t a) {
     return (uint64_t)(sig >> (TF_FRAC_BITS - exp));
 }
 
-int64_t __fixtfdi(tf_t a) {
+static int64_t sq_fixtfdi(tf_t a) {
     uint32_t sign = (uint32_t)(a >> 127);
     int32_t exp = (int32_t)((a >> 112) & TF_EXP_MASK) - TF_EXP_BIAS;
     if (exp < 0) return 0;
@@ -214,13 +224,13 @@ int64_t __fixtfdi(tf_t a) {
     return sign ? -(int64_t)v : (int64_t)v;
 }
 
-uint32_t __fixunstfsi(tf_t a) {
-    uint64_t v = __fixunstfdi(a);
+static uint32_t sq_fixunstfsi(tf_t a) {
+    uint64_t v = sq_fixunstfdi(a);
     return (v > UINT32_MAX) ? UINT32_MAX : (uint32_t)v;
 }
 
-int32_t __fixtfsi(tf_t a) {
-    int64_t v = __fixtfdi(a);
+static int32_t sq_fixtfsi(tf_t a) {
+    int64_t v = sq_fixtfdi(a);
     if (v > INT32_MAX) return INT32_MAX;
     if (v < INT32_MIN) return INT32_MIN;
     return (int32_t)v;
@@ -230,18 +240,54 @@ int32_t __fixtfsi(tf_t a) {
  * Arithmetic: add, sub, mul, div (via double fallback for non-extreme ranges)
  * ========================================================================= */
 
-tf_t __addtf3(tf_t a, tf_t b) {
-    return __extenddftf2(__trunctfdf2(a) + __trunctfdf2(b));
+static tf_t sq_addtf3(tf_t a, tf_t b) {
+    return sq_extenddftf2(sq_trunctfdf2(a) + sq_trunctfdf2(b));
 }
 
-tf_t __subtf3(tf_t a, tf_t b) {
-    return __extenddftf2(__trunctfdf2(a) - __trunctfdf2(b));
+static tf_t sq_subtf3(tf_t a, tf_t b) {
+    return sq_extenddftf2(sq_trunctfdf2(a) - sq_trunctfdf2(b));
 }
 
-tf_t __multf3(tf_t a, tf_t b) {
-    return __extenddftf2(__trunctfdf2(a) * __trunctfdf2(b));
+static tf_t sq_multf3(tf_t a, tf_t b) {
+    return sq_extenddftf2(sq_trunctfdf2(a) * sq_trunctfdf2(b));
 }
 
-tf_t __divtf3(tf_t a, tf_t b) {
-    return __extenddftf2(__trunctfdf2(a) / __trunctfdf2(b));
+static tf_t sq_divtf3(tf_t a, tf_t b) {
+    return sq_extenddftf2(sq_trunctfdf2(a) / sq_trunctfdf2(b));
 }
+
+#ifdef SQ_RV32_REF
+void __extenddftf2(tf_t *out, double a) { *out = sq_extenddftf2(a); }
+double __trunctfdf2(const tf_t *a) { return sq_trunctfdf2(*a); }
+void __extendsftf2(tf_t *out, float a) { *out = sq_extendsftf2(a); }
+float __trunctfsf2(const tf_t *a) { return sq_trunctfsf2(*a); }
+void __negtf2(tf_t *out, const tf_t *a) { *out = *a ^ TF_SIGN_BIT; }
+int __unordtf2(const tf_t *a, const tf_t *b) { return tf_is_nan(*a) || tf_is_nan(*b); }
+int __eqtf2(const tf_t *a, const tf_t *b) { return tf_cmp_core(*a, *b, 1); }
+int __netf2(const tf_t *a, const tf_t *b) { return tf_cmp_core(*a, *b, 1); }
+int __lttf2(const tf_t *a, const tf_t *b) { return tf_cmp_core(*a, *b, 1); }
+int __letf2(const tf_t *a, const tf_t *b) { return tf_cmp_core(*a, *b, 1); }
+int __gttf2(const tf_t *a, const tf_t *b) { return tf_cmp_core(*a, *b, -1); }
+int __getf2(const tf_t *a, const tf_t *b) { return tf_cmp_core(*a, *b, -1); }
+void __floatunsitf(tf_t *out, uint32_t a) { *out = sq_floatunsitf(a); }
+void __floatsitf(tf_t *out, int32_t a) { *out = sq_floatsitf(a); }
+void __floatunditf(tf_t *out, uint64_t a) { *out = sq_floatunditf(a); }
+void __floatditf(tf_t *out, int64_t a) { *out = sq_floatditf(a); }
+uint64_t __fixunstfdi(const tf_t *a) { return sq_fixunstfdi(*a); }
+int64_t __fixtfdi(const tf_t *a) { return sq_fixtfdi(*a); }
+uint32_t __fixunstfsi(const tf_t *a) { return sq_fixunstfsi(*a); }
+int32_t __fixtfsi(const tf_t *a) { return sq_fixtfsi(*a); }
+void __addtf3(tf_t *out, const tf_t *a, const tf_t *b) { *out = sq_addtf3(*a, *b); }
+void __subtf3(tf_t *out, const tf_t *a, const tf_t *b) { *out = sq_subtf3(*a, *b); }
+void __multf3(tf_t *out, const tf_t *a, const tf_t *b) { *out = sq_multf3(*a, *b); }
+void __divtf3(tf_t *out, const tf_t *a, const tf_t *b) { *out = sq_divtf3(*a, *b); }
+#else
+tf_t __extenddftf2(double a) { return sq_extenddftf2(a); }
+double __trunctfdf2(tf_t a) { return sq_trunctfdf2(a); }
+tf_t __extendsftf2(float a) { return sq_extendsftf2(a); }
+float __trunctfsf2(tf_t a) { return sq_trunctfsf2(a); }
+tf_t __addtf3(tf_t a, tf_t b) { return sq_addtf3(a, b); }
+tf_t __subtf3(tf_t a, tf_t b) { return sq_subtf3(a, b); }
+tf_t __multf3(tf_t a, tf_t b) { return sq_multf3(a, b); }
+tf_t __divtf3(tf_t a, tf_t b) { return sq_divtf3(a, b); }
+#endif
