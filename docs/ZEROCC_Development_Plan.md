@@ -97,6 +97,7 @@ Remaining active work streams (architectural detail in `docs/okf/`):
    - Extended vector register file (`zmm16–zmm31` / `ymm16–ymm31` / `xmm16–xmm31`) in the register allocator (`EVEX.R'`/`V'`/`X`)
    - AVX-512VL 128/256-bit masked integer ops, masked loads/stores, and masked comparisons
    - Common AVX-512F/DQ intrinsics: masked/rounding/broadcast FMA (`vfmadd*`), FP↔int conversions (`_mm512_cvtps_epi32`, `_mm512_cvtepi32_ps`, etc.), shifts & `vpternlogd`/`q`, and horizontal reductions (`_mm512_reduce_add_*`)
+   - ABI & frame support: `__m512`/`__m512d`/`__m512i` System V AMD64 pass/return in `zmm0–zmm7`, dynamic 64-byte stack realignment (`and $-64, %rsp`) for `_Alignas(64)` / `vmovaps`, and `vzeroupper` emission on `used_avx512` exit/calls
    - Optional newer extensions (on demand): `AVX512_VNNI`, `AVX512_VPOPCNTDQ`, `AVX512_VBMI`/`VBMI2`, `AVX512_BF16`, `AVX512_FP16`
 3. **Cross-platform portability**: Windows PE/COFF & macOS Mach-O backends are complete; continued hardening of the Linux-host verification harness
 4. **GPU compute**: standalone `zero_gpu` repository (PTX & SPIR-V), driven by ZeroCC host binaries via GPU runtime APIs (`libcuda.so`, `libvulkan.so`, `libOpenCL.so`)
