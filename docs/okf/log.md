@@ -1884,3 +1884,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `own-linker.md`
 - Document RISC-V GOT_HI20 relaxation, RVC_BRANCH, ADD32/SUB32, and __global_pointer$ synthesis
+
+## 2026-12-01 — Updated `isa-backends.md`
+- AVX-512F variable/immediate shifts, int<->float conversion, sqrt, abs, reductions (mask/maskz); fix loop_idiom guarded-store miscompile

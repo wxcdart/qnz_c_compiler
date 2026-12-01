@@ -59,6 +59,8 @@ REQUIRED_MNEMONICS = {
     "vgatherqpd", "vscatterqpd",
     "vpgatherqq", "vpscatterqq",
     "vbroadcastss", "vbroadcastsd",
+    "vpsllvd", "vpsrlvd", "vpsravd", "vpsllvq", "vpsrlvq", "vpsravq",
+    "vcvtdq2ps", "vcvtps2dq", "vcvttps2dq", "vsqrtps", "vsqrtpd", "vpabsd", "vpabsq",
 }
 
 

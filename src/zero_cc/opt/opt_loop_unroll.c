@@ -1245,7 +1245,7 @@ static bool lu_apply_partial(ZeroCCCompiler *c, const LUPlan *plan) {
         ir_arena_emit(&new_arena, ld);
         if (ext != 0) {
             Instr ex; memset(&ex, 0, sizeof(ex));
-            ex.op = (uint8_t)ext; ex.temp_dest = (uint32_t)t_bv;
+            ex.op = (uint16_t)ext; ex.temp_dest = (uint32_t)t_bv;
             ex.temp_src1 = (uint32_t)t_bv;
             ir_arena_emit(&new_arena, ex);
         }

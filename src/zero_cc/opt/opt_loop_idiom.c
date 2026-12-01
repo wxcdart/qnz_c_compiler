@@ -316,6 +316,14 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, LoopInfo *loop, IdiomPlan *pla
             return false;
         }
 
+        /* A conditional branch in the body means the store (or load) is
+         * guarded: `for (...) if (c) a[i] = 0;` is not a memset/memcpy. */
+        if (ins->op == OP_JE || ins->op == OP_JNE || ins->op == OP_JL ||
+            ins->op == OP_JLE || ins->op == OP_JG || ins->op == OP_JCOND ||
+            ins->op == OP_JMP_INDIRECT) {
+            return false;
+        }
+
         bool is_store = (ins->op == OP_STORE_BYTE || ins->op == OP_STORE_16 ||
                          ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
                          ins->op == OP_STORE64 || ins->op == OP_FSTORE ||

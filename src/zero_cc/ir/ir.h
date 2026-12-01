@@ -374,6 +374,19 @@ typedef enum {
     OP_V512_PMAXSQ,    /* 512-bit packed int64 signed max */
     OP_V512_PMINUQ,    /* 512-bit packed int64 unsigned min */
     OP_V512_PMAXUQ,    /* 512-bit packed int64 unsigned max */
+    OP_V512_PSLLVD,  /* AVX-512 vpsllvd */
+    OP_V512_PSRLVD,  /* AVX-512 vpsrlvd */
+    OP_V512_PSRAVD,  /* AVX-512 vpsravd */
+    OP_V512_PSLLVQ,  /* AVX-512 vpsllvq */
+    OP_V512_PSRLVQ,  /* AVX-512 vpsrlvq */
+    OP_V512_PSRAVQ,  /* AVX-512 vpsravq */
+    OP_V512_CVTDQ2PS,  /* AVX-512 vcvtdq2ps */
+    OP_V512_CVTPS2DQ,  /* AVX-512 vcvtps2dq */
+    OP_V512_CVTTPS2DQ,  /* AVX-512 vcvttps2dq */
+    OP_V512_SQRTPS,  /* AVX-512 vsqrtps */
+    OP_V512_SQRTPD,  /* AVX-512 vsqrtpd */
+    OP_V512_PABSD,  /* AVX-512 vpabsd */
+    OP_V512_PABSQ,  /* AVX-512 vpabsq */
     OP_V512_CONFLICTD, /* 512-bit packed int32 conflict detection */
     OP_V512_CONFLICTQ, /* 512-bit packed int64 conflict detection */
     OP_V512_EXPANDD,   /* 512-bit packed int32 expand */
@@ -925,6 +938,19 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_PMAXSQ: return "V512_PMAXSQ";
         case OP_V512_PMINUQ: return "V512_PMINUQ";
         case OP_V512_PMAXUQ: return "V512_PMAXUQ";
+        case OP_V512_PSLLVD: return "V512_PSLLVD";
+        case OP_V512_PSRLVD: return "V512_PSRLVD";
+        case OP_V512_PSRAVD: return "V512_PSRAVD";
+        case OP_V512_PSLLVQ: return "V512_PSLLVQ";
+        case OP_V512_PSRLVQ: return "V512_PSRLVQ";
+        case OP_V512_PSRAVQ: return "V512_PSRAVQ";
+        case OP_V512_CVTDQ2PS: return "V512_CVTDQ2PS";
+        case OP_V512_CVTPS2DQ: return "V512_CVTPS2DQ";
+        case OP_V512_CVTTPS2DQ: return "V512_CVTTPS2DQ";
+        case OP_V512_SQRTPS: return "V512_SQRTPS";
+        case OP_V512_SQRTPD: return "V512_SQRTPD";
+        case OP_V512_PABSD: return "V512_PABSD";
+        case OP_V512_PABSQ: return "V512_PABSQ";
         case OP_V512_CONFLICTD: return "V512_CONFLICTD";
         case OP_V512_CONFLICTQ: return "V512_CONFLICTQ";
         case OP_V512_EXPANDD: return "V512_EXPANDD";
@@ -1198,6 +1224,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD: case OP_V512_MAXPD:
         case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ:
         case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ:
+        case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ: case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD: case OP_V512_PABSD: case OP_V512_PABSQ:
         case OP_V512_EXPANDD: case OP_V512_EXPANDQ:
         case OP_V512_COMPRESSD: case OP_V512_COMPRESSQ:
         case OP_V512_GATHERDPS: case OP_V512_SCATTERDPS:

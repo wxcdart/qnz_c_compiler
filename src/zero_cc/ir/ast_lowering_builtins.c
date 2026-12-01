@@ -726,6 +726,56 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     if (strncmp(suf, "512_", 4) == 0) {
         const char *s512 = suf + 4;
 
+        /* AVX-512 hardware-only ops (variable shifts, int<->float conversion, sqrt, abs).
+         * The <immintrin.h> wrappers select a plain C lane loop when AVX-512 is not
+         * enabled (-mavx512f), so these builtins are only reached with real EVEX. */
+        {
+            static const struct { const char *suffix; Opcode vop; int nin; } hwops512[] = {
+                {"psllvd", OP_V512_PSLLVD, 2}, {"psrlvd", OP_V512_PSRLVD, 2}, {"psravd", OP_V512_PSRAVD, 2},
+                {"psllvq", OP_V512_PSLLVQ, 2}, {"psrlvq", OP_V512_PSRLVQ, 2}, {"psravq", OP_V512_PSRAVQ, 2},
+                {"cvtdq2ps", OP_V512_CVTDQ2PS, 1}, {"cvtps2dq", OP_V512_CVTPS2DQ, 1}, {"cvttps2dq", OP_V512_CVTTPS2DQ, 1},
+                {"sqrtps", OP_V512_SQRTPS, 1}, {"sqrtpd", OP_V512_SQRTPD, 1},
+                {"pabsd", OP_V512_PABSD, 1}, {"pabsq", OP_V512_PABSQ, 1},
+            };
+            bool hw_mask = (strncmp(s512, "mask_", 5) == 0);
+            bool hw_maskz = (strncmp(s512, "maskz_", 6) == 0);
+            const char *hw_name = hw_maskz ? s512 + 6 : (hw_mask ? s512 + 5 : s512);
+            for (size_t k = 0; k < sizeof(hwops512) / sizeof(hwops512[0]); k++) {
+                if (strcmp(hw_name, hwops512[k].suffix) != 0) continue;
+                if (!zc_simd_has_hw512(c)) return false;
+                int nin = hwops512[k].nin;
+                /* arg order: plain (a[,b]); mask_ (src,k,a[,b]); maskz_ (a[,b],k) */
+                ASTRef refs[4] = {arg0_ref, arg1_ref, arg2_ref, arg3_ref};
+                ASTRef src_r = AST_NULL, k_r = AST_NULL, a_r, b_r = AST_NULL;
+                if (hw_mask)       { src_r = refs[0]; k_r = refs[1]; a_r = refs[2]; b_r = refs[3]; }
+                else if (hw_maskz) { a_r = refs[0]; b_r = (nin == 2) ? refs[1] : AST_NULL; k_r = refs[nin]; }
+                else               { a_r = refs[0]; b_r = (nin == 2) ? refs[1] : AST_NULL; }
+                if (!a_r || (nin == 2 && !b_r) || ((hw_mask || hw_maskz) && !k_r) || (hw_mask && !src_r)) return false;
+                int k_val = k_r ? lower_expr(c, arena, k_r) : 0;
+                int src_addr = src_r ? lower_expr(c, arena, src_r) : 0;
+                int a_addr = lower_expr(c, arena, a_r);
+                int b_addr = b_r ? lower_expr(c, arena, b_r) : 0;
+                int res_addr = zc_simd_alloc_res512(c, NULL);
+                c->used_avx512 = true;
+                c->used_avx = true;
+                int mask_mode = hw_maskz ? 2 : (hw_mask ? 1 : 0);
+                if (mask_mode > 0) {
+                    ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                }
+                int vr = zc_alloc_temp(c), va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
+                if (mask_mode == 1) zc_simd_emit_v512_load(c, vr, src_addr);
+                zc_simd_emit_v512_load(c, va, a_addr);
+                if (nin == 2) zc_simd_emit_v512_load(c, vb, b_addr);
+                ir_emit(c, (Instr){.op = hwops512[k].vop, .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)va,
+                                   .temp_src2 = (nin == 2) ? (uint32_t)vb : TEMP_NONE, .cond = (uint8_t)mask_mode,
+                                   .flags_out = 0xFF, .flags_in = 0xFF});
+                zc_simd_emit_v512_store(c, res_addr, vr);
+                c->last_expr_is_float = 0;
+                *out_temp = res_addr;
+                return true;
+            }
+        }
+
         static const struct {
             const char *suffix;
             Opcode vop;
