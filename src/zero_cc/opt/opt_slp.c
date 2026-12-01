@@ -929,7 +929,6 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                 /* Broadcast scalar: strided load with stride 0 */
                 int def_s2 = find_last_def_before(c, def_idx[0], src2_temps[0]);
                 uint32_t b_addr = (def_s2 >= 0) ? ir_get(c, def_s2)->temp_src1 : src2_temps[0];
-                Instr *a0 = ir_get(c, def_idx[0]);
                 /* Insert broadcast before arith */
                 Instr bcast = {
                     .op = OP_V128_LOAD_STRIDED,
@@ -944,14 +943,19 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                     .imm64 = esz,
                     .label_idx = 0
                 };
-                ir_insert_at(c, (size_t)def_idx[0], bcast);
-                /* Shift recorded indices */
+                int insert_idx = def_idx[0];
+                ir_insert_at(c, (size_t)insert_idx, bcast);
                 for (int k = 0; k < width; k++) {
-                    def_idx[k]++;
-                    stores[i + k].instr_idx++;
+                    if (def_idx[k] >= insert_idx) def_idx[k]++;
+                    if (s1_load_idx[k] >= insert_idx) s1_load_idx[k]++;
+                    if (s1_inter[k] >= insert_idx) s1_inter[k]++;
+                    if (s2_load_idx[k] >= insert_idx) s2_load_idx[k]++;
+                    if (s2_inter[k] >= insert_idx) s2_inter[k]++;
                 }
-                store_idx0++;
-                (void)a0;
+                for (int k = 0; k < store_count; k++) {
+                    if (stores[k].instr_idx >= insert_idx) stores[k].instr_idx++;
+                }
+                store_idx0 = stores[i].instr_idx;
             }
 
             /* In-place vector arithmetic at arith 0 */

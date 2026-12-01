@@ -1,10 +1,10 @@
 ---
 type: Concept
 title: Optimization Passes & Safety Invariants
-description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization) and their correctness invariants.
+description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
-tags: [optimizations, mem2reg, licm, vectorization, gvn, cse, dce]
-timestamp: 2026-12-01T04:56:30Z
+tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
+timestamp: 2026-12-01T11:50:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -214,6 +214,7 @@ Optimization passes are registered in `src/zero_cc/opt/opt_pass.c` (`g_opt_passe
       - Supports scalar broadcasts (`OP_V128_LOAD_STRIDED` with stride 0) for operations with uniform scalar operands.
       - **Advanced SLP Tree Vectorization (Sprint 224)**: extends SLP to arbitrary-depth multi-expression DAG trees (`SlpTreeNode`). Recursively matches expression trees (`slp_build_tree`) across individual lane definition contexts, emits packed vector operations in topological post-order (`slp_emit_tree`), and automatically deduplicates shared contiguous vector loads (`find_existing_load_vtemp`) across expression branches (e.g. self-square `a * a + b * b`, FMA `a * b + c`, compound `(a + b) * (c - d)`, dual multiply-subtract `a * b - c * d`).
       - Employs in-place replacement of scalar instructions with vector loads, vector ALUs, and vector stores, NOPing out obsolete scalar loads, sign-extensions, and stores.
+      - **IR insertion-index invariant**: When broadcast SLP inserts `OP_V128_LOAD_STRIDED`, it adjusts every cached instruction index at or after the insertion point, including sibling-lane load/intermediate/definition indexes and all later store candidates. Stale indexes can make a later SLP group rewrite the wrong lane operations and miscompile vector results at `-O3`.
     - **Indexed Gather & Scatter Auto-Vectorization (Sprint 218)**:
       - Expands `opt_vectorize.c` beyond contiguous and strided accesses to auto-vectorize non-contiguous, indirect array lookups and mutations (`dest[i] = src[idx[i]]` and `dest[idx[i]] = src[i]`).
       - Identifies address computation patterns (`is_indexed_add`) where the address is formed by `base + idx[i] * scale` and `idx[i]` is loaded from an array within the loop body.

@@ -1,10 +1,11 @@
 # CHANGELOG
 
-## [Unreleased] - 2026-12-01 - SysV AMD64 long-double ABI interop
+## [Unreleased] - 2026-12-01 - Long-double ABI and SLP vectorization correctness
 
 - Added x87 marshalling and return capture for direct external `long double` calls while preserving ZeroCC's internal convention for runtime-linked `__mulxc3` and indirect function pointers.
 - Kept the implicit x87 IR operations across optimization passes and added JIT/AOT coverage at `-O0..-O3`.
 - Replaced the runtime `__popcountdi2` builtin implementation that recursively resolved to itself in JIT mode.
+- Fixed O3 SLP broadcast vectorization using stale IR instruction indexes after insertion; the AVX-512VL intrinsic regression now passes in JIT and AOT.
 
 ## [Sprint 288] - 2026-11-29 - Modern ISO C23 Preprocessor #elifdef / #elifndef & unreachable()
 
