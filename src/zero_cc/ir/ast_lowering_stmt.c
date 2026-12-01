@@ -1979,6 +1979,15 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
+            } else if (!uses_sret && zero_cc_abi_vec256_in_ymm_cur(c, &sym->type)) {
+                /* System V AMD64 + AVX: a 32-byte vector returns whole in YMM0 */
+                int va0 = zc_alloc_temp(c);
+                ir_emit_lea(c, va0, BE(c)->fp_reg, struct_offset);
+                ir_emit(c, (Instr){.op = OP_V256_LOAD, .temp_dest = (uint32_t)VREG_F0,
+                                   .temp_src1 = (uint32_t)va0, .temp_src2 = TEMP_NONE,
+                                   .flags_out = 0xFF, .flags_in = 0xFF});
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
             } else if (!uses_sret && sym->type.tag == TYPE_USER_0 && sym->type.size == 16 &&
                        zero_cc_type_is_vector(&sym->type) &&
                        zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
@@ -2231,6 +2240,14 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         }
         {
             ZeroCCType fn_ret = zero_cc_get_current_fn_ret_type(c);
+            if (zero_cc_abi_vec256_in_ymm_cur(c, &fn_ret) && !c->last_expr_is_float) {
+                /* System V AMD64 + AVX: a 32-byte vector returns whole in YMM0 */
+                ir_emit(c, (Instr){.op = OP_V256_LOAD, .temp_dest = (uint32_t)VREG_F0,
+                                   .temp_src1 = (uint32_t)result_temp, .temp_src2 = TEMP_NONE,
+                                   .flags_out = 0xFF, .flags_in = 0xFF});
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
+            }
             if ((fn_ret.tag == TYPE_USER_0 && zero_cc_type_is_vector(&fn_ret)) &&
                 fn_ret.size <= 16 && !c->last_expr_is_float) {
                 /* Vector return value (call / builtin / cast / binop / compound

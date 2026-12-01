@@ -827,6 +827,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 }
             } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
+                       zero_cc_abi_vec256_in_ymm(c, &sym->type, is_ms_fn) &&
+                       xmm_idx < BE(c)->conv->fp_arg_reg_count) {
+                /* SysV x86-64 + AVX: a 32-byte vector (__m256 & co) arrives
+                 * whole in one YMM register. */
+                ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 3);
+                xmm_idx++;
+            } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
                        zero_cc_type_is_vector(&sym->type) && sym->type.size == 16 &&
                        zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
                        xmm_idx < BE(c)->conv->fp_arg_reg_count) {

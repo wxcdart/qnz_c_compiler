@@ -70,6 +70,8 @@ GCC = os.environ.get("ABI_INTEROP_GCC") or next(
 
 EXPECT_RE = re.compile(r"^\s*\*\s*expect:\s*(.*)$", re.MULTILINE)
 
+FLAGS_RE = re.compile(r"^\s*(?:/\*|//)\s*flags:\s*([-\w= ]+?)\s*(?:\*/)?\s*$", re.M)
+
 SKIP_LINK_LIBS = ["-lm"]  # scenarios may use math.h; -lm is harmless otherwise
 
 
@@ -101,6 +103,10 @@ def expected_lines(main_path):
 
 
 def compile_obj(compiler, extra, src, out):
+    # A "// flags: -mavx" line in a scenario file adds flags for both compilers.
+    m = FLAGS_RE.search(open(src).read(2000))
+    if m:
+        extra = extra + m.group(1).split()
     rc, so, se = run([compiler] + extra + [src, "-c", "-o", out], timeout=60)
     if rc != 0:
         return False, se

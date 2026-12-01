@@ -27,6 +27,7 @@ typedef struct {
  * bits 24+ (0 = scalar float/double, 1 = 16-byte vector in an XMM register). */
 #define ZC_FPSLOT_OFF_MASK 0xFFFFFF
 #define ZC_FPSLOT_V128 1
+#define ZC_FPSLOT_V256 2
 /* Per-function cap on calls tracked in the call side tables below. */
 #define ZC_MAX_TRACKED_CALLS 2048
 

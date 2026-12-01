@@ -839,9 +839,16 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
             int vcnt = c->lowering.ir_ctx.call_fp_spill_counts[vcidx];
             for (int f = 0; f < vcnt && f < 8; f++) {
                 int32_t raw = c->lowering.ir_ctx.call_fp_spills[vcidx][f];
-                if ((raw >> 24) != ZC_FPSLOT_V128) continue;
+                int vkind = raw >> 24;
+                if (vkind != ZC_FPSLOT_V128 && vkind != ZC_FPSLOT_V256) continue;
                 int vreg = backend_get_fp_arg_reg(BE(c), f);
                 if (vreg < 0) vreg = f;
+                if (vkind == ZC_FPSLOT_V256) {
+                    if (BE(c)->emit_v256_load_asm)
+                        BE(c)->emit_v256_load_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                                  zero_cc_frame_disp(c, -(raw & ZC_FPSLOT_OFF_MASK)), out);
+                    continue;
+                }
                 BE(c)->emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
                                       zero_cc_frame_disp(c, -(raw & ZC_FPSLOT_OFF_MASK)), out);
             }
@@ -1338,7 +1345,9 @@ static void x86_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t o
     if (reg_idx >= 0 && reg_idx < 8) {
         const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
         int32_t disp = zero_cc_frame_disp(c, -offset);
-        if (is_single == 2) {
+        if (is_single == 3) {
+            fprintf(out, "\tvmovups\t%%ymm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else if (is_single == 2) {
             fprintf(out, "\tmovups\t%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
         } else if (is_single) {
             /* Sprint 115m: raw low-32 store - the incoming register's low
