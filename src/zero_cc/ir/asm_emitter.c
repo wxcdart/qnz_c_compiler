@@ -1781,6 +1781,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         LOWER_V512_ASM(OP_V512_PSLLVQ, v512_psllvq)
         LOWER_V512_ASM(OP_V512_PSRLVQ, v512_psrlvq)
         LOWER_V512_ASM(OP_V512_PSRAVQ, v512_psravq)
+        LOWER_V512_ASM(OP_V512_MULTISHIFTQB, v512_multishiftqb)
+        LOWER_V512_ASM(OP_V512_PERMB, v512_permb)
         LOWER_V512_ASM(OP_V512_DPWSSDS, v512_dpwssds)
         LOWER_V512_ASM(OP_V512_DPWSSD, v512_dpwssd)
         LOWER_V512_ASM(OP_V512_DPBUSDS, v512_dpbusds)

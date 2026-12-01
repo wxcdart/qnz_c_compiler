@@ -736,6 +736,8 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 {"cvtdq2ps", OP_V512_CVTDQ2PS, 1}, {"cvtps2dq", OP_V512_CVTPS2DQ, 1}, {"cvttps2dq", OP_V512_CVTTPS2DQ, 1},
                 {"sqrtps", OP_V512_SQRTPS, 1}, {"sqrtpd", OP_V512_SQRTPD, 1},
                 {"pabsd", OP_V512_PABSD, 1}, {"pabsq", OP_V512_PABSQ, 1},
+                {"multishiftqb", OP_V512_MULTISHIFTQB, 2},
+                {"permb", OP_V512_PERMB, 2},
                 {"dpwssds", OP_V512_DPWSSDS, 3},
                 {"dpwssd", OP_V512_DPWSSD, 3},
                 {"dpbusds", OP_V512_DPBUSDS, 3},
@@ -781,7 +783,7 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 zc_simd_emit_v512_load(c, va, a_addr);
                 if (nin >= 2) zc_simd_emit_v512_load(c, vb, b_addr);
                 ir_emit(c, (Instr){.op = hwops512[k].vop, .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)va,
-                                   .temp_src2 = (nin == 2) ? (uint32_t)vb : TEMP_NONE, .cond = (uint8_t)mask_mode,
+                                   .temp_src2 = (nin >= 2) ? (uint32_t)vb : TEMP_NONE, .cond = (uint8_t)mask_mode,
                                    .flags_out = 0xFF, .flags_in = 0xFF});
                 zc_simd_emit_v512_store(c, res_addr, vr);
                 c->last_expr_is_float = 0;

@@ -1424,6 +1424,14 @@ static void x86_emit_v512_psllvd(ZeroCCCompiler *c, int dst, int src1, int src2,
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x47);
 }
 
+static void x86_emit_v512_multishiftqb(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 1, 0x83);
+}
+
+static void x86_emit_v512_permb(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x8D);
+}
+
 static void x86_emit_v512_dpwssds(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x53);
 }
@@ -3623,6 +3631,8 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_pminuq = x86_emit_v512_pminuq,
     .emit_v512_pmaxuq = x86_emit_v512_pmaxuq,
     .emit_v512_psllvd = x86_emit_v512_psllvd,
+    .emit_v512_multishiftqb = x86_emit_v512_multishiftqb,
+    .emit_v512_permb = x86_emit_v512_permb,
     .emit_v512_dpwssds = x86_emit_v512_dpwssds,
     .emit_v512_dpwssd = x86_emit_v512_dpwssd,
     .emit_v512_dpbusds = x86_emit_v512_dpbusds,
@@ -3934,6 +3944,8 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_pminuq_asm = x86_emit_v512_pminuq_asm,
     .emit_v512_pmaxuq_asm = x86_emit_v512_pmaxuq_asm,
     .emit_v512_psllvd_asm = x86_emit_v512_psllvd_asm,
+    .emit_v512_multishiftqb_asm = x86_emit_v512_multishiftqb_asm,
+    .emit_v512_permb_asm = x86_emit_v512_permb_asm,
     .emit_v512_dpwssds_asm = x86_emit_v512_dpwssds_asm,
     .emit_v512_dpwssd_asm = x86_emit_v512_dpwssd_asm,
     .emit_v512_dpbusds_asm = x86_emit_v512_dpbusds_asm,
