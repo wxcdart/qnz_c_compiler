@@ -110,10 +110,10 @@ Remaining active work streams (architectural detail in `docs/okf/`):
 
 **Decision (design direction, not yet implemented).** Static musl via the own linker is the default when no system toolchain is found. The system gcc/ld stays the fallback for anything the own linker cannot do (`-shared`, dynamic glibc output, `.so` inputs, PIE other than x86-64 static-PIE). ELF dynamic linking (`PT_INTERP`, PLT/GOT, symbol versioning) is explicitly out of scope until users ask for it. GitHub release tarballs are an acceptable distribution channel.
 
-**Current state (audited 2026-11-29).**
-- The own linker (`--zerocc-link`) produces static `ET_EXEC` for all 5 ISAs (x86-64 static-PIE too) and links the full compiler plus musl `libc.a` bit-identically (`make test-self-host-ownlink`), so the capability exists.
-- The driver still shells out to `gcc` / `<triple>-gcc` / `<triple>-as` unless `--zerocc-link` is passed (`src/main.c`, "Linking with system linker"), and links `-lc -lm` from the host (`tools/toolchain/build_stage1.py` no longer calls `gcc -print-libgcc-file-name` as of task 7.1c).
-- Reference gates (`test-torture`, `test-c23`, `test-preproc`, `test-fuzz`, `test-isa128`, `test-isa-qemu`) hard-require `gcc-15`, qemu-user and the musl cross wrappers.
+**Current state (updated 2026-12-01).**
+- The own linker (`--zerocc-link`) produces static `ET_EXEC` for all 5 ISAs (x86-64 static-PIE too), passes `make test-linker` **57/57** with AArch32/RV32 relocations audited (task `7.2`), and links the full compiler plus musl `libc.a` bit-identically at `-O1` with no host `libgcc` (`make test-self-host` and `make test-self-host-ownlink` both 99/99 objects identical, tasks `7.1a`–`7.1e`).
+- The driver still shells out to `gcc` / `<triple>-gcc` / `<triple>-as` unless `--zerocc-link` is passed (`src/main.c`, "Linking with system linker") and links `-lc -lm` from the host (bundled sysroot + toolchain probing remain open in tasks `7.3`–`7.5`).
+- Reference gates (`test-torture`, `test-c23`, `test-preproc`, `test-fuzz`, `test-isa128`, `test-isa-qemu`) hard-require `gcc-15`, qemu-user and the musl cross wrappers (contributor fetch tooling open in task `7.7`).
 
 | # | Task | Status | Notes |
 |---|------|--------|-------|
