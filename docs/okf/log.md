@@ -1887,3 +1887,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `isa-backends.md`
 - AVX-512F variable/immediate shifts, int<->float conversion, sqrt, abs, reductions (mask/maskz); fix loop_idiom guarded-store miscompile
+
+## 2026-12-01 — Updated `isa-backends.md`
+- SysV x86-64 ABI: 16-byte vectors pass in XMM0-5 and return in XMM0 (gcc-compatible); call side tables raised to 2048 calls

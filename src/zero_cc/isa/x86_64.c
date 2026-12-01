@@ -3300,6 +3300,11 @@ static void x86_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t offse
     if (reg_idx < 0 || reg_idx >= 8) return;
     int base = zero_cc_frame_base_reg(c);
     int32_t disp = zero_cc_frame_disp(c, -offset);
+    if (is_single == 2) {
+        /* whole 128-bit vector parameter (SysV __m128 in an XMM register) */
+        x86_emit_vstore(c, reg_idx, base, disp);
+        return;
+    }
     if (is_single) {
         /* Sprint 115m: single-precision params are saved RAW - the low 32
          * bits of the incoming register ARE the ABI float pattern. x86 keeps

@@ -1944,8 +1944,44 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         t64 = false;
                     }
 
+                    /* SysV x86-64: a 16-byte vector (__m128 & co) is an SSE-class
+                     * argument: the whole value rides one XMM register (same
+                     * stream as float/double). The value is copied into a
+                     * 16-byte frame slot and the call emitters load the register
+                     * from it (the slot offset carries a width code in bits
+                     * 24+, see ZC_FPSLOT_*). Falls back to the legacy chunk
+                     * convention past XMM7 and past the 64-call side table. */
+                    bool arg_is_vec_xmm = false;
+                    if (is_mem_struct && arg_struct_sz == 16 && !callee_is_ms_abi &&
+                        zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
+                        fp_stream < fp_regs_avail && fp_arg_idx < 16 &&
+                        c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
+                        TypeInfo *vti_a = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+                        bool is_vec_a = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
+                                         zero_cc_type_is_vector(&arg_struct_sym->type)) ||
+                                        (vti_a && type_is_vector(vti_a));
+                        arg_is_vec_xmm = is_vec_a;
+                    }
                     /* Integer or struct argument: spill to stack slot(s) */
-                    if (mem_arg_range_done) {
+                    if (arg_is_vec_xmm) {
+                        c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+                        c->current_stack_frame += 16;
+                        int32_t vslot = c->current_stack_frame;
+                        int v_lo = zc_alloc_temp(c);
+                        ir_emit_deref(c, v_lo, mem_struct_addr);
+                        ir_emit_store(c, v_lo, BE(c)->fp_reg, -vslot);
+                        int v_off = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, v_off, 8);
+                        int v_ha = zc_alloc_temp(c);
+                        ir_emit_add(c, v_ha, mem_struct_addr, v_off);
+                        int v_hi = zc_alloc_temp(c);
+                        ir_emit_deref(c, v_hi, v_ha);
+                        ir_emit_store(c, v_hi, BE(c)->fp_reg, -(vslot - 8));
+                        fp_spill_stack_pos[fp_arg_idx] = 255;
+                        fp_stream++;
+                        fp_spill_offsets[fp_arg_idx] = vslot | (ZC_FPSLOT_V128 << 24);
+                        fp_arg_idx++;
+                    } else if (mem_arg_range_done) {
                         /* Sprint 158 x86-64: a range entry (is_fp=4) covers
                          * ALL of this arg's chunks - no per-chunk spill. */
                     } else if (t128) {
@@ -2108,7 +2144,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      *    order (System V) and reads from mem_arg_chunk_src;
                      *    other ISAs keep the hidden-pointer convention
                      *    (big_struct_ptr_conv above), so no extra chunks. */
-                    if (arg_struct_sz > 8 && !big_struct_ptr_conv && !mem_arg_range_done) {
+                    if (arg_struct_sz > 8 && !big_struct_ptr_conv && !mem_arg_range_done && !arg_is_vec_xmm) {
                         /* Sprint 158: for x86-64 memory args the slot count is
                          * big_mem_chunks - normally (size+7)/8, but the glibc
                          * va_list shadow PASSES the 32-byte glibc header
@@ -2352,7 +2388,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * them from the same spill slot via a GPR). */
             for (int f = 0; f < fp_arg_idx && all_arg_count < IR_CALL_MAX_ARGS; f++) {
                 int reload_temp = zc_alloc_temp(c);
-                ir_emit_fload(c, reload_temp, TEMP_NONE, -fp_spill_offsets[f]);
+                ir_emit_fload(c, reload_temp, TEMP_NONE, -(fp_spill_offsets[f] & ZC_FPSLOT_OFF_MASK));
                 all_arg_temps[all_arg_count] = reload_temp;
                 all_arg_is_fp[all_arg_count] = 1;
                 all_arg_stack_pos[all_arg_count] = fp_spill_stack_pos[f];
@@ -2430,7 +2466,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             /* Record float spill offsets for this call (INCLUDING the
              * stack-passed FP args, index >= fp_arg_reg_count - the call
              * site pushes them from these slots). */
-            if (c->lowering.ir_ctx.call_count < 64) {
+            if (c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
                 int cidx = c->lowering.ir_ctx.call_count++;
                 c->lowering.ir_ctx.call_fp_spill_counts[cidx] = fp_arg_idx;
                 c->lowering.ir_ctx.call_range_counts[cidx] = mem_arg_range_pending ? mem_arg_range_count : 0;
@@ -2555,6 +2591,17 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (vsz > 16) c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
                 c->current_stack_frame = (c->current_stack_frame + (int32_t)vsz + 7) & ~7;
                 int32_t res_off = c->current_stack_frame;
+                if (vsz == 16 && !callee_is_ms_abi &&
+                    zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
+                    /* SysV x86-64: a 16-byte vector (__m128 & co) is
+                     * returned whole in XMM0 (SSE class). */
+                    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+                    res_off = c->current_stack_frame;
+                    int va = zc_alloc_temp(c);
+                    ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
+                    ir_emit_vstore(c, (uint32_t)va, (uint32_t)VREG_F0);
+                    return va;
+                }
                 if (vsz > 8) {
                     if (call_ir_idx < ir_get_count(c)) {
                         Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];

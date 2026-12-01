@@ -3836,7 +3836,7 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     ir_emit_call_arg(c, (uint32_t)all_arg_temps[a], all_arg_is_fp[a], all_arg_stack_pos[a]);
                 }
             }
-            if (c->lowering.ir_ctx.call_count < 64) {
+            if (c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
                 int cidx = c->lowering.ir_ctx.call_count++;
                 c->lowering.ir_ctx.call_fp_spill_counts[cidx] = fp_arg_idx;
                 for (int f = 0; f < fp_arg_idx && f < 16; f++) {

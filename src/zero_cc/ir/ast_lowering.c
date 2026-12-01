@@ -826,6 +826,15 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     big_param_copy_count++;
                 }
                 }
+            } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
+                       zero_cc_type_is_vector(&sym->type) && sym->type.size == 16 &&
+                       zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
+                       xmm_idx < BE(c)->conv->fp_arg_reg_count) {
+                /* SysV x86-64: a 16-byte vector parameter (__m128 & co) is
+                 * SSE class: the whole value arrives in one XMM register
+                 * (mirrors the caller's ZC_FPSLOT_V128 placement). */
+                ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
+                xmm_idx++;
             } else if (is_multi_chunk_struct) {
                 int num_chunks = (int)((sym->type.size + 7) / 8);
                 for (int ch = 0; ch < num_chunks; ch++) {

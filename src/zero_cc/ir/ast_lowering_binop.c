@@ -1223,7 +1223,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                     last_instr->label_idx = 4;
                                     ir_emit_call_arg(c, (uint32_t)div_args[2], 1, 255);
                                     ir_emit_call_arg(c, (uint32_t)div_args[3], 1, 255);
-                                    if (c->lowering.ir_ctx.call_count < 64) {
+                                    if (c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
                                         int cidx = c->lowering.ir_ctx.call_count++;
                                         c->lowering.ir_ctx.call_fp_spill_counts[cidx] = 4;
                                         for (int h = 0; h < 4; h++) {

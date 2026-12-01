@@ -23,6 +23,13 @@ typedef struct {
 } TempVar;
 
 /* IR Emitter Context - holds state for IR emission (Task 62: simplified) */
+/* call_fp_spills entries: frame offset in bits 0-23, vector width code in
+ * bits 24+ (0 = scalar float/double, 1 = 16-byte vector in an XMM register). */
+#define ZC_FPSLOT_OFF_MASK 0xFFFFFF
+#define ZC_FPSLOT_V128 1
+/* Per-function cap on calls tracked in the call side tables below. */
+#define ZC_MAX_TRACKED_CALLS 2048
+
 typedef struct {
     TempVar temp_vars[256];
     size_t temp_var_count;
@@ -30,14 +37,14 @@ typedef struct {
 
     /* Float argument spill offsets per call index (indices beyond the FP
      * register count are the stack-passed FP args, pushed by the call site) */
-    int32_t call_fp_spills[64][16];
-    int call_fp_spill_counts[64];
+    int32_t call_fp_spills[ZC_MAX_TRACKED_CALLS][16];
+    int call_fp_spill_counts[ZC_MAX_TRACKED_CALLS];
     /* Sprint 158 x86-64: per-call range memory-arg (is_fp=4, a >16B
      * struct arg larger than the inline chunk cap): first caller-stack
      * slot, 8-byte chunk count, and the source frame-buffer offset. */
-    int call_range_counts[64];
-    int32_t call_range_offs[64];
-    int call_range_pos[64];
+    int call_range_counts[ZC_MAX_TRACKED_CALLS];
+    int32_t call_range_offs[ZC_MAX_TRACKED_CALLS];
+    int call_range_pos[ZC_MAX_TRACKED_CALLS];
     int call_count;
 } IREmitterContext;
 

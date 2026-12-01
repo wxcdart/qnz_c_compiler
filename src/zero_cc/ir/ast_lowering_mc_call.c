@@ -116,11 +116,14 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
         int fp_count = c->lowering.ir_ctx.call_fp_spill_counts[cidx];
         int fp_reg_cap = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
         for (int f = 0; f < fp_count && f < fp_reg_cap; f++) {
-            int32_t spill_off = c->lowering.ir_ctx.call_fp_spills[cidx][f];
+            int32_t spill_raw = c->lowering.ir_ctx.call_fp_spills[cidx][f];
+            int32_t spill_off = spill_raw & ZC_FPSLOT_OFF_MASK;
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);
             if (fp_arg_reg < 0) fp_arg_reg = f;
             /* Load FP arg from stack slot into FP register */
-            if (BE(c)->emit_load_fp) {
+            if ((spill_raw >> 24) == ZC_FPSLOT_V128 && BE(c)->emit_vload) {
+                BE(c)->emit_vload(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            } else if (BE(c)->emit_load_fp) {
                 BE(c)->emit_load_fp(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             }
         }
@@ -290,7 +293,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                  * arg's reload temp). */
                 if (have_fp_table) {
                     int f = stack_meta_fp[pos];
-                    int32_t fslot = c->lowering.ir_ctx.call_fp_spills[cidx][f];
+                    int32_t fslot = c->lowering.ir_ctx.call_fp_spills[cidx][f] & ZC_FPSLOT_OFF_MASK;
                     if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -fslot, extra_sp));
                     r = BE(c)->scratch_reg1;
                 } else {

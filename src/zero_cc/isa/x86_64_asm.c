@@ -830,6 +830,22 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
                 }
             }
         }
+        /* 3. Vector args (SysV: whole __m128 in one XMM register): the
+         * lowering recorded the 16-byte frame slot in the call side table;
+         * the 8-byte scalar move above only set the low half. */
+        if (c->asm_call_seq > 0 && c->asm_call_seq - 1 < ZC_MAX_TRACKED_CALLS &&
+            c->asm_call_seq - 1 < c->lowering.ir_ctx.call_count && BE(c)->emit_vload_asm) {
+            int vcidx = c->asm_call_seq - 1;
+            int vcnt = c->lowering.ir_ctx.call_fp_spill_counts[vcidx];
+            for (int f = 0; f < vcnt && f < 8; f++) {
+                int32_t raw = c->lowering.ir_ctx.call_fp_spills[vcidx][f];
+                if ((raw >> 24) != ZC_FPSLOT_V128) continue;
+                int vreg = backend_get_fp_arg_reg(BE(c), f);
+                if (vreg < 0) vreg = f;
+                BE(c)->emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                      zero_cc_frame_disp(c, -(raw & ZC_FPSLOT_OFF_MASK)), out);
+            }
+        }
     }
 
     /* Collect integer argument temps and emit safe parallel move via push/pop */
@@ -888,7 +904,7 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
     int32_t range_off = 0;
     if (c->asm_call_seq > 0) {
         int cidx = c->asm_call_seq - 1;
-        if (cidx < 64 && cidx < c->lowering.ir_ctx.call_count) {
+        if (cidx < ZC_MAX_TRACKED_CALLS && cidx < c->lowering.ir_ctx.call_count) {
             range_count = c->lowering.ir_ctx.call_range_counts[cidx];
             range_pos = c->lowering.ir_ctx.call_range_pos[cidx];
             range_off = c->lowering.ir_ctx.call_range_offs[cidx];
@@ -1322,7 +1338,9 @@ static void x86_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t o
     if (reg_idx >= 0 && reg_idx < 8) {
         const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
         int32_t disp = zero_cc_frame_disp(c, -offset);
-        if (is_single) {
+        if (is_single == 2) {
+            fprintf(out, "\tmovups\t%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else if (is_single) {
             /* Sprint 115m: raw low-32 store - the incoming register's low
              * 32 bits ARE the ABI float pattern (no cvtsd2ss narrow). */
             fprintf(out, "\tmovss\t%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);

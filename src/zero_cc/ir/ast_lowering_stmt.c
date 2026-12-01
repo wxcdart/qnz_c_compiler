@@ -1979,6 +1979,15 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
+            } else if (!uses_sret && sym->type.tag == TYPE_USER_0 && sym->type.size == 16 &&
+                       zero_cc_type_is_vector(&sym->type) &&
+                       zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
+                /* System V AMD64: a 16-byte vector returns whole in XMM0 */
+                int va0 = zc_alloc_temp(c);
+                ir_emit_lea(c, va0, BE(c)->fp_reg, struct_offset);
+                ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)va0);
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
             } else if (!uses_sret && sym->type.size <= 16) {
                 /* System V AMD64 ABI: 9-16 byte struct returned across rax and rdx
                  * Canonical secondary value register: VREG_2 maps to rdx/x1/a1
@@ -2227,6 +2236,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 /* Vector return value (call / builtin / cast / binop / compound
                  * literal): the expression lowered to the address of a 16/8B
                  * stack object; load the 8-byte chunks into the register pair. */
+                if (fn_ret.size == 16 && zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
+                    /* System V AMD64: a 16-byte vector returns whole in XMM0 */
+                    ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)result_temp);
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
                 ir_emit_deref(c, VREG_0, result_temp);
                 if (fn_ret.size > 8) {
                     int off = zc_alloc_temp(c);
