@@ -88,7 +88,7 @@ else
   # On architectures with 128-bit IEEE binary128 long double (aarch64, riscv64),
   # musl's vfprintf/math calls libgcc's __*tf2/__*tf3 soft-quad helpers.
   case "$ARCH" in
-    aarch64|riscv64)
+    aarch64|aarch32|riscv64)
       LGCC="$($CC_CMD -print-libgcc-file-name 2>/dev/null || true)"
       [ -n "$LGCC" ] && [ -f "$LGCC" ] && cp "$LGCC" "$DEST/lib/libgcc.a"
       ;;

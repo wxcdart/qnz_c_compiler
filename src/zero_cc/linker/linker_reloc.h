@@ -184,6 +184,8 @@ static inline int linker_reloc_aarch64(ZcLink *L, uint8_t *site, uint32_t type,
     return 0;
 }
 
+uint32_t linker_arm_got_slot(ZcLink *L, uint32_t target);
+
 /* ARM (AArch32) Relocation Handler */
 static inline int linker_reloc_arm(ZcLink *L, uint8_t *site, uint32_t type,
                                   uint64_t P, int64_t S, int64_t A,
@@ -204,10 +206,18 @@ static inline int linker_reloc_arm(ZcLink *L, uint8_t *site, uint32_t type,
             site[b] = (uint8_t)((uint32_t)(uint64_t)(S + A) >> (8 * b));
         return 0;
     case 3:  /* R_ARM_REL32 */
+    case 25: /* R_ARM_BASE_PREL */
     {
         uint32_t val = (uint32_t)(int32_t)((S + A) - (int64_t)P);
         for (int b = 0; b < 4; b++)
             site[b] = (uint8_t)(val >> (8 * b));
+        return 0;
+    }
+    case 26: /* R_ARM_GOT_BREL */
+    {
+        uint32_t off = linker_arm_got_slot(L, (uint32_t)(S + A));
+        for (int b = 0; b < 4; b++)
+            site[b] = (uint8_t)(off >> (8 * b));
         return 0;
     }
     case 1:  /* R_ARM_PC24 */
@@ -592,6 +602,7 @@ static inline void linker_stub_arm(uint8_t *st, uint64_t text_vma, uint64_t main
 /* Forward declarations of target linker hooks */
 int linker_reserve_thunks_x86_64(ZcLink *L, char *err, size_t errsz);
 int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt_out, size_t *cap_out);
+uint32_t linker_arm_got_slot(ZcLink *L, uint32_t target);
 
 /* Linker context operations helper declaration */
 static inline const TargetLinkerOps *zero_cc_get_linker_ops(uint16_t machine) {

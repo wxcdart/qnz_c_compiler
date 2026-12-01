@@ -11,6 +11,7 @@
 #define SHT_STRTAB 3
 #define SHT_RELA 4
 #define SHT_NOBITS 8
+#define SHT_REL 9
 
 #define SHF_WRITE 0x1
 #define SHF_ALLOC 0x2
@@ -301,15 +302,16 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
         }
     }
 
-    /* RELA sections (bound to their target via sh_info). */
+    /* RELA and REL sections (bound to their target via sh_info). */
     for (uint16_t i = 0; i < shnum; i++) {
         ZcSection *s = &o->secs[i];
-        if (s->type != SHT_RELA) continue;
+        if (s->type != SHT_RELA && s->type != SHT_REL) continue;
         if (s->info >= shnum) {
             snprintf(err, errsz, "%s: bad reloc target section", path);
             return -1;
         }
-        size_t rela_entsize = is_32 ? 12 : 24;
+        bool is_rel = (s->type == SHT_REL);
+        size_t rela_entsize = is_rel ? (is_32 ? 8 : 16) : (is_32 ? 12 : 24);
         size_t cnt = s->size / rela_entsize;
         if (cnt > ZC_ELF_MAX_RELOCS) {
             snprintf(err, errsz, "%s: too many relocations (%zu)", path, cnt);
@@ -328,13 +330,13 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
                 uint32_t info = le32(p + 4);
                 s->relocs[j].sym = info >> 8;
                 s->relocs[j].type = info & 0xff;
-                s->relocs[j].addend = (int32_t)le32(p + 8);
+                s->relocs[j].addend = is_rel ? 0 : (int32_t)le32(p + 8);
             } else {
                 s->relocs[j].offset = le64(p);
                 uint64_t info = le64(p + 8);
                 s->relocs[j].sym = (uint32_t)(info >> 32);
                 s->relocs[j].type = (uint32_t)(info & 0xffffffff);
-                s->relocs[j].addend = (int64_t)le64(p + 16);
+                s->relocs[j].addend = is_rel ? 0 : (int64_t)le64(p + 16);
             }
         }
     }

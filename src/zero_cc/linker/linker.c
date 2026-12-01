@@ -43,6 +43,7 @@
 #define SHT_SYMTAB 2
 #define SHT_STRTAB 3
 #define SHT_RELA 4
+#define SHT_REL  9
 #define SHT_NOBITS 8
 
 #define SHF_WRITE 0x1
@@ -151,6 +152,10 @@ typedef struct ZcLink {
      * slots remain zero and are never executed. */
     uint64_t text_thunk_base; /* offset within .text where the pool starts */
     size_t text_thunk_used;
+    /* ARM (EM_ARM) synthesized .got at the end of .data for R_ARM_GOT_BREL. */
+    uint32_t arm_got_off;
+    uint32_t arm_got_count;
+    uint32_t arm_got_vals[256];
     /* Static-PIE (ET_DYN) link: sections are laid out from base 0, every
      * R_X86_64_64 becomes an R_X86_64_RELATIVE entry in .rela.dyn, and the
      * linker-generated _start stub applies them at startup (musl 1.2.6 has
@@ -779,7 +784,7 @@ static int gc_mark_and_sweep(ZcLink *L, char *err, size_t errsz) {
         ZcElfObj *o = L->objs[cur_obj];
         for (int ri = 0; ri < o->shnum; ri++) {
             const ZcSection *rs = &o->secs[ri];
-            if (rs->type != SHT_RELA || rs->info != (uint32_t)cur_sec) continue;
+            if ((rs->type != SHT_RELA && rs->type != SHT_REL) || rs->info != (uint32_t)cur_sec) continue;
             const ZcSection *st = zc_elf_symtab(o);
             if (!st) continue;
 
@@ -853,7 +858,9 @@ static int gc_mark_and_sweep(ZcLink *L, char *err, size_t errsz) {
                 if (ins->type != SHT_PROGBITS && ins->type != SHT_NOBITS) continue;
                 if (ins->size == 0) continue;
                 if (outsec_for_section(L, ins) < 0) continue;
-                if (strncmp(ins->name, ".eh_frame", 9) == 0) continue;
+                if (strncmp(ins->name, ".eh_frame", 9) == 0 ||
+                    strncmp(ins->name, ".ARM.extab", 10) == 0 ||
+                    strncmp(ins->name, ".ARM.exidx", 10) == 0) continue;
                 if (!L->sec_live[oi][si]) {
                     printf("removing unused section '%s' in file '%s'\n", ins->name, o->path);
                 }
@@ -871,7 +878,7 @@ int linker_reserve_thunks_x86_64(ZcLink *L, char *err, size_t errsz) {
         ZcElfObj *o = L->objs[oi];
         for (int si = 0; si < o->shnum; si++) {
             const ZcSection *rs = &o->secs[si];
-            if (rs->type != SHT_RELA || rs->info >= o->shnum) continue;
+            if ((rs->type != SHT_RELA && rs->type != SHT_REL) || rs->info >= o->shnum) continue;
             if (outsec_for_section(L, &o->secs[rs->info]) < 0) continue;
             if (L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][rs->info]) continue;
             for (size_t r = 0; r < rs->reloc_count; r++) {
@@ -916,7 +923,9 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
     int out = outsec_for_section(L, ins);
     if (out < 0) {
         /* Sections a static ET_EXEC need not carry (unwind info). */
-        if (strncmp(ins->name, ".eh_frame", 9) == 0) return 0;
+        if (strncmp(ins->name, ".eh_frame", 9) == 0 ||
+            strncmp(ins->name, ".ARM.extab", 10) == 0 ||
+            strncmp(ins->name, ".ARM.exidx", 10) == 0) return 0;
         snprintf(err, errsz,
                  "%s: unsupported alloc section `%s' "
                  "(the own linker merges .text*/.rodata*/.data*/.bss*)",
@@ -1189,14 +1198,32 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
                 L->outsec[i].size = 0;
             } else if (ss && ss->has_explicit_lma) {
                 L->outsec[i].lma = ss->explicit_lma;
-                L->outsec[i].size = L->outsec[i].cursor;
+                if (i == 2 && L->machine == 40 /* EM_ARM */) {
+                L->outsec[2].cursor = (L->outsec[2].cursor + 3) & ~3ULL;
+                L->arm_got_off = (uint32_t)L->outsec[2].cursor;
+                L->arm_got_count = 0;
+                L->outsec[2].cursor += 256 * 4;
+            }
+            L->outsec[i].size = L->outsec[i].cursor;
             } else if (lidx == vidx && vidx >= 0) {
                 L->outsec[i].lma = L->outsec[i].vma;
-                L->outsec[i].size = L->outsec[i].cursor;
+                if (i == 2 && L->machine == 40 /* EM_ARM */) {
+                L->outsec[2].cursor = (L->outsec[2].cursor + 3) & ~3ULL;
+                L->arm_got_off = (uint32_t)L->outsec[2].cursor;
+                L->arm_got_count = 0;
+                L->outsec[2].cursor += 256 * 4;
+            }
+            L->outsec[i].size = L->outsec[i].cursor;
             } else if (lidx >= 0) {
                 reg_curr[lidx] = align_up(reg_curr[lidx], al);
                 L->outsec[i].lma = reg_curr[lidx];
-                L->outsec[i].size = L->outsec[i].cursor;
+                if (i == 2 && L->machine == 40 /* EM_ARM */) {
+                L->outsec[2].cursor = (L->outsec[2].cursor + 3) & ~3ULL;
+                L->arm_got_off = (uint32_t)L->outsec[2].cursor;
+                L->arm_got_count = 0;
+                L->outsec[2].cursor += 256 * 4;
+            }
+            L->outsec[i].size = L->outsec[i].cursor;
                 reg_curr[lidx] += L->outsec[i].cursor;
             }
         }
@@ -1226,6 +1253,12 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             v = align_up(v, al);
             L->outsec[i].vma = v;
             L->outsec[i].lma = v;
+            if (i == 2 && L->machine == 40 /* EM_ARM */) {
+                L->outsec[2].cursor = (L->outsec[2].cursor + 3) & ~3ULL;
+                L->arm_got_off = (uint32_t)L->outsec[2].cursor;
+                L->arm_got_count = 0;
+                L->outsec[2].cursor += 256 * 4;
+            }
             L->outsec[i].size = L->outsec[i].cursor;
             v = L->outsec[i].vma + L->outsec[i].cursor;
         }
@@ -1519,7 +1552,7 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
         ZcElfObj *o = L->objs[oi];
         for (int si = 0; si < o->shnum; si++) {
             const ZcSection *rs = &o->secs[si];
-            if (rs->type != SHT_RELA || rs->info >= o->shnum) continue;
+            if ((rs->type != SHT_RELA && rs->type != SHT_REL) || rs->info >= o->shnum) continue;
             if (L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][rs->info]) continue;
             int out = outsec_for_section(L, &o->secs[rs->info]);
             if (out < 0) continue;
@@ -1594,6 +1627,24 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
     return 0;
 }
 
+uint32_t linker_arm_got_slot(ZcLink *L, uint32_t target) {
+    for (uint32_t i = 0; i < L->arm_got_count; i++) {
+        if (L->arm_got_vals[i] == target) return L->arm_got_off + i * 4;
+    }
+    if (L->arm_got_count < 256 && L->outsec[2].content) {
+        uint32_t idx = L->arm_got_count++;
+        L->arm_got_vals[idx] = target;
+        uint32_t off = L->arm_got_off + idx * 4;
+        uint8_t *p = L->outsec[2].content + off;
+        p[0] = (uint8_t)target;
+        p[1] = (uint8_t)(target >> 8);
+        p[2] = (uint8_t)(target >> 16);
+        p[3] = (uint8_t)(target >> 24);
+        return off;
+    }
+    return 0;
+}
+
 static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
     ZcRiscvPcrel *pcrel_tab = NULL;
     size_t pcrel_cnt = 0, pcrel_cap = 0;
@@ -1610,7 +1661,7 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
         ZcElfObj *o = L->objs[oi];
         for (int si = 0; si < o->shnum; si++) {
             const ZcSection *rs = &o->secs[si];
-            if (rs->type != SHT_RELA) continue;
+            if (rs->type != SHT_RELA && rs->type != SHT_REL) continue;
             if (rs->info >= o->shnum) continue;
             if (L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][rs->info]) continue;
             const ZcSection *ins = &o->secs[rs->info];
