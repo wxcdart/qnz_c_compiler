@@ -53,7 +53,36 @@ static inline int linker_reloc_aarch64(ZcLink *L, uint8_t *site, uint32_t type,
         for (int b = 0; b < 4; b++)
             site[b] = (uint8_t)((uint32_t)(uint64_t)(S + A) >> (8 * b));
         return 0;
+    case 260: /* R_AARCH64_PREL64 */
+    {
+        uint64_t val = (uint64_t)((S + A) - (int64_t)P);
+        for (int b = 0; b < 8; b++)
+            site[b] = (uint8_t)(val >> (8 * b));
+        return 0;
+    }
+    case 261: /* R_AARCH64_PREL32 */
+    {
+        uint32_t val = (uint32_t)(int32_t)((S + A) - (int64_t)P);
+        for (int b = 0; b < 4; b++)
+            site[b] = (uint8_t)(val >> (8 * b));
+        return 0;
+    }
+    case 274: /* R_AARCH64_ADR_PREL_LO21 */
+    {
+        int64_t r = (S + A) - (int64_t)P;
+        if (r < -(1LL << 20) || r >= (1LL << 20)) {
+            snprintf(err, errsz,
+                     "ADR_PREL_LO21 out of range for `%s' at 0x%lx in %s",
+                     sym_name, (unsigned long)P, obj_path);
+            return -1;
+        }
+        uint32_t imm21 = (uint32_t)r & 0x1FFFFF;
+        uint32_t patch = ((imm21 & 0x1FFFFC) << 3) | ((imm21 & 3) << 29);
+        nw = (w & ~0x60FFFFE0U) | patch;
+        break;
+    }
     case 275: /* R_AARCH64_ADR_PREL_PG_HI21 */
+    case 311: /* R_AARCH64_ADR_GOT_PAGE (relaxed to ADRP sym for static link) */
     {
         int64_t r = ((int64_t)(((uint64_t)(S + A) & ~0xFFFULL) - (P & ~0xFFFULL))) >> 12;
         if (r < -(1LL << 20) || r >= (1LL << 20)) {
@@ -68,11 +97,68 @@ static inline int linker_reloc_aarch64(ZcLink *L, uint8_t *site, uint32_t type,
         break;
     }
     case 277: /* R_AARCH64_ADD_ABS_LO12_NC */
+    case 278: /* R_AARCH64_LDST8_ABS_LO12_NC */
     {
         uint32_t lo = (uint32_t)((S + A) & 0xFFF);
         nw = (w & ~0x003FFC00U) | (lo << 10);
         break;
     }
+    case 284: /* R_AARCH64_LDST16_ABS_LO12_NC */
+    {
+        uint32_t lo = (uint32_t)(((S + A) & 0xFFE) >> 1);
+        nw = (w & ~0x003FFC00U) | (lo << 10);
+        break;
+    }
+    case 285: /* R_AARCH64_LDST32_ABS_LO12_NC */
+    {
+        uint32_t lo = (uint32_t)(((S + A) & 0xFFC) >> 2);
+        nw = (w & ~0x003FFC00U) | (lo << 10);
+        break;
+    }
+    case 286: /* R_AARCH64_LDST64_ABS_LO12_NC */
+    {
+        uint32_t lo = (uint32_t)(((S + A) & 0xFF8) >> 3);
+        nw = (w & ~0x003FFC00U) | (lo << 10);
+        break;
+    }
+    case 299: /* R_AARCH64_LDST128_ABS_LO12_NC */
+    {
+        uint32_t lo = (uint32_t)(((S + A) & 0xFF0) >> 4);
+        nw = (w & ~0x003FFC00U) | (lo << 10);
+        break;
+    }
+    case 312: /* R_AARCH64_LD64_GOT_LO12_NC (relaxed: ldr xT,[xN,#got] -> add xT,xN,#lo12) */
+    {
+        uint32_t lo = (uint32_t)((S + A) & 0xFFF);
+        uint32_t rn_rt = w & 0x3FFU;
+        nw = 0x91000000U | (lo << 10) | rn_rt;
+        break;
+    }
+    case 279: /* R_AARCH64_TSTBR14 (tbz/tbnz) */
+    {
+        int64_t d = (S + A) - (int64_t)P;
+        if ((d & 3) != 0 || d < -(1LL << 15) || d >= (1LL << 15)) {
+            snprintf(err, errsz,
+                     "TSTBR14 out of range for `%s' at 0x%lx in %s",
+                     sym_name, (unsigned long)P, obj_path);
+            return -1;
+        }
+        nw = (w & ~0x0007FFE0U) | ((uint32_t)((d >> 2) & 0x3FFFU) << 5);
+        break;
+    }
+    case 280: /* R_AARCH64_CONDBR19 (b.cond/cbz/cbnz) */
+    {
+        int64_t d = (S + A) - (int64_t)P;
+        if ((d & 3) != 0 || d < -(1LL << 20) || d >= (1LL << 20)) {
+            snprintf(err, errsz,
+                     "CONDBR19 out of range for `%s' at 0x%lx in %s",
+                     sym_name, (unsigned long)P, obj_path);
+            return -1;
+        }
+        nw = (w & ~0x00FFFFE0U) | ((uint32_t)((d >> 2) & 0x7FFFFU) << 5);
+        break;
+    }
+    case 282: /* R_AARCH64_JUMP26 */
     case 283: /* R_AARCH64_CALL26 */
     {
         int64_t d = S + A - (int64_t)P;
@@ -128,6 +214,20 @@ static inline int linker_reloc_arm(ZcLink *L, uint8_t *site, uint32_t type,
     case 28: /* R_ARM_CALL */
     case 29: /* R_ARM_JUMP24 */
     {
+        if (type == 28 && (S & 1)) {
+            /* ARM -> Thumb interworking: convert BL (0xEB) to BLX (0xFA/0xFB) */
+            int64_t d = ((S & ~1LL) + A) - (int64_t)(P + 8);
+            if ((d & 1) != 0 || d < -(1LL << 25) || d >= (1LL << 25)) {
+                snprintf(err, errsz,
+                         "R_ARM_CALL (Thumb) out of range for `%s' at 0x%lx in %s",
+                         sym_name, (unsigned long)P, obj_path);
+                return -1;
+            }
+            uint32_t H = (uint32_t)((d >> 1) & 1);
+            uint32_t imm24 = (uint32_t)((d >> 2) & 0x00FFFFFFu);
+            nw = 0xFA000000u | (H << 24) | imm24;
+            break;
+        }
         int64_t d = (S + A) - (int64_t)(P + 8);
         if ((d & 3) != 0 || d < -(1LL << 25) || d >= (1LL << 25)) {
             snprintf(err, errsz,
@@ -185,7 +285,9 @@ static inline int linker_reloc_arm(ZcLink *L, uint8_t *site, uint32_t type,
     {
         uint16_t hw1 = (uint16_t)site[0] | ((uint16_t)site[1] << 8);
         uint16_t hw2 = (uint16_t)site[2] | ((uint16_t)site[3] << 8);
-        int64_t d = (S + A) - (int64_t)(P + 4);
+        bool to_arm = (type == 10 && (S & 1) == 0);
+        int64_t base_p = to_arm ? (int64_t)((P + 4) & ~3ULL) : (int64_t)(P + 4);
+        int64_t d = ((S & ~1LL) + A) - base_p;
         uint32_t S_bit = (uint32_t)((d >> 24) & 1);
         uint32_t I1 = (uint32_t)((d >> 23) & 1);
         uint32_t I2 = (uint32_t)((d >> 22) & 1);
@@ -193,9 +295,13 @@ static inline int linker_reloc_arm(ZcLink *L, uint8_t *site, uint32_t type,
         uint32_t J2 = (~I2 ^ S_bit) & 1;
         uint32_t imm10 = (uint32_t)((d >> 12) & 0x3FF);
         uint32_t imm11 = (uint32_t)((d >> 1) & 0x7FF);
+        if (to_arm) imm11 &= ~1u;
         hw1 = (uint16_t)((hw1 & 0xF800u) | (S_bit << 10) | imm10);
-        if (type == 10) {
+        if (type == 10 && !to_arm) {
             hw2 = (uint16_t)((hw2 & 0xD000u) | (J1 << 13) | (1u << 12) | (J2 << 11) | imm11);
+        } else if (to_arm) {
+            /* Thumb -> ARM interworking: BLX (bit 12 = 0, bit 14 = 1) */
+            hw2 = (uint16_t)((hw2 & 0xC000u) | (J1 << 13) | (J2 << 11) | imm11);
         } else {
             hw2 = (uint16_t)((hw2 & 0xD000u) | (J1 << 13) | (J2 << 11) | imm11);
         }

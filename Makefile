@@ -148,7 +148,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -422,7 +422,7 @@ sysroot: $(ZC_BIN) $(SYSROOT_RT)
 sysroot-cross: $(ZC_BIN) $(SYSROOT_RT)
 	@sh tools/toolchain/build_sysroot.sh --arch aarch64 --cc "aarch64-linux-gnu-gcc -static" \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
-	@sh tools/toolchain/build_sysroot.sh --arch aarch32 --cc "arm-linux-gnueabihf-gcc -static -march=armv7ve -mfloat-abi=hard" \
+	@sh tools/toolchain/build_sysroot.sh --arch aarch32 --cc "arm-linux-gnueabihf-gcc -static -march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard" \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
 	@sh tools/toolchain/build_sysroot.sh --arch riscv64 --cc "riscv64-linux-gnu-gcc -static" \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
@@ -431,6 +431,11 @@ sysroot-cross: $(ZC_BIN) $(SYSROOT_RT)
 # gcc/ld/as), from a relocated copy of the install tree.
 test-sysroot: sysroot
 	@python3 tools/verify/sysroot_gate.py
+
+# No-toolchain cross-ISA gate (task 7.5): run zerocc with PATH stripped of
+# gcc/ld/as/ar across all available ISAs under QEMU and diff output vs gcc.
+test-no-toolchain: $(ZC_BIN)
+	@python3 tools/verify/no_toolchain_gate.py
 
 # Reproducibility: rebuild the x86_64 sysroot twice and compare manifests.
 sysroot-repro: $(ZC_BIN) $(SYSROOT_RT)

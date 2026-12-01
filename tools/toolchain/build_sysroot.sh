@@ -85,6 +85,14 @@ else
   for f in crt1.o crti.o crtn.o rcrt1.o Scrt1.o libc.a libm.a; do
     [ -f "$WORK/inst/lib/$f" ] && cp "$WORK/inst/lib/$f" "$DEST/lib/$f"
   done
+  # On architectures with 128-bit IEEE binary128 long double (aarch64, riscv64),
+  # musl's vfprintf/math calls libgcc's __*tf2/__*tf3 soft-quad helpers.
+  case "$ARCH" in
+    aarch64|riscv64)
+      LGCC="$($CC_CMD -print-libgcc-file-name 2>/dev/null || true)"
+      [ -n "$LGCC" ] && [ -f "$LGCC" ] && cp "$LGCC" "$DEST/lib/libgcc.a"
+      ;;
+  esac
 fi
 
 # libzerort.a: only the zero_rt members that do NOT overlap musl (compiler

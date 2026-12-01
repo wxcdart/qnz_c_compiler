@@ -788,7 +788,7 @@ static int gc_mark_and_sweep(ZcLink *L, char *err, size_t errsz) {
                 if (rel->sym >= st->sym_count) continue;
                 const ZcSymbol *sym = &st->syms[rel->sym];
 
-                if (sym->shndx == 0) {
+                if (sym->shndx == 0 || sym->bind != ZC_STB_LOCAL) {
                     /* Undefined symbol in this object: resolve globally */
                     ZcLinkSym *ls = sym_find(L, sym->name);
                     if (ls) {
@@ -1541,7 +1541,7 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
                 int64_t S = 0;
                 if (rel->sym >= st->sym_count) continue;
                 const ZcSymbol *sym = &st->syms[rel->sym];
-                if (sym->shndx == 0) {
+                if (sym->shndx == 0 || sym->bind != ZC_STB_LOCAL) {
                     ZcLinkSym *ls = sym_find(L, sym->name);
                     if (!ls) continue;
                     if (ls->obj == -1 && !ls->is_section && sym->bind != ZC_STB_WEAK) continue;
@@ -1638,7 +1638,7 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
                     return -1;
                 }
                 const ZcSymbol *sym = &st->syms[rel->sym];
-                if (sym->shndx == 0) {
+                if (sym->shndx == 0 || sym->bind != ZC_STB_LOCAL) {
                     /* UND: resolved as a definition, or a hard error (weak UND = 0). */
                     ZcLinkSym *ls = sym_find(L, sym->name);
                     if (!ls || (ls->obj == -1 && !ls->is_section)) {
