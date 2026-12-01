@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's own static linker - the ELF object reader, the classic ar archive reader with greedy member extraction, symbol resolution, section layout at conventional x86-64/AArch64/AArch32/RISC-V64/RISC-V32 bases, the x86-64 far-rel32 detour-thunk pool, supported relocation sets, and per-ISA generated _start stubs. Gate: make test-linker (57/57).
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-01T13:43:02Z
+timestamp: 2026-12-01T16:01:10Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -120,12 +120,13 @@ through), or `.a` (archive extraction).
      cross toolchain, not the naive `<<5` form), `ADD_ABS_LO12_NC` writes
      imm12 to bits [21:10], `CALL26` writes `imm26 = (S+A-P)>>2` to bits
      [25:0] (branch-aligned, ±128 MB).
-   - **RISC-V (RV64 & RV32)**: `R_RISCV_64` (2), `R_RISCV_32` (1), `R_RISCV_BRANCH` (16), `R_RISCV_JAL` (17, J-type `imm20 = (S+A-P)>>1`), `R_RISCV_RVC_JUMP` (45, compressed `c.j`),
+   - **RISC-V (RV64 & RV32)**: `R_RISCV_64` (2), `R_RISCV_32` (1), `R_RISCV_{ADD,SUB}{32,64}` (35/36/39/40), `R_RISCV_BRANCH` (16), `R_RISCV_JAL` (17, J-type `imm20 = (S+A-P)>>1`), `R_RISCV_RVC_BRANCH` (44, compressed `c.beqz`/`c.bnez`), `R_RISCV_RVC_JUMP` (45, compressed `c.j`),
      `R_RISCV_CALL` / `R_RISCV_CALL_PLT` (18/19, 8-byte macro pair auipc+jalr),
+     `R_RISCV_GOT_HI20` (20, static relaxation of `auipc` + `lw`/`ld` to `auipc` + `addi`),
      `R_RISCV_PCREL_HI20` (23, `(Δ + 0x800) >> 12` into bits [31:12]),
      `R_RISCV_PCREL_LO12_I` (24, `(Δ + A) & 0xFFF` into bits [31:20]),
      `R_RISCV_PCREL_LO12_S` (25, `(Δ + A) & 0xFFF` into bits [31:25] and [11:7]),
-     and no-op handling for `R_RISCV_{NONE, ALIGN, RELAX}`.
+     `__global_pointer$` synthesis (`.data + 0x800`), and no-op handling for `R_RISCV_{NONE, ALIGN, RELAX}`.
      *PCREL Pairing Invariant*: `LO12` references a local marker symbol placed at the companion `HI20`
      `auipc`. The linker collects all `HI20` delta values in a first pass, then looks up the delta
      keyed by marker symbol address to patch `LO12`.
