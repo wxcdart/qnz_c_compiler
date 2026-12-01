@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-11-28T17:16:34Z
+timestamp: 2026-12-01T01:41:14Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -784,6 +784,7 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
     - Expand: `vpexpandd` (0x89, W0), `vpexpandq` (0x89, W1) (ModRM `reg=dst`, `rm=src`).
     - Compress: `vpcompressd` (0x8B, W0), `vpcompressq` (0x8B, W1) (ModRM `reg=src`, `rm=dst`).
   - Bit-exact scalar fallback emulation across all non-AVX-512 targets in `ast_lowering_builtins.c` with support for unmasked, masked (`{%k1}`), and zeroing (`{%k1}{z}`) forms. Dynamic lane indexing uses runtime IR temps (`t_curr`) within branch blocks.
-- **Not yet implemented**: AVX-512VL / high vector registers (`x86_evex` never sets EVEX.X for rm>=16), gather/scatter with k-masks, embedded broadcast `{1toN}` / rounding `{sae}`.
+- **Not yet implemented**: high vector registers (`x86_evex` never sets EVEX.X for rm>=16, i.e. zmm16–31), gather/scatter with k-masks, and rounding `{sae}`.
+- **Implemented (Sprint 286 — AVX-512VL)**: 128-bit and 256-bit EVEX vector-length opcodes (`OP_V128_MASK_{ADD,SUB,MUL,DIV}PS/PD`, `OP_V256_MASK_{ADD,SUB,MUL,DIV}PS/PD`, `OP_V128_*_BCAST`, `OP_V256_*_BCAST`); EVEX Byte 2 `L'L` field (0b00 = 128-bit, 0b01 = 256-bit); backend vtable methods `emit_vl_mask_arith` / `emit_vl_bcast_arith`; GAS emission with mask registers (`{k1}` / `{k1}{z}`) and broadcast decorators (`{1to4}`, `{1to8}`, `{1to2}`); `<immintrin.h>` intrinsics (`_mm_mask_*_ps/pd`, `_mm_maskz_*_ps/pd`, `_mm256_mask_*_ps/pd`, `_mm256_maskz_*_ps/pd`, `_mm_add_bcast_ps/pd`, `_mm256_add_bcast_ps/pd`); bit-exact scalar fallback lowering in `ast_lowering_builtins.c`. `make test-avx512` passes 24/24 runs with 82 distinct mnemonics.
 
 

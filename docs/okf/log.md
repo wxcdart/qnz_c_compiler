@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-11-28T23:00:02Z
+timestamp: 2026-12-01T01:42:53Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1851,3 +1851,12 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-11-28 — Updated `own-linker.md`
 - Sprint 284-288: C23 stdckdint, semihosting across 5 ISAs, AVX-512VL 128/256-bit extensions, PE/COFF and Mach-O gc-sections, C23 elifdef/unreachable
+
+## 2026-12-01 — Updated `isa-backends.md`
+- Mark AVX-512VL (Sprint 286) as implemented in isa-backends.md; move high-vector-registers/gather-scatter/sae to not-yet-implemented
+
+## 2026-12-01 — Updated `zero-rt.md`
+- Add semihosting traps section (Sprint 285) and update complex.c entry to include task 7.1a libgcc replacements (__muldc3, __mulsc3, __mulxc3, __popcountdi2)
+
+## 2026-12-01 — Updated `frontend-and-types.md`
+- Add C23 <stdckdint.h> checked arithmetic documentation (Sprint 284)

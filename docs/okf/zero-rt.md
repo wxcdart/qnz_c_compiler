@@ -4,7 +4,7 @@ title: Zero_RT — ZeroCC's Own Freestanding Runtime (Linux x86-64 + AArch64/RIS
 description: The zero_rt/ runtime (heap, strings, exit, minimal stdio with Ryū float formatting) compiled by zerocc itself, auto-linked by --zerocc-link, and the zeroc_main_wrapper entry routing that makes atexit work on a plain return from main.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-11-25T02:07:19Z
+timestamp: 2026-12-01T01:42:36Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -32,7 +32,7 @@ status: active
 - `core/exit.c` — `atexit`/`exit`/`abort` plus **`zeroc_main_wrapper`**: calls `main`, then `exit(status)`, so the atexit list runs on a plain `return` from `main`. **`zeroc_leak_main_wrapper`** (Sprint 169) is the `-fsanitize=leak` variant: it first calls `zeroc_rt_leak_report_set(1)`, then takes the same entry path; the own linker routes the `_start` stub through it when the driver requests it (and `exit()` honors `zeroc_rt_set_exit_override` — the leak report's exit 23 — only when the program would otherwise exit 0).
 - `core/stdio.c` — unbuffered `printf`/`fprintf`/`sprintf`/`snprintf`/`puts`/`putchar`; float formatting via vendored **Ryū** (`third_party/vendor/ryu/`, Apache-2.0 OR Boost-1.0: `d2fixed_buffered` for `%f`, `d2exp_buffered` for `%e`/`%g`) on hosted targets, or compact zero-table `bm_fmt_float` under `__BAREMETAL__` to conserve microcontroller Flash capacity.
 - `core/int128.c` — freestanding 128-bit integer div/mod/shift (`zc_udiv128`, `zc_sdiv128`, `zc_umod128`, `zc_smod128`, `zc_shl128_v`, `zc_shr128_v`, `zc_sar128_v`).
-- `complex/complex.c` (Sprint 144) — clean-room MIT complex double division (`__divdc3`) using scaled Smith's algorithm (CACM 1962, Alg 116) and ISO C99 Annex G.5.1 infinity/NaN recovery. Closes the last `libgcc` runtime dependency called by ZeroCC IR lowering; linked as `ZC_COMPLEX_OBJ` into `zerocc` for host static musl JIT symbol resolution, and compiled into target `zero_rt.a` archives.
+- `complex/complex.c` (Sprint 144 + task 7.1a) — clean-room MIT complex arithmetic libgcc replacements: `__divdc3` (complex double division, scaled Smith's algorithm, CACM 1962, Alg 116, ISO C99 Annex G.5.1 infinity/NaN recovery), `__muldc3` (complex double multiply), `__mulsc3` (complex float multiply), `__mulxc3` (complex long double multiply). Together with `__popcountdi2` (population count of a 64-bit integer), these close all `libgcc` runtime dependencies called by ZeroCC IR lowering; linked as `ZC_COMPLEX_OBJ` into `zerocc` for host static musl JIT symbol resolution, and compiled into target `zero_rt.a` archives. Differential test `test/jit/libgcc_replacement.c` covers bit-exact results including NaN/infinity recovery at `-O0`..`-O3`.
 - `dlfcn/dlfcn.c` (Sprint 143, host side) — self-hosting `dlopen`/`dlsym`/`dlclose`/`dlerror` for static musl builds: resolves symbols by parsing the running executable's own ELF `.symtab` via `/proc/self/exe`. Not part of target `zero_rt.a` archives; linked into `zerocc` ahead of whole-archived musl `libc.a`. See [host-runtime-and-portability.md](./host-runtime-and-portability.md) for the in-process dynamic loader architecture (`dynlink.c` adaptation) and baremetal/non-Linux porting model.
 
 ## Threading Architecture (Dual-Path & C11 `<threads.h>`)
@@ -159,6 +159,20 @@ intptr_t zeroc_rt_write(int fd, const void *buf, size_t count) {
     return count;
 }
 ```
+
+#### Semihosting Traps (`--semihosting`, Sprint 285)
+
+Baremetal programs can route system calls to a debugger host instead of a UART/BSP by passing `--semihosting`. The compiler emits an `OP_SEMIHOSTING` IR opcode lowered to a target-specific trap instruction:
+
+| Target ISA | Semihosting Trap |
+| :--- | :--- |
+| Thumb-2 / Thumb (AArch32) | `bkpt 0xab` (opcode `0xbeab`) |
+| ARM / AArch32 | `svc 0x123456` |
+| RISC-V 32 & 64 | `slli x0, x0, 31; ebreak; srai x0, x0, 7` |
+| AArch64 | `hlt 0xf000` |
+| x86-64 | non-trapping return 0 |
+
+`zero_rt/baremetal/os.c` implements `baremetal_semihosting_call` to route `sys_write`, `sys_read`, `sys_open`, `sys_close`, and `sys_exit` through these host semihosting traps when the flag is active, so baremetal binaries can print to the debugger console and terminate under host control without any UART hardware. All baremetal static archives (`zero_rt_baremetal_{thumb,aarch32,riscv32,riscv64,aarch64,x86_64}.a`) are rebuilt with semihosting support, and `make test-baremetal` verifies trap-instruction disassembly across Thumb, AArch32, and RISC-V 32/64.
 
 #### Core Halting on `exit()` or `abort()` (`core/exit.c`)
 On bare metal, a process cannot return to an OS. Calling `exit(code)` or returning from `main()` runs registered `atexit` functions and enters low-power sleep:
