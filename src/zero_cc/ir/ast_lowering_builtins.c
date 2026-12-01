@@ -736,6 +736,11 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 {"cvtdq2ps", OP_V512_CVTDQ2PS, 1}, {"cvtps2dq", OP_V512_CVTPS2DQ, 1}, {"cvttps2dq", OP_V512_CVTTPS2DQ, 1},
                 {"sqrtps", OP_V512_SQRTPS, 1}, {"sqrtpd", OP_V512_SQRTPD, 1},
                 {"pabsd", OP_V512_PABSD, 1}, {"pabsq", OP_V512_PABSQ, 1},
+                {"compressw", OP_V512_COMPRESSW, 1},
+                {"compressb", OP_V512_COMPRESSB, 1},
+                {"permi2b", OP_V512_PERMI2B, 3},
+                {"expandw", OP_V512_EXPANDW, 1},
+                {"expandb", OP_V512_EXPANDB, 1},
                 {"multishiftqb", OP_V512_MULTISHIFTQB, 2},
                 {"permb", OP_V512_PERMB, 2},
                 {"dpwssds", OP_V512_DPWSSDS, 3},
@@ -776,7 +781,15 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 c->used_avx = true;
                 int mask_mode = hw_maskz ? 2 : (hw_mask ? 1 : 0);
                 if (mask_mode > 0) {
-                    ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                    /* Byte/word expand/compress take 64/32-bit opmasks: imm selects the
+                     * opmask move width (0 = kmovw, 1 = kmovd, 2 = kmovq). */
+                    int kw = 0;
+                    size_t hl = strlen(hw_name);
+                    if ((strncmp(hw_name, "expand", 6) == 0 || strncmp(hw_name, "compress", 8) == 0) && hl > 1) {
+                        if (hw_name[hl - 1] == 'b') kw = 2;
+                        else if (hw_name[hl - 1] == 'w') kw = 1;
+                    }
+                    ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .imm = kw, .flags_out = 0xFF, .flags_in = 0xFF});
                 }
                 int vr = zc_alloc_temp(c), va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
                 if (mask_mode == 1 || nin == 3) zc_simd_emit_v512_load(c, vr, src_addr);

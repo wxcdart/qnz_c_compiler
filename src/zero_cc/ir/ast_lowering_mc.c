@@ -2160,7 +2160,11 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
 
             case OP_KMOVW_TO_K1:
-                if (c->emit_asm && BE(c)->emit_kmov_to_k1_asm) {
+                if (instr->imm != 0 && c->emit_asm && BE(c)->emit_kmov_to_k1_wide_asm) {
+                    BE(c)->emit_kmov_to_k1_wide_asm(c, phys_src1, (int)instr->imm, c->asm_out);
+                } else if (instr->imm != 0 && !c->emit_asm && BE(c)->emit_kmov_to_k1_wide) {
+                    BE(c)->emit_kmov_to_k1_wide(c, phys_src1, (int)instr->imm);
+                } else if (c->emit_asm && BE(c)->emit_kmov_to_k1_asm) {
                     BE(c)->emit_kmov_to_k1_asm(c, phys_src1, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->emit_kmov_to_k1) {
                     BE(c)->emit_kmov_to_k1(c, phys_src1);
@@ -2387,6 +2391,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             LOWER_V512_BINOP(OP_V512_PSLLVQ, v512_psllvq)
             LOWER_V512_BINOP(OP_V512_PSRLVQ, v512_psrlvq)
             LOWER_V512_BINOP(OP_V512_PSRAVQ, v512_psravq)
+            LOWER_V512_BINOP(OP_V512_PERMI2B, v512_permi2b)
             LOWER_V512_BINOP(OP_V512_MULTISHIFTQB, v512_multishiftqb)
             LOWER_V512_BINOP(OP_V512_PERMB, v512_permb)
             LOWER_V512_BINOP(OP_V512_DPWSSDS, v512_dpwssds)
@@ -2415,6 +2420,10 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             LOWER_V512_UNOP(OP_V512_PABSQ, v512_pabsq)
             LOWER_V512_UNOP(OP_V512_POPCNTQ, v512_popcntq)
             LOWER_V512_UNOP(OP_V512_POPCNTD, v512_popcntd)
+            LOWER_V512_UNOP(OP_V512_COMPRESSW, v512_compressw)
+            LOWER_V512_UNOP(OP_V512_COMPRESSB, v512_compressb)
+            LOWER_V512_UNOP(OP_V512_EXPANDW, v512_expandw)
+            LOWER_V512_UNOP(OP_V512_EXPANDB, v512_expandb)
             LOWER_V512_UNOP(OP_V512_EXPANDD, v512_expandd)
             LOWER_V512_UNOP(OP_V512_EXPANDQ, v512_expandq)
             LOWER_V512_UNOP(OP_V512_COMPRESSD, v512_compressd)

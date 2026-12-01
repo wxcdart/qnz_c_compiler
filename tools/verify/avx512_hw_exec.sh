@@ -13,7 +13,7 @@ fail=0
 for src in test/jit/avx512_*.c; do
     n=$(basename "$src" .c)
     for O in -O0 -O2; do
-        if ! "$ZC" -mavx512f -mavx512dq -mavx512bw -mavx512vl -mavx512cd -mavx512vnni -mavx512vpopcntdq -mavx512vbmi $O -c "$src" -o "$T/$n.o" ||
+        if ! "$ZC" -mavx512f -mavx512dq -mavx512bw -mavx512vl -mavx512cd -mavx512vnni -mavx512vpopcntdq -mavx512vbmi -mavx512vbmi2 $O -c "$src" -o "$T/$n.o" ||
            ! gcc -static "$T/$n.o" -o "$T/$n" -lm; then
             echo "FAIL build $n $O"; fail=1; continue
         fi

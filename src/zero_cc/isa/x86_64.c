@@ -1044,6 +1044,15 @@ static void x86_emit_kmov_to_k1(ZeroCCCompiler *c, int src_gpr) {
     x86_modrm(c, 3, 1, src_gpr & 7);
 }
 
+static void x86_emit_kmov_to_k1_wide(ZeroCCCompiler *c, int src_gpr, int width) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    /* kmovd k1, r32: VEX.L0.F2.0F.W0 92; kmovq k1, r64: VEX.L0.F2.0F.W1 92 (AVX512BW) */
+    x86_vex(c, 1, 3, width == 2 ? 1 : 0, 1, src_gpr, 0, 0);
+    me_emit_u8(c, 0x92);
+    x86_modrm(c, 3, 1, src_gpr & 7);
+}
+
 static void x86_emit_kmov_from_k1(ZeroCCCompiler *c, int dst_gpr) {
     c->used_avx512 = true;
     c->used_avx = true;
@@ -1424,6 +1433,10 @@ static void x86_emit_v512_psllvd(ZeroCCCompiler *c, int dst, int src1, int src2,
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x47);
 }
 
+static void x86_emit_v512_permi2b(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x75);
+}
+
 static void x86_emit_v512_multishiftqb(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 1, 0x83);
 }
@@ -1494,6 +1507,22 @@ static void x86_emit_v512_pabsd(ZeroCCCompiler *c, int dst, int src, int mask_mo
 
 static void x86_emit_v512_pabsq(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
     x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0x1F, false);
+}
+
+static void x86_emit_v512_compressw(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0x63, true);
+}
+
+static void x86_emit_v512_compressb(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 0, 0x63, true);
+}
+
+static void x86_emit_v512_expandw(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0x62, false);
+}
+
+static void x86_emit_v512_expandb(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 0, 0x62, false);
 }
 
 static void x86_emit_v512_popcntq(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
@@ -3579,6 +3608,7 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_vorps = x86_emit_v512_orps,
     .emit_v512_vxorps = x86_emit_v512_vxorps,
     .emit_kmov_to_k1 = x86_emit_kmov_to_k1,
+    .emit_kmov_to_k1_wide = x86_emit_kmov_to_k1_wide,
     .emit_kmov_from_k1 = x86_emit_kmov_from_k1,
     .emit_kmov_to_k = x86_emit_kmov_to_k,
     .emit_kmov_from_k = x86_emit_kmov_from_k,
@@ -3631,6 +3661,7 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_pminuq = x86_emit_v512_pminuq,
     .emit_v512_pmaxuq = x86_emit_v512_pmaxuq,
     .emit_v512_psllvd = x86_emit_v512_psllvd,
+    .emit_v512_permi2b = x86_emit_v512_permi2b,
     .emit_v512_multishiftqb = x86_emit_v512_multishiftqb,
     .emit_v512_permb = x86_emit_v512_permb,
     .emit_v512_dpwssds = x86_emit_v512_dpwssds,
@@ -3649,8 +3680,13 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_sqrtpd = x86_emit_v512_sqrtpd,
     .emit_v512_pabsd = x86_emit_v512_pabsd,
     .emit_v512_pabsq = x86_emit_v512_pabsq,
+    .emit_v512_permi2b = x86_emit_v512_permi2b,
     .emit_v512_popcntq = x86_emit_v512_popcntq,
     .emit_v512_popcntd = x86_emit_v512_popcntd,
+    .emit_v512_compressw = x86_emit_v512_compressw,
+    .emit_v512_compressb = x86_emit_v512_compressb,
+    .emit_v512_expandw = x86_emit_v512_expandw,
+    .emit_v512_expandb = x86_emit_v512_expandb,
     .emit_v512_conflictd = x86_emit_v512_conflictd,
     .emit_v512_conflictq = x86_emit_v512_conflictq,
     .emit_v512_expandd = x86_emit_v512_expandd,
@@ -3892,6 +3928,7 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_vorps_asm = x86_emit_v512_orps_asm,
     .emit_v512_vxorps_asm = x86_emit_v512_vxorps_asm,
     .emit_kmov_to_k1_asm = x86_emit_kmov_to_k1_asm,
+    .emit_kmov_to_k1_wide_asm = x86_emit_kmov_to_k1_wide_asm,
     .emit_kmov_from_k1_asm = x86_emit_kmov_from_k1_asm,
     .emit_kmov_to_k_asm = x86_emit_kmov_to_k_asm,
     .emit_kmov_from_k_asm = x86_emit_kmov_from_k_asm,
@@ -3962,8 +3999,13 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_sqrtpd_asm = x86_emit_v512_sqrtpd_asm,
     .emit_v512_pabsd_asm = x86_emit_v512_pabsd_asm,
     .emit_v512_pabsq_asm = x86_emit_v512_pabsq_asm,
+    .emit_v512_permi2b_asm = x86_emit_v512_permi2b_asm,
     .emit_v512_popcntq_asm = x86_emit_v512_popcntq_asm,
     .emit_v512_popcntd_asm = x86_emit_v512_popcntd_asm,
+    .emit_v512_compressw_asm = x86_emit_v512_compressw_asm,
+    .emit_v512_compressb_asm = x86_emit_v512_compressb_asm,
+    .emit_v512_expandw_asm = x86_emit_v512_expandw_asm,
+    .emit_v512_expandb_asm = x86_emit_v512_expandb_asm,
     .emit_v512_conflictd_asm = x86_emit_v512_conflictd_asm,
     .emit_v512_conflictq_asm = x86_emit_v512_conflictq_asm,
     .emit_v512_expandd_asm = x86_emit_v512_expandd_asm,

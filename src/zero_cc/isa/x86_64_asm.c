@@ -2230,6 +2230,11 @@ static void x86_emit_kmov_to_k1_asm(ZeroCCCompiler *c, int src_gpr, FILE *out) {
     fprintf(out, "\tkmovw\t%%%s,%%k1\n", x86_reg32_name(src_gpr));
 }
 
+static void x86_emit_kmov_to_k1_wide_asm(ZeroCCCompiler *c, int src_gpr, int width, FILE *out) {
+    if (width == 2) fprintf(out, "\tkmovq\t%%%s,%%k1\n", BE(c)->get_hw_reg_name(src_gpr));
+    else fprintf(out, "\tkmovd\t%%%s,%%k1\n", x86_reg32_name(src_gpr));
+}
+
 static void x86_emit_kmov_from_k1_asm(ZeroCCCompiler *c, int dst_gpr, FILE *out) {
     (void)c;
     fprintf(out, "\tkmovw\t%%k1,%%%s\n", x86_reg32_name(dst_gpr));
@@ -2466,6 +2471,9 @@ static void x86_emit_v512_conflictq_asm(ZeroCCCompiler *c, int dst, int src, int
 static void x86_emit_v512_psllvd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpsllvd", dst, src1, src2, mask_mode, out);
 }
+static void x86_emit_v512_permi2b_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vpermi2b", dst, src1, src2, mask_mode, out);
+}
 static void x86_emit_v512_multishiftqb_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpmultishiftqb", dst, src1, src2, mask_mode, out);
 }
@@ -2519,6 +2527,18 @@ static void x86_emit_v512_pabsd_asm(ZeroCCCompiler *c, int dst, int src, int mas
 }
 static void x86_emit_v512_pabsq_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
     x86_emit_v512_unop_asm(c, "vpabsq", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_compressw_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpcompressw", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_compressb_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpcompressb", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_expandw_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpexpandw", dst, src, mask_mode, out);
+}
+static void x86_emit_v512_expandb_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    x86_emit_v512_unop_asm(c, "vpexpandb", dst, src, mask_mode, out);
 }
 static void x86_emit_v512_popcntq_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
     x86_emit_v512_unop_asm(c, "vpopcntq", dst, src, mask_mode, out);

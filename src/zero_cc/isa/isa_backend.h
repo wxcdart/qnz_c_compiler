@@ -276,6 +276,7 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_vxorps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
     /* AVX-512 Opmask and Predication (Sprint 201 & Sprint 205) */
     void (*emit_kmov_to_k1_asm)(ZeroCCCompiler *c, int src_gpr, FILE *out);
+    void (*emit_kmov_to_k1_wide_asm)(ZeroCCCompiler *c, int src_gpr, int width, FILE *out); /* width 1 = kmovd, 2 = kmovq */
     void (*emit_kmov_from_k1_asm)(ZeroCCCompiler *c, int dst_gpr, FILE *out);
     void (*emit_kmov_to_k_asm)(ZeroCCCompiler *c, int k_dst, int src_gpr, FILE *out);
     void (*emit_kmov_from_k_asm)(ZeroCCCompiler *c, int dst_gpr, int k_src, FILE *out);
@@ -329,6 +330,7 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_pminuq_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_pmaxuq_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_psllvd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_permi2b_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_multishiftqb_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_permb_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_dpwssds_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
@@ -349,6 +351,10 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_pabsq_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_popcntq_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_popcntd_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_compressw_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_compressb_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_expandw_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_expandb_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_conflictd_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_conflictq_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_expandd_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
@@ -677,6 +683,7 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_vxorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
     /* AVX-512 Opmask and Predication (Sprint 201 & Sprint 205) */
     void (*emit_kmov_to_k1)(ZeroCCCompiler *c, int src_gpr);
+    void (*emit_kmov_to_k1_wide)(ZeroCCCompiler *c, int src_gpr, int width); /* width 1 = kmovd, 2 = kmovq */
     void (*emit_kmov_from_k1)(ZeroCCCompiler *c, int dst_gpr);
     void (*emit_kmov_to_k)(ZeroCCCompiler *c, int k_dst, int src_gpr);
     void (*emit_kmov_from_k)(ZeroCCCompiler *c, int dst_gpr, int k_src);
@@ -730,6 +737,7 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_pminuq)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_pmaxuq)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_psllvd)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_permi2b)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_multishiftqb)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_permb)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_dpwssds)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
@@ -750,6 +758,10 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_pabsq)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_popcntq)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_popcntd)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_compressw)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_compressb)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_expandw)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_expandb)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_conflictd)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_conflictq)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_expandd)(ZeroCCCompiler *c, int dst, int src, int mask_mode);

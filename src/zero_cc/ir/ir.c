@@ -596,6 +596,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ:
             case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ:
             case OP_V512_MULTISHIFTQB:
+            case OP_V512_PERMI2B:
             case OP_V512_PERMB:
             case OP_V512_DPWSSDS:
             case OP_V512_DPWSSD:
@@ -609,6 +610,8 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD: case OP_V512_PABSD: case OP_V512_PABSQ:
             case OP_V512_EXPANDD: case OP_V512_EXPANDQ:
             case OP_V512_COMPRESSD: case OP_V512_COMPRESSQ:
+            case OP_V512_COMPRESSW: case OP_V512_COMPRESSB:
+            case OP_V512_EXPANDW: case OP_V512_EXPANDB:
                 fprintf(f, "%s zmm%u, zmm%u%s", ir_opcode_name(instr->op), instr->temp_dest, instr->temp_src1, instr->cond == 2 ? "{k1}{z}" : (instr->cond == 1 ? "{k1}" : ""));
                 break;
             case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT:
