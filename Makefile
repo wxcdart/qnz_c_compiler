@@ -148,7 +148,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor bootstrap sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -453,6 +453,10 @@ doctor:
 bootstrap:
 	@chmod +x tools/toolchain/bootstrap.sh
 	@sh tools/toolchain/bootstrap.sh
+
+# Release readiness scorecard (tasks 7.9 / 7.10).
+scorecard:
+	@python3 tools/verify/scorecard.py
 
 # Reproducibility: rebuild the x86_64 sysroot twice and compare manifests.
 sysroot-repro: $(ZC_BIN) $(SYSROOT_RT)
