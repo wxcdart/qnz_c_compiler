@@ -369,6 +369,7 @@ static ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, i
     comp->is_thumb = (opts->is_thumb != 0);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
+    comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
     comp->opt_level = (OptLevel)opts->opt_level;
     comp->omit_frame_pointer = opts->omit_frame_pointer;
     comp->no_builtin_all = opts->no_builtin_all != 0;
@@ -455,6 +456,7 @@ static ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *s
     comp->is_thumb = (opts->is_thumb != 0);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
+    comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
 
     comp->opt_level = (OptLevel)opts->opt_level;
     comp->omit_frame_pointer = opts->omit_frame_pointer;
@@ -883,6 +885,7 @@ static int compile_object_single(CompileOptions *opts, const char *input,
     comp->is_thumb = (opts->is_thumb != 0);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
+    comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
 
     /* Store optimization level in compiler for use by ast_lowering */
     comp->opt_level = (OptLevel)opts->opt_level;
@@ -1992,6 +1995,27 @@ static bool find_rv32_musl_prefix(char *out, size_t out_len) {
     return true;
 }
 
+static bool x86_zero_rt_archive_available(const CompileOptions *opts) {
+    const char *env_var = opts->baremetal ? "ZERO_RT_BAREMETAL_A" : "ZERO_RT_A";
+    const char *rt_env = getenv(env_var);
+    if (rt_env && rt_env[0]) {
+        return access(rt_env, R_OK) == 0;
+    }
+
+    char self[512];
+    ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
+    if (n <= 0) return false;
+    self[n] = '\0';
+    char *slash = strrchr(self, '/');
+    if (!slash) return false;
+    *slash = '\0';
+
+    char rt_path[1024];
+    const char *rt_filename = opts->baremetal ? "zero_rt_baremetal.a" : "zero_rt.a";
+    snprintf(rt_path, sizeof(rt_path), "%s/../lib/%s", self, rt_filename);
+    return access(rt_path, R_OK) == 0;
+}
+
 static int compile_and_link(CompileOptions *opts) {
     if (opts->is_pe) {
         if (opts->input_count == 0) return 1;
@@ -2329,6 +2353,8 @@ static int compile_and_link(CompileOptions *opts) {
 
     /* Get target ISA (also decides the intermediate-object strategy below). */
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
+    opts->zerocc_rt_linked = target_isa == ISA_X86_64 &&
+        !opts->no_zerocc_rt && x86_zero_rt_archive_available(opts);
 
     /* All target ISAs (x86-64, aarch64, riscv64, riscv32) default to direct
      * RAW binary object emission via elf_writer, validated by the 44/44 cross-ISA

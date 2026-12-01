@@ -225,5 +225,12 @@ long double _Complex __mulxc3(long double a, long double b,
 }
 
 int __popcountdi2(long long a) {
-    return __builtin_popcountll((unsigned long long)a);
+    unsigned long long x = (unsigned long long)a;
+    x -= (x >> 1) & 0x5555555555555555ULL;
+    x = (x & 0x3333333333333333ULL) + ((x >> 2) & 0x3333333333333333ULL);
+    x = (x + (x >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
+    x += x >> 8;
+    x += x >> 16;
+    x += x >> 32;
+    return (int)(x & 0x7F);
 }

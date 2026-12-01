@@ -39,6 +39,9 @@ static bool instr_is_adce_root(Instr *instr) {
         case OP_STORE_32:
         case OP_STORE_64:
         case OP_FSTORE:
+        case OP_FLD_M64REAL:
+        case OP_FSTP_M64REAL:
+        case OP_FSTP_M80REAL:
         case OP_VSTORE:
         case OP_V256_STORE:
         case OP_V512_STORE:

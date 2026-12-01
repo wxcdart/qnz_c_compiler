@@ -29,7 +29,8 @@ static bool loop_delete_has_external_side_effect(uint16_t op) {
         case OP_ATOMIC_XADD: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:
         case OP_ATOMIC_XCHG: case OP_ATOMIC_OR: case OP_ATOMIC_AND: case OP_ATOMIC_XOR:
         case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64:
-        case OP_STORE128: case OP_FSTORE: case OP_VSTORE: case OP_V256_STORE:
+        case OP_STORE128: case OP_FSTORE: case OP_FLD_M64REAL: case OP_FSTP_M64REAL:
+        case OP_FSTP_M80REAL: case OP_VSTORE: case OP_V256_STORE:
         case OP_V512_STORE: case OP_V512_MASK_STORE: case OP_VSTORESS: case OP_VSTORESD:
         case OP_VSTORESS_RAW: case OP_KMOVW_TO_K1: case OP_SVE_ST1:
         case OP_RVV_VSE: case OP_RVV_VSSE: case OP_RVV_VSUXEI:

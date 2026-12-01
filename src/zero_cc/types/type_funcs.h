@@ -240,8 +240,10 @@ static inline ZeroCCType zero_cc_type_complex(const ZeroCCType *elem) {
             t.base = zero_cc_type_alloc_base(&d);
             t.size = 16;
             t.align = 16;
-            t.is_long_double = false;
-            t.is_float128 = false;
+            /* Preserve is_long_double/is_float128 so consumers can tell a
+             * _Complex long double / _Complex _Float128 return from a
+             * _Complex double / _Complex float return - the ABI return
+             * convention differs (x87 ST0:ST1 vs SSE xmm0:xmm1). */
         } else {
             t.base = zero_cc_type_alloc_base(elem);
             t.size = elem->size * 2;

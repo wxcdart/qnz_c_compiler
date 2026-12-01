@@ -50,6 +50,7 @@ typedef struct {
     int zerocc_link;      /* --zerocc-link: link with ZeroCC's own linker (T2) */
     int zerocc_link_pie;  /* --zerocc-link-pie: static-PIE variant (x86-64) */
     int no_zerocc_rt;     /* --no-zerocc-rt: don't auto-link zero_rt.a */
+    int zerocc_rt_linked; /* Internal: compiling TU for a link that includes zero_rt */
     const char *libs[32]; /* -l<lib> */
     int lib_count;
     const char *target_arch; /* --target */

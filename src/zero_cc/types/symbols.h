@@ -283,6 +283,7 @@ typedef struct ZeroCCCompiler {
     /* Backend pointers */
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     int jit_mode;                         /* 1 when compiling for --run JIT */
+    bool zerocc_rt_linked;                /* output link includes ZeroCC's runtime ABI */
     int jit_argc;                         /* JIT main argc (if >0) */
     char **jit_argv;                      /* JIT main argv */
     int had_error;

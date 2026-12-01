@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-01T01:45:28Z
+timestamp: 2026-12-01T04:56:30Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1866,3 +1866,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `ir-and-regalloc.md`
 - Correct stale 'dominators not implemented' note — dominators implemented in Sprint 149
+
+## 2026-12-01 — Updated `abi-sysv-x86_64.md`
+- Document long-double external ABI and runtime helper convention
+
+## 2026-12-01 — Updated `optimization-passes.md`
+- Preserve implicit x87 ABI operations through optimization

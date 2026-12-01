@@ -968,6 +968,20 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             bool is_callee_variadic = (callee_fn && callee_fn->is_variadic) ||
                 (name && (strcmp(name, "printf") == 0 || strcmp(name, "sprintf") == 0 ||
                           strcmp(name, "snprintf") == 0 || strcmp(name, "fprintf") == 0));
+            /* External (host-compiled) callees use the host ABI: long double
+             * args on the stack as 80-bit extended, _Complex long double
+             * returned in x87 ST0:ST1.  Internal zerocc callees use zerocc's
+             * own ABI (long double in XMM, _Complex long double in xmm0:xmm1).
+             * A direct callee is "external" when it is only a prototype or
+             * is not registered in zerocc's function table. Indirect calls
+             * retain the function-pointer ABI. */
+            bool callee_is_external = !is_indirect_call &&
+                (!callee_fn || callee_fn->is_prototype);
+            bool runtime_mulxc3_uses_internal_abi = c->zerocc_rt_linked &&
+                name && strcmp(name, "__mulxc3") == 0;
+            bool callee_uses_x87_long_double_abi =
+                c->isa == ISA_X86_64 && !callee_is_ms_abi &&
+                callee_is_external && !runtime_mulxc3_uses_internal_abi;
             int named_params = callee_fn ? (int)callee_fn->param_count :
                 (name && strcmp(name, "printf") == 0 ? 1 :
                  (name && (strcmp(name, "sprintf") == 0 || strcmp(name, "fprintf") == 0) ? 2 :
@@ -985,9 +999,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 int temp = lower_expr(c, arena, arg);
                 bool abi_float_arg = false; /* Sprint 115m: set below */
+                bool arg_is_long_double = false; /* long double args ride the stack as 80-bit extended */
                 if (eff_param_count > 0 && param_idx < eff_param_count) {
                     const ZeroCCType *pt = &eff_params[param_idx];
                     bool param_is_fp = (pt->tag == TYPE_FLOAT || pt->tag == TYPE_DOUBLE);
+                    arg_is_long_double = pt->is_long_double;
                     /* Sprint 115m: a NON-variadic `float` parameter must be
                      * marshalled as a real 32-bit float in the low half of
                      * the FP register (the SysV float ABI). ZeroCC keeps
@@ -1461,6 +1477,44 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int_spill_offsets[int_arg_idx] = slot;
                         int_arg_idx++;
                     }
+                } else if (arg_is_long_double && callee_uses_x87_long_double_abi) {
+                    /* System V AMD64 ABI (host convention): `long double`
+                     * arguments are passed on the stack as 80-bit extended
+                     * precision (16-byte aligned slots). ZeroCC models
+                     * `long double` as a double in the low 8 bytes, so convert
+                     * double -> 80-bit via x87 at the call boundary and record
+                     * the two 8-byte chunks as int stack args for the call
+                     * site to push.  Internal zerocc callees keep the existing
+                     * XMM/double-model convention. */
+                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                    c->current_stack_frame += 8;
+                    int32_t double_slot = c->current_stack_frame;
+                    ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -double_slot);
+
+                    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+                    c->current_stack_frame += 16;
+                    int32_t arg_slot = c->current_stack_frame;
+                    /* Zero the full 16-byte slot first so the 6 padding
+                     * bytes after the 10-byte 80-bit value are clean. */
+                    int z8 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, z8, 0);
+                    ir_emit_store(c, z8, BE(c)->fp_reg, -arg_slot);
+                    ir_emit_store(c, z8, BE(c)->fp_reg, -(arg_slot - 8));
+                    /* fld m64real [fp - double_slot] -> ST0 (80-bit);
+                     * fstp m80real [fp - arg_slot] -> store 10 bytes of 80-bit
+                     * (bytes 0-9); bytes 10-15 remain zero from above. */
+                    ir_emit_fld_m64real(c, -double_slot);
+                    ir_emit_fstp_m80real(c, -arg_slot);
+
+                    for (int ch = 0; ch < 2 && int_arg_idx < IR_CALL_MAX_ARGS; ch++) {
+                        int_spill_stack_pos[int_arg_idx] = (uint8_t)(stack_arg_count++);
+                        /* Frame offsets are negative from the frame base:
+                         * larger positive slot indices map to lower
+                         * addresses, so the high 8-byte chunk is arg_slot-8. */
+                        int_spill_offsets[int_arg_idx] = arg_slot - ch * 8;
+                        int_arg_idx++;
+                    }
+                    c->last_expr_is_float = 0;
                 } else if (c->last_expr_is_float) {
                     /* Float argument: spill it to a stack slot via IR. The first
                      * fp_regs_avail go into FP registers (stream order); the rest
@@ -2402,6 +2456,19 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
 
                 if (is_fp) {
+                    /* _Complex long double returns in x87 ST0:ST1 for
+                     * external (host-compiled) callees (SysV AMD64 ABI),
+                     * but in xmm0:xmm1 for internal zerocc callees
+                     * (zerocc's own ABI). */
+                    if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
+                        /* ST0 (real) at [fp - cres_off], ST1 (imag) at
+                         * [fp - cres_off + 8] (8 bytes above real since the
+                         * frame grows downward). */
+                        ir_emit_fstp_m64real(c, -cres_off);           /* real */
+                        ir_emit_fstp_m64real(c, -(cres_off - 8));     /* imag */
+                        c->last_expr_is_float = 0;
+                        return caddr;
+                    }
                     if (call_ir_idx < ir_get_count(c)) {
                         /* Keep VREG_F0/VREG_F1 (xmm0/xmm1) live across the call */
                         Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];

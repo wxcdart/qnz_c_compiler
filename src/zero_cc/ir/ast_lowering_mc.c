@@ -3,6 +3,7 @@
 #include "zero_cc/ir/ast_lowering_internal.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/dwarf/dwarf.h"
+#include "zero_cc/isa/x86_64_common.h"
 
 /* Emit function prologue directly (without IR instruction) */
 void emit_prologue_mc(ZeroCCCompiler *c, size_t frame_size) {
@@ -1465,6 +1466,33 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                     BE(c)->emit_store_fp(c, phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64));
                 }
                 break;
+
+            /* x87 80-bit extended ops for long-double ABI interop (x86-64 SysV).
+             * The x87 stack is implicit: each FLD pushes, each FSTP pops. */
+            case OP_FLD_M64REAL: {
+                /* fld m64real [base + disp]: DD /0 */
+                if (c->isa != ISA_X86_64) break;
+                int base = zero_cc_frame_base_reg(c);
+                int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+                x86_emit_x87_fld_m64real(c, base, disp);
+                break;
+            }
+            case OP_FSTP_M64REAL: {
+                /* fstp m64real [base + disp]: DD /3 */
+                if (c->isa != ISA_X86_64) break;
+                int base = zero_cc_frame_base_reg(c);
+                int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+                x86_emit_x87_fstp_m64real(c, base, disp);
+                break;
+            }
+            case OP_FSTP_M80REAL: {
+                /* fstp m80real [base + disp]: DB /7 */
+                if (c->isa != ISA_X86_64) break;
+                int base = zero_cc_frame_base_reg(c);
+                int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+                x86_emit_x87_fstp_m80real(c, base, disp);
+                break;
+            }
 
             case OP_FADD:
                 if (BE(c)->emit_fp_add) {

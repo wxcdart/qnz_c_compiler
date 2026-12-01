@@ -189,7 +189,9 @@ static bool stack_slot_is_invariant_in_loop(ZeroCCCompiler *c, int offset, int *
         }
         if (ins->op == OP_STORE_BYTE || ins->op == OP_STORE_16 ||
             ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
-            ins->op == OP_FSTORE || ins->op == OP_VSTORE ||
+            ins->op == OP_FSTORE || ins->op == OP_FSTP_M64REAL ||
+            ins->op == OP_FSTP_M80REAL || ins->op == OP_VSTORE ||
+            ins->op == OP_FLD_M64REAL ||
             ins->op == OP_VSTORESS || ins->op == OP_VSTORESD ||
             ins->op == OP_ATOMIC_XADD || ins->op == OP_ATOMIC_OR ||
             ins->op == OP_ATOMIC_AND || ins->op == OP_ATOMIC_XOR ||
@@ -344,6 +346,9 @@ static bool instr_has_moving_side_effects(Instr *instr) {
         case OP_STORE_32:
         case OP_STORE_64:
         case OP_FSTORE:
+        case OP_FLD_M64REAL:
+        case OP_FSTP_M64REAL:
+        case OP_FSTP_M80REAL:
         case OP_VSTORE:
         case OP_V256_STORE:
         case OP_V512_STORE:
@@ -731,6 +736,8 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
                 }
                 store_count++;
             } else if (ins->op == OP_VSTORE || ins->op == OP_FSTORE ||
+                       ins->op == OP_FLD_M64REAL || ins->op == OP_FSTP_M64REAL ||
+                       ins->op == OP_FSTP_M80REAL ||
                        ins->op == OP_VSTORESS || ins->op == OP_VSTORESD) {
                 safe = false;
                 break;

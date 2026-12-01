@@ -1037,6 +1037,26 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             return;
 
+        /* x87 80-bit extended ops for long-double ABI interop (x86-64 SysV). */
+        case OP_FLD_M64REAL: {
+            const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
+            int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+            fprintf(out, "\tfldl\t%d(%%%s)\n", disp, base_name);
+            return;
+        }
+        case OP_FSTP_M64REAL: {
+            const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
+            int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+            fprintf(out, "\tfstpl\t%d(%%%s)\n", disp, base_name);
+            return;
+        }
+        case OP_FSTP_M80REAL: {
+            const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
+            int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+            fprintf(out, "\tfstpt\t%d(%%%s)\n", disp, base_name);
+            return;
+        }
+
         case OP_FADD:
             if (BE(c)->emit_fp_add_asm) {
                 BE(c)->emit_fp_add_asm(c, phys_dst, phys_src1, phys_src2, out);

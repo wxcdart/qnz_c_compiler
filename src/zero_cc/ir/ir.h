@@ -659,6 +659,15 @@ typedef enum {
     OP_V256_SUBPD_BCAST,
     OP_V256_MULPD_BCAST,
     OP_V256_DIVPD_BCAST,
+
+    /* x87 80-bit extended-precision ops for long-double ABI interop (x86-64
+     * System V passes long double args on the stack as 80-bit extended and
+     * returns _Complex long double in ST0:ST1). Appended to preserve existing
+     * opcode values. The implicit x87 stack must be balanced: FLD pushes and
+     * FSTP pops. temp_dest is TEMP_NONE; the frame-relative offset is in imm64. */
+    OP_FLD_M64REAL,    /* fld m64real [fp + offset]: load 64-bit double as 80-bit */
+    OP_FSTP_M64REAL,   /* fstp m64real [fp + offset]: store ST0 as 64-bit double */
+    OP_FSTP_M80REAL,   /* fstp m80real [fp + offset]: store ST0 as 80-bit extended */
 } Opcode;
 
 #define OP_SVE_UADDV OP_SVE_ADDV
@@ -768,6 +777,9 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_FSUB: return "FSUB";
         case OP_FMUL: return "FMUL";
         case OP_FDIV: return "FDIV";
+        case OP_FLD_M64REAL: return "FLD_M64REAL";
+        case OP_FSTP_M64REAL: return "FSTP_M64REAL";
+        case OP_FSTP_M80REAL: return "FSTP_M80REAL";
         case OP_FMOV: return "FMOV";
         case OP_VADDSS: return "VADDSS";
         case OP_VSUBSS: return "VSUBSS";
@@ -1787,6 +1799,21 @@ static inline void ir_emit_fload(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t
 /* Float store to stack (offset may exceed int16 range for large frames) */
 static inline void ir_emit_fstore(ZeroCCCompiler *c, uint32_t temp_src, uint32_t temp_base, int offset) {
     ir_emit(c, (Instr){.op = OP_FSTORE, .temp_dest= TEMP_NONE, .temp_src1 = temp_src, .temp_src2 = temp_base, .imm = (int16_t)offset, .imm64 = offset, .label_idx = 0});
+}
+
+/* x87: fld m64real [fp + offset] — load 64-bit double as 80-bit extended onto ST0 */
+static inline void ir_emit_fld_m64real(ZeroCCCompiler *c, int offset) {
+    ir_emit(c, (Instr){.op = OP_FLD_M64REAL, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = (int16_t)offset, .imm64 = offset, .label_idx = 0});
+}
+
+/* x87: fstp m64real [fp + offset] — store ST0 as 64-bit double, pop */
+static inline void ir_emit_fstp_m64real(ZeroCCCompiler *c, int offset) {
+    ir_emit(c, (Instr){.op = OP_FSTP_M64REAL, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = (int16_t)offset, .imm64 = offset, .label_idx = 0});
+}
+
+/* x87: fstp m80real [fp + offset] — store ST0 as 80-bit extended, pop */
+static inline void ir_emit_fstp_m80real(ZeroCCCompiler *c, int offset) {
+    ir_emit(c, (Instr){.op = OP_FSTP_M80REAL, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = (int16_t)offset, .imm64 = offset, .label_idx = 0});
 }
 
 /* Float add: dest = src1 + src2 */

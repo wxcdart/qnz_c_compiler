@@ -32,6 +32,47 @@ static inline void x86_rex(ZeroCCCompiler *c, int w, int r, int x, int b) {
     }
 }
 
+/* --------------------------------------------------------------------------
+ * x87 80-bit extended-precision helpers for long-double ABI interop.
+ *
+ * System V AMD64 passes `long double` arguments on the stack as 80-bit
+ * extended (16-byte slots) and returns `_Complex long double` in ST0:ST1.
+ * ZeroCC models `long double` as double precision internally, so the
+ * arguments are converted at the call boundary.  x87 load/store performs
+ * the double <-> 80-bit extended conversion automatically, so no manual
+ * bit extraction is required.
+ *
+ * All three are frame-relative (disp32) stores/loads balanced on the x87
+ * stack (each `fld` is matched by a later `fstp`, net zero stack depth).
+ * -------------------------------------------------------------------------- */
+
+/* fld m64real: DD /0  — load 64-bit double from memory as 80-bit into ST0 */
+static inline void x86_emit_x87_fld_m64real(ZeroCCCompiler *c, int base_reg, int32_t offset) {
+    x86_rex(c, 0, 0, 0, (base_reg >> 3) & 1);
+    me_emit_u8(c, 0xDD);
+    x86_modrm(c, 2, 0, base_reg & 7);   /* mod=10 (disp32), reg=0 (/0), rm=base */
+    if ((base_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    me_emit_u32(c, (uint32_t)offset);
+}
+
+/* fstp m64real: DD /3  — store ST0 (80-bit) as 64-bit double to memory, pop */
+static inline void x86_emit_x87_fstp_m64real(ZeroCCCompiler *c, int base_reg, int32_t offset) {
+    x86_rex(c, 0, 0, 0, (base_reg >> 3) & 1);
+    me_emit_u8(c, 0xDD);
+    x86_modrm(c, 2, 3, base_reg & 7);   /* mod=10 (disp32), reg=3 (/3), rm=base */
+    if ((base_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    me_emit_u32(c, (uint32_t)offset);
+}
+
+/* fstp m80real: DB /7  — store ST0 (80-bit) to memory as 80-bit, pop */
+static inline void x86_emit_x87_fstp_m80real(ZeroCCCompiler *c, int base_reg, int32_t offset) {
+    x86_rex(c, 0, 0, 0, (base_reg >> 3) & 1);
+    me_emit_u8(c, 0xDB);
+    x86_modrm(c, 2, 7, base_reg & 7);   /* mod=10 (disp32), reg=7 (/7), rm=base */
+    if ((base_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    me_emit_u32(c, (uint32_t)offset);
+}
+
 /* VEX prefix emitter:
  * mm: 1 = 0F, 2 = 0F 38, 3 = 0F 3A
  * pp: 0 = none, 1 = 66, 2 = F3, 3 = F2
