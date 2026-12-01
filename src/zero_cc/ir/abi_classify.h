@@ -158,6 +158,12 @@ static inline bool zero_cc_abi_vec256_in_ymm(const ZeroCCCompiler *c, const Zero
            type && type->tag == TYPE_USER_0 && type->size == 32 && zero_cc_type_is_vector(type);
 }
 
+/* Same for 64-byte vectors (__m512 & co) with -mavx512f: one ZMM register. */
+static inline bool zero_cc_abi_vec512_in_zmm(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
+    return c && c->isa == ISA_X86_64 && c->has_avx512f && !is_ms_abi && !c->is_win64_abi &&
+           type && type->tag == TYPE_USER_0 && type->size == 64 && zero_cc_type_is_vector(type);
+}
+
 static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
     if (!type) return false;
     if (c && c->isa == ISA_X86_64 && (is_ms_abi || c->is_win64_abi)) {
@@ -171,6 +177,7 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
     }
     if (type->tag == TYPE_USER_0 && zero_cc_type_is_vector(type)) {
         if (zero_cc_abi_vec256_in_ymm(c, type, is_ms_abi)) return false;
+        if (zero_cc_abi_vec512_in_zmm(c, type, is_ms_abi)) return false;
         return type->size > 16;
     }
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
@@ -186,6 +193,14 @@ static inline bool zero_cc_abi_vec256_in_ymm_cur(const ZeroCCCompiler *c, const 
         is_ms = c->functions[c->lowering.current_func_idx].is_ms_abi;
     }
     return zero_cc_abi_vec256_in_ymm(c, type, is_ms);
+}
+
+static inline bool zero_cc_abi_vec512_in_zmm_cur(const ZeroCCCompiler *c, const ZeroCCType *type) {
+    bool is_ms = false;
+    if (c && c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
+        is_ms = c->functions[c->lowering.current_func_idx].is_ms_abi;
+    }
+    return zero_cc_abi_vec512_in_zmm(c, type, is_ms);
 }
 
 static inline bool zero_cc_abi_type_uses_sret(const ZeroCCCompiler *c, const ZeroCCType *type) {

@@ -28,6 +28,7 @@ typedef struct {
 #define ZC_FPSLOT_OFF_MASK 0xFFFFFF
 #define ZC_FPSLOT_V128 1
 #define ZC_FPSLOT_V256 2
+#define ZC_FPSLOT_V512 3
 /* Per-function cap on calls tracked in the call side tables below. */
 #define ZC_MAX_TRACKED_CALLS 2048
 

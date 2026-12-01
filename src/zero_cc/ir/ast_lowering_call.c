@@ -1952,7 +1952,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * 24+, see ZC_FPSLOT_*). Falls back to the legacy chunk
                      * convention past XMM7 and past the 64-call side table. */
                     bool arg_is_vec_xmm = false;
-                    if (is_mem_struct && (arg_struct_sz == 16 || (arg_struct_sz == 32 && c->has_avx)) && !callee_is_ms_abi &&
+                    if (is_mem_struct && (arg_struct_sz == 16 || (arg_struct_sz == 32 && c->has_avx) ||
+                                         (arg_struct_sz == 64 && c->has_avx512f)) && !callee_is_ms_abi &&
                         zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
                         fp_stream < fp_regs_avail && fp_arg_idx < 16 &&
                         c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
@@ -1984,7 +1985,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         fp_spill_stack_pos[fp_arg_idx] = 255;
                         fp_stream++;
                         fp_spill_offsets[fp_arg_idx] = vslot |
-                            ((arg_struct_sz == 32 ? ZC_FPSLOT_V256 : ZC_FPSLOT_V128) << 24);
+                            ((arg_struct_sz == 64 ? ZC_FPSLOT_V512 :
+                              arg_struct_sz == 32 ? ZC_FPSLOT_V256 : ZC_FPSLOT_V128) << 24);
                         fp_arg_idx++;
                     } else if (mem_arg_range_done) {
                         /* Sprint 158 x86-64: a range entry (is_fp=4) covers
@@ -2592,7 +2594,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * arrive in the VREG_0/VREG_2 pair; <=8B in VREG_0 alone. */
             if (call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
                 ((call_ret_type.size >= 1 && call_ret_type.size <= 16) ||
-                 zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi))) {
+                 zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||
+                 zero_cc_abi_vec512_in_zmm(c, &call_ret_type, callee_is_ms_abi))) {
                 size_t vsz = call_ret_type.size;
                 if (vsz > 16) c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
                 c->current_stack_frame = (c->current_stack_frame + (int32_t)vsz + 7) & ~7;
@@ -2604,6 +2607,17 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int va = zc_alloc_temp(c);
                     ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
                     ir_emit(c, (Instr){.op = OP_V256_STORE, .temp_dest = TEMP_NONE,
+                                       .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)VREG_F0,
+                                       .flags_out = 0xFF, .flags_in = 0xFF});
+                    return va;
+                }
+                if (vsz == 64) {
+                    /* SysV x86-64 + AVX-512F: returned whole in ZMM0 */
+                    c->current_stack_frame = (c->current_stack_frame + 63) & ~63;
+                    res_off = c->current_stack_frame;
+                    int va = zc_alloc_temp(c);
+                    ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
+                    ir_emit(c, (Instr){.op = OP_V512_STORE, .temp_dest = TEMP_NONE,
                                        .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)VREG_F0,
                                        .flags_out = 0xFF, .flags_in = 0xFF});
                     return va;

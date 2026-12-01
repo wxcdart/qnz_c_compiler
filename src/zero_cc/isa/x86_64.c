@@ -3,6 +3,7 @@
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/x86_64_common.h"
 #include "zero_cc/isa/x86_64_asm.c"
+#include "zero_cc/ir/abi_classify.h"
 
 /* x86-64 register info */
 static ISARegInfo x86_64_regs = {
@@ -200,7 +201,12 @@ static void x86_emit_frame_teardown(ZeroCCCompiler *c) {
 static void x86_emit_v256_zeroupper(ZeroCCCompiler *c);
 
 static void x86_emit_epilogue(ZeroCCCompiler *c) {
-    if (c->used_avx) {
+    bool wide_ret = false;
+    if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
+        const ZeroCCType *rt = &c->functions[c->lowering.current_func_idx].return_type;
+        wide_ret = zero_cc_abi_vec256_in_ymm_cur(c, rt) || zero_cc_abi_vec512_in_zmm_cur(c, rt);
+    }
+    if (c->used_avx && !wide_ret) {
         x86_emit_v256_zeroupper(c);
     }
     if (!c->lowering.is_frameless) {
@@ -3300,6 +3306,11 @@ static void x86_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t offse
     if (reg_idx < 0 || reg_idx >= 8) return;
     int base = zero_cc_frame_base_reg(c);
     int32_t disp = zero_cc_frame_disp(c, -offset);
+    if (is_single == 4) {
+        /* whole 512-bit vector parameter (SysV __m512 in a ZMM register) */
+        x86_emit_v512_store(c, reg_idx, base, disp);
+        return;
+    }
     if (is_single == 3) {
         /* whole 256-bit vector parameter (SysV __m256 in a YMM register) */
         x86_emit_v256_store(c, reg_idx, base, disp);

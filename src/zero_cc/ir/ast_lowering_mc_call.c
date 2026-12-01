@@ -121,7 +121,9 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);
             if (fp_arg_reg < 0) fp_arg_reg = f;
             /* Load FP arg from stack slot into FP register */
-            if ((spill_raw >> 24) == ZC_FPSLOT_V256 && BE(c)->emit_v256_load) {
+            if ((spill_raw >> 24) == ZC_FPSLOT_V512 && BE(c)->emit_v512_load) {
+                BE(c)->emit_v512_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            } else if ((spill_raw >> 24) == ZC_FPSLOT_V256 && BE(c)->emit_v256_load) {
                 BE(c)->emit_v256_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             } else if ((spill_raw >> 24) == ZC_FPSLOT_V128 && BE(c)->emit_vload) {
                 BE(c)->emit_vload(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));

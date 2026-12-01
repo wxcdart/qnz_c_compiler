@@ -1896,3 +1896,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 — Updated `isa-backends.md`
 - SysV x86-64 + -mavx: 32-byte vectors pass in YMM0-7 and return in YMM0 (gcc-compatible)
+
+## 2026-12-01 — Updated `isa-backends.md`
+- SysV x86-64 + -mavx512f: 64-byte vectors pass in ZMM0-7 and return in ZMM0 (gcc-compatible)

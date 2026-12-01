@@ -10,6 +10,7 @@
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/asm_emitter.h"
+#include "zero_cc/ir/abi_classify.h"
 
 /* Hardware register names for x86-64 (indexed by hardware number) */
 static const char *x86_hw_reg_names[] = {
@@ -181,7 +182,14 @@ static void x86_emit_stack_guard_check_asm(ZeroCCCompiler *c, int32_t slot_off, 
 /* Epilogue: restore callee-saved, leave, ret */
 static void x86_emit_epilogue_asm(ZeroCCCompiler *c) {
     FILE *out = c->asm_out;
-    if (c->used_avx) {
+    /* vzeroupper would clear the upper lanes of a YMM/ZMM return value
+     * (SysV: __m256 returns in ymm0, __m512 in zmm0), so skip it then. */
+    bool wide_ret = false;
+    if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
+        const ZeroCCType *rt = &c->functions[c->lowering.current_func_idx].return_type;
+        wide_ret = zero_cc_abi_vec256_in_ymm_cur(c, rt) || zero_cc_abi_vec512_in_zmm_cur(c, rt);
+    }
+    if (c->used_avx && !wide_ret) {
         fprintf(out, "\tvzeroupper\n");
     }
     if (c->lowering.is_frameless) {
@@ -840,9 +848,15 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
             for (int f = 0; f < vcnt && f < 8; f++) {
                 int32_t raw = c->lowering.ir_ctx.call_fp_spills[vcidx][f];
                 int vkind = raw >> 24;
-                if (vkind != ZC_FPSLOT_V128 && vkind != ZC_FPSLOT_V256) continue;
+                if (vkind != ZC_FPSLOT_V128 && vkind != ZC_FPSLOT_V256 && vkind != ZC_FPSLOT_V512) continue;
                 int vreg = backend_get_fp_arg_reg(BE(c), f);
                 if (vreg < 0) vreg = f;
+                if (vkind == ZC_FPSLOT_V512) {
+                    if (BE(c)->emit_v512_load_asm)
+                        BE(c)->emit_v512_load_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                                  zero_cc_frame_disp(c, -(raw & ZC_FPSLOT_OFF_MASK)), out);
+                    continue;
+                }
                 if (vkind == ZC_FPSLOT_V256) {
                     if (BE(c)->emit_v256_load_asm)
                         BE(c)->emit_v256_load_asm(c, vreg, zero_cc_frame_base_reg(c),
@@ -1345,7 +1359,9 @@ static void x86_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t o
     if (reg_idx >= 0 && reg_idx < 8) {
         const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
         int32_t disp = zero_cc_frame_disp(c, -offset);
-        if (is_single == 3) {
+        if (is_single == 4) {
+            fprintf(out, "\tvmovups\t%%zmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else if (is_single == 3) {
             fprintf(out, "\tvmovups\t%%ymm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
         } else if (is_single == 2) {
             fprintf(out, "\tmovups\t%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
