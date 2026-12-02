@@ -943,8 +943,25 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 else if (is_gt) cond = CC_FLT_GT;
             }
 
+            /* FP16 compare (vcmpph): predicate comes from the builtin name
+             * (cmp<pred>_ph_mask); the 32-lane result needs a 32-bit kmov. */
+            bool is_ph = (strstr(s512, "_ph_") != NULL);
+            if (is_ph) {
+                static const struct { const char *name; int imm; } ph_preds[] = {
+                    {"cmpeq_", 0}, {"cmplt_", 1}, {"cmple_", 2}, {"cmpunord_", 3},
+                    {"cmpneq_", 4}, {"cmpnlt_", 5}, {"cmpnle_", 6}, {"cmpord_", 7},
+                    {"cmpge_", 0x0D}, {"cmpgt_", 0x0E},
+                };
+                int ph_imm = -1;
+                for (size_t pi = 0; pi < sizeof(ph_preds) / sizeof(ph_preds[0]); pi++)
+                    if (strncmp(s512, ph_preds[pi].name, strlen(ph_preds[pi].name)) == 0) { ph_imm = ph_preds[pi].imm; break; }
+                if (ph_imm < 0 || !zc_simd_has_hw512(c) || !arg0_ref || !arg1_ref) return false;
+                imm_pred = ph_imm;
+            }
+
             int cmp_type = 0;
-            if (is_pd) cmp_type = 1;
+            if (is_ph) cmp_type = 6;
+            else if (is_pd) cmp_type = 1;
             else if (is_epi32) cmp_type = 2;
             else if (is_epu32) cmp_type = 3;
             else if (is_epi64) cmp_type = 4;

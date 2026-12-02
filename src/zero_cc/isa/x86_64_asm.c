@@ -2382,8 +2382,9 @@ static void x86_emit_v512_cmp_mask_asm(ZeroCCCompiler *c, int dst_gpr, int src1,
     else if (cmp_type == 3) { insn = "vpcmpud"; }
     else if (cmp_type == 4) { insn = "vpcmpq"; is_64 = true; }
     else if (cmp_type == 5) { insn = "vpcmpuq"; is_64 = true; }
+    else if (cmp_type == 6) { insn = "vcmpph"; }
     fprintf(out, "\t%s\t$%d,%%%s,%%%s,%%k1\n", insn, imm_predicate, x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1));
-    fprintf(out, "\t%s\t%%k1,%%%s\n", is_64 ? "kmovb" : "kmovw", x86_reg32_name(dst_gpr));
+    fprintf(out, "\t%s\t%%k1,%%%s\n", is_64 ? "kmovb" : (cmp_type == 6 ? "kmovd" : "kmovw"), x86_reg32_name(dst_gpr));
 }
 
 /* AVX-512 Integer SIMD Assembly (Sprint 202) */

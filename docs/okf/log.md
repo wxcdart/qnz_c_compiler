@@ -1954,6 +1954,7 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-02 - Driver compile_and_link split into pipeline stages
 - `compile_and_link` in `src/main.c` split into named stages over `ZcLinkPipeline`: `pipeline_init` / `pipeline_compile_inputs` / `pipeline_resolve_target` / `pipeline_link_zerocc` / `pipeline_link_system`; PE, Mach-O fat and Mach-O outputs are self-contained `link_*` entry points. Stage bodies moved verbatim (prefix/suffix identity + per-region text-equality verified); behavior-preserving.
 
+<<<<<<< ours
 ## 2026-12-02 - SysV vector arguments past the register window go through the caller stack
 - Caller: a vector argument that misses the SSE/AVX/AVX-512 register window (or the 16-entry FP-spill table) takes the Sprint-158 MEMORY path (`big_mem_arg`): contiguous 8-byte stack slots in argument order, slot index rounded up to the vector width, no register consumed. `max_outgoing_align` records the widest such argument per function; frame planning folds it into the `_Alignas` realign decision so call sites keep SP aligned, and the MC + `-S` emitters pad the outgoing area to the frame alignment.
 - Callee: a vector parameter that took no register branch reads its chunks from `16 + 8*stack_idx` with the same slot rounding and no `int_idx` consumption, mirroring the caller.
@@ -1964,3 +1965,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - AVX-512 FP16 conversions
 - Added `OP_V512_CVTPS2PHX/CVTPH2PSX/CVTW2PH/CVTPH2W/CVTTPH2W` (EVEX MAP5/MAP6, JIT + asm paths) and the `_mm512_cvt*_ph` / `_ph_*` intrinsics with mask/maskz. Verified lane-for-lane against gcc at -O0..-O3 with and without `-mavx512fp16`; objdump of the zerocc object shows all five mnemonics. Test: `test/jit/avx512_fp16_cvt_test.c`.
+
+## 2026-12-02 - AVX-512 FP16 compares
+- `vcmpph` added as `OP_V512_CMP_MASK` cmp_type 6 with a 32-bit `kmovd` mask read-out (JIT + asm). `_mm512_cmp_ph_mask` / `_mm512_mask_cmp_ph_mask` cover all 32 predicates; verified against gcc (hardware) at -O0..-O3 with and without `-mavx512fp16`, including NaN/inf/signed-zero lanes. Test: `test/jit/avx512_fp16_cmp_test.c`.

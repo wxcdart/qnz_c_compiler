@@ -1259,7 +1259,10 @@ static void x86_emit_v512_cmp_mask(ZeroCCCompiler *c, int dst_gpr, int src1, int
     c->used_avx = true;
     int mm = 1, pp = 0, w = 0, is_64 = 0;
     uint8_t op = 0xC2;
-    if (cmp_type == 1) { /* pd */
+    int kpp = 0; /* kmov r32,k prefix: none = kmovw, 66 = kmovb, F2 = kmovd */
+    if (cmp_type == 6) { /* ph: EVEX.512.NP.0F3A.W0 C2, 32-bit mask */
+        mm = 3; pp = 0; w = 0; op = 0xC2; kpp = 3;
+    } else if (cmp_type == 1) { /* pd */
         pp = 1; w = 1; is_64 = 1; op = 0xC2;
     } else if (cmp_type == 2) { /* epi32 */
         mm = 3; pp = 1; w = 0; op = 0x1F;
@@ -1274,7 +1277,7 @@ static void x86_emit_v512_cmp_mask(ZeroCCCompiler *c, int dst_gpr, int src1, int
     me_emit_u8(c, op);
     x86_modrm(c, 3, 1, src2 & 7);
     me_emit_u8(c, (uint8_t)imm_predicate);
-    x86_vex(c, 1, is_64 ? 1 : 0, 0, dst_gpr, 1, 0, 0);
+    x86_vex(c, 1, is_64 ? 1 : kpp, 0, dst_gpr, 1, 0, 0);
     me_emit_u8(c, 0x93);
     x86_modrm(c, 3, dst_gpr & 7, 1);
 }
