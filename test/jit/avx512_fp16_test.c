@@ -43,6 +43,13 @@ static double dsqrt(double v) { double x = v > 1 ? v : 1; for (int k = 0; k < 60
 static void dump(const char *n, uint16_t *v) { printf("%s:", n); for (int i = 0; i < 32; i++) printf(" %04x", v[i]); printf("\n"); }
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512fp16")) {
+        printf("AVX512-FP16 not supported by host CPU (skipped)\n");
+        return 0;
+    }
+#endif
     uint16_t ha[32], hb[32], hc[32], hs[32];
     for (int i = 0; i < 32; i++) {
         ha[i] = f2h((float)(i - 13) * 0.75f + 0.125f);
