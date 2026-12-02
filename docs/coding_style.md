@@ -186,3 +186,40 @@ QEMU gate for raw-emitter changes).
   library-API test (host-gcc-built, runs under `make test`) plus a direct
   `./build/bin/zerocc` JIT+AOT check of the CLI behavior (per
   `AGENTS.md` §2).
+
+## 8. SOLID principles in this C codebase
+
+zero_cc is C, so SOLID maps onto module boundaries, declarative property
+tables and function-pointer contracts. These rules are binding for new
+code; the named mechanisms are the ones the current refactors standardize
+on.
+
+- **Single responsibility — one file, one job.** Optimizer passes are
+  one-file-per-pass behind the `g_opt_passes` table; a new pass is a new
+  file and one table entry, never a new branch inside an existing pass.
+  Driver work goes into an explicit pipeline stage (the `compile_and_link`
+  split), never into a catch-all helper. SIMD/ISA built-ins lower in
+  per-family files behind a registration table, not as another arm of one
+  growing dispatcher.
+- **Open/closed — declare properties, never re-list opcodes.** Shared
+  IR-op properties are declared once in `ir.h` (`ir_op_flags()`), and
+  passes compose the exact mask they need with `ir_op_has_flags()`. Do not
+  add a per-pass `switch` over opcodes for a shared property, and do not
+  extend an existing one: a list that a new op forgets to join miscompiles
+  silently (DCE deleting the AVX-512VL mask stores at `-O2` is the
+  canonical example). A new IR op gets one `case` in `ir_op_flags()`; a
+  new pass states the mask it needs.
+- **Liskov — honor the vtable contract.** An ISA backend may stand in for
+  another only if every function pointer it fills obeys the documented
+  contract of that entry. A capability a backend does not implement is a
+  missing entry (NULL), never a stub that silently approximates; callers
+  NULL-check before calling.
+- **Interface segregation — capability sub-vtables.** Backend features
+  group by capability (core, simd128, simd512, sve, ...) so a backend
+  without a feature omits the group instead of carrying hundreds of
+  unrelated NULLs. A new backend capability is a member of the matching
+  group, not another field on the fat vtable.
+- **Dependency inversion — go through the registry.** Lowering reaches
+  backends only through the `backend_registry.c` interface, never a
+  concrete backend; passes and lowering families register through tables
+  rather than being wired in at call sites.

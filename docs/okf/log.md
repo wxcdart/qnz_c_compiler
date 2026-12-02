@@ -1938,3 +1938,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - AVX-512BW+VL masked byte/word integer ops
 - OP_V128_MASK_PINT / OP_V256_MASK_PINT extended to epi8/epi16 (imm bits 0x40/0x80): vpaddb/w, vpsubb/w, vpmullw, vpminsb/w, vpmaxsb/w, vpminub/w, vpmaxub/w, vpabsb/w with {k1}/{k1}{z}; opmask move width picked by lane count (kmovd for 32-lane 256-bit epi8).
+
+## 2026-12-02 - Coding style: SOLID principles section
+- `docs/coding_style.md` gains section 8 mapping SOLID onto zero_cc's C conventions: one-file-per-pass, `ir_op_flags()` property table over per-pass opcode switches, vtable substitution contracts (NULL for missing capability, never approximating stubs), capability sub-vtables, registry-mediated backend access.
