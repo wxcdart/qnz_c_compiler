@@ -726,6 +726,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     }
                 } else if (instr->op == OP_KMOVW_FROM_K1 || instr->op == OP_KMOVW_FROM_K ||
                            instr->op == OP_KORTESTW || instr->op == OP_V512_CMP_MASK ||
+                           instr->op == OP_V128_CMP_MASK || instr->op == OP_V256_CMP_MASK ||
                            instr->op == OP_RVV_VSETVLI || instr->op == OP_RVV_VMV_X_S ||
                            instr->op == OP_SVE_CNT) {
                     lra->temp_reg_class[instr->temp_dest] = REG_CLASS_GPR;
@@ -771,6 +772,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                 if (instr->op == OP_CVTSI2SD || instr->op == OP_VCVT_SI2SS || instr->op == OP_VCVT_SI2SD ||
                     instr->op == OP_VLOAD || instr->op == OP_V256_LOAD || instr->op == OP_V512_LOAD ||
                     instr->op == OP_V512_MASK_LOAD ||
+                    instr->op == OP_V128_MASK_LOAD || instr->op == OP_V256_MASK_LOAD ||
                     instr->op == OP_V128_LOAD_STRIDED || instr->op == OP_V128_STORE_STRIDED ||
                     instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
                     instr->op == OP_V512_GATHERDPS || instr->op == OP_V512_SCATTERDPS ||
@@ -779,7 +781,9 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_V512_PGATHERQQ || instr->op == OP_V512_PSCATTERQQ ||
                     instr->op == OP_V512_BROADCASTSS || instr->op == OP_V512_BROADCASTSD ||
                     instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE ||
-                    instr->op == OP_V512_MASK_STORE || instr->op == OP_KMOVW_TO_K1 ||
+                    instr->op == OP_V512_MASK_STORE ||
+                    instr->op == OP_V128_MASK_STORE || instr->op == OP_V256_MASK_STORE ||
+                    instr->op == OP_KMOVW_TO_K1 ||
                     instr->op == OP_KMOVW_TO_K ||
                     instr->op == OP_SVE_LD1 || instr->op == OP_SVE_ST1 ||
                     instr->op == OP_RVV_VLE || instr->op == OP_RVV_VSE ||
@@ -798,7 +802,8 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_VADDSD || instr->op == OP_VSUBSD || instr->op == OP_VMULSD || instr->op == OP_VDIVSD ||
                     instr->op == OP_VMOVSS || instr->op == OP_VMOVSD || instr->op == OP_VCMPSS || instr->op == OP_VCMPSD) {
                     lra->temp_reg_class[instr->temp_src1] = REG_CLASS_XMM;
-                } else if (ir_opcode_is_simd(instr->op) || instr->op == OP_V512_CMP_MASK) {
+                } else if (ir_opcode_is_simd(instr->op) || instr->op == OP_V512_CMP_MASK ||
+                           instr->op == OP_V128_CMP_MASK || instr->op == OP_V256_CMP_MASK) {
                     /* SIMD instructions consume vector registers for sources */
                     lra->temp_reg_class[instr->temp_src1] = REG_CLASS_VEC;
                 } else if (instr->op == OP_ADD128 || instr->op == OP_SUB128 || instr->op == OP_MUL128 ||
@@ -841,7 +846,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* base pointer */
                 } else if (instr->op == OP_RVV_VLSE) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* stride */
-                } else if (instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE || instr->op == OP_V512_MASK_STORE || instr->op == OP_SVE_ST1 || instr->op == OP_RVV_VSE || instr->op == OP_V128_STORE_STRIDED || instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
+                } else if (instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE || instr->op == OP_V512_MASK_STORE || instr->op == OP_V128_MASK_STORE || instr->op == OP_V256_MASK_STORE || instr->op == OP_SVE_ST1 || instr->op == OP_RVV_VSE || instr->op == OP_V128_STORE_STRIDED || instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
                            instr->op == OP_V512_GATHERDPS || instr->op == OP_V512_SCATTERDPS ||
                            instr->op == OP_V512_PGATHERDD || instr->op == OP_V512_PSCATTERDD ||
                            instr->op == OP_V512_GATHERQPD || instr->op == OP_V512_SCATTERQPD ||
@@ -854,7 +859,8 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                            instr->op == OP_VADDSD || instr->op == OP_VSUBSD || instr->op == OP_VMULSD || instr->op == OP_VDIVSD ||
                            instr->op == OP_VCMPSS || instr->op == OP_VCMPSD) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_XMM;
-                } else if (ir_opcode_is_simd(instr->op) || instr->op == OP_V512_CMP_MASK) {
+                } else if (ir_opcode_is_simd(instr->op) || instr->op == OP_V512_CMP_MASK ||
+                           instr->op == OP_V128_CMP_MASK || instr->op == OP_V256_CMP_MASK) {
                     /* SIMD instructions consume vector registers for sources */
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_VEC;
                 } else if (instr->op == OP_ADD128 || instr->op == OP_SUB128 || instr->op == OP_MUL128 ||

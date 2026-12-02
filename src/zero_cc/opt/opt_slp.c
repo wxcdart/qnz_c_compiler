@@ -633,6 +633,8 @@ static bool is_bb_boundary(const Instr *ins) {
         case OP_SVE_ST1:
         case OP_V512_STORE:
         case OP_V512_MASK_STORE:
+        case OP_V128_MASK_STORE:
+        case OP_V256_MASK_STORE:
         case OP_V256_STORE:
             return true;
         default:

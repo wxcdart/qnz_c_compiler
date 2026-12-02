@@ -120,7 +120,7 @@ static int instr_invalidates_slots(Instr *instr, const bool *label_targeted, int
      * The branch target block will be invalidated when its OP_LABEL is encountered. */
     return ir_op_has_flags(instr->op,
         IR_OPF_RET | IR_OPF_EPILOGUE | IR_OPF_CALL | IR_OPF_ASM |
-        IR_OPF_JMP | IR_OPF_MEM_WRITE_BASIC | IR_OPF_ATOMIC |
+        IR_OPF_JMP | IR_OPF_MEM_WRITE_BASIC | IR_OPF_VL_MASK_STORE | IR_OPF_ATOMIC |
         IR_OPF_PUSH_POP) ? 1 : 0;
 }
 
