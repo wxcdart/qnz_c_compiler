@@ -15,7 +15,11 @@ agree and that the bytes are valid x86, with independent tools as oracles:
      REQUIRED_MNEMONICS (guards against silently lowering to the fallback).
   6. If the host really has AVX-512 (/proc/cpuinfo avx512f) the executable
      is also run and diffed (stdout + rc) against a gcc-15 -O2 reference;
-     otherwise execution is reported as skipped.
+     otherwise execution is reported as skipped. Tests whose source needs
+     AVX512-FP16 (pragma target lists avx512fp16) also skip execution on
+     hosts without that flag: the zerocc build has __ZEROCC__ defined, so
+     the tests' runtime cpu-supports guard is compiled out and the binary
+     would SIGILL, while the gcc reference skips and exits 0.
 
 Usage:
     python3 tools/verify/avx512_diff.py
@@ -76,6 +80,15 @@ def have_avx512_hw():
         return False
 
 
+def have_avx512_fp16():
+    try:
+        flags = Path("/proc/cpuinfo").read_text()
+    except OSError:
+        return False
+    # Kernel spells the flag avx512_fp16; accept the pragma spelling too.
+    return " avx512_fp16" in flags or " avx512fp16" in flags
+
+
 def run(cmd, timeout=120):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -118,9 +131,15 @@ def main():
         return 2
 
     hw = have_avx512_hw()
+    fp16 = have_avx512_fp16()
+    fp16_tests = {t.name for t in tests
+                  if "avx512fp16" in t.read_text(encoding="utf-8", errors="ignore")}
     fails, total, all_mn = 0, 0, set()
     print(f"AVX-512 gate: {len(tests)} tests x {len(a.levels)} levels | "
           f"hardware exec: {'yes' if hw else 'skipped (no AVX-512 host; TCG lacks it)'}")
+    if hw and not fp16 and fp16_tests:
+        print(f"  note: host lacks AVX512-FP16; hardware exec skipped for "
+              f"{sorted(fp16_tests)} (encoding checks still run)")
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         for t in tests:
@@ -154,7 +173,7 @@ def main():
                           f"text={lb[d] if d < len(lb) else '<end>'!r}; {len(la)} vs {len(lb)} lines)")
                     fails += 1
                     continue
-                if hw:
+                if hw and (fp16 or t.name not in fp16_tests):
                     exe, ref = td / "z.exe", td / "g.exe"
                     # zerocc's own link step emits a PE32+ image on Linux, which
                     # cannot run natively: link the ELF object with the host gcc.

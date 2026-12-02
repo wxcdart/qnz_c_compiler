@@ -12,6 +12,12 @@ trap 'rm -rf "$T"' EXIT
 fail=0
 for src in test/jit/avx512_*.c; do
     n=$(basename "$src" .c)
+    # Tests needing AVX512-FP16 cannot execute on a host without the flag:
+    # compiled by zerocc (__ZEROCC__), their runtime cpu-supports guard is
+    # compiled out, so the binary would SIGILL. Skip those, run the rest.
+    if grep -q avx512fp16 "$src" && ! grep -qw -e avx512_fp16 -e avx512fp16 /proc/cpuinfo; then
+        echo "skip $n (host has no AVX512-FP16)"; continue
+    fi
     for O in -O0 -O2; do
         if ! "$ZC" -mavx512f -mavx512dq -mavx512bw -mavx512vl -mavx512cd -mavx512vnni -mavx512vpopcntdq -mavx512vbmi -mavx512vbmi2 -mavx512bf16 -mavx512fp16 $O -c "$src" -o "$T/$n.o" ||
            ! gcc -static "$T/$n.o" -o "$T/$n" -lm; then
