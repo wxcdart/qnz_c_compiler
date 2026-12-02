@@ -274,7 +274,11 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     }
     int slot_sz = zc_target_slot_size(c);
     int stack_bytes = n_stack * slot_sz;
-    int stack_pad = ((stack_bytes + 15) & ~15) - stack_bytes;
+    /* Pad the outgoing area so its base keeps the frame's alignment:
+     * 16 normally, N when the frame realigns for a wide stack argument
+     * (a past-window vector's callee may use an aligned vector load). */
+    int out_align = (c->lowering.frame_align > 16) ? (int)c->lowering.frame_align : 16;
+    int stack_pad = ((stack_bytes + out_align - 1) & ~(out_align - 1)) - stack_bytes;
     int32_t extra_sp = 0;
     if (n_stack > 0) {
         if (stack_pad) {

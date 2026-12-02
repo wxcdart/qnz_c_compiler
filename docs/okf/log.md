@@ -1953,3 +1953,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - Driver compile_and_link split into pipeline stages
 - `compile_and_link` in `src/main.c` split into named stages over `ZcLinkPipeline`: `pipeline_init` / `pipeline_compile_inputs` / `pipeline_resolve_target` / `pipeline_link_zerocc` / `pipeline_link_system`; PE, Mach-O fat and Mach-O outputs are self-contained `link_*` entry points. Stage bodies moved verbatim (prefix/suffix identity + per-region text-equality verified); behavior-preserving.
+
+
+## 2026-12-02 - SysV vector arguments past the register window go through the caller stack
+- Caller: a vector argument that misses the SSE/AVX/AVX-512 register window (or the 16-entry FP-spill table) takes the Sprint-158 MEMORY path (`big_mem_arg`): contiguous 8-byte stack slots in argument order, slot index rounded up to the vector width, no register consumed. `max_outgoing_align` records the widest such argument per function; frame planning folds it into the `_Alignas` realign decision so call sites keep SP aligned, and the MC + `-S` emitters pad the outgoing area to the frame alignment.
+- Callee: a vector parameter that took no register branch reads its chunks from `16 + 8*stack_idx` with the same slot rounding and no `int_idx` consumption, mirroring the caller.
+- Verified against gcc both directions at widths 16/32/64 including mixed scalar+vector layouts with slot padding; 40-run ASLR stress of the aligned-load crash class clean on both emitters. `...`/`va_arg` vectors remain unsupported.

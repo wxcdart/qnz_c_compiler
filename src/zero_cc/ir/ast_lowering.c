@@ -849,6 +849,28 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * (mirrors the caller's ZC_FPSLOT_V128 placement). */
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
                 xmm_idx++;
+            } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
+                       zero_cc_type_is_vector(&sym->type) &&
+                       (sym->type.size == 16 ||
+                        (sym->type.size == 32 && c->has_avx) ||
+                        (sym->type.size == 64 && c->has_avx512f)) &&
+                       zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
+                /* SysV x86-64: a vector parameter that did not take one of
+                 * the register paths above (past the SSE register window,
+                 * or wider than the enabled ISAs hold in one register) is a
+                 * MEMORY-class argument: the caller laid the value on its
+                 * stack at this argument's order position (8-byte slots, no
+                 * register consumed).  Read it back chunk by chunk; matches
+                 * the caller-side big_mem_arg placement. */
+                int nch = (int)((sym->type.size + 7) / 8);
+                stack_idx = (stack_idx + nch - 1) & ~(nch - 1); /* type-aligned slot */
+                for (int ch = 0; ch < nch; ch++) {
+                    int32_t chunk_off = sym->stack_offset - ch * 8;
+                    int32_t caller_off = 16 + 8 * stack_idx + 8 * ch;
+                    ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
+                    ir_emit_store(c, VREG_0, BE(c)->fp_reg, -chunk_off);
+                }
+                stack_idx += nch;
             } else if (is_multi_chunk_struct) {
                 int num_chunks = (int)((sym->type.size + 7) / 8);
                 for (int ch = 0; ch < num_chunks; ch++) {
@@ -1478,6 +1500,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         if ((size_t)c->locals[i].type.align > max_local_align)
             max_local_align = (size_t)c->locals[i].type.align;
     }
+    /* SysV: an outgoing stack argument keeps its type alignment (a
+     * past-window vector is read by the callee with an aligned vector
+     * load), so a function containing such a call must keep SP aligned
+     * to the widest outgoing argument - reuse the _Alignas realign
+     * machinery, which anchors the frame to the realigned SP. */
+    if (c->lowering.max_outgoing_align > (int32_t)max_local_align)
+        max_local_align = (size_t)c->lowering.max_outgoing_align;
     bool align_realign = false;
     if (max_local_align > 16 &&
         (max_local_align & (max_local_align - 1)) == 0 &&

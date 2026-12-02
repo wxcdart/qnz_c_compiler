@@ -89,6 +89,11 @@ typedef struct {
                                           (FP - final_SP) distance. In _Alignas realign mode
                                           (frame_align > 16) it equals the N-rounded frame
                                           size: the frame is anchored to the realigned SP'. */
+    int32_t max_outgoing_align;        /* SysV: widest alignment any outgoing stack argument of
+                                          this function needs (a past-window vector rides the
+                                          caller stack aligned to its width). Folded into the
+                                          frame realignment below so every call site keeps SP
+                                          aligned for the outgoing area. */
     int32_t frame_align;               /* C11 _Alignas(N>16) local: prologue realigns SP to N
                                           and the N-rounded frame is anchored to it (x86-64:
                                           and $-N, rsp; aarch64: mask through x16; riscv:

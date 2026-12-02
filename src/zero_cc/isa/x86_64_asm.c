@@ -912,11 +912,14 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
      * are pushed via movsd+subq (the value sits in the temp's XMM reg). */
     int n_stack = 0;
     int stack_pos_list[IR_CALL_MAX_ARGS];   /* slot k holds the side-table index of arg k */
+    unsigned char stack_pos_set[IR_CALL_MAX_ARGS]; /* slot k was assigned (alignment pads are not) */
+    memset(stack_pos_set, 0, sizeof(stack_pos_set));
     int arg_limit = is_ms_call ? 240 : 255;
     for (int i = 0; i < arg_count && i < IR_CALL_MAX_ARGS; i++) {
         int arg_pos = stack_pos ? stack_pos[i] : 255;
         if (arg_pos < arg_limit && arg_pos < IR_CALL_MAX_ARGS) {
             stack_pos_list[arg_pos] = i;
+            stack_pos_set[arg_pos] = 1;
             if (arg_pos + 1 > n_stack) n_stack = arg_pos + 1;
         }
     }
@@ -942,12 +945,14 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
     if (!stack_pos && total_int_count > 6) {
         legacy_n_stack = total_int_count - 6;
     }
-    int stack_pad = (n_stack & 1) ? 8 : 0;
+    /* Pad the outgoing area to the frame's alignment (see the MC path). */
+    int out_align = (c->lowering.frame_align > 16) ? (int)c->lowering.frame_align : 16;
+    int stack_pad = ((n_stack * 8 + out_align - 1) & ~(out_align - 1)) - n_stack * 8;
     int32_t extra_sp = 0;
     if (stack_pos) {
         if (stack_pad) {
-            fprintf(out, "\tsubq\t$8, %%rsp\n");
-            extra_sp += 8;
+            fprintf(out, "\tsubq\t$%d, %%rsp\n", stack_pad);
+            extra_sp += stack_pad;
         }
         for (int pos = n_stack - 1; pos >= 0; pos--) {
             if (range_count > 0 && pos >= range_pos &&
@@ -965,6 +970,14 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
                 continue;
             }
             if (pos >= IR_CALL_MAX_ARGS) continue; /* range-only span slot */
+            if (!stack_pos_set[pos]) {
+                /* Alignment padding slot (a wide stack argument keeps its
+                 * type alignment): claim the 8 bytes, no value. Mirrors the
+                 * MC path's unassigned-slot adjust. */
+                fprintf(out, "\tsubq\t$8, %%rsp\n");
+                extra_sp += 8;
+                continue;
+            }
             int i = stack_pos_list[pos];
             int arg_is_fp = is_fp ? is_fp[i] : 0;
             if (arg_is_fp == 1) {
@@ -1001,11 +1014,11 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
     } else {
         /* Legacy: push int args 6..total in reverse (old behaviour) */
         n_stack = legacy_n_stack;
-        stack_pad = (n_stack & 1) ? 8 : 0;
+        stack_pad = ((n_stack * 8 + out_align - 1) & ~(out_align - 1)) - n_stack * 8;
         if (n_stack > 0) {
             if (stack_pad) {
-                fprintf(out, "\tsubq\t$8, %%rsp\n");
-                extra_sp += 8;
+                fprintf(out, "\tsubq\t$%d, %%rsp\n", stack_pad);
+                extra_sp += stack_pad;
             }
             for (int a = total_int_count - 1; a >= 6; a--) {
                 int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_arg_temps[a]);

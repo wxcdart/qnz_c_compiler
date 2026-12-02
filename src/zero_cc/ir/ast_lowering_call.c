@@ -1680,6 +1680,52 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         }
                         if (big_src_addr != TEMP_NONE && !big_mem_arg) big_struct_ptr_conv = true;
                     }
+                    /* SysV x86-64: a vector argument that cannot take the
+                     * ZC_FPSLOT_V* register path below - past the SSE
+                     * register window, past the 16-entry FP-spill table,
+                     * or wider than the enabled ISAs hold in one register -
+                     * is a MEMORY-class argument, exactly like a >16B
+                     * struct: the value rides the CALLER STACK in argument
+                     * order and consumes NO register. */
+                    if (!big_mem_arg && !arg_is_struct_u && is_mem_struct &&
+                        arg_struct_sz >= 16 &&
+                        zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
+                        !callee_is_ms_abi) {
+                        TypeInfo *vti_m = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+                        bool is_vec_m = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
+                                         zero_cc_type_is_vector(&arg_struct_sym->type)) ||
+                                        (vti_m && type_is_vector(vti_m));
+                        if (is_vec_m) {
+                            bool width_in_reg = (arg_struct_sz == 16) ||
+                                                (arg_struct_sz == 32 && c->has_avx) ||
+                                                (arg_struct_sz == 64 && c->has_avx512f);
+                            bool reg_path = width_in_reg &&
+                                            fp_stream < fp_regs_avail && fp_arg_idx < 16 &&
+                                            c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS;
+                            /* Only widths the enabled ISAs hold in one register
+                             * take this path: an un-enabled width (e.g. __m512
+                             * under `#pragma GCC target` without -mavx512f)
+                             * keeps the legacy chunk convention both sides use. */
+                            if (width_in_reg && !reg_path) {
+                                big_mem_arg = true;
+                                big_mem_chunks = (int)((arg_struct_sz + 7) / 8);
+                                if (big_mem_chunks > ABI_MAX_INLINE_MEM_CHUNKS) {
+                                    big_mem_range = true;
+                                }
+                                /* SysV: a stack argument keeps its type
+                                 * alignment - the callee may read it with an
+                                 * aligned vector load (gcc relies on this).
+                                 * Round the slot index up to the width and
+                                 * make the function realign its frame so the
+                                 * outgoing area base meets the alignment. */
+                                stack_arg_count = (stack_arg_count + big_mem_chunks - 1) &
+                                                  ~(big_mem_chunks - 1);
+                                if ((int32_t)arg_struct_sz > c->lowering.max_outgoing_align)
+                                    c->lowering.max_outgoing_align = (int32_t)arg_struct_sz;
+                                big_src_addr = mem_struct_addr;
+                            }
+                        }
+                    }
                     /* glibc x86-64 va_list shadow: ZeroCC's private
                      * 5-pointer va_list is unreadable by libc's variadic
                      * functions (vprintf/vfprintf/...), which expect the
