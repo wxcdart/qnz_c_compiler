@@ -1954,7 +1954,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-02 - Driver compile_and_link split into pipeline stages
 - `compile_and_link` in `src/main.c` split into named stages over `ZcLinkPipeline`: `pipeline_init` / `pipeline_compile_inputs` / `pipeline_resolve_target` / `pipeline_link_zerocc` / `pipeline_link_system`; PE, Mach-O fat and Mach-O outputs are self-contained `link_*` entry points. Stage bodies moved verbatim (prefix/suffix identity + per-region text-equality verified); behavior-preserving.
 
-
 ## 2026-12-02 - SysV vector arguments past the register window go through the caller stack
 - Caller: a vector argument that misses the SSE/AVX/AVX-512 register window (or the 16-entry FP-spill table) takes the Sprint-158 MEMORY path (`big_mem_arg`): contiguous 8-byte stack slots in argument order, slot index rounded up to the vector width, no register consumed. `max_outgoing_align` records the widest such argument per function; frame planning folds it into the `_Alignas` realign decision so call sites keep SP aligned, and the MC + `-S` emitters pad the outgoing area to the frame alignment.
 - Callee: a vector parameter that took no register branch reads its chunks from `16 + 8*stack_idx` with the same slot rounding and no `int_idx` consumption, mirroring the caller.
@@ -1962,3 +1961,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - Vector types aligned to their size
 - `zero_cc_type_vector` (`types/type_funcs.h`) now sets `align` = size for power-of-two vectors of 16..64 bytes (was 16). Locals reuse the `_Alignas(N>16)` prologue realign; struct layout and globals follow `align`. Verified `_Alignof`, local/member/global addresses against gcc at -O0..-O3 (`test/jit/vector_align_test.c`).
+
+## 2026-12-02 - AVX-512 FP16 conversions
+- Added `OP_V512_CVTPS2PHX/CVTPH2PSX/CVTW2PH/CVTPH2W/CVTTPH2W` (EVEX MAP5/MAP6, JIT + asm paths) and the `_mm512_cvt*_ph` / `_ph_*` intrinsics with mask/maskz. Verified lane-for-lane against gcc at -O0..-O3 with and without `-mavx512fp16`; objdump of the zerocc object shows all five mnemonics. Test: `test/jit/avx512_fp16_cvt_test.c`.

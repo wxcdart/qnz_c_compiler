@@ -635,6 +635,11 @@ typedef struct {
     void (*emit_v512_pabsd_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_pabsq_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_sqrtph_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_cvtps2phx_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_cvtph2psx_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_cvtw2ph_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_cvtph2w_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
+    void (*emit_v512_cvttph2w_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_popcntq_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_popcntd_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_compressw_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
@@ -761,6 +766,11 @@ typedef struct {
     void (*emit_v512_pabsd)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_pabsq)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_sqrtph)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_cvtps2phx)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_cvtph2psx)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_cvtw2ph)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_cvtph2w)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
+    void (*emit_v512_cvttph2w)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_popcntq)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_popcntd)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_compressw)(ZeroCCCompiler *c, int dst, int src, int mask_mode);

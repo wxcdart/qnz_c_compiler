@@ -1553,6 +1553,26 @@ static void x86_emit_v512_sqrtph(ZeroCCCompiler *c, int dst, int src, int mask_m
     x86_emit_v512_unop(c, dst, src, mask_mode, 5, 0, 0, 0x51, false);
 }
 
+static void x86_emit_v512_cvtps2phx(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 5, 1, 0, 0x1D, false);
+}
+
+static void x86_emit_v512_cvtph2psx(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 6, 1, 0, 0x13, false);
+}
+
+static void x86_emit_v512_cvtw2ph(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 5, 2, 0, 0x7D, false);
+}
+
+static void x86_emit_v512_cvtph2w(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 5, 1, 0, 0x7D, false);
+}
+
+static void x86_emit_v512_cvttph2w(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
+    x86_emit_v512_unop(c, dst, src, mask_mode, 5, 1, 0, 0x7C, false);
+}
+
 static void x86_emit_v512_compressw(ZeroCCCompiler *c, int dst, int src, int mask_mode) {
     x86_emit_v512_unop(c, dst, src, mask_mode, 2, 1, 1, 0x63, true);
 }
@@ -3882,6 +3902,11 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .avx512.emit_v512_pabsd = x86_emit_v512_pabsd,
     .avx512.emit_v512_pabsq = x86_emit_v512_pabsq,
     .avx512.emit_v512_sqrtph = x86_emit_v512_sqrtph,
+    .avx512.emit_v512_cvtps2phx = x86_emit_v512_cvtps2phx,
+    .avx512.emit_v512_cvtph2psx = x86_emit_v512_cvtph2psx,
+    .avx512.emit_v512_cvtw2ph = x86_emit_v512_cvtw2ph,
+    .avx512.emit_v512_cvtph2w = x86_emit_v512_cvtph2w,
+    .avx512.emit_v512_cvttph2w = x86_emit_v512_cvttph2w,
     .avx512.emit_v512_permi2b = x86_emit_v512_permi2b,
     .avx512.emit_v512_popcntq = x86_emit_v512_popcntq,
     .avx512.emit_v512_popcntd = x86_emit_v512_popcntd,
@@ -4207,6 +4232,11 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .avx512.emit_v512_pabsd_asm = x86_emit_v512_pabsd_asm,
     .avx512.emit_v512_pabsq_asm = x86_emit_v512_pabsq_asm,
     .avx512.emit_v512_sqrtph_asm = x86_emit_v512_sqrtph_asm,
+    .avx512.emit_v512_cvtps2phx_asm = x86_emit_v512_cvtps2phx_asm,
+    .avx512.emit_v512_cvtph2psx_asm = x86_emit_v512_cvtph2psx_asm,
+    .avx512.emit_v512_cvtw2ph_asm = x86_emit_v512_cvtw2ph_asm,
+    .avx512.emit_v512_cvtph2w_asm = x86_emit_v512_cvtph2w_asm,
+    .avx512.emit_v512_cvttph2w_asm = x86_emit_v512_cvttph2w_asm,
     .avx512.emit_v512_cvtne2ps2bf16_asm = x86_emit_v512_cvtne2ps2bf16_asm,
     .avx512.emit_v512_cvtneps2bf16_asm = x86_emit_v512_cvtneps2bf16_asm,
     .avx512.emit_v512_fmadd231ph_asm = x86_emit_v512_fmadd231ph_asm,

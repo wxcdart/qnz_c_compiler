@@ -2587,6 +2587,31 @@ static void x86_emit_v512_pabsq_asm(ZeroCCCompiler *c, int dst, int src, int mas
 static void x86_emit_v512_sqrtph_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
     x86_emit_v512_unop_asm(c, "vsqrtph", dst, src, mask_mode, out);
 }
+static void x86_emit_v512_cvtps2phx_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    fprintf(out, "\tvcvtps2phx\t%%zmm%d,%%ymm%d%s\n", src, dst, mstr);
+}
+static void x86_emit_v512_cvtph2psx_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    fprintf(out, "\tvcvtph2psx\t%%ymm%d,%%zmm%d%s\n", src, dst, mstr);
+}
+static void x86_emit_v512_cvtw2ph_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    fprintf(out, "\tvcvtw2ph\t%%zmm%d,%%zmm%d%s\n", src, dst, mstr);
+}
+static void x86_emit_v512_cvtph2w_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    fprintf(out, "\tvcvtph2w\t%%zmm%d,%%zmm%d%s\n", src, dst, mstr);
+}
+static void x86_emit_v512_cvttph2w_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    fprintf(out, "\tvcvttph2w\t%%zmm%d,%%zmm%d%s\n", src, dst, mstr);
+}
 static void x86_emit_v512_compressw_asm(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out) {
     x86_emit_v512_unop_asm(c, "vpcompressw", dst, src, mask_mode, out);
 }
