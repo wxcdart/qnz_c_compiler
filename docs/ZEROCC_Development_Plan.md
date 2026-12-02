@@ -177,7 +177,7 @@ Audit method: (1) compiled the whole `test/jit` corpus with zerocc at `-O0`/`-O2
 - **A1. Install without gcc** — tasks 7.1 (libgcc replacement), 7.3 (bundled sysroot), 7.4 (toolchain probing) and 7.5 (no-toolchain gate) done; a fresh container with no gcc, ld or as compiles and runs hello-world, a stdio/malloc/math program, and a multi-TU program.
 - **A2. Reproducible release** — task 7.6: per-arch tarballs with SHA-256 sums and `install.sh` writing to `~/.local` with no root.
 - **A3. Honest support matrix** — README and release notes state which ISAs are verified and how (x86-64 against c-torture; others via the smaller QEMU battery) and mark the rest experimental.
-- **A4. Real-world smoke set** — scorecard R3 reduced to ≥ 3–5 projects beyond cJSON/zlib/sqlite3 (candidates: Lua, zstd, bzip2, jq, libpng) building and passing their own tests at `-O0` and `-O2`.
+- **A4. Real-world smoke set** — scorecard R3 reduced to ≥ 3–5 projects beyond cJSON/zlib/sqlite3 (candidates: QuickJS, zstd, bzip2, jq, libpng) building and passing their own tests at `-O0` and `-O2`.
 - **A5. Known limitations documented** — the "Known Limitations (summary)" list (static ELF only, no `-shared` or dynamic glibc output, linker-script subset, musl-header compatibility) moves into the README and release notes.
 - **A6. Support and stability policy** — "pre-1.0: CLI, ABI and baseline numbers may change" statement; bug-report template asking for the gcc-15 comparison and the exact `zerocc` invocation; `SECURITY`/contribution notes.
 
