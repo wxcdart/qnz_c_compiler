@@ -1440,6 +1440,48 @@ static void x86_emit_v512_fmadd231ph(ZeroCCCompiler *c, int dst, int src1, int s
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 6, 1, 0, 0xB8);
 }
 
+/* Complex FP16 ops (vf[c]mulcph / vf[c]maddcph) raise #UD when the destination equals
+ * a source. The allocator can alias them, so a conflicting destination is computed in
+ * zmm31 (the x86-64 allocator only hands out zmm0-15) and copied back. The accumulating
+ * forms and merge-masked forms seed the scratch with the old destination first. */
+static void x86_emit_v512_complex_ph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, int pp, uint8_t op, bool accum) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int mask = (mask_mode > 0) ? 1 : 0;
+    int z = (mask_mode == 2) ? 1 : 0;
+    bool conflict = (dst == src1 || dst == src2);
+    int d = conflict ? 31 : dst;
+    if (conflict && (accum || mask_mode == 1)) { /* vmovdqa64 zmm31, dst */
+        x86_evex(c, 1, 1, 1, 31, dst, 0, 2, 0, 0);
+        me_emit_u8(c, 0x6F);
+        x86_modrm(c, 3, 31 & 7, dst & 7);
+    }
+    x86_evex(c, 6, pp, 0, d, src2, src1, 2, mask, z);
+    me_emit_u8(c, op);
+    x86_modrm(c, 3, d & 7, src2 & 7);
+    if (conflict) { /* vmovdqa64 dst, zmm31 */
+        x86_evex(c, 1, 1, 1, 31, dst, 0, 2, 0, 0);
+        me_emit_u8(c, 0x7F);
+        x86_modrm(c, 3, 31 & 7, dst & 7);
+    }
+}
+
+static void x86_emit_v512_fmaddcph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_complex_ph(c, dst, src1, src2, mask_mode, 2, 0x56, true);
+}
+
+static void x86_emit_v512_fcmaddcph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_complex_ph(c, dst, src1, src2, mask_mode, 3, 0x56, true);
+}
+
+static void x86_emit_v512_mulcph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_complex_ph(c, dst, src1, src2, mask_mode, 2, 0xD6, false);
+}
+
+static void x86_emit_v512_cmulcph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_complex_ph(c, dst, src1, src2, mask_mode, 3, 0xD6, false);
+}
+
 static void x86_emit_v512_maxph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 5, 0, 0, 0x5F);
 }
@@ -3876,6 +3918,10 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .avx512.emit_v512_pmaxuq = x86_emit_v512_pmaxuq,
     .avx512.emit_v512_psllvd = x86_emit_v512_psllvd,
     .avx512.emit_v512_fmadd231ph = x86_emit_v512_fmadd231ph,
+    .avx512.emit_v512_fmaddcph = x86_emit_v512_fmaddcph,
+    .avx512.emit_v512_fcmaddcph = x86_emit_v512_fcmaddcph,
+    .avx512.emit_v512_mulcph = x86_emit_v512_mulcph,
+    .avx512.emit_v512_cmulcph = x86_emit_v512_cmulcph,
     .avx512.emit_v512_maxph = x86_emit_v512_maxph,
     .avx512.emit_v512_minph = x86_emit_v512_minph,
     .avx512.emit_v512_divph = x86_emit_v512_divph,
@@ -4243,6 +4289,10 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .avx512.emit_v512_cvtne2ps2bf16_asm = x86_emit_v512_cvtne2ps2bf16_asm,
     .avx512.emit_v512_cvtneps2bf16_asm = x86_emit_v512_cvtneps2bf16_asm,
     .avx512.emit_v512_fmadd231ph_asm = x86_emit_v512_fmadd231ph_asm,
+    .avx512.emit_v512_fmaddcph_asm = x86_emit_v512_fmaddcph_asm,
+    .avx512.emit_v512_fcmaddcph_asm = x86_emit_v512_fcmaddcph_asm,
+    .avx512.emit_v512_mulcph_asm = x86_emit_v512_mulcph_asm,
+    .avx512.emit_v512_cmulcph_asm = x86_emit_v512_cmulcph_asm,
     .avx512.emit_v512_maxph_asm = x86_emit_v512_maxph_asm,
     .avx512.emit_v512_minph_asm = x86_emit_v512_minph_asm,
     .avx512.emit_v512_divph_asm = x86_emit_v512_divph_asm,

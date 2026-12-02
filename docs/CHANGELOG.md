@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Added AVX-512 FP16 complex arithmetic: `_mm512_{fmadd,fcmadd,mul,cmul}_pch` (`vfmaddcph`, `vfcmaddcph`, `vfmulcph`, `vfcmulcph`) with mask/mask3/maskz forms and a software fallback. The #UD rule (dst must differ from both sources) is handled in the emitter with a `zmm31` scratch. New test `test/jit/avx512_fp16_complex_test.c`.
 - Added AVX-512 FP16 scalar `_sh` intrinsics on a new `__m128h` type: add/sub/mul/div/min/max/sqrt (+ mask/maskz), fmadd/fmsub/fnmadd/fnmsub, `_mm_cmp_sh_mask`, `_mm_comi*_sh`, and conversions to/from ss/sd/int32. Header-level C (no scalar EVEX encodings yet). New test `test/jit/avx512_fp16_scalar_test.c`.
 - Added AVX-512 FP16 compares: `_mm512_cmp_ph_mask` / `_mm512_mask_cmp_ph_mask` for all 32 predicates (`vcmpph` into a 32-bit mask via the existing compare-to-mask op with a `kmovd` read-out), plus a software fallback without `-mavx512fp16`. New test `test/jit/avx512_fp16_cmp_test.c`.
 - Added AVX-512 FP16 conversions: `_mm512_cvtxps_ph`, `_mm512_cvtxph_ps` / `_mm512_cvtph_ps`, `_mm512_cvtepi16_ph`, `_mm512_cvtph_epi16`, `_mm512_cvttph_epi16` (`vcvtps2phx`, `vcvtph2psx`, `vcvtw2ph`, `vcvtph2w`, `vcvttph2w`) with mask/maskz forms, plus a software fallback without `-mavx512fp16`. New test `test/jit/avx512_fp16_cvt_test.c`.

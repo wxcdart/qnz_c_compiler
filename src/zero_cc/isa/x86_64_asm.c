@@ -2498,6 +2498,42 @@ static void x86_emit_v512_psllvd_asm(ZeroCCCompiler *c, int dst, int src1, int s
 static void x86_emit_v512_fmadd231ph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vfmadd231ph", dst, src1, src2, mask_mode, out);
 }
+static void x86_emit_v512_fmaddcph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    bool conflict = (dst == src1 || dst == src2);
+    const char *d = conflict ? "zmm31" : x86_get_zmm_reg_name(dst);
+    if (conflict && (true || mask_mode == 1)) fprintf(out, "\tvmovdqa64\t%%%s,%%zmm31\n", x86_get_zmm_reg_name(dst));
+    fprintf(out, "\tvfmaddcph\t%%%s,%%%s,%%%s%s\n", x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1), d, mstr);
+    if (conflict) fprintf(out, "\tvmovdqa64\t%%zmm31,%%%s\n", x86_get_zmm_reg_name(dst));
+}
+static void x86_emit_v512_fcmaddcph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    bool conflict = (dst == src1 || dst == src2);
+    const char *d = conflict ? "zmm31" : x86_get_zmm_reg_name(dst);
+    if (conflict && (true || mask_mode == 1)) fprintf(out, "\tvmovdqa64\t%%%s,%%zmm31\n", x86_get_zmm_reg_name(dst));
+    fprintf(out, "\tvfcmaddcph\t%%%s,%%%s,%%%s%s\n", x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1), d, mstr);
+    if (conflict) fprintf(out, "\tvmovdqa64\t%%zmm31,%%%s\n", x86_get_zmm_reg_name(dst));
+}
+static void x86_emit_v512_mulcph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    bool conflict = (dst == src1 || dst == src2);
+    const char *d = conflict ? "zmm31" : x86_get_zmm_reg_name(dst);
+    if (conflict && (false || mask_mode == 1)) fprintf(out, "\tvmovdqa64\t%%%s,%%zmm31\n", x86_get_zmm_reg_name(dst));
+    fprintf(out, "\tvfmulcph\t%%%s,%%%s,%%%s%s\n", x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1), d, mstr);
+    if (conflict) fprintf(out, "\tvmovdqa64\t%%zmm31,%%%s\n", x86_get_zmm_reg_name(dst));
+}
+static void x86_emit_v512_cmulcph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : ((mask_mode == 1) ? "{%k1}" : "");
+    bool conflict = (dst == src1 || dst == src2);
+    const char *d = conflict ? "zmm31" : x86_get_zmm_reg_name(dst);
+    if (conflict && (false || mask_mode == 1)) fprintf(out, "\tvmovdqa64\t%%%s,%%zmm31\n", x86_get_zmm_reg_name(dst));
+    fprintf(out, "\tvfcmulcph\t%%%s,%%%s,%%%s%s\n", x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1), d, mstr);
+    if (conflict) fprintf(out, "\tvmovdqa64\t%%zmm31,%%%s\n", x86_get_zmm_reg_name(dst));
+}
 static void x86_emit_v512_maxph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vmaxph", dst, src1, src2, mask_mode, out);
 }

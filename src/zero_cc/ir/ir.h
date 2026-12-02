@@ -389,6 +389,10 @@ typedef enum {
     OP_V512_PABSD,  /* AVX-512 vpabsd */
     OP_V512_PABSQ,  /* AVX-512 vpabsq */
     OP_V512_FMADD231PH,  /* AVX-512 vfmadd231ph */
+    OP_V512_FMADDCPH,  /* AVX-512 vfmaddcph */
+    OP_V512_FCMADDCPH,  /* AVX-512 vfcmaddcph */
+    OP_V512_MULCPH,  /* AVX-512 vfmulcph */
+    OP_V512_CMULCPH,  /* AVX-512 vfcmulcph */
     OP_V512_SQRTPH,  /* AVX-512 vsqrtph */
     OP_V512_CVTPS2PHX,  /* AVX-512 vcvtps2phx */
     OP_V512_CVTPH2PSX,  /* AVX-512 vcvtph2psx */
@@ -1011,6 +1015,10 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_PABSD: return "V512_PABSD";
         case OP_V512_PABSQ: return "V512_PABSQ";
         case OP_V512_FMADD231PH: return "V512_FMADD231PH";
+        case OP_V512_FMADDCPH: return "V512_FMADDCPH";
+        case OP_V512_FCMADDCPH: return "V512_FCMADDCPH";
+        case OP_V512_MULCPH: return "V512_MULCPH";
+        case OP_V512_CMULCPH: return "V512_CMULCPH";
         case OP_V512_SQRTPH: return "V512_SQRTPH";
         case OP_V512_MAXPH: return "V512_MAXPH";
         case OP_V512_MINPH: return "V512_MINPH";
@@ -1328,6 +1336,10 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ:
         case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ: case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD: case OP_V512_PABSD: case OP_V512_PABSQ:
         case OP_V512_FMADD231PH:
+        case OP_V512_FMADDCPH:
+        case OP_V512_FCMADDCPH:
+        case OP_V512_MULCPH:
+        case OP_V512_CMULCPH:
         case OP_V512_SQRTPH:
         case OP_V512_CVTPS2PHX:
         case OP_V512_CVTPH2PSX:

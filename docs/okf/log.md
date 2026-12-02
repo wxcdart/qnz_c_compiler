@@ -1956,6 +1956,7 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 <<<<<<< ours
 <<<<<<< ours
+<<<<<<< ours
 ## 2026-12-02 - SysV vector arguments past the register window go through the caller stack
 - Caller: a vector argument that misses the SSE/AVX/AVX-512 register window (or the 16-entry FP-spill table) takes the Sprint-158 MEMORY path (`big_mem_arg`): contiguous 8-byte stack slots in argument order, slot index rounded up to the vector width, no register consumed. `max_outgoing_align` records the widest such argument per function; frame planning folds it into the `_Alignas` realign decision so call sites keep SP aligned, and the MC + `-S` emitters pad the outgoing area to the frame alignment.
 - Callee: a vector parameter that took no register branch reads its chunks from `16 + 8*stack_idx` with the same slot rounding and no `int_idx` consumption, mirroring the caller.
@@ -1972,3 +1973,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - AVX-512 FP16 scalar _sh intrinsics
 - `__m128h` and the scalar `_mm_*_sh` family added as header-level C (lane 0 math through `__zc_h2f`/`__zc_f2h`, upper lanes from the first operand). Verified against gcc hardware output at -O0..-O3 with and without `-mavx512fp16`. No new IR ops; hardware `v*sh` encodings left as a follow-up. Test: `test/jit/avx512_fp16_scalar_test.c`.
+
+## 2026-12-02 - AVX-512 FP16 complex ops
+- `OP_V512_FMADDCPH/FCMADDCPH/MULCPH/CMULCPH` added (JIT + asm). dst-aliases-source is guarded with a `zmm31` scratch copy sequence (verified by forcing the path for every op). Matches gcc hardware output at -O0..-O3 with and without `-mavx512fp16`. Test: `test/jit/avx512_fp16_complex_test.c`.
