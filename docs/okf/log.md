@@ -1982,3 +1982,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - AVX-512 FP16 scalar comi, GPR conversions, embedded rounding
 - `_mm_comi*_sh`, `_mm_cvt[t]si{32,64}_sh` / `_mm_cvt[t]sh_i{32,64}` and `_mm_*_round_sh` / `_mm_cvt_round*` now emit real EVEX under `-mavx512fp16` (hardware-only for non-nearest rounding). Matches gcc hardware output at -O0..-O3 (JIT and `-S` asm path); encodings checked with objdump. Tests: `test/jit/avx512_fp16_scalar_gpr_test.c`, `test/jit/avx512_fp16_scalar_round_test.c`.
+
+## 2026-12-02 - Vector va_arg (16-byte)
+- Variadic functions on x86-64 SysV reserve 8 x 16B slots directly below the 8-byte save area (movups of xmm0-7); `va_arg(ap, __m128)` returns the slot address (`3*fp_end - 2*fp_ptr`, advancing the FP stream by one 8B slot) or the 16B-aligned overflow address. Matches gcc at -O0..-O3 (JIT, -S, and AOT callee with gcc caller). `__m256`/`__m512` in `...` remain unsupported.

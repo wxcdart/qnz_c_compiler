@@ -1008,7 +1008,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             int slot_size = zc_target_traits(c)->is_32bit ? 4 : 8;
             int va_slots = BE(c)->conv->int_arg_reg_count + BE(c)->conv->fp_arg_reg_count;
             int32_t base_spill_offset = c->current_stack_frame + slot_size;
-            c->current_stack_frame = (int32_t)(((size_t)(base_spill_offset + va_slots * slot_size) + 15) & ~(size_t)15);
+            /* x86-64 System V: a 128-byte area of 8 full-width (16B) xmm slots sits
+             * directly below the 8-byte save area so va_arg(ap, __m128) can read
+             * whole vector arguments (see lower_expr_va_arg). */
+            int va_vec_bytes = (c->isa == ISA_X86_64 && !c->is_win64_abi && !fn->is_ms_abi &&
+                                BE(c)->conv->fp_arg_reg_count == 8) ? 128 : 0;
+            c->current_stack_frame = (int32_t)(((size_t)(base_spill_offset + va_slots * slot_size + va_vec_bytes) + 15) & ~(size_t)15);
             ir_emit_variadic_spill(c, (int)fn->param_count, base_spill_offset);
         }
 

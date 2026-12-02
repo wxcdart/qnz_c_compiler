@@ -180,6 +180,55 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         }
 
         bool is_fp = t_t && (t_t->kind == TYPE_KIND_FLOAT || t_t->kind == TYPE_KIND_DOUBLE);
+
+        /* x86-64 System V: va_arg(ap, __m128 / 16-byte vector). The xmm
+         * argument register i was spilled whole into the 16B slot at
+         * 3*fp_end - 2*fp_ptr (see the variadic spill); the FP stream
+         * advances one 8B slot per register as for float/double. Once
+         * the registers are exhausted the value comes from the overflow
+         * area, 16-byte aligned. The result is the ADDRESS of the vector
+         * (vector expressions are address-form). */
+        if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 && c->isa == ISA_X86_64 &&
+            !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
+            !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
+              c->functions[c->lowering.current_func_idx].is_ms_abi)) {
+            int result_v = zc_alloc_temp(c);
+            int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+            if (ap_addr != TEMP_NONE) {
+                int o16 = zc_alloc_temp(c); ir_emit_mov_imm(c, o16, 16);
+                int a_pf = zc_alloc_temp(c); ir_emit_add(c, a_pf, ap_addr, o16);
+                int o24 = zc_alloc_temp(c); ir_emit_mov_imm(c, o24, 24);
+                int a_ef = zc_alloc_temp(c); ir_emit_add(c, a_ef, ap_addr, o24);
+                int o32 = zc_alloc_temp(c); ir_emit_mov_imm(c, o32, 32);
+                int a_ov = zc_alloc_temp(c); ir_emit_add(c, a_ov, ap_addr, o32);
+                int vp = zc_alloc_temp(c); ir_emit_deref(c, vp, a_pf);
+                int ve = zc_alloc_temp(c); ir_emit_deref(c, ve, a_ef);
+                int vd = zc_alloc_temp(c); ir_emit_sub(c, vd, vp, ve);
+                uint16_t ov_l = c->ir_next_label++;
+                uint16_t en_l = c->ir_next_label++;
+                ir_emit_je(c, (uint32_t)vd, ov_l);
+                int e2 = zc_alloc_temp(c); ir_emit_add(c, e2, ve, ve);
+                int e3 = zc_alloc_temp(c); ir_emit_add(c, e3, e2, ve);
+                int p2 = zc_alloc_temp(c); ir_emit_add(c, p2, vp, vp);
+                ir_emit_sub(c, result_v, e3, p2);
+                int n8 = zc_alloc_temp(c); ir_emit_mov_imm(c, n8, -8);
+                int vp2 = zc_alloc_temp(c); ir_emit_add(c, vp2, vp, n8);
+                ir_emit_store_64(c, vp2, a_pf);
+                ir_emit_jmp(c, en_l);
+                ir_emit_label(c, ov_l);
+                int ho = zc_alloc_temp(c); ir_emit_deref(c, ho, a_ov);
+                int m15 = zc_alloc_temp(c); ir_emit_mov_imm(c, m15, 15);
+                int ho15 = zc_alloc_temp(c); ir_emit_add(c, ho15, ho, m15);
+                int mk = zc_alloc_temp(c); ir_emit_mov_imm(c, mk, -16);
+                ir_emit_and(c, result_v, ho15, mk);
+                int p16 = zc_alloc_temp(c); ir_emit_mov_imm(c, p16, 16);
+                int ho2 = zc_alloc_temp(c); ir_emit_add(c, ho2, result_v, p16);
+                ir_emit_store_64(c, ho2, a_ov);
+                ir_emit_label(c, en_l);
+            }
+            c->last_expr_is_float = 0;
+            return result_v;
+        }
         if (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_ARM32 ||
             zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
             int result_temp = zc_alloc_temp(c);

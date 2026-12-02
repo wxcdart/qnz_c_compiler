@@ -1393,6 +1393,7 @@ static void x86_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t o
 }
 
 /* VARIADIC_SPILL: spill remaining integer registers for va_start */
+static void x86_emit_vstore_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
 static void x86_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, int32_t base_offset, FILE *out) {
     (void)param_count;
     if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
@@ -1419,6 +1420,11 @@ static void x86_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, int3
     for (int i = 0; i < fp_regs; i++) {
         if (BE(c)->core.emit_store_fp_asm) {
             BE(c)->core.emit_store_fp_asm(c, i, base, zero_cc_frame_disp(c, -(base_offset + (int32_t)(gp_regs + i) * 8)), out);
+        }
+    }
+    if (!c->is_win64_abi && fp_regs == 8) {
+        for (int i = 0; i < fp_regs; i++) {
+            x86_emit_vstore_asm(c, i, base, zero_cc_frame_disp(c, -(base_offset + (gp_regs + fp_regs) * 8 + 16 * (8 - i))), out);
         }
     }
 }

@@ -3864,6 +3864,13 @@ static void x86_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t 
     for (int i = 0; i < fp_regs; i++) {
         x86_emit_store_fp(c, i, base, zero_cc_frame_disp(c, -(base_offset + (int32_t)(gp_regs + i) * 8)));
     }
+    if (!c->is_win64_abi && fp_regs == 8) {
+        /* Full 16-byte xmm copies for va_arg(ap, __m128): slot i lives at
+         * fp_end - 16*(8-i), fp_end = -(base_offset + (gp_regs+fp_regs)*8). */
+        for (int i = 0; i < fp_regs; i++) {
+            x86_emit_vstore(c, i, base, zero_cc_frame_disp(c, -(base_offset + (gp_regs + fp_regs) * 8 + 16 * (8 - i))));
+        }
+    }
 }
 
 /* Variadic AL setup: set %al to number of SSE registers used */
