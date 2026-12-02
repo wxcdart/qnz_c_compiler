@@ -2955,6 +2955,32 @@ static int compile_and_link(CompileOptions *opts) {
                 }
             }
         }
+        if (opts->sanitize_address) {
+            char self_exe[1024];
+            ssize_t n_self = readlink("/proc/self/exe", self_exe, sizeof(self_exe) - 1);
+            if (n_self > 0) {
+                self_exe[n_self] = '\0';
+                char *slash = strrchr(self_exe, '/');
+                if (slash) {
+                    *slash = '\0';
+                    ZeroCCISA asan_isa = parse_target_arch(opts->target_arch);
+                    const char *rt_dir = "zero_rt";
+                    if (asan_isa == ISA_AARCH64) rt_dir = "zero_rt_aarch64";
+                    else if (asan_isa == ISA_AARCH32) rt_dir = "zero_rt_aarch32";
+                    else if (asan_isa == ISA_RISCV64) rt_dir = "zero_rt_riscv64";
+                    else if (asan_isa == ISA_RISCV32) rt_dir = "zero_rt_riscv32";
+                    static const char *const asan_objs[] = {"asan.o", "os.o", "exit.o"};
+                    for (size_t ai = 0; ai < 3; ai++) {
+                        char asan_obj[1024];
+                        snprintf(asan_obj, sizeof(asan_obj), "%s/../obj/%s/%s", self_exe, rt_dir, asan_objs[ai]);
+                        if (access(asan_obj, R_OK) == 0) {
+                            strncat(pgo_arg, " ", sizeof(pgo_arg) - strlen(pgo_arg) - 1);
+                            strncat(pgo_arg, asan_obj, sizeof(pgo_arg) - strlen(pgo_arg) - 1);
+                        }
+                    }
+                }
+            }
+        }
         snprintf(cmd, sizeof(cmd),
                  "%s %s %s -Wl,--defsym=link_error=0 -o %s %s%s -lc -lm%s%s%s 2>&1",
                  linker, abi_flags, static_flag, output, all_objs, pgo_arg, rt_arg, lib_args, gc_args);

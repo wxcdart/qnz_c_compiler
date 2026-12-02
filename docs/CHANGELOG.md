@@ -2,9 +2,13 @@
 
 ## [Unreleased]
 
+- Fixed per-call side-table (`call_fp_spills` & co) desyncs that silently corrupted float arguments: `opt_escape` (malloc promotion / dead malloc / matching free) and `opt_sccp` (unreachable-block pruning) NOP'd calls without removing their entries, and helper calls emitted outside the main call-lowering path (PGO `__zc_pgo_set_file`/`__zc_pgo_hit`, ASan `__asan_init`/`__asan_poison_*`, VLA struct-copy memcpy, 128-bit int runtime helpers, bitfield helpers) had no entries at all, shifting every later call's running OP_CALL index. New shared helpers `ir_note_helper_call` / `ir_remove_call_side_entry` keep the tables aligned with emission order. Regressions: test/jit/escape_side_table.c, test/jit/asan_float_args.c (+ asan_tests.py float-args battery).
+
 - Fixed auto-vectorizer miscompiling Horner-style recurrences (e.g. `s = s*31 + a[i]`) as vector sum reductions at -O3: `detect_loop_reduction` now traces the accumulator operand of the add/sub backward through MOV/SEXT/ZEXT/CVT chains and rejects the reduction unless it ends at a plain load/mov or pre-loop value. Regression: test/jit/vec_reduction_nonsum.c.
 
 ## [Sprint 289] - 2026-12-01 - Hermetic Toolchain, AVX-512F/FP16/BF16, and SysV Vector/Libm ABI
+
+- Fixed AOT `-fsanitize=address` linking in `src/main.c` (`compile_and_link`): link `zero_rt`'s `asan.o`, `os.o`, and `exit.o` on the system-linker command line so `__asan_init` / `__asan_shadow_offset` resolve (`asan_tests.py` x86-64: 40/40 passed).
 
 - Added `tools/verify/scorecard.py` (`make scorecard`, tasks 7.9 / 7.10) to live-report Alpha readiness (A1–A6) and Default-Readiness Scorecard (R1–R10) from repository artifacts and baselines.
 
