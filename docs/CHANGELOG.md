@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fixed auto-vectorizer miscompiling Horner-style recurrences (e.g. `s = s*31 + a[i]`) as vector sum reductions at -O3: `detect_loop_reduction` now traces the accumulator operand of the add/sub backward through MOV/SEXT/ZEXT/CVT chains and rejects the reduction unless it ends at a plain load/mov or pre-loop value. Regression: test/jit/vec_reduction_nonsum.c.
+
 ## [Sprint 289] - 2026-12-01 - Hermetic Toolchain, AVX-512F/FP16/BF16, and SysV Vector/Libm ABI
 
 - Added `tools/verify/scorecard.py` (`make scorecard`, tasks 7.9 / 7.10) to live-report Alpha readiness (A1–A6) and Default-Readiness Scorecard (R1–R10) from repository artifacts and baselines.

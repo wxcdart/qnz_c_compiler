@@ -639,6 +639,31 @@ static bool trace_temp_to_slot_load(ZeroCCCompiler *c, int start, int pos,
 /**
  * Detect horizontal vector reduction in loop
  */
+/* True when `t` (read at `pos`) is the plain accumulator value: a load or a
+ * copy/extend of one, not the result of arithmetic. A step like
+ * `s = s * 31 + a[i]` feeds the add with a MUL result, and treating that as
+ * a horizontal sum reduction silently drops the multiply. */
+static bool acc_operand_is_plain(ZeroCCCompiler *c, int start, int pos,
+                                 const uint8_t *skip_mask, uint32_t t, int depth) {
+    if (depth > 8) return false;
+    if (t == TEMP_NONE) return false;
+    int def = find_def_backward_in_loop(c, start, pos, skip_mask, t);
+    if (def < 0) return true; /* defined before the loop */
+    const Instr *d = ir_get(c, def);
+    if (!d) return false;
+    switch (d->op) {
+        case OP_LOAD_32: case OP_FLOAD: case OP_VLOADSS: case OP_VLOADSD:
+        case OP_MOV: case OP_MOV_MEM:
+            return true;
+        case OP_MOV_REG: case OP_SEXT32: case OP_ZEXT32: case OP_CVTSS2SD: case OP_CVTSD2SS:
+            return acc_operand_is_plain(c, start, def, skip_mask,
+                                        d->temp_src1 != TEMP_NONE ? d->temp_src1 : d->temp_dest,
+                                        depth + 1);
+        default:
+            return false;
+    }
+}
+
 static bool detect_loop_reduction(
     ZeroCCCompiler *c,
     int start, int end,
@@ -756,6 +781,7 @@ static bool detect_loop_reduction(
     }
 
     if (red_arith_idx < 0) return false;
+    if (!acc_operand_is_plain(c, start, red_arith_idx, skip_mask, acc_in_temp, 0)) return false;
 
     /* 3. Find accumulator store and load */
     int red_store_idx = -1;
