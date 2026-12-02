@@ -94,6 +94,8 @@ typedef struct {
                                           caller stack aligned to its width). Folded into the
                                           frame realignment below so every call site keeps SP
                                           aligned for the outgoing area. */
+    bool incoming_stack_args;          /* a parameter arrives on the caller stack: the frame
+                                          cannot realign (SP' - FP is no longer constant) */
     int32_t frame_align;               /* C11 _Alignas(N>16) local: prologue realigns SP to N
                                           and the N-rounded frame is anchored to it (x86-64:
                                           and $-N, rsp; aarch64: mask through x16; riscv:

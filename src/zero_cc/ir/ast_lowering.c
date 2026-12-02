@@ -1012,6 +1012,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             ir_emit_variadic_spill(c, (int)fn->param_count, base_spill_offset);
         }
 
+        c->lowering.incoming_stack_args = (stack_idx > 0);
+
         /* Deferred hidden-pointer copies (see the param-save loop above):
          * all argument registers are now saved AND the variadic spill has
          * captured the arg registers, so the copy loop's temps can be
@@ -1496,9 +1498,18 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * (they assume the plain frame geometry); otherwise the local is
      * capped at 16 with a warning (never over-claimed). */
     size_t max_local_align = 0;
+    size_t max_explicit_align = 0; /* non-vector locals (_Alignas / aligned types) */
     for (size_t i = 0; i < c->local_count; i++) {
         if ((size_t)c->locals[i].type.align > max_local_align)
             max_local_align = (size_t)c->locals[i].type.align;
+        /* Vector locals (and the __m512-style aggregates wrapping them)
+         * are accessed with unaligned moves, so they never need the
+         * realign guarantee; only scalar/array _Alignas locals do. */
+        if (c->locals[i].type.tag != TYPE_USER_0 &&
+            c->locals[i].type.tag != TYPE_STRUCT &&
+            c->locals[i].type.tag != TYPE_UNION &&
+            (size_t)c->locals[i].type.align > max_explicit_align)
+            max_explicit_align = (size_t)c->locals[i].type.align;
     }
     /* SysV: an outgoing stack argument keeps its type alignment (a
      * past-window vector is read by the callee with an aligned vector
@@ -1516,12 +1527,19 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             if (c->locals[i].is_vla) { vla_local = true; break; }
         }
         bool va_fn = (lowering_fn != NULL) && lowering_fn->is_variadic;
-        if (!vla_local && !va_fn && !c->lowering.has_frame_address) {
+        /* The realigned SP is not a constant distance from the entry
+         * frame pointer, so incoming stack-passed parameters (addressed
+         * through the FP-omission delta) would be misread: such a function
+         * cannot realign either. */
+        if (!vla_local && !va_fn && !c->lowering.has_frame_address &&
+            !c->lowering.incoming_stack_args) {
             align_realign = true;
-        } else {
+        } else if (max_explicit_align > 16) {
+            /* Vector locals alone fall back to 16 silently: they are
+             * accessed with unaligned vector moves. */
             diag_report_warning_at_token(c,
                 "local _Alignas(%zu) cannot be guaranteed in this function "
-                "(VLA/variadic/frame-address); using alignment 16",
+                "(VLA/variadic/frame-address/stack parameters); using alignment 16",
                 (unsigned long)max_local_align);
         }
     } else if (max_local_align > 16) {

@@ -204,7 +204,13 @@ static inline ZeroCCType zero_cc_type_vector(const ZeroCCType *elem, size_t n_by
     ZeroCCType t; memset(&t, 0, sizeof(t));
     t.tag = TYPE_USER_0;
     t.size = n_bytes;
-    t.align = (n_bytes >= 16) ? 16 : ((elem && elem->align) ? elem->align : 1);
+    /* GNU: a vector's alignment is its size (power-of-two sizes), so
+     * __m256 is 32-aligned and __m512 is 64-aligned like gcc.  Non-power-
+     * of-two or wider-than-64 sizes keep 16. */
+    if (n_bytes >= 16)
+        t.align = (n_bytes <= 64 && (n_bytes & (n_bytes - 1)) == 0) ? n_bytes : 16;
+    else
+        t.align = (elem && elem->align) ? elem->align : 1;
     if (elem) {
         t.base = zero_cc_type_alloc_base(elem);
         t.array_len = (elem->size > 0) ? n_bytes / elem->size : 0;
