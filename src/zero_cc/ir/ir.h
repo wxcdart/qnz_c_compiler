@@ -1759,6 +1759,22 @@ static inline void ir_emit_call(ZeroCCCompiler *c, const char *fn_name) {
     ir_emit(c, (Instr){.op = OP_CALL, .temp_dest = 0, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = IR_CALL_ARG01_REG, .imm64 = (int64_t)(intptr_t)fn_name, .label_idx = 0});
 }
 
+/* Per-call side tables (call_fp_spills & co) are filled during lowering, one
+ * entry per OP_CALL in emission order, and consumed at emission by the
+ * running OP_CALL index. Every OP_CALL must own exactly one entry: a helper
+ * call emitted without one, or a call NOP'd out by an optimizer pass without
+ * removing its entry, shifts every later call's index, so it reads another
+ * call's float-argument stack slots. ir_note_helper_call appends the empty
+ * entry for a helper call emitted outside the main call-lowering path
+ * (runtime helpers, sanitizer/PGO calls) that has no float-argument data of
+ * its own. */
+void ir_note_helper_call(ZeroCCCompiler *c);
+
+/* Remove the side-table entry owned by the OP_CALL at IR index ri, for
+ * optimizer passes that NOP out (rather than replace) an OP_CALL. The entry
+ * position is the count of OP_CALL instructions before ri. */
+void ir_remove_call_side_entry(ZeroCCCompiler *c, int ri);
+
 /* Emit the OS syscall intrinsic. Argument temps (syscall number first, then
  * up to 6 operands) are packed like OP_CALL: temp_dest = arg_count,
  * first two in temp_src1/src2, the rest in OP_CALL_ARG pseudo-instructions.

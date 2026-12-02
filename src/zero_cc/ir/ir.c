@@ -815,3 +815,33 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
         fprintf(f, "\n");
     }
 }
+
+void ir_note_helper_call(ZeroCCCompiler *c) {
+    IREmitterContext *ctx = &c->lowering.ir_ctx;
+    if (ctx->call_count >= ZC_MAX_TRACKED_CALLS) return;
+    int cidx = ctx->call_count++;
+    memset(ctx->call_fp_spills[cidx], 0, sizeof ctx->call_fp_spills[cidx]);
+    ctx->call_fp_spill_counts[cidx] = 0;
+    ctx->call_range_counts[cidx] = 0;
+    ctx->call_range_offs[cidx] = 0;
+    ctx->call_range_pos[cidx] = 0;
+}
+
+void ir_remove_call_side_entry(ZeroCCCompiler *c, int ri) {
+    IREmitterContext *ctx = &c->lowering.ir_ctx;
+    int ordinal = 0;
+    int n = (int)ir_get_count(c);
+    for (int i = 0; i < ri && i < n; i++) {
+        const Instr *in = ir_get(c, i);
+        if (in && in->op == OP_CALL) ordinal++;
+    }
+    if (ordinal >= ctx->call_count) return;
+    for (int k = ordinal; k + 1 < ctx->call_count; k++) {
+        memcpy(ctx->call_fp_spills[k], ctx->call_fp_spills[k + 1], sizeof ctx->call_fp_spills[k]);
+        ctx->call_fp_spill_counts[k] = ctx->call_fp_spill_counts[k + 1];
+        ctx->call_range_counts[k] = ctx->call_range_counts[k + 1];
+        ctx->call_range_offs[k] = ctx->call_range_offs[k + 1];
+        ctx->call_range_pos[k] = ctx->call_range_pos[k + 1];
+    }
+    ctx->call_count--;
+}

@@ -535,6 +535,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             zfn->is_variadic = false;
         }
         ir_emit_call(c, fn);
+        ir_note_helper_call(c);
         int at[4] = {alo, ahi, blo, bhi};
         if (ir_get_count(c) > 0) {
             Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
@@ -1710,6 +1711,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 int blo = zc_alloc_temp(c); ir_emit_lo128(c, blo, rv);
                                 int bhi = zc_alloc_temp(c); ir_emit_hi128(c, bhi, rv);
                                 ir_emit_call(c, fn);
+                                ir_note_helper_call(c);
                                 int at[4] = {alo, ahi, blo, bhi};
                                 if (ir_get_count(c) > 0) {
                                     Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
@@ -1749,6 +1751,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 int ahi = zc_alloc_temp(c); ir_emit_hi128(c, ahi, lv);
                                 int n64 = zc_alloc_temp(c); ir_emit_lo128(c, n64, rv);
                                 ir_emit_call(c, fn);
+                                ir_note_helper_call(c);
                                 int at[3] = {alo, ahi, n64};
                                 if (ir_get_count(c) > 0) {
                                     Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];

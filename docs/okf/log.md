@@ -1920,3 +1920,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 - Updated `isa-backends.md`
 - Added AVX-512 FP16 packed arithmetic subset.
+
+## 2026-12-01 - Call side-table alignment fix
+- `ir_note_helper_call` / `ir_remove_call_side_entry` keep the per-call float-arg side tables aligned with the emitters' running OP_CALL ordinal across optimizer call removal (escape, sccp) and lowering-time helper calls (PGO, ASan, VLA memcpy, 128-bit helpers).

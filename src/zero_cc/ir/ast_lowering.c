@@ -1139,6 +1139,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 last->imm = 0x000000FF;
                 last->cond = 0;
                 last->width = 0;
+                ir_note_helper_call(c);
             }
         }
         zc_pgo_emit_hit(c, lowering_fn->name, 0);
@@ -1148,6 +1149,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (c->sanitize_address) {
         if (lowering_fn && strcmp(lowering_fn->name, "main") == 0) {
             ir_emit_call(c, "__asan_init");
+            ir_note_helper_call(c);
         }
         for (size_t li = 0; li < c->local_count; li++) {
             ZeroCCSym *sym = &c->locals[li];
@@ -1170,6 +1172,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         .label_idx = 0
                     });
                     ir_emit_call_arg(c, (uint32_t)t_rz, 0, 255);
+                    ir_note_helper_call(c);
                 }
             }
         }
@@ -1193,6 +1196,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     .label_idx = 0
                 });
                 ir_emit_call_arg(c, (uint32_t)t_rz, 0, 255);
+                ir_note_helper_call(c);
             }
         }
     }

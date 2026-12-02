@@ -83,6 +83,32 @@ def main():
                 print(f"  [FAIL] clean AOT run -O{opt} (rc={rc_r}): {err_r[:150]}")
                 fails += 1
 
+        # 1b. Side-table alignment: float args after sanitizer prologue calls
+        print("\n=== Target ASan Float-Arg Side-Table Tests ===")
+        float_src = str(ROOT / "test" / "jit" / "asan_float_args.c")
+        for opt in levels:
+            total += 1
+            rc, out, err = run_cmd([str(ZEROCC), f"-O{opt}", "-fsanitize=address", "--run", float_src])
+            if rc == 0 and "asan_float_args passed" in out:
+                print(f"  [PASS] float-args JIT -O{opt}")
+            else:
+                print(f"  [FAIL] float-args JIT -O{opt} (rc={rc}): {(out+err)[:150]}")
+                fails += 1
+
+            total += 1
+            bin_path = os.path.join(tmpdir, f"float_aot_{opt}")
+            rc_c, _, err_c = run_cmd([str(ZEROCC), f"-O{opt}", "-fsanitize=address", float_src, "-o", bin_path])
+            if rc_c != 0:
+                print(f"  [FAIL] float-args AOT compile -O{opt}: {err_c[:150]}")
+                fails += 1
+                continue
+            rc_r, out_r, err_r = run_cmd([bin_path])
+            if rc_r == 0 and "asan_float_args passed" in out_r:
+                print(f"  [PASS] float-args AOT -O{opt}")
+            else:
+                print(f"  [FAIL] float-args AOT run -O{opt} (rc={rc_r}): {(out_r+err_r)[:150]}")
+                fails += 1
+
         # 2. Stack Overflow test
         print("\n=== Target ASan Stack Overflow Detection Tests ===")
         for opt in levels:

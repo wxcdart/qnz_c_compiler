@@ -587,6 +587,7 @@ void zero_cc_emit_vla_struct_copy(ZeroCCCompiler *c, int dst_addr, int src_addr,
     }
     int arg_temps[3] = { dst_addr, src_addr, size_temp };
     ir_emit_call(c, "memcpy");
+    ir_note_helper_call(c);
     if (ir_get_count(c) > 0) {
         Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
         li->temp_dest = 3;

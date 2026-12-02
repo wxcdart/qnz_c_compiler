@@ -114,6 +114,7 @@ static bool escape_try_promote_malloc(ZeroCCCompiler *c, int call_idx) {
 
     /* Dead allocation: malloc called but return value never captured */
     if (ptr_dest_temp < 0) {
+        ir_remove_call_side_entry(c, call_idx);
         call_ins->op = OP_NOP;
         call_ins->temp_dest = TEMP_NONE;
         call_ins->temp_src1 = TEMP_NONE;
@@ -239,6 +240,7 @@ static bool escape_try_promote_malloc(ZeroCCCompiler *c, int call_idx) {
     int32_t slot = c->current_stack_frame;
 
     /* Replace malloc call with OP_NOP */
+    ir_remove_call_side_entry(c, call_idx);
     call_ins->op = OP_NOP;
     call_ins->temp_dest = TEMP_NONE;
     call_ins->temp_src1 = TEMP_NONE;
@@ -260,6 +262,7 @@ static bool escape_try_promote_malloc(ZeroCCCompiler *c, int call_idx) {
     for (int f = 0; f < free_call_count; f++) {
         int f_idx = free_calls[f];
         Instr *fi = ir_get(c, f_idx);
+        ir_remove_call_side_entry(c, f_idx);
         fi->op = OP_NOP;
         fi->temp_dest = TEMP_NONE;
         fi->temp_src1 = TEMP_NONE;
