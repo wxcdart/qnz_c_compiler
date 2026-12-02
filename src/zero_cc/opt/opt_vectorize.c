@@ -561,6 +561,7 @@ static int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
  * True when `t` at consumer index `pos` is a pure element-wise arithmetic
  * chain (ADD/SUB/MUL/FADD/FSUB/FMUL/FDIV) built only from loop array loads.
  */
+static bool g_chain_saw_neg; /* set when a chain contains an OP_NEG (needs the zero vector) */
 static bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
                                const uint8_t *skip_mask, uint32_t t, int depth) {
     if (depth > 24 || t == TEMP_NONE) return false;
@@ -593,6 +594,13 @@ static bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
     }
     if (d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
         d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32) {
+        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
+    }
+
+    /* Integer negate (`-x`, 32-bit scalar op, also covers narrower
+     * elements held sign-extended): vectorized as 0 - x. */
+    if (d->op == OP_NEG && d->width == 4) {
+        g_chain_saw_neg = true;
         return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
     }
 
@@ -1560,6 +1568,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
     int elem_size = has_double ? 8 : (has_int8_mem ? 1 : (has_int16_mem ? 2 : 4));
     bool strides_ok = true;
     bool chains_ok = true;
+    g_chain_saw_neg = false;
     bool all_aligned = true;
     bool any_aligned_checked = false;
 
@@ -1610,6 +1619,43 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
         }
     }
 
+    /* Each arm of a conditional diamond must itself be a vectorizable
+     * chain (or the constant 0): the select codegen silently substitutes
+     * the zero vector for an arm it cannot map, which used to miscompile
+     * `x < 0 ? -x : x` (the negated arm stayed scalar). */
+    for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
+        LoopCondDiamond *dm = &diamonds[dd];
+        int arm_val[2] = { dm->then_val, dm->else_val };
+        int arm_pos[2] = { dm->then_end + 1,
+                           (dm->else_end >= 0) ? dm->else_end + 1 : -1 };
+        for (int ai = 0; ai < 2; ai++) {
+            if (arm_val[ai] < 0 || arm_pos[ai] < 0) continue; /* single-arm: else is the old value */
+            int64_t cv = 0; int dk = -1;
+            if (resolve_const_at(c, arm_pos[ai], (uint32_t)arm_val[ai], &cv, &dk) && cv == 0) continue;
+            if (!value_is_vec_chain(c, start, arm_pos[ai], skip_mask, (uint32_t)arm_val[ai], 0)) {
+                chains_ok = false;
+                break;
+            }
+        }
+    }
+    /* Likewise the compare operands: the vector compare maps an operand it
+     * cannot find to the zero vector, so `c[i] > 1` was compiled as
+     * `c[i] > 0`. Only loads/chains and the constant 0 are supported. */
+    for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
+        const Instr *cm = ir_get(c, diamonds[dd].cmp_idx);
+        uint32_t cops[2] = { cm->temp_src1, cm->temp_src2 };
+        for (int oi = 0; oi < 2; oi++) {
+            int64_t cv = 0; int dk = -1;
+            if (cops[oi] == TEMP_NONE) { chains_ok = false; break; }
+            if (resolve_const_at(c, diamonds[dd].cmp_idx, cops[oi], &cv, &dk) && cv == 0) continue;
+            if (!value_is_vec_chain(c, start, diamonds[dd].cmp_idx, skip_mask, cops[oi], 0)) {
+                chains_ok = false;
+                break;
+            }
+        }
+    }
+    if (g_chain_saw_neg && diamond_count == 0) chains_ok = false;
+
     if (skip_mask != skip_buf) free(skip_mask);
 
     if (!strides_ok || !chains_ok) {
@@ -1636,7 +1682,12 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
         bool has_avx = state->comp && state->comp->has_avx && (state->target_isa == ISA_X86_64);
         bool has_avx2 = state->comp && state->comp->has_avx2 && (state->target_isa == ISA_X86_64);
         bool has_avx512 = state->comp && state->comp->has_avx512f && (state->target_isa == ISA_X86_64);
-        if (vinfo->is_reduction || vinfo->has_strided_access || vinfo->has_indexed_access) {
+        /* The conditional-select ops (V128_CMP / V128_SELECT) only exist at
+         * 128 bits: a diamond loop widened to 256/512 bits used them on
+         * wider data and computed only the low lanes. Keep such loops at
+         * 128 bits. */
+        if (vinfo->is_reduction || vinfo->has_strided_access || vinfo->has_indexed_access ||
+            vinfo->has_cond_select) {
             vinfo->vector_width = (elem_size == 8) ? 2 : (elem_size == 2) ? 8 : (elem_size == 1) ? 16 : 4;
             vinfo->elem_size = elem_size;
             vinfo->array_stride = elem_size;
@@ -2633,6 +2684,36 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 }
                 instr->op = OP_NOP;
             }
+            continue;
+        }
+
+        /* Integer negate -> 0 - x with the zero vector */
+        if (instr->op == OP_NEG && instr->width == 4 && v_zero >= 0 &&
+            zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536 &&
+            zc_temp_is_user(instr->temp_src1) && instr->temp_src1 < 65536 &&
+            scalar_to_vec_map[instr->temp_src1] >= 0 &&
+            !vinfo->is_scalable && !vinfo->is_double) {
+            int vec_src = scalar_to_vec_map[instr->temp_src1];
+            int vec_op = get_vec_op(OP_SUB, vinfo->is_double, vinfo->is_int32, vinfo->is_int16, vinfo->is_int8, is_256, is_512);
+            int vec_dest = zc_alloc_temp(c);
+            scalar_to_vec_map[instr->temp_dest] = vec_dest;
+            for (int d = 0; d < diamond_count; d++) {
+                if (i >= diamonds[d].then_start && i <= diamonds[d].then_end &&
+                    instr->temp_dest == (uint32_t)diamonds[d].then_val) diamonds[d].vec_then = vec_dest;
+                if (diamonds[d].else_start >= 0 && i >= diamonds[d].else_start && i <= diamonds[d].else_end &&
+                    instr->temp_dest == (uint32_t)diamonds[d].else_val) diamonds[d].vec_else = vec_dest;
+            }
+            instr->op = (uint16_t)vec_op;
+            instr->temp_dest = (uint32_t)vec_dest;
+            instr->temp_src1 = (uint32_t)v_zero;
+            instr->temp_src2 = (uint32_t)vec_src;
+            instr->imm = 0;
+            instr->imm64 = 0;
+            instr->label_idx = 0;
+            instr->cond = 0;
+            instr->width = 0;
+            instr->flags_out = 0xFF;
+            instr->flags_in = 0xFF;
             continue;
         }
 
