@@ -17,6 +17,16 @@ static int fails = 0;
 #define CHECK(c, msg) do { if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512dq") || !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512vbmi") || !__builtin_cpu_supports("avx512vbmi2")) {
+        printf("AVX-512BW/VBMI not supported by host CPU (skipped)\n");
+        return 0;
+    }
+    int has_fp16 = !!__builtin_cpu_supports("avx512fp16");
+#else
+    int has_fp16 = 1;
+#endif
     uint8_t a[64], b[64], s[64], o[64], w[64], idx[64];
     uint16_t a16[32], b16[32], s16[32], o16[32], w16[32];
     for (int i = 0; i < 64; i++) { a[i] = (uint8_t)(i * 37 + 11); b[i] = (uint8_t)(i * 17 + 90); s[i] = (uint8_t)(255 - i * 3); idx[i] = (uint8_t)(i * 29 + 5); }
@@ -44,8 +54,10 @@ int main(void) {
     for (int i = 0; i < 32; i++) w16[i] = ((K32 >> i) & 1) ? (uint16_t)(a16[i] + b16[i]) : 0;
     CHECK(memcmp(o16, w16, 64) == 0, "maskz add_epi16");
 
-    /* fp16 masked add: 1.0h + 1.0h = 2.0h in masked lanes, src/zero elsewhere */
-    {
+    /* fp16 masked add: 1.0h + 1.0h = 2.0h in masked lanes, src/zero elsewhere.
+     * Guarded separately: hosts without AVX512-FP16 still run the byte/word
+     * and VBMI sections above and below. */
+    if (has_fp16) {
         uint16_t o_h[32], one_h[32], src_h[32];
         for (int i = 0; i < 32; i++) { one_h[i] = 0x3C00; src_h[i] = 0x4200; } /* 1.0h, 3.0h */
         __m512h one = _mm512_loadu_ph(one_h), src = _mm512_loadu_ph(src_h);
@@ -55,6 +67,8 @@ int main(void) {
         _mm512_storeu_ph(o_h, _mm512_maskz_add_ph(K32, one, one));
         for (int i = 0; i < 32; i++) w16[i] = ((K32 >> i) & 1) ? 0x4000 : 0;
         CHECK(memcmp(o_h, w16, 64) == 0, "maskz add_ph");
+    } else {
+        printf("AVX512-FP16 not supported by host CPU (fp16 section skipped)\n");
     }
 
     /* VBMI: mask/maskz permutexvar_epi8 (real vpermb {k} after the C blend) */
