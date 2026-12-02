@@ -1976,3 +1976,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - AVX-512 FP16 complex ops
 - `OP_V512_FMADDCPH/FCMADDCPH/MULCPH/CMULCPH` added (JIT + asm). dst-aliases-source is guarded with a `zmm31` scratch copy sequence (verified by forcing the path for every op). Matches gcc hardware output at -O0..-O3 with and without `-mavx512fp16`. Test: `test/jit/avx512_fp16_complex_test.c`.
+
+## 2026-12-02 - AVX-512 FP16 scalar EVEX encodings
+- `_mm_*_sh` arithmetic, fma, ss/sd <-> sh conversions and `_mm_cmp_sh_mask` (predicates 0-7/13/14) now emit real `v*sh` / `vcmpsh` EVEX (L'L=0) under `-mavx512fp16`; software fallback unchanged otherwise. Output matches gcc hardware at -O0..-O3 with and without `-mavx512fp16`; encodings checked with objdump. Not yet hardware: vcomish, GPR conversions.
+
+## 2026-12-02 - AVX-512 FP16 scalar comi, GPR conversions, embedded rounding
+- `_mm_comi*_sh`, `_mm_cvt[t]si{32,64}_sh` / `_mm_cvt[t]sh_i{32,64}` and `_mm_*_round_sh` / `_mm_cvt_round*` now emit real EVEX under `-mavx512fp16` (hardware-only for non-nearest rounding). Matches gcc hardware output at -O0..-O3 (JIT and `-S` asm path); encodings checked with objdump. Tests: `test/jit/avx512_fp16_scalar_gpr_test.c`, `test/jit/avx512_fp16_scalar_round_test.c`.

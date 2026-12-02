@@ -24,6 +24,33 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 {"sqrtps", OP_V512_SQRTPS, 1}, {"sqrtpd", OP_V512_SQRTPD, 1},
                 {"pabsd", OP_V512_PABSD, 1}, {"pabsq", OP_V512_PABSQ, 1},
                 {"fmadd231ph", OP_V512_FMADD231PH, 3, 2},
+                {"comieqsh", OP_V512_COMIEQSH, 2, 2},
+                {"comiltsh", OP_V512_COMILTSH, 2, 2},
+                {"comilesh", OP_V512_COMILESH, 2, 2},
+                {"comigtsh", OP_V512_COMIGTSH, 2, 2},
+                {"comigesh", OP_V512_COMIGESH, 2, 2},
+                {"comineqsh", OP_V512_COMINEQSH, 2, 2},
+                {"cvtsi2sh", OP_V512_CVTSI2SH, 2, 2},
+                {"cvtsi642sh", OP_V512_CVTSI642SH, 2, 2},
+                {"cvtsh2si", OP_V512_CVTSH2SI, 2, 2},
+                {"cvtsh2si64", OP_V512_CVTSH2SI64, 2, 2},
+                {"cvttsh2si", OP_V512_CVTTSH2SI, 2, 2},
+                {"cvttsh2si64", OP_V512_CVTTSH2SI64, 2, 2},
+                {"addsh", OP_V512_ADDSH, 2, 2},
+                {"subsh", OP_V512_SUBSH, 2, 2},
+                {"mulsh", OP_V512_MULSH, 2, 2},
+                {"divsh", OP_V512_DIVSH, 2, 2},
+                {"minsh", OP_V512_MINSH, 2, 2},
+                {"maxsh", OP_V512_MAXSH, 2, 2},
+                {"sqrtsh", OP_V512_SQRTSH, 2, 2},
+                {"cvtss2sh", OP_V512_CVTSS2SH, 2, 2},
+                {"cvtsh2ss", OP_V512_CVTSH2SS, 2, 2},
+                {"cvtsd2sh", OP_V512_CVTSD2SH, 2, 2},
+                {"cvtsh2sd", OP_V512_CVTSH2SD, 2, 2},
+                {"fmadd132sh", OP_V512_FMADD132SH, 3, 2},
+                {"fmsub132sh", OP_V512_FMSUB132SH, 3, 2},
+                {"fnmadd132sh", OP_V512_FNMADD132SH, 3, 2},
+                {"fnmsub132sh", OP_V512_FNMSUB132SH, 3, 2},
                 {"fmaddcph", OP_V512_FMADDCPH, 3, 0},
                 {"fcmaddcph", OP_V512_FCMADDCPH, 3, 0},
                 {"mulcph", OP_V512_MULCPH, 2, 0},
@@ -60,6 +87,19 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             bool hw_mask = (strncmp(s512, "mask_", 5) == 0);
             bool hw_maskz = (strncmp(s512, "maskz_", 6) == 0);
             const char *hw_name = hw_maskz ? s512 + 6 : (hw_mask ? s512 + 5 : s512);
+            /* "<op>_rnd": scalar FP16 embedded-rounding form; the last argument is a literal
+             * rounding mode 0..3 (rn, rd, ru, rz) and the name before the suffix selects the op. */
+            char hw_name_buf[48];
+            bool hw_rnd = false;
+            {
+                size_t hl = strlen(hw_name);
+                if (!hw_mask && !hw_maskz && hl > 4 && hl < sizeof(hw_name_buf) + 4 && strcmp(hw_name + hl - 4, "_rnd") == 0) {
+                    memcpy(hw_name_buf, hw_name, hl - 4);
+                    hw_name_buf[hl - 4] = 0;
+                    hw_name = hw_name_buf;
+                    hw_rnd = true;
+                }
+            }
             for (size_t k = 0; k < sizeof(hwops512) / sizeof(hwops512[0]); k++) {
                 if (strcmp(hw_name, hwops512[k].suffix) != 0) continue;
                 if (!zc_simd_has_hw512(c)) return false;
@@ -87,7 +127,13 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 c->used_avx512 = true;
                 c->used_avx = true;
                 int mask_mode = hw_maskz ? 2 : (hw_mask ? 1 : 0);
-                if (mask_mode > 0) {
+                if (hw_rnd) {
+                    ASTRef rr = refs[nin];
+                    ZeroCCASTNode *rn = rr ? zero_cc_ast_get(arena, rr) : NULL;
+                    if (!rn || rn->tag != NODE_INT) return false; /* needs a literal rounding mode */
+                    mask_mode |= ((int)(rn->int_val & 3) + 1) << 2;
+                }
+                if ((mask_mode & 3) > 0) {
                     /* Opmask move width from element size: word elements
                      * (32 lanes) need kmovd, byte elements (64 lanes) kmovq;
                      * the default kmovw covers at most 16 lanes and silently
@@ -949,7 +995,8 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
             /* FP16 compare (vcmpph): predicate comes from the builtin name
              * (cmp<pred>_ph_mask); the 32-lane result needs a 32-bit kmov. */
-            bool is_ph = (strstr(s512, "_ph_") != NULL);
+            bool is_sh = (strstr(s512, "_sh_") != NULL); /* scalar vcmpsh: xmm width, bit 0 only */
+            bool is_ph = (strstr(s512, "_ph_") != NULL) || is_sh;
             if (is_ph) {
                 static const struct { const char *name; int imm; } ph_preds[] = {
                     {"cmpeq_", 0}, {"cmplt_", 1}, {"cmple_", 2}, {"cmpunord_", 3},
@@ -964,7 +1011,8 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             }
 
             int cmp_type = 0;
-            if (is_ph) cmp_type = 6;
+            if (is_sh) cmp_type = 7;
+            else if (is_ph) cmp_type = 6;
             else if (is_pd) cmp_type = 1;
             else if (is_epi32) cmp_type = 2;
             else if (is_epu32) cmp_type = 3;

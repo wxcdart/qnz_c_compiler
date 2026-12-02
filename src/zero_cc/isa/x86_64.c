@@ -1260,7 +1260,10 @@ static void x86_emit_v512_cmp_mask(ZeroCCCompiler *c, int dst_gpr, int src1, int
     int mm = 1, pp = 0, w = 0, is_64 = 0;
     uint8_t op = 0xC2;
     int kpp = 0; /* kmov r32,k prefix: none = kmovw, 66 = kmovb, F2 = kmovd */
-    if (cmp_type == 6) { /* ph: EVEX.512.NP.0F3A.W0 C2, 32-bit mask */
+    int vl = 2;  /* EVEX L'L: 2 = 512-bit, 0 = scalar xmm form */
+    if (cmp_type == 7) { /* sh: EVEX.LIG.F3.0F3A.W0 C2, result in k bit 0 */
+        mm = 3; pp = 2; w = 0; op = 0xC2; vl = 0;
+    } else if (cmp_type == 6) { /* ph: EVEX.512.NP.0F3A.W0 C2, 32-bit mask */
         mm = 3; pp = 0; w = 0; op = 0xC2; kpp = 3;
     } else if (cmp_type == 1) { /* pd */
         pp = 1; w = 1; is_64 = 1; op = 0xC2;
@@ -1273,7 +1276,7 @@ static void x86_emit_v512_cmp_mask(ZeroCCCompiler *c, int dst_gpr, int src1, int
     } else if (cmp_type == 5) { /* epu64 */
         mm = 3; pp = 1; w = 1; is_64 = 1; op = 0x1E;
     }
-    x86_evex(c, mm, pp, w, 1, src2, src1, 2, 0, 0);
+    x86_evex(c, mm, pp, w, 1, src2, src1, vl, 0, 0);
     me_emit_u8(c, op);
     x86_modrm(c, 3, 1, src2 & 7);
     me_emit_u8(c, (uint8_t)imm_predicate);
@@ -1480,6 +1483,188 @@ static void x86_emit_v512_mulcph(ZeroCCCompiler *c, int dst, int src1, int src2,
 
 static void x86_emit_v512_cmulcph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_complex_ph(c, dst, src1, src2, mask_mode, 3, 0xD6, false);
+}
+
+/* Scalar FP16 ops (v*sh and the ss/sd <-> sh conversions): EVEX with L'L = 0, so the
+ * operation reads and writes element 0 of an xmm and bits 127:16 of the result come
+ * from src1 (the vvvv operand); bits above 127 are zeroed by the hardware. The 132 FMA
+ * forms compute dst = dst * src2 + src1 with the accumulator already in dst. */
+static void x86_emit_v512_scalar_sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, int mm, int pp, int w, uint8_t op) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    /* mask_mode bits 1:0 = merge/zero mask, bits 3:2 = embedded rounding (0 none, else
+     * (rc + 1) for the _round_ intrinsics: EVEX.b = 1 with L'L = rc, which also implies SAE). */
+    int rnd = mask_mode >> 2;
+    int mask = ((mask_mode & 3) > 0) ? 1 : 0;
+    int z = ((mask_mode & 3) == 2) ? 1 : 0;
+    if (rnd) x86_evex_ex(c, mm, pp, w, dst, src2, src1, rnd - 1, 1, mask, z);
+    else x86_evex(c, mm, pp, w, dst, src2, src1, 0, mask, z);
+    me_emit_u8(c, op);
+    x86_modrm(c, 3, dst & 7, src2 & 7);
+}
+
+static void x86_emit_v512_addsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 2, 0, 0x58);
+}
+
+static void x86_emit_v512_subsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 2, 0, 0x5C);
+}
+
+static void x86_emit_v512_mulsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 2, 0, 0x59);
+}
+
+static void x86_emit_v512_divsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 2, 0, 0x5E);
+}
+
+static void x86_emit_v512_minsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 2, 0, 0x5D);
+}
+
+static void x86_emit_v512_maxsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 2, 0, 0x5F);
+}
+
+static void x86_emit_v512_sqrtsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 2, 0, 0x51);
+}
+
+static void x86_emit_v512_cvtss2sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 0, 0, 0x1D);
+}
+
+static void x86_emit_v512_cvtsh2ss(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 6, 0, 0, 0x13);
+}
+
+static void x86_emit_v512_cvtsd2sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 3, 1, 0x5A);
+}
+
+static void x86_emit_v512_cvtsh2sd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 5, 2, 0, 0x5A);
+}
+
+static void x86_emit_v512_fmadd132sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 6, 1, 0, 0x99);
+}
+
+static void x86_emit_v512_fmsub132sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 6, 1, 0, 0x9B);
+}
+
+static void x86_emit_v512_fnmadd132sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 6, 1, 0, 0x9D);
+}
+
+static void x86_emit_v512_fnmsub132sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_scalar_sh(c, dst, src1, src2, mask_mode, 6, 1, 0, 0x9F);
+}
+
+/* Scalar FP16 ops with a general-purpose side. The integer or flag result travels in
+ * lane 0 of the destination vector like every other OP_V512 result, so the allocator
+ * sees plain vector temps; r11 (an emitter scratch, never allocated) carries the
+ * GPR half. Result/operand bits above the integer width are zero (vmovd/vmovq). */
+
+/* vcomish (EVEX.LLIG.MAP5.NP.W0 2F) then setcc into r11 and vmovd to dst. swap compares
+ * (src2, src1) so lt/le reuse the CF/ZF-only above tests, which are false when unordered. */
+static void x86_emit_v512_comi_sh(ZeroCCCompiler *c, int dst, int src1, int src2, int swap, int cond) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int a = swap ? src2 : src1, b = swap ? src1 : src2;
+    x86_evex(c, 5, 0, 0, a, b, 0, 0, 0, 0);
+    me_emit_u8(c, 0x2F);
+    x86_modrm(c, 3, a & 7, b & 7);
+    x86_emit_cond_set(c, X86_R11, cond);
+    x86_evex(c, 1, 1, 0, dst, X86_R11, 0, 0, 0, 0); /* vmovd xmm, r32 */
+    me_emit_u8(c, 0x6E);
+    x86_modrm(c, 3, dst & 7, X86_R11 & 7);
+}
+
+/* vcvtsi2sh dst, src1, r11 with the integer taken from lane 0 of src2. */
+static void x86_emit_v512_cvtsi2sh_gpr(ZeroCCCompiler *c, int dst, int src1, int src2, int w, uint8_t op, int rnd) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    x86_evex(c, 1, 1, w, src2, X86_R11, 0, 0, 0, 0); /* vmovd/vmovq r11, xmm (7E) */
+    me_emit_u8(c, 0x7E);
+    x86_modrm(c, 3, src2 & 7, X86_R11 & 7);
+    if (rnd) x86_evex_ex(c, 5, 2, w, dst, X86_R11, src1, rnd - 1, 1, 0, 0);
+    else x86_evex(c, 5, 2, w, dst, X86_R11, src1, 0, 0, 0);
+    me_emit_u8(c, op);
+    x86_modrm(c, 3, dst & 7, X86_R11 & 7);
+}
+
+/* vcvt[t]sh2si r11, src1 (src2 ignored) then vmovd/vmovq dst, r11. */
+static void x86_emit_v512_cvtsh2si_gpr(ZeroCCCompiler *c, int dst, int src1, int w, uint8_t op, int rnd) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    if (rnd) x86_evex_ex(c, 5, 2, w, X86_R11, src1, 0, rnd - 1, 1, 0, 0);
+    else x86_evex(c, 5, 2, w, X86_R11, src1, 0, 0, 0, 0);
+    me_emit_u8(c, op);
+    x86_modrm(c, 3, X86_R11 & 7, src1 & 7);
+    x86_evex(c, 1, 1, w, dst, X86_R11, 0, 0, 0, 0); /* vmovd/vmovq xmm, r (6E) */
+    me_emit_u8(c, 0x6E);
+    x86_modrm(c, 3, dst & 7, X86_R11 & 7);
+}
+
+static void x86_emit_v512_comieqsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)mask_mode;
+    x86_emit_v512_comi_sh(c, dst, src1, src2, 0, 10);
+}
+
+static void x86_emit_v512_comiltsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)mask_mode;
+    x86_emit_v512_comi_sh(c, dst, src1, src2, 1, 8);
+}
+
+static void x86_emit_v512_comilesh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)mask_mode;
+    x86_emit_v512_comi_sh(c, dst, src1, src2, 1, 9);
+}
+
+static void x86_emit_v512_comigtsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)mask_mode;
+    x86_emit_v512_comi_sh(c, dst, src1, src2, 0, 8);
+}
+
+static void x86_emit_v512_comigesh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)mask_mode;
+    x86_emit_v512_comi_sh(c, dst, src1, src2, 0, 9);
+}
+
+static void x86_emit_v512_comineqsh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)mask_mode;
+    x86_emit_v512_comi_sh(c, dst, src1, src2, 0, 11);
+}
+
+static void x86_emit_v512_cvtsi2sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_cvtsi2sh_gpr(c, dst, src1, src2, 0, 0x2A, mask_mode >> 2);
+}
+
+static void x86_emit_v512_cvtsi642sh(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_cvtsi2sh_gpr(c, dst, src1, src2, 1, 0x2A, mask_mode >> 2);
+}
+
+static void x86_emit_v512_cvtsh2si(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)src2;
+    x86_emit_v512_cvtsh2si_gpr(c, dst, src1, 0, 0x2D, mask_mode >> 2);
+}
+
+static void x86_emit_v512_cvtsh2si64(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)src2;
+    x86_emit_v512_cvtsh2si_gpr(c, dst, src1, 1, 0x2D, mask_mode >> 2);
+}
+
+static void x86_emit_v512_cvttsh2si(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)src2;
+    x86_emit_v512_cvtsh2si_gpr(c, dst, src1, 0, 0x2C, mask_mode >> 2);
+}
+
+static void x86_emit_v512_cvttsh2si64(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)src2;
+    x86_emit_v512_cvtsh2si_gpr(c, dst, src1, 1, 0x2C, mask_mode >> 2);
 }
 
 static void x86_emit_v512_maxph(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
@@ -3918,6 +4103,33 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .avx512.emit_v512_pmaxuq = x86_emit_v512_pmaxuq,
     .avx512.emit_v512_psllvd = x86_emit_v512_psllvd,
     .avx512.emit_v512_fmadd231ph = x86_emit_v512_fmadd231ph,
+    .avx512.emit_v512_comieqsh = x86_emit_v512_comieqsh,
+    .avx512.emit_v512_comiltsh = x86_emit_v512_comiltsh,
+    .avx512.emit_v512_comilesh = x86_emit_v512_comilesh,
+    .avx512.emit_v512_comigtsh = x86_emit_v512_comigtsh,
+    .avx512.emit_v512_comigesh = x86_emit_v512_comigesh,
+    .avx512.emit_v512_comineqsh = x86_emit_v512_comineqsh,
+    .avx512.emit_v512_cvtsi2sh = x86_emit_v512_cvtsi2sh,
+    .avx512.emit_v512_cvtsi642sh = x86_emit_v512_cvtsi642sh,
+    .avx512.emit_v512_cvtsh2si = x86_emit_v512_cvtsh2si,
+    .avx512.emit_v512_cvtsh2si64 = x86_emit_v512_cvtsh2si64,
+    .avx512.emit_v512_cvttsh2si = x86_emit_v512_cvttsh2si,
+    .avx512.emit_v512_cvttsh2si64 = x86_emit_v512_cvttsh2si64,
+    .avx512.emit_v512_addsh = x86_emit_v512_addsh,
+    .avx512.emit_v512_subsh = x86_emit_v512_subsh,
+    .avx512.emit_v512_mulsh = x86_emit_v512_mulsh,
+    .avx512.emit_v512_divsh = x86_emit_v512_divsh,
+    .avx512.emit_v512_minsh = x86_emit_v512_minsh,
+    .avx512.emit_v512_maxsh = x86_emit_v512_maxsh,
+    .avx512.emit_v512_sqrtsh = x86_emit_v512_sqrtsh,
+    .avx512.emit_v512_cvtss2sh = x86_emit_v512_cvtss2sh,
+    .avx512.emit_v512_cvtsh2ss = x86_emit_v512_cvtsh2ss,
+    .avx512.emit_v512_cvtsd2sh = x86_emit_v512_cvtsd2sh,
+    .avx512.emit_v512_cvtsh2sd = x86_emit_v512_cvtsh2sd,
+    .avx512.emit_v512_fmadd132sh = x86_emit_v512_fmadd132sh,
+    .avx512.emit_v512_fmsub132sh = x86_emit_v512_fmsub132sh,
+    .avx512.emit_v512_fnmadd132sh = x86_emit_v512_fnmadd132sh,
+    .avx512.emit_v512_fnmsub132sh = x86_emit_v512_fnmsub132sh,
     .avx512.emit_v512_fmaddcph = x86_emit_v512_fmaddcph,
     .avx512.emit_v512_fcmaddcph = x86_emit_v512_fcmaddcph,
     .avx512.emit_v512_mulcph = x86_emit_v512_mulcph,
@@ -4289,6 +4501,33 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .avx512.emit_v512_cvtne2ps2bf16_asm = x86_emit_v512_cvtne2ps2bf16_asm,
     .avx512.emit_v512_cvtneps2bf16_asm = x86_emit_v512_cvtneps2bf16_asm,
     .avx512.emit_v512_fmadd231ph_asm = x86_emit_v512_fmadd231ph_asm,
+    .avx512.emit_v512_comieqsh_asm = x86_emit_v512_comieqsh_asm,
+    .avx512.emit_v512_comiltsh_asm = x86_emit_v512_comiltsh_asm,
+    .avx512.emit_v512_comilesh_asm = x86_emit_v512_comilesh_asm,
+    .avx512.emit_v512_comigtsh_asm = x86_emit_v512_comigtsh_asm,
+    .avx512.emit_v512_comigesh_asm = x86_emit_v512_comigesh_asm,
+    .avx512.emit_v512_comineqsh_asm = x86_emit_v512_comineqsh_asm,
+    .avx512.emit_v512_cvtsi2sh_asm = x86_emit_v512_cvtsi2sh_asm,
+    .avx512.emit_v512_cvtsi642sh_asm = x86_emit_v512_cvtsi642sh_asm,
+    .avx512.emit_v512_cvtsh2si_asm = x86_emit_v512_cvtsh2si_asm,
+    .avx512.emit_v512_cvtsh2si64_asm = x86_emit_v512_cvtsh2si64_asm,
+    .avx512.emit_v512_cvttsh2si_asm = x86_emit_v512_cvttsh2si_asm,
+    .avx512.emit_v512_cvttsh2si64_asm = x86_emit_v512_cvttsh2si64_asm,
+    .avx512.emit_v512_addsh_asm = x86_emit_v512_addsh_asm,
+    .avx512.emit_v512_subsh_asm = x86_emit_v512_subsh_asm,
+    .avx512.emit_v512_mulsh_asm = x86_emit_v512_mulsh_asm,
+    .avx512.emit_v512_divsh_asm = x86_emit_v512_divsh_asm,
+    .avx512.emit_v512_minsh_asm = x86_emit_v512_minsh_asm,
+    .avx512.emit_v512_maxsh_asm = x86_emit_v512_maxsh_asm,
+    .avx512.emit_v512_sqrtsh_asm = x86_emit_v512_sqrtsh_asm,
+    .avx512.emit_v512_cvtss2sh_asm = x86_emit_v512_cvtss2sh_asm,
+    .avx512.emit_v512_cvtsh2ss_asm = x86_emit_v512_cvtsh2ss_asm,
+    .avx512.emit_v512_cvtsd2sh_asm = x86_emit_v512_cvtsd2sh_asm,
+    .avx512.emit_v512_cvtsh2sd_asm = x86_emit_v512_cvtsh2sd_asm,
+    .avx512.emit_v512_fmadd132sh_asm = x86_emit_v512_fmadd132sh_asm,
+    .avx512.emit_v512_fmsub132sh_asm = x86_emit_v512_fmsub132sh_asm,
+    .avx512.emit_v512_fnmadd132sh_asm = x86_emit_v512_fnmadd132sh_asm,
+    .avx512.emit_v512_fnmsub132sh_asm = x86_emit_v512_fnmsub132sh_asm,
     .avx512.emit_v512_fmaddcph_asm = x86_emit_v512_fmaddcph_asm,
     .avx512.emit_v512_fcmaddcph_asm = x86_emit_v512_fcmaddcph_asm,
     .avx512.emit_v512_mulcph_asm = x86_emit_v512_mulcph_asm,

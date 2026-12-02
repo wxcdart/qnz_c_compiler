@@ -389,6 +389,33 @@ typedef enum {
     OP_V512_PABSD,  /* AVX-512 vpabsd */
     OP_V512_PABSQ,  /* AVX-512 vpabsq */
     OP_V512_FMADD231PH,  /* AVX-512 vfmadd231ph */
+    OP_V512_COMIEQSH,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_COMILTSH,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_COMILESH,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_COMIGTSH,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_COMIGESH,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_COMINEQSH,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_CVTSI2SH,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_CVTSI642SH,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_CVTSH2SI,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_CVTSH2SI64,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_CVTTSH2SI,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_CVTTSH2SI64,  /* AVX-512 FP16 scalar vcomish / GPR conversion */
+    OP_V512_ADDSH,  /* AVX-512 vaddsh (scalar, xmm width) */
+    OP_V512_SUBSH,  /* AVX-512 vsubsh (scalar, xmm width) */
+    OP_V512_MULSH,  /* AVX-512 vmulsh (scalar, xmm width) */
+    OP_V512_DIVSH,  /* AVX-512 vdivsh (scalar, xmm width) */
+    OP_V512_MINSH,  /* AVX-512 vminsh (scalar, xmm width) */
+    OP_V512_MAXSH,  /* AVX-512 vmaxsh (scalar, xmm width) */
+    OP_V512_SQRTSH,  /* AVX-512 vsqrtsh (scalar, xmm width) */
+    OP_V512_CVTSS2SH,  /* AVX-512 vcvtss2sh (scalar, xmm width) */
+    OP_V512_CVTSH2SS,  /* AVX-512 vcvtsh2ss (scalar, xmm width) */
+    OP_V512_CVTSD2SH,  /* AVX-512 vcvtsd2sh (scalar, xmm width) */
+    OP_V512_CVTSH2SD,  /* AVX-512 vcvtsh2sd (scalar, xmm width) */
+    OP_V512_FMADD132SH,  /* AVX-512 vfmadd132sh (scalar, xmm width) */
+    OP_V512_FMSUB132SH,  /* AVX-512 vfmsub132sh (scalar, xmm width) */
+    OP_V512_FNMADD132SH,  /* AVX-512 vfnmadd132sh (scalar, xmm width) */
+    OP_V512_FNMSUB132SH,  /* AVX-512 vfnmsub132sh (scalar, xmm width) */
     OP_V512_FMADDCPH,  /* AVX-512 vfmaddcph */
     OP_V512_FCMADDCPH,  /* AVX-512 vfcmaddcph */
     OP_V512_MULCPH,  /* AVX-512 vfmulcph */
@@ -1015,6 +1042,33 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_PABSD: return "V512_PABSD";
         case OP_V512_PABSQ: return "V512_PABSQ";
         case OP_V512_FMADD231PH: return "V512_FMADD231PH";
+        case OP_V512_COMIEQSH: return "V512_COMIEQSH";
+        case OP_V512_COMILTSH: return "V512_COMILTSH";
+        case OP_V512_COMILESH: return "V512_COMILESH";
+        case OP_V512_COMIGTSH: return "V512_COMIGTSH";
+        case OP_V512_COMIGESH: return "V512_COMIGESH";
+        case OP_V512_COMINEQSH: return "V512_COMINEQSH";
+        case OP_V512_CVTSI2SH: return "V512_CVTSI2SH";
+        case OP_V512_CVTSI642SH: return "V512_CVTSI642SH";
+        case OP_V512_CVTSH2SI: return "V512_CVTSH2SI";
+        case OP_V512_CVTSH2SI64: return "V512_CVTSH2SI64";
+        case OP_V512_CVTTSH2SI: return "V512_CVTTSH2SI";
+        case OP_V512_CVTTSH2SI64: return "V512_CVTTSH2SI64";
+        case OP_V512_ADDSH: return "V512_ADDSH";
+        case OP_V512_SUBSH: return "V512_SUBSH";
+        case OP_V512_MULSH: return "V512_MULSH";
+        case OP_V512_DIVSH: return "V512_DIVSH";
+        case OP_V512_MINSH: return "V512_MINSH";
+        case OP_V512_MAXSH: return "V512_MAXSH";
+        case OP_V512_SQRTSH: return "V512_SQRTSH";
+        case OP_V512_CVTSS2SH: return "V512_CVTSS2SH";
+        case OP_V512_CVTSH2SS: return "V512_CVTSH2SS";
+        case OP_V512_CVTSD2SH: return "V512_CVTSD2SH";
+        case OP_V512_CVTSH2SD: return "V512_CVTSH2SD";
+        case OP_V512_FMADD132SH: return "V512_FMADD132SH";
+        case OP_V512_FMSUB132SH: return "V512_FMSUB132SH";
+        case OP_V512_FNMADD132SH: return "V512_FNMADD132SH";
+        case OP_V512_FNMSUB132SH: return "V512_FNMSUB132SH";
         case OP_V512_FMADDCPH: return "V512_FMADDCPH";
         case OP_V512_FCMADDCPH: return "V512_FCMADDCPH";
         case OP_V512_MULCPH: return "V512_MULCPH";
@@ -1336,6 +1390,33 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ:
         case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ: case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD: case OP_V512_PABSD: case OP_V512_PABSQ:
         case OP_V512_FMADD231PH:
+        case OP_V512_COMIEQSH:
+        case OP_V512_COMILTSH:
+        case OP_V512_COMILESH:
+        case OP_V512_COMIGTSH:
+        case OP_V512_COMIGESH:
+        case OP_V512_COMINEQSH:
+        case OP_V512_CVTSI2SH:
+        case OP_V512_CVTSI642SH:
+        case OP_V512_CVTSH2SI:
+        case OP_V512_CVTSH2SI64:
+        case OP_V512_CVTTSH2SI:
+        case OP_V512_CVTTSH2SI64:
+        case OP_V512_ADDSH:
+        case OP_V512_SUBSH:
+        case OP_V512_MULSH:
+        case OP_V512_DIVSH:
+        case OP_V512_MINSH:
+        case OP_V512_MAXSH:
+        case OP_V512_SQRTSH:
+        case OP_V512_CVTSS2SH:
+        case OP_V512_CVTSH2SS:
+        case OP_V512_CVTSD2SH:
+        case OP_V512_CVTSH2SD:
+        case OP_V512_FMADD132SH:
+        case OP_V512_FMSUB132SH:
+        case OP_V512_FNMADD132SH:
+        case OP_V512_FNMSUB132SH:
         case OP_V512_FMADDCPH:
         case OP_V512_FCMADDCPH:
         case OP_V512_MULCPH:

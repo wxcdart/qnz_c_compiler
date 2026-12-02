@@ -2383,6 +2383,11 @@ static void x86_emit_v512_cmp_mask_asm(ZeroCCCompiler *c, int dst_gpr, int src1,
     else if (cmp_type == 4) { insn = "vpcmpq"; is_64 = true; }
     else if (cmp_type == 5) { insn = "vpcmpuq"; is_64 = true; }
     else if (cmp_type == 6) { insn = "vcmpph"; }
+    else if (cmp_type == 7) { /* vcmpsh: scalar, xmm operands, result in k bit 0 */
+        fprintf(out, "\tvcmpsh\t$%d,%%xmm%d,%%xmm%d,%%k1\n", imm_predicate, src2, src1);
+        fprintf(out, "\tkmovw\t%%k1,%%%s\n", x86_reg32_name(dst_gpr));
+        return;
+    }
     fprintf(out, "\t%s\t$%d,%%%s,%%%s,%%k1\n", insn, imm_predicate, x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1));
     fprintf(out, "\t%s\t%%k1,%%%s\n", is_64 ? "kmovb" : (cmp_type == 6 ? "kmovd" : "kmovw"), x86_reg32_name(dst_gpr));
 }
@@ -2533,6 +2538,156 @@ static void x86_emit_v512_cmulcph_asm(ZeroCCCompiler *c, int dst, int src1, int 
     if (conflict && (false || mask_mode == 1)) fprintf(out, "\tvmovdqa64\t%%%s,%%zmm31\n", x86_get_zmm_reg_name(dst));
     fprintf(out, "\tvfcmulcph\t%%%s,%%%s,%%%s%s\n", x86_get_zmm_reg_name(src2), x86_get_zmm_reg_name(src1), d, mstr);
     if (conflict) fprintf(out, "\tvmovdqa64\t%%zmm31,%%%s\n", x86_get_zmm_reg_name(dst));
+}
+static const char *x86_sh_rstr(int mask_mode) {
+    static const char *r[] = {"", "{rn-sae},", "{rd-sae},", "{ru-sae},", "{rz-sae},"};
+    int k = (mask_mode >> 2) & 7;
+    return r[k > 4 ? 0 : k];
+}
+static const char *x86_sh_mstr(int mask_mode) {
+    int m = mask_mode & 3;
+    return (m == 2) ? "{%k1}{z}" : ((m == 1) ? "{%k1}" : "");
+}
+static void x86_emit_v512_addsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvaddsh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_subsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvsubsh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_mulsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvmulsh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_divsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvdivsh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_minsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvminsh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_maxsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvmaxsh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_sqrtsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvsqrtsh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_cvtss2sh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvcvtss2sh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_cvtsh2ss_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvcvtsh2ss\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_cvtsd2sh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvcvtsd2sh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_cvtsh2sd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvcvtsh2sd\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_fmadd132sh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvfmadd132sh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_fmsub132sh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvfmsub132sh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_fnmadd132sh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvfnmadd132sh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_fnmsub132sh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    const char *mstr = x86_sh_mstr(mask_mode);
+    fprintf(out, "\tvfnmsub132sh\t%s%%xmm%d,%%xmm%d,%%xmm%d%s\n", x86_sh_rstr(mask_mode), src2, src1, dst, mstr);
+}
+static void x86_emit_v512_comieqsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)mask_mode;
+    fprintf(out, "\tvcomish\t%%xmm%d,%%xmm%d\n", src2, src1);
+    fprintf(out, "\tsete\t%%r11b\n\tjnp\t1f\n\tmovb\t$0,%%r11b\n1:\n\tmovzbl\t%%r11b,%%r11d\n");
+    fprintf(out, "\tvmovd\t%%r11d,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_comiltsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)mask_mode;
+    fprintf(out, "\tvcomish\t%%xmm%d,%%xmm%d\n", src1, src2);
+    fprintf(out, "\tseta\t%%r11b\n\tmovzbl\t%%r11b,%%r11d\n");
+    fprintf(out, "\tvmovd\t%%r11d,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_comilesh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)mask_mode;
+    fprintf(out, "\tvcomish\t%%xmm%d,%%xmm%d\n", src1, src2);
+    fprintf(out, "\tsetae\t%%r11b\n\tmovzbl\t%%r11b,%%r11d\n");
+    fprintf(out, "\tvmovd\t%%r11d,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_comigtsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)mask_mode;
+    fprintf(out, "\tvcomish\t%%xmm%d,%%xmm%d\n", src2, src1);
+    fprintf(out, "\tseta\t%%r11b\n\tmovzbl\t%%r11b,%%r11d\n");
+    fprintf(out, "\tvmovd\t%%r11d,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_comigesh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)mask_mode;
+    fprintf(out, "\tvcomish\t%%xmm%d,%%xmm%d\n", src2, src1);
+    fprintf(out, "\tsetae\t%%r11b\n\tmovzbl\t%%r11b,%%r11d\n");
+    fprintf(out, "\tvmovd\t%%r11d,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_comineqsh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)mask_mode;
+    fprintf(out, "\tvcomish\t%%xmm%d,%%xmm%d\n", src2, src1);
+    fprintf(out, "\tsetne\t%%r11b\n\tjnp\t1f\n\tmovb\t$1,%%r11b\n1:\n\tmovzbl\t%%r11b,%%r11d\n");
+    fprintf(out, "\tvmovd\t%%r11d,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_cvtsi2sh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    fprintf(out, "\tvmovd\t%%xmm%d,%%r11d\n", src2);
+    fprintf(out, "\tvcvtsi2shl\t%%r11d,%s%%xmm%d,%%xmm%d\n", x86_sh_rstr(mask_mode), src1, dst);
+}
+static void x86_emit_v512_cvtsi642sh_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c;
+    fprintf(out, "\tvmovq\t%%xmm%d,%%r11\n", src2);
+    fprintf(out, "\tvcvtsi2shq\t%%r11,%s%%xmm%d,%%xmm%d\n", x86_sh_rstr(mask_mode), src1, dst);
+}
+static void x86_emit_v512_cvtsh2si_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)src2;
+    fprintf(out, "\tvcvtsh2si\t%s%%xmm%d,%%r11d\n", x86_sh_rstr(mask_mode), src1);
+    fprintf(out, "\tvmovd\t%%r11d,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_cvtsh2si64_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)src2;
+    fprintf(out, "\tvcvtsh2si\t%s%%xmm%d,%%r11\n", x86_sh_rstr(mask_mode), src1);
+    fprintf(out, "\tvmovq\t%%r11,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_cvttsh2si_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)src2; (void)mask_mode;
+    fprintf(out, "\tvcvttsh2si\t%%xmm%d,%%r11d\n", src1);
+    fprintf(out, "\tvmovd\t%%r11d,%%xmm%d\n", dst);
+}
+static void x86_emit_v512_cvttsh2si64_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)c; (void)src2; (void)mask_mode;
+    fprintf(out, "\tvcvttsh2si\t%%xmm%d,%%r11\n", src1);
+    fprintf(out, "\tvmovq\t%%r11,%%xmm%d\n", dst);
 }
 static void x86_emit_v512_maxph_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vmaxph", dst, src1, src2, mask_mode, out);
