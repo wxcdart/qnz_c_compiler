@@ -677,6 +677,19 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     }
                 }
             }
+            /* __builtin_zerocc_v* forms with no vector argument (maskz loads):
+             * the result is the enclosing function's vector return type. */
+            {
+                ZeroCCASTNode *cn = sem_get_node(ctx, node->left);
+                if (cn && cn->tag == NODE_IDENT && cn->s.str &&
+                    strncmp(cn->s.str, "__builtin_zerocc_v", 18) == 0 &&
+                    !(strlen(cn->s.str) >= 5 && strcmp(cn->s.str + strlen(cn->s.str) - 5, "_mask") == 0) &&
+                    !(first_arg_t && type_is_vector(first_arg_t)) && !vec_arg_t &&
+                    ctx->current_fn_ret_type && type_is_vector(ctx->current_fn_ret_type)) {
+                    res = ctx->current_fn_ret_type;
+                    expr_node_set_type(ctx, node, res);
+                }
+            }
             {
                 ZeroCCASTNode *cn = sem_get_node(ctx, node->left);
                 if (cn && cn->tag == NODE_IDENT && cn->s.str &&

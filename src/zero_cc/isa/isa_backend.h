@@ -380,6 +380,11 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_round_pd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type, FILE *out);
     void (*emit_v512_bcast_arith_asm)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, FILE *out);
     void (*emit_vl_mask_arith_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int z, int is_double, int op_type, int vl, FILE *out);
+    void (*emit_vl_mask_int_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, int alu, int esz, int vl, FILE *out);
+    void (*emit_vl_cmp_mask_asm)(ZeroCCCompiler *c, int dst_gpr, int src1, int src2, int imm_predicate, int cmp_type, int vl, FILE *out);
+    void (*emit_vl_blend_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int esz, int vl, FILE *out);
+    void (*emit_vl_mask_load_asm)(ZeroCCCompiler *c, int dst, int base, int32_t offset, int flags, int vl, FILE *out);
+    void (*emit_vl_mask_store_asm)(ZeroCCCompiler *c, int src, int base, int32_t offset, int flags, int vl, FILE *out);
     void (*emit_vl_bcast_arith_asm)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl, FILE *out);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue_asm)(ZeroCCCompiler *c, int pd, int esz, int pat, FILE *out);
@@ -798,6 +803,11 @@ typedef struct ZeroCCISABackend {
     void (*emit_v512_round_pd)(ZeroCCCompiler *c, int dst, int src1, int src2, int rc, int op_type);
     void (*emit_v512_bcast_arith)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type);
     void (*emit_vl_mask_arith)(ZeroCCCompiler *c, int dst, int src1, int src2, int z, int is_double, int op_type, int vl);
+    void (*emit_vl_mask_int)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, int alu, int esz, int vl);
+    void (*emit_vl_cmp_mask)(ZeroCCCompiler *c, int dst_gpr, int src1, int src2, int imm_predicate, int cmp_type, int vl);
+    void (*emit_vl_blend)(ZeroCCCompiler *c, int dst, int src1, int src2, int esz, int vl);
+    void (*emit_vl_mask_load)(ZeroCCCompiler *c, int dst, int base, int32_t offset, int flags, int vl);
+    void (*emit_vl_mask_store)(ZeroCCCompiler *c, int src, int base, int32_t offset, int flags, int vl);
     void (*emit_vl_bcast_arith)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue)(ZeroCCCompiler *c, int pd, int esz, int pat);

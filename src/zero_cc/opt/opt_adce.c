@@ -46,6 +46,7 @@ static bool instr_is_adce_root(Instr *instr) {
         case OP_V256_STORE:
         case OP_V512_STORE:
         case OP_V512_MASK_STORE:
+        case OP_V128_MASK_STORE: case OP_V256_MASK_STORE:
         case OP_KMOVW_TO_K1:
         case OP_SVE_ST1:
         case OP_RVV_VSE:

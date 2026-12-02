@@ -2668,6 +2668,75 @@ static void x86_emit_vl_mask_arith_asm(ZeroCCCompiler *c, int dst, int src1, int
     fprintf(out, "\t%s\t%%%s,%%%s,%%%s{%%k1}%s\n", mnem, s2_name, s1_name, d_name, z ? "{z}" : "");
 }
 
+static void x86_emit_vl_mask_int_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, int alu, int esz, int vl, FILE *out) {
+    (void)c;
+    const char *mnem;
+    static const char *const names[16][4] = {
+        {"vpaddb",  "vpaddw",  "vpaddd",  "vpaddq"},
+        {"vpsubb",  "vpsubw",  "vpsubd",  "vpsubq"},
+        {NULL,       "vpmullw", "vpmulld", "vpmullq"},
+        {NULL, NULL, NULL, NULL},
+        {"vpandd",  "vpandd",  "vpandd",  "vpandq"},
+        {"vpord",   "vpord",   "vpord",   "vporq"},
+        {"vpxord",  "vpxord",  "vpxord",  "vpxorq"},
+        {"vpandnd", "vpandnd", "vpandnd", "vpandnq"},
+        {"vpminsb", "vpminsw", "vpminsd", "vpminsq"},
+        {"vpmaxsb", "vpmaxsw", "vpmaxsd", "vpmaxsq"},
+        {"vpminub", "vpminuw", "vpminud", "vpminuq"},
+        {"vpmaxub", "vpmaxuw", "vpmaxud", "vpmaxuq"},
+        {NULL, NULL, NULL, NULL},
+        {"vpabsb",  "vpabsw",  "vpabsd",  "vpabsq"},
+        {NULL, NULL, NULL, NULL},
+        {NULL, NULL, NULL, NULL},
+    };
+    int ei = (esz == 1) ? 0 : (esz == 2) ? 1 : (esz == 4) ? 2 : 3;
+    mnem = names[alu & 0xF][ei];
+    if (!mnem) mnem = "vpaddd";
+    const char *d_name = (vl == 0) ? x86_get_vec_reg_name(dst) : x86_get_ymm_reg_name(dst);
+    const char *s1_name = (vl == 0) ? x86_get_vec_reg_name(src1) : x86_get_ymm_reg_name(src1);
+    const char *mstr = (mask_mode == 2) ? "{%k1}{z}" : "{%k1}";
+    if (alu == 13) {
+        fprintf(out, "\t%s\t%%%s,%%%s%s\n", mnem, s1_name, d_name, mstr);
+    } else {
+        const char *s2_name = (vl == 0) ? x86_get_vec_reg_name(src2) : x86_get_ymm_reg_name(src2);
+        fprintf(out, "\t%s\t%%%s,%%%s,%%%s%s\n", mnem, s2_name, s1_name, d_name, mstr);
+    }
+}
+
+static void x86_emit_vl_cmp_mask_asm(ZeroCCCompiler *c, int dst_gpr, int src1, int src2, int imm_predicate, int cmp_type, int vl, FILE *out) {
+    (void)c;
+    const char *insn = "vpcmpd";
+    if (cmp_type == 3) insn = "vpcmpud";
+    else if (cmp_type == 4) insn = "vpcmpq";
+    else if (cmp_type == 5) insn = "vpcmpuq";
+    const char *s1 = (vl == 0) ? x86_get_vec_reg_name(src1) : x86_get_ymm_reg_name(src1);
+    const char *s2 = (vl == 0) ? x86_get_vec_reg_name(src2) : x86_get_ymm_reg_name(src2);
+    fprintf(out, "\t%s\t$%d,%%%s,%%%s,%%k1\n", insn, imm_predicate, s2, s1);
+    fprintf(out, "\tkmovw\t%%k1,%%%s\n", x86_reg32_name(dst_gpr));
+}
+
+static void x86_emit_vl_blend_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int esz, int vl, FILE *out) {
+    (void)c;
+    const char *d = (vl == 0) ? x86_get_vec_reg_name(dst) : x86_get_ymm_reg_name(dst);
+    const char *s1 = (vl == 0) ? x86_get_vec_reg_name(src1) : x86_get_ymm_reg_name(src1);
+    const char *s2 = (vl == 0) ? x86_get_vec_reg_name(src2) : x86_get_ymm_reg_name(src2);
+    fprintf(out, "\tvpblendm%c\t%%%s,%%%s,%%%s{%%k1}\n", (esz == 8) ? 'q' : 'd', s2, s1, d);
+}
+
+static void x86_emit_vl_mask_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, int flags, int vl, FILE *out) {
+    int z = flags & 1, pd = (flags >> 1) & 1, is_int = (flags >> 2) & 1;
+    const char *mnem = is_int ? (pd ? "vmovdqu64" : "vmovdqu32") : (pd ? "vmovupd" : "vmovups");
+    const char *d = (vl == 0) ? x86_get_vec_reg_name(dst) : x86_get_ymm_reg_name(dst);
+    fprintf(out, "\t%s\t%d(%%%s),%%%s{%%k1}%s\n", mnem, offset, BE(c)->get_hw_reg_name(base), d, z ? "{z}" : "");
+}
+
+static void x86_emit_vl_mask_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, int flags, int vl, FILE *out) {
+    int pd = flags & 1, is_int = (flags >> 1) & 1;
+    const char *mnem = is_int ? (pd ? "vmovdqu64" : "vmovdqu32") : (pd ? "vmovupd" : "vmovups");
+    const char *s = (vl == 0) ? x86_get_vec_reg_name(src) : x86_get_ymm_reg_name(src);
+    fprintf(out, "\t%s\t%%%s,%d(%%%s){%%k1}\n", mnem, s, offset, BE(c)->get_hw_reg_name(base));
+}
+
 static void x86_emit_vl_bcast_arith_asm(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl, FILE *out) {
     const char *dst_name = (vl == 0) ? x86_get_vec_reg_name(dst) : ((vl == 1) ? x86_get_ymm_reg_name(dst) : x86_get_zmm_reg_name(dst));
     const char *src1_name = (vl == 0) ? x86_get_vec_reg_name(src1) : ((vl == 1) ? x86_get_ymm_reg_name(src1) : x86_get_zmm_reg_name(src1));

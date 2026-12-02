@@ -583,6 +583,17 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
         }
     }
 
+    /* __builtin_zerocc_v* forms with no vector argument at all (the maskz
+     * loads, which take only a mask and a pointer) yield the enclosing
+     * function's vector return type, like the SVE builtins below. */
+    if (callee && callee->tag == NODE_IDENT && callee->s.str &&
+        strncmp(callee->s.str, "__builtin_zerocc_v", 18) == 0 &&
+        !(strlen(callee->s.str) >= 5 && strcmp(callee->s.str + strlen(callee->s.str) - 5, "_mask") == 0) &&
+        !(first_arg_t && type_is_vector(first_arg_t)) && !vec_arg_t &&
+        ctx->current_fn_ret_type && type_is_vector(ctx->current_fn_ret_type)) {
+        res = ctx->current_fn_ret_type;
+    }
+
     if (callee && callee->tag == NODE_IDENT && callee->s.str &&
         strncmp(callee->s.str, "__builtin_zerocc_sve_", 21) == 0) {
         if (strcmp(callee->s.str, "__builtin_zerocc_sve_addv_f32") == 0) {

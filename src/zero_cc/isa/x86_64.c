@@ -1710,6 +1710,120 @@ static void x86_emit_vl_mask_arith(ZeroCCCompiler *c, int dst, int src1, int src
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
+/* AVX-512VL masked integer binop/unop (epi8/epi16/epi32/epi64), EVEX {k1}{z}
+ * forms.  alu: 0 add, 1 sub, 2 mul, 4 and, 5 or, 6 xor, 7 andnot, 8 mins,
+ * 9 maxs, 10 minu, 11 maxu, 13 abs (unary: src1 only).  Byte/word forms need
+ * AVX512BW+VL; esz 1 has no mul (there is no vpmullb). */
+static void x86_emit_vl_mask_int(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, int alu, int esz, int vl) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int mask = (mask_mode > 0) ? 1 : 0;
+    int z = (mask_mode == 2) ? 1 : 0;
+    int w = (esz == 8) ? 1 : 0;
+    if (alu == 13) {
+        static const uint8_t absop[9] = {0, 0x1C, 0x1D, 0, 0x1E, 0, 0, 0, 0x1F};
+        x86_evex(c, 2, 1, w, dst, src1, 0, vl, mask, z);
+        me_emit_u8(c, absop[esz]);
+        x86_modrm(c, 3, dst & 7, src1 & 7);
+        return;
+    }
+    int mm = 1;
+    uint8_t op;
+    switch (alu) {
+        case 0: op = (esz == 1) ? 0xFC : (esz == 2) ? 0xFD : (esz == 8) ? 0xD4 : 0xFE; break;  /* vpaddb/w/d/q */
+        case 1: op = (esz == 1) ? 0xF8 : (esz == 2) ? 0xF9 : (esz == 8) ? 0xFB : 0xFA; break;  /* vpsubb/w/d/q */
+        case 2: if (esz == 2) { op = 0xD5; break; }    /* vpmullw */
+                mm = 2; op = 0x40; break;              /* vpmullq / vpmulld */
+        case 4: op = 0xDB; break;                      /* vpandq / vpandd */
+        case 5: op = 0xEB; break;                      /* vporq / vpord */
+        case 6: op = 0xEF; break;                      /* vpxorq / vpxord */
+        case 7: op = 0xDF; break;                      /* vpandnq / vpandnd */
+        case 8: if (esz == 2) { op = 0xEA; break; }    /* vpminsw */
+                mm = 2; op = (esz == 1) ? 0x38 : 0x39; break;  /* vpminsb / vpminsq / vpminsd */
+        case 9: if (esz == 2) { op = 0xEE; break; }    /* vpmaxsw */
+                mm = 2; op = (esz == 1) ? 0x3C : 0x3D; break;  /* vpmaxsb / vpmaxsq / vpmaxsd */
+        case 10: if (esz == 1) { op = 0xDA; break; }   /* vpminub */
+                mm = 2; op = (esz == 2) ? 0x3A : 0x3B; break;  /* vpminuw / vpminuq / vpminud */
+        default: if (esz == 1) { op = 0xDE; break; }   /* vpmaxub */
+                mm = 2; op = (esz == 2) ? 0x3E : 0x3F; break;  /* vpmaxuw / vpmaxuq / vpmaxud */
+    }
+    x86_evex(c, mm, 1, w, dst, src2, src1, vl, mask, z);
+    me_emit_u8(c, op);
+    x86_modrm(c, 3, dst & 7, src2 & 7);
+}
+
+/* AVX-512VL masked loads: vmovups/upd (float) or vmovdqu32/64 (int),
+ * xmm/ymm, opmask in k1. flags: bit0 zeroing, bit1 64-bit lanes, bit2 int.
+ * EVEX disp8 scales with the vector width (16/32 bytes). */
+static void x86_emit_vl_mask_load(ZeroCCCompiler *c, int dst, int base, int32_t offset, int flags, int vl) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int z = flags & 1, pd = (flags >> 1) & 1, is_int = (flags >> 2) & 1;
+    x86_evex(c, 1, is_int ? 2 : pd, pd, dst, base, 0, vl, 1, z);
+    me_emit_u8(c, is_int ? 0x6F : 0x10);
+    int scale = (vl == 0) ? 16 : 32;
+    int mod;
+    if (offset == 0 && (base & 7) != X86_RBP) {
+        mod = 0;
+    } else if ((offset % scale == 0) && (offset / scale >= -128) && (offset / scale <= 127)) {
+        mod = 1;
+    } else {
+        mod = 2;
+    }
+    x86_modrm(c, mod, dst & 7, base & 7);
+    if ((base & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    if (mod == 1) me_emit_u8(c, (uint8_t)(int8_t)(offset / scale));
+    else if (mod == 2) me_emit_u32(c, (uint32_t)offset);
+}
+
+/* AVX-512VL masked stores. flags: bit0 64-bit lanes, bit1 int. */
+static void x86_emit_vl_mask_store(ZeroCCCompiler *c, int src, int base, int32_t offset, int flags, int vl) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int pd = flags & 1, is_int = (flags >> 1) & 1;
+    x86_evex(c, 1, is_int ? 2 : pd, pd, src, base, 0, vl, 1, 0);
+    me_emit_u8(c, is_int ? 0x7F : 0x11);
+    int scale = (vl == 0) ? 16 : 32;
+    int mod;
+    if (offset == 0 && (base & 7) != X86_RBP) {
+        mod = 0;
+    } else if ((offset % scale == 0) && (offset / scale >= -128) && (offset / scale <= 127)) {
+        mod = 1;
+    } else {
+        mod = 2;
+    }
+    x86_modrm(c, mod, src & 7, base & 7);
+    if ((base & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    if (mod == 1) me_emit_u8(c, (uint8_t)(int8_t)(offset / scale));
+    else if (mod == 2) me_emit_u32(c, (uint32_t)offset);
+}
+
+/* AVX-512VL compare into k1 (kmov to a gpr follows), mirroring
+ * x86_emit_v512_cmp_mask with L = vl (0 = xmm, 1 = ymm). VL masks are at
+ * most 8 bits, so the 16-bit kmovw move back is wide enough. */
+static void x86_emit_vl_cmp_mask(ZeroCCCompiler *c, int dst_gpr, int src1, int src2, int imm_predicate, int cmp_type, int vl) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    int mm = 3, pp = 1, w = (cmp_type >= 4) ? 1 : 0;
+    uint8_t op = (cmp_type & 1) ? 0x1E : 0x1F;  /* epi32/64 = 1F, epu32/64 = 1E */
+    x86_evex(c, mm, pp, w, 1, src2, src1, vl, 0, 0);
+    me_emit_u8(c, op);
+    x86_modrm(c, 3, 1, src2 & 7);
+    me_emit_u8(c, (uint8_t)imm_predicate);
+    x86_vex(c, 1, 0, 0, dst_gpr, 1, 0, 0);
+    me_emit_u8(c, 0x93);
+    x86_modrm(c, 3, dst_gpr & 7, 1);
+}
+
+/* AVX-512VL masked integer blend: vpblendmd/vpblendmq with the opmask in k1. */
+static void x86_emit_vl_blend(ZeroCCCompiler *c, int dst, int src1, int src2, int esz, int vl) {
+    c->used_avx512 = true;
+    c->used_avx = true;
+    x86_evex(c, 2, 1, (esz == 8) ? 1 : 0, dst, src2, src1, vl, 1, 0);
+    me_emit_u8(c, 0x64);
+    x86_modrm(c, 3, dst & 7, src2 & 7);
+}
+
 static void x86_emit_vl_bcast_arith(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl) {
     c->used_avx512 = true;
     c->used_avx = true;
@@ -3789,6 +3903,11 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_round_pd = x86_emit_v512_round_pd,
     .emit_v512_bcast_arith = x86_emit_v512_bcast_arith,
     .emit_vl_mask_arith = x86_emit_vl_mask_arith,
+    .emit_vl_mask_int = x86_emit_vl_mask_int,
+    .emit_vl_cmp_mask = x86_emit_vl_cmp_mask,
+    .emit_vl_blend = x86_emit_vl_blend,
+    .emit_vl_mask_load = x86_emit_vl_mask_load,
+    .emit_vl_mask_store = x86_emit_vl_mask_store,
     .emit_vl_bcast_arith = x86_emit_vl_bcast_arith,
     .emit_cvtss2sd = x86_emit_fp_cvtss2sd,
     .emit_cvtsi2ss = x86_emit_fp_cvtsi2ss,
@@ -4120,6 +4239,11 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .emit_v512_round_pd_asm = x86_emit_v512_round_pd_asm,
     .emit_v512_bcast_arith_asm = x86_emit_v512_bcast_arith_asm,
     .emit_vl_mask_arith_asm = x86_emit_vl_mask_arith_asm,
+    .emit_vl_mask_int_asm = x86_emit_vl_mask_int_asm,
+    .emit_vl_cmp_mask_asm = x86_emit_vl_cmp_mask_asm,
+    .emit_vl_blend_asm = x86_emit_vl_blend_asm,
+    .emit_vl_mask_load_asm = x86_emit_vl_mask_load_asm,
+    .emit_vl_mask_store_asm = x86_emit_vl_mask_store_asm,
     .emit_vl_bcast_arith_asm = x86_emit_vl_bcast_arith_asm,
     };
 

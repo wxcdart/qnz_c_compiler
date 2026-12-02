@@ -1923,3 +1923,18 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-01 - Call side-table alignment fix
 - `ir_note_helper_call` / `ir_remove_call_side_entry` keep the per-call float-arg side tables aligned with the emitters' running OP_CALL ordinal across optimizer call removal (escape, sccp) and lowering-time helper calls (PGO, ASan, VLA memcpy, 128-bit helpers).
+
+## 2026-12-01 - Opmask width for byte/word masked forms
+- Masked 512-bit ops always loaded the opmask with a 16-bit kmovw, silently dropping mask bits 16+ for epi8/epi16/fp16 forms. `OP_KMOVW_TO_K1` width now derives from element size in the hwops512/mask_binops512 tables, and masked VBMI/fp16 header wrappers lowered to the real masked instructions instead of C blends.
+
+## 2026-12-01 - Updated `isa-backends.md`
+- Added AVX-512VL masked integer arith/logic/min/max/abs (epi32/epi64, 128/256, mask+maskz).
+
+## 2026-12-01 - AVX-512VL masked compares + blends
+- `OP_V128_CMP_MASK` / `OP_V256_CMP_MASK` lower VL integer compares (eq/lt/gt, signed+unsigned, epi32/epi64) to vpcmp into k1 + kmovw; `OP_V128_BLEND` / `OP_V256_BLEND` emit vpblendmd/q {k1} for the mask_blend forms.
+
+## 2026-12-01 - AVX-512VL masked loads/stores
+- `OP_V128_MASK_LOAD` / `OP_V256_MASK_LOAD` / `OP_V128_MASK_STORE` / `OP_V256_MASK_STORE`: vmovups/upd + vmovdqu32/64 with {k1}/{k1}{z} at 128/256 bits; semantic fallback types maskz-load builtins (no vector arg) to the enclosing vector return type.
+
+## 2026-12-02 - AVX-512BW+VL masked byte/word integer ops
+- OP_V128_MASK_PINT / OP_V256_MASK_PINT extended to epi8/epi16 (imm bits 0x40/0x80): vpaddb/w, vpsubb/w, vpmullw, vpminsb/w, vpmaxsb/w, vpminub/w, vpmaxub/w, vpabsb/w with {k1}/{k1}{z}; opmask move width picked by lane count (kmovd for 32-lane 256-bit epi8).

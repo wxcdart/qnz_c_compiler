@@ -681,6 +681,35 @@ typedef enum {
     OP_V256_MASK_SUBPD,
     OP_V256_MASK_MULPD,
     OP_V256_MASK_DIVPD,
+    /* AVX-512VL masked integer arith/logic/min/max/abs (epi32/epi64).
+     * .cond = mask mode (1 = merge from dest, 2 = zeroing); .imm packs the
+     * ALU op (low 4 bits: 0 add, 1 sub, 2 mul, 4 and, 5 or, 6 xor, 7 andnot,
+     * 8 mins, 9 maxs, 10 minu, 11 maxu, 13 abs) and element size (bit 4 set
+     * = 8-byte lanes, else 4). temp_src2 is TEMP_NONE for abs. */
+    OP_V128_MASK_PINT,
+    OP_V256_MASK_PINT,
+    /* AVX-512VL compares producing an opmask in a scalar temp and masked
+     * integer blends (k1 preloaded via OP_KMOVW_TO_K1).
+     * CMP_MASK: temp_dest = scalar mask, src1/src2 = vectors,
+     *   .imm = predicate (0 eq, 1 lt, 6 gt), .cond = cmp_type
+     *   (2 epi32, 3 epu32, 4 epi64, 5 epu64).
+     * BLEND: temp_dest = vector, src1 = a (kept lanes), src2 = b (selected),
+     *   .imm = element size (4 or 8). */
+    OP_V128_CMP_MASK,
+    OP_V256_CMP_MASK,
+    OP_V128_BLEND,
+    OP_V256_BLEND,
+    /* AVX-512VL masked loads/stores (k1 preloaded via OP_KMOVW_TO_K1).
+     * LOAD: temp_dest = vector (preloaded with merge source unless zeroing),
+     *   temp_src1 = pointer, .imm = byte offset, .cond packs
+     *   bit0 = zeroing, bit1 = 64-bit lanes, bit2 = integer (vmovdqu32/64
+     *   vs vmovups/upd).
+     * STORE: temp_src1 = pointer, temp_src2 = vector, .cond packs
+     *   bit0 = 64-bit lanes, bit1 = integer. */
+    OP_V128_MASK_LOAD,
+    OP_V256_MASK_LOAD,
+    OP_V128_MASK_STORE,
+    OP_V256_MASK_STORE,
     OP_V128_ADDPS_BCAST,
     OP_V128_SUBPS_BCAST,
     OP_V128_MULPS_BCAST,
@@ -1167,6 +1196,16 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V256_MASK_SUBPD: return "V256_MASK_SUBPD";
         case OP_V256_MASK_MULPD: return "V256_MASK_MULPD";
         case OP_V256_MASK_DIVPD: return "V256_MASK_DIVPD";
+        case OP_V128_MASK_PINT: return "V128_MASK_PINT";
+        case OP_V256_MASK_PINT: return "V256_MASK_PINT";
+        case OP_V128_CMP_MASK: return "V128_CMP_MASK";
+        case OP_V256_CMP_MASK: return "V256_CMP_MASK";
+        case OP_V128_BLEND: return "V128_BLEND";
+        case OP_V256_BLEND: return "V256_BLEND";
+        case OP_V128_MASK_LOAD: return "V128_MASK_LOAD";
+        case OP_V256_MASK_LOAD: return "V256_MASK_LOAD";
+        case OP_V128_MASK_STORE: return "V128_MASK_STORE";
+        case OP_V256_MASK_STORE: return "V256_MASK_STORE";
         case OP_V128_ADDPS_BCAST: return "V128_ADDPS_BCAST";
         case OP_V128_SUBPS_BCAST: return "V128_SUBPS_BCAST";
         case OP_V128_MULPS_BCAST: return "V128_MULPS_BCAST";
@@ -1260,6 +1299,10 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V128_MASK_ADDPD: case OP_V128_MASK_SUBPD: case OP_V128_MASK_MULPD: case OP_V128_MASK_DIVPD:
         case OP_V256_MASK_ADDPS: case OP_V256_MASK_SUBPS: case OP_V256_MASK_MULPS: case OP_V256_MASK_DIVPS:
         case OP_V256_MASK_ADDPD: case OP_V256_MASK_SUBPD: case OP_V256_MASK_MULPD: case OP_V256_MASK_DIVPD:
+        case OP_V128_MASK_PINT: case OP_V256_MASK_PINT:
+        case OP_V128_BLEND: case OP_V256_BLEND:
+        case OP_V128_MASK_LOAD: case OP_V256_MASK_LOAD:
+        case OP_V128_MASK_STORE: case OP_V256_MASK_STORE:
         case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST: case OP_V128_MULPS_BCAST: case OP_V128_DIVPS_BCAST:
         case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST:
         case OP_V256_ADDPS_BCAST: case OP_V256_SUBPS_BCAST: case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST:

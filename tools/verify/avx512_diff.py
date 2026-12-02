@@ -63,6 +63,9 @@ REQUIRED_MNEMONICS = {
     "vpdpbusd", "vpdpbusds", "vpdpwssd", "vpdpwssds", "vpopcntd", "vpopcntq",
     "vpermb", "vpmultishiftqb", "vpexpandb", "vpexpandw", "vpcompressb", "vpcompressw", "vpermi2b", "vdpbf16ps", "vcvtne2ps2bf16", "vcvtneps2bf16", "vaddph", "vsubph", "vmulph", "vdivph", "vminph", "vmaxph", "vsqrtph", "vfmadd231ph",
     "vcvtdq2ps", "vcvtps2dq", "vcvttps2dq", "vsqrtps", "vsqrtpd", "vpabsd", "vpabsq",
+    "vpaddb", "vpsubb", "vpaddw", "vpsubw", "vpmullw",
+    "vpminsb", "vpmaxsb", "vpminub", "vpmaxub",
+    "vpminsw", "vpmaxsw", "vpminuw", "vpmaxuw", "vpabsb", "vpabsw",
 }
 
 

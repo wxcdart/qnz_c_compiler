@@ -2551,6 +2551,58 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
             }
 
+            case OP_V128_MASK_PINT: case OP_V256_MASK_PINT: {
+                int vl = (instr->op == OP_V256_MASK_PINT) ? 1 : 0;
+                int alu = (int)(instr->imm & 0xF);
+                int iesz = (instr->imm & 0x40) ? 1 : (instr->imm & 0x80) ? 2 : (instr->imm & 0x10) ? 8 : 4;
+                if (c->emit_asm && BE(c)->emit_vl_mask_int_asm) {
+                    BE(c)->emit_vl_mask_int_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, alu, iesz, vl, c->asm_out);
+                } else if (!c->emit_asm && BE(c)->emit_vl_mask_int) {
+                    BE(c)->emit_vl_mask_int(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, alu, iesz, vl);
+                }
+                break;
+            }
+
+            case OP_V128_CMP_MASK: case OP_V256_CMP_MASK: {
+                int vl = (instr->op == OP_V256_CMP_MASK) ? 1 : 0;
+                if (c->emit_asm && BE(c)->emit_vl_cmp_mask_asm) {
+                    BE(c)->emit_vl_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, (int)instr->cond, vl, c->asm_out);
+                } else if (!c->emit_asm && BE(c)->emit_vl_cmp_mask) {
+                    BE(c)->emit_vl_cmp_mask(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, (int)instr->cond, vl);
+                }
+                break;
+            }
+
+            case OP_V128_BLEND: case OP_V256_BLEND: {
+                int vl = (instr->op == OP_V256_BLEND) ? 1 : 0;
+                if (c->emit_asm && BE(c)->emit_vl_blend_asm) {
+                    BE(c)->emit_vl_blend_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, vl, c->asm_out);
+                } else if (!c->emit_asm && BE(c)->emit_vl_blend) {
+                    BE(c)->emit_vl_blend(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, vl);
+                }
+                break;
+            }
+
+            case OP_V128_MASK_LOAD: case OP_V256_MASK_LOAD: {
+                int vl = (instr->op == OP_V256_MASK_LOAD) ? 1 : 0;
+                if (c->emit_asm && BE(c)->emit_vl_mask_load_asm) {
+                    BE(c)->emit_vl_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, vl, c->asm_out);
+                } else if (!c->emit_asm && BE(c)->emit_vl_mask_load) {
+                    BE(c)->emit_vl_mask_load(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, vl);
+                }
+                break;
+            }
+
+            case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: {
+                int vl = (instr->op == OP_V256_MASK_STORE) ? 1 : 0;
+                if (c->emit_asm && BE(c)->emit_vl_mask_store_asm) {
+                    BE(c)->emit_vl_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, vl, c->asm_out);
+                } else if (!c->emit_asm && BE(c)->emit_vl_mask_store) {
+                    BE(c)->emit_vl_mask_store(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, vl);
+                }
+                break;
+            }
+
             case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST: case OP_V128_MULPS_BCAST: case OP_V128_DIVPS_BCAST:
             case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST:
             case OP_V256_ADDPS_BCAST: case OP_V256_SUBPS_BCAST: case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST:
