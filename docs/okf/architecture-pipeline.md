@@ -45,7 +45,7 @@ ZeroCC compiles C99/C11 source files through a unified pipeline that supports bo
    - Computes live ranges (extending across loop backedges) and assigns virtual temporaries to ISA physical registers or spill slots.
 7. **Backend Emission (`src/zero_cc/ir/ast_lowering_mc.c`, `src/zero_cc/ir/asm_emitter.c`, `src/zero_cc/isa/`)**
    - **JIT Path (`ast_lowering_mc.c` + `execution.h`)**: Emits native machine code bytes into a `CodeBuffer`, patches relocations/calls, maps pages `PROT_READ | PROT_EXEC` (W^X), and executes `main`.
-   - **AOT Path (`asm_emitter.c` / `elf_writer.c` / `src/main.c`)**: Emits `.s` assembly via backend `*_asm.c` hooks or writes `.o` ELF relocatable objects and links executables.
+   - **AOT Path (`asm_emitter.c` / `elf_writer.c` / `src/main.c`)**: Emits `.s` assembly via backend `*_asm.c` hooks or writes `.o` ELF relocatable objects and links executables. The driver's `compile_and_link` runs as explicit pipeline stages over a shared `ZcLinkPipeline` state (`pipeline_init` → `pipeline_compile_inputs` → `pipeline_resolve_target` → `pipeline_link_zerocc` or `pipeline_link_system`), with the PE, Mach-O fat and Mach-O outputs dispatched first to self-contained `link_pe_executable` / `link_fat_binary` / `link_macho_binary` entry points.
    - See [Multi-ISA Backends](./isa-backends.md).
 
 ## Key Source Files Map

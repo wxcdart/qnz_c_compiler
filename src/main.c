@@ -2033,340 +2033,370 @@ static bool x86_zero_rt_archive_available(const CompileOptions *opts) {
     return access(rt_path, R_OK) == 0;
 }
 
-static int compile_and_link(CompileOptions *opts) {
-    if (opts->is_pe) {
-        if (opts->input_count == 0) return 1;
-        const char *output = opts->output_file ? opts->output_file : (opts->is_shared ? "a.dll" : "a.exe");
+/* ---- compile_and_link as an explicit pipeline (SOLID refactor 4) ----
+ * The native (ELF) compile-and-link flow runs as named stages over a
+ * small shared state, each stage one function with a single job:
+ *   pipeline_init            plan: target ISA, intermediate-object
+ *                            strategy, dependency-file setup
+ *   pipeline_compile_inputs  preprocess/compile each input (incl. LTO)
+ *                            into intermediate objects and archives
+ *   pipeline_resolve_target  sniff the object machine when unset and
+ *                            locate the zero_rt runtime archive
+ *   pipeline_link_zerocc     link with ZeroCC's own linker, or
+ *   pipeline_link_system     link with the system linker (gcc/cross)
+ * The Windows (PE), Mach-O fat and Mach-O outputs are self-contained
+ * link_* entry points that compile_and_link dispatches to first.
+ */
+typedef struct {
+    ZeroCCISA target_isa;
+    int use_text;
+    const char *output;
+    char obj_paths[ZERO_CC_MAX_INPUTS][512];
+    int obj_temp[ZERO_CC_MAX_INPUTS]; /* 1 = driver-created temp, safe to unlink */
+    int obj_count;
+    const char *arch_paths[64];
+    int arch_count;
+    CompileOptions obj_opts;
+    char default_link_dep_file[512];
+    char rt_path[2048];
+} ZcLinkPipeline;
 
-        bool has_obj_input = false;
+static int link_pe_executable(CompileOptions *opts) {
+    if (opts->input_count == 0) return 1;
+    const char *output = opts->output_file ? opts->output_file : (opts->is_shared ? "a.dll" : "a.exe");
+
+    bool has_obj_input = false;
+    for (int i = 0; i < opts->input_count; i++) {
+        const char *in = opts->input_files[i];
+        size_t len = strlen(in);
+        if ((len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
+            (len >= 4 && strcmp(in + len - 4, ".obj") == 0) ||
+            (len >= 2 && strcmp(in + len - 2, ".a") == 0)) {
+            has_obj_input = true;
+            break;
+        }
+        FILE *fprobe = fopen(in, "rb");
+        if (fprobe) {
+            char magic[8];
+            if (fread(magic, 1, 8, fprobe) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
+                has_obj_input = true;
+            } else {
+                fseek(fprobe, 0, SEEK_SET);
+                uint16_t machine = 0;
+                if (fread(&machine, 2, 1, fprobe) == 1 && machine == ZERO_CC_IMAGE_FILE_MACHINE_AMD64) {
+                    has_obj_input = true;
+                }
+            }
+            fclose(fprobe);
+            if (has_obj_input) break;
+        }
+    }
+
+    if (has_obj_input || opts->input_count > 1 || opts->zerocc_link) {
+        char obj_paths[ZERO_CC_MAX_INPUTS][512];
+        int obj_temp[ZERO_CC_MAX_INPUTS];
+        int obj_count = 0;
+        CompileOptions obj_opts = *opts;
+        obj_opts.emit_object = 1;
+        obj_opts.emit_asm = 0;
+        obj_opts.output_file = NULL;
+        obj_opts.verbose = 0;
+
         for (int i = 0; i < opts->input_count; i++) {
             const char *in = opts->input_files[i];
             size_t len = strlen(in);
-            if ((len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
-                (len >= 4 && strcmp(in + len - 4, ".obj") == 0) ||
-                (len >= 2 && strcmp(in + len - 2, ".a") == 0)) {
-                has_obj_input = true;
-                break;
+            bool is_ar = (len >= 2 && strcmp(in + len - 2, ".a") == 0);
+            if (!is_ar) {
+                FILE *fp = fopen(in, "rb");
+                if (fp) {
+                    char magic[8];
+                    if (fread(magic, 1, 8, fp) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
+                        is_ar = true;
+                    }
+                    fclose(fp);
+                }
             }
-            FILE *fprobe = fopen(in, "rb");
-            if (fprobe) {
-                char magic[8];
-                if (fread(magic, 1, 8, fprobe) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
-                    has_obj_input = true;
-                } else {
-                    fseek(fprobe, 0, SEEK_SET);
+            if (is_ar) {
+                char err[256];
+                ZcAr ar;
+                if (zc_ar_open(in, &ar, err, sizeof(err)) == 0) {
+                    for (size_t m = 0; m < ar.member_count; m++) {
+                        if (obj_count >= ZERO_CC_MAX_INPUTS) break;
+                        snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_pe_%d_%d_%zu.obj",
+                                 getpid(), i, m);
+                        FILE *fout = fopen(obj_paths[obj_count], "wb");
+                        if (fout) {
+                            fwrite(ar.members[m].data, 1, ar.members[m].size, fout);
+                            fclose(fout);
+                            obj_temp[obj_count] = 1;
+                            obj_count++;
+                        }
+                    }
+                    zc_ar_free(&ar);
+                    continue;
+                }
+            }
+
+            bool is_obj = (len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
+                          (len >= 4 && strcmp(in + len - 4, ".obj") == 0);
+            if (!is_obj) {
+                FILE *fp = fopen(in, "rb");
+                if (fp) {
                     uint16_t machine = 0;
-                    if (fread(&machine, 2, 1, fprobe) == 1 && machine == ZERO_CC_IMAGE_FILE_MACHINE_AMD64) {
-                        has_obj_input = true;
+                    if (fread(&machine, 2, 1, fp) == 1 && machine == ZERO_CC_IMAGE_FILE_MACHINE_AMD64) {
+                        is_obj = true;
                     }
+                    fclose(fp);
                 }
-                fclose(fprobe);
-                if (has_obj_input) break;
+            }
+
+            if (is_obj) {
+                snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "%s", in);
+                obj_temp[obj_count] = 0;
+                obj_count++;
+            } else {
+                snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_pe_%d_%d.obj",
+                         getpid(), obj_count);
+                obj_temp[obj_count] = 1;
+                int r = compile_object_single(&obj_opts, in, obj_paths[obj_count]);
+                if (r != 0) {
+                    for (int k = 0; k < obj_count; k++) {
+                        if (obj_temp[k]) unlink(obj_paths[k]);
+                    }
+                    return r;
+                }
+                obj_count++;
             }
         }
 
-        if (has_obj_input || opts->input_count > 1 || opts->zerocc_link) {
-            char obj_paths[ZERO_CC_MAX_INPUTS][512];
-            int obj_temp[ZERO_CC_MAX_INPUTS];
-            int obj_count = 0;
-            CompileOptions obj_opts = *opts;
-            obj_opts.emit_object = 1;
-            obj_opts.emit_asm = 0;
-            obj_opts.output_file = NULL;
-            obj_opts.verbose = 0;
+        const char *obj_ptrs[ZERO_CC_MAX_INPUTS];
+        for (int i = 0; i < obj_count; i++) obj_ptrs[i] = obj_paths[i];
 
-            for (int i = 0; i < opts->input_count; i++) {
-                const char *in = opts->input_files[i];
-                size_t len = strlen(in);
-                bool is_ar = (len >= 2 && strcmp(in + len - 2, ".a") == 0);
-                if (!is_ar) {
-                    FILE *fp = fopen(in, "rb");
-                    if (fp) {
-                        char magic[8];
-                        if (fread(magic, 1, 8, fp) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
-                            is_ar = true;
-                        }
-                        fclose(fp);
-                    }
-                }
-                if (is_ar) {
-                    char err[256];
-                    ZcAr ar;
-                    if (zc_ar_open(in, &ar, err, sizeof(err)) == 0) {
-                        for (size_t m = 0; m < ar.member_count; m++) {
-                            if (obj_count >= ZERO_CC_MAX_INPUTS) break;
-                            snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_pe_%d_%d_%zu.obj",
-                                     getpid(), i, m);
-                            FILE *fout = fopen(obj_paths[obj_count], "wb");
-                            if (fout) {
-                                fwrite(ar.members[m].data, 1, ar.members[m].size, fout);
-                                fclose(fout);
-                                obj_temp[obj_count] = 1;
-                                obj_count++;
-                            }
-                        }
-                        zc_ar_free(&ar);
-                        continue;
-                    }
-                }
-
-                bool is_obj = (len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
-                              (len >= 4 && strcmp(in + len - 4, ".obj") == 0);
-                if (!is_obj) {
-                    FILE *fp = fopen(in, "rb");
-                    if (fp) {
-                        uint16_t machine = 0;
-                        if (fread(&machine, 2, 1, fp) == 1 && machine == ZERO_CC_IMAGE_FILE_MACHINE_AMD64) {
-                            is_obj = true;
-                        }
-                        fclose(fp);
-                    }
-                }
-
-                if (is_obj) {
-                    snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "%s", in);
-                    obj_temp[obj_count] = 0;
-                    obj_count++;
-                } else {
-                    snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_pe_%d_%d.obj",
-                             getpid(), obj_count);
-                    obj_temp[obj_count] = 1;
-                    int r = compile_object_single(&obj_opts, in, obj_paths[obj_count]);
-                    if (r != 0) {
-                        for (int k = 0; k < obj_count; k++) {
-                            if (obj_temp[k]) unlink(obj_paths[k]);
-                        }
-                        return r;
-                    }
-                    obj_count++;
-                }
-            }
-
-            const char *obj_ptrs[ZERO_CC_MAX_INPUTS];
-            for (int i = 0; i < obj_count; i++) obj_ptrs[i] = obj_paths[i];
-
-            ZeroCCPeOptions pe_opts;
-            memset(&pe_opts, 0, sizeof(pe_opts));
-            pe_opts.is_dll = (opts->is_shared != 0);
-            pe_opts.is_gui = (opts->is_windows_gui != 0);
-            pe_opts.dll_name = output;
-            pe_opts.gc_sections = (opts->gc_sections != 0);
-            pe_opts.print_gc_sections = (opts->print_gc_sections != 0);
-
-            bool ok = zero_cc_pe_link_objects(output, obj_ptrs, (size_t)obj_count, &pe_opts);
-
-            for (int k = 0; k < obj_count; k++) {
-                if (obj_temp[k]) unlink(obj_paths[k]);
-            }
-
-            if (!ok) {
-                fprintf(stderr, "zerocc: error linking PE %s: %s\n",
-                        opts->is_shared ? "DLL" : "executable", output);
-                return 1;
-            }
-            if (opts->verbose) {
-                printf("Successfully generated PE32+ %s: %s\n",
-                       opts->is_shared ? "DLL" : "executable", output);
-            }
-            return 0;
-        }
-
-        ZeroCCCompiler *comp = jit_compile_tu(opts, opts->input_files[0], 0);
-        if (!comp) return 1;
         ZeroCCPeOptions pe_opts;
         memset(&pe_opts, 0, sizeof(pe_opts));
         pe_opts.is_dll = (opts->is_shared != 0);
         pe_opts.is_gui = (opts->is_windows_gui != 0);
-        pe_opts.emit_seh = (opts->emit_seh != 0);
         pe_opts.dll_name = output;
-        bool ok = zero_cc_pe_write_binary_from_comp(output, comp, &pe_opts);
-        zero_cc_compiler_free(comp);
+        pe_opts.gc_sections = (opts->gc_sections != 0);
+        pe_opts.print_gc_sections = (opts->print_gc_sections != 0);
+
+        bool ok = zero_cc_pe_link_objects(output, obj_ptrs, (size_t)obj_count, &pe_opts);
+
+        for (int k = 0; k < obj_count; k++) {
+            if (obj_temp[k]) unlink(obj_paths[k]);
+        }
+
         if (!ok) {
-            fprintf(stderr, "zerocc: error writing PE %s: %s\n", opts->is_shared ? "DLL" : "executable", output);
+            fprintf(stderr, "zerocc: error linking PE %s: %s\n",
+                    opts->is_shared ? "DLL" : "executable", output);
             return 1;
         }
         if (opts->verbose) {
-            printf("Successfully generated PE32+ %s: %s\n", opts->is_shared ? "DLL" : "executable", output);
+            printf("Successfully generated PE32+ %s: %s\n",
+                   opts->is_shared ? "DLL" : "executable", output);
         }
         return 0;
     }
 
-    if (opts->is_fat) {
-        if (opts->input_count < 1 || !opts->output_file) {
-            fprintf(stderr, "zerocc: error: --fat requires input slice(s) and -o <output>\n");
-            return 1;
+    ZeroCCCompiler *comp = jit_compile_tu(opts, opts->input_files[0], 0);
+    if (!comp) return 1;
+    ZeroCCPeOptions pe_opts;
+    memset(&pe_opts, 0, sizeof(pe_opts));
+    pe_opts.is_dll = (opts->is_shared != 0);
+    pe_opts.is_gui = (opts->is_windows_gui != 0);
+    pe_opts.emit_seh = (opts->emit_seh != 0);
+    pe_opts.dll_name = output;
+    bool ok = zero_cc_pe_write_binary_from_comp(output, comp, &pe_opts);
+    zero_cc_compiler_free(comp);
+    if (!ok) {
+        fprintf(stderr, "zerocc: error writing PE %s: %s\n", opts->is_shared ? "DLL" : "executable", output);
+        return 1;
+    }
+    if (opts->verbose) {
+        printf("Successfully generated PE32+ %s: %s\n", opts->is_shared ? "DLL" : "executable", output);
+    }
+    return 0;
+}
+
+static int link_fat_binary(CompileOptions *opts) {
+    if (opts->input_count < 1 || !opts->output_file) {
+        fprintf(stderr, "zerocc: error: --fat requires input slice(s) and -o <output>\n");
+        return 1;
+    }
+    const char *slice_files[ZERO_CC_MAX_INPUTS];
+    for (int i = 0; i < opts->input_count; i++) {
+        slice_files[i] = opts->input_files[i];
+    }
+    if (!zero_cc_macho_write_fat(opts->output_file, slice_files, (size_t)opts->input_count)) {
+        fprintf(stderr, "zerocc: error: failed to create Mach-O universal fat binary '%s'\n", opts->output_file);
+        return 1;
+    }
+    if (opts->verbose) {
+        printf("Created Mach-O universal fat binary: %s (%d slices)\n", opts->output_file, opts->input_count);
+    }
+    return 0;
+}
+
+static int link_macho_binary(CompileOptions *opts) {
+    if (opts->input_count == 0) return 1;
+    const char *output = opts->output_file ? opts->output_file : (opts->is_shared ? "a.dylib" : "a.out");
+
+    bool has_obj_input = false;
+    for (int i = 0; i < opts->input_count; i++) {
+        const char *in = opts->input_files[i];
+        size_t len = strlen(in);
+        if ((len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
+            (len >= 4 && strcmp(in + len - 4, ".obj") == 0) ||
+            (len >= 2 && strcmp(in + len - 2, ".a") == 0)) {
+            has_obj_input = true;
+            break;
         }
-        const char *slice_files[ZERO_CC_MAX_INPUTS];
-        for (int i = 0; i < opts->input_count; i++) {
-            slice_files[i] = opts->input_files[i];
+        FILE *fprobe = fopen(in, "rb");
+        if (fprobe) {
+            char magic[8];
+            if (fread(magic, 1, 8, fprobe) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
+                has_obj_input = true;
+            } else {
+                fseek(fprobe, 0, SEEK_SET);
+                uint32_t magic32 = 0;
+                if (fread(&magic32, 4, 1, fprobe) == 1 && magic32 == ZERO_CC_MH_MAGIC_64) {
+                    has_obj_input = true;
+                }
+            }
+            fclose(fprobe);
+            if (has_obj_input) break;
         }
-        if (!zero_cc_macho_write_fat(opts->output_file, slice_files, (size_t)opts->input_count)) {
-            fprintf(stderr, "zerocc: error: failed to create Mach-O universal fat binary '%s'\n", opts->output_file);
-            return 1;
-        }
-        if (opts->verbose) {
-            printf("Created Mach-O universal fat binary: %s (%d slices)\n", opts->output_file, opts->input_count);
-        }
-        return 0;
     }
 
-    if (opts->is_macho) {
-        if (opts->input_count == 0) return 1;
-        const char *output = opts->output_file ? opts->output_file : (opts->is_shared ? "a.dylib" : "a.out");
+    if (has_obj_input || opts->input_count > 1 || opts->zerocc_link) {
+        char obj_paths[ZERO_CC_MAX_INPUTS][512];
+        int obj_temp[ZERO_CC_MAX_INPUTS];
+        int obj_count = 0;
+        CompileOptions obj_opts = *opts;
+        obj_opts.emit_object = 1;
+        obj_opts.emit_asm = 0;
+        obj_opts.output_file = NULL;
+        obj_opts.verbose = 0;
 
-        bool has_obj_input = false;
         for (int i = 0; i < opts->input_count; i++) {
             const char *in = opts->input_files[i];
             size_t len = strlen(in);
-            if ((len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
-                (len >= 4 && strcmp(in + len - 4, ".obj") == 0) ||
-                (len >= 2 && strcmp(in + len - 2, ".a") == 0)) {
-                has_obj_input = true;
-                break;
-            }
-            FILE *fprobe = fopen(in, "rb");
-            if (fprobe) {
-                char magic[8];
-                if (fread(magic, 1, 8, fprobe) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
-                    has_obj_input = true;
-                } else {
-                    fseek(fprobe, 0, SEEK_SET);
-                    uint32_t magic32 = 0;
-                    if (fread(&magic32, 4, 1, fprobe) == 1 && magic32 == ZERO_CC_MH_MAGIC_64) {
-                        has_obj_input = true;
+            bool is_ar = (len >= 2 && strcmp(in + len - 2, ".a") == 0);
+            if (!is_ar) {
+                FILE *fp = fopen(in, "rb");
+                if (fp) {
+                    char magic[8];
+                    if (fread(magic, 1, 8, fp) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
+                        is_ar = true;
                     }
+                    fclose(fp);
                 }
-                fclose(fprobe);
-                if (has_obj_input) break;
+            }
+            if (is_ar) {
+                char err[256];
+                ZcAr ar;
+                if (zc_ar_open(in, &ar, err, sizeof(err)) == 0) {
+                    for (size_t m = 0; m < ar.member_count; m++) {
+                        if (obj_count >= ZERO_CC_MAX_INPUTS) break;
+                        snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_macho_%d_%d_%zu.o",
+                                 getpid(), i, m);
+                        FILE *fout = fopen(obj_paths[obj_count], "wb");
+                        if (fout) {
+                            fwrite(ar.members[m].data, 1, ar.members[m].size, fout);
+                            fclose(fout);
+                            obj_temp[obj_count] = 1;
+                            obj_count++;
+                        }
+                    }
+                    zc_ar_free(&ar);
+                    continue;
+                }
+            }
+
+            bool is_obj = (len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
+                          (len >= 4 && strcmp(in + len - 4, ".obj") == 0);
+            if (!is_obj) {
+                FILE *fp = fopen(in, "rb");
+                if (fp) {
+                    uint32_t magic = 0;
+                    if (fread(&magic, 4, 1, fp) == 1 && magic == ZERO_CC_MH_MAGIC_64) {
+                        is_obj = true;
+                    }
+                    fclose(fp);
+                }
+            }
+
+            if (is_obj) {
+                snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "%s", in);
+                obj_temp[obj_count] = 0;
+                obj_count++;
+            } else {
+                snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_macho_%d_%d.o",
+                         getpid(), obj_count);
+                obj_temp[obj_count] = 1;
+                int r = compile_object_single(&obj_opts, in, obj_paths[obj_count]);
+                if (r != 0) {
+                    for (int k = 0; k < obj_count; k++) {
+                        if (obj_temp[k]) unlink(obj_paths[k]);
+                    }
+                    return r;
+                }
+                obj_count++;
             }
         }
 
-        if (has_obj_input || opts->input_count > 1 || opts->zerocc_link) {
-            char obj_paths[ZERO_CC_MAX_INPUTS][512];
-            int obj_temp[ZERO_CC_MAX_INPUTS];
-            int obj_count = 0;
-            CompileOptions obj_opts = *opts;
-            obj_opts.emit_object = 1;
-            obj_opts.emit_asm = 0;
-            obj_opts.output_file = NULL;
-            obj_opts.verbose = 0;
+        const char *obj_ptrs[ZERO_CC_MAX_INPUTS];
+        for (int i = 0; i < obj_count; i++) obj_ptrs[i] = obj_paths[i];
 
-            for (int i = 0; i < opts->input_count; i++) {
-                const char *in = opts->input_files[i];
-                size_t len = strlen(in);
-                bool is_ar = (len >= 2 && strcmp(in + len - 2, ".a") == 0);
-                if (!is_ar) {
-                    FILE *fp = fopen(in, "rb");
-                    if (fp) {
-                        char magic[8];
-                        if (fread(magic, 1, 8, fp) == 8 && memcmp(magic, "!<arch>\n", 8) == 0) {
-                            is_ar = true;
-                        }
-                        fclose(fp);
-                    }
-                }
-                if (is_ar) {
-                    char err[256];
-                    ZcAr ar;
-                    if (zc_ar_open(in, &ar, err, sizeof(err)) == 0) {
-                        for (size_t m = 0; m < ar.member_count; m++) {
-                            if (obj_count >= ZERO_CC_MAX_INPUTS) break;
-                            snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_macho_%d_%d_%zu.o",
-                                     getpid(), i, m);
-                            FILE *fout = fopen(obj_paths[obj_count], "wb");
-                            if (fout) {
-                                fwrite(ar.members[m].data, 1, ar.members[m].size, fout);
-                                fclose(fout);
-                                obj_temp[obj_count] = 1;
-                                obj_count++;
-                            }
-                        }
-                        zc_ar_free(&ar);
-                        continue;
-                    }
-                }
-
-                bool is_obj = (len >= 2 && strcmp(in + len - 2, ".o") == 0) ||
-                              (len >= 4 && strcmp(in + len - 4, ".obj") == 0);
-                if (!is_obj) {
-                    FILE *fp = fopen(in, "rb");
-                    if (fp) {
-                        uint32_t magic = 0;
-                        if (fread(&magic, 4, 1, fp) == 1 && magic == ZERO_CC_MH_MAGIC_64) {
-                            is_obj = true;
-                        }
-                        fclose(fp);
-                    }
-                }
-
-                if (is_obj) {
-                    snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "%s", in);
-                    obj_temp[obj_count] = 0;
-                    obj_count++;
-                } else {
-                    snprintf(obj_paths[obj_count], sizeof(obj_paths[0]), "/tmp/zerocc_macho_%d_%d.o",
-                             getpid(), obj_count);
-                    obj_temp[obj_count] = 1;
-                    int r = compile_object_single(&obj_opts, in, obj_paths[obj_count]);
-                    if (r != 0) {
-                        for (int k = 0; k < obj_count; k++) {
-                            if (obj_temp[k]) unlink(obj_paths[k]);
-                        }
-                        return r;
-                    }
-                    obj_count++;
-                }
-            }
-
-            const char *obj_ptrs[ZERO_CC_MAX_INPUTS];
-            for (int i = 0; i < obj_count; i++) obj_ptrs[i] = obj_paths[i];
-
-            ZeroCCMachoOptions macho_opts;
-            memset(&macho_opts, 0, sizeof(macho_opts));
-            macho_opts.is_dylib = (opts->is_shared != 0);
-            macho_opts.dylib_name = output;
-            macho_opts.gc_sections = (opts->gc_sections != 0);
-            macho_opts.print_gc_sections = (opts->print_gc_sections != 0);
-            ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
-            macho_opts.cputype = (target_isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
-
-            bool ok = zero_cc_macho_link_objects(output, obj_ptrs, (size_t)obj_count, &macho_opts);
-
-            for (int k = 0; k < obj_count; k++) {
-                if (obj_temp[k]) unlink(obj_paths[k]);
-            }
-
-            if (!ok) {
-                fprintf(stderr, "zerocc: error linking Mach-O %s: %s\n",
-                        opts->is_shared ? "dylib" : "executable", output);
-                return 1;
-            }
-            if (opts->verbose) {
-                printf("Successfully generated Mach-O 64 %s: %s\n",
-                       opts->is_shared ? "dylib" : "executable", output);
-            }
-            return 0;
-        }
-
-        /* Single C source file fast-path */
-        ZeroCCCompiler *comp = jit_compile_tu(opts, opts->input_files[0], 0);
-        if (!comp) return 1;
         ZeroCCMachoOptions macho_opts;
         memset(&macho_opts, 0, sizeof(macho_opts));
         macho_opts.is_dylib = (opts->is_shared != 0);
         macho_opts.dylib_name = output;
-        macho_opts.cputype = (comp->isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
-        bool ok = zero_cc_macho_write_binary_from_comp(output, comp, &macho_opts);
-        zero_cc_compiler_free(comp);
+        macho_opts.gc_sections = (opts->gc_sections != 0);
+        macho_opts.print_gc_sections = (opts->print_gc_sections != 0);
+        ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
+        macho_opts.cputype = (target_isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
+
+        bool ok = zero_cc_macho_link_objects(output, obj_ptrs, (size_t)obj_count, &macho_opts);
+
+        for (int k = 0; k < obj_count; k++) {
+            if (obj_temp[k]) unlink(obj_paths[k]);
+        }
+
         if (!ok) {
-            fprintf(stderr, "zerocc: error writing Mach-O %s: %s\n", opts->is_shared ? "dylib" : "executable", output);
+            fprintf(stderr, "zerocc: error linking Mach-O %s: %s\n",
+                    opts->is_shared ? "dylib" : "executable", output);
             return 1;
         }
         if (opts->verbose) {
-            printf("Successfully generated Mach-O 64 %s: %s\n", opts->is_shared ? "dylib" : "executable", output);
+            printf("Successfully generated Mach-O 64 %s: %s\n",
+                   opts->is_shared ? "dylib" : "executable", output);
         }
         return 0;
     }
+
+    /* Single C source file fast-path */
+    ZeroCCCompiler *comp = jit_compile_tu(opts, opts->input_files[0], 0);
+    if (!comp) return 1;
+    ZeroCCMachoOptions macho_opts;
+    memset(&macho_opts, 0, sizeof(macho_opts));
+    macho_opts.is_dylib = (opts->is_shared != 0);
+    macho_opts.dylib_name = output;
+    macho_opts.cputype = (comp->isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
+    bool ok = zero_cc_macho_write_binary_from_comp(output, comp, &macho_opts);
+    zero_cc_compiler_free(comp);
+    if (!ok) {
+        fprintf(stderr, "zerocc: error writing Mach-O %s: %s\n", opts->is_shared ? "dylib" : "executable", output);
+        return 1;
+    }
+    if (opts->verbose) {
+        printf("Successfully generated Mach-O 64 %s: %s\n", opts->is_shared ? "dylib" : "executable", output);
+    }
+    return 0;
+}
+
+static void pipeline_init(CompileOptions *opts, ZcLinkPipeline *pipe) {
+    pipe->output = opts->output_file ? opts->output_file : "a.out";
 
     /* Get target ISA (also decides the intermediate-object strategy below). */
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
@@ -2395,18 +2425,12 @@ static int compile_and_link(CompileOptions *opts) {
                use_text ? "assembly (per input)" : "object file(s)");
     }
 
-    char obj_paths[ZERO_CC_MAX_INPUTS][512];
-    int obj_temp[ZERO_CC_MAX_INPUTS]; /* 1 = driver-created temp, safe to unlink */
-    int obj_count = 0;
-    const char *arch_paths[64];
-    int arch_count = 0;
     CompileOptions obj_opts = *opts;
     obj_opts.emit_object = !use_text;
     obj_opts.emit_asm = use_text;
     obj_opts.output_file = NULL;  /* explicit per-TU path passed below */
     obj_opts.verbose = 0;  /* Suppress verbose during object generation */
 
-    char default_link_dep_file[512];
     if (opts->gen_deps) {
         if (!obj_opts.dep_target && opts->output_file) {
             obj_opts.dep_target = opts->output_file;
@@ -2416,13 +2440,27 @@ static int compile_and_link(CompileOptions *opts) {
             const char *dot = strrchr(ref, '.');
             if (dot) {
                 size_t len = dot - ref;
-                snprintf(default_link_dep_file, sizeof(default_link_dep_file), "%.*s.d", (int)len, ref);
+                snprintf(pipe->default_link_dep_file, sizeof(pipe->default_link_dep_file), "%.*s.d", (int)len, ref);
             } else {
-                snprintf(default_link_dep_file, sizeof(default_link_dep_file), "%s.d", ref);
+                snprintf(pipe->default_link_dep_file, sizeof(pipe->default_link_dep_file), "%s.d", ref);
             }
-            obj_opts.dep_file = default_link_dep_file;
+            obj_opts.dep_file = pipe->default_link_dep_file;
         }
     }
+
+    pipe->target_isa = target_isa;
+    pipe->use_text = use_text;
+    pipe->obj_opts = obj_opts;
+}
+
+static int pipeline_compile_inputs(CompileOptions *opts, ZcLinkPipeline *pipe) {
+    int use_text = pipe->use_text;
+    char (*obj_paths)[512] = pipe->obj_paths;
+    int *obj_temp = pipe->obj_temp;
+    int obj_count = pipe->obj_count;
+    const char **arch_paths = pipe->arch_paths;
+    int arch_count = pipe->arch_count;
+    CompileOptions obj_opts = pipe->obj_opts;
 
     if (opts->lto && !use_text) {
         ZeroCCLTOContext lto;
@@ -2624,17 +2662,16 @@ static int compile_and_link(CompileOptions *opts) {
         }
     }
 
-    char all_objs[65536] = "";
-    for (int i = 0; i < obj_count; i++) {
-        strncat(all_objs, " ", sizeof(all_objs) - strlen(all_objs) - 1);
-        strncat(all_objs, obj_paths[i], sizeof(all_objs) - strlen(all_objs) - 1);
-    }
-    for (int i = 0; i < arch_count; i++) {
-        strncat(all_objs, " ", sizeof(all_objs) - strlen(all_objs) - 1);
-        strncat(all_objs, arch_paths[i], sizeof(all_objs) - strlen(all_objs) - 1);
-    }
+    pipe->obj_count = obj_count;
+    pipe->arch_count = arch_count;
+    return 0;
+}
 
-    const char *output = opts->output_file ? opts->output_file : "a.out";
+static void pipeline_resolve_target(CompileOptions *opts, ZcLinkPipeline *pipe) {
+    ZeroCCISA target_isa = pipe->target_isa;
+    char (*obj_paths)[512] = pipe->obj_paths;
+    int obj_count = pipe->obj_count;
+    char *rt_path = pipe->rt_path;
 
     /* If target_arch wasn't explicitly set and we have input objects,
      * inspect the first ELF object to determine target_isa for linking. */
@@ -2697,10 +2734,9 @@ static int compile_and_link(CompileOptions *opts) {
         }
     }
 
-    char rt_path[2048] = "";
     const char *rt_env = getenv(env_var);
     if (rt_env && rt_env[0]) {
-        snprintf(rt_path, sizeof rt_path, "%s", rt_env);
+        snprintf(rt_path, sizeof pipe->rt_path, "%s", rt_env);
     } else if (target_isa == ISA_X86_64 || target_isa == ISA_AARCH64 ||
                target_isa == ISA_AARCH32 ||
                target_isa == ISA_RISCV64 || target_isa == ISA_RISCV32) {
@@ -2711,7 +2747,7 @@ static int compile_and_link(CompileOptions *opts) {
             char *slash = strrchr(self, '/');
             if (slash) {
                 *slash = '\0';
-                snprintf(rt_path, sizeof rt_path, "%s/../lib/%s",
+                snprintf(rt_path, sizeof pipe->rt_path, "%s/../lib/%s",
                          self, rt_filename);
             }
         }
@@ -2724,127 +2760,157 @@ static int compile_and_link(CompileOptions *opts) {
         rt_path[0] = '\0';
         char rtp[1100];
         snprintf(rtp, sizeof rtp, "%s/lib/libzerort.a", opts->sysroot_path);
-        if (access(rtp, R_OK) == 0) snprintf(rt_path, sizeof rt_path, "%s", rtp);
+        if (access(rtp, R_OK) == 0) snprintf(rt_path, sizeof pipe->rt_path, "%s", rtp);
     }
 
-    /* T2: ZeroCC's own linker (x86-64, AArch64, AArch32, RISC-V 64/32; zero_rt is its
-     * first customer). */
-    if (opts->zerocc_link) {
-        if (target_isa != ISA_X86_64 && target_isa != ISA_AARCH64 &&
-            target_isa != ISA_AARCH32 && target_isa != ISA_RISCV64 &&
-            target_isa != ISA_RISCV32) {
+    pipe->target_isa = target_isa;
+}
+
+static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
+    ZeroCCISA target_isa = pipe->target_isa;
+    int use_text = pipe->use_text;
+    char (*obj_paths)[512] = pipe->obj_paths;
+    int *obj_temp = pipe->obj_temp;
+    int obj_count = pipe->obj_count;
+    const char **arch_paths = pipe->arch_paths;
+    int arch_count = pipe->arch_count;
+    char *rt_path = pipe->rt_path;
+    const char *output = pipe->output;
+
+    if (target_isa != ISA_X86_64 && target_isa != ISA_AARCH64 &&
+        target_isa != ISA_AARCH32 && target_isa != ISA_RISCV64 &&
+        target_isa != ISA_RISCV32) {
+        fprintf(stderr,
+                "Error: --zerocc-link currently links x86-64, aarch64, "
+                "riscv64, and riscv32 objects only\n");
+        for (int i = 0; i < obj_count; i++) unlink(obj_paths[i]);
+        return 1;
+    }
+    if (use_text) {
+        fprintf(stderr, "Error: --zerocc-link cannot combine with "
+                "ZC_TEXT_AOT\n");
+        for (int i = 0; i < obj_count; i++) unlink(obj_paths[i]);
+        return 1;
+    }
+    if (opts->verbose) {
+        printf("Linking with ZeroCC's own linker...\n");
+    }
+    char link_err[1024];
+    const char *objs_ref[ZERO_CC_MAX_INPUTS + 4];
+    int ref_count = 0;
+    char sys_crt1[1100];
+    char sys_libc[1100], sys_libm[1100], sys_libgcc[1100];
+    const char *sys_archs[3] = { NULL, NULL, NULL };
+    if (opts->sysroot_path[0] && !opts->baremetal) {
+        /* Task 7.3: crt1 first, then user objects; libc/libm as archives
+         * (pulled on demand).  No host path involved.  crti.o/crtn.o are
+         * shipped in the sysroot for system-linker use but not linked
+         * here: they only carry legacy .init/.fini sections, which the
+         * own linker does not merge and musl's init_array start-up does
+         * not need. */
+        snprintf(sys_crt1, sizeof sys_crt1, "%s/lib/crt1.o", opts->sysroot_path);
+        snprintf(sys_libc, sizeof sys_libc, "%s/lib/libc.a", opts->sysroot_path);
+        snprintf(sys_libm, sizeof sys_libm, "%s/lib/libm.a", opts->sysroot_path);
+        snprintf(sys_libgcc, sizeof sys_libgcc, "%s/lib/libgcc.a", opts->sysroot_path);
+        if (access(sys_crt1, R_OK) != 0) {
+            fprintf(stderr, "Error: bundled sysroot %s has no lib/crt1.o "
+                    "(build the per-ISA musl archives: tools/toolchain/"
+                    "build_sysroot.sh / make sysroot-cross)\n", opts->sysroot_path);
+            for (int i = 0; i < obj_count; i++) if (obj_temp[i]) unlink(obj_paths[i]);
+            return 1;
+        }
+        objs_ref[ref_count++] = sys_crt1;
+        sys_archs[0] = sys_libc;
+        if (access(sys_libm, R_OK) == 0) sys_archs[1] = sys_libm;
+        if (access(sys_libgcc, R_OK) == 0) sys_archs[2] = sys_libgcc;
+        if (opts->verbose) printf("Linking bundled sysroot: %s\n", opts->sysroot_path);
+    }
+    for (int i = 0; i < obj_count; i++) objs_ref[ref_count++] = obj_paths[i];
+
+    /* -fsanitize=leak (Sprint 169): the leak report lives in the
+     * freestanding zero_rt heap, so the stub must route main through
+     * zeroc_leak_main_wrapper (which enables the atexit report). The
+     * flag is a no-op for host-linked / JIT builds - the host allocator
+     * cannot be inspected (use the host LSan/Valgrind there). */
+    const char *entry_wrapper = NULL;
+    if (opts->sanitize_leak && !opts->sysroot_path[0]) {
+        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
+            entry_wrapper = "zeroc_leak_main_wrapper";
+        } else {
             fprintf(stderr,
-                    "Error: --zerocc-link currently links x86-64, aarch64, "
-                    "riscv64, and riscv32 objects only\n");
-            for (int i = 0; i < obj_count; i++) unlink(obj_paths[i]);
-            return 1;
+                    "zerocc: note: -fsanitize=leak is freestanding-only "
+                    "and zero_rt is not linked (--no-zerocc-rt or zero_rt "
+                    "missing); the atexit leak report is disabled\n");
         }
-        if (use_text) {
-            fprintf(stderr, "Error: --zerocc-link cannot combine with "
-                    "ZC_TEXT_AOT\n");
-            for (int i = 0; i < obj_count; i++) unlink(obj_paths[i]);
-            return 1;
-        }
-        if (opts->verbose) {
-            printf("Linking with ZeroCC's own linker...\n");
-        }
-        char link_err[1024];
-        const char *objs_ref[ZERO_CC_MAX_INPUTS + 4];
-        int ref_count = 0;
-        char sys_crt1[1100];
-        char sys_libc[1100], sys_libm[1100], sys_libgcc[1100];
-        const char *sys_archs[3] = { NULL, NULL, NULL };
-        if (opts->sysroot_path[0] && !opts->baremetal) {
-            /* Task 7.3: crt1 first, then user objects; libc/libm as archives
-             * (pulled on demand).  No host path involved.  crti.o/crtn.o are
-             * shipped in the sysroot for system-linker use but not linked
-             * here: they only carry legacy .init/.fini sections, which the
-             * own linker does not merge and musl's init_array start-up does
-             * not need. */
-            snprintf(sys_crt1, sizeof sys_crt1, "%s/lib/crt1.o", opts->sysroot_path);
-            snprintf(sys_libc, sizeof sys_libc, "%s/lib/libc.a", opts->sysroot_path);
-            snprintf(sys_libm, sizeof sys_libm, "%s/lib/libm.a", opts->sysroot_path);
-            snprintf(sys_libgcc, sizeof sys_libgcc, "%s/lib/libgcc.a", opts->sysroot_path);
-            if (access(sys_crt1, R_OK) != 0) {
-                fprintf(stderr, "Error: bundled sysroot %s has no lib/crt1.o "
-                        "(build the per-ISA musl archives: tools/toolchain/"
-                        "build_sysroot.sh / make sysroot-cross)\n", opts->sysroot_path);
-                for (int i = 0; i < obj_count; i++) if (obj_temp[i]) unlink(obj_paths[i]);
-                return 1;
-            }
-            objs_ref[ref_count++] = sys_crt1;
-            sys_archs[0] = sys_libc;
-            if (access(sys_libm, R_OK) == 0) sys_archs[1] = sys_libm;
-            if (access(sys_libgcc, R_OK) == 0) sys_archs[2] = sys_libgcc;
-            if (opts->verbose) printf("Linking bundled sysroot: %s\n", opts->sysroot_path);
-        }
-        for (int i = 0; i < obj_count; i++) objs_ref[ref_count++] = obj_paths[i];
+    }
 
-        /* -fsanitize=leak (Sprint 169): the leak report lives in the
-         * freestanding zero_rt heap, so the stub must route main through
-         * zeroc_leak_main_wrapper (which enables the atexit report). The
-         * flag is a no-op for host-linked / JIT builds - the host allocator
-         * cannot be inspected (use the host LSan/Valgrind there). */
-        const char *entry_wrapper = NULL;
-        if (opts->sanitize_leak && !opts->sysroot_path[0]) {
-            if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
-                entry_wrapper = "zeroc_leak_main_wrapper";
-            } else {
-                fprintf(stderr,
-                        "zerocc: note: -fsanitize=leak is freestanding-only "
-                        "and zero_rt is not linked (--no-zerocc-rt or zero_rt "
-                        "missing); the atexit leak report is disabled\n");
+    for (int k = 0; k < 3; k++)
+        if (sys_archs[k] && arch_count < 64) arch_paths[arch_count++] = sys_archs[k];
+
+    if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0
+        && arch_count < 64) {
+        arch_paths[arch_count++] = rt_path;
+        if (opts->verbose) printf("Linking zero_rt: %s\n", rt_path);
+    }
+
+    /* Task 7.1b: zero_rt_riscv32.a now provides __*di3 directly in
+     * int128.o, so only fall back to the external musl-cross libgcc.a
+     * shim when zero_rt is disabled (--no-zerocc-rt). */
+    if (!opts->baremetal && opts->no_zerocc_rt && target_isa == ISA_RISCV32 && arch_count < 64) {
+        char musl_prefix[512];
+        char gcc_path[600];
+        if (find_rv32_musl_prefix(musl_prefix, sizeof musl_prefix)) {
+            snprintf(gcc_path, sizeof gcc_path, "%s/lib/libgcc.a", musl_prefix);
+            if (access(gcc_path, R_OK) == 0) {
+                arch_paths[arch_count++] = gcc_path;
+                if (opts->verbose) printf("Linking rv32 libgcc shim: %s\n", gcc_path);
             }
         }
+    }
 
-        for (int k = 0; k < 3; k++)
-            if (sys_archs[k] && arch_count < 64) arch_paths[arch_count++] = sys_archs[k];
+    ZcLinkOpts lopts = {0};
+    lopts.linker_script = opts->linker_script;
+    lopts.baremetal = opts->baremetal ? true : false;
+    lopts.is_thumb = opts->is_thumb ? true : false;
+    lopts.entry_wrapper = entry_wrapper;
+    lopts.pie = opts->zerocc_link_pie ? true : false;
+    lopts.gc_sections = (opts->gc_sections || (opts->lto && !opts->gc_sections_explicit)) ? true : false;
+    lopts.print_gc_sections = opts->print_gc_sections ? true : false;
+    lopts.entry_symbol = opts->entry_symbol;
+    lopts.undefined_syms = opts->undefined_syms;
+    lopts.undefined_sym_count = opts->undefined_sym_count;
 
-        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0
-            && arch_count < 64) {
-            arch_paths[arch_count++] = rt_path;
-            if (opts->verbose) printf("Linking zero_rt: %s\n", rt_path);
-        }
+    int lr = zero_cc_link_exec_ext(output, objs_ref, ref_count,
+                                   arch_paths, arch_count,
+                                   &lopts, link_err,
+                                   sizeof link_err);
+    for (int i = 0; i < obj_count; i++) {
+        if (obj_temp[i] && !getenv("ZC_KEEP_OBJ")) unlink(obj_paths[i]);
+    }
+    if (lr != 0) {
+        fprintf(stderr, "Error: linking failed: %s\n", link_err);
+        return 1;
+    }
+    return 0;
+}
 
-        /* Task 7.1b: zero_rt_riscv32.a now provides __*di3 directly in
-         * int128.o, so only fall back to the external musl-cross libgcc.a
-         * shim when zero_rt is disabled (--no-zerocc-rt). */
-        if (!opts->baremetal && opts->no_zerocc_rt && target_isa == ISA_RISCV32 && arch_count < 64) {
-            char musl_prefix[512];
-            char gcc_path[600];
-            if (find_rv32_musl_prefix(musl_prefix, sizeof musl_prefix)) {
-                snprintf(gcc_path, sizeof gcc_path, "%s/lib/libgcc.a", musl_prefix);
-                if (access(gcc_path, R_OK) == 0) {
-                    arch_paths[arch_count++] = gcc_path;
-                    if (opts->verbose) printf("Linking rv32 libgcc shim: %s\n", gcc_path);
-                }
-            }
-        }
+static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
+    ZeroCCISA target_isa = pipe->target_isa;
+    char (*obj_paths)[512] = pipe->obj_paths;
+    int obj_count = pipe->obj_count;
+    const char **arch_paths = pipe->arch_paths;
+    int arch_count = pipe->arch_count;
+    char *rt_path = pipe->rt_path;
+    const char *output = pipe->output;
 
-        ZcLinkOpts lopts = {0};
-        lopts.linker_script = opts->linker_script;
-        lopts.baremetal = opts->baremetal ? true : false;
-        lopts.is_thumb = opts->is_thumb ? true : false;
-        lopts.entry_wrapper = entry_wrapper;
-        lopts.pie = opts->zerocc_link_pie ? true : false;
-        lopts.gc_sections = (opts->gc_sections || (opts->lto && !opts->gc_sections_explicit)) ? true : false;
-        lopts.print_gc_sections = opts->print_gc_sections ? true : false;
-        lopts.entry_symbol = opts->entry_symbol;
-        lopts.undefined_syms = opts->undefined_syms;
-        lopts.undefined_sym_count = opts->undefined_sym_count;
-
-        int lr = zero_cc_link_exec_ext(output, objs_ref, ref_count,
-                                       arch_paths, arch_count,
-                                       &lopts, link_err,
-                                       sizeof link_err);
-        for (int i = 0; i < obj_count; i++) {
-            if (obj_temp[i] && !getenv("ZC_KEEP_OBJ")) unlink(obj_paths[i]);
-        }
-        if (lr != 0) {
-            fprintf(stderr, "Error: linking failed: %s\n", link_err);
-            return 1;
-        }
-        return 0;
+    char all_objs[65536] = "";
+    for (int i = 0; i < obj_count; i++) {
+        strncat(all_objs, " ", sizeof(all_objs) - strlen(all_objs) - 1);
+        strncat(all_objs, obj_paths[i], sizeof(all_objs) - strlen(all_objs) - 1);
+    }
+    for (int i = 0; i < arch_count; i++) {
+        strncat(all_objs, " ", sizeof(all_objs) - strlen(all_objs) - 1);
+        strncat(all_objs, arch_paths[i], sizeof(all_objs) - strlen(all_objs) - 1);
     }
 
     if (opts->verbose) {
@@ -3007,6 +3073,21 @@ static int compile_and_link(CompileOptions *opts) {
     }
 
     return 0;
+}
+
+static int compile_and_link(CompileOptions *opts) {
+    if (opts->is_pe) return link_pe_executable(opts);
+    if (opts->is_fat) return link_fat_binary(opts);
+    if (opts->is_macho) return link_macho_binary(opts);
+
+    ZcLinkPipeline pipe;
+    memset(&pipe, 0, sizeof pipe);
+    pipeline_init(opts, &pipe);
+    int cr = pipeline_compile_inputs(opts, &pipe);
+    if (cr != 0) return cr;
+    pipeline_resolve_target(opts, &pipe);
+    if (opts->zerocc_link) return pipeline_link_zerocc(opts, &pipe);
+    return pipeline_link_system(opts, &pipe);
 }
 
 /* Text AOT escape hatch for -c (relocatable object): when ZC_TEXT_AOT=1 is set,

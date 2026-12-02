@@ -1950,3 +1950,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - SIMD builtin lowering split into per-family files
 - `zc_lower_simd_builtin` split behind `g_simd_builtin_handlers`: `ast_lowering_simd_avx512vl.c` (VL masked), `ast_lowering_simd_avx512.c` (512-bit), `ast_lowering_simd_generic.c` (generic 128/256), shared helpers in `ast_lowering_simd_common.c` / `ast_lowering_simd.h`. Blocks moved verbatim (text-equality verified per file); behavior-preserving.
+
+## 2026-12-02 - Driver compile_and_link split into pipeline stages
+- `compile_and_link` in `src/main.c` split into named stages over `ZcLinkPipeline`: `pipeline_init` / `pipeline_compile_inputs` / `pipeline_resolve_target` / `pipeline_link_zerocc` / `pipeline_link_system`; PE, Mach-O fat and Mach-O outputs are self-contained `link_*` entry points. Stage bodies moved verbatim (prefix/suffix identity + per-region text-equality verified); behavior-preserving.
