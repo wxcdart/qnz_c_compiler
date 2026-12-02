@@ -20,28 +20,11 @@ static int loop_delete_find_label_pos(ZeroCCCompiler *c, uint16_t label_idx) {
 
 /* Check if an opcode has unremovable external side effects */
 static bool loop_delete_has_external_side_effect(uint16_t op) {
-    switch (op) {
-        case OP_CALL: case OP_CALL_INDIRECT: case OP_SYSCALL: case OP_CLONE:
-        case OP_ASM: case OP_VLA_ALLOC:
-        case OP_PROLOGUE: case OP_EPILOGUE: case OP_RET:
-        case OP_SETJMP: case OP_LONGJMP: case OP_NONLOCAL_GOTO:
-        case OP_TRAP: case OP_OVF_TRAP: case OP_ASAN_CHECK: case OP_MFENCE:
-        case OP_ATOMIC_XADD: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:
-        case OP_ATOMIC_XCHG: case OP_ATOMIC_OR: case OP_ATOMIC_AND: case OP_ATOMIC_XOR:
-        case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64:
-        case OP_STORE128: case OP_FSTORE: case OP_FLD_M64REAL: case OP_FSTP_M64REAL:
-        case OP_FSTP_M80REAL: case OP_VSTORE: case OP_V256_STORE:
-        case OP_V512_STORE: case OP_V512_MASK_STORE: case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: case OP_VSTORESS: case OP_VSTORESD:
-        case OP_VSTORESS_RAW: case OP_KMOVW_TO_K1: case OP_SVE_ST1:
-        case OP_RVV_VSE: case OP_RVV_VSSE: case OP_RVV_VSUXEI:
-        case OP_V128_STORE_STRIDED: case OP_V128_SCATTER: case OP_V512_SCATTERDPS: case OP_V512_PSCATTERDD: case OP_V512_SCATTERQPD: case OP_V512_PSCATTERQQ:
-        case OP_PUSH: case OP_POP:
-        case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32: case OP_LOAD64:
-        case OP_LOAD128: case OP_DEREF: case OP_FLOAD:
-            return true;
-        default:
-            return false;
-    }
+    return ir_op_has_flags(op,
+        IR_OPF_CALL | IR_OPF_ASM | IR_OPF_VLA | IR_OPF_PROLOGUE |
+        IR_OPF_EPILOGUE | IR_OPF_RET | IR_OPF_SETJMP | IR_OPF_NLGOTO |
+        IR_OPF_TRAP | IR_OPF_OVF_TRAP | IR_OPF_MFENCE | IR_OPF_ATOMIC |
+        IR_OPF_MEM_WRITE | IR_OPF_KWRITE | IR_OPF_PUSH_POP | IR_OPF_MEM_READ);
 }
 
 /* Check if a loop is single-entry and clean */

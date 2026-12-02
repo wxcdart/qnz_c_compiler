@@ -1377,6 +1377,140 @@ static inline bool ir_opcode_is_simd(Opcode op) {
     }
 }
 
+/* ------------------------------------------------------------------------
+ * Declarative IR-op property flags (SOLID refactor: single source of truth).
+ *
+ * Opcode properties used to be classified by separate switch statements in
+ * opt_dce, opt_adce, opt_loop, opt_loop_delete, opt_loop_unroll and
+ * opt_mem2reg; adding an IR op meant editing every list, and missing one
+ * miscompiled silently (e.g. DCE deleting the AVX-512VL mask stores at -O2).
+ * Each property is now a flag bit here; passes compose the exact mask they
+ * need with ir_op_has_flags().  Flag membership below is deliberately
+ * fine-grained where passes historically disagreed (OP_STORE64, OP_MOV_MEM,
+ * OP_OVF_TRAP, the x87 memory ops, the VL mask stores, OP_MFENCE, the
+ * OP_ASM payload ops).
+ * ------------------------------------------------------------------------ */
+#define IR_OPF_MEM_WRITE_BASIC 0x00000001u /* STORE_BYTE/16/32/64, FSTORE, VSTORE, V256/V512_STORE, V512_MASK_STORE, VSTORESS/VSTORESD */
+#define IR_OPF_X87_MEM         0x00000002u /* x87 80-bit memory ops: FLD_M64REAL, FSTP_M64REAL/M80REAL */
+#define IR_OPF_VL_MASK_STORE   0x00000004u /* V128_MASK_STORE, V256_MASK_STORE */
+#define IR_OPF_MEM_WRITE_EXT   0x00000008u /* VSTORESS_RAW, STORE128, strided/scatter/SVE/RVV stores */
+#define IR_OPF_STORE64         0x00000010u /* OP_STORE64 */
+#define IR_OPF_MOV_MEM         0x00000020u /* OP_MOV_MEM */
+#define IR_OPF_KWRITE          0x00000040u /* OP_KMOVW_TO_K1 (writes opmask state) */
+#define IR_OPF_MEM_READ        0x00000080u /* LOAD_BYTE/16/32, LOAD64, LOAD128, DEREF, FLOAD */
+#define IR_OPF_CALL            0x00000100u /* CALL, CALL_INDIRECT, SYSCALL, CLONE */
+#define IR_OPF_CALL_ARG        0x00000200u /* OP_CALL_ARG */
+#define IR_OPF_ATOMIC          0x00000400u /* ATOMIC_* read-modify-write ops */
+#define IR_OPF_MFENCE          0x00000800u /* OP_MFENCE */
+#define IR_OPF_TRAP            0x00001000u /* TRAP, ASAN_CHECK */
+#define IR_OPF_OVF_TRAP        0x00002000u /* OP_OVF_TRAP */
+#define IR_OPF_SETJMP          0x00004000u /* SETJMP, LONGJMP */
+#define IR_OPF_NLGOTO          0x00008000u /* NONLOCAL_GOTO */
+#define IR_OPF_ASM             0x00010000u /* OP_ASM (the template) */
+#define IR_OPF_ASM_PAYLOAD     0x00020000u /* OP_ASM_ARG, OP_ASM_LABEL */
+#define IR_OPF_PUSH_POP        0x00040000u /* PUSH, POP */
+#define IR_OPF_STACK_ALIGN     0x00080000u /* OP_STACK_ALIGN */
+#define IR_OPF_PARAM_SAVE      0x00100000u /* PARAM_SAVE_INT/FP, VARIADIC_SPILL */
+#define IR_OPF_PARAM_LOAD      0x00200000u /* OP_PARAM_LOAD */
+#define IR_OPF_CALLEE_SAVE     0x00400000u /* CALLEE_SAVE_STORES/LOADS */
+#define IR_OPF_PROLOGUE        0x00800000u /* OP_PROLOGUE */
+#define IR_OPF_EPILOGUE        0x01000000u /* OP_EPILOGUE */
+#define IR_OPF_VLA             0x02000000u /* OP_VLA_ALLOC */
+#define IR_OPF_RET             0x04000000u /* OP_RET */
+#define IR_OPF_JMP             0x08000000u /* JMP, JMP_INDIRECT, JMP_LABEL */
+#define IR_OPF_CBRANCH         0x10000000u /* JE, JNE, JL, JLE, JG, JCOND */
+#define IR_OPF_LABEL           0x20000000u /* OP_LABEL */
+#define IR_OPF_FLAGS_WRITE     0x40000000u /* CMP, CMP_ZERO, COND_SET (set CPU flags) */
+#define IR_OPF_DEAD            0x80000000u /* OP_DEAD */
+
+/* Store groupings shared by most side-effect lists. */
+#define IR_OPF_MEM_WRITE  (IR_OPF_MEM_WRITE_BASIC | IR_OPF_X87_MEM | IR_OPF_VL_MASK_STORE | IR_OPF_MEM_WRITE_EXT)
+
+static inline uint32_t ir_op_flags(Opcode op) {
+    switch (op) {
+        case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64:
+        case OP_FSTORE:
+        case OP_VSTORE: case OP_V256_STORE: case OP_V512_STORE: case OP_V512_MASK_STORE:
+        case OP_VSTORESS: case OP_VSTORESD:
+            return IR_OPF_MEM_WRITE_BASIC;
+
+        /* The x87 80-bit memory ops are modeled as memory-side-effecting:
+         * FLD pushes the FP stack, FSTP writes memory and pops it. */
+        case OP_FLD_M64REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
+            return IR_OPF_X87_MEM;
+
+        case OP_V128_MASK_STORE: case OP_V256_MASK_STORE:
+            return IR_OPF_VL_MASK_STORE;
+
+        case OP_VSTORESS_RAW: case OP_STORE128:
+        case OP_V128_STORE_STRIDED:
+        case OP_V128_SCATTER:
+        case OP_V512_SCATTERDPS: case OP_V512_PSCATTERDD:
+        case OP_V512_SCATTERQPD: case OP_V512_PSCATTERQQ:
+        case OP_SVE_ST1:
+        case OP_RVV_VSE: case OP_RVV_VSSE: case OP_RVV_VSUXEI:
+            return IR_OPF_MEM_WRITE_EXT;
+
+        case OP_STORE64: return IR_OPF_STORE64;
+        case OP_MOV_MEM: return IR_OPF_MOV_MEM;
+        case OP_KMOVW_TO_K1: return IR_OPF_KWRITE;
+
+        case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
+        case OP_LOAD64: case OP_LOAD128: case OP_DEREF: case OP_FLOAD:
+            return IR_OPF_MEM_READ;
+
+        case OP_CALL: case OP_CALL_INDIRECT: case OP_SYSCALL: case OP_CLONE:
+            return IR_OPF_CALL;
+        case OP_CALL_ARG: return IR_OPF_CALL_ARG;
+
+        case OP_ATOMIC_XADD: case OP_ATOMIC_OR: case OP_ATOMIC_AND:
+        case OP_ATOMIC_XOR: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:
+        case OP_ATOMIC_XCHG:
+            return IR_OPF_ATOMIC;
+        case OP_MFENCE: return IR_OPF_MFENCE;
+
+        case OP_TRAP: case OP_ASAN_CHECK: return IR_OPF_TRAP;
+        case OP_OVF_TRAP: return IR_OPF_OVF_TRAP;
+
+        case OP_SETJMP: case OP_LONGJMP: return IR_OPF_SETJMP;
+        case OP_NONLOCAL_GOTO: return IR_OPF_NLGOTO;
+
+        case OP_ASM: return IR_OPF_ASM;
+        case OP_ASM_ARG: case OP_ASM_LABEL: return IR_OPF_ASM_PAYLOAD;
+
+        case OP_PUSH: case OP_POP: return IR_OPF_PUSH_POP;
+        case OP_STACK_ALIGN: return IR_OPF_STACK_ALIGN;
+
+        case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_VARIADIC_SPILL:
+            return IR_OPF_PARAM_SAVE;
+        case OP_PARAM_LOAD: return IR_OPF_PARAM_LOAD;
+        case OP_CALLEE_SAVE_STORES: case OP_CALLEE_SAVE_LOADS:
+            return IR_OPF_CALLEE_SAVE;
+
+        case OP_PROLOGUE: return IR_OPF_PROLOGUE;
+        case OP_EPILOGUE: return IR_OPF_EPILOGUE;
+        case OP_VLA_ALLOC: return IR_OPF_VLA;
+        case OP_RET: return IR_OPF_RET;
+
+        case OP_JMP: case OP_JMP_INDIRECT: case OP_JMP_LABEL:
+            return IR_OPF_JMP;
+        case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG: case OP_JCOND:
+            return IR_OPF_CBRANCH;
+        case OP_LABEL: return IR_OPF_LABEL;
+
+        case OP_CMP: case OP_CMP_ZERO: case OP_COND_SET:
+            return IR_OPF_FLAGS_WRITE;
+
+        case OP_DEAD: return IR_OPF_DEAD;
+
+        default: return 0;
+    }
+}
+
+static inline bool ir_op_has_flags(Opcode op, uint32_t mask) {
+    return (ir_op_flags(op) & mask) != 0;
+}
+
 /* Instruction structure - 32 bytes packed (Sprint 151: temp fields widened to
  * uint32_t so a function may churn beyond the 16-bit id space during
  * lowering/optimization; opt_temp_renumber compacts them back to <=65534

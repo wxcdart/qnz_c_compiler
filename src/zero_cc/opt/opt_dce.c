@@ -109,89 +109,13 @@ static void mark_live(int temp) {
  * Check if instruction has side effects
  */
 static int instr_has_side_effects(Instr *instr) {
-    switch (instr->op) {
-        // Memory writes have side effects
-        case OP_STORE_BYTE:
-        case OP_STORE_16:
-        case OP_STORE_32:
-        case OP_STORE_64:
-        case OP_FSTORE:
-        case OP_FLD_M64REAL:
-        case OP_FSTP_M64REAL:
-        case OP_FSTP_M80REAL:
-        case OP_VSTORE:
-        case OP_V256_STORE:
-        case OP_V512_STORE:
-        case OP_V512_MASK_STORE:
-        case OP_V128_MASK_STORE: case OP_V256_MASK_STORE:
-        case OP_KMOVW_TO_K1:
-        case OP_SVE_ST1:
-        case OP_RVV_VSE:
-        case OP_RVV_VSSE:
-        case OP_RVV_VSUXEI:
-        case OP_V128_STORE_STRIDED:
-        case OP_V128_SCATTER: case OP_V512_SCATTERDPS: case OP_V512_PSCATTERDD: case OP_V512_SCATTERQPD: case OP_V512_PSCATTERQQ:
-        case OP_VSTORESS:
-        case OP_VSTORESD:
-        case OP_VSTORESS_RAW:
-        case OP_STORE128:
-        case OP_STORE64:
-        case OP_MOV_MEM:
-        case OP_CALL:
-        case OP_CALL_INDIRECT:
-        case OP_CALL_ARG:
-        case OP_SYSCALL:
-        case OP_CLONE:
-        case OP_SETJMP:
-        case OP_LONGJMP:
-        case OP_RET:
-        case OP_JMP:
-        case OP_JMP_INDIRECT:
-        case OP_JE:
-        case OP_JNE:
-        case OP_JL:
-        case OP_JLE:
-        case OP_JG:
-        case OP_JCOND:
-        case OP_JMP_LABEL:
-        case OP_LABEL:
-        case OP_EPILOGUE:
-        case OP_VLA_ALLOC:
-        case OP_ATOMIC_XADD:
-        case OP_ATOMIC_OR:
-        case OP_ATOMIC_AND:
-        case OP_ATOMIC_XOR:
-        case OP_ATOMIC_CMPXCHG:
-        case OP_ATOMIC_CMPXCHG_BOOL:
-        case OP_ATOMIC_XCHG:
-        case OP_MFENCE:
-        case OP_TRAP:
-        case OP_ASAN_CHECK:
-        case OP_ASM:  /* Sprint 135: the template executes unconditionally */
-        case OP_ASM_ARG:   /* Sprint 154: payload pseudo-instruction (travels
-                            * with its OP_ASM anchor, never deleted alone) */
-        case OP_ASM_LABEL: /* Sprint 154: goto-label pseudo-instruction */
-        // Comparison/flag-setting instructions have side effects (affect jumps)
-        case OP_CMP:
-        case OP_CMP_ZERO:
-        case OP_COND_SET:
-            return 1;
-
-        // Stack operations have side effects
-        case OP_PUSH:
-        case OP_POP:
-        case OP_STACK_ALIGN:
-            return 1;
-
-        // Parameter saves have side effects (write caller-passed values to stack)
-        case OP_PARAM_SAVE_INT:
-        case OP_PARAM_SAVE_FP:
-        case OP_VARIADIC_SPILL:
-            return 1;
-
-        default:
-            return 0;
-    }
+    return ir_op_has_flags(instr->op,
+        IR_OPF_MEM_WRITE | IR_OPF_STORE64 | IR_OPF_MOV_MEM | IR_OPF_KWRITE |
+        IR_OPF_CALL | IR_OPF_CALL_ARG | IR_OPF_ATOMIC | IR_OPF_MFENCE |
+        IR_OPF_TRAP | IR_OPF_SETJMP | IR_OPF_ASM | IR_OPF_ASM_PAYLOAD |
+        IR_OPF_PUSH_POP | IR_OPF_STACK_ALIGN | IR_OPF_PARAM_SAVE |
+        IR_OPF_VLA | IR_OPF_RET | IR_OPF_JMP | IR_OPF_CBRANCH | IR_OPF_LABEL |
+        IR_OPF_EPILOGUE | IR_OPF_FLAGS_WRITE) ? 1 : 0;
 }
 
 /**

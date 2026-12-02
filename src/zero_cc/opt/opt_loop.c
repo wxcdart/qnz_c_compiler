@@ -335,65 +335,13 @@ static bool instr_has_moving_side_effects(Instr *instr) {
     if (!instr) return true;
     if (instr->temp_dest != TEMP_NONE && !zc_temp_is_user(instr->temp_dest)) return true;
 
-    switch (instr->op) {
-        case OP_CALL:
-        case OP_CALL_INDIRECT:
-        case OP_SYSCALL:
-        case OP_CLONE:
-        case OP_RET:
-        case OP_STORE_BYTE:
-        case OP_STORE_16:
-        case OP_STORE_32:
-        case OP_STORE_64:
-        case OP_FSTORE:
-        case OP_FLD_M64REAL:
-        case OP_FSTP_M64REAL:
-        case OP_FSTP_M80REAL:
-        case OP_VSTORE:
-        case OP_V256_STORE:
-        case OP_V512_STORE:
-        case OP_V512_MASK_STORE:
-        case OP_V128_MASK_STORE: case OP_V256_MASK_STORE:
-        case OP_KMOVW_TO_K1:
-        case OP_VSTORESS:
-        case OP_VSTORESD:
-        case OP_VLA_ALLOC:
-        case OP_ATOMIC_XADD:
-        case OP_ATOMIC_OR:
-        case OP_ATOMIC_AND:
-        case OP_ATOMIC_XOR:
-        case OP_ATOMIC_CMPXCHG:
-        case OP_ATOMIC_CMPXCHG_BOOL:
-        case OP_ATOMIC_XCHG:
-        case OP_MFENCE:
-        case OP_TRAP:
-        case OP_ASAN_CHECK:
-        case OP_ASM:  /* Sprint 135: template may touch anything */
-        case OP_LABEL:
-        case OP_JMP:
-        case OP_JE:
-        case OP_JNE:
-        case OP_JL:
-        case OP_JLE:
-        case OP_JG:
-        case OP_JCOND:
-        case OP_JMP_LABEL:
-        case OP_JMP_INDIRECT:
-        case OP_SETJMP:
-        case OP_LONGJMP:
-        case OP_PROLOGUE:
-        case OP_EPILOGUE:
-        case OP_CALLEE_SAVE_STORES:
-        case OP_CALLEE_SAVE_LOADS:
-        case OP_PARAM_SAVE_INT:
-        case OP_PARAM_SAVE_FP:
-        case OP_PARAM_LOAD:
-        case OP_VARIADIC_SPILL:
-            return true;
-
-        default:
-            return false;
-    }
+    return ir_op_has_flags(instr->op,
+        IR_OPF_CALL | IR_OPF_RET |
+        IR_OPF_MEM_WRITE_BASIC | IR_OPF_X87_MEM | IR_OPF_VL_MASK_STORE |
+        IR_OPF_KWRITE | IR_OPF_VLA | IR_OPF_ATOMIC | IR_OPF_MFENCE |
+        IR_OPF_TRAP | IR_OPF_ASM | IR_OPF_LABEL | IR_OPF_JMP | IR_OPF_CBRANCH |
+        IR_OPF_SETJMP | IR_OPF_PROLOGUE | IR_OPF_EPILOGUE |
+        IR_OPF_CALLEE_SAVE | IR_OPF_PARAM_SAVE | IR_OPF_PARAM_LOAD);
 }
 
 /**

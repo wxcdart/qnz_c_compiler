@@ -14,6 +14,8 @@ status: active
 
 Optimization passes are registered in `src/zero_cc/opt/opt_pass.c` (`g_opt_passes`) and execute sequentially over `ZeroCCCompiler`'s `IRArena`.
 
+IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `ir_op_has_flags()`): each opcode carries a property bitmask (basic/extended memory writes, memory reads, calls, atomics, barriers, traps, control flow, stack/frame ops, flag writes), and DCE, ADCE, LICM, loop deletion, loop unrolling and mem2reg compose the exact mask they need from these flags. Adding an IR op now assigns its properties in one place; the previous per-pass switch lists let a missing entry miscompile only at `-O2` (e.g. DCE deleting the AVX-512VL mask stores before they were registered there).
+
 ## Active Optimization Pipeline
 
 1. **Constant Folding (`opt_constant_fold.c`)**

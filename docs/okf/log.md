@@ -1941,3 +1941,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - Coding style: SOLID principles section
 - `docs/coding_style.md` gains section 8 mapping SOLID onto zero_cc's C conventions: one-file-per-pass, `ir_op_flags()` property table over per-pass opcode switches, vtable substitution contracts (NULL for missing capability, never approximating stubs), capability sub-vtables, registry-mediated backend access.
+
+## 2026-12-02 - Declarative IR-op property flags
+- `ir_op_flags()` / `ir_op_has_flags()` in `ir.h`: per-opcode property bitmask (memory writes/reads, calls, atomics, barriers, traps, control flow, stack/frame ops, flag writes). DCE, ADCE, LICM, loop-delete, loop-unroll and mem2reg migrated from per-pass opcode switch lists to composed masks. Behavior-preserving; per-site set equality against the old switch lists verified by script.

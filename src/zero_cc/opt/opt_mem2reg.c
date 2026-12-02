@@ -103,72 +103,25 @@ static int slot_from_offset(int offset) {
  * Function calls, control flow, and block boundaries clobber / reset local slot tracking.
  */
 static int instr_invalidates_slots(Instr *instr, const bool *label_targeted, int max_label) {
-    switch (instr->op) {
-        /* Block boundaries */
-        case OP_LABEL:
-            if (label_targeted && (int)instr->label_idx <= max_label && !label_targeted[instr->label_idx]) {
-                /* Pure fallthrough label (no jumps target this label): straight-line execution continues */
-                return 0;
-            }
-            return 1;
-        case OP_RET:
-        case OP_EPILOGUE:
-            return 1;
-
-        /* Function calls / syscalls may read/modify memory */
-        case OP_CALL:
-        case OP_CALL_INDIRECT:
-        case OP_SYSCALL:
-        case OP_CLONE:
-        case OP_ASM:
-            /* Sprint 135: an inline asm template may read/write any memory
-             * (including promoted local slots), so it invalidates slots the
-             * same way a call does. */
-            return 1;
-
-        /* Unconditional control flow leaves the basic block */
-        case OP_JMP:
-        case OP_JMP_LABEL:
-        case OP_JMP_INDIRECT:
-            return 1;
-
-        /* Conditional branches (OP_JE, OP_JNE, OP_JL, OP_JLE, OP_JG, OP_JCOND):
-         * The fallthrough path continues straight-line execution without touching memory.
-         * The branch target block will be invalidated when its OP_LABEL is encountered. */
-
-        /* Any indirect memory write or other store may alias local stack slots */
-        case OP_STORE_BYTE:
-        case OP_STORE_16:
-        case OP_STORE_32:
-        case OP_STORE_64:
-        case OP_FSTORE:
-        case OP_VSTORE:
-        case OP_V256_STORE:
-        case OP_V512_STORE:
-        case OP_V512_MASK_STORE:
-        case OP_VSTORESS:
-        case OP_VSTORESD:
-        case OP_ATOMIC_XADD:
-        case OP_ATOMIC_OR:
-        case OP_ATOMIC_AND:
-        case OP_ATOMIC_XOR:
-        case OP_ATOMIC_CMPXCHG:
-        case OP_ATOMIC_CMPXCHG_BOOL:
-        case OP_ATOMIC_XCHG:
-            return 1;
-
-        /* Address taken of a stack slot (via LEA) means it can be modified through pointer */
-        case OP_LEA:
-            return 1;
-
-        /* Stack pointer manipulation */
-        case OP_PUSH:
-        case OP_POP:
-            return 1;
-
-        default:
+    /* Block boundaries: a pure fallthrough label (no jumps target it)
+     * continues straight-line execution without invalidating slots. */
+    if (instr->op == OP_LABEL) {
+        if (label_targeted && (int)instr->label_idx <= max_label && !label_targeted[instr->label_idx]) {
             return 0;
+        }
+        return 1;
     }
+
+    /* Address taken of a stack slot (via LEA) means it can be modified through pointer */
+    if (instr->op == OP_LEA) return 1;
+
+    /* Conditional branches (OP_JE, OP_JNE, OP_JL, OP_JLE, OP_JG, OP_JCOND):
+     * The fallthrough path continues straight-line execution without touching memory.
+     * The branch target block will be invalidated when its OP_LABEL is encountered. */
+    return ir_op_has_flags(instr->op,
+        IR_OPF_RET | IR_OPF_EPILOGUE | IR_OPF_CALL | IR_OPF_ASM |
+        IR_OPF_JMP | IR_OPF_MEM_WRITE_BASIC | IR_OPF_ATOMIC |
+        IR_OPF_PUSH_POP) ? 1 : 0;
 }
 
 /**
