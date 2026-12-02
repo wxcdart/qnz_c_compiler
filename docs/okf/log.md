@@ -1939,11 +1939,14 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-02 - AVX-512BW+VL masked byte/word integer ops
 - OP_V128_MASK_PINT / OP_V256_MASK_PINT extended to epi8/epi16 (imm bits 0x40/0x80): vpaddb/w, vpsubb/w, vpmullw, vpminsb/w, vpmaxsb/w, vpminub/w, vpmaxub/w, vpabsb/w with {k1}/{k1}{z}; opmask move width picked by lane count (kmovd for 32-lane 256-bit epi8).
 
+
 ## 2026-12-02 - Coding style: SOLID principles section
 - `docs/coding_style.md` gains section 8 mapping SOLID onto zero_cc's C conventions: one-file-per-pass, `ir_op_flags()` property table over per-pass opcode switches, vtable substitution contracts (NULL for missing capability, never approximating stubs), capability sub-vtables, registry-mediated backend access.
-
 ## 2026-12-02 - Declarative IR-op property flags
 - `ir_op_flags()` / `ir_op_has_flags()` in `ir.h`: per-opcode property bitmask (memory writes/reads, calls, atomics, barriers, traps, control flow, stack/frame ops, flag writes). DCE, ADCE, LICM, loop-delete, loop-unroll and mem2reg migrated from per-pass opcode switch lists to composed masks. Behavior-preserving; per-site set equality against the old switch lists verified by script.
 
 ## 2026-12-02 - ISA backend capability sub-vtables
 - `ZeroCCISABackend`'s 731 function pointers split into seven embedded sub-vtables (core / simd128 / simd256 / avx512 / sve / rvv / int128); all backends, RV32/AArch32 copy-override inits, `BE(c)->` call sites and token-pasting lowering macros migrated. Behavior-preserving (group embedding keeps zero-init semantics identical).
+
+## 2026-12-02 - SIMD builtin lowering split into per-family files
+- `zc_lower_simd_builtin` split behind `g_simd_builtin_handlers`: `ast_lowering_simd_avx512vl.c` (VL masked), `ast_lowering_simd_avx512.c` (512-bit), `ast_lowering_simd_generic.c` (generic 128/256), shared helpers in `ast_lowering_simd_common.c` / `ast_lowering_simd.h`. Blocks moved verbatim (text-equality verified per file); behavior-preserving.
