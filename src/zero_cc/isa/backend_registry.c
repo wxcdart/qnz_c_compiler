@@ -218,21 +218,21 @@ static void zero_cc_init_backends_once(void) {
     riscv64_backend.traits = zero_cc_get_target_traits(ISA_RISCV64);
     riscv32_backend.traits = zero_cc_get_target_traits(ISA_RISCV32);
 
-    x86_64_backend.classify_arg = x86_64_classify_arg;
-    x86_64_backend.classify_return = x86_64_classify_return;
-    x86_64_backend.emit_variadic_setup = generic_emit_variadic_setup;
-    aarch64_backend.classify_arg = aarch64_classify_arg;
-    aarch64_backend.classify_return = aarch64_classify_return;
-    aarch64_backend.emit_variadic_setup = generic_emit_variadic_setup;
-    aarch32_backend.classify_arg = aarch32_classify_arg;
-    aarch32_backend.classify_return = aarch32_classify_return;
-    aarch32_backend.emit_variadic_setup = aarch32_emit_variadic_setup;
-    riscv64_backend.classify_arg = riscv64_classify_arg;
-    riscv64_backend.classify_return = riscv64_classify_return;
-    riscv64_backend.emit_variadic_setup = generic_emit_variadic_setup;
-    riscv32_backend.classify_arg = riscv32_classify_arg;
-    riscv32_backend.classify_return = riscv32_classify_return;
-    riscv32_backend.emit_variadic_setup = riscv32_emit_variadic_setup;
+    x86_64_backend.core.classify_arg = x86_64_classify_arg;
+    x86_64_backend.core.classify_return = x86_64_classify_return;
+    x86_64_backend.core.emit_variadic_setup = generic_emit_variadic_setup;
+    aarch64_backend.core.classify_arg = aarch64_classify_arg;
+    aarch64_backend.core.classify_return = aarch64_classify_return;
+    aarch64_backend.core.emit_variadic_setup = generic_emit_variadic_setup;
+    aarch32_backend.core.classify_arg = aarch32_classify_arg;
+    aarch32_backend.core.classify_return = aarch32_classify_return;
+    aarch32_backend.core.emit_variadic_setup = aarch32_emit_variadic_setup;
+    riscv64_backend.core.classify_arg = riscv64_classify_arg;
+    riscv64_backend.core.classify_return = riscv64_classify_return;
+    riscv64_backend.core.emit_variadic_setup = generic_emit_variadic_setup;
+    riscv32_backend.core.classify_arg = riscv32_classify_arg;
+    riscv32_backend.core.classify_return = riscv32_classify_return;
+    riscv32_backend.core.emit_variadic_setup = riscv32_emit_variadic_setup;
 
     ((ISARegInfo *)x86_64_backend.regs)->desc = &x86_64_backend.traits->regs;
     ((ISARegInfo *)aarch64_backend.regs)->desc = &aarch64_backend.traits->regs;

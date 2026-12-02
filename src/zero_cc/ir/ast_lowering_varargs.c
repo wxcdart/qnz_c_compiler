@@ -96,8 +96,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 }
             }
 
-            if (BE(c)->emit_variadic_setup) {
-                BE(c)->emit_variadic_setup(c, ap_addr, save_base, gp_idx, fp_idx, stack_named);
+            if (BE(c)->core.emit_variadic_setup) {
+                BE(c)->core.emit_variadic_setup(c, ap_addr, save_base, gp_idx, fp_idx, stack_named);
             }
         }
 

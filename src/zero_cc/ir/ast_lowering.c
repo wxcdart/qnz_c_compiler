@@ -1655,8 +1655,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     emit_return_jumps(c);
 
     /* Resolve all label patches */
-    if (BE(c)->resolve_labels) {
-        BE(c)->resolve_labels(c);
+    if (BE(c)->simd128.resolve_labels) {
+        BE(c)->simd128.resolve_labels(c);
     }
 
     /* Callee-saved register loads are now handled by OP_CALLEE_SAVE_LOADS IR instruction */
@@ -1899,16 +1899,16 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             /* bne loop (-16 bytes -> 0x1AFFFFFC) */
             zero_cc_emit_u32(&c->text_section, 0x1AFFFFFCu);
             /* .skip: */
-            BE(c)->patch_jmp(c, br_skip, c->text_section.length);
+            BE(c)->simd128.patch_jmp(c, br_skip, c->text_section.length);
             /* pop {r0, r1} */
             zero_cc_emit_u32(&c->text_section, 0xE8BD0003u);
         }
     }
-    if (!c->emit_asm && c->lowering.has_stack_protector && BE(c)->emit_stack_guard_check) {
-        BE(c)->emit_stack_guard_check(c, c->lowering.canary_stack_off);
+    if (!c->emit_asm && c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_check) {
+        BE(c)->core.emit_stack_guard_check(c, c->lowering.canary_stack_off);
     }
-    BE(c)->emit_leave(c);
-    BE(c)->emit_ret(c);
+    BE(c)->core.emit_leave(c);
+    BE(c)->core.emit_ret(c);
     regalloc_destroy(&c->regalloc);
 
     /* Debug: Dump IR if requested */

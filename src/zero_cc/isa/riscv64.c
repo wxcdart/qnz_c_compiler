@@ -588,7 +588,7 @@ static void riscv_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *arg_
     int n = (arg_count < 7) ? arg_count : 7;
     /* Save the live values the kernel would clobber. */
     for (size_t r = 0; r < sizeof(clobbered_live_regs) / sizeof(clobbered_live_regs[0]); r++) {
-        if (BE(c)->emit_push_reg) BE(c)->emit_push_reg(c, clobbered_live_regs[r]);
+        if (BE(c)->core.emit_push_reg) BE(c)->core.emit_push_reg(c, clobbered_live_regs[r]);
     }
     int src_regs[8] = {0};
     /* Pass 1: resolve every source (spill reloads into scratch_reg2), push
@@ -599,25 +599,25 @@ static void riscv_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *arg_
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
-            if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
+            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
             src_reg = BE(c)->scratch_reg2;
         } else {
             src_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
         }
         src_regs[a] = src_reg;
-        if (src_reg != linux_syscall_regs[a] && BE(c)->emit_push_reg) {
-            BE(c)->emit_push_reg(c, src_reg);
+        if (src_reg != linux_syscall_regs[a] && BE(c)->core.emit_push_reg) {
+            BE(c)->core.emit_push_reg(c, src_reg);
         }
     }
     /* Pass 2: pop into the syscall registers (reverse order - LIFO). */
     for (int a = n - 1; a >= 0; a--) {
         if (src_regs[a] == linux_syscall_regs[a]) continue;
-        if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, linux_syscall_regs[a]);
+        if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, linux_syscall_regs[a]);
     }
     riscv_emit_u32(c, 0x00000073); /* ecall */
     /* Restore the saved registers (reverse order - LIFO). */
     for (size_t r = sizeof(clobbered_live_regs) / sizeof(clobbered_live_regs[0]); r-- > 0; ) {
-        if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, clobbered_live_regs[r]);
+        if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, clobbered_live_regs[r]);
     }
 }
 
@@ -633,19 +633,19 @@ static void riscv_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_te
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
-            if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
+            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
             src_reg = BE(c)->scratch_reg2;
         } else {
             src_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
         }
         src_regs[a] = src_reg;
-        if (src_reg != clone_regs[a] && BE(c)->emit_push_reg) {
-            BE(c)->emit_push_reg(c, src_reg);
+        if (src_reg != clone_regs[a] && BE(c)->core.emit_push_reg) {
+            BE(c)->core.emit_push_reg(c, src_reg);
         }
     }
     for (int a = n - 1; a >= 0; a--) {
         if (src_regs[a] == clone_regs[a]) continue;
-        if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, clone_regs[a]);
+        if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, clone_regs[a]);
     }
     /* li a7, 220 */
     riscv_emit_u32(c, 0x0dc00893);
@@ -1771,9 +1771,9 @@ static void riscv_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int a
 }
 
 static void riscv_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out) {
-    const char *dst_name = (dst >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(dst) : "a0";
-    const char *op_name = (op_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(op_reg) : "a0";
-    const char *arg_name = (arg_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(arg_reg) : "a1";
+    const char *dst_name = (dst >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(dst) : "a0";
+    const char *op_name = (op_reg >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(op_reg) : "a0";
+    const char *arg_name = (arg_reg >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(arg_reg) : "a1";
     if (arg_reg == 10) {
         fprintf(out, "\tmv a1, a0\n");
         if (op_reg != 10 && op_reg != -1) fprintf(out, "\tmv a0, %s\n", op_name);
@@ -2296,25 +2296,25 @@ static void riscv64_emit_mul128_spilled(ZeroCCCompiler *c,
     int plo = BE(c)->g128_scratch_lo[0], phi = BE(c)->g128_scratch_hi[0];
     int b1 = BE(c)->g128_scratch_lo[1];
     /* P0 = a_lo * b_lo */
-    BE(c)->emit_load(c, plo, base, a_lo);
-    BE(c)->emit_load(c, b1, base, b_lo);
+    BE(c)->core.emit_load(c, plo, base, a_lo);
+    BE(c)->core.emit_load(c, b1, base, b_lo);
     riscv_emit_u32(c, rv64_R(RV_REG(phi), RV_REG(plo), RV_REG(b1), 3, 1)); /* mulhu phi, plo, b1 */
     riscv64_emit_mul(c, b1, plo, b1);                    /* b1 = P0.lo */
-    BE(c)->emit_store(c, b1, base, d_lo);
-    BE(c)->emit_store(c, phi, base, d_hi);
+    BE(c)->core.emit_store(c, b1, base, d_lo);
+    BE(c)->core.emit_store(c, phi, base, d_hi);
     /* P1 = a_lo * b_hi; dhi += P1.lo */
-    BE(c)->emit_load(c, b1, base, b_hi);
+    BE(c)->core.emit_load(c, b1, base, b_hi);
     riscv64_emit_mul(c, phi, plo, b1);                   /* phi = P1.lo */
-    BE(c)->emit_load(c, b1, base, d_hi);
+    BE(c)->core.emit_load(c, b1, base, d_hi);
     riscv64_emit_add(c, b1, b1, phi);
-    BE(c)->emit_store(c, b1, base, d_hi);
+    BE(c)->core.emit_store(c, b1, base, d_hi);
     /* P2 = a_hi * b_lo; dhi += P2.lo */
-    BE(c)->emit_load(c, plo, base, a_hi);
-    BE(c)->emit_load(c, b1, base, b_lo);
+    BE(c)->core.emit_load(c, plo, base, a_hi);
+    BE(c)->core.emit_load(c, b1, base, b_lo);
     riscv64_emit_mul(c, phi, plo, b1);                   /* phi = P2.lo */
-    BE(c)->emit_load(c, b1, base, d_hi);
+    BE(c)->core.emit_load(c, b1, base, d_hi);
     riscv64_emit_add(c, b1, b1, phi);
-    BE(c)->emit_store(c, b1, base, d_hi);
+    BE(c)->core.emit_store(c, b1, base, d_hi);
 }
 /* MUL128 with an arbitrary mix of register-pair / frame-slot operands
  * (Sprint 109 1-scratch-pair fix). Uses only the reserved 128-bit scratch
@@ -2330,7 +2330,7 @@ static void riscv64_emit_mul128_mixed(ZeroCCCompiler *c,
     /* mv dst, src (add rd, rs, x0) */
     #define RV_MV(dst, src) riscv_emit_u32(c, rv64_R(RV_REG(dst), 0, RV_REG(src), 0, 0))
     #define RV_LOAD(reg, home, is_mem) \
-        do { if (is_mem) BE(c)->emit_load(c, (reg), base, (home)); \
+        do { if (is_mem) BE(c)->core.emit_load(c, (reg), base, (home)); \
              else RV_MV(reg, home); } while (0)
     /* P0 = a_lo * b_lo */
     RV_LOAD(t1, a_lo, a_mem);
@@ -2338,8 +2338,8 @@ static void riscv64_emit_mul128_mixed(ZeroCCCompiler *c,
     riscv_emit_u32(c, rv64_R(RV_REG(t3), RV_REG(t1), RV_REG(t4), 3, 1)); /* mulhu t3, t1, t4 */
     riscv64_emit_mul(c, t5, t1, t4);                    /* t5 = P0.lo */
     if (d_mem) {
-        BE(c)->emit_store(c, t5, base, d_lo);
-        BE(c)->emit_store(c, t3, base, d_hi);
+        BE(c)->core.emit_store(c, t5, base, d_lo);
+        BE(c)->core.emit_store(c, t3, base, d_hi);
     } else {
         RV_MV(d_lo, t5);
         RV_MV(d_hi, t3);
@@ -2348,9 +2348,9 @@ static void riscv64_emit_mul128_mixed(ZeroCCCompiler *c,
     RV_LOAD(t4, b_hi, b_mem);
     riscv64_emit_mul(c, t3, t1, t4);                    /* t3 = P1.lo */
     if (d_mem) {
-        BE(c)->emit_load(c, t4, base, d_hi);
+        BE(c)->core.emit_load(c, t4, base, d_hi);
         riscv64_emit_add(c, t4, t4, t3);
-        BE(c)->emit_store(c, t4, base, d_hi);
+        BE(c)->core.emit_store(c, t4, base, d_hi);
     } else {
         riscv64_emit_add(c, d_hi, d_hi, t3);
     }
@@ -2359,9 +2359,9 @@ static void riscv64_emit_mul128_mixed(ZeroCCCompiler *c,
     RV_LOAD(t4, b_lo, b_mem);
     riscv64_emit_mul(c, t3, t1, t4);                    /* t3 = P2.lo */
     if (d_mem) {
-        BE(c)->emit_load(c, t4, base, d_hi);
+        BE(c)->core.emit_load(c, t4, base, d_hi);
         riscv64_emit_add(c, t4, t4, t3);
-        BE(c)->emit_store(c, t4, base, d_hi);
+        BE(c)->core.emit_store(c, t4, base, d_hi);
     } else {
         riscv64_emit_add(c, d_hi, d_hi, t3);
     }
@@ -2450,252 +2450,252 @@ ZeroCCISABackend riscv64_backend = {  /* writable: ASM emit pointers are filled 
     .g128_scratch_pair_count = 2,
     .callee_save_frame_reserve = 96,           /* 12 callee-saved regs: s0-s11 */
 
-    .emit_prologue = riscv64_emit_prologue,
-    .emit_leave = riscv64_emit_leave,
-    .emit_epilogue = riscv64_emit_epilogue,
-    .get_code_offset = riscv64_get_code_offset,
-    .emit_stack_guard_init = riscv_emit_stack_guard_init,
-    .emit_stack_guard_check = riscv_emit_stack_guard_check,
+    .core.emit_prologue = riscv64_emit_prologue,
+    .core.emit_leave = riscv64_emit_leave,
+    .core.emit_epilogue = riscv64_emit_epilogue,
+    .core.get_code_offset = riscv64_get_code_offset,
+    .core.emit_stack_guard_init = riscv_emit_stack_guard_init,
+    .core.emit_stack_guard_check = riscv_emit_stack_guard_check,
 
-    .emit_prologue_asm = riscv_emit_prologue_asm,
-    .emit_epilogue_asm = riscv_emit_epilogue_asm,
-    .get_hw_reg_name = riscv_get_hw_reg_name,
-    .get_vec_reg_name = riscv_get_vec_reg_name,
+    .core.emit_prologue_asm = riscv_emit_prologue_asm,
+    .core.emit_epilogue_asm = riscv_emit_epilogue_asm,
+    .core.get_hw_reg_name = riscv_get_hw_reg_name,
+    .core.get_vec_reg_name = riscv_get_vec_reg_name,
 
-    .emit_mov_imm = riscv64_emit_mov_imm,
-    .emit_mov_reg = riscv64_emit_mov_reg,
-    .emit_add = riscv64_emit_add,
-    .emit_sub = riscv64_emit_sub,
-    .emit_mul = riscv64_emit_mul,
-    .emit_div = riscv64_emit_div,
-    .emit_mod = riscv64_emit_mod,
-    .emit_and = riscv64_emit_and,
-    .emit_or = riscv64_emit_or,
-    .emit_xor = riscv64_emit_xor,
-    .emit_not = riscv64_emit_not,
-    .emit_shl = riscv64_emit_shl,
-    .emit_shr = riscv64_emit_shr,
-    .emit_cmp = riscv64_emit_cmp,
-    .emit_cond_set = riscv64_emit_cond_set,
-    .emit_jcond = riscv64_emit_jcond,
-    .emit_neg = riscv64_emit_neg,
-    .emit_extend = riscv64_emit_extend,
-    .emit_test = riscv64_emit_test,
-    .emit_cqo = riscv64_emit_cqo,
-    .emit_idiv = riscv64_emit_idiv,
-    .emit_lea = riscv64_emit_lea,
+    .core.emit_mov_imm = riscv64_emit_mov_imm,
+    .core.emit_mov_reg = riscv64_emit_mov_reg,
+    .core.emit_add = riscv64_emit_add,
+    .core.emit_sub = riscv64_emit_sub,
+    .core.emit_mul = riscv64_emit_mul,
+    .core.emit_div = riscv64_emit_div,
+    .core.emit_mod = riscv64_emit_mod,
+    .core.emit_and = riscv64_emit_and,
+    .core.emit_or = riscv64_emit_or,
+    .core.emit_xor = riscv64_emit_xor,
+    .core.emit_not = riscv64_emit_not,
+    .core.emit_shl = riscv64_emit_shl,
+    .core.emit_shr = riscv64_emit_shr,
+    .core.emit_cmp = riscv64_emit_cmp,
+    .core.emit_cond_set = riscv64_emit_cond_set,
+    .core.emit_jcond = riscv64_emit_jcond,
+    .core.emit_neg = riscv64_emit_neg,
+    .core.emit_extend = riscv64_emit_extend,
+    .core.emit_test = riscv64_emit_test,
+    .core.emit_cqo = riscv64_emit_cqo,
+    .core.emit_idiv = riscv64_emit_idiv,
+    .core.emit_lea = riscv64_emit_lea,
 
     /* GNU __int128 (Sprint 109) */
-    .emit_add128 = riscv64_emit_add128,
-    .emit_sub128 = riscv64_emit_sub128,
-    .emit_mul128 = riscv64_emit_mul128,
-    .emit_mul128_spilled = riscv64_emit_mul128_spilled,
-    .emit_mul128_mixed = riscv64_emit_mul128_mixed,
-    .emit_and128 = riscv64_emit_and128,
-    .emit_or128 = riscv64_emit_or128,
-    .emit_xor128 = riscv64_emit_xor128,
-    .emit_not128 = riscv64_emit_not128,
-    .emit_neg128 = riscv64_emit_neg128,
-    .emit_mov128 = riscv64_emit_mov128,
-    .emit_load128 = riscv64_emit_load128,
-    .emit_store128 = riscv64_emit_store128,
-    .emit_zext64_128 = riscv64_emit_zext64_128,
-    .emit_sext64_128 = riscv64_emit_sext64_128,
-    .emit_trunc128_64 = riscv64_emit_trunc128_64,
-    .emit_mov128_imm = riscv64_emit_mov128_imm,
+    .int128.emit_add128 = riscv64_emit_add128,
+    .int128.emit_sub128 = riscv64_emit_sub128,
+    .int128.emit_mul128 = riscv64_emit_mul128,
+    .int128.emit_mul128_spilled = riscv64_emit_mul128_spilled,
+    .int128.emit_mul128_mixed = riscv64_emit_mul128_mixed,
+    .int128.emit_and128 = riscv64_emit_and128,
+    .int128.emit_or128 = riscv64_emit_or128,
+    .int128.emit_xor128 = riscv64_emit_xor128,
+    .int128.emit_not128 = riscv64_emit_not128,
+    .int128.emit_neg128 = riscv64_emit_neg128,
+    .simd128.emit_mov128 = riscv64_emit_mov128,
+    .int128.emit_load128 = riscv64_emit_load128,
+    .int128.emit_store128 = riscv64_emit_store128,
+    .int128.emit_zext64_128 = riscv64_emit_zext64_128,
+    .int128.emit_sext64_128 = riscv64_emit_sext64_128,
+    .int128.emit_trunc128_64 = riscv64_emit_trunc128_64,
+    .simd128.emit_mov128_imm = riscv64_emit_mov128_imm,
 
-    .patch_jmp = riscv64_patch_jmp,
-    .resolve_labels = riscv_resolve_labels,
+    .simd128.patch_jmp = riscv64_patch_jmp,
+    .simd128.resolve_labels = riscv_resolve_labels,
 
-    .emit_load = riscv64_emit_load,
-    .emit_store = riscv64_emit_store,
-    .emit_vload = riscv64_emit_vload,
-    .emit_vstore = riscv64_emit_vstore,
-    .emit_vloadss = riscv64_emit_vloadss,
-    .emit_vloadsd = riscv64_emit_load_fp,
-    .emit_vstoress = riscv64_emit_vstoress,
-    .emit_vstoredsd = riscv64_emit_store_fp,
-    .emit_vloadss_raw = riscv64_emit_vloadss_raw,
-    .emit_vstoress_raw = riscv64_emit_vstoress_raw,
-    .emit_vaddps = riscv64_emit_vaddps,
-    .emit_vsubps = riscv64_emit_vsubps,
-    .emit_vmulps = riscv64_emit_vmulps,
-    .emit_vdivps = riscv64_emit_vdivps,
-    .emit_vaddpd = riscv64_emit_vaddpd,
-    .emit_vsubpd = riscv64_emit_vsubpd,
-    .emit_vmulpd = riscv64_emit_vmulpd,
-    .emit_vdivpd = riscv64_emit_vdivpd,
-    .emit_vpaddb = riscv64_emit_vpaddb,
-    .emit_vpsubb = riscv64_emit_vpsubb,
-    .emit_vpaddw = riscv64_emit_vpaddw,
-    .emit_vpsubw = riscv64_emit_vpsubw,
-    .emit_vpmullw = riscv64_emit_vpmullw,
-    .emit_vpaddd = riscv64_emit_vpaddd,
-    .emit_vpsubd = riscv64_emit_vpsubd,
-    .emit_vpmulld = riscv64_emit_vpmulld,
-    .emit_vmovaps = riscv64_emit_vmovaps,
-    .emit_vandps = riscv64_emit_vandps,
-    .emit_vorps = riscv64_emit_vorps,
-    .emit_vxorps = riscv64_emit_vxorps,
+    .core.emit_load = riscv64_emit_load,
+    .core.emit_store = riscv64_emit_store,
+    .simd128.emit_vload = riscv64_emit_vload,
+    .simd128.emit_vstore = riscv64_emit_vstore,
+    .core.emit_vloadss = riscv64_emit_vloadss,
+    .core.emit_vloadsd = riscv64_emit_load_fp,
+    .core.emit_vstoress = riscv64_emit_vstoress,
+    .core.emit_vstoredsd = riscv64_emit_store_fp,
+    .core.emit_vloadss_raw = riscv64_emit_vloadss_raw,
+    .core.emit_vstoress_raw = riscv64_emit_vstoress_raw,
+    .core.emit_vaddps = riscv64_emit_vaddps,
+    .core.emit_vsubps = riscv64_emit_vsubps,
+    .core.emit_vmulps = riscv64_emit_vmulps,
+    .core.emit_vdivps = riscv64_emit_vdivps,
+    .core.emit_vaddpd = riscv64_emit_vaddpd,
+    .core.emit_vsubpd = riscv64_emit_vsubpd,
+    .core.emit_vmulpd = riscv64_emit_vmulpd,
+    .core.emit_vdivpd = riscv64_emit_vdivpd,
+    .core.emit_vpaddb = riscv64_emit_vpaddb,
+    .core.emit_vpsubb = riscv64_emit_vpsubb,
+    .core.emit_vpaddw = riscv64_emit_vpaddw,
+    .core.emit_vpsubw = riscv64_emit_vpsubw,
+    .core.emit_vpmullw = riscv64_emit_vpmullw,
+    .core.emit_vpaddd = riscv64_emit_vpaddd,
+    .core.emit_vpsubd = riscv64_emit_vpsubd,
+    .core.emit_vpmulld = riscv64_emit_vpmulld,
+    .core.emit_vmovaps = riscv64_emit_vmovaps,
+    .core.emit_vandps = riscv64_emit_vandps,
+    .core.emit_vorps = riscv64_emit_vorps,
+    .core.emit_vxorps = riscv64_emit_vxorps,
 
     /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
-    .emit_rvv_vsetvli = riscv64_emit_rvv_vsetvli,
-    .emit_rvv_vle = riscv64_emit_rvv_vle,
-    .emit_rvv_vse = riscv64_emit_rvv_vse,
-    .emit_rvv_vadd = riscv64_emit_rvv_vadd,
-    .emit_rvv_vsub = riscv64_emit_rvv_vsub,
-    .emit_rvv_vmul = riscv64_emit_rvv_vmul,
-    .emit_rvv_vdiv = riscv64_emit_rvv_vdiv,
-    .emit_rvv_vand = riscv64_emit_rvv_vand,
-    .emit_rvv_vor = riscv64_emit_rvv_vor,
-    .emit_rvv_vxor = riscv64_emit_rvv_vxor,
-    .emit_rvv_vcmp = riscv64_emit_rvv_vcmp,
-    .emit_rvv_vredsum = riscv64_emit_rvv_vredsum,
-    .emit_rvv_vmv_v_x = riscv64_emit_rvv_vmv_v_x,
-    .emit_rvv_vfmv_v_f = riscv64_emit_rvv_vfmv_v_f,
-    .emit_rvv_vmv_x_s = riscv64_emit_rvv_vmv_x_s,
-    .emit_rvv_vfmv_f_s = riscv64_emit_rvv_vfmv_f_s,
-    .emit_rvv_vlse = riscv64_emit_rvv_vlse,
-    .emit_rvv_vsse = riscv64_emit_rvv_vsse,
-    .emit_rvv_vluxei = riscv64_emit_rvv_vluxei,
-    .emit_rvv_vsuxei = riscv64_emit_rvv_vsuxei,
-    .emit_v128_hadd = riscv64_emit_v128_hadd,
-    .emit_v128_load_strided = riscv64_emit_v128_load_strided,
-    .emit_v128_store_strided = riscv64_emit_v128_store_strided,
-    .emit_v128_gather = riscv64_emit_v128_gather,
-    .emit_v128_scatter = riscv64_emit_v128_scatter,
-    .emit_v128_cmp = riscv64_emit_v128_cmp,
-    .emit_v128_select = riscv64_emit_v128_select,
-    .emit_v128_hadd_asm = riscv_emit_v128_hadd_asm,
-    .emit_cvtss2sd = riscv64_emit_fp_cvtss2sd,
-    .emit_cvttsd2ss = riscv64_emit_fp_cvttsd2ss,
-    .emit_cvtsi2ss = riscv64_emit_fp_cvtsi2ss,
-    .emit_cvtsd2ss = riscv64_emit_fp_cvtsd2ss,
-    .emit_deref = riscv64_emit_deref,
-    .emit_load_32 = riscv64_emit_load_32,
-    .emit_load_16 = riscv64_emit_load_16,
-    .emit_load_byte = riscv64_emit_load_byte,
-    .emit_store_64 = riscv64_emit_store_64,
-    .emit_store_32 = riscv64_emit_store_32,
-    .emit_store_16 = riscv64_emit_store_16,
-    .emit_store_byte = riscv64_emit_store_byte,
-    .emit_lea_rip = riscv64_emit_lea_rip,
+    .rvv.emit_rvv_vsetvli = riscv64_emit_rvv_vsetvli,
+    .rvv.emit_rvv_vle = riscv64_emit_rvv_vle,
+    .rvv.emit_rvv_vse = riscv64_emit_rvv_vse,
+    .rvv.emit_rvv_vadd = riscv64_emit_rvv_vadd,
+    .rvv.emit_rvv_vsub = riscv64_emit_rvv_vsub,
+    .rvv.emit_rvv_vmul = riscv64_emit_rvv_vmul,
+    .rvv.emit_rvv_vdiv = riscv64_emit_rvv_vdiv,
+    .rvv.emit_rvv_vand = riscv64_emit_rvv_vand,
+    .rvv.emit_rvv_vor = riscv64_emit_rvv_vor,
+    .rvv.emit_rvv_vxor = riscv64_emit_rvv_vxor,
+    .rvv.emit_rvv_vcmp = riscv64_emit_rvv_vcmp,
+    .rvv.emit_rvv_vredsum = riscv64_emit_rvv_vredsum,
+    .rvv.emit_rvv_vmv_v_x = riscv64_emit_rvv_vmv_v_x,
+    .rvv.emit_rvv_vfmv_v_f = riscv64_emit_rvv_vfmv_v_f,
+    .rvv.emit_rvv_vmv_x_s = riscv64_emit_rvv_vmv_x_s,
+    .rvv.emit_rvv_vfmv_f_s = riscv64_emit_rvv_vfmv_f_s,
+    .rvv.emit_rvv_vlse = riscv64_emit_rvv_vlse,
+    .rvv.emit_rvv_vsse = riscv64_emit_rvv_vsse,
+    .rvv.emit_rvv_vluxei = riscv64_emit_rvv_vluxei,
+    .rvv.emit_rvv_vsuxei = riscv64_emit_rvv_vsuxei,
+    .simd128.emit_v128_hadd = riscv64_emit_v128_hadd,
+    .simd128.emit_v128_load_strided = riscv64_emit_v128_load_strided,
+    .simd128.emit_v128_store_strided = riscv64_emit_v128_store_strided,
+    .simd128.emit_v128_gather = riscv64_emit_v128_gather,
+    .simd128.emit_v128_scatter = riscv64_emit_v128_scatter,
+    .simd128.emit_v128_cmp = riscv64_emit_v128_cmp,
+    .simd128.emit_v128_select = riscv64_emit_v128_select,
+    .simd128.emit_v128_hadd_asm = riscv_emit_v128_hadd_asm,
+    .simd128.emit_cvtss2sd = riscv64_emit_fp_cvtss2sd,
+    .simd128.emit_cvttsd2ss = riscv64_emit_fp_cvttsd2ss,
+    .simd128.emit_cvtsi2ss = riscv64_emit_fp_cvtsi2ss,
+    .simd128.emit_cvtsd2ss = riscv64_emit_fp_cvtsd2ss,
+    .core.emit_deref = riscv64_emit_deref,
+    .core.emit_load_32 = riscv64_emit_load_32,
+    .core.emit_load_16 = riscv64_emit_load_16,
+    .core.emit_load_byte = riscv64_emit_load_byte,
+    .core.emit_store_64 = riscv64_emit_store_64,
+    .core.emit_store_32 = riscv64_emit_store_32,
+    .core.emit_store_16 = riscv64_emit_store_16,
+    .core.emit_store_byte = riscv64_emit_store_byte,
+    .core.emit_lea_rip = riscv64_emit_lea_rip,
 
-    .emit_jmp = riscv64_emit_jmp,
-    .emit_jeq = riscv64_emit_jeq,
-    .emit_jne = riscv64_emit_jne,
-    .emit_jlt = riscv64_emit_jlt,
-    .emit_jle = riscv64_emit_jle,
-    .emit_jgt = riscv64_emit_jgt,
-    .emit_jge = riscv64_emit_jge,
-    .emit_call = riscv64_emit_call,
-    .emit_call_reg = riscv64_emit_call_reg,
-    .emit_jmp_reg = riscv64_emit_jmp_reg,
-    .emit_lea_label = riscv64_emit_lea_label,
-    .emit_ret = riscv64_emit_ret,
-    .emit_syscall = riscv_emit_syscall,
-    .emit_clone = riscv_emit_clone,
+    .core.emit_jmp = riscv64_emit_jmp,
+    .core.emit_jeq = riscv64_emit_jeq,
+    .core.emit_jne = riscv64_emit_jne,
+    .core.emit_jlt = riscv64_emit_jlt,
+    .core.emit_jle = riscv64_emit_jle,
+    .core.emit_jgt = riscv64_emit_jgt,
+    .core.emit_jge = riscv64_emit_jge,
+    .core.emit_call = riscv64_emit_call,
+    .core.emit_call_reg = riscv64_emit_call_reg,
+    .core.emit_jmp_reg = riscv64_emit_jmp_reg,
+    .core.emit_lea_label = riscv64_emit_lea_label,
+    .core.emit_ret = riscv64_emit_ret,
+    .core.emit_syscall = riscv_emit_syscall,
+    .core.emit_clone = riscv_emit_clone,
 
-    .emit_setl = riscv64_emit_setl,
-    .emit_setle = riscv64_emit_setle,
-    .emit_setg = riscv64_emit_setg,
-    .emit_setge = riscv64_emit_setge,
-    .emit_sete = riscv64_emit_sete,
-    .emit_setne = riscv64_emit_setne,
-    .emit_cmp_zero = riscv64_emit_cmp_zero,
-    .emit_lnot = riscv64_emit_lnot,
+    .core.emit_setl = riscv64_emit_setl,
+    .core.emit_setle = riscv64_emit_setle,
+    .core.emit_setg = riscv64_emit_setg,
+    .core.emit_setge = riscv64_emit_setge,
+    .core.emit_sete = riscv64_emit_sete,
+    .core.emit_setne = riscv64_emit_setne,
+    .core.emit_cmp_zero = riscv64_emit_cmp_zero,
+    .core.emit_lnot = riscv64_emit_lnot,
 
-    .emit_param_save_int = riscv64_emit_param_save_int,
-    .emit_param_save_fp = riscv64_emit_param_save_fp,
-    .emit_variadic_spill = riscv64_emit_variadic_spill,
-    .emit_variadic_al_setup = riscv64_emit_variadic_al_setup,
+    .core.emit_param_save_int = riscv64_emit_param_save_int,
+    .core.emit_param_save_fp = riscv64_emit_param_save_fp,
+    .core.emit_variadic_spill = riscv64_emit_variadic_spill,
+    .core.emit_variadic_al_setup = riscv64_emit_variadic_al_setup,
 
-    .emit_vla_alloc = riscv64_emit_vla_alloc,
-    .emit_atomic_cmpxchg = riscv64_emit_atomic_cmpxchg,
-    .emit_atomic_cmpxchg_bool = riscv64_emit_atomic_cmpxchg_bool,
-    .emit_atomic_xadd = riscv64_emit_atomic_xadd,
-    .emit_atomic_or = riscv64_emit_atomic_or,
-    .emit_atomic_and = riscv64_emit_atomic_and,
-    .emit_atomic_xor = riscv64_emit_atomic_xor,
-    .emit_atomic_xchg = riscv64_emit_atomic_xchg,
-    .emit_mfence = riscv64_emit_mfence,
-    .emit_trap = riscv64_emit_trap,
-    .emit_trap_asm = riscv64_emit_trap_asm,
-    .emit_semihosting = riscv_emit_semihosting,
-    .emit_semihosting_asm = riscv_emit_semihosting_asm,
-    .emit_ovf_trap = riscv64_emit_ovf_trap,
-    .emit_asan_check = riscv64_emit_asan_check,
-    .emit_trap_asm = riscv64_emit_trap_asm,
+    .core.emit_vla_alloc = riscv64_emit_vla_alloc,
+    .core.emit_atomic_cmpxchg = riscv64_emit_atomic_cmpxchg,
+    .core.emit_atomic_cmpxchg_bool = riscv64_emit_atomic_cmpxchg_bool,
+    .core.emit_atomic_xadd = riscv64_emit_atomic_xadd,
+    .core.emit_atomic_or = riscv64_emit_atomic_or,
+    .core.emit_atomic_and = riscv64_emit_atomic_and,
+    .core.emit_atomic_xor = riscv64_emit_atomic_xor,
+    .core.emit_atomic_xchg = riscv64_emit_atomic_xchg,
+    .core.emit_mfence = riscv64_emit_mfence,
+    .core.emit_trap = riscv64_emit_trap,
+    .core.emit_trap_asm = riscv64_emit_trap_asm,
+    .core.emit_semihosting = riscv_emit_semihosting,
+    .core.emit_semihosting_asm = riscv_emit_semihosting_asm,
+    .core.emit_ovf_trap = riscv64_emit_ovf_trap,
+    .core.emit_asan_check = riscv64_emit_asan_check,
+    .core.emit_trap_asm = riscv64_emit_trap_asm,
 
-    .get_int_reg = riscv_get_int_reg,
-    .get_fp_reg = riscv_get_fp_reg,
+    .core.get_int_reg = riscv_get_int_reg,
+    .core.get_fp_reg = riscv_get_fp_reg,
 
-    .emit_load_fp = riscv64_emit_load_fp,
-    .emit_store_fp = riscv64_emit_store_fp,
-    .emit_load_fp_rodata = riscv64_emit_load_fp_rodata,
-    .emit_fp_add = riscv64_emit_fp_add,
-    .emit_fp_sub = riscv64_emit_fp_sub,
-    .emit_fp_mul = riscv64_emit_fp_mul,
-    .emit_fp_div = riscv64_emit_fp_div,
-    .emit_fp_neg = riscv64_emit_fp_neg,
-    .emit_fp_cmp = riscv64_emit_fp_cmp,
-    .emit_fp_cvtsi = riscv64_emit_fp_cvtsi,
-    .emit_fp_cvtsf = riscv64_emit_fp_cvtsf,
-    .emit_fp_mov = riscv64_emit_fp_mov,
+    .core.emit_load_fp = riscv64_emit_load_fp,
+    .core.emit_store_fp = riscv64_emit_store_fp,
+    .core.emit_load_fp_rodata = riscv64_emit_load_fp_rodata,
+    .core.emit_fp_add = riscv64_emit_fp_add,
+    .core.emit_fp_sub = riscv64_emit_fp_sub,
+    .core.emit_fp_mul = riscv64_emit_fp_mul,
+    .core.emit_fp_div = riscv64_emit_fp_div,
+    .core.emit_fp_neg = riscv64_emit_fp_neg,
+    .core.emit_fp_cmp = riscv64_emit_fp_cmp,
+    .core.emit_fp_cvtsi = riscv64_emit_fp_cvtsi,
+    .core.emit_fp_cvtsf = riscv64_emit_fp_cvtsf,
+    .core.emit_fp_mov = riscv64_emit_fp_mov,
 
-    .emit_const = riscv64_emit_const,
-    .emit_stack_adjust = riscv64_emit_stack_adjust,
-    .emit_stack_align = riscv64_emit_stack_align,
-    .emit_push_reg = riscv64_emit_push_reg,
-    .emit_pop_reg = riscv64_emit_pop_reg,
-    .emit_add_imm = riscv64_emit_add_imm,
-    .emit_sub_imm = riscv64_emit_sub_imm,
-    .emit_inc = riscv64_emit_inc,
-    .emit_dec = riscv64_emit_dec,
-    .emit_sar = riscv64_emit_sar,
-    .emit_label = riscv64_emit_label,
+    .core.emit_const = riscv64_emit_const,
+    .core.emit_stack_adjust = riscv64_emit_stack_adjust,
+    .core.emit_stack_align = riscv64_emit_stack_align,
+    .core.emit_push_reg = riscv64_emit_push_reg,
+    .core.emit_pop_reg = riscv64_emit_pop_reg,
+    .core.emit_add_imm = riscv64_emit_add_imm,
+    .core.emit_sub_imm = riscv64_emit_sub_imm,
+    .core.emit_inc = riscv64_emit_inc,
+    .core.emit_dec = riscv64_emit_dec,
+    .core.emit_sar = riscv64_emit_sar,
+    .core.emit_label = riscv64_emit_label,
 
     /* Assembly emission for IR instructions (Option A) */
-    .emit_mov_imm_asm = riscv_emit_mov_imm_asm,
-    .emit_mov_reg_asm = riscv_emit_mov_reg_asm,
-    .emit_load_asm = riscv_emit_load_asm,
-    .emit_store_asm = riscv_emit_store_asm,
-    .emit_add_asm = riscv_emit_add_asm,
-    .emit_sub_asm = riscv_emit_sub_asm,
-    .emit_mul_asm = riscv_emit_mul_asm,
-    .emit_div_asm = riscv_emit_div_asm,
-    .emit_and_asm = riscv_emit_and_asm,
-    .emit_or_asm = riscv_emit_or_asm,
-    .emit_xor_asm = riscv_emit_xor_asm,
-    .emit_shl_asm = riscv_emit_shl_asm,
-    .emit_shr_asm = riscv_emit_shr_asm,
-    .emit_sar_asm = riscv_emit_sar_asm,
-    .emit_extend_asm = riscv_emit_extend_asm,
-    .emit_cmp_asm = riscv_emit_cmp_asm,
-    .emit_cond_set_asm = riscv_emit_cond_set_asm,
-    .emit_neg_asm = riscv_emit_neg_asm,
-    .emit_lea_asm = riscv_emit_lea_asm,
-    .emit_deref_asm = riscv_emit_deref_asm,
-    .emit_call_asm = riscv_emit_call_asm,
-    .emit_ret_asm = riscv_emit_ret_asm,
-    .emit_label_asm = riscv_emit_label_asm,
-    .emit_jmp_asm = riscv_emit_jmp_asm,
-    .emit_jeq_asm = riscv_emit_jeq_asm,
-    .emit_jne_asm = riscv_emit_jne_asm,
-    .emit_jlt_asm = riscv_emit_jlt_asm,
-    .emit_jle_asm = riscv_emit_jle_asm,
-    .emit_jgt_asm = riscv_emit_jgt_asm,
-    .emit_jge_asm = riscv_emit_jge_asm,
-    .emit_load_fp_asm = riscv_emit_load_fp_asm,
-    .emit_store_fp_asm = riscv_emit_store_fp_asm,
-    .emit_fp_add_asm = riscv_emit_fp_add_asm,
-    .emit_fp_sub_asm = riscv_emit_fp_sub_asm,
-    .emit_fp_mul_asm = riscv_emit_fp_mul_asm,
-    .emit_fp_div_asm = riscv_emit_fp_div_asm,
-    .emit_fp_mov_asm = riscv_emit_fp_mov_asm,
-    .emit_vla_alloc_asm = riscv_emit_vla_alloc_asm,
-    .emit_param_save_int_asm = riscv_emit_param_save_int_asm,
-    .emit_param_save_fp_asm = riscv_emit_param_save_fp_asm,
+    .core.emit_mov_imm_asm = riscv_emit_mov_imm_asm,
+    .core.emit_mov_reg_asm = riscv_emit_mov_reg_asm,
+    .core.emit_load_asm = riscv_emit_load_asm,
+    .core.emit_store_asm = riscv_emit_store_asm,
+    .core.emit_add_asm = riscv_emit_add_asm,
+    .core.emit_sub_asm = riscv_emit_sub_asm,
+    .core.emit_mul_asm = riscv_emit_mul_asm,
+    .core.emit_div_asm = riscv_emit_div_asm,
+    .core.emit_and_asm = riscv_emit_and_asm,
+    .core.emit_or_asm = riscv_emit_or_asm,
+    .core.emit_xor_asm = riscv_emit_xor_asm,
+    .core.emit_shl_asm = riscv_emit_shl_asm,
+    .core.emit_shr_asm = riscv_emit_shr_asm,
+    .core.emit_sar_asm = riscv_emit_sar_asm,
+    .core.emit_extend_asm = riscv_emit_extend_asm,
+    .core.emit_cmp_asm = riscv_emit_cmp_asm,
+    .core.emit_cond_set_asm = riscv_emit_cond_set_asm,
+    .core.emit_neg_asm = riscv_emit_neg_asm,
+    .core.emit_lea_asm = riscv_emit_lea_asm,
+    .core.emit_deref_asm = riscv_emit_deref_asm,
+    .core.emit_call_asm = riscv_emit_call_asm,
+    .core.emit_ret_asm = riscv_emit_ret_asm,
+    .core.emit_label_asm = riscv_emit_label_asm,
+    .core.emit_jmp_asm = riscv_emit_jmp_asm,
+    .core.emit_jeq_asm = riscv_emit_jeq_asm,
+    .core.emit_jne_asm = riscv_emit_jne_asm,
+    .core.emit_jlt_asm = riscv_emit_jlt_asm,
+    .core.emit_jle_asm = riscv_emit_jle_asm,
+    .core.emit_jgt_asm = riscv_emit_jgt_asm,
+    .core.emit_jge_asm = riscv_emit_jge_asm,
+    .core.emit_load_fp_asm = riscv_emit_load_fp_asm,
+    .core.emit_store_fp_asm = riscv_emit_store_fp_asm,
+    .core.emit_fp_add_asm = riscv_emit_fp_add_asm,
+    .core.emit_fp_sub_asm = riscv_emit_fp_sub_asm,
+    .core.emit_fp_mul_asm = riscv_emit_fp_mul_asm,
+    .core.emit_fp_div_asm = riscv_emit_fp_div_asm,
+    .core.emit_fp_mov_asm = riscv_emit_fp_mov_asm,
+    .core.emit_vla_alloc_asm = riscv_emit_vla_alloc_asm,
+    .core.emit_param_save_int_asm = riscv_emit_param_save_int_asm,
+    .core.emit_param_save_fp_asm = riscv_emit_param_save_fp_asm,
 };
 
 /* RISC-V 32-bit backend (conv table, frame fns, vtable) moved to

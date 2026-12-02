@@ -455,7 +455,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     if (node->int_val < 0 || (size_t)node->int_val >= c->asm_stmt_count) return;
     ZeroCCAsmStmt *as = &c->asm_stmts[node->int_val];
 
-    if (!c->emit_asm && !BE(c)->emit_inline_asm_mc) {
+    if (!c->emit_asm && !BE(c)->core.emit_inline_asm_mc) {
         diag_report_error_at_token(c,
             "inline asm machine-code emission is not supported on this target");
         c->had_error = 1;
@@ -495,7 +495,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         if (strcmp(cb, "cc") == 0) continue;  /* IR keeps no implicit flags */
         int pool = -1;
         for (int r = 0; r < BE(c)->regs->num_int_regs; r++) {
-            const char *hw_n = BE(c)->get_hw_reg_name(r);
+            const char *hw_n = BE(c)->core.get_hw_reg_name(r);
             if (hw_n && strcmp(cb, hw_n) == 0) { pool = r; break; }
             if (BE(c)->isa == ISA_AARCH64 && cb[0] == 'w' && hw_n && hw_n[0] == 'x' && strcmp(cb + 1, hw_n + 1) == 0) {
                 pool = r; break;

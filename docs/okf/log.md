@@ -1944,3 +1944,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - Declarative IR-op property flags
 - `ir_op_flags()` / `ir_op_has_flags()` in `ir.h`: per-opcode property bitmask (memory writes/reads, calls, atomics, barriers, traps, control flow, stack/frame ops, flag writes). DCE, ADCE, LICM, loop-delete, loop-unroll and mem2reg migrated from per-pass opcode switch lists to composed masks. Behavior-preserving; per-site set equality against the old switch lists verified by script.
+
+## 2026-12-02 - ISA backend capability sub-vtables
+- `ZeroCCISABackend`'s 731 function pointers split into seven embedded sub-vtables (core / simd128 / simd256 / avx512 / sve / rvv / int128); all backends, RV32/AArch32 copy-override inits, `BE(c)->` call sites and token-pasting lowering macros migrated. Behavior-preserving (group embedding keeps zero-init semantics identical).

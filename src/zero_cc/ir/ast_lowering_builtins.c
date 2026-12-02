@@ -36,7 +36,7 @@ static int zc_simd_lane_addr(ZeroCCCompiler *c, int base_addr, size_t byte_off) 
 
 /* True when the active target implements 128-bit hardware vector load/store. */
 static bool zc_simd_has_hw128(const ZeroCCCompiler *c) {
-    return zc_target_has_simd(c) && BE(c)->emit_vload && BE(c)->emit_vstore;
+    return zc_target_has_simd(c) && BE(c)->simd128.emit_vload && BE(c)->simd128.emit_vstore;
 }
 
 static inline void zc_simd_emit_vload(ZeroCCCompiler *c, int vt, int addr) {
@@ -86,7 +86,7 @@ static int zc_simd_alloc_res256(ZeroCCCompiler *c, int32_t *off_out) {
 
 /* True when the active target implements 256-bit hardware vector load/store. */
 static bool zc_simd_has_hw256(const ZeroCCCompiler *c) {
-    return c->has_avx && c->isa == ISA_X86_64 && BE(c)->emit_v256_load && BE(c)->emit_v256_store;
+    return c->has_avx && c->isa == ISA_X86_64 && BE(c)->simd256.emit_v256_load && BE(c)->simd256.emit_v256_store;
 }
 
 static inline void zc_simd_emit_v256_load(ZeroCCCompiler *c, int vt, int addr) {
@@ -184,7 +184,7 @@ static inline void zc_rvv_emit_store(ZeroCCCompiler *c, int addr, int vt, int es
 
 /* True when the active target implements 512-bit hardware vector load/store. */
 static bool zc_simd_has_hw512(const ZeroCCCompiler *c) {
-    return c->has_avx512f && c->isa == ISA_X86_64 && BE(c)->emit_v512_load && BE(c)->emit_v512_store;
+    return c->has_avx512f && c->isa == ISA_X86_64 && BE(c)->avx512.emit_v512_load && BE(c)->avx512.emit_v512_store;
 }
 
 static inline void zc_simd_emit_v512_load(ZeroCCCompiler *c, int vt, int addr) {

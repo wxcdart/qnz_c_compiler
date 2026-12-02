@@ -135,15 +135,15 @@ static inline ABIStructClassification abi_classify_return(ZeroCCISA isa, const Z
  * Decoupled ABI lowering classification query via backend vtable hooks (Phase 3).
  */
 static inline ABIStructClassification zero_cc_classify_arg(const ZeroCCCompiler *c, const ZeroCCType *type) {
-    if (c && c->isa_backend && c->isa_backend->classify_arg) {
-        return c->isa_backend->classify_arg(type);
+    if (c && c->isa_backend && c->isa_backend->core.classify_arg) {
+        return c->isa_backend->core.classify_arg(type);
     }
     return abi_classify_arg(c ? c->isa : ISA_X86_64, type);
 }
 
 static inline ABIStructClassification zero_cc_classify_return(const ZeroCCCompiler *c, const ZeroCCType *type) {
-    if (c && c->isa_backend && c->isa_backend->classify_return) {
-        return c->isa_backend->classify_return(type);
+    if (c && c->isa_backend && c->isa_backend->core.classify_return) {
+        return c->isa_backend->core.classify_return(type);
     }
     return abi_classify_return(c ? c->isa : ISA_X86_64, type);
 }

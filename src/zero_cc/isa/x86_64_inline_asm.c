@@ -329,7 +329,7 @@ static int x86_interpolate_template(ZeroCCCompiler *c, size_t idx, char *buf, si
                     int phys = regalloc_get_reg_for_temp(&c->regalloc, op->temp);
                     EMIT_CH('(');
                     EMIT_CH('%');
-                    EMIT_STR(BE(c)->get_hw_reg_name(phys));
+                    EMIT_STR(BE(c)->core.get_hw_reg_name(phys));
                     EMIT_CH(')');
                 } else {
                     int phys = regalloc_get_reg_for_temp(&c->regalloc, op->temp);

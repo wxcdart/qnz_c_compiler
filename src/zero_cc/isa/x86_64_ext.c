@@ -325,8 +325,8 @@ void x86_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg) {
 void x86_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out) {
     (void)op_reg;
     (void)arg_reg;
-    if (dst >= 0 && BE(c)->get_hw_reg_name) {
-        fprintf(out, "\tmovq\t$0, %%%s\n", BE(c)->get_hw_reg_name(dst));
+    if (dst >= 0 && BE(c)->core.get_hw_reg_name) {
+        fprintf(out, "\tmovq\t$0, %%%s\n", BE(c)->core.get_hw_reg_name(dst));
     }
 }
 
@@ -342,19 +342,19 @@ void x86_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *arg_temps) {
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
-            if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
+            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
             src_reg = BE(c)->scratch_reg2;
         } else {
             src_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
         }
         src_regs[a] = src_reg;
-        if (src_reg != sysv_syscall_regs[a] && BE(c)->emit_push_reg) {
-            BE(c)->emit_push_reg(c, src_reg);
+        if (src_reg != sysv_syscall_regs[a] && BE(c)->core.emit_push_reg) {
+            BE(c)->core.emit_push_reg(c, src_reg);
         }
     }
     for (int a = (arg_count < 7) ? arg_count - 1 : 6; a >= 0; a--) {
         if (src_regs[a] == sysv_syscall_regs[a]) continue;
-        if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, sysv_syscall_regs[a]);
+        if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, sysv_syscall_regs[a]);
     }
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x05); /* syscall */
@@ -372,19 +372,19 @@ void x86_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_temps) {
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
-            if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
+            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
             src_reg = BE(c)->scratch_reg2;
         } else {
             src_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
         }
         src_regs[a] = src_reg;
-        if (src_reg != clone_regs[a] && BE(c)->emit_push_reg) {
-            BE(c)->emit_push_reg(c, src_reg);
+        if (src_reg != clone_regs[a] && BE(c)->core.emit_push_reg) {
+            BE(c)->core.emit_push_reg(c, src_reg);
         }
     }
     for (int a = n - 1; a >= 0; a--) {
         if (src_regs[a] == clone_regs[a]) continue;
-        if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, clone_regs[a]);
+        if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, clone_regs[a]);
     }
     /* mov $56, %eax */
     me_emit_u8(c, 0xb8);

@@ -91,11 +91,20 @@ typedef struct {
 #define ZC_OVF_OP_VLA_BOUND 8
 #define ZC_OVF_OP_BOOL_ENUM 9
 
-typedef struct ZeroCCISABackend {
-    ZeroCCISA isa;
-    const TargetTraits *traits;  /* Target architecture & platform traits */
-    const ISARegInfo *regs;
-    const ISACallingConvention *conv;  /* Calling convention tables */
+/* Capability sub-vtables (SOLID refactor, 2026-12-02).
+ *
+ * ZeroCCISABackend used to be one flat struct of 731 function-pointer
+ * fields; a backend that lacks a capability carried hundreds of NULLs
+ * and a new capability meant scrolling one enormous struct.  The
+ * function pointers now live in per-capability sub-vtables, embedded
+ * by value in declaration order within each group; the original
+ * comments above each field moved with it.  A missing capability is
+ * a zero-initialized group: every field NULL, exactly as before.
+ *
+ * Adding a backend capability = add fields to the matching group
+ * (or a new group + one member here), never another loose field. */
+
+typedef struct {
 
     /* Function prologue/epilogue */
     void (*emit_prologue)(ZeroCCCompiler *c, size_t stack_size, uint32_t callee_save_mask);
@@ -198,6 +207,190 @@ typedef struct ZeroCCISABackend {
     /* GNU file-scope inline asm machine code emission (Sprint 138, Phase 4). */
     void (*emit_filescope_asm_mc)(ZeroCCCompiler *c, const char *asm_str);
 
+    /* Integer operations */
+    void (*emit_mov_imm)(ZeroCCCompiler *c, int dst_reg, int64_t imm);
+    void (*emit_add)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_sub)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_mul)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_div)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_mod)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_and)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_or)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_xor)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_shl)(ZeroCCCompiler *c, int dst, int src, int shift);
+    void (*emit_cmp)(ZeroCCCompiler *c, int src1, int src2);
+    void (*emit_cond_set)(ZeroCCCompiler *c, int dst, int cond);
+    void (*emit_neg)(ZeroCCCompiler *c, int dst, int src);
+    void (*emit_extend)(ZeroCCCompiler *c, int dst, int src, int width, int sign); /* width 1/2/4, sign 0=zext 1=sext, in-place */
+    void (*emit_test)(ZeroCCCompiler *c, int src1, int src2);
+    void (*emit_cqo)(ZeroCCCompiler *c);
+    void (*emit_idiv)(ZeroCCCompiler *c, int src);
+    void (*emit_lea)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+    /* Scalar float load/store variants (movss/movsd) for OP_VLOADSS/SD,
+     * OP_VSTORESS/SD - 4-byte and 8-byte float accesses through an address.
+     * (The 128-bit emit_vload/emit_vstore are for OP_VLOAD/OP_VSTORE only.) */
+    void (*emit_vloadss)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+    void (*emit_vloadsd)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+    void (*emit_vstoress)(ZeroCCCompiler *c, int src, int base, int32_t offset);
+    void (*emit_vstoredsd)(ZeroCCCompiler *c, int src, int base, int32_t offset);
+    /* Sprint 115m: raw 4-byte ABI-float access (low 32 bits = float pattern,
+     * no double-width scalar-model conversion). Used at external call
+     * boundaries: float param entry, float/float-complex return capture,
+     * and float returns. */
+    void (*emit_vloadss_raw)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+    void (*emit_vstoress_raw)(ZeroCCCompiler *c, int src, int base, int32_t offset);
+    void (*emit_vaddps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vsubps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vmulps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vdivps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vaddpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vsubpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vmulpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vdivpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vpaddb)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vpsubb)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vpaddw)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vpsubw)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vpmullw)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vpaddd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vpsubd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vpmulld)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vmovaps)(ZeroCCCompiler *c, int dst, int src);
+    void (*emit_vandps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_vxorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+
+    /* Load/store */
+    void (*emit_load)(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+    void (*emit_store)(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+
+    /* Additional operations for IR-based codegen */
+    void (*emit_mov_reg)(ZeroCCCompiler *c, int dst_reg, int src_reg);
+    void (*emit_push_reg)(ZeroCCCompiler *c, int reg);
+    void (*emit_pop_reg)(ZeroCCCompiler *c, int reg);
+    void (*emit_stack_arg)(ZeroCCCompiler *c, int reg, int pos, int slot_sz, int32_t fp_reg, int32_t extra_sp);
+    void (*emit_add_imm)(ZeroCCCompiler *c, int dst_reg, int16_t imm);
+    void (*emit_sub_imm)(ZeroCCCompiler *c, int dst_reg, int16_t imm);
+    void (*emit_inc)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_dec)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_shr)(ZeroCCCompiler *c, int dst_reg, int src1, int src2);
+    void (*emit_sar)(ZeroCCCompiler *c, int dst_reg, int src1, int src2);
+    void (*emit_setl)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_setle)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_setg)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_setge)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_sete)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_setne)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_deref)(ZeroCCCompiler *c, int dst_reg, int src_reg);
+    void (*emit_load_byte)(ZeroCCCompiler *c, int dst_reg, int src_reg);
+    void (*emit_load_16)(ZeroCCCompiler *c, int dst_reg, int src_reg);
+    void (*emit_load_32)(ZeroCCCompiler *c, int dst_reg, int src_reg);
+    void (*emit_store_byte)(ZeroCCCompiler *c, int src_reg, int base_reg);
+    void (*emit_store_16)(ZeroCCCompiler *c, int src_reg, int base_reg);
+    void (*emit_store_32)(ZeroCCCompiler *c, int src_reg, int base_reg);
+    void (*emit_store_64)(ZeroCCCompiler *c, int src_reg, int base_reg);
+    void (*emit_vla_alloc)(ZeroCCCompiler *c, int dst_reg, int size_reg);
+    void (*emit_atomic_xadd)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
+    void (*emit_atomic_or)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
+    void (*emit_atomic_and)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
+    void (*emit_atomic_xor)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
+    void (*emit_atomic_cmpxchg)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width);
+    void (*emit_atomic_cmpxchg_bool)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width);
+    void (*emit_atomic_xchg)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
+    void (*emit_mfence)(ZeroCCCompiler *c);
+    /* __builtin_trap / __builtin_unreachable: emit the target's trap
+     * instruction (x86-64 ud2, AArch64 brk #0, RISC-V unimp). */
+    void (*emit_trap)(ZeroCCCompiler *c);
+    void (*emit_trap_asm)(ZeroCCCompiler *c, FILE *out);
+    /* ARM/RISC-V Semihosting call (Sprint 285) */
+    void (*emit_semihosting)(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg);
+    void (*emit_semihosting_asm)(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out);
+    /* zero_san (Sprint 163+): compare-based signed-integer-overflow trap for
+     * non-x86 ISAs. `res` holds the raw result of the immediately-preceding
+     * add/sub/mul; `a`, `b` are the two operands (clean sign-extended, and
+     * dead after this check - the implementations may use them in place).
+     * `width` is the check width (4 or 8); `op` is ZC_OVF_OP_ADD/SUB/MUL.
+     * Emits the detection + the target trap (udf/brk/unimp). x86-64 uses its
+     * OF-flag / sign-extension path inline in the shared emitters and leaves
+     * these NULL.
+     *
+     * Follow-on (Sprint 166): ZC_OVF_OP_DIV_ZERO/REM_ZERO trap if `res`
+     * (the divisor temp) is 0; ZC_OVF_OP_SHIFT_COUNT traps if `res` (the
+     * shift count) is < 0 or >= width*8 (the operand bit width). For these
+     * ops `a`/`b` are TEMP_NONE - only `res` is read - and the check is
+     * emitted before the guarded DIV/MOD/SHL/SHR/SAR. */
+    void (*emit_ovf_trap)(ZeroCCCompiler *c, int res, int a, int b, int width, int op);
+    void (*emit_ovf_trap_asm)(ZeroCCCompiler *c, int res, int a, int b, int width, int op, FILE *out);
+    /* Target AddressSanitizer (Sprint 256/260) inline memory access check */
+    void (*emit_asan_check)(ZeroCCCompiler *c, int phys, int size, int is_write);
+    void (*emit_asan_check_asm)(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out);
+    /* OS syscall (OP_SYSCALL / __zerocc_syscall): arg_count temps (syscall
+     * number first, then up to 6 operands) are resolved and moved into the
+     * target's syscall argument registers one at a time, then the syscall
+     * instruction is issued. The result is left in the ABI return register
+     * (VREG_0). NULL on targets without syscall support yet (the dispatcher
+     * reports a compile error). */
+    void (*emit_syscall)(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
+    void (*emit_clone)(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
+    void (*emit_cmp_zero)(ZeroCCCompiler *c, int src_reg);
+    void (*emit_not)(ZeroCCCompiler *c, int dst_reg, int src_reg);
+    void (*emit_lnot)(ZeroCCCompiler *c, int dst_reg, int src_reg);
+    /* Control flow */
+    size_t (*emit_jmp)(ZeroCCCompiler *c, const char *label);
+    size_t (*emit_jeq)(ZeroCCCompiler *c, const char *label);
+    size_t (*emit_jne)(ZeroCCCompiler *c, const char *label);
+    size_t (*emit_jlt)(ZeroCCCompiler *c, const char *label);
+    size_t (*emit_jle)(ZeroCCCompiler *c, const char *label);
+    size_t (*emit_jgt)(ZeroCCCompiler *c, const char *label);
+    size_t (*emit_jge)(ZeroCCCompiler *c, const char *label);
+    size_t (*emit_jcond)(ZeroCCCompiler *c, int cond, const char *label);
+    void (*emit_call)(ZeroCCCompiler *c, const char *func_name);
+    void (*emit_call_reg)(ZeroCCCompiler *c, int reg);
+    void (*emit_tail_jmp)(ZeroCCCompiler *c, const char *func_name);
+    void (*emit_jmp_reg)(ZeroCCCompiler *c, int reg);
+    size_t (*emit_lea_label)(ZeroCCCompiler *c, int dst_reg);
+    void (*emit_ret)(ZeroCCCompiler *c);
+
+    /* Floating point */
+    void (*emit_load_fp)(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+    void (*emit_store_fp)(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+    void (*emit_load_fp_rodata)(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset);
+    void (*emit_fp_add)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_fp_sub)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_fp_mul)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_fp_div)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_fp_neg)(ZeroCCCompiler *c, int dst, int src);
+    void (*emit_fp_cmp)(ZeroCCCompiler *c, int src1, int src2);
+    void (*emit_fp_cvtsi)(ZeroCCCompiler *c, int int_dst, int fp_src);  /* float->int */
+    void (*emit_fp_cvtsf)(ZeroCCCompiler *c, int fp_dst, int int_src);  /* int->float */
+    void (*emit_fp_mov)(ZeroCCCompiler *c, int dst, int src);           /* reg to reg */
+
+    /* Parameter spilling / function setup */
+    void (*emit_param_save_int)(ZeroCCCompiler *c, int reg_idx, int32_t offset);
+    void (*emit_param_save_fp)(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single);
+    void (*emit_variadic_spill)(ZeroCCCompiler *c, int param_count, int32_t base_offset);
+    void (*emit_variadic_al_setup)(ZeroCCCompiler *c, int num_fp_args);
+
+    /* RIP-relative addressing for string literals */
+    void (*emit_lea_rip)(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset);
+
+    /* Immediate values */
+    void (*emit_const)(ZeroCCCompiler *c, int64_t value);
+
+    /* Stack frame */
+    void (*emit_stack_adjust)(ZeroCCCompiler *c, int32_t delta);
+    void (*emit_stack_align)(ZeroCCCompiler *c, uint8_t alignment);
+
+    /* Labels */
+    void (*emit_label)(ZeroCCCompiler *c, const char *name);
+
+    /* VREG mapping (ISA-independent virtual to physical register) */
+    int (*get_int_reg)(int vreg);  /* Map VREG_INT_* to physical */
+    int (*get_fp_reg)(int vreg);   /* Map VREG_FP_* to physical */
+} ZeroCCBackendCore;
+
+typedef struct {
+
     /* Vector instruction emission (SSE2/NEON/RVV) */
     void (*emit_vload_asm)(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
     void (*emit_vstore_asm)(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
@@ -232,6 +425,57 @@ typedef struct ZeroCCISABackend {
     void (*emit_vandps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
     void (*emit_vorps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
     void (*emit_vxorps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+    /* Scalar single<->double conversions (GNU vector per-lane lowering) */
+    void (*emit_cvtss2sd_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
+    void (*emit_cvtsd2ss_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
+    void (*emit_vcmpss_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int pred, FILE *out);
+    void (*emit_vcmpsd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int pred, FILE *out);
+    /* Horizontal SIMD Vector Reductions (Sprint 210) */
+    void (*emit_v128_hadd_asm)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out);
+    void (*emit_v128_hmin_asm)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out);
+    void (*emit_v128_hmax_asm)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out);
+    /* Strided & Indexed Gather/Scatter SIMD Vector Operations */
+    void (*emit_v128_load_strided_asm)(ZeroCCCompiler *c, int dst, int base, int stride, int esz, FILE *out);
+    void (*emit_v128_store_strided_asm)(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out);
+    void (*emit_v128_gather_asm)(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out);
+    void (*emit_v128_scatter_asm)(ZeroCCCompiler *c, int src, int base, int idx, int esz, FILE *out);
+    /* Conditional Vectorization (Predication / Blend) (Sprint 219) */
+    void (*emit_v128_cmp_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp, FILE *out);
+    void (*emit_v128_select_asm)(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz, FILE *out);
+    void (*emit_mov128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
+    void (*emit_mov128_imm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
+    void (*emit_mov128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
+    void (*emit_mov128_imm_asm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out);
+    void (*emit_zext64_128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+    void (*emit_sext64_128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+
+    /* Vector operations for binary JIT emission */
+    void (*emit_vload)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+    void (*emit_vstore)(ZeroCCCompiler *c, int src, int base, int32_t offset);
+    /* Scalar single<->double conversions (GNU vector per-lane lowering),
+     * raw byte-emitter form (JIT / raw AOT). */
+    void (*emit_cvtss2sd)(ZeroCCCompiler *c, int dst, int src);
+    void (*emit_cvttsd2ss)(ZeroCCCompiler *c, int dst, int src);  /* Sprint 115m: model double -> ABI float (in-register narrow) */
+    void (*emit_cvtsi2ss)(ZeroCCCompiler *c, int dst, int src);
+    void (*emit_cvtsd2ss)(ZeroCCCompiler *c, int dst, int src);
+    /* Horizontal SIMD Vector Reductions (Sprint 210) */
+    void (*emit_v128_hadd)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
+    void (*emit_v128_hmin)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
+    void (*emit_v128_hmax)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
+    /* Strided & Indexed Gather/Scatter SIMD Vector Operations */
+    void (*emit_v128_load_strided)(ZeroCCCompiler *c, int dst, int base, int stride, int esz);
+    void (*emit_v128_store_strided)(ZeroCCCompiler *c, int src, int base, int stride, int esz);
+    void (*emit_v128_gather)(ZeroCCCompiler *c, int dst, int base, int idx, int esz);
+    void (*emit_v128_scatter)(ZeroCCCompiler *c, int src, int base, int idx, int esz);
+    /* Conditional Vectorization (Predication / Blend) (Sprint 219) */
+    void (*emit_v128_cmp)(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp);
+    void (*emit_v128_select)(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz);
+
+    size_t (*patch_jmp)(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset);
+    void (*resolve_labels)(ZeroCCCompiler *c);  /* Resolve all label patches */
+} ZeroCCBackendSIMD128;
+
+typedef struct {
     /* 256-bit AVX vector instruction emission (x86-64 VEX) */
     void (*emit_v256_load_asm)(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
     void (*emit_v256_store_asm)(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
@@ -260,6 +504,37 @@ typedef struct ZeroCCISABackend {
     void (*emit_v256_pand_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
     void (*emit_v256_por_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
     void (*emit_v256_pxor_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+    /* 256-bit AVX vector raw binary emission (x86-64 VEX) */
+    void (*emit_v256_load)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+    void (*emit_v256_store)(ZeroCCCompiler *c, int src, int base, int32_t offset);
+    void (*emit_v256_addps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_subps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_mulps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_divps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_addpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_subpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_mulpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_divpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_andps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_vorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_vxorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_zeroupper)(ZeroCCCompiler *c);
+    void (*emit_v256_paddb)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_psubb)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_paddw)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_psubw)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_pmullw)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_paddd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_psubd)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_pmulld)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_paddq)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_psubq)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_pand)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_por)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    void (*emit_v256_pxor)(ZeroCCCompiler *c, int dst, int src1, int src2);
+} ZeroCCBackendSIMD256;
+
+typedef struct {
     /* 512-bit AVX-512 vector instruction emission (x86-64 EVEX) */
     void (*emit_v512_load_asm)(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
     void (*emit_v512_store_asm)(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
@@ -386,303 +661,6 @@ typedef struct ZeroCCISABackend {
     void (*emit_vl_mask_load_asm)(ZeroCCCompiler *c, int dst, int base, int32_t offset, int flags, int vl, FILE *out);
     void (*emit_vl_mask_store_asm)(ZeroCCCompiler *c, int src, int base, int32_t offset, int flags, int vl, FILE *out);
     void (*emit_vl_bcast_arith_asm)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl, FILE *out);
-    /* ARM SVE Scalable Vector Extension (Sprint 203) */
-    void (*emit_sve_ptrue_asm)(ZeroCCCompiler *c, int pd, int esz, int pat, FILE *out);
-    void (*emit_sve_pfalse_asm)(ZeroCCCompiler *c, int pd, FILE *out);
-    void (*emit_sve_whilelt_asm)(ZeroCCCompiler *c, int pd, int esz, int r1, int r2, FILE *out);
-    void (*emit_sve_cnt_asm)(ZeroCCCompiler *c, int rd, int esz, int pat, FILE *out);
-    void (*emit_sve_ld1_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz, FILE *out);
-    void (*emit_sve_st1_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz, FILE *out);
-    void (*emit_sve_add_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
-    void (*emit_sve_sub_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
-    void (*emit_sve_mul_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
-    void (*emit_sve_div_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
-    void (*emit_sve_and_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
-    void (*emit_sve_orr_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
-    void (*emit_sve_eor_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
-    void (*emit_sve_cmp_asm)(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp, FILE *out);
-    void (*emit_sve_addv_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp, FILE *out);
-    void (*emit_sve_qadd_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz, FILE *out);
-    void (*emit_sve_qsub_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz, FILE *out);
-    /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
-    void (*emit_rvv_vsetvli_asm)(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul, FILE *out);
-    void (*emit_rvv_vle_asm)(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out);
-    void (*emit_rvv_vse_asm)(ZeroCCCompiler *c, int vs3, int rs1, int esz, FILE *out);
-    void (*emit_rvv_vadd_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
-    void (*emit_rvv_vsub_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
-    void (*emit_rvv_vmul_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
-    void (*emit_rvv_vdiv_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
-    void (*emit_rvv_vand_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
-    void (*emit_rvv_vor_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
-    void (*emit_rvv_vxor_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
-    void (*emit_rvv_vcmp_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int cond, int is_fp, FILE *out);
-    void (*emit_rvv_vredsum_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
-    void (*emit_rvv_vmv_v_x_asm)(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out);
-    void (*emit_rvv_vfmv_v_f_asm)(ZeroCCCompiler *c, int vd, int fs1, int esz, FILE *out);
-    void (*emit_rvv_vmv_x_s_asm)(ZeroCCCompiler *c, int rd, int vs2, int esz, FILE *out);
-    void (*emit_rvv_vfmv_f_s_asm)(ZeroCCCompiler *c, int fd, int vs2, int esz, FILE *out);
-    void (*emit_rvv_vlse_asm)(ZeroCCCompiler *c, int vd, int rs1, int rs2, int esz, FILE *out);
-    void (*emit_rvv_vsse_asm)(ZeroCCCompiler *c, int vs3, int rs1, int rs2, int esz, FILE *out);
-    void (*emit_rvv_vluxei_asm)(ZeroCCCompiler *c, int vd, int rs1, int vs2, int esz, FILE *out);
-    void (*emit_rvv_vsuxei_asm)(ZeroCCCompiler *c, int vs3, int rs1, int vs2, int esz, FILE *out);
-    void (*emit_vshufps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int imm, FILE *out);
-    void (*emit_vcvt_si2ss_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
-    void (*emit_vcvt_ss2si_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
-    /* Scalar single<->double conversions (GNU vector per-lane lowering) */
-    void (*emit_cvtss2sd_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
-    void (*emit_cvtsd2ss_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
-    void (*emit_vcmpss_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int pred, FILE *out);
-    void (*emit_vcmpsd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int pred, FILE *out);
-    /* Horizontal SIMD Vector Reductions (Sprint 210) */
-    void (*emit_v128_hadd_asm)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out);
-    void (*emit_v128_hmin_asm)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out);
-    void (*emit_v128_hmax_asm)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out);
-    /* Strided & Indexed Gather/Scatter SIMD Vector Operations */
-    void (*emit_v128_load_strided_asm)(ZeroCCCompiler *c, int dst, int base, int stride, int esz, FILE *out);
-    void (*emit_v128_store_strided_asm)(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out);
-    void (*emit_v128_gather_asm)(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out);
-    void (*emit_v128_scatter_asm)(ZeroCCCompiler *c, int src, int base, int idx, int esz, FILE *out);
-    /* Conditional Vectorization (Predication / Blend) (Sprint 219) */
-    void (*emit_v128_cmp_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp, FILE *out);
-    void (*emit_v128_select_asm)(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz, FILE *out);
-
-    /* Integer operations */
-    void (*emit_mov_imm)(ZeroCCCompiler *c, int dst_reg, int64_t imm);
-    void (*emit_add)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_sub)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_mul)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_div)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_mod)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_and)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_or)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_xor)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_shl)(ZeroCCCompiler *c, int dst, int src, int shift);
-    void (*emit_cmp)(ZeroCCCompiler *c, int src1, int src2);
-    void (*emit_cond_set)(ZeroCCCompiler *c, int dst, int cond);
-    void (*emit_neg)(ZeroCCCompiler *c, int dst, int src);
-    void (*emit_extend)(ZeroCCCompiler *c, int dst, int src, int width, int sign); /* width 1/2/4, sign 0=zext 1=sext, in-place */
-    void (*emit_test)(ZeroCCCompiler *c, int src1, int src2);
-    void (*emit_cqo)(ZeroCCCompiler *c);
-    void (*emit_idiv)(ZeroCCCompiler *c, int src);
-    void (*emit_lea)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
-
-    /* GNU __int128 (Sprint 109): 128-bit integer ops on a (lo,hi) GPR pair.
-     * NULL on backends that do not implement __int128 (the lowering rejects
-     * 128-bit codegen on those targets). x86-64 only for now. */
-    void (*emit_add128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_sub128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_mul128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    /* MUL128 with dst AND both sources spilled (Sprint 109): compute the low
-     * 128 bits of a*b directly between frame slots, reading/writing memory
-     * throughout. Required because MUL128 writes d partway through the
-     * sequence (so d may not alias a source half) and on ISAs with a single
-     * 128-bit scratch pair (x86-64) no register pair remains for the third
-     * value. Implementations must use only the working registers reserved
-     * around OP_MUL128 by the VREG_0/VREG_2 pseudo-intervals (rax/rdx on
-     * x86-64, x0/x1 on aarch64, a0/a1 on riscv64). Offsets are frame-relative
-     * (already frame-disp adjusted). NULL where unsupported. */
-    void (*emit_mul128_spilled)(ZeroCCCompiler *c,
-                                int32_t d_lo_off, int32_t d_hi_off,
-                                int32_t a_lo_off, int32_t a_hi_off,
-                                int32_t b_lo_off, int32_t b_hi_off);
-    /* MUL128 with a MIX of register-pair and frame-slot operands (Sprint 109
-     * 1-scratch-pair fix): needed when exactly one or two of (d, a, b) are
-     * spilled and the ISA has a single 128-bit scratch pair. Each operand is
-     * either REG (physical register pair in *_lo / *_hi) or MEM (frame-relative
-     * displacements of the lo/hi slots), selected by the *_mem flags. */
-    void (*emit_mul128_mixed)(ZeroCCCompiler *c,
-                              int d_mem, int d_lo, int d_hi,
-                              int a_mem, int a_lo, int a_hi,
-                              int b_mem, int b_lo, int b_hi);
-    /* ADD128/SUB128/AND128/OR128/XOR128 with src2 AND dst in frame slots,
-     * src1 register-resident or spilled (Sprint 109 1-scratch-pair fix):
-     * d = a OP b computed through a single working register (rax on
-     * x86-64), b and d read/written directly from frame slots. The x86-64
-     * register-form emits are two-step (`mov d, a; alu d, b`), which is NOT
-     * d==b alias-safe, so the spilled-dst + spilled-src2 combination cannot
-     * reuse a scratch pair in place. a_mem selects a's home (0: physical
-     * registers in a_lo/a_hi; 1: frame displacements). The b/d offsets are
-     * frame displacements. NULL where the backend's two scratch pairs already
-     * cover these cases. */
-    void (*emit_bin128_sp)(ZeroCCCompiler *c, int op, int a_mem,
-                           int a_lo, int a_hi,
-                           int32_t b_lo, int32_t b_hi,
-                           int32_t d_lo, int32_t d_hi);
-    /* Same as emit_bin128_sp for the -S assembly-text path (Sprint 109). */
-    void (*emit_bin128_sp_asm)(ZeroCCCompiler *c, int op, int a_mem,
-                               int a_lo, int a_hi,
-                               int32_t b_lo, int32_t b_hi,
-                               int32_t d_lo, int32_t d_hi, FILE *out);
-    /* -S twin of emit_mul128_mixed (Sprint 109): reg/mem per operand. */
-    void (*emit_mul128_mixed_asm)(ZeroCCCompiler *c,
-                                  int d_mem, int d_lo, int d_hi,
-                                  int a_mem, int a_lo, int a_hi,
-                                  int b_mem, int b_lo, int b_hi, FILE *out);
-    void (*emit_and128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_or128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_xor128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_not128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
-    void (*emit_neg128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
-    void (*emit_shl128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int shift);
-    void (*emit_shr128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int shift);
-    void (*emit_sar128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int shift);
-    void (*emit_cmp128)(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_mov128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
-    void (*emit_load128)(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset);
-    void (*emit_store128)(ZeroCCCompiler *c, int s_lo, int s_hi, int base, int32_t offset);
-    void (*emit_zext64_128)(ZeroCCCompiler *c, int dlo, int dhi, int src);
-    void (*emit_sext64_128)(ZeroCCCompiler *c, int dlo, int dhi, int src);
-    void (*emit_trunc128_64)(ZeroCCCompiler *c, int dst, int s_lo);
-    void (*emit_mov128_imm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
-
-    /* Sprint 170 (rv32 i64): 64-bit integer ops on a (lo,hi) pair of 32-bit
-     * GPRs. Emitted only for --target riscv32; on the 64-bit ISAs width-8
-     * values stay single-register and these are NULL. The pair emitters must
-     * be alias-safe for d==a and d==b (in-place compound ops) and may use
-     * only the reserved t0/t2/t5 scratch (never an allocatable register).
-     * DIV64/MOD64/UDIV64/UMOD64 are Phase 3 (libgcc __divdi3/__moddi3/...); they
-     * are NULL until then and the lowering keeps the pre-Sprint-170 path. */
-    void (*emit_add64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_sub64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_mul64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_and64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_or64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_xor64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_not64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
-    void (*emit_neg64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
-    void (*emit_shl64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt);
-    void (*emit_shr64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt);
-    void (*emit_sar64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt);
-    /* CMP64: record the (lo,hi) operand pairs for flag re-materialization by
-     * emit_cond_set / the jcond family (RISC-V has no flags register). */
-    void (*emit_cmp64)(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_mov64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
-    void (*emit_load64)(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset);
-    void (*emit_store64)(ZeroCCCompiler *c, int s_lo, int s_hi, int base, int32_t offset);
-    void (*emit_zext32_64)(ZeroCCCompiler *c, int dlo, int dhi, int src);
-    void (*emit_sext32_64)(ZeroCCCompiler *c, int dlo, int dhi, int src);
-    void (*emit_trunc64_32)(ZeroCCCompiler *c, int dst, int s_lo, int s_hi);
-    void (*emit_mov64_imm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
-    void (*emit_div64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_mod64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_udiv64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-    void (*emit_umod64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
-
-    /* Sprint 170 (rv32 i64) -S (assembly-text) counterparts of the pair
-     * emitters above; NULL on backends without rv32 64-bit support. */
-    void (*emit_add64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_sub64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_mul64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_and64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_or64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_xor64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_not64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
-    void (*emit_neg64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
-    void (*emit_shl64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt, FILE *out);
-    void (*emit_shr64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt, FILE *out);
-    void (*emit_sar64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt, FILE *out);
-    void (*emit_cmp64_asm)(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_mov64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
-    void (*emit_load64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out);
-    void (*emit_store64_asm)(ZeroCCCompiler *c, int s_lo, int s_hi, int base, int32_t offset, FILE *out);
-    void (*emit_zext32_64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
-    void (*emit_sext32_64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
-    void (*emit_trunc64_32_asm)(ZeroCCCompiler *c, int dst, int s_lo, int s_hi, FILE *out);
-    void (*emit_mov64_imm_asm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out);
-    void (*emit_div64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_mod64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_udiv64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_umod64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-
-    /* GNU __int128 -S (assembly-text) counterparts of the MC emitters above.
-     * NULL on backends without 128-bit support; asm_emitter.c dispatches the
-     * OP_*128 ops through these so `zerocc -S` emits real code instead of the
-     * `# UNKNOWN` fallback (Sprint 109 128-bit ALU fix). */
-    void (*emit_add128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_sub128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_mul128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    /* ASM-text version of emit_mul128_spilled (Sprint 109). */
-    void (*emit_mul128_spilled_asm)(ZeroCCCompiler *c,
-                                    int32_t d_lo_off, int32_t d_hi_off,
-                                    int32_t a_lo_off, int32_t a_hi_off,
-                                    int32_t b_lo_off, int32_t b_hi_off, FILE *out);
-    void (*emit_and128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_or128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_xor128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
-    void (*emit_not128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
-    void (*emit_neg128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
-    void (*emit_mov128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
-    void (*emit_mov128_imm_asm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out);
-    void (*emit_load128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out);
-    void (*emit_store128_asm)(ZeroCCCompiler *c, int s_lo, int s_hi, int base, int32_t offset, FILE *out);
-    void (*emit_zext64_128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
-    void (*emit_sext64_128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
-    void (*emit_trunc128_64_asm)(ZeroCCCompiler *c, int dst, int s_lo, FILE *out);
-
-    /* Vector operations for binary JIT emission */
-    void (*emit_vload)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
-    void (*emit_vstore)(ZeroCCCompiler *c, int src, int base, int32_t offset);
-    /* Scalar float load/store variants (movss/movsd) for OP_VLOADSS/SD,
-     * OP_VSTORESS/SD - 4-byte and 8-byte float accesses through an address.
-     * (The 128-bit emit_vload/emit_vstore are for OP_VLOAD/OP_VSTORE only.) */
-    void (*emit_vloadss)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
-    void (*emit_vloadsd)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
-    void (*emit_vstoress)(ZeroCCCompiler *c, int src, int base, int32_t offset);
-    void (*emit_vstoredsd)(ZeroCCCompiler *c, int src, int base, int32_t offset);
-    /* Sprint 115m: raw 4-byte ABI-float access (low 32 bits = float pattern,
-     * no double-width scalar-model conversion). Used at external call
-     * boundaries: float param entry, float/float-complex return capture,
-     * and float returns. */
-    void (*emit_vloadss_raw)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
-    void (*emit_vstoress_raw)(ZeroCCCompiler *c, int src, int base, int32_t offset);
-    void (*emit_vaddps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vsubps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vmulps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vdivps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vaddpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vsubpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vmulpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vdivpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vpaddb)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vpsubb)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vpaddw)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vpsubw)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vpmullw)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vpaddd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vpsubd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vpmulld)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vmovaps)(ZeroCCCompiler *c, int dst, int src);
-    void (*emit_vandps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_vxorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    /* 256-bit AVX vector raw binary emission (x86-64 VEX) */
-    void (*emit_v256_load)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
-    void (*emit_v256_store)(ZeroCCCompiler *c, int src, int base, int32_t offset);
-    void (*emit_v256_addps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_subps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_mulps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_divps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_addpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_subpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_mulpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_divpd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_andps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_vorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_vxorps)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_zeroupper)(ZeroCCCompiler *c);
-    void (*emit_v256_paddb)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_psubb)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_paddw)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_psubw)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_pmullw)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_paddd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_psubd)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_pmulld)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_paddq)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_psubq)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_pand)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_por)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_v256_pxor)(ZeroCCCompiler *c, int dst, int src1, int src2);
     /* 512-bit AVX-512 vector raw binary emission (x86-64 EVEX) */
     void (*emit_v512_load)(ZeroCCCompiler *c, int dst, int base, int32_t offset);
     void (*emit_v512_store)(ZeroCCCompiler *c, int src, int base, int32_t offset);
@@ -809,6 +787,27 @@ typedef struct ZeroCCISABackend {
     void (*emit_vl_mask_load)(ZeroCCCompiler *c, int dst, int base, int32_t offset, int flags, int vl);
     void (*emit_vl_mask_store)(ZeroCCCompiler *c, int src, int base, int32_t offset, int flags, int vl);
     void (*emit_vl_bcast_arith)(ZeroCCCompiler *c, int dst, int src1, int base, int is_double, int op_type, int vl);
+} ZeroCCBackendAVX512;
+
+typedef struct {
+    /* ARM SVE Scalable Vector Extension (Sprint 203) */
+    void (*emit_sve_ptrue_asm)(ZeroCCCompiler *c, int pd, int esz, int pat, FILE *out);
+    void (*emit_sve_pfalse_asm)(ZeroCCCompiler *c, int pd, FILE *out);
+    void (*emit_sve_whilelt_asm)(ZeroCCCompiler *c, int pd, int esz, int r1, int r2, FILE *out);
+    void (*emit_sve_cnt_asm)(ZeroCCCompiler *c, int rd, int esz, int pat, FILE *out);
+    void (*emit_sve_ld1_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz, FILE *out);
+    void (*emit_sve_st1_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz, FILE *out);
+    void (*emit_sve_add_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
+    void (*emit_sve_sub_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
+    void (*emit_sve_mul_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
+    void (*emit_sve_div_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
+    void (*emit_sve_and_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
+    void (*emit_sve_orr_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
+    void (*emit_sve_eor_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
+    void (*emit_sve_cmp_asm)(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp, FILE *out);
+    void (*emit_sve_addv_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp, FILE *out);
+    void (*emit_sve_qadd_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz, FILE *out);
+    void (*emit_sve_qsub_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz, FILE *out);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue)(ZeroCCCompiler *c, int pd, int esz, int pat);
     void (*emit_sve_pfalse)(ZeroCCCompiler *c, int pd);
@@ -827,6 +826,33 @@ typedef struct ZeroCCISABackend {
     void (*emit_sve_addv)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp);
     void (*emit_sve_qadd)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz);
     void (*emit_sve_qsub)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz);
+} ZeroCCBackendSVE;
+
+typedef struct {
+    /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
+    void (*emit_rvv_vsetvli_asm)(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul, FILE *out);
+    void (*emit_rvv_vle_asm)(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out);
+    void (*emit_rvv_vse_asm)(ZeroCCCompiler *c, int vs3, int rs1, int esz, FILE *out);
+    void (*emit_rvv_vadd_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
+    void (*emit_rvv_vsub_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
+    void (*emit_rvv_vmul_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
+    void (*emit_rvv_vdiv_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
+    void (*emit_rvv_vand_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
+    void (*emit_rvv_vor_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
+    void (*emit_rvv_vxor_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
+    void (*emit_rvv_vcmp_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int cond, int is_fp, FILE *out);
+    void (*emit_rvv_vredsum_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
+    void (*emit_rvv_vmv_v_x_asm)(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out);
+    void (*emit_rvv_vfmv_v_f_asm)(ZeroCCCompiler *c, int vd, int fs1, int esz, FILE *out);
+    void (*emit_rvv_vmv_x_s_asm)(ZeroCCCompiler *c, int rd, int vs2, int esz, FILE *out);
+    void (*emit_rvv_vfmv_f_s_asm)(ZeroCCCompiler *c, int fd, int vs2, int esz, FILE *out);
+    void (*emit_rvv_vlse_asm)(ZeroCCCompiler *c, int vd, int rs1, int rs2, int esz, FILE *out);
+    void (*emit_rvv_vsse_asm)(ZeroCCCompiler *c, int vs3, int rs1, int rs2, int esz, FILE *out);
+    void (*emit_rvv_vluxei_asm)(ZeroCCCompiler *c, int vd, int rs1, int vs2, int esz, FILE *out);
+    void (*emit_rvv_vsuxei_asm)(ZeroCCCompiler *c, int vs3, int rs1, int vs2, int esz, FILE *out);
+    void (*emit_vshufps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int imm, FILE *out);
+    void (*emit_vcvt_si2ss_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
+    void (*emit_vcvt_ss2si_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
     /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
     void (*emit_rvv_vsetvli)(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul);
     void (*emit_rvv_vle)(ZeroCCCompiler *c, int vd, int rs1, int esz);
@@ -848,158 +874,186 @@ typedef struct ZeroCCISABackend {
     void (*emit_rvv_vsse)(ZeroCCCompiler *c, int vs3, int rs1, int rs2, int esz);
     void (*emit_rvv_vluxei)(ZeroCCCompiler *c, int vd, int rs1, int vs2, int esz);
     void (*emit_rvv_vsuxei)(ZeroCCCompiler *c, int vs3, int rs1, int vs2, int esz);
-    /* Scalar single<->double conversions (GNU vector per-lane lowering),
-     * raw byte-emitter form (JIT / raw AOT). */
-    void (*emit_cvtss2sd)(ZeroCCCompiler *c, int dst, int src);
-    void (*emit_cvttsd2ss)(ZeroCCCompiler *c, int dst, int src);  /* Sprint 115m: model double -> ABI float (in-register narrow) */
-    void (*emit_cvtsi2ss)(ZeroCCCompiler *c, int dst, int src);
-    void (*emit_cvtsd2ss)(ZeroCCCompiler *c, int dst, int src);
-    /* Horizontal SIMD Vector Reductions (Sprint 210) */
-    void (*emit_v128_hadd)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
-    void (*emit_v128_hmin)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
-    void (*emit_v128_hmax)(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
-    /* Strided & Indexed Gather/Scatter SIMD Vector Operations */
-    void (*emit_v128_load_strided)(ZeroCCCompiler *c, int dst, int base, int stride, int esz);
-    void (*emit_v128_store_strided)(ZeroCCCompiler *c, int src, int base, int stride, int esz);
-    void (*emit_v128_gather)(ZeroCCCompiler *c, int dst, int base, int idx, int esz);
-    void (*emit_v128_scatter)(ZeroCCCompiler *c, int src, int base, int idx, int esz);
-    /* Conditional Vectorization (Predication / Blend) (Sprint 219) */
-    void (*emit_v128_cmp)(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp);
-    void (*emit_v128_select)(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz);
+} ZeroCCBackendRVV;
 
-    size_t (*patch_jmp)(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset);
-    void (*resolve_labels)(ZeroCCCompiler *c);  /* Resolve all label patches */
+typedef struct {
 
-    /* Load/store */
-    void (*emit_load)(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
-    void (*emit_store)(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+    /* GNU __int128 (Sprint 109): 128-bit integer ops on a (lo,hi) GPR pair.
+     * NULL on backends that do not implement __int128 (the lowering rejects
+     * 128-bit codegen on those targets). x86-64 only for now. */
+    void (*emit_add128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_sub128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_mul128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    /* MUL128 with dst AND both sources spilled (Sprint 109): compute the low
+     * 128 bits of a*b directly between frame slots, reading/writing memory
+     * throughout. Required because MUL128 writes d partway through the
+     * sequence (so d may not alias a source half) and on ISAs with a single
+     * 128-bit scratch pair (x86-64) no register pair remains for the third
+     * value. Implementations must use only the working registers reserved
+     * around OP_MUL128 by the VREG_0/VREG_2 pseudo-intervals (rax/rdx on
+     * x86-64, x0/x1 on aarch64, a0/a1 on riscv64). Offsets are frame-relative
+     * (already frame-disp adjusted). NULL where unsupported. */
+    void (*emit_mul128_spilled)(ZeroCCCompiler *c,
+                                int32_t d_lo_off, int32_t d_hi_off,
+                                int32_t a_lo_off, int32_t a_hi_off,
+                                int32_t b_lo_off, int32_t b_hi_off);
+    /* MUL128 with a MIX of register-pair and frame-slot operands (Sprint 109
+     * 1-scratch-pair fix): needed when exactly one or two of (d, a, b) are
+     * spilled and the ISA has a single 128-bit scratch pair. Each operand is
+     * either REG (physical register pair in *_lo / *_hi) or MEM (frame-relative
+     * displacements of the lo/hi slots), selected by the *_mem flags. */
+    void (*emit_mul128_mixed)(ZeroCCCompiler *c,
+                              int d_mem, int d_lo, int d_hi,
+                              int a_mem, int a_lo, int a_hi,
+                              int b_mem, int b_lo, int b_hi);
+    /* ADD128/SUB128/AND128/OR128/XOR128 with src2 AND dst in frame slots,
+     * src1 register-resident or spilled (Sprint 109 1-scratch-pair fix):
+     * d = a OP b computed through a single working register (rax on
+     * x86-64), b and d read/written directly from frame slots. The x86-64
+     * register-form emits are two-step (`mov d, a; alu d, b`), which is NOT
+     * d==b alias-safe, so the spilled-dst + spilled-src2 combination cannot
+     * reuse a scratch pair in place. a_mem selects a's home (0: physical
+     * registers in a_lo/a_hi; 1: frame displacements). The b/d offsets are
+     * frame displacements. NULL where the backend's two scratch pairs already
+     * cover these cases. */
+    void (*emit_bin128_sp)(ZeroCCCompiler *c, int op, int a_mem,
+                           int a_lo, int a_hi,
+                           int32_t b_lo, int32_t b_hi,
+                           int32_t d_lo, int32_t d_hi);
+    /* Same as emit_bin128_sp for the -S assembly-text path (Sprint 109). */
+    void (*emit_bin128_sp_asm)(ZeroCCCompiler *c, int op, int a_mem,
+                               int a_lo, int a_hi,
+                               int32_t b_lo, int32_t b_hi,
+                               int32_t d_lo, int32_t d_hi, FILE *out);
+    /* -S twin of emit_mul128_mixed (Sprint 109): reg/mem per operand. */
+    void (*emit_mul128_mixed_asm)(ZeroCCCompiler *c,
+                                  int d_mem, int d_lo, int d_hi,
+                                  int a_mem, int a_lo, int a_hi,
+                                  int b_mem, int b_lo, int b_hi, FILE *out);
+    void (*emit_and128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_or128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_xor128)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_not128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
+    void (*emit_neg128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
+    void (*emit_shl128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int shift);
+    void (*emit_shr128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int shift);
+    void (*emit_sar128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int shift);
+    void (*emit_cmp128)(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_load128)(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset);
+    void (*emit_store128)(ZeroCCCompiler *c, int s_lo, int s_hi, int base, int32_t offset);
+    void (*emit_zext64_128)(ZeroCCCompiler *c, int dlo, int dhi, int src);
+    void (*emit_sext64_128)(ZeroCCCompiler *c, int dlo, int dhi, int src);
+    void (*emit_trunc128_64)(ZeroCCCompiler *c, int dst, int s_lo);
 
-    /* Additional operations for IR-based codegen */
-    void (*emit_mov_reg)(ZeroCCCompiler *c, int dst_reg, int src_reg);
-    void (*emit_push_reg)(ZeroCCCompiler *c, int reg);
-    void (*emit_pop_reg)(ZeroCCCompiler *c, int reg);
-    void (*emit_stack_arg)(ZeroCCCompiler *c, int reg, int pos, int slot_sz, int32_t fp_reg, int32_t extra_sp);
-    void (*emit_add_imm)(ZeroCCCompiler *c, int dst_reg, int16_t imm);
-    void (*emit_sub_imm)(ZeroCCCompiler *c, int dst_reg, int16_t imm);
-    void (*emit_inc)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_dec)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_shr)(ZeroCCCompiler *c, int dst_reg, int src1, int src2);
-    void (*emit_sar)(ZeroCCCompiler *c, int dst_reg, int src1, int src2);
-    void (*emit_setl)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_setle)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_setg)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_setge)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_sete)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_setne)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_deref)(ZeroCCCompiler *c, int dst_reg, int src_reg);
-    void (*emit_load_byte)(ZeroCCCompiler *c, int dst_reg, int src_reg);
-    void (*emit_load_16)(ZeroCCCompiler *c, int dst_reg, int src_reg);
-    void (*emit_load_32)(ZeroCCCompiler *c, int dst_reg, int src_reg);
-    void (*emit_store_byte)(ZeroCCCompiler *c, int src_reg, int base_reg);
-    void (*emit_store_16)(ZeroCCCompiler *c, int src_reg, int base_reg);
-    void (*emit_store_32)(ZeroCCCompiler *c, int src_reg, int base_reg);
-    void (*emit_store_64)(ZeroCCCompiler *c, int src_reg, int base_reg);
-    void (*emit_vla_alloc)(ZeroCCCompiler *c, int dst_reg, int size_reg);
-    void (*emit_atomic_xadd)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
-    void (*emit_atomic_or)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
-    void (*emit_atomic_and)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
-    void (*emit_atomic_xor)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
-    void (*emit_atomic_cmpxchg)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width);
-    void (*emit_atomic_cmpxchg_bool)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width);
-    void (*emit_atomic_xchg)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
-    void (*emit_mfence)(ZeroCCCompiler *c);
-    /* __builtin_trap / __builtin_unreachable: emit the target's trap
-     * instruction (x86-64 ud2, AArch64 brk #0, RISC-V unimp). */
-    void (*emit_trap)(ZeroCCCompiler *c);
-    void (*emit_trap_asm)(ZeroCCCompiler *c, FILE *out);
-    /* ARM/RISC-V Semihosting call (Sprint 285) */
-    void (*emit_semihosting)(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg);
-    void (*emit_semihosting_asm)(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out);
-    /* zero_san (Sprint 163+): compare-based signed-integer-overflow trap for
-     * non-x86 ISAs. `res` holds the raw result of the immediately-preceding
-     * add/sub/mul; `a`, `b` are the two operands (clean sign-extended, and
-     * dead after this check - the implementations may use them in place).
-     * `width` is the check width (4 or 8); `op` is ZC_OVF_OP_ADD/SUB/MUL.
-     * Emits the detection + the target trap (udf/brk/unimp). x86-64 uses its
-     * OF-flag / sign-extension path inline in the shared emitters and leaves
-     * these NULL.
-     *
-     * Follow-on (Sprint 166): ZC_OVF_OP_DIV_ZERO/REM_ZERO trap if `res`
-     * (the divisor temp) is 0; ZC_OVF_OP_SHIFT_COUNT traps if `res` (the
-     * shift count) is < 0 or >= width*8 (the operand bit width). For these
-     * ops `a`/`b` are TEMP_NONE - only `res` is read - and the check is
-     * emitted before the guarded DIV/MOD/SHL/SHR/SAR. */
-    void (*emit_ovf_trap)(ZeroCCCompiler *c, int res, int a, int b, int width, int op);
-    void (*emit_ovf_trap_asm)(ZeroCCCompiler *c, int res, int a, int b, int width, int op, FILE *out);
-    /* Target AddressSanitizer (Sprint 256/260) inline memory access check */
-    void (*emit_asan_check)(ZeroCCCompiler *c, int phys, int size, int is_write);
-    void (*emit_asan_check_asm)(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out);
+    /* Sprint 170 (rv32 i64): 64-bit integer ops on a (lo,hi) pair of 32-bit
+     * GPRs. Emitted only for --target riscv32; on the 64-bit ISAs width-8
+     * values stay single-register and these are NULL. The pair emitters must
+     * be alias-safe for d==a and d==b (in-place compound ops) and may use
+     * only the reserved t0/t2/t5 scratch (never an allocatable register).
+     * DIV64/MOD64/UDIV64/UMOD64 are Phase 3 (libgcc __divdi3/__moddi3/...); they
+     * are NULL until then and the lowering keeps the pre-Sprint-170 path. */
+    void (*emit_add64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_sub64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_mul64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_and64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_or64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_xor64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_not64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
+    void (*emit_neg64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
+    void (*emit_shl64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt);
+    void (*emit_shr64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt);
+    void (*emit_sar64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt);
+    /* CMP64: record the (lo,hi) operand pairs for flag re-materialization by
+     * emit_cond_set / the jcond family (RISC-V has no flags register). */
+    void (*emit_cmp64)(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_mov64)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
+    void (*emit_load64)(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset);
+    void (*emit_store64)(ZeroCCCompiler *c, int s_lo, int s_hi, int base, int32_t offset);
+    void (*emit_zext32_64)(ZeroCCCompiler *c, int dlo, int dhi, int src);
+    void (*emit_sext32_64)(ZeroCCCompiler *c, int dlo, int dhi, int src);
+    void (*emit_trunc64_32)(ZeroCCCompiler *c, int dst, int s_lo, int s_hi);
+    void (*emit_mov64_imm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
+    void (*emit_div64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_mod64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_udiv64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+    void (*emit_umod64)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi);
+
+    /* Sprint 170 (rv32 i64) -S (assembly-text) counterparts of the pair
+     * emitters above; NULL on backends without rv32 64-bit support. */
+    void (*emit_add64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_sub64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_mul64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_and64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_or64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_xor64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_not64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
+    void (*emit_neg64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
+    void (*emit_shl64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt, FILE *out);
+    void (*emit_shr64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt, FILE *out);
+    void (*emit_sar64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, int cnt, FILE *out);
+    void (*emit_cmp64_asm)(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_mov64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
+    void (*emit_load64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out);
+    void (*emit_store64_asm)(ZeroCCCompiler *c, int s_lo, int s_hi, int base, int32_t offset, FILE *out);
+    void (*emit_zext32_64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+    void (*emit_sext32_64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+    void (*emit_trunc64_32_asm)(ZeroCCCompiler *c, int dst, int s_lo, int s_hi, FILE *out);
+    void (*emit_mov64_imm_asm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out);
+    void (*emit_div64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_mod64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_udiv64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_umod64_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+
+    /* GNU __int128 -S (assembly-text) counterparts of the MC emitters above.
+     * NULL on backends without 128-bit support; asm_emitter.c dispatches the
+     * OP_*128 ops through these so `zerocc -S` emits real code instead of the
+     * `# UNKNOWN` fallback (Sprint 109 128-bit ALU fix). */
+    void (*emit_add128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_sub128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_mul128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    /* ASM-text version of emit_mul128_spilled (Sprint 109). */
+    void (*emit_mul128_spilled_asm)(ZeroCCCompiler *c,
+                                    int32_t d_lo_off, int32_t d_hi_off,
+                                    int32_t a_lo_off, int32_t a_hi_off,
+                                    int32_t b_lo_off, int32_t b_hi_off, FILE *out);
+    void (*emit_and128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_or128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_xor128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+    void (*emit_not128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
+    void (*emit_neg128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
+    void (*emit_load128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out);
+    void (*emit_store128_asm)(ZeroCCCompiler *c, int s_lo, int s_hi, int base, int32_t offset, FILE *out);
+    void (*emit_trunc128_64_asm)(ZeroCCCompiler *c, int dst, int s_lo, FILE *out);
     /* Sprint 174 (rv32 i64 Phase 4): 64-bit pair signed overflow checks on rv32. */
     void (*emit_ovf_trap64)(ZeroCCCompiler *c, int rlo, int rhi, int alo, int ahi, int blo, int bhi, int width, int op);
     void (*emit_ovf_trap64_asm)(ZeroCCCompiler *c, int rlo, int rhi, int alo, int ahi, int blo, int bhi, int width, int op, FILE *out);
-    /* OS syscall (OP_SYSCALL / __zerocc_syscall): arg_count temps (syscall
-     * number first, then up to 6 operands) are resolved and moved into the
-     * target's syscall argument registers one at a time, then the syscall
-     * instruction is issued. The result is left in the ABI return register
-     * (VREG_0). NULL on targets without syscall support yet (the dispatcher
-     * reports a compile error). */
-    void (*emit_syscall)(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
-    void (*emit_clone)(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
-    void (*emit_cmp_zero)(ZeroCCCompiler *c, int src_reg);
-    void (*emit_not)(ZeroCCCompiler *c, int dst_reg, int src_reg);
-    void (*emit_lnot)(ZeroCCCompiler *c, int dst_reg, int src_reg);
-    /* Control flow */
-    size_t (*emit_jmp)(ZeroCCCompiler *c, const char *label);
-    size_t (*emit_jeq)(ZeroCCCompiler *c, const char *label);
-    size_t (*emit_jne)(ZeroCCCompiler *c, const char *label);
-    size_t (*emit_jlt)(ZeroCCCompiler *c, const char *label);
-    size_t (*emit_jle)(ZeroCCCompiler *c, const char *label);
-    size_t (*emit_jgt)(ZeroCCCompiler *c, const char *label);
-    size_t (*emit_jge)(ZeroCCCompiler *c, const char *label);
-    size_t (*emit_jcond)(ZeroCCCompiler *c, int cond, const char *label);
-    void (*emit_call)(ZeroCCCompiler *c, const char *func_name);
-    void (*emit_call_reg)(ZeroCCCompiler *c, int reg);
-    void (*emit_tail_jmp)(ZeroCCCompiler *c, const char *func_name);
-    void (*emit_jmp_reg)(ZeroCCCompiler *c, int reg);
-    size_t (*emit_lea_label)(ZeroCCCompiler *c, int dst_reg);
-    void (*emit_ret)(ZeroCCCompiler *c);
+} ZeroCCBackendInt128;
+typedef struct ZeroCCISABackend {
+    ZeroCCISA isa;
+    const TargetTraits *traits;  /* Target architecture & platform traits */
+    const ISARegInfo *regs;
+    const ISACallingConvention *conv;  /* Calling convention tables */
 
-    /* Floating point */
-    void (*emit_load_fp)(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
-    void (*emit_store_fp)(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
-    void (*emit_load_fp_rodata)(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset);
-    void (*emit_fp_add)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_fp_sub)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_fp_mul)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_fp_div)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    void (*emit_fp_neg)(ZeroCCCompiler *c, int dst, int src);
-    void (*emit_fp_cmp)(ZeroCCCompiler *c, int src1, int src2);
-    void (*emit_fp_cvtsi)(ZeroCCCompiler *c, int int_dst, int fp_src);  /* float->int */
-    void (*emit_fp_cvtsf)(ZeroCCCompiler *c, int fp_dst, int int_src);  /* int->float */
-    void (*emit_fp_mov)(ZeroCCCompiler *c, int dst, int src);           /* reg to reg */
+    /* core capability group */
+    ZeroCCBackendCore core;
 
-    /* Parameter spilling / function setup */
-    void (*emit_param_save_int)(ZeroCCCompiler *c, int reg_idx, int32_t offset);
-    void (*emit_param_save_fp)(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single);
-    void (*emit_variadic_spill)(ZeroCCCompiler *c, int param_count, int32_t base_offset);
-    void (*emit_variadic_al_setup)(ZeroCCCompiler *c, int num_fp_args);
+    /* simd128 capability group */
+    ZeroCCBackendSIMD128 simd128;
 
-    /* RIP-relative addressing for string literals */
-    void (*emit_lea_rip)(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset);
+    /* simd256 capability group */
+    ZeroCCBackendSIMD256 simd256;
 
-    /* Immediate values */
-    void (*emit_const)(ZeroCCCompiler *c, int64_t value);
+    /* avx512 capability group */
+    ZeroCCBackendAVX512 avx512;
 
-    /* Stack frame */
-    void (*emit_stack_adjust)(ZeroCCCompiler *c, int32_t delta);
-    void (*emit_stack_align)(ZeroCCCompiler *c, uint8_t alignment);
+    /* sve capability group */
+    ZeroCCBackendSVE sve;
 
-    /* Labels */
-    void (*emit_label)(ZeroCCCompiler *c, const char *name);
+    /* rvv capability group */
+    ZeroCCBackendRVV rvv;
 
-    /* VREG mapping (ISA-independent virtual to physical register) */
-    int (*get_int_reg)(int vreg);  /* Map VREG_INT_* to physical */
-    int (*get_fp_reg)(int vreg);   /* Map VREG_FP_* to physical */
+    /* int128 capability group */
+    ZeroCCBackendInt128 int128;
 
     /* Frame pointer */
     int fp_reg;        /* Frame pointer register index */

@@ -23,8 +23,8 @@ bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, int cidx) {
 
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                   int32_t spill_base_offset, int *call_idx) {
-    if (!c->emit_asm && BE(c)->emit_v256_zeroupper && zc_call_wants_vzeroupper(c, *call_idx))
-        BE(c)->emit_v256_zeroupper(c);
+    if (!c->emit_asm && BE(c)->simd256.emit_v256_zeroupper && zc_call_wants_vzeroupper(c, *call_idx))
+        BE(c)->simd256.emit_v256_zeroupper(c);
     /* Extract function name from imm64 (stored as pointer during lowering) */
     const char *fn_name = (const char *)(intptr_t)instr->imm64;
 
@@ -93,9 +93,9 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
         int sp_callee = regalloc_get_spill_slot_for_temp(&c->regalloc, indirect_callee_temp);
         if (sp_callee >= 0) {
             int32_t off = spill_base_offset + (sp_callee + 1) * 8;
-            if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off));
-        } else if (BE(c)->emit_mov_reg) {
-            BE(c)->emit_mov_reg(c, BE(c)->scratch_reg2, r_callee);
+            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off));
+        } else if (BE(c)->core.emit_mov_reg) {
+            BE(c)->core.emit_mov_reg(c, BE(c)->scratch_reg2, r_callee);
         }
     }
 
@@ -105,9 +105,9 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
         int sp_sret = regalloc_get_spill_slot_for_temp(&c->regalloc, aarch64_sret_temp);
         if (sp_sret >= 0) {
             int32_t off = spill_base_offset + (sp_sret + 1) * 8;
-            if (BE(c)->emit_load) BE(c)->emit_load(c, 8 /* x8 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off));
-        } else if (BE(c)->emit_mov_reg) {
-            BE(c)->emit_mov_reg(c, 8 /* x8 */, r_sret);
+            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, 8 /* x8 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off));
+        } else if (BE(c)->core.emit_mov_reg) {
+            BE(c)->core.emit_mov_reg(c, 8 /* x8 */, r_sret);
         }
     }
 
@@ -138,14 +138,14 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);
             if (fp_arg_reg < 0) fp_arg_reg = f;
             /* Load FP arg from stack slot into FP register */
-            if ((spill_raw >> 24) == ZC_FPSLOT_V512 && BE(c)->emit_v512_load) {
-                BE(c)->emit_v512_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
-            } else if ((spill_raw >> 24) == ZC_FPSLOT_V256 && BE(c)->emit_v256_load) {
-                BE(c)->emit_v256_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
-            } else if ((spill_raw >> 24) == ZC_FPSLOT_V128 && BE(c)->emit_vload) {
-                BE(c)->emit_vload(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
-            } else if (BE(c)->emit_load_fp) {
-                BE(c)->emit_load_fp(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            if ((spill_raw >> 24) == ZC_FPSLOT_V512 && BE(c)->avx512.emit_v512_load) {
+                BE(c)->avx512.emit_v512_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            } else if ((spill_raw >> 24) == ZC_FPSLOT_V256 && BE(c)->simd256.emit_v256_load) {
+                BE(c)->simd256.emit_v256_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            } else if ((spill_raw >> 24) == ZC_FPSLOT_V128 && BE(c)->simd128.emit_vload) {
+                BE(c)->simd128.emit_vload(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            } else if (BE(c)->core.emit_load_fp) {
+                BE(c)->core.emit_load_fp(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             }
         }
     } else if (!is_ms_call) {
@@ -186,15 +186,15 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             }
             if (rem == 0) break;
             if (ready >= 0) {
-                if (BE(c)->emit_fp_mov) BE(c)->emit_fp_mov(c, p_dst[ready], p_src[ready]);
+                if (BE(c)->core.emit_fp_mov) BE(c)->core.emit_fp_mov(c, p_dst[ready], p_src[ready]);
                 pending[ready] = 0;
             } else {
                 int cyc = -1;
                 for (int k = 0; k < fp_seen; k++) if (pending[k]) { cyc = k; break; }
                 int saved = p_dst[cyc];
-                if (BE(c)->emit_fp_mov) {
-                    BE(c)->emit_fp_mov(c, fp_scratch, saved);
-                    BE(c)->emit_fp_mov(c, saved, p_src[cyc]);
+                if (BE(c)->core.emit_fp_mov) {
+                    BE(c)->core.emit_fp_mov(c, fp_scratch, saved);
+                    BE(c)->core.emit_fp_mov(c, saved, p_src[cyc]);
                 }
                 pending[cyc] = 0;
                 for (int j = 0; j < fp_seen; j++) {
@@ -203,9 +203,9 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             }
         }
         for (int k = 0; k < fp_seen; k++) {
-            if (p_sp[k] >= 0 && BE(c)->emit_load_fp) {
+            if (p_sp[k] >= 0 && BE(c)->core.emit_load_fp) {
                 int32_t off = spill_base_offset + (p_sp[k] + 1) * 8;
-                BE(c)->emit_load_fp(c, p_dst[k], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off));
+                BE(c)->core.emit_load_fp(c, p_dst[k], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off));
             }
         }
     }
@@ -278,7 +278,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     int32_t extra_sp = 0;
     if (n_stack > 0) {
         if (stack_pad) {
-            BE(c)->emit_stack_adjust(c, -stack_pad);
+            BE(c)->core.emit_stack_adjust(c, -stack_pad);
             extra_sp += stack_pad;
         }
         for (int pos = n_stack - 1; pos >= 0; pos--) {
@@ -293,18 +293,18 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 /* The buffer's first byte sits at frame -range_off
                  * (the frame grows down), so chunk ch is at
                  * -range_off + 8*ch. */
-                if (BE(c)->emit_load)
-                    BE(c)->emit_load(c, BE(c)->scratch_reg1,
+                if (BE(c)->core.emit_load)
+                    BE(c)->core.emit_load(c, BE(c)->scratch_reg1,
                                      zero_cc_frame_base_reg(c),
                                      zero_cc_frame_disp_at(c, -range_off + 8 * ch, extra_sp));
-                BE(c)->emit_push_reg(c, BE(c)->scratch_reg1);
+                BE(c)->core.emit_push_reg(c, BE(c)->scratch_reg1);
                 extra_sp += slot_sz;
                 continue;
             }
             if (pos >= IR_CALL_MAX_ARGS) continue; /* range-only span slot */
             if (!stack_meta_set[pos]) {
                 /* Unassigned/padding slot: adjust stack to keep slot indexing aligned */
-                BE(c)->emit_stack_adjust(c, -slot_sz);
+                BE(c)->core.emit_stack_adjust(c, -slot_sz);
                 extra_sp += slot_sz;
                 continue;
             }
@@ -315,7 +315,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 if (have_fp_table) {
                     int f = stack_meta_fp[pos];
                     int32_t fslot = c->lowering.ir_ctx.call_fp_spills[cidx][f] & ZC_FPSLOT_OFF_MASK;
-                    if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -fslot, extra_sp));
+                    if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -fslot, extra_sp));
                     r = BE(c)->scratch_reg1;
                 } else {
                     int t = -1;
@@ -330,16 +330,16 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, t);
                         if (sp >= 0) {
                             int32_t off = spill_base_offset + (sp + 1) * 8;
-                            if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
+                            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
                         } else {
                             /* Bits live in the reload temp's FP
                              * register: store them just below RSP
                              * and claim that slot (same shape as
                              * the -S emitter's FP stack args). */
                             int phys = regalloc_get_reg_for_temp(&c->regalloc, t);
-                            if (phys >= 0 && BE(c)->emit_store_fp) {
-                                BE(c)->emit_store_fp(c, phys, BE(c)->sp_reg, -slot_sz);
-                                BE(c)->emit_stack_adjust(c, -slot_sz);
+                            if (phys >= 0 && BE(c)->core.emit_store_fp) {
+                                BE(c)->core.emit_store_fp(c, phys, BE(c)->sp_reg, -slot_sz);
+                                BE(c)->core.emit_stack_adjust(c, -slot_sz);
                                 extra_sp += slot_sz;
                                 fp_stack_done = true;
                             }
@@ -352,12 +352,12 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, t);
                 if (sp >= 0) {
                     int32_t off = spill_base_offset + (sp + 1) * 8;
-                    if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
+                    if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
                     r = BE(c)->scratch_reg1;
                 }
             }
             if (fp_stack_done) continue; /* slot already claimed via [rsp-8] store */
-            BE(c)->emit_push_reg(c, r);
+            BE(c)->core.emit_push_reg(c, r);
             extra_sp += slot_sz;
         }
     }
@@ -383,15 +383,15 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, ms_int_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
+                if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
                 r = BE(c)->scratch_reg1;
             }
-            BE(c)->emit_push_reg(c, r);
+            BE(c)->core.emit_push_reg(c, r);
             extra_sp += slot_sz;
         }
         for (int a = ms_int_count - 1; a >= 0; a--) {
             int dst_reg = win64_int_regs[ms_int_slots[a]];
-            BE(c)->emit_pop_reg(c, dst_reg);
+            BE(c)->core.emit_pop_reg(c, dst_reg);
             extra_sp -= slot_sz;
         }
     } else {
@@ -402,11 +402,11 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
+                if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
                 r = BE(c)->scratch_reg1;
             }
             src_regs[a] = r;
-            BE(c)->emit_push_reg(c, src_regs[a]);
+            BE(c)->core.emit_push_reg(c, src_regs[a]);
             extra_sp += slot_sz;
         }
         for (int a = n_args - 1; a >= 0; a--) {
@@ -415,7 +415,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 /* Argument is stack-passed, skip register assignment */
                 continue;
             }
-            BE(c)->emit_pop_reg(c, dst_reg);
+            BE(c)->core.emit_pop_reg(c, dst_reg);
             extra_sp -= slot_sz;
         }
     }
@@ -430,8 +430,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             need_variadic_al = false;
         }
     }
-    if (need_variadic_al && BE(c)->emit_variadic_al_setup) {
-        BE(c)->emit_variadic_al_setup(c, fp_reg_idx);
+    if (need_variadic_al && BE(c)->core.emit_variadic_al_setup) {
+        BE(c)->core.emit_variadic_al_setup(c, fp_reg_idx);
     }
 
     if (is_ms_call) {
@@ -453,27 +453,27 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             int r;
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                if (BE(c)->emit_load_fp) {
-                    BE(c)->emit_load_fp(c, 15, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
+                if (BE(c)->core.emit_load_fp) {
+                    BE(c)->core.emit_load_fp(c, 15, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
                 }
                 r = 15;
             } else {
                 r = regalloc_get_reg_for_temp(&c->regalloc, ms_fp_temps[a]);
             }
-            if (BE(c)->emit_store_fp) BE(c)->emit_store_fp(c, r, BE(c)->sp_reg, -slot_sz);
-            if (BE(c)->emit_stack_adjust) BE(c)->emit_stack_adjust(c, -slot_sz);
+            if (BE(c)->core.emit_store_fp) BE(c)->core.emit_store_fp(c, r, BE(c)->sp_reg, -slot_sz);
+            if (BE(c)->core.emit_stack_adjust) BE(c)->core.emit_stack_adjust(c, -slot_sz);
             extra_sp += slot_sz;
         }
         for (int a = ms_fp_count - 1; a >= 0; a--) {
             int dst_reg = ms_fp_slots[a];
-            if (BE(c)->emit_load_fp) BE(c)->emit_load_fp(c, dst_reg, BE(c)->sp_reg, 0);
-            if (BE(c)->emit_stack_adjust) BE(c)->emit_stack_adjust(c, slot_sz);
+            if (BE(c)->core.emit_load_fp) BE(c)->core.emit_load_fp(c, dst_reg, BE(c)->sp_reg, 0);
+            if (BE(c)->core.emit_stack_adjust) BE(c)->core.emit_stack_adjust(c, slot_sz);
             extra_sp -= slot_sz;
         }
     }
 
-    if (is_ms_call && BE(c)->emit_stack_adjust) {
-        BE(c)->emit_stack_adjust(c, -32);
+    if (is_ms_call && BE(c)->core.emit_stack_adjust) {
+        BE(c)->core.emit_stack_adjust(c, -32);
     }
 
     /* Caller-saved registers across calls on AArch64 (x0-x18) are
@@ -482,7 +482,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
      * restricting spans_call intervals to callee-saved registers
      * (x19-x28) or stack spill slots. */
     /* Emit the call (or sibling tail jump) */
-    if (fn_name && (instr->alias_group & ZC_CALL_FLAG_SIBLING) != 0 && BE(c)->emit_tail_jmp != NULL) {
+    if (fn_name && (instr->alias_group & ZC_CALL_FLAG_SIBLING) != 0 && BE(c)->core.emit_tail_jmp != NULL) {
         if (!c->lowering.is_frameless) {
             const int *callee_saved = BE(c)->conv->callee_saved_gpr;
             int count = BE(c)->conv->callee_saved_gpr_count;
@@ -491,30 +491,30 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 int reg = callee_saved[k];
                 if (!((mask >> reg) & 1u)) continue;
                 int offset = BE(c)->conv->callee_save_slot_offsets[k];
-                BE(c)->emit_load(c, reg, zero_cc_frame_base_reg(c), (int32_t)zero_cc_frame_disp(c, -offset));
+                BE(c)->core.emit_load(c, reg, zero_cc_frame_base_reg(c), (int32_t)zero_cc_frame_disp(c, -offset));
             }
-            if (BE(c)->emit_leave) {
-                BE(c)->emit_leave(c);
+            if (BE(c)->core.emit_leave) {
+                BE(c)->core.emit_leave(c);
             }
         }
-        BE(c)->emit_tail_jmp(c, fn_name);
+        BE(c)->core.emit_tail_jmp(c, fn_name);
         return;
     }
 
-    if (!fn_name && indirect_callee_temp >= 0 && BE(c)->emit_call_reg) {
-        BE(c)->emit_call_reg(c, BE(c)->scratch_reg2 /* r11 */);
+    if (!fn_name && indirect_callee_temp >= 0 && BE(c)->core.emit_call_reg) {
+        BE(c)->core.emit_call_reg(c, BE(c)->scratch_reg2 /* r11 */);
     } else {
-        BE(c)->emit_call(c, fn_name);
+        BE(c)->core.emit_call(c, fn_name);
     }
 
     /* Caller cleans up stack-passed arguments (and alignment pad) */
     if (is_ms_call) {
         int total_cleanup = 32 + (n_stack > 0 ? (stack_bytes + stack_pad) : 0);
-        if (BE(c)->emit_stack_adjust) {
-            BE(c)->emit_stack_adjust(c, total_cleanup);
+        if (BE(c)->core.emit_stack_adjust) {
+            BE(c)->core.emit_stack_adjust(c, total_cleanup);
         }
     } else if (n_stack > 0) {
-        BE(c)->emit_stack_adjust(c, stack_bytes + stack_pad);
+        BE(c)->core.emit_stack_adjust(c, stack_bytes + stack_pad);
     }
 
     /* Handle struct return (9-16 bytes) unpacking */

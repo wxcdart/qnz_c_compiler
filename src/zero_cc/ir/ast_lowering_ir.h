@@ -167,7 +167,7 @@ static void lower_expr_to_vreg0(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef
     int result_temp = lower_expr_ir(c, arena, ref);
     if (result_temp != TEMP_NONE) {
         /* Move result temp to VREG_0 for return */
-        BE(c)->emit_mov_reg(c, VREG_0, result_temp);
+        BE(c)->core.emit_mov_reg(c, VREG_0, result_temp);
     }
 }
 

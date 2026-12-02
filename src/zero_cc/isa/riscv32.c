@@ -480,11 +480,11 @@ void riscv32_init_backend(void) {
     riscv32_backend = riscv64_backend;
     riscv32_backend.isa = ISA_RISCV32;
     riscv32_backend.conv = &riscv32_conv;
-    riscv32_backend.emit_prologue = riscv32_emit_prologue;
-    riscv32_backend.emit_leave = riscv32_emit_leave;
-    riscv32_backend.emit_epilogue = riscv32_emit_epilogue;
-    riscv32_backend.emit_push_reg = riscv32_emit_push_reg;
-    riscv32_backend.emit_pop_reg = riscv32_emit_pop_reg;
+    riscv32_backend.core.emit_prologue = riscv32_emit_prologue;
+    riscv32_backend.core.emit_leave = riscv32_emit_leave;
+    riscv32_backend.core.emit_epilogue = riscv32_emit_epilogue;
+    riscv32_backend.core.emit_push_reg = riscv32_emit_push_reg;
+    riscv32_backend.core.emit_pop_reg = riscv32_emit_pop_reg;
     /* RV32 has no GPR128 pair pool and no 128-bit multiply helpers
      * (32-bit words cannot host a (lo, hi) scratch pair the way RV64's
      * (t1,t3)/(t4,t5) do). */
@@ -493,8 +493,8 @@ void riscv32_init_backend(void) {
     riscv32_backend.g128_scratch_hi[0] = 0;
     riscv32_backend.g128_scratch_hi[1] = 0;
     riscv32_backend.g128_scratch_pair_count = 0;
-    riscv32_backend.emit_mul128_spilled = NULL;
-    riscv32_backend.emit_mul128_mixed = NULL;
+    riscv32_backend.int128.emit_mul128_spilled = NULL;
+    riscv32_backend.int128.emit_mul128_mixed = NULL;
 
     /* Sprint 170 (rv32 i64): the 64-bit pair ops need reserved spill-scratch
      * pairs. Reuse the GPR128 pair slots (t1,t3) / (t4,t6) - on rv32 there
@@ -512,30 +512,30 @@ void riscv32_init_backend(void) {
 
     /* The RV64 table inherited 128-bit emitters; keep them (dead on rv32 -
      * the lowering rejects 128-bit) but install the 64-bit pair emitters. */
-    riscv32_backend.emit_add64 = riscv64_emit_add64;
-    riscv32_backend.emit_sub64 = riscv64_emit_sub64;
-    riscv32_backend.emit_mul64 = riscv64_emit_mul64;
-    riscv32_backend.emit_and64 = riscv64_emit_and64;
-    riscv32_backend.emit_or64 = riscv64_emit_or64;
-    riscv32_backend.emit_xor64 = riscv64_emit_xor64;
-    riscv32_backend.emit_not64 = riscv64_emit_not64;
-    riscv32_backend.emit_neg64 = riscv64_emit_neg64;
-    riscv32_backend.emit_shl64 = riscv64_emit_shl64;
-    riscv32_backend.emit_shr64 = riscv64_emit_shr64;
-    riscv32_backend.emit_sar64 = riscv64_emit_sar64;
-    riscv32_backend.emit_cmp64 = riscv64_emit_cmp64;
-    riscv32_backend.emit_mov64 = riscv64_emit_mov64;
-    riscv32_backend.emit_load64 = riscv64_emit_load64;
-    riscv32_backend.emit_store64 = riscv64_emit_store64;
-    riscv32_backend.emit_zext32_64 = riscv64_emit_zext32_64;
-    riscv32_backend.emit_sext32_64 = riscv64_emit_sext32_64;
-    riscv32_backend.emit_trunc64_32 = riscv64_emit_trunc64_32;
-    riscv32_backend.emit_mov64_imm = riscv64_emit_mov64_imm;
+    riscv32_backend.int128.emit_add64 = riscv64_emit_add64;
+    riscv32_backend.int128.emit_sub64 = riscv64_emit_sub64;
+    riscv32_backend.int128.emit_mul64 = riscv64_emit_mul64;
+    riscv32_backend.int128.emit_and64 = riscv64_emit_and64;
+    riscv32_backend.int128.emit_or64 = riscv64_emit_or64;
+    riscv32_backend.int128.emit_xor64 = riscv64_emit_xor64;
+    riscv32_backend.int128.emit_not64 = riscv64_emit_not64;
+    riscv32_backend.int128.emit_neg64 = riscv64_emit_neg64;
+    riscv32_backend.int128.emit_shl64 = riscv64_emit_shl64;
+    riscv32_backend.int128.emit_shr64 = riscv64_emit_shr64;
+    riscv32_backend.int128.emit_sar64 = riscv64_emit_sar64;
+    riscv32_backend.int128.emit_cmp64 = riscv64_emit_cmp64;
+    riscv32_backend.int128.emit_mov64 = riscv64_emit_mov64;
+    riscv32_backend.int128.emit_load64 = riscv64_emit_load64;
+    riscv32_backend.int128.emit_store64 = riscv64_emit_store64;
+    riscv32_backend.int128.emit_zext32_64 = riscv64_emit_zext32_64;
+    riscv32_backend.int128.emit_sext32_64 = riscv64_emit_sext32_64;
+    riscv32_backend.int128.emit_trunc64_32 = riscv64_emit_trunc64_32;
+    riscv32_backend.int128.emit_mov64_imm = riscv64_emit_mov64_imm;
     /* Sprint 173 (rv32 i64 Phase 3): 64-bit div/rem via libgcc __*di3. */
-    riscv32_backend.emit_div64 = riscv32_emit_div64;
-    riscv32_backend.emit_mod64 = riscv32_emit_mod64;
-    riscv32_backend.emit_udiv64 = riscv32_emit_udiv64;
-    riscv32_backend.emit_umod64 = riscv32_emit_umod64;
+    riscv32_backend.int128.emit_div64 = riscv32_emit_div64;
+    riscv32_backend.int128.emit_mod64 = riscv32_emit_mod64;
+    riscv32_backend.int128.emit_udiv64 = riscv32_emit_udiv64;
+    riscv32_backend.int128.emit_umod64 = riscv32_emit_umod64;
     /* Sprint 174 (rv32 i64 Phase 4): 64-bit overflow check. */
-    riscv32_backend.emit_ovf_trap64 = riscv32_emit_ovf_trap64;
+    riscv32_backend.int128.emit_ovf_trap64 = riscv32_emit_ovf_trap64;
 }

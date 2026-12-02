@@ -75,36 +75,36 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
 
 /* Emit function prologue directly (without IR instruction) */
 void emit_prologue_asm(ZeroCCCompiler *c, size_t frame_size) {
-    if (BE(c)->emit_prologue_asm) {
-        BE(c)->emit_prologue_asm(c, frame_size);
+    if (BE(c)->core.emit_prologue_asm) {
+        BE(c)->core.emit_prologue_asm(c, frame_size);
     }
-    if (c->lowering.has_stack_protector && BE(c)->emit_stack_guard_init_asm) {
+    if (c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_init_asm) {
         FILE *out = c->asm_out ? c->asm_out : stdout;
-        BE(c)->emit_stack_guard_init_asm(c, c->lowering.canary_stack_off, out);
+        BE(c)->core.emit_stack_guard_init_asm(c, c->lowering.canary_stack_off, out);
     }
 }
 
 static void emit_load_sized_asm(ZeroCCCompiler *c, int phys_dst, int phys_addr, int size_bytes, FILE *out) {
-    if (BE(c)->emit_load_sized_asm) {
-        BE(c)->emit_load_sized_asm(c, phys_dst, phys_addr, size_bytes, out);
+    if (BE(c)->core.emit_load_sized_asm) {
+        BE(c)->core.emit_load_sized_asm(c, phys_dst, phys_addr, size_bytes, out);
     }
 }
 
 static void emit_store_sized_asm(ZeroCCCompiler *c, int phys_val, int phys_addr, int size_bytes, FILE *out) {
-    if (BE(c)->emit_store_sized_asm) {
-        BE(c)->emit_store_sized_asm(c, phys_val, phys_addr, size_bytes, out);
+    if (BE(c)->core.emit_store_sized_asm) {
+        BE(c)->core.emit_store_sized_asm(c, phys_val, phys_addr, size_bytes, out);
     }
 }
 
 static void emit_test_zero_asm(ZeroCCCompiler *c, int phys_reg, FILE *out) {
-    if (BE(c)->emit_test_zero_asm) {
-        BE(c)->emit_test_zero_asm(c, phys_reg, out);
+    if (BE(c)->core.emit_test_zero_asm) {
+        BE(c)->core.emit_test_zero_asm(c, phys_reg, out);
     }
 }
 
 static void emit_cmp_regs_asm(ZeroCCCompiler *c, int phys_reg1, int phys_reg2, FILE *out) {
-    if (BE(c)->emit_cmp_regs_asm) {
-        BE(c)->emit_cmp_regs_asm(c, phys_reg1, phys_reg2, out);
+    if (BE(c)->core.emit_cmp_regs_asm) {
+        BE(c)->core.emit_cmp_regs_asm(c, phys_reg1, phys_reg2, out);
     }
 }
 
@@ -119,21 +119,21 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
     switch (instr->op) {
         /* Trap (__builtin_trap / __builtin_unreachable) */
         case OP_TRAP:
-            if (BE(c)->emit_trap_asm) {
-                BE(c)->emit_trap_asm(c, out);
+            if (BE(c)->core.emit_trap_asm) {
+                BE(c)->core.emit_trap_asm(c, out);
             }
             return;
 
         case OP_SEMIHOSTING:
-            if (BE(c)->emit_semihosting_asm) {
-                BE(c)->emit_semihosting_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_semihosting_asm) {
+                BE(c)->core.emit_semihosting_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         /* Data Movement */
         case OP_MOV_IMM:
-            if (BE(c)->emit_mov_imm_asm) {
-                BE(c)->emit_mov_imm_asm(c, phys_dst, instr->imm64, out);
+            if (BE(c)->core.emit_mov_imm_asm) {
+                BE(c)->core.emit_mov_imm_asm(c, phys_dst, instr->imm64, out);
             }
             return;
 
@@ -142,32 +142,32 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (phys_dst == phys_src1) {
                 return;
             }
-            if (BE(c)->emit_mov_reg_asm) {
-                BE(c)->emit_mov_reg_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->core.emit_mov_reg_asm) {
+                BE(c)->core.emit_mov_reg_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         case OP_MOV:  /* Load from stack */
-            if (BE(c)->emit_load_asm) {
-                BE(c)->emit_load_asm(c, phys_dst, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
+            if (BE(c)->core.emit_load_asm) {
+                BE(c)->core.emit_load_asm(c, phys_dst, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
             }
             return;
 
         case OP_MOV_MEM:  /* Store to stack */
-            if (BE(c)->emit_store_asm) {
-                BE(c)->emit_store_asm(c, phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
+            if (BE(c)->core.emit_store_asm) {
+                BE(c)->core.emit_store_asm(c, phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
             }
             return;
 
         case OP_LEA:
-            if (BE(c)->emit_lea_asm) {
-                BE(c)->emit_lea_asm(c, phys_dst, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
+            if (BE(c)->core.emit_lea_asm) {
+                BE(c)->core.emit_lea_asm(c, phys_dst, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
             }
             return;
 
         case OP_DEREF:
-            if (BE(c)->emit_deref_asm) {
-                BE(c)->emit_deref_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->core.emit_deref_asm) {
+                BE(c)->core.emit_deref_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
@@ -201,14 +201,14 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         /* Arithmetic */
         case OP_ADD:
-            if (BE(c)->emit_add_asm) {
-                BE(c)->emit_add_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_add_asm) {
+                BE(c)->core.emit_add_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_SUB:
-            if (BE(c)->emit_sub_asm) {
-                BE(c)->emit_sub_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_sub_asm) {
+                BE(c)->core.emit_sub_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
@@ -224,23 +224,23 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 int width = zc_ovf_trap_width(c, instr);
                 int op = (int)instr->imm;
                 if (c->isa == ISA_RISCV32 && width == 8) {
-                    if (BE(c)->emit_ovf_trap64_asm) {
-                        BE(c)->emit_ovf_trap64_asm(c, phys_dst, g64_dhi,
+                    if (BE(c)->int128.emit_ovf_trap64_asm) {
+                        BE(c)->int128.emit_ovf_trap64_asm(c, phys_dst, g64_dhi,
                                                       phys_src1, g64_s1hi,
                                                       phys_src2, g64_s2hi,
                                                       width, op, out);
                     }
-                } else if (BE(c)->emit_ovf_trap_asm) {
-                    BE(c)->emit_ovf_trap_asm(c, phys_dst, phys_src1, phys_src2, width, op, out);
+                } else if (BE(c)->core.emit_ovf_trap_asm) {
+                    BE(c)->core.emit_ovf_trap_asm(c, phys_dst, phys_src1, phys_src2, width, op, out);
                 }
                 return;
             }
             int width = zc_ovf_trap_width(c, instr);
             int spill_dst_local = regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_dest);
             bool is_spilled = (spill_dst_local >= 0);
-            const char *reg = BE(c)->get_hw_reg_name(phys_dst);
+            const char *reg = BE(c)->core.get_hw_reg_name(phys_dst);
             int scratch = is_spilled ? BE(c)->scratch_reg2 : BE(c)->scratch_reg1;
-            const char *scratch_name = BE(c)->get_hw_reg_name(scratch);
+            const char *scratch_name = BE(c)->core.get_hw_reg_name(scratch);
 
             /* Unique label for the trap target (no IR OP_LABEL needed). */
             uint32_t trap_lbl = c->ir_ovf_label++;
@@ -293,8 +293,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     fprintf(out, "%s:\n", lbl);
                     return;
                 } else if (op == ZC_OVF_OP_PTR_OVERFLOW) {
-                    const char *rbase = (phys_src1 >= 0) ? BE(c)->get_hw_reg_name(phys_src1) : NULL;
-                    const char *roff = (phys_src2 >= 0) ? BE(c)->get_hw_reg_name(phys_src2) : NULL;
+                    const char *rbase = (phys_src1 >= 0) ? BE(c)->core.get_hw_reg_name(phys_src1) : NULL;
+                    const char *roff = (phys_src2 >= 0) ? BE(c)->core.get_hw_reg_name(phys_src2) : NULL;
                     if (rbase && roff) {
                         uint32_t neg_lbl = c->ir_ovf_label++;
                         char neg_lbl_s[32];
@@ -376,7 +376,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         }
 
         case OP_ASAN_CHECK: {
-            const char *reg = BE(c)->get_hw_reg_name(phys_src1);
+            const char *reg = BE(c)->core.get_hw_reg_name(phys_src1);
             int size = (int)instr->imm;
             int is_write = (int)instr->imm64;
             uint32_t check_id = c->asm_san_check_seq++;
@@ -402,115 +402,115 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 fprintf(out, "\tmovl\t%%r10d, %%ecx\n");
                 fprintf(out, "\tcall\t__asan_report_error\n");
                 fprintf(out, ".Lasan_ok_%u:\n", check_id);
-            } else if (BE(c)->emit_asan_check_asm) {
-                BE(c)->emit_asan_check_asm(c, phys_src1, size, is_write, out);
+            } else if (BE(c)->core.emit_asan_check_asm) {
+                BE(c)->core.emit_asan_check_asm(c, phys_src1, size, is_write, out);
             }
             return;
         }
 
         case OP_MUL:
-            if (BE(c)->emit_mul_asm) {
-                BE(c)->emit_mul_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_mul_asm) {
+                BE(c)->core.emit_mul_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_DIV:
-            if (BE(c)->emit_div_asm) {
+            if (BE(c)->core.emit_div_asm) {
                 c->lowering.div_is_unsigned = zc_div_is_unsigned(c, instr);
-                BE(c)->emit_div_asm(c, phys_dst, phys_src1, phys_src2, out);
+                BE(c)->core.emit_div_asm(c, phys_dst, phys_src1, phys_src2, out);
                 c->lowering.div_is_unsigned = 0;
             }
             return;
 
         case OP_MOD:
-            if (BE(c)->emit_mod_asm) {
+            if (BE(c)->core.emit_mod_asm) {
                 c->lowering.div_is_unsigned = zc_div_is_unsigned(c, instr);
-                BE(c)->emit_mod_asm(c, phys_dst, phys_src1, phys_src2, out);
+                BE(c)->core.emit_mod_asm(c, phys_dst, phys_src1, phys_src2, out);
                 c->lowering.div_is_unsigned = 0;
             }
             return;
 
         case OP_AND:
-            if (BE(c)->emit_and_asm) {
-                BE(c)->emit_and_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_and_asm) {
+                BE(c)->core.emit_and_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_OR:
-            if (BE(c)->emit_or_asm) {
-                BE(c)->emit_or_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_or_asm) {
+                BE(c)->core.emit_or_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_XOR:
-            if (BE(c)->emit_xor_asm) {
-                BE(c)->emit_xor_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_xor_asm) {
+                BE(c)->core.emit_xor_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_SHL:
-            if (BE(c)->emit_shl_asm) {
-                BE(c)->emit_shl_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_shl_asm) {
+                BE(c)->core.emit_shl_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_SHR:
-            if (BE(c)->emit_shr_asm) {
-                BE(c)->emit_shr_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_shr_asm) {
+                BE(c)->core.emit_shr_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_SAR:
-            if (BE(c)->emit_sar_asm) {
-                BE(c)->emit_sar_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_sar_asm) {
+                BE(c)->core.emit_sar_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_NEG:
-            if (BE(c)->emit_neg_asm) {
-                BE(c)->emit_neg_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->core.emit_neg_asm) {
+                BE(c)->core.emit_neg_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* In-place ALU ops (Sprint 40: previously fell through to the
          * `# UNKNOWN` default, making -S output silently wrong). */
         case OP_ADD_IMM:
-            if (BE(c)->emit_add_imm_asm) {
-                BE(c)->emit_add_imm_asm(c, phys_dst, instr->imm, out);
+            if (BE(c)->core.emit_add_imm_asm) {
+                BE(c)->core.emit_add_imm_asm(c, phys_dst, instr->imm, out);
             }
             return;
 
         case OP_SUB_IMM:
-            if (BE(c)->emit_sub_imm_asm) {
-                BE(c)->emit_sub_imm_asm(c, phys_dst, instr->imm, out);
+            if (BE(c)->core.emit_sub_imm_asm) {
+                BE(c)->core.emit_sub_imm_asm(c, phys_dst, instr->imm, out);
             }
             return;
 
         case OP_INC:
-            if (BE(c)->emit_inc_asm) {
-                BE(c)->emit_inc_asm(c, phys_dst, out);
+            if (BE(c)->core.emit_inc_asm) {
+                BE(c)->core.emit_inc_asm(c, phys_dst, out);
             }
             return;
 
         case OP_DEC:
-            if (BE(c)->emit_dec_asm) {
-                BE(c)->emit_dec_asm(c, phys_dst, out);
+            if (BE(c)->core.emit_dec_asm) {
+                BE(c)->core.emit_dec_asm(c, phys_dst, out);
             }
             return;
 
         case OP_NOT:
-            if (BE(c)->emit_not_asm) {
-                BE(c)->emit_not_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->core.emit_not_asm) {
+                BE(c)->core.emit_not_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* Logical NOT: test src,src + setcc EQ + movzbq - mirrors the MC
          * emitter (OP_LNOT in ast_lowering_mc.c). */
         case OP_LNOT: {
-            const char *r = BE(c)->get_hw_reg_name(phys_src1);
+            const char *r = BE(c)->core.get_hw_reg_name(phys_src1);
             fprintf(out, "\ttestq\t%%%s,%%%s\n", r, r);
-            if (BE(c)->emit_cond_set_asm) {
-                BE(c)->emit_cond_set_asm(c, phys_dst, CC_EQ, out);
+            if (BE(c)->core.emit_cond_set_asm) {
+                BE(c)->core.emit_cond_set_asm(c, phys_dst, CC_EQ, out);
             }
             return;
         }
@@ -529,8 +529,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             int width = (instr->op == OP_SEXT16 || instr->op == OP_ZEXT16) ? 2
                          : (instr->op == OP_SEXT32 || instr->op == OP_ZEXT32) ? 4 : 1;
             int sign = (instr->op >= OP_SEXT8 && instr->op <= OP_SEXT32) ? 1 : 0;
-            if (BE(c)->emit_extend_asm) {
-                BE(c)->emit_extend_asm(c, phys_dst, phys_src1, width, sign, out);
+            if (BE(c)->core.emit_extend_asm) {
+                BE(c)->core.emit_extend_asm(c, phys_dst, phys_src1, width, sign, out);
             }
             return;
         }
@@ -547,17 +547,17 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             c->lowering.cmp_is_64 = 0;  /* a 32-bit compare (Sprint 170) */
             c->lowering.cmp_src1 = phys_src1;
             c->lowering.cmp_src2 = phys_src2;
-            if (cmp_fp && BE(c)->emit_fp_cmp_asm) {
-                BE(c)->emit_fp_cmp_asm(c, phys_src1, phys_src2, out);
-            } else if (BE(c)->emit_cmp_asm) {
-                BE(c)->emit_cmp_asm(c, phys_src1, phys_src2, out);
+            if (cmp_fp && BE(c)->core.emit_fp_cmp_asm) {
+                BE(c)->core.emit_fp_cmp_asm(c, phys_src1, phys_src2, out);
+            } else if (BE(c)->core.emit_cmp_asm) {
+                BE(c)->core.emit_cmp_asm(c, phys_src1, phys_src2, out);
             }
             return;
         }
 
         case OP_COND_SET:
-            if (BE(c)->emit_cond_set_asm) {
-                BE(c)->emit_cond_set_asm(c, phys_dst, instr->cond, out);
+            if (BE(c)->core.emit_cond_set_asm) {
+                BE(c)->core.emit_cond_set_asm(c, phys_dst, instr->cond, out);
             }
             return;
 
@@ -587,7 +587,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
              * second). MC counterpart in ast_lowering_mc.c. */
             bool nl_landing = false;
             if (c->lowering.omit_frame_pointer && c->lowering.fp_snap_off > 0 &&
-                BE(c)->emit_load_asm) {
+                BE(c)->core.emit_load_asm) {
                 const ZeroCCFunction *lf = &c->functions[func_idx];
                 for (int li = 0; li < lf->nl_label_count; li++) {
                     if (lf->nl_label_ir[li] == (uint32_t)instr->label_idx) {
@@ -596,16 +596,16 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     }
                 }
             }
-            if (nl_landing && BE(c)->emit_label_asm) {
+            if (nl_landing && BE(c)->core.emit_label_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
-                BE(c)->emit_label_asm(c, lbl_buf, out);
-                BE(c)->emit_load_asm(c, BE(c)->fp_reg, zero_cc_frame_base_reg(c),
+                BE(c)->core.emit_label_asm(c, lbl_buf, out);
+                BE(c)->core.emit_load_asm(c, BE(c)->fp_reg, zero_cc_frame_base_reg(c),
                                      zero_cc_frame_disp(c, -c->lowering.fp_snap_off), out);
-            } else if (BE(c)->emit_label_asm) {
+            } else if (BE(c)->core.emit_label_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
-                BE(c)->emit_label_asm(c, lbl_buf, out);
+                BE(c)->core.emit_label_asm(c, lbl_buf, out);
             }
             return;
 
@@ -625,93 +625,93 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 !c->lowering.has_stack_protector &&
                 c->lowering.static_local_rt_off == 0 &&
                 c->regalloc.used_callee_saved_gpr_mask == 0 &&
-                BE(c)->emit_epilogue_asm) {
-                BE(c)->emit_epilogue_asm(c);
+                BE(c)->core.emit_epilogue_asm) {
+                BE(c)->core.emit_epilogue_asm(c);
                 return;
             }
-            if (BE(c)->emit_jmp_asm) {
+            if (BE(c)->core.emit_jmp_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
-                BE(c)->emit_jmp_asm(c, lbl_buf, out);
+                BE(c)->core.emit_jmp_asm(c, lbl_buf, out);
             }
             return;
         }
 
         case OP_JE:
-            if (BE(c)->emit_jeq_asm) {
+            if (BE(c)->core.emit_jeq_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
-                const char *src_name = BE(c)->get_hw_reg_name(phys_src1);
+                const char *src_name = BE(c)->core.get_hw_reg_name(phys_src1);
                 if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
                     fprintf(out, "\tbeq\t%s, zero, %s\n", src_name, lbl_buf);
                     return;
                 }
                 emit_test_zero_asm(c, phys_src1, out);
-                BE(c)->emit_jeq_asm(c, lbl_buf, out);
+                BE(c)->core.emit_jeq_asm(c, lbl_buf, out);
             }
             return;
 
         case OP_JNE:
-            if (BE(c)->emit_jne_asm) {
+            if (BE(c)->core.emit_jne_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
-                const char *src_name = BE(c)->get_hw_reg_name(phys_src1);
+                const char *src_name = BE(c)->core.get_hw_reg_name(phys_src1);
                 if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
                     fprintf(out, "\tbne\t%s, zero, %s\n", src_name, lbl_buf);
                     return;
                 }
                 emit_test_zero_asm(c, phys_src1, out);
-                BE(c)->emit_jne_asm(c, lbl_buf, out);
+                BE(c)->core.emit_jne_asm(c, lbl_buf, out);
             }
             return;
 
         case OP_JL:
-            if (BE(c)->emit_jlt_asm) {
+            if (BE(c)->core.emit_jlt_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
                 emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
-                BE(c)->emit_jlt_asm(c, lbl_buf, out);
+                BE(c)->core.emit_jlt_asm(c, lbl_buf, out);
             }
             return;
 
         case OP_JLE:
-            if (BE(c)->emit_jle_asm) {
+            if (BE(c)->core.emit_jle_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
                 emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
-                BE(c)->emit_jle_asm(c, lbl_buf, out);
+                BE(c)->core.emit_jle_asm(c, lbl_buf, out);
             }
             return;
 
         case OP_JG:
-            if (BE(c)->emit_jgt_asm) {
+            if (BE(c)->core.emit_jgt_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
                 emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
-                BE(c)->emit_jgt_asm(c, lbl_buf, out);
+                BE(c)->core.emit_jgt_asm(c, lbl_buf, out);
             }
             return;
 
         case OP_JCOND:
-            if (BE(c)->emit_jeq_asm || BE(c)->emit_jne_asm || BE(c)->emit_jlt_asm ||
-                BE(c)->emit_jle_asm || BE(c)->emit_jgt_asm || BE(c)->emit_jge_asm) {
+            if (BE(c)->core.emit_jeq_asm || BE(c)->core.emit_jne_asm || BE(c)->core.emit_jlt_asm ||
+                BE(c)->core.emit_jle_asm || BE(c)->core.emit_jgt_asm || BE(c)->core.emit_jge_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
                 emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
                 switch (instr->cond) {
-                    case 0: if (BE(c)->emit_jlt_asm) BE(c)->emit_jlt_asm(c, lbl_buf, out); break;
-                    case 1: if (BE(c)->emit_jle_asm) BE(c)->emit_jle_asm(c, lbl_buf, out); break;
-                    case 2: if (BE(c)->emit_jgt_asm) BE(c)->emit_jgt_asm(c, lbl_buf, out); break;
-                    case 3: if (BE(c)->emit_jge_asm) BE(c)->emit_jge_asm(c, lbl_buf, out); break;
-                    case 4: if (BE(c)->emit_jeq_asm) BE(c)->emit_jeq_asm(c, lbl_buf, out); break;
-                    case 5: if (BE(c)->emit_jne_asm) BE(c)->emit_jne_asm(c, lbl_buf, out); break;
+                    case 0: if (BE(c)->core.emit_jlt_asm) BE(c)->core.emit_jlt_asm(c, lbl_buf, out); break;
+                    case 1: if (BE(c)->core.emit_jle_asm) BE(c)->core.emit_jle_asm(c, lbl_buf, out); break;
+                    case 2: if (BE(c)->core.emit_jgt_asm) BE(c)->core.emit_jgt_asm(c, lbl_buf, out); break;
+                    case 3: if (BE(c)->core.emit_jge_asm) BE(c)->core.emit_jge_asm(c, lbl_buf, out); break;
+                    case 4: if (BE(c)->core.emit_jeq_asm) BE(c)->core.emit_jeq_asm(c, lbl_buf, out); break;
+                    case 5: if (BE(c)->core.emit_jne_asm) BE(c)->core.emit_jne_asm(c, lbl_buf, out); break;
                 }
             }
             return;
 
         case OP_LEA_RIP: {
             size_t rodata_offset = (size_t)instr->imm64;
-            const char *dst_name = BE(c)->get_hw_reg_name(phys_dst);
+            const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
             if (c->isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, .Lrodata+%zu\n", dst_name, rodata_offset);
                 fprintf(out, "\tadd\t%s, %s, :lo12:.Lrodata+%zu\n", dst_name, dst_name, rodata_offset);
@@ -765,7 +765,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
              * owner's label directly. */
             size_t owner = (instr->imm64 != 0) ? (size_t)(instr->imm64 - 1) : (size_t)func_idx;
             snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", owner, (unsigned)instr->label_idx);
-            const char *dst_name = BE(c)->get_hw_reg_name(phys_dst);
+            const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
             if (c->isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, %s\n", dst_name, lbl_buf);
                 fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, lbl_buf);
@@ -778,7 +778,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         }
 
         case OP_JMP_INDIRECT: {
-            const char *src_name = BE(c)->get_hw_reg_name(phys_src1);
+            const char *src_name = BE(c)->core.get_hw_reg_name(phys_src1);
             if (c->isa == ISA_AARCH64) {
                 fprintf(out, "\tbr\t%s\n", src_name);
             } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
@@ -796,8 +796,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             char tlbl[64];
             snprintf(tlbl, sizeof(tlbl), ".L%zu_%u",
                      (size_t)instr->imm64, (unsigned)instr->label_idx);
-            const char *r1 = BE(c)->get_hw_reg_name(phys_src1);
-            const char *r2 = BE(c)->get_hw_reg_name(phys_src2);
+            const char *r1 = BE(c)->core.get_hw_reg_name(phys_src1);
+            const char *r2 = BE(c)->core.get_hw_reg_name(phys_src2);
             if (c->isa == ISA_AARCH64) {
                 fprintf(out, "\tmov\tx29, %s\n\tmov\tsp, %s\n\tb\t%s\n", r1, r2, tlbl);
             } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
@@ -810,14 +810,14 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         case OP_SETJMP: {
             int s2 = BE(c)->scratch_reg2;
-            int ret_reg = BE(c)->get_int_reg ? BE(c)->get_int_reg(VREG_0) : 0;
+            int ret_reg = BE(c)->core.get_int_reg ? BE(c)->core.get_int_reg(VREG_0) : 0;
             int32_t w = (int32_t)zc_target_slot_size(c);
             char lbl_buf[64];
             snprintf(lbl_buf, sizeof(lbl_buf), ".Lsetjmp_%zu_%u", func_idx, (unsigned)instr->label_idx);
-            const char *s2_name = BE(c)->get_hw_reg_name(s2);
-            BE(c)->emit_store_asm(c, BE(c)->fp_reg, phys_src1, 0, out);
-            BE(c)->emit_mov_reg_asm(c, s2, BE(c)->sp_reg, out);
-            BE(c)->emit_store_asm(c, s2, phys_src1, 2 * w, out);
+            const char *s2_name = BE(c)->core.get_hw_reg_name(s2);
+            BE(c)->core.emit_store_asm(c, BE(c)->fp_reg, phys_src1, 0, out);
+            BE(c)->core.emit_mov_reg_asm(c, s2, BE(c)->sp_reg, out);
+            BE(c)->core.emit_store_asm(c, s2, phys_src1, 2 * w, out);
             if (c->isa == ISA_AARCH64) {
                 fprintf(out, "\tadr\t%s, %s\n", s2_name, lbl_buf);
             } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
@@ -825,8 +825,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             } else {
                 fprintf(out, "\tleaq\t%s(%%rip), %%%s\n", lbl_buf, s2_name);
             }
-            BE(c)->emit_store_asm(c, s2, phys_src1, 1 * w, out);
-            BE(c)->emit_mov_imm_asm(c, ret_reg, 0, out);
+            BE(c)->core.emit_store_asm(c, s2, phys_src1, 1 * w, out);
+            BE(c)->core.emit_mov_imm_asm(c, ret_reg, 0, out);
             fprintf(out, "%s:\n", lbl_buf);
             return;
         }
@@ -834,19 +834,19 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_LONGJMP: {
             int s1 = BE(c)->scratch_reg1;
             int s2 = BE(c)->scratch_reg2;
-            int ret_reg = BE(c)->get_int_reg ? BE(c)->get_int_reg(VREG_0) : 0;
+            int ret_reg = BE(c)->core.get_int_reg ? BE(c)->core.get_int_reg(VREG_0) : 0;
             int32_t w = (int32_t)zc_target_slot_size(c);
-            const char *s2_name = BE(c)->get_hw_reg_name(s2);
+            const char *s2_name = BE(c)->core.get_hw_reg_name(s2);
             if (s1 != phys_src1) {
-                BE(c)->emit_mov_reg_asm(c, s1, phys_src1, out);
+                BE(c)->core.emit_mov_reg_asm(c, s1, phys_src1, out);
             }
             if (ret_reg != phys_src2) {
-                BE(c)->emit_mov_reg_asm(c, ret_reg, phys_src2, out);
+                BE(c)->core.emit_mov_reg_asm(c, ret_reg, phys_src2, out);
             }
-            BE(c)->emit_load_asm(c, BE(c)->fp_reg, s1, 0, out);
-            BE(c)->emit_load_asm(c, s2, s1, 2 * w, out);
-            BE(c)->emit_mov_reg_asm(c, BE(c)->sp_reg, s2, out);
-            BE(c)->emit_load_asm(c, s2, s1, 1 * w, out);
+            BE(c)->core.emit_load_asm(c, BE(c)->fp_reg, s1, 0, out);
+            BE(c)->core.emit_load_asm(c, s2, s1, 2 * w, out);
+            BE(c)->core.emit_mov_reg_asm(c, BE(c)->sp_reg, s2, out);
+            BE(c)->core.emit_load_asm(c, s2, s1, 1 * w, out);
             if (c->isa == ISA_AARCH64) {
                 fprintf(out, "\tbr\t%s\n", s2_name);
             } else if (c->isa == ISA_AARCH32) {
@@ -868,7 +868,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 r->is_call = false;
                 r->is_tls = false;
             }
-            const char *dst_name = BE(c)->get_hw_reg_name(phys_dst);
+            const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
             if (c->isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, %s\n", dst_name, symbol_name);
                 fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, symbol_name);
@@ -895,7 +895,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 r->is_call = false;
                 r->is_tls = true;
             }
-            const char *dst_name = BE(c)->get_hw_reg_name(phys_dst);
+            const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
             if (c->isa != ISA_X86_64) {
                 /* Unreachable: the TLS backend rejects other ISAs. */
                 fprintf(out, "\tmovq\t$0,%%%s\n", dst_name);
@@ -954,11 +954,11 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 n++;
             }
 
-            if (BE(c)->emit_call_asm) {
+            if (BE(c)->core.emit_call_asm) {
                 c->lowering.current_call_is_sibling = ((instr->alias_group & ZC_CALL_FLAG_SIBLING) != 0);
                 c->lowering.current_call_is_ms_abi = ((instr->alias_group & ZC_CALL_FLAG_MS_ABI) != 0);
                 c->asm_call_seq++;  /* index into the lowering ir_ctx call tables */
-                BE(c)->emit_call_asm(c, func_name, n, unpacked_temps, unpacked_is_fp, unpacked_stack_pos, out);
+                BE(c)->core.emit_call_asm(c, func_name, n, unpacked_temps, unpacked_is_fp, unpacked_stack_pos, out);
                 c->lowering.current_call_is_sibling = false;
                 c->lowering.current_call_is_ms_abi = false;
             }
@@ -984,8 +984,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 if (ca_instr->cond != 0) continue; /* syscall args are integer */
                 unpacked_temps[n++] = (int)ca_instr->temp_src1;
             }
-            if (BE(c)->emit_syscall_asm) {
-                BE(c)->emit_syscall_asm(c, n, unpacked_temps, out);
+            if (BE(c)->core.emit_syscall_asm) {
+                BE(c)->core.emit_syscall_asm(c, n, unpacked_temps, out);
             } else {
                 fprintf(out, "\t# SYSCALL (unsupported on this target)\n");
             }
@@ -1010,8 +1010,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 if (ca_instr->cond != 0) continue; /* clone args are integer */
                 unpacked_temps[n++] = (int)ca_instr->temp_src1;
             }
-            if (BE(c)->emit_clone_asm) {
-                BE(c)->emit_clone_asm(c, n, unpacked_temps, out);
+            if (BE(c)->core.emit_clone_asm) {
+                BE(c)->core.emit_clone_asm(c, n, unpacked_temps, out);
             } else {
                 fprintf(out, "\t# CLONE (unsupported on this target)\n");
             }
@@ -1019,103 +1019,103 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         }
 
         case OP_RET:
-            if (BE(c)->emit_ret_asm) {
-                BE(c)->emit_ret_asm(c, out);
+            if (BE(c)->core.emit_ret_asm) {
+                BE(c)->core.emit_ret_asm(c, out);
             }
             return;
 
         /* Floating Point */
         case OP_FLOAD:
-            if (BE(c)->emit_load_fp_asm) {
-                BE(c)->emit_load_fp_asm(c, phys_dst, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
+            if (BE(c)->core.emit_load_fp_asm) {
+                BE(c)->core.emit_load_fp_asm(c, phys_dst, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
             }
             return;
 
         case OP_FSTORE:
-            if (BE(c)->emit_store_fp_asm) {
-                BE(c)->emit_store_fp_asm(c, phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
+            if (BE(c)->core.emit_store_fp_asm) {
+                BE(c)->core.emit_store_fp_asm(c, phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, (int32_t)instr->imm64), out);
             }
             return;
 
         /* x87 80-bit extended ops for long-double ABI interop (x86-64 SysV). */
         case OP_FLD_M64REAL: {
-            const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
+            const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
             int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
             fprintf(out, "\tfldl\t%d(%%%s)\n", disp, base_name);
             return;
         }
         case OP_FSTP_M64REAL: {
-            const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
+            const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
             int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
             fprintf(out, "\tfstpl\t%d(%%%s)\n", disp, base_name);
             return;
         }
         case OP_FSTP_M80REAL: {
-            const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
+            const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
             int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
             fprintf(out, "\tfstpt\t%d(%%%s)\n", disp, base_name);
             return;
         }
 
         case OP_FADD:
-            if (BE(c)->emit_fp_add_asm) {
-                BE(c)->emit_fp_add_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_fp_add_asm) {
+                BE(c)->core.emit_fp_add_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_FSUB:
-            if (BE(c)->emit_fp_sub_asm) {
-                BE(c)->emit_fp_sub_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_fp_sub_asm) {
+                BE(c)->core.emit_fp_sub_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_FMUL:
-            if (BE(c)->emit_fp_mul_asm) {
-                BE(c)->emit_fp_mul_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_fp_mul_asm) {
+                BE(c)->core.emit_fp_mul_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_FDIV:
-            if (BE(c)->emit_fp_div_asm) {
-                BE(c)->emit_fp_div_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_fp_div_asm) {
+                BE(c)->core.emit_fp_div_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_FMOV:
-            if (BE(c)->emit_fp_mov_asm) {
-                BE(c)->emit_fp_mov_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->core.emit_fp_mov_asm) {
+                BE(c)->core.emit_fp_mov_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         case OP_CVTSI2SD:
-            if (BE(c)->emit_fp_cvtsf_asm) {
-                BE(c)->emit_fp_cvtsf_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->core.emit_fp_cvtsf_asm) {
+                BE(c)->core.emit_fp_cvtsf_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         case OP_CVTTSD2SI:
-            if (BE(c)->emit_fp_cvtsi_asm) {
-                BE(c)->emit_fp_cvtsi_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->core.emit_fp_cvtsi_asm) {
+                BE(c)->core.emit_fp_cvtsi_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* VLA */
         case OP_VLA_ALLOC:
             c->lowering.vla.cur_sp_slot_disp = instr->imm;
-            if (BE(c)->emit_vla_alloc_asm) {
-                BE(c)->emit_vla_alloc_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->core.emit_vla_alloc_asm) {
+                BE(c)->core.emit_vla_alloc_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* Parameter saving */
         case OP_PARAM_SAVE_INT:
-            if (BE(c)->emit_param_save_int_asm) {
-                BE(c)->emit_param_save_int_asm(c, (int)instr->imm, (int32_t)instr->imm64, out);
+            if (BE(c)->core.emit_param_save_int_asm) {
+                BE(c)->core.emit_param_save_int_asm(c, (int)instr->imm, (int32_t)instr->imm64, out);
             }
             return;
         case OP_PARAM_SAVE_FP:
-            if (BE(c)->emit_param_save_fp_asm) {
-                BE(c)->emit_param_save_fp_asm(c, (int)instr->imm, (int32_t)instr->imm64, (int)instr->cond, out);
+            if (BE(c)->core.emit_param_save_fp_asm) {
+                BE(c)->core.emit_param_save_fp_asm(c, (int)instr->imm, (int32_t)instr->imm64, (int)instr->cond, out);
             }
             return;
         case OP_PARAM_LOAD: {
@@ -1124,233 +1124,233 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (is_fp) {
                 if (arg_idx >= 0 && arg_idx < BE(c)->conv->fp_arg_reg_count) {
                     int src_reg = BE(c)->conv->fp_arg_regs[arg_idx];
-                    if (phys_dst != src_reg && BE(c)->emit_fp_mov_asm) {
-                        BE(c)->emit_fp_mov_asm(c, phys_dst, src_reg, out);
+                    if (phys_dst != src_reg && BE(c)->core.emit_fp_mov_asm) {
+                        BE(c)->core.emit_fp_mov_asm(c, phys_dst, src_reg, out);
                     }
                 }
             } else {
                 if (arg_idx >= 0 && arg_idx < BE(c)->conv->int_arg_reg_count) {
                     int src_reg = BE(c)->conv->int_arg_regs[arg_idx];
-                    if (phys_dst != src_reg && BE(c)->emit_mov_reg_asm) {
-                        BE(c)->emit_mov_reg_asm(c, phys_dst, src_reg, out);
+                    if (phys_dst != src_reg && BE(c)->core.emit_mov_reg_asm) {
+                        BE(c)->core.emit_mov_reg_asm(c, phys_dst, src_reg, out);
                     }
                 }
             }
             return;
         }
         case OP_VARIADIC_SPILL:
-            if (BE(c)->emit_variadic_spill_asm) {
-                BE(c)->emit_variadic_spill_asm(c, (int)instr->imm, (int32_t)instr->imm64, out);
+            if (BE(c)->core.emit_variadic_spill_asm) {
+                BE(c)->core.emit_variadic_spill_asm(c, (int)instr->imm, (int32_t)instr->imm64, out);
             }
             return;
 
         /* SIMD/Vector Operations - Scalar Single-Precision */
         case OP_VADDSS:
-            if (BE(c)->emit_vaddss_asm) {
-                BE(c)->emit_vaddss_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vaddss_asm) {
+                BE(c)->simd128.emit_vaddss_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VSUBSS:
-            if (BE(c)->emit_vsubss_asm) {
-                BE(c)->emit_vsubss_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vsubss_asm) {
+                BE(c)->simd128.emit_vsubss_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VMULSS:
-            if (BE(c)->emit_vmulss_asm) {
-                BE(c)->emit_vmulss_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vmulss_asm) {
+                BE(c)->simd128.emit_vmulss_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VDIVSS:
-            if (BE(c)->emit_vdivss_asm) {
-                BE(c)->emit_vdivss_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vdivss_asm) {
+                BE(c)->simd128.emit_vdivss_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VMOVSS:
-            if (BE(c)->emit_vmovss_asm) {
-                BE(c)->emit_vmovss_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->simd128.emit_vmovss_asm) {
+                BE(c)->simd128.emit_vmovss_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* SIMD/Vector Operations - Scalar Double-Precision */
         case OP_VADDSD:
-            if (BE(c)->emit_vaddsd_asm) {
-                BE(c)->emit_vaddsd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vaddsd_asm) {
+                BE(c)->simd128.emit_vaddsd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VSUBSD:
-            if (BE(c)->emit_vsubsd_asm) {
-                BE(c)->emit_vsubsd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vsubsd_asm) {
+                BE(c)->simd128.emit_vsubsd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VMULSD:
-            if (BE(c)->emit_vmulsd_asm) {
-                BE(c)->emit_vmulsd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vmulsd_asm) {
+                BE(c)->simd128.emit_vmulsd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VDIVSD:
-            if (BE(c)->emit_vdivsd_asm) {
-                BE(c)->emit_vdivsd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vdivsd_asm) {
+                BE(c)->simd128.emit_vdivsd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VMOVSD:
-            if (BE(c)->emit_vmovsd_asm) {
-                BE(c)->emit_vmovsd_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->simd128.emit_vmovsd_asm) {
+                BE(c)->simd128.emit_vmovsd_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* SIMD/Vector Operations - Packed Single-Precision */
         case OP_VADDPS:
-            if (BE(c)->emit_vaddps_asm) {
-                BE(c)->emit_vaddps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vaddps_asm) {
+                BE(c)->simd128.emit_vaddps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VSUBPS:
-            if (BE(c)->emit_vsubps_asm) {
-                BE(c)->emit_vsubps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vsubps_asm) {
+                BE(c)->simd128.emit_vsubps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VMULPS:
-            if (BE(c)->emit_vmulps_asm) {
-                BE(c)->emit_vmulps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vmulps_asm) {
+                BE(c)->simd128.emit_vmulps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VDIVPS:
-            if (BE(c)->emit_vdivps_asm) {
-                BE(c)->emit_vdivps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vdivps_asm) {
+                BE(c)->simd128.emit_vdivps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VMOVAPS:
-            if (BE(c)->emit_vmovaps_asm) {
-                BE(c)->emit_vmovaps_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->simd128.emit_vmovaps_asm) {
+                BE(c)->simd128.emit_vmovaps_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         case OP_VANDPS:
-            if (BE(c)->emit_vandps_asm) {
-                BE(c)->emit_vandps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vandps_asm) {
+                BE(c)->simd128.emit_vandps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VORPS:
-            if (BE(c)->emit_vorps_asm) {
-                BE(c)->emit_vorps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vorps_asm) {
+                BE(c)->simd128.emit_vorps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VXORPS:
-            if (BE(c)->emit_vxorps_asm) {
-                BE(c)->emit_vxorps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vxorps_asm) {
+                BE(c)->simd128.emit_vxorps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VSHUFPS:
-            if (BE(c)->emit_vshufps_asm) {
-                BE(c)->emit_vshufps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->rvv.emit_vshufps_asm) {
+                BE(c)->rvv.emit_vshufps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         /* SIMD/Vector Operations - Packed Double-Precision */
         case OP_VADDPD:
-            if (BE(c)->emit_vaddpd_asm) {
-                BE(c)->emit_vaddpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vaddpd_asm) {
+                BE(c)->simd128.emit_vaddpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VSUBPD:
-            if (BE(c)->emit_vsubpd_asm) {
-                BE(c)->emit_vsubpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vsubpd_asm) {
+                BE(c)->simd128.emit_vsubpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VMULPD:
-            if (BE(c)->emit_vmulpd_asm) {
-                BE(c)->emit_vmulpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vmulpd_asm) {
+                BE(c)->simd128.emit_vmulpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VDIVPD:
-            if (BE(c)->emit_vdivpd_asm) {
-                BE(c)->emit_vdivpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vdivpd_asm) {
+                BE(c)->simd128.emit_vdivpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         /* SIMD/Vector Operations - Packed Integer */
         case OP_VPADDB:
-            if (BE(c)->emit_vpaddb_asm) {
-                BE(c)->emit_vpaddb_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vpaddb_asm) {
+                BE(c)->simd128.emit_vpaddb_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VPSUBB:
-            if (BE(c)->emit_vpsubb_asm) {
-                BE(c)->emit_vpsubb_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vpsubb_asm) {
+                BE(c)->simd128.emit_vpsubb_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VPADDW:
-            if (BE(c)->emit_vpaddw_asm) {
-                BE(c)->emit_vpaddw_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vpaddw_asm) {
+                BE(c)->simd128.emit_vpaddw_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VPSUBW:
-            if (BE(c)->emit_vpsubw_asm) {
-                BE(c)->emit_vpsubw_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vpsubw_asm) {
+                BE(c)->simd128.emit_vpsubw_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VPMULLW:
-            if (BE(c)->emit_vpmullw_asm) {
-                BE(c)->emit_vpmullw_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vpmullw_asm) {
+                BE(c)->simd128.emit_vpmullw_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VPADDD:
-            if (BE(c)->emit_vpaddd_asm) {
-                BE(c)->emit_vpaddd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vpaddd_asm) {
+                BE(c)->simd128.emit_vpaddd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VPSUBD:
-            if (BE(c)->emit_vpsubd_asm) {
-                BE(c)->emit_vpsubd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vpsubd_asm) {
+                BE(c)->simd128.emit_vpsubd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VPMULLD:
-            if (BE(c)->emit_vpmulld_asm) {
-                BE(c)->emit_vpmulld_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd128.emit_vpmulld_asm) {
+                BE(c)->simd128.emit_vpmulld_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_VMOVAPD:
-            if (BE(c)->emit_vmovapd_asm) {
-                BE(c)->emit_vmovapd_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->simd128.emit_vmovapd_asm) {
+                BE(c)->simd128.emit_vmovapd_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* SIMD/Vector Memory Operations */
         case OP_VLOAD:
-            if (BE(c)->emit_vload_asm) {
-                BE(c)->emit_vload_asm(c, phys_dst, phys_src1, instr->imm, out);
+            if (BE(c)->simd128.emit_vload_asm) {
+                BE(c)->simd128.emit_vload_asm(c, phys_dst, phys_src1, instr->imm, out);
             }
             return;
 
         case OP_VLOADSS: {
-            const char *dst_name = BE(c)->get_vec_reg_name(phys_dst);
-            const char *addr_name = BE(c)->get_hw_reg_name(phys_src1);
+            const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
+            const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
             if (c->isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tldr\ts%s, [%s, #%d]\n", dst_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tldr\ts%s, [%s]\n", dst_name + 1, addr_name);
@@ -1374,8 +1374,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         }
 
         case OP_VLOADSD: {
-            const char *dst_name = BE(c)->get_vec_reg_name(phys_dst);
-            const char *addr_name = BE(c)->get_hw_reg_name(phys_src1);
+            const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
+            const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
             if (c->isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tldr\td%s, [%s, #%d]\n", dst_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tldr\td%s, [%s]\n", dst_name + 1, addr_name);
@@ -1392,359 +1392,359 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         }
 
         case OP_VSTORE:
-            if (BE(c)->emit_vstore_asm) {
-                BE(c)->emit_vstore_asm(c, phys_src2, phys_src1, instr->imm, out);
+            if (BE(c)->simd128.emit_vstore_asm) {
+                BE(c)->simd128.emit_vstore_asm(c, phys_src2, phys_src1, instr->imm, out);
             }
             return;
 
         /* SIMD 256-bit AVX Operations */
         case OP_V256_LOAD:
-            if (BE(c)->emit_v256_load_asm) {
-                BE(c)->emit_v256_load_asm(c, phys_dst, phys_src1, instr->imm, out);
+            if (BE(c)->simd256.emit_v256_load_asm) {
+                BE(c)->simd256.emit_v256_load_asm(c, phys_dst, phys_src1, instr->imm, out);
             }
             return;
 
         case OP_V256_STORE:
-            if (BE(c)->emit_v256_store_asm) {
-                BE(c)->emit_v256_store_asm(c, phys_src2, phys_src1, instr->imm, out);
+            if (BE(c)->simd256.emit_v256_store_asm) {
+                BE(c)->simd256.emit_v256_store_asm(c, phys_src2, phys_src1, instr->imm, out);
             }
             return;
 
         case OP_V256_ADDPS:
-            if (BE(c)->emit_v256_addps_asm) {
-                BE(c)->emit_v256_addps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_addps_asm) {
+                BE(c)->simd256.emit_v256_addps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_SUBPS:
-            if (BE(c)->emit_v256_subps_asm) {
-                BE(c)->emit_v256_subps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_subps_asm) {
+                BE(c)->simd256.emit_v256_subps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_MULPS:
-            if (BE(c)->emit_v256_mulps_asm) {
-                BE(c)->emit_v256_mulps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_mulps_asm) {
+                BE(c)->simd256.emit_v256_mulps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_DIVPS:
-            if (BE(c)->emit_v256_divps_asm) {
-                BE(c)->emit_v256_divps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_divps_asm) {
+                BE(c)->simd256.emit_v256_divps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_ADDPD:
-            if (BE(c)->emit_v256_addpd_asm) {
-                BE(c)->emit_v256_addpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_addpd_asm) {
+                BE(c)->simd256.emit_v256_addpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_SUBPD:
-            if (BE(c)->emit_v256_subpd_asm) {
-                BE(c)->emit_v256_subpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_subpd_asm) {
+                BE(c)->simd256.emit_v256_subpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_MULPD:
-            if (BE(c)->emit_v256_mulpd_asm) {
-                BE(c)->emit_v256_mulpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_mulpd_asm) {
+                BE(c)->simd256.emit_v256_mulpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_DIVPD:
-            if (BE(c)->emit_v256_divpd_asm) {
-                BE(c)->emit_v256_divpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_divpd_asm) {
+                BE(c)->simd256.emit_v256_divpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_ANDPS:
-            if (BE(c)->emit_v256_andps_asm) {
-                BE(c)->emit_v256_andps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_andps_asm) {
+                BE(c)->simd256.emit_v256_andps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_VORPS:
-            if (BE(c)->emit_v256_vorps_asm) {
-                BE(c)->emit_v256_vorps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_vorps_asm) {
+                BE(c)->simd256.emit_v256_vorps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_VXORPS:
-            if (BE(c)->emit_v256_vxorps_asm) {
-                BE(c)->emit_v256_vxorps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_vxorps_asm) {
+                BE(c)->simd256.emit_v256_vxorps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V256_ZEROUPPER:
-            if (BE(c)->emit_v256_zeroupper_asm) {
-                BE(c)->emit_v256_zeroupper_asm(c, out);
+            if (BE(c)->simd256.emit_v256_zeroupper_asm) {
+                BE(c)->simd256.emit_v256_zeroupper_asm(c, out);
             }
             return;
 
         case OP_V256_PADDB:
-            if (BE(c)->emit_v256_paddb_asm) BE(c)->emit_v256_paddb_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_paddb_asm) BE(c)->simd256.emit_v256_paddb_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PSUBB:
-            if (BE(c)->emit_v256_psubb_asm) BE(c)->emit_v256_psubb_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_psubb_asm) BE(c)->simd256.emit_v256_psubb_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PADDW:
-            if (BE(c)->emit_v256_paddw_asm) BE(c)->emit_v256_paddw_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_paddw_asm) BE(c)->simd256.emit_v256_paddw_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PSUBW:
-            if (BE(c)->emit_v256_psubw_asm) BE(c)->emit_v256_psubw_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_psubw_asm) BE(c)->simd256.emit_v256_psubw_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PMULLW:
-            if (BE(c)->emit_v256_pmullw_asm) BE(c)->emit_v256_pmullw_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_pmullw_asm) BE(c)->simd256.emit_v256_pmullw_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PADDD:
-            if (BE(c)->emit_v256_paddd_asm) BE(c)->emit_v256_paddd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_paddd_asm) BE(c)->simd256.emit_v256_paddd_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PSUBD:
-            if (BE(c)->emit_v256_psubd_asm) BE(c)->emit_v256_psubd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_psubd_asm) BE(c)->simd256.emit_v256_psubd_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PMULLD:
-            if (BE(c)->emit_v256_pmulld_asm) BE(c)->emit_v256_pmulld_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_pmulld_asm) BE(c)->simd256.emit_v256_pmulld_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PADDQ:
-            if (BE(c)->emit_v256_paddq_asm) BE(c)->emit_v256_paddq_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_paddq_asm) BE(c)->simd256.emit_v256_paddq_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PSUBQ:
-            if (BE(c)->emit_v256_psubq_asm) BE(c)->emit_v256_psubq_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_psubq_asm) BE(c)->simd256.emit_v256_psubq_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PAND:
-            if (BE(c)->emit_v256_pand_asm) BE(c)->emit_v256_pand_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_pand_asm) BE(c)->simd256.emit_v256_pand_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_POR:
-            if (BE(c)->emit_v256_por_asm) BE(c)->emit_v256_por_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_por_asm) BE(c)->simd256.emit_v256_por_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_V256_PXOR:
-            if (BE(c)->emit_v256_pxor_asm) BE(c)->emit_v256_pxor_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->simd256.emit_v256_pxor_asm) BE(c)->simd256.emit_v256_pxor_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
 
         /* AVX-512 512-bit vector assembly emission */
         case OP_V512_LOAD:
-            if (BE(c)->emit_v512_load_asm) {
-                BE(c)->emit_v512_load_asm(c, phys_dst, phys_src1, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_load_asm) {
+                BE(c)->avx512.emit_v512_load_asm(c, phys_dst, phys_src1, instr->imm, out);
             }
             return;
 
         case OP_V512_STORE:
-            if (BE(c)->emit_v512_store_asm) {
-                BE(c)->emit_v512_store_asm(c, phys_src2, phys_src1, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_store_asm) {
+                BE(c)->avx512.emit_v512_store_asm(c, phys_src2, phys_src1, instr->imm, out);
             }
             return;
 
         case OP_V512_ADDPS:
-            if (BE(c)->emit_v512_addps_asm) {
-                BE(c)->emit_v512_addps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_addps_asm) {
+                BE(c)->avx512.emit_v512_addps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_SUBPS:
-            if (BE(c)->emit_v512_subps_asm) {
-                BE(c)->emit_v512_subps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_subps_asm) {
+                BE(c)->avx512.emit_v512_subps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_MULPS:
-            if (BE(c)->emit_v512_mulps_asm) {
-                BE(c)->emit_v512_mulps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_mulps_asm) {
+                BE(c)->avx512.emit_v512_mulps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_DIVPS:
-            if (BE(c)->emit_v512_divps_asm) {
-                BE(c)->emit_v512_divps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_divps_asm) {
+                BE(c)->avx512.emit_v512_divps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_ADDPD:
-            if (BE(c)->emit_v512_addpd_asm) {
-                BE(c)->emit_v512_addpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_addpd_asm) {
+                BE(c)->avx512.emit_v512_addpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_SUBPD:
-            if (BE(c)->emit_v512_subpd_asm) {
-                BE(c)->emit_v512_subpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_subpd_asm) {
+                BE(c)->avx512.emit_v512_subpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_MULPD:
-            if (BE(c)->emit_v512_mulpd_asm) {
-                BE(c)->emit_v512_mulpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_mulpd_asm) {
+                BE(c)->avx512.emit_v512_mulpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_DIVPD:
-            if (BE(c)->emit_v512_divpd_asm) {
-                BE(c)->emit_v512_divpd_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_divpd_asm) {
+                BE(c)->avx512.emit_v512_divpd_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_ANDPS:
-            if (BE(c)->emit_v512_andps_asm) {
-                BE(c)->emit_v512_andps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_andps_asm) {
+                BE(c)->avx512.emit_v512_andps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_VORPS:
-            if (BE(c)->emit_v512_vorps_asm) {
-                BE(c)->emit_v512_vorps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_vorps_asm) {
+                BE(c)->avx512.emit_v512_vorps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_V512_VXORPS:
-            if (BE(c)->emit_v512_vxorps_asm) {
-                BE(c)->emit_v512_vxorps_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->avx512.emit_v512_vxorps_asm) {
+                BE(c)->avx512.emit_v512_vxorps_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_KMOVW_TO_K1:
-            if (instr->imm != 0 && BE(c)->emit_kmov_to_k1_wide_asm) {
-                BE(c)->emit_kmov_to_k1_wide_asm(c, phys_src1, (int)instr->imm, out);
-            } else if (BE(c)->emit_kmov_to_k1_asm) {
-                BE(c)->emit_kmov_to_k1_asm(c, phys_src1, out);
+            if (instr->imm != 0 && BE(c)->avx512.emit_kmov_to_k1_wide_asm) {
+                BE(c)->avx512.emit_kmov_to_k1_wide_asm(c, phys_src1, (int)instr->imm, out);
+            } else if (BE(c)->avx512.emit_kmov_to_k1_asm) {
+                BE(c)->avx512.emit_kmov_to_k1_asm(c, phys_src1, out);
             }
             return;
 
         case OP_KMOVW_FROM_K1:
-            if (BE(c)->emit_kmov_from_k1_asm) {
-                BE(c)->emit_kmov_from_k1_asm(c, phys_dst, out);
+            if (BE(c)->avx512.emit_kmov_from_k1_asm) {
+                BE(c)->avx512.emit_kmov_from_k1_asm(c, phys_dst, out);
             }
             return;
 
         case OP_KMOVW_TO_K:
-            if (BE(c)->emit_kmov_to_k_asm) {
-                BE(c)->emit_kmov_to_k_asm(c, (int)(instr->imm & 7), phys_src1, out);
+            if (BE(c)->avx512.emit_kmov_to_k_asm) {
+                BE(c)->avx512.emit_kmov_to_k_asm(c, (int)(instr->imm & 7), phys_src1, out);
             }
             return;
 
         case OP_KMOVW_FROM_K:
-            if (BE(c)->emit_kmov_from_k_asm) {
-                BE(c)->emit_kmov_from_k_asm(c, phys_dst, (int)(instr->imm & 7), out);
+            if (BE(c)->avx512.emit_kmov_from_k_asm) {
+                BE(c)->avx512.emit_kmov_from_k_asm(c, phys_dst, (int)(instr->imm & 7), out);
             }
             return;
 
         case OP_KMOVW_KK:
-            if (BE(c)->emit_kmov_kk_asm) {
-                BE(c)->emit_kmov_kk_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), out);
+            if (BE(c)->avx512.emit_kmov_kk_asm) {
+                BE(c)->avx512.emit_kmov_kk_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), out);
             }
             return;
 
         case OP_KANDW:
-            if (BE(c)->emit_kand_asm) {
-                BE(c)->emit_kand_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), out);
+            if (BE(c)->avx512.emit_kand_asm) {
+                BE(c)->avx512.emit_kand_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), out);
             }
             return;
 
         case OP_KORW:
-            if (BE(c)->emit_kor_asm) {
-                BE(c)->emit_kor_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), out);
+            if (BE(c)->avx512.emit_kor_asm) {
+                BE(c)->avx512.emit_kor_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), out);
             }
             return;
 
         case OP_KXORW:
-            if (BE(c)->emit_kxor_asm) {
-                BE(c)->emit_kxor_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), out);
+            if (BE(c)->avx512.emit_kxor_asm) {
+                BE(c)->avx512.emit_kxor_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), out);
             }
             return;
 
         case OP_KNOTW:
-            if (BE(c)->emit_knot_asm) {
-                BE(c)->emit_knot_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), out);
+            if (BE(c)->avx512.emit_knot_asm) {
+                BE(c)->avx512.emit_knot_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), out);
             }
             return;
 
         case OP_KORTESTW:
-            if (BE(c)->emit_kortest_asm) {
-                BE(c)->emit_kortest_asm(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3), out);
+            if (BE(c)->avx512.emit_kortest_asm) {
+                BE(c)->avx512.emit_kortest_asm(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3), out);
             }
             return;
 
         case OP_V512_BLENDPS:
-            if (BE(c)->emit_v512_blendps_asm) {
-                BE(c)->emit_v512_blendps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
+            if (BE(c)->avx512.emit_v512_blendps_asm) {
+                BE(c)->avx512.emit_v512_blendps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
             }
             return;
 
         case OP_V512_BLENDPD:
-            if (BE(c)->emit_v512_blendpd_asm) {
-                BE(c)->emit_v512_blendpd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
+            if (BE(c)->avx512.emit_v512_blendpd_asm) {
+                BE(c)->avx512.emit_v512_blendpd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
             }
             return;
 
         case OP_V512_MASK_LOAD:
-            if (BE(c)->emit_v512_mask_load_asm) {
-                BE(c)->emit_v512_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, out);
+            if (BE(c)->avx512.emit_v512_mask_load_asm) {
+                BE(c)->avx512.emit_v512_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, out);
             }
             return;
 
         case OP_V512_MASK_STORE:
-            if (BE(c)->emit_v512_mask_store_asm) {
-                BE(c)->emit_v512_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, out);
+            if (BE(c)->avx512.emit_v512_mask_store_asm) {
+                BE(c)->avx512.emit_v512_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, out);
             }
             return;
 
         case OP_V512_MASK_ADDPS:
-            if (BE(c)->emit_v512_mask_addps_asm) {
-                BE(c)->emit_v512_mask_addps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_mask_addps_asm) {
+                BE(c)->avx512.emit_v512_mask_addps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_V512_MASK_SUBPS:
-            if (BE(c)->emit_v512_mask_subps_asm) {
-                BE(c)->emit_v512_mask_subps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_mask_subps_asm) {
+                BE(c)->avx512.emit_v512_mask_subps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_V512_MASK_MULPS:
-            if (BE(c)->emit_v512_mask_mulps_asm) {
-                BE(c)->emit_v512_mask_mulps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_mask_mulps_asm) {
+                BE(c)->avx512.emit_v512_mask_mulps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_V512_MASK_DIVPS:
-            if (BE(c)->emit_v512_mask_divps_asm) {
-                BE(c)->emit_v512_mask_divps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_mask_divps_asm) {
+                BE(c)->avx512.emit_v512_mask_divps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_V512_MASK_ADDPD:
-            if (BE(c)->emit_v512_mask_addpd_asm) {
-                BE(c)->emit_v512_mask_addpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_mask_addpd_asm) {
+                BE(c)->avx512.emit_v512_mask_addpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_V512_MASK_SUBPD:
-            if (BE(c)->emit_v512_mask_subpd_asm) {
-                BE(c)->emit_v512_mask_subpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_mask_subpd_asm) {
+                BE(c)->avx512.emit_v512_mask_subpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_V512_MASK_MULPD:
-            if (BE(c)->emit_v512_mask_mulpd_asm) {
-                BE(c)->emit_v512_mask_mulpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_mask_mulpd_asm) {
+                BE(c)->avx512.emit_v512_mask_mulpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_V512_MASK_DIVPD:
-            if (BE(c)->emit_v512_mask_divpd_asm) {
-                BE(c)->emit_v512_mask_divpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->avx512.emit_v512_mask_divpd_asm) {
+                BE(c)->avx512.emit_v512_mask_divpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_V512_CMP_MASK:
-            if (BE(c)->emit_v512_cmp_mask_asm) {
-                BE(c)->emit_v512_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->cond, out);
+            if (BE(c)->avx512.emit_v512_cmp_mask_asm) {
+                BE(c)->avx512.emit_v512_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->cond, out);
             }
             return;
 
 #define LOWER_V512_ASM(OPCODE, FN) \
         case OPCODE: \
-            if (BE(c)->emit_##FN##_asm) { \
-                BE(c)->emit_##FN##_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, out); \
+            if (BE(c)->avx512.emit_##FN##_asm) { \
+                BE(c)->avx512.emit_##FN##_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, out); \
             } \
             return;
 
@@ -1803,8 +1803,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
 #define LOWER_V512_UNOP_ASM(OPCODE, FN) \
         case OPCODE: \
-            if (BE(c)->emit_##FN##_asm) { \
-                BE(c)->emit_##FN##_asm(c, phys_dst, phys_src1, (int)instr->cond, out); \
+            if (BE(c)->avx512.emit_##FN##_asm) { \
+                BE(c)->avx512.emit_##FN##_asm(c, phys_dst, phys_src1, (int)instr->cond, out); \
             } \
             return;
 
@@ -1839,8 +1839,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (instr->op == OP_V512_PGATHERDD) op_type = 1;
             else if (instr->op == OP_V512_GATHERQPD) op_type = 2;
             else if (instr->op == OP_V512_PGATHERQQ) op_type = 3;
-            if (BE(c)->emit_v512_gather_asm) {
-                BE(c)->emit_v512_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
+            if (BE(c)->avx512.emit_v512_gather_asm) {
+                BE(c)->avx512.emit_v512_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
             }
             break;
         }
@@ -1853,36 +1853,36 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (instr->op == OP_V512_PSCATTERDD) op_type = 1;
             else if (instr->op == OP_V512_SCATTERQPD) op_type = 2;
             else if (instr->op == OP_V512_PSCATTERQQ) op_type = 3;
-            if (BE(c)->emit_v512_scatter_asm) {
-                BE(c)->emit_v512_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
+            if (BE(c)->avx512.emit_v512_scatter_asm) {
+                BE(c)->avx512.emit_v512_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
             }
             break;
         }
 
         case OP_V512_BROADCASTSS:
-            if (BE(c)->emit_v512_broadcastss_asm) BE(c)->emit_v512_broadcastss_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->avx512.emit_v512_broadcastss_asm) BE(c)->avx512.emit_v512_broadcastss_asm(c, phys_dst, phys_src1, out);
             break;
         case OP_V512_BROADCASTSD:
-            if (BE(c)->emit_v512_broadcastsd_asm) BE(c)->emit_v512_broadcastsd_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->avx512.emit_v512_broadcastsd_asm) BE(c)->avx512.emit_v512_broadcastsd_asm(c, phys_dst, phys_src1, out);
             break;
         case OP_V512_ADDPS_ROUND: case OP_V512_SUBPS_ROUND: case OP_V512_MULPS_ROUND: case OP_V512_DIVPS_ROUND: {
             int op_type = (instr->op == OP_V512_SUBPS_ROUND) ? 1 : ((instr->op == OP_V512_MULPS_ROUND) ? 2 : ((instr->op == OP_V512_DIVPS_ROUND) ? 3 : 0));
-            if (BE(c)->emit_v512_round_ps_asm) BE(c)->emit_v512_round_ps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
+            if (BE(c)->avx512.emit_v512_round_ps_asm) BE(c)->avx512.emit_v512_round_ps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
             break;
         }
         case OP_V512_ADDPD_ROUND: case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND: {
             int op_type = (instr->op == OP_V512_SUBPD_ROUND) ? 1 : ((instr->op == OP_V512_MULPD_ROUND) ? 2 : ((instr->op == OP_V512_DIVPD_ROUND) ? 3 : 0));
-            if (BE(c)->emit_v512_round_pd_asm) BE(c)->emit_v512_round_pd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
+            if (BE(c)->avx512.emit_v512_round_pd_asm) BE(c)->avx512.emit_v512_round_pd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, out);
             break;
         }
         case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST: {
             int op_type = (instr->op == OP_V512_SUBPS_BCAST) ? 1 : ((instr->op == OP_V512_MULPS_BCAST) ? 2 : ((instr->op == OP_V512_DIVPS_BCAST) ? 3 : 0));
-            if (BE(c)->emit_v512_bcast_arith_asm) BE(c)->emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 0, op_type, out);
+            if (BE(c)->avx512.emit_v512_bcast_arith_asm) BE(c)->avx512.emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 0, op_type, out);
             break;
         }
         case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: {
             int op_type = (instr->op == OP_V512_SUBPD_BCAST) ? 1 : ((instr->op == OP_V512_MULPD_BCAST) ? 2 : ((instr->op == OP_V512_DIVPD_BCAST) ? 3 : 0));
-            if (BE(c)->emit_v512_bcast_arith_asm) BE(c)->emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 1, op_type, out);
+            if (BE(c)->avx512.emit_v512_bcast_arith_asm) BE(c)->avx512.emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 1, op_type, out);
             break;
         }
 
@@ -1900,8 +1900,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                      instr->op == OP_V256_MASK_MULPS || instr->op == OP_V256_MASK_MULPD) op_type = 2;
             else if (instr->op == OP_V128_MASK_DIVPS || instr->op == OP_V128_MASK_DIVPD ||
                      instr->op == OP_V256_MASK_DIVPS || instr->op == OP_V256_MASK_DIVPD) op_type = 3;
-            if (BE(c)->emit_vl_mask_arith_asm) {
-                BE(c)->emit_vl_mask_arith_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, is_double, op_type, vl, out);
+            if (BE(c)->avx512.emit_vl_mask_arith_asm) {
+                BE(c)->avx512.emit_vl_mask_arith_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, is_double, op_type, vl, out);
             }
             break;
         }
@@ -1910,40 +1910,40 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             int vl = (instr->op == OP_V256_MASK_PINT) ? 1 : 0;
             int alu = (int)(instr->imm & 0xF);
             int iesz = (instr->imm & 0x40) ? 1 : (instr->imm & 0x80) ? 2 : (instr->imm & 0x10) ? 8 : 4;
-            if (BE(c)->emit_vl_mask_int_asm) {
-                BE(c)->emit_vl_mask_int_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, alu, iesz, vl, out);
+            if (BE(c)->avx512.emit_vl_mask_int_asm) {
+                BE(c)->avx512.emit_vl_mask_int_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, alu, iesz, vl, out);
             }
             break;
         }
 
         case OP_V128_CMP_MASK: case OP_V256_CMP_MASK: {
             int vl = (instr->op == OP_V256_CMP_MASK) ? 1 : 0;
-            if (BE(c)->emit_vl_cmp_mask_asm) {
-                BE(c)->emit_vl_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, (int)instr->cond, vl, out);
+            if (BE(c)->avx512.emit_vl_cmp_mask_asm) {
+                BE(c)->avx512.emit_vl_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, (int)instr->cond, vl, out);
             }
             break;
         }
 
         case OP_V128_BLEND: case OP_V256_BLEND: {
             int vl = (instr->op == OP_V256_BLEND) ? 1 : 0;
-            if (BE(c)->emit_vl_blend_asm) {
-                BE(c)->emit_vl_blend_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, vl, out);
+            if (BE(c)->avx512.emit_vl_blend_asm) {
+                BE(c)->avx512.emit_vl_blend_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, vl, out);
             }
             break;
         }
 
         case OP_V128_MASK_LOAD: case OP_V256_MASK_LOAD: {
             int vl = (instr->op == OP_V256_MASK_LOAD) ? 1 : 0;
-            if (BE(c)->emit_vl_mask_load_asm) {
-                BE(c)->emit_vl_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, vl, out);
+            if (BE(c)->avx512.emit_vl_mask_load_asm) {
+                BE(c)->avx512.emit_vl_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, vl, out);
             }
             break;
         }
 
         case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: {
             int vl = (instr->op == OP_V256_MASK_STORE) ? 1 : 0;
-            if (BE(c)->emit_vl_mask_store_asm) {
-                BE(c)->emit_vl_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, vl, out);
+            if (BE(c)->avx512.emit_vl_mask_store_asm) {
+                BE(c)->avx512.emit_vl_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, vl, out);
             }
             break;
         }
@@ -1962,152 +1962,152 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                      instr->op == OP_V256_MULPS_BCAST || instr->op == OP_V256_MULPD_BCAST) op_type = 2;
             else if (instr->op == OP_V128_DIVPS_BCAST || instr->op == OP_V128_DIVPD_BCAST ||
                      instr->op == OP_V256_DIVPS_BCAST || instr->op == OP_V256_DIVPD_BCAST) op_type = 3;
-            if (BE(c)->emit_vl_bcast_arith_asm) {
-                BE(c)->emit_vl_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, is_double, op_type, vl, out);
+            if (BE(c)->avx512.emit_vl_bcast_arith_asm) {
+                BE(c)->avx512.emit_vl_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, is_double, op_type, vl, out);
             }
             break;
         }
 
         /* ARM SVE Scalable Vector Extension (Sprint 203) */
         case OP_SVE_PTRUE:
-            if (BE(c)->emit_sve_ptrue_asm) BE(c)->emit_sve_ptrue_asm(c, phys_dst, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->sve.emit_sve_ptrue_asm) BE(c)->sve.emit_sve_ptrue_asm(c, phys_dst, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_PFALSE:
-            if (BE(c)->emit_sve_pfalse_asm) BE(c)->emit_sve_pfalse_asm(c, phys_dst, out);
+            if (BE(c)->sve.emit_sve_pfalse_asm) BE(c)->sve.emit_sve_pfalse_asm(c, phys_dst, out);
             return;
         case OP_SVE_WHILELT:
-            if (BE(c)->emit_sve_whilelt_asm) BE(c)->emit_sve_whilelt_asm(c, phys_dst, instr->imm, phys_src1, phys_src2, out);
+            if (BE(c)->sve.emit_sve_whilelt_asm) BE(c)->sve.emit_sve_whilelt_asm(c, phys_dst, instr->imm, phys_src1, phys_src2, out);
             return;
         case OP_SVE_CNT:
-            if (BE(c)->emit_sve_cnt_asm) BE(c)->emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->sve.emit_sve_cnt_asm) BE(c)->sve.emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_LD1:
-            if (BE(c)->emit_sve_ld1_asm) BE(c)->emit_sve_ld1_asm(c, phys_dst, 0, phys_src1, 0, instr->imm, out);
+            if (BE(c)->sve.emit_sve_ld1_asm) BE(c)->sve.emit_sve_ld1_asm(c, phys_dst, 0, phys_src1, 0, instr->imm, out);
             return;
         case OP_SVE_ST1:
-            if (BE(c)->emit_sve_st1_asm) BE(c)->emit_sve_st1_asm(c, phys_src2, 0, phys_src1, 0, instr->imm, out);
+            if (BE(c)->sve.emit_sve_st1_asm) BE(c)->sve.emit_sve_st1_asm(c, phys_src2, 0, phys_src1, 0, instr->imm, out);
             return;
         case OP_SVE_ADD:
-            if (BE(c)->emit_sve_add_asm) BE(c)->emit_sve_add_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->sve.emit_sve_add_asm) BE(c)->sve.emit_sve_add_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_SUB:
-            if (BE(c)->emit_sve_sub_asm) BE(c)->emit_sve_sub_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->sve.emit_sve_sub_asm) BE(c)->sve.emit_sve_sub_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_MUL:
-            if (BE(c)->emit_sve_mul_asm) BE(c)->emit_sve_mul_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->sve.emit_sve_mul_asm) BE(c)->sve.emit_sve_mul_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_DIV:
-            if (BE(c)->emit_sve_div_asm) BE(c)->emit_sve_div_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->sve.emit_sve_div_asm) BE(c)->sve.emit_sve_div_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_AND:
-            if (BE(c)->emit_sve_and_asm) BE(c)->emit_sve_and_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->sve.emit_sve_and_asm) BE(c)->sve.emit_sve_and_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_SVE_ORR:
-            if (BE(c)->emit_sve_orr_asm) BE(c)->emit_sve_orr_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->sve.emit_sve_orr_asm) BE(c)->sve.emit_sve_orr_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_SVE_EOR:
-            if (BE(c)->emit_sve_eor_asm) BE(c)->emit_sve_eor_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->sve.emit_sve_eor_asm) BE(c)->sve.emit_sve_eor_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_SVE_CMP:
-            if (BE(c)->emit_sve_cmp_asm) BE(c)->emit_sve_cmp_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), out);
+            if (BE(c)->sve.emit_sve_cmp_asm) BE(c)->sve.emit_sve_cmp_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), out);
             return;
         case OP_SVE_ADDV:
-            if (BE(c)->emit_sve_addv_asm) BE(c)->emit_sve_addv_asm(c, phys_dst, 0, phys_src1, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->sve.emit_sve_addv_asm) BE(c)->sve.emit_sve_addv_asm(c, phys_dst, 0, phys_src1, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_QADD:
-            if (BE(c)->emit_sve_qadd_asm) BE(c)->emit_sve_qadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->sve.emit_sve_qadd_asm) BE(c)->sve.emit_sve_qadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             return;
         case OP_SVE_QSUB:
-            if (BE(c)->emit_sve_qsub_asm) BE(c)->emit_sve_qsub_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->sve.emit_sve_qsub_asm) BE(c)->sve.emit_sve_qsub_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             return;
 
         /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
         case OP_RVV_VSETVLI:
-            if (BE(c)->emit_rvv_vsetvli_asm) BE(c)->emit_rvv_vsetvli_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->rvv.emit_rvv_vsetvli_asm) BE(c)->rvv.emit_rvv_vsetvli_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
             return;
         case OP_RVV_VLE:
-            if (BE(c)->emit_rvv_vle_asm) BE(c)->emit_rvv_vle_asm(c, phys_dst, phys_src1, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vle_asm) BE(c)->rvv.emit_rvv_vle_asm(c, phys_dst, phys_src1, instr->imm, out);
             return;
         case OP_RVV_VSE:
-            if (BE(c)->emit_rvv_vse_asm) BE(c)->emit_rvv_vse_asm(c, phys_src2, phys_src1, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vse_asm) BE(c)->rvv.emit_rvv_vse_asm(c, phys_src2, phys_src1, instr->imm, out);
             return;
         case OP_RVV_VLSE:
-            if (BE(c)->emit_rvv_vlse_asm) BE(c)->emit_rvv_vlse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vlse_asm) BE(c)->rvv.emit_rvv_vlse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             return;
         case OP_RVV_VSSE:
-            if (BE(c)->emit_rvv_vsse_asm) BE(c)->emit_rvv_vsse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vsse_asm) BE(c)->rvv.emit_rvv_vsse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             return;
         case OP_RVV_VLUXEI:
-            if (BE(c)->emit_rvv_vluxei_asm) BE(c)->emit_rvv_vluxei_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vluxei_asm) BE(c)->rvv.emit_rvv_vluxei_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             return;
         case OP_RVV_VSUXEI:
-            if (BE(c)->emit_rvv_vsuxei_asm) BE(c)->emit_rvv_vsuxei_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vsuxei_asm) BE(c)->rvv.emit_rvv_vsuxei_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             return;
         case OP_RVV_VADD:
-            if (BE(c)->emit_rvv_vadd_asm) BE(c)->emit_rvv_vadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->rvv.emit_rvv_vadd_asm) BE(c)->rvv.emit_rvv_vadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_RVV_VSUB:
-            if (BE(c)->emit_rvv_vsub_asm) BE(c)->emit_rvv_vsub_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->rvv.emit_rvv_vsub_asm) BE(c)->rvv.emit_rvv_vsub_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_RVV_VMUL:
-            if (BE(c)->emit_rvv_vmul_asm) BE(c)->emit_rvv_vmul_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->rvv.emit_rvv_vmul_asm) BE(c)->rvv.emit_rvv_vmul_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_RVV_VDIV:
-            if (BE(c)->emit_rvv_vdiv_asm) BE(c)->emit_rvv_vdiv_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->rvv.emit_rvv_vdiv_asm) BE(c)->rvv.emit_rvv_vdiv_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_RVV_VAND:
-            if (BE(c)->emit_rvv_vand_asm) BE(c)->emit_rvv_vand_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->rvv.emit_rvv_vand_asm) BE(c)->rvv.emit_rvv_vand_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_RVV_VOR:
-            if (BE(c)->emit_rvv_vor_asm) BE(c)->emit_rvv_vor_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->rvv.emit_rvv_vor_asm) BE(c)->rvv.emit_rvv_vor_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_RVV_VXOR:
-            if (BE(c)->emit_rvv_vxor_asm) BE(c)->emit_rvv_vxor_asm(c, phys_dst, phys_src1, phys_src2, out);
+            if (BE(c)->rvv.emit_rvv_vxor_asm) BE(c)->rvv.emit_rvv_vxor_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_RVV_VCMP:
-            if (BE(c)->emit_rvv_vcmp_asm) BE(c)->emit_rvv_vcmp_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), out);
+            if (BE(c)->rvv.emit_rvv_vcmp_asm) BE(c)->rvv.emit_rvv_vcmp_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), out);
             return;
         case OP_RVV_VREDSUM:
-            if (BE(c)->emit_rvv_vredsum_asm) BE(c)->emit_rvv_vredsum_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->rvv.emit_rvv_vredsum_asm) BE(c)->rvv.emit_rvv_vredsum_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_RVV_VMV_V_X:
-            if (BE(c)->emit_rvv_vmv_v_x_asm) BE(c)->emit_rvv_vmv_v_x_asm(c, phys_dst, phys_src1, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vmv_v_x_asm) BE(c)->rvv.emit_rvv_vmv_v_x_asm(c, phys_dst, phys_src1, instr->imm, out);
             return;
         case OP_RVV_VFMV_V_F:
-            if (BE(c)->emit_rvv_vfmv_v_f_asm) BE(c)->emit_rvv_vfmv_v_f_asm(c, phys_dst, phys_src1, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vfmv_v_f_asm) BE(c)->rvv.emit_rvv_vfmv_v_f_asm(c, phys_dst, phys_src1, instr->imm, out);
             return;
         case OP_RVV_VMV_X_S:
-            if (BE(c)->emit_rvv_vmv_x_s_asm) BE(c)->emit_rvv_vmv_x_s_asm(c, phys_dst, phys_src1, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vmv_x_s_asm) BE(c)->rvv.emit_rvv_vmv_x_s_asm(c, phys_dst, phys_src1, instr->imm, out);
             return;
         case OP_RVV_VFMV_F_S:
-            if (BE(c)->emit_rvv_vfmv_f_s_asm) BE(c)->emit_rvv_vfmv_f_s_asm(c, phys_dst, phys_src1, instr->imm, out);
+            if (BE(c)->rvv.emit_rvv_vfmv_f_s_asm) BE(c)->rvv.emit_rvv_vfmv_f_s_asm(c, phys_dst, phys_src1, instr->imm, out);
             return;
 
         /* Advanced SIMD Vector Reductions (Sprint 210) */
         case OP_V128_HADD:
-            if (BE(c)->emit_v128_hadd_asm) BE(c)->emit_v128_hadd_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->simd128.emit_v128_hadd_asm) BE(c)->simd128.emit_v128_hadd_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
             return;
         case OP_V128_HMIN:
-            if (BE(c)->emit_v128_hmin_asm) BE(c)->emit_v128_hmin_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->simd128.emit_v128_hmin_asm) BE(c)->simd128.emit_v128_hmin_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
             return;
         case OP_V128_HMAX:
-            if (BE(c)->emit_v128_hmax_asm) BE(c)->emit_v128_hmax_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
+            if (BE(c)->simd128.emit_v128_hmax_asm) BE(c)->simd128.emit_v128_hmax_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
             return;
         case OP_V128_LOAD_STRIDED:
-            if (BE(c)->emit_v128_load_strided_asm) BE(c)->emit_v128_load_strided_asm(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64, out);
+            if (BE(c)->simd128.emit_v128_load_strided_asm) BE(c)->simd128.emit_v128_load_strided_asm(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64, out);
             return;
         case OP_V128_STORE_STRIDED:
-            if (BE(c)->emit_v128_store_strided_asm) BE(c)->emit_v128_store_strided_asm(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64, out);
+            if (BE(c)->simd128.emit_v128_store_strided_asm) BE(c)->simd128.emit_v128_store_strided_asm(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64, out);
             return;
         case OP_V128_GATHER:
-            if (BE(c)->emit_v128_gather_asm) BE(c)->emit_v128_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
+            if (BE(c)->simd128.emit_v128_gather_asm) BE(c)->simd128.emit_v128_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
             return;
         case OP_V128_SCATTER:
-            if (BE(c)->emit_v128_scatter_asm) BE(c)->emit_v128_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
+            if (BE(c)->simd128.emit_v128_scatter_asm) BE(c)->simd128.emit_v128_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
             return;
         case OP_V128_CMP:
-            if (BE(c)->emit_v128_cmp_asm) {
-                BE(c)->emit_v128_cmp_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, (int)instr->imm, (int)instr->imm64, out);
+            if (BE(c)->simd128.emit_v128_cmp_asm) {
+                BE(c)->simd128.emit_v128_cmp_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, (int)instr->imm, (int)instr->imm64, out);
             }
             return;
         case OP_V128_SELECT: {
@@ -2115,20 +2115,20 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             int spill_mask = regalloc_get_spill_slot_for_temp(&c->regalloc, (uint32_t)instr->imm64);
             if (spill_mask >= 0) {
                 int32_t slot_off = c->regalloc.spill_base_offset + (spill_mask + 1) * 8;
-                if (BE(c)->emit_vload_asm) {
-                    BE(c)->emit_vload_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+                if (BE(c)->simd128.emit_vload_asm) {
+                    BE(c)->simd128.emit_vload_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
                 }
                 phys_mask = BE(c)->fp_scratch_reg2;
             }
-            if (BE(c)->emit_v128_select_asm) {
-                BE(c)->emit_v128_select_asm(c, phys_dst, phys_src1, phys_src2, phys_mask, (int)instr->imm, out);
+            if (BE(c)->simd128.emit_v128_select_asm) {
+                BE(c)->simd128.emit_v128_select_asm(c, phys_dst, phys_src1, phys_src2, phys_mask, (int)instr->imm, out);
             }
             return;
         }
 
         case OP_VSTORESS: {
-            const char *val_name = BE(c)->get_vec_reg_name(phys_src2);
-            const char *addr_name = BE(c)->get_hw_reg_name(phys_src1);
+            const char *val_name = BE(c)->core.get_vec_reg_name(phys_src2);
+            const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
             /* FP model: the register holds a 64-bit double. Narrow into the
              * FP scratch (outside the XMM pool, so the source survives) and
              * store 4 bytes - mirrors x86_emit_vstoress in the MC path. A bare
@@ -2149,7 +2149,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 fprintf(out, "\tfcvt.s.d\t%s, %s\n", s_name, fp_name);
                 fprintf(out, "\tfsw\t%s, %d(%s)\n", s_name, instr->imm, addr_name);
             } else {
-                const char *s_name = BE(c)->get_vec_reg_name(BE(c)->fp_scratch_reg1);
+                const char *s_name = BE(c)->core.get_vec_reg_name(BE(c)->fp_scratch_reg1);
                 fprintf(out, "\tcvtsd2ss\t%%%s,%%%s\n", val_name, s_name);
                 fprintf(out, "\tmovss\t%%%s,%d(%%%s)\n", s_name, instr->imm, addr_name);
             }
@@ -2157,8 +2157,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         }
 
         case OP_VSTORESD: {
-            const char *val_name = BE(c)->get_vec_reg_name(phys_src2);
-            const char *addr_name = BE(c)->get_hw_reg_name(phys_src1);
+            const char *val_name = BE(c)->core.get_vec_reg_name(phys_src2);
+            const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
             if (c->isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tstr\td%s, [%s, #%d]\n", val_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tstr\td%s, [%s]\n", val_name + 1, addr_name);
@@ -2178,8 +2178,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
          * bits ARE the float pattern (no widen/narrow through the
          * double-width scalar model). Used at external call boundaries. */
         case OP_VLOADSS_RAW: {
-            const char *dst_name = BE(c)->get_vec_reg_name(phys_dst);
-            const char *addr_name = BE(c)->get_hw_reg_name(phys_src1);
+            const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
+            const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
             if (c->isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tldr\ts%s, [%s, #%d]\n", dst_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tldr\ts%s, [%s]\n", dst_name + 1, addr_name);
@@ -2196,8 +2196,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         }
 
         case OP_VSTORESS_RAW: {
-            const char *val_name = BE(c)->get_vec_reg_name(phys_src2);
-            const char *addr_name = BE(c)->get_hw_reg_name(phys_src1);
+            const char *val_name = BE(c)->core.get_vec_reg_name(phys_src2);
+            const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
             if (c->isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tstr\ts%s, [%s, #%d]\n", val_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tstr\ts%s, [%s]\n", val_name + 1, addr_name);
@@ -2215,8 +2215,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         case OP_CVTTSD2SS: {
             /* Model double -> ABI float (in-register narrow). */
-            const char *dst_name = BE(c)->get_vec_reg_name(phys_dst);
-            const char *src_name = BE(c)->get_vec_reg_name(phys_src1);
+            const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
+            const char *src_name = BE(c)->core.get_vec_reg_name(phys_src1);
             if (c->isa == ISA_AARCH64) {
                 fprintf(out, "\tfcvt\ts%s, d%s\n", dst_name + 1, src_name + 1);
             } else if (c->isa == ISA_AARCH32) {
@@ -2233,7 +2233,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         case OP_FMOV_IMM: {
             size_t rodata_offset = (size_t)instr->imm64;
-            const char *dst_name = BE(c)->get_vec_reg_name(phys_dst);
+            const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
             if (c->isa == ISA_AARCH64) {
                 /* 8-byte double in rodata - load the d-lane, not s */
                 fprintf(out, "\tadrp\tx9, .Lrodata+%zu\n", rodata_offset);
@@ -2268,40 +2268,40 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         /* SIMD/Vector Conversions */
         case OP_VCVT_SI2SS:
-            if (BE(c)->emit_vcvt_si2ss_asm) {
-                BE(c)->emit_vcvt_si2ss_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->rvv.emit_vcvt_si2ss_asm) {
+                BE(c)->rvv.emit_vcvt_si2ss_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         case OP_VCVT_SS2SI:
-            if (BE(c)->emit_vcvt_ss2si_asm) {
-                BE(c)->emit_vcvt_ss2si_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->rvv.emit_vcvt_ss2si_asm) {
+                BE(c)->rvv.emit_vcvt_ss2si_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* Scalar single<->double conversions (GNU vector per-lane lowering) */
         case OP_CVTSS2SD:
-            if (BE(c)->emit_cvtss2sd_asm) {
-                BE(c)->emit_cvtss2sd_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->simd128.emit_cvtss2sd_asm) {
+                BE(c)->simd128.emit_cvtss2sd_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         case OP_CVTSD2SS:
-            if (BE(c)->emit_cvtsd2ss_asm) {
-                BE(c)->emit_cvtsd2ss_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->simd128.emit_cvtsd2ss_asm) {
+                BE(c)->simd128.emit_cvtsd2ss_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         /* SIMD/Vector Comparison */
         case OP_VCMPSS:
-            if (BE(c)->emit_vcmpss_asm) {
-                BE(c)->emit_vcmpss_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->simd128.emit_vcmpss_asm) {
+                BE(c)->simd128.emit_vcmpss_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
         case OP_VCMPSD:
-            if (BE(c)->emit_vcmpsd_asm) {
-                BE(c)->emit_vcmpsd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
+            if (BE(c)->simd128.emit_vcmpsd_asm) {
+                BE(c)->simd128.emit_vcmpsd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             }
             return;
 
@@ -2309,142 +2309,142 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
          * phys_dst/phys_src1/phys_src2 are the low halves and g128_*hi the
          * high halves, both spill-aware (see asm_emit_instruction). */
         case OP_ADD128:
-            if (BE(c)->emit_add128_asm) BE(c)->emit_add128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
+            if (BE(c)->int128.emit_add128_asm) BE(c)->int128.emit_add128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
             return;
         case OP_SUB128:
-            if (BE(c)->emit_sub128_asm) BE(c)->emit_sub128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
+            if (BE(c)->int128.emit_sub128_asm) BE(c)->int128.emit_sub128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
             return;
         case OP_MUL128:
-            if (BE(c)->emit_mul128_asm) BE(c)->emit_mul128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
+            if (BE(c)->int128.emit_mul128_asm) BE(c)->int128.emit_mul128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
             return;
         case OP_AND128:
-            if (BE(c)->emit_and128_asm) BE(c)->emit_and128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
+            if (BE(c)->int128.emit_and128_asm) BE(c)->int128.emit_and128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
             return;
         case OP_OR128:
-            if (BE(c)->emit_or128_asm) BE(c)->emit_or128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
+            if (BE(c)->int128.emit_or128_asm) BE(c)->int128.emit_or128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
             return;
         case OP_XOR128:
-            if (BE(c)->emit_xor128_asm) BE(c)->emit_xor128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
+            if (BE(c)->int128.emit_xor128_asm) BE(c)->int128.emit_xor128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, phys_src2, g128_s2hi, out);
             return;
         case OP_NOT128:
-            if (BE(c)->emit_not128_asm) BE(c)->emit_not128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, out);
+            if (BE(c)->int128.emit_not128_asm) BE(c)->int128.emit_not128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, out);
             return;
         case OP_NEG128:
-            if (BE(c)->emit_neg128_asm) BE(c)->emit_neg128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, out);
+            if (BE(c)->int128.emit_neg128_asm) BE(c)->int128.emit_neg128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, out);
             return;
         case OP_MOV128:
-            if (BE(c)->emit_mov128_asm) BE(c)->emit_mov128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, out);
+            if (BE(c)->simd128.emit_mov128_asm) BE(c)->simd128.emit_mov128_asm(c, phys_dst, g128_dhi, phys_src1, g128_s1hi, out);
             return;
         case OP_MOV128_IMM:
-            if (BE(c)->emit_mov128_imm_asm) BE(c)->emit_mov128_imm_asm(c, phys_dst, g128_dhi, instr->imm64, out);
+            if (BE(c)->simd128.emit_mov128_imm_asm) BE(c)->simd128.emit_mov128_imm_asm(c, phys_dst, g128_dhi, instr->imm64, out);
             return;
         case OP_LOAD128:
-            if (BE(c)->emit_load128_asm) BE(c)->emit_load128_asm(c, phys_dst, g128_dhi, phys_src1, 0, out);
+            if (BE(c)->int128.emit_load128_asm) BE(c)->int128.emit_load128_asm(c, phys_dst, g128_dhi, phys_src1, 0, out);
             return;
         case OP_STORE128:
-            if (BE(c)->emit_store128_asm) BE(c)->emit_store128_asm(c, phys_src1, g128_s1hi, phys_src2, 0, out);
+            if (BE(c)->int128.emit_store128_asm) BE(c)->int128.emit_store128_asm(c, phys_src1, g128_s1hi, phys_src2, 0, out);
             return;
         case OP_ZEXT64_128:
-            if (BE(c)->emit_zext64_128_asm) BE(c)->emit_zext64_128_asm(c, phys_dst, g128_dhi, phys_src1, out);
+            if (BE(c)->simd128.emit_zext64_128_asm) BE(c)->simd128.emit_zext64_128_asm(c, phys_dst, g128_dhi, phys_src1, out);
             return;
         case OP_SEXT64_128:
-            if (BE(c)->emit_sext64_128_asm) BE(c)->emit_sext64_128_asm(c, phys_dst, g128_dhi, phys_src1, out);
+            if (BE(c)->simd128.emit_sext64_128_asm) BE(c)->simd128.emit_sext64_128_asm(c, phys_dst, g128_dhi, phys_src1, out);
             return;
         case OP_TRUNC128_64:
-            if (BE(c)->emit_trunc128_64_asm) BE(c)->emit_trunc128_64_asm(c, phys_dst, phys_src1, out);
+            if (BE(c)->int128.emit_trunc128_64_asm) BE(c)->int128.emit_trunc128_64_asm(c, phys_dst, phys_src1, out);
             return;
         case OP_LO128:
-            if (BE(c)->emit_mov_reg_asm) BE(c)->emit_mov_reg_asm(c, phys_dst, phys_src1, out);  /* dest = src1.lo */
+            if (BE(c)->core.emit_mov_reg_asm) BE(c)->core.emit_mov_reg_asm(c, phys_dst, phys_src1, out);  /* dest = src1.lo */
             return;
         case OP_HI128:
-            if (BE(c)->emit_mov_reg_asm) BE(c)->emit_mov_reg_asm(c, phys_dst, g128_s1hi, out);  /* dest = src1.hi */
+            if (BE(c)->core.emit_mov_reg_asm) BE(c)->core.emit_mov_reg_asm(c, phys_dst, g128_s1hi, out);  /* dest = src1.hi */
             return;
         case OP_MK128:
-            if (BE(c)->emit_mov_reg_asm) {
-                BE(c)->emit_mov_reg_asm(c, phys_dst, phys_src1, out);  /* dest.lo = src1 */
-                BE(c)->emit_mov_reg_asm(c, g128_dhi, phys_src2, out);  /* dest.hi = src2 */
+            if (BE(c)->core.emit_mov_reg_asm) {
+                BE(c)->core.emit_mov_reg_asm(c, phys_dst, phys_src1, out);  /* dest.lo = src1 */
+                BE(c)->core.emit_mov_reg_asm(c, g128_dhi, phys_src2, out);  /* dest.hi = src2 */
             }
             return;
 
         /* --- Sprint 170 (rv32 i64): 64-bit (lo,hi) pair ops --- */
         case OP_ADD64:
-            if (BE(c)->emit_add64_asm) BE(c)->emit_add64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_add64_asm) BE(c)->int128.emit_add64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_SUB64:
-            if (BE(c)->emit_sub64_asm) BE(c)->emit_sub64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_sub64_asm) BE(c)->int128.emit_sub64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_MUL64:
-            if (BE(c)->emit_mul64_asm) BE(c)->emit_mul64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_mul64_asm) BE(c)->int128.emit_mul64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_AND64:
-            if (BE(c)->emit_and64_asm) BE(c)->emit_and64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_and64_asm) BE(c)->int128.emit_and64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_OR64:
-            if (BE(c)->emit_or64_asm) BE(c)->emit_or64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_or64_asm) BE(c)->int128.emit_or64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_XOR64:
-            if (BE(c)->emit_xor64_asm) BE(c)->emit_xor64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_xor64_asm) BE(c)->int128.emit_xor64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_NOT64:
-            if (BE(c)->emit_not64_asm) BE(c)->emit_not64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, out);
+            if (BE(c)->int128.emit_not64_asm) BE(c)->int128.emit_not64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, out);
             return;
         case OP_NEG64:
-            if (BE(c)->emit_neg64_asm) BE(c)->emit_neg64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, out);
+            if (BE(c)->int128.emit_neg64_asm) BE(c)->int128.emit_neg64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, out);
             return;
         case OP_SHL64:
-            if (BE(c)->emit_shl64_asm) BE(c)->emit_shl64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, out);
+            if (BE(c)->int128.emit_shl64_asm) BE(c)->int128.emit_shl64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, out);
             return;
         case OP_SHR64:
-            if (BE(c)->emit_shr64_asm) BE(c)->emit_shr64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, out);
+            if (BE(c)->int128.emit_shr64_asm) BE(c)->int128.emit_shr64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, out);
             return;
         case OP_SAR64:
-            if (BE(c)->emit_sar64_asm) BE(c)->emit_sar64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, out);
+            if (BE(c)->int128.emit_sar64_asm) BE(c)->int128.emit_sar64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, out);
             return;
         case OP_CMP64:
             /* RISC-V: record the operand pairs for flag re-materialization.
              * Also clear cmp_is_64 on every other flag producer handled
              * below/above; the consumer emitters read c->lowering. */
-            if (BE(c)->emit_cmp64_asm) BE(c)->emit_cmp64_asm(c, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_cmp64_asm) BE(c)->int128.emit_cmp64_asm(c, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_MOV64:
-            if (BE(c)->emit_mov64_asm) BE(c)->emit_mov64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, out);
+            if (BE(c)->int128.emit_mov64_asm) BE(c)->int128.emit_mov64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, out);
             return;
         case OP_LOAD64:
-            if (BE(c)->emit_load64_asm) BE(c)->emit_load64_asm(c, phys_dst, g64_dhi, phys_src1, 0, out);
+            if (BE(c)->int128.emit_load64_asm) BE(c)->int128.emit_load64_asm(c, phys_dst, g64_dhi, phys_src1, 0, out);
             return;
         case OP_STORE64:
-            if (BE(c)->emit_store64_asm) BE(c)->emit_store64_asm(c, phys_src1, g64_s1hi, phys_src2, 0, out);
+            if (BE(c)->int128.emit_store64_asm) BE(c)->int128.emit_store64_asm(c, phys_src1, g64_s1hi, phys_src2, 0, out);
             return;
         case OP_ZEXT32_64:
-            if (BE(c)->emit_zext32_64_asm) BE(c)->emit_zext32_64_asm(c, phys_dst, g64_dhi, phys_src1, out);
+            if (BE(c)->int128.emit_zext32_64_asm) BE(c)->int128.emit_zext32_64_asm(c, phys_dst, g64_dhi, phys_src1, out);
             return;
         case OP_SEXT32_64:
-            if (BE(c)->emit_sext32_64_asm) BE(c)->emit_sext32_64_asm(c, phys_dst, g64_dhi, phys_src1, out);
+            if (BE(c)->int128.emit_sext32_64_asm) BE(c)->int128.emit_sext32_64_asm(c, phys_dst, g64_dhi, phys_src1, out);
             return;
         case OP_TRUNC64_32:
-            if (BE(c)->emit_trunc64_32_asm) BE(c)->emit_trunc64_32_asm(c, phys_dst, phys_src1, g64_s1hi, out);
+            if (BE(c)->int128.emit_trunc64_32_asm) BE(c)->int128.emit_trunc64_32_asm(c, phys_dst, phys_src1, g64_s1hi, out);
             return;
         case OP_HI64:
-            BE(c)->emit_mov_reg_asm(c, phys_dst, g64_s1hi, out);
+            BE(c)->core.emit_mov_reg_asm(c, phys_dst, g64_s1hi, out);
             return;
         case OP_MK64:
-            BE(c)->emit_mov_reg_asm(c, phys_dst, phys_src1, out);
-            BE(c)->emit_mov_reg_asm(c, g64_dhi, phys_src2, out);
+            BE(c)->core.emit_mov_reg_asm(c, phys_dst, phys_src1, out);
+            BE(c)->core.emit_mov_reg_asm(c, g64_dhi, phys_src2, out);
             return;
         case OP_MOV64_IMM:
-            if (BE(c)->emit_mov64_imm_asm) BE(c)->emit_mov64_imm_asm(c, phys_dst, g64_dhi, instr->imm64, out);
+            if (BE(c)->int128.emit_mov64_imm_asm) BE(c)->int128.emit_mov64_imm_asm(c, phys_dst, g64_dhi, instr->imm64, out);
             return;
         case OP_DIV64:
-            if (BE(c)->emit_div64_asm) BE(c)->emit_div64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_div64_asm) BE(c)->int128.emit_div64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_MOD64:
-            if (BE(c)->emit_mod64_asm) BE(c)->emit_mod64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_mod64_asm) BE(c)->int128.emit_mod64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_UDIV64:
-            if (BE(c)->emit_udiv64_asm) BE(c)->emit_udiv64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_udiv64_asm) BE(c)->int128.emit_udiv64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
         case OP_UMOD64:
-            if (BE(c)->emit_umod64_asm) BE(c)->emit_umod64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
+            if (BE(c)->int128.emit_umod64_asm) BE(c)->int128.emit_umod64_asm(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi, out);
             return;
 
         default:
@@ -2469,8 +2469,8 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
      * specifiers into the template and writes the text. Handled before
      * phys-reg/spill resolution (operands are resolved inside the helper). */
     if (instr->op == OP_ASM) {
-        if (BE(c)->emit_inline_asm_asm) {
-            BE(c)->emit_inline_asm_asm(c, idx, out);
+        if (BE(c)->core.emit_inline_asm_asm) {
+            BE(c)->core.emit_inline_asm_asm(c, idx, out);
         } else {
             fprintf(out, "\t# inline asm (not supported on this backend)\n");
         }
@@ -2558,11 +2558,11 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
      * writes d partway through the sequence, so d may not alias a source,
      * and on a single-scratch-pair ISA no pair remains for the third value. */
     if (instr->op == OP_MUL128 && d128_sp && s128_sp && s228_sp &&
-        BE(c)->emit_mul128_spilled_asm) {
+        BE(c)->int128.emit_mul128_spilled_asm) {
         int32_t off_d = spill_base_offset + (spill_dst + 1) * 8;
         int32_t off_a = spill_base_offset + (spill_src1 + 1) * 8;
         int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
-        BE(c)->emit_mul128_spilled_asm(c,
+        BE(c)->int128.emit_mul128_spilled_asm(c,
             zero_cc_frame_disp(c, -off_d), zero_cc_frame_disp(c, -off_d - 8),
             zero_cc_frame_disp(c, -off_a), zero_cc_frame_disp(c, -off_a - 8),
             zero_cc_frame_disp(c, -off_b), zero_cc_frame_disp(c, -off_b - 8), out);
@@ -2575,11 +2575,11 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
          instr->op == OP_AND128 || instr->op == OP_OR128 ||
          instr->op == OP_XOR128) &&
         d128_sp && s228_sp && g128_np <= 1 &&
-        BE(c)->emit_bin128_sp_asm) {
+        BE(c)->int128.emit_bin128_sp_asm) {
         int32_t off_d = spill_base_offset + (spill_dst + 1) * 8;
         int32_t off_a = spill_base_offset + (spill_src1 + 1) * 8;
         int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
-        BE(c)->emit_bin128_sp_asm(c, (int)instr->op,
+        BE(c)->int128.emit_bin128_sp_asm(c, (int)instr->op,
             s128_sp ? 1 : 0,
             s128_sp ? (int)zero_cc_frame_disp(c, -off_a) : phys_src1,
             s128_sp ? (int)zero_cc_frame_disp(c, -off_a - 8)
@@ -2596,11 +2596,11 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         int32_t off_v = spill_base_offset + (spill_src1 + 1) * 8;
         int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
         int base_r = BE(c)->scratch_reg2, tmp_r = BE(c)->scratch_reg1;
-        BE(c)->emit_load_asm(c, base_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_b), out);
-        BE(c)->emit_load_asm(c, tmp_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v), out);
-        BE(c)->emit_store_asm(c, tmp_r, base_r, 0, out);
-        BE(c)->emit_load_asm(c, tmp_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v - 8), out);
-        BE(c)->emit_store_asm(c, tmp_r, base_r, 8, out);
+        BE(c)->core.emit_load_asm(c, base_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_b), out);
+        BE(c)->core.emit_load_asm(c, tmp_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v), out);
+        BE(c)->core.emit_store_asm(c, tmp_r, base_r, 0, out);
+        BE(c)->core.emit_load_asm(c, tmp_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v - 8), out);
+        BE(c)->core.emit_store_asm(c, tmp_r, base_r, 8, out);
         return;
     }
     /* MK128 with a spilled 128-bit dst: stream each half from its home
@@ -2610,14 +2610,14 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         int tmp = BE(c)->scratch_reg1;
         if (spill_src1 >= 0) {
             int32_t off_s1 = spill_base_offset + (spill_src1 + 1) * 8;
-            BE(c)->emit_load_asm(c, tmp, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s1), out);
+            BE(c)->core.emit_load_asm(c, tmp, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s1), out);
         }
-        BE(c)->emit_store_asm(c, spill_src1 >= 0 ? tmp : phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_d), out);
+        BE(c)->core.emit_store_asm(c, spill_src1 >= 0 ? tmp : phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_d), out);
         if (spill_src2 >= 0) {
             int32_t off_s2 = spill_base_offset + (spill_src2 + 1) * 8;
-            BE(c)->emit_load_asm(c, tmp, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s2), out);
+            BE(c)->core.emit_load_asm(c, tmp, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s2), out);
         }
-        BE(c)->emit_store_asm(c, spill_src2 >= 0 ? tmp : phys_src2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_d - 8), out);
+        BE(c)->core.emit_store_asm(c, spill_src2 >= 0 ? tmp : phys_src2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_d - 8), out);
         return;
     }
     /* MUL128 with a MIX of spilled/register operands on a 1-scratch-pair
@@ -2626,14 +2626,14 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     if (instr->op == OP_MUL128 && g128_np <= 1 &&
         (d128_sp || s128_sp || s228_sp) &&
         !(d128_sp && s128_sp && s228_sp) &&
-        BE(c)->emit_mul128_mixed_asm) {
+        BE(c)->int128.emit_mul128_mixed_asm) {
         int32_t off_d = spill_base_offset + (spill_dst + 1) * 8;
         int32_t off_a = spill_base_offset + (spill_src1 + 1) * 8;
         int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
         int d_lo = phys_dst, d_hi = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_dest);
         int a_lo = phys_src1, a_hi = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_src1);
         int b_lo = phys_src2, b_hi = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_src2);
-        BE(c)->emit_mul128_mixed_asm(c,
+        BE(c)->int128.emit_mul128_mixed_asm(c,
             d128_sp ? 1 : 0,
             d128_sp ? (int)zero_cc_frame_disp(c, -off_d) : d_lo,
             d128_sp ? (int)zero_cc_frame_disp(c, -off_d - 8) : d_hi,
@@ -2647,18 +2647,18 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     }
     if (s128_sp && pair_s1 >= 0) {
         int32_t off = spill_base_offset + (spill_src1 + 1) * 8;
-        if (BE(c)->emit_load_asm) {
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_lo[pair_s1], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_hi[pair_s1], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
+        if (BE(c)->core.emit_load_asm) {
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[pair_s1], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_hi[pair_s1], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
         }
         g128_s1lo = BE(c)->g128_scratch_lo[pair_s1];
         g128_s1hi = BE(c)->g128_scratch_hi[pair_s1];
     }
     if (s228_sp && pair_s2 >= 0) {
         int32_t off = spill_base_offset + (spill_src2 + 1) * 8;
-        if (BE(c)->emit_load_asm) {
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_lo[pair_s2], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_hi[pair_s2], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
+        if (BE(c)->core.emit_load_asm) {
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[pair_s2], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_hi[pair_s2], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
         }
         g128_s2lo = BE(c)->g128_scratch_lo[pair_s2];
         g128_s2hi = BE(c)->g128_scratch_hi[pair_s2];
@@ -2674,21 +2674,21 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
          * (Mirrors ast_lowering_mc.c, Sprint 109.) */
         int32_t off = spill_base_offset + (spill_src2 + 1) * 8;
         if (spill_src1 < 0) {
-            if (BE(c)->emit_load_asm) {
-                BE(c)->emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-                BE(c)->emit_load_asm(c, BE(c)->g128_scratch_hi[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
+            if (BE(c)->core.emit_load_asm) {
+                BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+                BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_hi[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
             }
             g128_s2lo = BE(c)->g128_scratch_lo[0];
             g128_s2hi = BE(c)->g128_scratch_hi[0];
         } else {
             int dhi_r = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_dest);
             int32_t off_s1 = spill_base_offset + (spill_src1 + 1) * 8;
-            BE(c)->emit_load_asm(c, phys_dst, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s1), out);
-            BE(c)->emit_load_asm(c, dhi_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s1 - 8), out);
+            BE(c)->core.emit_load_asm(c, phys_dst, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s1), out);
+            BE(c)->core.emit_load_asm(c, dhi_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s1 - 8), out);
             g128_s1lo = phys_dst;
             g128_s1hi = dhi_r;
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_hi[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_hi[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
             g128_s2lo = BE(c)->g128_scratch_lo[0];
             g128_s2hi = BE(c)->g128_scratch_hi[0];
         }
@@ -2697,9 +2697,9 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
          * reload src2 into pair0; safe when src1 is fully register-resident.
          * (Mirrors ast_lowering_mc.c.) */
         int32_t off = spill_base_offset + (spill_src2 + 1) * 8;
-        if (BE(c)->emit_load_asm) {
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_hi[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
+        if (BE(c)->core.emit_load_asm) {
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_hi[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off - 8), out);
         }
         g128_s2lo = BE(c)->g128_scratch_lo[0];
         g128_s2hi = BE(c)->g128_scratch_hi[0];
@@ -2783,17 +2783,17 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         int32_t off_v = spill_base_offset + (spill_src1 + 1) * 8;
         int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
         int base_r = BE(c)->scratch_reg1, tmp_r = BE(c)->scratch_reg2;
-        BE(c)->emit_load_asm(c, base_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_b), out);
+        BE(c)->core.emit_load_asm(c, base_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_b), out);
         if (g64_np > 0 && BE(c)->g128_scratch_lo[0] != base_r && BE(c)->g128_scratch_hi[0] != base_r) {
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v), out);
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_hi[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v + 4), out);
-            BE(c)->emit_store_asm(c, BE(c)->g128_scratch_lo[0], base_r, 0, out);
-            BE(c)->emit_store_asm(c, BE(c)->g128_scratch_hi[0], base_r, 4, out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v), out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_hi[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v + 4), out);
+            BE(c)->core.emit_store_asm(c, BE(c)->g128_scratch_lo[0], base_r, 0, out);
+            BE(c)->core.emit_store_asm(c, BE(c)->g128_scratch_hi[0], base_r, 4, out);
         } else {
-            BE(c)->emit_load_asm(c, tmp_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v), out);
-            BE(c)->emit_store_asm(c, tmp_r, base_r, 0, out);
-            BE(c)->emit_load_asm(c, tmp_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v + 4), out);
-            BE(c)->emit_store_asm(c, tmp_r, base_r, 4, out);
+            BE(c)->core.emit_load_asm(c, tmp_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v), out);
+            BE(c)->core.emit_store_asm(c, tmp_r, base_r, 0, out);
+            BE(c)->core.emit_load_asm(c, tmp_r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_v + 4), out);
+            BE(c)->core.emit_store_asm(c, tmp_r, base_r, 4, out);
         }
         return;  /* result is in memory; nothing to store back */
     }
@@ -2802,30 +2802,30 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         int tmp = BE(c)->scratch_reg1;
         if (spill_src1 >= 0) {
             int32_t off_s1 = spill_base_offset + (spill_src1 + 1) * 8;
-            BE(c)->emit_load_asm(c, tmp, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s1), out);
+            BE(c)->core.emit_load_asm(c, tmp, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s1), out);
         }
-        BE(c)->emit_store_asm(c, spill_src1 >= 0 ? tmp : phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_d), out);
+        BE(c)->core.emit_store_asm(c, spill_src1 >= 0 ? tmp : phys_src1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_d), out);
         if (spill_src2 >= 0) {
             int32_t off_s2 = spill_base_offset + (spill_src2 + 1) * 8;
-            BE(c)->emit_load_asm(c, tmp, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s2), out);
+            BE(c)->core.emit_load_asm(c, tmp, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_s2), out);
         }
-        BE(c)->emit_store_asm(c, spill_src2 >= 0 ? tmp : phys_src2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_d + 4), out);
+        BE(c)->core.emit_store_asm(c, spill_src2 >= 0 ? tmp : phys_src2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_d + 4), out);
         return;
     }
     if (s164_sp && p64_s1 >= 0) {
         int32_t off = spill_base_offset + (spill_src1 + 1) * 8;
-        if (BE(c)->emit_load_asm) {
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_lo[p64_s1], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_hi[p64_s1], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off + 4), out);
+        if (BE(c)->core.emit_load_asm) {
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[p64_s1], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_hi[p64_s1], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off + 4), out);
         }
         g64_s1lo = BE(c)->g128_scratch_lo[p64_s1];
         g64_s1hi = BE(c)->g128_scratch_hi[p64_s1];
     }
     if (s264_sp && p64_s2 >= 0) {
         int32_t off = spill_base_offset + (spill_src2 + 1) * 8;
-        if (BE(c)->emit_load_asm) {
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_lo[p64_s2], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-            BE(c)->emit_load_asm(c, BE(c)->g128_scratch_hi[p64_s2], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off + 4), out);
+        if (BE(c)->core.emit_load_asm) {
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[p64_s2], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+            BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_hi[p64_s2], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off + 4), out);
         }
         g64_s2lo = BE(c)->g128_scratch_lo[p64_s2];
         g64_s2hi = BE(c)->g128_scratch_hi[p64_s2];
@@ -2853,8 +2853,8 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
                 cnt_reg = BE(c)->scratch_reg2;
             }
         }
-        if (BE(c)->emit_load_asm) {
-            BE(c)->emit_load_asm(c, cnt_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+        if (BE(c)->core.emit_load_asm) {
+            BE(c)->core.emit_load_asm(c, cnt_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
         }
         phys_src2 = cnt_reg;
     }
@@ -2865,22 +2865,22 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     if (instr->op == OP_OVF_TRAP && instr->width == 8 && c->isa == ISA_RISCV32 && spill_dst >= 0) {
         int32_t off_dst = spill_base_offset + (spill_dst + 1) * 8;
         if (instr->imm == ZC_OVF_OP_SHIFT_COUNT) {
-            if (BE(c)->emit_load_asm) {
-                BE(c)->emit_load_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_dst), out);
+            if (BE(c)->core.emit_load_asm) {
+                BE(c)->core.emit_load_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_dst), out);
             }
             g64_dlo = BE(c)->scratch_reg1;
             phys_dst = g64_dlo;
         } else if (instr->imm == ZC_OVF_OP_DIV_ZERO || instr->imm == ZC_OVF_OP_REM_ZERO) {
             g64_dlo = BE(c)->g128_scratch_lo[0];
             g64_dhi = BE(c)->g128_scratch_hi[0];
-            if (BE(c)->emit_load_asm) {
-                BE(c)->emit_load_asm(c, g64_dlo, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_dst), out);
-                BE(c)->emit_load_asm(c, g64_dhi, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_dst + 4), out);
+            if (BE(c)->core.emit_load_asm) {
+                BE(c)->core.emit_load_asm(c, g64_dlo, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_dst), out);
+                BE(c)->core.emit_load_asm(c, g64_dhi, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_dst + 4), out);
             }
             phys_dst = g64_dlo;
         } else {
-            if (BE(c)->emit_load_asm) {
-                BE(c)->emit_load_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_dst + 4), out);
+            if (BE(c)->core.emit_load_asm) {
+                BE(c)->core.emit_load_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off_dst + 4), out);
             }
             g64_dhi = BE(c)->scratch_reg1;
         }
@@ -2893,18 +2893,18 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         int32_t slot_off = spill_base_offset + (spill_src1 + 1) * 8;
         RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src1);
         if (rc == REG_CLASS_VEC) {
-            if (BE(c)->emit_vload_asm) {
-                BE(c)->emit_vload_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->simd128.emit_vload_asm) {
+                BE(c)->simd128.emit_vload_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
             phys_src1 = BE(c)->fp_scratch_reg1;
         } else if (rc == REG_CLASS_XMM) {
-            if (BE(c)->emit_load_fp_asm) {
-                BE(c)->emit_load_fp_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->core.emit_load_fp_asm) {
+                BE(c)->core.emit_load_fp_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
             phys_src1 = BE(c)->fp_scratch_reg1;
         } else {
-            if (BE(c)->emit_load_asm) {
-                BE(c)->emit_load_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->core.emit_load_asm) {
+                BE(c)->core.emit_load_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
             phys_src1 = BE(c)->scratch_reg1;
         }
@@ -2913,18 +2913,18 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         int32_t slot_off = spill_base_offset + (spill_src2 + 1) * 8;
         RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src2);
         if (rc == REG_CLASS_VEC) {
-            if (BE(c)->emit_vload_asm) {
-                BE(c)->emit_vload_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->simd128.emit_vload_asm) {
+                BE(c)->simd128.emit_vload_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
             phys_src2 = BE(c)->fp_scratch_reg2;
         } else if (rc == REG_CLASS_XMM) {
-            if (BE(c)->emit_load_fp_asm) {
-                BE(c)->emit_load_fp_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->core.emit_load_fp_asm) {
+                BE(c)->core.emit_load_fp_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
             phys_src2 = BE(c)->fp_scratch_reg2;
         } else {
-            if (BE(c)->emit_load_asm) {
-                BE(c)->emit_load_asm(c, BE(c)->scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->core.emit_load_asm) {
+                BE(c)->core.emit_load_asm(c, BE(c)->scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
             phys_src2 = BE(c)->scratch_reg2;
         }
@@ -2933,8 +2933,8 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest);
         if (instr->op == OP_RVV_VSSE || instr->op == OP_RVV_VSUXEI || instr->op == OP_V128_SCATTER) {
             int32_t slot_off = spill_base_offset + (spill_dst + 1) * 8;
-            if (BE(c)->emit_vload_asm) {
-                BE(c)->emit_vload_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->simd128.emit_vload_asm) {
+                BE(c)->simd128.emit_vload_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
             phys_dst = BE(c)->fp_scratch_reg1;
         } else if (rc == REG_CLASS_VEC || rc == REG_CLASS_XMM) {
@@ -2984,8 +2984,8 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
                    zc_mark_extend(instr, &ew, &esign)) {
             ext = instr;
         }
-        if (ext && BE(c)->emit_extend_asm) {
-            BE(c)->emit_extend_asm(c, phys_dst, phys_dst, ew, esign, out);
+        if (ext && BE(c)->core.emit_extend_asm) {
+            BE(c)->core.emit_extend_asm(c, phys_dst, phys_dst, ew, esign, out);
         }
     }
 
@@ -2998,27 +2998,27 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     if (spill_dst >= 0 && instr->op != OP_OVF_TRAP && instr->op != OP_RVV_VSSE && instr->op != OP_RVV_VSUXEI && instr->op != OP_V128_SCATTER) {
         int32_t slot_off = spill_base_offset + (spill_dst + 1) * 8;
         if (d128_sp) {
-            if (BE(c)->emit_store_asm) {
-                BE(c)->emit_store_asm(c, g128_dlo, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
-                BE(c)->emit_store_asm(c, g128_dhi, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off - 8), out);
+            if (BE(c)->core.emit_store_asm) {
+                BE(c)->core.emit_store_asm(c, g128_dlo, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+                BE(c)->core.emit_store_asm(c, g128_dhi, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off - 8), out);
             }
         } else if (d64_sp) {
             /* Sprint 170 (rv32 i64): ONE 8-byte slot - lo at slot*8, hi at
              * slot*8+4. */
-            if (BE(c)->emit_store_asm) {
-                BE(c)->emit_store_asm(c, g64_dlo, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
-                BE(c)->emit_store_asm(c, g64_dhi, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off + 4), out);
+            if (BE(c)->core.emit_store_asm) {
+                BE(c)->core.emit_store_asm(c, g64_dlo, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+                BE(c)->core.emit_store_asm(c, g64_dhi, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off + 4), out);
             }
         } else if (regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest) == REG_CLASS_VEC) {
-            if (BE(c)->emit_vstore_asm) {
-                BE(c)->emit_vstore_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->simd128.emit_vstore_asm) {
+                BE(c)->simd128.emit_vstore_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
         } else if (regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest) == REG_CLASS_XMM) {
-            if (BE(c)->emit_store_fp_asm) {
-                BE(c)->emit_store_fp_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            if (BE(c)->core.emit_store_fp_asm) {
+                BE(c)->core.emit_store_fp_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
-        } else if (BE(c)->emit_store_asm) {
-            BE(c)->emit_store_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+        } else if (BE(c)->core.emit_store_asm) {
+            BE(c)->core.emit_store_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
         }
     }
 }
@@ -3089,11 +3089,11 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
             fprintf(out, "\tbnez\tt4, .Lasan_unp_%u\n", unp_id);
         }
     }
-    if (c->lowering.has_stack_protector && BE(c)->emit_stack_guard_check_asm) {
+    if (c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_check_asm) {
         FILE *out = c->asm_out ? c->asm_out : stdout;
-        BE(c)->emit_stack_guard_check_asm(c, c->lowering.canary_stack_off, out);
+        BE(c)->core.emit_stack_guard_check_asm(c, c->lowering.canary_stack_off, out);
     }
-    if (BE(c)->emit_epilogue_asm) {
-        BE(c)->emit_epilogue_asm(c);
+    if (BE(c)->core.emit_epilogue_asm) {
+        BE(c)->core.emit_epilogue_asm(c);
     }
 }

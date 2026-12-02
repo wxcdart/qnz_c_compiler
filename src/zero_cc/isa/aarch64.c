@@ -693,9 +693,9 @@ static void aarch64_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int
 }
 
 static void aarch64_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out) {
-    const char *dst_name = (dst >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(dst) : "x0";
-    const char *op_name = (op_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(op_reg) : "x0";
-    const char *arg_name = (arg_reg >= 0 && BE(c)->get_hw_reg_name) ? BE(c)->get_hw_reg_name(arg_reg) : "x1";
+    const char *dst_name = (dst >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(dst) : "x0";
+    const char *op_name = (op_reg >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(op_reg) : "x0";
+    const char *arg_name = (arg_reg >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(arg_reg) : "x1";
     if (arg_reg == 0) {
         fprintf(out, "\tmov x1, x0\n");
         if (op_reg != 0 && op_reg != -1) fprintf(out, "\tmov x0, %s\n", op_name);
@@ -1083,9 +1083,9 @@ static void aarch64_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *ar
     int n = (arg_count < 7) ? arg_count : 7;
     /* Save the live values the kernel would clobber. */
     for (size_t r = 0; r < sizeof(clobbered_live_regs) / sizeof(clobbered_live_regs[0]); r++) {
-        if (BE(c)->emit_push_reg) BE(c)->emit_push_reg(c, clobbered_live_regs[r]);
+        if (BE(c)->core.emit_push_reg) BE(c)->core.emit_push_reg(c, clobbered_live_regs[r]);
     }
-    if (BE(c)->emit_push_reg) BE(c)->emit_push_reg(c, 16 /* x16 */); /* 16B alignment pad */
+    if (BE(c)->core.emit_push_reg) BE(c)->core.emit_push_reg(c, 16 /* x16 */); /* 16B alignment pad */
     int src_regs[8] = {0};
     /* Pass 1: resolve every source (spill reloads into scratch_reg2), push
      * the ones that still need a move. */
@@ -1095,26 +1095,26 @@ static void aarch64_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *ar
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
-            if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
+            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
             src_reg = BE(c)->scratch_reg2;
         } else {
             src_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
         }
         src_regs[a] = src_reg;
-        if (src_reg != linux_syscall_regs[a] && BE(c)->emit_push_reg) {
-            BE(c)->emit_push_reg(c, src_reg);
+        if (src_reg != linux_syscall_regs[a] && BE(c)->core.emit_push_reg) {
+            BE(c)->core.emit_push_reg(c, src_reg);
         }
     }
     /* Pass 2: pop into the syscall registers (reverse order - LIFO). */
     for (int a = n - 1; a >= 0; a--) {
         if (src_regs[a] == linux_syscall_regs[a]) continue;
-        if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, linux_syscall_regs[a]);
+        if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, linux_syscall_regs[a]);
     }
     arm64_emit_u32(c, 0xD4000001); /* svc #0 */
     /* Restore the saved registers (reverse order - LIFO; pad first). */
-    if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, 16 /* x16 */);
+    if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, 16 /* x16 */);
     for (size_t r = sizeof(clobbered_live_regs) / sizeof(clobbered_live_regs[0]); r-- > 0; ) {
-        if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, clobbered_live_regs[r]);
+        if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, clobbered_live_regs[r]);
     }
 }
 
@@ -1130,19 +1130,19 @@ static void aarch64_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
-            if (BE(c)->emit_load) BE(c)->emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
+            if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg2, BE(c)->fp_reg, -off);
             src_reg = BE(c)->scratch_reg2;
         } else {
             src_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
         }
         src_regs[a] = src_reg;
-        if (src_reg != clone_regs[a] && BE(c)->emit_push_reg) {
-            BE(c)->emit_push_reg(c, src_reg);
+        if (src_reg != clone_regs[a] && BE(c)->core.emit_push_reg) {
+            BE(c)->core.emit_push_reg(c, src_reg);
         }
     }
     for (int a = n - 1; a >= 0; a--) {
         if (src_regs[a] == clone_regs[a]) continue;
-        if (BE(c)->emit_pop_reg) BE(c)->emit_pop_reg(c, clone_regs[a]);
+        if (BE(c)->core.emit_pop_reg) BE(c)->core.emit_pop_reg(c, clone_regs[a]);
     }
     /* mov x8, #220 */
     arm64_emit_u32(c, 0xd2801b88);
@@ -1884,8 +1884,8 @@ static void aarch64_emit_pop_reg(ZeroCCCompiler *c, int reg) {
 static void aarch64_emit_stack_arg(ZeroCCCompiler *c, int reg, int pos, int slot_sz, int32_t fp_reg, int32_t extra_sp) {
     /* AArch64 AAPCS: stack args at fp + 8 + pos*8 (fp is x29) */
     int32_t off = 8 + pos * 8;
-    if (BE(c)->emit_store) {
-        BE(c)->emit_store(c, reg, fp_reg, off);
+    if (BE(c)->core.emit_store) {
+        BE(c)->core.emit_store(c, reg, fp_reg, off);
     }
 }
 
@@ -2410,26 +2410,26 @@ static void aarch64_emit_mul128_spilled(ZeroCCCompiler *c,
     int b1lo = BE(c)->g128_scratch_lo[1];
     /* P0 = a_lo * b_lo: phi=P0.hi (umulh FIRST - the following mul overwrites
      * plo, which holds a_lo), plo=P0.lo (mul) */
-    BE(c)->emit_load(c, plo, base, a_lo);
-    BE(c)->emit_load(c, b1lo, base, b_lo);
+    BE(c)->core.emit_load(c, plo, base, a_lo);
+    BE(c)->core.emit_load(c, b1lo, base, b_lo);
     arm64_emit_u32(c, 0x9BC07C00u | ((b1lo & 0x1F) << 16) | ((plo & 0x1F) << 5) | (phi & 0x1F)); /* umulh phi, plo, b1lo */
     arm64_emit_u32(c, 0x9B007C00u | ((b1lo & 0x1F) << 16) | ((plo & 0x1F) << 5) | (plo & 0x1F)); /* mul plo, plo, b1lo */
-    BE(c)->emit_store(c, plo, base, d_lo);
-    BE(c)->emit_store(c, phi, base, d_hi);
+    BE(c)->core.emit_store(c, plo, base, d_lo);
+    BE(c)->core.emit_store(c, phi, base, d_hi);
     /* P1 = a_lo * b_hi; dhi += P1.lo */
-    BE(c)->emit_load(c, plo, base, a_lo);
-    BE(c)->emit_load(c, b1lo, base, b_hi);
+    BE(c)->core.emit_load(c, plo, base, a_lo);
+    BE(c)->core.emit_load(c, b1lo, base, b_hi);
     arm64_emit_u32(c, 0x9B007C00u | ((b1lo & 0x1F) << 16) | ((plo & 0x1F) << 5) | (plo & 0x1F)); /* mul plo, plo, b1lo */
-    BE(c)->emit_load(c, b1lo, base, d_hi);
+    BE(c)->core.emit_load(c, b1lo, base, d_hi);
     aarch64_emit_add(c, b1lo, b1lo, plo);
-    BE(c)->emit_store(c, b1lo, base, d_hi);
+    BE(c)->core.emit_store(c, b1lo, base, d_hi);
     /* P2 = a_hi * b_lo; dhi += P2.lo */
-    BE(c)->emit_load(c, plo, base, a_hi);
-    BE(c)->emit_load(c, b1lo, base, b_lo);
+    BE(c)->core.emit_load(c, plo, base, a_hi);
+    BE(c)->core.emit_load(c, b1lo, base, b_lo);
     arm64_emit_u32(c, 0x9B007C00u | ((b1lo & 0x1F) << 16) | ((plo & 0x1F) << 5) | (plo & 0x1F)); /* mul plo, plo, b1lo */
-    BE(c)->emit_load(c, b1lo, base, d_hi);
+    BE(c)->core.emit_load(c, b1lo, base, d_hi);
     aarch64_emit_add(c, b1lo, b1lo, plo);
-    BE(c)->emit_store(c, b1lo, base, d_hi);
+    BE(c)->core.emit_store(c, b1lo, base, d_hi);
 }
 /* MUL128 with an arbitrary mix of register-pair / frame-slot operands
  * (Sprint 109 1-scratch-pair fix). Each of d/a/b is either REG (physical
@@ -2445,7 +2445,7 @@ static void aarch64_emit_mul128_mixed(ZeroCCCompiler *c,
     int b1 = BE(c)->g128_scratch_lo[1], b1h = BE(c)->g128_scratch_hi[1];
     /* load a half into a scratch reg (mov if REG, ldr if MEM) */
     #define A_LOAD(reg, home, is_mem) \
-        do { if (is_mem) BE(c)->emit_load(c, (reg), base, (home)); \
+        do { if (is_mem) BE(c)->core.emit_load(c, (reg), base, (home)); \
              else aarch64_emit_mov_reg(c, (reg), (home)); } while (0)
     /* P0 = a_lo * b_lo: phi=P0.hi (umulh FIRST - the following mul overwrites
      * plo, which holds a_lo), plo=P0.lo (mul) */
@@ -2459,9 +2459,9 @@ static void aarch64_emit_mul128_mixed(ZeroCCCompiler *c,
     A_LOAD(b1, b_hi, b_mem);
     arm64_emit_u32(c, 0x9B007C00u | ((b1 & 0x1F) << 16) | ((plo & 0x1F) << 5) | (plo & 0x1F)); /* mul plo, plo, b1 */
     if (d_mem) {
-        BE(c)->emit_load(c, b1, base, d_hi);
+        BE(c)->core.emit_load(c, b1, base, d_hi);
         aarch64_emit_add(c, b1, b1, plo);
-        BE(c)->emit_store(c, b1, base, d_hi);
+        BE(c)->core.emit_store(c, b1, base, d_hi);
     } else {
         aarch64_emit_add(c, d_hi, d_hi, plo);
     }
@@ -2470,16 +2470,16 @@ static void aarch64_emit_mul128_mixed(ZeroCCCompiler *c,
     A_LOAD(b1, b_lo, b_mem);
     arm64_emit_u32(c, 0x9B007C00u | ((b1 & 0x1F) << 16) | ((plo & 0x1F) << 5) | (plo & 0x1F)); /* mul plo, plo, b1 */
     if (d_mem) {
-        BE(c)->emit_load(c, b1, base, d_hi);
+        BE(c)->core.emit_load(c, b1, base, d_hi);
         aarch64_emit_add(c, b1, b1, plo);
-        BE(c)->emit_store(c, b1, base, d_hi);
+        BE(c)->core.emit_store(c, b1, base, d_hi);
     } else {
         aarch64_emit_add(c, d_hi, d_hi, plo);
     }
     /* write d last (d may alias a or b) */
     if (d_mem) {
-        BE(c)->emit_store(c, b1h, base, d_lo);
-        BE(c)->emit_store(c, phi, base, d_hi);
+        BE(c)->core.emit_store(c, b1h, base, d_lo);
+        BE(c)->core.emit_store(c, phi, base, d_hi);
     } else {
         aarch64_emit_mov_reg(c, d_lo, b1h);
         aarch64_emit_mov_reg(c, d_hi, phi);
@@ -2560,255 +2560,255 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .g128_scratch_pair_count = 2,
     .callee_save_frame_reserve = 96,           /* 12 callee-saved regs: x19-x30 */
 
-    .emit_prologue = aarch64_emit_prologue,
-    .emit_leave = aarch64_emit_leave,
-    .emit_epilogue = aarch64_emit_epilogue,
-    .get_code_offset = aarch64_get_code_offset,
-    .emit_stack_guard_init = aarch64_emit_stack_guard_init,
-    .emit_stack_guard_check = aarch64_emit_stack_guard_check,
+    .core.emit_prologue = aarch64_emit_prologue,
+    .core.emit_leave = aarch64_emit_leave,
+    .core.emit_epilogue = aarch64_emit_epilogue,
+    .core.get_code_offset = aarch64_get_code_offset,
+    .core.emit_stack_guard_init = aarch64_emit_stack_guard_init,
+    .core.emit_stack_guard_check = aarch64_emit_stack_guard_check,
 
-    .emit_prologue_asm = aarch64_emit_prologue_asm,
-    .emit_epilogue_asm = aarch64_emit_epilogue_asm,
-    .get_hw_reg_name = aarch64_get_hw_reg_name,
-    .get_vec_reg_name = aarch64_get_vec_reg_name,
+    .core.emit_prologue_asm = aarch64_emit_prologue_asm,
+    .core.emit_epilogue_asm = aarch64_emit_epilogue_asm,
+    .core.get_hw_reg_name = aarch64_get_hw_reg_name,
+    .core.get_vec_reg_name = aarch64_get_vec_reg_name,
 
-    .emit_mov_imm = aarch64_emit_mov_imm,
-    .emit_add = aarch64_emit_add,
-    .emit_sub = aarch64_emit_sub,
-    .emit_mul = aarch64_emit_mul,
-    .emit_div = aarch64_emit_div,
-    .emit_mod = aarch64_emit_mod,
-    .emit_and = aarch64_emit_and,
-    .emit_or = aarch64_emit_or,
-    .emit_xor = aarch64_emit_xor,
-    .emit_shl = aarch64_emit_shl,
-    .emit_cmp = aarch64_emit_cmp,
-    .emit_cond_set = aarch64_emit_cond_set,
-    .emit_neg = aarch64_emit_neg,
-    .emit_extend = aarch64_emit_extend,
-    .emit_mov_reg = aarch64_emit_mov_reg,
-    .emit_not = aarch64_emit_not,
-    .emit_shr = aarch64_emit_shr,
-    .emit_test = aarch64_emit_test,
-    .emit_cqo = aarch64_emit_cqo,
-    .emit_idiv = aarch64_emit_idiv,
-    .emit_lea = aarch64_emit_lea,
+    .core.emit_mov_imm = aarch64_emit_mov_imm,
+    .core.emit_add = aarch64_emit_add,
+    .core.emit_sub = aarch64_emit_sub,
+    .core.emit_mul = aarch64_emit_mul,
+    .core.emit_div = aarch64_emit_div,
+    .core.emit_mod = aarch64_emit_mod,
+    .core.emit_and = aarch64_emit_and,
+    .core.emit_or = aarch64_emit_or,
+    .core.emit_xor = aarch64_emit_xor,
+    .core.emit_shl = aarch64_emit_shl,
+    .core.emit_cmp = aarch64_emit_cmp,
+    .core.emit_cond_set = aarch64_emit_cond_set,
+    .core.emit_neg = aarch64_emit_neg,
+    .core.emit_extend = aarch64_emit_extend,
+    .core.emit_mov_reg = aarch64_emit_mov_reg,
+    .core.emit_not = aarch64_emit_not,
+    .core.emit_shr = aarch64_emit_shr,
+    .core.emit_test = aarch64_emit_test,
+    .core.emit_cqo = aarch64_emit_cqo,
+    .core.emit_idiv = aarch64_emit_idiv,
+    .core.emit_lea = aarch64_emit_lea,
 
     /* GNU __int128 (Sprint 109) */
-    .emit_add128 = aarch64_emit_add128,
-    .emit_sub128 = aarch64_emit_sub128,
-    .emit_mul128 = aarch64_emit_mul128,
-    .emit_mul128_spilled = aarch64_emit_mul128_spilled,
-    .emit_mul128_mixed = aarch64_emit_mul128_mixed,
-    .emit_and128 = aarch64_emit_and128,
-    .emit_or128 = aarch64_emit_or128,
-    .emit_xor128 = aarch64_emit_xor128,
-    .emit_not128 = aarch64_emit_not128,
-    .emit_neg128 = aarch64_emit_neg128,
-    .emit_mov128 = aarch64_emit_mov128,
-    .emit_load128 = aarch64_emit_load128,
-    .emit_store128 = aarch64_emit_store128,
-    .emit_zext64_128 = aarch64_emit_zext64_128,
-    .emit_sext64_128 = aarch64_emit_sext64_128,
-    .emit_trunc128_64 = aarch64_emit_trunc128_64,
-    .emit_mov128_imm = aarch64_emit_mov128_imm,
+    .int128.emit_add128 = aarch64_emit_add128,
+    .int128.emit_sub128 = aarch64_emit_sub128,
+    .int128.emit_mul128 = aarch64_emit_mul128,
+    .int128.emit_mul128_spilled = aarch64_emit_mul128_spilled,
+    .int128.emit_mul128_mixed = aarch64_emit_mul128_mixed,
+    .int128.emit_and128 = aarch64_emit_and128,
+    .int128.emit_or128 = aarch64_emit_or128,
+    .int128.emit_xor128 = aarch64_emit_xor128,
+    .int128.emit_not128 = aarch64_emit_not128,
+    .int128.emit_neg128 = aarch64_emit_neg128,
+    .simd128.emit_mov128 = aarch64_emit_mov128,
+    .int128.emit_load128 = aarch64_emit_load128,
+    .int128.emit_store128 = aarch64_emit_store128,
+    .int128.emit_zext64_128 = aarch64_emit_zext64_128,
+    .int128.emit_sext64_128 = aarch64_emit_sext64_128,
+    .int128.emit_trunc128_64 = aarch64_emit_trunc128_64,
+    .simd128.emit_mov128_imm = aarch64_emit_mov128_imm,
 
-    .patch_jmp = aarch64_patch_jmp,
-    .resolve_labels = aarch64_resolve_labels,
+    .simd128.patch_jmp = aarch64_patch_jmp,
+    .simd128.resolve_labels = aarch64_resolve_labels,
 
     /* VREG mapping */
-    .get_int_reg = aarch64_get_int_reg,
-    .get_fp_reg = aarch64_get_fp_reg,
+    .core.get_int_reg = aarch64_get_int_reg,
+    .core.get_fp_reg = aarch64_get_fp_reg,
 
-    .emit_load = aarch64_emit_load,
-    .emit_store = aarch64_emit_store,
+    .core.emit_load = aarch64_emit_load,
+    .core.emit_store = aarch64_emit_store,
 
-    .emit_deref = aarch64_emit_deref,
-    .emit_load_32 = aarch64_emit_load_32,
-    .emit_load_16 = aarch64_emit_load_16,
-    .emit_load_byte = aarch64_emit_load_byte,
-    .emit_store_64 = aarch64_emit_store_64,
-    .emit_store_32 = aarch64_emit_store_32,
-    .emit_store_16 = aarch64_emit_store_16,
-    .emit_store_byte = aarch64_emit_store_byte,
-    .emit_lea_rip = aarch64_emit_lea_rip,
+    .core.emit_deref = aarch64_emit_deref,
+    .core.emit_load_32 = aarch64_emit_load_32,
+    .core.emit_load_16 = aarch64_emit_load_16,
+    .core.emit_load_byte = aarch64_emit_load_byte,
+    .core.emit_store_64 = aarch64_emit_store_64,
+    .core.emit_store_32 = aarch64_emit_store_32,
+    .core.emit_store_16 = aarch64_emit_store_16,
+    .core.emit_store_byte = aarch64_emit_store_byte,
+    .core.emit_lea_rip = aarch64_emit_lea_rip,
 
-    .emit_jmp = aarch64_emit_jmp,
-    .emit_jeq = aarch64_emit_jeq,
-    .emit_jne = aarch64_emit_jne,
-    .emit_jlt = aarch64_emit_jlt,
-    .emit_jle = aarch64_emit_jle,
-    .emit_jgt = aarch64_emit_jgt,
-    .emit_jge = aarch64_emit_jge,
-    .emit_jcond = aarch64_emit_jcond,
-    .emit_setl = aarch64_emit_setl,
-    .emit_setle = aarch64_emit_setle,
-    .emit_setg = aarch64_emit_setg,
-    .emit_setge = aarch64_emit_setge,
-    .emit_sete = aarch64_emit_sete,
-    .emit_setne = aarch64_emit_setne,
-    .emit_cmp_zero = aarch64_emit_cmp_zero,
-    .emit_lnot = aarch64_emit_lnot,
-    .emit_call = aarch64_emit_call,
-    .emit_call_reg = aarch64_emit_call_reg,
-    .emit_jmp_reg = aarch64_emit_jmp_reg,
-    .emit_lea_label = aarch64_emit_lea_label,
-    .emit_syscall = aarch64_emit_syscall,
-    .emit_clone = aarch64_emit_clone,
-    .emit_ret = aarch64_emit_ret,
+    .core.emit_jmp = aarch64_emit_jmp,
+    .core.emit_jeq = aarch64_emit_jeq,
+    .core.emit_jne = aarch64_emit_jne,
+    .core.emit_jlt = aarch64_emit_jlt,
+    .core.emit_jle = aarch64_emit_jle,
+    .core.emit_jgt = aarch64_emit_jgt,
+    .core.emit_jge = aarch64_emit_jge,
+    .core.emit_jcond = aarch64_emit_jcond,
+    .core.emit_setl = aarch64_emit_setl,
+    .core.emit_setle = aarch64_emit_setle,
+    .core.emit_setg = aarch64_emit_setg,
+    .core.emit_setge = aarch64_emit_setge,
+    .core.emit_sete = aarch64_emit_sete,
+    .core.emit_setne = aarch64_emit_setne,
+    .core.emit_cmp_zero = aarch64_emit_cmp_zero,
+    .core.emit_lnot = aarch64_emit_lnot,
+    .core.emit_call = aarch64_emit_call,
+    .core.emit_call_reg = aarch64_emit_call_reg,
+    .core.emit_jmp_reg = aarch64_emit_jmp_reg,
+    .core.emit_lea_label = aarch64_emit_lea_label,
+    .core.emit_syscall = aarch64_emit_syscall,
+    .core.emit_clone = aarch64_emit_clone,
+    .core.emit_ret = aarch64_emit_ret,
 
-    .emit_load_fp = aarch64_emit_load_fp,
-    .emit_store_fp = aarch64_emit_store_fp,
-    .emit_vload = aarch64_emit_vload,
-    .emit_vstore = aarch64_emit_vstore,
-    .emit_vloadsd = aarch64_emit_load_fp,
-    .emit_vstoredsd = aarch64_emit_store_fp,
-    .emit_vloadss = aarch64_emit_load_single_fp,
-    .emit_vstoress = aarch64_emit_store_single_fp,
-    .emit_vloadss_raw = aarch64_emit_load_single_fp_raw,
-    .emit_vstoress_raw = aarch64_emit_store_single_fp_raw,
-    .emit_cvttsd2ss = aarch64_emit_fp_cvttsd2ss,
-    .emit_vaddps = aarch64_emit_vaddps,
-    .emit_vsubps = aarch64_emit_vsubps,
-    .emit_vmulps = aarch64_emit_vmulps,
-    .emit_vdivps = aarch64_emit_vdivps,
-    .emit_vaddpd = aarch64_emit_vaddpd,
-    .emit_vsubpd = aarch64_emit_vsubpd,
-    .emit_vmulpd = aarch64_emit_vmulpd,
-    .emit_vdivpd = aarch64_emit_vdivpd,
-    .emit_vpaddb = aarch64_emit_vpaddb,
-    .emit_vpsubb = aarch64_emit_vpsubb,
-    .emit_vpaddw = aarch64_emit_vpaddw,
-    .emit_vpsubw = aarch64_emit_vpsubw,
-    .emit_vpmullw = aarch64_emit_vpmullw,
-    .emit_vpaddd = aarch64_emit_vpaddd,
-    .emit_vpsubd = aarch64_emit_vpsubd,
-    .emit_vpmulld = aarch64_emit_vpmulld,
-    .emit_vmovaps = aarch64_emit_vmovaps,
-    .emit_vandps = aarch64_emit_vandps,
-    .emit_vorps = aarch64_emit_vorps,
-    .emit_vxorps = aarch64_emit_vxorps,
+    .core.emit_load_fp = aarch64_emit_load_fp,
+    .core.emit_store_fp = aarch64_emit_store_fp,
+    .simd128.emit_vload = aarch64_emit_vload,
+    .simd128.emit_vstore = aarch64_emit_vstore,
+    .core.emit_vloadsd = aarch64_emit_load_fp,
+    .core.emit_vstoredsd = aarch64_emit_store_fp,
+    .core.emit_vloadss = aarch64_emit_load_single_fp,
+    .core.emit_vstoress = aarch64_emit_store_single_fp,
+    .core.emit_vloadss_raw = aarch64_emit_load_single_fp_raw,
+    .core.emit_vstoress_raw = aarch64_emit_store_single_fp_raw,
+    .simd128.emit_cvttsd2ss = aarch64_emit_fp_cvttsd2ss,
+    .core.emit_vaddps = aarch64_emit_vaddps,
+    .core.emit_vsubps = aarch64_emit_vsubps,
+    .core.emit_vmulps = aarch64_emit_vmulps,
+    .core.emit_vdivps = aarch64_emit_vdivps,
+    .core.emit_vaddpd = aarch64_emit_vaddpd,
+    .core.emit_vsubpd = aarch64_emit_vsubpd,
+    .core.emit_vmulpd = aarch64_emit_vmulpd,
+    .core.emit_vdivpd = aarch64_emit_vdivpd,
+    .core.emit_vpaddb = aarch64_emit_vpaddb,
+    .core.emit_vpsubb = aarch64_emit_vpsubb,
+    .core.emit_vpaddw = aarch64_emit_vpaddw,
+    .core.emit_vpsubw = aarch64_emit_vpsubw,
+    .core.emit_vpmullw = aarch64_emit_vpmullw,
+    .core.emit_vpaddd = aarch64_emit_vpaddd,
+    .core.emit_vpsubd = aarch64_emit_vpsubd,
+    .core.emit_vpmulld = aarch64_emit_vpmulld,
+    .core.emit_vmovaps = aarch64_emit_vmovaps,
+    .core.emit_vandps = aarch64_emit_vandps,
+    .core.emit_vorps = aarch64_emit_vorps,
+    .core.emit_vxorps = aarch64_emit_vxorps,
 
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
-    .emit_sve_ptrue = aarch64_emit_sve_ptrue,
-    .emit_sve_pfalse = aarch64_emit_sve_pfalse,
-    .emit_sve_whilelt = aarch64_emit_sve_whilelt,
-    .emit_sve_cnt = aarch64_emit_sve_cnt,
-    .emit_sve_ld1 = aarch64_emit_sve_ld1,
-    .emit_sve_st1 = aarch64_emit_sve_st1,
-    .emit_sve_add = aarch64_emit_sve_add,
-    .emit_sve_sub = aarch64_emit_sve_sub,
-    .emit_sve_mul = aarch64_emit_sve_mul,
-    .emit_sve_div = aarch64_emit_sve_div,
-    .emit_sve_and = aarch64_emit_sve_and,
-    .emit_sve_orr = aarch64_emit_sve_orr,
-    .emit_sve_eor = aarch64_emit_sve_eor,
-    .emit_sve_cmp = aarch64_emit_sve_cmp,
-    .emit_sve_addv = aarch64_emit_sve_addv,
-    .emit_sve_qadd = aarch64_emit_sve_qadd,
-    .emit_sve_qsub = aarch64_emit_sve_qsub,
-    .emit_v128_hadd = aarch64_emit_v128_hadd,
-    .emit_v128_hmin = aarch64_emit_v128_hmin,
-    .emit_v128_hmax = aarch64_emit_v128_hmax,
-    .emit_v128_load_strided = aarch64_emit_v128_load_strided,
-    .emit_v128_store_strided = aarch64_emit_v128_store_strided,
-    .emit_v128_gather = aarch64_emit_v128_gather,
-    .emit_v128_scatter = aarch64_emit_v128_scatter,
-    .emit_v128_cmp = aarch64_emit_v128_cmp,
-    .emit_v128_select = aarch64_emit_v128_select,
-    .emit_v128_hadd_asm = aarch64_emit_v128_hadd_asm,
-    .emit_v128_hmin_asm = aarch64_emit_v128_hmin_asm,
-    .emit_v128_hmax_asm = aarch64_emit_v128_hmax_asm,
-    .emit_load_fp_rodata = aarch64_emit_load_fp_rodata,
-    .emit_fp_add = aarch64_emit_fp_add,
-    .emit_fp_sub = aarch64_emit_fp_sub,
-    .emit_fp_mul = aarch64_emit_fp_mul,
-    .emit_fp_div = aarch64_emit_fp_div,
-    .emit_fp_neg = aarch64_emit_fp_neg,
-    .emit_cvtss2sd = aarch64_emit_fp_cvtss2sd,
-    .emit_cvtsi2ss = aarch64_emit_fp_cvtsi2ss,
-    .emit_cvtsd2ss = aarch64_emit_fp_cvtsd2ss,
-    .emit_fp_cmp = aarch64_emit_fp_cmp,
-    .emit_fp_cvtsi = aarch64_emit_fp_cvtsi,
-    .emit_fp_cvtsf = aarch64_emit_fp_cvtsf,
-    .emit_fp_mov = aarch64_emit_fp_mov,
+    .sve.emit_sve_ptrue = aarch64_emit_sve_ptrue,
+    .sve.emit_sve_pfalse = aarch64_emit_sve_pfalse,
+    .sve.emit_sve_whilelt = aarch64_emit_sve_whilelt,
+    .sve.emit_sve_cnt = aarch64_emit_sve_cnt,
+    .sve.emit_sve_ld1 = aarch64_emit_sve_ld1,
+    .sve.emit_sve_st1 = aarch64_emit_sve_st1,
+    .sve.emit_sve_add = aarch64_emit_sve_add,
+    .sve.emit_sve_sub = aarch64_emit_sve_sub,
+    .sve.emit_sve_mul = aarch64_emit_sve_mul,
+    .sve.emit_sve_div = aarch64_emit_sve_div,
+    .sve.emit_sve_and = aarch64_emit_sve_and,
+    .sve.emit_sve_orr = aarch64_emit_sve_orr,
+    .sve.emit_sve_eor = aarch64_emit_sve_eor,
+    .sve.emit_sve_cmp = aarch64_emit_sve_cmp,
+    .sve.emit_sve_addv = aarch64_emit_sve_addv,
+    .sve.emit_sve_qadd = aarch64_emit_sve_qadd,
+    .sve.emit_sve_qsub = aarch64_emit_sve_qsub,
+    .simd128.emit_v128_hadd = aarch64_emit_v128_hadd,
+    .simd128.emit_v128_hmin = aarch64_emit_v128_hmin,
+    .simd128.emit_v128_hmax = aarch64_emit_v128_hmax,
+    .simd128.emit_v128_load_strided = aarch64_emit_v128_load_strided,
+    .simd128.emit_v128_store_strided = aarch64_emit_v128_store_strided,
+    .simd128.emit_v128_gather = aarch64_emit_v128_gather,
+    .simd128.emit_v128_scatter = aarch64_emit_v128_scatter,
+    .simd128.emit_v128_cmp = aarch64_emit_v128_cmp,
+    .simd128.emit_v128_select = aarch64_emit_v128_select,
+    .simd128.emit_v128_hadd_asm = aarch64_emit_v128_hadd_asm,
+    .simd128.emit_v128_hmin_asm = aarch64_emit_v128_hmin_asm,
+    .simd128.emit_v128_hmax_asm = aarch64_emit_v128_hmax_asm,
+    .core.emit_load_fp_rodata = aarch64_emit_load_fp_rodata,
+    .core.emit_fp_add = aarch64_emit_fp_add,
+    .core.emit_fp_sub = aarch64_emit_fp_sub,
+    .core.emit_fp_mul = aarch64_emit_fp_mul,
+    .core.emit_fp_div = aarch64_emit_fp_div,
+    .core.emit_fp_neg = aarch64_emit_fp_neg,
+    .simd128.emit_cvtss2sd = aarch64_emit_fp_cvtss2sd,
+    .simd128.emit_cvtsi2ss = aarch64_emit_fp_cvtsi2ss,
+    .simd128.emit_cvtsd2ss = aarch64_emit_fp_cvtsd2ss,
+    .core.emit_fp_cmp = aarch64_emit_fp_cmp,
+    .core.emit_fp_cvtsi = aarch64_emit_fp_cvtsi,
+    .core.emit_fp_cvtsf = aarch64_emit_fp_cvtsf,
+    .core.emit_fp_mov = aarch64_emit_fp_mov,
 
-    .emit_const = aarch64_emit_const,
-    .emit_stack_adjust = aarch64_emit_stack_adjust,
-    .emit_stack_align = aarch64_emit_stack_align,
-    .emit_push_reg = aarch64_emit_push_reg,
-    .emit_pop_reg = aarch64_emit_pop_reg,
-    .emit_stack_arg = aarch64_emit_stack_arg,
-    .emit_add_imm = aarch64_emit_add_imm,
-    .emit_sub_imm = aarch64_emit_sub_imm,
-    .emit_inc = aarch64_emit_inc,
-    .emit_dec = aarch64_emit_dec,
-    .emit_sar = aarch64_emit_sar,
-    .emit_label = aarch64_emit_label,
+    .core.emit_const = aarch64_emit_const,
+    .core.emit_stack_adjust = aarch64_emit_stack_adjust,
+    .core.emit_stack_align = aarch64_emit_stack_align,
+    .core.emit_push_reg = aarch64_emit_push_reg,
+    .core.emit_pop_reg = aarch64_emit_pop_reg,
+    .core.emit_stack_arg = aarch64_emit_stack_arg,
+    .core.emit_add_imm = aarch64_emit_add_imm,
+    .core.emit_sub_imm = aarch64_emit_sub_imm,
+    .core.emit_inc = aarch64_emit_inc,
+    .core.emit_dec = aarch64_emit_dec,
+    .core.emit_sar = aarch64_emit_sar,
+    .core.emit_label = aarch64_emit_label,
 
     /* ABI and special operations */
-    .emit_param_save_int = aarch64_emit_param_save_int,
-    .emit_param_save_fp = aarch64_emit_param_save_fp,
-    .emit_variadic_spill = aarch64_emit_variadic_spill,
-    .emit_variadic_al_setup = aarch64_emit_variadic_al_setup,
-    .emit_vla_alloc = aarch64_emit_vla_alloc,
-    .emit_atomic_cmpxchg = aarch64_emit_atomic_cmpxchg,
-    .emit_atomic_cmpxchg_bool = aarch64_emit_atomic_cmpxchg_bool,
-    .emit_atomic_xadd = aarch64_emit_atomic_xadd,
-    .emit_atomic_or = aarch64_emit_atomic_or,
-    .emit_atomic_and = aarch64_emit_atomic_and,
-    .emit_atomic_xor = aarch64_emit_atomic_xor,
-    .emit_atomic_xchg = aarch64_emit_atomic_xchg,
-    .emit_mfence = aarch64_emit_mfence,
-    .emit_trap = aarch64_emit_trap,
-    .emit_trap_asm = aarch64_emit_trap_asm,
-    .emit_semihosting = aarch64_emit_semihosting,
-    .emit_semihosting_asm = aarch64_emit_semihosting_asm,
-    .emit_ovf_trap = aarch64_emit_ovf_trap,
-    .emit_asan_check = aarch64_emit_asan_check,
-    .emit_trap_asm = aarch64_emit_trap_asm,
+    .core.emit_param_save_int = aarch64_emit_param_save_int,
+    .core.emit_param_save_fp = aarch64_emit_param_save_fp,
+    .core.emit_variadic_spill = aarch64_emit_variadic_spill,
+    .core.emit_variadic_al_setup = aarch64_emit_variadic_al_setup,
+    .core.emit_vla_alloc = aarch64_emit_vla_alloc,
+    .core.emit_atomic_cmpxchg = aarch64_emit_atomic_cmpxchg,
+    .core.emit_atomic_cmpxchg_bool = aarch64_emit_atomic_cmpxchg_bool,
+    .core.emit_atomic_xadd = aarch64_emit_atomic_xadd,
+    .core.emit_atomic_or = aarch64_emit_atomic_or,
+    .core.emit_atomic_and = aarch64_emit_atomic_and,
+    .core.emit_atomic_xor = aarch64_emit_atomic_xor,
+    .core.emit_atomic_xchg = aarch64_emit_atomic_xchg,
+    .core.emit_mfence = aarch64_emit_mfence,
+    .core.emit_trap = aarch64_emit_trap,
+    .core.emit_trap_asm = aarch64_emit_trap_asm,
+    .core.emit_semihosting = aarch64_emit_semihosting,
+    .core.emit_semihosting_asm = aarch64_emit_semihosting_asm,
+    .core.emit_ovf_trap = aarch64_emit_ovf_trap,
+    .core.emit_asan_check = aarch64_emit_asan_check,
+    .core.emit_trap_asm = aarch64_emit_trap_asm,
 
     /* Assembly emission for IR instructions (Option A) */
-    .emit_mov_imm_asm = aarch64_emit_mov_imm_asm,
-    .emit_mov_reg_asm = aarch64_emit_mov_reg_asm,
-    .emit_load_asm = aarch64_emit_load_asm,
-    .emit_store_asm = aarch64_emit_store_asm,
-    .emit_add_asm = aarch64_emit_add_asm,
-    .emit_sub_asm = aarch64_emit_sub_asm,
-    .emit_mul_asm = aarch64_emit_mul_asm,
-    .emit_div_asm = aarch64_emit_div_asm,
-    .emit_and_asm = aarch64_emit_and_asm,
-    .emit_or_asm = aarch64_emit_or_asm,
-    .emit_xor_asm = aarch64_emit_xor_asm,
-    .emit_shl_asm = aarch64_emit_shl_asm,
-    .emit_shr_asm = aarch64_emit_shr_asm,
-    .emit_sar_asm = aarch64_emit_sar_asm,
-    .emit_extend_asm = aarch64_emit_extend_asm,
-    .emit_cmp_asm = aarch64_emit_cmp_asm,
-    .emit_cond_set_asm = aarch64_emit_cond_set_asm,
-    .emit_neg_asm = aarch64_emit_neg_asm,
-    .emit_lea_asm = aarch64_emit_lea_asm,
-    .emit_deref_asm = aarch64_emit_deref_asm,
-    .emit_call_asm = aarch64_emit_call_asm,
-    .emit_ret_asm = aarch64_emit_ret_asm,
-    .emit_label_asm = aarch64_emit_label_asm,
-    .emit_jmp_asm = aarch64_emit_jmp_asm,
-    .emit_jeq_asm = aarch64_emit_jeq_asm,
-    .emit_jne_asm = aarch64_emit_jne_asm,
-    .emit_jlt_asm = aarch64_emit_jlt_asm,
-    .emit_jle_asm = aarch64_emit_jle_asm,
-    .emit_jgt_asm = aarch64_emit_jgt_asm,
-    .emit_jge_asm = aarch64_emit_jge_asm,
-    .emit_load_fp_asm = aarch64_emit_load_fp_asm,
-    .emit_store_fp_asm = aarch64_emit_store_fp_asm,
-    .emit_fp_add_asm = aarch64_emit_fp_add_asm,
-    .emit_fp_sub_asm = aarch64_emit_fp_sub_asm,
-    .emit_fp_mul_asm = aarch64_emit_fp_mul_asm,
-    .emit_fp_div_asm = aarch64_emit_fp_div_asm,
-    .emit_fp_mov_asm = aarch64_emit_fp_mov_asm,
-    .emit_vla_alloc_asm = aarch64_emit_vla_alloc_asm,
-    .emit_param_save_int_asm = aarch64_emit_param_save_int_asm,
-    .emit_param_save_fp_asm = aarch64_emit_param_save_fp_asm,
+    .core.emit_mov_imm_asm = aarch64_emit_mov_imm_asm,
+    .core.emit_mov_reg_asm = aarch64_emit_mov_reg_asm,
+    .core.emit_load_asm = aarch64_emit_load_asm,
+    .core.emit_store_asm = aarch64_emit_store_asm,
+    .core.emit_add_asm = aarch64_emit_add_asm,
+    .core.emit_sub_asm = aarch64_emit_sub_asm,
+    .core.emit_mul_asm = aarch64_emit_mul_asm,
+    .core.emit_div_asm = aarch64_emit_div_asm,
+    .core.emit_and_asm = aarch64_emit_and_asm,
+    .core.emit_or_asm = aarch64_emit_or_asm,
+    .core.emit_xor_asm = aarch64_emit_xor_asm,
+    .core.emit_shl_asm = aarch64_emit_shl_asm,
+    .core.emit_shr_asm = aarch64_emit_shr_asm,
+    .core.emit_sar_asm = aarch64_emit_sar_asm,
+    .core.emit_extend_asm = aarch64_emit_extend_asm,
+    .core.emit_cmp_asm = aarch64_emit_cmp_asm,
+    .core.emit_cond_set_asm = aarch64_emit_cond_set_asm,
+    .core.emit_neg_asm = aarch64_emit_neg_asm,
+    .core.emit_lea_asm = aarch64_emit_lea_asm,
+    .core.emit_deref_asm = aarch64_emit_deref_asm,
+    .core.emit_call_asm = aarch64_emit_call_asm,
+    .core.emit_ret_asm = aarch64_emit_ret_asm,
+    .core.emit_label_asm = aarch64_emit_label_asm,
+    .core.emit_jmp_asm = aarch64_emit_jmp_asm,
+    .core.emit_jeq_asm = aarch64_emit_jeq_asm,
+    .core.emit_jne_asm = aarch64_emit_jne_asm,
+    .core.emit_jlt_asm = aarch64_emit_jlt_asm,
+    .core.emit_jle_asm = aarch64_emit_jle_asm,
+    .core.emit_jgt_asm = aarch64_emit_jgt_asm,
+    .core.emit_jge_asm = aarch64_emit_jge_asm,
+    .core.emit_load_fp_asm = aarch64_emit_load_fp_asm,
+    .core.emit_store_fp_asm = aarch64_emit_store_fp_asm,
+    .core.emit_fp_add_asm = aarch64_emit_fp_add_asm,
+    .core.emit_fp_sub_asm = aarch64_emit_fp_sub_asm,
+    .core.emit_fp_mul_asm = aarch64_emit_fp_mul_asm,
+    .core.emit_fp_div_asm = aarch64_emit_fp_div_asm,
+    .core.emit_fp_mov_asm = aarch64_emit_fp_mov_asm,
+    .core.emit_vla_alloc_asm = aarch64_emit_vla_alloc_asm,
+    .core.emit_param_save_int_asm = aarch64_emit_param_save_int_asm,
+    .core.emit_param_save_fp_asm = aarch64_emit_param_save_fp_asm,
 };
 /* =========================================================================
  * Virtual Register (VREG) Mapping for AArch64

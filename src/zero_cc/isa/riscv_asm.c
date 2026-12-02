@@ -102,7 +102,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
             int reg = callee_saved[i];
             if (reg == 8) continue; /* s0 already saved above */
             if (!((mask >> reg) & 1u)) continue;
-            const char *reg_name = BE(c)->get_hw_reg_name(reg);
+            const char *reg_name = BE(c)->core.get_hw_reg_name(reg);
             int offset = BE(c)->conv->callee_save_slot_offsets[i];
             int disp = (int)(frame - (size_t)offset);
             if (disp >= -2048 && disp <= 2047) {
@@ -137,7 +137,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         for (int i = 0; i < count; i++) {
             int reg = callee_saved[i];
             if (!((mask >> reg) & 1u)) continue;
-            const char *reg_name = BE(c)->get_hw_reg_name(reg);
+            const char *reg_name = BE(c)->core.get_hw_reg_name(reg);
             int offset = BE(c)->conv->callee_save_slot_offsets[i];
             fprintf(out, "\t%s\t%s, %d(sp)\n", s, reg_name,
                     (int)(aligned_sz - (size_t)offset));
@@ -182,7 +182,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         int reg = callee_saved[i];
         if (reg == 8) continue; /* s0 already saved above */
         if (!((mask >> reg) & 1u)) continue;
-        const char *reg_name = BE(c)->get_hw_reg_name(reg);
+        const char *reg_name = BE(c)->core.get_hw_reg_name(reg);
         int offset = BE(c)->conv->callee_save_slot_offsets[i];
         if (c->isa == ISA_RISCV32) {
             fprintf(out, "\tsw\t%s, -%d(s0)\n", reg_name, offset);
@@ -272,7 +272,7 @@ static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
         for (int i = 0; i < count; i++) {
             int reg = callee_saved[i];
             if (!((mask >> reg) & 1u)) continue;
-            const char *reg_name = BE(c)->get_hw_reg_name(reg);
+            const char *reg_name = BE(c)->core.get_hw_reg_name(reg);
             int offset = BE(c)->conv->callee_save_slot_offsets[i];
             fprintf(out, "\t%s\t%s, %d(sp)\n", l, reg_name,
                     (int)(aligned_sz - (size_t)offset));
@@ -294,7 +294,7 @@ static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
         int reg = callee_saved[i];
         if (reg == 8) continue;
         if (!((mask >> reg) & 1u)) continue;
-        const char *reg_name = BE(c)->get_hw_reg_name(reg);
+        const char *reg_name = BE(c)->core.get_hw_reg_name(reg);
         int offset = BE(c)->conv->callee_save_slot_offsets[i];
         const char *ld_op2 = (c->isa == ISA_RISCV32) ? "lw" : "ld";
         if (c->lowering.frame_align > 16) {
@@ -323,21 +323,21 @@ static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
 
 /* MOV_IMM: li dst, imm */
 static void riscv_emit_mov_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     fprintf(out, "\tli\t%s, %ld\n", dst_name, (long)imm);
 }
 
 /* MOV_REG: mv dst, src */
 static void riscv_emit_mov_reg_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src_name = BE(c)->get_hw_reg_name(src);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
     fprintf(out, "\tmv\t%s, %s\n", dst_name, src_name);
 }
 
 /* LOAD: ld/lw dst, offset(base) */
 static void riscv_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     const char *op = (c->isa == ISA_RISCV32) ? "lw" : "ld";
     if (offset >= -2048 && offset <= 2047) {
         fprintf(out, "\t%s\t%s, %d(%s)\n", op, dst_name, offset, base_name);
@@ -346,7 +346,7 @@ static void riscv_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t of
          * t5 (x30) is the reserved address scratch (Sprint 109): t0/t1 may
          * hold a live 64-bit spill reload at this point. */
         int scratch = (dst != 30 && base != 30) ? 30 : ((dst != 5 && base != 5) ? 5 : 6);
-        const char *sc_name = BE(c)->get_hw_reg_name(scratch);
+        const char *sc_name = BE(c)->core.get_hw_reg_name(scratch);
         fprintf(out, "\tli\t%s, %d\n", sc_name, (int)offset);
         fprintf(out, "\tadd\t%s, %s, %s\n", sc_name, base_name, sc_name);
         fprintf(out, "\t%s\t%s, 0(%s)\n", op, dst_name, sc_name);
@@ -355,8 +355,8 @@ static void riscv_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t of
 
 /* STORE: sd/sw src, offset(base) */
 static void riscv_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
-    const char *src_name = BE(c)->get_hw_reg_name(src);
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     const char *op = (c->isa == ISA_RISCV32) ? "sw" : "sd";
     if (offset >= -2048 && offset <= 2047) {
         fprintf(out, "\t%s\t%s, %d(%s)\n", op, src_name, offset, base_name);
@@ -364,7 +364,7 @@ static void riscv_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t o
         /* S/I-type immediates are 12-bit; large frames need a register base
          * (t5 = reserved address scratch; see riscv_emit_load_asm). */
         int scratch = (src != 30 && base != 30) ? 30 : ((src != 5 && base != 5) ? 5 : 6);
-        const char *sc_name = BE(c)->get_hw_reg_name(scratch);
+        const char *sc_name = BE(c)->core.get_hw_reg_name(scratch);
         fprintf(out, "\tli\t%s, %d\n", sc_name, (int)offset);
         fprintf(out, "\tadd\t%s, %s, %s\n", sc_name, base_name, sc_name);
         fprintf(out, "\t%s\t%s, 0(%s)\n", op, src_name, sc_name);
@@ -373,98 +373,98 @@ static void riscv_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t o
 
 /* ADD: add dst, src1, src2 */
 static void riscv_emit_add_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src1_name = BE(c)->get_hw_reg_name(src1);
-    const char *src2_name = BE(c)->get_hw_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
     fprintf(out, "\tadd\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* SUB: sub dst, src1, src2 */
 static void riscv_emit_sub_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src1_name = BE(c)->get_hw_reg_name(src1);
-    const char *src2_name = BE(c)->get_hw_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
     fprintf(out, "\tsub\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* MUL: mul dst, src1, src2 */
 static void riscv_emit_mul_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src1_name = BE(c)->get_hw_reg_name(src1);
-    const char *src2_name = BE(c)->get_hw_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
     fprintf(out, "\tmul\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* DIV: div/divu dst, src1, src2 */
 static void riscv_emit_div_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src1_name = BE(c)->get_hw_reg_name(src1);
-    const char *src2_name = BE(c)->get_hw_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
     const char *op = c->lowering.div_is_unsigned ? "divu" : "div";
     fprintf(out, "\t%s\t%s, %s, %s\n", op, dst_name, src1_name, src2_name);
 }
 
 /* MOD: rem/remu dst, src1, src2 */
 static void riscv_emit_mod_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src1_name = BE(c)->get_hw_reg_name(src1);
-    const char *src2_name = BE(c)->get_hw_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
     const char *op = c->lowering.div_is_unsigned ? "remu" : "rem";
     fprintf(out, "\t%s\t%s, %s, %s\n", op, dst_name, src1_name, src2_name);
 }
 
 /* AND: and dst, src1, src2 */
 static void riscv_emit_and_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src1_name = BE(c)->get_hw_reg_name(src1);
-    const char *src2_name = BE(c)->get_hw_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
     fprintf(out, "\tand\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* OR: or dst, src1, src2 */
 static void riscv_emit_or_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src1_name = BE(c)->get_hw_reg_name(src1);
-    const char *src2_name = BE(c)->get_hw_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
     fprintf(out, "\tor\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* XOR: xor dst, src1, src2 */
 static void riscv_emit_xor_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src1_name = BE(c)->get_hw_reg_name(src1);
-    const char *src2_name = BE(c)->get_hw_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
     fprintf(out, "\txor\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* SLL: sll dst, src, shift */
 static void riscv_emit_shl_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src_name = BE(c)->get_hw_reg_name(src);
-    const char *shift_name = BE(c)->get_hw_reg_name(shift);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
     fprintf(out, "\tsll\t%s, %s, %s\n", dst_name, src_name, shift_name);
 }
 
 /* SRL: srl dst, src, shift */
 static void riscv_emit_shr_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src_name = BE(c)->get_hw_reg_name(src);
-    const char *shift_name = BE(c)->get_hw_reg_name(shift);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
     fprintf(out, "\tsrl\t%s, %s, %s\n", dst_name, src_name, shift_name);
 }
 
 /* SRA: sra dst, src, shift */
 static void riscv_emit_sar_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src_name = BE(c)->get_hw_reg_name(src);
-    const char *shift_name = BE(c)->get_hw_reg_name(shift);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
     fprintf(out, "\tsra\t%s, %s, %s\n", dst_name, src_name, shift_name);
 }
 
 /* SEXT/ZEXT: in-place, via slli+srai (sext) or andi / slli+srli (zext). */
 static void riscv_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int width, int sign, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src_name = BE(c)->get_hw_reg_name(src);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
     if (width >= 8 || width == 0) {
         /* Not a narrow extension (width 0 = "no mark"; 8+ = zero-extend
          * flag): at most a move is needed. */
@@ -517,7 +517,7 @@ static void riscv_emit_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out)
 
 /* COND_SET: materialize predicate into dst (mirrors riscv64_emit_cond_set). */
 static void riscv_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     if (c->lowering.cmp_is_64) {
         riscv_emit_64_pred_asm(c, dst, cond, out);  /* Sprint 170 (rv32 i64) */
         return;
@@ -548,8 +548,8 @@ static void riscv_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *
         }
         return;
     }
-    const char *s1_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src1);
-    const char *s2_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src2);
+    const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
+    const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
     switch (cond) {
         case 0: /* CC_LT: s1 < s2 */
             fprintf(out, "\tslt\t%s, %s, %s\n", dst_name, s1_name, s2_name);
@@ -593,40 +593,40 @@ static void riscv_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *
 
 /* NEG: sub dst, zero, src */
 static void riscv_emit_neg_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src_name = BE(c)->get_hw_reg_name(src);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
     fprintf(out, "\tsub\t%s, zero, %s\n", dst_name, src_name);
 }
 
 /* ADD_IMM: addi dst, dst, imm (Sprint 40: was missing from -S) */
 static void riscv_emit_add_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     fprintf(out, "\taddi\t%s, %s, %ld\n", dst_name, dst_name, (long)imm);
 }
 
 /* SUB_IMM: addi dst, dst, -imm */
 static void riscv_emit_sub_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     fprintf(out, "\taddi\t%s, %s, %ld\n", dst_name, dst_name, (long)(-imm));
 }
 
 /* INC: addi dst, dst, 1 */
 static void riscv_emit_inc_asm(ZeroCCCompiler *c, int dst, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     fprintf(out, "\taddi\t%s, %s, 1\n", dst_name, dst_name);
 }
 
 /* DEC: addi dst, dst, -1 */
 static void riscv_emit_dec_asm(ZeroCCCompiler *c, int dst, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     fprintf(out, "\taddi\t%s, %s, -1\n", dst_name, dst_name);
 }
 
 /* NOT: xori dst, src, -1 (copy src first when distinct) */
 static void riscv_emit_not_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     if (dst != src) {
-        const char *src_name = BE(c)->get_hw_reg_name(src);
+        const char *src_name = BE(c)->core.get_hw_reg_name(src);
         fprintf(out, "\tmv\t%s, %s\n", dst_name, src_name);
     }
     fprintf(out, "\txori\t%s, %s, -1\n", dst_name, dst_name);
@@ -634,15 +634,15 @@ static void riscv_emit_not_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
 
 /* LEA: addi dst, base, offset */
 static void riscv_emit_lea_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     if (offset >= -2048 && offset <= 2047) {
         fprintf(out, "\taddi\t%s, %s, %d\n", dst_name, base_name, offset);
     } else {
         /* addi's 12-bit immediate caps offsets at +/-2047 (t5 = reserved
          * address scratch; t0 may hold a live spill reload). */
         int scratch = (dst != 30 && base != 30) ? 30 : ((dst != 5 && base != 5) ? 5 : 6);
-        const char *sc_name = BE(c)->get_hw_reg_name(scratch);
+        const char *sc_name = BE(c)->core.get_hw_reg_name(scratch);
         fprintf(out, "\tli\t%s, %d\n", sc_name, offset);
         fprintf(out, "\tadd\t%s, %s, %s\n", dst_name, base_name, sc_name);
     }
@@ -650,8 +650,8 @@ static void riscv_emit_lea_asm(ZeroCCCompiler *c, int dst, int base, int32_t off
 
 /* DEREF: ld/lw dst, 0(src) */
 static void riscv_emit_deref_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *src_name = BE(c)->get_hw_reg_name(src);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
     const char *op = (c->isa == ISA_RISCV32) ? "lw" : "ld";
     fprintf(out, "\t%s\t%s, 0(%s)\n", op, dst_name, src_name);
 }
@@ -659,7 +659,7 @@ static void riscv_emit_deref_asm(ZeroCCCompiler *c, int dst, int src, FILE *out)
 /* PARAM_SAVE_INT: save incoming integer parameter a0..a7 to -offset(s0) (or SP+delta) */
 static void riscv_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, FILE *out) {
     if (reg_idx < 0 || reg_idx >= 8) return;
-    const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
+    const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
     const char *s = (c->isa == ISA_RISCV32) ? "sw" : "sd";
     int32_t disp = zero_cc_frame_disp(c, -offset);
     if (disp >= -2048 && disp <= 2047) {
@@ -674,7 +674,7 @@ static void riscv_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int32_
 
 /* PARAM_SAVE_FP: save incoming FP parameter fa0..fa7 to -offset(s0) (or SP+delta) */
 static void riscv_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out) {
-    const char *base_name = BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c));
+    const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
     int32_t disp = zero_cc_frame_disp(c, -offset);
     if (is_single && c->isa != ISA_RISCV32) {
         /* Sprint 115m: raw low-32 store - the incoming register's low 32
@@ -716,7 +716,7 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
         int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
         const char *reg_name = (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs)
                                    ? BE(c)->regs->fp_regs[phys_reg]
-                                   : BE(c)->get_vec_reg_name(phys_reg);
+                                   : BE(c)->core.get_vec_reg_name(phys_reg);
         int arg_is_fp = is_fp ? is_fp[i] : 0;
 
         if (arg_is_fp == 2) {
@@ -726,8 +726,8 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                if (BE(c)->emit_load_fp_asm && fp_arg_reg >= 0) {
-                    BE(c)->emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+                if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
+                    BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
                 }
             } else if (phys_reg >= 0) {
                 fprintf(out, "\tfmv.d\t%s, %s\n", fp_arg_regs[fp_arg_idx], reg_name);
@@ -746,10 +746,10 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, indirect_temp);
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
-            BE(c)->emit_load_asm(c, 6 /* t1 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
+            BE(c)->core.emit_load_asm(c, 6 /* t1 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
         } else {
             int r_callee = regalloc_get_reg_for_temp(&c->regalloc, indirect_temp);
-            fprintf(out, "\tmv\tt1, %s\n", BE(c)->get_hw_reg_name(r_callee));
+            fprintf(out, "\tmv\tt1, %s\n", BE(c)->core.get_hw_reg_name(r_callee));
         }
     }
 
@@ -782,17 +782,17 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
                     int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
                     const char *vname = (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs)
                                              ? BE(c)->regs->fp_regs[phys_reg]
-                                             : BE(c)->get_vec_reg_name(phys_reg);
+                                             : BE(c)->core.get_vec_reg_name(phys_reg);
                     fprintf(out, "\tfsd\t%s, %d(sp)\n", vname, pos * 8);
                 } else {
                     int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
                     if (sp >= 0) {
                         int32_t off = spill_base_offset + (sp + 1) * 8;
-                        BE(c)->emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc), out);
+                        BE(c)->core.emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc), out);
                         fprintf(out, "\t%s\tt0, %d(sp)\n", st_ptr, pos * ptr_slot);
                     } else {
                         int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
-                        fprintf(out, "\t%s\t%s, %d(sp)\n", st_ptr, BE(c)->get_hw_reg_name(phys_reg), pos * ptr_slot);
+                        fprintf(out, "\t%s\t%s, %d(sp)\n", st_ptr, BE(c)->core.get_hw_reg_name(phys_reg), pos * ptr_slot);
                     }
                 }
             }
@@ -807,11 +807,11 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
                 int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_arg_temps[a]);
                 if (sp >= 0) {
                     int32_t off = spill_base_offset + (sp + 1) * 8;
-                    BE(c)->emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc), out);
+                    BE(c)->core.emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc), out);
                     fprintf(out, "\t%s\tt0, %d(sp)\n", st_ptr, (a - 8) * ptr_slot);
                 } else {
                     int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, int_arg_temps[a]);
-                    fprintf(out, "\t%s\t%s, %d(sp)\n", st_ptr, BE(c)->get_hw_reg_name(phys_reg), (a - 8) * ptr_slot);
+                    fprintf(out, "\t%s\t%s, %d(sp)\n", st_ptr, BE(c)->core.get_hw_reg_name(phys_reg), (a - 8) * ptr_slot);
                 }
             }
         }
@@ -825,10 +825,10 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_arg_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                BE(c)->emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes), out);
+                BE(c)->core.emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes), out);
                 fprintf(out, "\t%s\tt0, %d(sp)\n", st_ptr, a * ptr_slot);
             } else {
-                fprintf(out, "\t%s\t%s, %d(sp)\n", st_ptr, BE(c)->get_hw_reg_name(int_src_regs[a]), a * ptr_slot);
+                fprintf(out, "\t%s\t%s, %d(sp)\n", st_ptr, BE(c)->core.get_hw_reg_name(int_src_regs[a]), a * ptr_slot);
             }
         }
         for (int a = 0; a < int_arg_idx; a++) {
@@ -877,7 +877,7 @@ static void riscv_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *
     fprintf(out, "\taddi\tsp, sp, -%d\n", n_save * slot);
     for (int r = 0; r < n_save; r++) {
         fprintf(out, "\t%s\t%s, %d(sp)\n", st,
-                BE(c)->get_hw_reg_name(clobbered_live_regs[r]), r * slot);
+                BE(c)->core.get_hw_reg_name(clobbered_live_regs[r]), r * slot);
     }
     int32_t extra_sp = n_save * slot;
 
@@ -890,18 +890,18 @@ static void riscv_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                BE(c)->emit_load_asm(c, 6 /* t1 */, zero_cc_frame_base_reg(c),
+                BE(c)->core.emit_load_asm(c, 6 /* t1 */, zero_cc_frame_base_reg(c),
                                      zero_cc_frame_disp_at(c, -off, extra_sp + alloc_bytes), out);
                 fprintf(out, "\t%s\tt1, %d(sp)\n", st, a * slot);
             } else {
                 fprintf(out, "\t%s\t%s, %d(sp)\n", st,
-                        BE(c)->get_hw_reg_name(regalloc_get_reg_for_temp(&c->regalloc, temp)), a * slot);
+                        BE(c)->core.get_hw_reg_name(regalloc_get_reg_for_temp(&c->regalloc, temp)), a * slot);
             }
         }
         for (int a = n - 1; a >= 0; a--) {
             /* Read back into the syscall register (LIFO). */
             fprintf(out, "\t%s\t%s, %d(sp)\n", ld,
-                    BE(c)->get_hw_reg_name(linux_syscall_regs[a]), a * slot);
+                    BE(c)->core.get_hw_reg_name(linux_syscall_regs[a]), a * slot);
         }
         fprintf(out, "\taddi\tsp, sp, %d\n", alloc_bytes);
     }
@@ -911,7 +911,7 @@ static void riscv_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *
     /* Restore the saved registers (reverse order) and free the region. */
     for (int r = n_save - 1; r >= 0; r--) {
         fprintf(out, "\t%s\t%s, %d(sp)\n", ld,
-                BE(c)->get_hw_reg_name(clobbered_live_regs[r]), r * slot);
+                BE(c)->core.get_hw_reg_name(clobbered_live_regs[r]), r * slot);
     }
     fprintf(out, "\taddi\tsp, sp, %d\n", n_save * slot);
 }
@@ -933,17 +933,17 @@ static void riscv_emit_clone_asm(ZeroCCCompiler *c, int arg_count, const int *ar
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                BE(c)->emit_load_asm(c, 6 /* t1 */, zero_cc_frame_base_reg(c),
+                BE(c)->core.emit_load_asm(c, 6 /* t1 */, zero_cc_frame_base_reg(c),
                                      zero_cc_frame_disp_at(c, -off, alloc_bytes), out);
                 fprintf(out, "\t%s\tt1, %d(sp)\n", st, a * slot);
             } else {
                 fprintf(out, "\t%s\t%s, %d(sp)\n", st,
-                        BE(c)->get_hw_reg_name(regalloc_get_reg_for_temp(&c->regalloc, temp)), a * slot);
+                        BE(c)->core.get_hw_reg_name(regalloc_get_reg_for_temp(&c->regalloc, temp)), a * slot);
             }
         }
         for (int a = n - 1; a >= 0; a--) {
             fprintf(out, "\t%s\t%s, %d(sp)\n", ld,
-                    BE(c)->get_hw_reg_name(clone_regs[a]), a * slot);
+                    BE(c)->core.get_hw_reg_name(clone_regs[a]), a * slot);
         }
         fprintf(out, "\taddi\tsp, sp, %d\n", alloc_bytes);
     }
@@ -986,8 +986,8 @@ static void riscv_emit_jeq_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
     if (c->lowering.cmp_is_fp) {
         fprintf(out, "\tbeq\tt0, zero, %s\n", label);
     } else {
-        const char *s1_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src1);
-        const char *s2_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src2);
+        const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
+        const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
         fprintf(out, "\tbeq\t%s, %s, %s\n", s1_name, s2_name, label);
     }
 }
@@ -1002,8 +1002,8 @@ static void riscv_emit_jne_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
     if (c->lowering.cmp_is_fp) {
         fprintf(out, "\tbne\tt0, zero, %s\n", label);
     } else {
-        const char *s1_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src1);
-        const char *s2_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src2);
+        const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
+        const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
         fprintf(out, "\tbne\t%s, %s, %s\n", s1_name, s2_name, label);
     }
 }
@@ -1018,8 +1018,8 @@ static void riscv_emit_jlt_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
     if (c->lowering.cmp_is_fp) {
         fprintf(out, "\tblt\tt0, zero, %s\n", label);
     } else {
-        const char *s1_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src1);
-        const char *s2_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src2);
+        const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
+        const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
         fprintf(out, "\tblt\t%s, %s, %s\n", s1_name, s2_name, label);
     }
 }
@@ -1034,8 +1034,8 @@ static void riscv_emit_jle_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
     if (c->lowering.cmp_is_fp) {
         fprintf(out, "\tble\tt0, zero, %s\n", label);
     } else {
-        const char *s1_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src1);
-        const char *s2_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src2);
+        const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
+        const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
         fprintf(out, "\tbge\t%s, %s, %s\n", s2_name, s1_name, label);
     }
 }
@@ -1050,8 +1050,8 @@ static void riscv_emit_jgt_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
     if (c->lowering.cmp_is_fp) {
         fprintf(out, "\tbgt\tt0, zero, %s\n", label);
     } else {
-        const char *s1_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src1);
-        const char *s2_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src2);
+        const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
+        const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
         fprintf(out, "\tblt\t%s, %s, %s\n", s2_name, s1_name, label);
     }
 }
@@ -1066,8 +1066,8 @@ static void riscv_emit_jge_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
     if (c->lowering.cmp_is_fp) {
         fprintf(out, "\tbge\tt0, zero, %s\n", label);
     } else {
-        const char *s1_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src1);
-        const char *s2_name = BE(c)->get_hw_reg_name(c->lowering.cmp_src2);
+        const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
+        const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
         fprintf(out, "\tbge\t%s, %s, %s\n", s1_name, s2_name, label);
     }
 }
@@ -1075,7 +1075,7 @@ static void riscv_emit_jge_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
 /* FP LOAD: fld fa, offset(base) */
 static void riscv_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
     const char *dst_name = BE(c)->regs->fp_regs[dst];
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     if (offset >= -2048 && offset <= 2047) {
         fprintf(out, "\tfld\t%s, %d(%s)\n", dst_name, offset, base_name);
     } else {
@@ -1088,7 +1088,7 @@ static void riscv_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32_t
 /* FP STORE: fsd fa, offset(base) */
 static void riscv_emit_store_fp_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
     const char *src_name = BE(c)->regs->fp_regs[src];
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     if (offset >= -2048 && offset <= 2047) {
         fprintf(out, "\tfsd\t%s, %d(%s)\n", src_name, offset, base_name);
     } else {
@@ -1174,21 +1174,21 @@ static void riscv_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, in
 /* FP CVTSF: fcvt.d.w / fcvt.d.l fd, rs (int -> double) */
 static void riscv_emit_fp_cvtsf_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out) {
     const char *dst_name = (fp_dst >= 0 && fp_dst < 32) ? BE(c)->regs->fp_regs[fp_dst] : "fa0";
-    const char *src_name = BE(c)->get_hw_reg_name(int_src);
+    const char *src_name = BE(c)->core.get_hw_reg_name(int_src);
     fprintf(out, "\tfcvt.d.w\t%s, %s\n", dst_name, src_name);
 }
 
 /* FP CVTSI: fcvt.w.d rd, fs, rtz (double -> int, truncate) */
 static void riscv_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(int_dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(int_dst);
     const char *src_name = (fp_src >= 0 && fp_src < 32) ? BE(c)->regs->fp_regs[fp_src] : "fa0";
     fprintf(out, "\tfcvt.w.d\t%s, %s, rtz\n", dst_name, src_name);
 }
 
 /* VLA_ALLOC: sub dst, sp, size */
 static void riscv_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
-    const char *size_name = BE(c)->get_hw_reg_name(size);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *size_name = BE(c)->core.get_hw_reg_name(size);
     fprintf(out, "\tsub\tsp, sp, %s\n", size_name);
     fprintf(out, "\tmv\t%s, sp\n", dst_name);
 }
@@ -1199,8 +1199,8 @@ static void riscv_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FILE 
 
 /* Vector load - vle32.v */
 static void riscv_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     const char *addr_name = base_name;
     if (offset != 0) {
         if (offset >= -2048 && offset <= 2047) {
@@ -1217,8 +1217,8 @@ static void riscv_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t o
 
 /* Vector store - vse32.v */
 static void riscv_emit_vstore_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
-    const char *src_name = BE(c)->get_vec_reg_name(src);
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     const char *addr_name = base_name;
     if (offset != 0) {
         if (offset >= -2048 && offset <= 2047) {
@@ -1267,36 +1267,36 @@ static void riscv_emit_vdivss_asm(ZeroCCCompiler *c, int dst, int src1, int src2
 
 /* Vector packed add - vfadd.vv */
 static void riscv_emit_vaddps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvfadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed sub - vfsub.vv */
 static void riscv_emit_vsubps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvfsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed mul - vfmul.vv */
 static void riscv_emit_vmulps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvfmul.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed div - vfdiv.vv */
 static void riscv_emit_vdivps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvfdiv.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
@@ -1335,108 +1335,108 @@ static void riscv_emit_vdivsd_asm(ZeroCCCompiler *c, int dst, int src1, int src2
 
 /* Vector packed double add - vfadd.vv (double) */
 static void riscv_emit_vaddpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
     fprintf(out, "\tvfadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed double sub - vfsub.vv (double) */
 static void riscv_emit_vsubpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
     fprintf(out, "\tvfsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed double mul - vfmul.vv (double) */
 static void riscv_emit_vmulpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
     fprintf(out, "\tvfmul.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed double div - vfdiv.vv (double) */
 static void riscv_emit_vdivpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
     fprintf(out, "\tvfdiv.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed 8-bit int add - vadd.vv */
 static void riscv_emit_vpaddb_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 16, e8, m1, ta, ma\n");
     fprintf(out, "\tvadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed 8-bit int sub - vsub.vv */
 static void riscv_emit_vpsubb_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 16, e8, m1, ta, ma\n");
     fprintf(out, "\tvsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed 16-bit int add - vadd.vv */
 static void riscv_emit_vpaddw_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 8, e16, m1, ta, ma\n");
     fprintf(out, "\tvadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed 16-bit int sub - vsub.vv */
 static void riscv_emit_vpsubw_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 8, e16, m1, ta, ma\n");
     fprintf(out, "\tvsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed 16-bit int mul - vmul.vv */
 static void riscv_emit_vpmullw_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 8, e16, m1, ta, ma\n");
     fprintf(out, "\tvmul.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed 32-bit int add - vadd.vv */
 static void riscv_emit_vpaddd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed 32-bit int sub - vsub.vv */
 static void riscv_emit_vpsubd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector packed 32-bit int mul - vmul.vv */
 static void riscv_emit_vpmulld_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvmul.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
@@ -1457,51 +1457,51 @@ static void riscv_emit_vmovsd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out
 
 /* Vector move packed - vmv.v.v */
 static void riscv_emit_vmovaps_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src_name = BE(c)->get_vec_reg_name(src);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvmv.v.v\t%s, %s\n", dst_name, src_name);
 }
 
 /* Vector move packed double - vmv.v.v */
 static void riscv_emit_vmovapd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src_name = BE(c)->get_vec_reg_name(src);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
     fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
     fprintf(out, "\tvmv.v.v\t%s, %s\n", dst_name, src_name);
 }
 
 /* Vector bitwise and - vand.vv */
 static void riscv_emit_vandps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvand.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector bitwise or - vor.vv */
 static void riscv_emit_vorps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvor.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector bitwise xor - vxor.vv */
 static void riscv_emit_vxorps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src1_name = BE(c)->get_vec_reg_name(src1);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvxor.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
 }
 
 /* Vector shuffle - Not directly supported in RVV, use vmv.v.v */
 static void riscv_emit_vshufps_asm(ZeroCCCompiler *c, int dst, int, int src2, int imm, FILE *out) {
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *src2_name = BE(c)->get_vec_reg_name(src2);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
     fprintf(out, "\t# RVV shuffle (imm=%d): %s <- %s\n", imm, dst_name, src2_name);
     fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvmv.v.v\t%s, %s\n", dst_name, src2_name);
@@ -1510,13 +1510,13 @@ static void riscv_emit_vshufps_asm(ZeroCCCompiler *c, int dst, int, int src2, in
 /* Convert scalar int to scalar single - fcvt.s.w */
 static void riscv_emit_vcvt_si2ss_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
     const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
-    const char *src_name = BE(c)->get_hw_reg_name(src);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
     fprintf(out, "\tfcvt.s.w\t%s, %s\n", dst_name, src_name);
 }
 
 /* Convert scalar single to scalar int - fcvt.w.s */
 static void riscv_emit_vcvt_ss2si_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(dst);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     const char *src_name = (src >= 0 && src < 32) ? BE(c)->regs->fp_regs[src] : "fa0";
     fprintf(out, "\tfcvt.w.s\t%s, %s\n", dst_name, src_name);
 }
@@ -1563,120 +1563,120 @@ static void riscv_emit_rvv_vsetivli_default(ZeroCCCompiler *c, int esz, FILE *ou
 static void riscv_emit_rvv_vsetvli_asm(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul, FILE *out) {
     (void)lmul;
     if (c) c->rvv_dynamic_vl = true;
-    const char *rd_name = BE(c)->get_hw_reg_name(rd);
-    const char *rs1_name = BE(c)->get_hw_reg_name(rs1);
+    const char *rd_name = BE(c)->core.get_hw_reg_name(rd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
     const char *e_str = (esz == 0) ? "e8" : (esz == 1) ? "e16" : (esz == 2) ? "e32" : "e64";
     fprintf(out, "\tvsetvli\t%s, %s, %s, m1, ta, ma\n", rd_name, rs1_name, e_str);
 }
 
 static void riscv_emit_rvv_vle_asm(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *rs1_name = BE(c)->get_hw_reg_name(rs1);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
     const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
     fprintf(out, "\tvle%s.v\t%s, (%s)\n", sz_str, vd_name, rs1_name);
 }
 
 static void riscv_emit_rvv_vse_asm(ZeroCCCompiler *c, int vs3, int rs1, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vs3_name = BE(c)->get_vec_reg_name(vs3);
-    const char *rs1_name = BE(c)->get_hw_reg_name(rs1);
+    const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
     const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
     fprintf(out, "\tvse%s.v\t%s, (%s)\n", sz_str, vs3_name, rs1_name);
 }
 
 static void riscv_emit_rvv_vlse_asm(ZeroCCCompiler *c, int vd, int rs1, int rs2, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *rs1_name = BE(c)->get_hw_reg_name(rs1);
-    const char *rs2_name = BE(c)->get_hw_reg_name(rs2);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *rs2_name = BE(c)->core.get_hw_reg_name(rs2);
     const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
     fprintf(out, "\tvlse%s.v\t%s, (%s), %s\n", sz_str, vd_name, rs1_name, rs2_name);
 }
 
 static void riscv_emit_rvv_vsse_asm(ZeroCCCompiler *c, int vs3, int rs1, int rs2, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vs3_name = BE(c)->get_vec_reg_name(vs3);
-    const char *rs1_name = BE(c)->get_hw_reg_name(rs1);
-    const char *rs2_name = BE(c)->get_hw_reg_name(rs2);
+    const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *rs2_name = BE(c)->core.get_hw_reg_name(rs2);
     const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
     fprintf(out, "\tvsse%s.v\t%s, (%s), %s\n", sz_str, vs3_name, rs1_name, rs2_name);
 }
 
 static void riscv_emit_rvv_vluxei_asm(ZeroCCCompiler *c, int vd, int rs1, int vs2, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *rs1_name = BE(c)->get_hw_reg_name(rs1);
-    const char *vs2_name = BE(c)->get_vec_reg_name(vs2);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
     const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
     fprintf(out, "\tvluxei%s.v\t%s, (%s), %s\n", sz_str, vd_name, rs1_name, vs2_name);
 }
 
 static void riscv_emit_rvv_vsuxei_asm(ZeroCCCompiler *c, int vs3, int rs1, int vs2, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vs3_name = BE(c)->get_vec_reg_name(vs3);
-    const char *rs1_name = BE(c)->get_hw_reg_name(rs1);
-    const char *vs2_name = BE(c)->get_vec_reg_name(vs2);
+    const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
     const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
     fprintf(out, "\tvsuxei%s.v\t%s, (%s), %s\n", sz_str, vs3_name, rs1_name, vs2_name);
 }
 
 static void riscv_emit_rvv_vadd_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *vs1_name = BE(c)->get_vec_reg_name(vs1);
-    const char *vs2_name = BE(c)->get_vec_reg_name(vs2);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
     if (is_fp) fprintf(out, "\tvfadd.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
     else       fprintf(out, "\tvadd.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
 }
 
 static void riscv_emit_rvv_vsub_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *vs1_name = BE(c)->get_vec_reg_name(vs1);
-    const char *vs2_name = BE(c)->get_vec_reg_name(vs2);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
     if (is_fp) fprintf(out, "\tvfsub.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
     else       fprintf(out, "\tvsub.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
 }
 
 static void riscv_emit_rvv_vmul_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *vs1_name = BE(c)->get_vec_reg_name(vs1);
-    const char *vs2_name = BE(c)->get_vec_reg_name(vs2);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
     if (is_fp) fprintf(out, "\tvfmul.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
     else       fprintf(out, "\tvmul.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
 }
 
 static void riscv_emit_rvv_vdiv_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *vs1_name = BE(c)->get_vec_reg_name(vs1);
-    const char *vs2_name = BE(c)->get_vec_reg_name(vs2);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
     if (is_fp) fprintf(out, "\tvfdiv.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
     else       fprintf(out, "\tvdiv.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
 }
 
 static void riscv_emit_rvv_vand_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, 2, out);
-    fprintf(out, "\tvand.vv\t%s, %s, %s\n", BE(c)->get_vec_reg_name(vd), BE(c)->get_vec_reg_name(vs1), BE(c)->get_vec_reg_name(vs2));
+    fprintf(out, "\tvand.vv\t%s, %s, %s\n", BE(c)->core.get_vec_reg_name(vd), BE(c)->core.get_vec_reg_name(vs1), BE(c)->core.get_vec_reg_name(vs2));
 }
 
 static void riscv_emit_rvv_vor_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, 2, out);
-    fprintf(out, "\tvor.vv\t%s, %s, %s\n", BE(c)->get_vec_reg_name(vd), BE(c)->get_vec_reg_name(vs1), BE(c)->get_vec_reg_name(vs2));
+    fprintf(out, "\tvor.vv\t%s, %s, %s\n", BE(c)->core.get_vec_reg_name(vd), BE(c)->core.get_vec_reg_name(vs1), BE(c)->core.get_vec_reg_name(vs2));
 }
 
 static void riscv_emit_rvv_vxor_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, 2, out);
-    fprintf(out, "\tvxor.vv\t%s, %s, %s\n", BE(c)->get_vec_reg_name(vd), BE(c)->get_vec_reg_name(vs1), BE(c)->get_vec_reg_name(vs2));
+    fprintf(out, "\tvxor.vv\t%s, %s, %s\n", BE(c)->core.get_vec_reg_name(vd), BE(c)->core.get_vec_reg_name(vs1), BE(c)->core.get_vec_reg_name(vs2));
 }
 
 static void riscv_emit_rvv_vcmp_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int cond, int is_fp, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *vs1_name = BE(c)->get_vec_reg_name(vs1);
-    const char *vs2_name = BE(c)->get_vec_reg_name(vs2);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
     if (is_fp) {
         if (cond == 0) fprintf(out, "\tvmfeq.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
         else           fprintf(out, "\tvmflt.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
@@ -1688,16 +1688,16 @@ static void riscv_emit_rvv_vcmp_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2,
 
 static void riscv_emit_rvv_vredsum_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *vd_name = BE(c)->get_vec_reg_name(vd);
-    const char *vs1_name = BE(c)->get_vec_reg_name(vs1);
-    const char *vs2_name = BE(c)->get_vec_reg_name(vs2);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
     if (is_fp) fprintf(out, "\tvfredusum.vs\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
     else       fprintf(out, "\tvredsum.vs\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
 }
 
 static void riscv_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    const char *src_name = BE(c)->get_vec_reg_name(src);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
     if (is_fp) {
         const char *dst_name = (dst >= 0 && dst < BE(c)->regs->num_fp_regs) ? BE(c)->regs->fp_regs[dst] : "fa0";
         fprintf(out, "\tvfredusum.vs\tv16, %s, %s\n", src_name, src_name);
@@ -1706,7 +1706,7 @@ static void riscv_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int es
             fprintf(out, "\tfcvt.d.s\t%s, %s\n", dst_name, dst_name);
         }
     } else {
-        const char *dst_name = BE(c)->get_hw_reg_name(dst);
+        const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
         fprintf(out, "\tvredsum.vs\tv16, %s, %s\n", src_name, src_name);
         fprintf(out, "\tvmv.x.s\t%s, v16\n", dst_name);
     }
@@ -1714,16 +1714,16 @@ static void riscv_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int es
 
 static void riscv_emit_v128_load_strided_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, (esz == 8 ? 3 : 2), out);
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     fprintf(out, "\tli\tt5, %d\n", stride);
     fprintf(out, "\tvlse%d.v\t%s, (%s), t5\n", (esz == 8 ? 64 : 32), dst_name, base_name);
 }
 
 static void riscv_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, (esz == 8 ? 3 : 2), out);
-    const char *src_name = BE(c)->get_vec_reg_name(src);
-    const char *base_name = BE(c)->get_hw_reg_name(base);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
     fprintf(out, "\tli\tt5, %d\n", stride);
     fprintf(out, "\tvsse%d.v\t%s, (%s), t5\n", (esz == 8 ? 64 : 32), src_name, base_name);
 }
@@ -1741,11 +1741,11 @@ static void riscv_emit_v128_scatter_asm(ZeroCCCompiler *c, int src, int base, in
 static void riscv_emit_v128_select_asm(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz, FILE *out) {
     (void)esz;
     riscv_emit_rvv_vsetivli_default(c, 2, out);
-    const char *dst_name = BE(c)->get_vec_reg_name(dst);
-    const char *true_name = BE(c)->get_vec_reg_name(src_true);
-    const char *false_name = BE(c)->get_vec_reg_name(src_false);
-    const char *mask_name = BE(c)->get_vec_reg_name(mask);
-    const char *scratch_name = BE(c)->get_vec_reg_name(31);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *true_name = BE(c)->core.get_vec_reg_name(src_true);
+    const char *false_name = BE(c)->core.get_vec_reg_name(src_false);
+    const char *mask_name = BE(c)->core.get_vec_reg_name(mask);
+    const char *scratch_name = BE(c)->core.get_vec_reg_name(31);
     fprintf(out, "\tvand.vv\t%s, %s, %s\n", dst_name, true_name, mask_name);
     fprintf(out, "\tvnot.v\t%s, %s\n", scratch_name, mask_name);
     fprintf(out, "\tvand.vv\t%s, %s, %s\n", scratch_name, false_name, scratch_name);
@@ -1759,7 +1759,7 @@ static void riscv_emit_v128_cmp_asm(ZeroCCCompiler *c, int dst, int src1, int sr
 
 static void riscv_emit_rvv_vmv_v_x_asm(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    fprintf(out, "\tvmv.v.x\t%s, %s\n", BE(c)->get_vec_reg_name(vd), BE(c)->get_hw_reg_name(rs1));
+    fprintf(out, "\tvmv.v.x\t%s, %s\n", BE(c)->core.get_vec_reg_name(vd), BE(c)->core.get_hw_reg_name(rs1));
 }
 
 static void riscv_emit_rvv_vfmv_v_f_asm(ZeroCCCompiler *c, int vd, int fs1, int esz, FILE *out) {
@@ -1768,7 +1768,7 @@ static void riscv_emit_rvv_vfmv_v_f_asm(ZeroCCCompiler *c, int vd, int fs1, int 
         fprintf(out, "\tfcvt.s.d\t%s, %s\n", fname, fname);
     }
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    fprintf(out, "\tvfmv.v.f\t%s, %s\n", BE(c)->get_vec_reg_name(vd), fname);
+    fprintf(out, "\tvfmv.v.f\t%s, %s\n", BE(c)->core.get_vec_reg_name(vd), fname);
     if (esz == 2) {
         fprintf(out, "\tfcvt.d.s\t%s, %s\n", fname, fname);
     }
@@ -1776,13 +1776,13 @@ static void riscv_emit_rvv_vfmv_v_f_asm(ZeroCCCompiler *c, int vd, int fs1, int 
 
 static void riscv_emit_rvv_vmv_x_s_asm(ZeroCCCompiler *c, int rd, int vs2, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
-    fprintf(out, "\tvmv.x.s\t%s, %s\n", BE(c)->get_hw_reg_name(rd), BE(c)->get_vec_reg_name(vs2));
+    fprintf(out, "\tvmv.x.s\t%s, %s\n", BE(c)->core.get_hw_reg_name(rd), BE(c)->core.get_vec_reg_name(vs2));
 }
 
 static void riscv_emit_rvv_vfmv_f_s_asm(ZeroCCCompiler *c, int fd, int vs2, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
     const char *fname = (fd >= 0 && fd < BE(c)->regs->num_fp_regs) ? BE(c)->regs->fp_regs[fd] : "fa0";
-    fprintf(out, "\tvfmv.f.s\t%s, %s\n", fname, BE(c)->get_vec_reg_name(vs2));
+    fprintf(out, "\tvfmv.f.s\t%s, %s\n", fname, BE(c)->core.get_vec_reg_name(vs2));
     if (esz == 2) {
         fprintf(out, "\tfcvt.d.s\t%s, %s\n", fname, fname);
     }
@@ -1794,10 +1794,10 @@ static void riscv_emit_rvv_vfmv_f_s_asm(ZeroCCCompiler *c, int fd, int vs2, int 
  * the raw emitters in riscv.c. mul128 also uses t0 as its working scratch.
  * ========================================================================= */
 static void riscv_emit_add128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
-    const char *t0_n = BE(c)->get_hw_reg_name(5);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5);
     if (dlo == alo) {
         fprintf(out, "\tmv\t%s, %s\n", t0_n, alo_n);
         fprintf(out, "\tadd\t%s, %s, %s\n", dlo_n, alo_n, blo_n);
@@ -1810,20 +1810,20 @@ static void riscv_emit_add128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, 
     fprintf(out, "\tadd\t%s, %s, %s\n", dhi_n, dhi_n, t0_n);
 }
 static void riscv_emit_sub128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
-    const char *t0_n = BE(c)->get_hw_reg_name(5);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5);
     fprintf(out, "\tsltu\t%s, %s, %s\n", t0_n, alo_n, blo_n); /* borrow: minuend < subtrahend (must precede sub in case dlo == alo) */
     fprintf(out, "\tsub\t%s, %s, %s\n", dlo_n, alo_n, blo_n);
     fprintf(out, "\tsub\t%s, %s, %s\n", dhi_n, ahi_n, bhi_n);
     fprintf(out, "\tsub\t%s, %s, %s\n", dhi_n, dhi_n, t0_n);
 }
 static void riscv_emit_mul128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
-    const char *t0_n = BE(c)->get_hw_reg_name(5);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5);
     fprintf(out, "\tmul\t%s, %s, %s\n", dlo_n, alo_n, blo_n);
     fprintf(out, "\tmulhu\t%s, %s, %s\n", dhi_n, alo_n, blo_n);
     fprintf(out, "\tmul\t%s, %s, %s\n", t0_n, alo_n, bhi_n);
@@ -1841,8 +1841,8 @@ static void riscv_emit_mul128_spilled_asm(ZeroCCCompiler *c,
     int plo = BE(c)->g128_scratch_lo[0], phi = BE(c)->g128_scratch_hi[0];
     int b1 = BE(c)->g128_scratch_lo[1];
     int base = zero_cc_frame_base_reg(c);
-    const char *plo_n = BE(c)->get_hw_reg_name(plo), *phi_n = BE(c)->get_hw_reg_name(phi);
-    const char *b1_n = BE(c)->get_hw_reg_name(b1);
+    const char *plo_n = BE(c)->core.get_hw_reg_name(plo), *phi_n = BE(c)->core.get_hw_reg_name(phi);
+    const char *b1_n = BE(c)->core.get_hw_reg_name(b1);
     /* P0 = a_lo * b_lo */
     riscv_emit_load_asm(c, plo, base, a_lo, out);
     riscv_emit_load_asm(c, b1, base, b_lo, out);
@@ -1865,38 +1865,38 @@ static void riscv_emit_mul128_spilled_asm(ZeroCCCompiler *c,
     riscv_emit_store_asm(c, b1, base, d_hi, out);
 }
 static void riscv_emit_and128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
     fprintf(out, "\tand\t%s, %s, %s\n", dlo_n, alo_n, blo_n);
     fprintf(out, "\tand\t%s, %s, %s\n", dhi_n, ahi_n, bhi_n);
 }
 static void riscv_emit_or128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
     fprintf(out, "\tor\t%s, %s, %s\n", dlo_n, alo_n, blo_n);
     fprintf(out, "\tor\t%s, %s, %s\n", dhi_n, ahi_n, bhi_n);
 }
 static void riscv_emit_xor128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
     fprintf(out, "\txor\t%s, %s, %s\n", dlo_n, alo_n, blo_n);
     fprintf(out, "\txor\t%s, %s, %s\n", dhi_n, ahi_n, bhi_n);
 }
 static void riscv_emit_not128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *slo_n = BE(c)->get_hw_reg_name(slo), *shi_n = BE(c)->get_hw_reg_name(shi);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *slo_n = BE(c)->core.get_hw_reg_name(slo), *shi_n = BE(c)->core.get_hw_reg_name(shi);
     if (dlo != slo) fprintf(out, "\tmv\t%s, %s\n", dlo_n, slo_n);
     fprintf(out, "\txori\t%s, %s, -1\n", dlo_n, dlo_n);
     if (dhi != shi) fprintf(out, "\tmv\t%s, %s\n", dhi_n, shi_n);
     fprintf(out, "\txori\t%s, %s, -1\n", dhi_n, dhi_n);
 }
 static void riscv_emit_neg128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *slo_n = BE(c)->get_hw_reg_name(slo), *shi_n = BE(c)->get_hw_reg_name(shi);
-    const char *t0_n = BE(c)->get_hw_reg_name(5);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *slo_n = BE(c)->core.get_hw_reg_name(slo), *shi_n = BE(c)->core.get_hw_reg_name(shi);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5);
     /* -x = 0 - x. borrow of 0-slo = (slo != 0), computed with sltu into t0 before slo clobber. */
     fprintf(out, "\tsltu\t%s, zero, %s\n", t0_n, slo_n);
     fprintf(out, "\tsub\t%s, zero, %s\n", dlo_n, slo_n);
@@ -1904,73 +1904,73 @@ static void riscv_emit_neg128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, 
     fprintf(out, "\tsub\t%s, %s, %s\n", dhi_n, dhi_n, t0_n);
 }
 static void riscv_emit_mov128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *slo_n = BE(c)->get_hw_reg_name(slo), *shi_n = BE(c)->get_hw_reg_name(shi);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *slo_n = BE(c)->core.get_hw_reg_name(slo), *shi_n = BE(c)->core.get_hw_reg_name(shi);
     if (dlo != slo) fprintf(out, "\tmv\t%s, %s\n", dlo_n, slo_n);
     if (dhi != shi) fprintf(out, "\tmv\t%s, %s\n", dhi_n, shi_n);
 }
 static void riscv_emit_mov128_imm_asm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
     fprintf(out, "\tli\t%s, %ld\n", dlo_n, (long)imm);
     fprintf(out, "\tli\t%s, 0\n", dhi_n);
 }
 static void riscv_emit_load128_asm(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out) {
     /* Aliasing: if dlo == base, load the hi half first (see riscv64_emit_load128). */
-    if (BE(c)->emit_load_asm) {
+    if (BE(c)->core.emit_load_asm) {
         if (dlo == base) {
-            BE(c)->emit_load_asm(c, dhi, base, offset + 8, out);
-            BE(c)->emit_load_asm(c, dlo, base, offset, out);
+            BE(c)->core.emit_load_asm(c, dhi, base, offset + 8, out);
+            BE(c)->core.emit_load_asm(c, dlo, base, offset, out);
         } else {
-            BE(c)->emit_load_asm(c, dlo, base, offset, out);
-            BE(c)->emit_load_asm(c, dhi, base, offset + 8, out);
+            BE(c)->core.emit_load_asm(c, dlo, base, offset, out);
+            BE(c)->core.emit_load_asm(c, dhi, base, offset + 8, out);
         }
     }
 }
 static void riscv_emit_store128_asm(ZeroCCCompiler *c, int slo, int shi, int base, int32_t offset, FILE *out) {
-    if (BE(c)->emit_store_asm) {
-        BE(c)->emit_store_asm(c, slo, base, offset, out);
-        BE(c)->emit_store_asm(c, shi, base, offset + 8, out);
+    if (BE(c)->core.emit_store_asm) {
+        BE(c)->core.emit_store_asm(c, slo, base, offset, out);
+        BE(c)->core.emit_store_asm(c, shi, base, offset + 8, out);
     }
 }
 static void riscv_emit_zext64_128_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *src_n = BE(c)->get_hw_reg_name(src);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *src_n = BE(c)->core.get_hw_reg_name(src);
     fprintf(out, "\tmv\t%s, %s\n", dlo_n, src_n);
     fprintf(out, "\tli\t%s, 0\n", dhi_n);
 }
 static void riscv_emit_sext64_128_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *src_n = BE(c)->get_hw_reg_name(src);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *src_n = BE(c)->core.get_hw_reg_name(src);
     fprintf(out, "\tmv\t%s, %s\n", dlo_n, src_n);
     fprintf(out, "\tsrai\t%s, %s, 63\n", dhi_n, src_n);
 }
 static void riscv_emit_trunc128_64_asm(ZeroCCCompiler *c, int dst, int slo, FILE *out) {
     if (dst != slo)
-        fprintf(out, "\tmv\t%s, %s\n", BE(c)->get_hw_reg_name(dst), BE(c)->get_hw_reg_name(slo));
+        fprintf(out, "\tmv\t%s, %s\n", BE(c)->core.get_hw_reg_name(dst), BE(c)->core.get_hw_reg_name(slo));
 }
 
 /* ---- Sprint 170 (rv32 i64): 64-bit (lo,hi) pair asm emitters ----
  * Mirrors the raw emitters in riscv64.c. Local labels for the shift
  * sequences get a per-call sequence number (unique within the output). */
 static void riscv_emit_64_pred_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {
-    const char *dst_n = BE(c)->get_hw_reg_name(dst);
-    const char *t0_n = BE(c)->get_hw_reg_name(5), *t2_n = BE(c)->get_hw_reg_name(7),
-               *t5_n = BE(c)->get_hw_reg_name(30);
+    const char *dst_n = BE(c)->core.get_hw_reg_name(dst);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5), *t2_n = BE(c)->core.get_hw_reg_name(7),
+               *t5_n = BE(c)->core.get_hw_reg_name(30);
     int alo = c->lowering.cmp64_s1_lo, ahi = c->lowering.cmp64_s1_hi;
     int blo = c->lowering.cmp64_s2_lo, bhi = c->lowering.cmp64_s2_hi;
     if (cond == 4) {  /* EQ */
-        fprintf(out, "\tsub\t%s, %s, %s\n", t0_n, BE(c)->get_hw_reg_name(ahi), BE(c)->get_hw_reg_name(bhi));
+        fprintf(out, "\tsub\t%s, %s, %s\n", t0_n, BE(c)->core.get_hw_reg_name(ahi), BE(c)->core.get_hw_reg_name(bhi));
         fprintf(out, "\tsltiu\t%s, %s, 1\n", t0_n, t0_n);
-        fprintf(out, "\tsub\t%s, %s, %s\n", t2_n, BE(c)->get_hw_reg_name(alo), BE(c)->get_hw_reg_name(blo));
+        fprintf(out, "\tsub\t%s, %s, %s\n", t2_n, BE(c)->core.get_hw_reg_name(alo), BE(c)->core.get_hw_reg_name(blo));
         fprintf(out, "\tsltiu\t%s, %s, 1\n", t2_n, t2_n);
         fprintf(out, "\tand\t%s, %s, %s\n", dst_n, t0_n, t2_n);
         return;
     }
     if (cond == 5) {  /* NE */
-        fprintf(out, "\tsub\t%s, %s, %s\n", t0_n, BE(c)->get_hw_reg_name(ahi), BE(c)->get_hw_reg_name(bhi));
+        fprintf(out, "\tsub\t%s, %s, %s\n", t0_n, BE(c)->core.get_hw_reg_name(ahi), BE(c)->core.get_hw_reg_name(bhi));
         fprintf(out, "\tsltiu\t%s, %s, 1\n", t0_n, t0_n);
         fprintf(out, "\txori\t%s, %s, 1\n", t0_n, t0_n);
-        fprintf(out, "\tsub\t%s, %s, %s\n", t2_n, BE(c)->get_hw_reg_name(alo), BE(c)->get_hw_reg_name(blo));
+        fprintf(out, "\tsub\t%s, %s, %s\n", t2_n, BE(c)->core.get_hw_reg_name(alo), BE(c)->core.get_hw_reg_name(blo));
         fprintf(out, "\tsltiu\t%s, %s, 1\n", t2_n, t2_n);
         fprintf(out, "\txori\t%s, %s, 1\n", t2_n, t2_n);
         fprintf(out, "\tor\t%s, %s, %s\n", dst_n, t0_n, t2_n);
@@ -1986,20 +1986,20 @@ static void riscv_emit_64_pred_asm(ZeroCCCompiler *c, int dst, int cond, FILE *o
         case 2: case 8:  lo1 = blo; lo2 = alo; break;
         default:         lo1 = alo; lo2 = blo; lo_neg = 1; break;
     }
-    fprintf(out, "\t%s\t%s, %s, %s\n", hi_f3, t0_n, BE(c)->get_hw_reg_name(hi1), BE(c)->get_hw_reg_name(hi2));
-    fprintf(out, "\tsub\t%s, %s, %s\n", t5_n, BE(c)->get_hw_reg_name(hi1), BE(c)->get_hw_reg_name(hi2));
+    fprintf(out, "\t%s\t%s, %s, %s\n", hi_f3, t0_n, BE(c)->core.get_hw_reg_name(hi1), BE(c)->core.get_hw_reg_name(hi2));
+    fprintf(out, "\tsub\t%s, %s, %s\n", t5_n, BE(c)->core.get_hw_reg_name(hi1), BE(c)->core.get_hw_reg_name(hi2));
     fprintf(out, "\tsltiu\t%s, %s, 1\n", t5_n, t5_n);
-    fprintf(out, "\tsltu\t%s, %s, %s\n", t2_n, BE(c)->get_hw_reg_name(lo1), BE(c)->get_hw_reg_name(lo2));
+    fprintf(out, "\tsltu\t%s, %s, %s\n", t2_n, BE(c)->core.get_hw_reg_name(lo1), BE(c)->core.get_hw_reg_name(lo2));
     if (lo_neg) fprintf(out, "\txori\t%s, %s, 1\n", t2_n, t2_n);
     fprintf(out, "\tand\t%s, %s, %s\n", t2_n, t2_n, t5_n);
     fprintf(out, "\tor\t%s, %s, %s\n", dst_n, t0_n, t2_n);
 }
 
 static void riscv_emit_add64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
-    const char *t0_n = BE(c)->get_hw_reg_name(5), *t2_n = BE(c)->get_hw_reg_name(7);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5), *t2_n = BE(c)->core.get_hw_reg_name(7);
     fprintf(out, "\tadd\t%s, %s, %s\n", t0_n, alo_n, blo_n);
     fprintf(out, "\tsltu\t%s, %s, %s\n", t2_n, t0_n, alo_n); /* carry: sum <u alo */
     fprintf(out, "\tadd\t%s, %s, %s\n", dhi_n, ahi_n, bhi_n);
@@ -2007,21 +2007,21 @@ static void riscv_emit_add64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, i
     fprintf(out, "\tmv\t%s, %s\n", dlo_n, t0_n);
 }
 static void riscv_emit_sub64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
-    const char *t0_n = BE(c)->get_hw_reg_name(5);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5);
     fprintf(out, "\tsltu\t%s, %s, %s\n", t0_n, alo_n, blo_n); /* borrow (alo <u blo) BEFORE the sub */
     fprintf(out, "\tsub\t%s, %s, %s\n", dlo_n, alo_n, blo_n);
     fprintf(out, "\tsub\t%s, %s, %s\n", dhi_n, ahi_n, bhi_n);
     fprintf(out, "\tsub\t%s, %s, %s\n", dhi_n, dhi_n, t0_n);
 }
 static void riscv_emit_mul64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *alo_n = BE(c)->get_hw_reg_name(alo), *ahi_n = BE(c)->get_hw_reg_name(ahi);
-    const char *blo_n = BE(c)->get_hw_reg_name(blo), *bhi_n = BE(c)->get_hw_reg_name(bhi);
-    const char *t0_n = BE(c)->get_hw_reg_name(5), *t2_n = BE(c)->get_hw_reg_name(7),
-               *t5_n = BE(c)->get_hw_reg_name(30);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *alo_n = BE(c)->core.get_hw_reg_name(alo), *ahi_n = BE(c)->core.get_hw_reg_name(ahi);
+    const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5), *t2_n = BE(c)->core.get_hw_reg_name(7),
+               *t5_n = BE(c)->core.get_hw_reg_name(30);
     fprintf(out, "\tmul\t%s, %s, %s\n", dlo_n, alo_n, blo_n);   /* P0.lo */
     fprintf(out, "\tmulhu\t%s, %s, %s\n", t0_n, alo_n, blo_n);  /* P0.hi */
     fprintf(out, "\tmul\t%s, %s, %s\n", t5_n, ahi_n, blo_n);   /* P1a.lo */
@@ -2031,27 +2031,27 @@ static void riscv_emit_mul64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, i
     fprintf(out, "\tmv\t%s, %s\n", dhi_n, t0_n);
 }
 static void riscv_emit_and64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    fprintf(out, "\tand\t%s, %s, %s\n", BE(c)->get_hw_reg_name(dlo), BE(c)->get_hw_reg_name(alo), BE(c)->get_hw_reg_name(blo));
-    fprintf(out, "\tand\t%s, %s, %s\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(ahi), BE(c)->get_hw_reg_name(bhi));
+    fprintf(out, "\tand\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(dlo), BE(c)->core.get_hw_reg_name(alo), BE(c)->core.get_hw_reg_name(blo));
+    fprintf(out, "\tand\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(ahi), BE(c)->core.get_hw_reg_name(bhi));
 }
 static void riscv_emit_or64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    fprintf(out, "\tor\t%s, %s, %s\n", BE(c)->get_hw_reg_name(dlo), BE(c)->get_hw_reg_name(alo), BE(c)->get_hw_reg_name(blo));
-    fprintf(out, "\tor\t%s, %s, %s\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(ahi), BE(c)->get_hw_reg_name(bhi));
+    fprintf(out, "\tor\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(dlo), BE(c)->core.get_hw_reg_name(alo), BE(c)->core.get_hw_reg_name(blo));
+    fprintf(out, "\tor\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(ahi), BE(c)->core.get_hw_reg_name(bhi));
 }
 static void riscv_emit_xor64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out) {
-    fprintf(out, "\txor\t%s, %s, %s\n", BE(c)->get_hw_reg_name(dlo), BE(c)->get_hw_reg_name(alo), BE(c)->get_hw_reg_name(blo));
-    fprintf(out, "\txor\t%s, %s, %s\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(ahi), BE(c)->get_hw_reg_name(bhi));
+    fprintf(out, "\txor\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(dlo), BE(c)->core.get_hw_reg_name(alo), BE(c)->core.get_hw_reg_name(blo));
+    fprintf(out, "\txor\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(ahi), BE(c)->core.get_hw_reg_name(bhi));
 }
 static void riscv_emit_not64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out) {
-    fprintf(out, "\txori\t%s, %s, -1\n", BE(c)->get_hw_reg_name(dlo), BE(c)->get_hw_reg_name(slo));
-    fprintf(out, "\txori\t%s, %s, -1\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(shi));
+    fprintf(out, "\txori\t%s, %s, -1\n", BE(c)->core.get_hw_reg_name(dlo), BE(c)->core.get_hw_reg_name(slo));
+    fprintf(out, "\txori\t%s, %s, -1\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(shi));
 }
 static void riscv_emit_neg64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out) {
-    const char *t0_n = BE(c)->get_hw_reg_name(5);
-    fprintf(out, "\tsub\t%s, zero, %s\n", BE(c)->get_hw_reg_name(dlo), BE(c)->get_hw_reg_name(slo));
-    fprintf(out, "\tsltiu\t%s, %s, 1\n", t0_n, BE(c)->get_hw_reg_name(dlo));
-    fprintf(out, "\txori\t%s, %s, -1\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(shi));
-    fprintf(out, "\tadd\t%s, %s, %s\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(dhi), t0_n);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5);
+    fprintf(out, "\tsub\t%s, zero, %s\n", BE(c)->core.get_hw_reg_name(dlo), BE(c)->core.get_hw_reg_name(slo));
+    fprintf(out, "\tsltiu\t%s, %s, 1\n", t0_n, BE(c)->core.get_hw_reg_name(dlo));
+    fprintf(out, "\txori\t%s, %s, -1\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(shi));
+    fprintf(out, "\tadd\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(dhi), t0_n);
 }
 
 /* 64-bit register-count shift (asm): named local labels, same branch shape
@@ -2063,11 +2063,11 @@ static void riscv_emit_shl64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, i
     snprintf(la, sizeof la, ".Lshl64_1_%u", seq);
     snprintf(lb, sizeof lb, ".Lshl64_2_%u", seq);
     snprintf(le, sizeof le, ".Lshl64_e_%u", seq);
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *slo_n = BE(c)->get_hw_reg_name(slo), *shi_n = BE(c)->get_hw_reg_name(shi);
-    const char *cnt_n = BE(c)->get_hw_reg_name(cnt);
-    const char *t0_n = BE(c)->get_hw_reg_name(5), *t2_n = BE(c)->get_hw_reg_name(7),
-               *t5_n = BE(c)->get_hw_reg_name(30);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *slo_n = BE(c)->core.get_hw_reg_name(slo), *shi_n = BE(c)->core.get_hw_reg_name(shi);
+    const char *cnt_n = BE(c)->core.get_hw_reg_name(cnt);
+    const char *t0_n = BE(c)->core.get_hw_reg_name(5), *t2_n = BE(c)->core.get_hw_reg_name(7),
+               *t5_n = BE(c)->core.get_hw_reg_name(30);
     fprintf(out, "\tli\t%s, 32\n", t5_n);
     fprintf(out, "\tblt\t%s, %s, %s\n", cnt_n, t5_n, la);
     fprintf(out, "\tli\t%s, 64\n", t5_n);
@@ -2099,11 +2099,11 @@ static void riscv_emit_shr64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, i
     snprintf(la, sizeof la, ".Lshr64_1_%u", seq);
     snprintf(lb, sizeof lb, ".Lshr64_2_%u", seq);
     snprintf(le, sizeof le, ".Lshr64_e_%u", seq);
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *slo_n = BE(c)->get_hw_reg_name(slo), *shi_n = BE(c)->get_hw_reg_name(shi);
-    const char *cnt_n = BE(c)->get_hw_reg_name(cnt);
-    const char *t2_n = BE(c)->get_hw_reg_name(7),
-               *t5_n = BE(c)->get_hw_reg_name(30);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *slo_n = BE(c)->core.get_hw_reg_name(slo), *shi_n = BE(c)->core.get_hw_reg_name(shi);
+    const char *cnt_n = BE(c)->core.get_hw_reg_name(cnt);
+    const char *t2_n = BE(c)->core.get_hw_reg_name(7),
+               *t5_n = BE(c)->core.get_hw_reg_name(30);
     fprintf(out, "\tli\t%s, 32\n", t5_n);
     fprintf(out, "\tblt\t%s, %s, %s\n", cnt_n, t5_n, la);
     fprintf(out, "\tli\t%s, 64\n", t5_n);
@@ -2135,11 +2135,11 @@ static void riscv_emit_sar64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, i
     snprintf(la, sizeof la, ".Lsar64_1_%u", seq);
     snprintf(lb, sizeof lb, ".Lsar64_2_%u", seq);
     snprintf(le, sizeof le, ".Lsar64_e_%u", seq);
-    const char *dlo_n = BE(c)->get_hw_reg_name(dlo), *dhi_n = BE(c)->get_hw_reg_name(dhi);
-    const char *slo_n = BE(c)->get_hw_reg_name(slo), *shi_n = BE(c)->get_hw_reg_name(shi);
-    const char *cnt_n = BE(c)->get_hw_reg_name(cnt);
-    const char *t2_n = BE(c)->get_hw_reg_name(7),
-               *t5_n = BE(c)->get_hw_reg_name(30);
+    const char *dlo_n = BE(c)->core.get_hw_reg_name(dlo), *dhi_n = BE(c)->core.get_hw_reg_name(dhi);
+    const char *slo_n = BE(c)->core.get_hw_reg_name(slo), *shi_n = BE(c)->core.get_hw_reg_name(shi);
+    const char *cnt_n = BE(c)->core.get_hw_reg_name(cnt);
+    const char *t2_n = BE(c)->core.get_hw_reg_name(7),
+               *t5_n = BE(c)->core.get_hw_reg_name(30);
     fprintf(out, "\tli\t%s, 32\n", t5_n);
     fprintf(out, "\tblt\t%s, %s, %s\n", cnt_n, t5_n, la);
     fprintf(out, "\tli\t%s, 64\n", t5_n);
@@ -2173,46 +2173,46 @@ static void riscv_emit_cmp64_asm(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo
     c->lowering.cmp64_s2_lo = b_lo; c->lowering.cmp64_s2_hi = b_hi;
 }
 static void riscv_emit_mov64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out) {
-    if (dlo != slo) fprintf(out, "\tmv\t%s, %s\n", BE(c)->get_hw_reg_name(dlo), BE(c)->get_hw_reg_name(slo));
-    if (dhi != shi) fprintf(out, "\tmv\t%s, %s\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(shi));
+    if (dlo != slo) fprintf(out, "\tmv\t%s, %s\n", BE(c)->core.get_hw_reg_name(dlo), BE(c)->core.get_hw_reg_name(slo));
+    if (dhi != shi) fprintf(out, "\tmv\t%s, %s\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(shi));
 }
 static void riscv_emit_load64_asm(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out) {
-    if (BE(c)->emit_load_asm) {
+    if (BE(c)->core.emit_load_asm) {
         if (dlo == base) {
-            BE(c)->emit_load_asm(c, dhi, base, offset + 4, out);
-            BE(c)->emit_load_asm(c, dlo, base, offset, out);
+            BE(c)->core.emit_load_asm(c, dhi, base, offset + 4, out);
+            BE(c)->core.emit_load_asm(c, dlo, base, offset, out);
         } else {
-            BE(c)->emit_load_asm(c, dlo, base, offset, out);
-            BE(c)->emit_load_asm(c, dhi, base, offset + 4, out);
+            BE(c)->core.emit_load_asm(c, dlo, base, offset, out);
+            BE(c)->core.emit_load_asm(c, dhi, base, offset + 4, out);
         }
     }
 }
 static void riscv_emit_store64_asm(ZeroCCCompiler *c, int slo, int shi, int base, int32_t offset, FILE *out) {
-    if (BE(c)->emit_store_asm) {
-        BE(c)->emit_store_asm(c, slo, base, offset, out);
-        BE(c)->emit_store_asm(c, shi, base, offset + 4, out);
+    if (BE(c)->core.emit_store_asm) {
+        BE(c)->core.emit_store_asm(c, slo, base, offset, out);
+        BE(c)->core.emit_store_asm(c, shi, base, offset + 4, out);
     }
 }
 static void riscv_emit_zext32_64_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out) {
-    fprintf(out, "\tmv\t%s, %s\n", BE(c)->get_hw_reg_name(dlo), BE(c)->get_hw_reg_name(src));
-    fprintf(out, "\tli\t%s, 0\n", BE(c)->get_hw_reg_name(dhi));
+    fprintf(out, "\tmv\t%s, %s\n", BE(c)->core.get_hw_reg_name(dlo), BE(c)->core.get_hw_reg_name(src));
+    fprintf(out, "\tli\t%s, 0\n", BE(c)->core.get_hw_reg_name(dhi));
 }
 static void riscv_emit_sext32_64_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out) {
     /* dlo first: dhi may alias src (the srai would clobber it). */
-    fprintf(out, "\tmv\t%s, %s\n", BE(c)->get_hw_reg_name(dlo), BE(c)->get_hw_reg_name(src));
-    fprintf(out, "\tmv\t%s, %s\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(src));
-    fprintf(out, "\tsrai\t%s, %s, 31\n", BE(c)->get_hw_reg_name(dhi), BE(c)->get_hw_reg_name(dhi));
+    fprintf(out, "\tmv\t%s, %s\n", BE(c)->core.get_hw_reg_name(dlo), BE(c)->core.get_hw_reg_name(src));
+    fprintf(out, "\tmv\t%s, %s\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(src));
+    fprintf(out, "\tsrai\t%s, %s, 31\n", BE(c)->core.get_hw_reg_name(dhi), BE(c)->core.get_hw_reg_name(dhi));
 }
 static void riscv_emit_trunc64_32_asm(ZeroCCCompiler *c, int dst, int slo, int shi, FILE *out) {
     (void)shi;
     if (dst != slo)
-        fprintf(out, "\tmv\t%s, %s\n", BE(c)->get_hw_reg_name(dst), BE(c)->get_hw_reg_name(slo));
+        fprintf(out, "\tmv\t%s, %s\n", BE(c)->core.get_hw_reg_name(dst), BE(c)->core.get_hw_reg_name(slo));
 }
 static void riscv_emit_mov64_imm_asm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out) {
     int64_t lo = (int32_t)(imm & 0xFFFFFFFFLL);
     int64_t hi = (int32_t)((uint64_t)imm >> 32);
-    fprintf(out, "\tli\t%s, %lld\n", BE(c)->get_hw_reg_name(dlo), (long long)lo);
-    fprintf(out, "\tli\t%s, %lld\n", BE(c)->get_hw_reg_name(dhi), (long long)hi);
+    fprintf(out, "\tli\t%s, %lld\n", BE(c)->core.get_hw_reg_name(dlo), (long long)lo);
+    fprintf(out, "\tli\t%s, %lld\n", BE(c)->core.get_hw_reg_name(dhi), (long long)hi);
 }
 
 /* Sprint 173 (rv32 i64 Phase 3): 64-bit div/rem via libgcc (text path).
@@ -2223,8 +2223,8 @@ static void riscv32_emit_64div_asm(ZeroCCCompiler *c, const char *fn,
                                    int dlo, int dhi,
                                    int a_lo, int a_hi, int b_lo, int b_hi, FILE *out) {
     const char *T[4] = {"a0", "a1", "a2", "a3"};
-    const char *S[4] = {BE(c)->get_hw_reg_name(a_lo), BE(c)->get_hw_reg_name(a_hi),
-                        BE(c)->get_hw_reg_name(b_lo), BE(c)->get_hw_reg_name(b_hi)};
+    const char *S[4] = {BE(c)->core.get_hw_reg_name(a_lo), BE(c)->core.get_hw_reg_name(a_hi),
+                        BE(c)->core.get_hw_reg_name(b_lo), BE(c)->core.get_hw_reg_name(b_hi)};
     /* Stash slots t0/t2/t5 (reserved, unallocatable on rv32) hold sources
      * that a later staging step would otherwise clobber. At most one j
      * conflicts per step and at most three stash events total. */
@@ -2243,8 +2243,8 @@ static void riscv32_emit_64div_asm(ZeroCCCompiler *c, const char *fn,
         fprintf(out, "\tmv\t%s, %s\n", T[i], (stash[i] >= 0) ? stash_pool[stash[i]] : S[i]);
     }
     fprintf(out, "\tcall\t%s\n", fn);
-    fprintf(out, "\tmv\t%s, a0\n", BE(c)->get_hw_reg_name(dlo));
-    fprintf(out, "\tmv\t%s, a1\n", BE(c)->get_hw_reg_name(dhi));
+    fprintf(out, "\tmv\t%s, a0\n", BE(c)->core.get_hw_reg_name(dlo));
+    fprintf(out, "\tmv\t%s, a1\n", BE(c)->core.get_hw_reg_name(dhi));
 }
 
 static void riscv32_emit_div64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out) {
@@ -2382,7 +2382,7 @@ static void riscv_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out) 
 static void riscvasm_emit_san_report_block(ZeroCCCompiler *c, int res,
                                            int width, int op, FILE *out) {
     /* The value move comes first: `res` may be a0/a1, which the li's write. */
-    fprintf(out, "\tmv\ta2, %s\n", BE(c)->get_hw_reg_name(res));
+    fprintf(out, "\tmv\ta2, %s\n", BE(c)->core.get_hw_reg_name(res));
     fprintf(out, "\tli\ta0, %d\n", op);
     fprintf(out, "\tli\ta1, %d\n", width);
     fprintf(out, "\tcall\t__zerocsan_report\n");
@@ -2391,9 +2391,9 @@ static void riscvasm_emit_san_report_block(ZeroCCCompiler *c, int res,
 static void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
                                       int width, int op, FILE *out) {
     bool is64 = (c->isa == ISA_RISCV64);
-    const char *rn = BE(c)->get_hw_reg_name(res);
-    const char *an = BE(c)->get_hw_reg_name(a);
-    const char *bn = BE(c)->get_hw_reg_name(b);
+    const char *rn = BE(c)->core.get_hw_reg_name(res);
+    const char *an = BE(c)->core.get_hw_reg_name(a);
+    const char *bn = BE(c)->core.get_hw_reg_name(b);
     uint16_t lbl = c->ir_ovf_label++;
     char L[32];
     snprintf(L, sizeof L, ".Lovf_%u", (unsigned)lbl);
@@ -2407,25 +2407,25 @@ static void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         fprintf(out, "\tbne\t%s, zero, %s\n", rn, L);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, L, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, L, out);
         return;
     }
     if (op == ZC_OVF_OP_VLA_BOUND) {
         fprintf(out, "\tbgt\t%s, zero, %s\n", rn, L);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, L, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, L, out);
         return;
     }
     if (op == ZC_OVF_OP_BOOL_ENUM) {
-        fprintf(out, "\tli\t%s, 1\n", BE(c)->get_hw_reg_name(29));
-        fprintf(out, "\tbleu\t%s, %s, %s\n", rn, BE(c)->get_hw_reg_name(29), L);
+        fprintf(out, "\tli\t%s, 1\n", BE(c)->core.get_hw_reg_name(29));
+        fprintf(out, "\tbleu\t%s, %s, %s\n", rn, BE(c)->core.get_hw_reg_name(29), L);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, L, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, L, out);
         return;
     }
     if (op == ZC_OVF_OP_SHIFT_COUNT) {
@@ -2435,60 +2435,60 @@ static void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         char L2[32];
         uint16_t lbl2 = c->ir_ovf_label++;
         snprintf(L2, sizeof L2, ".Lovf_%u", (unsigned)lbl2);
-        fprintf(out, "\tli\t%s, %d\n", BE(c)->get_hw_reg_name(29), width * 8);
+        fprintf(out, "\tli\t%s, %d\n", BE(c)->core.get_hw_reg_name(29), width * 8);
         fprintf(out, "\tbge\t%s, zero, %s\n", rn, L);   /* res >= 0: no trap */
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
-        BE(c)->emit_trap_asm(c, out);                   /* unimp: res < 0 */
-        BE(c)->emit_label_asm(c, L, out);               /* L: */
-        fprintf(out, "\tblt\t%s, %s, %s\n", rn, BE(c)->get_hw_reg_name(29), L2); /* res < W: no trap */
+        BE(c)->core.emit_trap_asm(c, out);                   /* unimp: res < 0 */
+        BE(c)->core.emit_label_asm(c, L, out);               /* L: */
+        fprintf(out, "\tblt\t%s, %s, %s\n", rn, BE(c)->core.get_hw_reg_name(29), L2); /* res < W: no trap */
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
-        BE(c)->emit_trap_asm(c, out);                   /* unimp: res >= W */
-        BE(c)->emit_label_asm(c, L2, out);              /* L2: */
+        BE(c)->core.emit_trap_asm(c, out);                   /* unimp: res >= W */
+        BE(c)->core.emit_label_asm(c, L2, out);              /* L2: */
         return;
     }
     if (width < 8 && is64) {
         /* RV64: sign-extension round-trip; t3 is the scratch. */
-        fprintf(out, "\tslli\t%s, %s, 32\n", BE(c)->get_hw_reg_name(28), rn);   /* t3 = res << 32 */
-        fprintf(out, "\tsrai\t%s, %s, 32\n", BE(c)->get_hw_reg_name(28), BE(c)->get_hw_reg_name(28)); /* t3 = t3 >> 32 (arith) */
-        fprintf(out, "\tbeq\t%s, %s, %s\n", rn, BE(c)->get_hw_reg_name(28), L); /* skip unimp if fits */
+        fprintf(out, "\tslli\t%s, %s, 32\n", BE(c)->core.get_hw_reg_name(28), rn);   /* t3 = res << 32 */
+        fprintf(out, "\tsrai\t%s, %s, 32\n", BE(c)->core.get_hw_reg_name(28), BE(c)->core.get_hw_reg_name(28)); /* t3 = t3 >> 32 (arith) */
+        fprintf(out, "\tbeq\t%s, %s, %s\n", rn, BE(c)->core.get_hw_reg_name(28), L); /* skip unimp if fits */
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
-        BE(c)->emit_trap_asm(c, out);                   /* unimp */
-        BE(c)->emit_label_asm(c, L, out);               /* L: */
+        BE(c)->core.emit_trap_asm(c, out);                   /* unimp */
+        BE(c)->core.emit_label_asm(c, L, out);               /* L: */
         return;
     }
     int asr_sh = is64 ? 63 : 31;
     if (op == ZC_OVF_OP_MUL) {
         /* t3 = high(a*b); t4 = signext(res); operands left intact. */
-        fprintf(out, "\tmulh\t%s, %s, %s\n", BE(c)->get_hw_reg_name(28), an, bn);
-        fprintf(out, "\tsrai\t%s, %s, %d\n", BE(c)->get_hw_reg_name(29), rn, asr_sh);
-        fprintf(out, "\tbeq\t%s, %s, %s\n", BE(c)->get_hw_reg_name(28), BE(c)->get_hw_reg_name(29), L);   /* skip unimp if equal */
+        fprintf(out, "\tmulh\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(28), an, bn);
+        fprintf(out, "\tsrai\t%s, %s, %d\n", BE(c)->core.get_hw_reg_name(29), rn, asr_sh);
+        fprintf(out, "\tbeq\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(28), BE(c)->core.get_hw_reg_name(29), L);   /* skip unimp if equal */
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
-        BE(c)->emit_trap_asm(c, out);                   /* unimp */
-        BE(c)->emit_label_asm(c, L, out);               /* L: */
+        BE(c)->core.emit_trap_asm(c, out);                   /* unimp */
+        BE(c)->core.emit_label_asm(c, L, out);               /* L: */
         return;
     }
     if (op == ZC_OVF_OP_SUB) {
         /* ovf = signbit((a^res) & (a^b)); t3/t4 are the temporaries. */
-        BE(c)->emit_xor_asm(c, 28, res, a, out);        /* xor t3, res, a */
-        BE(c)->emit_xor_asm(c, 29, a, b, out);          /* xor t4, a, b */
+        BE(c)->core.emit_xor_asm(c, 28, res, a, out);        /* xor t3, res, a */
+        BE(c)->core.emit_xor_asm(c, 29, a, b, out);          /* xor t4, a, b */
     } else { /* ADD: ovf = signbit((a^res) & (b^res)) */
-        BE(c)->emit_xor_asm(c, 28, a, res, out);        /* xor t3, a, res */
-        BE(c)->emit_xor_asm(c, 29, b, res, out);        /* xor t4, b, res */
+        BE(c)->core.emit_xor_asm(c, 28, a, res, out);        /* xor t3, a, res */
+        BE(c)->core.emit_xor_asm(c, 29, b, res, out);        /* xor t4, b, res */
     }
-    BE(c)->emit_and_asm(c, 28, 28, 29, out);            /* and t3, t3, t4 */
-    fprintf(out, "\tbge\t%s, zero, %s\n", BE(c)->get_hw_reg_name(28), L); /* skip unimp if t3 >= 0 */
+    BE(c)->core.emit_and_asm(c, 28, 28, 29, out);            /* and t3, t3, t4 */
+    fprintf(out, "\tbge\t%s, zero, %s\n", BE(c)->core.get_hw_reg_name(28), L); /* skip unimp if t3 >= 0 */
     if (c->sanitize_report)
         riscvasm_emit_san_report_block(c, res, width, op, out);
-    BE(c)->emit_trap_asm(c, out);                       /* unimp */
-    BE(c)->emit_label_asm(c, L, out);                   /* L: */
+    BE(c)->core.emit_trap_asm(c, out);                       /* unimp */
+    BE(c)->core.emit_label_asm(c, L, out);                   /* L: */
 }
 
 static void riscv64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out) {
-    const char *reg = BE(c)->get_hw_reg_name(phys);
+    const char *reg = BE(c)->core.get_hw_reg_name(phys);
     uint32_t check_id = c->asm_san_check_seq++;
     fprintf(out, "\t# AddressSanitizer memory access check\n");
     fprintf(out, "\tsrli\tt3, %s, 3\n", reg);
@@ -2520,37 +2520,37 @@ static void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
 
     if (op == ZC_OVF_OP_DIV_ZERO || op == ZC_OVF_OP_REM_ZERO ||
         op == ZC_OVF_OP_NULL_PTR || op == ZC_OVF_OP_PTR_OVERFLOW) {
-        const char *rn_lo = BE(c)->get_hw_reg_name(rlo);
-        const char *rn_hi = BE(c)->get_hw_reg_name(rhi);
+        const char *rn_lo = BE(c)->core.get_hw_reg_name(rlo);
+        const char *rn_hi = BE(c)->core.get_hw_reg_name(rhi);
         fprintf(out, "\tor\tt0, %s, %s\n", rn_lo, rn_hi);
         fprintf(out, "\tbne\tt0, zero, %s\n", Lskip);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, Lskip, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, Lskip, out);
         return;
     }
     if (op == ZC_OVF_OP_VLA_BOUND) {
-        const char *rn_lo = BE(c)->get_hw_reg_name(rlo);
+        const char *rn_lo = BE(c)->core.get_hw_reg_name(rlo);
         fprintf(out, "\tbgt\t%s, zero, %s\n", rn_lo, Lskip);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, Lskip, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, Lskip, out);
         return;
     }
     if (op == ZC_OVF_OP_BOOL_ENUM) {
-        const char *rn_lo = BE(c)->get_hw_reg_name(rlo);
+        const char *rn_lo = BE(c)->core.get_hw_reg_name(rlo);
         fprintf(out, "\tli\tt5, 1\n");
         fprintf(out, "\tbleu\t%s, t5, %s\n", rn_lo, Lskip);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, Lskip, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, Lskip, out);
         return;
     }
     if (op == ZC_OVF_OP_SHIFT_COUNT) {
-        const char *rn_lo = BE(c)->get_hw_reg_name(rlo);
+        const char *rn_lo = BE(c)->core.get_hw_reg_name(rlo);
         uint16_t lbl2 = c->ir_ovf_label++;
         char L2[32];
         snprintf(L2, sizeof L2, ".Lovf_%u", (unsigned)lbl2);
@@ -2558,49 +2558,49 @@ static void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         fprintf(out, "\tbge\t%s, zero, %s\n", rn_lo, Lskip);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, Lskip, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, Lskip, out);
         fprintf(out, "\tblt\t%s, t5, %s\n", rn_lo, L2);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, L2, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, L2, out);
         return;
     }
     if (op == ZC_OVF_OP_ADD) {
-        const char *an_hi = BE(c)->get_hw_reg_name(ahi);
-        const char *bn_hi = BE(c)->get_hw_reg_name(bhi);
-        const char *rn_hi = BE(c)->get_hw_reg_name(rhi);
+        const char *an_hi = BE(c)->core.get_hw_reg_name(ahi);
+        const char *bn_hi = BE(c)->core.get_hw_reg_name(bhi);
+        const char *rn_hi = BE(c)->core.get_hw_reg_name(rhi);
         fprintf(out, "\txor\tt0, %s, %s\n", an_hi, rn_hi);
         fprintf(out, "\txor\tt2, %s, %s\n", bn_hi, rn_hi);
         fprintf(out, "\tand\tt0, t0, t2\n");
         fprintf(out, "\tbge\tt0, zero, %s\n", Lskip);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, Lskip, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, Lskip, out);
         return;
     }
     if (op == ZC_OVF_OP_SUB) {
-        const char *an_hi = BE(c)->get_hw_reg_name(ahi);
-        const char *bn_hi = BE(c)->get_hw_reg_name(bhi);
-        const char *rn_hi = BE(c)->get_hw_reg_name(rhi);
+        const char *an_hi = BE(c)->core.get_hw_reg_name(ahi);
+        const char *bn_hi = BE(c)->core.get_hw_reg_name(bhi);
+        const char *rn_hi = BE(c)->core.get_hw_reg_name(rhi);
         fprintf(out, "\txor\tt0, %s, %s\n", rn_hi, an_hi);
         fprintf(out, "\txor\tt2, %s, %s\n", an_hi, bn_hi);
         fprintf(out, "\tand\tt0, t0, t2\n");
         fprintf(out, "\tbge\tt0, zero, %s\n", Lskip);
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, Lskip, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, Lskip, out);
         return;
     }
     if (op == ZC_OVF_OP_MUL) {
-        const char *an_lo = BE(c)->get_hw_reg_name(alo);
-        const char *an_hi = BE(c)->get_hw_reg_name(ahi);
-        const char *bn_lo = BE(c)->get_hw_reg_name(blo);
-        const char *bn_hi = BE(c)->get_hw_reg_name(bhi);
-        const char *rn_hi = BE(c)->get_hw_reg_name(rhi);
+        const char *an_lo = BE(c)->core.get_hw_reg_name(alo);
+        const char *an_hi = BE(c)->core.get_hw_reg_name(ahi);
+        const char *bn_lo = BE(c)->core.get_hw_reg_name(blo);
+        const char *bn_hi = BE(c)->core.get_hw_reg_name(bhi);
+        const char *rn_hi = BE(c)->core.get_hw_reg_name(rhi);
         uint16_t lbl_slow = c->ir_ovf_label++;
         char Lslow[32];
         snprintf(Lslow, sizeof Lslow, ".Lovf_%u", (unsigned)lbl_slow);
@@ -2610,7 +2610,7 @@ static void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         fprintf(out, "\tsrai\tt0, %s, 31\n", bn_lo);
         fprintf(out, "\tbeq\t%s, t0, %s\n", bn_hi, Lskip);
 
-        BE(c)->emit_label_asm(c, Lslow, out);
+        BE(c)->core.emit_label_asm(c, Lslow, out);
         fprintf(out, "\tmulhu\tt0, %s, %s\n", an_lo, bn_lo);
         fprintf(out, "\tmul\tt2, %s, %s\n", an_hi, bn_lo);
         fprintf(out, "\tadd\tt0, t0, t2\n");
@@ -2630,15 +2630,15 @@ static void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
 
         if (c->sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
-        BE(c)->emit_trap_asm(c, out);
-        BE(c)->emit_label_asm(c, Lskip, out);
+        BE(c)->core.emit_trap_asm(c, out);
+        BE(c)->core.emit_label_asm(c, Lskip, out);
         return;
     }
 }
 
 static void riscv_emit_load_sized_asm(ZeroCCCompiler *c, int phys_dst, int phys_addr, int size_bytes, FILE *out) {
-    const char *dst_name = BE(c)->get_hw_reg_name(phys_dst);
-    const char *addr_name = BE(c)->get_hw_reg_name(phys_addr);
+    const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
+    const char *addr_name = BE(c)->core.get_hw_reg_name(phys_addr);
     if (size_bytes == 1) {
         fprintf(out, "\tlbu\t%s, 0(%s)\n", dst_name, addr_name);
     } else if (size_bytes == 2) {
@@ -2651,8 +2651,8 @@ static void riscv_emit_load_sized_asm(ZeroCCCompiler *c, int phys_dst, int phys_
 }
 
 static void riscv_emit_store_sized_asm(ZeroCCCompiler *c, int phys_val, int phys_addr, int size_bytes, FILE *out) {
-    const char *val_name = BE(c)->get_hw_reg_name(phys_val);
-    const char *addr_name = BE(c)->get_hw_reg_name(phys_addr);
+    const char *val_name = BE(c)->core.get_hw_reg_name(phys_val);
+    const char *addr_name = BE(c)->core.get_hw_reg_name(phys_addr);
     if (size_bytes == 1) {
         fprintf(out, "\tsb\t%s, 0(%s)\n", val_name, addr_name);
     } else if (size_bytes == 2) {
@@ -2676,188 +2676,188 @@ static void riscv_emit_cmp_regs_asm(ZeroCCCompiler *c, int phys_reg1, int phys_r
 
 /* Initialize RISC-V assembly emission functions in backend */
 void riscv64_init_asm_emission(ZeroCCISABackend *be) {
-    be->emit_inline_asm_asm = riscv_emit_inline_asm_asm;
-    be->emit_prologue_asm = riscv_emit_prologue_asm;
-    be->emit_epilogue_asm = riscv_emit_epilogue_asm;
-    be->emit_stack_guard_init_asm = riscv_emit_stack_guard_init_asm;
-    be->emit_stack_guard_check_asm = riscv_emit_stack_guard_check_asm;
-    be->get_hw_reg_name = riscv_get_hw_reg_name;
-    be->get_vec_reg_name = riscv_get_vec_reg_name;
-    be->emit_load_sized_asm = riscv_emit_load_sized_asm;
-    be->emit_store_sized_asm = riscv_emit_store_sized_asm;
-    be->emit_test_zero_asm = riscv_emit_test_zero_asm;
-    be->emit_cmp_regs_asm = riscv_emit_cmp_regs_asm;
+    be->core.emit_inline_asm_asm = riscv_emit_inline_asm_asm;
+    be->core.emit_prologue_asm = riscv_emit_prologue_asm;
+    be->core.emit_epilogue_asm = riscv_emit_epilogue_asm;
+    be->core.emit_stack_guard_init_asm = riscv_emit_stack_guard_init_asm;
+    be->core.emit_stack_guard_check_asm = riscv_emit_stack_guard_check_asm;
+    be->core.get_hw_reg_name = riscv_get_hw_reg_name;
+    be->core.get_vec_reg_name = riscv_get_vec_reg_name;
+    be->core.emit_load_sized_asm = riscv_emit_load_sized_asm;
+    be->core.emit_store_sized_asm = riscv_emit_store_sized_asm;
+    be->core.emit_test_zero_asm = riscv_emit_test_zero_asm;
+    be->core.emit_cmp_regs_asm = riscv_emit_cmp_regs_asm;
 
-    be->emit_mov_imm_asm = riscv_emit_mov_imm_asm;
-    be->emit_mov_reg_asm = riscv_emit_mov_reg_asm;
-    be->emit_load_asm = riscv_emit_load_asm;
-    be->emit_store_asm = riscv_emit_store_asm;
-    be->emit_add_asm = riscv_emit_add_asm;
-    be->emit_sub_asm = riscv_emit_sub_asm;
-    be->emit_mul_asm = riscv_emit_mul_asm;
-    be->emit_div_asm = riscv_emit_div_asm;
-    be->emit_mod_asm = riscv_emit_mod_asm;
-    be->emit_and_asm = riscv_emit_and_asm;
-    be->emit_or_asm = riscv_emit_or_asm;
-    be->emit_xor_asm = riscv_emit_xor_asm;
-    be->emit_ovf_trap_asm = riscv64_emit_ovf_trap_asm;
-    be->emit_asan_check_asm = riscv64_emit_asan_check_asm;
-    be->emit_shl_asm = riscv_emit_shl_asm;
-    be->emit_shr_asm = riscv_emit_shr_asm;
-    be->emit_sar_asm = riscv_emit_sar_asm;
-    be->emit_extend_asm = riscv_emit_extend_asm;
-    be->emit_cmp_asm = riscv_emit_cmp_asm;
-    be->emit_cond_set_asm = riscv_emit_cond_set_asm;
-    be->emit_neg_asm = riscv_emit_neg_asm;
-    be->emit_add_imm_asm = riscv_emit_add_imm_asm;
-    be->emit_sub_imm_asm = riscv_emit_sub_imm_asm;
-    be->emit_inc_asm = riscv_emit_inc_asm;
-    be->emit_dec_asm = riscv_emit_dec_asm;
-    be->emit_not_asm = riscv_emit_not_asm;
-    be->emit_add128_asm = riscv_emit_add128_asm;
-    be->emit_sub128_asm = riscv_emit_sub128_asm;
-    be->emit_mul128_asm = riscv_emit_mul128_asm;
-    be->emit_mul128_spilled_asm = riscv_emit_mul128_spilled_asm;
-    be->emit_and128_asm = riscv_emit_and128_asm;
-    be->emit_or128_asm = riscv_emit_or128_asm;
-    be->emit_xor128_asm = riscv_emit_xor128_asm;
-    be->emit_not128_asm = riscv_emit_not128_asm;
-    be->emit_neg128_asm = riscv_emit_neg128_asm;
-    be->emit_mov128_asm = riscv_emit_mov128_asm;
-    be->emit_mov128_imm_asm = riscv_emit_mov128_imm_asm;
-    be->emit_load128_asm = riscv_emit_load128_asm;
-    be->emit_store128_asm = riscv_emit_store128_asm;
-    be->emit_zext64_128_asm = riscv_emit_zext64_128_asm;
-    be->emit_sext64_128_asm = riscv_emit_sext64_128_asm;
-    be->emit_trunc128_64_asm = riscv_emit_trunc128_64_asm;
+    be->core.emit_mov_imm_asm = riscv_emit_mov_imm_asm;
+    be->core.emit_mov_reg_asm = riscv_emit_mov_reg_asm;
+    be->core.emit_load_asm = riscv_emit_load_asm;
+    be->core.emit_store_asm = riscv_emit_store_asm;
+    be->core.emit_add_asm = riscv_emit_add_asm;
+    be->core.emit_sub_asm = riscv_emit_sub_asm;
+    be->core.emit_mul_asm = riscv_emit_mul_asm;
+    be->core.emit_div_asm = riscv_emit_div_asm;
+    be->core.emit_mod_asm = riscv_emit_mod_asm;
+    be->core.emit_and_asm = riscv_emit_and_asm;
+    be->core.emit_or_asm = riscv_emit_or_asm;
+    be->core.emit_xor_asm = riscv_emit_xor_asm;
+    be->core.emit_ovf_trap_asm = riscv64_emit_ovf_trap_asm;
+    be->core.emit_asan_check_asm = riscv64_emit_asan_check_asm;
+    be->core.emit_shl_asm = riscv_emit_shl_asm;
+    be->core.emit_shr_asm = riscv_emit_shr_asm;
+    be->core.emit_sar_asm = riscv_emit_sar_asm;
+    be->core.emit_extend_asm = riscv_emit_extend_asm;
+    be->core.emit_cmp_asm = riscv_emit_cmp_asm;
+    be->core.emit_cond_set_asm = riscv_emit_cond_set_asm;
+    be->core.emit_neg_asm = riscv_emit_neg_asm;
+    be->core.emit_add_imm_asm = riscv_emit_add_imm_asm;
+    be->core.emit_sub_imm_asm = riscv_emit_sub_imm_asm;
+    be->core.emit_inc_asm = riscv_emit_inc_asm;
+    be->core.emit_dec_asm = riscv_emit_dec_asm;
+    be->core.emit_not_asm = riscv_emit_not_asm;
+    be->int128.emit_add128_asm = riscv_emit_add128_asm;
+    be->int128.emit_sub128_asm = riscv_emit_sub128_asm;
+    be->int128.emit_mul128_asm = riscv_emit_mul128_asm;
+    be->int128.emit_mul128_spilled_asm = riscv_emit_mul128_spilled_asm;
+    be->int128.emit_and128_asm = riscv_emit_and128_asm;
+    be->int128.emit_or128_asm = riscv_emit_or128_asm;
+    be->int128.emit_xor128_asm = riscv_emit_xor128_asm;
+    be->int128.emit_not128_asm = riscv_emit_not128_asm;
+    be->int128.emit_neg128_asm = riscv_emit_neg128_asm;
+    be->simd128.emit_mov128_asm = riscv_emit_mov128_asm;
+    be->simd128.emit_mov128_imm_asm = riscv_emit_mov128_imm_asm;
+    be->int128.emit_load128_asm = riscv_emit_load128_asm;
+    be->int128.emit_store128_asm = riscv_emit_store128_asm;
+    be->simd128.emit_zext64_128_asm = riscv_emit_zext64_128_asm;
+    be->simd128.emit_sext64_128_asm = riscv_emit_sext64_128_asm;
+    be->int128.emit_trunc128_64_asm = riscv_emit_trunc128_64_asm;
     /* Sprint 170 (rv32 i64): 64-bit pair asm emitters. Installed on both
      * RISC-V tables (harmless on rv64 - the lowering never emits *64 ops
      * there and cmp_is_64 is never set). */
-    be->emit_add64_asm = riscv_emit_add64_asm;
-    be->emit_sub64_asm = riscv_emit_sub64_asm;
-    be->emit_mul64_asm = riscv_emit_mul64_asm;
-    be->emit_and64_asm = riscv_emit_and64_asm;
-    be->emit_or64_asm = riscv_emit_or64_asm;
-    be->emit_xor64_asm = riscv_emit_xor64_asm;
-    be->emit_not64_asm = riscv_emit_not64_asm;
-    be->emit_neg64_asm = riscv_emit_neg64_asm;
-    be->emit_shl64_asm = riscv_emit_shl64_asm;
-    be->emit_shr64_asm = riscv_emit_shr64_asm;
-    be->emit_sar64_asm = riscv_emit_sar64_asm;
-    be->emit_cmp64_asm = riscv_emit_cmp64_asm;
-    be->emit_mov64_asm = riscv_emit_mov64_asm;
-    be->emit_load64_asm = riscv_emit_load64_asm;
-    be->emit_store64_asm = riscv_emit_store64_asm;
-    be->emit_zext32_64_asm = riscv_emit_zext32_64_asm;
-    be->emit_sext32_64_asm = riscv_emit_sext32_64_asm;
-    be->emit_trunc64_32_asm = riscv_emit_trunc64_32_asm;
-    be->emit_mov64_imm_asm = riscv_emit_mov64_imm_asm;
+    be->int128.emit_add64_asm = riscv_emit_add64_asm;
+    be->int128.emit_sub64_asm = riscv_emit_sub64_asm;
+    be->int128.emit_mul64_asm = riscv_emit_mul64_asm;
+    be->int128.emit_and64_asm = riscv_emit_and64_asm;
+    be->int128.emit_or64_asm = riscv_emit_or64_asm;
+    be->int128.emit_xor64_asm = riscv_emit_xor64_asm;
+    be->int128.emit_not64_asm = riscv_emit_not64_asm;
+    be->int128.emit_neg64_asm = riscv_emit_neg64_asm;
+    be->int128.emit_shl64_asm = riscv_emit_shl64_asm;
+    be->int128.emit_shr64_asm = riscv_emit_shr64_asm;
+    be->int128.emit_sar64_asm = riscv_emit_sar64_asm;
+    be->int128.emit_cmp64_asm = riscv_emit_cmp64_asm;
+    be->int128.emit_mov64_asm = riscv_emit_mov64_asm;
+    be->int128.emit_load64_asm = riscv_emit_load64_asm;
+    be->int128.emit_store64_asm = riscv_emit_store64_asm;
+    be->int128.emit_zext32_64_asm = riscv_emit_zext32_64_asm;
+    be->int128.emit_sext32_64_asm = riscv_emit_sext32_64_asm;
+    be->int128.emit_trunc64_32_asm = riscv_emit_trunc64_32_asm;
+    be->int128.emit_mov64_imm_asm = riscv_emit_mov64_imm_asm;
     /* Sprint 173 (rv32 i64 Phase 3): 64-bit div/rem via libgcc __*di3 -
      * rv32 only (rv64 divides natively and never emits the *64 div ops). */
     if (be->isa == ISA_RISCV32) {
-        be->emit_div64_asm = riscv32_emit_div64_asm;
-        be->emit_mod64_asm = riscv32_emit_mod64_asm;
-        be->emit_udiv64_asm = riscv32_emit_udiv64_asm;
-        be->emit_umod64_asm = riscv32_emit_umod64_asm;
-        be->emit_ovf_trap64_asm = riscv32_emit_ovf_trap64_asm;
+        be->int128.emit_div64_asm = riscv32_emit_div64_asm;
+        be->int128.emit_mod64_asm = riscv32_emit_mod64_asm;
+        be->int128.emit_udiv64_asm = riscv32_emit_udiv64_asm;
+        be->int128.emit_umod64_asm = riscv32_emit_umod64_asm;
+        be->int128.emit_ovf_trap64_asm = riscv32_emit_ovf_trap64_asm;
     }
-    be->emit_lea_asm = riscv_emit_lea_asm;
-    be->emit_deref_asm = riscv_emit_deref_asm;
-    be->emit_call_asm = riscv_emit_call_asm;
-    be->emit_ret_asm = riscv_emit_ret_asm;
-    be->emit_syscall_asm = riscv_emit_syscall_asm;
-    be->emit_clone_asm = riscv_emit_clone_asm;
-    be->emit_label_asm = riscv_emit_label_asm;
-    be->emit_jmp_asm = riscv_emit_jmp_asm;
-    be->emit_jeq_asm = riscv_emit_jeq_asm;
-    be->emit_jne_asm = riscv_emit_jne_asm;
-    be->emit_jlt_asm = riscv_emit_jlt_asm;
-    be->emit_jle_asm = riscv_emit_jle_asm;
-    be->emit_jgt_asm = riscv_emit_jgt_asm;
-    be->emit_jge_asm = riscv_emit_jge_asm;
-    be->emit_load_fp_asm = riscv_emit_load_fp_asm;
-    be->emit_store_fp_asm = riscv_emit_store_fp_asm;
-    be->emit_fp_add_asm = riscv_emit_fp_add_asm;
-    be->emit_fp_sub_asm = riscv_emit_fp_sub_asm;
-    be->emit_fp_mul_asm = riscv_emit_fp_mul_asm;
-    be->emit_fp_div_asm = riscv_emit_fp_div_asm;
-    be->emit_fp_cmp_asm = riscv_emit_fp_cmp_asm;
-    be->emit_fp_mov_asm = riscv_emit_fp_mov_asm;
-    be->emit_fp_cvtsf_asm = riscv_emit_fp_cvtsf_asm;
-    be->emit_fp_cvtsi_asm = riscv_emit_fp_cvtsi_asm;
-    be->emit_vla_alloc_asm = riscv_emit_vla_alloc_asm;
-    be->emit_param_save_int_asm = riscv_emit_param_save_int_asm;
-    be->emit_param_save_fp_asm = riscv_emit_param_save_fp_asm;
-    be->emit_variadic_spill_asm = riscv_emit_variadic_spill_asm;
+    be->core.emit_lea_asm = riscv_emit_lea_asm;
+    be->core.emit_deref_asm = riscv_emit_deref_asm;
+    be->core.emit_call_asm = riscv_emit_call_asm;
+    be->core.emit_ret_asm = riscv_emit_ret_asm;
+    be->core.emit_syscall_asm = riscv_emit_syscall_asm;
+    be->core.emit_clone_asm = riscv_emit_clone_asm;
+    be->core.emit_label_asm = riscv_emit_label_asm;
+    be->core.emit_jmp_asm = riscv_emit_jmp_asm;
+    be->core.emit_jeq_asm = riscv_emit_jeq_asm;
+    be->core.emit_jne_asm = riscv_emit_jne_asm;
+    be->core.emit_jlt_asm = riscv_emit_jlt_asm;
+    be->core.emit_jle_asm = riscv_emit_jle_asm;
+    be->core.emit_jgt_asm = riscv_emit_jgt_asm;
+    be->core.emit_jge_asm = riscv_emit_jge_asm;
+    be->core.emit_load_fp_asm = riscv_emit_load_fp_asm;
+    be->core.emit_store_fp_asm = riscv_emit_store_fp_asm;
+    be->core.emit_fp_add_asm = riscv_emit_fp_add_asm;
+    be->core.emit_fp_sub_asm = riscv_emit_fp_sub_asm;
+    be->core.emit_fp_mul_asm = riscv_emit_fp_mul_asm;
+    be->core.emit_fp_div_asm = riscv_emit_fp_div_asm;
+    be->core.emit_fp_cmp_asm = riscv_emit_fp_cmp_asm;
+    be->core.emit_fp_mov_asm = riscv_emit_fp_mov_asm;
+    be->core.emit_fp_cvtsf_asm = riscv_emit_fp_cvtsf_asm;
+    be->core.emit_fp_cvtsi_asm = riscv_emit_fp_cvtsi_asm;
+    be->core.emit_vla_alloc_asm = riscv_emit_vla_alloc_asm;
+    be->core.emit_param_save_int_asm = riscv_emit_param_save_int_asm;
+    be->core.emit_param_save_fp_asm = riscv_emit_param_save_fp_asm;
+    be->core.emit_variadic_spill_asm = riscv_emit_variadic_spill_asm;
 
     /* Vector instruction emission (RVV) */
-    be->emit_vload_asm = riscv_emit_vload_asm;
-    be->emit_vstore_asm = riscv_emit_vstore_asm;
-    be->emit_vaddss_asm = riscv_emit_vaddss_asm;
-    be->emit_vsubss_asm = riscv_emit_vsubss_asm;
-    be->emit_vmulss_asm = riscv_emit_vmulss_asm;
-    be->emit_vdivss_asm = riscv_emit_vdivss_asm;
-    be->emit_vaddps_asm = riscv_emit_vaddps_asm;
-    be->emit_vsubps_asm = riscv_emit_vsubps_asm;
-    be->emit_vmulps_asm = riscv_emit_vmulps_asm;
-    be->emit_vdivps_asm = riscv_emit_vdivps_asm;
-    be->emit_vaddsd_asm = riscv_emit_vaddsd_asm;
-    be->emit_vsubsd_asm = riscv_emit_vsubsd_asm;
-    be->emit_vmulsd_asm = riscv_emit_vmulsd_asm;
-    be->emit_vdivsd_asm = riscv_emit_vdivsd_asm;
-    be->emit_vaddpd_asm = riscv_emit_vaddpd_asm;
-    be->emit_vsubpd_asm = riscv_emit_vsubpd_asm;
-    be->emit_vmulpd_asm = riscv_emit_vmulpd_asm;
-    be->emit_vdivpd_asm = riscv_emit_vdivpd_asm;
-    be->emit_vpaddb_asm = riscv_emit_vpaddb_asm;
-    be->emit_vpsubb_asm = riscv_emit_vpsubb_asm;
-    be->emit_vpaddw_asm = riscv_emit_vpaddw_asm;
-    be->emit_vpsubw_asm = riscv_emit_vpsubw_asm;
-    be->emit_vpmullw_asm = riscv_emit_vpmullw_asm;
-    be->emit_vpaddd_asm = riscv_emit_vpaddd_asm;
-    be->emit_vpsubd_asm = riscv_emit_vpsubd_asm;
-    be->emit_vpmulld_asm = riscv_emit_vpmulld_asm;
-    be->emit_vmovss_asm = riscv_emit_vmovss_asm;
-    be->emit_vmovsd_asm = riscv_emit_vmovsd_asm;
-    be->emit_vmovaps_asm = riscv_emit_vmovaps_asm;
-    be->emit_vmovapd_asm = riscv_emit_vmovapd_asm;
-    be->emit_vandps_asm = riscv_emit_vandps_asm;
-    be->emit_vorps_asm = riscv_emit_vorps_asm;
-    be->emit_vxorps_asm = riscv_emit_vxorps_asm;
-    be->emit_vshufps_asm = riscv_emit_vshufps_asm;
-    be->emit_vcvt_si2ss_asm = riscv_emit_vcvt_si2ss_asm;
-    be->emit_vcvt_ss2si_asm = riscv_emit_vcvt_ss2si_asm;
-    be->emit_cvtss2sd_asm = riscv_emit_cvtss2sd_asm;
-    be->emit_cvtsd2ss_asm = riscv_emit_cvtsd2ss_asm;
-    be->emit_vcmpss_asm = riscv_emit_vcmpss_asm;
-    be->emit_vcmpsd_asm = riscv_emit_vcmpsd_asm;
+    be->simd128.emit_vload_asm = riscv_emit_vload_asm;
+    be->simd128.emit_vstore_asm = riscv_emit_vstore_asm;
+    be->simd128.emit_vaddss_asm = riscv_emit_vaddss_asm;
+    be->simd128.emit_vsubss_asm = riscv_emit_vsubss_asm;
+    be->simd128.emit_vmulss_asm = riscv_emit_vmulss_asm;
+    be->simd128.emit_vdivss_asm = riscv_emit_vdivss_asm;
+    be->simd128.emit_vaddps_asm = riscv_emit_vaddps_asm;
+    be->simd128.emit_vsubps_asm = riscv_emit_vsubps_asm;
+    be->simd128.emit_vmulps_asm = riscv_emit_vmulps_asm;
+    be->simd128.emit_vdivps_asm = riscv_emit_vdivps_asm;
+    be->simd128.emit_vaddsd_asm = riscv_emit_vaddsd_asm;
+    be->simd128.emit_vsubsd_asm = riscv_emit_vsubsd_asm;
+    be->simd128.emit_vmulsd_asm = riscv_emit_vmulsd_asm;
+    be->simd128.emit_vdivsd_asm = riscv_emit_vdivsd_asm;
+    be->simd128.emit_vaddpd_asm = riscv_emit_vaddpd_asm;
+    be->simd128.emit_vsubpd_asm = riscv_emit_vsubpd_asm;
+    be->simd128.emit_vmulpd_asm = riscv_emit_vmulpd_asm;
+    be->simd128.emit_vdivpd_asm = riscv_emit_vdivpd_asm;
+    be->simd128.emit_vpaddb_asm = riscv_emit_vpaddb_asm;
+    be->simd128.emit_vpsubb_asm = riscv_emit_vpsubb_asm;
+    be->simd128.emit_vpaddw_asm = riscv_emit_vpaddw_asm;
+    be->simd128.emit_vpsubw_asm = riscv_emit_vpsubw_asm;
+    be->simd128.emit_vpmullw_asm = riscv_emit_vpmullw_asm;
+    be->simd128.emit_vpaddd_asm = riscv_emit_vpaddd_asm;
+    be->simd128.emit_vpsubd_asm = riscv_emit_vpsubd_asm;
+    be->simd128.emit_vpmulld_asm = riscv_emit_vpmulld_asm;
+    be->simd128.emit_vmovss_asm = riscv_emit_vmovss_asm;
+    be->simd128.emit_vmovsd_asm = riscv_emit_vmovsd_asm;
+    be->simd128.emit_vmovaps_asm = riscv_emit_vmovaps_asm;
+    be->simd128.emit_vmovapd_asm = riscv_emit_vmovapd_asm;
+    be->simd128.emit_vandps_asm = riscv_emit_vandps_asm;
+    be->simd128.emit_vorps_asm = riscv_emit_vorps_asm;
+    be->simd128.emit_vxorps_asm = riscv_emit_vxorps_asm;
+    be->rvv.emit_vshufps_asm = riscv_emit_vshufps_asm;
+    be->rvv.emit_vcvt_si2ss_asm = riscv_emit_vcvt_si2ss_asm;
+    be->rvv.emit_vcvt_ss2si_asm = riscv_emit_vcvt_ss2si_asm;
+    be->simd128.emit_cvtss2sd_asm = riscv_emit_cvtss2sd_asm;
+    be->simd128.emit_cvtsd2ss_asm = riscv_emit_cvtsd2ss_asm;
+    be->simd128.emit_vcmpss_asm = riscv_emit_vcmpss_asm;
+    be->simd128.emit_vcmpsd_asm = riscv_emit_vcmpsd_asm;
 
     /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
-    be->emit_rvv_vsetvli_asm = riscv_emit_rvv_vsetvli_asm;
-    be->emit_rvv_vle_asm = riscv_emit_rvv_vle_asm;
-    be->emit_rvv_vse_asm = riscv_emit_rvv_vse_asm;
-    be->emit_rvv_vadd_asm = riscv_emit_rvv_vadd_asm;
-    be->emit_rvv_vsub_asm = riscv_emit_rvv_vsub_asm;
-    be->emit_rvv_vmul_asm = riscv_emit_rvv_vmul_asm;
-    be->emit_rvv_vdiv_asm = riscv_emit_rvv_vdiv_asm;
-    be->emit_rvv_vand_asm = riscv_emit_rvv_vand_asm;
-    be->emit_rvv_vor_asm = riscv_emit_rvv_vor_asm;
-    be->emit_rvv_vxor_asm = riscv_emit_rvv_vxor_asm;
-    be->emit_rvv_vcmp_asm = riscv_emit_rvv_vcmp_asm;
-    be->emit_rvv_vredsum_asm = riscv_emit_rvv_vredsum_asm;
-    be->emit_rvv_vmv_v_x_asm = riscv_emit_rvv_vmv_v_x_asm;
-    be->emit_rvv_vfmv_v_f_asm = riscv_emit_rvv_vfmv_v_f_asm;
-    be->emit_rvv_vmv_x_s_asm = riscv_emit_rvv_vmv_x_s_asm;
-    be->emit_rvv_vfmv_f_s_asm = riscv_emit_rvv_vfmv_f_s_asm;
-    be->emit_rvv_vlse_asm = riscv_emit_rvv_vlse_asm;
-    be->emit_rvv_vsse_asm = riscv_emit_rvv_vsse_asm;
-    be->emit_rvv_vluxei_asm = riscv_emit_rvv_vluxei_asm;
-    be->emit_rvv_vsuxei_asm = riscv_emit_rvv_vsuxei_asm;
-    be->emit_v128_hadd_asm = riscv_emit_v128_hadd_asm;
-    be->emit_v128_load_strided_asm = riscv_emit_v128_load_strided_asm;
-    be->emit_v128_store_strided_asm = riscv_emit_v128_store_strided_asm;
-    be->emit_v128_gather_asm = riscv_emit_v128_gather_asm;
-    be->emit_v128_scatter_asm = riscv_emit_v128_scatter_asm;
-    be->emit_v128_cmp_asm = riscv_emit_v128_cmp_asm;
-    be->emit_v128_select_asm = riscv_emit_v128_select_asm;
+    be->rvv.emit_rvv_vsetvli_asm = riscv_emit_rvv_vsetvli_asm;
+    be->rvv.emit_rvv_vle_asm = riscv_emit_rvv_vle_asm;
+    be->rvv.emit_rvv_vse_asm = riscv_emit_rvv_vse_asm;
+    be->rvv.emit_rvv_vadd_asm = riscv_emit_rvv_vadd_asm;
+    be->rvv.emit_rvv_vsub_asm = riscv_emit_rvv_vsub_asm;
+    be->rvv.emit_rvv_vmul_asm = riscv_emit_rvv_vmul_asm;
+    be->rvv.emit_rvv_vdiv_asm = riscv_emit_rvv_vdiv_asm;
+    be->rvv.emit_rvv_vand_asm = riscv_emit_rvv_vand_asm;
+    be->rvv.emit_rvv_vor_asm = riscv_emit_rvv_vor_asm;
+    be->rvv.emit_rvv_vxor_asm = riscv_emit_rvv_vxor_asm;
+    be->rvv.emit_rvv_vcmp_asm = riscv_emit_rvv_vcmp_asm;
+    be->rvv.emit_rvv_vredsum_asm = riscv_emit_rvv_vredsum_asm;
+    be->rvv.emit_rvv_vmv_v_x_asm = riscv_emit_rvv_vmv_v_x_asm;
+    be->rvv.emit_rvv_vfmv_v_f_asm = riscv_emit_rvv_vfmv_v_f_asm;
+    be->rvv.emit_rvv_vmv_x_s_asm = riscv_emit_rvv_vmv_x_s_asm;
+    be->rvv.emit_rvv_vfmv_f_s_asm = riscv_emit_rvv_vfmv_f_s_asm;
+    be->rvv.emit_rvv_vlse_asm = riscv_emit_rvv_vlse_asm;
+    be->rvv.emit_rvv_vsse_asm = riscv_emit_rvv_vsse_asm;
+    be->rvv.emit_rvv_vluxei_asm = riscv_emit_rvv_vluxei_asm;
+    be->rvv.emit_rvv_vsuxei_asm = riscv_emit_rvv_vsuxei_asm;
+    be->simd128.emit_v128_hadd_asm = riscv_emit_v128_hadd_asm;
+    be->simd128.emit_v128_load_strided_asm = riscv_emit_v128_load_strided_asm;
+    be->simd128.emit_v128_store_strided_asm = riscv_emit_v128_store_strided_asm;
+    be->simd128.emit_v128_gather_asm = riscv_emit_v128_gather_asm;
+    be->simd128.emit_v128_scatter_asm = riscv_emit_v128_scatter_asm;
+    be->simd128.emit_v128_cmp_asm = riscv_emit_v128_cmp_asm;
+    be->simd128.emit_v128_select_asm = riscv_emit_v128_select_asm;
 }

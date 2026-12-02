@@ -545,7 +545,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
                 fprintf(out, "\tfldd\t%s, [%s, #%d]\n", fp_arg_regs[fp_arg_idx],
-                        BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                        BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
                         (int)zero_cc_frame_disp(c, -off));
             } else if (phys_reg >= 0) {
                 fprintf(out, "\tfcpyd\t%s, d%d\n", fp_arg_regs[fp_arg_idx], phys_reg);
@@ -565,11 +565,11 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
             fprintf(out, "\tldr\tr12, [%s, #%d]\n",
-                    BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                    BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
                     (int)zero_cc_frame_disp(c, -off));
         } else {
             int r_callee = regalloc_get_reg_for_temp(&c->regalloc, indirect_temp);
-            fprintf(out, "\tmov\tr12, %s\n", BE(c)->get_hw_reg_name(r_callee));
+            fprintf(out, "\tmov\tr12, %s\n", BE(c)->core.get_hw_reg_name(r_callee));
         }
     }
 
@@ -603,12 +603,12 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
                     if (sp >= 0) {
                         int32_t off = spill_base_offset + (sp + 1) * 8;
                         fprintf(out, "\tldr\tr12, [%s, #%d]\n",
-                                BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                                BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
                                 (int)zero_cc_frame_disp_at(c, -off, stack_alloc));
                         fprintf(out, "\tstr\tr12, [sp, #%d]\n", pos * 4);
                     } else {
                         int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
-                        fprintf(out, "\tstr\t%s, [sp, #%d]\n", BE(c)->get_hw_reg_name(phys_reg), pos * 4);
+                        fprintf(out, "\tstr\t%s, [sp, #%d]\n", BE(c)->core.get_hw_reg_name(phys_reg), pos * 4);
                     }
                 }
             }
@@ -624,12 +624,12 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
                 if (sp >= 0) {
                     int32_t off = spill_base_offset + (sp + 1) * 8;
                     fprintf(out, "\tldr\tr12, [%s, #%d]\n",
-                            BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                            BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
                             (int)zero_cc_frame_disp_at(c, -off, stack_alloc));
                     fprintf(out, "\tstr\tr12, [sp, #%d]\n", (a - 4) * 4);
                 } else {
                     int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, int_arg_temps[a]);
-                    fprintf(out, "\tstr\t%s, [sp, #%d]\n", BE(c)->get_hw_reg_name(phys_reg), (a - 4) * 4);
+                    fprintf(out, "\tstr\t%s, [sp, #%d]\n", BE(c)->core.get_hw_reg_name(phys_reg), (a - 4) * 4);
                 }
             }
         }
@@ -644,11 +644,11 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
                 fprintf(out, "\tldr\tr12, [%s, #%d]\n",
-                        BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                        BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
                         (int)zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes));
                 fprintf(out, "\tstr\tr12, [sp, #%d]\n", a * 4);
             } else {
-                fprintf(out, "\tstr\t%s, [sp, #%d]\n", BE(c)->get_hw_reg_name(int_src_regs[a]), a * 4);
+                fprintf(out, "\tstr\t%s, [sp, #%d]\n", BE(c)->core.get_hw_reg_name(int_src_regs[a]), a * 4);
             }
         }
         for (int a = 0; a < int_arg_idx; a++) {
@@ -819,7 +819,7 @@ static void aarch32_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
                 fprintf(out, "\tldr\tr12, [%s, #%d]\n",
-                        BE(c)->get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                        BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
                         (int)zero_cc_frame_disp_at(c, -off, save_bytes + alloc_bytes));
                 fprintf(out, "\tstr\tr12, [sp, #%d]\n", a * 4);
             } else {
@@ -905,101 +905,101 @@ static void aarch32_emit_cmp_regs_asm(ZeroCCCompiler *c, int phys_reg1, int phys
 
 
 void aarch32_init_asm_emission(ZeroCCISABackend *be) {
-    be->emit_prologue_asm = aarch32_emit_prologue_asm;
-    be->emit_epilogue_asm = aarch32_emit_epilogue_asm;
-    be->emit_stack_guard_init_asm = aarch32_emit_stack_guard_init_asm;
-    be->emit_stack_guard_check_asm = aarch32_emit_stack_guard_check_asm;
-    be->get_hw_reg_name = aarch32_get_hw_reg_name;
-    be->get_vec_reg_name = aarch32_get_vec_reg_name;
-    be->emit_load_sized_asm = aarch32_emit_load_sized_asm;
-    be->emit_store_sized_asm = aarch32_emit_store_sized_asm;
-    be->emit_test_zero_asm = aarch32_emit_test_zero_asm;
-    be->emit_cmp_regs_asm = aarch32_emit_cmp_regs_asm;
-    be->emit_mov_imm_asm = aarch32_emit_mov_imm_asm;
-    be->emit_mov_reg_asm = aarch32_emit_mov_reg_asm;
-    be->emit_load_asm = aarch32_emit_load_asm;
-    be->emit_store_asm = aarch32_emit_store_asm;
-    be->emit_add_asm = aarch32_emit_add_asm;
-    be->emit_sub_asm = aarch32_emit_sub_asm;
-    be->emit_mul_asm = aarch32_emit_mul_asm;
-    be->emit_div_asm = aarch32_emit_div_asm;
-    be->emit_mod_asm = aarch32_emit_mod_asm;
-    be->emit_and_asm = aarch32_emit_and_asm;
-    be->emit_or_asm = aarch32_emit_or_asm;
-    be->emit_xor_asm = aarch32_emit_xor_asm;
-    be->emit_shl_asm = aarch32_emit_shl_asm;
-    be->emit_shr_asm = aarch32_emit_shr_asm;
-    be->emit_sar_asm = aarch32_emit_sar_asm;
-    be->emit_extend_asm = aarch32_emit_extend_asm;
-    be->emit_cmp_asm = aarch32_emit_cmp_asm;
-    be->emit_cond_set_asm = aarch32_emit_cond_set_asm;
-    be->emit_neg_asm = aarch32_emit_neg_asm;
-    be->emit_add_imm_asm = aarch32_emit_add_imm_asm;
-    be->emit_sub_imm_asm = aarch32_emit_sub_imm_asm;
-    be->emit_inc_asm = aarch32_emit_inc_asm;
-    be->emit_dec_asm = aarch32_emit_dec_asm;
-    be->emit_not_asm = aarch32_emit_not_asm;
-    be->emit_lea_asm = aarch32_emit_lea_asm;
-    be->emit_deref_asm = aarch32_emit_deref_asm;
-    be->emit_call_asm = aarch32_emit_call_asm;
-    be->emit_ret_asm = aarch32_emit_ret_asm;
-    be->emit_label_asm = aarch32_emit_label_asm;
-    be->emit_jmp_asm = aarch32_emit_jmp_asm;
-    be->emit_jeq_asm = aarch32_emit_jeq_asm;
-    be->emit_jne_asm = aarch32_emit_jne_asm;
-    be->emit_jlt_asm = aarch32_emit_jlt_asm;
-    be->emit_jle_asm = aarch32_emit_jle_asm;
-    be->emit_jgt_asm = aarch32_emit_jgt_asm;
-    be->emit_jge_asm = aarch32_emit_jge_asm;
-    be->emit_load_fp_asm = aarch32_emit_load_fp_asm;
-    be->emit_store_fp_asm = aarch32_emit_store_fp_asm;
-    be->emit_fp_add_asm = aarch32_emit_fp_add_asm;
-    be->emit_fp_sub_asm = aarch32_emit_fp_sub_asm;
-    be->emit_fp_mul_asm = aarch32_emit_fp_mul_asm;
-    be->emit_fp_div_asm = aarch32_emit_fp_div_asm;
-    be->emit_fp_cmp_asm = aarch32_emit_fp_cmp_asm;
-    be->emit_fp_mov_asm = aarch32_emit_fp_mov_asm;
-    be->emit_vaddsd_asm = aarch32_emit_fp_add_asm;
-    be->emit_vsubsd_asm = aarch32_emit_fp_sub_asm;
-    be->emit_vmulsd_asm = aarch32_emit_fp_mul_asm;
-    be->emit_vdivsd_asm = aarch32_emit_fp_div_asm;
-    be->emit_vmovsd_asm = aarch32_emit_fp_mov_asm;
-    be->emit_fp_cvtsf_asm = aarch32_emit_fp_cvtsf_asm;
-    be->emit_fp_cvtsi_asm = aarch32_emit_fp_cvtsi_asm;
-    be->emit_cvtss2sd_asm = aarch32_emit_cvtss2sd_asm;
-    be->emit_cvtsd2ss_asm = aarch32_emit_cvtsd2ss_asm;
-    be->emit_vla_alloc_asm = aarch32_emit_vla_alloc_asm;
-    be->emit_param_save_int_asm = aarch32_emit_param_save_int_asm;
-    be->emit_param_save_fp_asm = aarch32_emit_param_save_fp_asm;
-    be->emit_variadic_spill_asm = aarch32_emit_variadic_spill_asm;
-    be->emit_syscall_asm = aarch32_emit_syscall_asm;
-    be->emit_clone_asm = aarch32_emit_clone_asm;
-    be->emit_inline_asm_asm = aarch32_emit_inline_asm_asm;
-    be->emit_vload_asm = aarch32_emit_vload_asm;
-    be->emit_vstore_asm = aarch32_emit_vstore_asm;
+    be->core.emit_prologue_asm = aarch32_emit_prologue_asm;
+    be->core.emit_epilogue_asm = aarch32_emit_epilogue_asm;
+    be->core.emit_stack_guard_init_asm = aarch32_emit_stack_guard_init_asm;
+    be->core.emit_stack_guard_check_asm = aarch32_emit_stack_guard_check_asm;
+    be->core.get_hw_reg_name = aarch32_get_hw_reg_name;
+    be->core.get_vec_reg_name = aarch32_get_vec_reg_name;
+    be->core.emit_load_sized_asm = aarch32_emit_load_sized_asm;
+    be->core.emit_store_sized_asm = aarch32_emit_store_sized_asm;
+    be->core.emit_test_zero_asm = aarch32_emit_test_zero_asm;
+    be->core.emit_cmp_regs_asm = aarch32_emit_cmp_regs_asm;
+    be->core.emit_mov_imm_asm = aarch32_emit_mov_imm_asm;
+    be->core.emit_mov_reg_asm = aarch32_emit_mov_reg_asm;
+    be->core.emit_load_asm = aarch32_emit_load_asm;
+    be->core.emit_store_asm = aarch32_emit_store_asm;
+    be->core.emit_add_asm = aarch32_emit_add_asm;
+    be->core.emit_sub_asm = aarch32_emit_sub_asm;
+    be->core.emit_mul_asm = aarch32_emit_mul_asm;
+    be->core.emit_div_asm = aarch32_emit_div_asm;
+    be->core.emit_mod_asm = aarch32_emit_mod_asm;
+    be->core.emit_and_asm = aarch32_emit_and_asm;
+    be->core.emit_or_asm = aarch32_emit_or_asm;
+    be->core.emit_xor_asm = aarch32_emit_xor_asm;
+    be->core.emit_shl_asm = aarch32_emit_shl_asm;
+    be->core.emit_shr_asm = aarch32_emit_shr_asm;
+    be->core.emit_sar_asm = aarch32_emit_sar_asm;
+    be->core.emit_extend_asm = aarch32_emit_extend_asm;
+    be->core.emit_cmp_asm = aarch32_emit_cmp_asm;
+    be->core.emit_cond_set_asm = aarch32_emit_cond_set_asm;
+    be->core.emit_neg_asm = aarch32_emit_neg_asm;
+    be->core.emit_add_imm_asm = aarch32_emit_add_imm_asm;
+    be->core.emit_sub_imm_asm = aarch32_emit_sub_imm_asm;
+    be->core.emit_inc_asm = aarch32_emit_inc_asm;
+    be->core.emit_dec_asm = aarch32_emit_dec_asm;
+    be->core.emit_not_asm = aarch32_emit_not_asm;
+    be->core.emit_lea_asm = aarch32_emit_lea_asm;
+    be->core.emit_deref_asm = aarch32_emit_deref_asm;
+    be->core.emit_call_asm = aarch32_emit_call_asm;
+    be->core.emit_ret_asm = aarch32_emit_ret_asm;
+    be->core.emit_label_asm = aarch32_emit_label_asm;
+    be->core.emit_jmp_asm = aarch32_emit_jmp_asm;
+    be->core.emit_jeq_asm = aarch32_emit_jeq_asm;
+    be->core.emit_jne_asm = aarch32_emit_jne_asm;
+    be->core.emit_jlt_asm = aarch32_emit_jlt_asm;
+    be->core.emit_jle_asm = aarch32_emit_jle_asm;
+    be->core.emit_jgt_asm = aarch32_emit_jgt_asm;
+    be->core.emit_jge_asm = aarch32_emit_jge_asm;
+    be->core.emit_load_fp_asm = aarch32_emit_load_fp_asm;
+    be->core.emit_store_fp_asm = aarch32_emit_store_fp_asm;
+    be->core.emit_fp_add_asm = aarch32_emit_fp_add_asm;
+    be->core.emit_fp_sub_asm = aarch32_emit_fp_sub_asm;
+    be->core.emit_fp_mul_asm = aarch32_emit_fp_mul_asm;
+    be->core.emit_fp_div_asm = aarch32_emit_fp_div_asm;
+    be->core.emit_fp_cmp_asm = aarch32_emit_fp_cmp_asm;
+    be->core.emit_fp_mov_asm = aarch32_emit_fp_mov_asm;
+    be->simd128.emit_vaddsd_asm = aarch32_emit_fp_add_asm;
+    be->simd128.emit_vsubsd_asm = aarch32_emit_fp_sub_asm;
+    be->simd128.emit_vmulsd_asm = aarch32_emit_fp_mul_asm;
+    be->simd128.emit_vdivsd_asm = aarch32_emit_fp_div_asm;
+    be->simd128.emit_vmovsd_asm = aarch32_emit_fp_mov_asm;
+    be->core.emit_fp_cvtsf_asm = aarch32_emit_fp_cvtsf_asm;
+    be->core.emit_fp_cvtsi_asm = aarch32_emit_fp_cvtsi_asm;
+    be->simd128.emit_cvtss2sd_asm = aarch32_emit_cvtss2sd_asm;
+    be->simd128.emit_cvtsd2ss_asm = aarch32_emit_cvtsd2ss_asm;
+    be->core.emit_vla_alloc_asm = aarch32_emit_vla_alloc_asm;
+    be->core.emit_param_save_int_asm = aarch32_emit_param_save_int_asm;
+    be->core.emit_param_save_fp_asm = aarch32_emit_param_save_fp_asm;
+    be->core.emit_variadic_spill_asm = aarch32_emit_variadic_spill_asm;
+    be->core.emit_syscall_asm = aarch32_emit_syscall_asm;
+    be->core.emit_clone_asm = aarch32_emit_clone_asm;
+    be->core.emit_inline_asm_asm = aarch32_emit_inline_asm_asm;
+    be->simd128.emit_vload_asm = aarch32_emit_vload_asm;
+    be->simd128.emit_vstore_asm = aarch32_emit_vstore_asm;
 
-    be->emit_mul64_asm = aarch32_emit_mul64_asm;
-    be->emit_div64_asm = aarch32_emit_div64_asm;
-    be->emit_mod64_asm = aarch32_emit_mod64_asm;
-    be->emit_udiv64_asm = aarch32_emit_udiv64_asm;
-    be->emit_umod64_asm = aarch32_emit_umod64_asm;
+    be->int128.emit_mul64_asm = aarch32_emit_mul64_asm;
+    be->int128.emit_div64_asm = aarch32_emit_div64_asm;
+    be->int128.emit_mod64_asm = aarch32_emit_mod64_asm;
+    be->int128.emit_udiv64_asm = aarch32_emit_udiv64_asm;
+    be->int128.emit_umod64_asm = aarch32_emit_umod64_asm;
 
-    be->emit_add64_asm = aarch32_emit_add64_asm;
-    be->emit_sub64_asm = aarch32_emit_sub64_asm;
-    be->emit_and64_asm = aarch32_emit_and64_asm;
-    be->emit_or64_asm = aarch32_emit_or64_asm;
-    be->emit_xor64_asm = aarch32_emit_xor64_asm;
-    be->emit_not64_asm = aarch32_emit_not64_asm;
-    be->emit_neg64_asm = aarch32_emit_neg64_asm;
-    be->emit_shl64_asm = aarch32_emit_shl64_asm;
-    be->emit_shr64_asm = aarch32_emit_shr64_asm;
-    be->emit_sar64_asm = aarch32_emit_sar64_asm;
-    be->emit_cmp64_asm = aarch32_emit_cmp64_asm;
-    be->emit_mov64_asm = aarch32_emit_mov64_asm;
-    be->emit_load64_asm = aarch32_emit_load64_asm;
-    be->emit_store64_asm = aarch32_emit_store64_asm;
-    be->emit_zext32_64_asm = aarch32_emit_zext32_64_asm;
-    be->emit_sext32_64_asm = aarch32_emit_sext32_64_asm;
-    be->emit_trunc64_32_asm = aarch32_emit_trunc64_32_asm;
-    be->emit_mov64_imm_asm = aarch32_emit_mov64_imm_asm;
+    be->int128.emit_add64_asm = aarch32_emit_add64_asm;
+    be->int128.emit_sub64_asm = aarch32_emit_sub64_asm;
+    be->int128.emit_and64_asm = aarch32_emit_and64_asm;
+    be->int128.emit_or64_asm = aarch32_emit_or64_asm;
+    be->int128.emit_xor64_asm = aarch32_emit_xor64_asm;
+    be->int128.emit_not64_asm = aarch32_emit_not64_asm;
+    be->int128.emit_neg64_asm = aarch32_emit_neg64_asm;
+    be->int128.emit_shl64_asm = aarch32_emit_shl64_asm;
+    be->int128.emit_shr64_asm = aarch32_emit_shr64_asm;
+    be->int128.emit_sar64_asm = aarch32_emit_sar64_asm;
+    be->int128.emit_cmp64_asm = aarch32_emit_cmp64_asm;
+    be->int128.emit_mov64_asm = aarch32_emit_mov64_asm;
+    be->int128.emit_load64_asm = aarch32_emit_load64_asm;
+    be->int128.emit_store64_asm = aarch32_emit_store64_asm;
+    be->int128.emit_zext32_64_asm = aarch32_emit_zext32_64_asm;
+    be->int128.emit_sext32_64_asm = aarch32_emit_sext32_64_asm;
+    be->int128.emit_trunc64_32_asm = aarch32_emit_trunc64_32_asm;
+    be->int128.emit_mov64_imm_asm = aarch32_emit_mov64_imm_asm;
 }
