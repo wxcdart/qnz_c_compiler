@@ -118,9 +118,14 @@ static int instr_invalidates_slots(Instr *instr, const bool *label_targeted, int
     /* Conditional branches (OP_JE, OP_JNE, OP_JL, OP_JLE, OP_JG, OP_JCOND):
      * The fallthrough path continues straight-line execution without touching memory.
      * The branch target block will be invalidated when its OP_LABEL is encountered. */
+    /* Any store that can alias a tracked slot must invalidate all
+     * mappings: the full MEM_WRITE composite (BASIC + the x87 80-bit ops +
+     * the VL mask stores + the scatter/strided/SVE/RVV extended stores)
+     * plus OP_STORE64 (store through a pointer). OP_MOV_MEM is deliberately
+     * absent: it is the per-slot tracked store handled in the main loop. */
     return ir_op_has_flags(instr->op,
         IR_OPF_RET | IR_OPF_EPILOGUE | IR_OPF_CALL | IR_OPF_ASM |
-        IR_OPF_JMP | IR_OPF_MEM_WRITE_BASIC | IR_OPF_VL_MASK_STORE | IR_OPF_ATOMIC |
+        IR_OPF_JMP | IR_OPF_MEM_WRITE | IR_OPF_STORE64 | IR_OPF_ATOMIC |
         IR_OPF_PUSH_POP) ? 1 : 0;
 }
 

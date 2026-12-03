@@ -1768,8 +1768,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     emit_return_jumps(c);
 
     /* Resolve all label patches */
-    if (BE(c)->simd128.resolve_labels) {
-        BE(c)->simd128.resolve_labels(c);
+    if ((BE(c)->simd128 && BE(c)->simd128->resolve_labels)) {
+        BE(c)->simd128->resolve_labels(c);
     }
 
     /* Callee-saved register loads are now handled by OP_CALLEE_SAVE_LOADS IR instruction */
@@ -2012,7 +2012,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             /* bne loop (-16 bytes -> 0x1AFFFFFC) */
             zero_cc_emit_u32(&c->text_section, 0x1AFFFFFCu);
             /* .skip: */
-            BE(c)->simd128.patch_jmp(c, br_skip, c->text_section.length);
+            BE(c)->simd128->patch_jmp(c, br_skip, c->text_section.length);
             /* pop {r0, r1} */
             zero_cc_emit_u32(&c->text_section, 0xE8BD0003u);
         }

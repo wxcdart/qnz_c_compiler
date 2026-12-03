@@ -2212,8 +2212,17 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
  * ========================================================================= */
 ZeroCCISABackend aarch32_backend;
 
+/* AArch32's own optional groups: the table is runtime-populated, so the
+ * groups are separate statics the backend points at. */
+static ZeroCCBackendSIMD128 aarch32_simd128;
+static ZeroCCBackendInt128 aarch32_int128;
+
 void aarch32_init_backend(void) {
     memset(&aarch32_backend, 0, sizeof(aarch32_backend));
+    memset(&aarch32_simd128, 0, sizeof(aarch32_simd128));
+    memset(&aarch32_int128, 0, sizeof(aarch32_int128));
+    aarch32_backend.simd128 = &aarch32_simd128;
+    aarch32_backend.int128 = &aarch32_int128;
     aarch32_backend.isa = ISA_AARCH32;
     aarch32_backend.regs = &aarch32_regs;
     aarch32_backend.conv = &aarch32_conv;
@@ -2284,8 +2293,8 @@ void aarch32_init_backend(void) {
     aarch32_backend.core.emit_inc = aarch32_emit_inc;
     aarch32_backend.core.emit_dec = aarch32_emit_dec;
 
-    aarch32_backend.simd128.patch_jmp = aarch32_patch_jmp;
-    aarch32_backend.simd128.resolve_labels = aarch32_resolve_labels;
+    aarch32_backend.simd128->patch_jmp = aarch32_patch_jmp;
+    aarch32_backend.simd128->resolve_labels = aarch32_resolve_labels;
 
     aarch32_backend.core.get_int_reg = aarch32_get_int_reg;
     aarch32_backend.core.get_fp_reg = aarch32_get_fp_reg;
@@ -2328,10 +2337,10 @@ void aarch32_init_backend(void) {
     aarch32_backend.core.emit_vstoress = aarch32_emit_store_single_fp;
     aarch32_backend.core.emit_vloadss_raw = aarch32_emit_load_single_fp_raw;
     aarch32_backend.core.emit_vstoress_raw = aarch32_emit_store_single_fp_raw;
-    aarch32_backend.simd128.emit_cvttsd2ss = aarch32_emit_fp_cvttsd2ss;
-    aarch32_backend.simd128.emit_cvtsd2ss = aarch32_emit_fp_cvttsd2ss;
-    aarch32_backend.simd128.emit_cvtss2sd = aarch32_emit_fp_cvtss2sd;
-    aarch32_backend.simd128.emit_cvtsi2ss = aarch32_emit_fp_cvtsi2ss;
+    aarch32_backend.simd128->emit_cvttsd2ss = aarch32_emit_fp_cvttsd2ss;
+    aarch32_backend.simd128->emit_cvtsd2ss = aarch32_emit_fp_cvttsd2ss;
+    aarch32_backend.simd128->emit_cvtss2sd = aarch32_emit_fp_cvtss2sd;
+    aarch32_backend.simd128->emit_cvtsi2ss = aarch32_emit_fp_cvtsi2ss;
 
     aarch32_backend.core.emit_fp_add = aarch32_emit_fp_add;
     aarch32_backend.core.emit_fp_sub = aarch32_emit_fp_sub;
@@ -2351,35 +2360,35 @@ void aarch32_init_backend(void) {
     aarch32_backend.core.emit_vla_alloc = aarch32_emit_vla_alloc;
 
     /* Phase 2: NEON 128-bit vector load/store */
-    aarch32_backend.simd128.emit_vload = aarch32_emit_vload;
-    aarch32_backend.simd128.emit_vstore = aarch32_emit_vstore;
+    aarch32_backend.simd128->emit_vload = aarch32_emit_vload;
+    aarch32_backend.simd128->emit_vstore = aarch32_emit_vstore;
 
     /* Phase 2: 64-bit multiply/divide/modulo */
-    aarch32_backend.int128.emit_mul64 = aarch32_emit_mul64;
-    aarch32_backend.int128.emit_div64 = aarch32_emit_div64;
-    aarch32_backend.int128.emit_mod64 = aarch32_emit_mod64;
-    aarch32_backend.int128.emit_udiv64 = aarch32_emit_udiv64;
-    aarch32_backend.int128.emit_umod64 = aarch32_emit_umod64;
+    aarch32_backend.int128->emit_mul64 = aarch32_emit_mul64;
+    aarch32_backend.int128->emit_div64 = aarch32_emit_div64;
+    aarch32_backend.int128->emit_mod64 = aarch32_emit_mod64;
+    aarch32_backend.int128->emit_udiv64 = aarch32_emit_udiv64;
+    aarch32_backend.int128->emit_umod64 = aarch32_emit_umod64;
 
     /* Phase 2: GPR64 pair operations */
-    aarch32_backend.int128.emit_add64 = aarch32_emit_add64;
-    aarch32_backend.int128.emit_sub64 = aarch32_emit_sub64;
-    aarch32_backend.int128.emit_and64 = aarch32_emit_and64;
-    aarch32_backend.int128.emit_or64 = aarch32_emit_or64;
-    aarch32_backend.int128.emit_xor64 = aarch32_emit_xor64;
-    aarch32_backend.int128.emit_not64 = aarch32_emit_not64;
-    aarch32_backend.int128.emit_neg64 = aarch32_emit_neg64;
-    aarch32_backend.int128.emit_shl64 = aarch32_emit_shl64;
-    aarch32_backend.int128.emit_shr64 = aarch32_emit_shr64;
-    aarch32_backend.int128.emit_sar64 = aarch32_emit_sar64;
-    aarch32_backend.int128.emit_cmp64 = aarch32_emit_cmp64;
-    aarch32_backend.int128.emit_mov64 = aarch32_emit_mov64;
-    aarch32_backend.int128.emit_load64 = aarch32_emit_load64;
-    aarch32_backend.int128.emit_store64 = aarch32_emit_store64;
-    aarch32_backend.int128.emit_zext32_64 = aarch32_emit_zext32_64;
-    aarch32_backend.int128.emit_sext32_64 = aarch32_emit_sext32_64;
-    aarch32_backend.int128.emit_trunc64_32 = aarch32_emit_trunc64_32;
-    aarch32_backend.int128.emit_mov64_imm = aarch32_emit_mov64_imm;
+    aarch32_backend.int128->emit_add64 = aarch32_emit_add64;
+    aarch32_backend.int128->emit_sub64 = aarch32_emit_sub64;
+    aarch32_backend.int128->emit_and64 = aarch32_emit_and64;
+    aarch32_backend.int128->emit_or64 = aarch32_emit_or64;
+    aarch32_backend.int128->emit_xor64 = aarch32_emit_xor64;
+    aarch32_backend.int128->emit_not64 = aarch32_emit_not64;
+    aarch32_backend.int128->emit_neg64 = aarch32_emit_neg64;
+    aarch32_backend.int128->emit_shl64 = aarch32_emit_shl64;
+    aarch32_backend.int128->emit_shr64 = aarch32_emit_shr64;
+    aarch32_backend.int128->emit_sar64 = aarch32_emit_sar64;
+    aarch32_backend.int128->emit_cmp64 = aarch32_emit_cmp64;
+    aarch32_backend.int128->emit_mov64 = aarch32_emit_mov64;
+    aarch32_backend.int128->emit_load64 = aarch32_emit_load64;
+    aarch32_backend.int128->emit_store64 = aarch32_emit_store64;
+    aarch32_backend.int128->emit_zext32_64 = aarch32_emit_zext32_64;
+    aarch32_backend.int128->emit_sext32_64 = aarch32_emit_sext32_64;
+    aarch32_backend.int128->emit_trunc64_32 = aarch32_emit_trunc64_32;
+    aarch32_backend.int128->emit_mov64_imm = aarch32_emit_mov64_imm;
 
     aarch32_backend.core.emit_atomic_xadd = aarch32_emit_atomic_xadd;
     aarch32_backend.core.emit_atomic_or = aarch32_emit_atomic_or;

@@ -3021,7 +3021,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
  * Main auto-vectorization pass
  */
 void opt_auto_vectorize(ZeroCCCompiler *c) {
-    if (!c || !BE(c) || !BE(c)->simd128.emit_vload || !BE(c)->simd128.emit_vstore ||
+    if (!c || !BE(c) || !(BE(c)->simd128 && BE(c)->simd128->emit_vload) || !(BE(c)->simd128 && BE(c)->simd128->emit_vstore) ||
         !BE(c)->core.emit_vaddps || !zc_target_has_simd(c)) {
         return;
     }

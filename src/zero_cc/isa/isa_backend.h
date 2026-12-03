@@ -1111,26 +1111,22 @@ typedef struct ZeroCCISABackend {
     const ISARegInfo *regs;
     const ISACallingConvention *conv;  /* Calling convention tables */
 
-    /* core capability group */
+    /* core capability group: mandatory, embedded by value - every backend
+     * must provide it. */
     ZeroCCBackendCore core;
 
-    /* simd128 capability group */
-    ZeroCCBackendSIMD128 simd128;
-
-    /* simd256 capability group */
-    ZeroCCBackendSIMD256 simd256;
-
-    /* avx512 capability group */
-    ZeroCCBackendAVX512 avx512;
-
-    /* sve capability group */
-    ZeroCCBackendSVE sve;
-
-    /* rvv capability group */
-    ZeroCCBackendRVV rvv;
-
-    /* int128 capability group */
-    ZeroCCBackendInt128 int128;
+    /* Optional capability groups: NULL-able pointers. A NULL group pointer
+     * means the backend lacks the capability entirely (e.g. aarch64 has no
+     * avx512 group); it replaces hundreds of zero-initialized fields. Any
+     * access through an optional group must either be dominated by a
+     * capability check (target ISA, traits, or a group/field NULL check) or
+     * be on an IR path only that capability can produce. */
+    ZeroCCBackendSIMD128 *simd128;
+    ZeroCCBackendSIMD256 *simd256;
+    ZeroCCBackendAVX512 *avx512;
+    ZeroCCBackendSVE *sve;
+    ZeroCCBackendRVV *rvv;
+    ZeroCCBackendInt128 *int128;
 
     /* Frame pointer */
     int fp_reg;        /* Frame pointer register index */

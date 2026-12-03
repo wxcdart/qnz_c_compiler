@@ -2584,6 +2584,76 @@ static void aarch64_emit_mov128_imm(ZeroCCCompiler *c, int dlo, int dhi, int64_t
     aarch64_emit_mov_imm(c, dhi, 0);
 }
 
+/* simd128 capability group for aarch64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */
+static ZeroCCBackendSIMD128 aarch64_simd128 = {
+    .emit_mov128 = aarch64_emit_mov128,
+    .emit_mov128_imm = aarch64_emit_mov128_imm,
+    .patch_jmp = aarch64_patch_jmp,
+    .resolve_labels = aarch64_resolve_labels,
+    .emit_vload = aarch64_emit_vload,
+    .emit_vstore = aarch64_emit_vstore,
+    .emit_cvttsd2ss = aarch64_emit_fp_cvttsd2ss,
+    .emit_v128_hadd = aarch64_emit_v128_hadd,
+    .emit_v128_hmin = aarch64_emit_v128_hmin,
+    .emit_v128_hmax = aarch64_emit_v128_hmax,
+    .emit_v128_load_strided = aarch64_emit_v128_load_strided,
+    .emit_v128_store_strided = aarch64_emit_v128_store_strided,
+    .emit_v128_gather = aarch64_emit_v128_gather,
+    .emit_v128_scatter = aarch64_emit_v128_scatter,
+    .emit_v128_cmp = aarch64_emit_v128_cmp,
+    .emit_v128_select = aarch64_emit_v128_select,
+    .emit_v128_hadd_asm = aarch64_emit_v128_hadd_asm,
+    .emit_v128_hmin_asm = aarch64_emit_v128_hmin_asm,
+    .emit_v128_hmax_asm = aarch64_emit_v128_hmax_asm,
+    .emit_cvtss2sd = aarch64_emit_fp_cvtss2sd,
+    .emit_cvtsi2ss = aarch64_emit_fp_cvtsi2ss,
+    .emit_cvtsd2ss = aarch64_emit_fp_cvtsd2ss,
+};
+
+/* sve capability group for aarch64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */
+static ZeroCCBackendSVE aarch64_sve = {
+    .emit_sve_ptrue = aarch64_emit_sve_ptrue,
+    .emit_sve_pfalse = aarch64_emit_sve_pfalse,
+    .emit_sve_whilelt = aarch64_emit_sve_whilelt,
+    .emit_sve_cnt = aarch64_emit_sve_cnt,
+    .emit_sve_ld1 = aarch64_emit_sve_ld1,
+    .emit_sve_st1 = aarch64_emit_sve_st1,
+    .emit_sve_add = aarch64_emit_sve_add,
+    .emit_sve_sub = aarch64_emit_sve_sub,
+    .emit_sve_mul = aarch64_emit_sve_mul,
+    .emit_sve_div = aarch64_emit_sve_div,
+    .emit_sve_and = aarch64_emit_sve_and,
+    .emit_sve_orr = aarch64_emit_sve_orr,
+    .emit_sve_eor = aarch64_emit_sve_eor,
+    .emit_sve_cmp = aarch64_emit_sve_cmp,
+    .emit_sve_addv = aarch64_emit_sve_addv,
+    .emit_sve_qadd = aarch64_emit_sve_qadd,
+    .emit_sve_qsub = aarch64_emit_sve_qsub,
+};
+
+/* int128 capability group for aarch64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */
+/* The RVV group holds a few generic shuffle/convert emitters that AArch64
+ * also provides; the rest of the group stays NULL. */
+static ZeroCCBackendRVV aarch64_rvv;
+
+static ZeroCCBackendInt128 aarch64_int128 = {
+    .emit_add128 = aarch64_emit_add128,
+    .emit_sub128 = aarch64_emit_sub128,
+    .emit_mul128 = aarch64_emit_mul128,
+    .emit_mul128_spilled = aarch64_emit_mul128_spilled,
+    .emit_mul128_mixed = aarch64_emit_mul128_mixed,
+    .emit_and128 = aarch64_emit_and128,
+    .emit_or128 = aarch64_emit_or128,
+    .emit_xor128 = aarch64_emit_xor128,
+    .emit_not128 = aarch64_emit_not128,
+    .emit_neg128 = aarch64_emit_neg128,
+    .emit_load128 = aarch64_emit_load128,
+    .emit_store128 = aarch64_emit_store128,
+    .emit_zext64_128 = aarch64_emit_zext64_128,
+    .emit_sext64_128 = aarch64_emit_sext64_128,
+    .emit_trunc128_64 = aarch64_emit_trunc128_64,
+};
+
 ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled in lazily */
     .isa = ISA_AARCH64,
     .regs = &aarch64_regs,
@@ -2638,26 +2708,7 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_lea = aarch64_emit_lea,
 
     /* GNU __int128 (Sprint 109) */
-    .int128.emit_add128 = aarch64_emit_add128,
-    .int128.emit_sub128 = aarch64_emit_sub128,
-    .int128.emit_mul128 = aarch64_emit_mul128,
-    .int128.emit_mul128_spilled = aarch64_emit_mul128_spilled,
-    .int128.emit_mul128_mixed = aarch64_emit_mul128_mixed,
-    .int128.emit_and128 = aarch64_emit_and128,
-    .int128.emit_or128 = aarch64_emit_or128,
-    .int128.emit_xor128 = aarch64_emit_xor128,
-    .int128.emit_not128 = aarch64_emit_not128,
-    .int128.emit_neg128 = aarch64_emit_neg128,
-    .simd128.emit_mov128 = aarch64_emit_mov128,
-    .int128.emit_load128 = aarch64_emit_load128,
-    .int128.emit_store128 = aarch64_emit_store128,
-    .int128.emit_zext64_128 = aarch64_emit_zext64_128,
-    .int128.emit_sext64_128 = aarch64_emit_sext64_128,
-    .int128.emit_trunc128_64 = aarch64_emit_trunc128_64,
-    .simd128.emit_mov128_imm = aarch64_emit_mov128_imm,
 
-    .simd128.patch_jmp = aarch64_patch_jmp,
-    .simd128.resolve_labels = aarch64_resolve_labels,
 
     /* VREG mapping */
     .core.get_int_reg = aarch64_get_int_reg,
@@ -2702,15 +2753,12 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
 
     .core.emit_load_fp = aarch64_emit_load_fp,
     .core.emit_store_fp = aarch64_emit_store_fp,
-    .simd128.emit_vload = aarch64_emit_vload,
-    .simd128.emit_vstore = aarch64_emit_vstore,
     .core.emit_vloadsd = aarch64_emit_load_fp,
     .core.emit_vstoredsd = aarch64_emit_store_fp,
     .core.emit_vloadss = aarch64_emit_load_single_fp,
     .core.emit_vstoress = aarch64_emit_store_single_fp,
     .core.emit_vloadss_raw = aarch64_emit_load_single_fp_raw,
     .core.emit_vstoress_raw = aarch64_emit_store_single_fp_raw,
-    .simd128.emit_cvttsd2ss = aarch64_emit_fp_cvttsd2ss,
     .core.emit_vaddps = aarch64_emit_vaddps,
     .core.emit_vsubps = aarch64_emit_vsubps,
     .core.emit_vmulps = aarch64_emit_vmulps,
@@ -2733,44 +2781,12 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_vxorps = aarch64_emit_vxorps,
 
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
-    .sve.emit_sve_ptrue = aarch64_emit_sve_ptrue,
-    .sve.emit_sve_pfalse = aarch64_emit_sve_pfalse,
-    .sve.emit_sve_whilelt = aarch64_emit_sve_whilelt,
-    .sve.emit_sve_cnt = aarch64_emit_sve_cnt,
-    .sve.emit_sve_ld1 = aarch64_emit_sve_ld1,
-    .sve.emit_sve_st1 = aarch64_emit_sve_st1,
-    .sve.emit_sve_add = aarch64_emit_sve_add,
-    .sve.emit_sve_sub = aarch64_emit_sve_sub,
-    .sve.emit_sve_mul = aarch64_emit_sve_mul,
-    .sve.emit_sve_div = aarch64_emit_sve_div,
-    .sve.emit_sve_and = aarch64_emit_sve_and,
-    .sve.emit_sve_orr = aarch64_emit_sve_orr,
-    .sve.emit_sve_eor = aarch64_emit_sve_eor,
-    .sve.emit_sve_cmp = aarch64_emit_sve_cmp,
-    .sve.emit_sve_addv = aarch64_emit_sve_addv,
-    .sve.emit_sve_qadd = aarch64_emit_sve_qadd,
-    .sve.emit_sve_qsub = aarch64_emit_sve_qsub,
-    .simd128.emit_v128_hadd = aarch64_emit_v128_hadd,
-    .simd128.emit_v128_hmin = aarch64_emit_v128_hmin,
-    .simd128.emit_v128_hmax = aarch64_emit_v128_hmax,
-    .simd128.emit_v128_load_strided = aarch64_emit_v128_load_strided,
-    .simd128.emit_v128_store_strided = aarch64_emit_v128_store_strided,
-    .simd128.emit_v128_gather = aarch64_emit_v128_gather,
-    .simd128.emit_v128_scatter = aarch64_emit_v128_scatter,
-    .simd128.emit_v128_cmp = aarch64_emit_v128_cmp,
-    .simd128.emit_v128_select = aarch64_emit_v128_select,
-    .simd128.emit_v128_hadd_asm = aarch64_emit_v128_hadd_asm,
-    .simd128.emit_v128_hmin_asm = aarch64_emit_v128_hmin_asm,
-    .simd128.emit_v128_hmax_asm = aarch64_emit_v128_hmax_asm,
     .core.emit_load_fp_rodata = aarch64_emit_load_fp_rodata,
     .core.emit_fp_add = aarch64_emit_fp_add,
     .core.emit_fp_sub = aarch64_emit_fp_sub,
     .core.emit_fp_mul = aarch64_emit_fp_mul,
     .core.emit_fp_div = aarch64_emit_fp_div,
     .core.emit_fp_neg = aarch64_emit_fp_neg,
-    .simd128.emit_cvtss2sd = aarch64_emit_fp_cvtss2sd,
-    .simd128.emit_cvtsi2ss = aarch64_emit_fp_cvtsi2ss,
-    .simd128.emit_cvtsd2ss = aarch64_emit_fp_cvtsd2ss,
     .core.emit_fp_cmp = aarch64_emit_fp_cmp,
     .core.emit_fp_cvtsi = aarch64_emit_fp_cvtsi,
     .core.emit_fp_cvtsf = aarch64_emit_fp_cvtsf,
@@ -2854,6 +2870,10 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_vla_alloc_asm = aarch64_emit_vla_alloc_asm,
     .core.emit_param_save_int_asm = aarch64_emit_param_save_int_asm,
     .core.emit_param_save_fp_asm = aarch64_emit_param_save_fp_asm,
+    .simd128 = &aarch64_simd128,
+    .sve = &aarch64_sve,
+    .rvv = &aarch64_rvv,
+    .int128 = &aarch64_int128,
 };
 /* =========================================================================
  * Virtual Register (VREG) Mapping for AArch64

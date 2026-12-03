@@ -59,7 +59,7 @@ void zc_mc_record_or_patch_label(ZeroCCCompiler *c, size_t patch_pos, uint16_t l
     MCLabelPatchState *ls = (MCLabelPatchState *)c->mc_label_state;
     if (!ls || label_idx >= ls->count) return;
     if (ls->defined[label_idx]) {
-        BE(c)->simd128.patch_jmp(c, patch_pos, ls->offsets[label_idx]);
+        BE(c)->simd128->patch_jmp(c, patch_pos, ls->offsets[label_idx]);
     } else {
         if (ls->patch_counts[label_idx] >= ls->patch_caps[label_idx]) {
             size_t new_cap = ls->patch_caps[label_idx] ? ls->patch_caps[label_idx] * 2 : 4;
@@ -247,11 +247,11 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
          * all-spilled MUL128 fix: the pair logic below would leave src2
          * unloaded and force d==src1 in-place, both of which miscompile.) */
         if (instr->op == OP_MUL128 && d128_sp && s128_sp && s228_sp &&
-            BE(c)->int128.emit_mul128_spilled) {
+            (BE(c)->int128 && BE(c)->int128->emit_mul128_spilled)) {
             int32_t off_d = spill_base_offset + (spill_dst + 1) * 8;
             int32_t off_a = spill_base_offset + (spill_src1 + 1) * 8;
             int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
-            BE(c)->int128.emit_mul128_spilled(c,
+            BE(c)->int128->emit_mul128_spilled(c,
                 zero_cc_frame_disp(c, -off_d), zero_cc_frame_disp(c, -off_d - 8),
                 zero_cc_frame_disp(c, -off_a), zero_cc_frame_disp(c, -off_a - 8),
                 zero_cc_frame_disp(c, -off_b), zero_cc_frame_disp(c, -off_b - 8));
@@ -265,14 +265,14 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
         if (instr->op == OP_MUL128 && g128_np <= 1 &&
             (d128_sp || s128_sp || s228_sp) &&
             !(d128_sp && s128_sp && s228_sp) &&
-            BE(c)->int128.emit_mul128_mixed) {
+            (BE(c)->int128 && BE(c)->int128->emit_mul128_mixed)) {
             int32_t off_d = spill_base_offset + (spill_dst + 1) * 8;
             int32_t off_a = spill_base_offset + (spill_src1 + 1) * 8;
             int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
             int d_lo = phys_dst, d_hi = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_dest);
             int a_lo = phys_src1, a_hi = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_src1);
             int b_lo = phys_src2, b_hi = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_src2);
-            BE(c)->int128.emit_mul128_mixed(c,
+            BE(c)->int128->emit_mul128_mixed(c,
                 d128_sp ? 1 : 0,
                 d128_sp ? (int)zero_cc_frame_disp(c, -off_d) : d_lo,
                 d128_sp ? (int)zero_cc_frame_disp(c, -off_d - 8) : d_hi,
@@ -334,11 +334,11 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
              instr->op == OP_AND128 || instr->op == OP_OR128 ||
              instr->op == OP_XOR128) &&
             d128_sp && s228_sp && g128_np <= 1 &&
-            BE(c)->int128.emit_bin128_sp) {
+            (BE(c)->int128 && BE(c)->int128->emit_bin128_sp)) {
             int32_t off_d = spill_base_offset + (spill_dst + 1) * 8;
             int32_t off_a = spill_base_offset + (spill_src1 + 1) * 8;
             int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
-            BE(c)->int128.emit_bin128_sp(c, (int)instr->op,
+            BE(c)->int128->emit_bin128_sp(c, (int)instr->op,
                 s128_sp ? 1 : 0,
                 s128_sp ? (int)zero_cc_frame_disp(c, -off_a)
                         : phys_src1,
@@ -614,8 +614,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             int32_t slot_off = spill_base_offset + (spill_src1 + 1) * 8;
             RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src1);
             if (rc == REG_CLASS_VEC) {
-                if (BE(c)->simd128.emit_vload) {
-                    BE(c)->simd128.emit_vload(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
+                if ((BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
+                    BE(c)->simd128->emit_vload(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
                 }
                 phys_src1 = BE(c)->fp_scratch_reg1;
             } else if (rc == REG_CLASS_XMM) {
@@ -634,8 +634,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             int32_t slot_off = spill_base_offset + (spill_src2 + 1) * 8;
             RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src2);
             if (rc == REG_CLASS_VEC) {
-                if (BE(c)->simd128.emit_vload) {
-                    BE(c)->simd128.emit_vload(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
+                if ((BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
+                    BE(c)->simd128->emit_vload(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
                 }
                 phys_src2 = BE(c)->fp_scratch_reg2;
             } else if (rc == REG_CLASS_XMM) {
@@ -654,8 +654,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest);
             if (instr->op == OP_RVV_VSSE || instr->op == OP_RVV_VSUXEI || instr->op == OP_V128_SCATTER) {
                 int32_t slot_off = spill_base_offset + (spill_dst + 1) * 8;
-                if (BE(c)->simd128.emit_vload) {
-                    BE(c)->simd128.emit_vload(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
+                if ((BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
+                    BE(c)->simd128->emit_vload(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
                 }
                 phys_dst = BE(c)->fp_scratch_reg1;
             } else if (rc == REG_CLASS_VEC || rc == REG_CLASS_XMM) {
@@ -750,8 +750,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                     int width = zc_ovf_trap_width(c, instr);
                     int op = (int)instr->imm;
                     if (c->isa == ISA_RISCV32 && width == 8) {
-                        if (BE(c)->int128.emit_ovf_trap64) {
-                            BE(c)->int128.emit_ovf_trap64(c, phys_dst, g64_dhi,
+                        if ((BE(c)->int128 && BE(c)->int128->emit_ovf_trap64)) {
+                            BE(c)->int128->emit_ovf_trap64(c, phys_dst, g64_dhi,
                                                   phys_src1, g64_s1hi,
                                                   phys_src2, g64_s2hi,
                                                   width, op);
@@ -997,85 +997,85 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
              * g128_s2hi are the high halves, both spill-aware (a spilled GPR128 temp
              * is reloaded into a reserved scratch pair; see the block above). */
             case OP_ADD128:
-                if (BE(c)->int128.emit_add128)
-                    BE(c)->int128.emit_add128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_add128))
+                    BE(c)->int128->emit_add128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi,
                         phys_src2, g128_s2hi);
                 break;
             case OP_SUB128:
-                if (BE(c)->int128.emit_sub128)
-                    BE(c)->int128.emit_sub128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_sub128))
+                    BE(c)->int128->emit_sub128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi,
                         phys_src2, g128_s2hi);
                 break;
             case OP_MUL128:
-                if (BE(c)->int128.emit_mul128)
-                    BE(c)->int128.emit_mul128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_mul128))
+                    BE(c)->int128->emit_mul128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi,
                         phys_src2, g128_s2hi);
                 break;
             case OP_AND128:
-                if (BE(c)->int128.emit_and128)
-                    BE(c)->int128.emit_and128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_and128))
+                    BE(c)->int128->emit_and128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi,
                         phys_src2, g128_s2hi);
                 break;
             case OP_OR128:
-                if (BE(c)->int128.emit_or128)
-                    BE(c)->int128.emit_or128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_or128))
+                    BE(c)->int128->emit_or128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi,
                         phys_src2, g128_s2hi);
                 break;
             case OP_XOR128:
-                if (BE(c)->int128.emit_xor128)
-                    BE(c)->int128.emit_xor128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_xor128))
+                    BE(c)->int128->emit_xor128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi,
                         phys_src2, g128_s2hi);
                 break;
             case OP_NOT128:
-                if (BE(c)->int128.emit_not128)
-                    BE(c)->int128.emit_not128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_not128))
+                    BE(c)->int128->emit_not128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi);
                 break;
             case OP_NEG128:
-                if (BE(c)->int128.emit_neg128)
-                    BE(c)->int128.emit_neg128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_neg128))
+                    BE(c)->int128->emit_neg128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi);
                 break;
             case OP_MOV128:
-                if (BE(c)->simd128.emit_mov128)
-                    BE(c)->simd128.emit_mov128(c, phys_dst, g128_dhi,
+                if ((BE(c)->simd128 && BE(c)->simd128->emit_mov128))
+                    BE(c)->simd128->emit_mov128(c, phys_dst, g128_dhi,
                         phys_src1, g128_s1hi);
                 break;
             case OP_MOV128_IMM:
-                if (BE(c)->simd128.emit_mov128_imm)
-                    BE(c)->simd128.emit_mov128_imm(c, phys_dst, g128_dhi,
+                if ((BE(c)->simd128 && BE(c)->simd128->emit_mov128_imm))
+                    BE(c)->simd128->emit_mov128_imm(c, phys_dst, g128_dhi,
                         instr->imm64);
                 break;
             case OP_LOAD128:
-                if (BE(c)->int128.emit_load128)
-                    BE(c)->int128.emit_load128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_load128))
+                    BE(c)->int128->emit_load128(c, phys_dst, g128_dhi,
                         phys_src1, 0);
                 break;
             case OP_STORE128:
-                if (BE(c)->int128.emit_store128)
-                    BE(c)->int128.emit_store128(c, phys_src1,
+                if ((BE(c)->int128 && BE(c)->int128->emit_store128))
+                    BE(c)->int128->emit_store128(c, phys_src1,
                         g128_s1hi,
                         phys_src2, 0);
                 break;
             case OP_ZEXT64_128:
-                if (BE(c)->int128.emit_zext64_128)
-                    BE(c)->int128.emit_zext64_128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_zext64_128))
+                    BE(c)->int128->emit_zext64_128(c, phys_dst, g128_dhi,
                         phys_src1);
                 break;
             case OP_SEXT64_128:
-                if (BE(c)->int128.emit_sext64_128)
-                    BE(c)->int128.emit_sext64_128(c, phys_dst, g128_dhi,
+                if ((BE(c)->int128 && BE(c)->int128->emit_sext64_128))
+                    BE(c)->int128->emit_sext64_128(c, phys_dst, g128_dhi,
                         phys_src1);
                 break;
             case OP_TRUNC128_64:
-                if (BE(c)->int128.emit_trunc128_64)
-                    BE(c)->int128.emit_trunc128_64(c, phys_dst, phys_src1);
+                if ((BE(c)->int128 && BE(c)->int128->emit_trunc128_64))
+                    BE(c)->int128->emit_trunc128_64(c, phys_dst, phys_src1);
                 break;
             case OP_LO128:
                 BE(c)->core.emit_mov_reg(c, phys_dst, phys_src1);  /* dest = src1.lo (phys_src1 is spill-aware) */
@@ -1090,78 +1090,78 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
             /* --- Sprint 170 (rv32 i64): 64-bit (lo,hi) pair ops --- */
             case OP_ADD64:
-                if (BE(c)->int128.emit_add64)
-                    BE(c)->int128.emit_add64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_add64))
+                    BE(c)->int128->emit_add64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_SUB64:
-                if (BE(c)->int128.emit_sub64)
-                    BE(c)->int128.emit_sub64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_sub64))
+                    BE(c)->int128->emit_sub64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_MUL64:
-                if (BE(c)->int128.emit_mul64)
-                    BE(c)->int128.emit_mul64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_mul64))
+                    BE(c)->int128->emit_mul64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_AND64:
-                if (BE(c)->int128.emit_and64)
-                    BE(c)->int128.emit_and64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_and64))
+                    BE(c)->int128->emit_and64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_OR64:
-                if (BE(c)->int128.emit_or64)
-                    BE(c)->int128.emit_or64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_or64))
+                    BE(c)->int128->emit_or64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_XOR64:
-                if (BE(c)->int128.emit_xor64)
-                    BE(c)->int128.emit_xor64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_xor64))
+                    BE(c)->int128->emit_xor64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_NOT64:
-                if (BE(c)->int128.emit_not64)
-                    BE(c)->int128.emit_not64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_not64))
+                    BE(c)->int128->emit_not64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi);
                 break;
             case OP_NEG64:
-                if (BE(c)->int128.emit_neg64)
-                    BE(c)->int128.emit_neg64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_neg64))
+                    BE(c)->int128->emit_neg64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi);
                 break;
             case OP_SHL64:
-                if (BE(c)->int128.emit_shl64)
-                    BE(c)->int128.emit_shl64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2);
+                if ((BE(c)->int128 && BE(c)->int128->emit_shl64))
+                    BE(c)->int128->emit_shl64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2);
                 break;
             case OP_SHR64:
-                if (BE(c)->int128.emit_shr64)
-                    BE(c)->int128.emit_shr64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2);
+                if ((BE(c)->int128 && BE(c)->int128->emit_shr64))
+                    BE(c)->int128->emit_shr64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2);
                 break;
             case OP_SAR64:
-                if (BE(c)->int128.emit_sar64)
-                    BE(c)->int128.emit_sar64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2);
+                if ((BE(c)->int128 && BE(c)->int128->emit_sar64))
+                    BE(c)->int128->emit_sar64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2);
                 break;
             case OP_CMP64:
                 /* RISC-V: record the operand pairs for flag re-materialization
                  * by the following OP_COND_SET / branch. */
-                if (BE(c)->int128.emit_cmp64)
-                    BE(c)->int128.emit_cmp64(c, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_cmp64))
+                    BE(c)->int128->emit_cmp64(c, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_MOV64:
-                if (BE(c)->int128.emit_mov64)
-                    BE(c)->int128.emit_mov64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_mov64))
+                    BE(c)->int128->emit_mov64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi);
                 break;
             case OP_LOAD64:
-                if (BE(c)->int128.emit_load64)
-                    BE(c)->int128.emit_load64(c, phys_dst, g64_dhi, phys_src1, (int32_t)instr->imm);
+                if ((BE(c)->int128 && BE(c)->int128->emit_load64))
+                    BE(c)->int128->emit_load64(c, phys_dst, g64_dhi, phys_src1, (int32_t)instr->imm);
                 break;
             case OP_STORE64:
-                if (BE(c)->int128.emit_store64)
-                    BE(c)->int128.emit_store64(c, phys_src1, g64_s1hi, phys_src2, (int32_t)instr->imm);
+                if ((BE(c)->int128 && BE(c)->int128->emit_store64))
+                    BE(c)->int128->emit_store64(c, phys_src1, g64_s1hi, phys_src2, (int32_t)instr->imm);
                 break;
             case OP_ZEXT32_64:
-                if (BE(c)->int128.emit_zext32_64)
-                    BE(c)->int128.emit_zext32_64(c, phys_dst, g64_dhi, phys_src1);
+                if ((BE(c)->int128 && BE(c)->int128->emit_zext32_64))
+                    BE(c)->int128->emit_zext32_64(c, phys_dst, g64_dhi, phys_src1);
                 break;
             case OP_SEXT32_64:
-                if (BE(c)->int128.emit_sext32_64)
-                    BE(c)->int128.emit_sext32_64(c, phys_dst, g64_dhi, phys_src1);
+                if ((BE(c)->int128 && BE(c)->int128->emit_sext32_64))
+                    BE(c)->int128->emit_sext32_64(c, phys_dst, g64_dhi, phys_src1);
                 break;
             case OP_TRUNC64_32:
-                if (BE(c)->int128.emit_trunc64_32)
-                    BE(c)->int128.emit_trunc64_32(c, phys_dst, phys_src1, g64_s1hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_trunc64_32))
+                    BE(c)->int128->emit_trunc64_32(c, phys_dst, phys_src1, g64_s1hi);
                 break;
             case OP_HI64:
                 BE(c)->core.emit_mov_reg(c, phys_dst, g64_s1hi);
@@ -1171,24 +1171,24 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 BE(c)->core.emit_mov_reg(c, g64_dhi, phys_src2);
                 break;
             case OP_MOV64_IMM:
-                if (BE(c)->int128.emit_mov64_imm)
-                    BE(c)->int128.emit_mov64_imm(c, phys_dst, g64_dhi, instr->imm64);
+                if ((BE(c)->int128 && BE(c)->int128->emit_mov64_imm))
+                    BE(c)->int128->emit_mov64_imm(c, phys_dst, g64_dhi, instr->imm64);
                 break;
             case OP_DIV64:
-                if (BE(c)->int128.emit_div64)
-                    BE(c)->int128.emit_div64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_div64))
+                    BE(c)->int128->emit_div64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_MOD64:
-                if (BE(c)->int128.emit_mod64)
-                    BE(c)->int128.emit_mod64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_mod64))
+                    BE(c)->int128->emit_mod64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_UDIV64:
-                if (BE(c)->int128.emit_udiv64)
-                    BE(c)->int128.emit_udiv64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_udiv64))
+                    BE(c)->int128->emit_udiv64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
             case OP_UMOD64:
-                if (BE(c)->int128.emit_umod64)
-                    BE(c)->int128.emit_umod64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
+                if ((BE(c)->int128 && BE(c)->int128->emit_umod64))
+                    BE(c)->int128->emit_umod64(c, phys_dst, g64_dhi, phys_src1, g64_s1hi, phys_src2, g64_s2hi);
                 break;
 
             case OP_SHL:
@@ -1542,18 +1542,18 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
              * ========================================================================= */
 
             case OP_VLOAD:
-                if (c->emit_asm && BE(c)->simd128.emit_vload_asm) {
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
                     /* Assembly mode: emit textual assembly */
-                    BE(c)->simd128.emit_vload_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_vload) {
+                    BE(c)->simd128->emit_vload_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
                     /* JIT binary mode: emit machine code directly */
-                    BE(c)->simd128.emit_vload(c, phys_dst, phys_src1, instr->imm);
+                    BE(c)->simd128->emit_vload(c, phys_dst, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_VLOADSS:
-                if (c->emit_asm && BE(c)->simd128.emit_vload_asm) {
-                    BE(c)->simd128.emit_vload_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
+                    BE(c)->simd128->emit_vload_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vloadss) {
                     /* Scalar 4-byte float load (movss) */
                     BE(c)->core.emit_vloadss(c, phys_dst, phys_src1, instr->imm);
@@ -1561,8 +1561,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
 
             case OP_VLOADSD:
-                if (c->emit_asm && BE(c)->simd128.emit_vload_asm) {
-                    BE(c)->simd128.emit_vload_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
+                    BE(c)->simd128->emit_vload_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vloadsd) {
                     /* Scalar 8-byte float load (movsd) */
                     BE(c)->core.emit_vloadsd(c, phys_dst, phys_src1, instr->imm);
@@ -1570,18 +1570,18 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
 
             case OP_VSTORE:
-                if (c->emit_asm && BE(c)->simd128.emit_vstore_asm) {
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vstore_asm)) {
                     /* Assembly mode: emit textual assembly: emit_vstore_asm(c, src_val, base, offset, out) */
-                    BE(c)->simd128.emit_vstore_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_vstore) {
+                    BE(c)->simd128->emit_vstore_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vstore)) {
                     /* JIT binary mode: emit machine code directly: emit_vstore(c, src_val, base, offset) */
-                    BE(c)->simd128.emit_vstore(c, phys_src2, phys_src1, instr->imm);
+                    BE(c)->simd128->emit_vstore(c, phys_src2, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_VSTORESS:
-                if (c->emit_asm && BE(c)->simd128.emit_vstore_asm) {
-                    BE(c)->simd128.emit_vstore_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vstore_asm)) {
+                    BE(c)->simd128->emit_vstore_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vstoress) {
                     /* Scalar 4-byte float store (movss) */
                     BE(c)->core.emit_vstoress(c, phys_src2, phys_src1, instr->imm);
@@ -1589,8 +1589,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
 
             case OP_VSTORESD:
-                if (c->emit_asm && BE(c)->simd128.emit_vstore_asm) {
-                    BE(c)->simd128.emit_vstore_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vstore_asm)) {
+                    BE(c)->simd128->emit_vstore_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vstoredsd) {
                     /* Scalar 8-byte float store (movsd) */
                     BE(c)->core.emit_vstoredsd(c, phys_src2, phys_src1, instr->imm);
@@ -1598,8 +1598,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
 
             case OP_VADDSS:
-                if (c->emit_asm && BE(c)->simd128.emit_vaddss_asm) {
-                    BE(c)->simd128.emit_vaddss_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vaddss_asm)) {
+                    BE(c)->simd128->emit_vaddss_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vaddps) {
                     /* Use VADDPS for scalar too (lower 32 bits) */
                     BE(c)->core.emit_vaddps(c, phys_dst, phys_src1, phys_src2);
@@ -1607,206 +1607,206 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
 
             case OP_VSUBSS:
-                if (c->emit_asm && BE(c)->simd128.emit_vsubss_asm) {
-                    BE(c)->simd128.emit_vsubss_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vsubss_asm)) {
+                    BE(c)->simd128->emit_vsubss_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vsubps) {
                     BE(c)->core.emit_vsubps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VMULSS:
-                if (c->emit_asm && BE(c)->simd128.emit_vmulss_asm) {
-                    BE(c)->simd128.emit_vmulss_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vmulss_asm)) {
+                    BE(c)->simd128->emit_vmulss_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vmulps) {
                     BE(c)->core.emit_vmulps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VDIVSS:
-                if (c->emit_asm && BE(c)->simd128.emit_vdivss_asm) {
-                    BE(c)->simd128.emit_vdivss_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vdivss_asm)) {
+                    BE(c)->simd128->emit_vdivss_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vdivps) {
                     BE(c)->core.emit_vdivps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VADDPS:
-                if (c->emit_asm && BE(c)->simd128.emit_vaddps_asm) {
-                    BE(c)->simd128.emit_vaddps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vaddps_asm)) {
+                    BE(c)->simd128->emit_vaddps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vaddps) {
                     BE(c)->core.emit_vaddps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VSUBPS:
-                if (c->emit_asm && BE(c)->simd128.emit_vsubps_asm) {
-                    BE(c)->simd128.emit_vsubps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vsubps_asm)) {
+                    BE(c)->simd128->emit_vsubps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vsubps) {
                     BE(c)->core.emit_vsubps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VMULPS:
-                if (c->emit_asm && BE(c)->simd128.emit_vmulps_asm) {
-                    BE(c)->simd128.emit_vmulps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vmulps_asm)) {
+                    BE(c)->simd128->emit_vmulps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vmulps) {
                     BE(c)->core.emit_vmulps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VDIVPS:
-                if (c->emit_asm && BE(c)->simd128.emit_vdivps_asm) {
-                    BE(c)->simd128.emit_vdivps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vdivps_asm)) {
+                    BE(c)->simd128->emit_vdivps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vdivps) {
                     BE(c)->core.emit_vdivps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VADDSD:
-                if (c->emit_asm && BE(c)->simd128.emit_vaddsd_asm) {
-                    BE(c)->simd128.emit_vaddsd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vaddsd_asm)) {
+                    BE(c)->simd128->emit_vaddsd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_fp_add) {
                     BE(c)->core.emit_fp_add(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VSUBSD:
-                if (c->emit_asm && BE(c)->simd128.emit_vsubsd_asm) {
-                    BE(c)->simd128.emit_vsubsd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vsubsd_asm)) {
+                    BE(c)->simd128->emit_vsubsd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_fp_sub) {
                     BE(c)->core.emit_fp_sub(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VMULSD:
-                if (c->emit_asm && BE(c)->simd128.emit_vmulsd_asm) {
-                    BE(c)->simd128.emit_vmulsd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vmulsd_asm)) {
+                    BE(c)->simd128->emit_vmulsd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_fp_mul) {
                     BE(c)->core.emit_fp_mul(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VDIVSD:
-                if (c->emit_asm && BE(c)->simd128.emit_vdivsd_asm) {
-                    BE(c)->simd128.emit_vdivsd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vdivsd_asm)) {
+                    BE(c)->simd128->emit_vdivsd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_fp_div) {
                     BE(c)->core.emit_fp_div(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VADDPD:
-                if (c->emit_asm && BE(c)->simd128.emit_vaddpd_asm) {
-                    BE(c)->simd128.emit_vaddpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vaddpd_asm)) {
+                    BE(c)->simd128->emit_vaddpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vaddpd) {
                     BE(c)->core.emit_vaddpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VSUBPD:
-                if (c->emit_asm && BE(c)->simd128.emit_vsubpd_asm) {
-                    BE(c)->simd128.emit_vsubpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vsubpd_asm)) {
+                    BE(c)->simd128->emit_vsubpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vsubpd) {
                     BE(c)->core.emit_vsubpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VMULPD:
-                if (c->emit_asm && BE(c)->simd128.emit_vmulpd_asm) {
-                    BE(c)->simd128.emit_vmulpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vmulpd_asm)) {
+                    BE(c)->simd128->emit_vmulpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vmulpd) {
                     BE(c)->core.emit_vmulpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VDIVPD:
-                if (c->emit_asm && BE(c)->simd128.emit_vdivpd_asm) {
-                    BE(c)->simd128.emit_vdivpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vdivpd_asm)) {
+                    BE(c)->simd128->emit_vdivpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vdivpd) {
                     BE(c)->core.emit_vdivpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VPADDB:
-                if (c->emit_asm && BE(c)->simd128.emit_vpaddb_asm) {
-                    BE(c)->simd128.emit_vpaddb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vpaddb_asm)) {
+                    BE(c)->simd128->emit_vpaddb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vpaddb) {
                     BE(c)->core.emit_vpaddb(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VPSUBB:
-                if (c->emit_asm && BE(c)->simd128.emit_vpsubb_asm) {
-                    BE(c)->simd128.emit_vpsubb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vpsubb_asm)) {
+                    BE(c)->simd128->emit_vpsubb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vpsubb) {
                     BE(c)->core.emit_vpsubb(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VPADDW:
-                if (c->emit_asm && BE(c)->simd128.emit_vpaddw_asm) {
-                    BE(c)->simd128.emit_vpaddw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vpaddw_asm)) {
+                    BE(c)->simd128->emit_vpaddw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vpaddw) {
                     BE(c)->core.emit_vpaddw(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VPSUBW:
-                if (c->emit_asm && BE(c)->simd128.emit_vpsubw_asm) {
-                    BE(c)->simd128.emit_vpsubw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vpsubw_asm)) {
+                    BE(c)->simd128->emit_vpsubw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vpsubw) {
                     BE(c)->core.emit_vpsubw(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VPMULLW:
-                if (c->emit_asm && BE(c)->simd128.emit_vpmullw_asm) {
-                    BE(c)->simd128.emit_vpmullw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vpmullw_asm)) {
+                    BE(c)->simd128->emit_vpmullw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vpmullw) {
                     BE(c)->core.emit_vpmullw(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VPADDD:
-                if (c->emit_asm && BE(c)->simd128.emit_vpaddd_asm) {
-                    BE(c)->simd128.emit_vpaddd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vpaddd_asm)) {
+                    BE(c)->simd128->emit_vpaddd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vpaddd) {
                     BE(c)->core.emit_vpaddd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VPSUBD:
-                if (c->emit_asm && BE(c)->simd128.emit_vpsubd_asm) {
-                    BE(c)->simd128.emit_vpsubd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vpsubd_asm)) {
+                    BE(c)->simd128->emit_vpsubd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vpsubd) {
                     BE(c)->core.emit_vpsubd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VPMULLD:
-                if (c->emit_asm && BE(c)->simd128.emit_vpmulld_asm) {
-                    BE(c)->simd128.emit_vpmulld_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vpmulld_asm)) {
+                    BE(c)->simd128->emit_vpmulld_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vpmulld) {
                     BE(c)->core.emit_vpmulld(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VMOVSS:
-                if (c->emit_asm && BE(c)->simd128.emit_vmovss_asm) {
-                    BE(c)->simd128.emit_vmovss_asm(c, phys_dst, phys_src1, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vmovss_asm)) {
+                    BE(c)->simd128->emit_vmovss_asm(c, phys_dst, phys_src1, c->asm_out);
                 }
                 break;
 
             case OP_VMOVAPS:
-                if (c->emit_asm && BE(c)->simd128.emit_vmovaps_asm) {
-                    BE(c)->simd128.emit_vmovaps_asm(c, phys_dst, phys_src1, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vmovaps_asm)) {
+                    BE(c)->simd128->emit_vmovaps_asm(c, phys_dst, phys_src1, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vmovaps) {
                     BE(c)->core.emit_vmovaps(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_VMOVAPD:
-                if (c->emit_asm && BE(c)->simd128.emit_vmovapd_asm) {
-                    BE(c)->simd128.emit_vmovapd_asm(c, phys_dst, phys_src1, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vmovapd_asm)) {
+                    BE(c)->simd128->emit_vmovapd_asm(c, phys_dst, phys_src1, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vmovaps) {
                     BE(c)->core.emit_vmovaps(c, phys_dst, phys_src1);
                 }
@@ -1814,8 +1814,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
             case OP_VAND:
             case OP_VANDPS:
-                if (c->emit_asm && BE(c)->simd128.emit_vandps_asm) {
-                    BE(c)->simd128.emit_vandps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vandps_asm)) {
+                    BE(c)->simd128->emit_vandps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vandps) {
                     BE(c)->core.emit_vandps(c, phys_dst, phys_src1, phys_src2);
                 }
@@ -1823,8 +1823,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
             case OP_VOR:
             case OP_VORPS:
-                if (c->emit_asm && BE(c)->simd128.emit_vorps_asm) {
-                    BE(c)->simd128.emit_vorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vorps_asm)) {
+                    BE(c)->simd128->emit_vorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vorps) {
                     BE(c)->core.emit_vorps(c, phys_dst, phys_src1, phys_src2);
                 }
@@ -1832,16 +1832,16 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
             case OP_VXOR:
             case OP_VXORPS:
-                if (c->emit_asm && BE(c)->simd128.emit_vxorps_asm) {
-                    BE(c)->simd128.emit_vxorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_vxorps_asm)) {
+                    BE(c)->simd128->emit_vxorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
                 } else if (!c->emit_asm && BE(c)->core.emit_vxorps) {
                     BE(c)->core.emit_vxorps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_VSHUFPS:
-                if (c->emit_asm && BE(c)->rvv.emit_vshufps_asm) {
-                    BE(c)->rvv.emit_vshufps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_vshufps_asm)) {
+                    BE(c)->rvv->emit_vshufps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
                 }
                 break;
 
@@ -1849,218 +1849,218 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
              * 256-bit AVX/AVX2 Instruction Emission
              * ========================================================================= */
             case OP_V256_LOAD:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_load_asm) {
-                    BE(c)->simd256.emit_v256_load_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_load) {
-                    BE(c)->simd256.emit_v256_load(c, phys_dst, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_load_asm)) {
+                    BE(c)->simd256->emit_v256_load_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_load)) {
+                    BE(c)->simd256->emit_v256_load(c, phys_dst, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_V256_STORE:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_store_asm) {
-                    BE(c)->simd256.emit_v256_store_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_store) {
-                    BE(c)->simd256.emit_v256_store(c, phys_src2, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_store_asm)) {
+                    BE(c)->simd256->emit_v256_store_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_store)) {
+                    BE(c)->simd256->emit_v256_store(c, phys_src2, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_V256_ADDPS:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_addps_asm) {
-                    BE(c)->simd256.emit_v256_addps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_addps) {
-                    BE(c)->simd256.emit_v256_addps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_addps_asm)) {
+                    BE(c)->simd256->emit_v256_addps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_addps)) {
+                    BE(c)->simd256->emit_v256_addps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_SUBPS:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_subps_asm) {
-                    BE(c)->simd256.emit_v256_subps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_subps) {
-                    BE(c)->simd256.emit_v256_subps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_subps_asm)) {
+                    BE(c)->simd256->emit_v256_subps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_subps)) {
+                    BE(c)->simd256->emit_v256_subps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_MULPS:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_mulps_asm) {
-                    BE(c)->simd256.emit_v256_mulps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_mulps) {
-                    BE(c)->simd256.emit_v256_mulps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_mulps_asm)) {
+                    BE(c)->simd256->emit_v256_mulps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_mulps)) {
+                    BE(c)->simd256->emit_v256_mulps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_DIVPS:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_divps_asm) {
-                    BE(c)->simd256.emit_v256_divps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_divps) {
-                    BE(c)->simd256.emit_v256_divps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_divps_asm)) {
+                    BE(c)->simd256->emit_v256_divps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_divps)) {
+                    BE(c)->simd256->emit_v256_divps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_ADDPD:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_addpd_asm) {
-                    BE(c)->simd256.emit_v256_addpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_addpd) {
-                    BE(c)->simd256.emit_v256_addpd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_addpd_asm)) {
+                    BE(c)->simd256->emit_v256_addpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_addpd)) {
+                    BE(c)->simd256->emit_v256_addpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_SUBPD:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_subpd_asm) {
-                    BE(c)->simd256.emit_v256_subpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_subpd) {
-                    BE(c)->simd256.emit_v256_subpd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_subpd_asm)) {
+                    BE(c)->simd256->emit_v256_subpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_subpd)) {
+                    BE(c)->simd256->emit_v256_subpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_MULPD:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_mulpd_asm) {
-                    BE(c)->simd256.emit_v256_mulpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_mulpd) {
-                    BE(c)->simd256.emit_v256_mulpd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_mulpd_asm)) {
+                    BE(c)->simd256->emit_v256_mulpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_mulpd)) {
+                    BE(c)->simd256->emit_v256_mulpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_DIVPD:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_divpd_asm) {
-                    BE(c)->simd256.emit_v256_divpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_divpd) {
-                    BE(c)->simd256.emit_v256_divpd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_divpd_asm)) {
+                    BE(c)->simd256->emit_v256_divpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_divpd)) {
+                    BE(c)->simd256->emit_v256_divpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_ANDPS:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_andps_asm) {
-                    BE(c)->simd256.emit_v256_andps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_andps) {
-                    BE(c)->simd256.emit_v256_andps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_andps_asm)) {
+                    BE(c)->simd256->emit_v256_andps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_andps)) {
+                    BE(c)->simd256->emit_v256_andps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_VORPS:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_vorps_asm) {
-                    BE(c)->simd256.emit_v256_vorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_vorps) {
-                    BE(c)->simd256.emit_v256_vorps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_vorps_asm)) {
+                    BE(c)->simd256->emit_v256_vorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_vorps)) {
+                    BE(c)->simd256->emit_v256_vorps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_VXORPS:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_vxorps_asm) {
-                    BE(c)->simd256.emit_v256_vxorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_vxorps) {
-                    BE(c)->simd256.emit_v256_vxorps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_vxorps_asm)) {
+                    BE(c)->simd256->emit_v256_vxorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_vxorps)) {
+                    BE(c)->simd256->emit_v256_vxorps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_ZEROUPPER:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_zeroupper_asm) {
-                    BE(c)->simd256.emit_v256_zeroupper_asm(c, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_zeroupper) {
-                    BE(c)->simd256.emit_v256_zeroupper(c);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_zeroupper_asm)) {
+                    BE(c)->simd256->emit_v256_zeroupper_asm(c, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_zeroupper)) {
+                    BE(c)->simd256->emit_v256_zeroupper(c);
                 }
                 break;
 
             case OP_V256_PADDB:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_paddb_asm) {
-                    BE(c)->simd256.emit_v256_paddb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_paddb) {
-                    BE(c)->simd256.emit_v256_paddb(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_paddb_asm)) {
+                    BE(c)->simd256->emit_v256_paddb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_paddb)) {
+                    BE(c)->simd256->emit_v256_paddb(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PSUBB:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_psubb_asm) {
-                    BE(c)->simd256.emit_v256_psubb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_psubb) {
-                    BE(c)->simd256.emit_v256_psubb(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_psubb_asm)) {
+                    BE(c)->simd256->emit_v256_psubb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_psubb)) {
+                    BE(c)->simd256->emit_v256_psubb(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PADDW:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_paddw_asm) {
-                    BE(c)->simd256.emit_v256_paddw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_paddw) {
-                    BE(c)->simd256.emit_v256_paddw(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_paddw_asm)) {
+                    BE(c)->simd256->emit_v256_paddw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_paddw)) {
+                    BE(c)->simd256->emit_v256_paddw(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PSUBW:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_psubw_asm) {
-                    BE(c)->simd256.emit_v256_psubw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_psubw) {
-                    BE(c)->simd256.emit_v256_psubw(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_psubw_asm)) {
+                    BE(c)->simd256->emit_v256_psubw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_psubw)) {
+                    BE(c)->simd256->emit_v256_psubw(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PMULLW:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_pmullw_asm) {
-                    BE(c)->simd256.emit_v256_pmullw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_pmullw) {
-                    BE(c)->simd256.emit_v256_pmullw(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_pmullw_asm)) {
+                    BE(c)->simd256->emit_v256_pmullw_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_pmullw)) {
+                    BE(c)->simd256->emit_v256_pmullw(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PADDD:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_paddd_asm) {
-                    BE(c)->simd256.emit_v256_paddd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_paddd) {
-                    BE(c)->simd256.emit_v256_paddd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_paddd_asm)) {
+                    BE(c)->simd256->emit_v256_paddd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_paddd)) {
+                    BE(c)->simd256->emit_v256_paddd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PSUBD:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_psubd_asm) {
-                    BE(c)->simd256.emit_v256_psubd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_psubd) {
-                    BE(c)->simd256.emit_v256_psubd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_psubd_asm)) {
+                    BE(c)->simd256->emit_v256_psubd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_psubd)) {
+                    BE(c)->simd256->emit_v256_psubd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PMULLD:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_pmulld_asm) {
-                    BE(c)->simd256.emit_v256_pmulld_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_pmulld) {
-                    BE(c)->simd256.emit_v256_pmulld(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_pmulld_asm)) {
+                    BE(c)->simd256->emit_v256_pmulld_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_pmulld)) {
+                    BE(c)->simd256->emit_v256_pmulld(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PADDQ:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_paddq_asm) {
-                    BE(c)->simd256.emit_v256_paddq_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_paddq) {
-                    BE(c)->simd256.emit_v256_paddq(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_paddq_asm)) {
+                    BE(c)->simd256->emit_v256_paddq_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_paddq)) {
+                    BE(c)->simd256->emit_v256_paddq(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PSUBQ:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_psubq_asm) {
-                    BE(c)->simd256.emit_v256_psubq_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_psubq) {
-                    BE(c)->simd256.emit_v256_psubq(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_psubq_asm)) {
+                    BE(c)->simd256->emit_v256_psubq_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_psubq)) {
+                    BE(c)->simd256->emit_v256_psubq(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PAND:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_pand_asm) {
-                    BE(c)->simd256.emit_v256_pand_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_pand) {
-                    BE(c)->simd256.emit_v256_pand(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_pand_asm)) {
+                    BE(c)->simd256->emit_v256_pand_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_pand)) {
+                    BE(c)->simd256->emit_v256_pand(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_POR:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_por_asm) {
-                    BE(c)->simd256.emit_v256_por_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_por) {
-                    BE(c)->simd256.emit_v256_por(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_por_asm)) {
+                    BE(c)->simd256->emit_v256_por_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_por)) {
+                    BE(c)->simd256->emit_v256_por(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V256_PXOR:
-                if (c->emit_asm && BE(c)->simd256.emit_v256_pxor_asm) {
-                    BE(c)->simd256.emit_v256_pxor_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd256.emit_v256_pxor) {
-                    BE(c)->simd256.emit_v256_pxor(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_pxor_asm)) {
+                    BE(c)->simd256->emit_v256_pxor_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_pxor)) {
+                    BE(c)->simd256->emit_v256_pxor(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
@@ -2068,303 +2068,303 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
              * 512-bit AVX-512 Instruction Emission
              * ========================================================================= */
             case OP_V512_LOAD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_load_asm) {
-                    BE(c)->avx512.emit_v512_load_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_load) {
-                    BE(c)->avx512.emit_v512_load(c, phys_dst, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_load_asm)) {
+                    BE(c)->avx512->emit_v512_load_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_load)) {
+                    BE(c)->avx512->emit_v512_load(c, phys_dst, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_V512_STORE:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_store_asm) {
-                    BE(c)->avx512.emit_v512_store_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_store) {
-                    BE(c)->avx512.emit_v512_store(c, phys_src2, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_store_asm)) {
+                    BE(c)->avx512->emit_v512_store_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_store)) {
+                    BE(c)->avx512->emit_v512_store(c, phys_src2, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_V512_ADDPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_addps_asm) {
-                    BE(c)->avx512.emit_v512_addps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_addps) {
-                    BE(c)->avx512.emit_v512_addps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_addps_asm)) {
+                    BE(c)->avx512->emit_v512_addps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_addps)) {
+                    BE(c)->avx512->emit_v512_addps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_SUBPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_subps_asm) {
-                    BE(c)->avx512.emit_v512_subps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_subps) {
-                    BE(c)->avx512.emit_v512_subps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_subps_asm)) {
+                    BE(c)->avx512->emit_v512_subps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_subps)) {
+                    BE(c)->avx512->emit_v512_subps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_MULPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mulps_asm) {
-                    BE(c)->avx512.emit_v512_mulps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mulps) {
-                    BE(c)->avx512.emit_v512_mulps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mulps_asm)) {
+                    BE(c)->avx512->emit_v512_mulps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mulps)) {
+                    BE(c)->avx512->emit_v512_mulps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_DIVPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_divps_asm) {
-                    BE(c)->avx512.emit_v512_divps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_divps) {
-                    BE(c)->avx512.emit_v512_divps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_divps_asm)) {
+                    BE(c)->avx512->emit_v512_divps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_divps)) {
+                    BE(c)->avx512->emit_v512_divps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_ADDPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_addpd_asm) {
-                    BE(c)->avx512.emit_v512_addpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_addpd) {
-                    BE(c)->avx512.emit_v512_addpd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_addpd_asm)) {
+                    BE(c)->avx512->emit_v512_addpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_addpd)) {
+                    BE(c)->avx512->emit_v512_addpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_SUBPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_subpd_asm) {
-                    BE(c)->avx512.emit_v512_subpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_subpd) {
-                    BE(c)->avx512.emit_v512_subpd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_subpd_asm)) {
+                    BE(c)->avx512->emit_v512_subpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_subpd)) {
+                    BE(c)->avx512->emit_v512_subpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_MULPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mulpd_asm) {
-                    BE(c)->avx512.emit_v512_mulpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mulpd) {
-                    BE(c)->avx512.emit_v512_mulpd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mulpd_asm)) {
+                    BE(c)->avx512->emit_v512_mulpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mulpd)) {
+                    BE(c)->avx512->emit_v512_mulpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_DIVPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_divpd_asm) {
-                    BE(c)->avx512.emit_v512_divpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_divpd) {
-                    BE(c)->avx512.emit_v512_divpd(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_divpd_asm)) {
+                    BE(c)->avx512->emit_v512_divpd_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_divpd)) {
+                    BE(c)->avx512->emit_v512_divpd(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_ANDPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_andps_asm) {
-                    BE(c)->avx512.emit_v512_andps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_andps) {
-                    BE(c)->avx512.emit_v512_andps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_andps_asm)) {
+                    BE(c)->avx512->emit_v512_andps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_andps)) {
+                    BE(c)->avx512->emit_v512_andps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_VORPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_vorps_asm) {
-                    BE(c)->avx512.emit_v512_vorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_vorps) {
-                    BE(c)->avx512.emit_v512_vorps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_vorps_asm)) {
+                    BE(c)->avx512->emit_v512_vorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_vorps)) {
+                    BE(c)->avx512->emit_v512_vorps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_V512_VXORPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_vxorps_asm) {
-                    BE(c)->avx512.emit_v512_vxorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_vxorps) {
-                    BE(c)->avx512.emit_v512_vxorps(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_vxorps_asm)) {
+                    BE(c)->avx512->emit_v512_vxorps_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_vxorps)) {
+                    BE(c)->avx512->emit_v512_vxorps(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_KMOVW_TO_K1:
-                if (instr->imm != 0 && c->emit_asm && BE(c)->avx512.emit_kmov_to_k1_wide_asm) {
-                    BE(c)->avx512.emit_kmov_to_k1_wide_asm(c, phys_src1, (int)instr->imm, c->asm_out);
-                } else if (instr->imm != 0 && !c->emit_asm && BE(c)->avx512.emit_kmov_to_k1_wide) {
-                    BE(c)->avx512.emit_kmov_to_k1_wide(c, phys_src1, (int)instr->imm);
-                } else if (c->emit_asm && BE(c)->avx512.emit_kmov_to_k1_asm) {
-                    BE(c)->avx512.emit_kmov_to_k1_asm(c, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kmov_to_k1) {
-                    BE(c)->avx512.emit_kmov_to_k1(c, phys_src1);
+                if (instr->imm != 0 && c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_to_k1_wide_asm)) {
+                    BE(c)->avx512->emit_kmov_to_k1_wide_asm(c, phys_src1, (int)instr->imm, c->asm_out);
+                } else if (instr->imm != 0 && !c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_to_k1_wide)) {
+                    BE(c)->avx512->emit_kmov_to_k1_wide(c, phys_src1, (int)instr->imm);
+                } else if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_to_k1_asm)) {
+                    BE(c)->avx512->emit_kmov_to_k1_asm(c, phys_src1, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_to_k1)) {
+                    BE(c)->avx512->emit_kmov_to_k1(c, phys_src1);
                 }
                 break;
 
             case OP_KMOVW_FROM_K1:
-                if (c->emit_asm && BE(c)->avx512.emit_kmov_from_k1_asm) {
-                    BE(c)->avx512.emit_kmov_from_k1_asm(c, phys_dst, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kmov_from_k1) {
-                    BE(c)->avx512.emit_kmov_from_k1(c, phys_dst);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_from_k1_asm)) {
+                    BE(c)->avx512->emit_kmov_from_k1_asm(c, phys_dst, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_from_k1)) {
+                    BE(c)->avx512->emit_kmov_from_k1(c, phys_dst);
                 }
                 break;
 
             case OP_KMOVW_TO_K:
-                if (c->emit_asm && BE(c)->avx512.emit_kmov_to_k_asm) {
-                    BE(c)->avx512.emit_kmov_to_k_asm(c, (int)instr->imm, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kmov_to_k) {
-                    BE(c)->avx512.emit_kmov_to_k(c, (int)instr->imm, phys_src1);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_to_k_asm)) {
+                    BE(c)->avx512->emit_kmov_to_k_asm(c, (int)instr->imm, phys_src1, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_to_k)) {
+                    BE(c)->avx512->emit_kmov_to_k(c, (int)instr->imm, phys_src1);
                 }
                 break;
 
             case OP_KMOVW_FROM_K:
-                if (c->emit_asm && BE(c)->avx512.emit_kmov_from_k_asm) {
-                    BE(c)->avx512.emit_kmov_from_k_asm(c, phys_dst, (int)(instr->imm & 7), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kmov_from_k) {
-                    BE(c)->avx512.emit_kmov_from_k(c, phys_dst, (int)(instr->imm & 7));
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_from_k_asm)) {
+                    BE(c)->avx512->emit_kmov_from_k_asm(c, phys_dst, (int)(instr->imm & 7), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_from_k)) {
+                    BE(c)->avx512->emit_kmov_from_k(c, phys_dst, (int)(instr->imm & 7));
                 }
                 break;
 
             case OP_KMOVW_KK:
-                if (c->emit_asm && BE(c)->avx512.emit_kmov_kk_asm) {
-                    BE(c)->avx512.emit_kmov_kk_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kmov_kk) {
-                    BE(c)->avx512.emit_kmov_kk(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7));
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_kk_asm)) {
+                    BE(c)->avx512->emit_kmov_kk_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kmov_kk)) {
+                    BE(c)->avx512->emit_kmov_kk(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7));
                 }
                 break;
 
             case OP_KANDW:
-                if (c->emit_asm && BE(c)->avx512.emit_kand_asm) {
-                    BE(c)->avx512.emit_kand_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kand) {
-                    BE(c)->avx512.emit_kand(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7));
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kand_asm)) {
+                    BE(c)->avx512->emit_kand_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kand)) {
+                    BE(c)->avx512->emit_kand(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7));
                 }
                 break;
 
             case OP_KORW:
-                if (c->emit_asm && BE(c)->avx512.emit_kor_asm) {
-                    BE(c)->avx512.emit_kor_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kor) {
-                    BE(c)->avx512.emit_kor(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7));
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kor_asm)) {
+                    BE(c)->avx512->emit_kor_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kor)) {
+                    BE(c)->avx512->emit_kor(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7));
                 }
                 break;
 
             case OP_KXORW:
-                if (c->emit_asm && BE(c)->avx512.emit_kxor_asm) {
-                    BE(c)->avx512.emit_kxor_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kxor) {
-                    BE(c)->avx512.emit_kxor(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7));
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kxor_asm)) {
+                    BE(c)->avx512->emit_kxor_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kxor)) {
+                    BE(c)->avx512->emit_kxor(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 7));
                 }
                 break;
 
             case OP_KNOTW:
-                if (c->emit_asm && BE(c)->avx512.emit_knot_asm) {
-                    BE(c)->avx512.emit_knot_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_knot) {
-                    BE(c)->avx512.emit_knot(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7));
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_knot_asm)) {
+                    BE(c)->avx512->emit_knot_asm(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_knot)) {
+                    BE(c)->avx512->emit_knot(c, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7));
                 }
                 break;
 
             case OP_KORTESTW:
-                if (c->emit_asm && BE(c)->avx512.emit_kortest_asm) {
-                    BE(c)->avx512.emit_kortest_asm(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_kortest) {
-                    BE(c)->avx512.emit_kortest(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3));
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kortest_asm)) {
+                    BE(c)->avx512->emit_kortest_asm(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_kortest)) {
+                    BE(c)->avx512->emit_kortest(c, phys_dst, (int)(instr->imm & 7), (int)((instr->imm >> 4) & 7), (int)((instr->imm >> 8) & 3));
                 }
                 break;
 
             case OP_V512_BLENDPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_blendps_asm) {
-                    BE(c)->avx512.emit_v512_blendps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_blendps) {
-                    BE(c)->avx512.emit_v512_blendps(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_blendps_asm)) {
+                    BE(c)->avx512->emit_v512_blendps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_blendps)) {
+                    BE(c)->avx512->emit_v512_blendps(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
                 }
                 break;
 
             case OP_V512_BLENDPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_blendpd_asm) {
-                    BE(c)->avx512.emit_v512_blendpd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_blendpd) {
-                    BE(c)->avx512.emit_v512_blendpd(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_blendpd_asm)) {
+                    BE(c)->avx512->emit_v512_blendpd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_blendpd)) {
+                    BE(c)->avx512->emit_v512_blendpd(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
                 }
                 break;
 
             case OP_V512_MASK_LOAD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_load_asm) {
-                    BE(c)->avx512.emit_v512_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_load) {
-                    BE(c)->avx512.emit_v512_mask_load(c, phys_dst, phys_src1, instr->imm, (int)instr->cond);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_load_asm)) {
+                    BE(c)->avx512->emit_v512_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_load)) {
+                    BE(c)->avx512->emit_v512_mask_load(c, phys_dst, phys_src1, instr->imm, (int)instr->cond);
                 }
                 break;
 
             case OP_V512_MASK_STORE:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_store_asm) {
-                    BE(c)->avx512.emit_v512_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_store) {
-                    BE(c)->avx512.emit_v512_mask_store(c, phys_src2, phys_src1, instr->imm, (int)instr->cond);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_store_asm)) {
+                    BE(c)->avx512->emit_v512_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_store)) {
+                    BE(c)->avx512->emit_v512_mask_store(c, phys_src2, phys_src1, instr->imm, (int)instr->cond);
                 }
                 break;
 
             case OP_V512_MASK_ADDPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_addps_asm) {
-                    BE(c)->avx512.emit_v512_mask_addps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_addps) {
-                    BE(c)->avx512.emit_v512_mask_addps(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_addps_asm)) {
+                    BE(c)->avx512->emit_v512_mask_addps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_addps)) {
+                    BE(c)->avx512->emit_v512_mask_addps(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_V512_MASK_SUBPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_subps_asm) {
-                    BE(c)->avx512.emit_v512_mask_subps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_subps) {
-                    BE(c)->avx512.emit_v512_mask_subps(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_subps_asm)) {
+                    BE(c)->avx512->emit_v512_mask_subps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_subps)) {
+                    BE(c)->avx512->emit_v512_mask_subps(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_V512_MASK_MULPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_mulps_asm) {
-                    BE(c)->avx512.emit_v512_mask_mulps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_mulps) {
-                    BE(c)->avx512.emit_v512_mask_mulps(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_mulps_asm)) {
+                    BE(c)->avx512->emit_v512_mask_mulps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_mulps)) {
+                    BE(c)->avx512->emit_v512_mask_mulps(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_V512_MASK_DIVPS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_divps_asm) {
-                    BE(c)->avx512.emit_v512_mask_divps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_divps) {
-                    BE(c)->avx512.emit_v512_mask_divps(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_divps_asm)) {
+                    BE(c)->avx512->emit_v512_mask_divps_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_divps)) {
+                    BE(c)->avx512->emit_v512_mask_divps(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_V512_MASK_ADDPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_addpd_asm) {
-                    BE(c)->avx512.emit_v512_mask_addpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_addpd) {
-                    BE(c)->avx512.emit_v512_mask_addpd(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_addpd_asm)) {
+                    BE(c)->avx512->emit_v512_mask_addpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_addpd)) {
+                    BE(c)->avx512->emit_v512_mask_addpd(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_V512_MASK_SUBPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_subpd_asm) {
-                    BE(c)->avx512.emit_v512_mask_subpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_subpd) {
-                    BE(c)->avx512.emit_v512_mask_subpd(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_subpd_asm)) {
+                    BE(c)->avx512->emit_v512_mask_subpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_subpd)) {
+                    BE(c)->avx512->emit_v512_mask_subpd(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_V512_MASK_MULPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_mulpd_asm) {
-                    BE(c)->avx512.emit_v512_mask_mulpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_mulpd) {
-                    BE(c)->avx512.emit_v512_mask_mulpd(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_mulpd_asm)) {
+                    BE(c)->avx512->emit_v512_mask_mulpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_mulpd)) {
+                    BE(c)->avx512->emit_v512_mask_mulpd(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_V512_MASK_DIVPD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_mask_divpd_asm) {
-                    BE(c)->avx512.emit_v512_mask_divpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_mask_divpd) {
-                    BE(c)->avx512.emit_v512_mask_divpd(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_divpd_asm)) {
+                    BE(c)->avx512->emit_v512_mask_divpd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_mask_divpd)) {
+                    BE(c)->avx512->emit_v512_mask_divpd(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_V512_CMP_MASK:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_cmp_mask_asm) {
-                    BE(c)->avx512.emit_v512_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->cond, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_cmp_mask) {
-                    BE(c)->avx512.emit_v512_cmp_mask(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->cond);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_cmp_mask_asm)) {
+                    BE(c)->avx512->emit_v512_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->cond, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_cmp_mask)) {
+                    BE(c)->avx512->emit_v512_cmp_mask(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->cond);
                 }
                 break;
 
 #define LOWER_V512_BINOP(OPCODE, FN) \
             case OPCODE: \
-                if (c->emit_asm && BE(c)->avx512.emit_##FN##_asm) { \
-                    BE(c)->avx512.emit_##FN##_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, c->asm_out); \
-                } else if (!c->emit_asm && BE(c)->avx512.emit_##FN) { \
-                    BE(c)->avx512.emit_##FN(c, phys_dst, phys_src1, phys_src2, (int)instr->cond); \
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_##FN##_asm)) { \
+                    BE(c)->avx512->emit_##FN##_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, c->asm_out); \
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_##FN)) { \
+                    BE(c)->avx512->emit_##FN(c, phys_dst, phys_src1, phys_src2, (int)instr->cond); \
                 } \
                 break;
 
@@ -2454,10 +2454,10 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
 #define LOWER_V512_UNOP(OPCODE, FN) \
             case OPCODE: \
-                if (c->emit_asm && BE(c)->avx512.emit_##FN##_asm) { \
-                    BE(c)->avx512.emit_##FN##_asm(c, phys_dst, phys_src1, (int)instr->cond, c->asm_out); \
-                } else if (!c->emit_asm && BE(c)->avx512.emit_##FN) { \
-                    BE(c)->avx512.emit_##FN(c, phys_dst, phys_src1, (int)instr->cond); \
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_##FN##_asm)) { \
+                    BE(c)->avx512->emit_##FN##_asm(c, phys_dst, phys_src1, (int)instr->cond, c->asm_out); \
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_##FN)) { \
+                    BE(c)->avx512->emit_##FN(c, phys_dst, phys_src1, (int)instr->cond); \
                 } \
                 break;
 
@@ -2497,10 +2497,10 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 if (instr->op == OP_V512_PGATHERDD) op_type = 1;
                 else if (instr->op == OP_V512_GATHERQPD) op_type = 2;
                 else if (instr->op == OP_V512_PGATHERQQ) op_type = 3;
-                if (c->emit_asm && BE(c)->avx512.emit_v512_gather_asm) {
-                    BE(c)->avx512.emit_v512_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_gather) {
-                    BE(c)->avx512.emit_v512_gather(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_gather_asm)) {
+                    BE(c)->avx512->emit_v512_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_gather)) {
+                    BE(c)->avx512->emit_v512_gather(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type);
                 }
                 break;
             }
@@ -2513,66 +2513,66 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 if (instr->op == OP_V512_PSCATTERDD) op_type = 1;
                 else if (instr->op == OP_V512_SCATTERQPD) op_type = 2;
                 else if (instr->op == OP_V512_PSCATTERQQ) op_type = 3;
-                if (c->emit_asm && BE(c)->avx512.emit_v512_scatter_asm) {
-                    BE(c)->avx512.emit_v512_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_scatter) {
-                    BE(c)->avx512.emit_v512_scatter(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_scatter_asm)) {
+                    BE(c)->avx512->emit_v512_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_scatter)) {
+                    BE(c)->avx512->emit_v512_scatter(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type);
                 }
                 break;
             }
 
             case OP_V512_BROADCASTSS:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_broadcastss_asm) {
-                    BE(c)->avx512.emit_v512_broadcastss_asm(c, phys_dst, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_broadcastss) {
-                    BE(c)->avx512.emit_v512_broadcastss(c, phys_dst, phys_src1);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_broadcastss_asm)) {
+                    BE(c)->avx512->emit_v512_broadcastss_asm(c, phys_dst, phys_src1, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_broadcastss)) {
+                    BE(c)->avx512->emit_v512_broadcastss(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_V512_BROADCASTSD:
-                if (c->emit_asm && BE(c)->avx512.emit_v512_broadcastsd_asm) {
-                    BE(c)->avx512.emit_v512_broadcastsd_asm(c, phys_dst, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_broadcastsd) {
-                    BE(c)->avx512.emit_v512_broadcastsd(c, phys_dst, phys_src1);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_broadcastsd_asm)) {
+                    BE(c)->avx512->emit_v512_broadcastsd_asm(c, phys_dst, phys_src1, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_broadcastsd)) {
+                    BE(c)->avx512->emit_v512_broadcastsd(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_V512_ADDPS_ROUND: case OP_V512_SUBPS_ROUND: case OP_V512_MULPS_ROUND: case OP_V512_DIVPS_ROUND: {
                 int op_type = (instr->op == OP_V512_SUBPS_ROUND) ? 1 : ((instr->op == OP_V512_MULPS_ROUND) ? 2 : ((instr->op == OP_V512_DIVPS_ROUND) ? 3 : 0));
-                if (c->emit_asm && BE(c)->avx512.emit_v512_round_ps_asm) {
-                    BE(c)->avx512.emit_v512_round_ps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_round_ps) {
-                    BE(c)->avx512.emit_v512_round_ps(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_round_ps_asm)) {
+                    BE(c)->avx512->emit_v512_round_ps_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_round_ps)) {
+                    BE(c)->avx512->emit_v512_round_ps(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type);
                 }
                 break;
             }
 
             case OP_V512_ADDPD_ROUND: case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND: {
                 int op_type = (instr->op == OP_V512_SUBPD_ROUND) ? 1 : ((instr->op == OP_V512_MULPD_ROUND) ? 2 : ((instr->op == OP_V512_DIVPD_ROUND) ? 3 : 0));
-                if (c->emit_asm && BE(c)->avx512.emit_v512_round_pd_asm) {
-                    BE(c)->avx512.emit_v512_round_pd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_round_pd) {
-                    BE(c)->avx512.emit_v512_round_pd(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_round_pd_asm)) {
+                    BE(c)->avx512->emit_v512_round_pd_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_round_pd)) {
+                    BE(c)->avx512->emit_v512_round_pd(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, op_type);
                 }
                 break;
             }
 
             case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST: {
                 int op_type = (instr->op == OP_V512_SUBPS_BCAST) ? 1 : ((instr->op == OP_V512_MULPS_BCAST) ? 2 : ((instr->op == OP_V512_DIVPS_BCAST) ? 3 : 0));
-                if (c->emit_asm && BE(c)->avx512.emit_v512_bcast_arith_asm) {
-                    BE(c)->avx512.emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 0, op_type, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_bcast_arith) {
-                    BE(c)->avx512.emit_v512_bcast_arith(c, phys_dst, phys_src1, phys_src2, 0, op_type);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_bcast_arith_asm)) {
+                    BE(c)->avx512->emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 0, op_type, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_bcast_arith)) {
+                    BE(c)->avx512->emit_v512_bcast_arith(c, phys_dst, phys_src1, phys_src2, 0, op_type);
                 }
                 break;
             }
 
             case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: {
                 int op_type = (instr->op == OP_V512_SUBPD_BCAST) ? 1 : ((instr->op == OP_V512_MULPD_BCAST) ? 2 : ((instr->op == OP_V512_DIVPD_BCAST) ? 3 : 0));
-                if (c->emit_asm && BE(c)->avx512.emit_v512_bcast_arith_asm) {
-                    BE(c)->avx512.emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 1, op_type, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_v512_bcast_arith) {
-                    BE(c)->avx512.emit_v512_bcast_arith(c, phys_dst, phys_src1, phys_src2, 1, op_type);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_bcast_arith_asm)) {
+                    BE(c)->avx512->emit_v512_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, 1, op_type, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_v512_bcast_arith)) {
+                    BE(c)->avx512->emit_v512_bcast_arith(c, phys_dst, phys_src1, phys_src2, 1, op_type);
                 }
                 break;
             }
@@ -2591,10 +2591,10 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                          instr->op == OP_V256_MASK_MULPS || instr->op == OP_V256_MASK_MULPD) op_type = 2;
                 else if (instr->op == OP_V128_MASK_DIVPS || instr->op == OP_V128_MASK_DIVPD ||
                          instr->op == OP_V256_MASK_DIVPS || instr->op == OP_V256_MASK_DIVPD) op_type = 3;
-                if (c->emit_asm && BE(c)->avx512.emit_vl_mask_arith_asm) {
-                    BE(c)->avx512.emit_vl_mask_arith_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, is_double, op_type, vl, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_vl_mask_arith) {
-                    BE(c)->avx512.emit_vl_mask_arith(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, is_double, op_type, vl);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_mask_arith_asm)) {
+                    BE(c)->avx512->emit_vl_mask_arith_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, is_double, op_type, vl, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_mask_arith)) {
+                    BE(c)->avx512->emit_vl_mask_arith(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, is_double, op_type, vl);
                 }
                 break;
             }
@@ -2603,50 +2603,50 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 int vl = (instr->op == OP_V256_MASK_PINT) ? 1 : 0;
                 int alu = (int)(instr->imm & 0xF);
                 int iesz = (instr->imm & 0x40) ? 1 : (instr->imm & 0x80) ? 2 : (instr->imm & 0x10) ? 8 : 4;
-                if (c->emit_asm && BE(c)->avx512.emit_vl_mask_int_asm) {
-                    BE(c)->avx512.emit_vl_mask_int_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, alu, iesz, vl, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_vl_mask_int) {
-                    BE(c)->avx512.emit_vl_mask_int(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, alu, iesz, vl);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_mask_int_asm)) {
+                    BE(c)->avx512->emit_vl_mask_int_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, alu, iesz, vl, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_mask_int)) {
+                    BE(c)->avx512->emit_vl_mask_int(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, alu, iesz, vl);
                 }
                 break;
             }
 
             case OP_V128_CMP_MASK: case OP_V256_CMP_MASK: {
                 int vl = (instr->op == OP_V256_CMP_MASK) ? 1 : 0;
-                if (c->emit_asm && BE(c)->avx512.emit_vl_cmp_mask_asm) {
-                    BE(c)->avx512.emit_vl_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, (int)instr->cond, vl, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_vl_cmp_mask) {
-                    BE(c)->avx512.emit_vl_cmp_mask(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, (int)instr->cond, vl);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_cmp_mask_asm)) {
+                    BE(c)->avx512->emit_vl_cmp_mask_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, (int)instr->cond, vl, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_cmp_mask)) {
+                    BE(c)->avx512->emit_vl_cmp_mask(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, (int)instr->cond, vl);
                 }
                 break;
             }
 
             case OP_V128_BLEND: case OP_V256_BLEND: {
                 int vl = (instr->op == OP_V256_BLEND) ? 1 : 0;
-                if (c->emit_asm && BE(c)->avx512.emit_vl_blend_asm) {
-                    BE(c)->avx512.emit_vl_blend_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, vl, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_vl_blend) {
-                    BE(c)->avx512.emit_vl_blend(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, vl);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_blend_asm)) {
+                    BE(c)->avx512->emit_vl_blend_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, vl, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_blend)) {
+                    BE(c)->avx512->emit_vl_blend(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, vl);
                 }
                 break;
             }
 
             case OP_V128_MASK_LOAD: case OP_V256_MASK_LOAD: {
                 int vl = (instr->op == OP_V256_MASK_LOAD) ? 1 : 0;
-                if (c->emit_asm && BE(c)->avx512.emit_vl_mask_load_asm) {
-                    BE(c)->avx512.emit_vl_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, vl, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_vl_mask_load) {
-                    BE(c)->avx512.emit_vl_mask_load(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, vl);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_mask_load_asm)) {
+                    BE(c)->avx512->emit_vl_mask_load_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, vl, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_mask_load)) {
+                    BE(c)->avx512->emit_vl_mask_load(c, phys_dst, phys_src1, instr->imm, (int)instr->cond, vl);
                 }
                 break;
             }
 
             case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: {
                 int vl = (instr->op == OP_V256_MASK_STORE) ? 1 : 0;
-                if (c->emit_asm && BE(c)->avx512.emit_vl_mask_store_asm) {
-                    BE(c)->avx512.emit_vl_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, vl, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_vl_mask_store) {
-                    BE(c)->avx512.emit_vl_mask_store(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, vl);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_mask_store_asm)) {
+                    BE(c)->avx512->emit_vl_mask_store_asm(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, vl, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_mask_store)) {
+                    BE(c)->avx512->emit_vl_mask_store(c, phys_src2, phys_src1, instr->imm, (int)instr->cond, vl);
                 }
                 break;
             }
@@ -2665,374 +2665,374 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                          instr->op == OP_V256_MULPS_BCAST || instr->op == OP_V256_MULPD_BCAST) op_type = 2;
                 else if (instr->op == OP_V128_DIVPS_BCAST || instr->op == OP_V128_DIVPD_BCAST ||
                          instr->op == OP_V256_DIVPS_BCAST || instr->op == OP_V256_DIVPD_BCAST) op_type = 3;
-                if (c->emit_asm && BE(c)->avx512.emit_vl_bcast_arith_asm) {
-                    BE(c)->avx512.emit_vl_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, is_double, op_type, vl, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->avx512.emit_vl_bcast_arith) {
-                    BE(c)->avx512.emit_vl_bcast_arith(c, phys_dst, phys_src1, phys_src2, is_double, op_type, vl);
+                if (c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_bcast_arith_asm)) {
+                    BE(c)->avx512->emit_vl_bcast_arith_asm(c, phys_dst, phys_src1, phys_src2, is_double, op_type, vl, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->avx512 && BE(c)->avx512->emit_vl_bcast_arith)) {
+                    BE(c)->avx512->emit_vl_bcast_arith(c, phys_dst, phys_src1, phys_src2, is_double, op_type, vl);
                 }
                 break;
             }
 
             /* ARM SVE Scalable Vector Extension (Sprint 203) */
             case OP_SVE_PTRUE:
-                if (c->emit_asm && BE(c)->sve.emit_sve_ptrue_asm) {
-                    BE(c)->sve.emit_sve_ptrue_asm(c, phys_dst, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_ptrue) {
-                    BE(c)->sve.emit_sve_ptrue(c, phys_dst, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_ptrue_asm)) {
+                    BE(c)->sve->emit_sve_ptrue_asm(c, phys_dst, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_ptrue)) {
+                    BE(c)->sve->emit_sve_ptrue(c, phys_dst, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_SVE_PFALSE:
-                if (c->emit_asm && BE(c)->sve.emit_sve_pfalse_asm) {
-                    BE(c)->sve.emit_sve_pfalse_asm(c, phys_dst, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_pfalse) {
-                    BE(c)->sve.emit_sve_pfalse(c, phys_dst);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_pfalse_asm)) {
+                    BE(c)->sve->emit_sve_pfalse_asm(c, phys_dst, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_pfalse)) {
+                    BE(c)->sve->emit_sve_pfalse(c, phys_dst);
                 }
                 break;
 
             case OP_SVE_WHILELT:
-                if (c->emit_asm && BE(c)->sve.emit_sve_whilelt_asm) {
-                    BE(c)->sve.emit_sve_whilelt_asm(c, phys_dst, instr->imm, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_whilelt) {
-                    BE(c)->sve.emit_sve_whilelt(c, phys_dst, instr->imm, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_whilelt_asm)) {
+                    BE(c)->sve->emit_sve_whilelt_asm(c, phys_dst, instr->imm, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_whilelt)) {
+                    BE(c)->sve->emit_sve_whilelt(c, phys_dst, instr->imm, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_SVE_CNT:
-                if (c->emit_asm && BE(c)->sve.emit_sve_cnt_asm) {
-                    BE(c)->sve.emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_cnt) {
-                    BE(c)->sve.emit_sve_cnt(c, phys_dst, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_cnt_asm)) {
+                    BE(c)->sve->emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_cnt)) {
+                    BE(c)->sve->emit_sve_cnt(c, phys_dst, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_SVE_LD1:
-                if (c->emit_asm && BE(c)->sve.emit_sve_ld1_asm) {
-                    BE(c)->sve.emit_sve_ld1_asm(c, phys_dst, 0, phys_src1, 0, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_ld1) {
-                    BE(c)->sve.emit_sve_ld1(c, phys_dst, 0, phys_src1, 0, instr->imm);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_ld1_asm)) {
+                    BE(c)->sve->emit_sve_ld1_asm(c, phys_dst, 0, phys_src1, 0, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_ld1)) {
+                    BE(c)->sve->emit_sve_ld1(c, phys_dst, 0, phys_src1, 0, instr->imm);
                 }
                 break;
 
             case OP_SVE_ST1:
-                if (c->emit_asm && BE(c)->sve.emit_sve_st1_asm) {
-                    BE(c)->sve.emit_sve_st1_asm(c, phys_src2, 0, phys_src1, 0, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_st1) {
-                    BE(c)->sve.emit_sve_st1(c, phys_src2, 0, phys_src1, 0, instr->imm);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_st1_asm)) {
+                    BE(c)->sve->emit_sve_st1_asm(c, phys_src2, 0, phys_src1, 0, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_st1)) {
+                    BE(c)->sve->emit_sve_st1(c, phys_src2, 0, phys_src1, 0, instr->imm);
                 }
                 break;
 
             case OP_SVE_ADD:
-                if (c->emit_asm && BE(c)->sve.emit_sve_add_asm) {
-                    BE(c)->sve.emit_sve_add_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_add) {
-                    BE(c)->sve.emit_sve_add(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_add_asm)) {
+                    BE(c)->sve->emit_sve_add_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_add)) {
+                    BE(c)->sve->emit_sve_add(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_SVE_SUB:
-                if (c->emit_asm && BE(c)->sve.emit_sve_sub_asm) {
-                    BE(c)->sve.emit_sve_sub_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_sub) {
-                    BE(c)->sve.emit_sve_sub(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_sub_asm)) {
+                    BE(c)->sve->emit_sve_sub_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_sub)) {
+                    BE(c)->sve->emit_sve_sub(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_SVE_MUL:
-                if (c->emit_asm && BE(c)->sve.emit_sve_mul_asm) {
-                    BE(c)->sve.emit_sve_mul_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_mul) {
-                    BE(c)->sve.emit_sve_mul(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_mul_asm)) {
+                    BE(c)->sve->emit_sve_mul_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_mul)) {
+                    BE(c)->sve->emit_sve_mul(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_SVE_DIV:
-                if (c->emit_asm && BE(c)->sve.emit_sve_div_asm) {
-                    BE(c)->sve.emit_sve_div_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_div) {
-                    BE(c)->sve.emit_sve_div(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_div_asm)) {
+                    BE(c)->sve->emit_sve_div_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_div)) {
+                    BE(c)->sve->emit_sve_div(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_SVE_AND:
-                if (c->emit_asm && BE(c)->sve.emit_sve_and_asm) {
-                    BE(c)->sve.emit_sve_and_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_and) {
-                    BE(c)->sve.emit_sve_and(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_and_asm)) {
+                    BE(c)->sve->emit_sve_and_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_and)) {
+                    BE(c)->sve->emit_sve_and(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_SVE_ORR:
-                if (c->emit_asm && BE(c)->sve.emit_sve_orr_asm) {
-                    BE(c)->sve.emit_sve_orr_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_orr) {
-                    BE(c)->sve.emit_sve_orr(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_orr_asm)) {
+                    BE(c)->sve->emit_sve_orr_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_orr)) {
+                    BE(c)->sve->emit_sve_orr(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_SVE_EOR:
-                if (c->emit_asm && BE(c)->sve.emit_sve_eor_asm) {
-                    BE(c)->sve.emit_sve_eor_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_eor) {
-                    BE(c)->sve.emit_sve_eor(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_eor_asm)) {
+                    BE(c)->sve->emit_sve_eor_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_eor)) {
+                    BE(c)->sve->emit_sve_eor(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_SVE_CMP:
-                if (c->emit_asm && BE(c)->sve.emit_sve_cmp_asm) {
-                    BE(c)->sve.emit_sve_cmp_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_cmp) {
-                    BE(c)->sve.emit_sve_cmp(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1));
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_cmp_asm)) {
+                    BE(c)->sve->emit_sve_cmp_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_cmp)) {
+                    BE(c)->sve->emit_sve_cmp(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1));
                 }
                 break;
 
             case OP_SVE_ADDV:
-                if (c->emit_asm && BE(c)->sve.emit_sve_addv_asm) {
-                    BE(c)->sve.emit_sve_addv_asm(c, phys_dst, 0, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_addv) {
-                    BE(c)->sve.emit_sve_addv(c, phys_dst, 0, phys_src1, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_addv_asm)) {
+                    BE(c)->sve->emit_sve_addv_asm(c, phys_dst, 0, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_addv)) {
+                    BE(c)->sve->emit_sve_addv(c, phys_dst, 0, phys_src1, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_SVE_QADD:
-                if (c->emit_asm && BE(c)->sve.emit_sve_qadd_asm) {
-                    BE(c)->sve.emit_sve_qadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_qadd) {
-                    BE(c)->sve.emit_sve_qadd(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_qadd_asm)) {
+                    BE(c)->sve->emit_sve_qadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_qadd)) {
+                    BE(c)->sve->emit_sve_qadd(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_SVE_QSUB:
-                if (c->emit_asm && BE(c)->sve.emit_sve_qsub_asm) {
-                    BE(c)->sve.emit_sve_qsub_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->sve.emit_sve_qsub) {
-                    BE(c)->sve.emit_sve_qsub(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_qsub_asm)) {
+                    BE(c)->sve->emit_sve_qsub_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->sve && BE(c)->sve->emit_sve_qsub)) {
+                    BE(c)->sve->emit_sve_qsub(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
             case OP_RVV_VSETVLI:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vsetvli_asm) {
-                    BE(c)->rvv.emit_rvv_vsetvli_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vsetvli) {
-                    BE(c)->rvv.emit_rvv_vsetvli(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vsetvli_asm)) {
+                    BE(c)->rvv->emit_rvv_vsetvli_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vsetvli)) {
+                    BE(c)->rvv->emit_rvv_vsetvli(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_RVV_VLE:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vle_asm) {
-                    BE(c)->rvv.emit_rvv_vle_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vle) {
-                    BE(c)->rvv.emit_rvv_vle(c, phys_dst, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vle_asm)) {
+                    BE(c)->rvv->emit_rvv_vle_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vle)) {
+                    BE(c)->rvv->emit_rvv_vle(c, phys_dst, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_RVV_VSE:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vse_asm) {
-                    BE(c)->rvv.emit_rvv_vse_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vse) {
-                    BE(c)->rvv.emit_rvv_vse(c, phys_src2, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vse_asm)) {
+                    BE(c)->rvv->emit_rvv_vse_asm(c, phys_src2, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vse)) {
+                    BE(c)->rvv->emit_rvv_vse(c, phys_src2, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_RVV_VLSE:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vlse_asm) {
-                    BE(c)->rvv.emit_rvv_vlse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vlse) {
-                    BE(c)->rvv.emit_rvv_vlse(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vlse_asm)) {
+                    BE(c)->rvv->emit_rvv_vlse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vlse)) {
+                    BE(c)->rvv->emit_rvv_vlse(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_RVV_VSSE:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vsse_asm) {
-                    BE(c)->rvv.emit_rvv_vsse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vsse) {
-                    BE(c)->rvv.emit_rvv_vsse(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vsse_asm)) {
+                    BE(c)->rvv->emit_rvv_vsse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vsse)) {
+                    BE(c)->rvv->emit_rvv_vsse(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_RVV_VLUXEI:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vluxei_asm) {
-                    BE(c)->rvv.emit_rvv_vluxei_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vluxei) {
-                    BE(c)->rvv.emit_rvv_vluxei(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vluxei_asm)) {
+                    BE(c)->rvv->emit_rvv_vluxei_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vluxei)) {
+                    BE(c)->rvv->emit_rvv_vluxei(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_RVV_VSUXEI:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vsuxei_asm) {
-                    BE(c)->rvv.emit_rvv_vsuxei_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vsuxei) {
-                    BE(c)->rvv.emit_rvv_vsuxei(c, phys_dst, phys_src1, phys_src2, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vsuxei_asm)) {
+                    BE(c)->rvv->emit_rvv_vsuxei_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vsuxei)) {
+                    BE(c)->rvv->emit_rvv_vsuxei(c, phys_dst, phys_src1, phys_src2, instr->imm);
                 }
                 break;
 
             case OP_RVV_VADD:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vadd_asm) {
-                    BE(c)->rvv.emit_rvv_vadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vadd) {
-                    BE(c)->rvv.emit_rvv_vadd(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vadd_asm)) {
+                    BE(c)->rvv->emit_rvv_vadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vadd)) {
+                    BE(c)->rvv->emit_rvv_vadd(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_RVV_VSUB:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vsub_asm) {
-                    BE(c)->rvv.emit_rvv_vsub_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vsub) {
-                    BE(c)->rvv.emit_rvv_vsub(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vsub_asm)) {
+                    BE(c)->rvv->emit_rvv_vsub_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vsub)) {
+                    BE(c)->rvv->emit_rvv_vsub(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_RVV_VMUL:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vmul_asm) {
-                    BE(c)->rvv.emit_rvv_vmul_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vmul) {
-                    BE(c)->rvv.emit_rvv_vmul(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vmul_asm)) {
+                    BE(c)->rvv->emit_rvv_vmul_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vmul)) {
+                    BE(c)->rvv->emit_rvv_vmul(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_RVV_VDIV:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vdiv_asm) {
-                    BE(c)->rvv.emit_rvv_vdiv_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vdiv) {
-                    BE(c)->rvv.emit_rvv_vdiv(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vdiv_asm)) {
+                    BE(c)->rvv->emit_rvv_vdiv_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vdiv)) {
+                    BE(c)->rvv->emit_rvv_vdiv(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_RVV_VAND:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vand_asm) {
-                    BE(c)->rvv.emit_rvv_vand_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vand) {
-                    BE(c)->rvv.emit_rvv_vand(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vand_asm)) {
+                    BE(c)->rvv->emit_rvv_vand_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vand)) {
+                    BE(c)->rvv->emit_rvv_vand(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_RVV_VOR:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vor_asm) {
-                    BE(c)->rvv.emit_rvv_vor_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vor) {
-                    BE(c)->rvv.emit_rvv_vor(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vor_asm)) {
+                    BE(c)->rvv->emit_rvv_vor_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vor)) {
+                    BE(c)->rvv->emit_rvv_vor(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_RVV_VXOR:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vxor_asm) {
-                    BE(c)->rvv.emit_rvv_vxor_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vxor) {
-                    BE(c)->rvv.emit_rvv_vxor(c, phys_dst, phys_src1, phys_src2);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vxor_asm)) {
+                    BE(c)->rvv->emit_rvv_vxor_asm(c, phys_dst, phys_src1, phys_src2, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vxor)) {
+                    BE(c)->rvv->emit_rvv_vxor(c, phys_dst, phys_src1, phys_src2);
                 }
                 break;
 
             case OP_RVV_VCMP:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vcmp_asm) {
-                    BE(c)->rvv.emit_rvv_vcmp_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vcmp) {
-                    BE(c)->rvv.emit_rvv_vcmp(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1));
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vcmp_asm)) {
+                    BE(c)->rvv->emit_rvv_vcmp_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vcmp)) {
+                    BE(c)->rvv->emit_rvv_vcmp(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1));
                 }
                 break;
 
             case OP_RVV_VREDSUM:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vredsum_asm) {
-                    BE(c)->rvv.emit_rvv_vredsum_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vredsum) {
-                    BE(c)->rvv.emit_rvv_vredsum(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vredsum_asm)) {
+                    BE(c)->rvv->emit_rvv_vredsum_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vredsum)) {
+                    BE(c)->rvv->emit_rvv_vredsum(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_RVV_VMV_V_X:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vmv_v_x_asm) {
-                    BE(c)->rvv.emit_rvv_vmv_v_x_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vmv_v_x) {
-                    BE(c)->rvv.emit_rvv_vmv_v_x(c, phys_dst, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vmv_v_x_asm)) {
+                    BE(c)->rvv->emit_rvv_vmv_v_x_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vmv_v_x)) {
+                    BE(c)->rvv->emit_rvv_vmv_v_x(c, phys_dst, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_RVV_VFMV_V_F:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vfmv_v_f_asm) {
-                    BE(c)->rvv.emit_rvv_vfmv_v_f_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vfmv_v_f) {
-                    BE(c)->rvv.emit_rvv_vfmv_v_f(c, phys_dst, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vfmv_v_f_asm)) {
+                    BE(c)->rvv->emit_rvv_vfmv_v_f_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vfmv_v_f)) {
+                    BE(c)->rvv->emit_rvv_vfmv_v_f(c, phys_dst, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_RVV_VMV_X_S:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vmv_x_s_asm) {
-                    BE(c)->rvv.emit_rvv_vmv_x_s_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vmv_x_s) {
-                    BE(c)->rvv.emit_rvv_vmv_x_s(c, phys_dst, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vmv_x_s_asm)) {
+                    BE(c)->rvv->emit_rvv_vmv_x_s_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vmv_x_s)) {
+                    BE(c)->rvv->emit_rvv_vmv_x_s(c, phys_dst, phys_src1, instr->imm);
                 }
                 break;
 
             case OP_RVV_VFMV_F_S:
-                if (c->emit_asm && BE(c)->rvv.emit_rvv_vfmv_f_s_asm) {
-                    BE(c)->rvv.emit_rvv_vfmv_f_s_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->rvv.emit_rvv_vfmv_f_s) {
-                    BE(c)->rvv.emit_rvv_vfmv_f_s(c, phys_dst, phys_src1, instr->imm);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vfmv_f_s_asm)) {
+                    BE(c)->rvv->emit_rvv_vfmv_f_s_asm(c, phys_dst, phys_src1, instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vfmv_f_s)) {
+                    BE(c)->rvv->emit_rvv_vfmv_f_s(c, phys_dst, phys_src1, instr->imm);
                 }
                 break;
 
             /* Advanced SIMD Vector Reductions (Sprint 210) */
             case OP_V128_HADD:
-                if (c->emit_asm && BE(c)->simd128.emit_v128_hadd_asm) {
-                    BE(c)->simd128.emit_v128_hadd_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_hadd) {
-                    BE(c)->simd128.emit_v128_hadd(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hadd_asm)) {
+                    BE(c)->simd128->emit_v128_hadd_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hadd)) {
+                    BE(c)->simd128->emit_v128_hadd(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_V128_HMIN:
-                if (c->emit_asm && BE(c)->simd128.emit_v128_hmin_asm) {
-                    BE(c)->simd128.emit_v128_hmin_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_hmin) {
-                    BE(c)->simd128.emit_v128_hmin(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hmin_asm)) {
+                    BE(c)->simd128->emit_v128_hmin_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hmin)) {
+                    BE(c)->simd128->emit_v128_hmin(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_V128_HMAX:
-                if (c->emit_asm && BE(c)->simd128.emit_v128_hmax_asm) {
-                    BE(c)->simd128.emit_v128_hmax_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_hmax) {
-                    BE(c)->simd128.emit_v128_hmax(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hmax_asm)) {
+                    BE(c)->simd128->emit_v128_hmax_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hmax)) {
+                    BE(c)->simd128->emit_v128_hmax(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_V128_LOAD_STRIDED:
-                if (c->emit_asm && BE(c)->simd128.emit_v128_load_strided_asm) {
-                    BE(c)->simd128.emit_v128_load_strided_asm(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_load_strided) {
-                    BE(c)->simd128.emit_v128_load_strided(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_load_strided_asm)) {
+                    BE(c)->simd128->emit_v128_load_strided_asm(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_load_strided)) {
+                    BE(c)->simd128->emit_v128_load_strided(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_V128_STORE_STRIDED:
-                if (c->emit_asm && BE(c)->simd128.emit_v128_store_strided_asm) {
-                    BE(c)->simd128.emit_v128_store_strided_asm(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_store_strided) {
-                    BE(c)->simd128.emit_v128_store_strided(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_store_strided_asm)) {
+                    BE(c)->simd128->emit_v128_store_strided_asm(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_store_strided)) {
+                    BE(c)->simd128->emit_v128_store_strided(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64);
                 }
                 break;
 
             case OP_V128_GATHER:
-                if (c->emit_asm && BE(c)->simd128.emit_v128_gather_asm) {
-                    BE(c)->simd128.emit_v128_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_gather) {
-                    BE(c)->simd128.emit_v128_gather(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_gather_asm)) {
+                    BE(c)->simd128->emit_v128_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_gather)) {
+                    BE(c)->simd128->emit_v128_gather(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
                 }
                 break;
 
             case OP_V128_SCATTER:
-                if (c->emit_asm && BE(c)->simd128.emit_v128_scatter_asm) {
-                    BE(c)->simd128.emit_v128_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_scatter) {
-                    BE(c)->simd128.emit_v128_scatter(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_scatter_asm)) {
+                    BE(c)->simd128->emit_v128_scatter_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_scatter)) {
+                    BE(c)->simd128->emit_v128_scatter(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
                 }
                 break;
 
             case OP_V128_CMP:
-                if (c->emit_asm && BE(c)->simd128.emit_v128_cmp_asm) {
-                    BE(c)->simd128.emit_v128_cmp_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, (int)instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_cmp) {
-                    BE(c)->simd128.emit_v128_cmp(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, (int)instr->imm, (int)instr->imm64);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_cmp_asm)) {
+                    BE(c)->simd128->emit_v128_cmp_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, (int)instr->imm, (int)instr->imm64, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_cmp)) {
+                    BE(c)->simd128->emit_v128_cmp(c, phys_dst, phys_src1, phys_src2, (int)instr->cond, (int)instr->imm, (int)instr->imm64);
                 }
                 break;
 
@@ -3041,46 +3041,46 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 int spill_mask = regalloc_get_spill_slot_for_temp(&c->regalloc, (uint32_t)instr->imm64);
                 if (spill_mask >= 0) {
                     int32_t slot_off = spill_base_offset + (spill_mask + 1) * 8;
-                    if (BE(c)->simd128.emit_vload) {
-                        BE(c)->simd128.emit_vload(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
+                    if ((BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
+                        BE(c)->simd128->emit_vload(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
                     }
                     phys_mask = BE(c)->fp_scratch_reg2;
                 }
-                if (c->emit_asm && BE(c)->simd128.emit_v128_select_asm) {
-                    BE(c)->simd128.emit_v128_select_asm(c, phys_dst, phys_src1, phys_src2, phys_mask, (int)instr->imm, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_v128_select) {
-                    BE(c)->simd128.emit_v128_select(c, phys_dst, phys_src1, phys_src2, phys_mask, (int)instr->imm);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_select_asm)) {
+                    BE(c)->simd128->emit_v128_select_asm(c, phys_dst, phys_src1, phys_src2, phys_mask, (int)instr->imm, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_select)) {
+                    BE(c)->simd128->emit_v128_select(c, phys_dst, phys_src1, phys_src2, phys_mask, (int)instr->imm);
                 }
                 break;
             }
 
             case OP_VCVT_SI2SS:
-                if (c->emit_asm && BE(c)->rvv.emit_vcvt_si2ss_asm) {
-                    BE(c)->rvv.emit_vcvt_si2ss_asm(c, phys_dst, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_cvtsi2ss) {
-                    BE(c)->simd128.emit_cvtsi2ss(c, phys_dst, phys_src1);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_vcvt_si2ss_asm)) {
+                    BE(c)->rvv->emit_vcvt_si2ss_asm(c, phys_dst, phys_src1, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsi2ss)) {
+                    BE(c)->simd128->emit_cvtsi2ss(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_VCVT_SS2SI:
-                if (c->emit_asm && BE(c)->rvv.emit_vcvt_ss2si_asm) {
-                    BE(c)->rvv.emit_vcvt_ss2si_asm(c, phys_dst, phys_src1, c->asm_out);
+                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_vcvt_ss2si_asm)) {
+                    BE(c)->rvv->emit_vcvt_ss2si_asm(c, phys_dst, phys_src1, c->asm_out);
                 }
                 break;
 
             case OP_CVTSS2SD:
-                if (c->emit_asm && BE(c)->simd128.emit_cvtss2sd_asm) {
-                    BE(c)->simd128.emit_cvtss2sd_asm(c, phys_dst, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_cvtss2sd) {
-                    BE(c)->simd128.emit_cvtss2sd(c, phys_dst, phys_src1);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtss2sd_asm)) {
+                    BE(c)->simd128->emit_cvtss2sd_asm(c, phys_dst, phys_src1, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtss2sd)) {
+                    BE(c)->simd128->emit_cvtss2sd(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_CVTSD2SS:
-                if (c->emit_asm && BE(c)->simd128.emit_cvtsd2ss_asm) {
-                    BE(c)->simd128.emit_cvtsd2ss_asm(c, phys_dst, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && BE(c)->simd128.emit_cvtsd2ss) {
-                    BE(c)->simd128.emit_cvtsd2ss(c, phys_dst, phys_src1);
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsd2ss_asm)) {
+                    BE(c)->simd128->emit_cvtsd2ss_asm(c, phys_dst, phys_src1, c->asm_out);
+                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsd2ss)) {
+                    BE(c)->simd128->emit_cvtsd2ss(c, phys_dst, phys_src1);
                 }
                 break;
 
@@ -3100,14 +3100,14 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
 
             case OP_CVTTSD2SS:
-                if (!c->emit_asm && BE(c)->simd128.emit_cvttsd2ss) {
-                    BE(c)->simd128.emit_cvttsd2ss(c, phys_dst, phys_src1);
+                if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvttsd2ss)) {
+                    BE(c)->simd128->emit_cvttsd2ss(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_VCMPSS:
-                if (BE(c)->simd128.emit_vcmpss_asm) {
-                    BE(c)->simd128.emit_vcmpss_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
+                if ((BE(c)->simd128 && BE(c)->simd128->emit_vcmpss_asm)) {
+                    BE(c)->simd128->emit_vcmpss_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_out);
                 }
                 break;
 
@@ -3136,7 +3136,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                         for (size_t li = 0; li < c->user_label_offset_count; li++) {
                             if (c->user_label_offsets[li].func_idx == (size_t)owner_fn &&
                                 c->user_label_offsets[li].ir_label == instr->label_idx) {
-                                BE(c)->simd128.patch_jmp(c, patch_pos,
+                                BE(c)->simd128->patch_jmp(c, patch_pos,
                                                   c->user_label_offsets[li].text_offset);
                                 found = true;
                                 break;
@@ -3148,7 +3148,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                     } else if (instr->label_idx < label_count) {
                         size_t label_idx = instr->label_idx;
                         if (label_defined[label_idx]) {
-                            BE(c)->simd128.patch_jmp(c, patch_pos, label_offsets[label_idx]);
+                            BE(c)->simd128->patch_jmp(c, patch_pos, label_offsets[label_idx]);
                         } else {
                             if (label_patch_counts[label_idx] >= label_patch_caps[label_idx]) {
                                 size_t new_cap = label_patch_caps[label_idx] ? label_patch_caps[label_idx] * 2 : 4;
@@ -3306,7 +3306,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                                          zero_cc_frame_disp(c, -c->lowering.fp_snap_off));
                     }
                     for (size_t j = 0; j < label_patch_counts[label_idx]; j++) {
-                        BE(c)->simd128.patch_jmp(c, label_patches[label_idx][j], label_offsets[label_idx]);
+                        BE(c)->simd128->patch_jmp(c, label_patches[label_idx][j], label_offsets[label_idx]);
                     }
                     label_patch_counts[label_idx] = 0;
                     if (c->user_label_offset_count < 256) {
@@ -3367,7 +3367,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 if (instr->label_idx < label_count) {
                     size_t label_idx = instr->label_idx;
                     if (label_defined[label_idx]) {
-                        BE(c)->simd128.patch_jmp(c, patch_pos, label_offsets[label_idx]);
+                        BE(c)->simd128->patch_jmp(c, patch_pos, label_offsets[label_idx]);
                     } else {
                         if (label_patch_counts[label_idx] >= label_patch_caps[label_idx]) {
                             size_t new_cap = label_patch_caps[label_idx] ? label_patch_caps[label_idx] * 2 : 4;
@@ -3411,7 +3411,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 size_t patch_pos = BE(c)->core.emit_lea_label(c, s2);
                 BE(c)->core.emit_store(c, s2, phys_src1, 1 * w);
                 BE(c)->core.emit_mov_imm(c, ret_reg, 0);
-                BE(c)->simd128.patch_jmp(c, patch_pos, BE(c)->core.get_code_offset(c));
+                BE(c)->simd128->patch_jmp(c, patch_pos, BE(c)->core.get_code_offset(c));
                 break;
             }
 
@@ -3456,7 +3456,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 BE(c)->core.emit_mov_reg(c, BE(c)->sp_reg, phys_src2);
                 if (c->isa == ISA_X86_64) {
                     size_t patch_pos = BE(c)->core.emit_jmp(c, "");
-                    BE(c)->simd128.patch_jmp(c, patch_pos, target_off);
+                    BE(c)->simd128->patch_jmp(c, patch_pos, target_off);
                 } else if (c->isa == ISA_AARCH64) {
                     zero_cc_aarch64_emit_nonlocal_goto_jump(c, target_off);
                 } else if (c->isa == ISA_RISCV64) {
@@ -3603,8 +3603,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                     BE(c)->core.emit_store(c, g64_dhi, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off + 4));
                 }
             } else if (regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest) == REG_CLASS_VEC) {
-                if (BE(c)->simd128.emit_vstore) {
-                    BE(c)->simd128.emit_vstore(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
+                if ((BE(c)->simd128 && BE(c)->simd128->emit_vstore)) {
+                    BE(c)->simd128->emit_vstore(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
                 }
             } else if (regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest) == REG_CLASS_XMM) {
                 if (BE(c)->core.emit_store_fp) {

@@ -23,8 +23,8 @@ bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, int cidx) {
 
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                   int32_t spill_base_offset, int *call_idx) {
-    if (!c->emit_asm && BE(c)->simd256.emit_v256_zeroupper && zc_call_wants_vzeroupper(c, *call_idx))
-        BE(c)->simd256.emit_v256_zeroupper(c);
+    if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_zeroupper) && zc_call_wants_vzeroupper(c, *call_idx))
+        BE(c)->simd256->emit_v256_zeroupper(c);
     /* Extract function name from imm64 (stored as pointer during lowering) */
     const char *fn_name = (const char *)(intptr_t)instr->imm64;
 
@@ -138,12 +138,12 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);
             if (fp_arg_reg < 0) fp_arg_reg = f;
             /* Load FP arg from stack slot into FP register */
-            if ((spill_raw >> 24) == ZC_FPSLOT_V512 && BE(c)->avx512.emit_v512_load) {
-                BE(c)->avx512.emit_v512_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
-            } else if ((spill_raw >> 24) == ZC_FPSLOT_V256 && BE(c)->simd256.emit_v256_load) {
-                BE(c)->simd256.emit_v256_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
-            } else if ((spill_raw >> 24) == ZC_FPSLOT_V128 && BE(c)->simd128.emit_vload) {
-                BE(c)->simd128.emit_vload(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            if ((spill_raw >> 24) == ZC_FPSLOT_V512 && (BE(c)->avx512 && BE(c)->avx512->emit_v512_load)) {
+                BE(c)->avx512->emit_v512_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            } else if ((spill_raw >> 24) == ZC_FPSLOT_V256 && (BE(c)->simd256 && BE(c)->simd256->emit_v256_load)) {
+                BE(c)->simd256->emit_v256_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            } else if ((spill_raw >> 24) == ZC_FPSLOT_V128 && (BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
+                BE(c)->simd128->emit_vload(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             } else if (BE(c)->core.emit_load_fp) {
                 BE(c)->core.emit_load_fp(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             }

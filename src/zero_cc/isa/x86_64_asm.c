@@ -1011,7 +1011,7 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
          * lowering recorded the 16-byte frame slot in the call side table;
          * the 8-byte scalar move above only set the low half. */
         if (c->asm_call_seq > 0 && c->asm_call_seq - 1 < ZC_MAX_TRACKED_CALLS &&
-            c->asm_call_seq - 1 < c->lowering.ir_ctx.call_count && BE(c)->simd128.emit_vload_asm) {
+            c->asm_call_seq - 1 < c->lowering.ir_ctx.call_count && BE(c)->simd128->emit_vload_asm) {
             int vcidx = c->asm_call_seq - 1;
             int vcnt = c->lowering.ir_ctx.call_fp_spill_counts[vcidx];
             for (int f = 0; f < vcnt && f < 8; f++) {
@@ -1021,18 +1021,18 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
                 int vreg = backend_get_fp_arg_reg(BE(c), f);
                 if (vreg < 0) vreg = f;
                 if (vkind == ZC_FPSLOT_V512) {
-                    if (BE(c)->avx512.emit_v512_load_asm)
-                        BE(c)->avx512.emit_v512_load_asm(c, vreg, zero_cc_frame_base_reg(c),
+                    if (BE(c)->avx512->emit_v512_load_asm)
+                        BE(c)->avx512->emit_v512_load_asm(c, vreg, zero_cc_frame_base_reg(c),
                                                   zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
                     continue;
                 }
                 if (vkind == ZC_FPSLOT_V256) {
-                    if (BE(c)->simd256.emit_v256_load_asm)
-                        BE(c)->simd256.emit_v256_load_asm(c, vreg, zero_cc_frame_base_reg(c),
+                    if (BE(c)->simd256->emit_v256_load_asm)
+                        BE(c)->simd256->emit_v256_load_asm(c, vreg, zero_cc_frame_base_reg(c),
                                                   zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
                     continue;
                 }
-                BE(c)->simd128.emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
+                BE(c)->simd128->emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
                                       zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
             }
         }
@@ -3571,24 +3571,24 @@ void x86_init_asm_emission(ZeroCCISABackend *be) {
     be->core.emit_inc_asm = x86_emit_inc_asm;
     be->core.emit_dec_asm = x86_emit_dec_asm;
     be->core.emit_not_asm = x86_emit_not_asm;
-    be->int128.emit_add128_asm = x86_emit_add128_asm;
-    be->int128.emit_sub128_asm = x86_emit_sub128_asm;
-    be->int128.emit_mul128_asm = x86_emit_mul128_asm;
-    be->int128.emit_mul128_spilled_asm = x86_emit_mul128_spilled_asm;
-    be->int128.emit_mul128_mixed_asm = x86_emit_mul128_mixed_asm;
-    be->int128.emit_bin128_sp_asm = x86_emit_bin128_sp_asm;
-    be->int128.emit_and128_asm = x86_emit_and128_asm;
-    be->int128.emit_or128_asm = x86_emit_or128_asm;
-    be->int128.emit_xor128_asm = x86_emit_xor128_asm;
-    be->int128.emit_not128_asm = x86_emit_not128_asm;
-    be->int128.emit_neg128_asm = x86_emit_neg128_asm;
-    be->simd128.emit_mov128_asm = x86_emit_mov128_asm;
-    be->simd128.emit_mov128_imm_asm = x86_emit_mov128_imm_asm;
-    be->int128.emit_load128_asm = x86_emit_load128_asm;
-    be->int128.emit_store128_asm = x86_emit_store128_asm;
-    be->simd128.emit_zext64_128_asm = x86_emit_zext64_128_asm;
-    be->simd128.emit_sext64_128_asm = x86_emit_sext64_128_asm;
-    be->int128.emit_trunc128_64_asm = x86_emit_trunc128_64_asm;
+    be->int128->emit_add128_asm = x86_emit_add128_asm;
+    be->int128->emit_sub128_asm = x86_emit_sub128_asm;
+    be->int128->emit_mul128_asm = x86_emit_mul128_asm;
+    be->int128->emit_mul128_spilled_asm = x86_emit_mul128_spilled_asm;
+    be->int128->emit_mul128_mixed_asm = x86_emit_mul128_mixed_asm;
+    be->int128->emit_bin128_sp_asm = x86_emit_bin128_sp_asm;
+    be->int128->emit_and128_asm = x86_emit_and128_asm;
+    be->int128->emit_or128_asm = x86_emit_or128_asm;
+    be->int128->emit_xor128_asm = x86_emit_xor128_asm;
+    be->int128->emit_not128_asm = x86_emit_not128_asm;
+    be->int128->emit_neg128_asm = x86_emit_neg128_asm;
+    be->simd128->emit_mov128_asm = x86_emit_mov128_asm;
+    be->simd128->emit_mov128_imm_asm = x86_emit_mov128_imm_asm;
+    be->int128->emit_load128_asm = x86_emit_load128_asm;
+    be->int128->emit_store128_asm = x86_emit_store128_asm;
+    be->simd128->emit_zext64_128_asm = x86_emit_zext64_128_asm;
+    be->simd128->emit_sext64_128_asm = x86_emit_sext64_128_asm;
+    be->int128->emit_trunc128_64_asm = x86_emit_trunc128_64_asm;
     be->core.emit_lea_asm = x86_emit_lea_asm;
     be->core.emit_deref_asm = x86_emit_deref_asm;
     be->core.emit_call_asm = x86_emit_call_asm;
@@ -3617,55 +3617,55 @@ void x86_init_asm_emission(ZeroCCISABackend *be) {
     be->core.emit_variadic_spill_asm = x86_emit_variadic_spill_asm;
 
     /* Vector instruction emission (SSE2) */
-    be->simd128.emit_vload_asm = x86_emit_vload_asm;
-    be->simd128.emit_vstore_asm = x86_emit_vstore_asm;
-    be->simd128.emit_vaddss_asm = x86_emit_vaddss_asm;
-    be->simd128.emit_vsubss_asm = x86_emit_vsubss_asm;
-    be->simd128.emit_vmulss_asm = x86_emit_vmulss_asm;
-    be->simd128.emit_vdivss_asm = x86_emit_vdivss_asm;
-    be->simd128.emit_vaddps_asm = x86_emit_vaddps_asm;
-    be->simd128.emit_vsubps_asm = x86_emit_vsubps_asm;
-    be->simd128.emit_vmulps_asm = x86_emit_vmulps_asm;
-    be->simd128.emit_vdivps_asm = x86_emit_vdivps_asm;
-    be->simd128.emit_vaddsd_asm = x86_emit_vaddsd_asm;
-    be->simd128.emit_vsubsd_asm = x86_emit_vsubsd_asm;
-    be->simd128.emit_vmulsd_asm = x86_emit_vmulsd_asm;
-    be->simd128.emit_vdivsd_asm = x86_emit_vdivsd_asm;
-    be->simd128.emit_vaddpd_asm = x86_emit_vaddpd_asm;
-    be->simd128.emit_vsubpd_asm = x86_emit_vsubpd_asm;
-    be->simd128.emit_vmulpd_asm = x86_emit_vmulpd_asm;
-    be->simd128.emit_vdivpd_asm = x86_emit_vdivpd_asm;
-    be->simd128.emit_vmovss_asm = x86_emit_vmovss_asm;
-    be->simd128.emit_vmovsd_asm = x86_emit_vmovsd_asm;
-    be->simd128.emit_vmovaps_asm = x86_emit_vmovaps_asm;
-    be->simd128.emit_vmovapd_asm = x86_emit_vmovapd_asm;
-    be->simd128.emit_vandps_asm = x86_emit_vandps_asm;
-    be->simd128.emit_vorps_asm = x86_emit_vorps_asm;
-    be->simd128.emit_vxorps_asm = x86_emit_vxorps_asm;
-    be->rvv.emit_vshufps_asm = x86_emit_vshufps_asm;
-    be->rvv.emit_vcvt_si2ss_asm = x86_emit_vcvt_si2ss_asm;
-    be->rvv.emit_vcvt_ss2si_asm = x86_emit_vcvt_ss2si_asm;
-    be->simd128.emit_cvtss2sd_asm = x86_emit_cvtss2sd_asm;
-    be->simd128.emit_cvtsd2ss_asm = x86_emit_cvtsd2ss_asm;
+    be->simd128->emit_vload_asm = x86_emit_vload_asm;
+    be->simd128->emit_vstore_asm = x86_emit_vstore_asm;
+    be->simd128->emit_vaddss_asm = x86_emit_vaddss_asm;
+    be->simd128->emit_vsubss_asm = x86_emit_vsubss_asm;
+    be->simd128->emit_vmulss_asm = x86_emit_vmulss_asm;
+    be->simd128->emit_vdivss_asm = x86_emit_vdivss_asm;
+    be->simd128->emit_vaddps_asm = x86_emit_vaddps_asm;
+    be->simd128->emit_vsubps_asm = x86_emit_vsubps_asm;
+    be->simd128->emit_vmulps_asm = x86_emit_vmulps_asm;
+    be->simd128->emit_vdivps_asm = x86_emit_vdivps_asm;
+    be->simd128->emit_vaddsd_asm = x86_emit_vaddsd_asm;
+    be->simd128->emit_vsubsd_asm = x86_emit_vsubsd_asm;
+    be->simd128->emit_vmulsd_asm = x86_emit_vmulsd_asm;
+    be->simd128->emit_vdivsd_asm = x86_emit_vdivsd_asm;
+    be->simd128->emit_vaddpd_asm = x86_emit_vaddpd_asm;
+    be->simd128->emit_vsubpd_asm = x86_emit_vsubpd_asm;
+    be->simd128->emit_vmulpd_asm = x86_emit_vmulpd_asm;
+    be->simd128->emit_vdivpd_asm = x86_emit_vdivpd_asm;
+    be->simd128->emit_vmovss_asm = x86_emit_vmovss_asm;
+    be->simd128->emit_vmovsd_asm = x86_emit_vmovsd_asm;
+    be->simd128->emit_vmovaps_asm = x86_emit_vmovaps_asm;
+    be->simd128->emit_vmovapd_asm = x86_emit_vmovapd_asm;
+    be->simd128->emit_vandps_asm = x86_emit_vandps_asm;
+    be->simd128->emit_vorps_asm = x86_emit_vorps_asm;
+    be->simd128->emit_vxorps_asm = x86_emit_vxorps_asm;
+    be->rvv->emit_vshufps_asm = x86_emit_vshufps_asm;
+    be->rvv->emit_vcvt_si2ss_asm = x86_emit_vcvt_si2ss_asm;
+    be->rvv->emit_vcvt_ss2si_asm = x86_emit_vcvt_ss2si_asm;
+    be->simd128->emit_cvtss2sd_asm = x86_emit_cvtss2sd_asm;
+    be->simd128->emit_cvtsd2ss_asm = x86_emit_cvtsd2ss_asm;
     be->core.emit_fp_cvth2d_asm = x86_emit_fp_cvth2d_asm;
     be->core.emit_fp_cvtd2h_asm = x86_emit_fp_cvtd2h_asm;
-    be->simd128.emit_vcmpss_asm = x86_emit_vcmpss_asm;
-    be->simd128.emit_vcmpsd_asm = x86_emit_vcmpsd_asm;
-    be->simd128.emit_vpaddb_asm = x86_emit_vpaddb_asm;
-    be->simd128.emit_vpsubb_asm = x86_emit_vpsubb_asm;
-    be->simd128.emit_vpaddw_asm = x86_emit_vpaddw_asm;
-    be->simd128.emit_vpsubw_asm = x86_emit_vpsubw_asm;
-    be->simd128.emit_vpmullw_asm = x86_emit_vpmullw_asm;
-    be->simd128.emit_vpaddd_asm = x86_emit_vpaddd_asm;
-    be->simd128.emit_vpsubd_asm = x86_emit_vpsubd_asm;
-    be->simd128.emit_vpmulld_asm = x86_emit_vpmulld_asm;
-    be->simd128.emit_v128_hadd_asm = x86_emit_v128_hadd_asm;
-    be->simd128.emit_v128_hmin_asm = x86_emit_v128_hmin_asm;
-    be->simd128.emit_v128_hmax_asm = x86_emit_v128_hmax_asm;
-    be->simd128.emit_v128_load_strided_asm = x86_emit_v128_load_strided_asm;
-    be->simd128.emit_v128_store_strided_asm = x86_emit_v128_store_strided_asm;
-    be->simd128.emit_v128_gather_asm = x86_emit_v128_gather_asm;
-    be->simd128.emit_v128_scatter_asm = x86_emit_v128_scatter_asm;
-    be->simd128.emit_v128_cmp_asm = x86_emit_v128_cmp_asm;
-    be->simd128.emit_v128_select_asm = x86_emit_v128_select_asm;
+    be->simd128->emit_vcmpss_asm = x86_emit_vcmpss_asm;
+    be->simd128->emit_vcmpsd_asm = x86_emit_vcmpsd_asm;
+    be->simd128->emit_vpaddb_asm = x86_emit_vpaddb_asm;
+    be->simd128->emit_vpsubb_asm = x86_emit_vpsubb_asm;
+    be->simd128->emit_vpaddw_asm = x86_emit_vpaddw_asm;
+    be->simd128->emit_vpsubw_asm = x86_emit_vpsubw_asm;
+    be->simd128->emit_vpmullw_asm = x86_emit_vpmullw_asm;
+    be->simd128->emit_vpaddd_asm = x86_emit_vpaddd_asm;
+    be->simd128->emit_vpsubd_asm = x86_emit_vpsubd_asm;
+    be->simd128->emit_vpmulld_asm = x86_emit_vpmulld_asm;
+    be->simd128->emit_v128_hadd_asm = x86_emit_v128_hadd_asm;
+    be->simd128->emit_v128_hmin_asm = x86_emit_v128_hmin_asm;
+    be->simd128->emit_v128_hmax_asm = x86_emit_v128_hmax_asm;
+    be->simd128->emit_v128_load_strided_asm = x86_emit_v128_load_strided_asm;
+    be->simd128->emit_v128_store_strided_asm = x86_emit_v128_store_strided_asm;
+    be->simd128->emit_v128_gather_asm = x86_emit_v128_gather_asm;
+    be->simd128->emit_v128_scatter_asm = x86_emit_v128_scatter_asm;
+    be->simd128->emit_v128_cmp_asm = x86_emit_v128_cmp_asm;
+    be->simd128->emit_v128_select_asm = x86_emit_v128_select_asm;
 }
