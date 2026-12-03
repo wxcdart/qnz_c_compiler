@@ -840,7 +840,12 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             clone->lto_param_const_val[p] = p_val[p];
                             if (p_is_c[p]) {
                                 char part[32];
-                                snprintf(part, sizeof(part), "_p%zu_%ld", p, (long)p_val[p]);
+                                if (p_val[p] < 0) {
+                                    uint64_t mag = (uint64_t)0 - (uint64_t)p_val[p];
+                                    snprintf(part, sizeof(part), "_p%zu_n%llu", p, (unsigned long long)mag);
+                                } else {
+                                    snprintf(part, sizeof(part), "_p%zu_%llu", p, (unsigned long long)p_val[p]);
+                                }
                                 strncat(suffix, part, sizeof(suffix) - strlen(suffix) - 1);
                             }
                         }
