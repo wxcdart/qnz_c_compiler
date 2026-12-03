@@ -19,11 +19,11 @@ ZeroCC is feature-complete for a freestanding C99/C11/C23 compiler with GNU exte
 - GNU extensions: statement expressions, labels-as-values/computed goto, nested functions + trampolines, K&R definitions, `__builtin_*`, `__attribute__((aligned/section/alias/vector_size/ms_abi/sysv_abi))`, asm labels, digit separators
 
 ### IR, optimization & codegen
-- 385-opcode flat `Instr` IR (non-SSA, lazy versioned CFG + dominators), call args and inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL` (side tables removed)
+- 504-opcode flat `Instr` IR (non-SSA, lazy versioned CFG + dominators), call args and inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL` (side tables removed)
 - `-O0`…`-O3` (default `-O1`): constant folding, DCE, copy propagation, mem2reg, CSE, GVN (TBAA), SCCP, LICM, branchless, strength reduction, branch simplify, loop unroll (full + partial w/ remainder peel), auto-vectorize, small-function inlining
 - `-flto`: cross-TU inlining, IPCP, global constant propagation, dead branch/function/global elimination
-- SIMD auto-vectorization: SSE2/SSE4.1, AVX2, AVX-512 (EVEX, opmasks), NEON, SVE/SVE2, RVV 1.0; vendor intrinsics `<immintrin.h>`, `<arm_neon.h>`
-- `__int128`/`__uint128_t`/`__float128`, two-unit ABI, `__builtin_{add,sub,mul}_overflow`
+- SIMD auto-vectorization & vendor intrinsics: SSE2/SSE4.1, AVX2, AVX-512 (F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16, incl. scalar `_sh` EVEX, complex, conversions, compares, embedded rounding), NEON, SVE/SVE2, RVV 1.0; SysV `__m128`/`__m256`/`__m512` pass/return + stack-overflow + `va_arg` (16/32/64B), size-aligned vector frames, per-function `vzeroupper`; `<immintrin.h>`, `<arm_neon.h>`
+- `__int128`/`__uint128_t`/`__float128`, `_Float16` (x86-64 scalar binary16 via F16C, `f16` suffix), two-unit ABI, `__builtin_{add,sub,mul}_overflow`
 
 ### Multi-ISA backend & runtime
 - x86-64, AArch64, AArch32, RISC-V 64, RISC-V 32 — assembly (`-S`) and raw binary (`-c`) emitters, differential-tested under QEMU
@@ -93,12 +93,9 @@ See [`docs/okf/architecture-pipeline.md`](./okf/architecture-pipeline.md), [`doc
 Remaining active work streams (architectural detail in `docs/okf/`):
 
 1. **Advanced optimizer**: tail-call optimization, ADCE, SROA/DSE, loop unswitching/peeling/fusion refinements
-2. **SIMD vendor intrinsics & wider vectors**: `<immintrin.h>`/`<arm_neon.h>` parity, SVE, RVV, and remaining AVX-512 gaps:
+2. **SIMD vendor intrinsics & wider vectors**: `<arm_neon.h>` / SVE / RVV parity and remaining AVX-512 / half-float gaps:
    - Extended vector register file (`zmm16–zmm31` / `ymm16–ymm31` / `xmm16–xmm31`) in the register allocator (`EVEX.R'`/`V'`/`X`)
-   - AVX-512VL 128/256-bit masked integer ops, masked loads/stores, and masked comparisons
-   - Common AVX-512F/DQ intrinsics: masked/rounding/broadcast FMA (`vfmadd*`), FP↔int conversions (`_mm512_cvtps_epi32`, `_mm512_cvtepi32_ps`, etc.), shifts & `vpternlogd`/`q`, and horizontal reductions (`_mm512_reduce_add_*`)
-   - ABI & frame support: `__m512`/`__m512d`/`__m512i` System V AMD64 pass/return in `zmm0–zmm7`, dynamic 64-byte stack realignment (`and $-64, %rsp`) for `_Alignas(64)` / `vmovaps`, and `vzeroupper` emission on `used_avx512` exit/calls
-   - Optional newer extensions (on demand): `AVX512_VNNI`, `AVX512_VPOPCNTDQ`, `AVX512_VBMI`/`VBMI2`, `AVX512_BF16`, `AVX512_FP16`
+   - Remaining AVX-512 / half-float details: `vpermt2b`, `_Float16` gcc `xmm` call ABI (currently GPR), and `__bf16` scalar type
 3. **Cross-platform portability**: Windows PE/COFF & macOS Mach-O backends are complete; continued hardening of the Linux-host verification harness
 4. **GPU compute**: standalone `zero_gpu` repository (PTX & SPIR-V), driven by ZeroCC host binaries via GPU runtime APIs (`libcuda.so`, `libvulkan.so`, `libOpenCL.so`)
 5. **Toolchain independence burn-down**: flip x86-64 default to `--zerocc-link`, pin the reference gcc oracle as a build artifact, complete the remaining `zero_san` phases only if the goal shifts to a production toolchain

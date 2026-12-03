@@ -11,7 +11,7 @@ ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) u
 - **zero_rt**: freestanding runtime (heap, strings, stdio, C11/POSIX threads, int128, complex division) compiled by zerocc itself
 - **Inline assembly** (GNU extended asm, Phases 1–3), **AddressSanitizer / UBSan** target-side traps, **stack protector**
 - **Optimization levels** `-O0`…`-O3` (constant folding, DCE, copy propagation, mem2reg, CSE, GVN, LICM, branchless, strength reduction, loop unroll, auto-vectorization, small-function inlining); `-flto` cross-TU LTO/IPCP
-- **__int128**, `__float128`, `_Complex`, `_Thread_local`, `_Atomic`, `_Generic`, `_Alignas`, VLAs, designated initializers, statement expressions, nested functions, computed goto
+- **__int128**, `__float128`, `_Float16` (x86-64), `_Complex`, `_Thread_local`, `_Atomic`, `_Generic`, `_Alignas`, VLAs, designated initializers, statement expressions, nested functions, computed goto, GNU vectors (`__m128`/`__m256`/`__m512`, SysV ABI & `va_arg`, AVX-512 F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16)
 - Full C23: `true`/`false`, `nullptr`, `constexpr`, `typeof`/`typeof_unqual`, `#embed`, `#warning`, `#error`, empty `{}` initializers, `[[attr]]` attributes
 - **Hermetic static-musl host** binary; **in-process ELF dynamic loader** (`dynlink.c`) so statically-linked JIT code can `dlopen()` real `.so` libraries
 
@@ -127,7 +127,7 @@ make test-isa-qemu      # Raw-emitter QEMU gate (all ISAs; needs cross toolchain
 make test-isa128        # Cross-ISA __int128 gate
 make test-avx512        # AVX-512 EVEX encoding differential gate
 make test-dlfcn-isa     # Cross-ISA dynamic loading gate (all ISAs under QEMU)
-make audit-self-host    # Self-hosting compilation audit of all 76 TUs with zerocc -c
+make audit-self-host    # Self-hosting compilation audit of all 99 TUs with zerocc -c
 make test-self-host     # 3-stage self-hosting fixed-point bootstrap gate
 make test-self-host-ownlink # Own-linker 3-stage self-hosting fixed-point bootstrap gate
 make asan               # ASan+UBSan build of the compiler itself (run after core-pipeline changes)
@@ -152,6 +152,7 @@ make asan               # ASan+UBSan build of the compiler itself (run after cor
 | Own linker & archiver (`make test-linker`) | ✅ Pass |
 | Cross-ISA raw-emitter QEMU (`make test-isa-qemu`) | ✅ Pass |
 | Cross-ISA `__int128` (`make test-isa128`) | ✅ Pass |
+| AVX-512 EVEX encoding differential (`make test-avx512`) | ✅ Pass |
 | Cross-ISA dynamic loading (`make test-dlfcn-isa`) | ✅ Pass |
 | GCC c-torture conformance (`make test-torture`) | ✅ Pass |
 | Type-tag / loop-unroll / sret verifiers | ✅ Pass |
@@ -305,13 +306,13 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 ## Future Roadmap
 
-Tracked in [`docs/ZEROCC_Development_Plan.md`](docs/ZEROCC_Development_Plan.md): tail-call optimization, ADCE, SROA/DSE, vendor intrinsics (`<immintrin.h>`, `<arm_neon.h>`), wider vector targets (AVX2/AVX-512, SVE), and the standalone GPU compiler repository (`zero_gpu`, PTX & SPIR-V).
+Tracked in [`docs/ZEROCC_Development_Plan.md`](docs/ZEROCC_Development_Plan.md): tail-call refinements, SROA, extended `zmm16–zmm31` register allocation, `<arm_neon.h>`/SVE/RVV intrinsic parity, and the standalone GPU compiler repository (`zero_gpu`, PTX & SPIR-V).
 
 ## Self-Hosting
 
 ZeroCC is fully self-hosting and reproducible:
 - `zero_rt` is compiled **by zerocc itself** across target ISAs, archived with `zerocc --ar`, and `--zerocc-link` produces static executables with no host libc.
-- ZeroCC compiles all 76 translation units in `src/` (`make audit-self-host`), builds `zerocc-stage1`, and compiles `zerocc-stage2` with Stage 1 == Stage 2 **100% bit-for-bit identical** (`make test-self-host`).
+- ZeroCC compiles all 99 translation units in `src/` (`make audit-self-host`), builds `zerocc-stage1`, and compiles `zerocc-stage2` with Stage 1 == Stage 2 **100% bit-for-bit identical** (`make test-self-host`).
 - ZeroCC's own static linker links all compiler objects + libc into a standalone static binary, **100% bit-for-bit identical fixed point** (`make test-self-host-ownlink`).
 
 ## License
