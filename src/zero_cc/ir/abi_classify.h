@@ -103,11 +103,25 @@ static inline ABIStructClassification abi_classify_arg(ZeroCCISA isa, const Zero
     }
 
     if (type->tag != TYPE_STRUCT) {
-        result.count = 1;
-        if (type->tag == TYPE_FLOAT || type->tag == TYPE_DOUBLE) {
-            result.classes[0] = ABI_CLASS_SSE;
+        if (type->size > 8) {
+            /* 16-byte wide FP types (__float128, _Float128, _Float64x):
+             * two consecutive SSE eightbytes (xmmN:xmmN+1), matching gcc's
+             * System V ABI for 16-byte floating-point arguments/returns. */
+            result.count = 2;
+            if (type->tag == TYPE_FLOAT || type->tag == TYPE_DOUBLE) {
+                result.classes[0] = ABI_CLASS_SSE;
+                result.classes[1] = ABI_CLASS_SSE;
+            } else {
+                result.classes[0] = ABI_CLASS_INTEGER;
+                result.classes[1] = ABI_CLASS_INTEGER;
+            }
         } else {
-            result.classes[0] = ABI_CLASS_INTEGER;
+            result.count = 1;
+            if (type->tag == TYPE_FLOAT || type->tag == TYPE_DOUBLE) {
+                result.classes[0] = ABI_CLASS_SSE;
+            } else {
+                result.classes[0] = ABI_CLASS_INTEGER;
+            }
         }
         return result;
     }

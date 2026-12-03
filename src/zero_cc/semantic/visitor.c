@@ -287,6 +287,14 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     res->details.array.base = el;
                     res->details.array.count = 2;
                 }
+            } else if (vsuf & 32 && !(vsuf & 1)) {
+                /* __float128 literal via Q/q suffix (GCC extension): the
+                 * 16-byte __float128 object model (value in the low 8 bytes).
+                 * Bit 5 (0x20) is set by the lexer for `6.0Q`/`6.0q`;
+                 * bit 0 (0x01) would indicate _Float32 (`1.0f32`), which is
+                 * handled by the vsuf & 1 branch below. */
+                res = type_double(ctx->perm_arena);
+                if (res) res->is_float128 = true;
             } else if (vsuf & 128) {
                 res = type_double(ctx->perm_arena);
                 if (res) res->is_float128 = true;

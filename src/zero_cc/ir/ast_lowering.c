@@ -548,6 +548,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if (zc_half_xmm_abi(c, &sym->type)) {
                         can_promote_params = false; break;
                     }
+                    /* __float128 / _Float128 / _Float64x: 16-byte FP type
+                     * passed in 2 consecutive XMM registers. The promoted
+                     * vreg model has no (lo,hi) pair form for FP registers
+                     * - use the frame path (PARAM_SAVE_FP x2) like __int128. */
+                    if (sym->type.is_float128) {
+                        can_promote_params = false; break;
+                    }
                     bool is_fp = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
                     if (is_fp) {
                         if (sym->type.tag == TYPE_FLOAT) { can_promote_params = false; break; }
@@ -1000,6 +1007,28 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     stack_idx++;
                 }
                 xmm_idx++;
+            } else if (sym->type.is_float128 && xmm_idx + 1 < BE(c)->conv->fp_arg_reg_count) {
+                /* __float128 / _Float128 / _Float64x parameter: 16 bytes =
+                 * 2 consecutive FP registers (xmmN:xmmN+1), matching gcc's
+                 * System V ABI. Save low 8 bytes (the double value model)
+                 * in xmmN, high 8 bytes (zero) in xmmN+1. */
+                ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 0);
+                ir_emit_param_save_fp(c, xmm_idx + 1, sym->stack_offset - 8, 0);
+                xmm_idx += 2;
+            } else if (sym->type.is_float128) {
+                /* Past the FP register window: 2 stack slots. */
+                if (fpstack_copy_count < 64) {
+                    fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx;
+                    fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
+                    fpstack_is_flt[fpstack_copy_count] = 0;
+                    fpstack_copy_count++;
+                    fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx + 8;
+                    fpstack_dst_off[fpstack_copy_count] = sym->stack_offset - 8;
+                    fpstack_is_flt[fpstack_copy_count] = 0;
+                    fpstack_copy_count++;
+                }
+                stack_idx += 2;
+                xmm_idx += 2;
             } else if (is_fp && xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, sym->type.tag == TYPE_FLOAT ? 1 : 0);
                 xmm_idx++;

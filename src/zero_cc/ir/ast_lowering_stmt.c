@@ -2501,6 +2501,22 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * the low 32 bits of xmm0 (the ABI float pattern). Valid
                  * in-place (final_float_temp == VREG_F0) too. */
                 ir_emit_cvttsd2ss(c, (uint32_t)VREG_F0, (uint32_t)final_float_temp);
+            } else if (fn_ret_type.is_float128) {
+                /* __float128 / _Float128 / _Float64x return: 16 bytes in
+                 * xmm0:xmm1 (VREG_F0:VREG_F1), matching gcc's System V ABI.
+                 * Low 8 bytes (the double value model) in xmm0, high 8
+                 * bytes (zero) in xmm1. Store zero to a frame slot via an
+                 * integer store (so the temp stays in a GPR), then load it
+                 * into VREG_F1 as an FP value. */
+                if (final_float_temp != VREG_F0)
+                    ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)final_float_temp);
+                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                c->current_stack_frame += 8;
+                int32_t zero_off = c->current_stack_frame;
+                int zero_tmp = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, zero_tmp, 0);
+                ir_emit_store(c, (uint32_t)zero_tmp, BE(c)->fp_reg, -zero_off);
+                ir_emit_fload(c, (uint32_t)VREG_F1, TEMP_NONE, -zero_off);
             } else if (final_float_temp != VREG_F0) {
                 ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)final_float_temp);
             }

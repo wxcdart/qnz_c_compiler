@@ -1079,9 +1079,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         arg_is_half_xmm = hati && hati->is_half && hati->kind == TYPE_KIND_SHORT;
                     }
                 }
+                bool arg_is_wide_fp = false; /* __float128 takes 2 FP slots */
                 if (eff_param_count > 0 && param_idx < eff_param_count) {
                     const ZeroCCType *pt = &eff_params[param_idx];
                     bool param_is_fp = (pt->tag == TYPE_FLOAT || pt->tag == TYPE_DOUBLE);
+                    bool arg_is_wide_fp_local = pt->is_float128; /* __float128 takes 2 FP slots */
                     arg_is_long_double = pt->is_long_double;
                     /* Sprint 115m: a NON-variadic `float` parameter must be
                      * marshalled as a real 32-bit float in the low half of
@@ -1123,6 +1125,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     } else if (!param_is_fp && !c->last_expr_is_float) {
                         zero_cc_emit_int_extend(c, temp, pt);
                     }
+                    arg_is_wide_fp = arg_is_wide_fp_local;
                 }
                 param_idx++;
                 if (callee_is_ms_abi) {
@@ -1637,28 +1640,60 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
                     fp_arg_idx++;
                 } else if (c->last_expr_is_float) {
-                    /* Float argument: spill it to a stack slot via IR. The first
-                     * fp_regs_avail go into FP registers (stream order); the rest
-                     * are stack-passed in argument order (stack_pos) - the call
-                     * site pushes them from this same spill slot.
-                     * Sprint 115m: a non-variadic `float` parameter is
-                     * marshalled as a real 32-bit float (vstoress narrows the
-                     * model double into the low 4 bytes of the slot; the
-                     * preamble's 8-byte load puts the float pattern in the
-                     * low half of the register, the SysV float-arg form). */
-                    fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                    fp_stream++;
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
-                    if (abi_float_arg && !is_var_arg) {
-                        int sa = zc_alloc_temp(c);
-                        ir_emit_lea(c, sa, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
-                        ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)temp);
+                    if (arg_is_wide_fp) {
+                        /* __float128 / _Float128 / _Float64x: 16 bytes =
+                         * 2 SSE eightbytes (xmmN:xmmN+1), matching gcc's
+                         * System V ABI. ZeroCC's value model holds the
+                         * double value in the low 8 bytes; the high 8 bytes
+                         * are zero. */
+                        for (int chunk = 0; chunk < 2; chunk++) {
+                            fp_spill_stack_pos[fp_arg_idx] =
+                                (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
+                            fp_stream++;
+                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                            c->current_stack_frame += 8;
+                            fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                            if (chunk == 0) {
+                                ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE,
+                                               -fp_spill_offsets[fp_arg_idx]);
+                            } else {
+                                /* High 8 bytes = zero (double value model
+                                 * doesn't use them for __float128). Store as
+                                 * integer 0 — callee loads as FP, giving
+                                 * +0.0. */
+                                int zero = zc_alloc_temp(c);
+                                ir_emit_mov_imm(c, zero, 0);
+                                ir_emit_store(c, (uint32_t)zero, BE(c)->fp_reg,
+                                               -fp_spill_offsets[fp_arg_idx]);
+                            }
+                            fp_arg_idx++;
+                        }
                     } else {
-                        ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -fp_spill_offsets[fp_arg_idx]);
+                        /* Float argument: spill it to a stack slot via IR. The first
+                         * fp_regs_avail go into FP registers (stream order); the rest
+                         * are stack-passed in argument order (stack_pos) - the call
+                         * site pushes them from this same spill slot.
+                         * Sprint 115m: a non-variadic `float` parameter is
+                         * marshalled as a real 32-bit float (vstoress narrows the
+                         * model double into the low 4 bytes of the slot; the
+                         * preamble's 8-byte load puts the float pattern in the
+                         * low half of the register, the SysV float-arg form). */
+                        fp_spill_stack_pos[fp_arg_idx] =
+                            (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
+                        fp_stream++;
+                        c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                        c->current_stack_frame += 8;
+                        fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                        if (abi_float_arg && !is_var_arg) {
+                            int sa = zc_alloc_temp(c);
+                            ir_emit_lea(c, sa, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
+                            ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)temp);
+                        } else {
+                            ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE,
+                                           -fp_spill_offsets[fp_arg_idx]);
+                        }
+                        fp_arg_idx++;
                     }
-                    fp_arg_idx++;
                 } else {
                     size_t arg_struct_sz = 0;
                     ZeroCCSym *arg_struct_sym = NULL;
@@ -2754,6 +2789,25 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_load_16(c, hres, haddr);
                 c->last_expr_is_float = 0;
                 return hres;
+            }
+
+            if (call_ret_type.is_float128 &&
+                c->isa == ISA_X86_64 && !callee_is_ms_abi &&
+                !(callee_fn && callee_fn->is_nested)) {
+                /* __float128 / _Float128 / _Float64x return (x86-64, gcc
+                 * xmm ABI): 16 bytes arrive in xmm0:xmm1 (VREG_F0:VREG_F1).
+                 * Materialize into a 16-byte stack object and return its
+                 * address, like vector returns. Low 8 bytes (the double
+                 * value model) in VREG_F0, high 8 bytes in VREG_F1. */
+                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+                c->current_stack_frame += 16;
+                int32_t f128_off = c->current_stack_frame;
+                int f128_addr = zc_alloc_temp(c);
+                ir_emit_lea(c, f128_addr, BE(c)->fp_reg, -f128_off);
+                ir_emit_fstore(c, (uint32_t)VREG_F0, TEMP_NONE, -f128_off);
+                ir_emit_fstore(c, (uint32_t)VREG_F1, TEMP_NONE, -(f128_off - 8));
+                c->last_expr_is_float = 0;
+                return f128_addr;
             }
 
             if (call_ret_type.tag == TYPE_FLOAT || call_ret_type.tag == TYPE_DOUBLE) {
