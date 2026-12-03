@@ -18,6 +18,14 @@ static void dump(const char *n, __m128h h) {
     printf("%s:", n); for (int i = 0; i < 8; i++) printf(" %04x", v[i]); printf("\n");
 }
 int main(void) {
+#ifndef __ZEROCC__
+    if (!__builtin_cpu_supports("avx512f") ||
+        !__builtin_cpu_supports("avx512bw") ||
+        !__builtin_cpu_supports("avx512fp16")) {
+        printf("AVX512-FP16 not supported by host CPU (skipped)\n");
+        return 0;
+    }
+#endif
     /* 1.0, 2.0, -3.5, +inf, -inf, qNaN, 0.0, -0.0, 2.5, 3.5, 65504, 0.5, 1.5 */
     unsigned short vals[] = {0x3C00, 0x4000, 0xC300, 0x7C00, 0xFC00, 0x7E00, 0x0000, 0x8000, 0x4100, 0x4300, 0x7BFF, 0x3800, 0x3E00};
     int n = sizeof(vals) / sizeof(vals[0]);
