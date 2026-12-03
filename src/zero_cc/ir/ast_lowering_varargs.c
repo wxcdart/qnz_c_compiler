@@ -49,7 +49,12 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
             for (size_t p = 0; p < fn->param_count && p < c->local_count; p++) {
                 ZeroCCSym *ps = &c->locals[p];
                 if (!ps->is_param) continue;
-                bool pfp = (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE);
+                bool pfp = (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) ||
+                           (!fn->is_ms_abi && !c->is_win64_abi && zc_half_xmm_abi(c, &ps->type));
+                /* (the zc_half_xmm_abi term: a named _Float16 parameter
+                 * consumes an SSE register slot under the x86-64 gcc
+                 * ABI, so the FP stream starts past it - matching the
+                 * prologue's param-save loop.) */
                 /* >16B struct/union params take ONE hidden-pointer slot
                  * (psABI), not one slot per 8-byte chunk. */
                 bool phidden = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) && ps->type.size > 16;
@@ -406,7 +411,17 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             c->last_expr_is_64 = (is_8byte && !is_fp) ? 1 : 0;
             return result_temp;
         }
-        bool use_fp_stream = is_fp && !zc_target_traits(c)->vararg_floats_in_gpr;
+        /* x86-64 System V: va_arg(ap, _Float16) reads the FP stream -
+         * the argument arrived in an XMM register (gcc ABI) and was
+         * spilled into the FP save area; the 2-byte load picks the
+         * binary16 bits out of the slot the stream points at. In the
+         * glibc-layout shadow this is one FP slot, i.e. fp_offset
+         * advances by 16 there. */
+        ZeroCCFunction *cur_fn_va = zero_cc_get_current_fn(c);
+        bool is_half_va = t_t && t_t->is_half && type_size(t_t) == 2 &&
+                          c->isa == ISA_X86_64 && !c->is_win64_abi &&
+                          !(cur_fn_va && cur_fn_va->is_ms_abi);
+        bool use_fp_stream = (is_fp || is_half_va) && !zc_target_traits(c)->vararg_floats_in_gpr;
 
         int result_temp = zc_alloc_temp(c);
         int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
@@ -564,6 +579,16 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int t_ptr2 = zc_alloc_temp(c);
                 ir_emit_add(c, t_ptr2, t_ptr, t_neg8);
                 ir_emit_store_64(c, t_ptr2, addr_ptr_field);
+            } else if (is_half_va) {
+                /* _Float16: 2-byte load of the binary16 bits from the
+                 * FP save slot; the stream advances one slot, exactly
+                 * as for double. */
+                ir_emit_load_16(c, result_temp, t_ptr);
+                int t_neg8 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, t_neg8, -8);
+                int t_ptr2 = zc_alloc_temp(c);
+                ir_emit_add(c, t_ptr2, t_ptr, t_neg8);
+                ir_emit_store_64(c, t_ptr2, addr_ptr_field);
             } else {
                 ir_emit_deref(c, result_temp, t_ptr);
                 int t_neg8 = zc_alloc_temp(c);
@@ -587,6 +612,15 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int t_ovf2 = zc_alloc_temp(c);
                 ir_emit_add(c, t_ovf2, t_ovf, t_pos8);
                 ir_emit_store_64(c, t_ovf2, addr_ovf_field);
+            } else if (is_half_va) {
+                /* _Float16 from the overflow area: the caller pushed an
+                 * 8-byte stack slot whose low 2 bytes hold the bits. */
+                ir_emit_load_16(c, result_temp, t_ovf);
+                int t_pos8 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, t_pos8, 8);
+                int t_ovf2 = zc_alloc_temp(c);
+                ir_emit_add(c, t_ovf2, t_ovf, t_pos8);
+                ir_emit_store_64(c, t_ovf2, addr_ovf_field);
             } else {
                 ir_emit_deref(c, result_temp, t_ovf);
                 int t_pos8 = zc_alloc_temp(c);
@@ -600,8 +634,10 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             }
 
             /* Narrow/widen integer targets to their true C width
-             * (values arrived int-promoted / zero-extended). */
-            if (!is_fp && t_t) {
+             * (values arrived int-promoted / zero-extended). _Float16
+             * is exempt: the result is a binary16 bit pattern, not a
+             * signed/unsigned integer (load_16 already zero-extends). */
+            if (!is_fp && !is_half_va && t_t) {
                 size_t tsz = type_size(t_t);
                 bool tu = (t_t->modifiers & TYPE_MOD_UNSIGNED) != 0;
                 if (tsz == 4) { if (tu) ir_emit_zext(c, result_temp, 4); else ir_emit_sext(c, result_temp, 4); }

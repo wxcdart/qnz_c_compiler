@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-03T03:07:51Z
+timestamp: 2026-12-03T03:30:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1994,3 +1994,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-03 — Updated `isa-backends.md`
 - Sync AVX-512 FP16, AVX-512VL, _Float16, and vector va_arg status across OKF nodes
+
+## 2026-12-03 — Updated `abi-sysv-x86_64.md`
+- _Float16 call boundary now follows gcc xmm ABI (SSE stream, xmm0 return, FP save area va_arg)

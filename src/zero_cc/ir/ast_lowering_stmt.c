@@ -1775,7 +1775,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             return;
         }
         if (cur_fn2 && cur_fn2->return_type.is_half && cur_fn2->return_type.size == 2) {
-            /* _Float16 return: binary16 bits in rax. */
+            /* _Float16 return: the binary16 bits travel in VREG_0 (rax)
+             * on the internal convention, or in the low 16 bits of
+             * xmm0 (VREG_F0) under the x86-64 System V gcc ABI. */
             int res = lower_expr(c, arena, node->left);
             if (res != TEMP_NONE) {
                 if (!c->last_expr_is_float) {
@@ -1785,7 +1787,21 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
                 int hb = zc_alloc_temp(c);
                 ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
-                ir_emit_mov_reg(c, VREG_0, hb);
+                if (zc_half_xmm_abi(c, &cur_fn2->return_type) &&
+                    !cur_fn2->is_ms_abi && !cur_fn2->is_nested) {
+                    /* No GPR->XMM move in the IR: round-trip the bits
+                     * through a frame slot into xmm0 (the same trick
+                     * as the _Complex float return). */
+                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                    c->current_stack_frame += 8;
+                    int32_t hb_off = c->current_stack_frame;
+                    ir_emit_store(c, hb, BE(c)->fp_reg, -hb_off);
+                    int haddr = zc_alloc_temp(c);
+                    ir_emit_lea(c, haddr, BE(c)->fp_reg, -hb_off);
+                    ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)haddr);
+                } else {
+                    ir_emit_mov_reg(c, VREG_0, hb);
+                }
             }
             c->last_expr_is_float = 0;
             ir_emit_jmp(c, c->lowering.epilogue_label);

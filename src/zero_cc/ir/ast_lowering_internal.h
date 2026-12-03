@@ -341,6 +341,16 @@ static inline bool zc_abi_struct_unit_is_fp(ZeroCCCompiler *c, const ZeroCCType 
     return zc_struct_unit_is_fp(t, u);
 }
 
+/* x86-64 System V (gcc ABI): a scalar _Float16 argument/return value
+ * travels in an XMM register - the binary16 bits in the low 16 bits -
+ * sharing the single SSE register stream with float/double. Other ISAs
+ * keep the GPR convention (the type is x86-64-only). MS-ABI and nested
+ * functions keep their existing conventions; those call sites gate on
+ * that separately and do not use this predicate. */
+static inline bool zc_half_xmm_abi(ZeroCCCompiler *c, const ZeroCCType *t) {
+    return c && c->isa == ISA_X86_64 && t && t->is_half && t->size == 2;
+}
+
 /* Check if an AST reference evaluates to a struct/union in memory (an address temp) */
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (ref == AST_NULL) return false;

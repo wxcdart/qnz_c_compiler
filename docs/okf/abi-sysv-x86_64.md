@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-01T04:56:29Z
+timestamp: 2026-12-03T03:30:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -109,7 +109,7 @@ When a function call requires stack arguments (>6 integer/pointer args on x86-64
 - **Vector `va_arg` on x86-64 System V**:
   - **16-byte (`__m128`)**: variadic functions reserve eight 16B full-width xmm slots directly below the 8-byte save area (`movups` of `xmm0`–`xmm7` on both MC and `-S` paths). `lower_expr_va_arg` returns the slot address `3*fp_end - 2*fp_ptr` (advancing the FP stream by one 8B slot), or the 16-byte-aligned overflow address once the registers are exhausted (`test/jit/vector_va_arg_test.c`).
   - **32/64-byte (`__m256`/`__m512`)**: SysV passes unnamed wide vectors in memory (never in `ymm`/`zmm` registers), aligned to their size. Call lowering (`ast_lowering_call.c`) keeps unnamed wide vectors (`arg_struct_sz >= 32 && is_callee_variadic && param_idx > named_params`) off the register path and forces them onto the aligned caller stack (with or without `-mavx`/`-mavx512f`), and `lower_expr_va_arg` aligns the overflow pointer to 32/64 and bumps past the value (`test/jit/avx512_va_arg_wide_test.c`).
-- **`_Float16` call boundary**: `_Float16` arguments and return values pass the 16-bit binary16 pattern in a GPR (self-consistent inside ZeroCC, not gcc's `xmm` ABI).
+- **`_Float16` call boundary**: `_Float16` follows gcc's ABI: arguments take the next SSE register (sharing the float/double stream, counted in `%al` for variadic calls), with the 16-bit binary16 pattern in the low 16 bits of the `xmm` register; returns travel in `xmm0`. The callee extracts the pattern from its `xmm` register (`pextrw` into the 2-byte frame slot); `va_arg(ap, _Float16)` reads a slot from the FP save area. MS-ABI and nested functions keep the internal GPR convention.
 
 ## External `va_list` Shadow (glibc x86-64, Sprint 69)
 

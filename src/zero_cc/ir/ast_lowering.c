@@ -541,6 +541,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if (zero_cc_type_is_complex(&sym->type)) {
                         can_promote_params = false; break;
                     }
+                    /* _Float16 (x86-64 xmm ABI): the promoted-vreg model
+                     * holds binary16 bits in a GPR temp, but the argument
+                     * arrives in an XMM register - use the frame path
+                     * (PARAM_SAVE_FP cond 5), like TYPE_FLOAT above. */
+                    if (zc_half_xmm_abi(c, &sym->type)) {
+                        can_promote_params = false; break;
+                    }
                     bool is_fp = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
                     if (is_fp) {
                         if (sym->type.tag == TYPE_FLOAT) { can_promote_params = false; break; }
@@ -736,6 +743,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             bool cap_byref = (p < fn->nested_captured_count && fn->nested_capture_byref &&
                               fn->nested_capture_byref[p]);
             bool is_fp = !cap_byref && (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
+            /* x86-64 System V: a _Float16 parameter arrives in an XMM
+             * register (gcc ABI), not a GPR - see the is_half_xmm branch
+             * in the save chain below. Nested functions keep the internal
+             * capture convention. */
+            bool is_half_xmm = !cap_byref && !fn->is_nested && zc_half_xmm_abi(c, &sym->type);
             bool is_multi_chunk_struct = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION ||
                                           (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) && sym->type.size > 8;
             /* GNU 128-bit integer parameter: TWO consecutive GP units (lo
@@ -968,6 +980,26 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
+            } else if (is_half_xmm) {
+                /* _Float16 parameter (x86-64, gcc xmm ABI): the binary16
+                 * bits arrive in the low 16 bits of the next XMM register.
+                 * cond 5 saves just those 2 bytes into the parameter's
+                 * frame slot (the body's storage form). Past XMM7 the
+                 * argument rides the shared caller-stack stream as an
+                 * 8-byte slot whose low 2 bytes hold the bits - the
+                 * deferred 8-byte FP-stack copy captures them. */
+                if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {
+                    ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 5);
+                } else {
+                    if (fpstack_copy_count < 64) {
+                        fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx;
+                        fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
+                        fpstack_is_flt[fpstack_copy_count] = 0;
+                        fpstack_copy_count++;
+                    }
+                    stack_idx++;
+                }
+                xmm_idx++;
             } else if (is_fp && xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, sym->type.tag == TYPE_FLOAT ? 1 : 0);
                 xmm_idx++;

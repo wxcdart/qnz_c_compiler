@@ -95,7 +95,7 @@ Remaining active work streams (architectural detail in `docs/okf/`):
 1. **Advanced optimizer**: tail-call optimization, ADCE, SROA/DSE, loop unswitching/peeling/fusion refinements
 2. **SIMD vendor intrinsics & wider vectors**: `<arm_neon.h>` / SVE / RVV parity and remaining AVX-512 / half-float gaps:
    - Extended vector register file (`zmm16–zmm31` / `ymm16–ymm31` / `xmm16–xmm31`) in the register allocator (`EVEX.R'`/`V'`/`X`)
-   - Remaining AVX-512 / half-float details: `vpermt2b`, `_Float16` gcc `xmm` call ABI (currently GPR), and `__bf16` scalar type
+   - Remaining AVX-512 / half-float details: `vpermt2b` and `__bf16` scalar type
 3. **Cross-platform portability**: Windows PE/COFF & macOS Mach-O backends are complete; continued hardening of the Linux-host verification harness
 4. **GPU compute**: standalone `zero_gpu` repository (PTX & SPIR-V), driven by ZeroCC host binaries via GPU runtime APIs (`libcuda.so`, `libvulkan.so`, `libOpenCL.so`)
 5. **Toolchain independence burn-down**: flip x86-64 default to `--zerocc-link`, pin the reference gcc oracle as a build artifact, complete the remaining `zero_san` phases only if the goal shifts to a production toolchain

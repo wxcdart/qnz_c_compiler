@@ -1060,6 +1060,25 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int temp = lower_expr(c, arena, arg);
                 bool abi_float_arg = false; /* Sprint 115m: set below */
                 bool arg_is_long_double = false; /* long double args ride the stack as 80-bit extended */
+                /* x86-64 System V (gcc ABI): a _Float16 argument travels
+                 * in an XMM register (binary16 bits in the low 16 bits),
+                 * sharing the single SSE stream with float/double. The
+                 * declared parameter type governs named arguments; for
+                 * unnamed (variadic / no-prototype) arguments the
+                 * argument's own type governs - _Float16 is NOT
+                 * default-promoted to double. MS-ABI callees and nested
+                 * functions keep their existing conventions. */
+                bool arg_is_half_xmm = false;
+                bool half_bits_ready = false;
+                if (c->isa == ISA_X86_64 && !callee_is_ms_abi &&
+                    !(callee_fn && callee_fn->is_nested)) {
+                    if (eff_param_count > 0 && param_idx < eff_param_count) {
+                        arg_is_half_xmm = zc_half_xmm_abi(c, &eff_params[param_idx]);
+                    } else {
+                        TypeInfo *hati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+                        arg_is_half_xmm = hati && hati->is_half && hati->kind == TYPE_KIND_SHORT;
+                    }
+                }
                 if (eff_param_count > 0 && param_idx < eff_param_count) {
                     const ZeroCCType *pt = &eff_params[param_idx];
                     bool param_is_fp = (pt->tag == TYPE_FLOAT || pt->tag == TYPE_DOUBLE);
@@ -1077,7 +1096,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         /* complex argument: temp is the object's address;
                              * marshaling happens below (two FP slots). */
                     } else if (pt->is_half && pt->size == 2) {
-                        /* _Float16 parameter: pass the binary16 bits in a GPR. */
+                        /* _Float16 parameter: reduce the value to its
+                         * binary16 bits (the register class is decided
+                         * below: XMM on x86-64 System V, GPR elsewhere). */
                         if (!c->last_expr_is_float) {
                             int fconv = zc_alloc_temp(c);
                             ir_emit_cvtsi2sd(c, (uint32_t)fconv, (uint32_t)temp);
@@ -1087,6 +1108,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ir_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
                         temp = hbits;
                         c->last_expr_is_float = 0;
+                        half_bits_ready = true;
                     } else if (param_is_fp && !c->last_expr_is_float) {
                         int conv_temp = zc_alloc_temp(c);
                         ir_emit_cvtsi2sd(c, (uint32_t)conv_temp, (uint32_t)temp);
@@ -1586,6 +1608,34 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int_arg_idx++;
                     }
                     c->last_expr_is_float = 0;
+                } else if (arg_is_half_xmm) {
+                    /* _Float16 argument (x86-64, gcc xmm ABI): spill the
+                     * binary16 bits into an FP spill slot - the call
+                     * preamble loads the slot's low bits into the next
+                     * XMM register (or pushes the slot as a stack arg
+                     * past XMM7), and recording the arg in the FP stream
+                     * makes it count toward %al on variadic calls. The
+                     * bits temp is a clean zero-extended u16 (cvtd2h
+                     * materializes it via movd), so an 8-byte slot store
+                     * leaves the register's upper bits zero. */
+                    if (!half_bits_ready) {
+                        if (!c->last_expr_is_float) {
+                            int fconv = zc_alloc_temp(c);
+                            ir_emit_cvtsi2sd(c, (uint32_t)fconv, (uint32_t)temp);
+                            temp = fconv;
+                        }
+                        int hbits = zc_alloc_temp(c);
+                        ir_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
+                        temp = hbits;
+                        c->last_expr_is_float = 0;
+                    }
+                    fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
+                    fp_stream++;
+                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                    c->current_stack_frame += 8;
+                    fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                    ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
+                    fp_arg_idx++;
                 } else if (c->last_expr_is_float) {
                     /* Float argument: spill it to a stack slot via IR. The first
                      * fp_regs_avail go into FP registers (stream order); the rest
@@ -2684,6 +2734,26 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 c->last_expr_is_float = 0;
                 return caddr;
+            }
+
+            if (call_ret_type.is_half && call_ret_type.size == 2 &&
+                c->isa == ISA_X86_64 && !callee_is_ms_abi &&
+                !(callee_fn && callee_fn->is_nested)) {
+                /* _Float16 return (x86-64, gcc xmm ABI): the binary16
+                 * bits arrive in the low 16 bits of xmm0 (VREG_F0).
+                 * Materialize them into an integer temp - the form the
+                 * value model expects - via a memory round-trip (the
+                 * same trick as the _Complex float return above). */
+                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                c->current_stack_frame += 8;
+                int32_t hres_off = c->current_stack_frame;
+                int haddr = zc_alloc_temp(c);
+                ir_emit_lea(c, haddr, BE(c)->fp_reg, -hres_off);
+                ir_emit_vstoresd(c, (uint32_t)haddr, (uint32_t)VREG_F0);
+                int hres = zc_alloc_temp(c);
+                ir_emit_load_16(c, hres, haddr);
+                c->last_expr_is_float = 0;
+                return hres;
             }
 
             if (call_ret_type.tag == TYPE_FLOAT || call_ret_type.tag == TYPE_DOUBLE) {

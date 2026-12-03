@@ -3836,6 +3836,13 @@ static void x86_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t offse
     if (reg_idx < 0 || reg_idx >= 8) return;
     int base = zero_cc_frame_base_reg(c);
     int32_t disp = zero_cc_frame_disp(c, -offset);
+    if (is_single == 5) {
+        /* _Float16 parameter (gcc xmm ABI): store the low 16 bits of the
+         * incoming XMM register - the binary16 pattern - into the
+         * parameter's 2-byte frame slot (pextrw word 0). */
+        x86_xmm_lane_mem(c, true, 0x15, reg_idx, base, disp, 0);
+        return;
+    }
     if (is_single == 4) {
         /* whole 512-bit vector parameter (SysV __m512 in a ZMM register) */
         x86_emit_v512_store(c, reg_idx, base, disp);

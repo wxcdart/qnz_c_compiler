@@ -781,97 +781,6 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
             }
         }
     }
-    if (!is_ms_call && fp_move_cnt > 0) {
-        /* 1. Parallel register-to-register FP moves (cycle-safe via xmm15). */
-        int pending[8];
-        int p_src[8];
-        int p_dst[8];
-        for (int k = 0; k < fp_move_cnt; k++) {
-            int dreg = backend_get_fp_arg_reg(BE(c), fp_dst_idx[k]);
-            p_dst[k] = dreg;
-            p_src[k] = fp_src_reg[k];
-            pending[k] = (fp_spill_sp[k] < 0 && p_src[k] >= 0 && dreg >= 0 && p_src[k] != dreg) ? 1 : 0;
-        }
-        for (;;) {
-            int rem = 0;
-            int ready = -1;
-            for (int k = 0; k < fp_move_cnt; k++) {
-                if (!pending[k]) continue;
-                rem++;
-                bool clobbers = false;
-                for (int j = 0; j < fp_move_cnt; j++) {
-                    if (pending[j] && j != k && p_src[j] == p_dst[k]) {
-                        clobbers = true;
-                        break;
-                    }
-                }
-                if (!clobbers) { ready = k; break; }
-            }
-            if (rem == 0) break;
-            if (ready >= 0) {
-                const char *sname = (p_src[ready] < BE(c)->regs->num_fp_regs)
-                                        ? BE(c)->regs->fp_regs[p_src[ready]]
-                                        : BE(c)->core.get_vec_reg_name(p_src[ready]);
-                fprintf(out, "\tmovsd\t%%%s, %%%s\n", sname, fp_arg_regs[fp_dst_idx[ready]]);
-                pending[ready] = 0;
-            } else {
-                /* Break cycle using xmm15 */
-                int cyc = -1;
-                for (int k = 0; k < fp_move_cnt; k++) {
-                    if (pending[k]) { cyc = k; break; }
-                }
-                int saved = p_dst[cyc];
-                fprintf(out, "\tmovsd\t%%%s, %%xmm15\n", fp_arg_regs[fp_dst_idx[cyc]]);
-                const char *sname = (p_src[cyc] < BE(c)->regs->num_fp_regs)
-                                        ? BE(c)->regs->fp_regs[p_src[cyc]]
-                                        : BE(c)->core.get_vec_reg_name(p_src[cyc]);
-                fprintf(out, "\tmovsd\t%%%s, %%%s\n", sname, fp_arg_regs[fp_dst_idx[cyc]]);
-                pending[cyc] = 0;
-                for (int j = 0; j < fp_move_cnt; j++) {
-                    if (pending[j] && p_src[j] == saved) p_src[j] = 15;
-                }
-            }
-        }
-        /* 2. Spilled FP loads (cannot clobber any remaining reg-to-reg source). */
-        for (int k = 0; k < fp_move_cnt; k++) {
-            if (fp_spill_sp[k] >= 0) {
-                int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_dst_idx[k]);
-                int32_t off = spill_base_offset + (fp_spill_sp[k] + 1) * 8;
-                if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
-                    BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-                }
-            }
-        }
-        /* 3. Vector args (SysV: whole __m128 in one XMM register): the
-         * lowering recorded the 16-byte frame slot in the call side table;
-         * the 8-byte scalar move above only set the low half. */
-        if (c->asm_call_seq > 0 && c->asm_call_seq - 1 < ZC_MAX_TRACKED_CALLS &&
-            c->asm_call_seq - 1 < c->lowering.ir_ctx.call_count && BE(c)->simd128.emit_vload_asm) {
-            int vcidx = c->asm_call_seq - 1;
-            int vcnt = c->lowering.ir_ctx.call_fp_spill_counts[vcidx];
-            for (int f = 0; f < vcnt && f < 8; f++) {
-                int32_t raw = c->lowering.ir_ctx.call_fp_spills[vcidx][f];
-                int vkind = raw >> 24;
-                if (vkind != ZC_FPSLOT_V128 && vkind != ZC_FPSLOT_V256 && vkind != ZC_FPSLOT_V512) continue;
-                int vreg = backend_get_fp_arg_reg(BE(c), f);
-                if (vreg < 0) vreg = f;
-                if (vkind == ZC_FPSLOT_V512) {
-                    if (BE(c)->avx512.emit_v512_load_asm)
-                        BE(c)->avx512.emit_v512_load_asm(c, vreg, zero_cc_frame_base_reg(c),
-                                                  zero_cc_frame_disp(c, -(raw & ZC_FPSLOT_OFF_MASK)), out);
-                    continue;
-                }
-                if (vkind == ZC_FPSLOT_V256) {
-                    if (BE(c)->simd256.emit_v256_load_asm)
-                        BE(c)->simd256.emit_v256_load_asm(c, vreg, zero_cc_frame_base_reg(c),
-                                                  zero_cc_frame_disp(c, -(raw & ZC_FPSLOT_OFF_MASK)), out);
-                    continue;
-                }
-                BE(c)->simd128.emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
-                                      zero_cc_frame_disp(c, -(raw & ZC_FPSLOT_OFF_MASK)), out);
-            }
-        }
-    }
 
     /* Collect integer argument temps and emit safe parallel move via push/pop */
     int n_int_args = 0;
@@ -1033,6 +942,98 @@ static void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_
                     fprintf(out, "\tpushq\t%%%s\n", BE(c)->core.get_hw_reg_name(phys_reg));
                 }
                 extra_sp += 8;
+            }
+        }
+    }
+
+    if (!is_ms_call && fp_move_cnt > 0) {
+        /* 1. Parallel register-to-register FP moves (cycle-safe via xmm15). */
+        int pending[8];
+        int p_src[8];
+        int p_dst[8];
+        for (int k = 0; k < fp_move_cnt; k++) {
+            int dreg = backend_get_fp_arg_reg(BE(c), fp_dst_idx[k]);
+            p_dst[k] = dreg;
+            p_src[k] = fp_src_reg[k];
+            pending[k] = (fp_spill_sp[k] < 0 && p_src[k] >= 0 && dreg >= 0 && p_src[k] != dreg) ? 1 : 0;
+        }
+        for (;;) {
+            int rem = 0;
+            int ready = -1;
+            for (int k = 0; k < fp_move_cnt; k++) {
+                if (!pending[k]) continue;
+                rem++;
+                bool clobbers = false;
+                for (int j = 0; j < fp_move_cnt; j++) {
+                    if (pending[j] && j != k && p_src[j] == p_dst[k]) {
+                        clobbers = true;
+                        break;
+                    }
+                }
+                if (!clobbers) { ready = k; break; }
+            }
+            if (rem == 0) break;
+            if (ready >= 0) {
+                const char *sname = (p_src[ready] < BE(c)->regs->num_fp_regs)
+                                        ? BE(c)->regs->fp_regs[p_src[ready]]
+                                        : BE(c)->core.get_vec_reg_name(p_src[ready]);
+                fprintf(out, "\tmovsd\t%%%s, %%%s\n", sname, fp_arg_regs[fp_dst_idx[ready]]);
+                pending[ready] = 0;
+            } else {
+                /* Break cycle using xmm15 */
+                int cyc = -1;
+                for (int k = 0; k < fp_move_cnt; k++) {
+                    if (pending[k]) { cyc = k; break; }
+                }
+                int saved = p_dst[cyc];
+                fprintf(out, "\tmovsd\t%%%s, %%xmm15\n", fp_arg_regs[fp_dst_idx[cyc]]);
+                const char *sname = (p_src[cyc] < BE(c)->regs->num_fp_regs)
+                                        ? BE(c)->regs->fp_regs[p_src[cyc]]
+                                        : BE(c)->core.get_vec_reg_name(p_src[cyc]);
+                fprintf(out, "\tmovsd\t%%%s, %%%s\n", sname, fp_arg_regs[fp_dst_idx[cyc]]);
+                pending[cyc] = 0;
+                for (int j = 0; j < fp_move_cnt; j++) {
+                    if (pending[j] && p_src[j] == saved) p_src[j] = 15;
+                }
+            }
+        }
+        /* 2. Spilled FP loads (cannot clobber any remaining reg-to-reg source). */
+        for (int k = 0; k < fp_move_cnt; k++) {
+            if (fp_spill_sp[k] >= 0) {
+                int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_dst_idx[k]);
+                int32_t off = spill_base_offset + (fp_spill_sp[k] + 1) * 8;
+                if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
+                    BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp), out);
+                }
+            }
+        }
+        /* 3. Vector args (SysV: whole __m128 in one XMM register): the
+         * lowering recorded the 16-byte frame slot in the call side table;
+         * the 8-byte scalar move above only set the low half. */
+        if (c->asm_call_seq > 0 && c->asm_call_seq - 1 < ZC_MAX_TRACKED_CALLS &&
+            c->asm_call_seq - 1 < c->lowering.ir_ctx.call_count && BE(c)->simd128.emit_vload_asm) {
+            int vcidx = c->asm_call_seq - 1;
+            int vcnt = c->lowering.ir_ctx.call_fp_spill_counts[vcidx];
+            for (int f = 0; f < vcnt && f < 8; f++) {
+                int32_t raw = c->lowering.ir_ctx.call_fp_spills[vcidx][f];
+                int vkind = raw >> 24;
+                if (vkind != ZC_FPSLOT_V128 && vkind != ZC_FPSLOT_V256 && vkind != ZC_FPSLOT_V512) continue;
+                int vreg = backend_get_fp_arg_reg(BE(c), f);
+                if (vreg < 0) vreg = f;
+                if (vkind == ZC_FPSLOT_V512) {
+                    if (BE(c)->avx512.emit_v512_load_asm)
+                        BE(c)->avx512.emit_v512_load_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                                  zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
+                    continue;
+                }
+                if (vkind == ZC_FPSLOT_V256) {
+                    if (BE(c)->simd256.emit_v256_load_asm)
+                        BE(c)->simd256.emit_v256_load_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                                  zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
+                    continue;
+                }
+                BE(c)->simd128.emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                      zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
             }
         }
     }
@@ -1376,7 +1377,11 @@ static void x86_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t o
     if (reg_idx >= 0 && reg_idx < 8) {
         const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
         int32_t disp = zero_cc_frame_disp(c, -offset);
-        if (is_single == 4) {
+        if (is_single == 5) {
+            /* _Float16 parameter (gcc xmm ABI): low 16 bits of the XMM
+             * register (the binary16 pattern) into the 2-byte slot. */
+            fprintf(out, "\tpextrw\t$0,%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else if (is_single == 4) {
             fprintf(out, "\tvmovups\t%%zmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
         } else if (is_single == 3) {
             fprintf(out, "\tvmovups\t%%ymm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
