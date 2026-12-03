@@ -757,11 +757,17 @@ static void aarch32_emit_fp_mov_asm(ZeroCCCompiler *c, int dst, int src, FILE *o
 }
 static void aarch32_emit_fp_cvtsf_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out) {
     (void)c;
-    fprintf(out, "\tsitos\td%d, %s\n", fp_dst, aarch32_get_hw_reg_name(int_src));
+    /* Match the MC emitter: vmov s0, rN; vcvt.f64.s32 dD, s0.
+     * (Was the legacy FPA mnemonic "sitos", which VFP assemblers reject.) */
+    fprintf(out, "\tvmov\ts0, %s\n", aarch32_get_hw_reg_name(int_src));
+    fprintf(out, "\tvcvt.f64.s32\td%d, s0\n", fp_dst);
 }
 static void aarch32_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out) {
     (void)c;
-    fprintf(out, "\tftosizs\t%s, d%d\n", aarch32_get_hw_reg_name(int_dst), fp_src);
+    /* Match the MC emitter: vcvt.s32.f64 s0, dN (round toward zero);
+     * vmov rD, s0. (Was the legacy FPA mnemonic "ftosizs".) */
+    fprintf(out, "\tvcvt.s32.f64\ts0, d%d\n", fp_src);
+    fprintf(out, "\tvmov\t%s, s0\n", aarch32_get_hw_reg_name(int_dst));
 }
 static void aarch32_emit_cvtss2sd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
     (void)c;
@@ -780,8 +786,21 @@ static void aarch32_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int3
     aarch32_emit_store_asm(c, reg_idx, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -offset), out);
 }
 static void aarch32_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out) {
-    (void)is_single;
     if (reg_idx >= 0 && reg_idx < 8) {
+        if (is_single == 5) {
+            /* _Float16 parameter: vmov the low S register (the bits
+             * are the low 16 of d<reg_idx>) to ip and strh 2 bytes. */
+            const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+            int32_t disp = zero_cc_frame_disp(c, -offset);
+            fprintf(out, "\tvmov\tip, s%d\n", 2 * reg_idx);
+            if (disp >= -255 && disp <= 255) {
+                fprintf(out, "\tstrh\tip, [%s, #%d]\n", base_name, (int)disp);
+            } else {
+                fprintf(out, "\tadd\tr9, %s, #%d\n", base_name, (int)disp);
+                fprintf(out, "\tstrh\tip, [r9]\n");
+            }
+            return;
+        }
         aarch32_emit_store_fp_asm(c, reg_idx, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -offset), out);
     }
 }

@@ -1514,8 +1514,34 @@ static void aarch32_emit_param_save_int(ZeroCCCompiler *c, int reg_idx, int32_t 
 static void aarch32_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single) {
     if (reg_idx < 0 || reg_idx >= 8) return;
     int reg = aarch32_fp_arg_regs[reg_idx];
-    aarch32_emit_store_fp(c, reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -offset));
-    (void)is_single;  /* AAPCS VFP variant uses d0-d7 for both float/double */
+    int base = zero_cc_frame_base_reg(c);
+    int32_t disp = zero_cc_frame_disp(c, -offset);
+    if (is_single == 5) {
+        /* _Float16 parameter (FP-register ABI): the binary16 bits are
+         * the low 16 of d<reg>, i.e. of s<2*reg>. vmov them to scratch
+         * r12 and strh just 2 bytes. Encodings verified against GNU as:
+         * vmov ip, s3 = 0xEE11CA90 (0xEE100A10 | Rt<<12 | (S>>1)<<16 |
+         * (S&1)<<7); strh ip, [fp, #-4] = 0xE14BC0B4 (0xE1C000B0 with
+         * U bit at 23, imm8 split hi/lo). */
+        int s = 2 * reg;
+        int ip = BE(c)->scratch_reg1;   /* r12 */
+        arm32_emit_u32(c, 0xEE100A10u | ((uint32_t)(ip & 0xF) << 12) |
+                          ((uint32_t)(s >> 1) << 16) | ((uint32_t)(s & 1) << 7));
+        if (disp >= -255 && disp <= 255) {
+            uint32_t u = disp < 0 ? 0 : (1u << 23);
+            uint32_t mag = (uint32_t)(disp < 0 ? -disp : disp);
+            arm32_emit_u32(c, 0xE1C000B0u | u | ((uint32_t)(base & 0xF) << 16) |
+                              ((uint32_t)(ip & 0xF) << 12) | ((mag >> 4) << 8) | (mag & 0xF));
+        } else {
+            int addr = BE(c)->scratch_reg2;   /* r9 */
+            aarch32_emit_lea(c, addr, base, disp);
+            arm32_emit_u32(c, 0xE1C000B0u | (1u << 23) | ((uint32_t)(addr & 0xF) << 16) |
+                              ((uint32_t)(ip & 0xF) << 12));
+        }
+        return;
+    }
+    aarch32_emit_store_fp(c, reg, base, disp);
+    /* AAPCS VFP variant uses d0-d7 for both float/double */
 }
 static void aarch32_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_offset) {
     (void)param_count;

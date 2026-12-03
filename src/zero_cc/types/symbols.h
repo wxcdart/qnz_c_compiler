@@ -40,6 +40,16 @@ typedef struct ZeroCCCompiler {
     size_t token_count;
     size_t token_pos;
     int last_expr_is_float;
+    /* _Float16 double model: the most recent zc_emit_cvth2d widening
+     * (bits temp -> double temp). A consumer that needs to narrow the
+     * SAME value back (the _Float16 return path) can reuse the bits
+     * temp directly - narrowing a just-widened half is the identity,
+     * and routing it through the cvtd2h helper makes the helper's own
+     * definition (zero_rt __truncdfhf2) call itself. TEMP_NONE when no
+     * widening is live; the return path clears it before evaluating
+     * the return expression so a stale record cannot match. */
+    int last_half_bits_temp;
+    int last_half_value_temp;
     /* Complex numbers (Sprint 227): temps holding the real and imaginary parts
      * of the most recent lower_expr if it produced a complex value in registers. */
     int last_cx_valid;

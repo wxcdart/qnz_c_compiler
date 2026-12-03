@@ -108,7 +108,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
   fi
   case "$ARCH" in
     riscv32) ar x "$RT_DIR/$RT" soft_float.o soft_quad.o 2>/dev/null || true;;
-    aarch32) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
+    *) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
   esac
   set -- *.o
   [ -e "$1" ] || { echo "build_sysroot: no runtime members found in $RT" >&2; exit 1; }

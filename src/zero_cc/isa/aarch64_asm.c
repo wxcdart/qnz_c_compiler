@@ -529,7 +529,12 @@ static void aarch64_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int3
 static void aarch64_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out) {
     if (reg_idx < 0 || reg_idx >= 8) return;
     int32_t disp = zero_cc_frame_disp(c, -offset);
-    if (is_single) {
+    if (is_single == 5) {
+        /* _Float16 parameter: store only the low 16 bits. */
+        const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+        if (disp != 0) fprintf(out, "\tstr\th%d, [%s, #%d]\n", reg_idx, base_name, (int)disp);
+        else fprintf(out, "\tstr\th%d, [%s]\n", reg_idx, base_name);
+    } else if (is_single) {
         /* Sprint 115m: raw low-32 store - the incoming register's low 32
          * bits ARE the ABI float pattern (no fcvt narrow). */
         const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
@@ -1095,6 +1100,21 @@ static void aarch64_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src
     const char *dst_name = BE(c)->core.get_hw_reg_name(int_dst);
     const char *src_name = BE(c)->regs->fp_regs[fp_src];
     fprintf(out, "\tfcvtzs\t%s, d%s\n", dst_name, src_name + 1);
+}
+
+/* _Float16 bits (low 16 of a GPR) -> double: fmov s, w + fcvt d, h. */
+static void aarch64_emit_fp_cvth2d_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out) {
+    const char *src_name = BE(c)->core.get_hw_reg_name(int_src);
+    fprintf(out, "\tfmov\ts%d, w%s\n", fp_dst, src_name + 1);
+    fprintf(out, "\tfcvt\td%d, h%d\n", fp_dst, fp_dst);
+}
+
+/* double -> _Float16 bits (GPR): fcvt h (scratch), fmov w, s. */
+static void aarch64_emit_fp_cvtd2h_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(int_dst);
+    int scr = BE(c)->fp_scratch_reg1;
+    fprintf(out, "\tfcvt\th%d, d%d\n", scr, fp_src);
+    fprintf(out, "\tfmov\tw%s, s%d\n", dst_name + 1, scr);
 }
 
 /* VLA_ALLOC: sub dst, sp, size */
@@ -2240,6 +2260,8 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     be->core.emit_fp_mov_asm = aarch64_emit_fp_mov_asm;
     be->core.emit_fp_cvtsf_asm = aarch64_emit_fp_cvtsf_asm;
     be->core.emit_fp_cvtsi_asm = aarch64_emit_fp_cvtsi_asm;
+    be->core.emit_fp_cvth2d_asm = aarch64_emit_fp_cvth2d_asm;
+    be->core.emit_fp_cvtd2h_asm = aarch64_emit_fp_cvtd2h_asm;
     be->core.emit_vla_alloc_asm = aarch64_emit_vla_alloc_asm;
     be->core.emit_param_save_int_asm = aarch64_emit_param_save_int_asm;
     be->core.emit_param_save_fp_asm = aarch64_emit_param_save_fp_asm;

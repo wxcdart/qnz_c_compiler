@@ -1954,9 +1954,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-02 - Driver compile_and_link split into pipeline stages
 - `compile_and_link` in `src/main.c` split into named stages over `ZcLinkPipeline`: `pipeline_init` / `pipeline_compile_inputs` / `pipeline_resolve_target` / `pipeline_link_zerocc` / `pipeline_link_system`; PE, Mach-O fat and Mach-O outputs are self-contained `link_*` entry points. Stage bodies moved verbatim (prefix/suffix identity + per-region text-equality verified); behavior-preserving.
 
-<<<<<<< ours
-<<<<<<< ours
-<<<<<<< ours
 ## 2026-12-02 - SysV vector arguments past the register window go through the caller stack
 - Caller: a vector argument that misses the SSE/AVX/AVX-512 register window (or the 16-entry FP-spill table) takes the Sprint-158 MEMORY path (`big_mem_arg`): contiguous 8-byte stack slots in argument order, slot index rounded up to the vector width, no register consumed. `max_outgoing_align` records the widest such argument per function; frame planning folds it into the `_Alignas` realign decision so call sites keep SP aligned, and the MC + `-S` emitters pad the outgoing area to the frame alignment.
 - Callee: a vector parameter that took no register branch reads its chunks from `16 + 8*stack_idx` with the same slot rounding and no `int_idx` consumption, mirroring the caller.
@@ -1997,3 +1994,11 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-03 — Updated `abi-sysv-x86_64.md`
 - _Float16 call boundary now follows gcc xmm ABI (SSE stream, xmm0 return, FP save area va_arg)
+
+## 2026-12-03 - _Float16 on all backends, single rounding, variadic literals
+- `_Float16` is no longer x86-64-only: the FP-register call ABI (`zc_half_fp_abi`) covers x86-64 SysV, AAPCS64, AAPCS (VFP) and RISC-V psABI; `OP_PARAM_SAVE_FP` cond 5 is implemented on all four backend families. Conversions go through shared wrappers (`zc_emit_cvth2d`/`zc_emit_cvtd2h`): AArch64 FCVT natively, everything else narrows via the new zero_rt `__truncdfhf2` and (on aarch32/riscv) widens via `__extendhfdf2`; both helpers are also linked into the compiler binary for JIT. The wrappers preserve sNaN signaling-ness, which `__builtin_issignaling` on `_Float16` requires.
+- `double`->half is single-rounding in the constant folder (`zero_cc_double_to_half_bits`) and at runtime (`__truncdfhf2`); the old through-float path mismatched gcc on 19/~6100 adversarial values. Test: `test/jit/float16_single_round_test.c`.
+- `f16`-suffix literals now carry a `_Float16` type through semantic analysis, so variadic calls no longer promote them to `double` (regression: `vs(2, 1.5f16, 2.5f16)` printed 0.00). Tests: `test/jit/float16_variadic_literal_test.c`, `test/abi_interop/s21_halfvar*`.
+- AVX-512 FP16 `_mm_*_round_sh` forms and SAE-only forms have software fallbacks in the virtual header without `-mavx512fp16`. Test: `test/jit/float16_round_fallback_test.c`.
+- c-torture: `float16_runtime` removed from the skip-target set; `float16-builtin-issignaling-1.c` passes at all 8 configs; baseline re-recorded.
+- Follow-up fix in the same series: `_Float16` returns of a just-widened value (object load / call result) no longer re-narrow through `__truncdfhf2` - `zc_emit_cvth2d` records its bits temp (`last_half_bits_temp`/`last_half_value_temp` in the compiler state) and the return path reuses it. Without this, zero_rt's own `__truncdfhf2` definition recursed into itself until stack exhaustion in AOT binaries (caught by the float16 c-torture AOT configs; the JIT path resolves the helper from the gcc-built object and was unaffected). The soft-float helpers keep libgcc's exact `_Float16` signatures - an earlier uint16_t-typed version interposed wrongly in gcc-compiled test binaries, and a private rename broke the abi_interop link model.

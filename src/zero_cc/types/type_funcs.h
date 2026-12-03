@@ -120,35 +120,59 @@ static inline ZeroCCType zero_cc_type_float128(void) {
 static inline bool zero_cc_type_is_wide_fp(const ZeroCCType *t) {
     return t && (t->is_long_double || t->is_float128);
 }
-/* C23 _Float16 (x86-64): 2-byte object carrying binary16 bits, tagged
+/* C23 _Float16: 2-byte object carrying binary16 bits, tagged
  * TYPE_UINT16 so every storage path (locals, members, arrays, globals)
  * treats it as an unsigned short; is_half marks the value semantics. */
-/* double -> IEEE binary16 bits (round-to-nearest-even). Goes through float
- * first, like the runtime vcvtps2ph path (rare double rounding). */
+/* double -> IEEE binary16 bits, round-to-nearest-even, SINGLE rounding:
+ * the 52-bit double mantissa is rounded directly to binary16 precision.
+ * (The previous implementation rounded through float first, which
+ * double-rounds in rare cases - a double just below a half-way point
+ * whose float rounding lands exactly on it rounds the wrong way -
+ * and disagreed with gcc's constant folding.) Mirrors the runtime
+ * __truncdfhf2 in zero_rt/core/soft_float.c; keep the two in sync. */
 static inline uint16_t zero_cc_double_to_half_bits(double d) {
-    float f = (float)d;
-    uint32_t x;
-    memcpy(&x, &f, 4);
-    uint32_t sign = (x >> 16) & 0x8000u;
-    uint32_t ex = (x >> 23) & 0xffu;
-    uint32_t man = x & 0x7fffffu;
-    if (ex == 0xffu) return (uint16_t)(sign | 0x7c00u | (man ? (0x200u | (man >> 13)) : 0));
-    int e = (int)ex - 127 + 15;
-    if (e >= 31) return (uint16_t)(sign | 0x7c00u);
-    if (e <= 0) {
-        if (e < -10) return (uint16_t)sign;
-        man |= 0x800000u;
-        uint32_t shift = (uint32_t)(14 - e);
-        uint32_t h = man >> shift;
-        uint32_t rem = man & ((1u << shift) - 1u);
-        uint32_t halfway = 1u << (shift - 1);
-        if (rem > halfway || (rem == halfway && (h & 1u))) h++;
-        return (uint16_t)(sign | h);
+    union { double d; uint64_t u; } v;
+    v.d = d;
+    uint64_t x = v.u;
+    uint32_t sign = (uint32_t)((x >> 48) & 0x8000u);
+    int exp = (int)((x >> 52) & 0x7ffu);
+    uint64_t man = x & 0xfffffffffffffull;   /* 52 fraction bits */
+    if (exp == 0x7ff) {
+        /* Inf stays Inf; NaN keeps a payload (quiet bit + top bits). */
+        if (man) return (uint16_t)(sign | 0x7c00u | 0x0200u | (uint32_t)(man >> 42));
+        return (uint16_t)(sign | 0x7c00u);
     }
-    uint32_t h = ((uint32_t)e << 10) | (man >> 13);
-    uint32_t rem = man & 0x1fffu;
-    if (rem > 0x1000u || (rem == 0x1000u && (h & 1u))) h++;
-    return (uint16_t)(sign | h);
+    if (exp == 0) return (uint16_t)sign;  /* zero / subnormal double -> +-0 */
+    int e = exp - 1023;                   /* unbiased exponent */
+    if (e > 15) return (uint16_t)(sign | 0x7c00u);   /* overflow -> Inf */
+    if (e >= -14) {
+        /* Normal half: round the mantissa from 52 to 10 bits, RNE. */
+        uint64_t m = man >> 42;
+        uint64_t rem = man & 0x3ffffffffffull;
+        if (rem > 0x20000000000ull || (rem == 0x20000000000ull && (m & 1u))) {
+            m++;
+            if (m == 1024) {   /* mantissa carry: bump the exponent */
+                m = 0;
+                if (++e > 15) return (uint16_t)(sign | 0x7c00u);
+            }
+        }
+        return (uint16_t)(sign | ((uint32_t)(e + 15) << 10) | (uint32_t)m);
+    }
+    /* Subnormal half (or zero): the value is sig * 2^(e-52) with the
+     * implicit bit restored; the binary16 subnormal quantum is 2^-24,
+     * so the result magnitude is RNE(sig >> (28 - e)). e >= -25 keeps
+     * the shift within the significand; below that the value is under
+     * half the quantum and rounds to (signed) zero. A result of 1024
+     * is the minimum normal (0x0400), which the encoding gives for
+     * free. */
+    if (e < -25) return (uint16_t)sign;
+    uint64_t sig = man | 0x10000000000000ull;
+    int shift = 28 - e;                   /* 43..53 */
+    uint64_t m = sig >> shift;
+    uint64_t rem = sig & ((1ull << shift) - 1ull);
+    uint64_t halfway = 1ull << (shift - 1);
+    if (rem > halfway || (rem == halfway && (m & 1u))) m++;
+    return (uint16_t)(sign | (uint32_t)m);
 }
 
 static inline ZeroCCType zero_cc_type_half(void) {

@@ -68,9 +68,9 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 result = hf;
             }
             int hb = zc_alloc_temp(c);
-            ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)result);
+            zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)result);
             int hr = zc_alloc_temp(c);
-            ir_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
+            zc_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
             c->last_expr_is_float = 1;
             return hr;
         }

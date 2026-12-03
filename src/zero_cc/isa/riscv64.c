@@ -1631,6 +1631,25 @@ static void riscv64_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int slot,
     int src_reg = BE(c)->conv->fp_arg_regs[reg_idx];
     int base = zero_cc_frame_base_reg(c);
     int32_t disp = zero_cc_frame_disp(c, -slot);
+    if (is_single == 5) {
+        /* _Float16 parameter (FP-register ABI): move the FP register's
+         * bits to scratch t0 (fmv.x.d / fmv.x.w - the binary16 pattern
+         * is the low 16 either way) and store just those 2 bytes.
+         * Encodings verified against GNU as: fmv.x.d t0, fa3 =
+         * 0xE20682D3; fmv.x.w t1, fa2 = 0xE0060353. */
+        int t0 = BE(c)->scratch_reg1;
+        uint32_t fmv_base = (c->isa == ISA_RISCV32) ? 0xE0000053u : 0xE2000053u;
+        riscv_emit_u32(c, fmv_base | ((RV_REG(src_reg)) << 15) | ((RV_REG(t0)) << 7));
+        if (disp >= -2048 && disp <= 2047) {
+            riscv_emit_u32(c, rv64_S(RV_REG(base), RV_REG(t0), 1, (int16_t)disp, 0x23));  /* sh t0, disp(base) */
+        } else {
+            int t1 = BE(c)->scratch_reg2;
+            riscv64_emit_mov_imm(c, t1, disp);
+            riscv64_emit_add(c, t1, base, t1);
+            riscv_emit_u32(c, rv64_S(RV_REG(t1), RV_REG(t0), 1, 0, 0x23));                /* sh t0, 0(t1) */
+        }
+        return;
+    }
     if (is_single && c->isa != ISA_RISCV32) {
         /* Sprint 115m: raw low-32 store - an external caller's float param
          * arrives as a float pattern in the low 32; the old fcvt-narrowing

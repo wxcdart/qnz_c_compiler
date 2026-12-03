@@ -541,11 +541,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if (zero_cc_type_is_complex(&sym->type)) {
                         can_promote_params = false; break;
                     }
-                    /* _Float16 (x86-64 xmm ABI): the promoted-vreg model
+                    /* _Float16 (FP-register ABI): the promoted-vreg model
                      * holds binary16 bits in a GPR temp, but the argument
-                     * arrives in an XMM register - use the frame path
+                     * arrives in an FP register - use the frame path
                      * (PARAM_SAVE_FP cond 5), like TYPE_FLOAT above. */
-                    if (zc_half_xmm_abi(c, &sym->type)) {
+                    if (zc_half_fp_abi(c, &sym->type)) {
                         can_promote_params = false; break;
                     }
                     /* __float128 / _Float128 / _Float64x: 16-byte FP type
@@ -750,11 +750,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             bool cap_byref = (p < fn->nested_captured_count && fn->nested_capture_byref &&
                               fn->nested_capture_byref[p]);
             bool is_fp = !cap_byref && (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
-            /* x86-64 System V: a _Float16 parameter arrives in an XMM
-             * register (gcc ABI), not a GPR - see the is_half_xmm branch
+            /* A _Float16 parameter arrives in an FP register (gcc ABI
+             * on every target), not a GPR - see the is_half_fp branch
              * in the save chain below. Nested functions keep the internal
              * capture convention. */
-            bool is_half_xmm = !cap_byref && !fn->is_nested && zc_half_xmm_abi(c, &sym->type);
+            bool is_half_fp = !cap_byref && !fn->is_nested && zc_half_fp_abi(c, &sym->type);
             bool is_multi_chunk_struct = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION ||
                                           (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) && sym->type.size > 8;
             /* GNU 128-bit integer parameter: TWO consecutive GP units (lo
@@ -987,7 +987,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
-            } else if (is_half_xmm) {
+            } else if (is_half_fp) {
                 /* _Float16 parameter (x86-64, gcc xmm ABI): the binary16
                  * bits arrive in the low 16 bits of the next XMM register.
                  * cond 5 saves just those 2 bytes into the parameter's

@@ -520,6 +520,7 @@ static void aarch64_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int
 static void aarch64_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
 static void aarch64_emit_store_single_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
 static void aarch64_emit_store_single_fp_raw(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);  /* Sprint 115m */
+static void aarch64_emit_store_half_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);  /* _Float16 param save (cond 5) */
 
 /* param_save_int - save integer parameter (or x8 sret when param_idx == 8) */
 static void aarch64_emit_param_save_int(ZeroCCCompiler *c, int param_idx, int32_t offset) {
@@ -536,7 +537,11 @@ static void aarch64_emit_param_save_fp(ZeroCCCompiler *c, int param_idx, int32_t
     int src_reg = aarch64_fp_arg_regs[param_idx];
     int base = zero_cc_frame_base_reg(c);
     int32_t imm = zero_cc_frame_disp(c, -offset); /* [base, #imm] */
-    if (is_single) {
+    if (is_single == 5) {
+        /* _Float16 parameter (FP-register ABI): store only the low 16
+         * bits (the binary16 pattern) into the parameter's 2-byte slot. */
+        aarch64_emit_store_half_fp(c, src_reg, base, imm);
+    } else if (is_single) {
         /* Sprint 115m: raw low-32 store - an external caller's float param
          * arrives as a float pattern in the low 32 of the register; the old
          * fcvt-narrowing store destroyed it. */
@@ -1321,6 +1326,23 @@ static void aarch64_emit_store_single_fp_raw(ZeroCCCompiler *c, int src_reg, int
     }
 }
 
+/* STR/STUR H - store the low 16 bits of an FP register (the _Float16
+ * param-save form, cond 5). Encodings verified against GNU as:
+ * str h0, [x29, #6] = 0x7D000FA0; stur h0, [x29, #-4] = 0x7C1FC3A0. */
+static void aarch64_emit_store_half_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset) {
+    if (offset >= 0 && offset <= 8190 && (offset % 2) == 0) {
+        /* STR H (scaled by 2): 0x7D000000 | ((offset/2) << 10) | (base << 5) | src */
+        arm64_emit_u32(c, 0x7D000000 | (((offset / 2) & 0xFFF) << 10) | ((base_reg & 0x1F) << 5) | (src_reg & 0x1F));
+    } else if (offset >= -256 && offset <= 255) {
+        /* STUR H (unscaled): 0x7C000000 | (imm9 << 12) | (base << 5) | src */
+        uint32_t imm9 = ((uint32_t)offset) & 0x1FF;
+        arm64_emit_u32(c, 0x7C000000 | (imm9 << 12) | ((base_reg & 0x1F) << 5) | (src_reg & 0x1F));
+    } else {
+        aarch64_emit_mov_imm(c, 16, offset);
+        arm64_emit_u32(c, 0x7C206800u | (16u << 16) | ((base_reg & 0x1F) << 5) | (src_reg & 0x1F));
+    }
+}
+
 /* fcvt s<dst>, d<src> - model double -> ABI float (in-register narrow). */
 static void aarch64_emit_fp_cvttsd2ss(ZeroCCCompiler *c, int dst, int src) {
     arm64_emit_u32(c, 0x1E624000 | ((src & 0x1F) << 5) | (dst & 0x1F));
@@ -1841,6 +1863,27 @@ static void aarch64_emit_fp_cvtsi(ZeroCCCompiler *c, int int_dst, int fp_src) {
 static void aarch64_emit_fp_cvtsf(ZeroCCCompiler *c, int fp_dst, int int_src) {
     /* scvtf d<dst>, x<src> (convert 64-bit signed int to double) */
     arm64_emit_u32(c, 0x9E620000 | ((int_src & 0x1F) << 5) | (fp_dst & 0x1F));
+}
+
+/* _Float16 bits (low 16 of a GPR) -> double, native FCVT (exact).
+ * fmov s<dst>, w<src> parks the bits in the low half of the FP
+ * register (fcvt from H reads only the low 16), then fcvt d<dst>,
+ * h<dst>. Encodings verified against GNU as: fmov s4, w6 = 0x1E2700C4;
+ * fcvt d3, h5 = 0x1EE2C0A3. */
+static void aarch64_emit_fp_cvth2d(ZeroCCCompiler *c, int fp_dst, int int_src) {
+    arm64_emit_u32(c, 0x1E270000 | ((int_src & 0x1F) << 5) | (fp_dst & 0x1F));
+    arm64_emit_u32(c, 0x1EE2C000 | ((fp_dst & 0x1F) << 5) | (fp_dst & 0x1F));
+}
+
+/* double -> _Float16 bits (into a GPR), native FCVT: single rounding,
+ * round-to-nearest-even - exactly what gcc emits. fcvt h15, d<src>
+ * (fp_scratch_reg1) then fmov w<dst>, s15 reads the low 32 (the half
+ * pattern sits in the low 16). fcvt h7, d2 = 0x1E63C047;
+ * fmov w9, s1 = 0x1E260029. */
+static void aarch64_emit_fp_cvtd2h(ZeroCCCompiler *c, int int_dst, int fp_src) {
+    int scr = BE(c)->fp_scratch_reg1;
+    arm64_emit_u32(c, 0x1E63C000 | ((fp_src & 0x1F) << 5) | (scr & 0x1F));
+    arm64_emit_u32(c, 0x1E260000 | ((scr & 0x1F) << 5) | (int_dst & 0x1F));
 }
 
 static void aarch64_emit_fp_mov(ZeroCCCompiler *c, int dst, int src) {
@@ -2731,6 +2774,8 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_fp_cmp = aarch64_emit_fp_cmp,
     .core.emit_fp_cvtsi = aarch64_emit_fp_cvtsi,
     .core.emit_fp_cvtsf = aarch64_emit_fp_cvtsf,
+    .core.emit_fp_cvth2d = aarch64_emit_fp_cvth2d,
+    .core.emit_fp_cvtd2h = aarch64_emit_fp_cvtd2h,
     .core.emit_fp_mov = aarch64_emit_fp_mov,
 
     .core.emit_const = aarch64_emit_const,

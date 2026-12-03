@@ -200,7 +200,7 @@ static int lower_half_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAST
         int ob = zc_alloc_temp(c);
         ir_emit_load_16(c, (uint32_t)ob, (uint32_t)target);
         old_val = zc_alloc_temp(c);
-        ir_emit_cvth2d(c, (uint32_t)old_val, (uint32_t)ob);
+        zc_emit_cvth2d(c, (uint32_t)old_val, (uint32_t)ob);
     }
     int rv = lower_expr(c, arena, node->right);
     if (rv == TEMP_NONE) return TEMP_NONE;
@@ -218,10 +218,10 @@ static int lower_half_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAST
         else ir_emit_fdiv(c, (uint32_t)val, (uint32_t)old_val, (uint32_t)rv);
     }
     int bits = zc_alloc_temp(c);
-    ir_emit_cvtd2h(c, (uint32_t)bits, (uint32_t)val);
+    zc_emit_cvtd2h(c, (uint32_t)bits, (uint32_t)val);
     ir_emit_store_16(c, (uint32_t)bits, (uint32_t)target);
     int res = zc_alloc_temp(c);
-    ir_emit_cvth2d(c, (uint32_t)res, (uint32_t)bits);
+    zc_emit_cvth2d(c, (uint32_t)res, (uint32_t)bits);
     c->last_expr_is_float = 1;
     return res;
 }

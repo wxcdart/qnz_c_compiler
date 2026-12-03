@@ -498,7 +498,10 @@ static void riscv_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int width
     } else if (width == 1) {
         fprintf(out, "\tandi\t%s, %s, 0xff\n", dst_name, src_name);
     } else if (width == 2) {
-        fprintf(out, "\tandi\t%s, %s, 0xffff\n", dst_name, src_name);
+        /* andi's 12-bit signed immediate cannot hold 0xffff; use the
+         * shift pair (as the RV32 branch above and the MC emitter do). */
+        fprintf(out, "\tslli\t%s, %s, %d\n", dst_name, src_name, shamt);
+        fprintf(out, "\tsrli\t%s, %s, %d\n", dst_name, dst_name, shamt);
     } else {
         fprintf(out, "\tslli\t%s, %s, 32\n", dst_name, src_name);
         fprintf(out, "\tsrli\t%s, %s, 32\n", dst_name, dst_name);
@@ -676,6 +679,19 @@ static void riscv_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int32_
 static void riscv_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out) {
     const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
     int32_t disp = zero_cc_frame_disp(c, -offset);
+    if (is_single == 5) {
+        /* _Float16 parameter: fmv the FP register's bits to t0 and
+         * store only the low 16 (the binary16 pattern). */
+        fprintf(out, "\t%s\tt0, fa%d\n", (c->isa == ISA_RISCV32) ? "fmv.x.w" : "fmv.x.d", reg_idx);
+        if (disp >= -2048 && disp <= 2047) {
+            fprintf(out, "\tsh\tt0, %d(%s)\n", (int)disp, base_name);
+        } else {
+            fprintf(out, "\tli\tt1, %d\n", (int)disp);
+            fprintf(out, "\tadd\tt1, %s, t1\n", base_name);
+            fprintf(out, "\tsh\tt0, 0(t1)\n");
+        }
+        return;
+    }
     if (is_single && c->isa != ISA_RISCV32) {
         /* Sprint 115m: raw low-32 store - the incoming register's low 32
          * bits ARE the ABI float pattern (no fcvt.s.d narrow). */

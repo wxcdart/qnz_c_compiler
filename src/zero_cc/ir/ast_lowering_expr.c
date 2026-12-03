@@ -134,9 +134,196 @@ static int zc_half_init_bits(ZeroCCCompiler *c, int val_temp) {
         val_temp = f;
     }
     int b = zc_alloc_temp(c);
-    ir_emit_cvtd2h(c, (uint32_t)b, (uint32_t)val_temp);
+    zc_emit_cvtd2h(c, (uint32_t)b, (uint32_t)val_temp);
     c->last_expr_is_float = 0;
     return b;
+}
+
+/* ---------------------------------------------------------------------
+ * _Float16 <-> double conversion emission (items 2/3).
+ *
+ * The IR ops (OP_CVTTSD2SI / OP_CVTSI2SD with imm == 1) are only emitted
+ * where the backend implements them CORRECTLY:
+ *   cvtd2h: AArch64 FCVT only. x86-64's F16C sequence converts through
+ *     float (cvtsd2ss + vcvtps2ph), which double-rounds vs gcc; every
+ *     other backend lacks the op entirely.
+ *   cvth2d: x86-64 F16C and AArch64 FCVT (both exact).
+ * Everywhere else the conversion is a call to the zero_rt soft-float
+ * helpers __truncdfhf2 (single-rounding) / __extendhfdf2 (exact), the
+ * same libcall names AND signatures gcc uses (the _Float16 value
+ * travels in an FP register both ways). The call follows the __divdc3
+ * marshalling pattern: the argument is spilled to a fresh frame slot
+ * and recorded in the per-call FP-spill side table. One side-table
+ * entry per OP_CALL, in emission order - see the note at
+ * ir_note_helper_call.
+ * ------------------------------------------------------------------- */
+
+static void zc_register_half_helper(ZeroCCCompiler *c, const char *fn) {
+    if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+        !zero_cc_find_function(c, fn)) {
+        ZeroCCFunction *zfn = &c->functions[c->function_count++];
+        memset(zfn, 0, sizeof(*zfn));
+        snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
+        zfn->text_offset = 0;
+        zfn->returns_struct = false;
+        zfn->ret_struct_sz = 0;
+        zfn->is_prototype = true;
+        zfn->has_prototype = false;
+        zfn->is_external = true;
+        zfn->is_variadic = false;
+    }
+}
+
+/* Note a helper OP_CALL whose single argument is an FP value spilled
+ * to `slot` (the __divdc3 side-table shape). */
+static void zc_note_fp_arg_helper_call(ZeroCCCompiler *c, int32_t slot) {
+    IREmitterContext *ctx = &c->lowering.ir_ctx;
+    if (ctx->call_count >= ZC_MAX_TRACKED_CALLS) return;
+    int cidx = ctx->call_count++;
+    memset(ctx->call_fp_spills[cidx], 0, sizeof ctx->call_fp_spills[cidx]);
+    ctx->call_fp_spills[cidx][0] = slot;
+    ctx->call_fp_spill_counts[cidx] = 1;
+    ctx->call_range_counts[cidx] = 0;
+    ctx->call_range_offs[cidx] = 0;
+    ctx->call_range_pos[cidx] = 0;
+}
+
+/* sNaN preservation at the _Float16 boundary, mirroring the float
+ * vstoress/vloadss fixups (ast_lowering_builtin_helpers.c): hardware
+ * and soft conversions QUIET a signaling NaN, which would break
+ * __builtin_issignaling round-trips through _Float16 objects
+ * (c-torture execute/ieee/float16-builtin-issignaling-1). If the
+ * source was a signaling NaN, clear the destination's quiet bit and
+ * guarantee a nonzero payload. No-ops for every non-sNaN value. */
+static int zc_half_bitflag_eq(ZeroCCCompiler *c, int bits, uint64_t mask, int shift, uint32_t cmp, int cc) {
+    int sh = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, sh, shift);
+    int t = zc_alloc_temp(c);
+    ir_emit_shr(c, t, bits, sh);
+    int m = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, m, (int64_t)mask);
+    int m2 = zc_alloc_temp(c);
+    ir_emit_and(c, m2, t, m);
+    return zc_ovf_cmp_set_imm(c, m2, cmp, cc);
+}
+
+static void zc_cvtd2h_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
+    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+    c->current_stack_frame += 8;
+    int32_t slot = c->current_stack_frame;
+    ir_emit_fstore(c, src, TEMP_NONE, -slot);
+    int dbits = zc_alloc_temp(c);
+    ir_emit_load(c, dbits, BE(c)->fp_reg, -slot);
+    int sn = zc_half_bitflag_eq(c, dbits, 0x7FF, 52, 0x7FF, CC_EQ);
+    int m = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, m, (int64_t)0x000FFFFFFFFFFFFFULL);
+    int t_man = zc_alloc_temp(c);
+    ir_emit_and(c, t_man, dbits, m);
+    sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE));
+    sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, dbits, 1, 51, 0, CC_EQ));
+    int lab_skip = c->ir_next_label++;
+    ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
+    int cl = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, cl, (int64_t)(int32_t)0xFFFFFDFF);   /* ~0x0200 */
+    int t2 = zc_alloc_temp(c);
+    ir_emit_and(c, t2, dst, cl);
+    int one = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, one, 1);
+    ir_emit_or(c, dst, t2, one);
+    ir_emit_label(c, (uint32_t)lab_skip);
+}
+
+static void zc_cvth2d_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
+    int sn = zc_half_bitflag_eq(c, (int)src, 0x7C00, 0, 0x7C00, CC_EQ);
+    int m = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, m, 0x03FF);
+    int t_man = zc_alloc_temp(c);
+    ir_emit_and(c, t_man, src, m);
+    sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE));
+    sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, (int)src, 0x0200, 0, 0, CC_EQ));
+    int lab_skip = c->ir_next_label++;
+    ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
+    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+    c->current_stack_frame += 8;
+    int32_t slot = c->current_stack_frame;
+    ir_emit_fstore(c, dst, TEMP_NONE, -slot);
+    int dbits = zc_alloc_temp(c);
+    ir_emit_load(c, dbits, BE(c)->fp_reg, -slot);
+    int cl = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, cl, (int64_t)0xFFF7FFFFFFFFFFFFLL);   /* ~(1ULL << 51) */
+    int t2 = zc_alloc_temp(c);
+    ir_emit_and(c, t2, dbits, cl);
+    ir_emit_store(c, t2, BE(c)->fp_reg, -slot);
+    ir_emit_fload(c, dst, TEMP_NONE, -slot);
+    ir_emit_label(c, (uint32_t)lab_skip);
+}
+
+void zc_emit_cvtd2h(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
+    if (c->isa == ISA_AARCH64) {
+        ir_emit_cvtd2h(c, dst, src);
+        zc_cvtd2h_snan_fixup(c, dst, src);
+        return;
+    }
+    zc_register_half_helper(c, "__truncdfhf2");
+    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+    c->current_stack_frame += 8;
+    int32_t slot = c->current_stack_frame;
+    ir_emit_fstore(c, src, TEMP_NONE, -slot);
+    ir_emit_call(c, "__truncdfhf2");
+    if (ir_get_count(c) > 0) {
+        Instr *li = (Instr *)&ir_get_buffer(c)[ir_get_count(c) - 1];
+        li->temp_dest = 1;          /* one argument */
+        li->temp_src1 = src;
+        li->temp_src2 = TEMP_NONE;
+        li->imm = 255;              /* arg0 travels via the spill slot */
+        li->cond = 1;               /* arg0 is FP */
+        li->width = 0;
+        li->label_idx = 1;          /* FP register-arg count (%al) */
+    }
+    zc_note_fp_arg_helper_call(c, slot);
+    /* The result is an HFmode value in the FP return register (libgcc
+     * signature) - materialize the bits into an integer temp via a
+     * memory round-trip, like a _Float16 call result. */
+    int raddr = zc_alloc_temp(c);
+    ir_emit_lea(c, (uint32_t)raddr, BE(c)->fp_reg, -slot);
+    ir_emit_vstoresd(c, (uint32_t)raddr, (uint32_t)VREG_F0);
+    ir_emit_load_16(c, dst, (uint32_t)raddr);
+    zc_cvtd2h_snan_fixup(c, dst, src);
+}
+
+void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
+    const ZeroCCISABackend *be = BE(c);
+    if (be && (be->core.emit_fp_cvth2d || be->core.emit_fp_cvth2d_asm)) {
+        ir_emit_cvth2d(c, dst, src);
+        zc_cvth2d_snan_fixup(c, dst, src);
+        c->last_half_bits_temp = (int)src;
+        c->last_half_value_temp = (int)dst;
+        return;
+    }
+    /* __extendhfdf2 takes an HFmode argument (libgcc signature): the
+     * binary16 bits travel in an FP register, so spill them into an FP
+     * argument slot exactly like a _Float16 call argument. */
+    zc_register_half_helper(c, "__extendhfdf2");
+    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+    c->current_stack_frame += 8;
+    int32_t slot = c->current_stack_frame;
+    ir_emit_store(c, src, BE(c)->fp_reg, -slot);
+    ir_emit_call(c, "__extendhfdf2");
+    if (ir_get_count(c) > 0) {
+        Instr *li = (Instr *)&ir_get_buffer(c)[ir_get_count(c) - 1];
+        li->temp_dest = 1;          /* one argument */
+        li->temp_src1 = src;
+        li->temp_src2 = TEMP_NONE;
+        li->imm = 255;              /* arg0 travels via the spill slot */
+        li->cond = 1;               /* arg0 is FP */
+        li->width = 0;
+        li->label_idx = 1;          /* FP register-arg count (%al) */
+    }
+    zc_note_fp_arg_helper_call(c, slot);
+    ir_emit_fmov(c, dst, VREG_F0);
+    zc_cvth2d_snan_fixup(c, dst, src);
+    c->last_half_bits_temp = (int)src;
+    c->last_half_value_temp = (int)dst;
 }
 
 static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
@@ -255,13 +442,13 @@ int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
             if (hti && hti->is_half && hti->kind == TYPE_KIND_SHORT) {
                 if (!c->last_expr_is_float) {
                     int d = zc_alloc_temp(c);
-                    ir_emit_cvth2d(c, (uint32_t)d, (uint32_t)t);
+                    zc_emit_cvth2d(c, (uint32_t)d, (uint32_t)t);
                     t = d;
                 } else {
                     int h = zc_alloc_temp(c);
-                    ir_emit_cvtd2h(c, (uint32_t)h, (uint32_t)t);
+                    zc_emit_cvtd2h(c, (uint32_t)h, (uint32_t)t);
                     int d = zc_alloc_temp(c);
-                    ir_emit_cvth2d(c, (uint32_t)d, (uint32_t)h);
+                    zc_emit_cvth2d(c, (uint32_t)d, (uint32_t)h);
                     t = d;
                 }
                 c->last_expr_is_float = 1;

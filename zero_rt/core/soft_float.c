@@ -637,6 +637,119 @@ float __truncdfsf2(double a) {
 }
 
 /* =========================================================================
+ * Conversions: Double <-> Half (_Float16)
+ *
+ * The compiler's _Float16 lowering emits calls to these two helpers on
+ * every target without a native double<->binary16 conversion in its
+ * backend (all but AArch64's FCVT): __truncdfhf2 rounds the 52-bit
+ * double mantissa DIRECTLY to binary16 precision (single rounding,
+ * round-to-nearest-even) - it must not round through float, which
+ * double-rounds in rare cases vs gcc. Mirrors the constant-eval
+ * zero_cc_double_to_half_bits in src/zero_cc/types/type_funcs.h; keep
+ * the two in sync. __extendhfdf2 is exact.
+ *
+ * These ARE libgcc's names, with libgcc's exact signatures: the
+ * _Float16 parameter/return travel in an FP register (HFmode class),
+ * NOT as a uint16_t in a GPR - the register classes differ, and an
+ * earlier uint16_t-typed version interposed on libgcc's helpers in
+ * gcc-compiled programs linking this object (the compiler's own test
+ * binaries) and corrupted their _Float16 conversions. The lowering
+ * calls them through the standard FP-register convention, so these
+ * definitions are drop-in compatible with libgcc's (either may serve
+ * a zerocc-compiled object at link time).
+ * ========================================================================= */
+
+static uint16_t zc_truncdfhf2_bits(double a) {
+    uint64_t x = d2u(a);
+    uint32_t sign = (uint32_t)((x >> 48) & 0x8000u);
+    int exp = (int)((x >> 52) & 0x7FF);
+    uint64_t man = x & 0xFFFFFFFFFFFFFULL;   /* 52 fraction bits */
+
+    if (exp == 0x7FF) {
+        /* Inf stays Inf; NaN keeps a payload (quiet bit + top bits). */
+        if (man) return (uint16_t)(sign | 0x7C00u | 0x0200u | (uint32_t)(man >> 42));
+        return (uint16_t)(sign | 0x7C00u);
+    }
+    if (exp == 0) return (uint16_t)sign;  /* zero / subnormal double -> +-0 */
+    int e = exp - DF_EXP_BIAS;            /* unbiased exponent */
+    if (e > 15) return (uint16_t)(sign | 0x7C00u);   /* overflow -> Inf */
+    if (e >= -14) {
+        /* Normal half: round the mantissa from 52 to 10 bits, RNE. */
+        uint64_t m = man >> 42;
+        uint64_t rem = man & 0x3FFFFFFFFFFULL;
+        if (rem > 0x20000000000ULL || (rem == 0x20000000000ULL && (m & 1u))) {
+            m++;
+            if (m == 1024) {   /* mantissa carry: bump the exponent */
+                m = 0;
+                if (++e > 15) return (uint16_t)(sign | 0x7C00u);
+            }
+        }
+        return (uint16_t)(sign | ((uint32_t)(e + 15) << 10) | (uint32_t)m);
+    }
+    /* Subnormal half (or zero): result magnitude is RNE(sig >> (28-e))
+     * with the implicit bit restored; e >= -25 keeps the shift within
+     * the significand. A result of 1024 is the minimum normal (0x0400),
+     * which the encoding gives for free. */
+    if (e < -25) return (uint16_t)sign;
+    uint64_t sig = man | (1ULL << 52);
+    int shift = 28 - e;                   /* 43..53 */
+    uint64_t m = sig >> shift;
+    uint64_t rem = sig & ((1ULL << shift) - 1ULL);
+    uint64_t halfway = 1ULL << (shift - 1);
+    if (rem > halfway || (rem == halfway && (m & 1u))) m++;
+    return (uint16_t)(sign | (uint32_t)m);
+}
+
+static double zc_extendhfdf2_bits(uint16_t h) {
+    uint64_t sign = (uint64_t)((h >> 15) & 1);
+    uint32_t exp = (h >> 10) & 0x1F;
+    uint32_t frac = h & 0x3FF;
+
+    if (exp == 0x1F) {
+        uint64_t dfrac = ((uint64_t)frac) << 42;
+        if (frac != 0) dfrac |= DF_QNAN_BIT;
+        return u2d((sign << 63) | 0x7FF0000000000000ULL | dfrac);
+    }
+    if (exp == 0) {
+        if (frac == 0) return u2d(sign << 63);
+        /* Subnormal half: normalize the 10-bit fraction. */
+        int shift = 0;
+        while ((frac & 0x400) == 0) { frac <<= 1; shift++; }
+        frac &= 0x3FF;
+        uint64_t dexp = (uint64_t)(1023 - 14 - shift);
+        return u2d((sign << 63) | (dexp << 52) | ((uint64_t)frac << 42));
+    }
+    uint64_t dexp = (uint64_t)(exp - 15 + DF_EXP_BIAS);
+    return u2d((sign << 63) | (dexp << 52) | ((uint64_t)frac << 42));
+}
+
+/* Return-path helper: __truncdfhf2 must NOT construct its result by
+ * loading a _Float16 union member in its own body - the compiler's
+ * value model widens the load to double and narrows it back for the
+ * return statement by calling __truncdfhf2, which is this very
+ * function (infinite recursion when the archive copy serves the
+ * call). Returning a helper call's result instead keeps the value in
+ * bit-pattern form all the way out, so no narrowing call is emitted
+ * in __truncdfhf2 itself; the narrowing call lands here, one level
+ * down, where it terminates. noinline keeps that layering intact
+ * under optimizing builds of this file. */
+static __attribute__((noinline)) _Float16 zc_half_from_bits(uint16_t b) {
+    union { uint16_t u; _Float16 f; } v;
+    v.u = b;
+    return v.f;
+}
+
+_Float16 __truncdfhf2(double a) {
+    return zc_half_from_bits(zc_truncdfhf2_bits(a));
+}
+
+double __extendhfdf2(_Float16 h) {
+    union { uint16_t u; _Float16 f; } v;
+    v.f = h;
+    return zc_extendhfdf2_bits(v.u);
+}
+
+/* =========================================================================
  * Conversions: Int <-> Float
  * ========================================================================= */
 

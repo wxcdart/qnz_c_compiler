@@ -309,10 +309,13 @@ UNSUPPORTED_TARGETS = {
     "ieee-float128",
     # Sprint 160: FP widths with no ZeroCC object model.  _Float32/_Float64/
     # _Float32x/_Float128/_Float64x map onto the existing float/double/
-    # __float128 models (float32/64/32x/128/64x_runtime supported), but
-    # _Float16 (16-bit), __bf16 (brain float) and _Float128x (x87 80-bit
-    # extended) have no storage/ABI/conversion support at all.
-    "float16_runtime",
+    # __float128 models (float32/64/32x/128/64x_runtime supported).
+    # _Float16 is NOT skipped any more: it has a full storage/ABI/
+    # conversion model (binary16 bits in a u16 object, FP-register ABI on
+    # all targets, single-rounding soft conversions) and its corpus test
+    # (execute/ieee/float16-builtin-issignaling-1.c) passes.  __bf16
+    # (brain float) and _Float128x (x87 80-bit extended) still have no
+    # model and stay skipped.
     "bfloat16_runtime",
     "float128x_runtime",
     # ISO/IEC TR 24732 Decimal Floating-Point (_Decimal32/_Decimal64/_Decimal128)

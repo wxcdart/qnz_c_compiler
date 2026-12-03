@@ -50,8 +50,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 ZeroCCSym *ps = &c->locals[p];
                 if (!ps->is_param) continue;
                 bool pfp = (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) ||
-                           (!fn->is_ms_abi && !c->is_win64_abi && zc_half_xmm_abi(c, &ps->type));
-                /* (the zc_half_xmm_abi term: a named _Float16 parameter
+                           (!fn->is_ms_abi && !c->is_win64_abi && zc_half_fp_abi(c, &ps->type));
+                /* (the zc_half_fp_abi term: a named _Float16 parameter
                  * consumes an SSE register slot under the x86-64 gcc
                  * ABI, so the FP stream starts past it - matching the
                  * prologue's param-save loop.) */
@@ -411,15 +411,16 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             c->last_expr_is_64 = (is_8byte && !is_fp) ? 1 : 0;
             return result_temp;
         }
-        /* x86-64 System V: va_arg(ap, _Float16) reads the FP stream -
-         * the argument arrived in an XMM register (gcc ABI) and was
+        /* x86-64 System V / AAPCS64: va_arg(ap, _Float16) reads the FP
+         * stream - the argument arrived in an FP register (gcc ABI) and was
          * spilled into the FP save area; the 2-byte load picks the
          * binary16 bits out of the slot the stream points at. In the
          * glibc-layout shadow this is one FP slot, i.e. fp_offset
          * advances by 16 there. */
         ZeroCCFunction *cur_fn_va = zero_cc_get_current_fn(c);
         bool is_half_va = t_t && t_t->is_half && type_size(t_t) == 2 &&
-                          c->isa == ISA_X86_64 && !c->is_win64_abi &&
+                          (c->isa == ISA_X86_64 || c->isa == ISA_AARCH64) &&
+                          !c->is_win64_abi &&
                           !(cur_fn_va && cur_fn_va->is_ms_abi);
         bool use_fp_stream = (is_fp || is_half_va) && !zc_target_traits(c)->vararg_floats_in_gpr;
 

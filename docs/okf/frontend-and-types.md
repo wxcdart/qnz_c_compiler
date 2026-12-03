@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-01T01:42:53Z
+timestamp: 2026-12-03T05:04:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -629,7 +629,7 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 
 - **Storage & Type Representation**: `_Float16` is a 2-byte IEEE binary16 object tagged `TYPE_UINT16` / `TYPE_KIND_SHORT` with `is_half = true` on `ZeroCCType`, `TypeInfo`, and `ZeroCCStructMember`, so storage paths (locals, globals, statics, structs, arrays, `sizeof == 2`) treat it as a 2-byte unsigned short.
 - **Double Rvalue Model & F16C Rounding**: Rvalues are held as `double`s that are exactly representable in binary16. Loads widen through `ir_emit_cvth2d` (`vcvtph2ps` + `cvtss2sd`) and stores/casts/arithmetic results narrow through `ir_emit_cvtd2h` (`cvtsd2ss` + `vcvtps2ph` RNE, `xmm15` scratch). Supports `=`, `+= -= *= /=`, `++`/`--`, unary minus, casts, arithmetic, comparisons, and the `f16` literal suffix; constant data uses `zero_cc_double_to_half_bits` (RNE via `float`).
-- **Promotions & Limits**: `type_promote` leaves `_Float16` unpromoted, and `type_common_arithmetic_type` keeps `half op half` / `half op int` as `half`. x86-64 only (other backends report `"_Float16 is not supported on this target"`). Call boundaries follow gcc's System V xmm ABI: arguments take the next SSE register (sharing the float/double stream, counted in `%al` for variadic calls), with the 16-bit binary16 pattern in the low 16 bits of the `xmm` register; returns travel in `xmm0`. The callee extracts the pattern with `pextrw` (new `OP_PARAM_SAVE_FP` cond 5); `va_arg(ap, _Float16)` reads the FP save area. MS-ABI and nested functions keep the internal GPR convention. Tests: `test/jit/float16_scalar_test.c`, `test/jit/float16_xmm_abi_test.c`, `test/abi_interop/s21_float16*.c`.
+- **Promotions & Limits**: `type_promote` leaves `_Float16` unpromoted, and `type_common_arithmetic_type` keeps `half op half` / `half op int` as `half`. Supported on all targets: call boundaries pass the pattern in the platform FP register stream (x86-64 SSE registers per SysV, FP registers per AAPCS64/AAPCS/RISC-V psABI), never a GPR, and `_Float16` is exempt from the variadic float->double promotion — including `f16`-suffix literals, which carry a real `_Float16` type from semantic analysis on. `double`->half conversion is single-rounding everywhere (constant folder and the `__truncdfhf2` runtime helper). Tests: `test/jit/float16_scalar_test.c`, `test/jit/float16_abi_test.c`, `test/jit/float16_variadic_literal_test.c`, `test/jit/float16_single_round_test.c`.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

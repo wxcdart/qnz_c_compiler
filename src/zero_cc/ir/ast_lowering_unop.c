@@ -20,7 +20,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int ob = zc_alloc_temp(c);
                         ir_emit_load_16(c, (uint32_t)ob, (uint32_t)target);
                         int old_v = zc_alloc_temp(c);
-                        ir_emit_cvth2d(c, (uint32_t)old_v, (uint32_t)ob);
+                        zc_emit_cvth2d(c, (uint32_t)old_v, (uint32_t)ob);
                         int one_i = zc_alloc_temp(c);
                         ir_emit_mov_imm(c, one_i, 1);
                         int one_f = zc_alloc_temp(c);
@@ -29,12 +29,12 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         if (node->aux.op == TK_INC) ir_emit_fadd(c, (uint32_t)nv, (uint32_t)old_v, (uint32_t)one_f);
                         else ir_emit_fsub(c, (uint32_t)nv, (uint32_t)old_v, (uint32_t)one_f);
                         int nb = zc_alloc_temp(c);
-                        ir_emit_cvtd2h(c, (uint32_t)nb, (uint32_t)nv);
+                        zc_emit_cvtd2h(c, (uint32_t)nb, (uint32_t)nv);
                         ir_emit_store_16(c, (uint32_t)nb, (uint32_t)target);
                         c->last_expr_is_float = 1;
                         if (node->flags & 1) return old_v;
                         int res = zc_alloc_temp(c);
-                        ir_emit_cvth2d(c, (uint32_t)res, (uint32_t)nb);
+                        zc_emit_cvth2d(c, (uint32_t)res, (uint32_t)nb);
                         return res;
                     }
                 }

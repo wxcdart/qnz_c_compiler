@@ -551,7 +551,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 a_temp = hf;
                             }
                             int hb = zc_alloc_temp(c);
-                            ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)a_temp);
+                            zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)a_temp);
                             a_temp = hb;
                             c->last_expr_is_float = 0;
                         } else
@@ -1060,23 +1060,24 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int temp = lower_expr(c, arena, arg);
                 bool abi_float_arg = false; /* Sprint 115m: set below */
                 bool arg_is_long_double = false; /* long double args ride the stack as 80-bit extended */
-                /* x86-64 System V (gcc ABI): a _Float16 argument travels
-                 * in an XMM register (binary16 bits in the low 16 bits),
-                 * sharing the single SSE stream with float/double. The
-                 * declared parameter type governs named arguments; for
-                 * unnamed (variadic / no-prototype) arguments the
-                 * argument's own type governs - _Float16 is NOT
-                 * default-promoted to double. MS-ABI callees and nested
-                 * functions keep their existing conventions. */
-                bool arg_is_half_xmm = false;
+                /* FP-register ABI (all targets): a _Float16 argument
+                 * travels in an FP register (binary16 bits in the low
+                 * 16 bits), sharing the single FP stream with
+                 * float/double. The declared parameter type governs
+                 * named arguments; for unnamed (variadic / no-prototype)
+                 * arguments the argument's own type governs - _Float16
+                 * is NOT default-promoted to double. MS-ABI callees and
+                 * nested functions keep their existing conventions. */
+                bool arg_is_half_fp = false;
                 bool half_bits_ready = false;
-                if (c->isa == ISA_X86_64 && !callee_is_ms_abi &&
+                if (!callee_is_ms_abi &&
                     !(callee_fn && callee_fn->is_nested)) {
                     if (eff_param_count > 0 && param_idx < eff_param_count) {
-                        arg_is_half_xmm = zc_half_xmm_abi(c, &eff_params[param_idx]);
+                        arg_is_half_fp = zc_half_fp_abi(c, &eff_params[param_idx]);
                     } else {
                         TypeInfo *hati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        arg_is_half_xmm = hati && hati->is_half && hati->kind == TYPE_KIND_SHORT;
+                        arg_is_half_fp = zc_isa_has_half_fp_abi(c) && hati &&
+                                         hati->is_half && hati->kind == TYPE_KIND_SHORT;
                     }
                 }
                 bool arg_is_wide_fp = false; /* __float128 takes 2 FP slots */
@@ -1107,7 +1108,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             temp = fconv;
                         }
                         int hbits = zc_alloc_temp(c);
-                        ir_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
+                        zc_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
                         temp = hbits;
                         c->last_expr_is_float = 0;
                         half_bits_ready = true;
@@ -1611,8 +1612,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int_arg_idx++;
                     }
                     c->last_expr_is_float = 0;
-                } else if (arg_is_half_xmm) {
-                    /* _Float16 argument (x86-64, gcc xmm ABI): spill the
+                } else if (arg_is_half_fp) {
+                    /* _Float16 argument (gcc FP-register ABI; this is
+                     * the x86-64 xmm instance): spill the
                      * binary16 bits into an FP spill slot - the call
                      * preamble loads the slot's low bits into the next
                      * XMM register (or pushes the slot as a stack arg
@@ -1628,7 +1630,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             temp = fconv;
                         }
                         int hbits = zc_alloc_temp(c);
-                        ir_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
+                        zc_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
                         temp = hbits;
                         c->last_expr_is_float = 0;
                     }
@@ -2772,10 +2774,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             if (call_ret_type.is_half && call_ret_type.size == 2 &&
-                c->isa == ISA_X86_64 && !callee_is_ms_abi &&
+                zc_isa_has_half_fp_abi(c) && !callee_is_ms_abi &&
                 !(callee_fn && callee_fn->is_nested)) {
-                /* _Float16 return (x86-64, gcc xmm ABI): the binary16
-                 * bits arrive in the low 16 bits of xmm0 (VREG_F0).
+                /* _Float16 return (FP-register ABI): the binary16
+                 * bits arrive in the low 16 bits of the FP return
+                 * register (VREG_F0).
                  * Materialize them into an integer temp - the form the
                  * value model expects - via a memory round-trip (the
                  * same trick as the _Complex float return above). */

@@ -23,7 +23,7 @@ ZeroCC is feature-complete for a freestanding C99/C11/C23 compiler with GNU exte
 - `-O0`…`-O3` (default `-O1`): constant folding, DCE, copy propagation, mem2reg, CSE, GVN (TBAA), SCCP, LICM, branchless, strength reduction, branch simplify, loop unroll (full + partial w/ remainder peel), auto-vectorize, small-function inlining
 - `-flto`: cross-TU inlining, IPCP, global constant propagation, dead branch/function/global elimination
 - SIMD auto-vectorization & vendor intrinsics: SSE2/SSE4.1, AVX2, AVX-512 (F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16, incl. scalar `_sh` EVEX, complex, conversions, compares, embedded rounding), NEON, SVE/SVE2, RVV 1.0; SysV `__m128`/`__m256`/`__m512` pass/return + stack-overflow + `va_arg` (16/32/64B), size-aligned vector frames, per-function `vzeroupper`; `<immintrin.h>`, `<arm_neon.h>`
-- `__int128`/`__uint128_t`/`__float128`, `_Float16` (x86-64 scalar binary16 via F16C, `f16` suffix), two-unit ABI, `__builtin_{add,sub,mul}_overflow`
+- `__int128`/`__uint128_t`/`__float128`, `_Float16` (scalar binary16 on all 5 ISAs with the platform FP-register ABI, single-rounding double conversion, `f16` suffix), two-unit ABI, `__builtin_{add,sub,mul}_overflow`
 
 ### Multi-ISA backend & runtime
 - x86-64, AArch64, AArch32, RISC-V 64, RISC-V 32 — assembly (`-S`) and raw binary (`-c`) emitters, differential-tested under QEMU

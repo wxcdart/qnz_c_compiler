@@ -1364,7 +1364,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     ir_emit_cvtsi2sd(c, (uint32_t)hv, (uint32_t)result_temp);
                 }
                 int hb = zc_alloc_temp(c);
-                ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)hv);
+                zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)hv);
                 int ha = zc_alloc_temp(c);
                 ir_emit_lea(c, ha, BE(c)->fp_reg, -sym->stack_offset);
                 ir_emit_store_16(c, (uint32_t)hb, (uint32_t)ha);
@@ -1676,16 +1676,24 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
     /* If currently expanding an inlined function call, redirect return to the target temp and jump to exit label */
     if (c->lowering.inlining.active_depth > 0) {
         if (node && node->left != AST_NULL) {
+            c->last_half_value_temp = TEMP_NONE;
             int res = lower_expr(c, arena, node->left);
             if (c->lowering.inlining.return_type.is_half && c->lowering.inlining.return_type.size == 2 && res != TEMP_NONE) {
-                if (!c->last_expr_is_float) {
-                    int hf = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)res);
-                    res = hf;
+                if (c->last_expr_is_float && c->last_half_value_temp == res &&
+                    c->last_half_bits_temp != TEMP_NONE) {
+                    /* Just-widened half: reuse the bits (see the
+                     * non-inlined return path). */
+                    res = c->last_half_bits_temp;
+                } else {
+                    if (!c->last_expr_is_float) {
+                        int hf = zc_alloc_temp(c);
+                        ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)res);
+                        res = hf;
+                    }
+                    int hb = zc_alloc_temp(c);
+                    zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
+                    res = hb;
                 }
-                int hb = zc_alloc_temp(c);
-                ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
-                res = hb;
                 c->last_expr_is_float = 0;
             }
             if (c->lowering.inlining.return_type.tag != TYPE_VOID) {
@@ -1778,16 +1786,29 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             /* _Float16 return: the binary16 bits travel in VREG_0 (rax)
              * on the internal convention, or in the low 16 bits of
              * xmm0 (VREG_F0) under the x86-64 System V gcc ABI. */
+            c->last_half_value_temp = TEMP_NONE;
             int res = lower_expr(c, arena, node->left);
             if (res != TEMP_NONE) {
-                if (!c->last_expr_is_float) {
-                    int hf = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)res);
-                    res = hf;
+                int hb = TEMP_NONE;
+                if (c->last_expr_is_float && c->last_half_value_temp == res &&
+                    c->last_half_bits_temp != TEMP_NONE) {
+                    /* The value is a just-widened half (object load or
+                     * call result): narrowing it back is the identity,
+                     * so reuse the recorded bits instead of calling the
+                     * cvtd2h helper - which is what makes the helper's
+                     * own definition in zero_rt recurse. */
+                    hb = c->last_half_bits_temp;
                 }
-                int hb = zc_alloc_temp(c);
-                ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
-                if (zc_half_xmm_abi(c, &cur_fn2->return_type) &&
+                if (hb == TEMP_NONE) {
+                    if (!c->last_expr_is_float) {
+                        int hf = zc_alloc_temp(c);
+                        ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)res);
+                        res = hf;
+                    }
+                    hb = zc_alloc_temp(c);
+                    zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
+                }
+                if (zc_half_fp_abi(c, &cur_fn2->return_type) &&
                     !cur_fn2->is_ms_abi && !cur_fn2->is_nested) {
                     /* No GPR->XMM move in the IR: round-trip the bits
                      * through a frame slot into xmm0 (the same trick

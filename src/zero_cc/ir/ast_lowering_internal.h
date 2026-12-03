@@ -341,15 +341,36 @@ static inline bool zc_abi_struct_unit_is_fp(ZeroCCCompiler *c, const ZeroCCType 
     return zc_struct_unit_is_fp(t, u);
 }
 
-/* x86-64 System V (gcc ABI): a scalar _Float16 argument/return value
- * travels in an XMM register - the binary16 bits in the low 16 bits -
- * sharing the single SSE register stream with float/double. Other ISAs
- * keep the GPR convention (the type is x86-64-only). MS-ABI and nested
- * functions keep their existing conventions; those call sites gate on
- * that separately and do not use this predicate. */
-static inline bool zc_half_xmm_abi(ZeroCCCompiler *c, const ZeroCCType *t) {
-    return c && c->isa == ISA_X86_64 && t && t->is_half && t->size == 2;
+/* FP-register ABI for scalar _Float16: the argument/return value
+ * travels in an FP register - the binary16 bits in the low 16 bits -
+ * sharing the single FP register stream with float/double. That is the
+ * platform convention on every supported target: x86-64 System V
+ * (gcc: xmm), AAPCS64/AAPCS (v/s registers) and the RISC-V psABI
+ * (f registers, since ZeroCC's RISC-V targets always have FP regs).
+ * MS-ABI and nested functions keep their existing conventions; those
+ * call sites gate on that separately. */
+static inline bool zc_isa_has_half_fp_abi(ZeroCCCompiler *c) {
+    if (!c) return false;
+    switch (c->isa) {
+        case ISA_X86_64: case ISA_AARCH64: case ISA_AARCH32:
+        case ISA_RISCV64: case ISA_RISCV32:
+            return true;
+        default:
+            return false;
+    }
 }
+
+static inline bool zc_half_fp_abi(ZeroCCCompiler *c, const ZeroCCType *t) {
+    return t && t->is_half && t->size == 2 && zc_isa_has_half_fp_abi(c);
+}
+
+/* _Float16 <-> double conversion emission (defined in
+ * ast_lowering_expr.c): emit the backend op where it is exact, else a
+ * call to the zero_rt soft-float helpers (__truncdfhf2 single-rounding
+ * / __extendhfdf2). Use these instead of ir_emit_cvtd2h/ir_emit_cvth2d
+ * at value-semantics sites. */
+void zc_emit_cvtd2h(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
+void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
 
 /* Check if an AST reference evaluates to a struct/union in memory (an address temp) */
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
