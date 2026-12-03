@@ -2207,7 +2207,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             ZeroCCDefines *defines, const char *main_file,
                                             char *err_out, size_t err_cap,
                                             const char *dep_target, const char *dep_file,
-                                            int gen_deps,
+                                            int gen_deps, int emit_phony,
                                             const char **force_includes,
                                             int force_include_count,
                                             const char *std_version,
@@ -2230,6 +2230,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
     if (dep_target && dep_target[0]) {
         cpp->dep_target = strdup(dep_target);
     }
+    cpp->emit_phony = emit_phony;
     if (defines) {
         for (size_t i = 0; i < defines->count; i++) {
             if (defines->defs[i].name) {
@@ -2290,7 +2291,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
         snprintf(err_out, err_cap, "%s", cpp->include_error);
     }
     if (!include_failed && gen_deps && dep_file && dep_file[0]) {
-        zero_cc_cpp_write_dep_file(cpp, dep_file);
+        zero_cc_cpp_write_dep_file(cpp, dep_file, emit_phony);
     }
     zero_cc_cpp_publish_diag_state(cpp);
     zero_cc_cpp_destroy(cpp);
@@ -2314,7 +2315,7 @@ char* zero_cc_preprocess_ext2(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             char *err_out, size_t err_cap,
                                             const char *std_version) {
     return zero_cc_preprocess_ext3(source, inc_dirs, defines, main_file, err_out, err_cap,
-                                   NULL, NULL, 0, NULL, 0, std_version, false);
+                                   NULL, NULL, 0, 0, NULL, 0, std_version, false);
 }
 
 char* zero_cc_preprocess_ext(const char *source, ZeroCCIncludeDirs *inc_dirs, ZeroCCDefines *defines,

@@ -59,6 +59,7 @@ typedef struct {
     int lib_count;
     const char *target_arch; /* --target */
     int gen_deps;           /* -MMD: generate dependency file */
+    int emit_phony;         /* -MP: emit phony targets for each dependency */
     const char *dep_file;   /* -MF: dependency output file */
     const char *dep_target; /* -MT: target name in dependency file */
     int stack_protector;    /* -fstack-protector[-all|-strong]: 0=off, 1=basic, 2=all, 3=strong */
@@ -172,6 +173,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  --ar [options]  Archive tool (create/update static archive, e.g. --ar rcs lib.a obj...)\n");
     fprintf(stderr, "  --zerocc-link-pie  Static-PIE (ET_DYN, self-relocating _start) variant of --zerocc-link (x86-64)\n");
     fprintf(stderr, "  -MMD            Generate dependency file\n");
+    fprintf(stderr, "  -MP             Emit phony targets for each dependency\n");
     fprintf(stderr, "  -MF <file>      Write dependency output to <file>\n");
     fprintf(stderr, "  -MT <target>    Set target name in dependency file\n");
     fprintf(stderr, "  (common gcc flags such as -g, -Wall, -fPIC, -pthread, -static,\n");
@@ -645,6 +647,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-MMD") == 0) {
             opts->gen_deps = 1;
+        }
+        else if (strcmp(arg, "-MP") == 0) {
+            opts->emit_phony = 1;
         }
         else if (strcmp(arg, "-MF") == 0 && i + 1 < argc) {
             opts->dep_file = argv[++i];

@@ -38,10 +38,11 @@ plus `-MMD/-MF/-MT` dependency generation, `-E` preprocess-only, and the
 Sprint 52 build-system compatibility flags).
 `test/driver/%` is excluded from the `make test` glob like `test/diag/%`.
 
-## Dependency Generation (Toolchain T0: `-MMD`, `-MF`, `-MT`)
+## Dependency Generation (Toolchain T0: `-MMD`, `-MF`, `-MT`, `-MP`)
 
 ZeroCC supports Makefile-compatible dependency generation:
 - `-MMD`: Emits dependency rule `<target>: <main_file> <inc1> <inc2> ...` tracking non-virtual included files.
+- `-MP`: Emits phony targets (empty rules with no prerequisites) for each dependency, so `make` does not fail when a header file is deleted. Requires `-MMD`.
 - `-MF <file>`: Specifies destination `.d` dependency file path (defaults to output file with `.d` extension, e.g. `main.d` from `main.o`).
 - `-MT <target>`: Specifies target name in the dependency rule (defaults to output file basename, e.g. `main.o` from `main.c`, or `main.s` under `-S`).
 - `-E`: Preprocess-only mode — writes the preprocessed source to stdout (or to the `-o` file; `-o` with multiple inputs is an error, as in gcc). Under `-E` the default dep target/file are derived from the **input** name (`main.c` → `main.d`, target `main.o`), matching gcc — not from `-o`.

@@ -326,6 +326,7 @@ static char *preprocess_with_options(const char *source, const CompileOptions *o
     char *out = zero_cc_preprocess_ext3(source, &inc_dirs, &defines,
                                         main_file, include_err, sizeof(include_err),
                                         final_dep_target, final_dep_file, opts->gen_deps,
+                                        opts->emit_phony,
                                         opts->force_include_count > 0 ? (const char **)opts->force_includes : NULL,
                                         opts->force_include_count,
                                         std_version,

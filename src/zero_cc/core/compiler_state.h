@@ -132,6 +132,7 @@ typedef struct {
     size_t dep_file_count;    /* Number of included files */
     size_t dep_file_capacity; /* Capacity of dep_files array */
     char *dep_target;         /* Target name for .d file (from -MT) */
+    int emit_phony;           /* -MP: emit phony targets for each dependency */
 
     /* Standard dialect (from -std=): drives __STDC_VERSION__ value */
     ZeroCCStdDialect std_dialect;

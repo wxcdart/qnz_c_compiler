@@ -272,7 +272,7 @@ unsigned char *zero_cc_cpp_read_binary_resource(ZeroCCPreprocessor *cpp,
 }
 
 /* Write Makefile-style dependency rule (-MMD/-MF/-MT) */
-bool zero_cc_cpp_write_dep_file(ZeroCCPreprocessor *cpp, const char *dep_file) {
+bool zero_cc_cpp_write_dep_file(ZeroCCPreprocessor *cpp, const char *dep_file, int emit_phony) {
     if (!cpp || !dep_file || !dep_file[0]) return false;
     const char *target = (cpp->dep_target && cpp->dep_target[0]) ? cpp->dep_target : "a.o";
     FILE *f = fopen(dep_file, "w");
@@ -292,6 +292,15 @@ bool zero_cc_cpp_write_dep_file(ZeroCCPreprocessor *cpp, const char *dep_file) {
         col += len + 1;
     }
     fprintf(f, "\n");
+    if (emit_phony) {
+        const char *main = cpp->filename ? cpp->filename : target;
+        for (size_t i = 0; i < cpp->dep_file_count; i++) {
+            /* Skip the main source file itself - only header dependencies
+             * need phony targets (matching gcc -MP behavior). */
+            if (strcmp(cpp->dep_files[i], main) == 0) continue;
+            fprintf(f, "%s:\n", cpp->dep_files[i]);
+        }
+    }
     fclose(f);
     return true;
 }

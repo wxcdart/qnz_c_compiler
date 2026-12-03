@@ -73,7 +73,7 @@ char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename,
 int zero_cc_cpp_push_include_dir(ZeroCCPreprocessor *cpp, const char *resolved_path);
 void zero_cc_cpp_pop_include_dir(ZeroCCPreprocessor *cpp, int saved_depth);
 void zero_cc_cpp_add_dependency(ZeroCCPreprocessor *cpp, const char *path);
-bool zero_cc_cpp_write_dep_file(ZeroCCPreprocessor *cpp, const char *dep_file);
+bool zero_cc_cpp_write_dep_file(ZeroCCPreprocessor *cpp, const char *dep_file, int emit_phony);
 bool zero_cc_cpp_handle_pragma(ZeroCCPreprocessor *cpp, const char *text, size_t len);
 void zero_cc_cpp_publish_diag_state(ZeroCCPreprocessor *cpp);
 int64_t zero_cc_cpp_eval_expr(ZeroCCPreprocessor *cpp, const char *expr);
@@ -93,7 +93,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
                               ZeroCCDefines *defines, const char *main_file,
                               char *err_out, size_t err_cap,
                               const char *dep_target, const char *dep_file,
-                              int gen_deps,
+                              int gen_deps, int emit_phony,
                               const char **force_includes,
                               int force_include_count,
                               const char *std_version,
