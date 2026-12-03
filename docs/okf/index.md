@@ -41,9 +41,9 @@ Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural 
 ## 2. IR, Register Allocation & Optimization Passes
 
 - **[Two-Pass IR & Register Allocation](./ir-and-regalloc.md)**
-  - `Instr` 504-opcode representation (call args / inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL`; `IRCallArgs`/`IRAsmArgs` side tables removed), virtual-to-physical register mapping, reserved registers (`%rsp`, `%rbp`, `%rcx`, `%r10`, `%r11`), and loop live-range extensions.
+  - `Instr` 504-opcode representation (call args / inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL`; `IRCallArgs`/`IRAsmArgs` side tables removed), virtual-to-physical register mapping, reserved registers (`%rsp`/`%rbp` (stack), `%rdx` (struct returns), `%rcx` (shift count/`cl`); `%r10`/`%r11` are allocatable), and loop live-range extensions.
 - **[Optimization Passes & Safety Invariants](./optimization-passes.md)**
-  - Active passes (`constant_fold`, `copy_prop`, `cse`, `gvn`, `dce`, `mem2reg`, `licm`, `auto_vectorize`), the `OP_ASM` inline-asm barrier contract (CSE/copy-prop reset, GVN `mf_reset`, clobber spill + operand `forbidden_mask`), sub-8-byte stack store invalidation in `mem2reg`, and two-pass `IRArena` rebuild in `licm`.
+  - Active passes (`constant_fold`, `peephole`, `flag_dce`, `dce`, `copy_prop`, `dse`, `escape`, `cse`, `sccp`, `gvn`, `adce`, `licm`, `loop_unswitch`, `loop_idiom`, `loop_delete`, `branchless`, `strength_reduction`, `branch_simplify`, `loop_peel`, `loop_fusion`, `loop_collapse`, `auto_vectorize`, `slp_vectorize`, `loop_unroll`), the `OP_ASM` inline-asm barrier contract (CSE/copy-prop reset, GVN `mf_reset`, clobber spill + operand `forbidden_mask`), sub-8-byte stack store invalidation in `mem2reg`, and two-pass `IRArena` rebuild in `licm`.
 
 ---
 
@@ -73,7 +73,7 @@ Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural 
 - **[Build, Test & Verification Guide](./build-and-verification.md)**
   - Makefile targets (`make all`, `make test`, `make rebuild`), running single tests, verifying AOT (`-o`) vs JIT (`--run`), and automated C99/C11 & ABI verifiers (`tools/c11/test_c11.py`, `tools/vla/test_vla.py`, `tools/sret_verifier.py`, `tools/struct_abi_verifier.py`).
 - **[GCC c-torture Conformance Gate](./c-torture-gate.md)**
-  - Differential conformance gate against the vendored 3,940-test `gcc.c-torture` corpus (`tools/torture_run.py`, `make test-torture`), scope/skip rules, `-std=c99/-c11 -pedantic-errors` `REJECT` triage, and the ratcheting [`test/torture/baseline.json`](../../test/torture/baseline.json) (Sprint 247: `PASS: 3,811`, `MISCOMPILE: 0`, `REJECT: 0`, `SKIP-C89: 0`, `SKIP-TARGET: 8`, `TIMEOUT: 0`).
+  - Differential conformance gate against the vendored 3,940-test `gcc.c-torture` corpus (`tools/torture_run.py`, `make test-torture`), scope/skip rules, `-std=c99/-c11 -pedantic-errors` `REJECT` triage, and the ratcheting [`test/torture/baseline.json`](../../test/torture/baseline.json) (Sprint 247: `PASS: 3,811` of 3,940; non-PASS buckets `EXPECTED-REJECT: 4`, `SKIP-TARGET: 14`, `SKIP-SUPPORT: 87`, `SKIP-REFSEM: 9`, `REF-BUG: 11`, `SKIP-BOGUS: 1`, `SKIP-UB: 1`, `NO-REF: 1`, `SKIP-PTR: 1`).
 - **[Performance Measurements & the JIT-vs-GCC Claim](./perf-measurements.md)**
   - Measured per-pass optimizer costs (`--profile-opts`) before/after the Sprint 35 CFG migration, the retracted "~78× faster than GCC" claim with the re-measured JIT-vs-GCC matrix, the mem2reg cost analysis, and the 16-bit temp-id OOB bugs the measurement exposed.
 

@@ -5,7 +5,7 @@
 ZeroCC is a multi-ISA C99/C11/C23 compiler targeting x86-64, AArch64, AArch32, RISC-V 64, and RISC-V 32 with both an in-memory `W^X` JIT (`--run`) and AOT assembly/ELF backends (`-S`, `-c`, `-o`).
 
 - **Knowledge Graph Navigator**: [`docs/okf/index.md`](./okf/index.md)
-- **Full Changelog**: [`docs/CHANGELOG.md`](./CHANGELOG.md) — per-sprint entries through Sprint 288
+- **Full Changelog**: [`docs/CHANGELOG.md`](./CHANGELOG.md) — per-sprint entries through Sprint 289
 
 ## ✅ Completed Features (summary)
 
@@ -36,7 +36,7 @@ ZeroCC is feature-complete for a freestanding C99/C11/C23 compiler with GNU exte
 ### Toolchain & self-hosting
 - Hermetic static-musl host binary (`ldd` → "not a dynamic executable"), in-process ELF dynamic loader (`dynlink.c`, `dlopen`/`dlsym`/`dladdr`/`dlvsym` from statically-linked JIT)
 - PE/COFF (`.exe`/`.dll`/`.obj`) and Mach-O (`.dylib`/`.o`, universal fat) native output
-- Full self-hosting: all 99 TUs compile with `zerocc -c`; 3-stage bootstrap Stage 1 == Stage 2 bit-for-bit identical; own-linker self-hosting fixed point identical
+- Full self-hosting: all 103 TUs compile with `zerocc -c`; 3-stage bootstrap Stage 1 == Stage 2 bit-for-bit identical; own-linker self-hosting fixed point identical
 
 ## 📊 Test & Verification Coverage
 
@@ -61,7 +61,7 @@ Exact per-case counts ratchet in baseline files (`test/*/baseline.json`); status
 | Cross-ISA `__int128` QEMU | `make test-isa128` | ✅ Pass |
 | Cross-ISA dynamic loading (`dlopen`) | `make test-dlfcn-isa` | ✅ Pass |
 | Self-hosting bootstrap (Stage 1 == Stage 2) | `make test-self-host*` | ✅ Pass |
-| Self-hosting audit (99 TUs) | `make audit-self-host` | ✅ Pass |
+| Self-hosting audit (103 TUs) | `make audit-self-host` | ✅ Pass |
 | PE/COFF battery | `make test-pe` | ✅ Pass |
 | Mach-O battery | `make test-macho` | ✅ Pass |
 | AVX-512 encoding differential | `make test-avx512` | ✅ Pass |
@@ -109,7 +109,7 @@ Remaining active work streams (architectural detail in `docs/okf/`):
 **Decision (design direction, not yet implemented).** Static musl via the own linker is the default when no system toolchain is found. The system gcc/ld stays the fallback for anything the own linker cannot do (`-shared`, dynamic glibc output, `.so` inputs, PIE other than x86-64 static-PIE). ELF dynamic linking (`PT_INTERP`, PLT/GOT, symbol versioning) is explicitly out of scope until users ask for it. GitHub release tarballs are an acceptable distribution channel.
 
 **Current state (updated 2026-12-01).**
-- The own linker (`--zerocc-link`) produces static `ET_EXEC` for all 5 ISAs (x86-64 static-PIE too), passes `make test-linker` **57/57** with AArch32/RV32 relocations audited (task `7.2`), and links the full compiler plus musl `libc.a` bit-identically at `-O1` with no host `libgcc` (`make test-self-host` and `make test-self-host-ownlink` both 99/99 objects identical, tasks `7.1a`–`7.1e`).
+- The own linker (`--zerocc-link`) produces static `ET_EXEC` for all 5 ISAs (x86-64 static-PIE too), passes `make test-linker` **57/57** with AArch32/RV32 relocations audited (task `7.2`), and links the full compiler plus musl `libc.a` bit-identically at `-O1` with no host `libgcc` (`make test-self-host` and `make test-self-host-ownlink` both 103/103 objects identical, tasks `7.1a`–`7.1e`).
 - The driver still shells out to `gcc` / `<triple>-gcc` / `<triple>-as` unless `--zerocc-link` is passed (`src/main.c`, "Linking with system linker") and links `-lc -lm` from the host (bundled sysroot + toolchain probing remain open in tasks `7.3`–`7.5`).
 - Reference gates (`test-torture`, `test-c23`, `test-preproc`, `test-fuzz`, `test-isa128`, `test-isa-qemu`) hard-require `gcc-15`, qemu-user and the musl cross wrappers (contributor fetch tooling open in task `7.7`).
 
@@ -119,7 +119,7 @@ Remaining active work streams (architectural detail in `docs/okf/`):
 | 7.1a | Add `__muldc3`, `__mulsc3`, `__mulxc3`, `__popcountdi2` to `zero_rt` | Done | Added to `zero_rt/complex/complex.c`; differential test `test/jit/libgcc_replacement.c` passes with host gcc and zerocc at -O0..-O3 in JIT and AOT modes |
 | 7.1b | Move RV32 64-bit div/mod shim into `zero_rt` | Done | `__*di3` always defined in `zero_rt/core/int128.c` (rv32 exclusion removed); removed from `setup_musl_cross.sh` shim (kept `__tf2` helpers only) |
 | 7.1c | Remove `get_libgcc_path()` from `build_stage1.py`; link zero_rt archive instead | Done | Removed `get_libgcc_path()` and host `libgcc`. Added `jit_asan.o` to both link paths (musl-gcc and own-linker) because zerocc emits ASan instrumentation when compiling its own sources. `stage1` and `stage1-ownlink` now link successfully. |
-| 7.1d | Prove no-libgcc self-host | Done | `stage1` and `stage1-ownlink` link successfully with `jit_asan.o` added. `test-isa128` green (168/168). `test-self-host` and `test-self-host-ownlink` both pass: 99/99 objects bit-for-bit identical, linked binaries bit-for-bit identical. Root cause of earlier segfault: zerocc's `-O1` codegen has a bug when compiling its own source (NULL pointer deref in `zero_cc_compile_c99`). Fixed by compiling stage sources with `-O0` in `build_stage1.py`. `test-linker` partially passes (42/57, 15 pre-existing cross-ISA failures unrelated to libgcc removal). |
+| 7.1d | Prove no-libgcc self-host | Done | `stage1` and `stage1-ownlink` link successfully with `jit_asan.o` added. `test-isa128` green (168/168). `test-self-host` and `test-self-host-ownlink` both pass: 103/103 objects bit-for-bit identical, linked binaries bit-for-bit identical. Root cause of earlier segfault: zerocc's `-O1` codegen has a bug when compiling its own source (NULL pointer deref in `zero_cc_compile_c99`). Fixed by compiling stage sources with `-O0` in `build_stage1.py`. `test-linker` partially passes (42/57, 15 pre-existing cross-ISA failures unrelated to libgcc removal). |
 | 7.1e | Fix self-hosting `-O1` codegen bug (`zero_cc_compile_c99` NULL deref) | Done | Root cause: sibling tail-call optimization (`zc_try_lower_tail_call` in `ast_lowering_stmt.c`) only checked `arg_count > 6` and allowed stack-passed by-value struct arguments (e.g. `ir_emit_mov_imm` -> `ir_emit(c, Instr)`), corrupting `RSP` before frame teardown. Restricted sibling TCO to register-passed scalar arguments and re-enabled `-O1` in `build_stage1.py`; both `make test-self-host` and `make test-self-host-ownlink` pass 99/99 bit-for-bit identical. |
 | 7.2 | AArch32 / RV32 relocation coverage audit in `linker.c` & cross-ISA `test-linker` burn-down | Done | Audited `src/zero_cc/linker/linker_reloc.h` and documented AArch32 (`R_ARM_{ABS32,REL32,PC24,CALL,JUMP24,MOVW/MOVT,THM_MOVW/MOVT,THM_CALL/JUMP24,V4BX}`) and RV32 (`R_RISCV_{32,64,BRANCH,JAL,RVC_JUMP,CALL,PCREL_*}`) sets in `docs/okf/own-linker.md` (TLS relocs tracked in 7.11). Fixed duplicate `__udivdi3` on rv32 `--zerocc-link` by skipping external `libgcc.a` shim when `zero_rt_riscv32.a` is linked; `make test-linker` now passes **57/57**. |
 | 7.3 | Bundled sysroot (`$ORIGIN/../`): musl headers, `libc.a`, `libm.a`, `crt1.o`/`crti.o`/`crtn.o`, `zero_rt*.a` per ISA | **Partly done** | Driver side and x86-64 done: `--bundled-sysroot` / `--sysroot=<dir>` / `$ZC_SYSROOT` resolve `<exe>/../sysroot/<arch>` (`src/zero_cc/driver/driver_sysroot.h`; `find_rv32_musl_prefix` now checks it first), take headers from `<sysroot>/include` only (no host `/usr/include`) and link through the own linker with the sysroot's `crt1.o`, `libc.a`, `libm.a` and a slim `libzerort.a` (int128/complex/soft-float members of `zero_rt`; the full `zero_rt.a` collides with musl's malloc/stdio). `make sysroot` builds x86_64 from the vendored musl (deterministic, `make sysroot-repro`) and riscv32 from the committed prefix; `make test-sysroot` runs the gate with an empty PATH from a relocated install tree. **Still open:** aarch64/aarch32/riscv64 archives (`make sysroot-cross` needs the cross gccs, untested), riscv32 `crt*.o` (gitignored, not in the tree; zerocc drops the top-level `asm` in musl's `crt_arch.h`, so it cannot build them yet), building musl with `zerocc` itself, and the CI job. `crti.o`/`crtn.o` ship but are not linked (own linker rejects `.init`/`.fini`; musl does not need them). Auto-selection stays with 7.4 |
@@ -141,7 +141,7 @@ Audit method: (1) compiled the whole `test/jit` corpus with zerocc at `-O0`/`-O2
   1. Add clean-room `__muldc3`, `__mulsc3`, `__mulxc3` (ISO C99 Annex G.5.1 infinity/NaN recovery, same approach as `__divdc3`) and `__popcountdi2` to `zero_rt`, with differential tests against host gcc for bit-exact results, including NaN/infinity recovery cases. **Done** — added to `zero_rt/complex/complex.c`; differential test `test/jit/libgcc_replacement.c` passes at -O0..-O3.
   2. Move the RV32 64-bit div/mod shim into `zero_rt`, keeping the single-provider rule on the rv32 link line. **Done** — removed rv32 exclusion from `__*di3` in `zero_rt/core/int128.c`; removed div/mod from `setup_musl_cross.sh` shim (kept `__tf2` helpers only).
   3. Remove `get_libgcc_path()` from `tools/toolchain/build_stage1.py`. **Done** — removed `get_libgcc_path()` and host `libgcc`. Added `jit_asan.o` to both link paths (musl-gcc and own-linker) because zerocc emits ASan instrumentation when compiling its own sources. `stage1` and `stage1-ownlink` link successfully.
-  4. Prove it: `make test-self-host` and `make test-self-host-ownlink` fixed points with no libgcc on the link line, plus `make test-linker` and `make test-isa128`. **Done** — both self-host modes pass: 99/99 objects bit-for-bit identical, linked binaries bit-for-bit identical. Root cause of earlier segfault: zerocc's `-O1` codegen has a bug when compiling its own source. Fixed by compiling stage sources with `-O0` in `build_stage1.py` (task 7.4c of implementation).
+  4. Prove it: `make test-self-host` and `make test-self-host-ownlink` fixed points with no libgcc on the link line, plus `make test-linker` and `make test-isa128`. **Done** — both self-host modes pass: 103/103 objects bit-for-bit identical, linked binaries bit-for-bit identical. Root cause of earlier segfault: zerocc's `-O1` codegen has a bug when compiling its own source. Fixed by compiling stage sources with `-O0` in `build_stage1.py` (task 7.4c of implementation).
 - **Known audit limits (to close during implementation):** `test/jit` is not exhaustive. Rare soft-float conversions on AArch32, odd-width `__atomic_*`, and `long double` on non-x86 targets could reference additional helpers. The no-toolchain gate (7.5) and a fresh `nm -u` sweep over the project-diff corpus (cJSON, zlib, sqlite3.c) are the confirmation. The compiler-object list was taken from the gcc-built host binary; the self-hosted stage-1 build may differ slightly.
 
 **7.11 hermetic CLI compatibility — details.**

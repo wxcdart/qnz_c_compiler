@@ -210,7 +210,8 @@ All 9–16 byte value passing (struct returns, compound literal evaluation, by-v
 - **Reserved x86-64 Physical Registers (Never Allocatable to General Temps)**:
   - `%rsp` (`4`) and `%rbp` (`5`): Stack and frame pointers.
   - `%rcx` (`1`): Reserved for variable shift counts (`shl`, `shr`, `sar`).
-  - `%r10` (`10`) and `%r11` (`11`): Reserved as backend scratch registers (`scratch_reg1` and `scratch_reg2`, used for spill reloads/stores, memory-to-memory moves, stack-arg setup, and indirect `call *%r11`).
+  - `%rdx` (`2`): Reserved for struct-return (`sret`) scratch.
+  - `%r10` (`10`) and `%r11` (`11`): **Allocatable** general temps (present in `gpr_registers[]`); used as `scratch_reg1`/`scratch_reg2` by the emitters for spill reload/stores and indirect `call *%r11`, but not reserved from the allocator.
 - **Call-Spanning Intervals (`spans_call`) & Stack Spilling**:
   - GPR virtual registers whose live intervals cross an `OP_CALL` or `OP_CALL_INDIRECT` instruction (`spans_call = 1`) are restricted exclusively to callee-saved GPRs (`%rbx`, `%r12`–`%r15` on x86-64; `x19`–`x28` on AArch64; `s1`, `s2`–`s11` on RISC-V).
   - **FP/SIMD (C8)**: there are no callee-saved FP registers on any supported ABI, so a `REG_CLASS_XMM` interval with `spans_call = 1` is **always spilled** (`alloc_reg` returns -1) - it can never keep a value across a call in a register. An FP interval spanning a call may also **never steal** a register from an active interval (both spill-selection loops skip such candidates), because every XMM is caller-saved.

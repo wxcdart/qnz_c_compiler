@@ -127,7 +127,7 @@ make test-isa-qemu      # Raw-emitter QEMU gate (all ISAs; needs cross toolchain
 make test-isa128        # Cross-ISA __int128 gate
 make test-avx512        # AVX-512 EVEX encoding differential gate
 make test-dlfcn-isa     # Cross-ISA dynamic loading gate (all ISAs under QEMU)
-make audit-self-host    # Self-hosting compilation audit of all 99 TUs with zerocc -c
+make audit-self-host    # Self-hosting compilation audit of all 103 TUs with zerocc -c
 make test-self-host     # 3-stage self-hosting fixed-point bootstrap gate
 make test-self-host-ownlink # Own-linker 3-stage self-hosting fixed-point bootstrap gate
 make asan               # ASan+UBSan build of the compiler itself (run after core-pipeline changes)
@@ -290,7 +290,7 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 | Target ISA | Status | How Verified | Notes |
 |------------|--------|--------------|-------|
-| **x86-64 (Linux)** | **Verified (Alpha)** | GCC `c-torture` (`make test-torture`, 3,811 PASS, 0 `REJECT`/0 `MISCOMPILE`), `make test-opt`, `make test-abi-interop` (16/16), `make test-self-host`, `make test-sysroot`, `make test-no-toolchain` | Static ELF (`ET_EXEC` / static-PIE) via own linker + bundled musl sysroot; system linker fallback for `-shared` / dynamic glibc |
+| **x86-64 (Linux)** | **Verified (Alpha)** | GCC `c-torture` (`make test-torture`, 3,811 PASS of 3,940; `EXPECTED-REJECT: 4`, no `MISCOMPILE`/`REJECT` category), `make test-opt`, `make test-abi-interop` (16/16), `make test-self-host`, `make test-sysroot`, `make test-no-toolchain` | Static ELF (`ET_EXEC` / static-PIE) via own linker + bundled musl sysroot; system linker fallback for `-shared` / dynamic glibc |
 | **AArch64 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` (3/3 under QEMU) | Cross-ISA `c-torture` not yet run |
 | **RISC-V 64 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` (3/3 under QEMU) | Cross-ISA `c-torture` not yet run |
 | **AArch32 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-dlfcn-isa`, `make test-linker` | `no-toolchain` musl link blocked on `R_ARM_TLS_GOTDESC` (task 7.11) |
@@ -312,7 +312,7 @@ Tracked in [`docs/ZEROCC_Development_Plan.md`](docs/ZEROCC_Development_Plan.md):
 
 ZeroCC is fully self-hosting and reproducible:
 - `zero_rt` is compiled **by zerocc itself** across target ISAs, archived with `zerocc --ar`, and `--zerocc-link` produces static executables with no host libc.
-- ZeroCC compiles all 99 translation units in `src/` (`make audit-self-host`), builds `zerocc-stage1`, and compiles `zerocc-stage2` with Stage 1 == Stage 2 **100% bit-for-bit identical** (`make test-self-host`).
+- ZeroCC compiles all 103 translation units in `src/` (`make audit-self-host`), builds `zerocc-stage1`, and compiles `zerocc-stage2` with Stage 1 == Stage 2 **100% bit-for-bit identical** (`make test-self-host`).
 - ZeroCC's own static linker links all compiler objects + libc into a standalone static binary, **100% bit-for-bit identical fixed point** (`make test-self-host-ownlink`).
 
 ## License
