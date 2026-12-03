@@ -29,19 +29,23 @@ Therefore the Windows/macOS "libc" must be a thin, ZeroCC-owned OS-boundary laye
 ## 3. Architecture
 
 ```
-src/zero_cc/rt/
+zero_rt/                          # repo-root runtime (not src/zero_cc/rt/)
   core/        # portable C, no direct OS calls
-  #   heap.c     first-fit free-list over a growable arena (~150 lines)
-  #   stdio.c    puts / printf subset; integer formatting trivial
-  #   dtoa       float formatting for %f/%e/%g (vendored, see §5)
+  #   heap.c     first-fit free-list over a growable arena
+  #   stdio.c    puts / printf subset; integer formatting
+  #   dtoa       float formatting for %f/%e/%g (vendored Ryū, see §5)
   #   string.c   memcpy / memset / strlen / strcmp / strcpy
   #   exit.c     exit(), atexit list
-  posix/       # Linux + macOS: ONE shared __syscallN() inline-asm file
-  #             (register order identical: selector rax, args rdi/rsi/rdx/r10/r8/r9)
-  #             + per-OS syscall-number tables
-  windows/     # kernel32 wrappers: WriteFile, GetStdHandle,
-  #             HeapCreate/HeapAlloc/HeapFree, ExitProcess
-  crt0/        # per-format entry: elf_x86_64.s, macho_x86_64.s, pe_x86_64.s
+  #   int128.c   __int128 arithmetic (incl. rv32 __divdi3/__moddi3 quartet)
+  #   soft_float.c / soft_quad.c   software FP helpers
+  #   asan.c / san_report.c        target-side sanitizer instrumentation
+  #   thread.c / errno.c / pgo.c
+  linux/       # Linux: os.c (__syscallN inline-asm + syscall-number tables)
+  baremetal/   # Baremetal: os.c, startup.c, uart.c/uart.h
+  complex/     # complex.c (__muldc3/__mulsc3/__mulxc3, __divdc3)
+  dlfcn/       # in-process ELF dynamic loader (dynlink.c, dlfcn.c)
+  jit/         # asan_host.c, san_report_host.c (JIT ASan host side)
+  rt_os.h      # OS-boundary interface header
 ```
 
 ### OS boundary (the entire per-OS surface)
@@ -111,7 +115,7 @@ Extended `zero_rt` to 100% feature and behavioral parity across **AArch64** and 
 ## 8. Verification (all phases)
 
 - Round-trip battery per phase: ZeroCC-compile → zero_rt-link → run → compare exit codes/outputs against host gcc.
-- Existing suite stays green: `make test` (156/156), `make test-opt` (117/117), `make test-isa-qemu` (44/44), `make test-linker` (21/21), `python3 tools/verify/sret_verifier.py --verify-all` (6/6), `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index`.
+- Existing suite stays green: `make test-opt`, `make test-isa-qemu` (80/80: 16/16 per ISA across x86-64, aarch64, aarch32, riscv64, riscv32), `make test-linker` (57/57), `python3 tools/verify/sret_verifier.py --verify-all` (6/6), `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index`. (`make test` / `make test-opt` aggregate counts are not ratcheted in a baseline file — verify directly if they change.)
 - OKF page [`docs/okf/zero-rt.md`](./okf/zero-rt.md) documents the OS-boundary, self-compilation, linker integration, and cross-platform parity.
 
 ## 9. Related known gaps found during C5/C6 verification (Sprint 25+)
