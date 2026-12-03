@@ -813,7 +813,7 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
     int has_char = 0, has_short = 0, has_long = 0;
     int has_float = 0, has_double = 0;
     int n_unsigned = 0, n_signed = 0;
-    int has_int128 = 0, int128_kind = 0, has_float128 = 0;
+    int has_int128 = 0, int128_kind = 0, has_float128 = 0, has_half = 0;
     int has_const = 0, has_volatile = 0, has_restrict = 0;
     for (;;) {
         ZeroCCTokType u = (*pos < c->token_count) ? c->tokens[*pos].type : TK_EOF;
@@ -837,6 +837,7 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
              * _Float128/_Float64x -> the 16-byte __float128 object. _Float16,
              * __bf16 and _Float128x have no ZeroCC object model and stay
              * unsupported (the c-torture gate skips their tests). */
+            else if (strcmp(c->tokens[*pos].str_val, "_Float16") == 0) has_half = 1;
             else if (strcmp(c->tokens[*pos].str_val, "_Float32") == 0) has_float = 1;
             else if (strcmp(c->tokens[*pos].str_val, "_Float64") == 0) has_double = 1;
             else if (strcmp(c->tokens[*pos].str_val, "_Float32x") == 0) has_double = 1;
@@ -859,6 +860,8 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
          * the `unsigned`/`signed` specifier. */
         bool u = (int128_kind == 2) || is_unsigned;
         res = u ? zero_cc_type_uint128() : zero_cc_type_int128();
+    } else if (has_half) {
+        res = zero_cc_type_half();
     } else if (has_float128) {
         res = zero_cc_type_float128();
     } else if (has_double || has_float) {
@@ -1690,6 +1693,9 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
         } else if (strcmp(name, "__float128") == 0) {
             // GNU __float128 cast target (Sprint 112).
             ty = zero_cc_type_float128();
+            c->token_pos++;
+        } else if (strcmp(name, "_Float16") == 0) {
+            ty = zero_cc_type_half();
             c->token_pos++;
         } else if (strcmp(name, "_Float32") == 0) {
             /* C23 _FloatN (Sprint 160): model _Float32 as the 4-byte

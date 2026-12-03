@@ -2420,7 +2420,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     }
                                 }
                                 size = 8;
-                            } else if (it == TK_FLOAT ||
+                            } else if (it == TK_FLOAT || (gtype.is_half && elem_size == 2) ||
                                        (elem_size == 4 && gtype.tag == TYPE_FLOAT) ||
                                        (elem_size == 8 && gtype.tag == TYPE_DOUBLE) ||
                                        ((gtype.is_long_double || gtype.is_float128) && (it == TK_NUM || it == TK_FLOAT)) ||
@@ -2432,7 +2432,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                  * 32 bits of the double, which are often zero). */
                                 double dv = zero_cc_eval_const_expr_float(c);
                                 uint64_t bits = 0;
-                                if (elem_size <= 4) {
+                                if (gtype.is_half && elem_size == 2) {
+                                    bits = zero_cc_double_to_half_bits(dv);
+                                } else if (elem_size <= 4) {
                                     float fv = (float)dv;
                                     memcpy(&bits, &fv, sizeof(fv));
                                 } else {

@@ -363,6 +363,11 @@ typedef struct {
     void (*emit_fp_cmp)(ZeroCCCompiler *c, int src1, int src2);
     void (*emit_fp_cvtsi)(ZeroCCCompiler *c, int int_dst, int fp_src);  /* float->int */
     void (*emit_fp_cvtsf)(ZeroCCCompiler *c, int fp_dst, int int_src);  /* int->float */
+    /* _Float16 (x86-64 F16C): GPR holding binary16 bits <-> double-model xmm. */
+    void (*emit_fp_cvth2d)(ZeroCCCompiler *c, int fp_dst, int int_src);
+    void (*emit_fp_cvtd2h)(ZeroCCCompiler *c, int int_dst, int fp_src);
+    void (*emit_fp_cvth2d_asm)(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out);
+    void (*emit_fp_cvtd2h_asm)(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out);
     void (*emit_fp_mov)(ZeroCCCompiler *c, int dst, int src);           /* reg to reg */
 
     /* Parameter spilling / function setup */

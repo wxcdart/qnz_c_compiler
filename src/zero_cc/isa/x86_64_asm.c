@@ -1794,6 +1794,18 @@ static void x86_emit_cvtss2sd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out
     fprintf(out, "\tcvtss2sd\t%%%s,%%%s\n", src_name, dst_name);
 }
 
+/* _Float16 <-> double via F16C (xmm15 scratch); mirrors x86_emit_fp_cvth2d/cvtd2h. */
+static void x86_emit_fp_cvth2d_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out) {
+    const char *d = BE(c)->core.get_vec_reg_name(fp_dst);
+    static const char *r32[16] = {"eax","ecx","edx","ebx","esp","ebp","esi","edi","r8d","r9d","r10d","r11d","r12d","r13d","r14d","r15d"};
+    fprintf(out, "\tmovd\t%%%s,%%xmm15\n\tvcvtph2ps\t%%xmm15,%%xmm15\n\tcvtss2sd\t%%xmm15,%%%s\n", r32[int_src & 15], d);
+}
+static void x86_emit_fp_cvtd2h_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out) {
+    const char *s = BE(c)->core.get_vec_reg_name(fp_src);
+    static const char *r32[16] = {"eax","ecx","edx","ebx","esp","ebp","esi","edi","r8d","r9d","r10d","r11d","r12d","r13d","r14d","r15d"};
+    fprintf(out, "\tcvtsd2ss\t%%%s,%%xmm15\n\tvcvtps2ph\t$0,%%xmm15,%%xmm15\n\tmovd\t%%xmm15,%%%s\n", s, r32[int_dst & 15]);
+}
+
 /* Convert scalar double to scalar single - cvtsd2ss */
 static void x86_emit_cvtsd2ss_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
     const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
@@ -3630,6 +3642,8 @@ void x86_init_asm_emission(ZeroCCISABackend *be) {
     be->rvv.emit_vcvt_ss2si_asm = x86_emit_vcvt_ss2si_asm;
     be->simd128.emit_cvtss2sd_asm = x86_emit_cvtss2sd_asm;
     be->simd128.emit_cvtsd2ss_asm = x86_emit_cvtsd2ss_asm;
+    be->core.emit_fp_cvth2d_asm = x86_emit_fp_cvth2d_asm;
+    be->core.emit_fp_cvtd2h_asm = x86_emit_fp_cvtd2h_asm;
     be->simd128.emit_vcmpss_asm = x86_emit_vcmpss_asm;
     be->simd128.emit_vcmpsd_asm = x86_emit_vcmpsd_asm;
     be->simd128.emit_vpaddb_asm = x86_emit_vpaddb_asm;

@@ -173,7 +173,7 @@ static inline ZeroCCGlobalVar *zero_cc_lto_find_global(const void *lto_ptr, cons
 
 static inline bool zc_lto_is_scalar_int_type(const ZeroCCCompiler *c, const ZeroCCType *t) {
     if (!t || t->is_volatile || t->is_complex || t->is_func_ptr ||
-        t->is_long_double || t->is_float128) {
+        t->is_long_double || t->is_float128 || t->is_half) {
         return false;
     }
     switch (t->tag) {

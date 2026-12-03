@@ -155,6 +155,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     out->val_type.size = el->size;
                     out->val_type.align = el->align;
                     out->val_type.base = el->base;
+                        out->val_type.is_half = el->is_half;
                     out->is_scalar = true;
                     out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
                     out->advance = 1;
@@ -193,6 +194,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         out->val_type.size = el->size;
                         out->val_type.align = el->align;
                         out->val_type.base = el->base;
+                        out->val_type.is_half = el->is_half;
                         out->is_scalar = true;
                         out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
                         out->advance = 1;
@@ -264,6 +266,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     out->val_type.size = m->size;
                     out->val_type.align = m->align;
                     out->val_type.base = m->base;
+                    out->val_type.is_half = m->is_half;
                     out->is_scalar = true;
                     out->scalar_sz = (m->size > 8) ? 8 : (m->size ? m->size : 4);
                     out->is_bitfield = m->is_bitfield;
@@ -289,6 +292,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
             out->val_type.size = el->size;
             out->val_type.align = el->align;
             out->val_type.base = el->base;
+                        out->val_type.is_half = el->is_half;
             out->is_scalar = true;
             out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
             out->advance = 1;
@@ -366,6 +370,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
             out->val_type.size = el->size;
             out->val_type.align = el->align;
             out->val_type.base = el->base;
+                        out->val_type.is_half = el->is_half;
             out->is_scalar = true;
             out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
             out->advance = 1;
@@ -1685,7 +1690,8 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
         } else {
             /* Scalar constant value (int/char/float/enum/sizeof). */
             bool is_f = (c->tokens[c->token_pos].type == TK_FLOAT ||
-                         (tgt.val_type.tag == TYPE_FLOAT || tgt.val_type.tag == TYPE_DOUBLE));
+                         (tgt.val_type.tag == TYPE_FLOAT || tgt.val_type.tag == TYPE_DOUBLE) ||
+                         (tgt.val_type.is_half && tgt.val_type.size == 2));
             /* Elided braces: a scalar into an aggregate target fills the
              * first leaf of that aggregate (C99 6.7.9p14). */
             size_t off = tgt.abs_off;
@@ -1730,7 +1736,9 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             if (is_f) {
                 double dv = zero_cc_eval_const_expr_float(c);
                 uint64_t bits = 0;
-                if (w <= 4) {
+                if (tgt.val_type.is_half && tgt.is_scalar && w == 2) {
+                    bits = zero_cc_double_to_half_bits(dv);
+                } else if (w <= 4) {
                     float fv = (float)dv;
                     memcpy(&bits, &fv, sizeof(fv));
                 } else {
@@ -1944,7 +1952,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         memset(dst, 0, total);
         return true;
     }
-    bool is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
+    bool is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE ||
+                     (sym->type.is_half && sym->type.size == 2));
     if (c->token_pos < c->token_count &&
         (c->tokens[c->token_pos].type == TK_MINUS || c->tokens[c->token_pos].type == TK_PLUS)) {
         bool neg = (c->tokens[c->token_pos].type == TK_MINUS);
@@ -1959,7 +1968,10 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             if (neg) dv = -dv;
             uint64_t bits;
             size_t width;
-            if (sym->type.tag == TYPE_FLOAT) {
+            if (sym->type.is_half && sym->type.size == 2) {
+                bits = zero_cc_double_to_half_bits(dv);
+                width = 2;
+            } else if (sym->type.tag == TYPE_FLOAT) {
                 float fv = (float)dv;
                 bits = 0;
                 memcpy(&bits, &fv, sizeof(fv));
@@ -2344,7 +2356,10 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             if (after != TK_SEMI) { c->token_pos = start; return false; }
             uint64_t bits;
             size_t width;
-            if (sym->type.tag == TYPE_FLOAT) {
+            if (sym->type.is_half && sym->type.size == 2) {
+                bits = zero_cc_double_to_half_bits(dv);
+                width = 2;
+            } else if (sym->type.tag == TYPE_FLOAT) {
                 float fv = (float)dv;
                 bits = 0;
                 memcpy(&bits, &fv, sizeof(fv));

@@ -1247,12 +1247,24 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 break;
 
             case OP_CVTTSD2SI:
+                if (instr->imm == 1) {   /* double -> _Float16 bits */
+                    if (c->emit_asm && BE(c)->core.emit_fp_cvtd2h_asm) BE(c)->core.emit_fp_cvtd2h_asm(c, phys_dst, phys_src1, c->asm_out);
+                    else if (!c->emit_asm && BE(c)->core.emit_fp_cvtd2h) BE(c)->core.emit_fp_cvtd2h(c, phys_dst, phys_src1);
+                    else { c->had_error = true; snprintf(c->error_msg, sizeof(c->error_msg), "_Float16 is not supported on this target"); }
+                    break;
+                }
                 if (BE(c)->core.emit_fp_cvtsi) {
                     BE(c)->core.emit_fp_cvtsi(c, phys_dst, phys_src1);  /* convert xmm<src> to GPR dst */
                 }
                 break;
 
             case OP_CVTSI2SD:
+                if (instr->imm == 1) {   /* _Float16 bits -> double */
+                    if (c->emit_asm && BE(c)->core.emit_fp_cvth2d_asm) BE(c)->core.emit_fp_cvth2d_asm(c, phys_dst, phys_src1, c->asm_out);
+                    else if (!c->emit_asm && BE(c)->core.emit_fp_cvth2d) BE(c)->core.emit_fp_cvth2d(c, phys_dst, phys_src1);
+                    else { c->had_error = true; snprintf(c->error_msg, sizeof(c->error_msg), "_Float16 is not supported on this target"); }
+                    break;
+                }
                 if (BE(c)->core.emit_fp_cvtsf) {
                     BE(c)->core.emit_fp_cvtsf(c, phys_dst, phys_src1);  /* convert GPR src to xmm<dst> */
                 }

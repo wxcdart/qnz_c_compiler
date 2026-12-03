@@ -185,10 +185,58 @@ static void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
 
 
+/* _Float16 lvalue assignment (x86-64). The rvalue model is a double holding an
+ * exactly representable binary16 value; storage is the 2-byte bit pattern.
+ * Handles `=`, `+=`, `-=`, `*=`, `/=`. Returns TEMP_NONE when the operator is
+ * not handled (caller falls through to the generic path). */
+static int lower_half_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound) {
+    uint32_t op = node->aux.op;
+    if (is_compound && op != TK_ADD_ASSIGN && op != TK_SUB_ASSIGN && op != TK_MUL_ASSIGN && op != TK_DIV_ASSIGN)
+        return TEMP_NONE;
+    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+    if (target == TEMP_NONE) return TEMP_NONE;
+    int old_val = TEMP_NONE;
+    if (is_compound) {
+        int ob = zc_alloc_temp(c);
+        ir_emit_load_16(c, (uint32_t)ob, (uint32_t)target);
+        old_val = zc_alloc_temp(c);
+        ir_emit_cvth2d(c, (uint32_t)old_val, (uint32_t)ob);
+    }
+    int rv = lower_expr(c, arena, node->right);
+    if (rv == TEMP_NONE) return TEMP_NONE;
+    if (!c->last_expr_is_float) {
+        int f = zc_alloc_temp(c);
+        ir_emit_cvtsi2sd(c, (uint32_t)f, (uint32_t)rv);
+        rv = f;
+    }
+    int val = rv;
+    if (is_compound) {
+        val = zc_alloc_temp(c);
+        if (op == TK_ADD_ASSIGN) ir_emit_fadd(c, (uint32_t)val, (uint32_t)old_val, (uint32_t)rv);
+        else if (op == TK_SUB_ASSIGN) ir_emit_fsub(c, (uint32_t)val, (uint32_t)old_val, (uint32_t)rv);
+        else if (op == TK_MUL_ASSIGN) ir_emit_fmul(c, (uint32_t)val, (uint32_t)old_val, (uint32_t)rv);
+        else ir_emit_fdiv(c, (uint32_t)val, (uint32_t)old_val, (uint32_t)rv);
+    }
+    int bits = zc_alloc_temp(c);
+    ir_emit_cvtd2h(c, (uint32_t)bits, (uint32_t)val);
+    ir_emit_store_16(c, (uint32_t)bits, (uint32_t)target);
+    int res = zc_alloc_temp(c);
+    ir_emit_cvth2d(c, (uint32_t)res, (uint32_t)bits);
+    c->last_expr_is_float = 1;
+    return res;
+}
+
 int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* Check if this is a compound assignment (+=, -=, etc.) */
         bool is_compound = (node->aux.op != TK_ASSIGN && node->aux.op != '=');
         ZeroCCASTNode *left_node = zero_cc_ast_get(arena, node->left);
+        if (left_node && node->right != AST_NULL && !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
+            TypeInfo *half_ti = ast_node_get_typeinfo(c, left_node);
+            if (half_ti && half_ti->is_half && half_ti->kind == TYPE_KIND_SHORT) {
+                int hr = lower_half_assign(c, arena, node, is_compound);
+                if (hr != TEMP_NONE) return hr;
+            }
+        }
 
         /* GNU __int128 (Sprint 109): assignment to a 128-bit scalar lvalue
          * (local, global, or element). Store the full 16 bytes. Compound ops

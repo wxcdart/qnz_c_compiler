@@ -120,6 +120,42 @@ static inline ZeroCCType zero_cc_type_float128(void) {
 static inline bool zero_cc_type_is_wide_fp(const ZeroCCType *t) {
     return t && (t->is_long_double || t->is_float128);
 }
+/* C23 _Float16 (x86-64): 2-byte object carrying binary16 bits, tagged
+ * TYPE_UINT16 so every storage path (locals, members, arrays, globals)
+ * treats it as an unsigned short; is_half marks the value semantics. */
+/* double -> IEEE binary16 bits (round-to-nearest-even). Goes through float
+ * first, like the runtime vcvtps2ph path (rare double rounding). */
+static inline uint16_t zero_cc_double_to_half_bits(double d) {
+    float f = (float)d;
+    uint32_t x;
+    memcpy(&x, &f, 4);
+    uint32_t sign = (x >> 16) & 0x8000u;
+    uint32_t ex = (x >> 23) & 0xffu;
+    uint32_t man = x & 0x7fffffu;
+    if (ex == 0xffu) return (uint16_t)(sign | 0x7c00u | (man ? (0x200u | (man >> 13)) : 0));
+    int e = (int)ex - 127 + 15;
+    if (e >= 31) return (uint16_t)(sign | 0x7c00u);
+    if (e <= 0) {
+        if (e < -10) return (uint16_t)sign;
+        man |= 0x800000u;
+        uint32_t shift = (uint32_t)(14 - e);
+        uint32_t h = man >> shift;
+        uint32_t rem = man & ((1u << shift) - 1u);
+        uint32_t halfway = 1u << (shift - 1);
+        if (rem > halfway || (rem == halfway && (h & 1u))) h++;
+        return (uint16_t)(sign | h);
+    }
+    uint32_t h = ((uint32_t)e << 10) | (man >> 13);
+    uint32_t rem = man & 0x1fffu;
+    if (rem > 0x1000u || (rem == 0x1000u && (h & 1u))) h++;
+    return (uint16_t)(sign | h);
+}
+
+static inline ZeroCCType zero_cc_type_half(void) {
+    ZeroCCType t = zero_cc_type_uint16();
+    t.is_half = true;
+    return t;
+}
 static inline ZeroCCType zero_cc_type_nullptr(void) {
     ZeroCCType t; memset(&t, 0, sizeof(t));
     t.tag = TYPE_NULLPTR; t.size = 8; t.align = 8;
@@ -451,6 +487,7 @@ static inline bool zero_cc_type_equal(const ZeroCCType *a, const ZeroCCType *b) 
     if (a->is_complex != b->is_complex) return false;
     if (a->is_long_double != b->is_long_double) return false;
     if (a->is_float128 != b->is_float128) return false;
+    if (a->is_half != b->is_half) return false;
     if (a->is_func != b->is_func) return false;
     if (a->is_func_ptr != b->is_func_ptr) return false;
 

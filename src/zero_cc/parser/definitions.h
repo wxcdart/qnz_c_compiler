@@ -745,6 +745,9 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
             /* GNU __float128 (Sprint 112): 16-byte object, double value model. */
             ttype = zero_cc_type_float128();
             c->token_pos++;
+        } else if (tname && strcmp(tname, "_Float16") == 0) {
+            ttype = zero_cc_type_half();
+            c->token_pos++;
         } else if (tname && (strcmp(tname, "_Float32") == 0)) {
             /* C23 _FloatN (Sprint 160) - nearest supported width (see
              * zc_parse_basic_type_spec for the full mapping). */

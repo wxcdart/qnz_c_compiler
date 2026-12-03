@@ -108,6 +108,7 @@ struct TypeInfo {
     } details;
     bool is_long_double; /* C99 6.2.5: long double (16-byte storage, 8-byte value) */
     bool is_float128;   /* GNU __float128 (16-byte storage, 8-byte double value) */
+    bool is_half;       /* _Float16: 2-byte storage held as an unsigned short (IEEE binary16 bits); value semantics are applied at load/store/arith hooks */
 };
 
 /** Allocate a new TypeInfo from the permanent arena */

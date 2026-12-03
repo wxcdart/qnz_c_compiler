@@ -1088,12 +1088,20 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
 
         case OP_CVTSI2SD:
+            if (instr->imm == 1) {
+                if (BE(c)->core.emit_fp_cvth2d_asm) BE(c)->core.emit_fp_cvth2d_asm(c, phys_dst, phys_src1, out);
+                return;
+            }
             if (BE(c)->core.emit_fp_cvtsf_asm) {
                 BE(c)->core.emit_fp_cvtsf_asm(c, phys_dst, phys_src1, out);
             }
             return;
 
         case OP_CVTTSD2SI:
+            if (instr->imm == 1) {
+                if (BE(c)->core.emit_fp_cvtd2h_asm) BE(c)->core.emit_fp_cvtd2h_asm(c, phys_dst, phys_src1, out);
+                return;
+            }
             if (BE(c)->core.emit_fp_cvtsi_asm) {
                 BE(c)->core.emit_fp_cvtsi_asm(c, phys_dst, phys_src1, out);
             }

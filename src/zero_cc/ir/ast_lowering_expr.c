@@ -103,6 +103,42 @@ static bool zc_type_offset_is_float(const ZeroCCType *t, size_t off) {
     return false;
 }
 
+/* True when the scalar leaf at byte offset `off` of aggregate `t` is _Float16. */
+static bool zc_type_offset_is_half(const ZeroCCType *t, size_t off) {
+    if (!t) return false;
+    if (t->is_half && t->size == 2) return true;
+    if (t->tag == TYPE_ARRAY && t->base) {
+        size_t el_sz = t->base->size ? t->base->size : 4;
+        return zc_type_offset_is_half(t->base, el_sz ? (off % el_sz) : 0);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (off >= m->offset && off < m->offset + m->size) {
+                if (m->is_half) return true;
+                if (m->tag == TYPE_ARRAY && m->base) return zc_type_offset_is_half(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
+                    return zc_type_offset_is_half(m->base, off - m->offset);
+                return false;
+            }
+        }
+    }
+    return false;
+}
+
+/* Convert an initializer value to the _Float16 bit pattern (GPR int). */
+static int zc_half_init_bits(ZeroCCCompiler *c, int val_temp) {
+    if (!c->last_expr_is_float) {
+        int f = zc_alloc_temp(c);
+        ir_emit_cvtsi2sd(c, (uint32_t)f, (uint32_t)val_temp);
+        val_temp = f;
+    }
+    int b = zc_alloc_temp(c);
+    ir_emit_cvtd2h(c, (uint32_t)b, (uint32_t)val_temp);
+    c->last_expr_is_float = 0;
+    return b;
+}
+
 static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 
 /* Sprint 118 (type-system hardening #1, slice 1): per-temp type tags.
@@ -142,7 +178,8 @@ static inline uint8_t zc_tag_from_typeinfo(const TypeInfo *ti) {
     switch (ti->kind) {
         case TYPE_KIND_BOOL:   return ZC_TAG_INT(ZC_TAGW_1);
         case TYPE_KIND_CHAR:   return uns ? ZC_TAG_UINT(ZC_TAGW_1) : ZC_TAG_INT(ZC_TAGW_1);
-        case TYPE_KIND_SHORT:  return uns ? ZC_TAG_UINT(ZC_TAGW_2) : ZC_TAG_INT(ZC_TAGW_2);
+        case TYPE_KIND_SHORT:  if (ti->is_half) return ZC_TAG_FLOAT(ZC_TAGW_8); /* rvalue is in the double model */
+                               return uns ? ZC_TAG_UINT(ZC_TAGW_2) : ZC_TAG_INT(ZC_TAGW_2);
         case TYPE_KIND_INT:    return uns ? ZC_TAG_UINT(ZC_TAGW_4) : ZC_TAG_INT(ZC_TAGW_4);
         case TYPE_KIND_LONG:   return uns ? ZC_TAG_UINT(ZC_TAGW_8) : ZC_TAG_INT(ZC_TAGW_8);
         case TYPE_KIND_INT128: return uns ? ZC_TAG_UINT128 : ZC_TAG_INT128;
@@ -209,6 +246,27 @@ int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     int t = lower_expr_body(c, arena, ref);
     if (t != (int)TEMP_NONE && zc_temp_is_user((uint32_t)t)) {
         ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
+        /* _Float16 rvalues: a half-typed node that was lowered through the
+         * integer (storage) path holds binary16 bits - widen to the double
+         * value model. A half-typed node already in the float model (arith,
+         * cast) is rounded back to half precision. */
+        {
+            TypeInfo *hti = ast_node_get_typeinfo(c, node);
+            if (hti && hti->is_half && hti->kind == TYPE_KIND_SHORT) {
+                if (!c->last_expr_is_float) {
+                    int d = zc_alloc_temp(c);
+                    ir_emit_cvth2d(c, (uint32_t)d, (uint32_t)t);
+                    t = d;
+                } else {
+                    int h = zc_alloc_temp(c);
+                    ir_emit_cvtd2h(c, (uint32_t)h, (uint32_t)t);
+                    int d = zc_alloc_temp(c);
+                    ir_emit_cvth2d(c, (uint32_t)d, (uint32_t)h);
+                    t = d;
+                }
+                c->last_expr_is_float = 1;
+            }
+        }
         /* Stamp only untagged temps: a ternary/comma returns a branch temp
          * already stamped by the inner call with the branch's type (the
          * value that is actually in the temp). */
@@ -1141,6 +1199,8 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                         cur_ref = elem_node->next;
                         continue;
                     }
+                    if (abs_sz == 2 && zc_type_offset_is_half(&sym->type, abs_off))
+                        val_temp = zc_half_init_bits(c, val_temp);
                     bool abs_is_float = zc_type_offset_is_float(&sym->type, abs_off);
                     if (abs_is_float && !c->last_expr_is_float) {
                         int conv = zc_alloc_temp(c);
@@ -1284,6 +1344,8 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     cur_ref = elem_node->next;
                     continue;
                 }
+                if (elem_size == 2 && zc_type_offset_is_half(&sym->type, elem_offset))
+                    val_temp = zc_half_init_bits(c, val_temp);
                 if (elem_is_float && !c->last_expr_is_float) {
                     int conv = zc_alloc_temp(c);
                     ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)val_temp);

@@ -483,7 +483,7 @@ static inline int zero_cc_types_compatible_inner(ZeroCCType a, ZeroCCType b) {
         return 0;
     }
     if (a.is_complex != b.is_complex || a.is_long_double != b.is_long_double ||
-        a.is_float128 != b.is_float128 || a.is_func_ptr != b.is_func_ptr) {
+        a.is_float128 != b.is_float128 || a.is_half != b.is_half || a.is_func_ptr != b.is_func_ptr) {
         return 0;
     }
     if (a.tag != b.tag) return 0;

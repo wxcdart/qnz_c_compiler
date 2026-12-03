@@ -54,6 +54,7 @@ typedef struct ZeroCCStructMember {
     bool is_complex;   /* C99 6.2.5: _Complex T member (base = element type) */
     bool is_long_double; /* C99 6.2.5: long double member (16B, value in low 8B) */
     bool is_float128;   /* GNU __float128 member (16B, value in low 8B as double) */
+    bool is_half;       /* _Float16 member (2B binary16 bits) */
     bool is_func_ptr;  /* Member is `T (*name)(args)` - base holds the RETURN
                         * type; the TypeInfo field must be pointer→function. */
     /* GNU variably-modified struct member (`char b[argc];` inside a
@@ -109,6 +110,8 @@ typedef struct ZeroCCType {
      * 64-bit double value model (value in low 8 bytes; quad precision is
      * NOT implemented - same model as long double). */
     bool is_float128;
+    /* _Float16: 2-byte object (TYPE_UINT16 tag) carrying IEEE binary16 bits. */
+    bool is_half;
     /* C99 6.2.5: _Complex T - a two-part object of element type
      * `*base` (re-tagged), size 2 * element.  Lowering intercepts
      * arithmetic/comparisons and the __real__/__imag__ operators. */

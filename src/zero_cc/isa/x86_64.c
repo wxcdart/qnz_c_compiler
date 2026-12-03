@@ -2916,6 +2916,34 @@ static void x86_emit_fp_cvtsd2ss(ZeroCCCompiler *c, int fp_dst, int fp_src) {
     x86_modrm(c, 3, fp_dst & 7, fp_src & 7);
 }
 
+/* _Float16 <-> double (F16C), xmm15 scratch (fp_scratch_reg1).
+ *   half->double: movd xmm15,r32 ; vcvtph2ps xmm15,xmm15 ; cvtss2sd dst,xmm15
+ *   double->half: cvtsd2ss xmm15,src ; vcvtps2ph xmm15,xmm15,0 ; movd r32,xmm15 */
+static void x86_emit_fp_cvth2d(ZeroCCCompiler *c, int fp_dst, int int_src) {
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, 1, 0, (int_src >> 3) & 1);
+    me_emit_u8(c, 0x0F); me_emit_u8(c, 0x6E);
+    x86_modrm(c, 3, 15 & 7, int_src & 7);
+    const uint8_t cvt[] = {0xC4, 0x42, 0x79, 0x13, 0xFF};   /* vcvtph2ps xmm15,xmm15 */
+    for (size_t i = 0; i < sizeof(cvt); i++) me_emit_u8(c, cvt[i]);
+    me_emit_u8(c, 0xF3);
+    x86_rex(c, 0, (fp_dst >> 3) & 1, 0, 1);
+    me_emit_u8(c, 0x0F); me_emit_u8(c, 0x5A);
+    x86_modrm(c, 3, fp_dst & 7, 15 & 7);
+}
+static void x86_emit_fp_cvtd2h(ZeroCCCompiler *c, int int_dst, int fp_src) {
+    me_emit_u8(c, 0xF2);
+    x86_rex(c, 0, 1, 0, (fp_src >> 3) & 1);
+    me_emit_u8(c, 0x0F); me_emit_u8(c, 0x5A);
+    x86_modrm(c, 3, 15 & 7, fp_src & 7);
+    const uint8_t cvt[] = {0xC4, 0x43, 0x79, 0x1D, 0xFF, 0x00}; /* vcvtps2ph xmm15,xmm15,0 */
+    for (size_t i = 0; i < sizeof(cvt); i++) me_emit_u8(c, cvt[i]);
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, 1, 0, (int_dst >> 3) & 1);
+    me_emit_u8(c, 0x0F); me_emit_u8(c, 0x7E);
+    x86_modrm(c, 3, 15 & 7, int_dst & 7);
+}
+
 /* Horizontal SIMD Vector Reductions (Sprint 210) */
 static void x86_emit_haddps_rr(ZeroCCCompiler *c, int dst, int src) {
     me_emit_u8(c, 0xF2);
@@ -4253,6 +4281,8 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .core.emit_fp_cmp = x86_emit_fp_cmp,
     .core.emit_fp_cvtsi = x86_emit_fp_cvtsi,
     .core.emit_fp_cvtsf = x86_emit_fp_cvtsf,
+    .core.emit_fp_cvth2d = x86_emit_fp_cvth2d,
+    .core.emit_fp_cvtd2h = x86_emit_fp_cvtd2h,
     .core.emit_fp_mov = x86_emit_fp_mov,
 
     .core.emit_const = x86_emit_const,

@@ -543,6 +543,18 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         const ZeroCCType *ipt = &callee_fn->param_types[p_idx];
                         bool p_is128 = (ipt->tag == TYPE_INT128 || ipt->tag == TYPE_UINT128);
                         bool p_is_fp = (ipt->tag == TYPE_FLOAT || ipt->tag == TYPE_DOUBLE);
+                        if (ipt->is_half && ipt->size == 2) {
+                            /* _Float16 param: body reads the binary16 bits. */
+                            if (!c->last_expr_is_float) {
+                                int hf = zc_alloc_temp(c);
+                                ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)a_temp);
+                                a_temp = hf;
+                            }
+                            int hb = zc_alloc_temp(c);
+                            ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)a_temp);
+                            a_temp = hb;
+                            c->last_expr_is_float = 0;
+                        } else
                         if (!c->last_expr_is_float) {
                             if (p_is_fp) {
                                 int ft = zc_alloc_temp(c);
@@ -1064,6 +1076,17 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (pt->is_complex) {
                         /* complex argument: temp is the object's address;
                              * marshaling happens below (two FP slots). */
+                    } else if (pt->is_half && pt->size == 2) {
+                        /* _Float16 parameter: pass the binary16 bits in a GPR. */
+                        if (!c->last_expr_is_float) {
+                            int fconv = zc_alloc_temp(c);
+                            ir_emit_cvtsi2sd(c, (uint32_t)fconv, (uint32_t)temp);
+                            temp = fconv;
+                        }
+                        int hbits = zc_alloc_temp(c);
+                        ir_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
+                        temp = hbits;
+                        c->last_expr_is_float = 0;
                     } else if (param_is_fp && !c->last_expr_is_float) {
                         int conv_temp = zc_alloc_temp(c);
                         ir_emit_cvtsi2sd(c, (uint32_t)conv_temp, (uint32_t)temp);

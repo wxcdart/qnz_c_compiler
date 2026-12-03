@@ -1388,6 +1388,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (!td) td = zero_cc_find_struct(c, type_ident);
                         if (td && td->tag == TYPE_UNION) m->tag = TYPE_UNION;
                         else m->tag = TYPE_STRUCT;
+                        if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
                         /* By-value member: base = the struct itself. Pointer
                          * member (`t *p`): base = the pointee (C5) so the
                          * named struct's fields are available. */
@@ -1645,6 +1646,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (!td) td = zero_cc_find_struct(c, type_ident);
                             if (td && td->tag == TYPE_UNION) m->tag = TYPE_UNION;
                             else m->tag = TYPE_STRUCT;
+                            if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
                             /* By-value member: base = the struct itself. Pointer
                              * member (`t *p`): base = the pointee (C5). */
                             if (td) {
@@ -1908,6 +1910,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (!td) td = zero_cc_find_struct(c, type_ident);
                             if (td && td->tag == TYPE_UNION) m->tag = TYPE_UNION;
                             else m->tag = TYPE_STRUCT;
+                            if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
                             if (td) {
                                 {
                             ZeroCCType pt = *td;
@@ -2090,6 +2093,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (!td) td = zero_cc_find_struct(c, type_ident);
                             if (td && td->tag == TYPE_UNION) m->tag = TYPE_UNION;
                             else m->tag = TYPE_STRUCT;
+                            if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
                             if (td) {
                                 {
                             ZeroCCType pt = *td;

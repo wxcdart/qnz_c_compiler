@@ -1356,6 +1356,21 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 c->last_expr_is_float = 0;
                 return;
             }
+            if (sym->type.is_half && sym->type.size == 2) {
+                /* _Float16 scalar initializer: convert to binary16 bits. */
+                int hv = result_temp;
+                if (!c->last_expr_is_float) {
+                    hv = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)hv, (uint32_t)result_temp);
+                }
+                int hb = zc_alloc_temp(c);
+                ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)hv);
+                int ha = zc_alloc_temp(c);
+                ir_emit_lea(c, ha, BE(c)->fp_reg, -sym->stack_offset);
+                ir_emit_store_16(c, (uint32_t)hb, (uint32_t)ha);
+                c->last_expr_is_float = 0;
+                return;
+            }
             bool target_is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
             if (target_is_float) {
                 int float_temp = result_temp;
@@ -1662,6 +1677,17 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
     if (c->lowering.inlining.active_depth > 0) {
         if (node && node->left != AST_NULL) {
             int res = lower_expr(c, arena, node->left);
+            if (c->lowering.inlining.return_type.is_half && c->lowering.inlining.return_type.size == 2 && res != TEMP_NONE) {
+                if (!c->last_expr_is_float) {
+                    int hf = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)res);
+                    res = hf;
+                }
+                int hb = zc_alloc_temp(c);
+                ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
+                res = hb;
+                c->last_expr_is_float = 0;
+            }
             if (c->lowering.inlining.return_type.tag != TYPE_VOID) {
                 /* Sprint 110: 128-bit return. Mirror the non-inlined path
                  * (below): widen a narrow expression to GPR128 per the
@@ -1744,6 +1770,23 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         ZeroCCFunction *cur_fn2 = zero_cc_get_current_fn(c);
         if (cur_fn2 && cur_fn2->return_type.tag == TYPE_VOID) {
             (void)lower_expr(c, arena, node->left);
+            c->last_expr_is_float = 0;
+            ir_emit_jmp(c, c->lowering.epilogue_label);
+            return;
+        }
+        if (cur_fn2 && cur_fn2->return_type.is_half && cur_fn2->return_type.size == 2) {
+            /* _Float16 return: binary16 bits in rax. */
+            int res = lower_expr(c, arena, node->left);
+            if (res != TEMP_NONE) {
+                if (!c->last_expr_is_float) {
+                    int hf = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)res);
+                    res = hf;
+                }
+                int hb = zc_alloc_temp(c);
+                ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
+                ir_emit_mov_reg(c, VREG_0, hb);
+            }
             c->last_expr_is_float = 0;
             ir_emit_jmp(c, c->lowering.epilogue_label);
             return;

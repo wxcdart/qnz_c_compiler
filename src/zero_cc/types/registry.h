@@ -299,6 +299,7 @@ static inline ZeroCCCompiler *zero_cc_init_standard_types(ZeroCCCompiler *c) {
     zero_cc_register_typedef(c, "unsigned long long", zero_cc_type_uint64());
     zero_cc_register_typedef(c, "float", zero_cc_type_float());
     zero_cc_register_typedef(c, "double", zero_cc_type_double());
+    zero_cc_register_typedef(c, "_Float16", zero_cc_type_half());
     return c;
 }
 

@@ -11,6 +11,34 @@
 int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         if (node->aux.op == TK_INC || node->aux.op == TK_DEC) {
             ZeroCCASTNode *operand = zero_cc_ast_get(arena, node->left);
+            if (operand && !(operand->flags & NODE_MEMBER_IS_BITFIELD)) {
+                TypeInfo *hti = ast_node_get_typeinfo(c, operand);
+                if (hti && hti->is_half && hti->kind == TYPE_KIND_SHORT) {
+                    /* _Float16 ++/--: load bits, widen, +-1, narrow, store. */
+                    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int ob = zc_alloc_temp(c);
+                        ir_emit_load_16(c, (uint32_t)ob, (uint32_t)target);
+                        int old_v = zc_alloc_temp(c);
+                        ir_emit_cvth2d(c, (uint32_t)old_v, (uint32_t)ob);
+                        int one_i = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, one_i, 1);
+                        int one_f = zc_alloc_temp(c);
+                        ir_emit_cvtsi2sd(c, (uint32_t)one_f, (uint32_t)one_i);
+                        int nv = zc_alloc_temp(c);
+                        if (node->aux.op == TK_INC) ir_emit_fadd(c, (uint32_t)nv, (uint32_t)old_v, (uint32_t)one_f);
+                        else ir_emit_fsub(c, (uint32_t)nv, (uint32_t)old_v, (uint32_t)one_f);
+                        int nb = zc_alloc_temp(c);
+                        ir_emit_cvtd2h(c, (uint32_t)nb, (uint32_t)nv);
+                        ir_emit_store_16(c, (uint32_t)nb, (uint32_t)target);
+                        c->last_expr_is_float = 1;
+                        if (node->flags & 1) return old_v;
+                        int res = zc_alloc_temp(c);
+                        ir_emit_cvth2d(c, (uint32_t)res, (uint32_t)nb);
+                        return res;
+                    }
+                }
+            }
             if (operand && operand->tag == NODE_IDENT) {
                 const char *var = operand->s.str;
                 ZeroCCSym *sym = zero_cc_find_local(c, var);

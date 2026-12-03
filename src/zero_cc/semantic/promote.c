@@ -46,6 +46,7 @@ static int get_integer_rank(const TypeInfo *t) {
 
 TypeInfo *type_promote(Arena *perm, const TypeInfo *t) {
     if (!t) return NULL;
+    if (t->is_half) return (TypeInfo *)t; /* _Float16 is not an integer type */
     if (!type_is_integer(t)) {
         return (TypeInfo *)t;
     }
@@ -83,6 +84,14 @@ TypeInfo *type_common_arithmetic_type(Arena *perm, const TypeInfo *t1, const Typ
     /* 2. Otherwise, if either operand is float, result is float */
     if (t1->kind == TYPE_KIND_FLOAT || t2->kind == TYPE_KIND_FLOAT) {
         return type_float(perm);
+    }
+
+    /* _Float16 (x86-64): half op half and half op integer stay half. */
+    if (t1->is_half || t2->is_half) {
+        const TypeInfo *h = t1->is_half ? t1 : t2;
+        TypeInfo *r = type_ushort(perm);
+        *r = *h;
+        return r;
     }
 
     /* 3. Both are integers: perform integer promotions */

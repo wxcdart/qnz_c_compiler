@@ -13,6 +13,7 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         bool target_is_float = type_is_floating(cast_ti);
         ZeroCCASTNode *cast_src = zero_cc_ast_get(arena, node->left);
         if (cast_src && cast_src->tag == NODE_FLOAT && !target_is_float &&
+            !(cast_ti && cast_ti->is_half) &&
             !(cast_ti && cast_ti->kind == TYPE_KIND_COMPLEX)) {
             double f = cast_src->float_val;
             int64_t ival;
@@ -59,6 +60,20 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             return int_res_temp;
         }
         int result = lower_expr(c, arena, node->left);
+        if (cast_ti && cast_ti->is_half && cast_ti->kind == TYPE_KIND_SHORT && result != TEMP_NONE) {
+            /* cast to _Float16: round through binary16, rvalue stays a double. */
+            if (!c->last_expr_is_float) {
+                int hf = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)result);
+                result = hf;
+            }
+            int hb = zc_alloc_temp(c);
+            ir_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)result);
+            int hr = zc_alloc_temp(c);
+            ir_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
+            c->last_expr_is_float = 1;
+            return hr;
+        }
         /* Scalar -> vector cast (GCC requires matching sizes): the vector's bit
          * pattern is the low sizeof(vector) bytes of the scalar value.
          * The result must be a fresh vector object in ADDRESS form

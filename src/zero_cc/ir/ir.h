@@ -2104,6 +2104,16 @@ static inline void ir_emit_cvtss2sd(ZeroCCCompiler *c, uint32_t temp_dest, uint3
     ir_emit(c, (Instr){.op = OP_CVTSS2SD, .temp_dest = temp_dest, .temp_src1 = temp_src, .temp_src2= TEMP_NONE, .imm = 0, .label_idx = 0});
 }
 
+/* _Float16 conversions (x86-64 F16C). They reuse OP_CVTSI2SD / OP_CVTTSD2SI with
+ * imm == 1 so register classes and optimizer handling stay identical:
+ *   half -> double: xmm dest = (double)(binary16 bits in the low 16 of the GPR src)
+ *   double -> half: GPR dest = binary16 bits (round-to-nearest-even via float) */
+static inline void ir_emit_cvth2d(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_src) {
+    ir_emit(c, (Instr){.op = OP_CVTSI2SD, .temp_dest = temp_dest, .temp_src1 = temp_src, .temp_src2= TEMP_NONE, .imm = 1, .label_idx = 0});
+}
+static inline void ir_emit_cvtd2h(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_src) {
+    ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = temp_dest, .temp_src1 = temp_src, .temp_src2= TEMP_NONE, .imm = 1, .label_idx = 0});
+}
 /* Scalar double -> single (cvtsd2ss; GNU vector float-lane lowering) */
 static inline void ir_emit_cvtsd2ss(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_src) {
     ir_emit(c, (Instr){.op = OP_CVTSD2SS, .temp_dest = temp_dest, .temp_src1 = temp_src, .temp_src2= TEMP_NONE, .imm = 0, .label_idx = 0});

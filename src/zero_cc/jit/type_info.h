@@ -115,7 +115,7 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
         case TYPE_INT8: ti = type_char(perm); break;
         case TYPE_UINT8: ti = type_uchar(perm); break;
         case TYPE_INT16: ti = type_short(perm); break;
-        case TYPE_UINT16: ti = type_ushort(perm); break;
+        case TYPE_UINT16: ti = type_ushort(perm); if (t.is_half) ti->is_half = true; break;
         case TYPE_INT32: ti = type_int(perm); break;
         case TYPE_UINT32: ti = type_uint(perm); break;
         case TYPE_INT64: ti = type_long(perm); break;
@@ -369,7 +369,7 @@ static inline ZeroCCType typeinfo_to_zero_cc_type(const TypeInfo *ti) {
         case TYPE_KIND_VOID:    t = zero_cc_type_void(); break;
         case TYPE_KIND_BOOL:    t = zero_cc_type_bool(); break;
         case TYPE_KIND_CHAR:    t = is_u ? zero_cc_type_uint8()  : zero_cc_type_char(); break;
-        case TYPE_KIND_SHORT:   t = is_u ? zero_cc_type_uint16() : zero_cc_type_int16(); break;
+        case TYPE_KIND_SHORT:   t = ti->is_half ? zero_cc_type_half() : (is_u ? zero_cc_type_uint16() : zero_cc_type_int16()); break;
         case TYPE_KIND_INT:     t = is_u ? zero_cc_type_uint32() : zero_cc_type_int(); break;
         case TYPE_KIND_LONG:    t = is_u ? zero_cc_type_uint64() : zero_cc_type_int64(); break;
         case TYPE_KIND_INT128: t = is_u ? zero_cc_type_uint128() : zero_cc_type_int128(); break;
@@ -607,6 +607,7 @@ static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokT
          * float, _Float64/_Float32x -> double, _Float128/_Float64x -> the
          * 16-byte __float128 object. _Float16/__bf16/_Float128x have no
          * ZeroCC object model (stay unsupported). */
+        if (strcmp(type_name, "_Float16") == 0) return zero_cc_type_half();
         if (strcmp(type_name, "_Float32") == 0) return zero_cc_type_float();
         if (strcmp(type_name, "_Float64") == 0 ||
             strcmp(type_name, "_Float32x") == 0) return zero_cc_type_double();
@@ -626,6 +627,7 @@ static inline bool zero_cc_type_matches_typeinfo(const ZeroCCType *zt, const Typ
     if (zt->is_complex != (ti->kind == TYPE_KIND_COMPLEX)) return false;
     if (zt->is_long_double != ti->is_long_double) return false;
     if (zt->is_float128 != ti->is_float128) return false;
+    if (zt->is_half != ti->is_half) return false;
     if (zero_cc_type_is_unsigned(zt) != type_is_unsigned(ti)) return false;
 
     if (zero_cc_type_is_integer(zt)) return type_is_integer(ti) && zt->size == type_size(ti);
