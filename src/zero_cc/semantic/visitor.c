@@ -277,7 +277,7 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
             break;
         }
         case NODE_FLOAT: {
-            uint8_t vsuf = (uint8_t)(node->flags & 0xF);
+            uint8_t vsuf = (uint8_t)(node->flags & 0xFF);
             if (vsuf & 8) {
                 TypeInfo *el = (vsuf & 1) ? type_float(ctx->perm_arena) :
                                             type_double(ctx->perm_arena);
@@ -287,6 +287,14 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     res->details.array.base = el;
                     res->details.array.count = 2;
                 }
+            } else if (vsuf & 128) {
+                res = type_double(ctx->perm_arena);
+                if (res) res->is_float128 = true;
+            } else if (vsuf & 64) {
+                res = type_double(ctx->perm_arena);
+            } else if (vsuf & 16) {
+                res = type_ushort(ctx->perm_arena);
+                if (res) res->is_half = true;
             } else if (vsuf & 1) {
                 res = type_float(ctx->perm_arena);
             } else {

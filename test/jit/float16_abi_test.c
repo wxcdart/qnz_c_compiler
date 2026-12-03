@@ -41,7 +41,8 @@ static const char expected[] =
     "after6gp 3400\n"
     "indirect 4000\n"
     "vsum 4.25\n"
-    "vsum10 55\n";
+    "vsum10 55\n"
+    "vlit 4 3 2\n";
 
 int main(void) {
     _Float16 x = 1.5f, y = 2.25f;
@@ -55,6 +56,7 @@ int main(void) {
     printf("vsum %g\n", vsum(3, x, y, (_Float16)0.5f));
     printf("vsum10 %g\n", vsum(10, (_Float16)1.0f, (_Float16)2.0f, (_Float16)3.0f, (_Float16)4.0f, (_Float16)5.0f,
                               (_Float16)6.0f, (_Float16)7.0f, (_Float16)8.0f, (_Float16)9.0f, (_Float16)10.0f));
+    printf("vlit %g %g %d\n", vsum(2, 1.5f16, 2.5f16), vsum(3, 1.5f16, -0.5f16, 2.0f16), (int)sizeof(1.5f16));
 #undef printf
     if (strcmp(out_buf, expected) != 0) {
         fputs("MISMATCH\n--- got ---\n", stdout); fputs(out_buf, stdout);

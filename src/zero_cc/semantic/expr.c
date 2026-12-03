@@ -125,9 +125,13 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
                  * checked before the plain-f bit - `42.0f64`/`42.0f32x`
                  * carry bit1 (f) together with the width bit. */
                 res = type_double(ctx->perm_arena);
+            } else if (fsuf & 16) {
+                /* C23 _Float16 literal (`1.5f16` / `1.5F16`): 2-byte binary16.
+                 * Must be checked before plain-f (f16 carries bit0 + bit4). */
+                res = type_ushort(ctx->perm_arena);
+                if (res) res->is_half = true;
             } else if (fsuf & 1) {
-                /* bit5 = _Float32 and bit4 = _Float16 map to the nearest
-                 * supported width (float); a plain f/F is float. */
+                /* bit5 = _Float32 and plain f/F map to float. */
                 res = type_float(ctx->perm_arena);
             } else {
                 /* bit6 = _Float64/_Float32x and plain (no suffix) are
