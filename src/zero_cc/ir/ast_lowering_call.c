@@ -1722,14 +1722,18 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             bool width_in_reg = (arg_struct_sz == 16) ||
                                                 (arg_struct_sz == 32 && c->has_avx) ||
                                                 (arg_struct_sz == 64 && c->has_avx512f);
-                            bool reg_path = width_in_reg &&
+                            /* SysV: an UNNAMED (variadic) __m256/__m512 is always passed
+                             * in memory - the callee's save area only holds xmm. */
+                            bool unnamed_wide_vec = arg_struct_sz >= 32 && is_callee_variadic &&
+                                                    (param_idx > named_params);
+                            bool reg_path = width_in_reg && !unnamed_wide_vec &&
                                             fp_stream < fp_regs_avail && fp_arg_idx < 16 &&
                                             c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS;
                             /* Only widths the enabled ISAs hold in one register
                              * take this path: an un-enabled width (e.g. __m512
                              * under `#pragma GCC target` without -mavx512f)
                              * keeps the legacy chunk convention both sides use. */
-                            if (width_in_reg && !reg_path) {
+                            if ((width_in_reg || unnamed_wide_vec) && !reg_path) {
                                 big_mem_arg = true;
                                 big_mem_chunks = (int)((arg_struct_sz + 7) / 8);
                                 if (big_mem_chunks > ABI_MAX_INLINE_MEM_CHUNKS) {
@@ -2072,6 +2076,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (is_mem_struct && (arg_struct_sz == 16 || (arg_struct_sz == 32 && c->has_avx) ||
                                          (arg_struct_sz == 64 && c->has_avx512f)) && !callee_is_ms_abi &&
                         zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
+                        !(arg_struct_sz >= 32 && is_callee_variadic && param_idx > named_params) &&
                         fp_stream < fp_regs_avail && fp_arg_idx < 16 &&
                         c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
                         TypeInfo *vti_a = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;

@@ -188,6 +188,32 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * the registers are exhausted the value comes from the overflow
          * area, 16-byte aligned. The result is the ADDRESS of the vector
          * (vector expressions are address-form). */
+        /* x86-64 System V: unnamed __m256 / __m512 arguments are always passed in
+         * memory (the register save area only holds xmm), aligned to their size.
+         * va_arg reads them from the overflow area: align up, bump past the value.
+         * The result is the ADDRESS of the vector (address-form). */
+        if (t_t && type_is_vector(t_t) && (type_size(t_t) == 32 || type_size(t_t) == 64) &&
+            c->isa == ISA_X86_64 && !c->is_win64_abi &&
+            !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
+              c->functions[c->lowering.current_func_idx].is_ms_abi)) {
+            int64_t vsz = (int64_t)type_size(t_t);
+            int result_w = zc_alloc_temp(c);
+            int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+            if (ap_addr != TEMP_NONE) {
+                int o32 = zc_alloc_temp(c); ir_emit_mov_imm(c, o32, 32);
+                int a_ov = zc_alloc_temp(c); ir_emit_add(c, a_ov, ap_addr, o32);
+                int ho = zc_alloc_temp(c); ir_emit_deref(c, ho, a_ov);
+                int mA = zc_alloc_temp(c); ir_emit_mov_imm(c, mA, vsz - 1);
+                int ho1 = zc_alloc_temp(c); ir_emit_add(c, ho1, ho, mA);
+                int mk = zc_alloc_temp(c); ir_emit_mov_imm(c, mk, -vsz);
+                ir_emit_and(c, result_w, ho1, mk);
+                int psz = zc_alloc_temp(c); ir_emit_mov_imm(c, psz, vsz);
+                int ho2 = zc_alloc_temp(c); ir_emit_add(c, ho2, result_w, psz);
+                ir_emit_store_64(c, ho2, a_ov);
+            }
+            c->last_expr_is_float = 0;
+            return result_w;
+        }
         if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 && c->isa == ISA_X86_64 &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
             !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
