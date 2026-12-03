@@ -11,7 +11,7 @@ Before scanning the 80+ historical files in `docs/`, **always consult the Open K
 - **Concept Nodes**:
   - [`docs/okf/architecture-pipeline.md`](docs/okf/architecture-pipeline.md) — Pipeline stages & source file map
   - [`docs/okf/frontend-and-types.md`](docs/okf/frontend-and-types.md) — `ZeroCCType` vs `TypeInfo`, structs, function pointers (`is_func_ptr`)
-  - [`docs/okf/ir-and-regalloc.md`](docs/okf/ir-and-regalloc.md) — 385-opcode `Instr` IR (call args / inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL`; side tables removed), reserved physical registers
+  - [`docs/okf/ir-and-regalloc.md`](docs/okf/ir-and-regalloc.md) — 504-opcode `Instr` IR (call args / inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL`; side tables removed), reserved physical registers
   - [`docs/okf/optimization-passes.md`](docs/okf/optimization-passes.md) — Active IR passes (`mem2reg`, `licm`, `auto_vectorize`, etc.) & safety invariants
   - [`docs/okf/abi-sysv-x86_64.md`](docs/okf/abi-sysv-x86_64.md) — System V AMD64 ABI, by-value structs, `sret` (`>16B` struct returns)
   - [`docs/okf/isa-backends.md`](docs/okf/isa-backends.md) — `ZeroCCISABackend` vtable, JIT vs AOT emission, relocations

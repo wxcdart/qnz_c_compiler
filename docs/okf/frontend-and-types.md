@@ -625,6 +625,12 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 - **Bounds Guards**: Explicit bounds checks (`< sizeof(param_tis)/sizeof(param_tis[0])`) guard all write and read sites in `zero_cc_parse_param_list`, `zero_cc_declarator_apply`, `zero_cc_parse_fn_declarator` (`src/zero_cc/jit/compile.c`), and `decl_local.c`, completely preventing out-of-bounds parameter indexing.
 - **K&R Declarations**: Parameter match tracking array `kr_matched` in `src/zero_cc/parser/decl_local.c` was expanded to 64 (`kr_matched[64]`) with bounds guards.
 
+## `_Float16` Scalar Type (x86-64)
+
+- **Storage & Type Representation**: `_Float16` is a 2-byte IEEE binary16 object tagged `TYPE_UINT16` / `TYPE_KIND_SHORT` with `is_half = true` on `ZeroCCType`, `TypeInfo`, and `ZeroCCStructMember`, so storage paths (locals, globals, statics, structs, arrays, `sizeof == 2`) treat it as a 2-byte unsigned short.
+- **Double Rvalue Model & F16C Rounding**: Rvalues are held as `double`s that are exactly representable in binary16. Loads widen through `ir_emit_cvth2d` (`vcvtph2ps` + `cvtss2sd`) and stores/casts/arithmetic results narrow through `ir_emit_cvtd2h` (`cvtsd2ss` + `vcvtps2ph` RNE, `xmm15` scratch). Supports `=`, `+= -= *= /=`, `++`/`--`, unary minus, casts, arithmetic, comparisons, and the `f16` literal suffix; constant data uses `zero_cc_double_to_half_bits` (RNE via `float`).
+- **Promotions & Limits**: `type_promote` leaves `_Float16` unpromoted, and `type_common_arithmetic_type` keeps `half op half` / `half op int` as `half`. x86-64 only (other backends report `"_Float16 is not supported on this target"`), and call boundaries pass the 16-bit pattern in a GPR (not gcc `xmm` ABI-compatible). Test: `test/jit/float16_scalar_test.c`.
+
 ## Related Concepts
 - Return to [Root Index](./index.md)
 - See [Compilation Pipeline & Two-Pass Architecture](./architecture-pipeline.md)

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-01T16:01:10Z
+timestamp: 2026-12-03T03:07:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1991,3 +1991,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-02 - Vector va_arg (32/64-byte)
 - SysV x86-64 passes an unnamed `__m256`/`__m512` in memory, size-aligned. Call lowering (`ast_lowering_call.c`) skips the ymm/zmm register path for vector args at or past the first variadic position (`unnamed_wide_vec` / `is_callee_variadic && param_idx > named_params`) so they take the existing MEMORY-class stack path with size alignment. `lower_expr_va_arg` handles 32/64-byte vectors from the overflow area only: `res = (ov + size-1) & -size; ov = res + size`, returning the address (address-form). 16-byte vectors keep the xmm save-area path. Test: `test/jit/avx512_va_arg_wide_test.c`.
+
+## 2026-12-03 — Updated `isa-backends.md`
+- Sync AVX-512 FP16, AVX-512VL, _Float16, and vector va_arg status across OKF nodes
