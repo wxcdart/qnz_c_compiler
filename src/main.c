@@ -1065,11 +1065,11 @@ static int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             if (gv->name[0] && !gv->alias_target[0] && !gv->is_tls && !gv->lto_eliminated) {
                 if (!gv->section[0]) {
                     if (gv->is_bss) {
-                        snprintf(gv->section, sizeof(gv->section), ".bss.%s", gv->name);
+                        snprintf(gv->section, sizeof(gv->section), ".bss.%.58s", gv->name);
                     } else if (gv->type.is_const) {
-                        snprintf(gv->section, sizeof(gv->section), ".rodata.%s", gv->name);
+                        snprintf(gv->section, sizeof(gv->section), ".rodata.%.55s", gv->name);
                     } else {
-                        snprintf(gv->section, sizeof(gv->section), ".data.%s", gv->name);
+                        snprintf(gv->section, sizeof(gv->section), ".data.%.57s", gv->name);
                     }
                 }
             }
@@ -1995,9 +1995,9 @@ static bool find_rv32_musl_prefix(char *out, size_t out_len) {
         char bundled[PATH_MAX];
         char exe[PATH_MAX];
         if (zc_sysroot_resolve(ISA_RISCV32, NULL, true, bundled, sizeof bundled)) {
-            snprintf(probe, sizeof probe, "%s/lib/libgcc.a", bundled);
+            snprintf(probe, sizeof probe, "%.540s/lib/libgcc.a", bundled);
             char probe2[560];
-            snprintf(probe2, sizeof probe2, "%s/lib/crt1.o", bundled);
+            snprintf(probe2, sizeof probe2, "%.540s/lib/crt1.o", bundled);
             if (access(probe, R_OK) == 0 && access(probe2, R_OK) == 0) {
                 snprintf(out, out_len, "%s", bundled);
                 return true;
@@ -2005,7 +2005,7 @@ static bool find_rv32_musl_prefix(char *out, size_t out_len) {
         }
         if (!zc_exe_dir(exe, sizeof exe)) return false;
         snprintf(cand, sizeof cand,
-                 "%s/../../third_party/vendor/musl-cross/riscv32", exe);
+                 "%.460s/../../third_party/vendor/musl-cross/riscv32", exe);
     }
     snprintf(probe, sizeof probe, "%s/lib/crt1.o", cand);
     if (access(probe, R_OK) != 0) return false;
@@ -3017,7 +3017,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
                     char pgo_obj[1024];
                     snprintf(pgo_obj, sizeof(pgo_obj), "%s/../obj/src/zero_cc/jit/pgo_runtime.o", self_exe);
                     if (access(pgo_obj, R_OK) == 0) {
-                        snprintf(pgo_arg, sizeof(pgo_arg), " %s", pgo_obj);
+                        snprintf(pgo_arg, sizeof(pgo_arg), " %.1020s", pgo_obj);
                     }
                 }
             }
@@ -3039,7 +3039,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
                     static const char *const asan_objs[] = {"asan.o", "os.o", "exit.o"};
                     for (size_t ai = 0; ai < 3; ai++) {
                         char asan_obj[1024];
-                        snprintf(asan_obj, sizeof(asan_obj), "%s/../obj/%s/%s", self_exe, rt_dir, asan_objs[ai]);
+                        snprintf(asan_obj, sizeof(asan_obj), "%.900s/../obj/%.60s/%.40s", self_exe, rt_dir, asan_objs[ai]);
                         if (access(asan_obj, R_OK) == 0) {
                             strncat(pgo_arg, " ", sizeof(pgo_arg) - strlen(pgo_arg) - 1);
                             strncat(pgo_arg, asan_obj, sizeof(pgo_arg) - strlen(pgo_arg) - 1);

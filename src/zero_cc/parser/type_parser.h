@@ -1515,7 +1515,6 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
     }
     /* Suffix complex: `double _Complex` (C99 6.7.2.3). */
     if (*pos < c->token_count && c->tokens[*pos].type == TK_IDENT &&
-        c->tokens[*pos].str_val &&
         zero_cc_tok_is_complex_spec(c->tokens[*pos].str_val) &&
         !ty.is_complex) {
         (*pos)++;
@@ -1855,7 +1854,6 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
     }
     /* Suffix complex: `double _Complex` (C99 6.7.2.3). */
     if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT &&
-        c->tokens[c->token_pos].str_val &&
         zero_cc_tok_is_complex_spec(c->tokens[c->token_pos].str_val) &&
         !ty.is_complex) {
         c->token_pos++;

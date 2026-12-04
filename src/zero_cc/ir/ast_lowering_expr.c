@@ -2354,7 +2354,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     if (type_is_struct_or_union(cti)) is_struct_tern = true;
                 }
                 int other_is_fp = is_struct_tern ? 0 : ast_expr_is_fp(c, arena, untaken);
-                int res_t = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, chosen) : TEMP_NONE;
+                int res_t = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, chosen) : (int)TEMP_NONE;
                 if (res_t == TEMP_NONE) res_t = lower_expr(c, arena, chosen);
                 if (!is_struct_tern && other_is_fp && !c->last_expr_is_float) {
                     int conv = zc_alloc_temp(c);
@@ -2447,7 +2447,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                 if (type_is_struct_or_union(rti)) is_struct_tern = true;
             }
 
-            int then_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->right) : TEMP_NONE;
+            int then_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->right) : (int)TEMP_NONE;
             if (then_temp == TEMP_NONE) then_temp = lower_expr(c, arena, node->right);
             int then_fp = is_struct_tern ? 0 : c->last_expr_is_float;
             int then_64 = (zc_target_is_32bit(c) && c->last_expr_is_64);
@@ -2486,7 +2486,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             ir_emit_jmp(c, end_label);
 
             ir_emit_label(c, else_label);
-            int else_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->aux.alt) : TEMP_NONE;
+            int else_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->aux.alt) : (int)TEMP_NONE;
             if (else_temp == TEMP_NONE) else_temp = lower_expr(c, arena, node->aux.alt);
             int else_fp = is_struct_tern ? 0 : c->last_expr_is_float;
             int else_64 = (zc_target_is_32bit(c) && c->last_expr_is_64);
@@ -3520,8 +3520,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     const char *mname = innermost->member_name;
                     size_t match = st->member_count; /* none */
                     for (size_t m = 0; m < st->member_count; m++) {
-                        if (mname && st->members[m].name &&
-                            strcmp(mname, st->members[m].name) == 0) {
+                        if (mname && strcmp(mname, st->members[m].name) == 0) {
                             match = m;
                             break;
                         }
@@ -3698,7 +3697,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                         int m_idx = -1;
                         if (innermost && innermost->member_name) {
                             for (size_t m = 0; m < sym->type.member_count; m++) {
-                                if (sym->type.members[m].name && strcmp(innermost->member_name, sym->type.members[m].name) == 0) {
+                                if (strcmp(innermost->member_name, sym->type.members[m].name) == 0) {
                                     m_idx = (int)m;
                                     break;
                                 }

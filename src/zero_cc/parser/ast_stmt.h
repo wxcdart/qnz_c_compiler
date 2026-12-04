@@ -70,8 +70,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
      * non-empty template emits machine instructions ZeroCC has no model
      * for, so it is a clean reject (c-torture execute/990413-2 uses i387
      * fpatan/fsqrt). */
-    if (t == TK_IDENT && c->tokens[c->token_pos].str_val &&
-        (strcmp(c->tokens[c->token_pos].str_val, "__asm__") == 0 ||
+    if (t == TK_IDENT && (strcmp(c->tokens[c->token_pos].str_val, "__asm__") == 0 ||
          strcmp(c->tokens[c->token_pos].str_val, "__asm") == 0 ||
          strcmp(c->tokens[c->token_pos].str_val, "asm") == 0)) {
         c->token_pos++;
@@ -79,7 +78,6 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         int asm_goto = 0;
         while (c->token_pos < c->token_count) {
             if ((c->tokens[c->token_pos].type == TK_IDENT &&
-                 c->tokens[c->token_pos].str_val &&
                  (strcmp(c->tokens[c->token_pos].str_val, "__volatile__") == 0 ||
                   strcmp(c->tokens[c->token_pos].str_val, "__volatile") == 0 ||
                   strcmp(c->tokens[c->token_pos].str_val, "volatile") == 0)) ||
@@ -87,7 +85,6 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                 c->token_pos++;
                 asm_volatile = 1;
             } else if ((c->tokens[c->token_pos].type == TK_IDENT &&
-                        c->tokens[c->token_pos].str_val &&
                         (strcmp(c->tokens[c->token_pos].str_val, "__goto__") == 0 ||
                          strcmp(c->tokens[c->token_pos].str_val, "__goto") == 0 ||
                          strcmp(c->tokens[c->token_pos].str_val, "goto") == 0)) ||
@@ -184,7 +181,8 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             } else if (ot == TK_IDENT && colon_section == 4) {
                 const char *s = c->tokens[c->token_pos].str_val;
                 if (s && asm_label_count < 8) {
-                    snprintf(asm_labels[asm_label_count], sizeof(asm_labels[0]), "%s", s);
+                    snprintf(asm_labels[asm_label_count], sizeof(asm_labels[0]), "%.*s",
+                             (int)(sizeof(asm_labels[0]) - 1), s);
                     asm_label_count++;
                 }
                 c->token_pos++;
@@ -193,10 +191,12 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                 if (s) {
                     if (colon_section == 3 && asm_clobber_count < 8) {
                         snprintf(asm_clobbers[asm_clobber_count],
-                                 sizeof(asm_clobbers[0]), "%s", s);
+                                 sizeof(asm_clobbers[0]), "%.*s",
+                                 (int)(sizeof(asm_clobbers[0]) - 1), s);
                         asm_clobber_count++;
                     }
-                    snprintf(last_constraint, sizeof(last_constraint), "%s", s);
+                    snprintf(last_constraint, sizeof(last_constraint), "%.*s",
+                             (int)(sizeof(last_constraint) - 1), s);
                 }
                 c->token_pos++;
             } else if (ot == TK_LPAREN) {
@@ -341,12 +341,14 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             as->template_str = asm_tpl;  /* take ownership of the malloc'd buffer */
             for (int i = 0; i < out_count && i < ZC_ASM_MAX_OPS; i++) {
                 as->out_exprs[i] = out_exprs[i];
-                snprintf(as->out_constraints[i], sizeof(as->out_constraints[i]), "%s", out_constraints[i]);
+                snprintf(as->out_constraints[i], sizeof(as->out_constraints[i]), "%.*s",
+                         (int)(sizeof(as->out_constraints[i]) - 1), out_constraints[i]);
             }
             as->out_count = out_count > ZC_ASM_MAX_OPS ? ZC_ASM_MAX_OPS : out_count;
             for (int i = 0; i < in_count && i < ZC_ASM_MAX_OPS; i++) {
                 as->in_exprs[i] = in_exprs[i];
-                snprintf(as->in_constraints[i], sizeof(as->in_constraints[i]), "%s", in_constraints[i]);
+                snprintf(as->in_constraints[i], sizeof(as->in_constraints[i]), "%.*s",
+                         (int)(sizeof(as->in_constraints[i]) - 1), in_constraints[i]);
             }
             as->in_count = in_count > ZC_ASM_MAX_OPS ? ZC_ASM_MAX_OPS : in_count;
             for (int i = 0; i < asm_clobber_count && i < ZC_ASM_MAX_CLOBBERS; i++) {
@@ -377,8 +379,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
     }
 
     /* GNU local label declaration: __label__ l1, l2; */
-    if (t == TK_IDENT && c->tokens[c->token_pos].str_val &&
-        strcmp(c->tokens[c->token_pos].str_val, "__label__") == 0) {
+    if (t == TK_IDENT && strcmp(c->tokens[c->token_pos].str_val, "__label__") == 0) {
         c->token_pos++;
         while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_SEMI &&
                c->tokens[c->token_pos].type != TK_RBRACE && c->tokens[c->token_pos].type != TK_EOF) {

@@ -699,8 +699,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     if (t == TK_TYPEOF || t == TK_TYPEOF_UNQUAL) {
         ttype = zero_cc_parse_type_name_at_pos(c, &c->token_pos);
     }
-    else if (t == TK_IDENT && c->tokens[c->token_pos].str_val &&
-             zero_cc_tok_is_complex_spec(c->tokens[c->token_pos].str_val)) {
+    else if (t == TK_IDENT && zero_cc_tok_is_complex_spec(c->tokens[c->token_pos].str_val)) {
         /* C99 6.7.2.3 prefix complex: `typedef _Complex double C;` */
         c->token_pos++;
         ZeroCCType inner = zero_cc_parse_type_name_at_pos(c, &c->token_pos);
@@ -867,7 +866,6 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     }
     /* C99 6.7.2.3 suffix complex: `typedef double _Complex C;` */
     if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT &&
-        c->tokens[c->token_pos].str_val &&
         zero_cc_tok_is_complex_spec(c->tokens[c->token_pos].str_val) &&
         !ttype.is_complex) {
         c->token_pos++;
@@ -895,7 +893,6 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     int ttype_star_count = 0;
     while (c->tokens[c->token_pos].type == TK_STAR) { ttype_star_count++; c->token_pos++; }
     for (int ts = 0; ts < ttype_star_count; ts++) ttype = zero_cc_type_ptr(&ttype);
-    bool is_ptr = (ttype_star_count > 0);
 
     /* Function pointer typedef: typedef RetType (*Alias)(params...);
      * C99 6.7.5.3 spiral rule: the stars BEFORE `(` belong to the RETURN

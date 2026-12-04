@@ -919,8 +919,10 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                              * symbol name; call sites resolve the right one
                              * via the enclosing chain (see
                              * zero_cc_resolve_callee in ast_lowering_call.c). */
+                            char nf_nm_tmp[128];
+                            snprintf(nf_nm_tmp, sizeof(nf_nm_tmp), "%s", nf->name);
                             snprintf(nf->nested_sym_name, sizeof(nf->nested_sym_name),
-                                     "__zf%u_%s", (unsigned)(c->function_count - 1), nf->name);
+                                     "__zf%u_%.112s", (unsigned)(c->function_count - 1), nf_nm_tmp);
                             nf->nested_body_start = body_start;
                             /* Phase 2: capture all enclosing locals as hidden
                              * leading parameters. The nested function's
@@ -1115,14 +1117,14 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     if (c->tokens[qi].type == TK_GOTO) {
                                         if (c->tokens[qi + 1].type == TK_IDENT &&
                                                    gl_n < 32) {
-                                            snprintf(gl[gl_n], 64, "%s", c->tokens[qi + 1].str_val);
+                                            snprintf(gl[gl_n], 64, "%.63s", c->tokens[qi + 1].str_val);
                                             gl_n++;
                                         }
                                     }
                                     if (c->tokens[qi].type == TK_IDENT &&
                                         c->tokens[qi + 1].type == TK_COLON &&
                                         ll_n < 32) {
-                                        snprintf(ll[ll_n], 64, "%s", c->tokens[qi].str_val);
+                                        snprintf(ll[ll_n], 64, "%.63s", c->tokens[qi].str_val);
                                         ll_n++;
                                     }
                                 }
@@ -1226,10 +1228,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     stub_ok = false;
                                 if (stub_ok) {
                                     size_t nf_idx = c->function_count - 1;
+                                    char nf_name_tmp[128];
+                                    snprintf(nf_name_tmp, sizeof(nf_name_tmp), "%s", nf->name);
                                     snprintf(nf->tramp_stub_name, sizeof(nf->tramp_stub_name),
-                                             "__zf%u_%s_tramp", (unsigned)nf_idx, nf->name);
+                                             "__zf%u_%.106s_tramp", (unsigned)nf_idx, nf_name_tmp);
                                     snprintf(nf->tramp_ctx_name, sizeof(nf->tramp_ctx_name),
-                                             "__zf%u_%s_ctx", (unsigned)nf_idx, nf->name);
+                                             "__zf%u_%.108s_ctx", (unsigned)nf_idx, nf_name_tmp);
                                     /* Sprint 99: pair words (16 bytes each) follow the
                                      * captures in the ctx. */
                                     nf->tramp_ctx_size = 32 * nf->nested_captured_count +
@@ -1264,9 +1268,11 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     }
                                     ZeroCCFunction *sf = &c->functions[c->function_count++];
                                     memset(sf, 0, sizeof(*sf));
-                                    snprintf(sf->name, sizeof(sf->name), "%s", nf->tramp_stub_name);
+                                    char tramp_tmp[128];
+                                    snprintf(tramp_tmp, sizeof(tramp_tmp), "%s", nf->tramp_stub_name);
+                                    snprintf(sf->name, sizeof(sf->name), "%s", tramp_tmp);
                                     snprintf(sf->nested_sym_name, sizeof(sf->nested_sym_name),
-                                             "%s", nf->tramp_stub_name);
+                                             "%s", tramp_tmp);
                                     sf->is_nested = true;
                                     sf->is_tramp_stub = true;
                                     sf->return_type = nf->return_type;

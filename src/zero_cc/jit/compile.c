@@ -230,8 +230,7 @@ bool zero_cc_parse_fn_declarator(
     ZeroCCDeclarator d;
     zero_cc_ast_arena_init(&darena, 256);
     bool decl_ok =
-        zero_cc_parse_declarator(c, &darena, ctx, &d, true) && d.name &&
-        zero_cc_declarator_is_function(&d);
+        zero_cc_parse_declarator(c, &darena, ctx, &d, true) && zero_cc_declarator_is_function(&d);
     if (decl_ok) {
         const ZeroCCDeclaratorChunk *fc =
             zero_cc_declarator_get_function_chunk(&d);
@@ -1310,7 +1309,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 ZeroCCASTArena *tu_arena = (ZeroCCASTArena *)c->tu_ast_arena;
                 size_t node_count = zero_cc_ast_node_count(&arena, body);
                 size_t max_nodes = (fn_inline || c->opt_level >= OPT_LEVEL_O3) ? 100 : 60;
-                if (c->profile_use && c->pgo_profile && fn->name) {
+                if (c->profile_use && c->pgo_profile && fn->name[0]) {
                     uint64_t fn_hits = zc_pgo_get_fn_count(c->pgo_profile, fn->name);
                     if (fn_hits == 0 && !fn_inline) {
                         max_nodes = 0; /* Cold function: avoid inlining */
@@ -1875,7 +1874,7 @@ void zero_cc_emit_scalar_bytes(ZeroCCBuffer *b, size_t width, uint64_t bits) {
 
 bool zero_cc_tk_def_via_aligned_marker(const ZeroCCCompiler *c, size_t idx) {
     if (idx + 3 >= c->token_count) return false;
-    if (c->tokens[idx + 1].type != TK_IDENT || !c->tokens[idx + 1].str_val ||
+    if (c->tokens[idx + 1].type != TK_IDENT ||
         strcmp(c->tokens[idx + 1].str_val, "__zc_aligned__") != 0) return false;
     if (c->tokens[idx + 2].type != TK_LPAREN) return false;
     size_t p = idx + 3;
@@ -1984,7 +1983,6 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
         skip_c23_attributes_at(c, &p);
         if (p < c->token_count &&
             c->tokens[p].type == TK_IDENT &&
-            c->tokens[p].str_val &&
             strcmp(c->tokens[p].str_val, "__zc_aligned__") == 0) {
             size_t p2 = p + 1;
             if (p2 < c->token_count && c->tokens[p2].type == TK_LPAREN) {

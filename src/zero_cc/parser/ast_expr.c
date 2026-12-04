@@ -477,7 +477,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     /* GNU `__extension__` (a marker for diagnostics of non-ISO syntax):
      * a no-op prefix in expression position - consume and re-dispatch
      * (e.g. `(T) (__extension__ 1.0iF)`, c-torture compile/pr54559). */
-    if (tok->type == TK_IDENT && tok->str_val &&
+    if (tok->type == TK_IDENT &&
         strcmp(tok->str_val, "__extension__") == 0) {
         c->token_pos++;
         return parse_primary_ast(c, arena);
@@ -804,25 +804,25 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             return se_ref;
         }
         size_t cast_start = c->token_pos;
-        int cast_type_at = (c->token_pos + 1 < c->token_count) ? (c->token_pos + 1) : -1;
+        int cast_type_at = (c->token_pos + 1 < c->token_count) ? (int)(c->token_pos + 1) : -1;
         if (cast_type_at >= 0 && c->tokens[cast_type_at].type == TK_IDENT &&
             strcmp(c->tokens[cast_type_at].str_val, "__zc_vector_size__") == 0) {
             /* ( __zc_vector_size__(N) type ){...} - vector marker cast: skip
              * the marker's balanced paren group, then check the specifier. */
             int mp = 0;
             cast_type_at++;
-            if (cast_type_at >= c->token_count || c->tokens[cast_type_at].type != TK_LPAREN) {
+            if (cast_type_at >= (int)c->token_count || c->tokens[cast_type_at].type != TK_LPAREN) {
                 cast_type_at = -1;
             } else {
-                while (cast_type_at < c->token_count) {
+                while (cast_type_at < (int)c->token_count) {
                     if (c->tokens[cast_type_at].type == TK_LPAREN) mp++;
                     else if (c->tokens[cast_type_at].type == TK_RPAREN) { mp--; if (mp == 0) break; }
                     cast_type_at++;
                 }
-                if (cast_type_at >= c->token_count) cast_type_at = -1;
+                if (cast_type_at >= (int)c->token_count) cast_type_at = -1;
                 else cast_type_at++;  /* token after the marker's ')' */
             }
-            while (cast_type_at >= 0 && cast_type_at < c->token_count &&
+            while (cast_type_at >= 0 && cast_type_at < (int)c->token_count &&
                    c->tokens[cast_type_at].type == TK_STAR) cast_type_at++;
         }
         if (cast_type_at >= 0 && cast_type_at < (int)c->token_count &&

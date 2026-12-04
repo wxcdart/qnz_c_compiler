@@ -797,7 +797,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         if (tp[1] < '0' || tp[1] > '9') continue;
         int inout_cnt = 0;
         for (int oi = 0; oi < as->out_count; oi++) {
-            if (as->out_constraints[oi] && as->out_constraints[oi][0] == '+') inout_cnt++;
+            if (as->out_constraints[oi][0] == '+') inout_cnt++;
         }
         if (tp[1] - '0' >= aa.op_count + inout_cnt + aa.goto_label_count) {
             diag_report_error_at_token(c, "asm template references an out-of-range operand");
@@ -906,7 +906,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     cap->count++;
                     ASTRef dim = zero_cc_ast_clone((ZeroCCASTArena *)c->tu_ast_arena,
                                                    (ASTRef)m->vla_dim, arena);
-                    int dv = (dim != AST_NULL) ? lower_expr(c, arena, dim) : TEMP_NONE;
+                    int dv = (dim != AST_NULL) ? lower_expr(c, arena, dim) : (int)TEMP_NONE;
                     if (dv == TEMP_NONE) {
                         dv = zc_alloc_temp(c);
                         ir_emit_mov_imm(c, dv, (int32_t)m->vla_elem_size);

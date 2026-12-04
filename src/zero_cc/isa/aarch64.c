@@ -1925,6 +1925,7 @@ static void aarch64_emit_pop_reg(ZeroCCCompiler *c, int reg) {
 }
 
 static void aarch64_emit_stack_arg(ZeroCCCompiler *c, int reg, int pos, int slot_sz, int32_t fp_reg, int32_t extra_sp) {
+    (void)slot_sz; (void)extra_sp;
     /* AArch64 AAPCS: stack args at fp + 8 + pos*8 (fp is x29) */
     int32_t off = 8 + pos * 8;
     if (BE(c)->core.emit_store) {
@@ -2827,7 +2828,6 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_semihosting_asm = aarch64_emit_semihosting_asm,
     .core.emit_ovf_trap = aarch64_emit_ovf_trap,
     .core.emit_asan_check = aarch64_emit_asan_check,
-    .core.emit_trap_asm = aarch64_emit_trap_asm,
 
     /* Assembly emission for IR instructions (Option A) */
     .core.emit_mov_imm_asm = aarch64_emit_mov_imm_asm,

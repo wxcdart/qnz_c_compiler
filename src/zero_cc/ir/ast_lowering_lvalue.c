@@ -163,8 +163,7 @@ int zero_cc_lower_lvalue_addr_sroa(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
                 int m_idx = -1;
                 if (node->member_name) {
                     for (size_t m = 0; m < sym->type.member_count; m++) {
-                        if (sym->type.members[m].name &&
-                            strcmp(node->member_name, sym->type.members[m].name) == 0) {
+                        if (strcmp(node->member_name, sym->type.members[m].name) == 0) {
                             m_idx = (int)m;
                             break;
                         }

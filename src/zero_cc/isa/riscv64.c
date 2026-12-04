@@ -2656,7 +2656,6 @@ ZeroCCISABackend riscv64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_semihosting_asm = riscv_emit_semihosting_asm,
     .core.emit_ovf_trap = riscv64_emit_ovf_trap,
     .core.emit_asan_check = riscv64_emit_asan_check,
-    .core.emit_trap_asm = riscv64_emit_trap_asm,
 
     .core.get_int_reg = riscv_get_int_reg,
     .core.get_fp_reg = riscv_get_fp_reg,

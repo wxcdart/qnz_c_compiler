@@ -663,7 +663,6 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                 size_t probe = c->token_pos + 1;
                 if (probe < c->token_count && (c->tokens[probe].type == TK_VOLATILE ||
                     (c->tokens[probe].type == TK_IDENT &&
-                     c->tokens[probe].str_val &&
                      (strcmp(c->tokens[probe].str_val, "__volatile__") == 0 ||
                       strcmp(c->tokens[probe].str_val, "volatile") == 0)))) {
                     probe++;
@@ -1037,7 +1036,6 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                 while (c->token_pos < c->token_count &&
                        (c->tokens[c->token_pos].type == TK_ALIGNAS ||
                         (c->tokens[c->token_pos].type == TK_IDENT &&
-                         c->tokens[c->token_pos].str_val &&
                          strcmp(c->tokens[c->token_pos].str_val, "__zc_aligned__") == 0))) {
                     if (c->tokens[c->token_pos].type == TK_ALIGNAS) global_align_c11 = true;
                     if (!zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) break;
@@ -1803,7 +1801,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     if (elem_size <= 4) {
                                         int32_t iv32 = (int32_t)iv;
                                         for (int k = 0; k < 4; k++) zero_cc_emit_u8(&c->data_section, (uint8_t)((uint32_t)iv32 >> (8 * k)));
-                                        for (int k = 4; k < elem_size; k++) zero_cc_emit_u8(&c->data_section, (iv32 < 0) ? 0xFF : 0);
+                                        for (size_t k = 4; k < elem_size; k++) zero_cc_emit_u8(&c->data_section, (iv32 < 0) ? 0xFF : 0);
                                     } else if (elem_size <= 8) {
                                         uint64_t uv = (uint64_t)iv;
                                         for (int k = 0; k < 8; k++) zero_cc_emit_u8(&c->data_section, (uint8_t)(uv >> (8 * k)));
@@ -2075,7 +2073,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         if (elem_size <= 4) {
                                             int32_t iv32 = (int32_t)iv;
                                             for (int k = 0; k < 4; k++) zero_cc_emit_u8(&c->data_section, (uint8_t)((uint32_t)iv32 >> (8 * k)));
-                                            for (int k = 4; k < elem_size; k++) zero_cc_emit_u8(&c->data_section, (iv32 < 0) ? 0xFF : 0);
+                                            for (size_t k = 4; k < elem_size; k++) zero_cc_emit_u8(&c->data_section, (iv32 < 0) ? 0xFF : 0);
                                         } else if (elem_size <= 8) {
                                             uint64_t uv = (uint64_t)iv;
                                             for (int k = 0; k < 8; k++) zero_cc_emit_u8(&c->data_section, (uint8_t)(uv >> (8 * k)));

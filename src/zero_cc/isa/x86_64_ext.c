@@ -42,7 +42,7 @@ void x86_emit_mul128_spilled(ZeroCCCompiler *c,
 
 /* MUL128 with an arbitrary mix of register-pair / frame-slot operands
  * (Sprint 109 1-scratch-pair fix). Each of d/a/b is either REG (physical
- * registers in *_lo/*_hi) or MEM (frame displacements in *_lo/*_hi, selected
+ * registers in _lo/_hi) or MEM (frame displacements in _lo/_hi, selected
  * by the corresponding *_mem flag). Only rax/rdx are used as working
  * registers (both reserved around OP_MUL128), so d may alias a or b: every
  * source half is re-read from its home before being consumed. */

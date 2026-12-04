@@ -19,7 +19,7 @@
 #include <stdint.h>
 
 /* Format `v` as a signed decimal into p, return the end pointer. */
-static char *san_fmt_long(char *p, long v) {
+static inline char *san_fmt_long(char *p, long v) {
     unsigned long u;
     if (v < 0) {
         *p++ = '-';

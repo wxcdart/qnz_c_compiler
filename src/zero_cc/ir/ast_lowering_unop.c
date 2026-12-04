@@ -108,7 +108,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ZeroCCGlobalVar *agv = find_global_var(c, operand->s.str);
                         if (agv && agv->type.is_atomic) atomic_op = true;
                     }
-                    int target = atomic_op ? TEMP_NONE
+                    int target = atomic_op ? (int)TEMP_NONE
                                            : zero_cc_lower_lvalue_addr(c, arena, node->left);
                     if (target != TEMP_NONE) {
                         int old_v = zc_alloc_temp(c);
@@ -392,7 +392,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                     int m_idx = -1;
                                     if (operand->member_name) {
                                         for (size_t m = 0; m < bsym->type.member_count; m++) {
-                                            if (bsym->type.members[m].name && strcmp(operand->member_name, bsym->type.members[m].name) == 0) {
+                                            if (strcmp(operand->member_name, bsym->type.members[m].name) == 0) {
                                                 m_idx = (int)m;
                                                 break;
                                             }

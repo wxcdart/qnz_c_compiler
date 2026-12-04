@@ -84,8 +84,8 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
          * before CPE runs). The LPAREN branch below validates the inside
          * and restores token_pos on any mismatch. */
         if (c->token_pos < c->token_count &&
-            (c->tokens[c->token_pos].type == TK_IDENT &&
-             find_global_var(c, c->tokens[c->token_pos].str_val) ||
+            ((c->tokens[c->token_pos].type == TK_IDENT &&
+              find_global_var(c, c->tokens[c->token_pos].str_val)) ||
              c->tokens[c->token_pos].type == TK_LPAREN)) {
             /* fall through to the IDENT / LPAREN branch below */
         } else {
@@ -102,7 +102,8 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
         zero_cc_buf_put_bytes(&c->rodata_section,
             c->tokens[c->token_pos].allocated_str ? c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val,
             zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
-        snprintf(a->base_str, sizeof(a->base_str), "%s",
+        snprintf(a->base_str, sizeof(a->base_str), "%.*s",
+            (int)(sizeof(a->base_str) - 1),
             c->tokens[c->token_pos].allocated_str ? c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val);
         c->token_pos++;
         a->kind = 0;
@@ -138,7 +139,7 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
             }
             if (!is_ext) { c->token_pos = save; return false; }
             a->kind = 2;
-            snprintf(a->ext_name, sizeof(a->ext_name), "%s", nm);
+            snprintf(a->ext_name, sizeof(a->ext_name), "%.*s", (int)(sizeof(a->ext_name) - 1), nm);
         }
         a->esz = esz;
         if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACKET) {
@@ -214,7 +215,8 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
             zero_cc_buf_put_bytes(&c->rodata_section,
                 c->tokens[c->token_pos].allocated_str ? c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val,
                 zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
-            snprintf(a->base_str, sizeof(a->base_str), "%s",
+            snprintf(a->base_str, sizeof(a->base_str), "%.*s",
+                (int)(sizeof(a->base_str) - 1),
                 c->tokens[c->token_pos].allocated_str ? c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val);
             c->token_pos++;
             a->kind = 0;

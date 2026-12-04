@@ -1797,7 +1797,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     int m_idx = -1;
                     if (innermost && innermost->member_name) {
                         for (size_t m = 0; m < sym->type.member_count; m++) {
-                            if (sym->type.members[m].name && strcmp(innermost->member_name, sym->type.members[m].name) == 0) {
+                            if (strcmp(innermost->member_name, sym->type.members[m].name) == 0) {
                                 m_idx = (int)m;
                                 break;
                             }

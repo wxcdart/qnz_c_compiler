@@ -390,7 +390,7 @@ void zc_atomic_extend_value(ZeroCCCompiler *c, int temp,
  * (cvttsd2ss on store, cvtss2sd on load) QUIET signaling NaNs, so an
  * sNaN constant (e.g. __builtin_nansf("")) stored to a float variable and
  * read back would lose its signaling classification, breaking
- * __builtin_issignaling round-trips (c-torture execute/ieee/*-builtin-
+ * __builtin_issignaling round-trips (c-torture execute/ieee/float*-builtin-
  * issignaling-1). These fixups make the 4-byte boundary bit-preserving
  * for NaNs:
  *   STORE: after the normal converting store, if the stored double was a

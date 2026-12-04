@@ -389,7 +389,7 @@ static void opt_promote_loop_carried(ZeroCCCompiler *c) {
             for (int k = init_store_idx + 1; k < (int)count && !head_temp_conflict; k++) {
                 if (k == load_idx || k == store_idx) continue;
                 Instr *chk = ir_get(c, k);
-                if (chk && chk->temp_dest == head_temp) {
+                if (chk && chk->temp_dest == (uint32_t)head_temp) {
                     head_temp_conflict = true;
                     break;
                 }
@@ -416,7 +416,7 @@ static void opt_promote_loop_carried(ZeroCCCompiler *c) {
                 if (k == (size_t)load_idx || k == (size_t)store_idx) continue;
                 Instr *chk = ir_get(c, k);
                 if (!chk) continue;
-                if (chk->temp_src1 != head_temp && chk->temp_src2 != head_temp)
+                if (chk->temp_src1 != (uint32_t)head_temp && chk->temp_src2 != (uint32_t)head_temp)
                     continue;
                 if (k < (size_t)load_idx || k > (size_t)store_idx)
                     head_temp_use_conflict = true;
@@ -425,7 +425,7 @@ static void opt_promote_loop_carried(ZeroCCCompiler *c) {
                  k < count && !head_temp_use_conflict; k++) {
                 Instr *chk = ir_get(c, k);
                 if (!chk) continue;
-                if (chk->temp_src1 == head_temp || chk->temp_src2 == head_temp)
+                if (chk->temp_src1 == (uint32_t)head_temp || chk->temp_src2 == (uint32_t)head_temp)
                     head_temp_use_conflict = true;
             }
             if (head_temp_use_conflict) continue;

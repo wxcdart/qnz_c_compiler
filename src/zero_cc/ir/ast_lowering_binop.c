@@ -584,6 +584,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                       ZeroCCASTNode *node, ZeroCCASTNode *cl_node,
                       ZeroCCASTNode *cr_node, const TypeInfo *cl_ti,
                       const TypeInfo *cr_ti) {  /* Sprint 114: extern (shared with ast_lowering_unop.c) */
+    (void)cl_node;
     uint32_t op = node->aux.op;
     bool arith = (op == TK_PLUS || op == TK_MINUS || op == TK_STAR ||
                   op == TK_AMP || op == TK_PIPE || op == TK_CARET);
@@ -1722,6 +1723,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                      * scalar-broadcast value). */
                     int lv = left_temp, rv = right_temp;
                     bool lv_flt = left_flt, rv_flt = right_flt;
+                    (void)lv_flt; (void)rv_flt;
                     if (left_vec) {
                         int a = left_temp;
                         if (i > 0) {

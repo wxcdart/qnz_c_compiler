@@ -676,7 +676,7 @@ static void cpp_scan_hash_params(const ZeroCCMacro *m, bool *used, int max_param
 
 /* A char that can JOIN with an adjacent char into one token: identifier
  * chars, pp-number chars (digit . e E p P x X suffixes), plus '/' to
- * block accidental // and /* comment starts. Used to keep substitution
+ * block accidental // and / * comment starts. Used to keep substitution
  * boundaries from fusing two body tokens into one (see below). */
 static bool cpp_fusion_char(char ch) {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||

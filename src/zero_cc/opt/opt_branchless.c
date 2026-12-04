@@ -172,7 +172,7 @@ static int match_arm(ZeroCCCompiler *c, int start, int res_expect, ArmInfo *out)
 
     /* x1 starts a value chain: V = load dest or copy dest. */
     int val = x1->temp_dest;
-    int root = load1 ? -1 : x1->temp_src1;
+    int root = load1 ? -1 : (int)x1->temp_src1;
     int load_idx = load1 ? start : -1;
     Instr *x2 = ir_get(c, start + 1);
 

@@ -976,7 +976,6 @@ static inline bool zero_cc_parse_declarator_internal(
     while (c->token_pos < c->token_count &&
            (c->tokens[c->token_pos].type == TK_STAR ||
             (c->tokens[c->token_pos].type == TK_IDENT &&
-             c->tokens[c->token_pos].str_val &&
              (strcmp(c->tokens[c->token_pos].str_val, "__zc_ms_abi__") == 0 ||
               strcmp(c->tokens[c->token_pos].str_val, "__zc_sysv_abi__") == 0)))) {
         if (c->tokens[c->token_pos].type == TK_IDENT) {
@@ -995,7 +994,6 @@ static inline bool zero_cc_parse_declarator_internal(
                 c->tokens[c->token_pos].type == TK_RESTRICT ||
                 c->tokens[c->token_pos].type == TK_ATOMIC ||
                 (c->tokens[c->token_pos].type == TK_IDENT &&
-                 c->tokens[c->token_pos].str_val &&
                  (strcmp(c->tokens[c->token_pos].str_val, "__zc_ms_abi__") == 0 ||
                   strcmp(c->tokens[c->token_pos].str_val, "__zc_sysv_abi__") == 0)))) {
             if (c->tokens[c->token_pos].type == TK_CONST) ptr_chunk.is_const = true;
@@ -1414,7 +1412,7 @@ static inline ZeroCCType zero_cc_declarator_apply_return(
  * to pointers - correct for parameters; aux local arrays are modeled as
  * pointer slots). Returns the number of declarators, or -1 on error (the
  * token stream is left at the faulting token). */
-static int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_names, ZeroCCType *out_types, int max) {
+static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_names, ZeroCCType *out_types, int max) {
     /* C89 6.4.2: only `register` may prefix a parameter declaration;
      * `static`/`auto`/`extern` are errors ("storage class specified for
      * parameter 'x'" - c-torture probe vs gcc -std=gnu89). */

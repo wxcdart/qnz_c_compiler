@@ -36,6 +36,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     int call_arg_temps[IR_CALL_MAX_ARGS] = {0};
     int call_arg_is_fp[IR_CALL_MAX_ARGS] = {0};
     int call_arg_is_64[IR_CALL_MAX_ARGS] = {0};
+    (void)call_arg_is_64;
     uint8_t call_arg_stack_pos[IR_CALL_MAX_ARGS] = {0};
     bool is_ms_call = (instr->alias_group & ZC_CALL_FLAG_MS_ABI) != 0;
 
@@ -64,6 +65,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     int aarch64_sret_temp = -1;
     int arg_temps[IR_CALL_MAX_ARGS] = {0};
     int arg_is_64[IR_CALL_MAX_ARGS] = {0};
+    (void)arg_is_64;
     int arg_count = 0;
     for (int a = 0; a < total_arg_count; a++) {
         if (call_arg_is_fp[a] == 2) {

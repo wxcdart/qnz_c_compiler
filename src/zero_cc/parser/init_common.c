@@ -2351,7 +2351,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     if (lbl_name2) {
                         dr->target_kind = 6; /* code label difference (&&l1 - &&l2) */
                         dr->rodata_offset = tgt.scalar_sz ? tgt.scalar_sz : 4;
-                        snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s - %s", lbl_name, lbl_name2);
+                        snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%.60s - %.60s", lbl_name, lbl_name2);
                     } else {
                         dr->target_kind = 5; /* code label target */
                         dr->rodata_offset = 0;
@@ -3002,7 +3002,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         size_t total = (sym->type.size > 0) ? sym->type.size : 8;
         if (sym->static_data_offset + total > c->data_section.length) return false;
         size_t cursor = 0;
-        zero_cc_emit_brace_init_global(c, sym->type, c->data_section.data,
+        zero_cc_emit_brace_init_global(c, sym->type, (uint8_t *)c->data_section.data,
                                        sym->static_data_offset, c->data_section.length,
                                        0, &cursor, 0);
         return true;

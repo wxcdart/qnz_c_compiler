@@ -1044,7 +1044,7 @@ static void lu_emit_jump(IRArena *a, uint16_t op, int flag, int label) {
     /* flag is the branch-condition temp for JE/JNE/JCOND; pass TEMP_NONE
      * for the unconditional OP_JMP. */
     Instr x; memset(&x, 0, sizeof(x));
-    x.op = op; x.temp_src1 = (uint32_t)(flag < 0 ? TEMP_NONE : flag);
+    x.op = op; x.temp_src1 = (flag < 0 ? TEMP_NONE : (uint32_t)flag);
     x.label_idx = (uint16_t)label;
     ir_arena_emit(a, x);
 }

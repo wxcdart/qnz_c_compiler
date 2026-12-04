@@ -914,7 +914,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 strncat(suffix, part, sizeof(suffix) - strlen(suffix) - 1);
                             }
                         }
-                        snprintf(clone->name, sizeof(clone->name), "%s.const%s", callee_fn->name, suffix);
+                        snprintf(clone->name, sizeof(clone->name), "%.60s.const%.60s", callee_fn->name, suffix);
                         callee_fn->has_specialized_clones = true;
                         match_clone = clone;
                     }
@@ -1662,7 +1662,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int obj_addr = zero_cc_lower_lvalue_addr(c, arena, arg);
                         if (obj_addr == TEMP_NONE) obj_addr = temp;
                         ASTRef sz_ast = zc_vla_struct_size_ast(arena, (ZeroCCASTArena *)c->tu_ast_arena, arg_vla, arg_vla->struct_name);
-                        int size_t2 = (sz_ast != AST_NULL) ? lower_expr(c, arena, sz_ast) : TEMP_NONE;
+                        int size_t2 = (sz_ast != AST_NULL) ? lower_expr(c, arena, sz_ast) : (int)TEMP_NONE;
                         if (size_t2 == TEMP_NONE) {
                             size_t2 = zc_alloc_temp(c);
                             ir_emit_mov_imm(c, size_t2, (int32_t)arg_vla->size);
@@ -1966,7 +1966,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     bool is_mem_struct = (arg_struct_sz > 0 &&
                                           (ast_expr_is_struct_addr(c, arena, arg) ||
                                            ast_expr_is_vector_addr(c, arena, arg)));
-                    int mem_struct_addr = is_mem_struct ? temp : TEMP_NONE;
+                    int mem_struct_addr = is_mem_struct ? temp : (int)TEMP_NONE;
                     /* SysV ABI: a by-value struct/union argument LARGER
                      * than 16 bytes is passed by hidden pointer (one GP
                      * slot), not as a chunk stream - a 128KB struct must
