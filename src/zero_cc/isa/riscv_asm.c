@@ -1191,7 +1191,7 @@ static void riscv_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, in
 static void riscv_emit_fp_cvtsf_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out) {
     const char *dst_name = (fp_dst >= 0 && fp_dst < 32) ? BE(c)->regs->fp_regs[fp_dst] : "fa0";
     const char *src_name = BE(c)->core.get_hw_reg_name(int_src);
-    fprintf(out, "\tfcvt.d.w\t%s, %s\n", dst_name, src_name);
+    fprintf(out, "\t%s\t%s, %s\n", c->isa == ISA_RISCV32 ? "fcvt.d.w" : "fcvt.d.l", dst_name, src_name);
 }
 
 /* FP CVTSI: fcvt.w.d rd, fs, rtz (double -> int, truncate) */

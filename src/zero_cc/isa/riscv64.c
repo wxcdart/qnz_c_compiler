@@ -874,8 +874,12 @@ static void riscv64_emit_fp_cvtsi(ZeroCCCompiler *c, int int_dst, int fp_src) {
 }
 
 static void riscv64_emit_fp_cvtsf(ZeroCCCompiler *c, int fp_dst, int int_src) {
-    /* fcvt.d.w fd, rs (round to nearest even / dynamic rm=7; 32-bit source, as in x86) */
-    riscv_emit_u32(c, rv64_FP(RV_REG(fp_dst), RV_REG(int_src), 0, 0x69, 7));
+    /* fcvt.d.l fd, rs on RV64 (64-bit source, like x86 cvtsi2sd with REX.W;
+     * IR ints are kept sign-extended to 64 bits, so a 32-bit read would
+     * truncate long and zero-extended unsigned values). RV32 has no .l form
+     * and keeps fcvt.d.w. Round to nearest even (dynamic rm=7). */
+    int rs2 = (c->isa == ISA_RISCV32) ? 0 : 2;
+    riscv_emit_u32(c, rv64_FP(RV_REG(fp_dst), RV_REG(int_src), rs2, 0x69, 7));
 }
 
 static void riscv64_emit_fp_mov(ZeroCCCompiler *c, int dst, int src) {
