@@ -2397,6 +2397,15 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                 ir_emit_cond_set(c, cmp_i, CC_NE);
                 cond_temp = cmp_i;
                 c->last_expr_is_64 = 0;
+            } else if (c->last_expr_is_128) {
+                /* Bare __int128 condition: nonzero iff either half is
+                 * nonzero - reduce to lo|hi so the branch below tests
+                 * both halves, not just the low one. */
+                int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, cond_temp);
+                int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, cond_temp);
+                int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
+                cond_temp = both;
+                c->last_expr_is_128 = 0;
             }
             int res_temp = zc_alloc_temp(c);
             uint16_t else_label = c->ir_next_label++;
@@ -2418,8 +2427,26 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             if (then_temp == TEMP_NONE) then_temp = lower_expr(c, arena, node->right);
             int then_fp = is_struct_tern ? 0 : c->last_expr_is_float;
             int then_64 = (zc_target_is_32bit(c) && c->last_expr_is_64);
+            int then_128 = is_struct_tern ? 0 : c->last_expr_is_128;
+            /* __int128 ternary: an arm that is a GPR128 value must move
+             * into the result with a 128-bit move (the plain mov_reg
+             * below copied only the low half) and the result must carry
+             * last_expr_is_128. The result type decides: both arms
+             * convert to it under the usual arithmetic conversions. */
+            bool tern_is_128 = !is_struct_tern &&
+                (then_128 || (tern_ti && tern_ti->kind == TYPE_KIND_INT128));
 
-            if (then_fp || else_may_be_fp) {
+            if (tern_is_128) {
+                if (!then_128) {
+                    ZeroCCASTNode *tn = zero_cc_ast_get(arena, node->right);
+                    const TypeInfo *tti = tn ? ast_node_get_typeinfo(c, tn) : NULL;
+                    int w = zc_alloc_temp(c);
+                    if (tti && (tti->modifiers & TYPE_MOD_UNSIGNED)) ir_emit_zext64_128(c, w, then_temp);
+                    else ir_emit_sext64_128(c, w, then_temp);
+                    then_temp = w;
+                }
+                ir_emit_mov128(c, res_temp, then_temp);
+            } else if (then_fp || else_may_be_fp) {
                 if (then_fp) {
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)then_temp);
                 } else {
@@ -2439,10 +2466,22 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             if (else_temp == TEMP_NONE) else_temp = lower_expr(c, arena, node->aux.alt);
             int else_fp = is_struct_tern ? 0 : c->last_expr_is_float;
             int else_64 = (zc_target_is_32bit(c) && c->last_expr_is_64);
+            int else_128 = is_struct_tern ? 0 : c->last_expr_is_128;
             int fp_result = is_struct_tern ? 0 : (then_fp || else_fp || else_may_be_fp);
             int is_64_result = (then_64 || else_64);
+            int is_128_result = tern_is_128 || else_128;
 
-            if (fp_result) {
+            if (is_128_result) {
+                if (!else_128) {
+                    ZeroCCASTNode *en = zero_cc_ast_get(arena, node->aux.alt);
+                    const TypeInfo *eti = en ? ast_node_get_typeinfo(c, en) : NULL;
+                    int w = zc_alloc_temp(c);
+                    if (eti && (eti->modifiers & TYPE_MOD_UNSIGNED)) ir_emit_zext64_128(c, w, else_temp);
+                    else ir_emit_sext64_128(c, w, else_temp);
+                    else_temp = w;
+                }
+                ir_emit_mov128(c, res_temp, else_temp);
+            } else if (fp_result) {
                 if (else_fp) {
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)else_temp);
                 } else {
@@ -2464,6 +2503,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             ir_emit_label(c, end_label);
             c->last_expr_is_float = fp_result;
             c->last_expr_is_64 = is_64_result;
+            c->last_expr_is_128 = is_128_result;
             return res_temp;
         }
 

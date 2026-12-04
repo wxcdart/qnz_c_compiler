@@ -2048,6 +2048,16 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 ir_emit_cond_set(c, cmp_i, CC_NE);
                 lc = cmp_i;
                 c->last_expr_is_64 = 0;
+            } else if (c->last_expr_is_128) {
+                /* A bare __int128 condition: the value is nonzero iff
+                 * either half is nonzero. Reduce to lo|hi (a plain
+                 * 64-bit temp) so the branch below tests both halves,
+                 * not just the low one. */
+                int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, lc);
+                int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, lc);
+                int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
+                lc = both;
+                c->last_expr_is_128 = 0;
             }
             if (node->aux.op == TK_LOGAND) {
                 ir_emit_mov_imm(c, result_temp, 0);
@@ -2071,6 +2081,15 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 ir_emit_cmp64(c, rc, zero64);
                 ir_emit_cond_set(c, rt, CC_NE);
                 c->last_expr_is_64 = 0;
+            } else if (c->last_expr_is_128) {
+                /* Bare __int128 condition: reduce to lo|hi first (see
+                 * the left-operand case above). */
+                int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, rc);
+                int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, rc);
+                int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
+                ir_emit_cmp_zero(c, both);
+                ir_emit_cond_set(c, rt, CC_NE);
+                c->last_expr_is_128 = 0;
             } else {
                 ir_emit_cmp_zero(c, rc);
                 ir_emit_cond_set(c, rt, CC_NE);
@@ -2079,6 +2098,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             ir_emit_label(c, end_label);
             c->last_expr_is_float = 0;
             c->last_expr_is_64 = 0;
+            c->last_expr_is_128 = 0;  /* the result is a plain int */
             return result_temp;
         }
 

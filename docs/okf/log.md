@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-03T23:52:53Z
+timestamp: 2026-12-04T01:47:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2047,3 +2047,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-03 — Updated `zero-rt.md`
 - core/soft_decimal.c: __bid_* BID runtime (arith, compares returning long, int/width/binary conversions), verification numbers vs libgcc, known divergences
+
+## 2026-12-04 — Updated `ir-and-regalloc.md`
+- Type-tag checker flag-hygiene fixes: &&/|| is_128 leak + 128-bit condition reduction, __int128 ++/-- carry loss, __int128 ternary high-half loss

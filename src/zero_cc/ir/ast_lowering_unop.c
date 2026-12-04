@@ -94,6 +94,37 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         return nv;
                     }
                 }
+                if (hti && hti->kind == TYPE_KIND_INT128) {
+                    /* __int128 ++/--: the shape-specific paths below add
+                     * the step with a 64-bit add on the low temp only, so
+                     * the carry/borrow into the high half is lost (and
+                     * last_expr_is_128 is never set). Do a full 128-bit
+                     * load / add128 / store through the lvalue address.
+                     * Atomic operands keep the existing atomic path. */
+                    bool atomic_op = false;
+                    if (operand->tag == NODE_IDENT && operand->s.str) {
+                        ZeroCCSym *asym = zero_cc_find_local(c, operand->s.str);
+                        if (asym && (asym->is_atomic || asym->type.is_atomic)) atomic_op = true;
+                        ZeroCCGlobalVar *agv = find_global_var(c, operand->s.str);
+                        if (agv && agv->type.is_atomic) atomic_op = true;
+                    }
+                    int target = atomic_op ? TEMP_NONE
+                                           : zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int old_v = zc_alloc_temp(c);
+                        ir_emit_load128(c, (uint32_t)old_v, (uint32_t)target);
+                        int one_lo = zc_alloc_temp(c); ir_emit_mov_imm(c, one_lo, 1);
+                        int one_hi = zc_alloc_temp(c); ir_emit_mov_imm(c, one_hi, 0);
+                        int one = zc_alloc_temp(c); ir_emit_mk128(c, one, one_lo, one_hi);
+                        int nv = zc_alloc_temp(c);
+                        if (node->aux.op == TK_INC) ir_emit_add128(c, nv, old_v, one);
+                        else ir_emit_sub128(c, nv, old_v, one);
+                        ir_emit_store128(c, (uint32_t)nv, (uint32_t)target);
+                        c->last_expr_is_float = 0;
+                        c->last_expr_is_128 = 1;
+                        return (node->flags & 1) ? old_v : nv;
+                    }
+                }
                 if (hti && hti->is_bf16 && hti->kind == TYPE_KIND_SHORT) {
                     /* __bf16 ++/--: load bits, widen, +-1, narrow, store. */
                     int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
