@@ -1005,6 +1005,12 @@ class Gen:
                 bt = TY_INT
                 b = mask(b, bt)
             if op in ("<", "<=", ">", ">=", "==", "!="):
+                if at.is_int() and bt.is_int():
+                    # Usual arithmetic conversions: compare in the common
+                    # type, so -1 > 1UL is true (as in C).
+                    ct = uac(at, bt)
+                    a = mask(a, ct)
+                    b = mask(b, ct)
                 r = {"<": a < b, "<=": a <= b, ">": a > b,
                      ">=": a >= b, "==": a == b, "!=": a != b}[op]
                 return (1 if r else 0), TY_INT
@@ -1203,7 +1209,13 @@ def main():
     baseline = {}
     if os.path.exists(BASELINE):
         with open(BASELINE) as f:
-            baseline = json.load(f).get("cases", {})
+            bdata = json.load(f)
+        # Baseline cases are keyed case_NNNN = recorded base_seed + index.
+        # Re-key by absolute seed so a probe with a different --base-seed
+        # compares the same program (not whatever has the same index).
+        bbase = bdata.get("base_seed", DEFAULT_BASE_SEED)
+        for bcase, bentry in bdata.get("cases", {}).items():
+            baseline[bbase + int(bcase.split("_")[1])] = bentry
 
     only = None
     if args.only:
@@ -1298,7 +1310,7 @@ def main():
     for case, r in results.items():
         if r["status"] == "discarded":
             continue
-        b = baseline.get(case)
+        b = baseline.get(r["seed"])
         if b is None:
             if r["status"] != "pass":
                 new_diffs.append((case, r))

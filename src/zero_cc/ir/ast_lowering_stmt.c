@@ -1482,7 +1482,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 if (!c->last_expr_is_float) {
                     /* Convert int to float via IR */
                     float_temp = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)float_temp, (uint32_t)result_temp);
+                    float_temp = zc_emit_int_to_double_node(c, arena, node->left, result_temp, sym->type.tag == TYPE_FLOAT);
                 }
                 /* Float assignment: store via IR */
                 if (sym->type.tag == TYPE_FLOAT) {
@@ -2774,7 +2774,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             if (fn_ret_type.tag == TYPE_FLOAT || fn_ret_type.tag == TYPE_DOUBLE) {
                 ZeroCCASTNode *ret_node = zero_cc_ast_get(arena, node->left);
                 TypeInfo *src_ti = ret_node ? ast_node_get_typeinfo(c, ret_node) : NULL;
-                final_float_temp = zc_emit_int_to_double(c, result_temp, src_ti);
+                final_float_temp = zc_emit_int_to_fp(c, result_temp, src_ti, fn_ret_type.tag == TYPE_FLOAT);
             }
         } else {
             /* Expression is float/double. If function returns integer, convert float to int */

@@ -1545,10 +1545,9 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 TypeInfo *decl_ti = zero_cc_type_to_typeinfo(ctx->perm_arena, decl_type);
                 int32_t prev_frame = c->current_stack_frame;
                 ZeroCCSym *sym = zero_cc_add_local(c, vname, decl_type);
-                if (!sym) {
-                    diag_report_error_at_token(c, "out of memory allocating local variable '%s'", vname);
-                    *out_ref = AST_NULL; return true;
-                }
+                if (!sym) { diag_report_error_at_token(c, "out of memory allocating local variable '%s'", vname);
+                    *out_ref = AST_NULL; return true; }
+                const size_t sym_slot = (size_t)(sym - c->locals); /* init parse may realloc c->locals */
                 if (decl.asm_name[0]) {
                     snprintf(sym->asm_name, sizeof(sym->asm_name), "%s", decl.asm_name);
                 }
@@ -1684,7 +1683,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         size_t elem_count = 0;
                         size_t decl_init_cursor = 0;
                         ASTRef head_expr = parse_brace_init_list_ast(c, arena, decl_type, 0,
-                                                                     &decl_init_cursor, &elem_count);
+                                                                     &decl_init_cursor, &elem_count); sym = &c->locals[sym_slot];
                         if (decl_type.tag == TYPE_ARRAY && decl_type.array_len == 0 && elem_count > 0) {
                             /* C99 6.7.9: infer the outermost dimension.  The
                              * flattened brace list holds LEAF nodes; an element
@@ -1721,7 +1720,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         }
                         init_val = comp_ref;
                     } else {
-                        init_val = parse_assignment_ast(c, arena);
+                        init_val = parse_assignment_ast(c, arena); sym = &c->locals[sym_slot];
                     }
                     dn = zero_cc_ast_get(arena, decl_ref);
                     if (dn) dn->left = init_val;

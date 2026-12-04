@@ -2127,7 +2127,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             const ZeroCCASTNode *fnode = right_is_float ?
                 zero_cc_ast_get(arena, node->right) : zero_cc_ast_get(arena, node->left);
             TypeInfo *f_ti = fnode ? ast_node_get_typeinfo(c, fnode) : NULL;
-            bool fp_is_float = (f_ti && f_ti->kind == TYPE_KIND_FLOAT) && c->isa == ISA_X86_64;
+            bool fp_is_float = (f_ti && f_ti->kind == TYPE_KIND_FLOAT) && c->isa == ISA_X86_64 && !zc_node_is_64bit(c, zero_cc_ast_get(arena, right_is_float ? node->left : node->right)); /* VCVT_SI2SS reads 32 bits */
             if (right_is_float) {
                 int conv_temp = zc_alloc_temp(c);
                 if (fp_is_float) {
@@ -2138,7 +2138,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     ir_emit_cvtss2sd(c, (uint32_t)wid, (uint32_t)conv_temp);
                     conv_temp = wid;
                 } else {
-                    ir_emit_cvtsi2sd(c, (uint32_t)conv_temp, (uint32_t)left_temp);
+                    conv_temp = zc_emit_int_to_double_node(c, arena, node->left, left_temp, f_ti && f_ti->kind == TYPE_KIND_FLOAT);
                 }
                 left_temp = conv_temp;
                 left_is_float = 1;
@@ -2152,7 +2152,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     ir_emit_cvtss2sd(c, (uint32_t)wid, (uint32_t)conv_temp);
                     conv_temp = wid;
                 } else {
-                    ir_emit_cvtsi2sd(c, (uint32_t)conv_temp, (uint32_t)right_temp);
+                    conv_temp = zc_emit_int_to_double_node(c, arena, node->right, right_temp, f_ti && f_ti->kind == TYPE_KIND_FLOAT);
                 }
                 right_temp = conv_temp;
                 right_is_float = 1;

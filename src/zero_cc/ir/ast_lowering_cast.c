@@ -8,6 +8,57 @@
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
 
+/* Pre-round a non-negative-or-negative int64 so that int64 -> double -> float
+ * rounds once, like gcc's direct int64 -> float.  A double holds 53 bits, so
+ * a value with more than 53 significant bits is rounded twice (a tie in the
+ * double step can flip the float result by one ulp).  For |v| > 2^53 the low
+ * 11 bits are cleared and, if any were set, bit 10 is set (round-to-odd
+ * "jam").  Bits 10..62 still fit a double exactly, and every float rounding
+ * boundary is a multiple of 2^28, so v and the jammed value fall on the same
+ * side of every boundary.  Values with |v| <= 2^53 pass through unchanged. */
+int lower_int64_jam_for_float(ZeroCCCompiler *c, int v) {
+    int res = zc_alloc_temp(c);
+    ir_emit_mov_reg(c, res, v);
+    uint16_t l_neg = c->ir_next_label++;
+    uint16_t l_jam = c->ir_next_label++;
+    uint16_t l_done = c->ir_next_label++;
+    int hi = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, hi, 1LL << 53);
+    int gt = zc_alloc_temp(c);
+    ir_emit_cmp(c, v, hi);
+    ir_emit_cond_set(c, gt, CC_GT);
+    ir_emit_je(c, (uint32_t)gt, l_neg);
+    ir_emit_jmp(c, l_jam);
+    ir_emit_label(c, l_neg);
+    int lo = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, lo, -(1LL << 53));
+    int lt = zc_alloc_temp(c);
+    ir_emit_cmp(c, v, lo);
+    ir_emit_cond_set(c, lt, CC_LT);
+    ir_emit_je(c, (uint32_t)lt, l_done);
+    ir_emit_label(c, l_jam);
+    int low_mask = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, low_mask, 0x7FFLL);
+    int low = zc_alloc_temp(c);
+    ir_emit_and(c, low, v, low_mask);
+    int high_mask = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, high_mask, ~0x7FFLL);
+    int cleared = zc_alloc_temp(c);
+    ir_emit_and(c, cleared, v, high_mask);
+    ir_emit_mov_reg(c, res, cleared);
+    int zero = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, zero, 0);
+    int nz = zc_alloc_temp(c);
+    ir_emit_cmp(c, low, zero);
+    ir_emit_cond_set(c, nz, CC_NE);
+    ir_emit_je(c, (uint32_t)nz, l_done);
+    int jam_bit = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, jam_bit, 0x400LL);
+    ir_emit_or(c, res, cleared, jam_bit);
+    ir_emit_label(c, l_done);
+    return res;
+}
+
 int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         TypeInfo *cast_ti = ast_node_get_typeinfo(c, node);
         bool target_is_float = type_is_floating(cast_ti);
@@ -368,39 +419,6 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     src_u64 = true;
                 }
                 if (src_u64) {
-                    /* When casting to single-precision float (type_size 4), collapse sticky
-                     * bits below bit 31 into bit 31 to prevent double-rounding when converting
-                     * to float via intermediate double. */
-                    if (cast_ti && type_size(cast_ti) == 4) {
-                        int mask_lo = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, mask_lo, 0x7FFFFFFFLL);
-                        int has_sticky = zc_alloc_temp(c);
-                        ir_emit_and(c, has_sticky, result, mask_lo);
-                        int zero_sticky = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, zero_sticky, 0);
-                        int cond_sticky = zc_alloc_temp(c);
-                        ir_emit_cmp(c, has_sticky, zero_sticky);
-                        ir_emit_cond_set(c, cond_sticky, CC_NE);
-                        /* Seed the collapsed result with the identity so
-                         * the join has a defined value on BOTH paths -
-                         * defining it only inside the taken branch left an
-                         * undefined temp when the branch was skipped
-                         * (c-torture execute/conversion: (float)2^63). */
-                        int clean_res = zc_alloc_temp(c);
-                        ir_emit_mov_reg(c, clean_res, result);
-                        uint16_t skip_sticky = c->ir_next_label++;
-                        ir_emit_je(c, (uint32_t)cond_sticky, skip_sticky);
-                        int bit31 = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, bit31, 0x80000000LL);
-                        int or_res = zc_alloc_temp(c);
-                        ir_emit_or(c, or_res, result, bit31);
-                        int mask_hi = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, mask_hi, ~0x7FFFFFFFLL);
-                        ir_emit_and(c, clean_res, or_res, mask_hi);
-                        result = clean_res;
-                        ir_emit_label(c, skip_sticky);
-                    }
-
                     /* Standard uint64 -> double IEEE-754 conversion:
                      * If high bit is not set (result >= 0), cvtsi2sd directly.
                      * If high bit is set (< 0), compute ((result >> 1) | (result & 1)) * 2.0
@@ -419,7 +437,9 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
                     /* Positive (high bit clear): */
                     int pos_d = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)pos_d, (uint32_t)result);
+                    int pos_src = result;
+                    if (cast_ti && type_size(cast_ti) == 4) pos_src = lower_int64_jam_for_float(c, result);
+                    ir_emit_cvtsi2sd(c, (uint32_t)pos_d, (uint32_t)pos_src);
                     ir_emit_fmov(c, (uint32_t)fp_res, (uint32_t)pos_d);
                     ir_emit_jmp(c, done_label);
 
@@ -438,6 +458,7 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_or(c, adj_temp, shr_temp, odd_temp);
 
                     int half_d = zc_alloc_temp(c);
+                    if (cast_ti && type_size(cast_ti) == 4) adj_temp = lower_int64_jam_for_float(c, adj_temp);
                     ir_emit_cvtsi2sd(c, (uint32_t)half_d, (uint32_t)adj_temp);
 
                     int double_d = zc_alloc_temp(c);
@@ -449,7 +470,10 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     result = fp_res;
                 } else {
                     int fp_res = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)fp_res, (uint32_t)result);
+                    int sc_src = result;
+                    if (cast_ti && type_size(cast_ti) == 4 && (!src_ti || type_size(src_ti) == 8))
+                        sc_src = lower_int64_jam_for_float(c, result);
+                    ir_emit_cvtsi2sd(c, (uint32_t)fp_res, (uint32_t)sc_src);
                     c->last_expr_is_float = 1;
                     result = fp_res;
                 }

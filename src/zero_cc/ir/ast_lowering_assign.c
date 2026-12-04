@@ -1434,7 +1434,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 /* C11 6.5.16.1: `*p = <int>` into a float/double pointee
                  * must convert before the FP store (c-torture pr47538). */
                 int cvt_t = zc_alloc_temp(c);
-                ir_emit_cvtsi2sd(c, (uint32_t)cvt_t, (uint32_t)final_val);
+                cvt_t = zc_emit_int_to_double_node(c, arena, node->right, final_val, zc_node_is_f32(c, node));
                 final_val = cvt_t;
                 c->last_expr_is_float = 1;
             }
@@ -1510,7 +1510,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 if (!is_compound && !c->last_expr_is_float &&
                     lhs_ti && type_is_floating(lhs_ti)) {
                     int cvt_t = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)cvt_t, (uint32_t)right_temp);
+                    cvt_t = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                     right_temp = cvt_t;
                     c->last_expr_is_float = 1;
                     right_is_float = 1;
@@ -1557,7 +1557,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         int float_rhs = right_temp;
                         if (!c->last_expr_is_float) {
                             float_rhs = zc_alloc_temp(c);
-                            ir_emit_cvtsi2sd(c, (uint32_t)float_rhs, (uint32_t)right_temp);
+                            float_rhs = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                         }
                         int op_res = zc_alloc_temp(c);
                         switch (node->aux.op) {
@@ -1822,7 +1822,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                                 int float_rhs = right_temp;
                                 if (!c->last_expr_is_float) {
                                     float_rhs = zc_alloc_temp(c);
-                                    ir_emit_cvtsi2sd(c, (uint32_t)float_rhs, (uint32_t)right_temp);
+                                    float_rhs = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                                 }
                                 int op_res = zc_alloc_temp(c);
                                 switch (node->aux.op) {
@@ -2309,7 +2309,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             if (is_elem_float) {
                 if (!right_is_float) {
                     int flt_temp = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)flt_temp, (uint32_t)right_temp);
+                    flt_temp = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                     right_temp = flt_temp;
                 }
                 if (elem_size == 4) {
@@ -2421,7 +2421,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 if (!right_is_float) {
                     /* Convert int to float via IR */
                     float_temp = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)float_temp, (uint32_t)right_temp);
+                    float_temp = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                 }
                 /* For compound assignment, load current value, operate, then store */
                 if (is_compound) {
@@ -2788,7 +2788,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 if (gv_is_flt) {
                     /* int RHS -> float global: convert, then store */
                     int flt_temp = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)flt_temp, (uint32_t)right_temp);
+                    flt_temp = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                     if (gv_is_float) ir_emit_vstoress(c, gaddr_temp, (uint32_t)flt_temp);
                     else ir_emit_vstoresd(c, gaddr_temp, (uint32_t)flt_temp);
                     c->last_expr_is_float = 1;
@@ -2906,7 +2906,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 }
                 if (xflt) {
                     int flt_temp = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)flt_temp, (uint32_t)right_temp);
+                    flt_temp = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                     if (xsz == 4) ir_emit_vstoress(c, xaddr, (uint32_t)flt_temp);
                     else ir_emit_vstoresd(c, xaddr, (uint32_t)flt_temp);
                     c->last_expr_is_float = 1;

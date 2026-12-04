@@ -1852,7 +1852,7 @@ static void x86_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int esz,
         fprintf(out, "\tmovaps\t%%%s,%%xmm15\n", src_name);
         fprintf(out, "\tphaddd\t%%xmm15,%%xmm15\n");
         fprintf(out, "\tphaddd\t%%xmm15,%%xmm15\n");
-        fprintf(out, "\tmovd\t%%xmm15,%%%s\n", dst_name);
+        fprintf(out, "\tmovd\t%%xmm15,%%%s\n\tmovslq\t%%%s,%%%s\n", x86_reg32_name(dst), x86_reg32_name(dst), dst_name); /* 32-bit movd: a 64-bit dest would assemble as movq */
     }
 }
 
@@ -1880,7 +1880,7 @@ static void x86_emit_v128_hmin_asm(ZeroCCCompiler *c, int dst, int src, int esz,
         fprintf(out, "\tpminsd\t%%xmm14,%%xmm15\n");
         fprintf(out, "\tpshufd\t$0x55,%%xmm15,%%xmm14\n");
         fprintf(out, "\tpminsd\t%%xmm14,%%xmm15\n");
-        fprintf(out, "\tmovd\t%%xmm15,%%%s\n", dst_name);
+        fprintf(out, "\tmovd\t%%xmm15,%%%s\n\tmovslq\t%%%s,%%%s\n", x86_reg32_name(dst), x86_reg32_name(dst), dst_name); /* 32-bit movd: a 64-bit dest would assemble as movq */
     }
 }
 
@@ -1908,7 +1908,7 @@ static void x86_emit_v128_hmax_asm(ZeroCCCompiler *c, int dst, int src, int esz,
         fprintf(out, "\tpmaxsd\t%%xmm14,%%xmm15\n");
         fprintf(out, "\tpshufd\t$0x55,%%xmm15,%%xmm14\n");
         fprintf(out, "\tpmaxsd\t%%xmm14,%%xmm15\n");
-        fprintf(out, "\tmovd\t%%xmm15,%%%s\n", dst_name);
+        fprintf(out, "\tmovd\t%%xmm15,%%%s\n\tmovslq\t%%%s,%%%s\n", x86_reg32_name(dst), x86_reg32_name(dst), dst_name); /* 32-bit movd: a 64-bit dest would assemble as movq */
     }
 }
 

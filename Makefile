@@ -194,8 +194,8 @@ ZC_MUSL_LINK = -static -no-pie -Wl,--whole-archive $(MUSL_LIBC) -Wl,--no-whole-a
 ifdef ZC_ASAN
 ZC_CC := $(BUILD_DIR)/bin/asan-gcc
 ZC_MUSL_LINK :=
-CFLAGS += -fsanitize=address,undefined -g
-LDFLAGS += -fsanitize=address,undefined
+CFLAGS += -fsanitize=address,undefined -g -D_GNU_SOURCE   # dlsym RTLD_DEFAULT needs it on glibc
+LDFLAGS += -fsanitize=address,undefined -lm
 $(ZC_CC):
 	@mkdir -p $(dir $@)
 	@printf '#!/bin/sh\nexec "$(HOST_GCC)" "$$@"\n' > $@
@@ -408,6 +408,13 @@ test: all
 # never exercises zerocc's optimization passes).
 test-opt: $(ZC_BIN)
 	@python3 tools/verify/opt_sweep.py
+
+# Machine-code emitter (JIT) vs text emitter (-S, linked by host gcc) behavior
+# diff over test/jit/*.c at -O0..-O3, x86-64 only. Known differences are in
+# tools/verify/emitter_diff_baseline.json; only new ones fail.
+test-emitter-diff: $(ZC_BIN)
+	@python3 tools/verify/emitter_diff.py
+.PHONY: test-emitter-diff
 
 # zero_san v1 (-fsanitize=undefined) regression sweep: compiles test/san/*.c
 # with zerocc at -O0..-O3 in JIT + AOT, asserting trap (SIGILL) vs clean
@@ -1205,6 +1212,19 @@ test-isa128: $(ZC_BIN)
 test-avx512: $(ZC_BIN)
 	@python3 tools/verify/avx512_diff.py
 	@sh tools/verify/avx512_hw_exec.sh $(ZC_BIN)
+
+# Vectorizer corpora: generated loops compared against gcc at -O3 (float/int).
+test-vec-corpus: $(ZC_BIN)
+	@python3 tools/verify/vec_corpus.py
+	@python3 tools/verify/vec_corpus_int.py
+
+# One command for everything SIMD: vectorizer corpora, AVX-512 gate (needs a
+# gcc that knows AVX-512 FP16 and an AVX-512 host), and the NEON, SVE and RVV
+# qemu-user gates (need qemu-aarch64/riscv64 and cross sysroots on PATH).
+# Run this after touching opt_vectorize*, any simd/avx512/sve/rvv backend
+# group, or the SIMD lowering files.  Takes several minutes.
+test-simd: test-vec-corpus test-avx512 test-neon-qemu test-sve-qemu test-rvv-qemu
+.PHONY: test-vec-corpus test-simd
 
 # Cross-ISA dynamic loading differential gate (Sprint 182): tests in-process
 # dynamic loader (zero_rt/dlfcn/dynlink.c) across all 5 target ISAs (x86-64,

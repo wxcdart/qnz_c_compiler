@@ -1,0 +1,14 @@
+{
+ "test/jit/builtin_apply.c@-O0": "rc 0/2; jit out ''; text out ''",
+ "test/jit/builtin_apply.c@-O1": "rc 0/2; jit out ''; text out ''",
+ "test/jit/builtin_apply.c@-O2": "rc 0/2; jit out ''; text out ''",
+ "test/jit/builtin_apply.c@-O3": "rc 0/2; jit out ''; text out ''",
+ "test/jit/decimal32_test.c@-O0": "rc 0/1; jit out 'PASS\\n'; text out 'MISMATCH\\nexpected:\\nlit 2f92d687\\nlit01 32000001\\nadd 31800177\\nsub b180004b\\nmul 318'",
+ "test/jit/decimal32_test.c@-O1": "rc 0/1; jit out 'PASS\\n'; text out 'MISMATCH\\nexpected:\\nlit 2f92d687\\nlit01 32000001\\nadd 31800177\\nsub b180004b\\nmul 318'",
+ "test/jit/decimal32_test.c@-O2": "rc 0/1; jit out 'PASS\\n'; text out 'MISMATCH\\nexpected:\\nlit 2f92d687\\nlit01 32000001\\nadd 31800177\\nsub b180004b\\nmul 318'",
+ "test/jit/decimal32_test.c@-O3": "rc 0/1; jit out 'PASS\\n'; text out 'MISMATCH\\nexpected:\\nlit 2f92d687\\nlit01 32000001\\nadd 31800177\\nsub b180004b\\nmul 318'",
+ "test/jit/decimal64_test.c@-O0": "rc 0/1; jit out 'PASS\\n'; text out 'MISMATCH\\nexpected:\\nlit 2fe462d53c8abac1\\nlitint 31c0000000000007\\nlitexp 346000000'",
+ "test/jit/decimal64_test.c@-O1": "rc 0/1; jit out 'PASS\\n'; text out 'MISMATCH\\nexpected:\\nlit 2fe462d53c8abac1\\nlitint 31c0000000000007\\nlitexp 346000000'",
+ "test/jit/decimal64_test.c@-O2": "rc 0/1; jit out 'PASS\\n'; text out 'MISMATCH\\nexpected:\\nlit 2fe462d53c8abac1\\nlitint 31c0000000000007\\nlitexp 346000000'",
+ "test/jit/decimal64_test.c@-O3": "rc 0/1; jit out 'PASS\\n'; text out 'MISMATCH\\nexpected:\\nlit 2fe462d53c8abac1\\nlitint 31c0000000000007\\nlitexp 346000000'"
+}

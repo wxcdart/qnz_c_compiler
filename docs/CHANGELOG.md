@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Fixed implicit integer to float/double conversions (initializers, assignments, `d + u64`, call arguments, returns, `?:`): an unsigned 64-bit value with the high bit set now converts as unsigned, 64-bit sources converted to `float` round once, and `1.0f * long` no longer converts only the low 32 bits. Explicit casts round once as well (`(float)(u)int64`, `(float)5UL`).
+- Fixed a use-after-free in the local-declaration parser: a compound literal in an initializer could realloc the locals table while the declaration held a pointer into it (fuzz seed 555186 segfault).
+- Fuzz baseline is keyed by absolute seed, the generator model compares mixed signed/unsigned correctly, and `opt_sweep.py` prints skips by reason.
+- `make asan` builds on glibc again (`_GNU_SOURCE` for `RTLD_DEFAULT`, `-lm`).
+- Fixed the x86-64 text emitter (`-S`) for vectorized integer reductions (hadd/hmin/hmax): the result was moved with `movd` into a 64-bit register, which assembles as `movq` and pulled in the neighbouring lane (`long t += int a[i]` at -O3 printed 811748819133 instead of 189). It now moves 32 bits and sign-extends, like the machine-code emitter. Found by `make test-emitter-diff`.
+
+- Added `tools/verify/emitter_diff.py` (`make test-emitter-diff`): runs each `test/jit/*.c` at -O0..-O3 through the machine-code emitter (JIT) and the text emitter (`-S`, linked by host gcc) and compares exit code and stdout, x86-64 only. Catches bugs present in only one of the twin emitters. Known differences are listed in `tools/verify/emitter_diff_baseline.json`; the baseline holds only tests the text path cannot run (decimal float via host libgcc, `__builtin_apply`).
+
+- Added `make test-simd` (and `make test-vec-corpus`): one target for the vectorizer corpora plus the AVX-512, NEON, SVE and RVV gates. AGENTS.md gate table points at it.
+
 - Vectorizer: strided loops (non-unit-stride loads/stores) now also vectorize with a runtime trip count on x86-64 where the existing strided analysis accepts them (indexed/gather loops stay excluded). New test test/jit/vec_runtime_strided.c compares against a scalar model for n from -2 to 39.
 
 - Vectorizer: reductions with a runtime trip count now vectorize on x86-64 (integer sums; vector accumulator over n & -width, horizontal sum, scalar remainder). Fixed a miscompile in reduction detection: `r += a[i] + y` with a loop-invariant `y` took `y` as the accumulator (wrong result at -O3, also for constant trip counts, e.g. test/licm/multiple_invariants.c). New test test/jit/vec_runtime_reduce.c.

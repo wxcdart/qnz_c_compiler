@@ -62,6 +62,18 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset);
  * c->last_expr_is_float. If the source is not a 64-bit unsigned, this is a
  * plain cvtsi2sd. */
 int zc_emit_int_to_double(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti);
+/* As above; when `to_f32` the destination is a float, so a 64-bit source is
+ * first pre-rounded (see lower_int64_jam_for_float) to avoid double rounding. */
+int zc_emit_int_to_fp(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32);
+int lower_int64_jam_for_float(ZeroCCCompiler *c, int v);
+/* True when AST node `n` has type float (single precision). */
+bool zc_node_is_f32(ZeroCCCompiler *c, const ZeroCCASTNode *n);
+/* True when AST node `n` has an 8-byte type. */
+bool zc_node_is_64bit(ZeroCCCompiler *c, const ZeroCCASTNode *n);
+
+/* Same, for the integer value of AST expression `ref`: takes the source type
+ * from the node (a ULL/UL literal counts as unsigned 64-bit). */
+int zc_emit_int_to_double_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int src_temp, bool to_f32);
 
 /* Rodata offset of a double literal (8-byte aligned), registered on demand. */
 int zc_rodata_double_offset(ZeroCCCompiler *c, double val);

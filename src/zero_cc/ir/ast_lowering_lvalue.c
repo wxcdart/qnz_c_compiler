@@ -12,12 +12,27 @@
 
 /* C99 6.3.1.5 integer -> floating conversion, u64-aware (see header). */
 int zc_emit_int_to_double(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti) {
+    return zc_emit_int_to_fp(c, src_temp, src_ti, false);
+}
+
+bool zc_node_is_f32(ZeroCCCompiler *c, const ZeroCCASTNode *n) {
+    TypeInfo *t = n ? ast_node_get_typeinfo(c, n) : NULL;
+    return t && t->kind == TYPE_KIND_FLOAT;
+}
+
+bool zc_node_is_64bit(ZeroCCCompiler *c, const ZeroCCASTNode *n) {
+    TypeInfo *t = n ? ast_node_get_typeinfo(c, n) : NULL;
+    return t && type_size(t) == 8;
+}
+
+int zc_emit_int_to_fp(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32) {
     bool u64 = src_ti && type_size(src_ti) == 8 &&
                ((src_ti->kind == TYPE_KIND_LONG && (src_ti->modifiers & TYPE_MOD_UNSIGNED) != 0) ||
                 src_ti->kind == TYPE_KIND_POINTER ||
                 (src_ti->modifiers & TYPE_MOD_UNSIGNED) != 0);
     int fp_res = zc_alloc_temp(c);
     if (!u64) {
+        if (to_f32 && src_ti && type_size(src_ti) == 8) src_temp = lower_int64_jam_for_float(c, src_temp);
         ir_emit_cvtsi2sd(c, (uint32_t)fp_res, (uint32_t)src_temp);
         c->last_expr_is_float = 1;
         return fp_res;
@@ -30,7 +45,7 @@ int zc_emit_int_to_double(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_t
     uint16_t neg_label = c->ir_next_label++;
     uint16_t done_label = c->ir_next_label++;
     ir_emit_je(c, (uint32_t)is_ge, neg_label);
-    ir_emit_cvtsi2sd(c, (uint32_t)fp_res, (uint32_t)src_temp);
+    ir_emit_cvtsi2sd(c, (uint32_t)fp_res, (uint32_t)(to_f32 ? lower_int64_jam_for_float(c, src_temp) : src_temp));
     ir_emit_jmp(c, done_label);
     ir_emit_label(c, neg_label);
     int one_temp = zc_alloc_temp(c);
@@ -43,11 +58,22 @@ int zc_emit_int_to_double(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_t
     int adj_temp = zc_alloc_temp(c);
     ir_emit_or(c, adj_temp, shr_temp, odd_temp);
     int half_d = zc_alloc_temp(c);
+    if (to_f32) adj_temp = lower_int64_jam_for_float(c, adj_temp);
     ir_emit_cvtsi2sd(c, (uint32_t)half_d, (uint32_t)adj_temp);
     ir_emit_fadd(c, (uint32_t)fp_res, (uint32_t)half_d, (uint32_t)half_d);
     ir_emit_label(c, done_label);
     c->last_expr_is_float = 1;
     return fp_res;
+}
+
+int zc_emit_int_to_double_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int src_temp, bool to_f32) {
+    const ZeroCCASTNode *n = ref != AST_NULL ? zero_cc_ast_get(arena, ref) : NULL;
+    TypeInfo *ti = n ? ast_node_get_typeinfo(c, n) : NULL;
+    TypeInfo lit = {0};
+    if (n && n->tag == NODE_INT && (n->flags & 0x1) && (n->flags & 0x6)) {
+        lit.kind = TYPE_KIND_LONG; lit.modifiers = TYPE_MOD_UNSIGNED; ti = &lit;
+    }
+    return zc_emit_int_to_fp(c, src_temp, ti, to_f32);
 }
 
 int zc_rodata_double_offset(ZeroCCCompiler *c, double val) {

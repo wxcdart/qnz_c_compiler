@@ -291,6 +291,21 @@ def main() -> int:
                 print(f"        !! {m}")
         print(f"\n{len(reports)} tests: {len(reports) - n_fail - n_skip} ok, "
               f"{n_fail} failed, {n_skip} skipped, {n_nondet} nondeterministic")
+        n_nogcc = sum(1 for r in reports if any("gcc reference unavailable" in d for d in r.details))
+        if n_nogcc:
+            print(f"{n_nogcc} tests ran without a gcc reference (gcc could not build them; "
+                  f"only the -O0 zerocc baseline was compared)")
+        if n_skip:
+            # Group skips by reason so a hollow corpus is visible at a glance
+            # (reason text is normalized: digits and rc values collapsed).
+            groups = {}
+            for r in reports:
+                if r.skipped:
+                    key = re.sub(r"\d+", "N", r.skipped)
+                    groups.setdefault(key, []).append(r.name)
+            print("skipped by reason:")
+            for key, names in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+                print(f"  {len(names):4d}  {key}  e.g. {', '.join(names[:3])}")
 
     if not args.keep:
         import shutil

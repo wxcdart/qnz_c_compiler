@@ -84,7 +84,7 @@ ZeroCC's tools live in `tools/` organized by concern:
 
 | Subpackage | Purpose |
 | :--- | :--- |
-| `tools/verify/` | Regression gates (san_sweep, opt_sweep, perf_budget, torture_run, diag_battery, test_runner, driver_tests, linker_tests, lto_tests, pgo_tests, baremetal_test, project_diff/runs, abi_interop, asm_diff, cfg_verifier, loop_unroll_verifier, style_check, sret_verifier, type_tag_verifier, isa_qemu_diff, isa128_diff, dlfcn_isa_diff, regress_exec_diff, extension_verifier, self_host_audit, self_host_cycle) |
+| `tools/verify/` | Regression gates (san_sweep, opt_sweep, perf_budget, torture_run, diag_battery, test_runner, driver_tests, linker_tests, lto_tests, pgo_tests, baremetal_test, project_diff/runs, abi_interop, asm_diff, cfg_verifier, loop_unroll_verifier, style_check, emitter_diff, sret_verifier, type_tag_verifier, isa_qemu_diff, isa128_diff, dlfcn_isa_diff, regress_exec_diff, extension_verifier, self_host_audit, self_host_cycle) |
 | `tools/analysis/` | Codegen inspection & debugging (pytrace, pymemcheck, elf_verify, elf_min, riscv_enc_check, reloc_pair_check, vtable_check, cross_isa_comparator, struct_abi_verifier, struct_return_verifier, struct_asm_analyzer, prologue_epilogue_verifier, simd_regression_suite, literal_verifier, qemu_test_runner) |
 | `tools/okf/` | Knowledge graph tooling (okf.py) |
 | `tools/toolchain/` | Toolchain setup (setup_musl_cross.sh, musl_host_toolchain.sh, embed_symtab.py, build_stage1.py, setup_dev_env.sh) |
@@ -132,7 +132,7 @@ Run the gates that match what you touched. Until `make test-simd` exists (refact
 | Change | Gates |
 | :--- | :--- |
 | Any optimizer pass | `make test`, `make test-opt` |
-| Vectorizer, SLP or loop passes | the row above, plus `python3 tools/verify/vec_corpus.py`, `python3 tools/verify/vec_corpus_int.py`, `make test-avx512` (x86 vector ops), `make test-neon-qemu`, `make test-sve-qemu`, `make test-rvv-qemu` |
+| Vectorizer, SLP or loop passes | the row above, plus `make test-simd` (runs `vec_corpus.py`, `vec_corpus_int.py`, `test-avx512`, `test-neon-qemu`, `test-sve-qemu`, `test-rvv-qemu`; several minutes) |
 | An emitter (machine code or text) | `make test`, `make test-opt`, `make test-isa-qemu`; EVEX or `OP_V512_*`: `make test-avx512`; change both emitters of the pair |
 | Float lowering or conversion | `make test-torture`, `python3 tools/verify/abi_interop.py`, `make test-opt` |
 | Lowering, ABI or calls | `make test`, `make test-opt`, `python3 tools/verify/abi_interop.py`, `make test-fuzz` |

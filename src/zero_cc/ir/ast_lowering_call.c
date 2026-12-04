@@ -1289,7 +1289,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         half_bits_ready = true;
                     } else if (param_is_fp && !c->last_expr_is_float) {
                         int conv_temp = zc_alloc_temp(c);
-                        ir_emit_cvtsi2sd(c, (uint32_t)conv_temp, (uint32_t)temp);
+                        conv_temp = zc_emit_int_to_double_node(c, arena, arg, temp, pt->tag == TYPE_FLOAT);
                         temp = conv_temp;
                         c->last_expr_is_float = 1;
                     } else if (!param_is_fp && c->last_expr_is_float) {

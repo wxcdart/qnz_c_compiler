@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Reference compiler for the differential gates: Bootlin "stable" x86-64
+  # glibc toolchain 2026.08-1 (gcc 15.3).  Pinned by sha256.
+  BOOTLIN_URL: https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2026.08-1.tar.xz
+  BOOTLIN_SHA256: cde893afab04ac7dcd15c46aac214ff550441b982536124c88a71146a0eeedd3
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+
+      - name: Style check
+        run: python3 tools/verify/style_check.py
+
+      - name: Build
+        run: make -j"$(nproc)" build/bin/zerocc
+
+      - name: Unit and regression tests
+        run: make test
+
+      - name: Emitter diff (JIT vs -S)
+        run: make test-emitter-diff
+
+      - name: Differential fuzz (default 120 seeds)
+        run: python3 tools/fuzz/fuzz_diff.py
+
+      - name: Optimizer sweep (JIT and AOT)
+        run: |
+          python3 tools/verify/opt_sweep.py --jit-only
+          python3 tools/verify/opt_sweep.py --aot-only

@@ -2366,7 +2366,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                 if (res_t == TEMP_NONE) res_t = lower_expr(c, arena, chosen);
                 if (!is_struct_tern && other_is_fp && !c->last_expr_is_float) {
                     int conv = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)res_t);
+                    conv = zc_emit_int_to_double_node(c, arena, chosen, res_t, false);
                     res_t = conv;
                     c->last_expr_is_float = 1;
                 }
@@ -2483,7 +2483,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)then_temp);
                 } else {
                     int conv = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)then_temp);
+                    conv = zc_emit_int_to_double_node(c, arena, node->right, then_temp, false);
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)conv);
                 }
             } else if (then_64) {
@@ -2518,7 +2518,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)else_temp);
                 } else {
                     int conv = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)else_temp);
+                    conv = zc_emit_int_to_double_node(c, arena, node->aux.alt, else_temp, false);
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)conv);
                 }
             } else if (is_64_result) {
