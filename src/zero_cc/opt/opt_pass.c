@@ -28,6 +28,7 @@
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_verify.h"
 #include "zero_cc/types/symbols.h"
 
 static OptLevel g_opt_level = OPT_LEVEL_NONE;
@@ -113,6 +114,7 @@ void opt_run_passes(ZeroCCCompiler *c) {
     int iteration = 0;
     const int max_iterations = 10;
 
+    if (ir_verify_enabled()) ir_verify(c, "lowering");
     /* Profile: record initial instruction count */
     opt_profile_set_instructions_before((size_t)ir_get_count(c));
 
@@ -144,6 +146,7 @@ void opt_run_passes(ZeroCCCompiler *c) {
                     (double)(t1.tv_sec - t0.tv_sec) * 1e3 +
                     (double)(t1.tv_nsec - t0.tv_nsec) * 1e-6);
             }
+            if (ir_verify_enabled()) ir_verify(c, pass->name);
             int after_count = (int)ir_get_count(c);
 
             /* The pass may have rewritten the IR in place (DCE compaction,

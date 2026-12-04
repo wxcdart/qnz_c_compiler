@@ -1027,9 +1027,44 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
 }
 
 /* Public entry point for SLP Vectorization Pass */
+/* Temps written by a live instruction. */
+static unsigned char *slp_live_defs(ZeroCCCompiler *c, size_t ntemps) {
+    unsigned char *d = calloc(ntemps + 1, 1);
+    size_t n = ir_get_count(c);
+    for (size_t i = 0; d && i < n; i++) {
+        const Instr *in = ir_get(c, (int)i);
+        if (in && in->op != OP_NOP && in->op != OP_DEAD && in->temp_dest < ntemps)
+            d[in->temp_dest] = 1;
+    }
+    return d;
+}
+
+/* SLP removes scalar producers whose result now lives in a vector. A scalar
+ * FSTORE spilling such a result is left reading a temp nobody writes: drop it. */
+static void slp_drop_orphan_fstores(ZeroCCCompiler *c, const unsigned char *before, size_t ntemps) {
+    unsigned char *after = slp_live_defs(c, ntemps);
+    size_t n = ir_get_count(c);
+    for (size_t i = 0; after && i < n; i++) {
+        Instr *in = ir_get(c, (int)i);
+        if (in && in->op == OP_FSTORE && in->temp_src1 < ntemps &&
+            before[in->temp_src1] && !after[in->temp_src1])
+            in->op = OP_NOP;
+    }
+    free(after);
+}
+
+static void opt_slp_vectorize_blocks(ZeroCCCompiler *c);
+
 void opt_slp_vectorize(ZeroCCCompiler *c) {
     if (!c) return;
+    size_t ntemps = c->next_temp_id > 0 ? (size_t)c->next_temp_id : 0;
+    unsigned char *before = slp_live_defs(c, ntemps);
+    opt_slp_vectorize_blocks(c);
+    if (before) slp_drop_orphan_fstores(c, before, ntemps);
+    free(before);
+}
 
+static void opt_slp_vectorize_blocks(ZeroCCCompiler *c) {
     size_t count = ir_get_count(c);
     if (count < 8) return;
 

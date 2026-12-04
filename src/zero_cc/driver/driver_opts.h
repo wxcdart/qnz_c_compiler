@@ -725,6 +725,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         else if (strcmp(arg, "-dump-cfg") == 0) {
             opts->dump_cfg = 1;
         }
+        else if (strcmp(arg, "-fverify-ir") == 0) {
+            setenv("ZC_VERIFY_IR", "1", 1);
+        }
         else if (strcmp(arg, "--profile-opts") == 0) {
             opts->profile_opts = 1;
         }

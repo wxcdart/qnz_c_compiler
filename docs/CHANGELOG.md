@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added an opt-in IR verifier (`-fverify-ir` or `ZC_VERIFY_IR=1`; `ir_verify.c`): after lowering and after each optimizer pass it checks label targets, label uniqueness, temps read but never written and temp id range, and exits 70 on a finding. `make test-verify-ir` scans `test/jit` at -O0/-O2/-O3 and expects zero findings.
+- Fixed two IR defects the verifier found: SVE integer-compare lowering emitted `SEXT32` with `temp_src2` left at 0 (a phantom read of t0), and `slp_vectorize` left scalar `FSTORE`s reading temps whose producers it had removed.
 - Fixed implicit integer to float/double conversions (initializers, assignments, `d + u64`, call arguments, returns, `?:`): an unsigned 64-bit value with the high bit set now converts as unsigned, 64-bit sources converted to `float` round once, and `1.0f * long` no longer converts only the low 32 bits. Explicit casts round once as well (`(float)(u)int64`, `(float)5UL`).
 - Fixed a use-after-free in the local-declaration parser: a compound literal in an initializer could realloc the locals table while the declaration held a pointer into it (fuzz seed 555186 segfault).
 - Fuzz baseline is keyed by absolute seed, the generator model compares mixed signed/unsigned correctly, and `opt_sweep.py` prints skips by reason.

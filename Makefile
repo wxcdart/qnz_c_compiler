@@ -95,6 +95,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/ast_lowering_mc.o \
 	src/zero_cc/ir/ast_lowering_mc_call.o \
 	src/zero_cc/ir/asm_emitter.o \
+	src/zero_cc/ir/ir_verify.o \
 	src/zero_cc/dwarf/dwarf.o \
 	src/zero_cc/opt/opt_pass.o \
 	src/zero_cc/opt/opt_constant_fold.o \
@@ -412,6 +413,10 @@ test-opt: $(ZC_BIN)
 # Machine-code emitter (JIT) vs text emitter (-S, linked by host gcc) behavior
 # diff over test/jit/*.c at -O0..-O3, x86-64 only. Known differences are in
 # tools/verify/emitter_diff_baseline.json; only new ones fail.
+test-verify-ir: $(ZC_BIN)
+	@python3 tools/verify/verify_ir_scan.py
+.PHONY: test-verify-ir
+
 test-emitter-diff: $(ZC_BIN)
 	@python3 tools/verify/emitter_diff.py
 .PHONY: test-emitter-diff

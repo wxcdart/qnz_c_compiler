@@ -509,8 +509,8 @@ static bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 } else {
                     if (elem_size == 4) {
                         ir_emit_load_32(c, va, la); ir_emit_load_32(c, vb, lb);
-                        ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)va, .temp_src1 = (uint32_t)va, .flags_out = 0xFF, .flags_in = 0xFF});
-                        ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)vb, .temp_src1 = (uint32_t)vb, .flags_out = 0xFF, .flags_in = 0xFF});
+                        ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)va, .temp_src1 = (uint32_t)va, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
+                        ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)vb, .temp_src1 = (uint32_t)vb, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
                     } else {
                         ir_emit_deref(c, va, la); ir_emit_deref(c, vb, lb);
                     }
@@ -566,7 +566,7 @@ static bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 int val_t = zc_alloc_temp(c);
                 if (elem_size == 4) {
                     ir_emit_load_32(c, val_t, la);
-                    ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)val_t, .temp_src1 = (uint32_t)val_t, .flags_out = 0xFF, .flags_in = 0xFF});
+                    ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)val_t, .temp_src1 = (uint32_t)val_t, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
                 } else {
                     ir_emit_deref(c, val_t, la);
                 }
@@ -638,8 +638,8 @@ static bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 int va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
                 ir_emit_load_32(c, va, la);
                 ir_emit_load_32(c, vb, lb);
-                ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)va, .temp_src1 = (uint32_t)va, .flags_out = 0xFF, .flags_in = 0xFF});
-                ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)vb, .temp_src1 = (uint32_t)vb, .flags_out = 0xFF, .flags_in = 0xFF});
+                ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)va, .temp_src1 = (uint32_t)va, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
+                ir_emit(c, (Instr){.op = OP_SEXT32, .temp_dest = (uint32_t)vb, .temp_src1 = (uint32_t)vb, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
                 int vres = zc_alloc_temp(c);
                 if (op == OP_SVE_QADD) ir_emit_add(c, vres, va, vb);
                 else                   ir_emit_sub(c, vres, va, vb);
