@@ -1384,7 +1384,7 @@ static void aarch64_emit_fp_cvtss2sd(ZeroCCCompiler *c, int dst, int src) {
 
 static void aarch64_emit_fp_cvtsd2ss(ZeroCCCompiler *c, int dst, int src) {
     /* fcvt s<dst>, d<src> - narrow double to single (GNU vector per-lane) */
-    arm64_emit_u32(c, 0x1E624000 | ((dst & 0x1F) << 5) | (src & 0x1F));
+    arm64_emit_u32(c, 0x1E624000 | ((src & 0x1F) << 5) | (dst & 0x1F));
 }
 
 static void aarch64_emit_fp_cvtsi2ss(ZeroCCCompiler *c, int fp_dst, int int_src) {
