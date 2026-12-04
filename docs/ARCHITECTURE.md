@@ -125,6 +125,7 @@ See `AGENTS.md` section 6 (change class to gate). SIMD-specific gates today:
 
 - `tools/analysis/pytrace.py` for crashes (no gdb).
 - `zerocc -dump-ir` dumps IR before optimization; `--profile-opts` times passes.
+- `ZC_VEC_DEBUG=1` prints one `vec-refuse: function:line reason` line per loop the vectorizer refuses (analysis, reduction and transform stages). Use it before reading opt_vectorize.c to find why a loop stayed scalar.
 - Run the failing test at each `-O` level in JIT and AOT; compare with gcc.
 - Pass bisect and a verifier (`-fverify-ir`) are planned, stage B.
 

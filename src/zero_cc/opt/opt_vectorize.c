@@ -1,4 +1,5 @@
 #include "zero_cc/opt/opt_vectorize.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/opt/opt_loop.h"
@@ -117,6 +118,15 @@ void vectorization_free(VectorizationState *state) {
  * Check if instruction is a vectorizable arithmetic operation
  * Pattern: dest = src1 + src2 (or -, *)
  */
+/* ZC_VEC_DEBUG=1 prints why a loop was not vectorized (one stderr line per
+ * refusal: function, line, reason). No effect on code generation. */
+static void zc_vec_refuse(const char *fn, int line, const char *reason) {
+    static int enabled = -1;
+    if (enabled < 0) enabled = getenv("ZC_VEC_DEBUG") != NULL;
+    if (enabled) fprintf(stderr, "vec-refuse: %s:%d %s\n", fn, line, reason);
+}
+#define ZC_VEC_REFUSE(reason) zc_vec_refuse(__func__, __LINE__, (reason))
+
 static bool is_vec_arith(Instr *instr) {
     if (!instr) return false;
 
@@ -717,11 +727,12 @@ static bool detect_loop_reduction(
             if (cls == 1) {
                 if (is_store) {
                     /* Array store found - not a pure reduction loop */
+                    ZC_VEC_REFUSE("reduction: array store in loop");
                     return false;
                 }
                 bool is_dbl = (ins->op == OP_VLOADSD || ins->op == OP_FLOAD);
                 int esz_req = is_dbl ? 8 : 4;
-                if (scale <= 0 || (scale % esz_req) != 0) return false;
+                if (scale <= 0 || (scale % esz_req) != 0) { ZC_VEC_REFUSE("reduction: element scale does not match width"); return false; }
                 arr_load_idx = i;
                 arr_load_count++;
                 elem_size = esz_req;
@@ -735,7 +746,7 @@ static bool detect_loop_reduction(
         }
     }
 
-    if (arr_load_count != 1 || arr_load_idx < 0) return false;
+    if (arr_load_count != 1 || arr_load_idx < 0) { ZC_VEC_REFUSE("reduction: not exactly one array load"); return false; }
 
     Instr *arr_ins = ir_get(c, arr_load_idx);
     uint32_t arr_dest = arr_ins->temp_dest;
@@ -788,8 +799,8 @@ static bool detect_loop_reduction(
         }
     }
 
-    if (red_arith_idx < 0) return false;
-    if (!acc_operand_is_plain(c, start, red_arith_idx, skip_mask, acc_in_temp, 0)) return false;
+    if (red_arith_idx < 0) { ZC_VEC_REFUSE("reduction: no accumulating arithmetic"); return false; }
+    if (!acc_operand_is_plain(c, start, red_arith_idx, skip_mask, acc_in_temp, 0)) { ZC_VEC_REFUSE("reduction: accumulator operand not plain"); return false; }
 
     /* 3. Find accumulator store and load */
     int red_store_idx = -1;
@@ -882,7 +893,7 @@ static bool detect_loop_reduction(
         }
         /* A register accumulator is loop-carried only if the add updates it in
          * place or its result is copied back to it; `arr[i] + invariant` is not. */
-        if (store_out < 0 && acc_out_temp != true_acc) return false;
+        if (store_out < 0 && acc_out_temp != true_acc) { ZC_VEC_REFUSE("reduction: register accumulator not loop-carried"); return false; }
         if (zc_temp_is_user(true_acc) && zc_temp_is_user(acc_out_temp)) {
             red_temp = (int)true_acc;
             if (store_out >= 0 && def_in >= 0) {
@@ -890,17 +901,18 @@ static bool detect_loop_reduction(
                 red_store_idx = store_out;
             }
         } else {
+            ZC_VEC_REFUSE("reduction: unrecognized accumulator form");
             return false;
         }
     }
 
-    if (red_slot == 0x7fffffff && red_temp < 0) return false;
+    if (red_slot == 0x7fffffff && red_temp < 0) { ZC_VEC_REFUSE("reduction: no accumulator found"); return false; }
 
     /* The accumulator operand of the matched add must really be the value
      * loaded from the accumulator slot. Otherwise the add is an unrelated
      * `arr[i] + invariant` and the true accumulation happens elsewhere. */
     if (red_slot != 0x7fffffff) {
-        if (red_load_idx < 0) return false;
+        if (red_load_idx < 0) { ZC_VEC_REFUSE("reduction: accumulator load missing"); return false; }
         uint32_t cur = acc_in_temp;
         int at = red_arith_idx;
         bool traced = false;
@@ -918,7 +930,7 @@ static bool detect_loop_reduction(
                 break;
             }
         }
-        if (!traced) return false;
+        if (!traced) { ZC_VEC_REFUSE("reduction: accumulator trace failed"); return false; }
     }
 
     *out_arr_load_idx = arr_load_idx;
@@ -1148,11 +1160,11 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
     int start = loop->header_idx;
     int end = loop->exit_idx;
     int span = end - start + 1;
-    if (span <= 2) return;
+    if (span <= 2) { ZC_VEC_REFUSE("analysis: loop span too small"); return; }
 
     uint8_t skip_buf[2048];
     uint8_t *skip_mask = (span <= 2048) ? skip_buf : (uint8_t *)calloc((size_t)span, 1);
-    if (!skip_mask) return;
+    if (!skip_mask) { ZC_VEC_REFUSE("analysis: allocation failed"); return; }
     mark_snan_fixup_ranges(c, start, end, skip_mask);
 
     int load_count = 0;
@@ -1249,6 +1261,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
     if (has_call || has_int_divmod || (mem_kind_count > 1) ||
         load_count < 1 || (arith_count < 1 && !is_pure_copy)) {
         if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: call, int divmod, mixed element widths, or no load/arith");
         return;
     }
 
@@ -1634,6 +1647,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
 
     if (has_mid_body_cond || !bound_ok || loop_var < 0) {
         if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: mid-body condition, unsupported bound or no loop variable");
         return;
     }
 
@@ -1700,11 +1714,13 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
 
     if (inc_idx < 0) {
         if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: no induction increment");
         return;
     }
 
     if (!vinfo->is_reduction && (store_count < 1 || load_count < 2)) {
         if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: too few loads or stores");
         return;
     }
 
@@ -1806,6 +1822,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
     if (skip_mask != skip_buf) free(skip_mask);
 
     if (!strides_ok || !chains_ok) {
+        ZC_VEC_REFUSE("analysis: stride or chain check failed");
         return;
     }
 
@@ -1815,6 +1832,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
         vinfo->rt_bound = false;
         vinfo->needs_peel = false;
         if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: runtime bound with indexed store");
         return;
     }
     vinfo->is_vectorizable = true;
@@ -2221,11 +2239,13 @@ static size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, co
  */
 bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int loop_idx) {
     if (!c || !state || loop_idx < 0 || loop_idx >= state->loop_count) {
+        ZC_VEC_REFUSE("transform: bad arguments");
         return false;
     }
 
     VectorizationInfo *vinfo = &state->loops[loop_idx];
     if (!vinfo->is_vectorizable || vinfo->inc_instr_idx < 0) {
+        ZC_VEC_REFUSE("transform: loop not marked vectorizable");
         return false;
     }
 
@@ -2246,6 +2266,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         }
         if (pre_n != 0 && (pre_n < 0 || vinfo->is_scalable ||
                            c->isa != ISA_X86_64 || vinfo->has_cond_select)) {
+            ZC_VEC_REFUSE("transform: prologue peel not supported here");
             return false;
         }
     }
@@ -2259,13 +2280,14 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     int end_idx = vinfo->body_end_idx;
     int span = end_idx - start_idx + 1;
     if (span <= 2 || vinfo->inc_instr_idx < start_idx || vinfo->inc_instr_idx > end_idx) {
+        ZC_VEC_REFUSE("transform: bad loop span");
         return false;
     }
 
     /* 1. NOP out any sNaN fixup diamonds on scalar float accesses before transform */
     uint8_t skip_buf[2048];
     uint8_t *skip_mask = (span <= 2048) ? skip_buf : (uint8_t *)calloc((size_t)span, 1);
-    if (!skip_mask) return false;
+    if (!skip_mask) { ZC_VEC_REFUSE("transform: allocation failed"); return false; }
     mark_snan_fixup_ranges(c, start_idx, end_idx, skip_mask);
     for (int i = start_idx; i <= end_idx; i++) {
         if (skip_mask[i - start_idx]) {
@@ -2305,7 +2327,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
 
         size_t orig_len = (size_t)(end_idx - start_idx + 1);
         Instr *rem_instrs = (Instr *)malloc(orig_len * sizeof(Instr));
-        if (!rem_instrs) return false;
+        if (!rem_instrs) { ZC_VEC_REFUSE("transform: allocation failed"); return false; }
 
         for (size_t k = 0; k < orig_len; k++) {
             Instr ins = *ir_get(c, start_idx + (int)k);
@@ -2620,7 +2642,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
 
         int inc_idx = vinfo->inc_instr_idx;
         Instr *inc = ir_get(c, inc_idx);
-        if (!inc) return false;
+        if (!inc) { ZC_VEC_REFUSE("transform: missing increment instruction"); return false; }
         if (inc->op == OP_INC || inc->op == OP_ADD_IMM) {
             inc->op = OP_ADD;
             inc->temp_src1 = (inc->temp_dest != TEMP_NONE) ? inc->temp_dest : (uint32_t)vinfo->loop_var_temp;
@@ -2631,12 +2653,13 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             if (vinfo->inc_use_src2) inc->temp_src1 = (uint32_t)step_t;
             else inc->temp_src2 = (uint32_t)step_t;
         } else {
+            ZC_VEC_REFUSE("transform: unsupported increment form");
             return false;
         }
     } else {
         int inc_idx = vinfo->inc_instr_idx;
         Instr *inc = ir_get(c, inc_idx);
-        if (!inc) return false;
+        if (!inc) { ZC_VEC_REFUSE("transform: missing increment instruction"); return false; }
         if (inc->op == OP_INC || inc->op == OP_ADD_IMM) {
             inc->op = OP_ADD_IMM;
             inc->temp_src1 = TEMP_NONE;
@@ -2671,11 +2694,12 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 if (vinfo->red_store_idx >= inc_idx) vinfo->red_store_idx++;
                 if (vinfo->red_arith_idx >= inc_idx) vinfo->red_arith_idx++;
                 Instr *inc_after = ir_get(c, inc_idx + 1);
-                if (!inc_after) return false;
+                if (!inc_after) { ZC_VEC_REFUSE("transform: missing increment instruction"); return false; }
                 if (vinfo->inc_use_src2) inc_after->temp_src1 = (uint32_t)step_t;
                 else inc_after->temp_src2 = (uint32_t)step_t;
             }
         } else {
+            ZC_VEC_REFUSE("transform: unsupported increment form");
             return false;
         }
     }
