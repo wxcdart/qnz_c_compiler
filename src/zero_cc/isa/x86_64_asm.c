@@ -2742,6 +2742,10 @@ static void x86_emit_v512_cvtneps2bf16_asm(ZeroCCCompiler *c, int dst, int src, 
 static void x86_emit_v512_dpbf16ps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vdpbf16ps", dst, src1, src2, mask_mode, out);
 }
+static void x86_emit_v512_permt2b_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    x86_emit_v512_int_binop_asm(c, "vpermt2b", dst, src1, src2, mask_mode, out);
+}
+
 static void x86_emit_v512_permi2b_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpermi2b", dst, src1, src2, mask_mode, out);
 }

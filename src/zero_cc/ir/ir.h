@@ -438,6 +438,7 @@ typedef enum {
     OP_V512_COMPRESSW,  /* AVX-512 vpcompressw */
     OP_V512_COMPRESSB,  /* AVX-512 vpcompressb */
     OP_V512_PERMI2B,  /* AVX-512 vpermi2b */
+    OP_V512_PERMT2B,  /* AVX-512 vpermt2b */
     OP_V512_EXPANDW,  /* AVX-512 vpexpandw */
     OP_V512_EXPANDB,  /* AVX-512 vpexpandb */
     OP_V512_MULTISHIFTQB,  /* AVX-512 vpmultishiftqb */
@@ -1091,6 +1092,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_COMPRESSW: return "V512_COMPRESSW";
         case OP_V512_COMPRESSB: return "V512_COMPRESSB";
         case OP_V512_PERMI2B: return "V512_PERMI2B";
+        case OP_V512_PERMT2B: return "V512_PERMT2B";
         case OP_V512_EXPANDW: return "V512_EXPANDW";
         case OP_V512_EXPANDB: return "V512_EXPANDB";
         case OP_V512_MULTISHIFTQB: return "V512_MULTISHIFTQB";
@@ -1439,6 +1441,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_COMPRESSW:
         case OP_V512_COMPRESSB:
         case OP_V512_PERMI2B:
+        case OP_V512_PERMT2B:
         case OP_V512_EXPANDW:
         case OP_V512_EXPANDB:
         case OP_V512_MULTISHIFTQB:
@@ -1530,7 +1533,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_V512_MULPS_BCAST: case OP_V512_MULPS_ROUND: case OP_V512_MULSH: case OP_V512_MULTISHIFTQB:
         case OP_V512_PABSD: case OP_V512_PABSQ: case OP_V512_PADDB: case OP_V512_PADDD:
         case OP_V512_PADDQ: case OP_V512_PADDW: case OP_V512_PANDD: case OP_V512_PANDND:
-        case OP_V512_PERMB: case OP_V512_PERMD: case OP_V512_PERMI2B: case OP_V512_PERMPS:
+        case OP_V512_PERMB: case OP_V512_PERMD: case OP_V512_PERMI2B: case OP_V512_PERMT2B: case OP_V512_PERMPS:
         case OP_V512_PGATHERDD: case OP_V512_PGATHERQQ: case OP_V512_PMAXSD: case OP_V512_PMAXSQ:
         case OP_V512_PMAXUD: case OP_V512_PMAXUQ: case OP_V512_PMINSD: case OP_V512_PMINSQ:
         case OP_V512_PMINUD: case OP_V512_PMINUQ: case OP_V512_PMULLD: case OP_V512_PMULLQ:

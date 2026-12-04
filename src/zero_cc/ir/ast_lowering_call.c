@@ -821,7 +821,17 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 while (a_cur != AST_NULL && p_i < callee_fn->param_count && p_i < 8) {
                     const ZeroCCType *ipt = &callee_fn->param_types[p_i];
                     int64_t cv = 0;
-                    if (zc_lto_is_scalar_int_type(c, ipt) && zc_ast_const_eval(c, arena, a_cur, &cv)) {
+                    /* A param that the body writes to or takes the address of is not a
+                     * constant: specializing it would freeze every read at the call-site
+                     * value (`while (n > 0) n -= 1;` never terminates). */
+                    bool p_written = false;
+                    if (callee_fn->param_names && callee_fn->param_names[p_i] && callee_fn->ast_arena) {
+                        const char *pn = callee_fn->param_names[p_i];
+                        ZeroCCASTArena *ca = (ZeroCCASTArena *)callee_fn->ast_arena;
+                        p_written = zero_cc_ast_assigns_to_param(ca, (ASTRef)callee_fn->lto_body, &pn, 1) ||
+                                    zero_cc_ast_addr_of_param(ca, (ASTRef)callee_fn->lto_body, &pn, 1);
+                    }
+                    if (!p_written && zc_lto_is_scalar_int_type(c, ipt) && zc_ast_const_eval(c, arena, a_cur, &cv)) {
                         switch (ipt->tag) {
                             case TYPE_BOOL:   cv = cv ? 1 : 0; break;
                             case TYPE_INT8:   cv = (int64_t)(int8_t)cv; break;

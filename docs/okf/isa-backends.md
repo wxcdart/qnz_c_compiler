@@ -624,6 +624,7 @@ Extend ZeroCC for microcontrollers and embedded cores (Cortex-M, RV32E, Xtensa):
 ### 6. ARM SVE / SVE2 Scalable Vector Extension (Sprint 203)
 ZeroCC implements scalable vector length support for AArch64 via ARM SVE and SVE2:
 - **CLI & Feature Flags**: `-msve`, `-mno-sve`, `-msve2`, `-mno-sve2`. Preprocessor flags define `__ARM_FEATURE_SVE` and `__ARM_FEATURE_SVE2` when targeting AArch64 with `-msve`/`-msve2`.
+- **Test coverage caveat**: the SVE QEMU execution tests only exercise the fixed-128 fallback mode (`-msve` without real P-register scalable code generation). They do not validate scalable-vector-length behavior.
 - **ACLE Header (`<arm_sve.h>`)**: Virtual header in `src/zero_cc/core/virtual_headers.h` providing ACLE vector types (`svint8_t`..`svint64_t`, `svuint8_t`..`svuint64_t`, `svfloat32_t`, `svfloat64_t`, `svbool_t`), vector length helpers (`svcntb`, `svcnth`, `svcntw`, `svcntd`), predication constructors (`svptrue_b*`, `svpfalse_b`, `svwhilelt_b*`), predicate-driven memory access (`svld1_*`, `svst1_*`), arithmetic (`svadd_*`, `svsub_*`, `svmul_*`, `svdiv_*`), bitwise logic (`svand_*`, `svorr_*`, `sveor_*`), comparisons (`svcmpeq_*`, `svcmpgt_*`), reductions (`svaddv_*`), and SVE2 saturating arithmetic (`svqadd_*`, `svqsub_*`).
 - **Software Emulation Fallback & JIT**: On x86-64 native and targets without hardware SVE, builtins lower to 512-bit vector simulation (16 lanes of 32-bit elements, 8 lanes of 64-bit elements, etc.) with predication masking.
 - **AArch64 Hardware Emission**:

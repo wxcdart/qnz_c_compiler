@@ -156,8 +156,14 @@ void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
     if (!node) return;
     int32_t saved_for_bound = c->local_lookup_bound;
     if (node->aux.op != 0) c->local_lookup_bound = (int32_t)(node->aux.op - 1);
-    if (node->left != AST_NULL) {
-        lower_node(c, arena, node->left);
+    /* Init: `for (int i = 0, j = 5; ...)` chains its declarators through
+     * ->next, so lower every declarator, not just the first. */
+    for (ASTRef init_ref = node->left; init_ref != AST_NULL; ) {
+        ZeroCCASTNode *init_n = zero_cc_ast_get(arena, init_ref);
+        if (!init_n) break;
+        ASTRef next_ref = init_n->next;
+        lower_node(c, arena, init_ref);
+        init_ref = next_ref;
     }
     uint16_t loop_start = c->ir_next_label++;
     uint16_t loop_step = c->ir_next_label++;

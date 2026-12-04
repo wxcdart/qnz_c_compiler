@@ -73,6 +73,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 {"compressw", OP_V512_COMPRESSW, 1, 2},
                 {"compressb", OP_V512_COMPRESSB, 1, 1},
                 {"permi2b", OP_V512_PERMI2B, 3, 1},
+                {"permt2b", OP_V512_PERMT2B, 3, 1},
                 {"expandw", OP_V512_EXPANDW, 1, 2},
                 {"expandb", OP_V512_EXPANDB, 1, 1},
                 {"multishiftqb", OP_V512_MULTISHIFTQB, 2, 1},
@@ -1004,7 +1005,15 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     {"cmpge_", 0x0D}, {"cmpgt_", 0x0E},
                 };
                 int ph_imm = -1;
-                for (size_t pi = 0; pi < sizeof(ph_preds) / sizeof(ph_preds[0]); pi++)
+                /* Numeric form cmp<N>_{ph,sh}_mask: the full imm8 predicate range 0-31
+                 * (vcmpph/vcmpsh); the named forms below keep their spelling. */
+                if (s512[3] >= '0' && s512[3] <= '9') {
+                    const char *np = s512 + 3;
+                    int nv = 0;
+                    while (*np >= '0' && *np <= '9' && nv < 1000) nv = nv * 10 + (*np++ - '0');
+                    if (*np == '_' && nv <= 31) ph_imm = nv;
+                }
+                for (size_t pi = 0; ph_imm < 0 && pi < sizeof(ph_preds) / sizeof(ph_preds[0]); pi++)
                     if (strncmp(s512, ph_preds[pi].name, strlen(ph_preds[pi].name)) == 0) { ph_imm = ph_preds[pi].imm; break; }
                 if (ph_imm < 0 || !zc_simd_has_hw512(c) || !arg0_ref || !arg1_ref) return false;
                 imm_pred = ph_imm;

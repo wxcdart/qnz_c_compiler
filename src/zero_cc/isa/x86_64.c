@@ -1707,6 +1707,10 @@ static void x86_emit_v512_permi2b(ZeroCCCompiler *c, int dst, int src1, int src2
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x75);
 }
 
+static void x86_emit_v512_permt2b(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x7D);
+}
+
 static void x86_emit_v512_multishiftqb(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 1, 0x83);
 }
@@ -4176,6 +4180,7 @@ static ZeroCCBackendAVX512 x86_64_avx512 = {
     .emit_v512_cvtneps2bf16 = x86_emit_v512_cvtneps2bf16,
     .emit_v512_dpbf16ps = x86_emit_v512_dpbf16ps,
     .emit_v512_permi2b = x86_emit_v512_permi2b,
+    .emit_v512_permt2b = x86_emit_v512_permt2b,
     .emit_v512_multishiftqb = x86_emit_v512_multishiftqb,
     .emit_v512_permb = x86_emit_v512_permb,
     .emit_v512_dpwssds = x86_emit_v512_dpwssds,
@@ -4359,6 +4364,7 @@ static ZeroCCBackendAVX512 x86_64_avx512 = {
     .emit_v512_addph_asm = x86_emit_v512_addph_asm,
     .emit_v512_dpbf16ps_asm = x86_emit_v512_dpbf16ps_asm,
     .emit_v512_permi2b_asm = x86_emit_v512_permi2b_asm,
+    .emit_v512_permt2b_asm = x86_emit_v512_permt2b_asm,
     .emit_v512_popcntq_asm = x86_emit_v512_popcntq_asm,
     .emit_v512_popcntd_asm = x86_emit_v512_popcntd_asm,
     .emit_v512_compressw_asm = x86_emit_v512_compressw_asm,

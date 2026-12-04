@@ -304,9 +304,11 @@ static void aarch64_emit_extend(ZeroCCCompiler *c, int dst, int src, int width, 
         else
             insn = 0x2A0003E0u | (dst & 0x1F) | ((src & 0x1F) << 16);  /* UXTW Xd, Wn (MOV Xd, Wn) */
     } else if (width == 2) {
-        insn = (sign ? 0x13003C00u : 0x53003C00u) | (dst & 0x1F) | ((src & 0x1F) << 5); /* SXTH/UXTH Wd, Wn */
+        /* Signed forms use the 64-bit SBFM (SXTH Xd, Wn): IR values are kept
+         * sign-extended to 64 bits, and the W form zeroed bits 63:32. */
+        insn = (sign ? 0x93403C00u : 0x53003C00u) | (dst & 0x1F) | ((src & 0x1F) << 5); /* SXTH Xd,Wn / UXTH Wd,Wn */
     } else {
-        insn = (sign ? 0x13001C00u : 0x53001C00u) | (dst & 0x1F) | ((src & 0x1F) << 5); /* SXTB/UXTB Wd, Wn */
+        insn = (sign ? 0x93401C00u : 0x53001C00u) | (dst & 0x1F) | ((src & 0x1F) << 5); /* SXTB Xd,Wn / UXTB Wd,Wn */
     }
     arm64_emit_u32(c, insn);
 }

@@ -108,8 +108,14 @@ bool stmt_handle_for(SemContext *ctx, ZeroCCASTNode *node) {
     if (!for_scope) return false;
 
     /* Init */
-    if (node->left != AST_NULL) {
-        (void)sem_analyze_ref(ctx, node->left);
+    /* `for (int i = 0, j = 5; ...)`: the declarators are chained through
+     * ->next, so walk the whole chain or j is never declared in the scope. */
+    for (ASTRef init_ref = node->left; init_ref != AST_NULL; ) {
+        ZeroCCASTNode *init_n = sem_get_node(ctx, init_ref);
+        if (!init_n) break;
+        ASTRef next_ref = init_n->next;
+        (void)sem_analyze_node(ctx, init_n);
+        init_ref = next_ref;
     }
 
     /* Condition: if present, must be scalar */

@@ -45,6 +45,9 @@ typedef struct {
     int stride_bytes;          /* Detected access stride in bytes (elem_size for unit stride) */
     bool needs_peel;           /* True if loop trip count requires remainder peel */
     int64_t v_bound;           /* Upper bound for vectorized loop */
+    bool rt_bound;             /* Runtime (non-constant) bound: v_bound = n & ~(width-1) */
+    uint32_t rt_bound_temp;    /* Temp holding the invariant runtime bound n */
+    int rt_width;              /* Vector width used for the runtime bound mask */
     int test_instr_idx;        /* Index of loop exit test JE */
     int cmp_instr_idx;         /* Index of loop exit CMP */
     bool bound_is_src2;        /* True if bound is cmp operand temp_src2 */

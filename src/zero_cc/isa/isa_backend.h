@@ -652,6 +652,7 @@ typedef struct {
     void (*emit_v512_cvtneps2bf16_asm)(ZeroCCCompiler *c, int dst, int src, int mask_mode, FILE *out);
     void (*emit_v512_dpbf16ps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_permi2b_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
+    void (*emit_v512_permt2b_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_multishiftqb_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_permb_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_dpwssds_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
@@ -814,6 +815,7 @@ typedef struct {
     void (*emit_v512_cvtneps2bf16)(ZeroCCCompiler *c, int dst, int src, int mask_mode);
     void (*emit_v512_dpbf16ps)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_permi2b)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+    void (*emit_v512_permt2b)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_multishiftqb)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_permb)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_dpwssds)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);

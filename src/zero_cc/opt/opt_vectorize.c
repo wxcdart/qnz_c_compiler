@@ -562,6 +562,7 @@ static int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
  * chain (ADD/SUB/MUL/FADD/FSUB/FMUL/FDIV) built only from loop array loads.
  */
 static bool g_chain_saw_neg; /* set when a chain contains an OP_NEG (needs the zero vector) */
+static bool g_allow_const_splat; /* x86-64: loop-invariant constants in a chain are splatted */
 static bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
                                const uint8_t *skip_mask, uint32_t t, int depth) {
     if (depth > 24 || t == TEMP_NONE) return false;
@@ -602,6 +603,13 @@ static bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
     if (d->op == OP_NEG && d->width == 4) {
         g_chain_saw_neg = true;
         return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
+    }
+
+    /* A constant defined in the body is a loop-invariant splat operand. */
+    if (g_allow_const_splat && (d->op == OP_MOV_IMM || d->op == OP_FMOV_IMM)) {
+        if (d->op == OP_FMOV_IMM) return true;
+        int64_t v = d->imm64 ? d->imm64 : d->imm;
+        return v >= INT32_MIN && v <= INT32_MAX;
     }
 
     bool arith = (d->op == OP_ADD || d->op == OP_SUB || d->op == OP_MUL ||
@@ -1092,6 +1100,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
     if (state->loop_count >= state->capacity) return;
     ZeroCCCompiler *c = state->comp;
 
+    g_allow_const_splat = false;
     VectorizationInfo *vinfo = &state->loops[state->loop_count];
     vinfo->is_vectorizable = false;
     vinfo->body_start_idx = loop->header_idx;
@@ -1454,6 +1463,61 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
                         vinfo->bound_is_src2 = bound_is_src2;
                     }
                 }
+            } else if (!c1 && !c2 && !target_supports_scalable && state->target_isa == ISA_X86_64 &&
+                       !vinfo->is_reduction && test_idx < end && ir_get(c, end) && ir_get(c, end)->op == OP_JMP) {
+                /* Runtime trip count on fixed-width x86: the vector loop runs to
+                 * n & ~(width-1) and the cloned scalar loop handles the rest. */
+                int32_t slot1 = 0x7fffffff, slot2 = 0x7fffffff;
+                bool o1_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o1, &slot1);
+                bool o2_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o2, &slot2);
+                uint32_t ctr_t = TEMP_NONE, bound_t = TEMP_NONE;
+                bool b_src2 = false;
+                if (!o1_inv && o2_inv && cs->cond == CC_LT) { ctr_t = o1; bound_t = o2; b_src2 = true; }
+                else if (o1_inv && !o2_inv && cs->cond == CC_GT) { ctr_t = o2; bound_t = o1; b_src2 = false; }
+                if (ctr_t != TEMP_NONE) {
+                    int def_ctr = find_def_backward_in_loop(c, start, cmp_idx, skip_mask, ctr_t);
+                    int32_t cslot = 0x7fffffff;
+                    if (def_ctr >= start) {
+                        const Instr *ld = ir_get(c, def_ctr);
+                        if (ld && ld->op == OP_MOV && ld->temp_src1 == TEMP_NONE && ld->imm < 0) cslot = ld->imm;
+                    }
+                    /* Require the counter to start at constant 0 right before the header. */
+                    bool init_zero = false;
+                    if (cslot != 0x7fffffff) {
+                        for (int k = start - 1; k >= 0; k--) {
+                            const Instr *pp = ir_get(c, k);
+                            if (!pp || pp->op == OP_NOP || pp->op == OP_DEAD) continue;
+                            if (pp->op == OP_LABEL || pp->op == OP_JMP || pp->op == OP_JE ||
+                                pp->op == OP_JNE || pp->op == OP_JL || pp->op == OP_JLE ||
+                                pp->op == OP_JG || pp->op == OP_JCOND || pp->op == OP_CALL ||
+                                pp->op == OP_CALL_INDIRECT) break;
+                            if (pp->op == OP_MOV_MEM && pp->imm == cslot) {
+                                int64_t iv = -1;
+                                init_zero = resolve_const(c, k, pp->temp_src1, &iv) && iv == 0;
+                                break;
+                            }
+                        }
+                    }
+                    if (init_zero) {
+                        bool has_avx = state->comp && state->comp->has_avx;
+                        bool has_avx2 = state->comp && state->comp->has_avx2;
+                        bool has_avx512 = state->comp && state->comp->has_avx512f;
+                        int esz = has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4;
+                        int width = has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
+                                    esz == 1 ? (has_avx2 ? 32 : 16) :
+                                    esz == 2 ? (has_avx2 ? 16 : 8) : state->vector_width;
+                        counter_slot = cslot;
+                        loop_var = (int)ctr_t;
+                        bound_ok = true;
+                        vinfo->needs_peel = true;
+                        vinfo->rt_bound = true;
+                        vinfo->rt_bound_temp = bound_t;
+                        vinfo->rt_width = width;
+                        vinfo->test_instr_idx = test_idx;
+                        vinfo->cmp_instr_idx = cmp_idx;
+                        vinfo->bound_is_src2 = b_src2;
+                    }
+                }
             } else if (!c1 && !c2 && target_supports_scalable) {
                 int32_t slot1 = 0x7fffffff, slot2 = 0x7fffffff;
                 bool o1_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o1, &slot1);
@@ -1639,9 +1703,11 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
         } else {
             all_aligned = false;
         }
-        if (!vinfo->is_reduction && (is_store || is_storef) &&
-            !value_is_vec_chain(c, start, i, skip_mask, val, 0)) {
-            chains_ok = false;
+        if (!vinfo->is_reduction && (is_store || is_storef)) {
+            g_allow_const_splat = (c->isa == ISA_X86_64) && diamond_count == 0;
+            bool chain_ok_here = value_is_vec_chain(c, start, i, skip_mask, val, 0);
+            g_allow_const_splat = false;
+            if (!chain_ok_here) chains_ok = false;
         }
     }
 
@@ -1688,6 +1754,14 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
         return;
     }
 
+    /* Runtime-bound loops are only enabled for plain unit-stride loops for now;
+     * strided, indexed and reduction shapes need their own validation. */
+    if (vinfo->rt_bound && (vinfo->has_strided_access || vinfo->has_indexed_access || vinfo->is_reduction)) {
+        vinfo->rt_bound = false;
+        vinfo->needs_peel = false;
+        if (skip_mask != skip_buf) free(skip_mask);
+        return;
+    }
     vinfo->is_vectorizable = true;
     vinfo->is_double = has_double;
     vinfo->is_int32 = (elem_size == 4 && !has_fp);
@@ -2001,6 +2075,89 @@ static int get_vec_op(int scalar_op, bool is_double, bool is_int32, bool is_int1
     }
 }
 
+#define VEC_MAX_SPLATS 8
+
+/* Find the in-body constant definitions (MOV_IMM / FMOV_IMM) that feed a
+ * vectorizable arithmetic op and must be splatted into a vector. Fills defs[]
+ * with IR indices. Returns the count, or -1 when a constant cannot be splatted
+ * for this loop's element type (the loop is then left scalar). */
+static int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
+                              int start, int end, int *defs) {
+    int n = 0;
+    bool saved = g_allow_const_splat;
+    g_allow_const_splat = true;
+    int result = 0;
+    int span = end - start + 1;
+    if (span <= 0) { g_allow_const_splat = saved; return 0; }
+    uint8_t *sk = (uint8_t *)calloc((size_t)span, 1);
+    if (!sk) { g_allow_const_splat = saved; return -1; }
+    mark_snan_fixup_ranges(c, start, end, sk);
+    for (int i = start; i <= end && result == 0; i++) {
+        if (sk[i - start]) continue;
+        Instr *ar = ir_get(c, i);
+        if (!ar || ar->op == OP_NOP || ar->op == OP_DEAD || !is_vec_arith(ar)) continue;
+        uint32_t srcs[2] = {ar->temp_src1, ar->temp_src2};
+        bool is_const[2] = {false, false};
+        int cdef[2] = {-1, -1};
+        for (int q = 0; q < 2; q++) {
+            if (srcs[q] == TEMP_NONE) { result = 0; break; }
+            for (int k = i - 1; k >= start; k--) {
+                if (sk[k - start]) continue;
+                const Instr *d = ir_get(c, k);
+                if (!d || d->op == OP_NOP || d->op == OP_DEAD) continue;
+                if (instr_writes_temp(d, srcs[q])) {
+                    if (d->op == OP_MOV_IMM || d->op == OP_FMOV_IMM) { is_const[q] = true; cdef[q] = k; }
+                    break;
+                }
+            }
+        }
+        if (!is_const[0] && !is_const[1]) continue;
+        /* Only arithmetic whose operands are all vector-chain values counts (this
+         * excludes address math on the induction variable). */
+        if (!value_is_vec_chain(c, start, i, sk, srcs[0], 0) ||
+            !value_is_vec_chain(c, start, i, sk, srcs[1], 0)) continue;
+        for (int q = 0; q < 2; q++) {
+            if (!is_const[q]) continue;
+            const Instr *d = ir_get(c, cdef[q]);
+            if (d->op == OP_FMOV_IMM) {
+                size_t off = (size_t)d->imm64;
+                if (vinfo->is_int32 || vinfo->is_int16 || vinfo->is_int8 || off + 8 > c->rodata_section.length) { result = -1; break; }
+                double v; memcpy(&v, c->rodata_section.data + off, sizeof v);
+                if (!vinfo->is_double && (double)(float)v != v) { result = -1; break; }
+            } else {
+                int64_t v = d->imm64 ? d->imm64 : d->imm;
+                if (!vinfo->is_int32 || vinfo->is_int16 || vinfo->is_int8 || v < INT32_MIN || v > INT32_MAX) { result = -1; break; }
+            }
+            bool dup = false;
+            for (int z = 0; z < n; z++) if (defs[z] == cdef[q]) dup = true;
+            if (dup) continue;
+            if (n >= VEC_MAX_SPLATS) { result = -1; break; }
+            defs[n++] = cdef[q];
+        }
+    }
+    free(sk);
+    g_allow_const_splat = saved;
+    return result < 0 ? -1 : n;
+}
+
+/* Append a 16-byte splat constant to rodata; returns its offset. */
+static size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, const Instr *d) {
+    uint8_t b[16];
+    if (d->op == OP_FMOV_IMM) {
+        double v; memcpy(&v, c->rodata_section.data + (size_t)d->imm64, sizeof v);
+        if (vinfo->is_double) { memcpy(b, &v, 8); memcpy(b + 8, &v, 8); }
+        else { float f = (float)v; for (int k = 0; k < 4; k++) memcpy(b + 4 * k, &f, 4); }
+    } else {
+        int32_t v = (int32_t)(d->imm64 ? d->imm64 : d->imm);
+        for (int k = 0; k < 4; k++) memcpy(b + 4 * k, &v, 4);
+    }
+    size_t pad = (16 - (c->rodata_section.length % 16)) % 16;
+    if (pad) { uint8_t z[16] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z, pad); }
+    size_t off = c->rodata_section.length;
+    zero_cc_buf_put_bytes(&c->rodata_section, b, 16);
+    return off;
+}
+
 /**
  * Transform a vectorizable loop to use SIMD instructions
  */
@@ -2018,6 +2175,22 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     int total_bytes = vec_width * vinfo->elem_size;
     bool is_512 = !vinfo->is_scalable && !vinfo->is_int8 && !vinfo->is_int16 && (total_bytes >= 64);
     bool is_256 = !vinfo->is_scalable && !is_512 && (total_bytes >= 32);
+    {
+        int pre_defs[VEC_MAX_SPLATS];
+        int pre_n = (c->isa == ISA_X86_64)
+            ? collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, pre_defs) : 0;
+        if (c->isa != ISA_X86_64) {
+            /* constants are only splatted on x86-64: check there are none */
+            bool saved = g_allow_const_splat; g_allow_const_splat = true;
+            int dummy[VEC_MAX_SPLATS];
+            pre_n = collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, dummy);
+            g_allow_const_splat = saved;
+        }
+        if (pre_n != 0 && (pre_n < 0 || is_256 || is_512 || vinfo->is_scalable ||
+                           c->isa != ISA_X86_64 || vinfo->has_cond_select)) {
+            return false;
+        }
+    }
     if (vinfo->is_scalable) {
         if (vinfo->is_rvv && c) c->rvv_dynamic_vl = true;
     } else {
@@ -2121,6 +2294,36 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
 
         /* Insert v_bound definition right before CMP in vector loop */
         int v_bound_temp = zc_alloc_temp(c);
+        if (vinfo->rt_bound) {
+            int mask_temp = zc_alloc_temp(c);
+            Instr mov_mask = {
+                .op = OP_MOV_IMM, .temp_dest = (uint32_t)mask_temp,
+                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                .flags_out = 0xFF, .flags_in = 0xFF,
+                .imm = (int16_t)(-vinfo->rt_width), .imm64 = -(int64_t)vinfo->rt_width,
+                .label_idx = 0
+            };
+            Instr and_b = {
+                .op = OP_AND, .temp_dest = (uint32_t)v_bound_temp,
+                .temp_src1 = vinfo->rt_bound_temp, .temp_src2 = (uint32_t)mask_temp,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0
+            };
+            ir_insert_at(c, (size_t)vinfo->cmp_instr_idx, mov_mask);
+            ir_insert_at(c, (size_t)vinfo->cmp_instr_idx + 1, and_b);
+            end_idx += 2;
+            if (vinfo->test_instr_idx >= vinfo->cmp_instr_idx) vinfo->test_instr_idx += 2;
+            if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx += 2;
+            if (vinfo->red_load_idx >= vinfo->cmp_instr_idx) vinfo->red_load_idx += 2;
+            if (vinfo->red_store_idx >= vinfo->cmp_instr_idx) vinfo->red_store_idx += 2;
+            if (vinfo->red_arith_idx >= vinfo->cmp_instr_idx) vinfo->red_arith_idx += 2;
+            vinfo->cmp_instr_idx += 2;
+            Instr *cmp_rt = ir_get(c, vinfo->cmp_instr_idx);
+            if (cmp_rt) {
+                if (vinfo->bound_is_src2) cmp_rt->temp_src2 = (uint32_t)v_bound_temp;
+                else cmp_rt->temp_src1 = (uint32_t)v_bound_temp;
+            }
+            c->cfg_cache.valid = false;
+        } else {
         Instr mov_vbound = {
             .op = OP_MOV_IMM,
             .temp_dest = (uint32_t)v_bound_temp,
@@ -2145,6 +2348,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         if (cmp_ins) {
             if (vinfo->bound_is_src2) cmp_ins->temp_src2 = (uint32_t)v_bound_temp;
             else cmp_ins->temp_src1 = (uint32_t)v_bound_temp;
+        }
         }
 
         c->cfg_cache.valid = false;
@@ -2179,6 +2383,40 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         if (vinfo->red_load_idx >= start_idx - 1) vinfo->red_load_idx++;
         if (vinfo->red_store_idx >= start_idx - 1) vinfo->red_store_idx++;
         if (vinfo->red_arith_idx >= start_idx - 1) vinfo->red_arith_idx++;
+    }
+
+    /* 1.9 Loop-invariant constants feeding vector arithmetic: load a 16-byte splat
+     *     from rodata once, before the loop, and map the scalar constant to it. */
+    int splat_def[VEC_MAX_SPLATS];
+    int splat_vec[VEC_MAX_SPLATS];
+    int splat_n = 0;
+    if (!vinfo->is_scalable && c->isa == ISA_X86_64 && !vinfo->has_cond_select) {
+        splat_n = collect_splat_defs(c, vinfo, start_idx, end_idx, splat_def);
+        if (splat_n < 0) splat_n = 0;
+        for (int z = 0; z < splat_n; z++) {
+            const Instr *cd = ir_get(c, splat_def[z]);
+            size_t off = splat_rodata(c, vinfo, cd);
+            int addr_t = zc_alloc_temp(c);
+            int vec_t = zc_alloc_temp(c);
+            splat_vec[z] = vec_t;
+            Instr lea = {.op = OP_LEA_RIP, .temp_dest = (uint32_t)addr_t, .temp_src1 = TEMP_NONE,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = (int64_t)off, .label_idx = 0};
+            Instr vld = {.op = OP_VLOAD, .temp_dest = (uint32_t)vec_t, .temp_src1 = (uint32_t)addr_t,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = 0, .label_idx = 0};
+            ir_insert_at(c, (size_t)start_idx, vld);
+            ir_insert_at(c, (size_t)start_idx, lea);
+            start_idx += 2;
+            end_idx += 2;
+            for (int z2 = 0; z2 < splat_n; z2++) splat_def[z2] += 2;
+            if (vinfo->inc_instr_idx >= start_idx - 2) vinfo->inc_instr_idx += 2;
+            if (vinfo->test_instr_idx >= start_idx - 2) vinfo->test_instr_idx += 2;
+            if (vinfo->cmp_instr_idx >= start_idx - 2) vinfo->cmp_instr_idx += 2;
+            if (vinfo->red_load_idx >= start_idx - 2) vinfo->red_load_idx += 2;
+            if (vinfo->red_store_idx >= start_idx - 2) vinfo->red_store_idx += 2;
+            if (vinfo->red_arith_idx >= start_idx - 2) vinfo->red_arith_idx += 2;
+        }
     }
 
     /* 2. Rewrite loop increment */
@@ -2484,11 +2722,28 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         addr_info[rel].idx_t = idx_t;
     }
 
+    static uint8_t splat_flag[65536];
+    memset(splat_flag, 0, sizeof(splat_flag));
     int esz = (vinfo->elem_size == 8) ? 3 : (vinfo->elem_size == 4) ? 2 : (vinfo->elem_size == 2) ? 1 : 0;
 
     for (int i = start_idx; i <= end_idx; i++) {
         Instr *instr = ir_get(c, i);
         if (!instr || instr->op == OP_NOP || instr->op == OP_DEAD) continue;
+
+        if (splat_n > 0) {
+            int sidx = -1;
+            for (int z = 0; z < splat_n; z++) if (splat_def[z] == i) sidx = z;
+            uint32_t dt = instr->temp_dest;
+            if (sidx >= 0 && dt < 65536) {
+                scalar_to_vec_map[dt] = splat_vec[sidx];
+                splat_flag[dt] = 1;
+                continue;
+            }
+            if (dt < 65536 && splat_flag[dt] && instr->temp_src1 != dt && instr->temp_src2 != dt) {
+                scalar_to_vec_map[dt] = -1;
+                splat_flag[dt] = 0;
+            }
+        }
 
         if (diamond_count > 0) {
             int d_idx = -1;

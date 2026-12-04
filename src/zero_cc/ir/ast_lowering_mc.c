@@ -2451,6 +2451,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             LOWER_V512_BINOP(OP_V512_SUBPH, v512_subph)
             LOWER_V512_BINOP(OP_V512_ADDPH, v512_addph)
             LOWER_V512_BINOP(OP_V512_PERMI2B, v512_permi2b)
+            LOWER_V512_BINOP(OP_V512_PERMT2B, v512_permt2b)
             LOWER_V512_BINOP(OP_V512_MULTISHIFTQB, v512_multishiftqb)
             LOWER_V512_BINOP(OP_V512_PERMB, v512_permb)
             LOWER_V512_BINOP(OP_V512_DPWSSDS, v512_dpwssds)

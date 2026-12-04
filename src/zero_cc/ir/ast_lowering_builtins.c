@@ -695,25 +695,39 @@ static bool zc_lower_rvv_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
     if (strcmp(rvv_name, "vsetvl") == 0) {
         int esz = (int)zc_get_imm_arg(arena, arg0_ref);
-        int avl = lower_expr(c, arena, arg1_ref);
+        int avl0 = lower_expr(c, arena, arg1_ref);
         int res = zc_alloc_temp(c);
+        /* Vector values live in 16-byte slots, so VL is capped at 128 bits worth
+         * of lanes on every target VLEN. AVL is unsigned: vsetvlmax passes -1.
+         * Keep AVL when 0 <= AVL <= max_lanes, otherwise use max_lanes. */
+        int elem_size = 1 << esz;
+        int max_lanes = 16 / elem_size;
+        int max_t = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, max_t, max_lanes);
+        int avl = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, avl, max_t);
+        {
+            ir_emit_cmp(c, avl0, max_t);
+            int c_le = zc_alloc_temp(c);
+            ir_emit_cond_set(c, c_le, CC_LE);
+            int zero_t = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, zero_t, 0);
+            ir_emit_cmp(c, avl0, zero_t);
+            int c_ge = zc_alloc_temp(c);
+            ir_emit_cond_set(c, c_ge, CC_GE);
+            int both = zc_alloc_temp(c);
+            ir_emit_and(c, both, c_le, c_ge);
+            uint16_t l_big = (uint16_t)c->ir_next_label++;
+            ir_emit_je(c, (uint32_t)both, l_big);
+            ir_emit_mov_reg(c, avl, avl0);
+            ir_emit_label(c, l_big);
+        }
         if (zc_simd_has_rvv(c)) {
             ir_emit(c, (Instr){.op = OP_RVV_VSETVLI, .temp_dest = (uint32_t)res,
                                .temp_src1 = (uint32_t)avl, .imm = esz, .imm64 = 0,
                                .flags_out = 0xFF, .flags_in = 0xFF});
         } else {
-            int elem_size = 1 << esz;
-            int max_lanes = 16 / elem_size;
-            int max_t = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, max_t, max_lanes);
-            ir_emit_cmp(c, avl, max_t);
-            int cond = zc_alloc_temp(c);
-            ir_emit_cond_set(c, cond, CC_LE);
             ir_emit_mov_reg(c, res, avl);
-            uint16_t l_skip = (uint16_t)c->ir_next_label++;
-            ir_emit_je(c, (uint32_t)cond, l_skip);
-            ir_emit_mov_reg(c, res, max_t);
-            ir_emit_label(c, l_skip);
         }
         *out_temp = res;
         return true;
@@ -1138,6 +1152,31 @@ static bool zc_lower_rvv_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int a_addr = lower_expr(c, arena, arg2_ref);
         int init_addr = lower_expr(c, arena, arg3_ref);
         int res_addr = zc_simd_alloc_res128(c, NULL);
+        {
+            /* The reduction covers only the first vl lanes. The hardware emitter
+             * and the fallback both sum a full 128-bit slot, so zero lanes >= vl
+             * first (tail lanes are undefined in RVV, so clobbering them is fine). */
+            int vl = lower_expr(c, arena, arg4_ref);
+            int elem_size = 1 << esz;
+            int lanes = 16 / elem_size;
+            for (int i = 1; i < lanes; i++) {
+                int idx_t = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, idx_t, i);
+                ir_emit_cmp(c, idx_t, vl);
+                int cond = zc_alloc_temp(c);
+                ir_emit_cond_set(c, cond, CC_LT);
+                uint16_t l_in = (uint16_t)c->ir_next_label++;
+                ir_emit_jne(c, (uint32_t)cond, l_in);
+                int zt = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, zt, 0);
+                int da = zc_simd_lane_addr(c, a_addr, (size_t)i * elem_size);
+                if (elem_size == 1) ir_emit_store_byte(c, zt, da);
+                else if (elem_size == 2) ir_emit_store_16(c, zt, da);
+                else if (elem_size == 4) ir_emit_store_32(c, zt, da);
+                else ir_emit_store_64(c, zt, da);
+                ir_emit_label(c, l_in);
+            }
+        }
         if (zc_simd_has_rvv(c)) {
             int va = zc_alloc_temp(c), vi = zc_alloc_temp(c), vr = zc_alloc_temp(c);
             zc_rvv_emit_load(c, va, a_addr, esz);

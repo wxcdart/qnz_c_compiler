@@ -767,8 +767,10 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int ov = zc_alloc_temp(c);
                     bool ov_flt = false;
                     if (elem_float) {
+                        /* Double FP model: VLOADSS/VLOADSD lanes are already
+                         * double and VSTORESS narrows on store, so no extra
+                         * cvtss2sd / cvtsd2ss here (they zeroed every lane). */
                         int ls = lv;
-                        if (esz == 4) { int t = zc_alloc_temp(c); ir_emit_cvtss2sd(c, (uint32_t)t, (uint32_t)lv); ls = t; }
                         if (node->aux.op == TK_MINUS || node->aux.op == '-') {
                             int zero_i = zc_alloc_temp(c);
                             ir_emit_mov_imm(c, zero_i, 0);
@@ -805,7 +807,6 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_lea(c, lane_addr, BE(c)->fp_reg, lane_off);
                     if (elem_float) {
                         if (esz == 4) {
-                            if (ov_flt) { int t = zc_alloc_temp(c); ir_emit_cvtsd2ss(c, (uint32_t)t, (uint32_t)ov); ov = t; }
                             ir_emit_vstoress(c, (uint32_t)lane_addr, (uint32_t)ov);
                         } else {
                             ir_emit_vstoresd(c, (uint32_t)lane_addr, (uint32_t)ov);

@@ -2594,7 +2594,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
                 }
-                ir_emit_deref(c, VREG_0, result_temp);
+                /* Load both chunks into temps first and move them into the return
+                 * registers last: the pinned return register has no later use, so
+                 * the allocator may hand it to a later scratch temp (the high-half
+                 * offset), which clobbered the low half on AArch64. */
+                int ch1 = zc_alloc_temp(c);
+                ir_emit_deref(c, ch1, result_temp);
                 if (fn_ret.size > 8) {
                     int off = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, off, 8);
@@ -2604,6 +2609,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_deref(c, ch2, a2);
                     ir_emit_mov_reg(c, VREG_2, ch2);
                 }
+                ir_emit_mov_reg(c, VREG_0, ch1);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
             }

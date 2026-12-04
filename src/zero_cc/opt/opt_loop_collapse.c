@@ -161,6 +161,28 @@ static bool analyze_candidate_loop(ZeroCCCompiler *c, int start, int end, Nested
     }
     info->step_start_idx = step_start_idx;
 
+    /* Only unit-step counters may be collapsed (a vectorized inner loop
+     * steps by the vector width and must not be merged). */
+    {
+        Instr *st = ir_get(c, step_idx);
+        if (st->op == OP_ADD_IMM) {
+            if ((st->imm64 ? st->imm64 : st->imm) != 1) return false;
+        } else {
+            bool found1 = false;
+            for (int i = step_idx - 1; i >= step_start_idx; i--) {
+                Instr *m = ir_get(c, i);
+                if (!m || m->op != OP_MOV_IMM) continue;
+                if (m->temp_dest == st->temp_src1 || m->temp_dest == st->temp_src2) {
+                    int64_t v = m->imm64 ? m->imm64 : m->imm;
+                    if (v != 1) return false;
+                    found1 = true;
+                    break;
+                }
+            }
+            if (!found1) return false;
+        }
+    }
+
     return true;
 }
 
@@ -302,6 +324,59 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
     }
 
     if (match_count == 0) return false;
+
+    /* Legality: after the collapse neither counter is maintained any more (the
+     * inner loop is gone and the outer counter runs over the flat range), so every
+     * other use of either counter in the body (a[j], b[i], i+j, ...) would read a
+     * stale value. Only the matched out*M and (out*M)+in index computations may
+     * consume them. Track copies of both counters through loads of their slots
+     * and sext/zext/mov. */
+    {
+        struct { uint32_t t; int cls; } cp[96];
+        int ncp = 0;
+        cp[ncp].t = in->var_temp;  cp[ncp++].cls = 1;
+        cp[ncp].t = out->var_temp; cp[ncp++].cls = 2;
+        for (int i = in->test_idx + 1; i < in->step_start_idx; i++) {
+            Instr *ins = ir_get(c, i);
+            if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+            bool is_match_mul = false, is_match_add = false;
+            for (int a2 = 0; a2 < match_count; a2++) {
+                if (matches[a2].mul_idx == i) is_match_mul = true;
+                if (matches[a2].add_idx == i) is_match_add = true;
+            }
+            int src_cls[2] = {0, 0};
+            uint32_t srcs[2] = {ins->temp_src1, ins->temp_src2};
+            for (int q = 0; q < 2; q++) {
+                if (srcs[q] == TEMP_NONE) continue;
+                for (int z = 0; z < ncp; z++) {
+                    if (cp[z].t == srcs[q]) { src_cls[q] = cp[z].cls; }
+                }
+            }
+            /* a def of a tracked temp by anything else ends its tracking */
+            if (ins->temp_dest != TEMP_NONE) {
+                int dcls = 0;
+                if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE && ins->imm != 0) {
+                    if (in->counter_slot != 0 && ins->imm == in->counter_slot) dcls = 1;
+                    else if (out->counter_slot != 0 && ins->imm == out->counter_slot) dcls = 2;
+                } else if ((ins->op == OP_SEXT32 || ins->op == OP_ZEXT32 || ins->op == OP_MOV_REG) && src_cls[0]) {
+                    dcls = src_cls[0];
+                }
+                int found = -1;
+                for (int z = 0; z < ncp; z++) if (cp[z].t == ins->temp_dest) found = z;
+                if (dcls) {
+                    if (found >= 0) cp[found].cls = dcls;
+                    else if (ncp < 96) { cp[ncp].t = ins->temp_dest; cp[ncp++].cls = dcls; }
+                    else return false;
+                } else if (found >= 0) {
+                    cp[found].cls = 0;
+                }
+                if (dcls) continue; /* pure copy of a counter: its uses are checked below */
+            }
+            if (!src_cls[0] && !src_cls[1]) continue;
+            if (is_match_mul || is_match_add) continue;
+            return false;
+        }
+    }
 
     /* Perform the loop collapse!
      * 1. Update outer loop bound to total_bound (N * M).

@@ -37,7 +37,7 @@ TEST_BIN_DIR ?= $(BUILD_DIR)/test
 # corpus: san_trap_* tests DIE with SIGILL by design, so they cannot run
 # through the host-gcc suite; tools/verify/san_sweep.py (make test-san) drives them
 # with zerocc directly at -O0..-O3 in JIT + AOT.
-TEST_SRCS = $(filter-out test/diag/% test/driver/% test/linker/% test/baremetal/% test/san/% test/abi_interop/% test/preproc/% test/sysroot/% test/jit/builtin_apply.c test/jit/unroll_nonlocal_goto.c test/jit/sve_test.c test/jit/rvv_test.c,$(wildcard test/*/*.c))
+TEST_SRCS = $(filter-out test/diag/% test/driver/% test/linker/% test/baremetal/% test/san/% test/abi_interop/% test/neon_qemu/% test/sve_qemu/% test/rvv_qemu/% test/preproc/% test/sysroot/% test/jit/builtin_apply.c test/jit/unroll_nonlocal_goto.c test/jit/sve_test.c test/jit/rvv_test.c,$(wildcard test/*/*.c))
 TESTS = $(patsubst test/%.c,$(TEST_BIN_DIR)/%,$(TEST_SRCS))
 
 # Category-scoped test lists (Fix stale-build Root Cause 3: avoid relinking
@@ -152,7 +152,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-neon-qemu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -1177,6 +1177,20 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o: zero_rt/complex/complex.c $(
 # All 5 ISAs are green (80/80); this gate keeps them honest.
 test-isa-qemu: $(ZC_BIN)
 	@python3 tools/verify/isa_qemu_diff.py
+
+# NEON intrinsic execution gate: test/neon_qemu/*.c built with --target aarch64
+# at -O0..-O3 and run under qemu-user (skips if qemu-aarch64 is absent).
+test-neon-qemu: $(ZC_BIN)
+	@sh tools/verify/neon_qemu.sh
+
+# SVE execution gate: test/sve_qemu/*.c plus test/jit/sve_test.c built with
+# --target aarch64 at -O0..-O3 and run under qemu-user at VL 128/256/512.
+test-sve-qemu: $(ZC_BIN)
+	@sh tools/verify/sve_qemu.sh
+
+# RVV execution gate: test/rvv_qemu/*.c under qemu-riscv64 at VLEN 128/256/512.
+test-rvv-qemu: $(ZC_BIN)
+	@sh tools/verify/rvv_qemu.sh
 
 # Cross-ISA __int128 differential gate (Sprint 109): compiles test/jit/int128_*.c
 # for x86-64/aarch64/riscv64 at -O0..-O3 in BOTH AOT paths (raw binary and
