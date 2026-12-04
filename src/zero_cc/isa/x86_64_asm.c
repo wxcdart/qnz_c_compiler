@@ -1953,6 +1953,12 @@ static void x86_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base
 static void x86_emit_v128_gather_asm(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out) {
     const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
     const char *idx_name = BE(c)->core.get_vec_reg_name(idx);
+    /* r10 is the address scratch; a spilled base is reloaded into r10, so
+     * move it to r11 first. */
+    if (base == 10) {
+        fprintf(out, "\tmovq\t%%r10,%%r11\n");
+        base = 11;
+    }
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
     int lanes = (esz == 8) ? 2 : 4;
     for (int k = 0; k < lanes; k++) {
@@ -1974,6 +1980,12 @@ static void x86_emit_v128_gather_asm(ZeroCCCompiler *c, int dst, int base, int i
 static void x86_emit_v128_scatter_asm(ZeroCCCompiler *c, int src, int base, int idx, int esz, FILE *out) {
     const char *src_name = BE(c)->core.get_vec_reg_name(src);
     const char *idx_name = BE(c)->core.get_vec_reg_name(idx);
+    /* r10 is the address scratch; a spilled base is reloaded into r10, so
+     * move it to r11 first. */
+    if (base == 10) {
+        fprintf(out, "\tmovq\t%%r10,%%r11\n");
+        base = 11;
+    }
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
     int lanes = (esz == 8) ? 2 : 4;
     for (int k = 0; k < lanes; k++) {

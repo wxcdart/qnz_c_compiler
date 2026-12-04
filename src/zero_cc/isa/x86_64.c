@@ -3284,6 +3284,13 @@ static void x86_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, in
 }
 
 static void x86_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz) {
+    /* r10 is this emitter's address scratch. A spilled base is reloaded into
+     * r10 by the caller, so copy it to r11 first or the lane address math
+     * below overwrites the base. */
+    if (base == 10) {
+        me_emit_u8(c, 0x4D); me_emit_u8(c, 0x89); me_emit_u8(c, 0xD3); /* mov r11, r10 */
+        base = 11;
+    }
     int lanes = (esz == 8) ? 2 : 4;
     for (int k = 0; k < lanes; k++) {
         if (esz == 8) {
@@ -3342,6 +3349,13 @@ static void x86_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, 
 }
 
 static void x86_emit_v128_scatter(ZeroCCCompiler *c, int src, int base, int idx, int esz) {
+    /* r10 is this emitter's address scratch. A spilled base is reloaded into
+     * r10 by the caller, so copy it to r11 first or the lane address math
+     * below overwrites the base. */
+    if (base == 10) {
+        me_emit_u8(c, 0x4D); me_emit_u8(c, 0x89); me_emit_u8(c, 0xD3); /* mov r11, r10 */
+        base = 11;
+    }
     int lanes = (esz == 8) ? 2 : 4;
     for (int k = 0; k < lanes; k++) {
         if (esz == 8) {
