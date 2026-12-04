@@ -765,7 +765,6 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ir_emit_deref(c, lv, a);
                     }
                     int ov = zc_alloc_temp(c);
-                    bool ov_flt = false;
                     if (elem_float) {
                         /* Double FP model: VLOADSS/VLOADSD lanes are already
                          * double and VSTORESS narrows on store, so no extra
@@ -781,7 +780,6 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             /* Unary + (and ~, undefined for floats): identity */
                             ir_emit_fmov(c, (uint32_t)ov, (uint32_t)ls);
                         }
-                        ov_flt = 1;
                     } else if (esz == 16) {
                         /* 128-bit lane: NOT128; negation is NOT + add 1. */
                         if (node->aux.op == TK_TILDE || node->aux.op == '~') {
