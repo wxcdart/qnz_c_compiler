@@ -1771,6 +1771,10 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                 c->current_stack_frame = (c->current_stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
                 int32_t coff = c->current_stack_frame;
                 double val = node->float_val;
+            {   /* a float literal is a single-precision value: round it once here */
+                TypeInfo *lit_ti = ast_node_get_typeinfo(c, node);
+                if (lit_ti && lit_ti->kind == TYPE_KIND_FLOAT) val = (double)(float)val;
+            }
                 size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
                 if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z8, pad); }
                 size_t ro_off = c->rodata_section.length;
@@ -1798,6 +1802,10 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
              * byte alignment; equally required on x86-64), so pad to the next 8-byte
              * boundary before emitting it. (Sprint 41) */
             double val = node->float_val;
+            {   /* a float literal is a single-precision value: round it once here */
+                TypeInfo *lit_ti = ast_node_get_typeinfo(c, node);
+                if (lit_ti && lit_ti->kind == TYPE_KIND_FLOAT) val = (double)(float)val;
+            }
             size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
             if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z8, pad); }
             size_t rodata_offset = c->rodata_section.length;

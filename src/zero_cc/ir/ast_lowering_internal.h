@@ -845,6 +845,20 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
 }
 
 
+/* The scalar FP model holds every value as a double. An arithmetic result
+ * whose C type is float must be rounded to single precision before it is
+ * used again, otherwise chains such as a*b+c are evaluated in double and
+ * differ from C (and from gcc) at every -O level. Round-trip the value
+ * through single precision. Returns the rounded temp. */
+static inline int lower_round_float_result(ZeroCCCompiler *c, int temp, const TypeInfo *ti) {
+    if (!ti || ti->kind != TYPE_KIND_FLOAT) return temp;
+    int ss = zc_alloc_temp(c);
+    ir_emit_cvtsd2ss(c, (uint32_t)ss, (uint32_t)temp);
+    int sd = zc_alloc_temp(c);
+    ir_emit_cvtss2sd(c, (uint32_t)sd, (uint32_t)ss);
+    return sd;
+}
+
 static inline void lower_extend_narrow(ZeroCCCompiler *c, int temp, const TypeInfo *ti) {
     (void)c;
     if (!ti) return;

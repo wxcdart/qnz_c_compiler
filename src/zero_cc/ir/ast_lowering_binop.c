@@ -2166,18 +2166,22 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             switch (node->aux.op) {
                 case TK_PLUS:
                     ir_emit_fadd(c, (uint32_t)result_temp, (uint32_t)left_temp, (uint32_t)right_temp);
+                    result_temp = lower_round_float_result(c, result_temp, ast_node_get_typeinfo(c, node));
                     c->last_expr_is_float = 1;
                     return result_temp;
                 case TK_MINUS:
                     ir_emit_fsub(c, (uint32_t)result_temp, (uint32_t)left_temp, (uint32_t)right_temp);
+                    result_temp = lower_round_float_result(c, result_temp, ast_node_get_typeinfo(c, node));
                     c->last_expr_is_float = 1;
                     return result_temp;
                 case TK_STAR:
                     ir_emit_fmul(c, (uint32_t)result_temp, (uint32_t)left_temp, (uint32_t)right_temp);
+                    result_temp = lower_round_float_result(c, result_temp, ast_node_get_typeinfo(c, node));
                     c->last_expr_is_float = 1;
                     return result_temp;
                 case TK_SLASH:
                     ir_emit_fdiv(c, (uint32_t)result_temp, (uint32_t)left_temp, (uint32_t)right_temp);
+                    result_temp = lower_round_float_result(c, result_temp, ast_node_get_typeinfo(c, node));
                     c->last_expr_is_float = 1;
                     return result_temp;
                 case TK_EQ:
