@@ -323,19 +323,22 @@ static void x86_emit_vloadsd(ZeroCCCompiler *c, int dst, int base, int32_t offse
 }
 
 /* Scalar 4-byte float store: the register holds a 64-bit double (ZeroCC's
- * scalar FP model), so narrow via the xmm7 scratch (in-register cvttsd2ss,
+ * scalar FP model), so narrow via the xmm15 scratch (in-register cvttsd2ss,
  * F2 0F 5A /r) without clobbering the source, then movss [base + offset],
  * xmm - F3 0F 11 /r. */
 static void x86_emit_vstoress(ZeroCCCompiler *c, int src, int base, int32_t offset) {
-    const int scratch = 7;
+    /* xmm15 is the reserved FP scratch (fp_scratch_reg1, as the text
+     * emitter uses); xmm7 is in the allocatable pool and a live temp can
+     * sit there. */
+    const int scratch = 15;
     if (scratch != src) {
-        /* movdqa xmm7, xmm_src (0x66 before REX: gas order; REX.R=0 -
-         * dst is xmm7; only REX.B can be set, for src >= xmm8) */
+        /* movdqa xmm15, xmm_src (0x66 before REX: gas order; REX.R for the
+         * scratch, REX.B for src >= xmm8) */
         me_emit_u8(c, 0x66);
-        x86_rex(c, 0, 0, 0, (src >> 3) & 1);
+        x86_rex(c, 0, (scratch >> 3) & 1, 0, (src >> 3) & 1);
         me_emit_u8(c, 0x0F);
         me_emit_u8(c, 0x6F);  /* movdqa */
-        x86_modrm(c, 3, 7 & 7, src & 7);
+        x86_modrm(c, 3, scratch & 7, src & 7);
     }
     me_emit_u8(c, 0xF2);
     x86_rex(c, 0, (scratch >> 3) & 1, 0, (scratch >> 3) & 1);
@@ -2769,8 +2772,10 @@ static void x86_emit_fp_add(ZeroCCCompiler *c, int dst, int src1, int src2) {
 
 static void x86_emit_fp_sub(ZeroCCCompiler *c, int dst, int src1, int src2) {
     if (dst == src2 && dst != src1) {
-        /* Non-commutative: moving src1 to dst would overwrite src2. Use xmm7 as scratch. */
-        int scratch = 7;
+        /* Non-commutative: moving src1 to dst would overwrite src2. Use a
+         * reserved scratch (xmm15, or xmm14 when src1 sits in xmm15); xmm7
+         * is allocatable and may hold a live value. */
+        int scratch = (src1 == 15) ? 14 : 15;
         x86_emit_fp_mov(c, scratch, src2);
         x86_emit_fp_mov(c, dst, src1);
         src2 = scratch;
@@ -2806,8 +2811,10 @@ static void x86_emit_fp_mul(ZeroCCCompiler *c, int dst, int src1, int src2) {
 
 static void x86_emit_fp_div(ZeroCCCompiler *c, int dst, int src1, int src2) {
     if (dst == src2 && dst != src1) {
-        /* Non-commutative: moving src1 to dst would overwrite src2. Use xmm7 as scratch. */
-        int scratch = 7;
+        /* Non-commutative: moving src1 to dst would overwrite src2. Use a
+         * reserved scratch (xmm15, or xmm14 when src1 sits in xmm15); xmm7
+         * is allocatable and may hold a live value. */
+        int scratch = (src1 == 15) ? 14 : 15;
         x86_emit_fp_mov(c, scratch, src2);
         x86_emit_fp_mov(c, dst, src1);
         src2 = scratch;
