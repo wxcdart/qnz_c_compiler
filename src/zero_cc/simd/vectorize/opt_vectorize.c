@@ -1,4 +1,4 @@
-#include "zero_cc/opt/opt_vectorize.h"
+#include "zero_cc/simd/vectorize/opt_vectorize.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

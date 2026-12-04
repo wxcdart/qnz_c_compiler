@@ -91,7 +91,7 @@ stage B.)
   `int128`) are nullable pointers; guard with
   `BE(c)->group && BE(c)->group->field`.
 
-## 5. Vectorizer (`opt/opt_vectorize.c`, `opt/opt_slp.c`)
+## 5. Vectorizer (`simd/vectorize/opt_vectorize.c`, `simd/slp/opt_slp.c`)
 
 Auto-vectorization handles, on x86-64: unit-stride loops with constant or
 runtime trip count, loop-invariant constant operands at 128/256/512 bits,

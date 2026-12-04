@@ -1,7 +1,7 @@
 /* AVX-512VL 128/256-bit masked forms (Sprint 286): masked arithmetic, integer ops, blends, loads, stores and integer compares producing opmasks.
  * Split out of ast_lowering_builtins.c (2026-12-02); the lowering
  * blocks below are verbatim moves inside this handler wrapper. */
-#include "zero_cc/ir/ast_lowering_simd.h"
+#include "zero_cc/simd/builtins/ast_lowering_simd.h"
 
 bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            ZeroCCASTNode *node, const char *suf, int *out_temp) {

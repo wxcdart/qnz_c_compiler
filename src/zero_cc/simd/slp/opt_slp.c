@@ -1,4 +1,4 @@
-#include "zero_cc/opt/opt_slp.h"
+#include "zero_cc/simd/slp/opt_slp.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>

@@ -187,7 +187,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
       - **Cross-TU inlining (`ast_lowering_call.c`, `type_info.h`)**: enabled at `-O1`+ under `-flto` for non-weak inline candidates without cross-TU local `static` symbol references (`lto_can_cross_inline`); resolves semantic `TypeInfo` entries through `lowering.inlining.perm_arena` and `c->lto_perm_arena` and propagates constant call-site arguments (`inlining.param_is_const`) into inlined bodies.
       - **Global Constant Propagation & 3-Round Fixpoint**: scalar integer globals that are never modified, address-taken, or relocated in `.data` become `lto_is_const_val`; 3 fixpoint rounds compute pure constant returns (`lto_is_const_ret`) and IPCP constant parameters (`lto_param_is_const`) across live reachable branches.
       - **Dead Branch & Demand-Driven Elimination (`ast_lowering_{ctrl,expr,stmt,call}.c`, `riscv64.c`, `x86_64.c`)**: constant-condition `if`/`?:` arms and unreachable post-terminator block statements (`lower_stmt_block`, guarding `NODE_LABEL`/`NODE_CASE`/`NODE_DEFAULT`) are skipped prior to IR/relocation emission, and only functions/globals reachable from program roots are lowered; unreached symbols are marked `lto_eliminated`. Note that direct-call emitters (`riscv64_emit_call`, `x86_emit_call`) check `(!fn->lto_defer || fn->lto_lowered)` before early-patching offsets so worklist lowering order stays relocation-safe.
-13. **Auto-Vectorization (`src/zero_cc/opt/opt_vectorize.c`, Sprint 174; Scalable Loop Auto-Vectorization Sprint 207)**
+13. **Auto-Vectorization (`src/zero_cc/simd/vectorize/opt_vectorize.c`, Sprint 174; Scalable Loop Auto-Vectorization Sprint 207)**
     - `-O3` only (priority 75: after loop unrolling). Transforms countable loops into SIMD vector operations.
     - **Fixed-Width Vectorization with Remainder Peeling**:
       - Targets 128-bit SSE/NEON/RVV, 256-bit AVX2, and 512-bit AVX-512.
@@ -209,7 +209,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
         - RISC-V RVV: Hardware constant strided vector loads and stores via `vlse32.v` / `vsse32.v` (32-bit) and `vlse64.v` / `vsse64.v` (64-bit).
       - Integrates with both vector arithmetic loops and horizontal reduction loops (`sum += a[2*i]`), supporting peeled remainder loops when iteration counts are not multiples of the vector width.
     - **SLP (Superword-Level Parallelism) Vectorization (Sprint 212 / Sprint 224)**:
-      - Implements straight-line basic block SIMD auto-vectorization without requiring loops (`src/zero_cc/opt/opt_slp.c`).
+      - Implements straight-line basic block SIMD auto-vectorization without requiring loops (`src/zero_cc/simd/slp/opt_slp.c`).
       - Scans basic blocks for isomorphic operation groups across 128-bit vector lanes: 4x32-bit integer/float operations or 2x64-bit double operations.
       - Discovers contiguous memory store groups by resolving address base and monotonic offsets (`resolve_ptr_addr`), tracking through local frame slots and pointer arithmetic.
       - Supports vector memory copies (consecutive loads stored to consecutive addresses) and packed vector arithmetic (`OP_VPADDD`, `OP_VPSUBD`, `OP_VPMULLD`, `OP_VADDPS`, `OP_VSUBPS`, `OP_VMULPS`, `OP_VDIVPS`, `OP_VADDPD`, `OP_VSUBPD`, `OP_VMULPD`, `OP_VDIVPD`, `OP_VANDPS`, `OP_VORPS`, `OP_VXORPS`).
@@ -253,7 +253,7 @@ Sprint 264 extends the compiler's vectorization subsystem with 256-bit AVX and A
 - **x86-64 Hardware VEX Emitters (`src/zero_cc/isa/x86_64.c`, `src/zero_cc/isa/x86_64_asm.c`)**:
   - Raw binary VEX emitters: uses 2-byte VEX (`0xC5`) or 3-byte VEX (`0xC4`) prefixes with `L=1` (256-bit vector length) across YMM registers `%ymm0..%ymm15`.
   - Epilogue `vzeroupper`: automatically emitted in `x86_emit_epilogue` and `x86_emit_epilogue_asm` when `c->used_avx` is asserted, eliminating AVX-to-SSE transition penalties.
-- **Loop Auto-Vectorizer Scaling (`src/zero_cc/opt/opt_vectorize.c`)**:
+- **Loop Auto-Vectorizer Scaling (`src/zero_cc/simd/vectorize/opt_vectorize.c`)**:
   - Updated `get_vec_op` to route 8-bit, 16-bit, and 32-bit integer scalar arithmetic to 256-bit AVX2 opcodes when `is_256` is enabled.
   - Sized loop vectorization width to 32 (8-bit bytes), 16 (16-bit words), and 8 (32-bit dwords / floats) when target has `-mavx2`.
 - **Verification**: `test/jit/avx2_vectorize.c` verified across `-O0..-O3` in both JIT and AOT modes.

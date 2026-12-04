@@ -1,7 +1,7 @@
 /* Generic 128/256-bit vendor forms: 256_ arithmetic, load128/store128, set1_, min/max, abs, fused multiply-add/sub and set_lane_.
  * Split out of ast_lowering_builtins.c (2026-12-02); the lowering
  * blocks below are verbatim moves inside this handler wrapper. */
-#include "zero_cc/ir/ast_lowering_simd.h"
+#include "zero_cc/simd/builtins/ast_lowering_simd.h"
 
 bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                           ZeroCCASTNode *node, const char *suf, int *out_temp) {

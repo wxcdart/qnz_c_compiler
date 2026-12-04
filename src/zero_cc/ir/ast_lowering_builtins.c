@@ -8,7 +8,7 @@
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
-#include "zero_cc/ir/ast_lowering_simd.h"
+#include "zero_cc/simd/builtins/ast_lowering_simd.h"
 
 
 

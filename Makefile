@@ -81,10 +81,10 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/ast_lowering_lvalue.o \
 	src/zero_cc/ir/ast_lowering_call.o \
 	src/zero_cc/ir/ast_lowering_builtins.o \
-	src/zero_cc/ir/ast_lowering_simd_common.o \
-	src/zero_cc/ir/ast_lowering_simd_avx512vl.o \
-	src/zero_cc/ir/ast_lowering_simd_avx512.o \
-	src/zero_cc/ir/ast_lowering_simd_generic.o \
+	src/zero_cc/simd/builtins/ast_lowering_simd_common.o \
+	src/zero_cc/simd/builtins/ast_lowering_simd_avx512vl.o \
+	src/zero_cc/simd/builtins/ast_lowering_simd_avx512.o \
+	src/zero_cc/simd/builtins/ast_lowering_simd_generic.o \
 	src/zero_cc/ir/ast_lowering_builtin_helpers.o \
 	src/zero_cc/ir/ast_lowering_varargs.o \
 	src/zero_cc/ir/ast_lowering_assign.o \
@@ -122,8 +122,8 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/opt/opt_loop_unswitch.o \
 	src/zero_cc/opt/opt_loop_unroll.o \
 	src/zero_cc/opt/opt_temp_renumber.o \
-	src/zero_cc/opt/opt_vectorize.o \
-	src/zero_cc/opt/opt_slp.o \
+	src/zero_cc/simd/vectorize/opt_vectorize.o \
+	src/zero_cc/simd/slp/opt_slp.o \
 	src/zero_cc/opt/cfg.o \
 	src/zero_cc/opt/opt_pgo.o \
 	src/zero_cc/jit/pgo_runtime.o \
@@ -215,6 +215,7 @@ PARSER_HEADERS = src/zero_cc/parser/parser.h src/zero_cc/types/types.h \
 	$(wildcard src/zero_cc/parser/*.h) \
 	$(wildcard src/zero_cc/ir/*.h) \
 	$(wildcard src/zero_cc/opt/*.h) \
+	$(wildcard src/zero_cc/simd/*/*.h) \
 	$(wildcard src/zero_cc/types/*.h) \
 	$(wildcard src/zero_cc/jit/*.h) \
 	$(wildcard src/zero_cc/common/*.h)

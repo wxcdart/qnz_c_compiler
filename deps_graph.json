@@ -4543,7 +4543,7 @@
         "stdio.h"
       ]
     },
-    "zero_cc/opt/opt_vectorize.c": {
+    "zero_cc/simd/vectorize/opt_vectorize.c": {
       "functions_called": [
         "analyze_loop_for_vectorization_full",
         "get_vec_op",
@@ -4589,7 +4589,7 @@
         "string.h"
       ]
     },
-    "zero_cc/opt/opt_vectorize.h": {
+    "zero_cc/simd/vectorize/opt_vectorize.h": {
       "functions_called": [
         "opt_auto_vectorize",
         "vectorization_analyze",
@@ -7404,9 +7404,9 @@
     },
     "analyze_loop_for_vectorization_full": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "arena_alloc": {
@@ -9808,9 +9808,9 @@
     },
     "get_vec_op": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "get_vec_reg_name": {
@@ -11102,7 +11102,7 @@
         "zero_cc/opt/opt_gvn.c",
         "zero_cc/opt/opt_loop.c",
         "zero_cc/opt/opt_mem2reg.c",
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
       "defined_in": null,
       "depends_on": []
@@ -11123,7 +11123,7 @@
       "called_in": [
         "zero_cc/opt/opt_constant_fold.c",
         "zero_cc/opt/opt_constant_fold.h",
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
       "defined_in": "zero_cc/opt/opt_constant_fold.c",
       "depends_on": []
@@ -11145,7 +11145,7 @@
         "zero_cc/opt/opt_loop.c",
         "zero_cc/opt/opt_mem2reg.c",
         "zero_cc/opt/opt_pass.c",
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
       "defined_in": "zero_cc/ir/ir.c",
       "depends_on": []
@@ -11260,16 +11260,16 @@
     },
     "is_array_load": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "is_array_store": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "is_assign_op": {
@@ -11309,9 +11309,9 @@
     },
     "is_vec_arith": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "isalnum": {
@@ -12111,10 +12111,10 @@
     "opt_auto_vectorize": {
       "called_in": [
         "zero_cc/opt/opt_pass.c",
-        "zero_cc/opt/opt_vectorize.c",
-        "zero_cc/opt/opt_vectorize.h"
+        "zero_cc/simd/vectorize/opt_vectorize.c",
+        "zero_cc/simd/vectorize/opt_vectorize.h"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "opt_branch_simplify": {
@@ -15438,48 +15438,48 @@
     },
     "vectorization_analyze": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.h"
+        "zero_cc/simd/vectorize/opt_vectorize.h"
       ],
       "defined_in": null,
       "depends_on": []
     },
     "vectorization_analyze_full": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c"
+        "zero_cc/simd/vectorize/opt_vectorize.c"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "vectorization_free": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c",
-        "zero_cc/opt/opt_vectorize.h"
+        "zero_cc/simd/vectorize/opt_vectorize.c",
+        "zero_cc/simd/vectorize/opt_vectorize.h"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "vectorization_get_width": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c",
-        "zero_cc/opt/opt_vectorize.h"
+        "zero_cc/simd/vectorize/opt_vectorize.c",
+        "zero_cc/simd/vectorize/opt_vectorize.h"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "vectorization_init": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c",
-        "zero_cc/opt/opt_vectorize.h"
+        "zero_cc/simd/vectorize/opt_vectorize.c",
+        "zero_cc/simd/vectorize/opt_vectorize.h"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "vectorization_transform": {
       "called_in": [
-        "zero_cc/opt/opt_vectorize.c",
-        "zero_cc/opt/opt_vectorize.h"
+        "zero_cc/simd/vectorize/opt_vectorize.c",
+        "zero_cc/simd/vectorize/opt_vectorize.h"
       ],
-      "defined_in": "zero_cc/opt/opt_vectorize.c",
+      "defined_in": "zero_cc/simd/vectorize/opt_vectorize.c",
       "depends_on": []
     },
     "vfprintf": {
