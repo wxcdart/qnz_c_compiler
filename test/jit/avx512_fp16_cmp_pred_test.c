@@ -13,6 +13,13 @@
 #define SH(P) do { printf("sh%d: %x %x %x %x\n", P, (unsigned)_mm_cmp_sh_mask(s0, s1, P), (unsigned)_mm_cmp_sh_mask(s1, s0, P), (unsigned)_mm_cmp_sh_mask(s0, s2, P), (unsigned)_mm_cmp_sh_mask(s3, s3, P)); } while (0)
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512fp16")) {
+        printf("AVX512-FP16 not supported by host CPU (skipped)\n");
+        return 0;
+    }
+#endif
     _Float16 a[32], b[32];
     uint16_t pats[8] = {0x3C00, 0x4000, 0x7E00, 0xFC00, 0x0000, 0x8000, 0x7C00, 0xC000};
     for (int i = 0; i < 32; i++) {
