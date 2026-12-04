@@ -124,6 +124,15 @@ bool opt_adce(ZeroCCCompiler *c) {
     size_t n_instrs = ir_get_count(c);
     if (n_instrs <= 1) return false;
 
+    /* A longjmp is followed by a never-exiting spin block, so the CFG has
+     * no path to the exit from it. Post-dominators (and the control
+     * dependences built on them) are meaningless there, and the pass would
+     * delete the branch guarding the longjmp. Leave such functions alone. */
+    for (size_t i = 0; i < n_instrs; i++) {
+        Instr *lj = ir_get(c, i);
+        if (lj && lj->op == OP_LONGJMP) return false;
+    }
+
     if (!cfg_build(c)) return false;
     const int *pidom = cfg_post_idom(c);
     if (!pidom) return false;
