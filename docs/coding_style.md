@@ -215,6 +215,15 @@ warning set (include order INC010, unbounded `strcpy`/`strcat`/`sprintf`
 STR010) is driven to **0** as of the Sprint 162 style burn-down — a new
 warning regresses the tree and should be fixed, not accepted.
 
+Size and pass-header rules (stage B1): SIZ001 compares file sizes with
+`tools/verify/style_baseline.json` (error if a baselined file grows or an
+unbaselined file passes 1500 lines; a warning is reported for every file
+over 2500 as standing debt), PASS001 requires the `/* PASS: ... */` header
+in new `opt_*.c` files (baselined old files only warn), and SIZ002 counts
+functions over 150 lines (warn-only, listed with `--sizes`, no baseline).
+`--update-baseline` only lowers entries. SIZ001 and PASS001 warnings are
+counted in the summary and are not part of the "warnings are 0" rule above.
+
 ## 6. IR / optimization / codegen invariants
 
 Do not duplicate invariant knowledge here — the OKF bundle is the source of

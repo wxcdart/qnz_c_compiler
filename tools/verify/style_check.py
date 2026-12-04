@@ -38,6 +38,22 @@ Rules
                   the posix_libc.h libc pass-through wrappers are exempt
                   (not real calls). The tree is clean (0) as of Sprint 162.
 
+  SIZ001 [error|warn]  file size (docs/coding_style.md 4.1). Soft limit 1500
+                  lines, warning above 2500. A file listed in
+                  tools/verify/style_baseline.json ("max_lines") is an
+                  error only if it grows past its baseline entry; a file
+                  with no entry is an error above 1500 lines. Every file
+                  above 2500 lines is reported as a warning (standing debt).
+                  `--update-baseline` only lowers entries (a ratchet).
+  SIZ002 [warn]   function longer than 150 lines. Warn-only permanently
+                  (no baseline, no ratchet): the count is in the summary,
+                  `--sizes` lists them.
+  PASS001 [error|warn]  optimizer pass file (src/zero_cc/opt/opt_*.c)
+                  without the `/* PASS: ... */` header block within its
+                  first 30 lines. Error for a file not listed in the
+                  baseline ("pass_header_missing"), warning for listed
+                  files (backfilled as they are touched).
+
 Dormant-include allowlist (headers not yet created; see
 docs/coding_style.md §2.1): zero_elf.h, zero_posix_baremetal.h
 
@@ -52,6 +68,7 @@ otherwise.  Warnings never affect the exit code.
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -279,6 +296,106 @@ def check_file(path, fix=False):
     return errors, warnings, fixed_here
 
 
+
+# --------------------------------------------------------------------------
+# Size and pass-header rules (SIZ001 / SIZ002 / PASS001)
+# --------------------------------------------------------------------------
+
+SIZE_SOFT = 1500
+SIZE_WARN = 2500
+FUNC_SOFT = 150
+BASELINE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "style_baseline.json")
+_FUNC_START = re.compile(r"^[A-Za-z_][^;]*\)\s*\{\s*$")
+_NOT_FUNC = ("if", "for", "while", "switch", "else", "do", "typedef", "struct",
+             "union", "enum", "return")
+
+
+def load_baseline():
+    try:
+        with open(BASELINE_PATH) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    data.setdefault("max_lines", {})
+    data.setdefault("pass_header_missing", [])
+    return data
+
+
+def long_functions(lines):
+    """Heuristic: a top-level definition starts at column 0 and ends at the
+    next line that is exactly '}' (K&R layout, the house style)."""
+    out = []
+    start = None
+    name = ""
+    for i, l in enumerate(lines):
+        if start is None:
+            if _FUNC_START.match(l) and l.split()[0] not in _NOT_FUNC:
+                start, name = i, l.strip()
+        elif l.rstrip() == "}":
+            n = i - start + 1
+            if n > FUNC_SOFT:
+                out.append((start + 1, n, name))
+            start = None
+    return out
+
+
+def is_pass_file(path):
+    norm = path.replace(os.sep, "/")
+    return "/zero_cc/opt/" in "/" + norm and os.path.basename(norm).startswith("opt_") \
+        and norm.endswith(".c")
+
+
+def size_checks(path, lines, baseline):
+    """Return (errors, warnings, long_funcs, pass_missing_is_error_or_None)."""
+    errors, warnings = [], []
+    norm = path.replace(os.sep, "/")
+    n = len(lines)
+    limit = baseline["max_lines"].get(norm)
+    if limit is not None:
+        if n > limit:
+            errors.append((1, "SIZ001",
+                           f"file grew to {n} lines (baseline {limit}); split it or shrink it"))
+    elif n > SIZE_SOFT:
+        errors.append((1, "SIZ001",
+                       f"{n} lines exceeds the {SIZE_SOFT}-line soft limit for files without a baseline entry"))
+    if n > SIZE_WARN:
+        warnings.append((1, "SIZ001", f"{n} lines exceeds {SIZE_WARN} (standing debt)"))
+    pass_state = None
+    if is_pass_file(path):
+        head = "\n".join(lines[:30])
+        if "/* PASS:" not in head:
+            if norm in baseline["pass_header_missing"]:
+                pass_state = "warn"
+                warnings.append((1, "PASS001", "pass file has no /* PASS: ... */ header (baselined)"))
+            else:
+                errors.append((1, "PASS001", "pass file has no /* PASS: ... */ header in its first 30 lines"))
+    return errors, warnings
+
+
+def write_baseline(files_info, ratchet_only=True, init=False):
+    """files_info: {norm_path: (nlines, has_pass_header_or_None)}."""
+    base = load_baseline()
+    if init:
+        base = {"max_lines": {}, "pass_header_missing": []}
+        for p, (n, ph) in sorted(files_info.items()):
+            if n > SIZE_SOFT:
+                base["max_lines"][p] = n
+            if ph is False:
+                base["pass_header_missing"].append(p)
+    else:
+        for p in list(base["max_lines"]):
+            cur = files_info.get(p)
+            if cur is None or cur[0] <= SIZE_SOFT:
+                del base["max_lines"][p]
+            elif cur[0] < base["max_lines"][p]:
+                base["max_lines"][p] = cur[0]
+        base["pass_header_missing"] = [p for p in base["pass_header_missing"]
+                                       if p in files_info and files_info[p][1] is False]
+    with open(BASELINE_PATH, "w") as f:
+        json.dump(base, f, indent=1, sort_keys=True)
+        f.write("\n")
+
 # --------------------------------------------------------------------------
 # Driver
 # --------------------------------------------------------------------------
@@ -292,6 +409,12 @@ def main():
                     help="repair WS102 (trailing whitespace) and "
                          "WS103 (missing final newline) in place")
     ap.add_argument("--quiet", action="store_true", help="print failures only")
+    ap.add_argument("--sizes", action="store_true",
+                    help="list oversized files, long functions and baselined pass files")
+    ap.add_argument("--update-baseline", action="store_true",
+                    help="lower baseline entries to current sizes (never raises or adds)")
+    ap.add_argument("--init-baseline", action="store_true",
+                    help="(re)create tools/verify/style_baseline.json from the current tree")
     args = ap.parse_args()
 
     files = []
@@ -301,10 +424,33 @@ def main():
                 if n.endswith((".c", ".h")):
                     files.append(os.path.join(dp, n))
 
+    baseline = load_baseline()
     n_err = n_warn = n_fixed = 0
+    n_longfn = 0
+    long_list = []
+    info = {}
     for p in files:
         errs, warns, fixed = check_file(p, fix=args.fix)
         n_fixed += fixed
+        with open(p, "rb") as fh:
+            flines = fh.read().decode("utf-8", "replace").rstrip("\n").split("\n")
+        e2, w2 = size_checks(p, flines, baseline)
+        errs += e2
+        # per-file PASS001 baseline warnings and SIZ001 debt are summarized, not printed
+        quiet_codes = ("PASS001", "SIZ001")
+        listed = [w for w in w2 if w[1] in quiet_codes]
+        warns += [w for w in w2 if w[1] not in quiet_codes]
+        for w in listed:
+            n_warn += 1
+            if args.sizes:
+                print(f"{p}:{w[0]}: [{w[1]}, warn] {w[2]}")
+        lf = long_functions(flines)
+        n_longfn += len(lf)
+        for ln, n, nm in lf:
+            long_list.append((p, ln, n, nm))
+        info[p.replace(os.sep, "/")] = (
+            len(flines),
+            (("/* PASS:" in "\n".join(flines[:30])) if is_pass_file(p) else None))
         for ln, code, msg in sorted(errs):
             n_err += 1
             if not args.quiet or code not in ("WS102", "WS103"):
@@ -314,8 +460,19 @@ def main():
             if not args.quiet:
                 print(f"{p}:{ln}: [{code}, warn] {msg}")
 
+    if args.sizes:
+        for p, ln, n, nm in sorted(long_list, key=lambda t: -t[2]):
+            print(f"{p}:{ln}: [SIZ002, warn] function {n} lines: {nm[:90]}")
+    if args.init_baseline:
+        write_baseline(info, init=True)
+        print("style_check: baseline written to " + BASELINE_PATH)
+    elif args.update_baseline:
+        write_baseline(info)
+        print("style_check: baseline ratcheted in " + BASELINE_PATH)
+
     print(f"\nstyle_check: {len(files)} files, {n_err} error(s), "
-          f"{n_warn} warning(s)" + (f", {n_fixed} line(s) fixed" if args.fix else ""))
+          f"{n_warn} warning(s)" + (f", {n_fixed} line(s) fixed" if args.fix else "")
+          + f"; {n_longfn} function(s) over {FUNC_SOFT} lines (SIZ002, warn-only, --sizes lists them)")
     return 1 if n_err else 0
 
 
