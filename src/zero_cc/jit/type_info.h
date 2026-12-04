@@ -549,9 +549,19 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
                                                 const ZeroCCASTNode *callee_node,
                                                 ZeroCCType *params_out, int max_params) {
     if (callee_fn && callee_fn->param_types && callee_fn->param_count > 0) {
-        size_t n = callee_fn->param_count;
+        /* A capturing nested function's hidden capture and nonlocal-goto
+         * pair params precede the user params; the call site passes those
+         * itself, so the user arguments marshal against the trailing
+         * (source-level) params only. */
+        size_t skip = 0;
+        if (callee_fn->is_nested &&
+            (callee_fn->nested_captured_count > 0 || callee_fn->goto_pair_count > 0)) {
+            skip = callee_fn->nested_captured_count + 2 * (size_t)callee_fn->goto_pair_count;
+            if (skip > callee_fn->param_count) skip = callee_fn->param_count;
+        }
+        size_t n = callee_fn->param_count - skip;
         if (n > (size_t)max_params) n = (size_t)max_params;
-        for (size_t i = 0; i < n; i++) params_out[i] = callee_fn->param_types[i];
+        for (size_t i = 0; i < n; i++) params_out[i] = callee_fn->param_types[skip + i];
         return (int)n;
     }
     int n = 0;

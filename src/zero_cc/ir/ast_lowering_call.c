@@ -1103,6 +1103,22 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
             bool callee_uses_sret = zero_cc_abi_type_uses_sret_fn(c, &call_ret_type, callee_is_ms_abi);
             if (callee_uses_sret && zc_target_traits(c)->sret_consumes_arg0) gp_stream = 1;  /* hidden sret ptr takes GP slot 0 */
+            /* A capturing nested callee's hidden params (by-reference
+             * captures and nonlocal-goto pairs) take GP slots ahead of the
+             * user args, so the user args' register/stack split starts
+             * after them. */
+            if (callee_is_ident &&
+                callee_fn && callee_fn->is_nested) {
+                for (size_t hci = 0; hci < callee_fn->nested_captured_count; hci++) {
+                    bool hbyref = callee_fn->nested_capture_byref && callee_fn->nested_capture_byref[hci];
+                    bool hfp = callee_fn->nested_capture_types &&
+                               (callee_fn->nested_capture_types[hci].tag == TYPE_FLOAT ||
+                                callee_fn->nested_capture_types[hci].tag == TYPE_DOUBLE);
+                    if (hbyref || !hfp) gp_stream++;
+                    else fp_stream++;
+                }
+                gp_stream += 2 * callee_fn->goto_pair_count;
+            }
             int ms_slot = callee_uses_sret ? 1 : 0;
 
             bool is_callee_variadic = (callee_fn && callee_fn->is_variadic) ||
