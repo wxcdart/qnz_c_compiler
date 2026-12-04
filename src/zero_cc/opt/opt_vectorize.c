@@ -2195,21 +2195,24 @@ static int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
     return result < 0 ? -1 : n;
 }
 
-/* Append a 16-byte splat constant to rodata; returns its offset. */
-static size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, const Instr *d) {
-    uint8_t b[16];
+/* Append a splat constant of `bytes` (16, 32 or 64) to rodata; returns its offset. */
+static size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, const Instr *d, int bytes) {
+    uint8_t b[64];
+    uint8_t e[8];
+    int esz;
     if (d->op == OP_FMOV_IMM) {
         double v; memcpy(&v, c->rodata_section.data + (size_t)d->imm64, sizeof v);
-        if (vinfo->is_double) { memcpy(b, &v, 8); memcpy(b + 8, &v, 8); }
-        else { float f = (float)v; for (int k = 0; k < 4; k++) memcpy(b + 4 * k, &f, 4); }
+        if (vinfo->is_double) { memcpy(e, &v, 8); esz = 8; }
+        else { float f = (float)v; memcpy(e, &f, 4); esz = 4; }
     } else {
         int32_t v = (int32_t)(d->imm64 ? d->imm64 : d->imm);
-        for (int k = 0; k < 4; k++) memcpy(b + 4 * k, &v, 4);
+        memcpy(e, &v, 4); esz = 4;
     }
+    for (int k = 0; k + esz <= bytes; k += esz) memcpy(b + k, e, (size_t)esz);
     size_t pad = (16 - (c->rodata_section.length % 16)) % 16;
     if (pad) { uint8_t z[16] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z, pad); }
     size_t off = c->rodata_section.length;
-    zero_cc_buf_put_bytes(&c->rodata_section, b, 16);
+    zero_cc_buf_put_bytes(&c->rodata_section, b, (size_t)bytes);
     return off;
 }
 
@@ -2241,7 +2244,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             pre_n = collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, dummy);
             g_allow_const_splat = saved;
         }
-        if (pre_n != 0 && (pre_n < 0 || is_256 || is_512 || vinfo->is_scalable ||
+        if (pre_n != 0 && (pre_n < 0 || vinfo->is_scalable ||
                            c->isa != ISA_X86_64 || vinfo->has_cond_select)) {
             return false;
         }
@@ -2450,14 +2453,14 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         if (splat_n < 0) splat_n = 0;
         for (int z = 0; z < splat_n; z++) {
             const Instr *cd = ir_get(c, splat_def[z]);
-            size_t off = splat_rodata(c, vinfo, cd);
+            size_t off = splat_rodata(c, vinfo, cd, is_512 ? 64 : (is_256 ? 32 : 16));
             int addr_t = zc_alloc_temp(c);
             int vec_t = zc_alloc_temp(c);
             splat_vec[z] = vec_t;
             Instr lea = {.op = OP_LEA_RIP, .temp_dest = (uint32_t)addr_t, .temp_src1 = TEMP_NONE,
                          .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
                          .imm = 0, .imm64 = (int64_t)off, .label_idx = 0};
-            Instr vld = {.op = OP_VLOAD, .temp_dest = (uint32_t)vec_t, .temp_src1 = (uint32_t)addr_t,
+            Instr vld = {.op = is_512 ? OP_V512_LOAD : (is_256 ? OP_V256_LOAD : OP_VLOAD), .temp_dest = (uint32_t)vec_t, .temp_src1 = (uint32_t)addr_t,
                          .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
                          .imm = 0, .imm64 = 0, .label_idx = 0};
             ir_insert_at(c, (size_t)start_idx, vld);
