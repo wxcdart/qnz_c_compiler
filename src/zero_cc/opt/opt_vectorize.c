@@ -1809,7 +1809,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
 
     /* Runtime-bound loops are only enabled for plain unit-stride loops for now;
      * strided, indexed and reduction shapes need their own validation. */
-    if (vinfo->rt_bound && (vinfo->has_strided_access || vinfo->has_indexed_access)) {
+    if (vinfo->rt_bound && (vinfo->has_indexed_access)) {
         vinfo->rt_bound = false;
         vinfo->needs_peel = false;
         if (skip_mask != skip_buf) free(skip_mask);
