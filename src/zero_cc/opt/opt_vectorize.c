@@ -1710,6 +1710,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
 
     int elem_size = has_double ? 8 : (has_int8_mem ? 1 : (has_int16_mem ? 2 : 4));
     bool strides_ok = true;
+    bool has_indexed_store = false;
     bool chains_ok = true;
     g_chain_saw_neg = false;
     bool all_aligned = true;
@@ -1743,6 +1744,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
                 continue;
             }
             vinfo->has_indexed_access = true;
+            if (is_store || is_storef) has_indexed_store = true;
         } else if (cls != 1 || scale <= 0 || (scale % elem_size) != 0) {
             strides_ok = false;
             continue;
@@ -1808,8 +1810,8 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
     }
 
     /* Runtime-bound loops are only enabled for plain unit-stride loops for now;
-     * strided, indexed and reduction shapes need their own validation. */
-    if (vinfo->rt_bound && (vinfo->has_indexed_access)) {
+     * indexed stores (scatter) stay excluded; gather loads are allowed. */
+    if (vinfo->rt_bound && has_indexed_store) {
         vinfo->rt_bound = false;
         vinfo->needs_peel = false;
         if (skip_mask != skip_buf) free(skip_mask);
