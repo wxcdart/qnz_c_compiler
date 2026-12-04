@@ -134,6 +134,67 @@ the prefix presence.
 - **No compiler warnings** on a clean `make rebuild` (the tree is warning-free
   under `-Wall -Wextra`; keep it that way).
 
+### 4.1 Size and structure (adopted by the refactor program, stage A)
+
+- **Files**: soft limit 1500 lines, warning above 2500. The checker rule
+  (SIZ001, stage B) compares against a baseline file listing today's oversized
+  files, so existing files do not fail; the baseline only ratchets down.
+  New files must stay under the soft limit.
+- **Functions**: soft limit 150 lines, warning only, permanently (SIZ002,
+  stage B). There is no ratchet: emitter and dispatch tables can be
+  legitimately long. Very long functions (the lowering and emission entry
+  points) are tracked individually in the refactor plan, not by the rule.
+- **Module prefixes for new code**: `vec_` (vectorizer), `slp_`, `simd_`
+  (SIMD builtin lowering), and `<isa>_<group>_` for backend groups
+  (`aarch64_sve_`, `x86_avx512_`). Existing names are not renamed on their own.
+
+### 4.2 Comments and pass headers
+
+- Comments explain why and state the invariant, not what the next line does.
+  A non-obvious legality check names the regression test that motivated it
+  (file name under `test/`).
+- Every optimizer pass file starts with this block (new files: required;
+  existing pass files get it as they are touched):
+
+```
+/* PASS: <name>   FILE: <path>
+ * REQUIRES:   IR shape and earlier passes it depends on
+ * PRESERVES:  what it leaves valid (CFG cache, temp uniqueness, loop shape)
+ * REFUSES:    shapes it does not touch (non-unit step, mid-body branch, ...)
+ * ASSUMES:    facts about other passes (e.g. collapse needs step 1)
+ * GATES:      tests and corpora that must pass when it changes
+ */
+```
+
+### 4.3 Refusals, assertions and debug code
+
+- A pass that cannot transform a shape refuses silently, and (from stage B)
+  reports the rejecting check through one debug macro so the reason is
+  recoverable (`ZC_VEC_DEBUG` for the vectorizer). Do not add ad-hoc prints.
+- An internal inconsistency (a state the code believes impossible) uses an
+  assert-style check that aborts in debug builds. Never approximate silently.
+- Debug code is never committed. Revert it with targeted restores of the
+  files you touched, never `git checkout -- .`.
+
+### 4.4 Numeric model
+
+- The scalar FP model holds values as doubles. A float-typed arithmetic
+  result and a float literal are rounded to single precision where they are
+  produced, by one helper (stage B2 centralizes this; until then
+  `lower_round_float_result` in `ast_lowering_internal.h` covers binary
+  expressions). A pass may never change rounding or evaluation width.
+- Float tests use exactly representable values or compare against gcc.
+
+### 4.5 Emitters
+
+- Every ISA has a machine-code emitter and a text-asm emitter for the same
+  operation. A change to one is made to both in the same commit, and the
+  commit message says so. (The stage B JIT-versus-AOT diff gate checks this.)
+- Document scratch registers. On x86-64, r10 and r11 are emitter scratch and
+  a spilled operand may already be reloaded into r10, so an emitter must not
+  use r10 as scratch for an operand that can live there. Copy the operand
+  first (see the gather/scatter fix).
+
 ## 5. Style checker (`tools/verify/style_check.py`)
 
 Ruff-style, stdlib-only, fast — codifies the rules in this file so drift is

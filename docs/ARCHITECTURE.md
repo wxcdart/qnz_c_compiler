@@ -1,0 +1,133 @@
+# ZeroCC Architecture Map
+
+A short map into the code. The OKF bundle (`docs/okf/index.md`) holds the
+detail; this file is hand-kept and must be updated in the same patch as any
+pass-order, directory or gate change. Items marked (planned) do not exist yet.
+
+## 1. Pipeline
+
+```
+source -> lexer -> preprocessor -> parser (AST arena) -> semantic (types, scopes)
+       -> AST lowering (IR, linear Instr stream) -> optimizer passes (-O1..-O3)
+       -> register allocation / spill -> emit: JIT machine code (--run),
+          AOT raw machine code (-c, -o), or text assembly (-S)
+       -> own ELF/PE/Mach-O writer and linker
+```
+
+Machine-code emission and text-asm emission are two separate emitters per
+ISA, selected by the output mode. They implement the same IR operations.
+
+## 2. Directory map (src/zero_cc)
+
+| Directory | Role |
+| :--- | :--- |
+| `lexer/`, `core/` | tokens, preprocessor, pragma state, compiler state |
+| `parser/`, `semantic/`, `types/` | AST, declarations and initializers, type checking, type info |
+| `ir/` | `ir.h` opcodes and `Instr`, AST lowering (`ast_lowering_*.c`), machine-code driver (`ast_lowering_mc.c`), asm driver (`asm_emitter.c`) |
+| `opt/` | one file per optimizer pass, plus `cfg.c`, `opt_pass.c` (driver) |
+| `isa/` | per-ISA backends: `x86_64*.c`, `aarch64*.c`, `aarch32*.c`, `riscv64.c`, `riscv32.c`, `riscv_asm.c`, vtable in `isa_backend.h`, registry in `backend_registry.c`; `*_asm.c` are the text emitters |
+| `jit/` | JIT driver, compile units, ELF object writer, PGO runtime |
+| `linker/` | own linker, ELF/PE/COFF/Mach-O readers and writers |
+| `dwarf/`, `driver/`, `common/` | debug info, CLI driver, arena and hash table helpers |
+
+Outside src: `zero_rt/` (runtime library), `test/` (tests by category),
+`tools/` (gates and analysis), `docs/okf/` (knowledge bundle).
+
+## 3. Optimizer pass order
+
+`opt_run_passes` (`src/zero_cc/opt/opt_pass.c`) walks the table
+`g_opt_passes` in order and repeats the whole walk until no pass changes the
+instruction count, at most 10 iterations. A pass that depends on another
+pass's output therefore sees it on the next iteration, not necessarily in
+the same one (for example loop collapse can run after vectorization in a
+later iteration, which is why it must only merge unit-step loops). The CFG
+cache is invalidated after every pass.
+
+| Order | Pass | Level |
+| :--- | :--- | :--- |
+| 10 | constant_fold | O1 |
+| 15 | peephole | O1 |
+| 20 | flag_dce | O1 |
+| 30 | dce | O1 |
+| 35 | copy_prop | O1 |
+| 40 | mem2reg | O1 |
+| 42 | dse | O1 |
+| 43 | escape | O2 |
+| 45 | cse | O2 |
+| 48 | sccp | O2 |
+| 50 | gvn | O2 |
+| 52 | adce | O2 |
+| 55 | licm | O2 |
+| 56 | loop_unswitch | O3 |
+| 57 | loop_idiom | O2 |
+| 58 | branchless | O3 |
+| 59 | loop_delete | O3 |
+| 60 | strength_reduction | O3 |
+| 65 | branch_simplify | O3 |
+| 66 | loop_peel | O3 |
+| 67 | loop_fusion, loop_collapse | O3 |
+| 68 | auto_vectorize | O3 |
+| 69 | slp_vectorize | O3 |
+| 70 | loop_unroll | O3 |
+
+(The table in `opt_pass.c` is the source of truth. A generated version of
+this table with each pass's requires/preserves/refuses fields is planned,
+stage B.)
+
+## 4. IR invariants that have caused bugs
+
+- `ir_emit_je(cond)` jumps when `cond` is 0.
+- Pinned return registers (`VREG_0`, `VREG_2`) must be written last.
+- Integer values are kept sign-extended to 64 bits in temps.
+- Temps are heavily reused, so an analysis must be position-aware: a temp
+  number does not identify one value.
+- The scalar FP model holds float and double as doubles; float-typed results
+  are rounded to single precision where produced (section 7).
+- x86-64 emitters use r10 and r11 as scratch; a spilled operand may already
+  be in r10 (see `docs/coding_style.md` 4.5).
+- A pass that deletes branches must treat `OP_LONGJMP` functions
+  conservatively (ADCE skips them).
+- Backend optional groups (`simd128`, `simd256`, `avx512`, `sve`, `rvv`,
+  `int128`) are nullable pointers; guard with
+  `BE(c)->group && BE(c)->group->field`.
+
+## 5. Vectorizer (`opt/opt_vectorize.c`, `opt/opt_slp.c`)
+
+Auto-vectorization handles, on x86-64: unit-stride loops with constant or
+runtime trip count, loop-invariant constant operands at 128/256/512 bits,
+integer sum reductions, some strided shapes, and gather loads (runtime trip
+count included). NEON, SVE (fixed 128-bit fallback) and RVV have their own op
+tables. Not vectorized: scatter and indexed stores in runtime-bound loops,
+dot and float reductions, int8/int16 constants. Anything not recognized is
+left scalar without a message (a reason-code facility is planned, stage B).
+
+## 6. Backends
+
+Each ISA fills a `ZeroCCISABackend` vtable (`isa/isa_backend.h`): a core
+group plus optional groups. Every ISA has both machine-code emitters and
+text-asm emitters. Capability differences are expressed by NULL groups.
+
+## 7. Numeric model
+
+Scalar float arithmetic is evaluated in the double-width model and rounded to
+single precision for float-typed results and literals
+(`lower_round_float_result`, `ir/ast_lowering_internal.h`). Open sites are
+listed in the refactor plan; centralizing them is stage B2.
+
+## 8. Gate map
+
+See `AGENTS.md` section 6 (change class to gate). SIMD-specific gates today:
+`tools/verify/vec_corpus.py`, `vec_corpus_int.py`, `make test-avx512`,
+`make test-neon-qemu`, `make test-sve-qemu`, `make test-rvv-qemu`; a single
+`make test-simd` target is planned (stage B).
+
+## 9. Debugging
+
+- `tools/analysis/pytrace.py` for crashes (no gdb).
+- `zerocc -dump-ir` dumps IR before optimization; `--profile-opts` times passes.
+- Run the failing test at each `-O` level in JIT and AOT; compare with gcc.
+- Pass bisect and a verifier (`-fverify-ir`) are planned, stage B.
+
+## 10. Patch workflow
+
+See `AGENTS.md` section 7.

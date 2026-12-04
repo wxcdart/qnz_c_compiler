@@ -120,3 +120,40 @@ When completing a feature, bug fix, or architectural change:
 2. Run `python3 tools/okf/okf.py update <page.md> --log "Summary"` to bump timestamps and append to `docs/okf/log.md` (and update `docs/CHANGELOG.md`).
 3. Run `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index` to verify YAML frontmatter schemas, relative markdown links, and graph reachability.
 4. To bootstrap the OKF skill and rules in a new repo using this portable script: `python3 tools/okf/okf.py setup --repo /path/to/repo --copy-script`.
+
+## 5. Code Map
+
+Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the pipeline, the pass order, the directory map, the IR invariants and the gate map. It is hand-kept: update it in the same patch as any pass-order, directory or gate change. The OKF bundle (section 1) stays the detailed knowledge base; ARCHITECTURE.md is the short map into it.
+
+## 6. Change Class to Gate
+
+Run the gates that match what you touched. Until `make test-simd` exists (refactor stage B), run the SIMD items directly.
+
+| Change | Gates |
+| :--- | :--- |
+| Any optimizer pass | `make test`, `make test-opt` |
+| Vectorizer, SLP or loop passes | the row above, plus `python3 tools/verify/vec_corpus.py`, `python3 tools/verify/vec_corpus_int.py`, `make test-avx512` (x86 vector ops), `make test-neon-qemu`, `make test-sve-qemu`, `make test-rvv-qemu` |
+| An emitter (machine code or text) | `make test`, `make test-opt`, `make test-isa-qemu`; EVEX or `OP_V512_*`: `make test-avx512`; change both emitters of the pair |
+| Float lowering or conversion | `make test-torture`, `python3 tools/verify/abi_interop.py`, `make test-opt` |
+| Lowering, ABI or calls | `make test`, `make test-opt`, `python3 tools/verify/abi_interop.py`, `make test-fuzz` |
+| Parser, preprocessor, semantic | `make test`, `make test-preproc`, `python3 tools/verify/diag_battery.py` |
+| Compile-time sensitive change | `make test-perf` |
+| Anything large | `make test-self-host` fixed point |
+
+Every miscompile fix lands with a regression test named for the bug.
+
+## 7. Patch Conventions and Run Limits
+
+- One logical change per commit. Commit format `type(scope): summary`, body gives the root cause and the gate results.
+- State the base commit and, for several commits, their order. Patches are delivered as `git format-patch`, applied with `git am`. Fetch before delivering and rebase onto the current `origin/main`.
+- Never push unless asked. Stage specific paths. Never `git checkout -- .`; restore named files only.
+- Remove the stray `-` file that `tools/verify/opt_sweep.py` can leave in the repo root before committing.
+- Never run two gate chains at once (they share the test binary directory) and never rebuild or edit during one. Kill a chain early on a failure.
+- A new fix that touches a machine-code emitter also checks its text-asm twin, and the reverse.
+
+## 8. Host Toolchain Notes
+
+- `make test-avx512` and `make test-torture` need a `gcc-15` reference. A host gcc without `_Float16` or `__bf16` support cannot build `zero_rt`; put a newer gcc first in `PATH`.
+- On hosts without AVX-512 FP16, tests that need it skip their execution step (the encoding diff still runs).
+- RVV qemu runs need a qemu-user that implements the vector extension (qemu 7.2 or newer); the NEON, SVE and RVV scripts skip cleanly when qemu is missing.
+- Machine-code QEMU gates need the per-ISA musl references from `tools/toolchain/setup_musl_cross.sh`.
