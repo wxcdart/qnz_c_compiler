@@ -986,6 +986,18 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 /* GNU __int128 / __uint128_t member (Sprint 113): 16-byte
                  * scalar; __uint128_t is always unsigned. */
                 member_int128_kind = zc_name_int128_kind(type_ident);
+                if (!member_int128_kind) {
+                    /* A typedef of __int128 (`typedef unsigned __int128
+                     * u128; u128 v;`) carries the kind on the resolved
+                     * type, not the name - without this the member fell
+                     * into the generic named-type branch below and was
+                     * recorded as TYPE_STRUCT, so tag-keyed consumers
+                     * (brace initializers among them) treated it as an
+                     * aggregate and dropped its high half. */
+                    ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
+                    if (tdq && tdq->tag == TYPE_UINT128) member_int128_kind = 2;
+                    else if (tdq && tdq->tag == TYPE_INT128) member_int128_kind = 1;
+                }
                 if (member_int128_kind == 2) is_unsigned = true;
             }
             if (mt == TK_ATOMIC) {

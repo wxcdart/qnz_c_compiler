@@ -151,6 +151,30 @@ static bool zc_type_offset_is_decimal128(const ZeroCCType *t, size_t off) {
     return false;
 }
 
+/* True when the scalar leaf at byte offset `off` of aggregate `t` is
+ * __int128 / unsigned __int128 (a 16-byte integer leaf). */
+static bool zc_type_offset_is_int128(const ZeroCCType *t, size_t off) {
+    if (!t) return false;
+    if ((t->tag == TYPE_INT128 || t->tag == TYPE_UINT128) && t->size == 16) return true;
+    if (t->tag == TYPE_ARRAY && t->base) {
+        size_t el_sz = t->base->size ? t->base->size : 4;
+        return zc_type_offset_is_int128(t->base, el_sz ? (off % el_sz) : 0);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (off >= m->offset && off < m->offset + m->size) {
+                if (m->tag == TYPE_INT128 || m->tag == TYPE_UINT128) return true;
+                if (m->tag == TYPE_ARRAY && m->base) return zc_type_offset_is_int128(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
+                    return zc_type_offset_is_int128(m->base, off - m->offset);
+                return false;
+            }
+        }
+    }
+    return false;
+}
+
 /* True when the scalar leaf at byte offset `off` of aggregate `t` is _Float16. */
 static bool zc_type_offset_is_half(const ZeroCCType *t, size_t off) {
     if (!t) return false;
@@ -2756,6 +2780,34 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                         val_temp = zc_half_init_bits(c, val_temp);
                     if (abs_sz == 2 && zc_type_offset_is_bf16(&sym->type, abs_off))
                         val_temp = zc_bf16_init_bits(c, val_temp);
+                    if (zc_type_offset_is_int128(&sym->type, abs_off)) {
+                        /* __int128 element: the ABS size code caps at 8,
+                         * so store the full 16-byte value. An FP element
+                         * converts to int64 first; a narrower integer
+                         * element widens (sign/zero per its type). */
+                        if (c->last_expr_is_float) {
+                            int conv = zc_alloc_temp(c);
+                            ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
+                            val_temp = conv;
+                            c->last_expr_is_float = 0;
+                        }
+                        if (!c->last_expr_is_128) {
+                            TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
+                            int w128 = zc_alloc_temp(c);
+                            if (eti && (eti->modifiers & TYPE_MOD_UNSIGNED))
+                                ir_emit_zext64_128(c, w128, val_temp);
+                            else
+                                ir_emit_sext64_128(c, w128, val_temp);
+                            val_temp = w128;
+                        }
+                        int addr_temp = zc_alloc_temp(c);
+                        ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                        ir_emit_store128(c, val_temp, addr_temp);
+                        c->last_expr_is_float = 0;
+                        c->last_expr_is_128 = 0;
+                        cur_ref = elem_node->next;
+                        continue;
+                    }
                     if (zc_f128_active(c) &&
                         zc_type_offset_is_float128(&sym->type, abs_off)) {
                         /* __float128 element (quad model): the ABS size
@@ -2940,6 +2992,8 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                                     zc_type_offset_is_float128(&sym->type, elem_offset);
                 bool elem_is_d128 = elem_size == 16 && zc_dec_active(c) &&
                                     zc_type_offset_is_decimal128(&sym->type, elem_offset);
+                bool elem_is_i128 = elem_size == 16 &&
+                                    zc_type_offset_is_int128(&sym->type, elem_offset);
                 if (!elem_is_f128 && !elem_is_d128 && elem_is_float && !c->last_expr_is_float) {
                     int conv = zc_alloc_temp(c);
                     ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)val_temp);
@@ -2976,6 +3030,25 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     ir_emit_load128(c, t128, obj);
                     ir_emit_store128(c, t128, addr_temp);
                     c->last_expr_is_float = 0;
+                } else if (elem_is_i128) {
+                    /* __int128 leaf: store the full 16-byte value (the
+                     * generic path stores only the low 8). An FP source
+                     * was converted to int64 by the block above; a
+                     * narrower integer source widens per its signedness. */
+                    if (!c->last_expr_is_128) {
+                        TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
+                        int w128 = zc_alloc_temp(c);
+                        if (eti && (eti->modifiers & TYPE_MOD_UNSIGNED))
+                            ir_emit_zext64_128(c, w128, val_temp);
+                        else
+                            ir_emit_sext64_128(c, w128, val_temp);
+                        val_temp = w128;
+                    }
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                    ir_emit_store128(c, val_temp, addr_temp);
+                    c->last_expr_is_float = 0;
+                    c->last_expr_is_128 = 0;
                 } else if (elem_size == 1) {
                     int addr_temp = zc_alloc_temp(c);
                     ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);

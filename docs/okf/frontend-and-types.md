@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-03T23:52:53Z
+timestamp: 2026-12-04T02:04:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -527,6 +527,7 @@ In `src/zero_cc/types/type_system.h`, `ZeroCCFunction` stores parameter metadata
 - **Status (Sprints 110–113): all former remaining phases are implemented** — 128-bit arithmetic + codegen (110), the two-unit argument ABI (110), function-pointer signatures + O2-inliner 128-bit fixes (111), the `__float128` object model (112), wide `__int128` bitfields (124-bit) + 128-bit vector lanes `v2ti` + struct members (113). The `SKIP-TARGET:int128` c-torture bucket is eliminated (all 7 tests PASS; cross-ISA `make test-isa128` 144/144). `__builtin_mul_overflow` is implemented (`add`/`sub`/`mul` + `overflow_p`).
 - **C23 `<stdckdint.h>` Checked Arithmetic (Sprint 284)**: Virtual header provides `ckd_add`, `ckd_sub`, `ckd_mul` macros mapped to `__builtin_ckd_add`, `__builtin_ckd_sub`, `__builtin_ckd_mul`. Lowered in `ast_lowering_builtins.c` via pointer indirection — result written to `*result`, boolean overflow indicator returned. Supports mixed-sign and mixed-width checked arithmetic; signed subtraction overflow condition corrected. `make test-c23` passes 44/44 across `-O0`..`-O3` in JIT and AOT.
 - **64→128 widening follows the SOURCE signedness (C 6.3.1.3, Sprint 177)**: when a 64-bit value is widened to a GPR128 pair for an `__int128`/`__uint128_t` store, return, or explicit cast, the `ZEXT64_128` vs `SEXT64_128` choice keys off the **source expression's** unsignedness (`zero_cc_expr_int_info`), never the target's. An unsigned 64-bit source with the top bit set into a *signed* `__int128` target zero-extends (value preserved); keying off the target sign-extended it with an all-ones high half (fuzz seed 20261137; four sites: the 128-bit local store in `lower_stmt_decl`, the non-inlined + inlined `return` paths, and the 64→128 cast in `ast_lowering_cast.c`). Regression: `test/jit/int128_unsigned_widen.c` (swept by `make test-isa128` + `make test-fuzz`).
+- **Brace-initialized `__int128` keeps its high half on every path**: the static walker (`parser/init_common.c`) evaluates a 128-bit leaf with `zero_cc_eval_const_expr_val` (the int64 evaluator folds `(x << 64)` away) and writes the high half keyed on the leaf type's own size — `scalar_sz`/`wfull` are clamped to 8 at target resolution, so a width gate on them never fires for direct leaves. The runtime initializer stores (`ir/ast_lowering_expr.c`, both init-list paths, via `zc_type_offset_is_int128`) store128 the full leaf, widening narrower elements by source signedness. A struct member declared through a `__int128` **typedef** was recorded as `TYPE_STRUCT` (the member pre-scan in `parser/decl_struct.c` recognized the kind only by spelling); it now resolves through the typedef like `__float128`/`_Decimal`. Regression: `test/jit/int128_brace_init_test.c`.
 
 ## Flexible-Array-Member Initializers (C99 6.7.2.1, Sprint 64)
 

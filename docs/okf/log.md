@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-04T01:47:25Z
+timestamp: 2026-12-04T02:04:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2050,3 +2050,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-04 — Updated `ir-and-regalloc.md`
 - Type-tag checker flag-hygiene fixes: &&/|| is_128 leak + 128-bit condition reduction, __int128 ++/-- carry loss, __int128 ternary high-half loss
+
+## 2026-12-04 — Updated `frontend-and-types.md`
+- int128 brace-init high-half fix: 128-bit const evaluator in the static walker, type-size-keyed high-half write, store128 runtime init leaves, typedef'd __int128 struct members recorded with their real tag
