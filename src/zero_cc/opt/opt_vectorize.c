@@ -880,6 +880,9 @@ static bool detect_loop_reduction(
                 }
             }
         }
+        /* A register accumulator is loop-carried only if the add updates it in
+         * place or its result is copied back to it; `arr[i] + invariant` is not. */
+        if (store_out < 0 && acc_out_temp != true_acc) return false;
         if (zc_temp_is_user(true_acc) && zc_temp_is_user(acc_out_temp)) {
             red_temp = (int)true_acc;
             if (store_out >= 0 && def_in >= 0) {
@@ -892,6 +895,31 @@ static bool detect_loop_reduction(
     }
 
     if (red_slot == 0x7fffffff && red_temp < 0) return false;
+
+    /* The accumulator operand of the matched add must really be the value
+     * loaded from the accumulator slot. Otherwise the add is an unrelated
+     * `arr[i] + invariant` and the true accumulation happens elsewhere. */
+    if (red_slot != 0x7fffffff) {
+        if (red_load_idx < 0) return false;
+        uint32_t cur = acc_in_temp;
+        int at = red_arith_idx;
+        bool traced = false;
+        for (int step = 0; step < 8 && cur != TEMP_NONE; step++) {
+            int dd = find_def_backward_in_loop(c, start, at, skip_mask, cur);
+            if (dd < 0) break;
+            if (dd == red_load_idx) { traced = true; break; }
+            const Instr *di = ir_get(c, dd);
+            if (!di) break;
+            if (di->op == OP_MOV_REG || di->op == OP_SEXT32 || di->op == OP_ZEXT32 ||
+                di->op == OP_CVTSS2SD || di->op == OP_CVTSD2SS) {
+                cur = (di->temp_src1 != TEMP_NONE) ? di->temp_src1 : di->temp_dest;
+                at = dd;
+            } else {
+                break;
+            }
+        }
+        if (!traced) return false;
+    }
 
     *out_arr_load_idx = arr_load_idx;
     *out_red_load_idx = red_load_idx;
@@ -1464,7 +1492,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
                     }
                 }
             } else if (!c1 && !c2 && !target_supports_scalable && state->target_isa == ISA_X86_64 &&
-                       !vinfo->is_reduction && test_idx < end && ir_get(c, end) && ir_get(c, end)->op == OP_JMP) {
+                       test_idx < end && ir_get(c, end) && ir_get(c, end)->op == OP_JMP) {
                 /* Runtime trip count on fixed-width x86: the vector loop runs to
                  * n & ~(width-1) and the cloned scalar loop handles the rest. */
                 int32_t slot1 = 0x7fffffff, slot2 = 0x7fffffff;
@@ -1499,11 +1527,36 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
                         }
                     }
                     if (init_zero) {
+                        bool is_red_rt = false;
+                        bool r_dbl_rt = false;
+                        {
+                            int rl = -1, rld = -1, rst = -1, rar = -1;
+                            int32_t rslot = 0x7fffffff;
+                            int rtemp = -1, rop = 0;
+                            bool rfp = false, rdbl = false;
+                            if (detect_loop_reduction(c, start, end, skip_mask, (int)ctr_t, cslot,
+                                                      &rl, &rld, &rst, &rar,
+                                                      &rslot, &rtemp, &rop, &rfp, &rdbl)) {
+                                is_red_rt = true;
+                                r_dbl_rt = rdbl;
+                                vinfo->is_reduction = true;
+                                vinfo->reduction_op = rop;
+                                vinfo->reduction_slot = rslot;
+                                vinfo->reduction_temp = rtemp;
+                                vinfo->red_load_idx = rld;
+                                vinfo->red_store_idx = rst;
+                                vinfo->red_arith_idx = rar;
+                                vinfo->is_reduction_fp = rfp;
+                                has_double = rdbl;
+                                has_fp = rfp;
+                            }
+                        }
                         bool has_avx = state->comp && state->comp->has_avx;
                         bool has_avx2 = state->comp && state->comp->has_avx2;
                         bool has_avx512 = state->comp && state->comp->has_avx512f;
                         int esz = has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4;
-                        int width = has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
+                        int width = is_red_rt ? (r_dbl_rt ? 2 : 4) :
+                                    has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
                                     esz == 1 ? (has_avx2 ? 32 : 16) :
                                     esz == 2 ? (has_avx2 ? 16 : 8) : state->vector_width;
                         counter_slot = cslot;
@@ -1756,7 +1809,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
 
     /* Runtime-bound loops are only enabled for plain unit-stride loops for now;
      * strided, indexed and reduction shapes need their own validation. */
-    if (vinfo->rt_bound && (vinfo->has_strided_access || vinfo->has_indexed_access || vinfo->is_reduction)) {
+    if (vinfo->rt_bound && (vinfo->has_strided_access || vinfo->has_indexed_access)) {
         vinfo->rt_bound = false;
         vinfo->needs_peel = false;
         if (skip_mask != skip_buf) free(skip_mask);
