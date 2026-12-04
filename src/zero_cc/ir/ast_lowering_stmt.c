@@ -197,12 +197,42 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
             Instr *ins = (Instr*)&ir_get_buffer(c)[i - 1];
             if (ins->op == OP_CALL) {
                 ins->alias_group |= ZC_CALL_FLAG_SIBLING;
+                /* The call result is returned as-is in the FP return
+                 * register. Drop the widening/copy that materialized it
+                 * into a model temp: when the call stays a plain call (no
+                 * tail-jump emitter, e.g. aarch64) that dead write could
+                 * be allocated to the return register and clobber the
+                 * float pattern left in its low 32 bits. */
+                for (size_t j = i; j < after_count; j++) {
+                    Instr *post = (Instr*)&ir_get_buffer(c)[j];
+                    if (post->op == OP_CVTSS2SD || post->op == OP_FMOV) {
+                        post->op = OP_NOP;
+                        post->temp_dest = TEMP_NONE;
+                        post->temp_src1 = TEMP_NONE;
+                        post->temp_src2 = TEMP_NONE;
+                    }
+                }
                 found = true;
                 break;
             }
         }
         if (!found) {
             /* Call was inlined! Emit the return of the inlined result */
+            if (cur_fn->return_type.tag == TYPE_FLOAT || cur_fn->return_type.tag == TYPE_DOUBLE) {
+                /* Float result (inlined body or an inline builtin such as
+                 * crealf): it belongs in the FP return register, narrowed
+                 * to the ABI float pattern for a `float` return. Moving it
+                 * into VREG_0 returned garbage in the integer register. */
+                int fv = (int)val_temp;
+                if (!c->last_expr_is_float) fv = zc_emit_int_to_double(c, fv, NULL);
+                if (cur_fn->return_type.tag == TYPE_FLOAT)
+                    ir_emit_cvttsd2ss(c, (uint32_t)VREG_F0, (uint32_t)fv);
+                else if (fv != VREG_F0)
+                    ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)fv);
+                c->last_expr_is_float = 1;
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return true;
+            }
             if (cur_fn->return_type.tag != TYPE_VOID) {
                 if (c->last_expr_is_float) {
                     ir_emit_fmov(c, VREG_0, val_temp);
