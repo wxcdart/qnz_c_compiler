@@ -28,6 +28,7 @@ typedef struct {
     int *defs;
     int count;
     int cap;
+    bool defs_live; /* every def in the list has been marked live */
 } TempDefs;
 
 static bool instr_is_adce_root(Instr *instr) {
@@ -276,11 +277,18 @@ bool opt_adce(ZeroCCCompiler *c) {
             }
         }
 
-        /* Propagate data dependencies: mark all definitions of used temps live */
+        /* Propagate data dependencies: mark all definitions of used temps live.
+         * A full scan leaves every def of t live, so once one scan has run,
+         * later uses of t would re-walk the whole list only to find is_live
+         * already set on every entry - skip them via defs_live. This matters
+         * for multi-def temps: lowering recycles a few scratch temps tens of
+         * thousands of times in large functions (temp_renumber_churn.c has
+         * temps with ~13k defs and ~13k uses), which made this loop
+         * O(uses x defs) and ADCE ~97% of the -O2/-O3 compile time there. */
         get_instruction_uses(c, (size_t)idx, ins, uses, &use_count);
         for (int u = 0; u < use_count; u++) {
             int t = uses[u];
-            if (t >= 0 && t < MAX_ADCE_VREGS) {
+            if (t >= 0 && t < MAX_ADCE_VREGS && !temp_defs[t].defs_live) {
                 for (int d = 0; d < temp_defs[t].count; d++) {
                     int def_i = temp_defs[t].defs[d];
                     if (def_i >= 0 && (size_t)def_i < n_instrs && !is_live[def_i]) {
@@ -290,6 +298,7 @@ bool opt_adce(ZeroCCCompiler *c) {
                         if (db >= 0 && db < nblocks) block_has_live[db] = true;
                     }
                 }
+                temp_defs[t].defs_live = true;
             }
         }
 

@@ -955,6 +955,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             bool member_is_long_double = false;
             bool member_is_long_long = false;
             bool member_is_float128 = false;
+            int member_decimal = 0; /* 32/64/128 for _Decimal members */
             bool member_is_func_ptr = false;
             /* Pointee prototype for a fnptr member (parsed in the scan
              * below, attached to m->base at finalization). */
@@ -967,6 +968,21 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 snprintf(type_ident, sizeof(type_ident), "%s", c->tokens[c->token_pos].str_val);
                 /* GNU __float128 member (Sprint 112). */
                 if (strcmp(type_ident, "__float128") == 0) member_is_float128 = true;
+                /* A typedef of __float128 (`typedef __float128 q_t; q_t v;`)
+                 * carries the flag on the resolved type, not the name. */
+                if (!member_is_float128) {
+                    ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
+                    if (tdq && tdq->is_float128) member_is_float128 = true;
+                }
+                /* C23 _Decimal32/64/128 member, by spelling or typedef. */
+                if (strcmp(type_ident, "_Decimal32") == 0) member_decimal = 32;
+                else if (strcmp(type_ident, "_Decimal64") == 0) member_decimal = 64;
+                else if (strcmp(type_ident, "_Decimal128") == 0) member_decimal = 128;
+                else {
+                    ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
+                    if (tdq && tdq->is_decimal)
+                        member_decimal = tdq->size == 16 ? 128 : tdq->size == 8 ? 64 : 32;
+                }
                 /* GNU __int128 / __uint128_t member (Sprint 113): 16-byte
                  * scalar; __uint128_t is always unsigned. */
                 member_int128_kind = zc_name_int128_kind(type_ident);
@@ -1148,6 +1164,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             else if (mt == TK_DOUBLE_KW || mt == TK_VOID) { base_align = 8; base_size = 8; }
             else if (mt == TK_IDENT) {
                 if (member_is_float128) { base_align = 16; base_size = 16; }
+                if (member_decimal) {
+                    base_align = member_decimal == 128 ? 16 : member_decimal == 64 ? 8 : 4;
+                    base_size = base_align;
+                }
                 if (member_int128_kind) { base_align = 16; base_size = 16; }
                 ZeroCCType *td = zero_cc_find_typedef(c, type_ident);
                 if (!td) td = zero_cc_find_struct(c, type_ident);
@@ -1380,6 +1400,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                     else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
+                    else if (mt == TK_IDENT && member_decimal) {
+                        m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
+                        m->is_decimal = true;
+                    }
                     else if (mt == TK_IDENT && member_int128_kind) {
                         m->tag = (member_int128_kind == 2 || is_unsigned) ? TYPE_UINT128 : TYPE_INT128;
                     }
@@ -1389,6 +1413,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (td && td->tag == TYPE_UNION) m->tag = TYPE_UNION;
                         else m->tag = TYPE_STRUCT;
                         if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
+                        if (td && td->is_bf16 && !is_ptr) { m->tag = TYPE_UINT16; m->is_bf16 = true; }
+                        if (td && td->is_decimal && !is_ptr) { m->tag = td->tag; m->is_decimal = true; }
                         /* By-value member: base = the struct itself. Pointer
                          * member (`t *p`): base = the pointee (C5) so the
                          * named struct's fields are available. */
@@ -1638,6 +1664,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
+                    else if (mt == TK_IDENT && member_decimal) {
+                        m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
+                        m->is_decimal = true;
+                    }
                         else if (mt == TK_IDENT && member_int128_kind) {
                             m->tag = (member_int128_kind == 2 || is_unsigned) ? TYPE_UINT128 : TYPE_INT128;
                         }
@@ -1647,6 +1677,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (td && td->tag == TYPE_UNION) m->tag = TYPE_UNION;
                             else m->tag = TYPE_STRUCT;
                             if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
+                        if (td && td->is_bf16 && !is_ptr) { m->tag = TYPE_UINT16; m->is_bf16 = true; }
+                        if (td && td->is_decimal && !is_ptr) { m->tag = td->tag; m->is_decimal = true; }
                             /* By-value member: base = the struct itself. Pointer
                              * member (`t *p`): base = the pointee (C5). */
                             if (td) {
@@ -1905,12 +1937,18 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
+                    else if (mt == TK_IDENT && member_decimal) {
+                        m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
+                        m->is_decimal = true;
+                    }
                         else if (mt == TK_IDENT) {
                             ZeroCCType *td = zero_cc_find_typedef(c, type_ident);
                             if (!td) td = zero_cc_find_struct(c, type_ident);
                             if (td && td->tag == TYPE_UNION) m->tag = TYPE_UNION;
                             else m->tag = TYPE_STRUCT;
                             if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
+                        if (td && td->is_bf16 && !is_ptr) { m->tag = TYPE_UINT16; m->is_bf16 = true; }
+                        if (td && td->is_decimal && !is_ptr) { m->tag = td->tag; m->is_decimal = true; }
                             if (td) {
                                 {
                             ZeroCCType pt = *td;
@@ -2088,12 +2126,18 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
+                    else if (mt == TK_IDENT && member_decimal) {
+                        m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
+                        m->is_decimal = true;
+                    }
                         else if (mt == TK_IDENT) {
                             ZeroCCType *td = zero_cc_find_typedef(c, type_ident);
                             if (!td) td = zero_cc_find_struct(c, type_ident);
                             if (td && td->tag == TYPE_UNION) m->tag = TYPE_UNION;
                             else m->tag = TYPE_STRUCT;
                             if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
+                        if (td && td->is_bf16 && !is_ptr) { m->tag = TYPE_UINT16; m->is_bf16 = true; }
+                        if (td && td->is_decimal && !is_ptr) { m->tag = td->tag; m->is_decimal = true; }
                             if (td) {
                                 {
                             ZeroCCType pt = *td;

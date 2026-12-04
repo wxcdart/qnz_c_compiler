@@ -455,10 +455,131 @@ void zc_emit_128_shift(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi,
     }
 }
 
+/* GNU __int128: variable-count 128-bit shift of the (lo,hi) pair
+ * (s_lo,s_hi) by the count in temp n into (dlo,dhi). Branches on
+ * n >= 64 and applies the (64-n)/(n-64) decomposition on each side;
+ * the cross-half term is masked out for n == 0, where the raw
+ * (64-n) count would be 64 and the backend's shift count masks to
+ * 6 bits. Counts >= 128 are UB in C; the n>=64 formula applies and
+ * the 64-bit shifts mask, matching common practice. */
+void zc_emit_128_shift_var(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi,
+                           int n, uint32_t op, bool signed_) {
+    int t64 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, t64, 64);
+    int ge = zc_cmp64_bool(c, n, t64, CC_GE);
+    uint16_t lab_ge = c->ir_next_label++;
+    uint16_t lab_end = c->ir_next_label++;
+    ir_emit_jne(c, (uint32_t)ge, lab_ge);
+    /* n < 64 */
+    {
+        int c64 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, c64, 64);
+        int nm = zc_alloc_temp(c);
+        ir_emit_sub(c, (uint32_t)nm, (uint32_t)c64, (uint32_t)n);   /* 64 - n */
+        int z = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, z, 0);
+        int nz = zc_cmp64_bool(c, n, z, CC_NE);
+        int mask = zc_alloc_temp(c);
+        ir_emit_neg(c, (uint32_t)mask, (uint32_t)nz);               /* n!=0 ? -1 : 0 */
+        if (op == TK_SHL) {
+            ir_emit_shl(c, (uint32_t)dlo, (uint32_t)s_lo, (uint32_t)n);
+            int b = zc_alloc_temp(c);
+            ir_emit_shr(c, (uint32_t)b, (uint32_t)s_lo, (uint32_t)nm);
+            ir_emit_and(c, (uint32_t)b, (uint32_t)b, (uint32_t)mask);
+            int a = zc_alloc_temp(c);
+            ir_emit_shl(c, (uint32_t)a, (uint32_t)s_hi, (uint32_t)n);
+            ir_emit_or(c, (uint32_t)dhi, (uint32_t)a, (uint32_t)b);
+        } else {
+            int a = zc_alloc_temp(c);
+            ir_emit_shr(c, (uint32_t)a, (uint32_t)s_lo, (uint32_t)n);
+            int b = zc_alloc_temp(c);
+            ir_emit_shl(c, (uint32_t)b, (uint32_t)s_hi, (uint32_t)nm);
+            ir_emit_and(c, (uint32_t)b, (uint32_t)b, (uint32_t)mask);
+            ir_emit_or(c, (uint32_t)dlo, (uint32_t)a, (uint32_t)b);
+            if (signed_) ir_emit_sar(c, (uint32_t)dhi, (uint32_t)s_hi, (uint32_t)n);
+            else ir_emit_shr(c, (uint32_t)dhi, (uint32_t)s_hi, (uint32_t)n);
+        }
+    }
+    ir_emit_jmp(c, lab_end);
+    ir_emit_label(c, lab_ge);
+    /* n >= 64 */
+    {
+        int c64 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, c64, 64);
+        int nm = zc_alloc_temp(c);
+        ir_emit_sub(c, (uint32_t)nm, (uint32_t)n, (uint32_t)c64);   /* n - 64 */
+        if (op == TK_SHL) {
+            ir_emit_mov_imm(c, (uint32_t)dlo, 0);
+            ir_emit_shl(c, (uint32_t)dhi, (uint32_t)s_lo, (uint32_t)nm);
+        } else if (signed_) {
+            ir_emit_sar(c, (uint32_t)dlo, (uint32_t)s_hi, (uint32_t)nm);
+            int n63 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, n63, 63);
+            ir_emit_sar(c, (uint32_t)dhi, (uint32_t)s_hi, (uint32_t)n63);
+        } else {
+            ir_emit_shr(c, (uint32_t)dlo, (uint32_t)s_hi, (uint32_t)nm);
+            ir_emit_mov_imm(c, (uint32_t)dhi, 0);
+        }
+    }
+    ir_emit_label(c, lab_end);
+}
+
 /* GNU __int128 (Sprint 109): lower a 128-bit binary op on (lo,hi) GPR128 pairs.
  * Arithmetic -> GPR128 result temp; comparison -> boolean temp. Returns
  * TEMP_NONE if the op is not handled here (caller falls through). Shifts
  * require a compile-time-constant count for this decomposition. */
+/* 128-bit / and % on GPR128 temps: call the ZeroCC-owned software
+ * routine (zero_rt, not libgcc). The operands are passed as four
+ * 64-bit integer args (a_lo, a_hi, b_lo, b_hi) in the normal
+ * integer-arg registers; the 128-bit quotient/remainder comes back
+ * in the (rax,rdx)=(VREG_0,VREG_2) return pair and is recombined
+ * into a GPR128 temp. Shared with the compound-assignment path in
+ * ast_lowering_assign.c (which used to defer /= and %= to the
+ * generic 64-bit path, silently keeping the LHS's stale high half). */
+int zc_emit_128_divmod(ZeroCCCompiler *c, int l, int r, uint32_t op, bool unsigned_) {
+    int alo = zc_alloc_temp(c); ir_emit_lo128(c, alo, l);
+    int ahi = zc_alloc_temp(c); ir_emit_hi128(c, ahi, l);
+    int blo = zc_alloc_temp(c); ir_emit_lo128(c, blo, r);
+    int bhi = zc_alloc_temp(c); ir_emit_hi128(c, bhi, r);
+    bool is_div = (op == TK_SLASH);
+    const char *fn = is_div ? (unsigned_ ? "zc_udiv128" : "zc_sdiv128")
+                            : (unsigned_ ? "zc_umod128" : "zc_smod128");
+    /* Register the zero_rt helper so the AOT object emits it as a symbol
+     * (a call target absent from the TU symbol table resolves to symbol
+     * index 0 -> `call 0 <link_error>`; the JIT resolves it via dlsym). */
+    if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+        !zero_cc_find_function(c, fn)) {
+        ZeroCCFunction *zfn = &c->functions[c->function_count++];
+        memset(zfn, 0, sizeof(*zfn));
+        snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
+        zfn->text_offset = 0;
+        zfn->returns_struct = false;
+        zfn->ret_struct_sz = 0;
+        zfn->is_prototype = true;
+        zfn->has_prototype = false;
+        zfn->is_external = true;
+        zfn->is_variadic = false;
+    }
+    ir_emit_call(c, fn);
+    ir_note_helper_call(c);
+    int at[4] = {alo, ahi, blo, bhi};
+    if (ir_get_count(c) > 0) {
+        Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
+        li->temp_dest = 4;
+        li->temp_src1 = (uint32_t)at[0];
+        li->temp_src2 = (uint32_t)at[1];
+        li->imm = IR_CALL_ARG01_REG;
+        li->cond = 0;
+        li->width = 0;
+        ir_emit_call_arg(c, (uint32_t)at[2], 0, 255);
+        ir_emit_call_arg(c, (uint32_t)at[3], 0, 255);
+    }
+    int rlo = zc_alloc_temp(c); ir_emit_mov_reg(c, rlo, VREG_0);
+    int rhi = zc_alloc_temp(c); ir_emit_mov_reg(c, rhi, VREG_2);
+    int res = zc_alloc_temp(c); ir_emit_mk128(c, res, rlo, rhi);
+    return res;
+}
+
 int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                       ZeroCCASTNode *node, ZeroCCASTNode *cl_node,
                       ZeroCCASTNode *cr_node, const TypeInfo *cl_ti,
@@ -477,8 +598,6 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     bool unsigned_ = common ? type_is_unsigned(common) : false;
 
     if (shift) {
-        if (!cr_node || cr_node->tag != NODE_INT) return TEMP_NONE;  /* const count only */
-        int64_t N = cr_node->int_val;
         int l = lower_expr(c, arena, node->left);
         int l_is128 = c->last_expr_is_128;
         if (!l_is128) {
@@ -487,11 +606,24 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             l = d;
         }
         int res = zc_alloc_temp(c);
-        if (N <= 0) { ir_emit_mov128(c, res, l); return res; }
+        if (cr_node && cr_node->tag == NODE_INT) {
+            int64_t N = cr_node->int_val;
+            if (N <= 0) { ir_emit_mov128(c, res, l); c->last_expr_is_128 = 1; return res; }
+            int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, l);
+            int s_hi = zc_alloc_temp(c); ir_emit_hi128(c, s_hi, l);
+            int dlo = zc_alloc_temp(c), dhi = zc_alloc_temp(c);
+            zc_emit_128_shift(c, dlo, dhi, s_lo, s_hi, N, op, !unsigned_);
+            ir_emit_mk128(c, res, dlo, dhi);
+            c->last_expr_is_128 = 1;
+            return res;
+        }
+        /* Variable count: the generic path would shift only the low
+         * 64 bits and drop the high half entirely. */
+        int r = lower_expr(c, arena, node->right);
         int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, l);
         int s_hi = zc_alloc_temp(c); ir_emit_hi128(c, s_hi, l);
         int dlo = zc_alloc_temp(c), dhi = zc_alloc_temp(c);
-        zc_emit_128_shift(c, dlo, dhi, s_lo, s_hi, N, op, !unsigned_);
+        zc_emit_128_shift_var(c, dlo, dhi, s_lo, s_hi, r, op, !unsigned_);
         ir_emit_mk128(c, res, dlo, dhi);
         c->last_expr_is_128 = 1;
         return res;
@@ -506,51 +638,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     if (!r_is128) { int d = zc_alloc_temp(c); if (cr_ti ? type_is_unsigned(cr_ti) : unsigned_) ir_emit_zext64_128(c, d, r); else ir_emit_sext64_128(c, d, r); r = d; }
 
     if (divmod) {
-        /* 128-bit / and %: call the ZeroCC-owned software routine (zero_rt,
-         * not libgcc). The operands are passed as four 64-bit integer args
-         * (a_lo, a_hi, b_lo, b_hi) in the normal integer-arg registers; the
-         * 128-bit quotient/remainder comes back in the (rax,rdx)=(VREG_0,VREG_2)
-         * return pair and is recombined into a GPR128 temp. */
-        int alo = zc_alloc_temp(c); ir_emit_lo128(c, alo, l);
-        int ahi = zc_alloc_temp(c); ir_emit_hi128(c, ahi, l);
-        int blo = zc_alloc_temp(c); ir_emit_lo128(c, blo, r);
-        int bhi = zc_alloc_temp(c); ir_emit_hi128(c, bhi, r);
-        bool is_div = (op == TK_SLASH);
-        const char *fn = is_div ? (unsigned_ ? "zc_udiv128" : "zc_sdiv128")
-                                : (unsigned_ ? "zc_umod128" : "zc_smod128");
-        /* Register the zero_rt helper so the AOT object emits it as a symbol
-         * (a call target absent from the TU symbol table resolves to symbol
-         * index 0 -> `call 0 <link_error>`; the JIT resolves it via dlsym). */
-        if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
-            !zero_cc_find_function(c, fn)) {
-            ZeroCCFunction *zfn = &c->functions[c->function_count++];
-            memset(zfn, 0, sizeof(*zfn));
-            snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
-            zfn->text_offset = 0;
-            zfn->returns_struct = false;
-            zfn->ret_struct_sz = 0;
-            zfn->is_prototype = true;
-            zfn->has_prototype = false;
-            zfn->is_external = true;
-            zfn->is_variadic = false;
-        }
-        ir_emit_call(c, fn);
-        ir_note_helper_call(c);
-        int at[4] = {alo, ahi, blo, bhi};
-        if (ir_get_count(c) > 0) {
-            Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
-            li->temp_dest = 4;
-            li->temp_src1 = (uint32_t)at[0];
-            li->temp_src2 = (uint32_t)at[1];
-            li->imm = IR_CALL_ARG01_REG;
-            li->cond = 0;
-            li->width = 0;
-            ir_emit_call_arg(c, (uint32_t)at[2], 0, 255);
-            ir_emit_call_arg(c, (uint32_t)at[3], 0, 255);
-        }
-        int rlo = zc_alloc_temp(c); ir_emit_mov_reg(c, rlo, VREG_0);
-        int rhi = zc_alloc_temp(c); ir_emit_mov_reg(c, rhi, VREG_2);
-        int res = zc_alloc_temp(c); ir_emit_mk128(c, res, rlo, rhi);
+        int res = zc_emit_128_divmod(c, l, r, op, unsigned_);
         c->last_expr_is_128 = 1;
         return res;
     }
@@ -946,6 +1034,97 @@ void zc_maybe_emit_shift_count_trap(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     zc_emit_ovf_trap(c, count_temp, TEMP_NONE, TEMP_NONE, w, ZC_OVF_OP_SHIFT_COUNT);
 }
 
+/* __float128 binop (quad model, x86-64): both operands convert to
+ * address-form quad objects and the operation is a libgcc-convention
+ * helper call. Comparisons call the __*tf2 family and test the
+ * three-way result against 0 with the matching condition. Returns
+ * TEMP_NONE for operators with no quad form (the caller falls
+ * through to the legacy path). */
+/* C23 decimal binop: helper-call lowering on BID value forms. The
+ * compare helpers return libgcc's sign/zero convention (see
+ * soft_decimal.c): eq/ne return 0 iff equal; lt/le return -1 iff the
+ * relation holds (else 0 / +1); gt/ge return +1 iff it holds. */
+static int zc_lower_binop_dec(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
+    uint32_t op = node->aux.op;
+    const char *fn = NULL;
+    int cmp_test = -1; /* 0: ==0, 1: !=0, 2: <0, 3: >0 */
+    switch (op) {
+        case TK_PLUS:  fn = "add"; break;
+        case TK_MINUS: fn = "sub"; break;
+        case TK_STAR:  fn = "mul"; break;
+        case TK_SLASH: fn = "div"; break;
+        case TK_EQ: fn = "eq"; cmp_test = 0; break;
+        case TK_NE: fn = "ne"; cmp_test = 1; break;
+        case TK_LT: fn = "lt"; cmp_test = 2; break;
+        case TK_LE: fn = "le"; cmp_test = 2; break;
+        case TK_GT: fn = "gt"; cmp_test = 3; break;
+        case TK_GE: fn = "ge"; cmp_test = 3; break;
+        default: return TEMP_NONE;
+    }
+    TypeInfo *res_ti = ast_node_get_typeinfo(c, node);
+    int width = zc_dec_width_ti(res_ti);
+    if (!width) {
+        /* Comparison: the result type is int; take the operand width. */
+        ZeroCCASTNode *ln = zero_cc_ast_get(arena, node->left);
+        ZeroCCASTNode *rn = zero_cc_ast_get(arena, node->right);
+        int lw = zc_dec_width_ti(ast_node_get_typeinfo(c, ln));
+        int rw = zc_dec_width_ti(ast_node_get_typeinfo(c, rn));
+        width = lw > rw ? lw : rw;
+    }
+    if (!width) return TEMP_NONE;
+    int a = zc_dec_lower_value(c, arena, node->left, width);
+    int b = zc_dec_lower_value(c, arena, node->right, width);
+    if (cmp_test >= 0) {
+        int r = zc_emit_dec_cmp_call(c, width, fn, a, b);
+        int z = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, (uint32_t)z, 0);
+        int res = zc_alloc_temp(c);
+        ir_emit_cmp(c, (uint32_t)r, (uint32_t)z);
+        ir_emit_cond_set(c, (uint32_t)res,
+                         cmp_test == 0 ? CC_EQ : cmp_test == 1 ? CC_NE :
+                         cmp_test == 2 ? CC_LT : CC_GT);
+        c->last_expr_is_float = 0;
+        return res;
+    }
+    int r = zc_emit_dec_binop(c, width, fn, a, b);
+    c->last_expr_is_float = (width == 64);
+    return r;
+}
+
+static int zc_lower_binop_f128(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
+    uint32_t op = node->aux.op;
+    const char *fn = NULL;
+    int cmp_cc = -1;
+    switch (op) {
+        case TK_PLUS:  fn = "__addtf3"; break;
+        case TK_MINUS: fn = "__subtf3"; break;
+        case TK_STAR:  fn = "__multf3"; break;
+        case TK_SLASH: fn = "__divtf3"; break;
+        case TK_EQ: fn = "__eqtf2"; cmp_cc = CC_EQ; break;
+        case TK_NE: fn = "__netf2"; cmp_cc = CC_NE; break;
+        case TK_LT: fn = "__lttf2"; cmp_cc = CC_LT; break;
+        case TK_LE: fn = "__letf2"; cmp_cc = CC_LE; break;
+        case TK_GT: fn = "__gttf2"; cmp_cc = CC_GT; break;
+        case TK_GE: fn = "__getf2"; cmp_cc = CC_GE; break;
+        default: return TEMP_NONE;
+    }
+    int a = zc_f128_lower_value(c, arena, node->left);
+    int b = zc_f128_lower_value(c, arena, node->right);
+    if (cmp_cc >= 0) {
+        int r = zc_emit_f128_cmp_call(c, fn, a, b);
+        int z = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, z, 0);
+        int res = zc_alloc_temp(c);
+        ir_emit_cmp(c, (uint32_t)r, (uint32_t)z);
+        ir_emit_cond_set(c, (uint32_t)res, cmp_cc);
+        c->last_expr_is_float = 0;
+        return res;
+    }
+    int r = zc_emit_f128_binop(c, fn, a, b);
+    c->last_expr_is_float = 0;
+    return r;
+}
+
 int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* C99 6.5.5 complex arithmetic: both operands are complex
          * (an address-form 2-part object: real half first) or scalar
@@ -981,6 +1160,24 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     int r64 = zc_lower_binop64(c, arena, node);
                     if (r64 != TEMP_NONE) { c->last_expr_is_float = 0; return r64; }
                 }
+            }
+            /* C23 decimal: helper-call lowering on BID value forms.
+             * Intercepts before the scalar FP paths, which would
+             * reinterpret the BID pattern as a binary double. */
+            if (zc_dec_active(c) &&
+                ((cl_ti && cl_ti->is_decimal) || (cr_ti && cr_ti->is_decimal) ||
+                 (cres_ti && cres_ti->is_decimal))) {
+                int dr = zc_lower_binop_dec(c, arena, node);
+                if (dr != TEMP_NONE) return dr;
+            }
+            /* __float128 (quad model, x86-64): helper-call lowering on
+             * address-form objects. Intercepts before the complex and
+             * scalar paths, which would read the low double half. */
+            if (zc_f128_active(c) &&
+                ((cl_ti && cl_ti->is_float128) || (cr_ti && cr_ti->is_float128) ||
+                 (cres_ti && cres_ti->is_float128))) {
+                int qr = zc_lower_binop_f128(c, arena, node);
+                if (qr != TEMP_NONE) return qr;
             }
             bool is_cx_eqne = (node->aux.op == TK_EQ || node->aux.op == TK_NE) &&
                               cl_ti && cr_ti &&

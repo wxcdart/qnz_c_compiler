@@ -175,9 +175,92 @@ static inline uint16_t zero_cc_double_to_half_bits(double d) {
     return (uint16_t)(sign | (uint32_t)m);
 }
 
+/* double -> bfloat16 bits, round-to-nearest-even, SINGLE rounding:
+ * the 52-bit double mantissa is rounded directly to bfloat16's 7-bit
+ * mantissa (bfloat16 shares float's 8-bit exponent, bias 127).
+ * Mirrors the runtime __truncdfbf2 in zero_rt/core/soft_float.c;
+ * keep the two in sync. */
+static inline uint16_t zero_cc_double_to_bf16_bits(double d) {
+    union { double d; uint64_t u; } v;
+    v.d = d;
+    uint64_t x = v.u;
+    uint32_t sign = (uint32_t)((x >> 48) & 0x8000u);
+    int exp = (int)((x >> 52) & 0x7ffu);
+    uint64_t man = x & 0xfffffffffffffull;   /* 52 fraction bits */
+    if (exp == 0x7ff) {
+        /* Inf stays Inf; NaN keeps a payload (quiet bit + top bits). */
+        if (man) return (uint16_t)(sign | 0x7f80u | 0x0040u | (uint32_t)(man >> 46));
+        return (uint16_t)(sign | 0x7f80u);
+    }
+    if (exp == 0) return (uint16_t)sign;  /* zero / subnormal double -> +-0 */
+    int e = exp - 1023;                   /* unbiased exponent */
+    if (e > 127) return (uint16_t)(sign | 0x7f80u);   /* overflow -> Inf */
+    uint64_t sig = man | 0x10000000000000ull;         /* 53-bit significand */
+    if (e >= -126) {
+        /* Normal bf16: round the significand from 53 to 8 bits, RNE. */
+        uint64_t m = sig >> 45;
+        uint64_t rem = sig & ((1ull << 45) - 1ull);
+        if (rem > (1ull << 44) || (rem == (1ull << 44) && (m & 1u))) {
+            m++;
+            if (m == 256) {   /* significand carry: bump the exponent */
+                m = 128;
+                if (++e > 127) return (uint16_t)(sign | 0x7f80u);
+            }
+        }
+        return (uint16_t)(sign | ((uint32_t)(e + 127) << 7) | (uint32_t)(m & 0x7fu));
+    }
+    /* Subnormal bf16 (or zero): the quantum is 2^-133, so the result
+     * magnitude is RNE(sig >> -(e + 81)). e >= -135 keeps the shift
+     * within the significand; below that the value is under half the
+     * quantum and rounds to (signed) zero. A result of 128 is the
+     * minimum normal (0x0080), which the encoding gives for free. */
+    if (e < -135) return (uint16_t)sign;
+    int shift = -(e + 81);                /* 46..54 */
+    uint64_t m = sig >> shift;
+    uint64_t rem = sig & ((shift >= 64) ? ~0ull : ((1ull << shift) - 1ull));
+    uint64_t halfway = 1ull << (shift - 1);
+    if (rem > halfway || (rem == halfway && (m & 1u))) m++;
+    return (uint16_t)(sign | (uint32_t)m);
+}
+
+/* bfloat16 bits -> double, exact (bf16 is the top 16 bits of a float,
+ * and float -> double is exact). */
+static inline double zero_cc_bf16_bits_to_double(uint16_t b) {
+    union { float f; uint32_t u; } v;
+    v.u = ((uint32_t)b) << 16;
+    return (double)v.f;
+}
+
 static inline ZeroCCType zero_cc_type_half(void) {
     ZeroCCType t = zero_cc_type_uint16();
     t.is_half = true;
+    return t;
+}
+static inline ZeroCCType zero_cc_type_bf16(void) {
+    ZeroCCType t = zero_cc_type_uint16();
+    t.is_bf16 = true;
+    return t;
+}
+static inline ZeroCCType zero_cc_type_float32(void) {
+    ZeroCCType t = zero_cc_type_float();
+    t.is_float32 = true;
+    return t;
+}
+/* C23 _Decimal32/64/128: BID bit patterns in float/double-shaped
+ * objects (4/8/16 bytes, xmm ABI like float/double/__float128). */
+static inline ZeroCCType zero_cc_type_decimal32(void) {
+    ZeroCCType t = zero_cc_type_float();
+    t.is_decimal = true;
+    return t;
+}
+static inline ZeroCCType zero_cc_type_decimal64(void) {
+    ZeroCCType t = zero_cc_type_double();
+    t.is_decimal = true;
+    return t;
+}
+static inline ZeroCCType zero_cc_type_decimal128(void) {
+    ZeroCCType t = zero_cc_type_double();
+    t.size = 16; t.align = 16; t.is_decimal = true;
     return t;
 }
 static inline ZeroCCType zero_cc_type_nullptr(void) {
@@ -512,6 +595,8 @@ static inline bool zero_cc_type_equal(const ZeroCCType *a, const ZeroCCType *b) 
     if (a->is_long_double != b->is_long_double) return false;
     if (a->is_float128 != b->is_float128) return false;
     if (a->is_half != b->is_half) return false;
+    if (a->is_bf16 != b->is_bf16) return false;
+    if (a->is_decimal != b->is_decimal) return false;
     if (a->is_func != b->is_func) return false;
     if (a->is_func_ptr != b->is_func_ptr) return false;
 

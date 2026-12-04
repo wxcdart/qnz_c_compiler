@@ -16,6 +16,21 @@
 static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr_ref) {
     TypeInfo *cond_ti = (expr_ref != AST_NULL) ? ast_node_get_typeinfo(c, zero_cc_ast_get(arena, expr_ref)) : NULL;
     int cond_temp = lower_expr(c, arena, expr_ref);
+    if (cond_ti && cond_ti->is_float128 && zc_f128_active(c)) {
+        /* __float128 condition (quad model): the lowered value is an
+         * address-form object; truth is the exact nonzero test. */
+        int b = zc_emit_f128_to_bool(c, cond_temp);
+        c->last_expr_is_float = 0;
+        return b;
+    }
+    if (cond_ti && cond_ti->is_decimal && zc_dec_active(c)) {
+        /* Decimal condition: truth is the exact BID nonzero test
+         * (a decimal zero's pattern is a nonzero double bit pattern,
+         * so the FP path below would call 0.00dd true). */
+        int b = zc_emit_dec_to_bool(c, cond_temp, zc_dec_width_ti(cond_ti));
+        c->last_expr_is_float = 0;
+        return b;
+    }
     if (cond_ti && cond_ti->kind == TYPE_KIND_COMPLEX) {
         size_t esz = (cond_ti->details.array.base) ? type_size(cond_ti->details.array.base) : 8;
         if (esz != 4 && esz != 8) esz = 8;

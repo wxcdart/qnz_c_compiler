@@ -2159,8 +2159,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             int spill_mask = regalloc_get_spill_slot_for_temp(&c->regalloc, (uint32_t)instr->imm64);
             if (spill_mask >= 0) {
                 int32_t slot_off = c->regalloc.spill_base_offset + (spill_mask + 1) * 8;
+                /* Mask temp is VEC class: 16-byte home, see src1 reload. */
                 if ((BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
-                    BE(c)->simd128->emit_vload_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+                    BE(c)->simd128->emit_vload_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -(slot_off + 8)), out);
                 }
                 phys_mask = BE(c)->fp_scratch_reg2;
             }
@@ -2937,8 +2938,13 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         int32_t slot_off = spill_base_offset + (spill_src1 + 1) * 8;
         RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src1);
         if (rc == REG_CLASS_VEC) {
+            /* A VEC temp reserves spill slots (S, S+1); its 16-byte
+             * home is the block [-(slot_off+8), -(slot_off+8)+16) -
+             * the same layout as the GPR128 pair (second half at
+             * -slot_off-8). Accessing at -slot_off instead would
+             * overwrite slot S-1, another temp's home. */
             if ((BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
-                BE(c)->simd128->emit_vload_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+                BE(c)->simd128->emit_vload_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -(slot_off + 8)), out);
             }
             phys_src1 = BE(c)->fp_scratch_reg1;
         } else if (rc == REG_CLASS_XMM) {
@@ -2957,8 +2963,9 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         int32_t slot_off = spill_base_offset + (spill_src2 + 1) * 8;
         RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src2);
         if (rc == REG_CLASS_VEC) {
+            /* 16-byte home covers slots (S, S+1): see src1 reload. */
             if ((BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
-                BE(c)->simd128->emit_vload_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+                BE(c)->simd128->emit_vload_asm(c, BE(c)->fp_scratch_reg2, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -(slot_off + 8)), out);
             }
             phys_src2 = BE(c)->fp_scratch_reg2;
         } else if (rc == REG_CLASS_XMM) {
@@ -2977,8 +2984,9 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest);
         if (instr->op == OP_RVV_VSSE || instr->op == OP_RVV_VSUXEI || instr->op == OP_V128_SCATTER) {
             int32_t slot_off = spill_base_offset + (spill_dst + 1) * 8;
+            /* temp_dest is VEC class here: 16-byte home, see src1 reload. */
             if ((BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
-                BE(c)->simd128->emit_vload_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+                BE(c)->simd128->emit_vload_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -(slot_off + 8)), out);
             }
             phys_dst = BE(c)->fp_scratch_reg1;
         } else if (rc == REG_CLASS_VEC || rc == REG_CLASS_XMM) {
@@ -3054,8 +3062,9 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
                 BE(c)->core.emit_store_asm(c, g64_dhi, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off + 4), out);
             }
         } else if (regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest) == REG_CLASS_VEC) {
+            /* 16-byte home covers slots (S, S+1): see src1 reload. */
             if ((BE(c)->simd128 && BE(c)->simd128->emit_vstore_asm)) {
-                BE(c)->simd128->emit_vstore_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+                BE(c)->simd128->emit_vstore_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -(slot_off + 8)), out);
             }
         } else if (regalloc_get_class_for_temp(&c->regalloc, instr->temp_dest) == REG_CLASS_XMM) {
             if (BE(c)->core.emit_store_fp_asm) {

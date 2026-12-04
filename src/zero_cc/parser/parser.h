@@ -125,6 +125,17 @@ typedef struct ZeroCCASTNode {
      * exceed strlen(s.str) when the literal contains embedded NUL bytes. */
     size_t s_len;
 
+    /* NODE_FLOAT: 1-based index into c->quad_consts holding the
+     * literal's correctly-rounded binary128 pattern (Q / f128 / f64x
+     * suffixed literals only; 0 = none). Kept OUTSIDE the payload
+     * union for the same reason as s_len. */
+    uint32_t quad_idx;
+
+    /* NODE_FLOAT: 1-based index into c->quad_consts holding the
+     * literal's BID pattern (df/dd/dl suffixed literals only;
+     * 0 = none). The width comes from the node's decimal TypeInfo. */
+    uint32_t dec_idx;
+
     /* Payload */
     union {
         int64_t  int_val;

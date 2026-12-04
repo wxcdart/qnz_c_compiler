@@ -117,9 +117,44 @@ if [ "$ARCH" = "riscv32" ]; then
  * the rv32 link line; this shim supplies only the __tf2 (long double /
  * __float128) helpers that zero_rt does not cover. They abort loudly if
  * reached (a full rv32 toolchain would supply real ones).
+ *
+ * The 64-bit div/mod helpers below are ALSO provided here: some cross
+ * toolchains (e.g. Ubuntu's gcc-riscv64-linux-gnu) ship no rv32 libgcc
+ * at all, and musl's own printf needs __udivdi3/__umoddi3 on the
+ * reference link line. Shift-subtract long division over 32-bit limbs:
+ * no 64-bit / or % anywhere, so the helpers never recurse into
+ * themselves. (On a toolchain whose rv32 libgcc does provide them, the
+ * archive member is simply never pulled - libc.a's references resolve
+ * to whichever provider the linker reaches first in the shim archive
+ * only for otherwise-undefined symbols.)
  */
 #include <stdint.h>
 static void __trap(void) { __builtin_trap(); }
+static void udivmod64(uint64_t n, uint64_t d, uint64_t *pq, uint64_t *pr) {
+    uint64_t q = 0, r = 0;
+    for (int i = 63; i >= 0; i--) {
+        r = (r << 1) | ((n >> i) & 1u);
+        if (r >= d) { r -= d; q |= (uint64_t)1 << i; }
+    }
+    if (pq) *pq = q;
+    if (pr) *pr = r;
+}
+uint64_t __udivdi3(uint64_t n, uint64_t d) { uint64_t q; udivmod64(n, d, &q, 0); return q; }
+uint64_t __umoddi3(uint64_t n, uint64_t d) { uint64_t r; udivmod64(n, d, 0, &r); return r; }
+int64_t __divdi3(int64_t n, int64_t d) {
+    uint64_t q; int neg = 0;
+    uint64_t un = n < 0 ? (neg = 1, 0 - (uint64_t)n) : (uint64_t)n;
+    uint64_t ud = d < 0 ? (neg = !neg, 0 - (uint64_t)d) : (uint64_t)d;
+    udivmod64(un, ud, &q, 0);
+    return neg ? (int64_t)(0 - q) : (int64_t)q;
+}
+int64_t __moddi3(int64_t n, int64_t d) {
+    uint64_t r;
+    uint64_t un = n < 0 ? 0 - (uint64_t)n : (uint64_t)n;
+    uint64_t ud = d < 0 ? 0 - (uint64_t)d : (uint64_t)d;
+    udivmod64(un, ud, 0, &r);
+    return n < 0 ? (int64_t)(0 - r) : (int64_t)r;
+}
 long double __addtf3(long double a, long double b)  { (void)a;(void)b; __trap(); }
 long double __subtf3(long double a, long double b)  { (void)a;(void)b; __trap(); }
 long double __multf3(long double a, long double b)  { (void)a;(void)b; __trap(); }

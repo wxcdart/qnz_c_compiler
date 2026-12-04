@@ -115,15 +115,15 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
         case TYPE_INT8: ti = type_char(perm); break;
         case TYPE_UINT8: ti = type_uchar(perm); break;
         case TYPE_INT16: ti = type_short(perm); break;
-        case TYPE_UINT16: ti = type_ushort(perm); if (t.is_half) ti->is_half = true; break;
+        case TYPE_UINT16: ti = type_ushort(perm); if (t.is_half) ti->is_half = true; if (t.is_bf16) ti->is_bf16 = true; break;
         case TYPE_INT32: ti = type_int(perm); break;
         case TYPE_UINT32: ti = type_uint(perm); break;
         case TYPE_INT64: ti = type_long(perm); break;
         case TYPE_UINT64: ti = type_ulong(perm); break;
         case TYPE_INT128: ti = type_int128(perm); break;
         case TYPE_UINT128: ti = type_uint128(perm); break;
-        case TYPE_FLOAT: ti = type_float(perm); break;
-        case TYPE_DOUBLE: ti = type_double(perm); if (t.is_long_double) ti->is_long_double = true; if (t.is_float128) ti->is_float128 = true; break;
+        case TYPE_FLOAT: ti = type_float(perm); if (t.is_float32) ti->is_float32 = true; if (t.is_decimal) { ti->is_decimal = true; ti->dec_width = 32; } break;
+        case TYPE_DOUBLE: ti = type_double(perm); if (t.is_long_double) ti->is_long_double = true; if (t.is_float128) ti->is_float128 = true; if (t.is_decimal) { ti->is_decimal = true; ti->dec_width = (uint8_t)(t.size == 16 ? 128 : 64); } break;
         case TYPE_NULLPTR: ti = type_pointer_to(perm, type_void(perm)); break;
         case TYPE_PTR: {
             // FIX: Guard against NULL base pointer (incomplete types like FILE*)
@@ -288,6 +288,16 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
                     mt.size = t.members[i].size;
                     mt.align = t.members[i].align;
                     mt.base = NULL;
+                    /* Scalar FP-flavor flags live on the member, not in
+                     * tag/size: carry them or the field's TypeInfo reads
+                     * as a plain double/int (a __float128 member then
+                     * lowers through the double model). */
+                    mt.is_float128 = t.members[i].is_float128;
+                    mt.is_long_double = t.members[i].is_long_double;
+                    mt.is_half = t.members[i].is_half;
+                    mt.is_bf16 = t.members[i].is_bf16;
+                    mt.is_decimal = t.members[i].is_decimal;
+                    mt.is_float32 = t.members[i].is_float32;
                     /* Complex scalar member (`_Complex double a;`): the
                      * member stores the doubled size but no base pointer;
                      * rebuild the complex type from the element. */
@@ -369,12 +379,12 @@ static inline ZeroCCType typeinfo_to_zero_cc_type(const TypeInfo *ti) {
         case TYPE_KIND_VOID:    t = zero_cc_type_void(); break;
         case TYPE_KIND_BOOL:    t = zero_cc_type_bool(); break;
         case TYPE_KIND_CHAR:    t = is_u ? zero_cc_type_uint8()  : zero_cc_type_char(); break;
-        case TYPE_KIND_SHORT:   t = ti->is_half ? zero_cc_type_half() : (is_u ? zero_cc_type_uint16() : zero_cc_type_int16()); break;
+        case TYPE_KIND_SHORT:   t = ti->is_bf16 ? zero_cc_type_bf16() : (ti->is_half ? zero_cc_type_half() : (is_u ? zero_cc_type_uint16() : zero_cc_type_int16())); break;
         case TYPE_KIND_INT:     t = is_u ? zero_cc_type_uint32() : zero_cc_type_int(); break;
         case TYPE_KIND_LONG:    t = is_u ? zero_cc_type_uint64() : zero_cc_type_int64(); break;
         case TYPE_KIND_INT128: t = is_u ? zero_cc_type_uint128() : zero_cc_type_int128(); break;
-        case TYPE_KIND_FLOAT:   t = zero_cc_type_float(); break;
-        case TYPE_KIND_DOUBLE:  t = ti->is_float128 ? zero_cc_type_float128() : (ti->is_long_double ? zero_cc_type_long_double() : zero_cc_type_double()); break;
+        case TYPE_KIND_FLOAT:   t = ti->is_decimal ? zero_cc_type_decimal32() : (ti->is_float32 ? zero_cc_type_float32() : zero_cc_type_float()); break;
+        case TYPE_KIND_DOUBLE:  t = ti->is_decimal ? (ti->dec_width == 128 ? zero_cc_type_decimal128() : zero_cc_type_decimal64()) : (ti->is_float128 ? zero_cc_type_float128() : (ti->is_long_double ? zero_cc_type_long_double() : zero_cc_type_double())); break;
         case TYPE_KIND_ENUM:    t = zero_cc_type_enum(ti->details.record.tag); break;
         case TYPE_KIND_FUNCTION: {
             ZeroCCType ret_t = typeinfo_to_zero_cc_type(ti->details.function.ret);
@@ -605,14 +615,18 @@ static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokT
         if (strcmp(type_name, "__float128") == 0) return zero_cc_type_float128();
         /* C23 _FloatN (Sprint 160): nearest supported width - _Float32 ->
          * float, _Float64/_Float32x -> double, _Float128/_Float64x -> the
-         * 16-byte __float128 object. _Float16/__bf16/_Float128x have no
-         * ZeroCC object model (stay unsupported). */
+         * 16-byte __float128 object. _Float128x has no ZeroCC object model
+         * (stays unsupported). */
         if (strcmp(type_name, "_Float16") == 0) return zero_cc_type_half();
-        if (strcmp(type_name, "_Float32") == 0) return zero_cc_type_float();
+        if (strcmp(type_name, "__bf16") == 0) return zero_cc_type_bf16();
+        if (strcmp(type_name, "_Float32") == 0) return zero_cc_type_float32();
         if (strcmp(type_name, "_Float64") == 0 ||
             strcmp(type_name, "_Float32x") == 0) return zero_cc_type_double();
         if (strcmp(type_name, "_Float128") == 0 ||
             strcmp(type_name, "_Float64x") == 0) return zero_cc_type_float128();
+        if (strcmp(type_name, "_Decimal32") == 0) return zero_cc_type_decimal32();
+        if (strcmp(type_name, "_Decimal64") == 0) return zero_cc_type_decimal64();
+        if (strcmp(type_name, "_Decimal128") == 0) return zero_cc_type_decimal128();
         ZeroCCType *tdef = zero_cc_find_typedef(c, type_name);
         if (!tdef) tdef = zero_cc_find_struct(c, type_name);
         if (!tdef) tdef = zero_cc_find_enum(c, type_name);
@@ -628,6 +642,8 @@ static inline bool zero_cc_type_matches_typeinfo(const ZeroCCType *zt, const Typ
     if (zt->is_long_double != ti->is_long_double) return false;
     if (zt->is_float128 != ti->is_float128) return false;
     if (zt->is_half != ti->is_half) return false;
+    if (zt->is_bf16 != ti->is_bf16) return false;
+    if (zt->is_decimal != ti->is_decimal) return false;
     if (zero_cc_type_is_unsigned(zt) != type_is_unsigned(ti)) return false;
 
     if (zero_cc_type_is_integer(zt)) return type_is_integer(ti) && zt->size == type_size(ti);

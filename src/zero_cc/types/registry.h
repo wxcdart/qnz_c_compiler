@@ -300,6 +300,21 @@ static inline ZeroCCCompiler *zero_cc_init_standard_types(ZeroCCCompiler *c) {
     zero_cc_register_typedef(c, "float", zero_cc_type_float());
     zero_cc_register_typedef(c, "double", zero_cc_type_double());
     zero_cc_register_typedef(c, "_Float16", zero_cc_type_half());
+    zero_cc_register_typedef(c, "__bf16", zero_cc_type_bf16());
+    /* C23 _FloatN aliases (Sprint 160 models): without these, name-based
+     * type resolution (e.g. the function return-type branch in
+     * jit/compile.c) misses them and defaults the type to int -
+     * `_Float32 f(...)` compiled its return conversion as float->int. */
+    zero_cc_register_typedef(c, "_Float32", zero_cc_type_float32());
+    zero_cc_register_typedef(c, "_Float64", zero_cc_type_double());
+    zero_cc_register_typedef(c, "_Float32x", zero_cc_type_double());
+    zero_cc_register_typedef(c, "_Float128", zero_cc_type_float128());
+    zero_cc_register_typedef(c, "_Float64x", zero_cc_type_float128());
+    zero_cc_register_typedef(c, "__float128", zero_cc_type_float128());
+    /* C23 decimal floating point (BID): _Decimal32/64/128. */
+    zero_cc_register_typedef(c, "_Decimal32", zero_cc_type_decimal32());
+    zero_cc_register_typedef(c, "_Decimal64", zero_cc_type_decimal64());
+    zero_cc_register_typedef(c, "_Decimal128", zero_cc_type_decimal128());
     return c;
 }
 

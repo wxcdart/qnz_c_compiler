@@ -47,6 +47,7 @@ static int get_integer_rank(const TypeInfo *t) {
 TypeInfo *type_promote(Arena *perm, const TypeInfo *t) {
     if (!t) return NULL;
     if (t->is_half) return (TypeInfo *)t; /* _Float16 is not an integer type */
+    if (t->is_bf16) return (TypeInfo *)t; /* __bf16 is not an integer type */
     if (!type_is_integer(t)) {
         return (TypeInfo *)t;
     }
@@ -76,19 +77,54 @@ TypeInfo *type_common_arithmetic_type(Arena *perm, const TypeInfo *t1, const Typ
     if (!t1 || !t2) return NULL;
     if (!type_is_arithmetic(t1) || !type_is_arithmetic(t2)) return NULL;
 
+    /* 0a. C23 decimal dominates: if either operand is a decimal type,
+     * the common type is the wider decimal type; the other operand
+     * (integer or binary FP) converts to it. Binary FP is never the
+     * common type of a decimal operation. */
+    if (t1->is_decimal || t2->is_decimal) {
+        const TypeInfo *d = t1->is_decimal ? t1 : t2;
+        if (t1->is_decimal && t2->is_decimal && t2->dec_width > d->dec_width) d = t2;
+        TypeInfo *r = d->dec_width == 32 ? type_float(perm) : type_double(perm);
+        if (r) { r->is_decimal = true; r->dec_width = d->dec_width; }
+        return r;
+    }
+
+    /* 0. __float128 dominates: a quad operand (kind DOUBLE + the
+     * is_float128 flag) makes the common type quad - without this the
+     * plain-double rule below silently drops the flag and consumers
+     * read the address-form value as a double-model scalar. */
+    if (t1->is_float128 || t2->is_float128) {
+        TypeInfo *r = type_double(perm);
+        if (r) r->is_float128 = true;
+        return r;
+    }
+
     /* 1. If either operand is double, result is double */
     if (t1->kind == TYPE_KIND_DOUBLE || t2->kind == TYPE_KIND_DOUBLE) {
         return type_double(perm);
     }
 
-    /* 2. Otherwise, if either operand is float, result is float */
+    /* 2. Otherwise, if either operand is float, result is float.
+     * A _Float32 operand makes the result _Float32 (C23 usual
+     * arithmetic conversions keep the _FloatN type), which matters
+     * for the variadic non-promotion rule. */
     if (t1->kind == TYPE_KIND_FLOAT || t2->kind == TYPE_KIND_FLOAT) {
-        return type_float(perm);
+        TypeInfo *r = type_float(perm);
+        if ((t1->is_float32 || t2->is_float32) && r) r->is_float32 = true;
+        return r;
     }
 
     /* _Float16 (x86-64): half op half and half op integer stay half. */
     if (t1->is_half || t2->is_half) {
         const TypeInfo *h = t1->is_half ? t1 : t2;
+        TypeInfo *r = type_ushort(perm);
+        *r = *h;
+        return r;
+    }
+
+    /* __bf16: bf16 op bf16 and bf16 op integer stay bf16. */
+    if (t1->is_bf16 || t2->is_bf16) {
+        const TypeInfo *h = t1->is_bf16 ? t1 : t2;
         TypeInfo *r = type_ushort(perm);
         *r = *h;
         return r;

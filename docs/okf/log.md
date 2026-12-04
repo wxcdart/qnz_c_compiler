@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-03T03:30:50Z
+timestamp: 2026-12-03T23:52:53Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2005,3 +2005,45 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-03 — NULL-able backend capability groups
 - `ZeroCCISABackend` optional groups (simd128, simd256, avx512, sve, rvv, int128) became NULL-able pointers; NULL means the capability is absent. `core` stays embedded. Guarded probes in generic code; per-backend static group storage; riscv32 deep-copies inherited groups before overrides.
+
+## 2026-12-03 — Updated `frontend-and-types.md`
+- Fixed __float128 call results being consumed as addresses: the call-return path now returns the value form (FP temp holding the double model value loaded from the materialized xmm0:xmm1 stack object, last_expr_is_float=1) instead of the object's address temp, which assignment/init/cast/arg/return consumers cvtsi2sd'd as an integer. Regression test test/jit/float128_call_result_test.c.
+
+## 2026-12-03 — Updated `optimization-passes.md`
+- ADCE: TempDefs gained a defs_live flag - after the first full def-list scan for a temp (which marks every def live; is_live is monotone per run), later uses skip the rescan. Removes the O(uses x defs) blowup on multi-def recycled temps (temp_renumber_churn.c: ADCE 18,491 ms -> 59 ms, -O3 compile 23.6s -> 2.2s).
+
+## 2026-12-03 — Updated `frontend-and-types.md`
+- Added the __bf16 scalar type end-to-end: TYPE_UINT16 storage + is_bf16 flag mirroring _Float16, bf16/f16b literal suffixes, single-rounding __truncdfbf2 narrowing and exact native widening in zero_rt/soft_float, _Float16-style FP-register ABI on all targets, sNaN-preserving narrowing; test/jit/bf16_scalar_test.c and abi_interop s26; c-torture bfloat16_runtime skip removed
+
+## 2026-12-03 — Updated `frontend-and-types.md`
+- Item 1: registered the _FloatN builtin typedefs (returns of _Float32/_Float64/_Float32x no longer default to int) and added the is_float32 flag - _Float32 variadic arguments are no longer default-promoted, matching gcc/C23; s23/s24 interop scenarios
+
+## 2026-12-03 — Updated `frontend-and-types.md`
+- x86-64 __float128 is now a true IEEE binary128 address-form object model (was: double in the low 8 bytes); _Float16/__bf16 noted as full scalar models; _Float64x/_Float128x documented as the x87 float80 gap family. Semantic builtin typing: 128-family special constants and *f128 libm spellings now carry is_float128.
+
+## 2026-12-03 — Updated `ir-and-regalloc.md`
+- Quad FP classification: issignaling/isnan/isinf/isfinite/isnormal/signbit/fabs/copysign/isless family classify __float128 operands from bit patterns (zc_f128_classify); f128 special constants emit binary128 patterns directly; isnan strncmp length fixed 13 -> 15 (was shadowing __builtin_isnormal).
+
+## 2026-12-03 — Updated `abi-sysv-x86_64.md`
+- __float128 marshalling corrected to gcc's SSE+SSEUP model: the whole 16-byte value rides ONE xmm register (param save width code 2, ZC_FPSLOT_V128 call slots, single-register return, va_arg mirrors __m128); the earlier two-register classification was ZeroCC-only.
+
+## 2026-12-03 — Updated `zero-rt.md`
+- soft_quad.c: __addtf3/__subtf3/__multf3/__divtf3/__sqrttf2 are now true binary128 implementations (were double fallbacks), bit-exact vs libquadmath (2,053,950 checks); by-value exports use libgcc __float128 signatures, compares return long; wired into x86-64 zero_rt.a and the JIT link.
+
+## 2026-12-03 — Updated `frontend-and-types.md`
+- P3: __float128 static initializers fold arithmetic via a typed host constant folder (parser/quad_fold.h, a soft_quad port verified bit-exact vs libquadmath, 1,950,956 checks); integer literal tokens typed by suffix in the token evaluators (ULL/hex patterns no longer fold as -1); file-scope quad globals route paren/cast/identifier initializers to the FP path.
+
+## 2026-12-03 — Updated `isa-backends.md`
+- R9/B4 QEMU re-audit: isa128 168/168, isa-qemu 70/80 with pre-existing mismatches attributed (nested trampolines, aarch32 struct return + float params, riscv32 struct copy, rv32 musl printf tf trap stubs); audit fixes noted
+
+## 2026-12-03 — Updated `zero-rt.md`
+- soft_float.c: __extendhfdf2/__extendbfdf2 extract param bits via memcpy (self-recursion on riscv/aarch32 fixed)
+
+## 2026-12-03 — Updated `frontend-and-types.md`
+- Implicit conversions from __float128 via zc_f128_convert_from; brace-init 128-bit leaf stores
+
+## 2026-12-03 — Updated `frontend-and-types.md`
+- C23 _Decimal32/64/128: is_decimal plumbing, BID value forms, df/dd/dl scan-time literal conversion, ABI, static-init folding via dec_fold.h, callee-save-reserve floor for decimal frame slots
+
+## 2026-12-03 — Updated `zero-rt.md`
+- core/soft_decimal.c: __bid_* BID runtime (arith, compares returning long, int/width/binary conversions), verification numbers vs libgcc, known divergences

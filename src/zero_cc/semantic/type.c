@@ -308,6 +308,7 @@ size_t type_size(const TypeInfo *t) {
         case TYPE_KIND_FLOAT:
             return 4;
         case TYPE_KIND_DOUBLE:
+            if (t->is_decimal) return t->dec_width == 128 ? 16 : 8;
             return (t->is_long_double || t->is_float128) ? 16 : 8;
         case TYPE_KIND_POINTER:
             return (size_t)s_target_ptr_size;
@@ -350,6 +351,7 @@ size_t type_align(const TypeInfo *t) {
         case TYPE_KIND_FLOAT:
             return 4;
         case TYPE_KIND_DOUBLE:
+            if (t->is_decimal) return t->dec_width == 128 ? 16 : 8;
             return (t->is_long_double || t->is_float128) ? 16 : 8;
         case TYPE_KIND_POINTER:
             return (size_t)s_target_ptr_size;

@@ -339,9 +339,21 @@ static inline void zero_cc_parse_param_list(
         bool param_is_unsigned = false;
         bool param_is_long_double = false;
         bool param_is_long_long = false;
+        int param_int128_kind = 0; /* zc_name_int128_kind(): 1 signed, 2 __uint128_t */
         if (param_type_tok == TK_UNSIGNED || param_type_tok == TK_SIGNED) {
             param_is_unsigned = (param_type_tok == TK_UNSIGNED);
-            if (c->token_pos < c->token_count &&
+            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT &&
+                zc_name_int128_kind(c->tokens[c->token_pos].str_val) != 0) {
+                /* GNU `unsigned __int128` / `signed __int128` /
+                 * `unsigned __uint128_t`: the 128-bit base follows the
+                 * qualifier (mirrors decl_local.c; without this the
+                 * parameter was misread as a bare `unsigned` and the
+                 * __int128 token became the parameter name). */
+                param_int128_kind = zc_name_int128_kind(c->tokens[c->token_pos].str_val);
+                ptype_pos = c->token_pos;
+                param_type_tok = TK_IDENT;
+                c->token_pos++;
+            } else if (c->token_pos < c->token_count &&
                 (c->tokens[c->token_pos].type == TK_INT ||
                  c->tokens[c->token_pos].type == TK_CHAR ||
                  c->tokens[c->token_pos].type == TK_SHORT ||
@@ -474,6 +486,12 @@ static inline void zero_cc_parse_param_list(
             else if (param_base.tag == TYPE_INT16) param_base.tag = TYPE_UINT16;
             else if (param_base.tag == TYPE_INT32) param_base.tag = TYPE_UINT32;
             else if (param_base.tag == TYPE_INT64) param_base.tag = TYPE_UINT64;
+        }
+        if (param_int128_kind) {
+            /* `unsigned __int128` resolves signed through the name
+             * path; the qualifier decides. */
+            param_base = (param_int128_kind == 2 || param_is_unsigned)
+                             ? zero_cc_type_uint128() : zero_cc_type_int128();
         }
         param_base.is_const = param_is_const;
         param_base.is_volatile = param_is_volatile;

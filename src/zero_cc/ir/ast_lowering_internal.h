@@ -41,6 +41,8 @@ ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name);
  * is logical (unsigned) or arithmetic (signed_ - sign-filling) per the
  * operand type. Defined in ast_lowering_binop.c; shared with the
  * compound-assignment path. */
+void zc_emit_128_shift_var(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi,
+                           int n, uint32_t op, bool signed_);
 void zc_emit_128_shift(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi,
                        int64_t N, uint32_t op, bool signed_);
 
@@ -364,6 +366,12 @@ static inline bool zc_half_fp_abi(ZeroCCCompiler *c, const ZeroCCType *t) {
     return t && t->is_half && t->size == 2 && zc_isa_has_half_fp_abi(c);
 }
 
+/* __bf16 travels exactly like _Float16 in the ABI (FP register, bits
+ * in the low 16) on every supported target. */
+static inline bool zc_bf16_fp_abi(ZeroCCCompiler *c, const ZeroCCType *t) {
+    return t && t->is_bf16 && t->size == 2 && zc_isa_has_half_fp_abi(c);
+}
+
 /* _Float16 <-> double conversion emission (defined in
  * ast_lowering_expr.c): emit the backend op where it is exact, else a
  * call to the zero_rt soft-float helpers (__truncdfhf2 single-rounding
@@ -371,6 +379,88 @@ static inline bool zc_half_fp_abi(ZeroCCCompiler *c, const ZeroCCType *t) {
  * at value-semantics sites. */
 void zc_emit_cvtd2h(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
 void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
+
+/* __bf16 <-> double conversion emission (defined in
+ * ast_lowering_expr.c): narrowing calls the zero_rt helper
+ * __truncdfbf2 (single-rounding); widening is native IR (bf16 bits
+ * are a float's top 16 bits - shift, reinterpret, cvtss2sd). */
+void zc_emit_cvtd2bf(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
+void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
+
+/* __float128 quad model (x86-64 only): a __float128 / _Float128 /
+ * _Float64x rvalue is an ADDRESS-FORM 16-byte object holding true IEEE
+ * binary128 bits (the _Complex/large-struct flow), and every operation
+ * lowers to a libgcc-convention helper call against zero_rt's
+ * soft_quad (__addtf3 & family: values travel in FP register pairs).
+ * Other targets keep the historical double model (an 8-byte double in
+ * the low half of a 16-byte object). Defined in ast_lowering_expr.c. */
+static inline bool zc_f128_active(ZeroCCCompiler *c) {
+    return c && c->isa == ISA_X86_64;
+}
+/* Address of a fresh 16-byte frame object holding the constant. */
+int zc_emit_f128_const(ZeroCCCompiler *c, uint64_t lo, uint64_t hi);
+/* Address of a fresh object holding a copy of the object at src_addr. */
+int zc_emit_f128_copy(ZeroCCCompiler *c, int src_addr);
+/* Integer temp holding one 64-bit half (hi != 0: bits 64..127) of the
+ * quad object at obj_addr. */
+int zc_f128_half(ZeroCCCompiler *c, int obj_addr, int hi);
+/* Address of a fresh object holding fn(a, b) for a tf3-style helper. */
+int zc_emit_f128_binop(ZeroCCCompiler *c, const char *fn, int a_addr, int b_addr);
+/* Integer temp holding the raw result of a tf2 compare helper. */
+int zc_emit_f128_cmp_call(ZeroCCCompiler *c, const char *fn, int a_addr, int b_addr);
+/* Conversions between an address-form quad object and scalar temps. */
+int zc_emit_f128_to_double(ZeroCCCompiler *c, int addr);
+int zc_emit_f128_to_float(ZeroCCCompiler *c, int addr);
+int zc_emit_f128_to_int(ZeroCCCompiler *c, int addr, const TypeInfo *dst_ti);
+int zc_emit_f128_to_int_sz(ZeroCCCompiler *c, int addr, size_t dsz, bool uns);
+int zc_f128_convert_from(ZeroCCCompiler *c, int addr, int dst_kind,
+                         size_t dst_size, bool dst_unsigned,
+                         bool dst_is_half, bool dst_is_bf16);
+int zc_f128_convert_from_zt(ZeroCCCompiler *c, int addr, const ZeroCCType *dst);
+int zc_f128_convert_from_ti(ZeroCCCompiler *c, int addr, const TypeInfo *dst);
+int zc_emit_f128_to_bool(ZeroCCCompiler *c, int addr);
+int zc_emit_f128_from_double(ZeroCCCompiler *c, int fp_temp);
+int zc_emit_f128_from_float(ZeroCCCompiler *c, int fp_temp);
+int zc_emit_f128_from_int(ZeroCCCompiler *c, int int_temp, const TypeInfo *src_ti);
+/* Convert an already-lowered temp (form described by ti and the
+ * last_expr_is_* flags) to an address-form quad object. */
+int zc_f128_convert_temp(ZeroCCCompiler *c, int temp, const TypeInfo *ti);
+/* Lower an expression and return the address of an address-form quad
+ * object holding its value, converting double/float/int/__int128
+ * results through the tf helpers. Sets last_expr_is_float = 0. */
+int zc_f128_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
+
+/* C23 decimal floating point (x86-64): BID bit patterns carried as
+ * values — _Decimal32 in an integer temp (zero-extended pattern),
+ * _Decimal64 in an FP temp (raw bits; only bit-preserving moves ever
+ * touch it), _Decimal128 as an address-form 16-byte object like
+ * __float128. Every operation lowers to a libgcc-convention __bid_*
+ * helper call against zero_rt's soft_decimal. Defined in
+ * ast_lowering_expr.c. */
+static inline bool zc_dec_active(ZeroCCCompiler *c) {
+    return c && c->isa == ISA_X86_64;
+}
+/* 32/64/128 for a decimal TypeInfo / ZeroCCType, else 0. */
+int zc_dec_width_ti(const TypeInfo *ti);
+int zc_dec_width_zt(const ZeroCCType *zt);
+/* Value temp holding the BID constant (lo, hi). */
+int zc_emit_dec_const(ZeroCCCompiler *c, int width, uint64_t lo, uint64_t hi);
+/* Value temp holding op(a, b) for a __bid_*3 helper ("add" etc.). */
+int zc_emit_dec_binop(ZeroCCCompiler *c, int width, const char *op, int a, int b);
+/* Integer temp holding the raw result of a __bid_*2 compare helper. */
+int zc_emit_dec_cmp_call(ZeroCCCompiler *c, int width, const char *op, int a, int b);
+/* Integer temp holding (value != 0) by exact BID bit inspection. */
+int zc_emit_dec_to_bool(ZeroCCCompiler *c, int t, int width);
+/* Convert an already-lowered value temp (type ti, form per the
+ * last_expr_is_* flags) to the decimal type of the given width. */
+int zc_dec_from_value(ZeroCCCompiler *c, int t, const TypeInfo *src_ti, int width);
+/* Convert a decimal value temp of the given width to a non-decimal
+ * (or other-width decimal) destination type. */
+int zc_dec_to_value_ti(ZeroCCCompiler *c, int t, int width, const TypeInfo *dst_ti);
+int zc_dec_to_value_zt(ZeroCCCompiler *c, int t, int width, const ZeroCCType *dst_zt);
+/* Lower an expression and return its value converted to the decimal
+ * type of the given width. */
+int zc_dec_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int width);
 
 /* Check if an AST reference evaluates to a struct/union in memory (an address temp) */
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
@@ -809,6 +899,9 @@ int zero_cc_expr_int_info(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
 bool zero_cc_binop_is_unsigned(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef left_ref, ASTRef right_ref);
 
 int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
+/* SROA-aware variant: a member of a non-escaping local struct
+ * resolves to the member's SROA slot address. */
+int zero_cc_lower_lvalue_addr_sroa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                       int dst_addr, size_t struct_sz,
                                       ASTRef rhs_ref, int rhs_temp);
@@ -834,6 +927,9 @@ int zero_cc_operand_int_width(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 int zc_binop_bitfield_reduce(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                              ASTRef left_ref, ASTRef right_ref, int result_temp);
 int zc_cmp64_bool(ZeroCCCompiler *c, int x, int y, int cc);
+/* 128-bit div/mod on GPR128 temps via the zero_rt software
+ * routines (zc_{u,s}div128 / zc_{u,s}mod128). */
+int zc_emit_128_divmod(ZeroCCCompiler *c, int l, int r, uint32_t op, bool unsigned_);
 int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                       ZeroCCASTNode *node, ZeroCCASTNode *cl_node,
                       ZeroCCASTNode *cr_node, const TypeInfo *cl_ti,

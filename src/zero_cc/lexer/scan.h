@@ -9,6 +9,8 @@
 #include <stdint.h>
 #include "zero_cc/lexer/state.h"
 #include "zero_cc/types/token.h"
+#include "zero_cc/parser/quad_literal.h"
+#include "zero_cc/parser/decimal_literal.h"
 
 /* Forward declarations for scan functions */
 static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok);
@@ -428,6 +430,14 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
         }
     }
 
+    /* C23 decimal suffix on a bare digit run (1dd, 2e3dl): a floating
+     * constant even without '.' or an exponent. */
+    if (!has_fp && endptr_d && endptr_d != parse_str &&
+        (endptr_d[0] == 'd' || endptr_d[0] == 'D') &&
+        (endptr_d[1] == 'f' || endptr_d[1] == 'F' || endptr_d[1] == 'd' ||
+         endptr_d[1] == 'D' || endptr_d[1] == 'l' || endptr_d[1] == 'L'))
+        has_fp = true;
+
     if (has_fp) {
         /* Floating point */
         tok->type = TK_FLOAT;
@@ -470,13 +480,48 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
             suf |= 32;   /* __float128 literal */
             s++; offset++; col++;
         }
+        /* GNU __bf16 literal suffix `bf16` (no leading f): bit 2 (0x04),
+         * unused in the float-suffix domain.  The trailing character
+         * must not be alphanumeric (word boundary). */
+        if (suf == 0 && (s[0] == 'b' || s[0] == 'B') &&
+            (s[1] == 'f' || s[1] == 'F') && s[2] == '1' && s[3] == '6') {
+            char nx = s[4];
+            if (!((nx >= 'a' && nx <= 'z') || (nx >= 'A' && nx <= 'Z') ||
+                  (nx >= '0' && nx <= '9'))) {
+                suf |= 4;
+                s += 4; offset += 4; col += 4;
+            }
+        }
+        /* C23 decimal suffixes df/dd/dl (either case): _Decimal32/64/128.
+         * The BID pattern is computed now, from the numeric text, like
+         * the quad pattern below (tok->src is not stable). */
+        tok->dec_width = 0;
+        tok->dec_lo = 0;
+        tok->dec_hi = 0;
+        if (suf == 0 && (s[0] == 'd' || s[0] == 'D')) {
+            int dw = 0;
+            if (s[1] == 'f' || s[1] == 'F') dw = 32;
+            else if (s[1] == 'd' || s[1] == 'D') dw = 64;
+            else if (s[1] == 'l' || s[1] == 'L') dw = 128;
+            if (dw) {
+                char nx = s[2];
+                if (!((nx >= 'a' && nx <= 'z') || (nx >= 'A' && nx <= 'Z') ||
+                      (nx >= '0' && nx <= '9'))) {
+                    tok->dec_width = (uint8_t)dw;
+                    zc_bid_from_literal(parse_str, (size_t)(endptr_d - parse_str),
+                                        dw, &tok->dec_lo, &tok->dec_hi);
+                    s += 2; offset += 2; col += 2;
+                }
+            }
+        }
         if (suf & 1) {
             /* C23 _FloatN literal width after the float suffix. Extended
              * spellings first (f32x/f64x/f128x/f16b), then plain width; the
-             * trailing character must not be alphanumeric (word boundary). */
+             * trailing character must not be alphanumeric (word boundary).
+             * `f16b` is GCC's __bf16 spelling (bit 2), NOT _Float16. */
             const char *w = s;
             struct { const char *sfx; uint8_t bit; } forms[] = {
-                {"16b", 16}, {"32x", 64}, {"64x", 128}, {"128x", 128},
+                {"16b", 4}, {"32x", 64}, {"64x", 128}, {"128x", 128},
                 {"16", 16}, {"32", 32}, {"64", 64}, {"128", 128},
             };
             for (size_t fi = 0; fi < sizeof(forms) / sizeof(forms[0]); fi++) {
@@ -493,6 +538,18 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
             }
         }
         tok->int_suffix = suf;
+        /* Quad literals (Q alone, or the f128/f64x width bit): compute
+         * the correctly-rounded binary128 pattern NOW, from the
+         * numeric text (parse_str up to strtod's end - suffix already
+         * excluded). Doing it later from tok->src is unsafe: the
+         * preprocessed source buffer may be reallocated as lexing
+         * proceeds, leaving the pointer dangling. */
+        tok->quad_lo = 0;
+        tok->quad_hi = 0;
+        if (((suf & 32) && !(suf & 1)) || (suf & 128)) {
+            zc_binary128_from_literal(parse_str, (size_t)(endptr_d - parse_str),
+                                      &tok->quad_lo, &tok->quad_hi);
+        }
         tok->len = s - start;
         tok->line = line;
         tok->col = col;

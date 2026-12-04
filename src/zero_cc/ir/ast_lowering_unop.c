@@ -38,6 +38,87 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         return res;
                     }
                 }
+                if (hti && hti->is_float128 && zc_f128_active(c)) {
+                    /* __float128 ++/-- (quad model): helper-call binop of
+                     * the object with 1.0, copied back into the lvalue.
+                     * Postfix returns a copy of the old value; prefix
+                     * returns the lvalue object itself. */
+                    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int old_obj = zc_emit_f128_copy(c, target);
+                        int one = zc_emit_f128_const(c, 0, (uint64_t)0x3FFFULL << 48); /* 1.0Q */
+                        int nv = zc_emit_f128_binop(c, node->aux.op == TK_INC ? "__addtf3" : "__subtf3", target, one);
+                        int t128 = zc_alloc_temp(c);
+                        ir_emit_load128(c, t128, nv);
+                        ir_emit_store128(c, t128, target);
+                        c->last_expr_is_float = 0;
+                        if (node->flags & 1) return old_obj;
+                        return target;
+                    }
+                }
+                if (hti && hti->is_decimal && zc_dec_active(c)) {
+                    /* Decimal ++/--: helper-call binop of the loaded
+                     * value with decimal 1, stored back. Postfix
+                     * returns the old value; prefix the new one. */
+                    int w = zc_dec_width_ti(hti);
+                    int target = zero_cc_lower_lvalue_addr_sroa(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int old_v;
+                        if (w == 128) {
+                            old_v = zc_emit_f128_copy(c, target);
+                        } else {
+                            old_v = zc_alloc_temp(c);
+                            if (w == 32) ir_emit_load_32(c, (uint32_t)old_v, (uint32_t)target);
+                            else ir_emit_vloadsd(c, (uint32_t)old_v, (uint32_t)target);
+                        }
+                        int one_i = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, (uint32_t)one_i, 1);
+                        TypeInfo iti = {0};
+                        iti.kind = TYPE_KIND_INT;
+                        c->last_expr_is_float = 0;
+                        c->last_expr_is_128 = 0;
+                        int one = zc_dec_from_value(c, one_i, &iti, w);
+                        int nv = zc_emit_dec_binop(c, w, node->aux.op == TK_INC ? "add" : "sub", old_v, one);
+                        if (w == 32) ir_emit_store_32(c, (uint32_t)nv, (uint32_t)target);
+                        else if (w == 64) ir_emit_vstoresd(c, (uint32_t)target, (uint32_t)nv);
+                        else {
+                            int t128 = zc_alloc_temp(c);
+                            ir_emit_load128(c, t128, nv);
+                            ir_emit_store128(c, t128, target);
+                        }
+                        if (node->flags & 1) {
+                            c->last_expr_is_float = (w == 64);
+                            return old_v;
+                        }
+                        c->last_expr_is_float = (w == 64);
+                        return nv;
+                    }
+                }
+                if (hti && hti->is_bf16 && hti->kind == TYPE_KIND_SHORT) {
+                    /* __bf16 ++/--: load bits, widen, +-1, narrow, store. */
+                    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int ob = zc_alloc_temp(c);
+                        ir_emit_load_16(c, (uint32_t)ob, (uint32_t)target);
+                        int old_v = zc_alloc_temp(c);
+                        zc_emit_cvtbf2d(c, (uint32_t)old_v, (uint32_t)ob);
+                        int one_i = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, one_i, 1);
+                        int one_f = zc_alloc_temp(c);
+                        ir_emit_cvtsi2sd(c, (uint32_t)one_f, (uint32_t)one_i);
+                        int nv = zc_alloc_temp(c);
+                        if (node->aux.op == TK_INC) ir_emit_fadd(c, (uint32_t)nv, (uint32_t)old_v, (uint32_t)one_f);
+                        else ir_emit_fsub(c, (uint32_t)nv, (uint32_t)old_v, (uint32_t)one_f);
+                        int nb = zc_alloc_temp(c);
+                        zc_emit_cvtd2bf(c, (uint32_t)nb, (uint32_t)nv);
+                        ir_emit_store_16(c, (uint32_t)nb, (uint32_t)target);
+                        c->last_expr_is_float = 1;
+                        if (node->flags & 1) return old_v;
+                        int res = zc_alloc_temp(c);
+                        zc_emit_cvtbf2d(c, (uint32_t)res, (uint32_t)nb);
+                        return res;
+                    }
+                }
             }
             if (operand && operand->tag == NODE_IDENT) {
                 const char *var = operand->s.str;
@@ -720,6 +801,105 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         int operand_temp = lower_expr(c, arena, node->left);
         int result_temp = zc_alloc_temp(c);
 
+        /* __float128 unary ops (quad model): the operand lowered to an
+         * address-form object. Negation flips the sign bit in a copy;
+         * unary plus copies; logical NOT is the exact nonzero test. */
+        if (zc_f128_active(c) &&
+            (node->aux.op == TK_MINUS || node->aux.op == TK_PLUS || node->aux.op == TK_BANG)) {
+            TypeInfo *qo_ti = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, node->left));
+            if (qo_ti && qo_ti->is_float128) {
+                if (node->aux.op == TK_BANG) {
+                    int b = zc_emit_f128_to_bool(c, operand_temp);
+                    int one = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, one, 1);
+                    ir_emit_xor(c, (uint32_t)result_temp, (uint32_t)b, (uint32_t)one);
+                    c->last_expr_is_float = 0;
+                    return result_temp;
+                }
+                int obj = zc_emit_f128_copy(c, operand_temp);
+                if (node->aux.op == TK_MINUS) {
+                    int o8 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, o8, 8);
+                    int a8 = zc_alloc_temp(c);
+                    ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
+                    int hi = zc_alloc_temp(c);
+                    ir_emit_deref(c, hi, a8);
+                    int sm = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, sm, (int64_t)0x8000000000000000ULL);
+                    int nf = zc_alloc_temp(c);
+                    ir_emit_xor(c, (uint32_t)nf, (uint32_t)hi, (uint32_t)sm);
+                    ir_emit_store_64(c, (uint32_t)nf, (uint32_t)a8);
+                }
+                c->last_expr_is_float = 0;
+                return obj;
+            }
+        }
+
+        /* C23 decimal unary ops: negation flips the BID sign bit in a
+         * copy of the value; unary plus is the identity; logical NOT
+         * is the exact nonzero test. */
+        if (zc_dec_active(c) &&
+            (node->aux.op == TK_MINUS || node->aux.op == TK_PLUS || node->aux.op == TK_BANG)) {
+            TypeInfo *do_ti = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, node->left));
+            int dw = zc_dec_width_ti(do_ti);
+            if (dw) {
+                if (node->aux.op == TK_BANG) {
+                    int b = zc_emit_dec_to_bool(c, operand_temp, dw);
+                    int one = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, (uint32_t)one, 1);
+                    ir_emit_xor(c, (uint32_t)result_temp, (uint32_t)b, (uint32_t)one);
+                    c->last_expr_is_float = 0;
+                    return result_temp;
+                }
+                if (node->aux.op == TK_PLUS) {
+                    c->last_expr_is_float = (dw == 64);
+                    return operand_temp;
+                }
+                if (dw == 128) {
+                    int obj = zc_emit_f128_copy(c, operand_temp);
+                    int o8 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, (uint32_t)o8, 8);
+                    int a8 = zc_alloc_temp(c);
+                    ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
+                    int hi = zc_alloc_temp(c);
+                    ir_emit_deref(c, (uint32_t)hi, (uint32_t)a8);
+                    int sm = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, (uint32_t)sm, (int64_t)0x8000000000000000ULL);
+                    int nf = zc_alloc_temp(c);
+                    ir_emit_xor(c, (uint32_t)nf, (uint32_t)hi, (uint32_t)sm);
+                    ir_emit_store_64(c, (uint32_t)nf, (uint32_t)a8);
+                    c->last_expr_is_float = 0;
+                    return obj;
+                }
+                if (dw == 32) {
+                    int sm = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, (uint32_t)sm, (int64_t)0x80000000);
+                    ir_emit_xor(c, (uint32_t)result_temp, (uint32_t)operand_temp, (uint32_t)sm);
+                    c->last_expr_is_float = 0;
+                    return result_temp;
+                }
+                /* _Decimal64: round-trip the FP temp through a slot,
+                 * flip bit 63, reload. The slot stays past the
+                 * callee-save reserve (see zc_dec_frame_slot). */
+                if (c->current_stack_frame < BE(c)->callee_save_frame_reserve)
+                    c->current_stack_frame = BE(c)->callee_save_frame_reserve;
+                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                c->current_stack_frame += 8;
+                int32_t nslot = c->current_stack_frame;
+                ir_emit_fstore(c, (uint32_t)operand_temp, TEMP_NONE, -nslot);
+                int bits = zc_alloc_temp(c);
+                ir_emit_load(c, (uint32_t)bits, BE(c)->fp_reg, -nslot);
+                int sm = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, (uint32_t)sm, (int64_t)0x8000000000000000ULL);
+                int nf = zc_alloc_temp(c);
+                ir_emit_xor(c, (uint32_t)nf, (uint32_t)bits, (uint32_t)sm);
+                ir_emit_store(c, (uint32_t)nf, BE(c)->fp_reg, -nslot);
+                ir_emit_fload(c, (uint32_t)result_temp, TEMP_NONE, -nslot);
+                c->last_expr_is_float = 1;
+                return result_temp;
+            }
+        }
+
         switch (node->aux.op) {
             case TK_STAR: { /* Dereference */
                 /* Dereferencing a pointer to function yields a function
@@ -734,6 +914,18 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     /* Dereference of a pointer-to-vector: the vector value
                      * is in address form - the pointer itself is the value
                      * (consumers read lanes through it). */
+                    c->last_expr_is_float = 0;
+                    return operand_temp;
+                }
+                if (ti && ti->is_float128 && zc_f128_active(c)) {
+                    /* Dereference of a pointer-to-quad (quad model): the
+                     * value is address-form - the pointer itself. */
+                    c->last_expr_is_float = 0;
+                    return operand_temp;
+                }
+                if (ti && ti->is_decimal && ti->dec_width == 128 && zc_dec_active(c)) {
+                    /* Dereference of a pointer-to-_Decimal128: the
+                     * value is address-form - the pointer itself. */
                     c->last_expr_is_float = 0;
                     return operand_temp;
                 }

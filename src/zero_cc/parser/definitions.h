@@ -748,10 +748,13 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         } else if (tname && strcmp(tname, "_Float16") == 0) {
             ttype = zero_cc_type_half();
             c->token_pos++;
+        } else if (tname && strcmp(tname, "__bf16") == 0) {
+            ttype = zero_cc_type_bf16();
+            c->token_pos++;
         } else if (tname && (strcmp(tname, "_Float32") == 0)) {
             /* C23 _FloatN (Sprint 160) - nearest supported width (see
              * zc_parse_basic_type_spec for the full mapping). */
-            ttype = zero_cc_type_float();
+            ttype = zero_cc_type_float32();
             c->token_pos++;
         } else if (tname && (strcmp(tname, "_Float64") == 0 ||
                              strcmp(tname, "_Float32x") == 0)) {
@@ -760,6 +763,15 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         } else if (tname && (strcmp(tname, "_Float128") == 0 ||
                              strcmp(tname, "_Float64x") == 0)) {
             ttype = zero_cc_type_float128();
+            c->token_pos++;
+        } else if (tname && strcmp(tname, "_Decimal32") == 0) {
+            ttype = zero_cc_type_decimal32();
+            c->token_pos++;
+        } else if (tname && strcmp(tname, "_Decimal64") == 0) {
+            ttype = zero_cc_type_decimal64();
+            c->token_pos++;
+        } else if (tname && strcmp(tname, "_Decimal128") == 0) {
+            ttype = zero_cc_type_decimal128();
             c->token_pos++;
         } else {
             ZeroCCType *found = zero_cc_find_typedef(c, tname);

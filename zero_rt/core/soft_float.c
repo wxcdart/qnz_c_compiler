@@ -744,9 +744,117 @@ _Float16 __truncdfhf2(double a) {
 }
 
 double __extendhfdf2(_Float16 h) {
-    union { uint16_t u; _Float16 f; } v;
-    v.f = h;
-    return zc_extendhfdf2_bits(v.u);
+    /* Extract the bits with a plain byte copy, NOT a union member
+     * store: on targets whose backend widens _Float16 through this
+     * very helper (RISC-V, AArch32), the compiler lowers `v.f = h`
+     * plus the `v.u` read through its double value model - widening
+     * h by calling __extendhfdf2 (this function: infinite recursion)
+     * and narrowing it back with __truncdfhf2 for the store. A 2-byte
+     * memcpy is a pure bit copy in the lowering, so no conversion
+     * call is emitted here. (zc_half_from_bits below needs no such
+     * care: its return path was already layered to avoid the call.) */
+    uint16_t b;
+    __builtin_memcpy(&b, &h, sizeof b);
+    return zc_extendhfdf2_bits(b);
+}
+
+/* =========================================================================
+ * Conversions: Double <-> BFloat16 (__bf16)
+ *
+ * Same contract as the binary16 pair above, with libgcc's __bf16
+ * signatures (the value travels in an FP register, BFmode class):
+ * __truncdfbf2 rounds the 52-bit double mantissa DIRECTLY to
+ * bfloat16's 7-bit mantissa (single rounding, round-to-nearest-even;
+ * bfloat16 shares float's 8-bit exponent). Mirrors the constant-eval
+ * zero_cc_double_to_bf16_bits in src/zero_cc/types/type_funcs.h; keep
+ * the two in sync. __extendbfdf2 is exact.
+ * ========================================================================= */
+
+static uint16_t zc_truncdfbf2_bits(double a) {
+    uint64_t x = d2u(a);
+    uint32_t sign = (uint32_t)((x >> 48) & 0x8000u);
+    int exp = (int)((x >> 52) & 0x7FF);
+    uint64_t man = x & 0xFFFFFFFFFFFFFULL;   /* 52 fraction bits */
+
+    if (exp == 0x7FF) {
+        /* Inf stays Inf; NaN keeps a payload (quiet bit + top bits). */
+        if (man) return (uint16_t)(sign | 0x7F80u | 0x0040u | (uint32_t)(man >> 46));
+        return (uint16_t)(sign | 0x7F80u);
+    }
+    if (exp == 0) return (uint16_t)sign;  /* zero / subnormal double -> +-0 */
+    int e = exp - DF_EXP_BIAS;            /* unbiased exponent */
+    if (e > 127) return (uint16_t)(sign | 0x7F80u);   /* overflow -> Inf */
+    uint64_t sig = man | (1ULL << 52);    /* 53-bit significand */
+    if (e >= -126) {
+        /* Normal bf16: round the significand from 53 to 8 bits, RNE. */
+        uint64_t m = sig >> 45;
+        uint64_t rem = sig & ((1ULL << 45) - 1ULL);
+        if (rem > (1ULL << 44) || (rem == (1ULL << 44) && (m & 1u))) {
+            m++;
+            if (m == 256) {   /* significand carry: bump the exponent */
+                m = 128;
+                if (++e > 127) return (uint16_t)(sign | 0x7F80u);
+            }
+        }
+        return (uint16_t)(sign | ((uint32_t)(e + 127) << 7) | (uint32_t)(m & 0x7Fu));
+    }
+    /* Subnormal bf16 (or zero): the quantum is 2^-133, so the result
+     * magnitude is RNE(sig >> -(e + 81)); e >= -135 keeps the shift
+     * within the significand. A result of 128 is the minimum normal
+     * (0x0080), which the encoding gives for free. */
+    if (e < -135) return (uint16_t)sign;
+    int shift = -(e + 81);                /* 46..54 */
+    uint64_t m = sig >> shift;
+    uint64_t rem = sig & ((1ULL << shift) - 1ULL);
+    uint64_t halfway = 1ULL << (shift - 1);
+    if (rem > halfway || (rem == halfway && (m & 1u))) m++;
+    return (uint16_t)(sign | (uint32_t)m);
+}
+
+static double zc_extendbfdf2_bits(uint16_t b) {
+    uint64_t sign = (uint64_t)((b >> 15) & 1);
+    uint32_t exp = (b >> 7) & 0xFF;
+    uint32_t frac = b & 0x7F;
+
+    if (exp == 0xFF) {
+        uint64_t dfrac = ((uint64_t)frac) << 45;
+        if (frac != 0) dfrac |= DF_QNAN_BIT;
+        return u2d((sign << 63) | 0x7FF0000000000000ULL | dfrac);
+    }
+    if (exp == 0) {
+        if (frac == 0) return u2d(sign << 63);
+        /* Subnormal bf16: normalize the 7-bit fraction. */
+        int shift = 0;
+        while ((frac & 0x80) == 0) { frac <<= 1; shift++; }
+        frac &= 0x7F;
+        uint64_t dexp = (uint64_t)(1023 - 126 - shift);
+        return u2d((sign << 63) | (dexp << 52) | ((uint64_t)frac << 45));
+    }
+    uint64_t dexp = (uint64_t)(exp - 127 + DF_EXP_BIAS);
+    return u2d((sign << 63) | (dexp << 52) | ((uint64_t)frac << 45));
+}
+
+/* Return-path helper, same layering as zc_half_from_bits above:
+ * keeps the __truncdfbf2 result in bit-pattern form so the return
+ * statement emits no narrowing call into this very function. */
+static __attribute__((noinline)) __bf16 zc_bf16_from_bits(uint16_t b) {
+    union { uint16_t u; __bf16 f; } v;
+    v.u = b;
+    return v.f;
+}
+
+__bf16 __truncdfbf2(double a) {
+    return zc_bf16_from_bits(zc_truncdfbf2_bits(a));
+}
+
+double __extendbfdf2(__bf16 h) {
+    /* Byte-copy bit extraction, as in __extendhfdf2 above: the
+     * union store/read round-trips the value through the compiler's
+     * double model (here: narrowing calls to __truncdfbf2) on targets
+     * without a native conversion. The copy keeps it bit-exact. */
+    uint16_t b;
+    __builtin_memcpy(&b, &h, sizeof b);
+    return zc_extendbfdf2_bits(b);
 }
 
 /* =========================================================================

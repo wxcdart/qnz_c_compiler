@@ -106,7 +106,16 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
              * double is modeled as double).  The value is the imaginary
              * part (0 + v*i). */
             uint8_t fsuf = (uint8_t)(node->flags & 0xFF);
-            if (fsuf & 8) {
+            uint8_t dwc = (uint8_t)((node->flags >> 8) & 3);
+            if (dwc) {
+                /* C23 decimal literal (df/dd/dl): BID pattern in
+                 * node->dec_idx; type is the decimal width's object. */
+                res = dwc == 1 ? type_float(ctx->perm_arena) : type_double(ctx->perm_arena);
+                if (res) {
+                    res->is_decimal = true;
+                    res->dec_width = dwc == 1 ? 32 : dwc == 2 ? 64 : 128;
+                }
+            } else if (fsuf & 8) {
                 TypeInfo *el = (fsuf & 1) ? type_float(ctx->perm_arena) :
                                             type_double(ctx->perm_arena);
                 res = type_new(ctx->perm_arena);
@@ -133,14 +142,22 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
                  * checked before the plain-f bit - `42.0f64`/`42.0f32x`
                  * carry bit1 (f) together with the width bit. */
                 res = type_double(ctx->perm_arena);
+            } else if (fsuf & 4) {
+                /* GNU __bf16 literal (`1.5bf16` / `1.5f16b`): 2-byte
+                 * bfloat16 (bit 2 of the float suffix). */
+                res = type_ushort(ctx->perm_arena);
+                if (res) res->is_bf16 = true;
             } else if (fsuf & 16) {
                 /* C23 _Float16 literal (`1.5f16` / `1.5F16`): 2-byte binary16.
                  * Must be checked before plain-f (f16 carries bit0 + bit4). */
                 res = type_ushort(ctx->perm_arena);
                 if (res) res->is_half = true;
             } else if (fsuf & 1) {
-                /* bit5 = _Float32 and plain f/F map to float. */
+                /* bit5 = _Float32 and plain f/F map to float. The
+                 * _Float32 spelling keeps its flag: it is not
+                 * default-promoted in variadic calls. */
                 res = type_float(ctx->perm_arena);
+                if ((fsuf & 32) && res) res->is_float32 = true;
             } else {
                 /* bit6 = _Float64/_Float32x and plain (no suffix) are
                  * double; bit1 = l/L long double is modeled as double. */

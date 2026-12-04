@@ -523,6 +523,65 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
              * flags: aux.extra is reused by the semantic pass for the
              * attached TypeInfo pointer and would clobber it. */
             n->flags = (uint16_t)tok->int_suffix;
+            /* Quad literals (Q / f128 / f64x suffix): the lexer's
+             * double cannot hold the value, so intern the binary128
+             * pattern the lexer computed into the token. */
+            if (((tok->int_suffix & 32) && !(tok->int_suffix & 1)) ||
+                (tok->int_suffix & 128)) {
+                uint64_t qlo = tok->quad_lo, qhi = tok->quad_hi;
+                {
+                    uint32_t found = 0;
+                    for (size_t qi = 0; qi < c->quad_const_count; qi++) {
+                        if (c->quad_consts[qi][0] == qlo && c->quad_consts[qi][1] == qhi) {
+                            found = (uint32_t)qi + 1;
+                            break;
+                        }
+                    }
+                    if (!found) {
+                        if (c->quad_const_count >= c->quad_const_cap) {
+                            size_t ncap = c->quad_const_cap ? c->quad_const_cap * 2 : 16;
+                            uint64_t (*nqc)[2] = realloc(c->quad_consts, ncap * sizeof(*nqc));
+                            if (nqc) { c->quad_consts = nqc; c->quad_const_cap = ncap; }
+                        }
+                        if (c->quad_const_count < c->quad_const_cap) {
+                            c->quad_consts[c->quad_const_count][0] = qlo;
+                            c->quad_consts[c->quad_const_count][1] = qhi;
+                            found = (uint32_t)c->quad_const_count + 1;
+                            c->quad_const_count++;
+                        }
+                    }
+                    n->quad_idx = found;
+                }
+            }
+            /* Decimal literals (df/dd/dl): intern the BID pattern the
+             * lexer computed into the same (lo, hi) pool. */
+            if (tok->dec_width) {
+                /* Width code in flags bits 8-9 (1=32, 2=64, 3=128) for
+                 * the semantic pass, which cannot see the token. */
+                n->flags |= (uint16_t)((tok->dec_width == 32 ? 1 : tok->dec_width == 64 ? 2 : 3) << 8);
+                uint64_t qlo = tok->dec_lo, qhi = tok->dec_hi;
+                uint32_t found = 0;
+                for (size_t qi = 0; qi < c->quad_const_count; qi++) {
+                    if (c->quad_consts[qi][0] == qlo && c->quad_consts[qi][1] == qhi) {
+                        found = (uint32_t)qi + 1;
+                        break;
+                    }
+                }
+                if (!found) {
+                    if (c->quad_const_count >= c->quad_const_cap) {
+                        size_t ncap = c->quad_const_cap ? c->quad_const_cap * 2 : 16;
+                        uint64_t (*nqc)[2] = realloc(c->quad_consts, ncap * sizeof(*nqc));
+                        if (nqc) { c->quad_consts = nqc; c->quad_const_cap = ncap; }
+                    }
+                    if (c->quad_const_count < c->quad_const_cap) {
+                        c->quad_consts[c->quad_const_count][0] = qlo;
+                        c->quad_consts[c->quad_const_count][1] = qhi;
+                        found = (uint32_t)c->quad_const_count + 1;
+                        c->quad_const_count++;
+                    }
+                }
+                n->dec_idx = found;
+            }
             return ref;
         }
 

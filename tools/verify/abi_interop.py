@@ -104,9 +104,10 @@ def expected_lines(main_path):
 
 def compile_obj(compiler, extra, src, out):
     # A "// flags: -mavx" line in a scenario file adds flags for both compilers.
+    # The literal token "none" (used by the s22/s26 headers) means no flags.
     m = FLAGS_RE.search(open(src).read(2000))
     if m:
-        extra = extra + m.group(1).split()
+        extra = extra + [t for t in m.group(1).split() if t != "none"]
     rc, so, se = run([compiler] + extra + [src, "-c", "-o", out], timeout=60)
     if rc != 0:
         return False, se

@@ -109,6 +109,10 @@ struct TypeInfo {
     bool is_long_double; /* C99 6.2.5: long double (16-byte storage, 8-byte value) */
     bool is_float128;   /* GNU __float128 (16-byte storage, 8-byte double value) */
     bool is_half;       /* _Float16: 2-byte storage held as an unsigned short (IEEE binary16 bits); value semantics are applied at load/store/arith hooks */
+    bool is_bf16;       /* __bf16: 2-byte storage held as an unsigned short (bfloat16 bits); same hooks as is_half, different conversion math */
+    bool is_float32;    /* _Float32: float kind, but NOT default-promoted in variadic calls (C23); plain float is */
+    bool is_decimal;    /* C23 _Decimal32/64/128: BID bit pattern in a float/double-kind object */
+    uint8_t dec_width;  /* 32/64/128 when is_decimal (kind alone cannot split 64 from 128) */
 };
 
 /** Allocate a new TypeInfo from the permanent arena */
@@ -236,7 +240,14 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name) 
             if (strcmp(sfx, "128") == 0 || strcmp(sfx, "64x") == 0 ||
                 strcmp(sfx, "128x") == 0 || strcmp(sfx, "f128") == 0 ||
                 strcmp(sfx, "f64x") == 0 || strcmp(sfx, "f128x") == 0) {
-                return type_double(perm);
+                /* The 128-family spellings return __float128 (the
+                 * float128 object model), NOT a plain double: without
+                 * the flag, consumers convert the lowering's
+                 * address-form result as if it were an integer/double
+                 * (the literal path sets the same flag, expr.c). */
+                TypeInfo *qt = type_double(perm);
+                if (qt) qt->is_float128 = true;
+                return qt;
             }
         }
     }
@@ -265,6 +276,15 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name) 
             char lb[64];
             snprintf(lb, sizeof(lb), "%sl", dbl_m[mi]);
             if (strcmp(base, lb) == 0) return type_double(perm); /* long double: double model */
+            char qb[72];
+            snprintf(qb, sizeof(qb), "%sf128", dbl_m[mi]);
+            if (strcmp(base, qb) == 0) {
+                /* _Float128 spelling (fabsf128, copysignf128,
+                 * huge_valf128, ...): __float128 return. */
+                TypeInfo *qt = type_double(perm);
+                if (qt) qt->is_float128 = true;
+                return qt;
+            }
         }
     }
     if (strcmp(base, "memcmp") == 0 || strcmp(base, "strcmp") == 0 ||

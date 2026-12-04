@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-03T05:58:24Z
+timestamp: 2026-12-03T22:00:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -66,6 +66,8 @@ Both the raw binary emitter (`ast_lowering_mc.c`) and the text assembly emitter 
   - Reloads `FP` from `0(scratch_reg1)`, `SP` from `2 * word_size(scratch_reg1)`, and target `PC` from `word_size(scratch_reg1)` into `scratch_reg2` (`%r11`/`x17`/`t2`), then jumps indirectly via `emit_jmp_reg(scratch_reg2)`.
 
 **Measured state (`test/isa_qemu/` battery via `make test-isa-qemu` / `tools/isa_qemu_diff.py`):** all 5 target ISAs pass 100% cleanly (**80/80 PASS**): x86-64 (**16/16**), aarch64 (**16/16**), aarch32 (**16/16**), riscv64 (**16/16**), and riscv32 (**16/16**). For aarch64, stack frame setup, relocation pairs (`R_AARCH64_ADR_PREL_PG_HI21` / `R_AARCH64_ADD_ABS_LO12_NC`), byte/halfword stores, variable shifts, and FP instruction encodings were repaired. For riscv32, the ELF32 object emitter (`ELFCLASS32`, `EM_RISCV`), calling conventions, 4-byte frame setup (`sw`/`lw`), shifts, width extensions, and 5-8 byte struct return register pair (`a0`/`a1`) are fully functional.
+
+**Re-audit 2026-12-03 (dev VM, musl-cross wrappers + qemu-user-static built locally; development-plan R9/B4):** `make test-isa128` is **168/168** (the battery now also runs `int128_float128.c` — 7 refs). `make test-isa-qemu` is **70/80** in this environment; all 10 mismatches reproduce identically with a pristine build of the base commit, i.e. they are pre-existing, not regressions: `15_nested_tramp.c` drops the FP argument stream through nested-function trampolines on x86-64/aarch64/riscv64/riscv32 and segfaults on aarch32; aarch32 fails `05_struct.c`/`11_retstruct.c` (small-struct return by value) and passes `float`/`_Float16` parameters incorrectly (double parameters are correct — its single-precision FP param save disagrees in sign/width with the address-of-param computation); riscv32 whole-struct copy of a 16-byte struct loses the tail member; and the riscv32 musl *reference* traps printing floats (musl printf works in `long double` = binary128 on rv32 and the setup shim's tf helpers are `__builtin_trap()` stubs — an infrastructure limitation; the zerocc outputs match up to the trap). The audit also fixed: implicit conversions *from* `__float128` (assignment/init/return/args consumed the object address), brace-init stores into 16-byte quad members/elements, the self-recursive `__extendhfdf2` in the zerocc-built archives (see `zero-rt.md`), and the riscv32 shim's missing `__divdi3`/`__udivdi3`/`__moddi3`/`__umoddi3` (the reference link failed outright before). `_Float16` execution under QEMU is verified working on riscv64, riscv32 and aarch64 (hand-checked probes; the cross gcc-13 references cannot compile half/bf16 sources).
 
 ## Multi-ISA `sret` (>16B Struct Return) Conventions
 

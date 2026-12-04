@@ -314,9 +314,10 @@ UNSUPPORTED_TARGETS = {
     # conversion model (binary16 bits in a u16 object, FP-register ABI on
     # all targets, single-rounding soft conversions) and its corpus test
     # (execute/ieee/float16-builtin-issignaling-1.c) passes.  __bf16
-    # (brain float) and _Float128x (x87 80-bit extended) still have no
-    # model and stay skipped.
-    "bfloat16_runtime",
+    # (brain float) now has the same model (bfloat16 bits in a u16
+    # object, __truncdfbf2 single-rounding, exact widening through
+    # float) and is likewise unskipped.  _Float128x (x87 80-bit
+    # extended) still has no model and stays skipped.
     "float128x_runtime",
     # ISO/IEC TR 24732 Decimal Floating-Point (_Decimal32/_Decimal64/_Decimal128)
     "dfp",

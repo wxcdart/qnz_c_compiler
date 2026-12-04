@@ -1,12 +1,12 @@
 /* ABI interop: s22 __float128 / _Float128 args & returns (SysV xmm ABI).
- * Two XMM registers (xmmN:xmmN+1) carry the 16-byte value.
+ * One XMM register per value (SSE+SSEUP class) carries the 16-byte
+ * IEEE binary128 value.
  * flags: none
  * expect: 0000000000000000
  * expect: 0000000000000000
- * expect: 4.50
- * expect: 8.75
- * expect: 3.25
+ * expect: 4.75
  * expect: 6.00
+ * expect: 40.00
  */
 #include <stdio.h>
 #include <string.h>

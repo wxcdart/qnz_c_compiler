@@ -278,7 +278,15 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
         }
         case NODE_FLOAT: {
             uint8_t vsuf = (uint8_t)(node->flags & 0xFF);
-            if (vsuf & 8) {
+            uint8_t vdw = (uint8_t)((node->flags >> 8) & 3);
+            if (vdw) {
+                /* C23 decimal literal: see semantic/expr.c. */
+                res = vdw == 1 ? type_float(ctx->perm_arena) : type_double(ctx->perm_arena);
+                if (res) {
+                    res->is_decimal = true;
+                    res->dec_width = vdw == 1 ? 32 : vdw == 2 ? 64 : 128;
+                }
+            } else if (vsuf & 8) {
                 TypeInfo *el = (vsuf & 1) ? type_float(ctx->perm_arena) :
                                             type_double(ctx->perm_arena);
                 res = type_new(ctx->perm_arena);
@@ -300,11 +308,15 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 if (res) res->is_float128 = true;
             } else if (vsuf & 64) {
                 res = type_double(ctx->perm_arena);
+            } else if (vsuf & 4) {
+                res = type_ushort(ctx->perm_arena);
+                if (res) res->is_bf16 = true;
             } else if (vsuf & 16) {
                 res = type_ushort(ctx->perm_arena);
                 if (res) res->is_half = true;
             } else if (vsuf & 1) {
                 res = type_float(ctx->perm_arena);
+                if ((vsuf & 32) && res) res->is_float32 = true;
             } else {
                 res = type_double(ctx->perm_arena);
             }
@@ -440,10 +452,23 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                      * int, even with pointer operands (`p && q` is not
                      * pointer arithmetic). */
                     res = type_int(ctx->perm_arena);
+                } else if (lt->is_decimal || rt->is_decimal) {
+                    /* C23 decimal binop: result is the wider decimal
+                     * type (see promote.c rule 0a). */
+                    const TypeInfo *d = lt->is_decimal ? lt : rt;
+                    if (lt->is_decimal && rt->is_decimal && rt->dec_width > d->dec_width) d = rt;
+                    res = d->dec_width == 32 ? type_float(ctx->perm_arena) : type_double(ctx->perm_arena);
+                    if (res) { res->is_decimal = true; res->dec_width = d->dec_width; }
                 } else if (lt->kind == TYPE_KIND_DOUBLE || rt->kind == TYPE_KIND_DOUBLE) {
                     res = type_double(ctx->perm_arena);
+                    /* A __float128 operand (kind DOUBLE + flag) keeps
+                     * its flag on the result - dropping it makes
+                     * consumers read the address-form quad value as a
+                     * plain double. */
+                    if ((lt->is_float128 || rt->is_float128) && res) res->is_float128 = true;
                 } else if (lt->kind == TYPE_KIND_FLOAT || rt->kind == TYPE_KIND_FLOAT) {
                     res = type_float(ctx->perm_arena);
+                    if ((lt->is_float32 || rt->is_float32) && res) res->is_float32 = true;
                 } else if ((op == '+' || op == TK_PLUS || op == '-' || op == TK_MINUS) &&
                            (type_is_array(lt) || type_is_array(rt)) &&
                            (type_is_array(lt) || type_is_pointer(lt) || type_is_integer(lt)) &&

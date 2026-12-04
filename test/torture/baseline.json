@@ -29498,8 +29498,11 @@
       "note": ""
     },
     "execute/ieee/bfloat16-builtin-issignaling-1.c": {
-      "class": "SKIP-TARGET:bfloat16_runtime",
-      "configs": {},
+      "class": "PASS",
+      "configs": {
+        "O0-aot": "OK",
+        "O2-aot": "OK"
+      },
       "note": ""
     },
     "execute/ieee/builtin-issignaling-1.c": {
@@ -42139,14 +42142,13 @@
   "totals": {
     "EXPECTED-REJECT": 4,
     "NO-REF": 1,
-    "PASS": 3812,
+    "PASS": 3813,
     "REF-BUG": 11,
     "SKIP-BOGUS": 1,
     "SKIP-PTR": 1,
     "SKIP-REFSEM": 9,
     "SKIP-SUPPORT": 87,
     "SKIP-TARGET:arm": 1,
-    "SKIP-TARGET:bfloat16_runtime": 1,
     "SKIP-TARGET:dfp": 1,
     "SKIP-TARGET:float128x_runtime": 1,
     "SKIP-TARGET:ia64": 1,

@@ -407,6 +407,15 @@ typedef struct ZeroCCCompiler {
     size_t asm_stmt_count;
     size_t asm_stmt_cap;
 
+    /* binary128 literal patterns (x86-64 quad model): the parser
+     * interns the correctly-rounded 128-bit pattern of each Q- or
+     * f128/f64x-suffixed float literal (the lexer's double is not
+     * precise enough); NODE_FLOAT.quad_idx indexes this array,
+     * 1-based (0 = no pattern). Freed with the compiler. */
+    uint64_t (*quad_consts)[2];
+    size_t quad_const_count;
+    size_t quad_const_cap;
+
     /* File-scope inline asm templates (Sprint 138, Phase 4) */
     char **file_scope_asm;
     size_t file_scope_asm_count;

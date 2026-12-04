@@ -54,6 +54,19 @@ typedef struct ZeroCCToken {
     ZeroCCTokType type;
     int64_t num_val;
     double float_val;
+    /* TK_FLOAT with a quad suffix (Q / f128 / f64x): the literal's
+     * correctly-rounded binary128 pattern, computed by the lexer
+     * while the text is at hand (the token's src pointer is not
+     * stable across the full tokenization). Zero otherwise. */
+    uint64_t quad_lo;
+    uint64_t quad_hi;
+    /* TK_FLOAT with a decimal suffix (df/dd/dl): the literal's BID
+     * pattern, computed by the lexer like the quad pattern above.
+     * dec_width is 0 (not decimal) or 32/64/128; the pattern lives in
+     * dec_lo (32/64-bit) or dec_lo/dec_hi (128-bit). */
+    uint64_t dec_lo;
+    uint64_t dec_hi;
+    uint8_t dec_width;
     uint8_t int_suffix; /* bitflags: 1=U, 2=L, 4=LL, 8=complex, 16=WB (C23) */
     uint8_t is_wide;    /* 1 for wide character/string literals (L'x', L"str") */
     char str_val[128];

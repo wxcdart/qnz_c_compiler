@@ -50,5 +50,23 @@ bool zc_probe_cast_amp(ZeroCCCompiler *c);
 void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type, uint8_t *buf, size_t buf_off, size_t buf_cap, size_t data_patch_off, size_t *cursor, size_t fam_bytes);
 bool zero_cc_static_local_register(ZeroCCCompiler *c, ZeroCCSym *sym);
 bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym);
+/* __float128 static-initializer patterns (quad model): exact
+ * binary128 bits for a double value (zc_quad_from_double), a single
+ * literal token (zc_quad_bits_from_token), or the constant
+ * expression at the token cursor, folded with C typing semantics
+ * by the typed quad folder (zc_quad_const_bits: 1 = pattern filled
+ * and the expression's tokens consumed; 0 = not a foldable constant
+ * expression, token cursor restored). */
+void zc_quad_from_double(double dv, uint64_t *lo_out, uint64_t *hi_out);
+int zc_quad_bits_from_token(const ZeroCCToken *t, uint64_t *lo_out, uint64_t *hi_out);
+int zc_quad_const_bits(ZeroCCCompiler *c, uint64_t *lo_out, uint64_t *hi_out);
+/* C23 decimal static-initializer patterns: the BID pattern (in
+ * lo_out/hi_out; hi_out is 0 for _Decimal32/64) of the constant
+ * expression at the token cursor for the given decimal width
+ * (32/64/128), folded with C typing semantics by the typed decimal
+ * folder (zc_dec_const_bits: 1 = pattern filled and the
+ * expression's tokens consumed; 0 = not foldable, cursor restored). */
+int zc_dec_const_bits(ZeroCCCompiler *c, int width, uint64_t *lo_out, uint64_t *hi_out);
+void zc_dec_bits_from_double(int width, double dv, uint64_t *lo_out, uint64_t *hi_out);
 
 #endif /* ZERO_CC_PARSER_INIT_COMMON_H */

@@ -219,6 +219,54 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             c->last_expr_is_float = 0;
             return result_w;
         }
+        /* x86-64 System V: va_arg(ap, __float128) (quad model). The
+         * value rides one XMM register, spilled whole into the 16B
+         * save-area slot - the layout is identical to the __m128 case
+         * below (one FP stream slot per register; the overflow area is
+         * 16-byte aligned). The result is the ADDRESS of the value,
+         * which is exactly the address form quad consumers expect. */
+        if (t_t && (t_t->is_float128 || (t_t->is_decimal && t_t->dec_width == 128)) &&
+            zc_f128_active(c) &&
+            !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
+            !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
+              c->functions[c->lowering.current_func_idx].is_ms_abi)) {
+            int result_v = zc_alloc_temp(c);
+            int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+            if (ap_addr != TEMP_NONE) {
+                int o16 = zc_alloc_temp(c); ir_emit_mov_imm(c, o16, 16);
+                int a_pf = zc_alloc_temp(c); ir_emit_add(c, a_pf, ap_addr, o16);
+                int o24 = zc_alloc_temp(c); ir_emit_mov_imm(c, o24, 24);
+                int a_ef = zc_alloc_temp(c); ir_emit_add(c, a_ef, ap_addr, o24);
+                int o32 = zc_alloc_temp(c); ir_emit_mov_imm(c, o32, 32);
+                int a_ov = zc_alloc_temp(c); ir_emit_add(c, a_ov, ap_addr, o32);
+                int vp = zc_alloc_temp(c); ir_emit_deref(c, vp, a_pf);
+                int ve = zc_alloc_temp(c); ir_emit_deref(c, ve, a_ef);
+                int vd = zc_alloc_temp(c); ir_emit_sub(c, vd, vp, ve);
+                uint16_t ov_l = c->ir_next_label++;
+                uint16_t en_l = c->ir_next_label++;
+                ir_emit_je(c, (uint32_t)vd, ov_l);
+                int e2 = zc_alloc_temp(c); ir_emit_add(c, e2, ve, ve);
+                int e3 = zc_alloc_temp(c); ir_emit_add(c, e3, e2, ve);
+                int p2 = zc_alloc_temp(c); ir_emit_add(c, p2, vp, vp);
+                ir_emit_sub(c, result_v, e3, p2);
+                int n8 = zc_alloc_temp(c); ir_emit_mov_imm(c, n8, -8);
+                int vp2 = zc_alloc_temp(c); ir_emit_add(c, vp2, vp, n8);
+                ir_emit_store_64(c, vp2, a_pf);
+                ir_emit_jmp(c, en_l);
+                ir_emit_label(c, ov_l);
+                int ho = zc_alloc_temp(c); ir_emit_deref(c, ho, a_ov);
+                int m15 = zc_alloc_temp(c); ir_emit_mov_imm(c, m15, 15);
+                int ho15 = zc_alloc_temp(c); ir_emit_add(c, ho15, ho, m15);
+                int mk = zc_alloc_temp(c); ir_emit_mov_imm(c, mk, -16);
+                ir_emit_and(c, result_v, ho15, mk);
+                int p16 = zc_alloc_temp(c); ir_emit_mov_imm(c, p16, 16);
+                int ho2 = zc_alloc_temp(c); ir_emit_add(c, ho2, result_v, p16);
+                ir_emit_store_64(c, ho2, a_ov);
+                ir_emit_label(c, en_l);
+            }
+            c->last_expr_is_float = 0;
+            return result_v;
+        }
         if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 && c->isa == ISA_X86_64 &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
             !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
@@ -422,7 +470,18 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                           (c->isa == ISA_X86_64 || c->isa == ISA_AARCH64) &&
                           !c->is_win64_abi &&
                           !(cur_fn_va && cur_fn_va->is_ms_abi);
-        bool use_fp_stream = (is_fp || is_half_va) && !zc_target_traits(c)->vararg_floats_in_gpr;
+        /* __bf16 travels in the FP stream exactly like _Float16. */
+        bool is_bf16_va = t_t && t_t->is_bf16 && type_size(t_t) == 2 &&
+                          (c->isa == ISA_X86_64 || c->isa == ISA_AARCH64) &&
+                          !c->is_win64_abi &&
+                          !(cur_fn_va && cur_fn_va->is_ms_abi);
+        /* _Decimal32 travels in the FP stream like float, but the
+         * value is the raw BID pattern in the slot's low 32 bits —
+         * a 4-byte integer load, not a widening float load. */
+        bool is_dec32_va = t_t && t_t->is_decimal && t_t->dec_width == 32 &&
+                           zc_dec_active(c) && !c->is_win64_abi &&
+                           !(cur_fn_va && cur_fn_va->is_ms_abi);
+        bool use_fp_stream = (is_fp || is_half_va || is_bf16_va || is_dec32_va) && !zc_target_traits(c)->vararg_floats_in_gpr;
 
         int result_temp = zc_alloc_temp(c);
         int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
@@ -572,7 +631,14 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
              * negative offsets (slot i at -(base + i*8)), so the
              * stream pointer DECREASES by 8 per argument; it is
              * exhausted when it reaches the end sentinel. */
-            if (is_fp) {
+            if (is_dec32_va) {
+                ir_emit_load_32(c, (uint32_t)result_temp, (uint32_t)t_ptr);
+                int t_neg8 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, t_neg8, -8);
+                int t_ptr2 = zc_alloc_temp(c);
+                ir_emit_add(c, t_ptr2, t_ptr, t_neg8);
+                ir_emit_store_64(c, t_ptr2, addr_ptr_field);
+            } else if (is_fp) {
                 if (t_t->kind == TYPE_KIND_FLOAT) ir_emit_vloadss(c, (uint32_t)result_temp, (uint32_t)t_ptr);
                 else ir_emit_vloadsd(c, (uint32_t)result_temp, (uint32_t)t_ptr);
                 int t_neg8 = zc_alloc_temp(c);
@@ -580,7 +646,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int t_ptr2 = zc_alloc_temp(c);
                 ir_emit_add(c, t_ptr2, t_ptr, t_neg8);
                 ir_emit_store_64(c, t_ptr2, addr_ptr_field);
-            } else if (is_half_va) {
+            } else if (is_half_va || is_bf16_va) {
                 /* _Float16: 2-byte load of the binary16 bits from the
                  * FP save slot; the stream advances one slot, exactly
                  * as for double. */
@@ -605,7 +671,14 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             ir_emit_label(c, ovf_label);
             int t_ovf = zc_alloc_temp(c);
             ir_emit_deref(c, t_ovf, addr_ovf_field);
-            if (is_fp) {
+            if (is_dec32_va) {
+                ir_emit_load_32(c, (uint32_t)result_temp, (uint32_t)t_ovf);
+                int t_pos8 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, t_pos8, 8);
+                int t_ovf2 = zc_alloc_temp(c);
+                ir_emit_add(c, t_ovf2, t_ovf, t_pos8);
+                ir_emit_store_64(c, t_ovf2, addr_ovf_field);
+            } else if (is_fp) {
                 if (t_t->kind == TYPE_KIND_FLOAT) ir_emit_vloadss(c, (uint32_t)result_temp, (uint32_t)t_ovf);
                 else ir_emit_vloadsd(c, (uint32_t)result_temp, (uint32_t)t_ovf);
                 int t_pos8 = zc_alloc_temp(c);
@@ -613,7 +686,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int t_ovf2 = zc_alloc_temp(c);
                 ir_emit_add(c, t_ovf2, t_ovf, t_pos8);
                 ir_emit_store_64(c, t_ovf2, addr_ovf_field);
-            } else if (is_half_va) {
+            } else if (is_half_va || is_bf16_va) {
                 /* _Float16 from the overflow area: the caller pushed an
                  * 8-byte stack slot whose low 2 bytes hold the bits. */
                 ir_emit_load_16(c, result_temp, t_ovf);
@@ -638,14 +711,16 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
              * (values arrived int-promoted / zero-extended). _Float16
              * is exempt: the result is a binary16 bit pattern, not a
              * signed/unsigned integer (load_16 already zero-extends). */
-            if (!is_fp && !is_half_va && t_t) {
+            if (!is_fp && !is_half_va && !is_bf16_va && t_t) {
                 size_t tsz = type_size(t_t);
                 bool tu = (t_t->modifiers & TYPE_MOD_UNSIGNED) != 0;
                 if (tsz == 4) { if (tu) ir_emit_zext(c, result_temp, 4); else ir_emit_sext(c, result_temp, 4); }
                 else if (tsz == 2) { if (tu) ir_emit_zext(c, result_temp, 2); else ir_emit_sext(c, result_temp, 2); }
                 else if (tsz == 1) { if (tu) ir_emit_zext(c, result_temp, 1); else ir_emit_sext(c, result_temp, 1); }
             }
-            c->last_expr_is_float = is_fp;
+            /* _Decimal32's result is a BID pattern in an integer temp,
+             * not an FP value (its kind is FLOAT, so is_fp is set). */
+            c->last_expr_is_float = is_fp && !is_dec32_va;
         } else {
             /* No identifiable va_list - legacy single-pointer
              * behaviour (dereference and bump) as a fallback. */

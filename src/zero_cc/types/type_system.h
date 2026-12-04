@@ -55,6 +55,9 @@ typedef struct ZeroCCStructMember {
     bool is_long_double; /* C99 6.2.5: long double member (16B, value in low 8B) */
     bool is_float128;   /* GNU __float128 member (16B, value in low 8B as double) */
     bool is_half;       /* _Float16 member (2B binary16 bits) */
+    bool is_bf16;       /* __bf16 member (2B bfloat16 bits) */
+    bool is_decimal;    /* C23 _Decimal32/64/128 member (BID bits; width from size) */
+    bool is_float32;    /* _Float32 member: float object, distinct varargs convention */
     bool is_func_ptr;  /* Member is `T (*name)(args)` - base holds the RETURN
                         * type; the TypeInfo field must be pointer→function. */
     /* GNU variably-modified struct member (`char b[argc];` inside a
@@ -112,6 +115,21 @@ typedef struct ZeroCCType {
     bool is_float128;
     /* _Float16: 2-byte object (TYPE_UINT16 tag) carrying IEEE binary16 bits. */
     bool is_half;
+    /* __bf16: 2-byte object (TYPE_UINT16 tag) carrying bfloat16 bits
+     * (1 sign / 8 exponent / 7 mantissa - the top half of a float). */
+    bool is_bf16;
+    /* _Float32: a TYPE_FLOAT object whose spelling matters only for
+     * variadic calls - C23 does not default-promote _Float32 to double
+     * (gcc passes it unpromoted, like _Float16), while plain float is
+     * promoted. The flag is a calling-convention hint, not a distinct
+     * type for compatibility checks. */
+    bool is_float32;
+    /* C23 _Decimal32/64/128: a TYPE_FLOAT (4B) or TYPE_DOUBLE (8/16B)
+     * object carrying IEEE 754 BID bit patterns. All operations lower
+     * to libgcc __bid_* helper calls (zero_rt/core/soft_decimal.c);
+     * the width is the object size. Mutually exclusive with the binary
+     * FP flags above. */
+    bool is_decimal;
     /* C99 6.2.5: _Complex T - a two-part object of element type
      * `*base` (re-tagged), size 2 * element.  Lowering intercepts
      * arithmetic/comparisons and the __real__/__imag__ operators. */

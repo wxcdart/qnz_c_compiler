@@ -422,7 +422,12 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
     }
     if (t == TK_FLOAT) {
         uint8_t suf = c->tokens[*pos].int_suffix;
+        uint8_t dw = c->tokens[*pos].dec_width;
         (*pos)++;
+        if (dw == 32) return zero_cc_type_decimal32();
+        if (dw == 64) return zero_cc_type_decimal64();
+        if (dw == 128) return zero_cc_type_decimal128();
+        if (suf & 4) return zero_cc_type_bf16();
         if (suf & 16) return zero_cc_type_half();
         if (suf == 1) return zero_cc_type_float();
         /* Q/q suffix (bit 5) or _Float128 width suffix (bit 7) -> __float128 */
@@ -814,7 +819,8 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
     int has_char = 0, has_short = 0, has_long = 0;
     int has_float = 0, has_double = 0;
     int n_unsigned = 0, n_signed = 0;
-    int has_int128 = 0, int128_kind = 0, has_float128 = 0, has_half = 0;
+    int has_int128 = 0, int128_kind = 0, has_float128 = 0, has_half = 0, has_bf16 = 0, has_float32 = 0;
+    int has_decimal = 0; /* 32/64/128 for _Decimal32/64/128 */
     int has_const = 0, has_volatile = 0, has_restrict = 0;
     for (;;) {
         ZeroCCTokType u = (*pos < c->token_count) ? c->tokens[*pos].type : TK_EOF;
@@ -835,15 +841,21 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
             /* C23 _FloatN / _FloatNx (Sprint 160). ZeroCC models every FP
              * width with its nearest existing FP object: _Float32 -> float
              * (4B slot, double model), _Float64/_Float32x -> double, and
-             * _Float128/_Float64x -> the 16-byte __float128 object. _Float16,
-             * __bf16 and _Float128x have no ZeroCC object model and stay
-             * unsupported (the c-torture gate skips their tests). */
+             * _Float128/_Float64x -> the 16-byte __float128 object. _Float16
+             * and __bf16 are real 2-byte objects (binary16 / bfloat16 bits
+             * in a TYPE_UINT16 slot). _Float128x has no ZeroCC object model
+             * and stays unsupported (the c-torture gate skips its tests). */
             else if (strcmp(c->tokens[*pos].str_val, "_Float16") == 0) has_half = 1;
-            else if (strcmp(c->tokens[*pos].str_val, "_Float32") == 0) has_float = 1;
+            else if (strcmp(c->tokens[*pos].str_val, "__bf16") == 0) has_bf16 = 1;
+            else if (strcmp(c->tokens[*pos].str_val, "_Float32") == 0) has_float32 = 1;
             else if (strcmp(c->tokens[*pos].str_val, "_Float64") == 0) has_double = 1;
             else if (strcmp(c->tokens[*pos].str_val, "_Float32x") == 0) has_double = 1;
             else if (strcmp(c->tokens[*pos].str_val, "_Float128") == 0 ||
                      strcmp(c->tokens[*pos].str_val, "_Float64x") == 0) has_float128 = 1;
+            /* C23 decimal floating point: BID objects (4/8/16 bytes). */
+            else if (strcmp(c->tokens[*pos].str_val, "_Decimal32") == 0) has_decimal = 32;
+            else if (strcmp(c->tokens[*pos].str_val, "_Decimal64") == 0) has_decimal = 64;
+            else if (strcmp(c->tokens[*pos].str_val, "_Decimal128") == 0) has_decimal = 128;
             else break;
         }
         /* Type qualifiers interleave with specifiers in any order
@@ -863,8 +875,16 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
         res = u ? zero_cc_type_uint128() : zero_cc_type_int128();
     } else if (has_half) {
         res = zero_cc_type_half();
+    } else if (has_bf16) {
+        res = zero_cc_type_bf16();
+    } else if (has_decimal) {
+        res = has_decimal == 32 ? zero_cc_type_decimal32()
+            : has_decimal == 64 ? zero_cc_type_decimal64()
+            : zero_cc_type_decimal128();
     } else if (has_float128) {
         res = zero_cc_type_float128();
+    } else if (has_float32) {
+        res = zero_cc_type_float32();
     } else if (has_double || has_float) {
         if (has_double) res = has_long ? zero_cc_type_long_double() : zero_cc_type_double();
         else res = has_long ? zero_cc_type_long_double() : zero_cc_type_float();
@@ -1698,6 +1718,9 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
         } else if (strcmp(name, "_Float16") == 0) {
             ty = zero_cc_type_half();
             c->token_pos++;
+        } else if (strcmp(name, "__bf16") == 0) {
+            ty = zero_cc_type_bf16();
+            c->token_pos++;
         } else if (strcmp(name, "_Float32") == 0) {
             /* C23 _FloatN (Sprint 160): model _Float32 as the 4-byte
              * float object (double value model). */
@@ -1710,6 +1733,15 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
         } else if (strcmp(name, "_Float128") == 0 ||
                    strcmp(name, "_Float64x") == 0) {
             ty = zero_cc_type_float128();
+            c->token_pos++;
+        } else if (strcmp(name, "_Decimal32") == 0) {
+            ty = zero_cc_type_decimal32();
+            c->token_pos++;
+        } else if (strcmp(name, "_Decimal64") == 0) {
+            ty = zero_cc_type_decimal64();
+            c->token_pos++;
+        } else if (strcmp(name, "_Decimal128") == 0) {
+            ty = zero_cc_type_decimal128();
             c->token_pos++;
         } else if (strcmp(name, "y") == 0) {
             // lookup local variable y

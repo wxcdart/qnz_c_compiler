@@ -12,8 +12,93 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         TypeInfo *cast_ti = ast_node_get_typeinfo(c, node);
         bool target_is_float = type_is_floating(cast_ti);
         ZeroCCASTNode *cast_src = zero_cc_ast_get(arena, node->left);
+        /* C23 decimal casts: intercepted before everything else (the
+         * literal shortcut below would read a decimal literal as a
+         * double, and the scalar paths would reinterpret BID bits). */
+        if (zc_dec_active(c)) {
+            TypeInfo *src_ti_d = cast_src ? ast_node_get_typeinfo(c, cast_src) : NULL;
+            int dw = zc_dec_width_ti(cast_ti);
+            int sw = zc_dec_width_ti(src_ti_d);
+            if (dw) {
+                int r = zc_dec_lower_value(c, arena, node->left, dw);
+                c->last_expr_is_float = (dw == 64);
+                return r;
+            }
+            if (sw) {
+                int v = lower_expr(c, arena, node->left);
+                if (!cast_ti) { c->last_expr_is_float = (sw == 64); return v; }
+                int r = zc_dec_to_value_ti(c, v, sw, cast_ti);
+                return r;
+            }
+        }
+        /* __float128 casts (quad model, x86-64). Intercepted before
+         * everything else: the NODE_FLOAT->int constant shortcut below
+         * reads the literal as a double (wrong for quad literals, e.g.
+         * (long)9223372036854775806.0Q would saturate), and the scalar
+         * paths would read the low double half of a quad object. */
+        if (zc_f128_active(c)) {
+            TypeInfo *src_ti_c = cast_src ? ast_node_get_typeinfo(c, cast_src) : NULL;
+            if (cast_ti && cast_ti->is_float128) {
+                int r = zc_f128_lower_value(c, arena, node->left);
+                c->last_expr_is_float = 0;
+                return r;
+            }
+            if (src_ti_c && src_ti_c->is_float128) {
+                int addr = lower_expr(c, arena, node->left);
+                c->last_expr_is_float = 0;
+                if (!cast_ti) return addr;
+                if (cast_ti->is_half && cast_ti->kind == TYPE_KIND_SHORT) {
+                    /* quad -> _Float16: through the exact double value,
+                     * then the single-rounding half conversion. */
+                    int d = zc_emit_f128_to_double(c, addr);
+                    int hb = zc_alloc_temp(c);
+                    zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)d);
+                    int hr = zc_alloc_temp(c);
+                    zc_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
+                    c->last_expr_is_float = 1;
+                    return hr;
+                }
+                if (cast_ti->is_bf16 && cast_ti->kind == TYPE_KIND_SHORT) {
+                    int d = zc_emit_f128_to_double(c, addr);
+                    int hb = zc_alloc_temp(c);
+                    zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)d);
+                    int hr = zc_alloc_temp(c);
+                    zc_emit_cvtbf2d(c, (uint32_t)hr, (uint32_t)hb);
+                    c->last_expr_is_float = 1;
+                    return hr;
+                }
+                switch (cast_ti->kind) {
+                    case TYPE_KIND_DOUBLE: {
+                        /* Also covers (long double)quad: the long-double
+                         * model value is a double, so the exact quad ->
+                         * double conversion is the right value. */
+                        int r = zc_emit_f128_to_double(c, addr);
+                        c->last_expr_is_float = 1;
+                        return r;
+                    }
+                    case TYPE_KIND_FLOAT: {
+                        int r = zc_emit_f128_to_float(c, addr);
+                        c->last_expr_is_float = 1;
+                        return r;
+                    }
+                    case TYPE_KIND_BOOL: {
+                        int r = zc_emit_f128_to_bool(c, addr);
+                        c->last_expr_is_float = 0;
+                        return r;
+                    }
+                    case TYPE_KIND_VOID:
+                        return addr;
+                    default: {
+                        int r = zc_emit_f128_to_int(c, addr, cast_ti);
+                        c->last_expr_is_float = 0;
+                        return r;
+                    }
+                }
+            }
+        }
         if (cast_src && cast_src->tag == NODE_FLOAT && !target_is_float &&
             !(cast_ti && cast_ti->is_half) &&
+            !(cast_ti && cast_ti->is_bf16) &&
             !(cast_ti && cast_ti->kind == TYPE_KIND_COMPLEX)) {
             double f = cast_src->float_val;
             int64_t ival;
@@ -71,6 +156,20 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)result);
             int hr = zc_alloc_temp(c);
             zc_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
+            c->last_expr_is_float = 1;
+            return hr;
+        }
+        if (cast_ti && cast_ti->is_bf16 && cast_ti->kind == TYPE_KIND_SHORT && result != TEMP_NONE) {
+            /* cast to __bf16: round through bfloat16, rvalue stays a double. */
+            if (!c->last_expr_is_float) {
+                int hf = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)result);
+                result = hf;
+            }
+            int hb = zc_alloc_temp(c);
+            zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)result);
+            int hr = zc_alloc_temp(c);
+            zc_emit_cvtbf2d(c, (uint32_t)hr, (uint32_t)hb);
             c->last_expr_is_float = 1;
             return hr;
         }

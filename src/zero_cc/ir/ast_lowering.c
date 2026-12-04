@@ -452,6 +452,15 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 ok = false;
                 break;
             }
+            /* 16-byte scalar members (__int128, __float128,
+             * _Decimal128) do not fit the 8-byte SROA slot model:
+             * their loads/stores use the contiguous-object paths. */
+            if (tag == TYPE_INT128 || tag == TYPE_UINT128 ||
+                s->type.members[m].is_float128 ||
+                (s->type.members[m].is_decimal && s->type.members[m].size == 16)) {
+                ok = false;
+                break;
+            }
         }
         if (!ok) continue;
 
@@ -548,11 +557,21 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if (zc_half_fp_abi(c, &sym->type)) {
                         can_promote_params = false; break;
                     }
+                    /* __bf16: same FP-register arrival as _Float16. */
+                    if (zc_bf16_fp_abi(c, &sym->type)) {
+                        can_promote_params = false; break;
+                    }
                     /* __float128 / _Float128 / _Float64x: 16-byte FP type
                      * passed in 2 consecutive XMM registers. The promoted
                      * vreg model has no (lo,hi) pair form for FP registers
                      * - use the frame path (PARAM_SAVE_FP x2) like __int128. */
                     if (sym->type.is_float128) {
+                        can_promote_params = false; break;
+                    }
+                    /* _Decimal128: 16-byte BID object arriving in one
+                     * XMM register (SSE+SSEUP); the value is an
+                     * address-form object - no promotion. */
+                    if (sym->type.is_decimal && sym->type.size == 16) {
                         can_promote_params = false; break;
                     }
                     bool is_fp = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
@@ -754,7 +773,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
              * on every target), not a GPR - see the is_half_fp branch
              * in the save chain below. Nested functions keep the internal
              * capture convention. */
-            bool is_half_fp = !cap_byref && !fn->is_nested && zc_half_fp_abi(c, &sym->type);
+            bool is_half_fp = !cap_byref && !fn->is_nested && (zc_half_fp_abi(c, &sym->type) || zc_bf16_fp_abi(c, &sym->type));
             bool is_multi_chunk_struct = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION ||
                                           (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) && sym->type.size > 8;
             /* GNU 128-bit integer parameter: TWO consecutive GP units (lo
@@ -1007,11 +1026,62 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     stack_idx++;
                 }
                 xmm_idx++;
+            } else if (sym->type.is_decimal && sym->type.size == 16 && zc_dec_active(c) &&
+                       xmm_idx < BE(c)->conv->fp_arg_reg_count) {
+                /* _Decimal128 parameter: the whole 16-byte BID
+                 * pattern arrives in ONE XMM register (SSE+SSEUP),
+                 * like __float128 - width code 2 saves all 16 bytes
+                 * into the parameter's frame object. */
+                ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
+                xmm_idx++;
+            } else if (sym->type.is_decimal && sym->type.size == 16 && zc_dec_active(c)) {
+                /* _Decimal128 past the FP register window: 2 stack
+                 * slots at a 16-byte-aligned position in the shared
+                 * stack stream (mirrors the __float128 placement). */
+                stack_idx = (stack_idx + 1) & ~1;
+                if (fpstack_copy_count < 64) {
+                    fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx;
+                    fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
+                    fpstack_is_flt[fpstack_copy_count] = 0;
+                    fpstack_copy_count++;
+                    fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx + 8;
+                    fpstack_dst_off[fpstack_copy_count] = sym->stack_offset - 8;
+                    fpstack_is_flt[fpstack_copy_count] = 0;
+                    fpstack_copy_count++;
+                }
+                stack_idx += 2;
+                xmm_idx++;
+            } else if (sym->type.is_float128 && zc_f128_active(c) &&
+                       xmm_idx < BE(c)->conv->fp_arg_reg_count) {
+                /* __float128 / _Float128 / _Float64x parameter (quad
+                 * model, x86-64): under gcc's System V ABI the whole
+                 * 16-byte value arrives in ONE XMM register (SSE+SSEUP)
+                 * - width code 2 saves all 16 bytes into the parameter's
+                 * frame object, the same placement as a __m128 param. */
+                ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
+                xmm_idx++;
+            } else if (sym->type.is_float128 && zc_f128_active(c)) {
+                /* Quad model, past the FP register window: 2 stack
+                 * slots at a 16-byte-aligned position in the shared
+                 * stack stream (mirrors the caller's stack placement). */
+                stack_idx = (stack_idx + 1) & ~1;
+                if (fpstack_copy_count < 64) {
+                    fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx;
+                    fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
+                    fpstack_is_flt[fpstack_copy_count] = 0;
+                    fpstack_copy_count++;
+                    fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx + 8;
+                    fpstack_dst_off[fpstack_copy_count] = sym->stack_offset - 8;
+                    fpstack_is_flt[fpstack_copy_count] = 0;
+                    fpstack_copy_count++;
+                }
+                stack_idx += 2;
+                xmm_idx++;
             } else if (sym->type.is_float128 && xmm_idx + 1 < BE(c)->conv->fp_arg_reg_count) {
-                /* __float128 / _Float128 / _Float64x parameter: 16 bytes =
-                 * 2 consecutive FP registers (xmmN:xmmN+1), matching gcc's
-                 * System V ABI. Save low 8 bytes (the double value model)
-                 * in xmmN, high 8 bytes (zero) in xmmN+1. */
+                /* __float128 / _Float128 / _Float64x parameter (legacy
+                 * double model, non-x86-64 targets): 16 bytes = 2
+                 * consecutive FP registers. Save low 8 bytes (the double
+                 * value model) in xmmN, high 8 bytes (zero) in xmmN+1. */
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 0);
                 ir_emit_param_save_fp(c, xmm_idx + 1, sym->stack_offset - 8, 0);
                 xmm_idx += 2;

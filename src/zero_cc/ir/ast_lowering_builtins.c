@@ -1383,6 +1383,89 @@ static bool zc_lower_kmask_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return false;
 }
 
+/* ---------------------------------------------------------------------
+ * Quad-model (x86-64 __float128) support for the FP classification
+ * builtins. The generic handlers below model every FP value as a
+ * 64-bit double; a quad argument arrives as the ADDRESS of a 16-byte
+ * object, so they would bit-test the address. These helpers compute
+ * the classification from the object's two halves instead:
+ *   exp  = (hi >> 48) & 0x7FFF          (biased exponent field)
+ *   sig  = (hi & 0x0000FFFFFFFFFFFF) | lo   (significand, != 0 test)
+ *   quiet bit = bit 47 of hi; sign = bit 63 of hi.
+ * ------------------------------------------------------------------- */
+enum {
+    ZC_F128_CLASS_ISSIGNALING,
+    ZC_F128_CLASS_ISNAN,
+    ZC_F128_CLASS_ISINF,
+    ZC_F128_CLASS_ISFINITE,
+    ZC_F128_CLASS_ISNORMAL,
+    ZC_F128_CLASS_SIGNBIT
+};
+
+static int zc_f128_classify(ZeroCCCompiler *c, int addr, int which) {
+    int lo = zc_f128_half(c, addr, 0);
+    int hi = zc_f128_half(c, addr, 1);
+    int t_exp = zc_alloc_temp(c);
+    int sh = zc_alloc_temp(c); ir_emit_mov_imm(c, sh, 48);
+    ir_emit_shr(c, (uint32_t)t_exp, (uint32_t)hi, (uint32_t)sh);
+    int m_exp = zc_alloc_temp(c); ir_emit_mov_imm(c, m_exp, 0x7FFF);
+    ir_emit_and(c, (uint32_t)t_exp, (uint32_t)t_exp, (uint32_t)m_exp);
+    int exp_max = zc_ovf_cmp_set_imm(c, t_exp, 0x7FFF, CC_EQ);
+    if (which == ZC_F128_CLASS_ISFINITE) {
+        int r = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, r, 1);
+        int res = zc_alloc_temp(c);
+        ir_emit_xor(c, (uint32_t)res, (uint32_t)exp_max, (uint32_t)r);
+        return res;
+    }
+    if (which == ZC_F128_CLASS_ISNORMAL) {
+        int exp_zero = zc_ovf_cmp_set_imm(c, t_exp, 0, CC_EQ);
+        int nz = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, nz, 1);
+        int not_zero = zc_alloc_temp(c);
+        ir_emit_xor(c, (uint32_t)not_zero, (uint32_t)exp_zero, (uint32_t)nz);
+        int not_max = zc_alloc_temp(c);
+        ir_emit_xor(c, (uint32_t)not_max, (uint32_t)exp_max, (uint32_t)nz);
+        return zc_ovf_and(c, not_zero, not_max);
+    }
+    if (which == ZC_F128_CLASS_SIGNBIT) {
+        int sh63 = zc_alloc_temp(c); ir_emit_mov_imm(c, sh63, 63);
+        int res = zc_alloc_temp(c);
+        ir_emit_shr(c, (uint32_t)res, (uint32_t)hi, (uint32_t)sh63);
+        return res;
+    }
+    int t_sig = zc_alloc_temp(c);
+    int m_sig = zc_alloc_temp(c); ir_emit_mov_imm(c, m_sig, (int64_t)0x0000FFFFFFFFFFFFULL);
+    ir_emit_and(c, (uint32_t)t_sig, (uint32_t)hi, (uint32_t)m_sig);
+    ir_emit_or(c, (uint32_t)t_sig, (uint32_t)t_sig, (uint32_t)lo);
+    int sig_nz = zc_ovf_cmp_set_imm(c, t_sig, 0, CC_NE);
+    if (which == ZC_F128_CLASS_ISNAN) {
+        return zc_ovf_and(c, exp_max, sig_nz);
+    }
+    if (which == ZC_F128_CLASS_ISINF) {
+        int sig_z = zc_ovf_cmp_set_imm(c, t_sig, 0, CC_EQ);
+        return zc_ovf_and(c, exp_max, sig_z);
+    }
+    /* ISSIGNALING: NaN with the quiet bit clear. */
+    int t_q = zc_alloc_temp(c);
+    int sh47 = zc_alloc_temp(c); ir_emit_mov_imm(c, sh47, 47);
+    ir_emit_shr(c, (uint32_t)t_q, (uint32_t)hi, (uint32_t)sh47);
+    int m1 = zc_alloc_temp(c); ir_emit_mov_imm(c, m1, 1);
+    ir_emit_and(c, (uint32_t)t_q, (uint32_t)t_q, (uint32_t)m1);
+    int quiet_clear = zc_ovf_cmp_set_imm(c, t_q, 0, CC_EQ);
+    return zc_ovf_and(c, zc_ovf_and(c, exp_max, sig_nz), quiet_clear);
+}
+
+/* True when the AST node ref's semantic type is a quad-model
+ * __float128 (the builtin argument handlers then take the object
+ * path instead of the double-model path). */
+static bool zc_arg_is_f128(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+    if (!zc_f128_active(c) || ref == AST_NULL) return false;
+    ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
+    TypeInfo *ti = n ? ast_node_get_typeinfo(c, n) : NULL;
+    return ti && ti->is_float128;
+}
+
 bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         ZeroCCASTNode *node, const char *name,
                         int *out_temp) {
@@ -2621,6 +2704,27 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                  zc_fp_special_suffix(fn159 + 13))) {
                 bool is_nan = (fn159[10] == 'n');
                 bool is_signaling = (strncmp(fn159, "__builtin_nans", 14) == 0);
+                /* Quad model: the f128 spellings (or any use typed
+                 * __float128) produce the 16-byte pattern directly -
+                 * the double pattern below, widened through
+                 * __extenddftf2, would quiet an sNaN and misplace the
+                 * payload. Payload strings stay ignored (the double
+                 * path's convention); the sNaN pattern carries one
+                 * payload bit just below the quiet bit. */
+                {
+                    const char *sfx = fn159 + (is_signaling ? 14 : 13);
+                    TypeInfo *rti = ast_node_get_typeinfo(c, node);
+                    if (zc_f128_active(c) &&
+                        ((rti && rti->is_float128) || strcmp(sfx, "f128") == 0)) {
+                        uint64_t hi = !is_nan ? 0x7FFF000000000000ULL
+                                    : is_signaling ? 0x7FFF400000000000ULL
+                                                   : 0x7FFF800000000000ULL;
+                        int qa = zc_emit_f128_const(c, 0, hi);
+                        c->last_expr_is_float = 0;
+                        *out_temp = qa;
+                        return true;
+                    }
+                }
             /* qNaN: exp all-ones, quiet bit set, payload 1;
              * sNaN: exp all-ones, quiet bit CLEAR, payload 1;
              * inf: exp all-ones, mantissa 0. */
@@ -2651,6 +2755,12 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
          * (c-torture execute/ieee/ builtin-issignaling-1.) */
         if (callee_is_ident && callee->s.str &&
             strcmp(callee->s.str, "__builtin_issignaling") == 0) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISSIGNALING);
+                return true;
+            }
             int arg_temp = lower_expr(c, arena, node->right);
             if (!c->last_expr_is_float) {
                 int conv = zc_alloc_temp(c);
@@ -2730,7 +2840,15 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (callee_is_ident && callee->s.str &&
             (strcmp(callee->s.str, "__builtin_huge_val") == 0 ||
              strcmp(callee->s.str, "__builtin_huge_valf") == 0 ||
+             strcmp(callee->s.str, "__builtin_huge_valf128") == 0 ||
              strcmp(callee->s.str, "__builtin_huge_vall") == 0)) {
+            TypeInfo *rti = ast_node_get_typeinfo(c, node);
+            if (rti && rti->is_float128 && zc_f128_active(c)) {
+                int qa = zc_emit_f128_const(c, 0, 0x7FFF000000000000ULL);
+                c->last_expr_is_float = 0;
+                *out_temp = qa;
+                return true;
+            }
             /* Infinity bit pattern: sign=0, exp=all-ones, mantissa=0 */
             union { double d; int64_t i; } u;
             u.i = 0x7FF0000000000000LL;
@@ -2836,7 +2954,23 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (callee_is_ident && callee->s.str &&
             (strcmp(callee->s.str, "__builtin_fabs") == 0 ||
              strcmp(callee->s.str, "__builtin_fabsf") == 0 ||
+             strcmp(callee->s.str, "__builtin_fabsf128") == 0 ||
              strcmp(callee->s.str, "__builtin_fabsl") == 0)) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                /* Quad: clear the sign bit (bit 63 of the hi half) in
+                 * a copy of the object. */
+                int addr = lower_expr(c, arena, node->right);
+                int obj = zc_emit_f128_copy(c, addr);
+                int hi = zc_f128_half(c, obj, 1);
+                int m = zc_alloc_temp(c); ir_emit_mov_imm(c, m, (int64_t)0x7FFFFFFFFFFFFFFFULL);
+                int nh = zc_alloc_temp(c); ir_emit_and(c, (uint32_t)nh, (uint32_t)hi, (uint32_t)m);
+                int o8 = zc_alloc_temp(c); ir_emit_mov_imm(c, o8, 8);
+                int a8 = zc_alloc_temp(c); ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
+                ir_emit_store_64(c, (uint32_t)nh, (uint32_t)a8);
+                c->last_expr_is_float = 0;
+                *out_temp = obj;
+                return true;
+            }
             int arg_temp = lower_expr(c, arena, node->right);
             if (!c->last_expr_is_float) {
                 int conv = zc_alloc_temp(c);
@@ -2871,6 +3005,12 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
               (strcmp(callee->s.str, "isinf") == 0 ||
                strcmp(callee->s.str, "isinff") == 0 ||
                strcmp(callee->s.str, "isinfl") == 0)))) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISINF);
+                return true;
+            }
             int arg_temp = lower_expr(c, arena, node->right);
             if (!c->last_expr_is_float) {
                 int conv = zc_alloc_temp(c);
@@ -2911,6 +3051,12 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             (strcmp(callee->s.str, "__builtin_signbit") == 0 ||
              strcmp(callee->s.str, "__builtin_signbitf") == 0 ||
              strcmp(callee->s.str, "__builtin_signbitl") == 0)) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_SIGNBIT);
+                return true;
+            }
             int arg_temp = lower_expr(c, arena, node->right);
             if (!c->last_expr_is_float) {
                 int conv = zc_alloc_temp(c);
@@ -2957,6 +3103,42 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ASTRef ia1 = node->right;
                 ZeroCCASTNode *a1n = zero_cc_ast_get(arena, ia1);
                 ASTRef ia2 = (a1n && a1n->next != AST_NULL) ? a1n->next : AST_NULL;
+                if (zc_arg_is_f128(c, arena, ia1) || zc_arg_is_f128(c, arena, ia2)) {
+                    /* Quad operands: the tf2 compare helpers return
+                     * -1/0/+1 (unordtf2: 1 iff unordered); the scalar
+                     * predicates map onto compares against 0. A
+                     * non-quad operand converts through the usual
+                     * value path. */
+                    int xa = zc_f128_lower_value(c, arena, ia1);
+                    int ya = zc_f128_lower_value(c, arena, ia2);
+                    int res_temp;
+                    if (strncmp(bn, "__builtin_isunordered", 19) == 0) {
+                        int cr = zc_emit_f128_cmp_call(c, "__unordtf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_NE);
+                    } else if (strncmp(bn, "__builtin_islessgreater", 21) == 0) {
+                        int cl = zc_emit_f128_cmp_call(c, "__lttf2", xa, ya);
+                        int ls = zc_ovf_cmp_set_imm(c, cl, 0, CC_LT);
+                        int cg = zc_emit_f128_cmp_call(c, "__gttf2", xa, ya);
+                        int gs = zc_ovf_cmp_set_imm(c, cg, 0, CC_GT);
+                        res_temp = zc_alloc_temp(c);
+                        ir_emit_or(c, (uint32_t)res_temp, (uint32_t)ls, (uint32_t)gs);
+                    } else if (strncmp(bn, "__builtin_islessequal", 19) == 0) {
+                        int cr = zc_emit_f128_cmp_call(c, "__letf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_LE);
+                    } else if (strncmp(bn, "__builtin_isgreaterequal", 22) == 0) {
+                        int cr = zc_emit_f128_cmp_call(c, "__getf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_GE);
+                    } else if (strncmp(bn, "__builtin_isless", 14) == 0) {
+                        int cr = zc_emit_f128_cmp_call(c, "__lttf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_LT);
+                    } else {
+                        int cr = zc_emit_f128_cmp_call(c, "__gttf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_GT);
+                    }
+                    c->last_expr_is_float = 0;
+                    *out_temp = res_temp;
+                    return true;
+                }
                 int t_x = lower_expr(c, arena, ia1);
                 if (!c->last_expr_is_float) {
                     int conv = zc_alloc_temp(c);
@@ -3001,13 +3183,21 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
 
         /* __builtin_isnan(x) / isnan(x) - NaN is the only value that is not
-         * equal to itself. */
+         * equal to itself. The strncmp length must be the full 15 chars:
+         * at 13 ("__builtin_isn") this block also captured
+         * __builtin_isnormal, shadowing its handler below. */
         if (callee_is_ident && callee->s.str &&
-            (strncmp(callee->s.str, "__builtin_isnan", 13) == 0 ||
+            (strncmp(callee->s.str, "__builtin_isnan", 15) == 0 ||
              (!zero_cc_find_local(c, callee->s.str) &&
               (strcmp(callee->s.str, "isnan") == 0 ||
                strcmp(callee->s.str, "isnanf") == 0 ||
                strcmp(callee->s.str, "isnanl") == 0)))) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISNAN);
+                return true;
+            }
             int t_x = lower_expr(c, arena, node->right);
             if (!c->last_expr_is_float) {
                 int conv = zc_alloc_temp(c);
@@ -3027,6 +3217,12 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
          * -> false), 0 for finite (ordered -> true). */
         if (callee_is_ident && callee->s.str &&
             strncmp(callee->s.str, "__builtin_isfinite", 18) == 0) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISFINITE);
+                return true;
+            }
             int t_x = lower_expr(c, arena, node->right);
             if (!c->last_expr_is_float) {
                 int conv = zc_alloc_temp(c);
@@ -3057,6 +3253,12 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
          * at /2^30; inf scales to itself). */
         if (callee_is_ident && callee->s.str &&
             strncmp(callee->s.str, "__builtin_isnormal", 18) == 0) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISNORMAL);
+                return true;
+            }
             int t_x = lower_expr(c, arena, node->right);
             if (!c->last_expr_is_float) {
                 int conv = zc_alloc_temp(c);
@@ -3099,6 +3301,26 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             ASTRef ca1 = node->right;
             ZeroCCASTNode *ca1n = zero_cc_ast_get(arena, ca1);
             ASTRef ca2 = (ca1n && ca1n->next != AST_NULL) ? ca1n->next : AST_NULL;
+            if (zc_arg_is_f128(c, arena, ca1) || zc_arg_is_f128(c, arena, ca2)) {
+                /* Quad: copy x's object, replace its sign bit (bit 63
+                 * of the hi half) with y's. */
+                int xa = zc_f128_lower_value(c, arena, ca1);
+                int ya = zc_f128_lower_value(c, arena, ca2);
+                int obj = zc_emit_f128_copy(c, xa);
+                int xh = zc_f128_half(c, obj, 1);
+                int yh = zc_f128_half(c, ya, 1);
+                int m_mag = zc_alloc_temp(c); ir_emit_mov_imm(c, m_mag, (int64_t)0x7FFFFFFFFFFFFFFFULL);
+                int mag = zc_alloc_temp(c); ir_emit_and(c, (uint32_t)mag, (uint32_t)xh, (uint32_t)m_mag);
+                int m_sgn = zc_alloc_temp(c); ir_emit_mov_imm(c, m_sgn, (int64_t)0x8000000000000000ULL);
+                int sgn = zc_alloc_temp(c); ir_emit_and(c, (uint32_t)sgn, (uint32_t)yh, (uint32_t)m_sgn);
+                int nh = zc_alloc_temp(c); ir_emit_or(c, (uint32_t)nh, (uint32_t)mag, (uint32_t)sgn);
+                int o8 = zc_alloc_temp(c); ir_emit_mov_imm(c, o8, 8);
+                int a8 = zc_alloc_temp(c); ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
+                ir_emit_store_64(c, (uint32_t)nh, (uint32_t)a8);
+                c->last_expr_is_float = 0;
+                *out_temp = obj;
+                return true;
+            }
             int t_x = lower_expr(c, arena, ca1);
             if (!c->last_expr_is_float) {
                 int conv = zc_alloc_temp(c);
