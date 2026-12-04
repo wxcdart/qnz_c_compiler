@@ -117,7 +117,7 @@ static inline void x86_vex(ZeroCCCompiler *c, int mm, int pp, int w, int reg, in
 static inline void x86_evex_ex(ZeroCCCompiler *c, int mm, int pp, int w, int reg, int base_rm, int vvvv, int l_prime_l, int b_flag, int mask, int z) {
     int r = (reg >> 3) & 1;
     int b = (base_rm >> 3) & 1;
-    int x = 0;
+    int x = (base_rm >> 4) & 1;  /* EVEX.X: rm bit 4 (register-direct forms); memory bases are GPRs (<16), so this is 0 there */
     int r_prime = (reg >> 4) & 1;
     int v_prime = (vvvv >> 4) & 1;
     int r_inv = r ? 0 : 1;

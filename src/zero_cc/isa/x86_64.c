@@ -21,8 +21,8 @@ static ISARegInfo x86_64_regs = {
     .fp_ret_reg = "xmm0",
     .num_int_regs = 16,
     .num_fp_regs = 16,
-    .vec_regs = {"xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"},
-    .num_vec_regs = 16,
+    .vec_regs = {"xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23", "xmm24", "xmm25", "xmm26", "xmm27", "xmm28", "xmm29", "xmm30", "xmm31"},
+    .num_vec_regs = 32,
 };
 
 /* x86-64 System V ABI calling convention */
@@ -1865,7 +1865,7 @@ static void x86_emit_v512_gather(ZeroCCCompiler *c, int dst, int base, int idx, 
     me_emit_u8(c, 0x62);
     me_emit_u8(c, (uint8_t)((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | (r_prime_inv << 4) | (mm & 3)));
     me_emit_u8(c, (uint8_t)(((w & 1) << 7) | (0x0F << 3) | (1 << 2) | (pp & 3)));
-    me_emit_u8(c, (uint8_t)((2 << 5) | (1 << 3) | 1));
+    me_emit_u8(c, (uint8_t)((2 << 5) | (((idx >> 4) & 1) ? 0 : (1 << 3)) | 1));  /* V' (bit 3, inverted) carries index-register bit 4 */
     me_emit_u8(c, op);
 
     int mod = ((base & 7) == 5) ? 1 : 0;
@@ -1899,7 +1899,7 @@ static void x86_emit_v512_scatter(ZeroCCCompiler *c, int src, int base, int idx,
     me_emit_u8(c, 0x62);
     me_emit_u8(c, (uint8_t)((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | (r_prime_inv << 4) | (mm & 3)));
     me_emit_u8(c, (uint8_t)(((w & 1) << 7) | (0x0F << 3) | (1 << 2) | (pp & 3)));
-    me_emit_u8(c, (uint8_t)((2 << 5) | (1 << 3) | 1));
+    me_emit_u8(c, (uint8_t)((2 << 5) | (((idx >> 4) & 1) ? 0 : (1 << 3)) | 1));  /* V' (bit 3, inverted) carries index-register bit 4 */
     me_emit_u8(c, op);
 
     int mod = ((base & 7) == 5) ? 1 : 0;

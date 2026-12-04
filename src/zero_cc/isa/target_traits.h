@@ -26,6 +26,7 @@ typedef struct TargetRegDesc {
     int      num_gprs;                   /* Number of general purpose registers */
     int      num_fp_regs;                /* Number of floating point registers */
     int      num_vec_regs;               /* Number of vector registers */
+    uint32_t reserved_vec_mask;          /* Vector registers the allocator must never hand out (e.g. x86 zmm31 emitter scratch) */
     bool     vec_aliases_xmm;            /* True if vector registers share physical register file with FP */
     const char * const *vec_reg_names;   /* Vector register names table (or NULL if no vector unit) */
     int      fp_scratch_reg1;            /* Primary FP scratch register */
@@ -122,9 +123,11 @@ static const int s_riscv64_pair_cs_pool[] = {18, 19, 20, 21, 22, 23, 24, 25, 26,
 static const int s_riscv32_pair_cs_pool[] = {9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27};
 
 /* Vector register names tables */
-static const char * const s_vec_regs_x86[16] = {
+static const char * const s_vec_regs_x86[32] = {
     "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
-    "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"
+    "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15",
+    "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23",
+    "xmm24", "xmm25", "xmm26", "xmm27", "xmm28", "xmm29", "xmm30", "xmm31"
 };
 
 static const char * const s_vec_regs_aarch64[32] = {
@@ -197,7 +200,8 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .vreg1_hw_reg = 1,
                     .num_gprs = 16,
                     .num_fp_regs = 8,
-                    .num_vec_regs = 16,
+                    .num_vec_regs = 32,
+                    .reserved_vec_mask = (1u << 31),  /* zmm31: emitter scratch (complex PH #UD avoidance) */
                     .vec_aliases_xmm = true,
                     .vec_reg_names = s_vec_regs_x86,
                     .fp_scratch_reg1 = 15,

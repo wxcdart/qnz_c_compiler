@@ -1485,6 +1485,70 @@ static inline bool ir_opcode_is_simd(Opcode op) {
     }
 }
 
+/* True for IR ops whose x86-64 emission is exclusively EVEX-encoded
+ * (the AVX-512 and AVX512VL mask/blend/broadcast families). A vector
+ * temp touched only by these ops may be allocated an extended vector
+ * register (xmm16-xmm31); any other op forces the low register file,
+ * whose legacy SSE / VEX encodings cannot name registers above 15. */
+static inline bool ir_opcode_is_evex_vec(Opcode op) {
+    switch (op) {
+        case OP_V128_ADDPD_BCAST: case OP_V128_ADDPS_BCAST: case OP_V128_BLEND: case OP_V128_CMP_MASK:
+        case OP_V128_DIVPD_BCAST: case OP_V128_DIVPS_BCAST: case OP_V128_MASK_ADDPD: case OP_V128_MASK_ADDPS:
+        case OP_V128_MASK_DIVPD: case OP_V128_MASK_DIVPS: case OP_V128_MASK_LOAD: case OP_V128_MASK_MULPD:
+        case OP_V128_MASK_MULPS: case OP_V128_MASK_PINT: case OP_V128_MASK_STORE: case OP_V128_MASK_SUBPD:
+        case OP_V128_MASK_SUBPS: case OP_V128_MULPD_BCAST: case OP_V128_MULPS_BCAST: case OP_V128_SUBPD_BCAST:
+        case OP_V128_SUBPS_BCAST: case OP_V256_ADDPD_BCAST: case OP_V256_ADDPS_BCAST: case OP_V256_BLEND:
+        case OP_V256_CMP_MASK: case OP_V256_DIVPD_BCAST: case OP_V256_DIVPS_BCAST: case OP_V256_MASK_ADDPD:
+        case OP_V256_MASK_ADDPS: case OP_V256_MASK_DIVPD: case OP_V256_MASK_DIVPS: case OP_V256_MASK_LOAD:
+        case OP_V256_MASK_MULPD: case OP_V256_MASK_MULPS: case OP_V256_MASK_PINT: case OP_V256_MASK_STORE:
+        case OP_V256_MASK_SUBPD: case OP_V256_MASK_SUBPS: case OP_V256_MULPD_BCAST: case OP_V256_MULPS_BCAST:
+        case OP_V256_SUBPD_BCAST: case OP_V256_SUBPS_BCAST: case OP_V512_ADDPD: case OP_V512_ADDPD_BCAST:
+        case OP_V512_ADDPD_ROUND: case OP_V512_ADDPH: case OP_V512_ADDPS: case OP_V512_ADDPS_BCAST:
+        case OP_V512_ADDPS_ROUND: case OP_V512_ADDSH: case OP_V512_ANDPS: case OP_V512_BLENDPD:
+        case OP_V512_BLENDPS: case OP_V512_BROADCASTSD: case OP_V512_BROADCASTSS: case OP_V512_CMP_MASK:
+        case OP_V512_CMULCPH: case OP_V512_COMIEQSH: case OP_V512_COMIGESH: case OP_V512_COMIGTSH:
+        case OP_V512_COMILESH: case OP_V512_COMILTSH: case OP_V512_COMINEQSH: case OP_V512_COMPRESSB:
+        case OP_V512_COMPRESSD: case OP_V512_COMPRESSQ: case OP_V512_COMPRESSW: case OP_V512_CONFLICTD:
+        case OP_V512_CONFLICTQ: case OP_V512_CVTDQ2PS: case OP_V512_CVTNE2PS2BF16: case OP_V512_CVTNEPS2BF16:
+        case OP_V512_CVTPH2PSX: case OP_V512_CVTPH2W: case OP_V512_CVTPS2DQ: case OP_V512_CVTPS2PHX:
+        case OP_V512_CVTSD2SH: case OP_V512_CVTSH2SD: case OP_V512_CVTSH2SI: case OP_V512_CVTSH2SI64:
+        case OP_V512_CVTSH2SS: case OP_V512_CVTSI2SH: case OP_V512_CVTSI642SH: case OP_V512_CVTSS2SH:
+        case OP_V512_CVTTPH2W: case OP_V512_CVTTPS2DQ: case OP_V512_CVTTSH2SI: case OP_V512_CVTTSH2SI64:
+        case OP_V512_CVTW2PH: case OP_V512_DIVPD: case OP_V512_DIVPD_BCAST: case OP_V512_DIVPD_ROUND:
+        case OP_V512_DIVPH: case OP_V512_DIVPS: case OP_V512_DIVPS_BCAST: case OP_V512_DIVPS_ROUND:
+        case OP_V512_DIVSH: case OP_V512_DPBF16PS: case OP_V512_DPBUSD: case OP_V512_DPBUSDS:
+        case OP_V512_DPWSSD: case OP_V512_DPWSSDS: case OP_V512_EXPANDB: case OP_V512_EXPANDD:
+        case OP_V512_EXPANDQ: case OP_V512_EXPANDW: case OP_V512_FCMADDCPH: case OP_V512_FMADD132SH:
+        case OP_V512_FMADD231PH: case OP_V512_FMADDCPH: case OP_V512_FMSUB132SH: case OP_V512_FNMADD132SH:
+        case OP_V512_FNMSUB132SH: case OP_V512_GATHERDPS: case OP_V512_GATHERQPD: case OP_V512_LOAD:
+        case OP_V512_MASK_ADDPD: case OP_V512_MASK_ADDPS: case OP_V512_MASK_DIVPD: case OP_V512_MASK_DIVPS:
+        case OP_V512_MASK_LOAD: case OP_V512_MASK_MULPD: case OP_V512_MASK_MULPS: case OP_V512_MASK_STORE:
+        case OP_V512_MASK_SUBPD: case OP_V512_MASK_SUBPS: case OP_V512_MAXPD: case OP_V512_MAXPH:
+        case OP_V512_MAXPS: case OP_V512_MAXSH: case OP_V512_MINPD: case OP_V512_MINPH:
+        case OP_V512_MINPS: case OP_V512_MINSH: case OP_V512_MULCPH: case OP_V512_MULPD:
+        case OP_V512_MULPD_BCAST: case OP_V512_MULPD_ROUND: case OP_V512_MULPH: case OP_V512_MULPS:
+        case OP_V512_MULPS_BCAST: case OP_V512_MULPS_ROUND: case OP_V512_MULSH: case OP_V512_MULTISHIFTQB:
+        case OP_V512_PABSD: case OP_V512_PABSQ: case OP_V512_PADDB: case OP_V512_PADDD:
+        case OP_V512_PADDQ: case OP_V512_PADDW: case OP_V512_PANDD: case OP_V512_PANDND:
+        case OP_V512_PERMB: case OP_V512_PERMD: case OP_V512_PERMI2B: case OP_V512_PERMPS:
+        case OP_V512_PGATHERDD: case OP_V512_PGATHERQQ: case OP_V512_PMAXSD: case OP_V512_PMAXSQ:
+        case OP_V512_PMAXUD: case OP_V512_PMAXUQ: case OP_V512_PMINSD: case OP_V512_PMINSQ:
+        case OP_V512_PMINUD: case OP_V512_PMINUQ: case OP_V512_PMULLD: case OP_V512_PMULLQ:
+        case OP_V512_PMULLW: case OP_V512_POPCNTD: case OP_V512_POPCNTQ: case OP_V512_PORD:
+        case OP_V512_PSCATTERDD: case OP_V512_PSCATTERQQ: case OP_V512_PSLLVD: case OP_V512_PSLLVQ:
+        case OP_V512_PSRAVD: case OP_V512_PSRAVQ: case OP_V512_PSRLVD: case OP_V512_PSRLVQ:
+        case OP_V512_PSUBB: case OP_V512_PSUBD: case OP_V512_PSUBQ: case OP_V512_PSUBW:
+        case OP_V512_PXORD: case OP_V512_SCATTERDPS: case OP_V512_SCATTERQPD: case OP_V512_SQRTPD:
+        case OP_V512_SQRTPH: case OP_V512_SQRTPS: case OP_V512_SQRTSH: case OP_V512_STORE:
+        case OP_V512_SUBPD: case OP_V512_SUBPD_BCAST: case OP_V512_SUBPD_ROUND: case OP_V512_SUBPH:
+        case OP_V512_SUBPS: case OP_V512_SUBPS_BCAST: case OP_V512_SUBPS_ROUND: case OP_V512_SUBSH:
+        case OP_V512_VORPS: case OP_V512_VXORPS:
+            return true;
+        default:
+            return false;
+    }
+}
+
 /* ------------------------------------------------------------------------
  * Declarative IR-op property flags (SOLID refactor: single source of truth).
  *

@@ -73,6 +73,12 @@ typedef struct LiveInterval {
                                * OP_ASM template references this value in a
                                * register at the asm site, so it can never be
                                * spilled (pressure failure instead) */
+    bool vec_evex_only;       /* VEC temp touched exclusively by EVEX-encoded
+                               * ops (live_range analysis): on x86-64 it may
+                               * use the extended register file (16-31); any
+                               * other temp is confined to registers 0-15,
+                               * whose legacy SSE / VEX encodings top out
+                               * at register 15. */
     uint32_t forbidden_mask;  /* Sprint 135: hardware GPRs the template clobbers
                                * - an asm operand must never be placed there */
     size_t spill_cost;        /* Spill cost (higher = more important to keep in reg) */
@@ -160,6 +166,7 @@ static void regalloc_set_isa(RegAllocator *ra, ZeroCCISA isa) {
     for (int i = 0; i < 32; i++) {
         bool is_avail = (i < traits->regs.num_vec_regs);
         if (i == traits->regs.fp_scratch_reg1 || i == traits->regs.fp_scratch_reg2) is_avail = false;
+        if (traits->regs.reserved_vec_mask & (1u << i)) is_avail = false;
         ra->vec_free[i] = is_avail;
     }
 }
@@ -206,6 +213,7 @@ static int regalloc_add_interval(RegAllocator *ra, int temp_id, size_t start, si
     interval->spill_slot = -1;
     interval->is_spilled = false;
     interval->no_spill = false;
+    interval->vec_evex_only = false;
     interval->forbidden_mask = 0;
     interval->spans_call = false;
     interval->spill_cost = 1;  /* Default spill cost */
@@ -499,13 +507,24 @@ static int alloc_reg(RegAllocator *ra, LiveInterval *interval) {
         if (interval->spans_call) return -1;
         /* Vector register allocation (ISA-specific count) */
         int vec_count = VEC_COUNT(ra);
+        /* x86-64: registers 16-31 exist only in EVEX encodings. A VEC temp
+         * may take one only when every op that touches it is EVEX-encoded
+         * (vec_evex_only, from live-range analysis); all other vector temps
+         * stay in the low file that legacy SSE / VEX forms can name. */
+        if (ra->target_isa == ISA_X86_64 && !interval->vec_evex_only && vec_count > 16)
+            vec_count = 16;
         for (int i = 0; i < vec_count; i++) {
             if (!ra->vec_free[i]) continue;
             /* Reserve scratch registers defined in TargetRegDesc */
             if (i == regs->fp_scratch_reg1 || i == regs->fp_scratch_reg2) continue;
+            if (regs->reserved_vec_mask & (1u << i)) continue;
             if (regs->vec_aliases_xmm) {
-                /* x86/AArch64: vec i is the same physical register as xmm i (C8). */
-                if (i < XMM_COUNT && !ra->xmm_free[i]) continue;
+                /* x86/AArch64: vec i is the same physical register as xmm i (C8).
+                 * The alias can only collide where the FP class can actually
+                 * hold a register (i < num_fp_regs); above that, xmm_free is
+                 * never set by FP allocation and must not block the extended
+                 * vector file (x86-64 xmm16-31). */
+                if (i < regs->num_fp_regs && !ra->xmm_free[i]) continue;
             }
             ra->vec_free[i] = false;
             if (regs->vec_aliases_xmm && i < XMM_COUNT) {

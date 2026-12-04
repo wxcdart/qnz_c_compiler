@@ -38,6 +38,8 @@ typedef struct LiveRangeAnalyzer {
     RegClass *temp_reg_class;   /* Register class per temp (GPR or XMM) */
     int *param_slot;            /* Sprint 117: ABI int-arg slot register for
                                  * OP_PARAM_LOAD temps (-1 = not a parameter) */
+    bool *temp_evex_op;         /* Temp is touched by at least one EVEX-encoded op */
+    bool *temp_mixed_op;        /* Temp is touched by at least one non-EVEX op */
     size_t temp_capacity;       /* Capacity of temp arrays */
 
     /* Sprint 155: compact def/use bounds for physical/ABI VREG_* tokens */
@@ -68,6 +70,8 @@ static void live_range_init(LiveRangeAnalyzer *lra) {
     lra->temp_live_end = NULL;
     lra->temp_reg_class = NULL;
     lra->param_slot = NULL;
+    lra->temp_evex_op = NULL;
+    lra->temp_mixed_op = NULL;
     lra->temp_capacity = 0;
 
     for (int v = 0; v < VREG_COUNT; v++) {
@@ -94,6 +98,8 @@ static void live_range_free(LiveRangeAnalyzer *lra) {
     free(lra->temp_live_end);
     free(lra->temp_reg_class);
     free(lra->param_slot);
+    free(lra->temp_evex_op);
+    free(lra->temp_mixed_op);
     free(lra->rax_clobbered);
     free(lra->rdx_clobbered);
     free(lra->call_positions);
@@ -102,6 +108,8 @@ static void live_range_free(LiveRangeAnalyzer *lra) {
     lra->temp_def_pos = NULL;
     lra->temp_live_end = NULL;
     lra->temp_reg_class = NULL;
+    lra->temp_evex_op = NULL;
+    lra->temp_mixed_op = NULL;
     lra->rax_clobbered = NULL;
     lra->rdx_clobbered = NULL;
     lra->call_positions = NULL;
@@ -204,18 +212,41 @@ static void live_range_add_use(LiveRangeAnalyzer *lra, size_t instr_index, int t
             return;
         }
 
+        bool *new_evex_op = realloc(lra->temp_evex_op, new_cap * sizeof(bool));
+        if (!new_evex_op) {
+            free(new_def_pos);
+            free(new_live_end);
+            free(new_reg_class);
+            free(new_param_slot);
+            return;
+        }
+
+        bool *new_mixed_op = realloc(lra->temp_mixed_op, new_cap * sizeof(bool));
+        if (!new_mixed_op) {
+            free(new_def_pos);
+            free(new_live_end);
+            free(new_reg_class);
+            free(new_param_slot);
+            free(new_evex_op);
+            return;
+        }
+
         /* Initialize new entries */
         for (size_t i = lra->temp_capacity; i < new_cap; i++) {
             new_def_pos[i] = SIZE_MAX;  /* Undefined */
             new_live_end[i] = 0;
             new_reg_class[i] = REG_CLASS_GPR;  /* Default to GPR */
             new_param_slot[i] = -1;  /* Not a parameter */
+            new_evex_op[i] = false;
+            new_mixed_op[i] = false;
         }
 
         lra->temp_def_pos = new_def_pos;
         lra->temp_live_end = new_live_end;
         lra->temp_reg_class = new_reg_class;
         lra->param_slot = new_param_slot;
+        lra->temp_evex_op = new_evex_op;
+        lra->temp_mixed_op = new_mixed_op;
         lra->temp_capacity = new_cap;
     }
 
@@ -428,6 +459,25 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
         }
     }
 
+    /* Classify each temp by the encodings of the ops that touch it: a temp
+     * used or defined by any non-EVEX op is "mixed" and (on x86-64) stays
+     * in the low vector register file; a temp touched only by EVEX-encoded
+     * ops may use registers 16-31. Runs after the scan above so the temp
+     * arrays are at full capacity. */
+    for (size_t i = 0; i < instr_count; i++) {
+        Instr *ins = ir_get(c, i);
+        if (!ins) continue;
+        bool evex = ir_opcode_is_evex_vec(ins->op);
+        uint32_t slots[3] = {ins->temp_dest, ins->temp_src1, ins->temp_src2};
+        for (int s = 0; s < 3; s++) {
+            uint32_t t = slots[s];
+            if (t == TEMP_NONE || !zc_temp_is_user(t)) continue;
+            if ((size_t)t >= lra->temp_capacity) continue;
+            if (evex) lra->temp_evex_op[t] = true;
+            else lra->temp_mixed_op[t] = true;
+        }
+    }
+
     /* Process each temp that was defined */
     for (size_t temp_id = 0; temp_id < lra->temp_capacity; temp_id++) {
         if (lra->temp_def_pos[temp_id] == SIZE_MAX) {
@@ -504,6 +554,11 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
 
         /* Add interval to register allocator */
         int int_idx = regalloc_add_interval(ra, (int)temp_id, start, end, reg_class);
+
+        if (int_idx >= 0 && reg_class == REG_CLASS_VEC &&
+            lra->temp_evex_op[temp_id] && !lra->temp_mixed_op[temp_id]) {
+            ra->intervals[int_idx].vec_evex_only = true;
+        }
 
         if (int_idx >= 0 && spans_call) {
             regalloc_set_interval_spans_call(ra, int_idx, true);
