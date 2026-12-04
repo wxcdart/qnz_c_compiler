@@ -1,4 +1,6 @@
 #include "zero_cc/opt/opt_pass.h"
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include "zero_cc/opt/opt_constant_fold.h"
 #include "zero_cc/opt/opt_peephole.h"
@@ -58,6 +60,23 @@ static void opt_pass_slp_vectorize(ZeroCCCompiler *c);
 
 // Enable passes: constant folding -> flag DCE -> DCE -> mem2reg -> CSE -> GVN -> LICM -> strength reduction -> branch simplify -> loop unroll -> auto-vectorize -> slp-vectorize
 // Note: mem2reg now enabled with safe VLA handling
+/* Pass bisect: ZC_OPT_SKIP=name[,name...] disables the named passes so a
+ * miscompile can be pinned to one pass (see docs/coding_style.md). Debug
+ * aid only; unset by default. */
+static int opt_pass_skipped(const char *name) {
+    const char *env = getenv("ZC_OPT_SKIP");
+    if (!env || !*env) return 0;
+    size_t n = strlen(name);
+    for (const char *p = env; *p;) {
+        const char *e = strchr(p, ',');
+        size_t len = e ? (size_t)(e - p) : strlen(p);
+        if (len == n && strncmp(p, name, n) == 0) return 1;
+        if (!e) break;
+        p = e + 1;
+    }
+    return 0;
+}
+
 static const OptPass g_opt_passes[] = {
     { "constant_fold", opt_pass_constant_fold, 1, 10, OPT_LEVEL_O1 },
     { "peephole", opt_pass_peephole, 1, 15, OPT_LEVEL_O1 },
@@ -108,6 +127,7 @@ void opt_run_passes(ZeroCCCompiler *c) {
             const OptPass *pass = &g_opt_passes[i];
             int enabled = pass->enabled_by_default;
             if (!enabled) continue;
+            if (opt_pass_skipped(pass->name)) continue;
 
             /* Check if this pass is enabled at the current optimization level */
             if (!opt_is_enabled(pass->min_level)) continue;
