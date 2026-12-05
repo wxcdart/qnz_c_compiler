@@ -401,6 +401,14 @@ def main():
         else:
             check("dwarf-g0-sections-absent", rc == 0, err)
 
+        # 2b. -g with a self-referential anonymous-struct member must not crash
+        # the compiler (c-torture compile/pr67106: unbounded type recursion).
+        selfref_src = os.path.join(tmp, "dwarf_selfref.c")
+        with open(selfref_src, "w") as f:
+            f.write("typedef struct S S;\nstruct S { struct { S *s; }; int a; };\nS g;\n")
+        rc, out, err = run_zerocc(["-g", "-c", selfref_src, "-o", os.path.join(tmp, "dwarf_selfref.o")])
+        check("dwarf-selfref-anon-struct", rc == 0, f"rc={rc} err={err!r}")
+
         # 3. Interactive GDB source-level debugging test
         gdb = shutil.which("gdb")
         if gdb:

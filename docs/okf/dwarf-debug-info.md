@@ -4,7 +4,7 @@ title: DWARF 4 & 5 Debug Information Architecture (-g, -gdwarf-5)
 description: DWARF 4 and DWARF 5 debug information generation in ZeroCC, mapping machine code to source line/column and emitting function, variable, and type DIEs for GDB and LLDB.
 resource: architecture/dwarf
 tags: [dwarf, debug, elf, gdb, lldb, dwarf5]
-timestamp: 2026-11-27T07:33:35Z
+timestamp: 2026-12-05T17:15:36Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -36,6 +36,7 @@ The `.debug_info` section encodes the compilation unit DIE and its children usin
 - **Base Types (`DW_TAG_base_type`)**: Standard primitive integer and floating-point types (`int`, `unsigned int`, `char`, `unsigned char`, `short`, `unsigned short`, `long int`, `long unsigned int`, `float`, `double`, `_Bool`, `__int128`, `unsigned __int128`, and `long double` / `__float128`) with appropriate byte size and encoding attributes.
 - **Pointers & Arrays (`DW_TAG_pointer_type`, `DW_TAG_array_type`, `DW_TAG_subrange_type`)**: Pointer types referring to base and compound types (with deduplication cache) and array types with upper bound subranges.
 - **Structures & Unions (`DW_TAG_structure_type`, `DW_TAG_union_type`, `DW_TAG_member`)**: Complete emission for named and anonymous structures and unions, recording member byte offsets (`DW_AT_data_member_location`) and bitfields (`DW_AT_bit_size`, `DW_AT_bit_offset`). Self-referential and mutually-recursive structs (e.g. linked list nodes) register their DIE offsets immediately upon opening, preventing infinite recursion while resolving member pointer types.
+- **Anonymous self-referential members (Sprint 309)**: a member whose pointee is a tag-less copy of the enclosing struct (`struct S { struct { S *s; }; int a; };`) used to re-emit a fresh anonymous DIE each level and overflow the stack under `-g` (c-torture compile/pr67106). Anonymous structs and unions with a member array are now keyed by that array's identity and registered before their members are walked, so the recursion stops at the first repeat. The pointee DIE is the anonymous copy, not a named `S`.
 - **Enumerations (`DW_TAG_enumeration_type`, `DW_TAG_enumerator`)**: Enumeration types with `DW_AT_byte_size: 4`, `DW_AT_type -> int`, and enumerator children with names and signed constant values (`DW_AT_const_value`), enabling symbolic evaluation in GDB/LLDB.
 - **Typedefs (`DW_TAG_typedef`)**: Aliases from `c->typedefs` mapped to underlying base and composite types (`size_t`, `uint32_t`, etc.), enabling `ptype` and `whatis` commands.
 - **Global & Static Variables (`DW_TAG_variable`)**: Emits `DW_AT_name`, `DW_AT_decl_file`, `DW_AT_decl_line`, `DW_AT_type`, and `DW_AT_location` (`DW_OP_addr <data_offset>`) with `.data` relocations.

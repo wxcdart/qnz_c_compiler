@@ -749,7 +749,12 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
             uint32_t existing = dwarf_type_map_find(type_map, key);
             if (existing != 0) return existing;
         } else {
-            snprintf(key, sizeof(key), "anon_%s_%u", tag_prefix, (uint32_t)info->length);
+            /* Key by member array identity so a self-referential anonymous
+             * struct (pointee copy without a tag name) is not re-emitted. */
+            if (type.members) snprintf(key, sizeof(key), "anon_%s_m%p", tag_prefix, (void *)type.members);
+            else snprintf(key, sizeof(key), "anon_%s_%u", tag_prefix, (uint32_t)info->length);
+            uint32_t seen = type.members ? dwarf_type_map_find(type_map, key) : 0;
+            if (seen != 0) return seen;
         }
 
         ZeroCCType *st_def = is_named ? zero_cc_find_struct(c, type.struct_name) : NULL;
