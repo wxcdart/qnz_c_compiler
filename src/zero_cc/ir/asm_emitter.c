@@ -2025,16 +2025,16 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if ((BE(c)->sve && BE(c)->sve->emit_sve_whilelt_asm)) BE(c)->sve->emit_sve_whilelt_asm(c, instr->cond & 0xF, instr->imm, phys_src1, phys_src2, out);
             return;
         case OP_SVE_CNT:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_cnt_asm)) BE(c)->sve->emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, out); return;
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_cnt_asm)) { BE(c)->sve->emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, out); } return;
         case OP_SVE_LD1:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_ld1_asm)) BE(c)->sve->emit_sve_ld1_asm(c, phys_dst, instr->cond & 7, phys_src1, 0, instr->imm, out); return;
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_ld1_asm)) { BE(c)->sve->emit_sve_ld1_asm(c, phys_dst, instr->cond & 7, phys_src1, 0, instr->imm, out); } return;
         case OP_SVE_ST1:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_st1_asm)) BE(c)->sve->emit_sve_st1_asm(c, phys_src2, instr->cond & 7, phys_src1, 0, instr->imm, out); return;
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_st1_asm)) { BE(c)->sve->emit_sve_st1_asm(c, phys_src2, instr->cond & 7, phys_src1, 0, instr->imm, out); } return;
         case OP_SVE_PSTORE: case OP_SVE_PLOAD:
             zc_sve_pred_mem_emit(c, instr, phys_src1, out);
             return;
         case OP_SVE_ADD:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_add_asm)) BE(c)->sve->emit_sve_add_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out); return;
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_add_asm)) { BE(c)->sve->emit_sve_add_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out); } return;
         case OP_SVE_SUB:
             if ((BE(c)->sve && BE(c)->sve->emit_sve_sub_asm)) BE(c)->sve->emit_sve_sub_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;

@@ -4,6 +4,7 @@
 
 #include "zero_cc/ir/ast_lowering_internal.h"
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/simd/builtins/ast_lowering_simd.h"
 
 static inline void zc_sve_emit_load(ZeroCCCompiler *c, int vt, int addr, int esz) {
     ir_emit(c, (Instr){.op = OP_SVE_LD1, .temp_dest = (uint32_t)vt,
