@@ -1,3 +1,21 @@
+/* PASS: flag_dce, dce   FILE: src/zero_cc/opt/opt_dce.c
+ * Two passes in one file. flag_dce runs first (-O1), then dce.
+ * REQUIRES:   flag_dce: flag readers declare flags_in == REG_FLAGS.
+ *             dce: per-instruction uses/defs from mark_uses, calls with
+ *             OP_CALL_ARG runs, OP_ASM with its OP_ASM_ARG payload.
+ * PRESERVES:  calls, syscalls, clone and instructions with side effects are
+ *             never removed; OP_ASM operands stay live. Dead instructions are
+ *             marked OP_DEAD and the IR is compacted in place. dce does not
+ *             call cfg_invalidate: labels and jumps are untouched.
+ * REFUSES:    flag_dce stops its forward scan at any jump, label, call,
+ *             syscall, clone, setjmp or longjmp, and deletes only CMP and
+ *             CMP_ZERO. dce keeps everything live when liveness does not
+ *             converge within 10 sweeps (loop-carried chains too deep).
+ * ASSUMES:    temps up to 65536 (full user id space) and VREG_COUNT physical
+ *             registers; liveness is a function-wide fixpoint over all
+ *             instructions, not per block.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_dce.h"
 #include <stdlib.h>
 #include <string.h>

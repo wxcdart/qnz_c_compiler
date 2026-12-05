@@ -1,3 +1,23 @@
+/* PASS: loop_idiom   FILE: src/zero_cc/opt/opt_loop_idiom.c
+ * Turns a countable loop that fills or copies an array into a memset or
+ * memcpy call. Runs at -O2. See the Sprint 232 note below for the shapes.
+ * REQUIRES:   a natural loop found by loop_detect; a header test (JE/JNE) to
+ *             an exit label; exactly one store in the body (memset) or one
+ *             load plus one store (memcpy), with affine addresses of matching
+ *             element size.
+ * PRESERVES:  the header test stays, so zero-trip and negative-trip loops skip
+ *             the call; the counter is set to the bound on exit; the new call
+ *             is registered in the lowering call table. One loop is rewritten
+ *             per call.
+ * REFUSES:    functions with setjmp; code inside memset, memcpy or memmove
+ *             (avoids recursion); loops with a call, indirect call, syscall,
+ *             clone, asm or setjmp; loops with a conditional or indirect
+ *             branch in the body (guarded store); loops whose header holds a
+ *             CALL, SYSCALL or RET.
+ * ASSUMES:    src and dst of a memcpy do not overlap in a way that changes the
+ *             result of a forward element-by-element copy.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_loop_idiom.h"
 #include <stdlib.h>
 #include <string.h>

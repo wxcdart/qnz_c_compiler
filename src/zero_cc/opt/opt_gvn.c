@@ -1,3 +1,20 @@
+/* PASS: gvn   FILE: src/zero_cc/opt/opt_gvn.c
+ * Runs five steps in order: block-local GVN with store/load forwarding,
+ * diamond hoisting, dominator-tree GVN, partial redundancy elimination (PRE),
+ * restrict memory forwarding. Runs at -O2.
+ * REQUIRES:   cfg_build() succeeds for the diamond, dominator and PRE steps
+ *             (they return early when it fails or the function has too few
+ *             blocks); an idom tree; alias queries from opt_alias.
+ * PRESERVES:  a store only drops pending loads that may alias it (TBAA and
+ *             restrict groups via zero_cc_alias_query). Hoisted and PRE'd
+ *             computations are inserted with ir_insert_at; cfg_invalidate()
+ *             runs after each CFG-changing insert.
+ * REFUSES:    has no setjmp or longjmp guard of its own. Value tables are
+ *             static and bounded (4096 value numbers, 65536 temps).
+ * ASSUMES:    commutative operand order is normalized when keys are built;
+ *             pure computations only are hoisted or numbered.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_gvn.h"
 #include <stdlib.h>
 #include <string.h>

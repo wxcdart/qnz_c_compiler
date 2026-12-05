@@ -1,3 +1,22 @@
+/* PASS: mem2reg (join half)   FILE: src/zero_cc/opt/opt_mem2reg_join.c
+ * Promotes a slot written on both sides of an if/else diamond and read in the
+ * join block into one new temp. Called from the mem2reg pass after
+ * opt_promote_mem2reg. Returns true when it changed anything.
+ * REQUIRES:   cfg_build() succeeds with at least 3 blocks; a non-loop-header
+ *             join block with exactly 2 distinct forward predecessors; both
+ *             predecessors store user temps to the slot; the join block loads
+ *             the slot before any store to it; the slot is loaded nowhere
+ *             outside the join block.
+ * PRESERVES:  rewrites in place: the two stores become OP_MOV_REG into a new
+ *             temp (type tag copied from the stored temp) and the join-block
+ *             loads become OP_MOV_REG from it; bumps c->cfg_version.
+ * REFUSES:    functions with setjmp or a capture mirror; any function with a
+ *             VLA; slots whose address is taken; predecessor blocks with a
+ *             call, asm, setjmp, longjmp or VLA allocation; slots numbered
+ *             256 or more.
+ * ASSUMES:    the stores are the last write to the slot in each predecessor.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_mem2reg_join.h"
 #include <stdlib.h>
 #include <string.h>

@@ -1,3 +1,18 @@
+/* PASS: dse   FILE: src/zero_cc/opt/opt_dse.c
+ * REQUIRES:   cfg_build() succeeds; stack slots indexed offset/8 (256 slots);
+ *             stores are OP_MOV_MEM or OP_FSTORE with no src2, loads are OP_MOV
+ *             with no src1 or OP_FLOAD with no src2; runs at -O1.
+ * PRESERVES:  only whitelisted slots are touched: non-param, non-static,
+ *             non-VLA, non-volatile, not address-taken scalars (size 1..8)
+ *             and 8-aligned SROA members. A slot whose address escapes through
+ *             OP_LEA is dropped from the whitelist. Dead stores become OP_DEAD
+ *             and the IR is compacted; cfg_invalidate() runs after.
+ * REFUSES:    functions with setjmp, a capture mirror or a runtime VLA;
+ *             struct, union and array locals; slots above index 255.
+ * ASSUMES:    backward block liveness over the CFG is exact for whitelisted
+ *             slots because nothing else can read them.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_dse.h"
 #include <stdlib.h>
 #include <string.h>

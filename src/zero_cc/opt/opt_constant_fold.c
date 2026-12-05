@@ -1,3 +1,17 @@
+/* PASS: constant_fold   FILE: src/zero_cc/opt/opt_constant_fold.c
+ * REQUIRES:   constants come from OP_MOV_IMM; temps below 4096 are tracked.
+ * PRESERVES:  64-bit precision (imm64); dest temp id; DIV/MOD signedness is
+ *             taken from the dest temp tag (zc_div_is_unsigned), the same
+ *             source the emitters use. A folded op's trailing OP_OVF_TRAP is
+ *             marked OP_DEAD so no stale-flag trap survives.
+ * REFUSES:    ops with a non-constant operand; temp 0 and temps >= 4096; a
+ *             folded result is recorded as a constant only when its dest has a
+ *             single definition.
+ * ASSUMES:    the constant map is function-wide, so an operand temp that is
+ *             redefined elsewhere must not be reported constant (g_def_count
+ *             guards this); only integer binops are folded.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_constant_fold.h"
 #include <stdint.h>
 #include <stdlib.h>

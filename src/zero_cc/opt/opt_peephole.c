@@ -1,3 +1,17 @@
+/* PASS: peephole   FILE: src/zero_cc/opt/opt_peephole.c
+ * Local algebraic cleanups on scalar integer and pointer temps. Runs at -O1.
+ * REQUIRES:   operands that resolve to constants within the same basic block
+ *             (the lookup stops at labels, jumps and calls, depth 8).
+ * PRESERVES:  rewrites in place to OP_MOV_REG, OP_MOV_IMM or OP_NOP; no
+ *             instruction is removed. Covers self moves, x-x, x^x, x&x, x|x,
+ *             and identity or annihilator forms with a constant operand (add,
+ *             sub, mul, div by 1, and, or, xor, shifts), plus double NEG and
+ *             double NOT.
+ * REFUSES:    vector, complex, float and 128-bit temps; an op whose flags
+ *             output is consumed by the next instruction.
+ * ASSUMES:    nothing about aliasing; it reads only temps and constants.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_peephole.h"
 #include <stdlib.h>
 #include <string.h>

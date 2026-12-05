@@ -1,3 +1,17 @@
+/* PASS: branchless   FILE: src/zero_cc/opt/opt_branchless.c
+ * REQUIRES:   cfg_build() succeeds; ternary lowered as JE/arm/JMP/L_else/arm/
+ *             L_end with a COND_SET or integer condition temp; runs at -O3.
+ * PRESERVES:  the condition temp stays live (it feeds the mask); only existing
+ *             integer ops are used; ids stay below 65535 (4 fresh temps per
+ *             site, bails when the compact id space would overflow).
+ * REFUSES:    arms containing calls, stores, jumps or labels; arms not made of
+ *             the listed MOV_REG/LOAD/SEXT/ZEXT shapes; values not provably
+ *             GPR-resident (float/double loads, FP opcodes); join blocks with
+ *             extra predecessors; overlapping sites; more than 512 sites.
+ * ASSUMES:    arm shapes 2b/3b (MOV_REG from a live temp) only appear after
+ *             copy_prop; the raw frame-load shapes 2a/3a are accepted too.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_branchless.h"
 #include <stdlib.h>
 #include <string.h>

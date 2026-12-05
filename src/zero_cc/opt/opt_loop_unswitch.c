@@ -1,3 +1,25 @@
+/* PASS: loop_unswitch, loop_peel   FILE: src/zero_cc/opt/opt_loop_unswitch.c
+ * Two loop transforms, both -O3, one loop per call.
+ *   loop_unswitch: clones a loop whose body has a branch on a loop-invariant
+ *     comparison into two loops, one per outcome (body span up to 128).
+ *   loop_peel: peels the first iteration of a countable loop whose body
+ *     compares the counter (for example i == 0), leaving a remainder loop
+ *     (body span up to 64).
+ * REQUIRES:   cfg_build() succeeds; a natural loop with header label,
+ *             backedge JMP to it, and an exit label outside the loop. Unswitch
+ *             needs a CMP or CMP_ZERO within 4 instructions before a branch
+ *             whose operands are both loop-invariant and whose target is
+ *             inside the loop. Peel needs a constant initial counter value and
+ *             a CMP on the counter in the body.
+ * PRESERVES:  the IR is rebuilt in a new arena; each new loop carries an
+ *             OP_NOP marker (imm 0x5EE7 unswitch, 0x5EE8 peel) so a later
+ *             round skips it.
+ * REFUSES:    functions with setjmp; loops already marked by either marker;
+ *             loops containing any op that has_side_effects() reports.
+ * ASSUMES:    an invariant condition keeps the same value across iterations
+ *             (no side effects in the loop body).
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 /*
  * opt_loop_unswitch.c - Loop Unswitching and Loop Peeling Optimization Passes (Sprint 216)
  *

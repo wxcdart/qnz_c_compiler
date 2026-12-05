@@ -1,3 +1,21 @@
+/* PASS: escape   FILE: src/zero_cc/opt/opt_escape.c
+ * Heap-to-stack promotion of malloc(constant), with matching free() removed.
+ * REQUIRES:   a direct OP_CALL to "malloc" whose size traces back to a
+ *             constant (MOV_IMM, MUL, SHL, copies, one frame-slot round trip)
+ *             of at most 4096 bytes; the result moves from VREG_0 into a temp;
+ *             runs at -O2.
+ * PRESERVES:  frame size is rounded to 16 and grown (current_stack_frame);
+ *             the call and every matching free become OP_NOP (call side table
+ *             entry removed) and the pointer temp becomes OP_LEA of the new
+ *             slot with a PTR tag. No cfg_invalidate: no label or jump moves.
+ * REFUSES:    functions with setjmp; any use that lets the pointer escape: an
+ *             argument to a call other than a matching free, indirect calls,
+ *             syscalls, OP_ASM, OP_SETJMP, return, store of the pointer to
+ *             memory or a global, or a write to the return register;
+ *             non-constant or oversized allocations; more than 16 free calls.
+ * ASSUMES:    loads and stores through the pointer do not escape it.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_escape.h"
 #include <stdlib.h>
 #include <string.h>

@@ -1,3 +1,20 @@
+/* PASS: sccp   FILE: src/zero_cc/opt/opt_sccp.c
+ * Sparse conditional constant propagation (Wegman-Zadeck) over the CFG with a
+ * TOP / CONST / BOTTOM lattice per user temp. Runs at -O2.
+ * REQUIRES:   cfg_build() succeeds and the function has at least one block.
+ * PRESERVES:  rewrites in place and bumps c->cfg_version when it changed
+ *             anything: JE or JNE on a constant condition becomes OP_JMP or
+ *             OP_NOP; constant ALU results (add, sub, mul, div, mod, and, or,
+ *             xor, shifts, COND_SET) become OP_MOV_IMM; instructions in
+ *             unreachable blocks become OP_NOP (labels kept; a removed call
+ *             is dropped from the call side table).
+ * REFUSES:    functions with setjmp. With a computed goto (JMP_INDIRECT) every
+ *             block stays reachable and unreachable blocks are not pruned.
+ *             Division or modulo by zero is not folded.
+ * ASSUMES:    only user temps carry lattice values; shifts use the count
+ *             masked to 6 bits.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_sccp.h"
 #include <stdlib.h>
 #include <string.h>

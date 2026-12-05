@@ -1,3 +1,19 @@
+/* PASS: pass driver (not a transform)   FILE: src/zero_cc/opt/opt_pass.c
+ * Owns the optimization level and the ordered pass table g_opt_passes, and
+ * runs the table to a fixpoint (at most 10 rounds, stops when no pass changes
+ * the instruction count).
+ * REQUIRES:   opt_init(level) called; a pass runs only when its min_level is
+ *             enabled and its name is not listed in ZC_OPT_SKIP.
+ * PRESERVES:  after every pass it bumps c->cfg_version so cached CFGs are
+ *             rebuilt; with -fverify-ir it runs ir_verify after lowering and
+ *             after each pass; with profiling on it records per-pass time.
+ * REFUSES:    nothing itself; each pass refuses on its own (see its header).
+ * ASSUMES:    table order is run order. Fixpoint is judged by instruction
+ *             count only, so a pass that rewrites in place without changing
+ *             the count does not trigger another round.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff,
+ *             make test-verify-ir.
+ */
 #include "zero_cc/opt/opt_pass.h"
 #include <stdlib.h>
 #include <string.h>

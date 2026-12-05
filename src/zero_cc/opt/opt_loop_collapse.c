@@ -1,3 +1,23 @@
+/* PASS: loop_collapse   FILE: src/zero_cc/opt/opt_loop_collapse.c
+ * Collapses a perfectly nested pair of countable loops into one flat loop so
+ * the vectorizer sees one long trip count. Runs at -O3, before auto_vectorize.
+ * REQUIRES:   cfg_build() succeeds with at least 2 loops (first 32 examined);
+ *             both loops have a header label, a backedge JMP to it, an exit
+ *             jump within 10 instructions of the header, a CMP against a
+ *             MOV_IMM positive constant bound, and a UNIT-step counter
+ *             (OP_ADD_IMM 1 or ADD with constant 1); the inner loop is
+ *             strictly nested inside the outer; the product of the bounds is
+ *             in 1..0x7FFFFFFF; the inner body has an index MUL by the inner
+ *             bound feeding the outer counter.
+ * PRESERVES:  edits in place: the outer bound becomes N*M, inner init, header,
+ *             test, step, backedge and exit label are marked OP_NOP. Only one
+ *             pair is collapsed per call.
+ * REFUSES:    functions with setjmp; non-unit steps (a vectorized inner loop
+ *             steps by the vector width); jumps or calls in the inner body or
+ *             between the loops other than exit/continue labels.
+ * ASSUMES:    runs after loop_fusion and before auto_vectorize in the pass table.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 /*
  * Loop Collapsing & Outer Loop Auto-Vectorization (Sprint 222)
  *

@@ -1,3 +1,18 @@
+/* PASS: adce   FILE: src/zero_cc/opt/opt_adce.c
+ * REQUIRES:   cfg_build() succeeds and post-dominators exist (cfg_post_idom);
+ *             every path reaches the function exit.
+ * PRESERVES:  labels and OP_EPILOGUE are never deleted; side-effecting roots
+ *             (see instr_is_adce_root) and what they depend on stay live.
+ *             Dead instructions are marked OP_DEAD and the IR is compacted;
+ *             cfg_invalidate() runs when anything changed.
+ * REFUSES:    functions with setjmp, a capture mirror or an sp snapshot, any
+ *             function containing OP_LONGJMP (its spin block has no exit, so
+ *             post-dominance is meaningless), and IR of one instruction.
+ * ASSUMES:    control dependence from post-dominators is sound; a dead branch
+ *             is rewritten to OP_JMP to its post-idom label, or to OP_DEAD
+ *             when the post-idom is the next block.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 /*
  * Aggressive Dead Code Elimination (ADCE) - Sprint 230
  *

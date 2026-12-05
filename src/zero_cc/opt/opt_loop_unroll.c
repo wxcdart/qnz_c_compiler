@@ -1,3 +1,24 @@
+/* PASS: loop_unroll   FILE: src/zero_cc/opt/opt_loop_unroll.c
+ * Fully unrolls a loop with a constant trip count of 1..8 (body span up to
+ * 64 instructions), or partially unrolls (x2/x4, span up to 256) leaving a
+ * remainder loop tagged with an OP_NOP marker so it is not peeled again.
+ * Runs at -O3. The full contract is in opt_loop_unroll.h.
+ * REQUIRES:   an unconditional backedge to the header; a header block of the
+ *             form label, pure test, JE/JNE, exit; a counter (stack slot or
+ *             promoted temp) initialized to a constant and stepped by exactly
+ *             +1 per iteration; no other definition of the counter in the loop.
+ * PRESERVES:  each copy keeps the body bit-for-bit including the induction
+ *             step; in-loop labels are cloned per copy; the IR arena is
+ *             rebuilt and c->cfg_version is bumped by the pass driver. At most
+ *             one loop is transformed per call.
+ * REFUSES:    functions with setjmp; bodies with calls, systraps, asm, computed
+ *             goto, &&label, VLA, atomics, fences or traps; nested loops; side
+ *             entries; user labels inside the span; header computation that
+ *             has side effects (including OVF_TRAP) or defines a temp that
+ *             lives past the header.
+ * ASSUMES:    trip count is bound - init (+1 for <=), within the cap.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 /*
  * Loop full-unrolling pass (Sprint 150, development plan item 3).
  *

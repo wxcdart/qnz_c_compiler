@@ -1,3 +1,15 @@
+/* PASS: alias   FILE: src/zero_cc/opt/opt_alias.c
+ * Analysis only (not in g_opt_passes): answers alias queries for other passes.
+ * REQUIRES:   IR with typed loads/stores (TBAA class comes from the opcode);
+ *             pointer origins traced from LEA/frame/global definitions.
+ * PRESERVES:  everything: it does not rewrite the IR.
+ * REFUSES:    answers ALIAS_MAYBE whenever origin or type is unknown;
+ *             char-class accesses alias every type; frame slots closer than
+ *             8 bytes and equal-named globals are not proven disjoint.
+ * ASSUMES:    ISO C99 6.5p7 strict aliasing and restrict groups hold in the
+ *             compiled program.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_alias.h"
 #include <stdlib.h>
 #include <string.h>

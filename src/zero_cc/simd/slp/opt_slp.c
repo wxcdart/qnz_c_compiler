@@ -1,3 +1,21 @@
+/* PASS: slp_vectorize   FILE: src/zero_cc/simd/slp/opt_slp.c
+ * Superword-level parallelism: packs adjacent scalar loads, arithmetic and
+ * stores of 4 or 8 byte elements inside a straight-line block into vector
+ * operations. Runs at -O3, after auto_vectorize.
+ * REQUIRES:   a basic block of more than 5 instructions between boundaries
+ *             (labels, jumps, calls) and adjacent addresses with a common
+ *             base (temp, stack slot or global) and consecutive offsets.
+ * PRESERVES:  rewrites inside the block; after packing, scalar FSTOREs whose
+ *             value definitions were removed are dropped (the orphan fix
+ *             from the IR verifier work).
+ * REFUSES:    functions with fewer than 8 instructions; blocks too small to
+ *             pack; elements that are not 4 or 8 bytes; targets without the
+ *             needed vector emit hooks.
+ * ASSUMES:    consecutive offsets from one base do not alias other accesses
+ *             in the block between the packed loads and stores.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff,
+ *             make test-verify-ir, ISA qemu gates for NEON, SVE and RVV.
+ */
 #include "zero_cc/simd/slp/opt_slp.h"
 #include <stdbool.h>
 #include <stdint.h>

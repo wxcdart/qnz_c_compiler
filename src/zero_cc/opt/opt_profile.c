@@ -1,3 +1,14 @@
+/* PASS: profile (statistics, not a transform)   FILE: src/zero_cc/opt/opt_profile.c
+ * Counters and per-pass timing for the optimizer, printed by
+ * opt_profile_dump. Off by default; enabled by --profile-opts.
+ * REQUIRES:   opt_profile_enable(1) before any timing is recorded; timing
+ *             keeps at most 16 passes, names truncated to 31 characters.
+ * PRESERVES:  never reads or changes IR. Counter functions only add to the
+ *             global OptProfileStats.
+ * REFUSES:    opt_profile_dump prints "[Profiling disabled]" when off.
+ * ASSUMES:    single-threaded use of the global stats.
+ * GATES:      make test.
+ */
 #include "zero_cc/opt/opt_profile.h"
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,3 +1,22 @@
+/* PASS: auto_vectorize   FILE: src/zero_cc/simd/vectorize/opt_vectorize.c
+ * Loop auto-vectorizer: turns countable array loops (element-wise ops and
+ * reductions) into SIMD loops with a scalar remainder loop. Runs at -O3.
+ * REQUIRES:   a backend with 128-bit SIMD load, store and add hooks and a
+ *             target with SIMD support; a countable loop of at most 2048
+ *             instructions with matching element widths. Vector width comes
+ *             from the target: AVX-512 16, SVE 16, RVV 4, AVX 8.
+ * PRESERVES:  rewrites the IR in place; loops are transformed last to first so
+ *             recorded indices stay valid; the remainder loop carries an
+ *             OP_NOP marker (imm 0x5E5E) so it is not vectorized again.
+ * REFUSES:    loops with calls, integer divide or modulo, mixed element
+ *             widths, reductions with extra array stores or an unrecognized
+ *             accumulator form, and loops too small to analyze. Set
+ *             ZC_VEC_DEBUG=1 to print the refusal reason per loop.
+ * ASSUMES:    the loop's arrays do not overlap in a way that changes the
+ *             element-wise result.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff,
+ *             make test-verify-ir, NEON/SVE/RVV qemu gates, make test-avx512.
+ */
 #include "zero_cc/simd/vectorize/opt_vectorize.h"
 #include <stdio.h>
 #include <stdlib.h>

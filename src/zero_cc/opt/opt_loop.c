@@ -1,3 +1,26 @@
+/* PASS: licm, strength_reduction, branch_simplify   FILE: src/zero_cc/opt/opt_loop.c
+ * Loop analysis state plus four entry points.
+ *   licm (-O2): hoists loop-invariant instructions to the preheader by
+ *     rebuilding the IR in a new arena, then runs opt_licm_store_hoist
+ *     (invariant stores kept in a register, committed in loop exits).
+ *   strength_reduction (-O3): opt_strength_reduction here is a placeholder
+ *     that changes nothing; the real work is opt_ivsr (opt_ivsr.c).
+ *   branch_simplify (-O3): marks a jump to the label that immediately follows
+ *     it as OP_DEAD (skipping dead entries); does not compact.
+ *   loop_analysis: placeholder, empty.
+ * REQUIRES:   loop detection (detect_loops over the cached CFG); for store
+ *             hoisting cfg_build() succeeds and at most 16 candidates.
+ * PRESERVES:  licm rebuild bumps c->cfg_version. Instructions with side
+ *             effects (calls, stores, jumps, labels, asm, traps, prologue and
+ *             epilogue ops, physical-register dests) are never moved.
+ * REFUSES:    functions with setjmp (licm, store hoist); any loop that has a
+ *             call, indirect call, syscall, clone or inline asm (hoisting
+ *             would stretch live ranges across calls and asm may touch any
+ *             memory); store hoisting also refuses loops with RET, EPILOGUE,
+ *             SETJMP or LONGJMP and loops shorter than 4 instructions.
+ * ASSUMES:    invariants are computed to a fixpoint capped at 10 iterations.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_loop.h"
 #include <stdlib.h>
 #include <string.h>

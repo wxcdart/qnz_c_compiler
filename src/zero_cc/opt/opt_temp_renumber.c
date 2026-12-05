@@ -1,3 +1,21 @@
+/* PASS: temp_renumber   FILE: src/zero_cc/opt/opt_temp_renumber.c
+ * Compacts and recycles temp ids by liveness. Runs once per function after
+ * lowering and before opt_run_passes; it is not in the pass table.
+ * REQUIRES:   a throwaway live-range analysis of the churned IR; temps are
+ *             recycled only within the same register class and type tag.
+ * PRESERVES:  Instr fields (including OP_ASM_ARG operand temps),
+ *             c->asm_operand_temps and the type-tag table are rewritten, and
+ *             c->next_temp_id is reset to the compact top (new ids stay under
+ *             65536). Pairwise disjointness of extended ranges per new id is
+ *             checked before the rewrite.
+ * REFUSES:    returns 1 without changes for an empty function or one with no
+ *             user temps, and on allocation failure; a failed check reports
+ *             an internal compiler error and does not emit.
+ * ASSUMES:    an id is reused only after the last use of its previous owner,
+ *             and not by an instruction that both ends one range and starts
+ *             another.
+ * GATES:      make test, make test-emitter-diff, make test-verify-ir.
+ */
 /*
  * opt_temp_renumber.c - Temp-ID renumbering by liveness (Sprint 151,
  * development plan item 9).

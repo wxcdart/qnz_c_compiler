@@ -1,3 +1,16 @@
+/* PASS: cse   FILE: src/zero_cc/opt/opt_cse.c
+ * REQUIRES:   pure integer ops (ADD, SUB, MUL, DIV, MOD, AND, OR, XOR, shifts,
+ *             NEG, NOT, MOV_REG, MOV_IMM) on user temps; runs at -O2.
+ * PRESERVES:  block-local only: the value table is cleared at every label.
+ *             A duplicate becomes OP_MOV_REG from the earlier result; no
+ *             instruction is deleted.
+ * REFUSES:    table cleared at OP_LABEL, OP_SETJMP, OP_LONGJMP and OP_ASM;
+ *             impure ops; any operand or dest that is a physical register.
+ * ASSUMES:    a temp is not redefined between two occurrences inside a block:
+ *             the key is op, both sources and imm, with no invalidation on
+ *             redefinition.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_cse.h"
 #include <stdlib.h>
 #include <string.h>

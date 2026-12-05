@@ -1,3 +1,23 @@
+/* PASS: mem2reg (with mem2reg_join)   FILE: src/zero_cc/opt/opt_mem2reg.c
+ * Promotes scalar stack slots to temps: (1) loop-carried slots (one load and
+ * one store in the loop, an init store in the preheader) become register
+ * copies, and (2) a straight-line walk forwards slot stores to later loads.
+ * Runs at -O1; opt_pass_mem2reg then calls opt_promote_mem2reg_join.
+ * REQUIRES:   static negative 8-byte-aligned frame offsets (slots 1..255);
+ *             for the loop case, no other load or store of the slot between
+ *             init and loop exit and no other store anywhere.
+ * PRESERVES:  rewrites in place: stores become OP_MOV_REG, forwarded loads
+ *             become OP_MOV_REG, a dead loop load becomes OP_NOP. No
+ *             instruction is removed; the pass driver bumps cfg_version.
+ * REFUSES:    functions with setjmp or a capture mirror; slots whose address
+ *             is taken (LEA); after a VLA allocation all slots are dynamic.
+ *             The forwarding walk drops every mapping at a jump-targeted
+ *             label, a call, asm, return, jump, atomic, push/pop, LEA or any
+ *             store that may alias a slot.
+ * ASSUMES:    a slot not address-taken can only be changed by direct slot
+ *             stores in this function.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_mem2reg.h"
 #include <stdlib.h>
 #include <string.h>

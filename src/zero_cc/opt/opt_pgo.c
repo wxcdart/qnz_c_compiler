@@ -1,3 +1,18 @@
+/* PASS: pgo (profile data support, not a transform)   FILE: src/zero_cc/opt/opt_pgo.c
+ * Reads a text profile (lines of "function block_id count", '#' comments) and
+ * answers hot/cold queries; also emits the counting call for
+ * profile-generate builds.
+ * REQUIRES:   a readable profile path for zc_pgo_load_profile (returns NULL
+ *             otherwise); zc_pgo_emit_hit needs c->profile_generate set.
+ * PRESERVES:  loading and queries never touch IR. zc_pgo_emit_hit appends
+ *             IR that loads the function name from rodata (stored once), the
+ *             block id, and calls __zc_pgo_hit.
+ * REFUSES:    lines that do not parse as three fields are skipped; unknown
+ *             function or block reads as count 0.
+ * ASSUMES:    block 0 is the function entry; hot means entry count >= 10 and
+ *             cold means entry count 0 with a profile present.
+ * GATES:      make test.
+ */
 #include "zero_cc/opt/opt_pgo.h"
 #include <stdio.h>
 #include <stdlib.h>

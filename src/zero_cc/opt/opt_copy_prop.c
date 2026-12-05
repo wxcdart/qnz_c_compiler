@@ -1,3 +1,15 @@
+/* PASS: copy_prop   FILE: src/zero_cc/opt/opt_copy_prop.c
+ * REQUIRES:   MOV_REG copies between user temps; block-local (copy map is
+ *             reset at every label).
+ * PRESERVES:  ABI: the return register (temp 0) and physical registers are
+ *             never tracked; flag-setting/flag-reading instructions are never
+ *             rewritten.
+ * REFUSES:    state reset at OP_LABEL, OP_SETJMP, OP_LONGJMP, OP_ASM and any
+ *             instruction that uses flags; temps >= 256 are not tracked
+ *             (missed optimization only, never a correctness issue).
+ * ASSUMES:    a later dce pass removes the copies this pass makes dead.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_copy_prop.h"
 #include <stdlib.h>
 #include <string.h>

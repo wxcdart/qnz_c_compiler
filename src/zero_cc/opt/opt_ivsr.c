@@ -1,3 +1,21 @@
+/* PASS: ivsr (run by strength_reduction)   FILE: src/zero_cc/opt/opt_ivsr.c
+ * Loop induction-variable strength reduction for array addressing:
+ * addr = base + (i * scale) becomes a pointer bumped by step * scale per
+ * iteration. Called after opt_strength_reduction in that pass; -O3.
+ * REQUIRES:   loops found by loop_detect; a counter incremented by a constant
+ *             step and tested by a CMP in the loop header; a loop-invariant
+ *             base; scale 2, 4 or 8 from a SHL by constant 1..3 or a MUL by
+ *             constant 2, 4 or 8.
+ * PRESERVES:  rebuilds the IR into a new arena (original instructions are
+ *             re-emitted in order), emits the initial pointer immediately before
+ *             the loop header and the pointer step before the backedge, and bumps
+ *             c->cfg_version.
+ * REFUSES:    functions with setjmp; loops without a recognized counter;
+ *             more than 16 candidates per function.
+ * ASSUMES:    the base is loop-invariant (checked by ivsr_is_invariant over the
+ *             loop span) and the counter is the one tested in the header.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_ivsr.h"
 #include <stdlib.h>
 #include <string.h>

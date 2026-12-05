@@ -1,3 +1,25 @@
+/* PASS: loop_fusion   FILE: src/zero_cc/opt/opt_loop_fusion.c
+ * Merges two adjacent countable loops with the same iteration space into one
+ * loop. Runs at -O3, before loop_collapse.
+ * REQUIRES:   cfg_build() succeeds with at least 2 loops (first 32 examined);
+ *             each loop has a header label, a backedge JMP, an exit test
+ *             jump whose exit label lies outside it, and a unit-step induction
+ *             counter; the two loops have equal bounds (same constant or same
+ *             bound temp) and equal constant inits when both are known; loop 1
+ *             exits before loop 2 starts.
+ * PRESERVES:  rebuilds the IR into a new arena: loop 2's body is spliced into
+ *             loop 1 with its counter renamed to loop 1's counter; loop 2's
+ *             header, test, step, backedge and loop 1's old exit label are
+ *             emitted as OP_NOP. Only one pair is fused per call.
+ * REFUSES:    functions with setjmp; pairs where loop 2 stores to an address
+ *             loop 1 stores to (WAW) or loads from (WAR); x87 80-bit stores
+ *             in either loop; pairs with a jump, label, call or store between the
+ *             loops. Pure setup between the loops is hoisted before loop 1.
+ * ASSUMES:    two accesses conflict only if they use the same address temp
+ *             (no alias analysis), so non-identical aliasing pointers are
+ *             not detected.
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 /*
  * Loop Fusion / Jamming Optimization Pass (Sprint 215)
  *

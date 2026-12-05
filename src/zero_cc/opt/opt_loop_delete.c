@@ -1,3 +1,20 @@
+/* PASS: loop_delete   FILE: src/zero_cc/opt/opt_loop_delete.c
+ * Deletes a loop whose work is pure and whose results are dead. Runs at -O3.
+ * REQUIRES:   cfg_build() succeeds; a natural loop with a single entry (no
+ *             side entry into the body); a conditional exit jump in the header
+ *             to a label outside the loop.
+ * PRESERVES:  the header entry becomes OP_JMP to the exit label and the rest of
+ *             the loop span is marked OP_NOP; bumps c->cfg_version. No
+ *             instruction is compacted away.
+ * REFUSES:    functions with setjmp or a capture mirror; loops containing any
+ *             call, asm, VLA, prologue or epilogue, return, setjmp, non-local
+ *             goto, trap, overflow trap, fence, atomic, memory read or write,
+ *             kernel write or push/pop; loops that store to a stack slot read
+ *             later; loops defining a temp that is read outside the loop.
+ * ASSUMES:    a loop with no side effect, no escaping slot and no escaping temp
+ *             may be skipped entirely (termination is not proven).
+ * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ */
 #include "zero_cc/opt/opt_loop_delete.h"
 #include <stdlib.h>
 #include <string.h>
