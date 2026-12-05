@@ -1929,13 +1929,12 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (callee_is_ident && callee->s.str &&
             (strcmp(callee->s.str, "__builtin_alloca") == 0 ||
              strcmp(callee->s.str, "alloca") == 0)) {
+            c->lowering.vla.has_runtime_vla = true; /* no sibling tail call (20010122-1) */
             int size_temp = lower_expr(c, arena, node->right);
-            int add15 = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, add15, 15);
+            int add15 = zc_alloc_temp(c); ir_emit_mov_imm(c, add15, 15);
             int size_p15 = zc_alloc_temp(c);
             ir_emit_add(c, size_p15, size_temp, add15);
-            int mask16 = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, mask16, -16);
+            int mask16 = zc_alloc_temp(c); ir_emit_mov_imm(c, mask16, -16);
             int aligned_size = zc_alloc_temp(c);
             ir_emit_and(c, aligned_size, size_p15, mask16);
             int ptr_temp = zc_alloc_temp(c);

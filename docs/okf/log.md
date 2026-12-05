@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T16:12:37Z
+timestamp: 2026-12-05T16:42:33Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2106,3 +2106,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `ir-and-regalloc.md`
 - Sprint 306: inlined integer-return functions now convert a float/double return expression to integer (zc_inline_ret_to_fp); fixes c-torture cvt-1.
+
+## 2026-12-05 — Updated `optimization-passes.md`
+- Sprint 307: alloca marks the function as having a runtime VLA, so no sibling tail call; fixes c-torture 20010122-1
