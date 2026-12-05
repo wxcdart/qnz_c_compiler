@@ -24,6 +24,7 @@
 #include "zero_cc/opt/opt_loop.h"
 #include "zero_cc/opt/opt_constant_fold.h"
 #include "zero_cc/opt/cfg.h"
+#include "zero_cc/simd/vectorize/vec_alias.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_arena.h"
 #include "zero_cc/ir/ir_emit_ops.h"
@@ -1746,6 +1747,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
     int elem_size = has_double ? 8 : (has_int8_mem ? 1 : (has_int16_mem ? 2 : 4));
     bool strides_ok = true;
     bool has_indexed_store = false;
+    unsigned gather_cls = 0, store_cls = 0;  /* TBAA class bitmasks of gathers / stores */
     bool chains_ok = true;
     g_chain_saw_neg = false;
     bool all_aligned = true;
@@ -1780,10 +1782,12 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
             }
             vinfo->has_indexed_access = true;
             if (is_store || is_storef) has_indexed_store = true;
+            if (is_load) gather_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
         } else if (cls != 1 || scale <= 0 || (scale % elem_size) != 0) {
             strides_ok = false;
             continue;
         }
+        if (is_store || is_storef) store_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
         if (cls == 1 && scale > elem_size) {
             vinfo->has_strided_access = true;
         }
@@ -1801,10 +1805,8 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
         }
     }
 
-    /* Each arm of a conditional diamond must itself be a vectorizable
-     * chain (or the constant 0): the select codegen silently substitutes
-     * the zero vector for an arm it cannot map, which used to miscompile
-     * `x < 0 ? -x : x` (the negated arm stayed scalar). */
+    /* Each arm of a conditional diamond must be a vectorizable chain or 0: the select
+     * codegen silently substitutes the zero vector for an unmapped arm (`x < 0 ? -x : x`). */
     for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
         LoopCondDiamond *dm = &diamonds[dd];
         int arm_val[2] = { dm->then_val, dm->else_val };
@@ -1820,9 +1822,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
             }
         }
     }
-    /* Likewise the compare operands: the vector compare maps an operand it
-     * cannot find to the zero vector, so `c[i] > 1` was compiled as
-     * `c[i] > 0`. Only loads/chains and the constant 0 are supported. */
+    /* Likewise the compare operands (an unmapped one became the zero vector): loads/chains and 0 only. */
     for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
         const Instr *cm = ir_get(c, diamonds[dd].cmp_idx);
         uint32_t cops[2] = { cm->temp_src1, cm->temp_src2 };
@@ -1838,6 +1838,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
     }
     if (g_chain_saw_neg && diamond_count == 0) chains_ok = false;
 
+    if (vec_gather_aliases_store(gather_cls, store_cls)) strides_ok = false;  /* see vec_alias.c */
     if (skip_mask != skip_buf) free(skip_mask);
 
     if (!strides_ok || !chains_ok) {
@@ -1845,12 +1846,11 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
         return;
     }
 
-    /* Runtime-bound loops are only enabled for plain unit-stride loops for now;
-     * indexed stores (scatter) stay excluded; gather loads are allowed. */
+    /* Runtime-bound loops: plain unit-stride only; indexed stores (scatter) stay excluded. */
     if (vinfo->rt_bound && has_indexed_store) {
-        vinfo->rt_bound = false;
-        vinfo->needs_peel = false;
-        if (skip_mask != skip_buf) free(skip_mask);
+        /* skip_mask was already freed above; freeing it here again aborted the
+         * compiler on a heap mask (span > 2048), so this "safe refusal" crashed. */
+        vinfo->rt_bound = false; vinfo->needs_peel = false;
         ZC_VEC_REFUSE("analysis: runtime bound with indexed store");
         return;
     }

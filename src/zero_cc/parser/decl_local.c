@@ -28,6 +28,7 @@
  * calls. Mirrors the historical parser.c TU ordering (ast_expr.h at the top). */
 #include "zero_cc/parser/ast_expr.h"
 #include "zero_cc/parser/definitions.h"
+#include "zero_cc/parser/decl_local.h"
 #include "zero_cc/parser/init_common.h"
 #include "zero_cc/parser/zero_cc_declarator_stack.h"
 
@@ -62,93 +63,6 @@ static inline size_t zero_cc_base_leaf_count(const ZeroCCType *t) {
 }
 
 /* Static local registration & initializer patching -> init_common.c */
-
-/* Measure (WITHOUT consuming tokens) the byte size of an unsized-array
- * initializer so the array can be fully sized (stack slot + data
- * reservation) BEFORE zero_cc_add_local / zero_cc_static_local_register.
- * `brace_pos` is the token index of the initializer's first token (the
- * '{' of a braced list, or the string literal for a whole-string char
- * initializer). Returns the object's byte size, or 0 when not measurable.
- * *out_count (optional) receives the element count (0 for whole-string). */
-static size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
-                                            size_t brace_pos, size_t *out_count) {
-    size_t count = 0, total = 0;
-    if (out_count) *out_count = 0;
-    if (!elem || brace_pos >= c->token_count) return 0;
-    size_t elem_sz = (elem->size > 0) ? elem->size : 1;
-    bool elem_is_ptr  = (elem->tag == TYPE_PTR);
-    bool elem_is_char = (elem->tag == TYPE_INT8 || elem->tag == TYPE_UINT8);
-    ZeroCCTokType first = c->tokens[brace_pos].type;
-    if (first == TK_STRING) {
-        if (c->tokens[brace_pos].is_wide) {
-            if (elem_sz != 4) return 0;
-            return zero_cc_token_str_len(&c->tokens[brace_pos]) + 4;
-        }
-        if (!elem_is_char) return 0;
-        return zero_cc_token_str_len(&c->tokens[brace_pos]) + 1;
-    }
-    if (first != TK_LBRACE) return 0;
-    size_t q = brace_pos + 1; /* first token after '{' */
-    while (q < c->token_count) {
-        ZeroCCTokType tt = c->tokens[q].type;
-        if (tt == TK_COMMA) { q++; continue; }          /* top-level separator */
-        if (tt == TK_RBRACE) { q++; break; }            /* the array's '}' */
-        if (tt == TK_LBRACE) {                          /* nested grouping brace */
-            int d2 = 1; q++;
-            while (q < c->token_count && d2 > 0) {
-                if (c->tokens[q].type == TK_LBRACE) d2++;
-                else if (c->tokens[q].type == TK_RBRACE) d2--;
-                q++;
-            }
-            count++;
-            /* Each nested group initializes ONE FULL element (e.g. one 16-byte
-             * struct row) - charge the full element size, not an 8-byte cap
-             * (that capped size made `struct S a[] = { {..}, {..} }` infer
-             * too few rows for elements > 8 bytes). */
-            total += elem_sz;
-            continue;
-        }
-        /* A top-level element. */
-        count++;
-        if (tt == TK_STRING) {
-            bool is_wide_str = c->tokens[q].is_wide;
-            bool elem_is_wide = (elem->tag == TYPE_INT32 || elem->tag == TYPE_UINT32);
-            if (elem_is_ptr) {
-                total += 8;
-            } else if (elem_is_char && !is_wide_str) {
-                total += zero_cc_token_str_len(&c->tokens[q]) + 1;
-            } else if (elem_is_wide && is_wide_str) {
-                total += zero_cc_token_str_len(&c->tokens[q]) + 4;
-            } else {
-                total += (elem_sz < 8) ? elem_sz : 8;
-            }
-            q++;
-        } else {
-            total += (elem_sz < 8) ? elem_sz : 8;
-            /* Skip the constant-expression tokens up to a top-level ',' or '}'. */
-            int paren = 0;
-            for (;;) {
-                ZeroCCTokType ct = c->tokens[q].type;
-                if (ct == TK_LPAREN) { paren++; q++; continue; }
-                if (ct == TK_RPAREN) { if (paren > 0) paren--; q++; continue; }
-                if (paren == 0 && (ct == TK_COMMA || ct == TK_RBRACE)) break;
-                q++;
-            }
-        }
-    }
-    /* C99 6.7.8p12: a top-level `[N]` designator forces the inferred bound to
-     * at least N+1 (`int a[] = {[3] = 7, [0] = 1}` is a 4-element array, not
-     * the 2 that element counting gives). The implicitly initialized elements
-     * are zero-filled full-size objects, so pad `total` with elem_sz each. */
-    int64_t dmax = zc_designator_max_index(c, brace_pos);
-    if (dmax >= 0 && (size_t)(dmax + 1) > count) {
-        total += ((size_t)(dmax + 1) - count) * elem_sz;
-        count = (size_t)(dmax + 1);
-    }
-    if (out_count) *out_count = count;
-    return total;
-}
-
 
 bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl_local.c, called from ast_stmt.h (parser.c TU) */
                                             ZeroCCASTArena *arena,
@@ -1832,6 +1746,9 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         diag_report_error_at_token(c, "out of memory allocating local variable '%s'", next_vname);
                         *out_ref = AST_NULL; return true;
                     }
+                    /* Initializer parsing can add locals and realloc c->locals:
+                     * keep the slot and refresh next_sym after each parse. */
+                    const size_t next_slot = (size_t)(next_sym - c->locals);
                     if (next_decl.asm_name[0]) {
                         snprintf(next_sym->asm_name, sizeof(next_sym->asm_name), "%s", next_decl.asm_name);
                     }
@@ -1900,6 +1817,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             size_t next_init_cursor = 0;
                             ASTRef head_expr = parse_brace_init_list_ast(c, arena, next_type, 0,
                                                                          &next_init_cursor, &elem_count);
+                            next_sym = &c->locals[next_slot];
                             if (next_type.tag == TYPE_ARRAY && next_type.array_len == 0 && elem_count > 0) {
                                 size_t inferred_len = elem_count;
                                 if (next_type.base) {
@@ -1933,6 +1851,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             next_init = comp_ref;
                         } else {
                             next_init = parse_assignment_ast(c, arena);
+                            next_sym = &c->locals[next_slot];
                         }
                         next_dn = zero_cc_ast_get(arena, next_decl_ref);
                         if (next_dn) next_dn->left = next_init;

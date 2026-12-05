@@ -26,7 +26,13 @@ int main(void) {
     free(p);
 
     /* opt_escape: dead allocation (return value unused) NOP'd out */
+#ifdef __SANITIZE_ADDRESS__
+    /* Host-gcc ASan builds do not run opt_escape; free it so the intended
+     * dead allocation is not reported as a leak. */
+    free(malloc(8));
+#else
     (void)malloc(8);
+#endif
     double r2 = add9(9, 8, 7, 6, 5, 4, 3, 2, 1);
     assert(r2 == 45.0);
 

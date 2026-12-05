@@ -81,6 +81,50 @@ static void zc_sdivmod128(uint64_t a0, uint64_t a1, uint64_t b0, uint64_t b1,
     *q0 = qa0; *q1 = qa1; *r0 = ra0; *r1 = ra1;
 }
 
+/* __int128 -> float/double, returned as the IEEE-754 bit pattern in an
+ * integer register so the caller needs no FP return convention.
+ * flags bit0: source is unsigned; bit1: result is float (else double).
+ * Correctly rounded (round to nearest even) from the full 128-bit value;
+ * 64-bit halves only (this file is also compiled by zerocc itself). */
+static int zc_bit128(uint64_t lo, uint64_t hi, int n) {
+    return (int)((n >= 64 ? (hi >> (n - 64)) : (lo >> n)) & 1ULL);
+}
+static int zc_low_bits_set128(uint64_t lo, uint64_t hi, int n) { /* any bit below n */
+    if (n <= 0) return 0;
+    if (n <= 64) return n == 64 ? lo != 0 : (lo & ((1ULL << n) - 1ULL)) != 0;
+    return lo != 0 || (hi & ((1ULL << (n - 64)) - 1ULL)) != 0;
+}
+uint64_t zc_i128_to_fp_bits(uint64_t lo, uint64_t hi, uint64_t flags, uint64_t unused) {
+    (void)unused;
+    int is_unsigned = (int)(flags & 1ULL), to_f32 = (int)((flags >> 1) & 1ULL);
+    uint64_t sign = 0;
+    if (!is_unsigned && (hi >> 63)) { sign = 1; zc_neg128(&lo, &hi); }
+    if (lo == 0 && hi == 0) return 0;
+    int p = 127;
+    while (!zc_bit128(lo, hi, p)) p--;
+    int prec = to_f32 ? 24 : 53;
+    uint64_t mant;
+    if (p < prec) {
+        mant = lo << (prec - 1 - p);          /* exact: value < 2^prec, hi == 0 */
+    } else {
+        int sh = p - (prec - 1);              /* bits dropped, >= 1 */
+        uint64_t m_lo, m_hi;
+        if (sh >= 64) { m_lo = hi >> (sh - 64); m_hi = 0; }
+        else          { m_lo = (lo >> sh) | (sh ? (hi << (64 - sh)) : 0); m_hi = hi >> sh; }
+        (void)m_hi;
+        mant = m_lo;
+        int half = zc_bit128(lo, hi, sh - 1);
+        int sticky = zc_low_bits_set128(lo, hi, sh - 1);
+        if (half && (sticky || (mant & 1ULL))) mant++;
+        if (mant >> prec) { mant >>= 1; p++; }
+    }
+    if (to_f32) {
+        if (p + 127 >= 255) return (sign << 31) | 0x7F800000ULL;
+        return (sign << 31) | ((uint64_t)(p + 127) << 23) | (mant & 0x7FFFFFULL);
+    }
+    return (sign << 63) | ((uint64_t)(p + 1023) << 52) | (mant & 0xFFFFFFFFFFFFFULL);
+}
+
 #if ZERO_RT_USE_INT128_TYPE
 
 unsigned __int128 zc_udiv128(uint64_t a0, uint64_t a1, uint64_t b0, uint64_t b1) {

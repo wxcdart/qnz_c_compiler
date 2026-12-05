@@ -649,6 +649,41 @@ def main():
                 ok_all = False
                 break
         check("asm_local_labels_unique", ok_all, "duplicate or missing .Lfp_/.Lovf_ labels")
+        # -S: double -> integer must use the 64-bit fcvt.l.d on RV64 (the
+        # machine-code emitter does); RV32 has only fcvt.w.d. The text emitter
+        # once emitted fcvt.w.d for both, truncating (long)(double) to 32 bits.
+        cv_c = os.path.join(tmp, "rv_cvt.c")
+        cv_s = os.path.join(tmp, "rv_cvt.s")
+        with open(cv_c, "w") as f:
+            f.write("long f(double d) { return (long)d; }\n")
+        cv_ok = True
+        for tgt, want, bad in (("riscv64", "fcvt.l.d", "fcvt.w.d"),
+                               ("riscv32", "fcvt.w.d", "fcvt.l.d")):
+            rc, out, err = run_zerocc(["--target", tgt, "-S", cv_c, "-o", cv_s])
+            txt = open(cv_s).read() if rc == 0 and os.path.exists(cv_s) else ""
+            if want not in txt or bad in txt:
+                cv_ok = False
+        check("riscv_asm_fp_to_int_width", cv_ok, "wrong fcvt form in -S output")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    # -msve is a fixed-width fallback: one warning for AArch64 targets, silenced
+    # by -Wno-sve-fallback, absent without -msve or on other targets.
+    tmp = tempfile.mkdtemp(prefix="zc_sve_warn_")
+    try:
+        c_file = os.path.join(tmp, "t.c")
+        open(c_file, "w").write("int main(void){return 0;}\n")
+        o_file = os.path.join(tmp, "t.o")
+        def sve_warns(flags):
+            rc, _, err = run_zerocc(flags + ["-c", c_file, "-o", o_file])
+            return rc == 0, "-Wsve-fallback" in err
+        a = sve_warns(["--target", "aarch64", "-msve"])
+        b = sve_warns(["--target", "aarch64", "-msve", "-Wno-sve-fallback"])
+        c = sve_warns(["--target", "aarch64"])
+        d = sve_warns(["-msve"])
+        check("sve_fallback_warning",
+              a == (True, True) and b == (True, False) and c == (True, False) and d == (True, False),
+              f"warn matrix {a} {b} {c} {d}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -2366,7 +2366,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                 if (res_t == TEMP_NONE) res_t = lower_expr(c, arena, chosen);
                 if (!is_struct_tern && other_is_fp && !c->last_expr_is_float) {
                     int conv = zc_alloc_temp(c);
-                    conv = zc_emit_int_to_double_node(c, arena, chosen, res_t, false);
+                    conv = zc_emit_int_to_double_node(c, arena, chosen, res_t, zc_node_is_f32(c, node));
                     res_t = conv;
                     c->last_expr_is_float = 1;
                 }
@@ -2465,7 +2465,8 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
              * below copied only the low half) and the result must carry
              * last_expr_is_128. The result type decides: both arms
              * convert to it under the usual arithmetic conversions. */
-            bool tern_is_128 = !is_struct_tern &&
+            bool tern_fp = tern_ti && type_is_floating(tern_ti) && !zc_target_is_32bit(c);
+            bool tern_is_128 = !is_struct_tern && !tern_fp &&
                 (then_128 || (tern_ti && tern_ti->kind == TYPE_KIND_INT128));
 
             if (tern_is_128) {
@@ -2483,7 +2484,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)then_temp);
                 } else {
                     int conv = zc_alloc_temp(c);
-                    conv = zc_emit_int_to_double_node(c, arena, node->right, then_temp, false);
+                    conv = zc_emit_int_to_double_node(c, arena, node->right, then_temp, zc_node_is_f32(c, node));
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)conv);
                 }
             } else if (then_64) {
@@ -2501,7 +2502,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             int else_128 = is_struct_tern ? 0 : c->last_expr_is_128;
             int fp_result = is_struct_tern ? 0 : (then_fp || else_fp || else_may_be_fp);
             int is_64_result = (then_64 || else_64);
-            int is_128_result = tern_is_128 || else_128;
+            int is_128_result = !tern_fp && (tern_is_128 || else_128);
 
             if (is_128_result) {
                 if (!else_128) {
@@ -2518,7 +2519,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)else_temp);
                 } else {
                     int conv = zc_alloc_temp(c);
-                    conv = zc_emit_int_to_double_node(c, arena, node->aux.alt, else_temp, false);
+                    conv = zc_emit_int_to_double_node(c, arena, node->aux.alt, else_temp, zc_node_is_f32(c, node));
                     ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)conv);
                 }
             } else if (is_64_result) {
@@ -2851,10 +2852,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     }
                     bool abs_is_float = zc_type_offset_is_float(&sym->type, abs_off);
                     if (abs_is_float && !c->last_expr_is_float) {
-                        int conv = zc_alloc_temp(c);
-                        ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)val_temp);
-                        val_temp = conv;
-                        c->last_expr_is_float = 1;
+                        val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), abs_sz == 4);
                     } else if (!abs_is_float && c->last_expr_is_float) {
                         int conv = zc_alloc_temp(c);
                         ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
@@ -3003,10 +3001,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                 bool elem_is_i128 = elem_size == 16 &&
                                     zc_type_offset_is_int128(&sym->type, elem_offset);
                 if (!elem_is_f128 && !elem_is_d128 && elem_is_float && !c->last_expr_is_float) {
-                    int conv = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)val_temp);
-                    val_temp = conv;
-                    c->last_expr_is_float = 1;
+                    val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), elem_size == 4);
                 } else if (!elem_is_f128 && !elem_is_d128 && !elem_is_float && c->last_expr_is_float) {
                     int conv = zc_alloc_temp(c);
                     ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);

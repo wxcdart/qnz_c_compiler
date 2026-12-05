@@ -544,36 +544,8 @@ int zc_emit_128_divmod(ZeroCCCompiler *c, int l, int r, uint32_t op, bool unsign
     bool is_div = (op == TK_SLASH);
     const char *fn = is_div ? (unsigned_ ? "zc_udiv128" : "zc_sdiv128")
                             : (unsigned_ ? "zc_umod128" : "zc_smod128");
-    /* Register the zero_rt helper so the AOT object emits it as a symbol
-     * (a call target absent from the TU symbol table resolves to symbol
-     * index 0 -> `call 0 <link_error>`; the JIT resolves it via dlsym). */
-    if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
-        !zero_cc_find_function(c, fn)) {
-        ZeroCCFunction *zfn = &c->functions[c->function_count++];
-        memset(zfn, 0, sizeof(*zfn));
-        snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
-        zfn->text_offset = 0;
-        zfn->returns_struct = false;
-        zfn->ret_struct_sz = 0;
-        zfn->is_prototype = true;
-        zfn->has_prototype = false;
-        zfn->is_external = true;
-        zfn->is_variadic = false;
-    }
-    ir_emit_call(c, fn);
-    ir_note_helper_call(c);
     int at[4] = {alo, ahi, blo, bhi};
-    if (ir_get_count(c) > 0) {
-        Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
-        li->temp_dest = 4;
-        li->temp_src1 = (uint32_t)at[0];
-        li->temp_src2 = (uint32_t)at[1];
-        li->imm = IR_CALL_ARG01_REG;
-        li->cond = 0;
-        li->width = 0;
-        ir_emit_call_arg(c, (uint32_t)at[2], 0, 255);
-        ir_emit_call_arg(c, (uint32_t)at[3], 0, 255);
-    }
+    zc_emit_rt_call_4int(c, fn, at);
     int rlo = zc_alloc_temp(c); ir_emit_mov_reg(c, rlo, VREG_0);
     int rhi = zc_alloc_temp(c); ir_emit_mov_reg(c, rhi, VREG_2);
     int res = zc_alloc_temp(c); ir_emit_mk128(c, res, rlo, rhi);
@@ -1143,7 +1115,11 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             {
                 bool l128 = zc_node_is_int128(c, cl_node);
                 bool r128 = zc_node_is_int128(c, cr_node);
-                if ((l128 || r128) &&
+                /* int128 with a floating operand: use the generic float path */
+                bool mixed_fp = !zc_target_is_32bit(c) &&
+                    ((l128 && cr_ti && type_is_floating(cr_ti) && type_size(cr_ti) <= 8) ||
+                     (r128 && cl_ti && type_is_floating(cl_ti) && type_size(cl_ti) <= 8));
+                if ((l128 || r128) && !mixed_fp &&
                     !(cres_ti && cres_ti->kind == TYPE_KIND_COMPLEX) &&
                     !(cl_ti && cl_ti->kind == TYPE_KIND_COMPLEX) &&
                     !(cr_ti && cr_ti->kind == TYPE_KIND_COMPLEX)) {
@@ -2127,7 +2103,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             const ZeroCCASTNode *fnode = right_is_float ?
                 zero_cc_ast_get(arena, node->right) : zero_cc_ast_get(arena, node->left);
             TypeInfo *f_ti = fnode ? ast_node_get_typeinfo(c, fnode) : NULL;
-            bool fp_is_float = (f_ti && f_ti->kind == TYPE_KIND_FLOAT) && c->isa == ISA_X86_64 && !zc_node_is_64bit(c, zero_cc_ast_get(arena, right_is_float ? node->left : node->right)); /* VCVT_SI2SS reads 32 bits */
+            bool fp_is_float = (f_ti && f_ti->kind == TYPE_KIND_FLOAT) && c->isa == ISA_X86_64 && zc_node_int_fits_32(c, zero_cc_ast_get(arena, right_is_float ? node->left : node->right)); /* VCVT_SI2SS reads 32 bits */
             if (right_is_float) {
                 int conv_temp = zc_alloc_temp(c);
                 if (fp_is_float) {

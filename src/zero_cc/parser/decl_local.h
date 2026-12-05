@@ -6,6 +6,7 @@
 #define ZERO_CC_PARSER_DECL_LOCAL_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "zero_cc/parser/parser.h"
@@ -17,5 +18,10 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,
                               uint32_t line,
                               uint32_t col,
                               ASTRef *out_ref);
+
+/* Measure (without consuming tokens) the byte size of an unsized-array
+ * initializer; see init_measure.c. */
+size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
+                                     size_t brace_pos, size_t *out_count);
 
 #endif /* ZERO_CC_PARSER_DECL_LOCAL_H */

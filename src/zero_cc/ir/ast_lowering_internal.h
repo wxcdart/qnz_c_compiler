@@ -66,10 +66,17 @@ int zc_emit_int_to_double(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_t
  * first pre-rounded (see lower_int64_jam_for_float) to avoid double rounding. */
 int zc_emit_int_to_fp(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32);
 int lower_int64_jam_for_float(ZeroCCCompiler *c, int v);
+/* __int128 (GPR128 temp) -> float/double, correctly rounded (zero_rt helper). */
+void zc_register_rt_helper(ZeroCCCompiler *c, const char *fn);
+void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]);
+int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr, int rhs);
+int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, int res);
+int zc_emit_128_to_fp(ZeroCCCompiler *c, int src128, bool is_unsigned, bool to_f32);
 /* True when AST node `n` has type float (single precision). */
 bool zc_node_is_f32(ZeroCCCompiler *c, const ZeroCCASTNode *n);
 /* True when AST node `n` has an 8-byte type. */
 bool zc_node_is_64bit(ZeroCCCompiler *c, const ZeroCCASTNode *n);
+bool zc_node_int_fits_32(ZeroCCCompiler *c, const ZeroCCASTNode *n);
 
 /* Same, for the integer value of AST expression `ref`: takes the source type
  * from the node (a ULL/UL literal counts as unsigned 64-bit). */

@@ -143,8 +143,7 @@ static void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         else ir_emit_vloadsd(c, (uint32_t)lhs_val, (uint32_t)addr);
         int float_rhs = *right_temp;
         if (!c->last_expr_is_float) {
-            float_rhs = zc_alloc_temp(c);
-            ir_emit_cvtsi2sd(c, (uint32_t)float_rhs, (uint32_t)*right_temp);
+            float_rhs = zc_emit_int_to_double_node(c, arena, node ? node->right : AST_NULL, *right_temp, m_size == 4);
         }
         int op_res = zc_alloc_temp(c);
         switch (op_tok) {
@@ -1390,10 +1389,10 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                                 (rhs_ti_u && rhs_ti_u->kind == TYPE_KIND_DOUBLE) ? 8 : 0; /* 0 = int */
                     if (p_size == 4) {
                         if (rhs_w == 8) { int t = zc_alloc_temp(c); ir_emit_cvtsd2ss(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
-                        else if (rhs_w == 0) { int t = zc_alloc_temp(c); ir_emit_vcvtsi2ss(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
+                        else if (rhs_w == 0) rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti_u, true); /* u64/jam aware; double-width FP model */
                     } else {
                         if (rhs_w == 4) { int t = zc_alloc_temp(c); ir_emit_cvtss2sd(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
-                        else if (rhs_w == 0) { int t = zc_alloc_temp(c); ir_emit_cvtsi2sd(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
+                        else if (rhs_w == 0) rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti_u, false);
                     }
                     int op_res = zc_alloc_temp(c);
                     switch (node->aux.op) {
@@ -2247,10 +2246,10 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                                 (rhs_ti && rhs_ti->kind == TYPE_KIND_DOUBLE) ? 8 : 0; /* 0 = int */
                     if (elem_size == 4) {
                         if (rhs_w == 8) { int t = zc_alloc_temp(c); ir_emit_cvtsd2ss(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
-                        else if (rhs_w == 0) { int t = zc_alloc_temp(c); ir_emit_vcvtsi2ss(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
+                        else if (rhs_w == 0) rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti, true); /* u64/jam aware; double-width FP model */
                     } else {
                         if (rhs_w == 4) { int t = zc_alloc_temp(c); ir_emit_cvtss2sd(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
-                        else if (rhs_w == 0) { int t = zc_alloc_temp(c); ir_emit_cvtsi2sd(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
+                        else if (rhs_w == 0) rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti, false);
                     }
                     int op_res = zc_alloc_temp(c);
                     switch (node->aux.op) {
@@ -2788,7 +2787,8 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 if (gv_is_flt) {
                     /* int RHS -> float global: convert, then store */
                     int flt_temp = zc_alloc_temp(c);
-                    flt_temp = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
+                    flt_temp = zc_emit_int_to_double_node(c, arena, node->right, right_temp, gv_is_float);
+                    if (is_compound) flt_temp = zc_emit_global_fp_compound(c, node->aux.op, gv_is_float, gaddr_temp, flt_temp);
                     if (gv_is_float) ir_emit_vstoress(c, gaddr_temp, (uint32_t)flt_temp);
                     else ir_emit_vstoresd(c, gaddr_temp, (uint32_t)flt_temp);
                     c->last_expr_is_float = 1;

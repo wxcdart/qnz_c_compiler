@@ -393,6 +393,14 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 result = wv;
             }
         }
+        if (target_is_float && !c->last_expr_is_float && c->last_expr_is_128 &&
+            !zc_target_is_32bit(c) && !(cast_ti && (cast_ti->is_half || cast_ti->is_bf16))) {
+            /* __int128 -> float/double: the helper reads both halves. */
+            ZeroCCASTNode *s128 = zero_cc_ast_get(arena, node->left);
+            TypeInfo *t128 = s128 ? ast_node_get_typeinfo(c, s128) : NULL;
+            return zc_emit_128_to_fp(c, result, t128 && type_is_unsigned(t128),
+                                     cast_ti && cast_ti->kind == TYPE_KIND_FLOAT);
+        }
         if (target_is_float) {
             if (!c->last_expr_is_float) {
                 /* int/pointer -> float/double: convert (C9). Previously

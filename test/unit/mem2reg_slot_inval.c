@@ -23,6 +23,7 @@
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_arena.h"
 #include "zero_cc/opt/opt_mem2reg.h"
+#include "zero_cc/opt/cfg.h"
 
 static int failures = 0;
 
@@ -52,6 +53,9 @@ static int load_forwarded(Opcode clobber, int emit_clobber) {
     Instr *ld = ir_get(c, emit_clobber ? 2 : 1);
     int fwd = ld && ld->op == OP_MOV_REG;
     ir_arena_free(&c->ir_arena);
+    /* opt_promote_mem2reg builds the cached CFG; release it like
+     * compiler_free does so LeakSanitizer stays quiet. */
+    zero_cc_cfg_cache_free(&c->cfg_cache);
     free(c);
     return fwd;
 }

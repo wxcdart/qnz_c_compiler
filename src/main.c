@@ -404,7 +404,7 @@ static ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, i
     comp->has_avx512f = opts->has_avx512f != 0;
     comp->has_avx512bw = opts->has_avx512bw != 0;
     comp->has_avx512dq = opts->has_avx512dq != 0;
-    comp->has_sve = opts->has_sve != 0;
+    comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->has_sve2 = opts->has_sve2 != 0;
     comp->has_rvv = opts->has_rvv != 0;
     comp->profile_generate = opts->profile_generate;
@@ -492,7 +492,7 @@ static ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *s
     comp->has_avx512f = opts->has_avx512f != 0;
     comp->has_avx512bw = opts->has_avx512bw != 0;
     comp->has_avx512dq = opts->has_avx512dq != 0;
-    comp->has_sve = opts->has_sve != 0;
+    comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->has_sve2 = opts->has_sve2 != 0;
     comp->has_rvv = opts->has_rvv != 0;
     comp->profile_generate = opts->profile_generate;
@@ -922,7 +922,7 @@ static int compile_object_single(CompileOptions *opts, const char *input,
     comp->has_avx512f = opts->has_avx512f != 0;
     comp->has_avx512bw = opts->has_avx512bw != 0;
     comp->has_avx512dq = opts->has_avx512dq != 0;
-    comp->has_sve = opts->has_sve != 0;
+    comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->has_sve2 = opts->has_sve2 != 0;
     comp->has_rvv = opts->has_rvv != 0;
     comp->profile_generate = opts->profile_generate;

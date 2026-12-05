@@ -610,9 +610,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         } else
                         if (!c->last_expr_is_float) {
                             if (p_is_fp) {
-                                int ft = zc_alloc_temp(c);
-                                ir_emit_cvtsi2sd(c, (uint32_t)ft, (uint32_t)a_temp);
-                                a_temp = ft;
+                                a_temp = zc_emit_int_to_double_node(c, arena, a_ref, a_temp, ipt->tag == TYPE_FLOAT);
                             } else if (p_is128 && !a_is128) {
                                 int t128 = zc_alloc_temp(c);
                                 bool src_signed = false;

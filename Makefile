@@ -68,6 +68,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/semantic/semantic.o \
 	src/zero_cc/parser/decl_struct.o \
 	src/zero_cc/parser/decl_local.o \
+	src/zero_cc/parser/init_measure.o \
 	src/zero_cc/parser/const_eval.o \
 	src/zero_cc/parser/ctfe.o \
 	src/zero_cc/parser/init_common.o \
@@ -123,6 +124,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/opt/opt_loop_unroll.o \
 	src/zero_cc/opt/opt_temp_renumber.o \
 	src/zero_cc/simd/vectorize/opt_vectorize.o \
+	src/zero_cc/simd/vectorize/vec_alias.o \
 	src/zero_cc/simd/slp/opt_slp.o \
 	src/zero_cc/opt/cfg.o \
 	src/zero_cc/opt/opt_pgo.o \
@@ -1252,7 +1254,14 @@ ASAN_SUBMAKE = $(MAKE) ZC_ASAN=1 BUILD_DIR=build_asan
 # documented static-musl/dynamic-ASan limitation, NOT a memory bug) so the rest
 # of the suite - the core pipeline where memory bugs live - is validated under
 # ASan.  Ratchet this list: if a new test hits the same limitation, add it here.
-ASAN_SKIP = dlfcn_embedded_test,dlfcn_dynlink,float_printf,rodata_demo_jit
+# Also skipped: host-gcc toolchain limits, reproduced with a tiny program that
+# contains no zerocc code (NOT compiler bugs):
+#   avx512_ext_test, avx512_fp16_complex_test: gcc 13 -O0 -fsanitize=address
+#     SEGVs on 64-byte-aligned __m512 stack locals (passes at -O1 and with
+#     gcc 11; both tests pass in the normal avx512 gate).
+#   nested_fp_args: gcc nested-function stack trampolines jump to a bad
+#     address under ASan even when built with plain gcc (passes without ASan).
+ASAN_SKIP = dlfcn_embedded_test,dlfcn_dynlink,float_printf,rodata_demo_jit,avx512_ext_test,avx512_fp16_complex_test,nested_fp_args
 .PHONY: asan asan-unit asan-semantic asan-abi asan-jit
 asan:
 	+$(ASAN_SUBMAKE) all

@@ -71,3 +71,21 @@ jobs:
         run: |
           python3 tools/verify/opt_sweep.py --jit-only
           python3 tools/verify/opt_sweep.py --aot-only
+
+      - name: NEON execution gate (qemu-user, aarch64)
+        run: make test-neon-qemu
+
+      - name: SVE execution gate (qemu-user, VL 128/256/512)
+        run: make test-sve-qemu
+
+      - name: RVV execution gate (qemu-user, VLEN 128/256/512)
+        run: make test-rvv-qemu
+
+      - name: AVX-512 gate (codegen diff; hardware execution only on AVX-512 hosts)
+        run: |
+          if grep -q avx512f /proc/cpuinfo; then
+            echo "runner has AVX-512: hardware execution included"
+          else
+            echo "runner has no AVX-512: codegen diff only, hardware execution is skipped by the script"
+          fi
+          make test-avx512

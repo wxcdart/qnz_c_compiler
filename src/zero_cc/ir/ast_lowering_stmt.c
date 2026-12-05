@@ -1844,6 +1844,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
                 c->last_expr_is_float = 0;
             }
+            res = zc_inline_ret_to_fp(c, arena, node->left, res);
             if (c->lowering.inlining.return_type.tag != TYPE_VOID) {
                 /* Sprint 110: 128-bit return. Mirror the non-inlined path
                  * (below): widen a narrow expression to GPR128 per the
@@ -1855,8 +1856,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 bool ret128 = (c->lowering.inlining.return_type.tag == TYPE_INT128 ||
                                c->lowering.inlining.return_type.tag == TYPE_UINT128);
                 bool ret64 = (zc_target_is_32bit(c) &&
-                              (c->lowering.inlining.return_type.tag == TYPE_INT64 ||
-                               c->lowering.inlining.return_type.tag == TYPE_UINT64));
+                              (c->lowering.inlining.return_type.tag == TYPE_INT64 || c->lowering.inlining.return_type.tag == TYPE_UINT64));
                 /* Quad model: a __float128 return value is the ADDRESS
                  * of its 16-byte object (res already holds it); it moves
                  * with a plain integer move, never an FMOV, and takes no

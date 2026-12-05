@@ -87,6 +87,7 @@ typedef struct {
     int avx512_ext;         /* bitmask of ZC_AVX512_EXT_* (-mavx512vnni, -mavx512vpopcntdq, ...) */
     int has_sve;            /* -msve: enable ARM Scalable Vector Extension */
     int has_sve2;           /* -msve2: enable ARM SVE2 */
+    int no_sve_fallback_warn; /* -Wno-sve-fallback: silence the fixed-width SVE fallback warning */
     int has_rvv;            /* -mrvv: enable RISC-V Vector Extension (RVV 1.0) */
     int is_pe;              /* --pe / -mpe / Windows PE32+ output */
     int is_macho;           /* --macho / -mmacho / macOS Mach-O 64-bit output */
@@ -101,6 +102,22 @@ typedef struct {
     int jit_argc;           /* JIT main argc */
     char **jit_argv;        /* JIT main argv */
 } CompileOptions;
+
+/* -msve selects the fixed-width SVE fallback: zerocc does not emit scalable
+ * predicate-register (P-register) code, so the result does not adapt to the
+ * hardware vector length. Returns whether SVE is on; for AArch64 targets it
+ * also says so once per process. -Wno-sve-fallback silences the warning. */
+static inline int zc_sve_enabled(const CompileOptions *opts, int target_is_aarch64) {
+    static int warned = 0;
+    if (!opts->has_sve) return 0;
+    if (!warned && target_is_aarch64 && !opts->no_sve_fallback_warn) {
+        warned = 1;
+        fprintf(stderr, "zerocc: warning: -msve uses a fixed-width fallback; no scalable "
+                        "(P-register) SVE code is generated, so code does not adapt to the "
+                        "hardware vector length [-Wsve-fallback, silence with -Wno-sve-fallback]\n");
+    }
+    return 1;
+}
 
 /* Optional AVX-512 extensions: -mavx512<name> enables F + AVX and defines __AVX512<NAME>__. */
 typedef struct { const char *name; const char *macro; int bit; } ZcAvx512Ext;
@@ -758,6 +775,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                 opts->debug_info = 1;
                 if (!opts->dwarf_version) opts->dwarf_version = 4;
             }
+        }
+        else if (strcmp(arg, "-Wno-sve-fallback") == 0) {
+            opts->no_sve_fallback_warn = 1;
         }
         else if (arg[0] == '-' && arg[1] == 'W' && arg[2]) {
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (warning controls not implemented yet)\n", arg);

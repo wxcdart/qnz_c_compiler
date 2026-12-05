@@ -1194,11 +1194,11 @@ static void riscv_emit_fp_cvtsf_asm(ZeroCCCompiler *c, int fp_dst, int int_src, 
     fprintf(out, "\t%s\t%s, %s\n", c->isa == ISA_RISCV32 ? "fcvt.d.w" : "fcvt.d.l", dst_name, src_name);
 }
 
-/* FP CVTSI: fcvt.w.d rd, fs, rtz (double -> int, truncate) */
+/* FP CVTSI: fcvt.l.d (RV64) / fcvt.w.d (RV32) rd, fs, rtz; IR contract is a 64-bit int */
 static void riscv_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out) {
     const char *dst_name = BE(c)->core.get_hw_reg_name(int_dst);
     const char *src_name = (fp_src >= 0 && fp_src < 32) ? BE(c)->regs->fp_regs[fp_src] : "fa0";
-    fprintf(out, "\tfcvt.w.d\t%s, %s, rtz\n", dst_name, src_name);
+    fprintf(out, "\t%s\t%s, %s, rtz\n", c->isa == ISA_RISCV32 ? "fcvt.w.d" : "fcvt.l.d", dst_name, src_name);
 }
 
 /* VLA_ALLOC: sub dst, sp, size */

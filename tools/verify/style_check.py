@@ -342,8 +342,8 @@ def long_functions(lines):
 
 def is_pass_file(path):
     norm = path.replace(os.sep, "/")
-    return "/zero_cc/opt/" in "/" + norm and os.path.basename(norm).startswith("opt_") \
-        and norm.endswith(".c")
+    return ("/zero_cc/opt/" in "/" + norm or "/zero_cc/simd/" in "/" + norm) \
+        and os.path.basename(norm).startswith("opt_") and norm.endswith(".c")
 
 
 def size_checks(path, lines, baseline):

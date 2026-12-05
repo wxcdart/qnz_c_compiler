@@ -25,7 +25,33 @@ bool zc_node_is_64bit(ZeroCCCompiler *c, const ZeroCCASTNode *n) {
     return t && type_size(t) == 8;
 }
 
+/* True when the node's integer value is at most 32 bits wide (not 64 or 128). */
+bool zc_node_int_fits_32(ZeroCCCompiler *c, const ZeroCCASTNode *n) {
+    TypeInfo *t = n ? ast_node_get_typeinfo(c, n) : NULL;
+    return !t || type_size(t) <= 4;
+}
+
+static int zc_emit_int_to_fp_raw(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32);
+
+/* Integer -> float/double. For a float destination the value is also rounded
+ * to single precision here (the scalar FP model holds floats as doubles, and
+ * an int64 that float cannot represent must be rounded to float BEFORE it is
+ * used in arithmetic, as C requires; the jam in the raw conversion keeps the
+ * double step from double-rounding). */
 int zc_emit_int_to_fp(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32) {
+    if (src_ti && type_size(src_ti) == 16 && src_ti->kind == TYPE_KIND_INT128 && !zc_target_is_32bit(c))
+        return zc_emit_128_to_fp(c, src_temp, type_is_unsigned(src_ti), to_f32);
+    int r = zc_emit_int_to_fp_raw(c, src_temp, src_ti, to_f32);
+    if (!to_f32) return r;
+    int ss = zc_alloc_temp(c);
+    ir_emit_cvtsd2ss(c, (uint32_t)ss, (uint32_t)r);
+    int sd = zc_alloc_temp(c);
+    ir_emit_cvtss2sd(c, (uint32_t)sd, (uint32_t)ss);
+    c->last_expr_is_float = 1;
+    return sd;
+}
+
+static int zc_emit_int_to_fp_raw(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32) {
     bool u64 = src_ti && type_size(src_ti) == 8 &&
                ((src_ti->kind == TYPE_KIND_LONG && (src_ti->modifiers & TYPE_MOD_UNSIGNED) != 0) ||
                 src_ti->kind == TYPE_KIND_POINTER ||
@@ -667,3 +693,95 @@ void zero_cc_emit_vla_struct_copy(ZeroCCCompiler *c, int dst_addr, int src_addr,
         ir_emit_call_arg(c, (uint32_t)arg_temps[2], 0, 255);
     }
 }
+
+/* Register a zero_rt helper as an external function so the AOT object emits
+ * it as a symbol (a call target absent from the TU symbol table resolves to
+ * symbol index 0 -> `call 0 <link_error>`; the JIT resolves it via dlsym). */
+void zc_register_rt_helper(ZeroCCCompiler *c, const char *fn) {
+    if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+        !zero_cc_find_function(c, fn)) {
+        ZeroCCFunction *zfn = &c->functions[c->function_count++];
+        memset(zfn, 0, sizeof(*zfn));
+        snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
+        zfn->text_offset = 0;
+        zfn->returns_struct = false;
+        zfn->ret_struct_sz = 0;
+        zfn->is_prototype = true;
+        zfn->has_prototype = false;
+        zfn->is_external = true;
+        zfn->is_variadic = false;
+    }
+}
+
+/* Call a zero_rt helper taking four 64-bit integer args in the normal
+ * integer-arg registers; results come back in VREG_0 (and VREG_2). */
+void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]) {
+    zc_register_rt_helper(c, fn);
+    ir_emit_call(c, fn);
+    ir_note_helper_call(c);
+    if (ir_get_count(c) > 0) {
+        Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
+        li->temp_dest = 4;
+        li->temp_src1 = (uint32_t)at[0];
+        li->temp_src2 = (uint32_t)at[1];
+        li->imm = IR_CALL_ARG01_REG;
+        li->cond = 0;
+        li->width = 0;
+        ir_emit_call_arg(c, (uint32_t)at[2], 0, 255);
+        ir_emit_call_arg(c, (uint32_t)at[3], 0, 255);
+    }
+}
+
+/* __int128 -> float/double via the zero_rt helper zc_i128_to_fp_bits, which
+ * returns the correctly rounded IEEE bit pattern in an integer register (no
+ * FP return convention needed); the bits are moved into the FP model through
+ * a stack slot. A raw cvtsi2sd on a GPR128 only read the low 64 bits. */
+int zc_emit_128_to_fp(ZeroCCCompiler *c, int src128, bool is_unsigned, bool to_f32) {
+    int alo = zc_alloc_temp(c); ir_emit_lo128(c, alo, src128);
+    int ahi = zc_alloc_temp(c); ir_emit_hi128(c, ahi, src128);
+    int fl = zc_alloc_temp(c);  ir_emit_mov_imm(c, fl, (is_unsigned ? 1 : 0) | (to_f32 ? 2 : 0));
+    int z = zc_alloc_temp(c);   ir_emit_mov_imm(c, z, 0);
+    int at[4] = {alo, ahi, fl, z};
+    zc_emit_rt_call_4int(c, "zc_i128_to_fp_bits", at);
+    int bits = zc_alloc_temp(c); ir_emit_mov_reg(c, bits, VREG_0);
+    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+    c->current_stack_frame += 8;
+    int32_t off = c->current_stack_frame;
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -off);
+    int f = zc_alloc_temp(c);
+    if (to_f32) { ir_emit_store_32(c, bits, addr); ir_emit_vloadss(c, (uint32_t)f, (uint32_t)addr); }
+    else        { ir_emit_store_64(c, bits, addr); ir_emit_vloadsd(c, (uint32_t)f, (uint32_t)addr); }
+    c->last_expr_is_float = 1;
+    c->last_expr_is_128 = 0;
+    return f;
+}
+
+/* g op= int for a float/double global: load the current value, apply the
+ * operator in floating point to the converted RHS, return the result temp. */
+int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr, int rhs) {
+    int curr = zc_alloc_temp(c);
+    if (is_f32) ir_emit_vloadss(c, (uint32_t)curr, (uint32_t)gaddr);
+    else ir_emit_vloadsd(c, (uint32_t)curr, (uint32_t)gaddr);
+    int res = zc_alloc_temp(c);
+    switch (op) {
+        case TK_ADD_ASSIGN: ir_emit_fadd(c, (uint32_t)res, (uint32_t)curr, (uint32_t)rhs); break;
+        case TK_SUB_ASSIGN: ir_emit_fsub(c, (uint32_t)res, (uint32_t)curr, (uint32_t)rhs); break;
+        case TK_MUL_ASSIGN: ir_emit_fmul(c, (uint32_t)res, (uint32_t)curr, (uint32_t)rhs); break;
+        case TK_DIV_ASSIGN: ir_emit_fdiv(c, (uint32_t)res, (uint32_t)curr, (uint32_t)rhs); break;
+        default:            ir_emit_fmov(c, (uint32_t)res, (uint32_t)rhs); break;
+    }
+    return res;
+}
+
+/* Integer value returned from an inlined float/double function: convert it
+ * (u64/int128 aware); the integer temp used to be FMOVed raw. */
+int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, int res) {
+    const ZeroCCType *t = &c->lowering.inlining.return_type;
+    bool fp = (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) && !t->is_half && !t->is_bf16 &&
+              !t->is_float128 && !(t->is_decimal && zc_dec_active(c));
+    if (fp && res != TEMP_NONE && !c->last_expr_is_float)
+        return zc_emit_int_to_double_node(c, arena, expr, res, t->tag == TYPE_FLOAT);
+    return res;
+}
+
