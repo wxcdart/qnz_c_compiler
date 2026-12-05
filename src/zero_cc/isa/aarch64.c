@@ -1530,19 +1530,16 @@ static void aarch64_emit_vxorps(ZeroCCCompiler *c, int dst, int src1, int src2) 
  * ========================================================================= */
 
 static void aarch64_emit_sve_ptrue(ZeroCCCompiler *c, int pd, int esz, int pat) {
-    (void)pd;
     uint32_t p = (pat ? pat : 31) & 0x1F;
-    arm64_emit_u32(c, 0x2518e3e0 | ((esz & 3) << 22) | (p << 5) | 0);
+    arm64_emit_u32(c, 0x2518e3e0 | ((esz & 3) << 22) | (p << 5) | ((uint32_t)pd & 0xF));
 }
 
 static void aarch64_emit_sve_pfalse(ZeroCCCompiler *c, int pd) {
-    (void)pd;
-    arm64_emit_u32(c, 0x2518e400 | 0);
+    arm64_emit_u32(c, 0x2518e400 | ((uint32_t)pd & 0xF));
 }
 
 static void aarch64_emit_sve_whilelt(ZeroCCCompiler *c, int pd, int esz, int r1, int r2) {
-    (void)pd;
-    arm64_emit_u32(c, 0x25201400 | ((esz & 3) << 22) | ((r2 & 0x1F) << 16) | ((r1 & 0x1F) << 5) | 0);
+    arm64_emit_u32(c, 0x25201400 | ((esz & 3) << 22) | ((r2 & 0x1F) << 16) | ((r1 & 0x1F) << 5) | ((uint32_t)pd & 0xF));
 }
 
 static void aarch64_emit_sve_cnt(ZeroCCCompiler *c, int rd, int esz, int pat) {
@@ -1551,17 +1548,13 @@ static void aarch64_emit_sve_cnt(ZeroCCCompiler *c, int rd, int esz, int pat) {
 }
 
 static void aarch64_emit_sve_ld1(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz) {
-    (void)pg;
-    (void)offset;
     uint32_t base_enc = (esz == 0) ? 0xa400a000 : (esz == 1 ? 0xa440a000 : (esz == 2 ? 0xa540a000 : 0xa5e0a000));
-    arm64_emit_u32(c, base_enc | ((base & 0x1F) << 5) | (zt & 0x1F));
+    arm64_emit_u32(c, base_enc | (((uint32_t)offset & 0xF) << 16) | (((uint32_t)pg & 7) << 10) | ((base & 0x1F) << 5) | (zt & 0x1F));
 }
 
 static void aarch64_emit_sve_st1(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz) {
-    (void)pg;
-    (void)offset;
     uint32_t base_enc = (esz == 0) ? 0xe400e000 : (esz == 1 ? 0xe440e000 : (esz == 2 ? 0xe540e000 : 0xe5e0e000));
-    arm64_emit_u32(c, base_enc | ((base & 0x1F) << 5) | (zt & 0x1F));
+    arm64_emit_u32(c, base_enc | (((uint32_t)offset & 0xF) << 16) | (((uint32_t)pg & 7) << 10) | ((base & 0x1F) << 5) | (zt & 0x1F));
 }
 
 static void aarch64_emit_sve_add(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp) {
@@ -1618,26 +1611,25 @@ static void aarch64_emit_sve_eor(ZeroCCCompiler *c, int zd, int zn, int zm) {
 }
 
 static void aarch64_emit_sve_cmp(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp) {
-    (void)pd;
-    (void)pg;
+    uint32_t pp = (((uint32_t)pg & 7) << 10) | ((uint32_t)pd & 0xF);
     if (is_fp) {
-        uint32_t op = (cond == 1) ? 0x65804410 : 0x65806400;
-        arm64_emit_u32(c, op | ((esz == 3 ? 1 : 0) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5) | 0);
+        uint32_t op = (cond == 1) ? 0x65804010 : 0x65806000;
+        arm64_emit_u32(c, op | pp | ((esz == 3 ? 1 : 0) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5));
     } else {
-        uint32_t op = (cond == 1) ? 0x24808410 : 0x2480a400;
-        arm64_emit_u32(c, op | ((esz & 3) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5) | 0);
+        uint32_t op = (cond == 1) ? 0x24808010 : 0x2480a000;
+        arm64_emit_u32(c, op | pp | ((esz & 3) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5));
     }
 }
 
 static void aarch64_emit_sve_addv(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp) {
-    (void)pg;
+    const uint32_t pgb = ((uint32_t)pg & 7) << 10;
     if (is_fp) {
-        arm64_emit_u32(c, 0x65802000 | ((esz == 3 ? 1 : 0) << 22) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+        arm64_emit_u32(c, 0x65802000 | pgb | ((esz == 3 ? 1 : 0) << 22) | ((zn & 0x1F) << 5) | (zd & 0x1F));
         if (esz != 3) {
             arm64_emit_u32(c, 0x1E22C000 | ((zd & 0x1F) << 5) | (zd & 0x1F));
         }
     } else {
-        arm64_emit_u32(c, 0x04802000 | ((esz & 3) << 22) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+        arm64_emit_u32(c, 0x04802000 | pgb | ((esz & 3) << 22) | ((zn & 0x1F) << 5) | (zd & 0x1F));
     }
 }
 
