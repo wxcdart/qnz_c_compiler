@@ -2157,3 +2157,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 323: split the x86-64 AVX-512 text emitters (164 functions, 808 lines) out of x86_64_asm.c into x86_64_asm_avx512.c as a separate translation unit, the twin of Sprint 322; five register-name helpers lose static and are declared in x86_64_asm_internal.h. No logic edits; -S and -c output unchanged.
+
+## 2026-12-05 — Updated `build-and-verification.md`
+- Sprint 324: untrack the machine-generated riscv32 musl-cross outputs (musl-gcc.specs embeds the checkout path, lib/libgcc.a is a host-built shim) and regenerate them via setup_musl_cross.sh instead; the Sprint 157 contract is updated so the driver validates lib/libgcc.a alongside lib/crt1.o and a fresh clone runs the riscv32 setup once before the RV32 system-link path.

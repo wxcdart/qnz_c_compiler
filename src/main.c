@@ -1978,9 +1978,9 @@ static int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
  * zero_rt-archive pattern (env var first, then a path relative to this
  * binary):  (1) $ZC_RV32_MUSL = a prefix dir containing lib/; (2) the
  * in-tree vendored prefix <exe_dir>/../../third_party/vendor/musl-cross/
- * riscv32 (committed, so the tree links RV32 on any machine without setup;
- * rebuild it in place with tools/setup_musl_cross.sh).  The prefix is
- * validated (lib/crt1.o readable) before being used.
+ * riscv32 (musl tree committed; lib/libgcc.a is a machine-generated setup
+ * output, untracked since Sprint 324, so a fresh clone needs one
+ * setup_musl_cross.sh --arch riscv32 run first).  Validated before use.
  */
 static bool find_rv32_musl_prefix(char *out, size_t out_len) {
     const char *env = getenv("ZC_RV32_MUSL");
@@ -2008,6 +2008,8 @@ static bool find_rv32_musl_prefix(char *out, size_t out_len) {
                  "%.460s/../../third_party/vendor/musl-cross/riscv32", exe);
     }
     snprintf(probe, sizeof probe, "%s/lib/crt1.o", cand);
+    if (access(probe, R_OK) != 0) return false;
+    snprintf(probe, sizeof probe, "%s/lib/libgcc.a", cand);
     if (access(probe, R_OK) != 0) return false;
     snprintf(out, out_len, "%s", cand);
     return true;
@@ -2974,11 +2976,10 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         char musl_prefix[512];
         if (!find_rv32_musl_prefix(musl_prefix, sizeof musl_prefix)) {
             fprintf(stderr,
-                    "Error: RV32 musl-cross prefix not found.  Set "
-                    "ZC_RV32_MUSL to a prefix containing lib/ (crt1.o, "
-                    "crti.o, libc.a, libgcc.a, crtn.o) - see "
-                    "tools/setup_musl_cross.sh - or install one at the "
-                    "in-tree default third_party/vendor/musl-cross/riscv32.\n");
+                    "Error: RV32 musl-cross prefix not found (or missing lib/libgcc.a).  "
+                    "Set ZC_RV32_MUSL to a prefix containing lib/ (crt1.o, crti.o, libc.a, "
+                    "libgcc.a, crtn.o), or run tools/toolchain/setup_musl_cross.sh "
+                    "--arch riscv32 to generate the in-tree default prefix.\n");
             for (int i = 0; i < obj_count; i++) unlink(obj_paths[i]);
             return 1;
         }

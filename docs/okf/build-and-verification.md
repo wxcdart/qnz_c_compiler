@@ -436,8 +436,13 @@ musl with the system cross gcc — `aarch64-linux-gnu-gcc`, `arm-linux-gnueabihf
 c-torture/C23 gates; rebuild with `--ccbin gcc-15`) — and, for riscv32, a small rv32 libgcc shim).
 Since Sprint 157 the script's defaults are machine-relative: the per-arch prefix
 lands in the in-tree `third_party/vendor/musl-cross/<arch>/` (rebuild in place) and
-the wrapper in `$HOME/.local/bin`; the **riscv32 prefix is committed** (4 MB, gitignored
-for the other arches) so the tree needs no setup for RV32. The driver itself also
+the wrapper in `$HOME/.local/bin`; the **riscv32 musl tree is committed** (4 MB, gitignored
+for the other arches), but since Sprint 324 the generated `musl-gcc.specs` and
+`lib/libgcc.a` are untracked (machine-local setup outputs: the specs embed the
+checkout path, the shim archive is host-built), so a fresh clone needs one
+`--arch riscv32` setup run before the RV32 system-link path works — the driver
+validates both `lib/crt1.o` and `lib/libgcc.a` and errors actionably when either
+is missing. The driver itself also
 discovers the RV32 prefix for the system-linker AOT path (`--target riscv32 -o`):
 `$ZC_RV32_MUSL` (a prefix dir containing `lib/`), else the in-tree
 `<exe_dir>/../../third_party/vendor/musl-cross/riscv32` relative to the zerocc

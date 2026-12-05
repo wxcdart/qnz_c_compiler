@@ -14,6 +14,9 @@
 # libgcc (referenced by absolute path), so this script additionally builds a small
 # rv32 libgcc shim (correct 64-bit div/mod + float128 link-stubs) and emits an
 # explicit-link wrapper that links musl crt + libc + the shim in the correct order.
+# The generated musl-gcc.specs (absolute paths) and the rv32 libgcc.a (host-built)
+# are machine-local and intentionally untracked (see .gitignore); the rest of the
+# riscv32 vendor tree is committed because it builds byte-identically anywhere.
 #
 # Usage:
 #   setup_musl_cross.sh --arch <arch> --ccbin <cross-gcc> [--extra "flags"]
