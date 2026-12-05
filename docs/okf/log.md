@@ -2160,3 +2160,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `build-and-verification.md`
 - Sprint 324: untrack the machine-generated riscv32 musl-cross outputs (musl-gcc.specs embeds the checkout path, lib/libgcc.a is a host-built shim) and regenerate them via setup_musl_cross.sh instead; the Sprint 157 contract is updated so the driver validates lib/libgcc.a alongside lib/crt1.o and a fresh clone runs the riscv32 setup once before the RV32 system-link path.
+
+## 2026-12-05 — Updated `architecture-pipeline.md`
+- Sprint 325: split the compile-and-link stage out of src/main.c into src/zero_cc/driver/link_pipeline.c (+ link_pipeline.h sharing the per-TU helpers that stay in main.c). Pure mechanical move: main.c 3345 -> 2222 lines, retiring the SIZ001 overage from Sprint 324; link_pipeline.o links into zerocc only (not EXTRA_OBJS - the standalone test binaries have no main.o to satisfy its helper calls).

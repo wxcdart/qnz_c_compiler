@@ -1,17 +1,17 @@
 {
  "max_lines": {
-  "src/main.c": 3344,
+  "src/main.c": 2221,
   "src/zero_cc/core/preprocessor.c": 2328,
   "src/zero_cc/core/virtual_headers.h": 2882,
   "src/zero_cc/ir/asm_emitter.c": 3153,
-  "src/zero_cc/ir/ast_lowering.c": 2190,
+  "src/zero_cc/ir/ast_lowering.c": 2189,
   "src/zero_cc/ir/ast_lowering_assign.c": 2947,
-  "src/zero_cc/ir/ast_lowering_binop.c": 2447,
+  "src/zero_cc/ir/ast_lowering_binop.c": 2423,
   "src/zero_cc/ir/ast_lowering_builtins.c": 4043,
-  "src/zero_cc/ir/ast_lowering_call.c": 3351,
-  "src/zero_cc/ir/ast_lowering_expr.c": 4041,
+  "src/zero_cc/ir/ast_lowering_call.c": 3349,
+  "src/zero_cc/ir/ast_lowering_expr.c": 4036,
   "src/zero_cc/ir/ast_lowering_mc.c": 3639,
-  "src/zero_cc/ir/ast_lowering_stmt.c": 2965,
+  "src/zero_cc/ir/ast_lowering_stmt.c": 2963,
   "src/zero_cc/ir/ir.h": 2534,
   "src/zero_cc/isa/aarch32.c": 2424,
   "src/zero_cc/isa/aarch64.c": 2938,
@@ -25,14 +25,14 @@
   "src/zero_cc/linker/linker.c": 2830,
   "src/zero_cc/linker/macho_writer.c": 2207,
   "src/zero_cc/linker/pe_writer.c": 2258,
-  "src/zero_cc/simd/vectorize/opt_vectorize.c": 3439,
   "src/zero_cc/parser/ast_expr.c": 1608,
-  "src/zero_cc/parser/const_eval.c": 2252,
-  "src/zero_cc/parser/decl_local.c": 1989,
-  "src/zero_cc/parser/decl_struct.c": 2282,
+  "src/zero_cc/parser/const_eval.c": 2251,
+  "src/zero_cc/parser/decl_local.c": 1913,
+  "src/zero_cc/parser/decl_struct.c": 2280,
   "src/zero_cc/parser/init_common.c": 3613,
   "src/zero_cc/parser/type_parser.h": 1927,
-  "src/zero_cc/parser/zero_cc_declarator_stack.h": 1676
+  "src/zero_cc/parser/zero_cc_declarator_stack.h": 1676,
+  "src/zero_cc/simd/vectorize/opt_vectorize.c": 3439
  },
  "pass_header_missing": []
 }

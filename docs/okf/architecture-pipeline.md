@@ -4,7 +4,7 @@ title: ZeroCC Compilation Pipeline & Two-Pass Architecture
 description: End-to-end compilation pipeline from C source through AST arena, semantic analysis, two-pass IR, optimization passes, and JIT/AOT code generation.
 resource: architecture/pipeline
 tags: [architecture, pipeline, ast, ir, jit, aot]
-timestamp: 2026-11-21T20:44:21Z
+timestamp: 2026-12-05T17:30:20Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -52,7 +52,7 @@ ZeroCC compiles C99/C11 source files through a unified pipeline that supports bo
 
 | Subsystem | Primary Files |
 | :--- | :--- |
-| CLI & Driver | `src/main.c`, `src/zero_cc/driver/driver_opts.h`, `src/zero_cc/driver/driver_asm.h`, `src/zero_cc/core/multi_tu.h`, `src/zero_cc/core/lto.h`, `src/zero_cc/jit/execution.h` |
+| CLI & Driver | `src/main.c`, `src/zero_cc/driver/link_pipeline.c` + `link_pipeline.h` (the compile-and-link stage, split out of main.c in Sprint 325), `src/zero_cc/driver/driver_opts.h`, `src/zero_cc/driver/driver_asm.h`, `src/zero_cc/core/multi_tu.h`, `src/zero_cc/core/lto.h`, `src/zero_cc/jit/execution.h` |
 | Preprocessor | `src/zero_cc/core/preprocessor.h`, `src/zero_cc/core/preprocessor.c`, `src/zero_cc/core/preprocessor_directives.c`, `src/zero_cc/core/virtual_headers.h`, `src/zero_cc/core/cpp_expr.h` |
 | Type System & Symbols | `src/zero_cc/types/type_system.h`, `src/zero_cc/types/symbol_mgmt.h`, `src/zero_cc/jit/type_info.h` |
 | Parser (Decl/Stmt/Expr) | `src/zero_cc/parser/definitions.h`, `src/zero_cc/parser/decl_struct.h`, `src/zero_cc/parser/decl_struct.c`, `src/zero_cc/parser/decl_enum.h`, `src/zero_cc/parser/const_eval.c`, `src/zero_cc/parser/ctfe.c`, `src/zero_cc/parser/type_parser.h`, `src/zero_cc/parser/ast_stmt.h`, `src/zero_cc/parser/decl_local.c`, `src/zero_cc/parser/ast_expr.c`, `src/zero_cc/parser/init_common.c` |
