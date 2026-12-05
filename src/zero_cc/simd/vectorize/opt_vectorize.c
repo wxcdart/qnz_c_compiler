@@ -25,13 +25,13 @@
 #include "zero_cc/opt/opt_constant_fold.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/simd/vectorize/vec_alias.h"
+#include "zero_cc/opt/opt_alias.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_arena.h"
 #include "zero_cc/ir/ir_emit_ops.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/types/symbols.h"
 #include "zero_cc/isa/isa_backend.h"
-
 /**
  * Auto-vectorization pass implementation
  *
