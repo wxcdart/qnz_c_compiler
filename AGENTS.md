@@ -145,6 +145,8 @@ Every miscompile fix lands with a regression test named for the bug.
 ## 7. Patch Conventions and Run Limits
 
 - One logical change per commit. Commit format `type(scope): summary`, body gives the root cause and the gate results.
+- **Commit identity**: author AND committer are always Walter Chang <Walter.Chang.th@dartmouth.edu> — no agent/Instinct identity anywhere, no trailers. Tool defaults can stamp their own committer on commit/rebase/amend, so set both explicitly (`git -c user.name=... -c user.email=...`) and verify the committer field before pushing.
+- **Sprint numbers**: every commit subject carries the sprint number, in the style of the history (e.g. `feat: complete Sprint 241 ...`, `Sprint 277: ...`). Take the next number after the latest in `git log` on main.
 - State the base commit and, for several commits, their order. Patches are delivered as `git format-patch`, applied with `git am`. Fetch before delivering and rebase onto the current `origin/main`.
 - Never push unless asked. Stage specific paths. Never `git checkout -- .`; restore named files only.
 - Remove the stray `-` file that `tools/verify/opt_sweep.py` can leave in the repo root before committing.
