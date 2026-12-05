@@ -774,14 +774,29 @@ int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr
     return res;
 }
 
-/* Integer value returned from an inlined float/double function: convert it
- * (u64/int128 aware); the integer temp used to be FMOVed raw. */
+/* Value returned from an inlined function, normalized to the return type's
+ * representation: an integer value from a float/double function converts to
+ * FP (u64/int128 aware), and a float/double value from an integer function
+ * converts to integer. Each direction used to be FMOVed raw into a result
+ * temp of the other class - the FP->int direction left the integer result
+ * temp unwritten (execute/cvt-1: an inlined
+ * `long g1(double x) { return (double)(long)x; }` returned garbage). */
 int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, int res) {
     const ZeroCCType *t = &c->lowering.inlining.return_type;
     bool fp = (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) && !t->is_half && !t->is_bf16 &&
               !t->is_float128 && !(t->is_decimal && zc_dec_active(c));
     if (fp && res != TEMP_NONE && !c->last_expr_is_float)
         return zc_emit_int_to_double_node(c, arena, expr, res, t->tag == TYPE_FLOAT);
+    if (!fp && res != TEMP_NONE && c->last_expr_is_float &&
+        (t->tag == TYPE_BOOL || t->tag == TYPE_INT8 || t->tag == TYPE_UINT8 ||
+         t->tag == TYPE_INT16 || t->tag == TYPE_UINT16 || t->tag == TYPE_INT32 ||
+         t->tag == TYPE_UINT32 || t->tag == TYPE_ENUM || t->tag == TYPE_INT64 ||
+         t->tag == TYPE_UINT64)) {
+        int it = zc_alloc_temp(c);
+        ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)res);
+        c->last_expr_is_float = 0;
+        return it;
+    }
     return res;
 }
 

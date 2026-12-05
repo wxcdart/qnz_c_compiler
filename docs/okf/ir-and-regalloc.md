@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-04T04:34:18Z
+timestamp: 2026-12-05T16:12:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -333,6 +333,10 @@ The register allocator now derives these properties declaratively from `TargetRe
 ## Known Limitations & Planned Direction (Sprint 35 plan)
 
 The IR is a flat, non-SSA linear array with implicit control flow, temps assigned more than once (ternaries, inlined branches, loop-carried `OP_MOV_REG`), physical registers 0-15 living in the temp namespace, no type tag, and call arguments in `OP_CALL_ARG` pseudo-instructions following `OP_CALL` (Sprint 151c). The 32-bit temp-id space (user temps `[16, 0x40000000)`) charges lowering against *total churn* with no per-function cap; the liveness renumber pass (Sprint 151b, see *Temp-Id Space & Liveness-Based Renumbering* above) then compacts to the **peak-live** set, so the true per-function limit is peak simultaneously-live temps (>= 65,535 refuses), not churn — `test/jit/temp_renumber_churn.c` churns 131k ids in a 266-byte function. A CFG view now exists (above), and the three known-fragile passes (LICM, mem2reg loop promotion, vectorizer) derive their loop structure from it as of Sprint 35 Phase 3; **dominators are implemented** (Sprint 149, `src/zero_cc/opt/cfg.c`) but **out-of-SSA is not** (the IR remains non-SSA). Unmeasured claims (e.g. JIT-vs-GCC compile speed) must be re-measured before being relied on.
+
+### Inlined Return Conversion (Sprint 306)
+
+An inlined call (`-O2`+, `ast_lowering_call.c`) redirects `return` into a result temp. `zc_inline_ret_to_fp` (`ast_lowering_lvalue.c`) normalizes the returned value to the callee's return type in both directions: int to FP for a float/double callee, and FP to int (`OP_CVTTSD2SI`) for an integer callee. The FP-to-int direction used to FMOV the raw double into the integer result temp, leaving it unwritten, so `static inline long g1(double x) { return (double)(long)x; }` read garbage (c-torture `execute/cvt-1`). Regression: `test/jit/inline_fp_to_int_ret_test.c`.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

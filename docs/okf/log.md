@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T15:45:51Z
+timestamp: 2026-12-05T16:12:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2103,3 +2103,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `optimization-passes.md`
 - Sprint 305: unswitch preheader guard and peel 0-trip guard recompute the branch condition; fixes c-torture 20100416-1
+
+## 2026-12-05 — Updated `ir-and-regalloc.md`
+- Sprint 306: inlined integer-return functions now convert a float/double return expression to integer (zc_inline_ret_to_fp); fixes c-torture cvt-1.
