@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T14:05:21Z
+timestamp: 2026-12-05T14:37:47Z
 generated: antigravity-agent
 verified: engineering-leadstatus: active
 ---
@@ -2087,3 +2087,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `optimization-passes.md`
 - Sprint 300: TCO refuses functions with address-taken locals; fixes c-torture 20000412-2, 20000706-4, 20000706-5
+
+## 2026-12-05 — Updated `optimization-passes.md`
+- Sprint 301: LICM store hoist refuses branch-shared header/exit labels; fixes c-torture 991016-1

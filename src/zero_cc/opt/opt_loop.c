@@ -770,6 +770,44 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
         }
         if (exit_count == 0) continue;
 
+        /* Entry/exit placement safety (Sprint 301, c-torture 991016-1):
+         * the accumulator load is emitted just before the header's first
+         * instruction and the commit store right after each exit label.
+         * Skip the candidate when those spots are reachable from paths
+         * that never run the loop: a header label branched to from outside
+         * the body leaves the accumulator uninitialized on the real entry
+         * path, and an exit label branched to from outside the body runs
+         * the commit store with a garbage accumulator and a dead address
+         * temp on every such path (e.g. a shared epilogue label). */
+        Instr *first = ir_get(c, start);
+        if (first && first->op == OP_LABEL) {
+            for (size_t k = 0; k < count && safe; k++) {
+                if ((int)k >= start && (int)k <= end) continue;
+                Instr *ki = ir_get(c, k);
+                if (!ki) continue;
+                if ((ki->op == OP_JE || ki->op == OP_JNE || ki->op == OP_JL ||
+                     ki->op == OP_JLE || ki->op == OP_JG || ki->op == OP_JCOND ||
+                     ki->op == OP_JMP) &&
+                    (int)ki->label_idx == (int)first->label_idx) {
+                    safe = false;
+                }
+            }
+        }
+        for (int e = 0; e < exit_count && safe; e++) {
+            for (size_t k = 0; k < count && safe; k++) {
+                if ((int)k >= start && (int)k <= end) continue;
+                Instr *ki = ir_get(c, k);
+                if (!ki) continue;
+                if ((ki->op == OP_JE || ki->op == OP_JNE || ki->op == OP_JL ||
+                     ki->op == OP_JLE || ki->op == OP_JG || ki->op == OP_JCOND ||
+                     ki->op == OP_JMP) &&
+                    (int)ki->label_idx == exit_labels[e]) {
+                    safe = false;
+                }
+            }
+        }
+        if (!safe) continue;
+
         /* Allocate dedicated fresh temporary for accum_temp to avoid collision */
         uint32_t accum_temp = (uint32_t)zc_alloc_temp(c);
 

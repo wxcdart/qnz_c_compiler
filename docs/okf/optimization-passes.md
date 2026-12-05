@@ -4,9 +4,9 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-05T14:05:21Z
-generated: antigravity-agentverified: engineering-lead
-status: active
+timestamp: 2026-12-05T14:37:47Z
+generated: antigravity-agent
+verified: engineering-leadstatus: active
 ---
 
 # Optimization Passes & Safety Invariants
@@ -93,8 +93,8 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
      - Allocates a dedicated accumulator temporary (`zc_alloc_temp`) in the preheader (`accum_temp = *addr_temp`), replaces in-loop loads and stores with register moves (`OP_MOV_REG`), and commits the final value to memory (`*addr_temp = accum_temp`) on loop exit blocks.
      - Multi-exit support: identifies all exit target labels and emits the committing store at every loop exit.
      - Preserves 0-trip loop semantics by loading the initial value before the loop and storing back on exit.
-     - Downstream SIMD reduction integration: `src/zero_cc/simd/vectorize/opt_vectorize.c` traces register accumulators through `MOV_REG` definitions to identify the true loop accumulator register, NOP-ing scalar moves in the vector loop body while preserving scalar remainder execution.
-8. **Loop Unswitching (`opt_loop_unswitch.c`, Sprint 216)**
+     - Downstream SIMD reduction integration: `src/zero_cc/simd/vectorize/opt_vectorize.c` traces register accumulators through `MOV_REG` definitions to identify the true loop accumulator register, NOP-ing scalar moves in the vector loop body while preserving scalar remainder execution.     - **Placement safety (Sprint 301)**: the candidate is refused when the header's first instruction is a label branched to from outside the loop body (the accumulator load would sit off the real entry path, e.g. a switch-case label), or when an exit label is branched to from outside the loop body (the commit store would run on paths that never entered the loop, with a garbage accumulator and a dead address temp, e.g. a shared epilogue label - c-torture `991016-1`).
+     - Downstream SIMD reduction integration: `opt_vectorize.c` traces register accumulators through `MOV_REG` definitions to identify the true loop accumulator register, NOP-ing scalar moves in the vector loop body while preserving scalar remainder execution.8. **Loop Unswitching (`opt_loop_unswitch.c`, Sprint 216)**
    - Registered at priority 56 (`OPT_LEVEL_O3`), executing directly after LICM.
    - Detects loop-invariant conditional branches (`if (flag)`, `if (mode == 1)`) within loop bodies whose comparison operands are not defined inside the loop.
    - Clones the loop into two specialized loops: Loop True (where the branch is replaced by an unconditional jump to the taken label) and Loop False (where the branch is replaced by a NOP to fall through).
