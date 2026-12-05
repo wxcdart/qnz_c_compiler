@@ -18,11 +18,7 @@ KNOWN = set()
 # verification (the failure predates this gate, which previously never
 # checked the exit code).  Each entry needs its own fix; keep this empty
 # otherwise.
-KNOWN_COMPILE_FAILURES = {
-    # zerocc's <signal.h> handling never defines SIGBUS for this file
-    # (fails identically on the base compiler, with or without -fverify-ir).
-    "jit_wx_test.c",
-}
+KNOWN_COMPILE_FAILURES = set()
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)

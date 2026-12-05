@@ -879,7 +879,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "signal.h") == 0) {
         return strdup(
             "#ifndef _SIGNAL_H\n#define _SIGNAL_H 1\n"
-            "#define SIGINT 2\n#define SIGILL 4\n#define SIGABRT 6\n#define SIGFPE 8\n#define SIGSEGV 11\n#define SIGTERM 15\n"
+            "#define SIGINT 2\n#define SIGILL 4\n#define SIGBUS 7\n#define SIGABRT 6\n#define SIGFPE 8\n#define SIGSEGV 11\n#define SIGTERM 15\n"
             "typedef void (*sighandler_t)(int);\n"
             "sighandler_t signal(int signum, sighandler_t handler);\n"
             "#endif\n"
