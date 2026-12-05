@@ -8,6 +8,8 @@
  *             rebuilt; with -fverify-ir it runs ir_verify after lowering and
  *             after each pass; with profiling on it records per-pass time.
  * REFUSES:    nothing itself; each pass refuses on its own (see its header).
+ * STRATEGY:   the table is a catalog; opt_pipeline_build resolves the passes
+ *             for one (level, ISA) in table order (isa_mask 0 = every ISA).
  * ASSUMES:    table order is run order. Fixpoint is judged by instruction
  *             count only, so a pass that rewrites in place without changing
  *             the count does not trigger another round.
@@ -45,6 +47,7 @@
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_verify.h"
+#include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/types/symbols.h"
 
 static OptLevel g_opt_level = OPT_LEVEL_NONE;
@@ -124,11 +127,29 @@ static const OptPass g_opt_passes[] = {
 
 #define OPT_PASS_COUNT (sizeof(g_opt_passes) / sizeof(g_opt_passes[0]))
 
+void opt_pipeline_build_from(const OptPass *catalog, size_t n, OptLevel level, int isa, OptPipeline *out) {
+    out->count = 0;
+    for (size_t i = 0; i < n && out->count < OPT_PIPELINE_MAX; i++) {
+        const OptPass *pass = &catalog[i];
+        if (!pass->enabled_by_default) continue;
+        if (level < pass->min_level) continue;
+        if (pass->isa_mask && !(pass->isa_mask & (1u << isa))) continue;
+        out->passes[out->count] = pass;
+        out->index[out->count++] = i;
+    }
+}
+
+void opt_pipeline_build(OptLevel level, int isa, OptPipeline *out) {
+    opt_pipeline_build_from(g_opt_passes, OPT_PASS_COUNT, level, isa, out);
+}
+
 void opt_init(OptLevel level) { g_opt_level = level; }
 void opt_run_passes(ZeroCCCompiler *c) {
     int changed = 1;
     int iteration = 0;
     const int max_iterations = 10;
+    OptPipeline pipe;
+    opt_pipeline_build(g_opt_level, c->isa_backend ? (int)c->isa_backend->isa : 0, &pipe);
 
     if (ir_verify_enabled()) ir_verify(c, "lowering");
     /* Profile: record initial instruction count */
@@ -141,14 +162,10 @@ void opt_run_passes(ZeroCCCompiler *c) {
         /* Profile: count optimization iterations */
         opt_profile_count_iteration();
 
-        for (size_t i = 0; i < OPT_PASS_COUNT; i++) {
-            const OptPass *pass = &g_opt_passes[i];
-            int enabled = pass->enabled_by_default;
-            if (!enabled) continue;
+        for (size_t k = 0; k < pipe.count; k++) {
+            const OptPass *pass = pipe.passes[k];
+            const size_t i = pipe.index[k];
             if (opt_pass_skipped(pass->name)) continue;
-
-            /* Check if this pass is enabled at the current optimization level */
-            if (!opt_is_enabled(pass->min_level)) continue;
 
             int before_count = (int)ir_get_count(c);
             /* Per-pass wall time (Sprint 35 Phase 4): only when profiling

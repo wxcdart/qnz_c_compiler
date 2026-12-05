@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-05T16:59:12Z
+timestamp: 2026-12-05T22:33:02Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -417,3 +417,4 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - Return to [Root Index](./index.md)
 - See [Two-Pass IR & Register Allocation](./ir-and-regalloc.md)
 - See [Multi-ISA Backends](./isa-backends.md)
+- Sprint 314: the pass driver resolves a per-(level, ISA) pipeline from the pass catalog once per run (opt_pipeline_build) instead of testing levels inside the loop; a pass can carry an isa_mask (0 = every ISA) so SVE-only passes can later stay out of NEON/RVV pipelines. No pass has a mask yet, so every ISA gets the same pipeline as before
