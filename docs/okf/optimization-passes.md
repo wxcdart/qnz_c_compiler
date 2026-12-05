@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-05T16:42:33Z
+timestamp: 2026-12-05T16:59:12Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -358,6 +358,7 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - Folds constant branches (`OP_JE`/`OP_JNE` with known boolean conditions) into unconditional jumps or NOPs.
 - Prunes unreachable basic blocks with `OP_NOP` while respecting functions with computed gotos (`OP_JMP_INDIRECT`).
 - Folds proven constant ALU operations into `OP_MOV_IMM`.
+- **Nonlocal goto targets stay reachable (Sprint 308)**: when a nested function may `goto` a label of the owner (`lowering.sp_snap_off != 0`, the same guard ADCE uses), SCCP marks every labeled block executable like a computed goto. The nonlocal jump leaves no CFG edge, so the label body was pruned at -O2 (c-torture nestfunc-5, pr51447).
 
 ### Dead Loop Deletion (Sprint 238)
 - Registered at priority 59 (`opt_loop_delete.c`), executing at `-O3`. Completes Tier 4 (Item #20).

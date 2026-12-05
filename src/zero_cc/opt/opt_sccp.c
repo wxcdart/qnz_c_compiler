@@ -135,7 +135,8 @@ bool opt_sccp(ZeroCCCompiler *c) {
     if (num_blocks == 0) return false;
 
     size_t ir_count = ir_get_count(c);
-    bool has_indirect = false;
+    /* A nested function may goto a label here: no CFG edge shows it. */
+    bool has_indirect = c->lowering.sp_snap_off != 0;
     for (size_t i = 0; i < ir_count; i++) {
         Instr *ins = ir_get(c, i);
         if (ins && ins->op == OP_JMP_INDIRECT) {
