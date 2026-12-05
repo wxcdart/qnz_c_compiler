@@ -1776,10 +1776,10 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
                                      loop_var, counter_slot, 0, &scale,
                                      &base_off, &have_base);
         if (cls == 2) {
-            if (scale <= 0 || (scale % elem_size) != 0) {
-                strides_ok = false;
-                continue;
-            }
+            int bt2 = -1, it2 = -1, sc2 = 0;  /* unmapped idx temp would degrade to contiguous access: refuse instead */
+            get_indexed_info(c, start, end, i, skip_mask, addr, loop_var, counter_slot, &bt2, &it2, &sc2);
+            if (scale <= 0 || (scale % elem_size) != 0 || it2 < 0 || it2 >= 65536 ||
+                !value_is_vec_chain(c, start, i, skip_mask, (uint32_t)it2, 0)) { strides_ok = false; continue; }
             vinfo->has_indexed_access = true;
             if (is_store || is_storef) has_indexed_store = true;
             if (is_load) gather_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
