@@ -4,7 +4,7 @@ title: Host Runtime, In-Process Dynamic Loading & Portability Architecture
 description: Architecture of ZeroCC's static-musl host toolchain, self-hosting dlfcn, the in-process dynamic loader (musl dynlink.c adaptation), freestanding/baremetal runtime model, and cross-platform portability across Linux, macOS, Windows, and BSDs.
 resource: host-runtime-and-portability
 tags: [host-runtime, dlfcn, musl, static-linking, freestanding, baremetal, portability, macos, windows, bsd]
-timestamp: 2026-11-28T00:30:31Z
+timestamp: 2026-12-05T11:47:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -536,3 +536,6 @@ Both **PE/COFF + Win64 ABI (`T3-Win`)** and **Mach-O (`T4-Mac`)** are fully impl
    - Because the machine instructions inside PE32+ x86-64 `.exe` and Mach-O x86-64 executables are standard x86-64 instructions, `src/zero_cc/linker/foreign_loader.c` maps image segments via `mmap` (`PROT_READ | PROT_WRITE | PROT_EXEC`).
    - For PE/COFF, it parses the `.idata` import directory, binds IAT slots to `ms_abi` host shims (`ExitProcess`, `puts`, `printf`, `malloc`, `free`, `strlen`, etc.), and executes the binary entry point.
    - For Darwin Mach-O 64-bit, because Darwin x86-64 and Linux x86-64 share the System V AMD64 ABI, `foreign_loader.c` reads `LC_DYSYMTAB`'s indirect symbol table, resolves external dynamic symbols (`puts`, `printf`, `exit`, etc.) via `dlsym(RTLD_DEFAULT, clean_name)`, populates `__la_symbol_ptr` in `__DATA`, and executes `LC_MAIN` via `zero_cc_run_macho_file` / `./build/bin/zerocc --run`. Multi-object linking routes unresolved symbols to `__stubs` (`jmpq *__la_symbol_ptr(%rip)`) with matching `LC_LOAD_DYLIB` (`/usr/lib/libSystem.B.dylib`).
+
+### Sprint 294 OKF Catch-up: Virtual Headers
+- **8492f2f5 — Virtual `signal.h` defines `SIGBUS` (7)**: the freestanding signal shim in `src/zero_cc/core/virtual_headers.h` was missing `SIGBUS`, which blocked `jit_wx_test.c` (W^X JIT tests) from compiling against the virtual headers.

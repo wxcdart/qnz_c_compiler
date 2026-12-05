@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-03T14:50:53Z
+timestamp: 2026-12-05T11:47:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -400,6 +400,12 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 ## Debugging Optimizations
 - `--profile-opts` on `./build/bin/zerocc` prints per-pass instruction counts and the `Loops fully unrolled: N` / `Loops partially unrolled: N` totals after the pipeline.
 - `ZC_DUMP_IR_OPT=1` (env) dumps the **post-optimization, pre-register-allocation** IR to stderr — the state each pass actually receives/produces (useful for inspecting loop-unroll / LICM / vectorize output). The `--dump-ir` flag (`comp->dump_ir`) dumps a later snapshot during lowering/codegen.
+
+### Sprint 294 OKF Catch-up: Optimizer Landings Without Entries
+- **9a562e1d — PASS headers for 28 optimizer pass files**: every pass under `src/zero_cc/opt/` opens with a `PASS:` header comment (name, role, inputs/outputs, invariants) per `docs/coding_style.md`; enforced by `tools/verify/style_check.py`.
+- **60f6da2a — Vectorizer guards a latent indexed-access degrade (no failing test)**: `opt_vectorize.c` refuses to vectorize a loop whose indexed access would degrade to scalar gathers when a latent hazard is detected, instead of silently emitting the slower form.
+- **c96eb7f4 — SLP keeps scalar producers when packing would orphan an outside reader**: `src/zero_cc/simd/slp/opt_slp.c` no longer packs a scalar producer into a vector bundle when an instruction outside the bundle still reads the scalar value; the pack is skipped so the outside reader keeps a valid definition.
+- **007e29fb (Sprint 291) — `opt_vectorize.c` includes `opt_alias.h`**: the vectorizer calls the alias-analysis helpers but relied on a transitive include; the direct include fixes the build under the CI-pinned gcc 15.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

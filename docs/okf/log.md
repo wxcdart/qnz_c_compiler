@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-04T04:34:18Z
+timestamp: 2026-12-05T11:47:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2056,3 +2056,12 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-04 — Updated `ir-and-regalloc.md`
 - Extended AVX-512 vector register file: EVEX.X from rm bit 4, gather/scatter VSIB V' fix, 32-entry tables + reserved_vec_mask (zmm31 scratch), EVEX-only allocator policy via ir_opcode_is_evex_vec
+
+## 2026-12-05 — Updated `optimization-passes.md`
+- catch-up: PASS headers squash (9a562e1d), vectorizer indexed-access degrade guard (60f6da2a), SLP orphan-reader fix (c96eb7f4), opt_alias.h include Sprint 291 (007e29fb)
+
+## 2026-12-05 — Updated `build-and-verification.md`
+- catch-up: CI DFP gcc for soft_decimal (a4d07966), CI IR verifier scan gate (982c67cd), host-gcc decimal test exclusion Sprint 292 (0a5b96d9), style-doc design-pattern joints (8f78b837)
+
+## 2026-12-05 — Updated `host-runtime-and-portability.md`
+- catch-up: virtual signal.h SIGBUS definition (8492f2f5)

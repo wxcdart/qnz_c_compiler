@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-11-27T16:35:14Z
+timestamp: 2026-12-05T11:47:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -603,6 +603,12 @@ This keeps paths correct regardless of nesting depth or future moves to the
    relative markdown links, and graph reachability if you touched `docs/okf/`.
 6. **Run the gates** — `make test`, `make test-san`, `make test-opt`, and
    `python3 tools/verify/style_check.py` must all pass.
+
+### Sprint 294 OKF Catch-up: CI & Style Landings Without Entries
+- **a4d07966 — CI compiles `soft_decimal.c` with a DFP-capable host gcc**: the workflow installs a DFP-capable gcc (Bootlin) and the Makefile builds the `_Decimal` runtime through `ZC_DFP_CC`, since the runner's default gcc lacks DFP support.
+- **982c67cd — CI adds an IR verifier scan gate**: the workflow runs the verifier scan (`tools/verify/verify_ir_scan.py`) as a gate so IR-verifier regressions fail CI directly.
+- **0a5b96d9 (Sprint 292) — decimal tests excluded from host-gcc test binaries**: the Makefile no longer compiles `_Decimal` tests into binaries built by the host gcc (which cannot compile them); zerocc-compiled decimal coverage is unchanged.
+- **8f78b837 — Style doc names the three design-pattern joints and records the approved size-baseline skips** (`docs/coding_style.md`).
 
 ## Related Concepts
 - Return to [Root Index](./index.md)
