@@ -5,9 +5,12 @@
  * REQUIRES:   a basic block of more than 5 instructions between boundaries
  *             (labels, jumps, calls) and adjacent addresses with a common
  *             base (temp, stack slot or global) and consecutive offsets.
- * PRESERVES:  rewrites inside the block; after packing, scalar FSTOREs whose
- *             value definitions were removed are dropped (the orphan fix
- *             from the IR verifier work).
+ * PRESERVES:  rewrites inside the block; a group is not packed when any
+ *             scalar definition it would kill is still read outside the
+ *             group (e.g. a spill FSTORE inserted by lowering), so every
+ *             reader keeps a valid definition; after packing, any remaining
+ *             orphan scalar FSTOREs are dropped (the orphan fix from the
+ *             IR verifier work, now a safety net).
  * REFUSES:    functions with fewer than 8 instructions; blocks too small to
  *             pack; elements that are not 4 or 8 bytes; targets without the
  *             needed vector emit hooks.
@@ -538,6 +541,48 @@ static SlpTreeNode *slp_build_tree(
     return node;
 }
 
+/* Collect the instruction indices a tree pack would kill (NOP or convert
+ * in place). Returns the count, or -1 when the buffer overflows (caller
+ * refuses to pack: an unrecorded kill could orphan an outside reader). */
+static int slp_tree_collect_kills(const SlpTreeNode *node, int width, int *out, int n, int cap) {
+    if (!node) return n;
+    for (int k = 0; k < width; k++) {
+        if (node->def_indices[k] >= 0) { if (n >= cap) return -1; out[n++] = node->def_indices[k]; }
+        if (node->inter_indices[k] >= 0) { if (n >= cap) return -1; out[n++] = node->inter_indices[k]; }
+    }
+    n = slp_tree_collect_kills(node->left, width, out, n, cap);
+    if (n < 0) return -1;
+    return slp_tree_collect_kills(node->right, width, out, n, cap);
+}
+
+/* Packing kills the listed instructions (NOP'd, or converted in place so
+ * their original dest temp loses its definition). If any temp they define
+ * is still read by an instruction outside the killed set - a spill FSTORE
+ * inserted by lowering is the observed case (simd_complex_test.c -O3) -
+ * packing is refused: keeping the scalar producers is sound, while dropping
+ * the outside store loses the value and keeping it reads a dead temp. */
+static bool slp_kill_set_has_live_temps(ZeroCCCompiler *c, const int *kill, int nkill) {
+    size_t n = ir_get_count(c);
+    unsigned char *dead = calloc(n + 1, 1);
+    if (!dead) return true;
+    for (int k = 0; k < nkill; k++)
+        if (kill[k] >= 0 && (size_t)kill[k] < n) dead[kill[k]] = 1;
+    bool live = false;
+    for (int k = 0; k < nkill && !live; k++) {
+        const Instr *in = (kill[k] >= 0 && (size_t)kill[k] < n) ? ir_get(c, kill[k]) : NULL;
+        if (!in || in->temp_dest == TEMP_NONE) continue;
+        uint32_t t = in->temp_dest;
+        for (size_t j = 0; j < n; j++) {
+            if (dead[j]) continue;
+            const Instr *u = ir_get(c, (int)j);
+            if (u && u->op != OP_NOP && u->op != OP_DEAD &&
+                (u->temp_src1 == t || u->temp_src2 == t)) { live = true; break; }
+        }
+    }
+    free(dead);
+    return live;
+}
+
 static void slp_emit_tree(
     ZeroCCCompiler *c,
     SlpTreeNode *root,
@@ -725,6 +770,13 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
 
         SlpTreeNode *root = slp_build_tree(c, store_positions, val_temps, width, esz, stores[i].is_float, 0);
         if (root) {
+            int kills[1050];
+            int nkill = slp_tree_collect_kills(root, width, kills, 0, 1032);
+            for (int k = 0; k < width && nkill >= 0; k++) kills[nkill++] = stores[i + k].instr_idx;
+            if (nkill < 0 || slp_kill_set_has_live_temps(c, kills, nkill)) {
+                slp_free_tree(root);
+                continue;
+            }
             slp_emit_tree(c, root, root, width);
 
             Instr *st0 = ir_get(c, stores[i].instr_idx);
@@ -788,6 +840,14 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
         }
 
         if (is_pure_copy) {
+            int kills[16];
+            int nkill = 0;
+            for (int k = 0; k < width; k++) {
+                kills[nkill++] = def_idx[k];
+                kills[nkill++] = inter_idx[k];
+                kills[nkill++] = stores[i + k].instr_idx;
+            }
+            if (slp_kill_set_has_live_temps(c, kills, nkill)) continue;
             /* Vectorize memory copy! */
             int v_tmp = zc_alloc_temp(c);
             Instr *load0 = ir_get(c, def_idx[0]);
@@ -916,6 +976,17 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
         }
 
         if (s1_contiguous && (s2_contiguous || s2_broadcast)) {
+            int kills[32];
+            int nkill = 0;
+            for (int k = 0; k < width; k++) {
+                kills[nkill++] = def_idx[k];
+                kills[nkill++] = s1_load_idx[k];
+                kills[nkill++] = s1_inter[k];
+                kills[nkill++] = s2_load_idx[k];
+                kills[nkill++] = s2_inter[k];
+                kills[nkill++] = stores[i + k].instr_idx;
+            }
+            if (slp_kill_set_has_live_temps(c, kills, nkill)) continue;
             /* Vectorize binary arithmetic! */
             int v_in1 = zc_alloc_temp(c);
             int v_in2 = zc_alloc_temp(c);
@@ -1057,8 +1128,10 @@ static unsigned char *slp_live_defs(ZeroCCCompiler *c, size_t ntemps) {
     return d;
 }
 
-/* SLP removes scalar producers whose result now lives in a vector. A scalar
- * FSTORE spilling such a result is left reading a temp nobody writes: drop it. */
+/* Safety net: groups whose scalar producers still have outside readers are
+ * refused (slp_kill_set_has_live_temps), so no spill FSTORE should be left
+ * reading a temp nobody writes. Drop any that slip through: keeping one
+ * would leave a dangling read, which the IR verifier rejects. */
 static void slp_drop_orphan_fstores(ZeroCCCompiler *c, const unsigned char *before, size_t ntemps) {
     unsigned char *after = slp_live_defs(c, ntemps);
     size_t n = ir_get_count(c);
