@@ -4,8 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T13:42:44Z
-generated: antigravity-agent
+timestamp: 2026-12-05T13:42:44Zgenerated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
@@ -2079,3 +2078,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 299: ci.yml opt-sweep step shims gcc to /usr/bin/gcc - Bootlin-linked AOT binaries died at startup on the runner's older glibc
 ## 2026-12-05 — Updated `frontend-and-types.md`
 - Sprint 293: packed-attr marker consumed at struct-tag positions (c-torture pr70602 cluster), const_eval pure paren-run iterative collapse (limits-exprparen), positional brace-init whole-element fix for arrays of structs (strlen-5)
+
+## 2026-12-05 — Updated `frontend-and-types.md`
+- Sprint 295: braced struct-member initializer values resolve to the whole member (scalar-element members such as char a[4]); fixes sibling-brace leak on all three init paths

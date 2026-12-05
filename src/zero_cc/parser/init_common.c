@@ -183,9 +183,8 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     size_t per = zc_object_count_scalar_leaves(el);
                     /* A designator nested inside the member's brace group
                      * (`{{ [0 ... 87] = 0xaa }}`) requires the WHOLE member
-                     * as the value target so the range is broadcast per
-                     * element (c-torture execute/memclr). Every other shape
-                     * (plain scalars, strings, elided groups) keeps the
+                     * as the value target so the range broadcasts per element
+                     * (c-torture execute/memclr). Every other shape keeps the
                      * historic element-`local` scalar target (pr87053). */
                     bool nested_desig = (per <= 1 && tok);
                     if (nested_desig) {
@@ -193,7 +192,10 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         while (p < tok_count && tok[p].type == TK_LBRACE) p++;
                         nested_desig = (p < tok_count && tok[p].type == TK_LBRACKET);
                     }
-                    if (per <= 1 && !nested_desig) {
+                    /* A brace group initializes the WHOLE member even when its
+                     * element is scalar (C99 6.7.9p17). */
+                    bool braced = (tok && tok_pos < tok_count && tok[tok_pos].type == TK_LBRACE);
+                    if (per <= 1 && !nested_desig && !braced) {
                         out->abs_off = base_off + m->offset + local * el->size;
                         out->val_type.tag = el->tag;
                         out->val_type.size = el->size;
