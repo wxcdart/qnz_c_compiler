@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-05T12:01:11Z
+timestamp: 2026-12-05T15:19:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -185,6 +185,7 @@ A string literal may initialize a `char`/`unsigned char` array in every position
 `cond ? fa : fb` with float/double arms is correct at every -O level (JIT + AOT):
 - The result temp is **defined by `OP_FMOV`** when either arm is FP — a temp's register class is derived from its defining opcode (`live_range.h`: FP op → XMM), so a GPR `MOV_REG` into an XMM-class temp is a class conflict. Pre-Sprint 40 the ternary always emitted `MOV_REG` and marked the result non-float: the caller read an uninitialized GPR and a trailing `(int)` cast lowered to `OP_SEXT32` instead of `OP_CVTTSD2SI`.
 - **Mixed int/FP arms** follow the C usual arithmetic conversion: the int arm is `cvtsi2sd`'d before the `OP_FMOV`, in both directions (`c ? 7 : 2.5` and `c ? 1.5 : 0`).
+- **Semantic stamp invariant (Sprint 301)**: the ternary node's stamped `TypeInfo` is the C99 6.5.15 result type (usual-arithmetic-conversion common type of the arms), and **both** semantic analyzers stamp it that way — `expr_handle_ternary` (`semantic/expr.c`) and `sem_analyze_node`'s `NODE_TERNARY` case (`semantic/visitor.c`). Lowering trusts the stamp: `zc_node_is_f32(ternary)` decides whether the int arm's conversion runs the single-rounding jam in `zc_emit_int_to_fp`. Pre-Sprint 301 the visitor stamped the **then-arm's type**, so in statement contexts (return/assignment — decl-init was re-stamped correctly by `decl_eval_node` via `expr.c`) `c ? long_expr : 1.0f` read as a `long` expression and the int arm converted with a bare `cvtsi2sd`, double-rounding through double (`2^62+2^38+2^9` gave `0x5e800000` instead of `0x5e800001`). Regression: `test/jit/fp32_ternary_int_arm.c`, sweep cases `t3`/`t4` in `test/jit/fp32_semantics2.c`.
 - **Emission-order constraint**: the then-arm move is emitted before the else arm is lowered, so the else arm's floatness is predicted by `ast_expr_is_fp` (conservative AST probe: float literals, FP casts via `ast_node_get_typeinfo`, FP-typed idents/calls, FP binops — comparisons and `!` yield int; unknown shapes return 0, keeping the int path rather than over-converting). The final `last_expr_is_float` uses `then_fp || else_fp || else_may_be_fp`.
 - The branchless pass (`opt_branchless.c`) still rejects FP arms (GPR guard) - unaffected.
 

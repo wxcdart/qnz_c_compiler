@@ -559,7 +559,29 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
             (void)sem_analyze_ref(ctx, node->left);
             TypeInfo *then_t = sem_analyze_ref(ctx, node->right);
             TypeInfo *else_t = sem_analyze_ref(ctx, node->aux.alt);
-            res = then_t ? then_t : else_t;
+            /* C99 6.5.15: the result type is the usual-arithmetic-conversion
+             * common type of the two arms (with the compatible-type and
+             * void-pointer rules), NOT the then-arm's type.  Stamping the
+             * then-arm type made lowering read `c ? long_expr : 1.0f` as a
+             * long expression, so the int arm's conversion to float skipped
+             * the single-rounding jam in zc_emit_int_to_fp and double-rounded
+             * on the return/assignment paths (the decl-init path was spared
+             * because decl_eval_node re-stamps via expr_handle_ternary).
+             * Mirrors expr_handle_ternary in semantic/expr.c. */
+            if (then_t && else_t) {
+                if (type_is_arithmetic(then_t) && type_is_arithmetic(else_t)) {
+                    res = type_common_arithmetic_type(ctx->perm_arena, then_t, else_t);
+                } else if (type_is_compatible(then_t, else_t)) {
+                    res = then_t;
+                } else if (type_is_pointer(then_t) && type_is_pointer(else_t) &&
+                           (type_is_void(then_t->details.pointer.base) ||
+                            type_is_void(else_t->details.pointer.base))) {
+                    res = type_pointer_to(ctx->perm_arena, type_void(ctx->perm_arena));
+                } else {
+                    res = then_t;
+                }
+            }
+            if (!res) res = then_t ? then_t : else_t;
             break;
         }
         case NODE_COMMA: {

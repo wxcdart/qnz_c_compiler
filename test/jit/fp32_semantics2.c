@@ -30,6 +30,8 @@ __attribute__((noinline)) float d1(double d) { return (float)d + 0.0f; }
 __attribute__((noinline)) float d2(double d, float f) { return (float)d + f; }
 __attribute__((noinline)) float t1(int s, float a, float b) { return (s ? a * b : a + b) + 0.0f; }
 __attribute__((noinline)) float t2(float a, float b) { return (a, a * b) + 0.0f; }
+__attribute__((noinline)) float t3(long n, int s) { return s ? n : 1.0f; }
+__attribute__((noinline)) float t4(long n, int s) { return s ? 1.0f : n; }
 __attribute__((noinline)) float r1(float a, float b) { return a * b; }
 __attribute__((noinline)) float r2(float a, float b) { return r1(a, b) + r1(b, a) - r1(a, b); }
 __attribute__((noinline)) float p1(float x) { return x; }
@@ -68,6 +70,10 @@ int main(void) {
     chk("d2", d2(dd, 0.0f), 16777216.0f);
     chk("t1", t1(1, a, b), 16785408.0f);
     chk("t2", t2(a, b), 16785408.0f);
+    /* int-arm ternary: 2^62+2^38+2^9 must round straight to float
+     * (0x1.000002p+62); via double it double-rounds to 2^62. */
+    chk("t3", t3((1L << 62) + (1L << 38) + (1L << 9), 1), 0x1.000002p+62f);
+    chk("t4", t4((1L << 62) + (1L << 38) + (1L << 9), 0), 0x1.000002p+62f);
     chk("r2", r2(a, b), 16785408.0f);
     chk("p2", p2(a, b), 16785408.0f);
     chk("p3", p3(dd), 16777216.0f);

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T14:37:47Z
+timestamp: 2026-12-05T15:19:49Z
 generated: antigravity-agent
 verified: engineering-leadstatus: active
 ---
@@ -2090,3 +2090,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `optimization-passes.md`
 - Sprint 301: LICM store hoist refuses branch-shared header/exit labels; fixes c-torture 991016-1
+
+## 2026-12-05 — Updated `frontend-and-types.md`
+- Sprint 302: semantic visitor stamps ternary nodes with the C99 6.5.15 common type (was then-arm type); fixes int-arm -> float double-rounding on return/assignment paths
