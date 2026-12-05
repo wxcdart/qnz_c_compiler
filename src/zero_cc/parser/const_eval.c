@@ -2072,13 +2072,13 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
         while (*pos + k + 1 < c->token_count && c->tokens[*pos + k].type == TK_LPAREN &&
                !zero_cc_tok_is_type_start(c, *pos + k + 1)) k++;
         if (k > 1) {
-            size_t m0 = (size_t)-1;
+            size_t m0 = (size_t)-1, m_in = (size_t)-1;
             int d = 0;
             for (size_t p = *pos; p < c->token_count; p++) {
                 if (c->tokens[p].type == TK_LPAREN) d++;
-                else if (c->tokens[p].type == TK_RPAREN && --d == 0) { m0 = p; break; }
+                else if (c->tokens[p].type == TK_RPAREN) { if (d == (int)k && m_in == (size_t)-1) m_in = p; if (--d == 0) { m0 = p; break; } }
             }
-            bool pure = (m0 != (size_t)-1 && m0 >= *pos + 2 * k - 1);
+            bool pure = (m0 != (size_t)-1 && m0 >= *pos + 2 * k - 1 && m0 == m_in + k - 1); /* `((a)+(b))` is not pure */
             for (size_t j = 0; pure && j < k; j++)
                 if (c->tokens[m0 - j].type != TK_RPAREN) pure = false;
             if (pure) {

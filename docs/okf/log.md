@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T17:15:36Z
+timestamp: 2026-12-05T17:21:42Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2115,3 +2115,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `dwarf-debug-info.md`
 - Sprint 309: DWARF keys anonymous structs by member-array identity so a self-referential anonymous member no longer recurses forever under -g; fixes c-torture pr67106
+
+## 2026-12-05 — Updated `frontend-and-types.md`
+- Sprint 310: const-eval paren-run collapse requires the innermost opener to close next to the outer closer; fixes c-torture compile/920428-2

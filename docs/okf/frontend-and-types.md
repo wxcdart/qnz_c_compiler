@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-05T15:21:33Z
+timestamp: 2026-12-05T17:21:42Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -219,6 +219,7 @@ Two width-marking invariants complete the picture (both in `ast_lowering_expr.c`
 - **`typeof` and `typeof_unqual`** (C23 6.7.2.5, GNU `__typeof__` / `__typeof`):
   - Supported everywhere type specifiers appear: local and global declarations, function return types, function parameters, struct/union members, typedefs, casts (`(typeof(T))val`), and `sizeof(typeof(...))`.
   - Deduced at parse-time via `zero_cc_parse_type_name_at_pos()` or `zero_cc_type_of_equality()` in `src/zero_cc/parser/const_eval.h`.
+  - **Pure paren runs need matching closes (Sprint 310)**: `parse_primary` in `const_eval.c` collapses a run of k opening parens iteratively (c-torture limits-exprparen) only when the innermost opener closes exactly k-1 tokens before the outermost closer. `((a)+(b))` ends in `))` but wraps an operator, so it takes the recursive path. The old check only looked at the last k tokens and mis-folded such expressions, rejecting `fd_mask bits[((256)+((64)-1))/(64)]` (c-torture compile/920428-2).
   - Supports both type names (`typeof(int)`) and expressions (`typeof(a + b)`, `typeof(p.x)`, `typeof(*ptr)`, `typeof(fn(x))`).
   - `typeof_unqual` strips `const`, `volatile`, `restrict`, and `_Atomic` qualifiers from the evaluated type.
   - **Dependent parameter types (Sprint 134)**: `typeof(int) f(typeof(int) a, typeof(a) b)` — the param list is not in the semantic scope until the whole list parses, so the declarator-stack param loop (`zero_cc_parse_param_list`, `zero_cc_declarator_stack.h`) records each param's name alongside its canonical type (`ZeroCCDeclarator.param_zt_names`, parallel heap table to `param_zt`) and a plain `typeof(NAME)` param operand resolves against the preceding params (chained/pointer/const/`typeof_unqual` forms included). Only the plain `typeof(NAME)` form (no postfix) takes this path; anything else falls through to `zero_cc_type_of_equality`.

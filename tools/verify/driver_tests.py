@@ -409,6 +409,15 @@ def main():
         rc, out, err = run_zerocc(["-g", "-c", selfref_src, "-o", os.path.join(tmp, "dwarf_selfref.o")])
         check("dwarf-selfref-anon-struct", rc == 0, f"rc={rc} err={err!r}")
 
+        # 2c. `((a)+(b))` is not a pure paren run: it must compile and fold
+        # (c-torture compile/920428-2; test/jit/const_paren_run_test.c).
+        cp_src = os.path.join(tmp, "const_paren_run.c")
+        with open(cp_src, "w") as f:
+            f.write("enum { E = ((2)+(8)) };\nstruct S { int a[((2)+(8))]; };\n"
+                    "int chk[(sizeof(struct S) == 40 && E == 10) ? 1 : -1];\n")
+        rc, out, err = run_zerocc(["-c", cp_src, "-o", os.path.join(tmp, "const_paren_run.o")])
+        check("const-paren-run-not-pure", rc == 0, f"rc={rc} err={err!r}")
+
         # 3. Interactive GDB source-level debugging test
         gdb = shutil.which("gdb")
         if gdb:
