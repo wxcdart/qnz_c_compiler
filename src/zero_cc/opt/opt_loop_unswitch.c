@@ -235,13 +235,16 @@ static bool unswitch_loop(ZeroCCCompiler *c, const UnswitchPlan *plan) {
 
     /* 2. Emit Preheader Condition Test:
      *    If condition holds, jump to L_true_head;
-     *    Else fallthrough into False loop. */
-    Instr cmp_copy = *ir_get(c, plan->cmp_idx);
-    ir_arena_emit(&new_arena, cmp_copy);
-
-    Instr br_copy = *ir_get(c, plan->br_idx);
-    br_copy.label_idx = (uint16_t)L_true_head;
-    ir_arena_emit(&new_arena, br_copy);
+     *    Else fallthrough into False loop.
+     *    Copy the WHOLE compare sequence (CMP, the COND_SET that produces
+     *    the branch's tested temp, and anything in between), not just the
+     *    CMP: copying only CMP + branch leaves the branch testing a stale
+     *    temp from before the loop (c-torture 20100416-1). */
+    for (int i = plan->cmp_idx; i <= plan->br_idx; i++) {
+        Instr ins = *ir_get(c, i);
+        if (i == plan->br_idx) ins.label_idx = (uint16_t)L_true_head;
+        ir_arena_emit(&new_arena, ins);
+    }
 
     /* 3. Emit Loop False (condition is FALSE, branch NOT taken) */
     for (int i = H; i <= E; i++) {
@@ -373,6 +376,7 @@ typedef struct {
     uint32_t bound_temp;
     int64_t init_val;
     bool has_const_init;
+    int cmp_idx;
 } PeelPlan;
 
 /* Scan for a peelable loop candidate */
@@ -442,6 +446,7 @@ static bool find_peel_candidate(ZeroCCCompiler *c, int start, int end, PeelPlan 
 
     Instr *cmp_ins = ir_get(c, cmp_idx);
     uint32_t bound_temp = (cmp_ins->temp_src1 == var_temp) ? cmp_ins->temp_src2 : cmp_ins->temp_src1;
+    plan->cmp_idx = cmp_idx;
 
     /* Find initial value of induction variable before loop */
     int64_t init_val = 0;
@@ -528,8 +533,15 @@ static bool peel_loop(ZeroCCCompiler *c, const PeelPlan *plan) {
     };
     ir_arena_emit(&new_arena, cmp_guard);
 
-    Instr br_guard = *ir_get(c, plan->test_idx);
-    ir_arena_emit(&new_arena, br_guard);
+    /* Replay the test's COND_SET chain between the guard CMP and the
+     * copied branch: the branch tests a temp produced after the loop's
+     * own compare, which is stale here (same class as the unswitch
+     * preheader, c-torture 20100416-1). COND_SET only consumes flags, so
+     * copying it after the guard CMP recomputes the temp from (init,
+     * bound). */
+    for (int i = plan->cmp_idx + 1; i <= plan->test_idx; i++) {
+        ir_arena_emit(&new_arena, *ir_get(c, i));
+    }
 
     /* 3. Emit peeled iteration body with var_temp holding init_val */
     for (int i = plan->test_idx + 1; i < plan->step_idx; i++) {

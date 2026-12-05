@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-05T15:41:26Z
+timestamp: 2026-12-05T15:45:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -101,6 +101,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
    - Clones the loop into two specialized loops: Loop True (where the branch is replaced by an unconditional jump to the taken label) and Loop False (where the branch is replaced by a NOP to fall through).
    - Emits a single preheader condition test outside the loops directing control flow to the appropriate specialized loop, eliminating per-iteration branch evaluation overhead and exposing straight-line loop bodies for downstream vectorization and unrolling.
    - Adds unswitch markers (`UNSWITCH_MARKER = 0x5EE7`) to prevent redundant re-unswitching across pass iterations.
+   - **Guard must recompute the condition (Sprint 305)**: the preheader test copies the whole compare sequence (CMP, the COND_SET producing the branch's tested temp, the retargeted branch). Copying only CMP + branch left the branch testing a stale temp from before the loop, so every call took the same clone (c-torture `20100416-1`). The loop-peel 0-trip guard had the same shape and replays the test's COND_SET chain after its guard CMP the same way.
 9. **Loop Peeling (`opt_loop_peel` in `opt_loop_unswitch.c`, Sprint 216)**
    - Registered at priority 66 (`OPT_LEVEL_O3`), executing before Loop Fusion.
    - Identifies countable loops with initial boundary conditions (e.g. `if (i == 0)` or `if (i == init)`).
