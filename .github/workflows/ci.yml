@@ -72,6 +72,9 @@ jobs:
           python3 tools/verify/opt_sweep.py --jit-only
           python3 tools/verify/opt_sweep.py --aot-only
 
+      - name: IR verifier scan
+        run: make test-verify-ir
+
       - name: NEON execution gate (qemu-user, aarch64)
         run: make test-neon-qemu
 
