@@ -208,6 +208,10 @@ static void test256(void) {
 }
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512dq") || !__builtin_cpu_supports("avx512vl")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     test128();
     test256();
     if (fails == 0) printf("PASS avx512_vl_mask_int_test\n");

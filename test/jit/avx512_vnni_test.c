@@ -17,6 +17,10 @@ static void dump_i64(const char *n, __m512i v) { int64_t o[8]; _mm512_storeu_si5
 static int32_t sat32(int64_t t) { return t > INT32_MAX ? INT32_MAX : (t < INT32_MIN ? INT32_MIN : (int32_t)t); }
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512dq") || !__builtin_cpu_supports("avx512cd") || !__builtin_cpu_supports("avx512vnni") || !__builtin_cpu_supports("avx512vpopcntdq")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     uint8_t ua[64]; int8_t sb[64]; int16_t wa[32], wb[32];
     int32_t acc[16], big[16], r[16], m[16];
     uint32_t pd[16]; uint64_t pq[8], rq[8];

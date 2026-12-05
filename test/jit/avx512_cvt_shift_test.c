@@ -20,6 +20,10 @@ static void dump_ps(const char *n, __m512 v) { float o[16]; _mm512_storeu_ps(o, 
 static void dump_pd(const char *n, __m512d v) { double o[8]; _mm512_storeu_pd(o, v); printf("%s:", n); for (int i = 0; i < 8; i++) printf(" %g", o[i]); printf("\n"); }
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512dq") || !__builtin_cpu_supports("avx512cd")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     int32_t ai[16], ci[16], ri[16];
     int64_t aq[8], cq[8], rq[8];
     float af[16], rf[16];

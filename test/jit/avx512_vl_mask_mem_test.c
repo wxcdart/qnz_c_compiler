@@ -13,6 +13,10 @@ static int fails = 0;
 #define CHECK(c, msg) do { if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512dq") || !__builtin_cpu_supports("avx512vl")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     int32_t s32[8], m32[8], o32[8], z32[8];
     int64_t s64[4], m64[4], o64[4];
     float sf[8], of[8];

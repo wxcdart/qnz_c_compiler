@@ -32,6 +32,10 @@ static void fill(void) {
 MODEL(s32, int32_t, 8) MODEL(s64, int64_t, 4) MODEL(u32, uint32_t, 8) MODEL(u64, uint64_t, 4)
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512dq") || !__builtin_cpu_supports("avx512vl")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     fill();
     __m128i A4 = _mm_loadu_si128((const __m128i *)a32), B4 = _mm_loadu_si128((const __m128i *)b32);
     __m256i A8 = _mm256_loadu_si256((const __m256i *)a32), B8 = _mm256_loadu_si256((const __m256i *)b32);

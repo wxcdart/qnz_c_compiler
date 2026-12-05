@@ -15,6 +15,10 @@ static float bf2f(uint16_t h) { uint32_t u = (uint32_t)h << 16; float f; memcpy(
 static uint16_t f2bf(float f) { uint32_t u; memcpy(&u, &f, 4); if ((u & 0x7fffffffu) > 0x7f800000u) return (uint16_t)((u >> 16) | 0x40); return (uint16_t)((u + 0x7fffu + ((u >> 16) & 1)) >> 16); }
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512bf16")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     float s[16], a[16], b[16], r[16];
     uint16_t ha[32], hb[32], hr[32];
     float f1[16], f2[16];

@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-05T13:42:44Z
+timestamp: 2026-12-05T17:35:54Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -625,4 +625,4 @@ This keeps paths correct regardless of nesting depth or future moves to the
 - See [System V AMD64 ABI & Struct Calling Conventions](./abi-sysv-x86_64.md) (the interop gate's ground-truth model)
 - See [System V AMD64 ABI & Struct Calling Conventions](./abi-sysv-x86_64.md)
 - See [Compilation Pipeline & Two-Pass Architecture](./architecture-pipeline.md)
-
+- Sprint 311: AVX-512 jit tests that lacked a host-CPU guard (bf16, cvt_shift, va_arg_wide, vbmi, vbmi2, vl_mask_*, vnni, vector_align) skip cleanly on hosts without the needed AVX-512 features, so CI no longer fails when a runner lands on a non-AVX-512 machine

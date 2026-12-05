@@ -35,6 +35,10 @@ static const char expected[] =
     "s512x9 19 79\n"
     "mix 19732.5\n";
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     float ia[8]={1,2,3,4,5,6,7,8}, id[16]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}, ib[8]={2,2,2,2,2,2,2,2}, ic[16]={3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3};
     __m256 a = _mm256_loadu_ps(ia), b = _mm256_loadu_ps(ib);
     __m512 c = _mm512_loadu_ps(ic), d = _mm512_loadu_ps(id);

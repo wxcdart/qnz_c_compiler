@@ -14,6 +14,10 @@ static int fails = 0;
 static void dump_u8(const char *n, __m512i v) { uint8_t o[64]; _mm512_storeu_si512(o, v); printf("%s:", n); for (int i = 0; i < 64; i++) printf(" %u", o[i]); printf("\n"); }
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512dq") || !__builtin_cpu_supports("avx512cd") || !__builtin_cpu_supports("avx512vbmi")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     uint8_t idx[64], a[64], ctl[64], dat[64], o[64], w[64];
     for (int i = 0; i < 64; i++) {
         idx[i] = (uint8_t)(i * 5 + 3 + ((i & 7) == 0 ? 128 : 0));  /* high bits ignored */

@@ -16,6 +16,10 @@ static void dump_u8(const char *n, __m512i v) { uint8_t o[64]; _mm512_storeu_si5
 static void dump_u16(const char *n, __m512i v) { uint16_t o[32]; _mm512_storeu_si512(o, v); printf("%s:", n); for (int i = 0; i < 32; i++) printf(" %u", o[i]); printf("\n"); }
 
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") || !__builtin_cpu_supports("avx512dq") || !__builtin_cpu_supports("avx512cd") || !__builtin_cpu_supports("avx512vbmi") || !__builtin_cpu_supports("avx512vbmi2")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     uint8_t a[64], s[64], o[64], w[64], idx[64], b[64];
     uint16_t a16[32], s16[32], o16[32], w16[32];
     for (int i = 0; i < 64; i++) { a[i] = (uint8_t)(i * 37 + 11); s[i] = (uint8_t)(255 - i * 3); b[i] = (uint8_t)(i * 17 + 90); idx[i] = (uint8_t)(i * 29 + 5); }

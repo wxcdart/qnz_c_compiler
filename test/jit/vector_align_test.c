@@ -28,6 +28,10 @@ __attribute__((noinline)) static int local_check(int n) {
 __attribute__((noinline)) static long stk_args(long a,long b,long c,long d,long e,long g,long h,long i,long j){
     _Alignas(64) char buf[64]; buf[0]=(char)a; return h*100+i*10+j+buf[0]; }
 int main(void) {
+#ifndef __ZEROCC__
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx512f")) { printf("AVX-512 not supported by host CPU (skipped)\n"); return 0; }
+#endif
     CHECK(_Alignof(v4f) == 16, "alignof v4f");
     CHECK(_Alignof(v8f) == 32, "alignof v8f");
     CHECK(_Alignof(v16f) == 64, "alignof v16f");
