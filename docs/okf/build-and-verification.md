@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-05T13:14:36Z
+timestamp: 2026-12-05T13:42:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -112,7 +112,7 @@ make asan
 
 ### Emitter diff gate (`make test-emitter-diff`) links the text side statically (Sprint 298)
 
-`tools/verify/emitter_diff.py` links the `-S` (text emitter) binary with `gcc -no-pie -static`: the CI-pinned Bootlin toolchain's libm tags some symbols (e.g. `sqrtf`) at its own glibc version (2.43), which the runner's older system glibc cannot satisfy - dynamically linked text binaries died at startup (rc=1, empty output) on exactly the AVX-512/libm tests while the JIT side passed, a toolchain/glibc mismatch, not an emitter divergence.
+`tools/verify/emitter_diff.py` links the `-S` (text emitter) binary with `gcc -no-pie -static`: the CI-pinned Bootlin toolchain's libm tags some symbols (e.g. `sqrtf`) at its own glibc version (2.43), which the runner's older system glibc cannot satisfy - dynamically linked text binaries died at startup (rc=1, empty output) on exactly the AVX-512/libm tests while the JIT side passed, a toolchain/glibc mismatch, not an emitter divergence. The same mismatch hits zerocc's AOT link, which shells out to `gcc` (Bootlin via the PATH shim): the CI opt-sweep step therefore puts a `gcc -> /usr/bin/gcc` shim first in PATH so AOT binaries and the gcc reference link against the runner's glibc (Sprint 299).
 
 ### Profile-Guided Optimization battery (`make test-pgo`, Sprint 244)
 

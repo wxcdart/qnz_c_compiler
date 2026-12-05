@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T13:14:36Z
+timestamp: 2026-12-05T13:42:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2071,3 +2071,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `build-and-verification.md`
 - Sprint 298: emitter_diff links text side with -static - Bootlin glibc 2.43 versioned libm symbols (sqrtf) broke CI text binaries at startup
+
+## 2026-12-05 — Updated `build-and-verification.md`
+- Sprint 299: ci.yml opt-sweep step shims gcc to /usr/bin/gcc - Bootlin-linked AOT binaries died at startup on the runner's older glibc

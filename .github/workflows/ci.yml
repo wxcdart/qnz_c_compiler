@@ -73,7 +73,16 @@ jobs:
         run: python3 tools/fuzz/fuzz_diff.py
 
       - name: Optimizer sweep (JIT and AOT)
+        # zerocc's AOT link shells out to `gcc`, which the PATH shim points
+        # at the Bootlin toolchain; its libm tags symbols (sqrtf) at the
+        # toolchain glibc (2.43) that the runner's older system glibc cannot
+        # provide, so every AOT binary referencing them dies at startup
+        # (rc=1).  Link and reference-build with the system gcc here.
         run: |
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          export PATH="$HOME/bin-sys:$PATH"
           python3 tools/verify/opt_sweep.py --jit-only
           python3 tools/verify/opt_sweep.py --aot-only
 
