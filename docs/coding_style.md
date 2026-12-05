@@ -293,3 +293,29 @@ on.
   backends only through the `backend_registry.c` interface, never a
   concrete backend; passes and lowering families register through tables
   rather than being wired in at call sites.
+
+
+## 9. Design patterns: the three real joints
+
+zero_cc names exactly three GoF joints. New code uses these and no others;
+anything beyond them needs a second real consumer first.
+
+- **Backend = Strategy.** Each ISA is an interchangeable strategy behind
+  the `backend_registry.c` vtable (see sections 7-8). A new backend is a
+  new strategy, never a mode flag inside an existing one.
+- **SIMD lowering dispatch = Chain of Responsibility, with a
+  no-partial-consumption rule.** Built-in lowering families are asked in
+  turn; a handler either fully lowers the built-in or declines it. A
+  handler must never consume part of a call and then fall through: a
+  half-lowered built-in that reaches the next family miscompiles instead
+  of refusing.
+- **Opcode facts = one Flyweight descriptor.** One descriptor row per
+  opcode - flags, graded memory effect, operand roles - and every pass
+  queries it (`ir_op_flags()` / `ir_op_has_flags()` today; the full
+  operand-role rows land with the opcode-completeness stage). Per-pass
+  opcode lists are the bug factory this replaces (section 8,
+  open/closed).
+
+Explicitly skipped: formal Mediator and Observer, Decorator for
+instrumentation, Prototype and Abstract Factory. No second consumer
+justifies them today; add one only when a second consumer exists.
