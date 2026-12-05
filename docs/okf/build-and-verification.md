@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-05T11:47:31Z
+timestamp: 2026-12-05T12:43:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -609,6 +609,9 @@ This keeps paths correct regardless of nesting depth or future moves to the
 - **982c67cd — CI adds an IR verifier scan gate**: the workflow runs the verifier scan (`tools/verify/verify_ir_scan.py`) as a gate so IR-verifier regressions fail CI directly.
 - **0a5b96d9 (Sprint 292) — decimal tests excluded from host-gcc test binaries**: the Makefile no longer compiles `_Decimal` tests into binaries built by the host gcc (which cannot compile them); zerocc-compiled decimal coverage is unchanged.
 - **8f78b837 — Style doc names the three design-pattern joints and records the approved size-baseline skips** (`docs/coding_style.md`).
+
+### Sprint 296: FP16 cvt test alignment fix
+- `test/jit/avx512_fp16_cvt_test.c` dereferenced `*(__m256h *)hs` on a `uint16_t[32]` stack array. The cast promises 32-byte alignment the array does not have, so gcc correctly emitted an aligned `vmovdqa` and the test died with a GPF on FP16 hosts (CI included). The masked-convert case now loads through `memcpy`, matching the unaligned `loadu` style used everywhere else in the SIMD tests.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

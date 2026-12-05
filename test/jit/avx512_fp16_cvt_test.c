@@ -67,7 +67,8 @@ int main(void) {
     memcpy(ho, &h16, 32);
     for (int i = 0; i < 16; i++) CHECK(ho[i] == f2h(fa[i]), "cvtxps_ph");
     printf("cvtxps_ph:"); for (int i = 0; i < 16; i++) printf(" %04x", ho[i]); printf("\n");
-    { __m256h m = _mm512_mask_cvtxps_ph(*(__m256h *)hs, K16, F); uint16_t t[16]; memcpy(t, &m, 32);
+    { __m256h mv; memcpy(&mv, hs, 32); /* unaligned load: *(__m256h *)hs promises 32-byte alignment a uint16_t[] stack array does not have (GPF on vmovdqa) */
+      __m256h m = _mm512_mask_cvtxps_ph(mv, K16, F); uint16_t t[16]; memcpy(t, &m, 32);
       for (int i = 0; i < 16; i++) CHECK(t[i] == (((K16 >> i) & 1) ? f2h(fa[i]) : hs[i]), "cvtxps_ph mask");
       m = _mm512_maskz_cvtxps_ph(K16, F); memcpy(t, &m, 32);
       for (int i = 0; i < 16; i++) CHECK(t[i] == (((K16 >> i) & 1) ? f2h(fa[i]) : 0), "cvtxps_ph maskz"); }

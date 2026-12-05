@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T11:47:31Z
+timestamp: 2026-12-05T12:43:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2065,3 +2065,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `host-runtime-and-portability.md`
 - catch-up: virtual signal.h SIGBUS definition (8492f2f5)
+
+## 2026-12-05 — Updated `build-and-verification.md`
+- Sprint 296: avx512_fp16_cvt_test GPF fix - memcpy load instead of an alignment-promising __m256h cast on a uint16_t stack array
