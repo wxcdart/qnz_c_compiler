@@ -12,9 +12,7 @@
 #include "zero_cc/types/registry.h"
 #include "zero_cc/types/global_vars.h"
 
-
 #include "zero_cc/parser/const_eval.h"  /* ZCConstVal model + prototypes */
-
 
 ZCConstVal zc_cv_int(int64_t i) {
     ZCConstVal v;
@@ -569,8 +567,6 @@ ZCConstVal parse_multiplicative(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos);
 
-
-
 int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos);
 int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos);
 
@@ -991,9 +987,7 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)
             sz_paren_done = has_paren;
         }
     }
-    if (has_paren && !sz_paren_done && c->tokens[*pos].type == TK_RPAREN) {
-        (*pos)++;
-    }
+    if (has_paren && !sz_paren_done && c->tokens[*pos].type == TK_RPAREN) (*pos)++;
     return ty.size;
 }
 
@@ -1016,9 +1010,7 @@ int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos)
         }
         ty = zero_cc_type_of_equality(c, pos);
     }
-    if (has_paren && c->tokens[*pos].type == TK_RPAREN) {
-        (*pos)++;
-    }
+    if (has_paren && c->tokens[*pos].type == TK_RPAREN) (*pos)++;
     return ty.align ? ty.align : 1;
 }
 
@@ -1417,12 +1409,8 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
         (*pos)++;
         return zc_cv_int(!zc_cv_is_true(parse_unary(c, pos)));
     }
-    if (t == TK_SIZEOF) {
-        return zc_cv_int(eval_sizeof(c, pos));
-    }
-    if (t == TK_ALIGNOF) {
-        return zc_cv_int(eval_alignof(c, pos));
-    }
+    if (t == TK_SIZEOF) return zc_cv_int(eval_sizeof(c, pos));
+    if (t == TK_ALIGNOF) return zc_cv_int(eval_alignof(c, pos));
     if (t == TK_STAR) {
         int star_depth = 0;
         while (*pos < c->token_count && c->tokens[*pos].type == TK_STAR) {
@@ -1433,9 +1421,7 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
                               (c->tokens[*pos].type == TK_INC || c->tokens[*pos].type == TK_DEC))
                              ? parse_unary(c, pos)
                              : parse_postfix(c, pos);
-        for (int s = 1; s < star_depth; s++) {
-            ptr_val = zc_cv_deref(ptr_val, 0);
-        }
+        for (int s = 1; s < star_depth; s++) ptr_val = zc_cv_deref(ptr_val, 0);
         if (*pos < c->token_count && ctfe_is_assign_op(c->tokens[*pos].type)) {
             ZeroCCTokType op = c->tokens[*pos].type;
             (*pos)++;
@@ -1714,9 +1700,7 @@ int64_t zero_cc_eval_builtin_offsetof(ZeroCCCompiler *c, size_t *pos)
 
     int64_t total_offset = 0;
     while (*pos < c->token_count && c->tokens[*pos].type != TK_RPAREN) {
-        if (c->tokens[*pos].type == TK_DOT) {
-            (*pos)++;
-        }
+        if (c->tokens[*pos].type == TK_DOT) (*pos)++;
         if (*pos < c->token_count && c->tokens[*pos].type == TK_IDENT) {
             const char *mname = c->tokens[*pos].str_val;
             (*pos)++;
@@ -1742,9 +1726,7 @@ int64_t zero_cc_eval_builtin_offsetof(ZeroCCCompiler *c, size_t *pos)
                     }
                 }
             }
-            if (!found) {
-                break;
-            }
+            if (!found) break;
         } else if (*pos < c->token_count && c->tokens[*pos].type == TK_LBRACKET) {
             (*pos)++; /* consume '[' */
             if (!zc_typedef_dim_is_const(c, *pos)) {
@@ -1757,9 +1739,7 @@ int64_t zero_cc_eval_builtin_offsetof(ZeroCCCompiler *c, size_t *pos)
             }
             size_t elem_sz = (ty.base && ty.base->size > 0) ? ty.base->size : (ty.size > 0 ? ty.size : 4);
             total_offset += idx * (int64_t)elem_sz;
-            if (ty.base) {
-                ty = *ty.base;
-            }
+            if (ty.base) ty = *ty.base;
         } else {
             break;
         }
@@ -1974,9 +1954,7 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
                     aln_fn = zero_cc_find_function(c, c->tokens[*pos].str_val);
                 }
                 aty = zero_cc_type_of_equality(c, pos);
-                if (aln_fn && aln_fn->align > 0) {
-                    return zc_cv_int((int64_t)aln_fn->align);
-                }
+                if (aln_fn && aln_fn->align > 0) return zc_cv_int((int64_t)aln_fn->align);
             }
             if (*pos < c->token_count && c->tokens[*pos].type == TK_RPAREN) (*pos)++;
             return zc_cv_int((int64_t)(aty.align > 0 ? aty.align : 8));
@@ -2086,6 +2064,31 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
         return zc_cv_int(0);
     }
     if (t == TK_LPAREN) {
+        /* Collapse PURE paren runs iteratively (c-torture compile/
+         * limits-exprparen: 10^4 recursive frame sets = stack overflow).
+         * Purity by matching: closes must be consecutive, else the run
+         * wraps operators (`( (x) - 4 )`) -> recursive path. */
+        size_t k = 0;
+        while (*pos + k + 1 < c->token_count && c->tokens[*pos + k].type == TK_LPAREN &&
+               !zero_cc_tok_is_type_start(c, *pos + k + 1)) k++;
+        if (k > 1) {
+            size_t m0 = (size_t)-1;
+            int d = 0;
+            for (size_t p = *pos; p < c->token_count; p++) {
+                if (c->tokens[p].type == TK_LPAREN) d++;
+                else if (c->tokens[p].type == TK_RPAREN && --d == 0) { m0 = p; break; }
+            }
+            bool pure = (m0 != (size_t)-1 && m0 >= *pos + 2 * k - 1);
+            for (size_t j = 0; pure && j < k; j++)
+                if (c->tokens[m0 - j].type != TK_RPAREN) pure = false;
+            if (pure) {
+                *pos += k;
+                ZCConstVal val = parse_conditional(c, pos);
+                while (k-- > 0 && *pos < c->token_count &&
+                       c->tokens[*pos].type == TK_RPAREN) (*pos)++;
+                return val;
+            }
+        }
         (*pos)++;
         if (zero_cc_tok_is_type_start(c, *pos)) {
             ZeroCCType cast_ty = zero_cc_parse_type_name_at_pos(c, pos);
@@ -2130,9 +2133,7 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
                 uint8_t *buf = (uint8_t *)arena_alloc(zero_cc_get_fn_arena(c), total_elems * esz);
                 memset(buf, 0, total_elems * esz);
                 ZCConstVal p = zc_cv_ptr(buf, esz, etag);
-                for (size_t ei = 0; ei < ecnt; ei++) {
-                    zc_cv_store(p, (int64_t)ei, elems[ei]);
-                }
+                for (size_t ei = 0; ei < ecnt; ei++) zc_cv_store(p, (int64_t)ei, elems[ei]);
                 if (is_arr_lit) return p;
                 return zc_cv_deref(p, 0);
             }
@@ -2140,9 +2141,7 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
             return zc_cv_cast(val, cast_ty);
         }
         ZCConstVal val = parse_conditional(c, pos);
-        if (c->tokens[*pos].type == TK_RPAREN) {
-            (*pos)++;
-        }
+        if (c->tokens[*pos].type == TK_RPAREN) (*pos)++;
         return val;
     }
     /* Should not reach here for valid constant expression */
@@ -2250,7 +2249,4 @@ bool zc_typedef_dim_is_const(ZeroCCCompiler *c, size_t start) {
     }
     return true;
 }
-
-
-
 

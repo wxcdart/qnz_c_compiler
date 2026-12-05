@@ -309,6 +309,11 @@ typedef struct ZeroCCCompiler {
 
     /* Pragma pack alignment (0 = default) */
     int default_pack;
+    /* Pending GNU __attribute__((packed)) (preprocessor marker
+     * __zc_packed__) seen between the struct/union keyword and the tag:
+     * consumed by the specifier parsers, applied and cleared by the next
+     * zero_cc_parse_struct_body call. */
+    bool pending_struct_packed;
     /* #pragma pack events recorded by the tokenizer: from token index
      * pack_ev_tok[i] onward the pack value is pack_ev_val[i]. */
     size_t pack_ev_tok[256];

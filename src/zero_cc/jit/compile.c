@@ -204,7 +204,6 @@ static bool zero_cc_try_parse_fn_param_block_kr(
     return false;
 }
 
-
 /* Sprint 122 Stage 4: parse ONE function declarator at the current
  * position (a name, with any leading stars already consumed by the
  * caller and applied to the return type) through the declarator stack,
@@ -1787,8 +1786,10 @@ bool zero_cc_struct_def_is_fn(ZeroCCCompiler *c) {
     if (c->tokens[c->token_pos].type != TK_STRUCT && c->tokens[c->token_pos].type != TK_UNION) return false;
     size_t q = c->token_pos + 1;
     skip_c23_attributes_at(c, &q);
+    zero_cc_consume_packed_attr_at(c, &q);
     if (q < c->token_count && c->tokens[q].type == TK_IDENT) q++;
     skip_c23_attributes_at(c, &q);
+    zero_cc_consume_packed_attr_at(c, &q);
     if (q >= c->token_count || c->tokens[q].type != TK_LBRACE) return false;
     int depth = 0;
     while (q < c->token_count) {
@@ -1802,11 +1803,8 @@ bool zero_cc_struct_def_is_fn(ZeroCCCompiler *c) {
     if (q >= c->token_count) return false;
     if (c->tokens[q].type == TK_IDENT && q + 1 < c->token_count &&
             c->tokens[q + 1].type == TK_LPAREN) {
-        const char *idn = c->tokens[q].str_val;
-        if (idn && strcmp(idn, "__zc_aligned__") == 0 &&
-            q + 2 < c->token_count && c->tokens[q + 2].type == TK_NUM) {
-            return false;
-        }
+        if (c->tokens[q].str_val && strcmp(c->tokens[q].str_val, "__zc_aligned__") == 0 &&
+            q + 2 < c->token_count && c->tokens[q + 2].type == TK_NUM) return false;
         return true;
     }
     return false;
@@ -1886,9 +1884,8 @@ bool zero_cc_tk_def_via_aligned_marker(const ZeroCCCompiler *c, size_t idx) {
     }
     if (depth != 0 || p >= c->token_count) return false;
     if (c->tokens[p].type == TK_LBRACE) return true;
-    if (c->tokens[p].type == TK_IDENT && p + 1 < c->token_count &&
-        c->tokens[p + 1].type == TK_LBRACE) return true;
-    return false;
+    return c->tokens[p].type == TK_IDENT && p + 1 < c->token_count &&
+           c->tokens[p + 1].type == TK_LBRACE;
 }
 
 bool zc_filescope_struct_def_at(ZeroCCCompiler *c, size_t pos) {
@@ -1904,11 +1901,13 @@ bool zc_filescope_struct_def_at(ZeroCCCompiler *c, size_t pos) {
     if (c->tokens[sp].type != TK_STRUCT && c->tokens[sp].type != TK_UNION) return false;
     sp++;
     skip_c23_attributes_at(c, &sp);
+    zero_cc_consume_packed_attr_at(c, &sp); /* __zc_packed__ before the tag */
     if (sp >= c->token_count) return false;
     if (c->tokens[sp].type == TK_LBRACE) return true;
     if (c->tokens[sp].type == TK_IDENT) {
         sp++;
         skip_c23_attributes_at(c, &sp);
+        zero_cc_consume_packed_attr_at(c, &sp);
         if (sp < c->token_count && c->tokens[sp].type == TK_LBRACE) return true;
     }
     return zero_cc_tk_def_via_aligned_marker(c, pos);
@@ -1981,27 +1980,26 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
     if (t == TK_STRUCT || t == TK_UNION) {
         size_t p = c->token_pos + 1;
         skip_c23_attributes_at(c, &p);
-        if (p < c->token_count &&
-            c->tokens[p].type == TK_IDENT &&
-            strcmp(c->tokens[p].str_val, "__zc_aligned__") == 0) {
-            size_t p2 = p + 1;
-            if (p2 < c->token_count && c->tokens[p2].type == TK_LPAREN) {
-                int d = 1;
+        if (p + 1 < c->token_count && c->tokens[p].type == TK_IDENT &&
+            strcmp(c->tokens[p].str_val, "__zc_aligned__") == 0 &&
+            c->tokens[p + 1].type == TK_LPAREN) {
+            size_t p2 = p + 2;
+            int d = 1;
+            while (p2 < c->token_count && d > 0) {
+                if (c->tokens[p2].type == TK_LPAREN) d++;
+                else if (c->tokens[p2].type == TK_RPAREN) d--;
                 p2++;
-                while (p2 < c->token_count && d > 0) {
-                    if (c->tokens[p2].type == TK_LPAREN) d++;
-                    else if (c->tokens[p2].type == TK_RPAREN) d--;
-                    p2++;
-                }
             }
             p = p2;
         }
         skip_c23_attributes_at(c, &p);
-        if (p < c->token_count &&
-            (c->tokens[p].type == TK_LBRACE ||
-             (c->tokens[p].type == TK_IDENT &&
-              (skip_c23_attributes_at(c, &(size_t){p + 1}),
-               p + 1 < c->token_count && c->tokens[p + 1].type == TK_LBRACE)))) {
+        zero_cc_consume_packed_attr_at(c, &p); /* __zc_packed__ before the tag */
+        if (p < c->token_count && c->tokens[p].type == TK_IDENT) {
+            p++;
+            skip_c23_attributes_at(c, &p);
+            zero_cc_consume_packed_attr_at(c, &p); /* or between tag and body */
+        }
+        if (p < c->token_count && c->tokens[p].type == TK_LBRACE) {
             zero_cc_stmt_typedef_struct(c);
             return true;
         }
@@ -2164,6 +2162,5 @@ void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena 
         }
     }
 }
-
 
 

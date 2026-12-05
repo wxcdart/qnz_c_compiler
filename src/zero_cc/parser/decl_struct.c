@@ -254,15 +254,26 @@ static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m
     }
 }
 
+bool zero_cc_consume_packed_attr_at(ZeroCCCompiler *c, size_t *pos) {
+    size_t start = *pos;
+    while (*pos < c->token_count && c->tokens[*pos].type == TK_IDENT &&
+           strcmp(c->tokens[*pos].str_val, "__zc_packed__") == 0) (*pos)++;
+    return *pos != start;
+}
+
+bool zero_cc_consume_packed_attr(ZeroCCCompiler *c) {
+    return zero_cc_consume_packed_attr_at(c, &c->token_pos);
+}
+
 ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     ZeroCCType st; memset(&st, 0, sizeof(st));
     st.tag = is_union ? TYPE_UNION : TYPE_STRUCT;
     bool is_packed = (c->default_pack == 1);
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT &&
-           strcmp(c->tokens[c->token_pos].str_val, "__zc_packed__") == 0) {
+    if (c->pending_struct_packed) {
         is_packed = true;
-        c->token_pos++;
+        c->pending_struct_packed = false;
     }
+    is_packed |= zero_cc_consume_packed_attr(c);
     int orig_pack = c->default_pack;
     /* Resolve #pragma pack in effect at this token position */
     c->default_pack = 0;
@@ -382,23 +393,14 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 c->token_pos++;
             }
             c->token_pos++;
-            bool nested_packed = false;
-            while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT &&
-                   strcmp(c->tokens[c->token_pos].str_val, "__zc_packed__") == 0) {
-                nested_packed = true;
-                c->token_pos++;
-            }
+            bool nested_packed = zero_cc_consume_packed_attr(c);
             char inner_tag[128] = "";
             if (c->tokens[c->token_pos].type == TK_IDENT &&
                 strcmp(c->tokens[c->token_pos].str_val, "__zc_packed__") != 0) {
                 snprintf(inner_tag, sizeof(inner_tag), "%s", c->tokens[c->token_pos].str_val);
                 c->token_pos++;
             }
-            while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT &&
-                   strcmp(c->tokens[c->token_pos].str_val, "__zc_packed__") == 0) {
-                nested_packed = true;
-                c->token_pos++;
-            }
+            nested_packed |= zero_cc_consume_packed_attr(c);
             ZeroCCType inner_type;
             memset(&inner_type, 0, sizeof(inner_type));
             inner_type.tag = is_enum ? TYPE_ENUM : (inner_is_union ? TYPE_UNION : TYPE_STRUCT);
@@ -2268,11 +2270,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     }
     if (st.align == 0) st.align = 1;
     if (c->tokens[c->token_pos].type == TK_RBRACE) c->token_pos++;
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT &&
-           strcmp(c->tokens[c->token_pos].str_val, "__zc_packed__") == 0) {
-        is_packed = true;
-        c->token_pos++;
-    }
+    is_packed |= zero_cc_consume_packed_attr(c);
     if (is_packed) {
         st.align = 1;
         st.size = is_union ? max_size : current_offset;

@@ -500,6 +500,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
             }
             if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_INT) c->token_pos++;
         }
+        bool packed_attr = false;
         if (type_tok == TK_STRUCT || type_tok == TK_UNION || type_tok == TK_ENUM) {
             /* GNU aligned(N) between the tag keyword and the tag name:
              * `struct __attribute__((aligned(4))) S { ... };` - consume the
@@ -508,10 +509,14 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 size_t probe = 0;
                 while (zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) { /* skip */ }
             }
+            /* GNU __attribute__((packed)) in the same positions (marker
+             * __zc_packed__): `struct __attribute__((packed)) S`. */
+            packed_attr |= zero_cc_consume_packed_attr(c);
             if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT) {
                 type_start_pos = c->token_pos;
                 c->token_pos++;
             }
+            packed_attr |= zero_cc_consume_packed_attr(c);
         }
         /* C99 6.7.2.1: a block-scope declaration may define its aggregate
          * type inline: `struct S { int x; } v;` / `union { int a; } w;`.
@@ -520,6 +525,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
          * (File-scope definitions go through zero_cc_stmt_typedef_struct.) */
         if ((type_tok == TK_STRUCT || type_tok == TK_UNION) &&
             c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACE) {
+            if (packed_attr) c->pending_struct_packed = true;
             ZeroCCType st = zero_cc_parse_struct_body(c, type_tok == TK_UNION);
             char tag[128];
             if (c->tokens[type_start_pos].type == TK_IDENT) {

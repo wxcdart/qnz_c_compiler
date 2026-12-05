@@ -47,13 +47,18 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
             while (zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) { /* skip */ }
         }
         skip_c23_attributes(c);
+        /* GNU __attribute__((packed)) between the keyword and the tag
+         * (preprocessor marker __zc_packed__): `struct __attribute__((packed)) S`. */
+        bool packed_attr = zero_cc_consume_packed_attr(c);
         char st_name[128] = "";
         if (c->tokens[c->token_pos].type == TK_IDENT) {
             snprintf(st_name, sizeof(st_name), "%s", c->tokens[c->token_pos].str_val);
             c->token_pos++;
         }
         skip_c23_attributes(c);
+        packed_attr |= zero_cc_consume_packed_attr(c);
         if (c->tokens[c->token_pos].type == TK_LBRACE) {
+            if (packed_attr) c->pending_struct_packed = true;
             ZeroCCType st = zero_cc_parse_struct_body(c, is_union);
             /* GNU aligned(N) trailing the struct body:
              * `struct x { ... } __attribute__((aligned(32))) X;`

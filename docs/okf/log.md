@@ -2066,6 +2066,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-05 — Updated `host-runtime-and-portability.md`
 - catch-up: virtual signal.h SIGBUS definition (8492f2f5)
 
+## 2026-12-05 — Updated `frontend-and-types.md`
+- Sprint 293: packed-attr marker consumed at struct-tag positions (c-torture pr70602 cluster), const_eval pure paren-run iterative collapse (limits-exprparen), positional brace-init whole-element fix for arrays of structs (strlen-5)
+
 ## 2026-12-05 — Updated `build-and-verification.md`
 - Sprint 296: avx512_fp16_cvt_test GPF fix - memcpy load instead of an alignment-promising __m256h cast on a uint16_t stack array
 
@@ -2074,3 +2077,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `build-and-verification.md`
 - Sprint 299: ci.yml opt-sweep step shims gcc to /usr/bin/gcc - Bootlin-linked AOT binaries died at startup on the runner's older glibc
+## 2026-12-05 — Updated `frontend-and-types.md`
+- Sprint 293: packed-attr marker consumed at struct-tag positions (c-torture pr70602 cluster), const_eval pure paren-run iterative collapse (limits-exprparen), positional brace-init whole-element fix for arrays of structs (strlen-5)

@@ -26,7 +26,6 @@
  * ranges, designator chains `.a.b = v`) at the same offsets.
  */
 
-
 /* Probe if c->token_pos starts a compound-literal pointer initializer:
  *   [ (cast) ]* & [ ( ) ]* (Type) { ... } [ .member | [idx] ]*
  * Returns true if matched. */
@@ -115,7 +114,6 @@ bool zc_init_member_leaf_count(const ZeroCCStructMember *m, size_t *out) {
 }
 
 /* Placement target of one initializer value at a brace-init level. */
-
 
 /* Leaf index of member mi within struct/union type st (sum of the leaf
  * counts of the preceding members). */
@@ -337,7 +335,11 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                 (el->base->tag == TYPE_INT8 || el->base->tag == TYPE_UINT8)) {
                 out->arr_ctx_off = base_off + ei * el->size;
                 out->arr_ctx_size = el->size;
-            } else if ((el->tag == TYPE_STRUCT || el->tag == TYPE_UNION) && el->members) {
+            } else if ((el->tag == TYPE_STRUCT || el->tag == TYPE_UNION) && el->members &&
+                       !(tok && tok_pos < tok_count && tok[tok_pos].type == TK_LBRACE)) {
+                /* Member-granularity targets are for elided braces and bare
+                 * strings; a '{' opens the whole element's sub-list (c-torture
+                 * execute/strlen-5). */
                 size_t m_start = 0;
                 for (size_t mi = 0; mi < el->member_count; mi++) {
                     const ZeroCCStructMember *m = &el->members[mi];
@@ -611,9 +613,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                     tgt->bit_offset = 0;
                     tgt->bit_width = 0;
                     tgt->advance = (per > 1) ? per : 1;
-                    if (d_range) {
-                        *step = el->size;
-                    }
+                    if (d_range) *step = el->size;
                     if (per <= 1 && (el->tag == TYPE_INT8 || el->tag == TYPE_UINT8) &&
                         arr_size >= (size_t)dlo * el->size) {
                         tgt->arr_ctx_off = arr_start + (size_t)dlo * el->size;
@@ -2165,9 +2165,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         if (tgt.abs_off + 16 <= buf_cap) memcpy(buf + tgt.abs_off + 8, &i64, 8);
                     }
                 }
-                if (cursor) {
-                    *cursor += tgt.advance;
-                }
+                if (cursor) *cursor += tgt.advance;
                 if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
                     c->token_pos++;
                 }
