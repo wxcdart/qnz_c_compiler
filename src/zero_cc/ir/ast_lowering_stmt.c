@@ -31,9 +31,7 @@ static bool zc_stmt_has_label_or_case(ZeroCCASTArena *arena, ASTRef ref, int dep
     if (!arena || ref == AST_NULL || depth > 64) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
-    if (n->tag == NODE_LABEL || n->tag == NODE_CASE || n->tag == NODE_DEFAULT) {
-        return true;
-    }
+    if (n->tag == NODE_LABEL || n->tag == NODE_CASE || n->tag == NODE_DEFAULT) return true;
     if (zc_stmt_has_label_or_case(arena, n->left, depth + 1)) return true;
     if (zc_stmt_has_label_or_case(arena, n->right, depth + 1)) return true;
     if ((n->tag == NODE_IF || n->tag == NODE_TERNARY) &&
@@ -127,6 +125,12 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
     if (!cur_fn || cur_fn->is_variadic) return false;
     if (cur_fn->is_nested && cur_fn->goto_pair_count > 0) return false;
     if (zero_cc_abi_type_uses_sret(c, &cur_fn->return_type)) return false;
+    /* A local whose address was taken may be reachable through a pointer
+     * that outlives this frame: a self tail call re-enters the body and
+     * reinitializes the same slots, and a sibling tail call tears the
+     * frame down. Reject both (20000412-2, 20000706-4/-5). */
+    for (size_t i = 0; i < c->local_count; i++)
+        if (c->locals[i].addr_taken) return false;
 
     /* Callee check */
     ZeroCCASTNode *callee = zero_cc_ast_get(arena, call_node->left);
@@ -514,9 +518,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         aa.goto_label_names[i] = as->goto_labels[i];
         aa.goto_labels[i] = get_or_create_user_ir_label(c, as->goto_labels[i]);
     }
-    if (as->is_goto) {
-        aa.has_memory = 1;
-    }
+    if (as->is_goto) aa.has_memory = 1;
 
     /* --- Clobbers --- */
     for (int i = 0; i < as->clobber_count; i++) {
@@ -569,9 +571,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             c->had_error = 1;
             return;
         }
-        if (cs[off] == '&') {
-            off++;
-        }
+        if (cs[off] == '&') off++;
         char body = cs[off];
         if (cs[off + 1] != '\0' && body != 'r' && body != 'm') {
             diag_report_error_at_token(c, "asm constraint not supported in Phase 1 (r/m/a/b/c/d/S/D)");
@@ -1772,9 +1772,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
 }
 
 void lower_stmt_static_assert(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
-    if (node && node->left != AST_NULL) {
-        lower_expr(c, arena, node->left);
-    }
+    if (node && node->left != AST_NULL) lower_expr(c, arena, node->left);
 }
 
 void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {

@@ -4,8 +4,8 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-05T13:02:51Zgenerated: antigravity-agent
-verified: engineering-lead
+timestamp: 2026-12-05T14:05:21Z
+generated: antigravity-agentverified: engineering-lead
 status: active
 ---
 
@@ -287,6 +287,7 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
   - Recursively audits call argument expressions (`zc_expr_has_local_addr`) to guarantee no pointer to the caller's stack frame escapes to the callee.
   - Lowers sibling calls with `ZC_CALL_FLAG_SIBLING`: tears down caller's stack frame (restores callee-saved registers and stack pointer via `emit_leave` / `leave`) and emits a direct tail jump (`jmp <callee>` or JIT relocation via `emit_tail_jmp`).
   - Enables deep mutual recursion with $O(1)$ stack space.
+- **Address-taken locals disqualify both paths (Sprint 300)**: if any local's address was taken anywhere in the function (the prescan's `addr_taken`), TCO is refused. A self tail call re-enters the body and reinitializes the same slots, so a pointer captured in the previous iteration silently aliases the new one (c-torture `20000412-2`); a sibling tail call tears the frame down before the callee runs, so an earlier-escaped pointer dangles (`20000706-4`, `20000706-5`).
 
 ### Classical Reverse-Mark Aggressive Dead Code Elimination (ADCE, Sprint 230)
 - Registered at priority 54 (`opt_adce.c`), operating on CFG post-dominator analysis.

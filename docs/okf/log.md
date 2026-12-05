@@ -4,8 +4,9 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T13:42:44Zgenerated: antigravity-agentverified: engineering-lead
-status: active
+timestamp: 2026-12-05T14:05:21Z
+generated: antigravity-agent
+verified: engineering-leadstatus: active
 ---
 
 # ZeroCC OKF Bundle Log
@@ -2083,3 +2084,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `optimization-passes.md`
 - Sprint 297: exclude bit-field structs from SROA - independent slots drop RMW masking semantics (fixes torture 921016-1, 20031211-2, compndlit-1)
+
+## 2026-12-05 — Updated `optimization-passes.md`
+- Sprint 300: TCO refuses functions with address-taken locals; fixes c-torture 20000412-2, 20000706-4, 20000706-5
