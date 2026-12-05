@@ -663,7 +663,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
                 fprintf(f, "%s zmm%u, zmm%u%s", ir_opcode_name(instr->op), instr->temp_dest, instr->temp_src1, instr->cond == 2 ? "{k1}{z}" : (instr->cond == 1 ? "{k1}" : ""));
                 break;
             case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT:
-            case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_ADD: case OP_SVE_SUB:
+            case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_PSTORE: case OP_SVE_PLOAD: case OP_SVE_ADD: case OP_SVE_SUB:
             case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR:
             case OP_SVE_EOR: case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB:
             case OP_SVE_SMINV: case OP_SVE_SMAXV: case OP_SVE_FMINV: case OP_SVE_FMAXV:

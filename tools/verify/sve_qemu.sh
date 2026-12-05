@@ -1,21 +1,24 @@
 #!/bin/sh
 # Build test/sve_qemu/*.c and test/jit/sve_test.c with zerocc --target aarch64 at
 # -O0..-O3 and run them under qemu-user with SVE vector lengths 128/256/512.
-# Self-checking: exit code 0. Verified with qemu 10.0.13; skips cleanly if absent.
+# Each file builds twice: default (fixed-width fallback) and -msve (hardware P-register
+# path, Sprint 315). Self-checking: exit code 0. Verified with qemu 10.0.13; skips cleanly if absent.
 ZC=${ZC:-build/bin/zerocc}
 Q=$(command -v qemu-aarch64 || command -v qemu-aarch64-static)
 if [ -z "$Q" ]; then echo "sve_qemu: SKIP (no qemu-aarch64)"; exit 0; fi
 fail=0; n=0; out=/tmp/sve_qemu_$$.bin
 for f in test/sve_qemu/*.c test/jit/sve_test.c; do
+ for MS in "" "-msve -Wno-sve-fallback"; do
   for O in 0 1 2 3; do
-    if ! $ZC -O$O --target aarch64 "$f" -o $out >$out.log 2>&1; then
-      echo "FAIL (build) $f -O$O"; head -5 $out.log; fail=1; continue; fi
+    if ! $ZC -O$O --target aarch64 $MS "$f" -o $out >$out.log 2>&1; then
+      echo "FAIL (build) $f -O$O $MS"; head -5 $out.log; fail=1; continue; fi
     for vl in 16 32 64; do
       res=$($Q -cpu max,sve-default-vector-length=$vl $out 2>&1); rc=$?
       n=$((n+1))
-      if [ $rc -ne 0 ]; then echo "FAIL rc=$rc $f -O$O VL=$((vl*8))"; echo "$res" | head -5; fail=1; fi
+      if [ $rc -ne 0 ]; then echo "FAIL rc=$rc $f -O$O $MS VL=$((vl*8))"; echo "$res" | head -5; fail=1; fi
     done
   done
+ done
 done
 rm -f $out $out.log
 [ $fail -eq 0 ] && echo "sve_qemu: $n runs ok"

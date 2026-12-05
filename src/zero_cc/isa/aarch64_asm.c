@@ -1662,6 +1662,9 @@ static void aarch64_emit_sve_pfalse_asm(ZeroCCCompiler *c, int pd, FILE *out) {
     fprintf(out, "\tpfalse\tp%d.b\n", pd & 0xF);
 }
 
+static void aarch64_emit_sve_pstr_asm(ZeroCCCompiler *c, int pn, int base, FILE *out) { fprintf(out, "\tstr\tp%d, [%s]\n", pn & 0xF, BE(c)->core.get_hw_reg_name(base)); }
+static void aarch64_emit_sve_pldr_asm(ZeroCCCompiler *c, int pn, int base, FILE *out) { fprintf(out, "\tldr\tp%d, [%s]\n", pn & 0xF, BE(c)->core.get_hw_reg_name(base)); }
+
 static void aarch64_emit_sve_whilelt_asm(ZeroCCCompiler *c, int pd, int esz, int r1, int r2, FILE *out) {
     static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
     const char *r1_name = BE(c)->core.get_hw_reg_name(r1);
@@ -2316,6 +2319,8 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     /* SVE */
     be->sve->emit_sve_ptrue_asm = aarch64_emit_sve_ptrue_asm;
     be->sve->emit_sve_pfalse_asm = aarch64_emit_sve_pfalse_asm;
+    be->sve->emit_sve_pstr_asm = aarch64_emit_sve_pstr_asm;
+    be->sve->emit_sve_pldr_asm = aarch64_emit_sve_pldr_asm;
     be->sve->emit_sve_whilelt_asm = aarch64_emit_sve_whilelt_asm;
     be->sve->emit_sve_cnt_asm = aarch64_emit_sve_cnt_asm;
     be->sve->emit_sve_ld1_asm = aarch64_emit_sve_ld1_asm;

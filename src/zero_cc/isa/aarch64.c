@@ -1538,6 +1538,10 @@ static void aarch64_emit_sve_pfalse(ZeroCCCompiler *c, int pd) {
     arm64_emit_u32(c, 0x2518e400 | ((uint32_t)pd & 0xF));
 }
 
+/* STR/LDR Pt,[Xn]: SVE predicate spill and fill. */
+static void aarch64_emit_sve_pstr(ZeroCCCompiler *c, int pn, int base) { arm64_emit_u32(c, 0xe5800000 | ((uint32_t)(base & 0x1F) << 5) | ((uint32_t)pn & 0xF)); }
+static void aarch64_emit_sve_pldr(ZeroCCCompiler *c, int pn, int base) { arm64_emit_u32(c, 0x85800000 | ((uint32_t)(base & 0x1F) << 5) | ((uint32_t)pn & 0xF)); }
+
 static void aarch64_emit_sve_whilelt(ZeroCCCompiler *c, int pd, int esz, int r1, int r2) {
     arm64_emit_u32(c, 0x25201400 | ((esz & 3) << 22) | ((r2 & 0x1F) << 16) | ((r1 & 0x1F) << 5) | ((uint32_t)pd & 0xF));
 }
@@ -1548,12 +1552,12 @@ static void aarch64_emit_sve_cnt(ZeroCCCompiler *c, int rd, int esz, int pat) {
 }
 
 static void aarch64_emit_sve_ld1(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz) {
-    uint32_t base_enc = (esz == 0) ? 0xa400a000 : (esz == 1 ? 0xa440a000 : (esz == 2 ? 0xa540a000 : 0xa5e0a000));
+    uint32_t base_enc = (esz == 0) ? 0xa400a000 : (esz == 1 ? 0xa4a0a000 : (esz == 2 ? 0xa540a000 : 0xa5e0a000));
     arm64_emit_u32(c, base_enc | (((uint32_t)offset & 0xF) << 16) | (((uint32_t)pg & 7) << 10) | ((base & 0x1F) << 5) | (zt & 0x1F));
 }
 
 static void aarch64_emit_sve_st1(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz) {
-    uint32_t base_enc = (esz == 0) ? 0xe400e000 : (esz == 1 ? 0xe440e000 : (esz == 2 ? 0xe540e000 : 0xe5e0e000));
+    uint32_t base_enc = (esz == 0) ? 0xe400e000 : (esz == 1 ? 0xe4a0e000 : (esz == 2 ? 0xe540e000 : 0xe5e0e000));
     arm64_emit_u32(c, base_enc | (((uint32_t)offset & 0xF) << 16) | (((uint32_t)pg & 7) << 10) | ((base & 0x1F) << 5) | (zt & 0x1F));
 }
 
@@ -2609,6 +2613,8 @@ static ZeroCCBackendSIMD128 aarch64_simd128 = {
 static ZeroCCBackendSVE aarch64_sve = {
     .emit_sve_ptrue = aarch64_emit_sve_ptrue,
     .emit_sve_pfalse = aarch64_emit_sve_pfalse,
+    .emit_sve_pstr = aarch64_emit_sve_pstr,
+    .emit_sve_pldr = aarch64_emit_sve_pldr,
     .emit_sve_whilelt = aarch64_emit_sve_whilelt,
     .emit_sve_cnt = aarch64_emit_sve_cnt,
     .emit_sve_ld1 = aarch64_emit_sve_ld1,

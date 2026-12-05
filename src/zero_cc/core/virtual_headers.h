@@ -2612,7 +2612,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#include <stdint.h>\n"
             "typedef float float32_t;\n"
             "typedef double float64_t;\n"
-            "typedef uint64_t svbool_t;\n"
+            "#ifdef __ARM_FEATURE_SVE\ntypedef uint8_t svbool_t __attribute__((__vector_size__(64)));\n#else\ntypedef uint64_t svbool_t;\n#endif\n"
             "enum svpattern { SV_POW2 = 0, SV_VL1 = 1, SV_VL2 = 2, SV_VL3 = 3, SV_VL4 = 4, SV_VL5 = 5, SV_VL6 = 6, SV_VL7 = 7, SV_VL8 = 8, SV_VL16 = 9, SV_VL32 = 10, SV_VL64 = 11, SV_VL128 = 12, SV_VL256 = 13, SV_MUL4 = 29, SV_MUL3 = 30, SV_ALL = 31 };\n"
             "typedef int8_t svint8_t __attribute__((__vector_size__(64)));\n"
             "typedef uint8_t svuint8_t __attribute__((__vector_size__(64)));\n"

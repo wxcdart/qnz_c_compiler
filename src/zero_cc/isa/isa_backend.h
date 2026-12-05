@@ -872,6 +872,8 @@ typedef struct {
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue_asm)(ZeroCCCompiler *c, int pd, int esz, int pat, FILE *out);
     void (*emit_sve_pfalse_asm)(ZeroCCCompiler *c, int pd, FILE *out);
+    void (*emit_sve_pstr_asm)(ZeroCCCompiler *c, int pn, int base, FILE *out);
+    void (*emit_sve_pldr_asm)(ZeroCCCompiler *c, int pn, int base, FILE *out);
     void (*emit_sve_whilelt_asm)(ZeroCCCompiler *c, int pd, int esz, int r1, int r2, FILE *out);
     void (*emit_sve_cnt_asm)(ZeroCCCompiler *c, int rd, int esz, int pat, FILE *out);
     void (*emit_sve_ld1_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz, FILE *out);
@@ -890,6 +892,8 @@ typedef struct {
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue)(ZeroCCCompiler *c, int pd, int esz, int pat);
     void (*emit_sve_pfalse)(ZeroCCCompiler *c, int pd);
+    void (*emit_sve_pstr)(ZeroCCCompiler *c, int pn, int base);
+    void (*emit_sve_pldr)(ZeroCCCompiler *c, int pn, int base);
     void (*emit_sve_whilelt)(ZeroCCCompiler *c, int pd, int esz, int r1, int r2);
     void (*emit_sve_cnt)(ZeroCCCompiler *c, int rd, int esz, int pat);
     void (*emit_sve_ld1)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz);

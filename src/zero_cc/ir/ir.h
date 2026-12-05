@@ -700,6 +700,7 @@ typedef enum {
     OP_SVE_SMAXV,      /* sve signed max reduction */
     OP_SVE_FMINV,      /* sve float min reduction */
     OP_SVE_FMAXV,      /* sve float max reduction */
+    OP_SVE_PSTORE, OP_SVE_PLOAD, /* sve predicate Pn (cond) spill to and fill from [src1] */
     OP_ASAN_CHECK,     /* target-side AddressSanitizer memory access check */
     /* AVX-512VL 128-bit & 256-bit Vector Length Extensions (Sprint 286) */
     OP_V128_MASK_ADDPS,
@@ -1135,16 +1136,13 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_SUBPD_BCAST: return "V512_SUBPD_BCAST";
         case OP_V512_MULPD_BCAST: return "V512_MULPD_BCAST";
         case OP_V512_DIVPD_BCAST: return "V512_DIVPD_BCAST";
-        case OP_SVE_PTRUE: return "SVE_PTRUE";
-        case OP_SVE_PFALSE: return "SVE_PFALSE";
+        case OP_SVE_PTRUE: return "SVE_PTRUE"; case OP_SVE_PFALSE: return "SVE_PFALSE";
         case OP_SVE_WHILELT: return "SVE_WHILELT";
         case OP_SVE_CNT: return "SVE_CNT";
         case OP_SVE_LD1: return "SVE_LD1";
         case OP_SVE_ST1: return "SVE_ST1";
-        case OP_SVE_ADD: return "SVE_ADD";
-        case OP_SVE_SUB: return "SVE_SUB";
-        case OP_SVE_MUL: return "SVE_MUL";
-        case OP_SVE_DIV: return "SVE_DIV";
+        case OP_SVE_ADD: return "SVE_ADD"; case OP_SVE_SUB: return "SVE_SUB";
+        case OP_SVE_MUL: return "SVE_MUL"; case OP_SVE_DIV: return "SVE_DIV";
         case OP_SVE_AND: return "SVE_AND";
         case OP_SVE_ORR: return "SVE_ORR";
         case OP_SVE_EOR: return "SVE_EOR";
@@ -1253,6 +1251,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_SVE_SMAXV: return "SVE_SMAXV";
         case OP_SVE_FMINV: return "SVE_FMINV";
         case OP_SVE_FMAXV: return "SVE_FMAXV";
+        case OP_SVE_PSTORE: return "SVE_PSTORE"; case OP_SVE_PLOAD: return "SVE_PLOAD";
         case OP_ASAN_CHECK: return "ASAN_CHECK";
         case OP_V128_MASK_ADDPS: return "V128_MASK_ADDPS";
         case OP_V128_MASK_SUBPS: return "V128_MASK_SUBPS";
@@ -1463,7 +1462,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_ADDPD_ROUND: case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND:
         case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST:
         case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST:
-        case OP_SVE_LD1: case OP_SVE_ST1:
+        case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_PSTORE: case OP_SVE_PLOAD:
         case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV:
         case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR:
         case OP_SVE_CMP: case OP_SVE_ADDV:
@@ -1622,7 +1621,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
         case OP_V128_SCATTER:
         case OP_V512_SCATTERDPS: case OP_V512_PSCATTERDD:
         case OP_V512_SCATTERQPD: case OP_V512_PSCATTERQQ:
-        case OP_SVE_ST1:
+        case OP_SVE_ST1: case OP_SVE_PSTORE:
         case OP_RVV_VSE: case OP_RVV_VSSE: case OP_RVV_VSUXEI:
             return IR_OPF_MEM_WRITE_EXT;
 

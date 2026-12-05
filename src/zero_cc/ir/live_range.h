@@ -841,6 +841,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_KMOVW_TO_K1 ||
                     instr->op == OP_KMOVW_TO_K ||
                     instr->op == OP_SVE_LD1 || instr->op == OP_SVE_ST1 ||
+                    instr->op == OP_SVE_PSTORE || instr->op == OP_SVE_PLOAD ||
                     instr->op == OP_RVV_VLE || instr->op == OP_RVV_VSE ||
                     instr->op == OP_RVV_VLSE || instr->op == OP_RVV_VLUXEI ||
                     instr->op == OP_RVV_VSETVLI || instr->op == OP_RVV_VMV_V_X ||

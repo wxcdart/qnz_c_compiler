@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T22:33:02Z
+timestamp: 2026-12-05T22:47:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2130,3 +2130,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `optimization-passes.md`
 - Sprint 314: pass pipeline Strategy, per-(level, ISA) pipelines from the catalog (SVE A3)
+
+## 2026-12-05 — Updated `isa-backends.md`
+- Sprint 315: SVE predicate spill model on the -msve path (PSTORE/PLOAD, svbool_t as a 64-byte slot), LD1H/ST1H encoding fix, sve_qemu runs -msve

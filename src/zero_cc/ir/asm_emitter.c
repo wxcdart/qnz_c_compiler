@@ -12,6 +12,7 @@
 #include <string.h>
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
+#include "zero_cc/ir/sve_pred_emit.h"
 #include "zero_cc/isa/isa_backend.h"
 
 /* Get physical register for a temporary */
@@ -2015,34 +2016,33 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         /* ARM SVE Scalable Vector Extension (Sprint 203) */
         case OP_SVE_PTRUE:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_ptrue_asm)) BE(c)->sve->emit_sve_ptrue_asm(c, phys_dst, instr->imm, (int)instr->imm64, out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_ptrue_asm)) BE(c)->sve->emit_sve_ptrue_asm(c, instr->cond & 0xF, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_PFALSE:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_pfalse_asm)) BE(c)->sve->emit_sve_pfalse_asm(c, phys_dst, out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_pfalse_asm)) BE(c)->sve->emit_sve_pfalse_asm(c, instr->cond & 0xF, out);
             return;
         case OP_SVE_WHILELT:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_whilelt_asm)) BE(c)->sve->emit_sve_whilelt_asm(c, phys_dst, instr->imm, phys_src1, phys_src2, out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_whilelt_asm)) BE(c)->sve->emit_sve_whilelt_asm(c, instr->cond & 0xF, instr->imm, phys_src1, phys_src2, out);
             return;
         case OP_SVE_CNT:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_cnt_asm)) BE(c)->sve->emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, out);
-            return;
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_cnt_asm)) BE(c)->sve->emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, out); return;
         case OP_SVE_LD1:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_ld1_asm)) BE(c)->sve->emit_sve_ld1_asm(c, phys_dst, 0, phys_src1, 0, instr->imm, out);
-            return;
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_ld1_asm)) BE(c)->sve->emit_sve_ld1_asm(c, phys_dst, instr->cond & 7, phys_src1, 0, instr->imm, out); return;
         case OP_SVE_ST1:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_st1_asm)) BE(c)->sve->emit_sve_st1_asm(c, phys_src2, 0, phys_src1, 0, instr->imm, out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_st1_asm)) BE(c)->sve->emit_sve_st1_asm(c, phys_src2, instr->cond & 7, phys_src1, 0, instr->imm, out); return;
+        case OP_SVE_PSTORE: case OP_SVE_PLOAD:
+            zc_sve_pred_mem_emit(c, instr, phys_src1, out);
             return;
         case OP_SVE_ADD:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_add_asm)) BE(c)->sve->emit_sve_add_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
-            return;
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_add_asm)) BE(c)->sve->emit_sve_add_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out); return;
         case OP_SVE_SUB:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_sub_asm)) BE(c)->sve->emit_sve_sub_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_sub_asm)) BE(c)->sve->emit_sve_sub_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_MUL:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_mul_asm)) BE(c)->sve->emit_sve_mul_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_mul_asm)) BE(c)->sve->emit_sve_mul_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_DIV:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_div_asm)) BE(c)->sve->emit_sve_div_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_div_asm)) BE(c)->sve->emit_sve_div_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_AND:
             if ((BE(c)->sve && BE(c)->sve->emit_sve_and_asm)) BE(c)->sve->emit_sve_and_asm(c, phys_dst, phys_src1, phys_src2, out);
@@ -2054,10 +2054,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if ((BE(c)->sve && BE(c)->sve->emit_sve_eor_asm)) BE(c)->sve->emit_sve_eor_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
         case OP_SVE_CMP:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_cmp_asm)) BE(c)->sve->emit_sve_cmp_asm(c, phys_dst, 0, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_cmp_asm)) BE(c)->sve->emit_sve_cmp_asm(c, (instr->cond >> 4) & 0xF, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)(instr->imm64 & 0xFF), (int)((instr->imm64 >> 8) & 1), out);
             return;
         case OP_SVE_ADDV:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_addv_asm)) BE(c)->sve->emit_sve_addv_asm(c, phys_dst, 0, phys_src1, instr->imm, (int)instr->imm64, out);
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_addv_asm)) BE(c)->sve->emit_sve_addv_asm(c, phys_dst, instr->cond & 7, phys_src1, instr->imm, (int)instr->imm64, out);
             return;
         case OP_SVE_QADD:
             if ((BE(c)->sve && BE(c)->sve->emit_sve_qadd_asm)) BE(c)->sve->emit_sve_qadd_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
