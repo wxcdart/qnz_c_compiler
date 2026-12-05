@@ -43,7 +43,12 @@ def one(src, lvl, tmp, timeout):
     base = os.path.join(tmp, os.path.basename(src)[:-2] + ".O%d" % lvl)
     if run([ZC, "-O%d" % lvl, "-S"] + INC + ["-o", base + ".s", src], timeout)[0] != 0:
         return "skip", "-S failed"
-    if run(["gcc", "-no-pie", "-w", "-o", base + ".exe", base + ".s", "-lm", "-lpthread", "-ldl"], timeout)[0] != 0:
+    # Static link: the CI-pinned Bootlin glibc tags some libm symbols
+    # (e.g. sqrtf) at the toolchain's own glibc version, which the runner's
+    # older system glibc cannot provide - the text binary then dies at
+    # startup (rc=1, no output) even though the code is identical.
+
+    if run(["gcc", "-no-pie", "-static", "-w", "-o", base + ".exe", base + ".s", "-lm", "-lpthread", "-ldl"], timeout)[0] != 0:
         return "skip", "link failed"
     txt = run([base + ".exe"], timeout)
     if txt[0] is None:
