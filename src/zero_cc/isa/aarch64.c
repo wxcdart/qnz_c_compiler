@@ -1620,7 +1620,7 @@ static void aarch64_emit_sve_cmp(ZeroCCCompiler *c, int pd, int pg, int zn, int 
         uint32_t op = (cond == 1) ? 0x65804010 : 0x65806000;
         arm64_emit_u32(c, op | pp | ((esz == 3 ? 1 : 0) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5));
     } else {
-        uint32_t op = (cond == 1) ? 0x24808010 : 0x2480a000;
+        uint32_t op = (cond == 1) ? 0x24008010 : 0x2400a000;
         arm64_emit_u32(c, op | pp | ((esz & 3) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5));
     }
 }

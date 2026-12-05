@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-05T22:47:41Z
+timestamp: 2026-12-05T23:04:24Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -820,3 +820,4 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
 - **Implemented (AVX-512 FP16 complex)**: `OP_V512_FMADDCPH/FCMADDCPH/MULCPH/CMULCPH` (`vfmaddcph`/`vfcmaddcph` EVEX MAP6 F3/F2 W0 56, `vfmulcph`/`vfcmulcph` MAP6 F3/F2 W0 D6). Each 32-bit lane is one complex half pair (re low, im high); fcmadd/cmul use the conjugate of the second operand. The hardware raises #UD when the destination equals a source, so `x86_emit_v512_complex_ph` (and the asm twin) computes into the reserved scratch `zmm31` (x86-64 allocates only zmm0-15) and copies back whenever dst aliases a source; accumulating and merge-masked forms seed the scratch with the old dst. Intrinsics: `_mm512_{fmadd,fcmadd,mul,cmul}_pch` with the plain hardware op; mask/mask3/maskz forms are per-pair merges in the header. Software fallback without `-mavx512fp16` does the complex math in double and rounds once to half. Test: `test/jit/avx512_fp16_complex_test.c` (the alias path was also validated by temporarily forcing it on every op).
 - Sprint 313: aarch64 SVE emitters (machine-code and text twins) honor the pd and pg predicate parameters (P0-P7) instead of hardcoding P0; the machine-code cmp used P1 as its governing predicate while the text twin used P0, now both use pg. Lowering still passes 0, so only cmp output changes. New unit test sve_pred_emit_test
 - Sprint 315: SVE predicate spill model on the `-msve` path. Two live predicates now work: each consumer reloads its own predicate instead of using whichever was defined last. New opcodes OP_SVE_PSTORE and OP_SVE_PLOAD with STR/LDR predicate emitters in both aarch64 twins; fixed the LD1H and ST1H machine-code words (element size 1 used the LD1B and ST1B-to-.s encodings); sve_qemu.sh now also runs every test with -msve. Tests sve_pred_spill_test (unit) and sve_pred_live (qemu)
+- Sprint 316: aarch64 SVE integer compare (CMPGT/CMPEQ, machine-code twin) base encodings no longer carry the 32-bit size bit (0x24008010 and 0x2400a000 before the esz field), so esz 0..3 produce the correct element size instead of always .s. sve_pred_spill_test pins the cmp words for esz 0..3. Predicate-logic builtins (svand_b_z and friends) are deferred to the next SVE sprint.

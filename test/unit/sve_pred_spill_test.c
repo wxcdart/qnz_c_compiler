@@ -50,6 +50,13 @@ int main(void) {
     c->text_section.length = 0; S->emit_sve_pldr(c, 7, 30); expect_word("ldr p7,[x30]", last_word(c), 0x858003c7u);
     c->text_section.length = 0; S->emit_sve_ld1(c, 3, 0, 1, 0, 1); expect_word("ld1h z3,p0/z,[x1]", last_word(c), 0xa4a0a023u);
     c->text_section.length = 0; S->emit_sve_st1(c, 3, 0, 1, 0, 1); expect_word("st1h z3,p0,[x1]", last_word(c), 0xe4a0e023u);
+    /* Integer cmp used the 32-bit size bits for every element size (Sprint 316). */
+    for (int e = 0; e < 4; e++) {
+        c->text_section.length = 0; S->emit_sve_cmp(c, 0, 0, 4, 5, e, 1, 0);
+        expect_word("cmpgt size", last_word(c), 0x24058090u | ((uint32_t)e << 22));
+        c->text_section.length = 0; S->emit_sve_cmp(c, 0, 0, 4, 5, e, 0, 0);
+        expect_word("cmpeq size", last_word(c), 0x2405a080u | ((uint32_t)e << 22));
+    }
     expect_text(c, "pstr", S->emit_sve_pstr_asm, 1, 1, "str", "p1");
     expect_text(c, "pldr", S->emit_sve_pldr_asm, 2, 1, "ldr", "p2");
     if (failures) { printf("SVE predicate spill tests FAILED: %d\n", failures); return 1; }
