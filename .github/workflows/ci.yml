@@ -56,7 +56,12 @@ jobs:
         run: python3 tools/verify/style_check.py
 
       - name: Build
-        run: make -j"$(nproc)" build/bin/zerocc
+        # Bootlin gcc (PATH-first reference compiler) is configured
+        # --disable-decimal-float, so zero_rt/core/soft_decimal.c cannot
+        # build through it.  Compile that one object with the runner's
+        # DFP-capable system gcc against the same musl specs (created by
+        # the musl-gcc prerequisite before this object compiles).
+        run: make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
 
       - name: Unit and regression tests
         run: make test

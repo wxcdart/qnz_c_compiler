@@ -305,11 +305,17 @@ $(JIT_SOFT_QUAD_OBJ): zero_rt/core/soft_quad.c $(ZC_CC)
 
 # Same pattern for the C23 decimal runtime: the x86-64 decimal model
 # lowers _Decimal arithmetic to __bid_* helpers, and the JIT resolves
-# them from this host-compiled object (the host gcc supports DFP).
+# them from this host-compiled object.  This file uses real _Decimal
+# types, so its compiler must support decimal float: CI's pinned
+# Bootlin reference gcc is built --disable-decimal-float, so the
+# workflow passes ZC_DFP_CC pointing at the runner's DFP-capable
+# system gcc (with the same musl specs).  Defaults to $(ZC_CC);
+# local conda/Ubuntu gcc builds are unchanged.
+ZC_DFP_CC ?= $(ZC_CC)
 JIT_SOFT_DECIMAL_OBJ := $(BUILD_DIR)/obj/zero_rt/jit_soft_decimal.o
 $(JIT_SOFT_DECIMAL_OBJ): zero_rt/core/soft_decimal.c $(ZC_CC)
 	@mkdir -p $(dir $@)
-	$(ZC_CC) $(CFLAGS) -c $< -o $@
+	$(ZC_DFP_CC) $(CFLAGS) -c $< -o $@
 
 # zero_rt's own dlfcn (host side): musl's dlopen/dlsym/dlclose/dlerror are
 # static-build stubs that the toolchain strips from libc.a, so this object
