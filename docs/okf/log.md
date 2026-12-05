@@ -4,8 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T13:42:44Zgenerated: antigravity-agent
-verified: engineering-lead
+timestamp: 2026-12-05T13:42:44Zgenerated: antigravity-agentverified: engineering-lead
 status: active
 ---
 
@@ -2081,3 +2080,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `frontend-and-types.md`
 - Sprint 295: braced struct-member initializer values resolve to the whole member (scalar-element members such as char a[4]); fixes sibling-brace leak on all three init paths
+
+## 2026-12-05 — Updated `optimization-passes.md`
+- Sprint 297: exclude bit-field structs from SROA - independent slots drop RMW masking semantics (fixes torture 921016-1, 20031211-2, compndlit-1)

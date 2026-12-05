@@ -4,8 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-05T11:47:31Z
-generated: antigravity-agent
+timestamp: 2026-12-05T13:02:51Zgenerated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
@@ -300,6 +299,7 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
   - Scans local variable declarations in `decl_local.c` and `ast_lowering.c` for non-escaping, non-address-taken structs (`is_sroa`).
   - Replaces aggregate struct allocations with individual 8-byte aligned scalar member slots (`sroa_offsets[m]`).
   - Lowers member accesses, stores, and increments directly to scalar slots, exposing fields to Mem2Reg, CopyProp, CSE, and GVN.
+  - Excludes structs with bit-field members (Sprint 297): a bit-field is read-modify-write on a shared storage unit with width masking and sign extension, so an independent slot miscompiles it (c-torture execute/921016-1, execute/20031211-2, execute/compndlit-1).
 - **Dead Store Elimination (DSE)**:
   - Backward dataflow analysis (`opt_dse.c`) on CFG over non-escaping scalar locals and SROA slots.
   - Slices stores overwritten by subsequent stores to the same slot without an intervening read.

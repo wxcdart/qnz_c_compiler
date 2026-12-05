@@ -157,9 +157,7 @@ static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
             if (n->s.str) {
                 for (size_t i = 0; i < c->local_count; i++) {
                     ZeroCCSym *s = &c->locals[i];
-                    if (s->name[0] && strcmp(s->name, n->s.str) == 0) {
-                        s->has_bare_use = true;
-                    }
+                    if (s->name[0] && strcmp(s->name, n->s.str) == 0) { s->has_bare_use = true; }
                 }
             }
             break;
@@ -452,6 +450,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 ok = false;
                 break;
             }
+            /* Bit-fields need RMW on the shared unit; SROA slots drop
+             * masking (c-torture 921016-1, 20031211-2, compndlit-1). */
+            if (s->type.members[m].is_bitfield) { ok = false; break; }
             /* 16-byte scalar members (__int128, __float128,
              * _Decimal128) do not fit the 8-byte SROA slot model:
              * their loads/stores use the contiguous-object paths. */
@@ -547,9 +548,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     /* C99 complex parameters consume TWO consecutive FP
                      * argument registers and need an addressable frame
                      * object (address-form value) - no promotion. */
-                    if (zero_cc_type_is_complex(&sym->type)) {
-                        can_promote_params = false; break;
-                    }
+                    if (zero_cc_type_is_complex(&sym->type)) { can_promote_params = false; break; }
                     /* _Float16 (FP-register ABI): the promoted-vreg model
                      * holds binary16 bits in a GPR temp, but the argument
                      * arrives in an FP register - use the frame path
