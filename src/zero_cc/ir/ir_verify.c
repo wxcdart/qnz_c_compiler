@@ -58,6 +58,24 @@ static int op_targets_label(uint16_t op) {
 static int bit_get(const uint64_t *bs, size_t i) { return (int)((bs[i >> 6] >> (i & 63)) & 1u); }
 static void bit_set(uint64_t *bs, size_t i) { bs[i >> 6] |= (uint64_t)1 << (i & 63); }
 
+/* SVE operand roles (Sprint 312). Predicates are not temps yet: PTRUE/PFALSE/
+ * WHILELT and ST1 define no temp, every other OP_SVE_* defines temp_dest. pred_def
+ * and pred_use record the implicit-predicate role for A2; no ordering check is
+ * made because svbool_t is a plain value and the emitters materialize P0 themselves. */
+static int sve_role(uint16_t op, int *pred_def, int *pred_use) {
+    *pred_def = *pred_use = 0;
+    switch ((Opcode)op) {
+    case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT: *pred_def = 1; return 0;
+    case OP_SVE_ST1: *pred_use = 1; return 0;
+    case OP_SVE_LD1: case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV:
+    case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_SMINV: case OP_SVE_SMAXV:
+    case OP_SVE_FMINV: case OP_SVE_FMAXV: *pred_use = 1; return 1;
+    case OP_SVE_CNT: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR:
+    case OP_SVE_QADD: case OP_SVE_QSUB: return 1;
+    default: return -1;
+    }
+}
+
 int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage) {
     if (!buf || n == 0) return 0;
     const size_t ntemps = next_temp_id > 0 ? (size_t)next_temp_id : 0;
@@ -81,6 +99,13 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
 
     /* Pass 1: duplicate labels, block leaders. */
     leader[0] = 1;
+    for (size_t i = 0; i < n; i++) {
+        int pd, pu, r = sve_role(buf[i].op, &pd, &pu);
+        if (r < 0) continue;
+        int has = buf[i].temp_dest != TEMP_NONE;
+        if (r && !has) REPORT(i, "%s: SVE op must define temp_dest", ir_opcode_name((Opcode)buf[i].op));
+        if (!r && has) REPORT(i, "%s: SVE op defines no temp but temp_dest is set", ir_opcode_name((Opcode)buf[i].op));
+    }
     for (size_t i = 0; i < n; i++) {
         const Instr *in = &buf[i];
         if (in->op == OP_DEAD) continue;

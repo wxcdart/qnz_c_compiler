@@ -183,6 +183,24 @@ int main(void) {
         check("undefined label target", b, 2, 1);
     }
 
+    /* SVE operand roles (Sprint 312): ST1/WHILELT define no temp; LD1/ADD define temp_dest. */
+    {
+        Instr b[] = {
+            mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_MOV_IMM, 21, TEMP_NONE, TEMP_NONE, 0),
+            mk(OP_SVE_WHILELT, TEMP_NONE, 20, 21, 0), mk(OP_SVE_LD1, 22, 20, TEMP_NONE, 0),
+            mk(OP_SVE_ADD, 23, 22, 22, 0), mk(OP_SVE_ST1, TEMP_NONE, 20, 23, 0),
+        };
+        check("well-formed SVE ops", b, 6, 0);
+    }
+    {
+        Instr b[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_SVE_ST1, 30, 20, 20, 0) };
+        check("SVE ST1 with a temp_dest", b, 2, 1);
+    }
+    {
+        Instr b[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_SVE_LD1, TEMP_NONE, 20, TEMP_NONE, 0) };
+        check("SVE LD1 without a temp_dest", b, 2, 1);
+    }
+
     if (failures) {
         printf("IR verifier tests FAILED: %d\n", failures);
         return 1;

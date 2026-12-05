@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T17:35:54Z
+timestamp: 2026-12-05T18:08:54Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2121,3 +2121,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `build-and-verification.md`
 - Sprint 311: AVX-512 jit tests without a host-CPU guard now skip on non-AVX-512 runners; fixes CI failure on e39fd798
+
+## 2026-12-05 — Updated `ir-and-regalloc.md`
+- Sprint 312: verifier checks OP_SVE_* operand roles (SVE A1, narrowed: predicates are not temps yet)
