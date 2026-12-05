@@ -4,9 +4,10 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T15:21:33Z
+timestamp: 2026-12-05T15:41:26Z
 generated: antigravity-agent
-verified: engineering-leadstatus: active
+verified: engineering-lead
+status: active
 ---
 
 # ZeroCC OKF Bundle Log
@@ -2096,3 +2097,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `frontend-and-types.md`
 - Sprint 303: explicit __int128 -> _Float16/__bf16 casts route through zc_emit_128_to_fp instead of a low-64-bit cvtsi2sd
+
+## 2026-12-05 — Updated `optimization-passes.md`
+- Sprint 304: loop idiom memcpy requires same-width load/store elements; fixes c-torture pr51933

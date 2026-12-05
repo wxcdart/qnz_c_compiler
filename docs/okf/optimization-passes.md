@@ -4,9 +4,10 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-05T14:37:47Z
+timestamp: 2026-12-05T15:41:26Z
 generated: antigravity-agent
-verified: engineering-leadstatus: active
+verified: engineering-lead
+status: active
 ---
 
 # Optimization Passes & Safety Invariants
@@ -316,6 +317,7 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - **Memcopy Idiom Recognition**:
   - Detects loops copying contiguous elements between distinct base memory buffers (`dst[i] = src[i]`).
   - Synthesizes optimized calls to `memcpy(dst, src, n * elem_size)`.
+  - **Same-width elements only (Sprint 304)**: the load and store must move elements of identical width. A widening or narrowing copy (`short d[N]; char s[N]; d[i] = s[i];`) is per-element conversion, and `memcpy` would pack source bytes contiguously and over-read the source (c-torture `pr51933`).
 - Replaces entire loop bodies and backedge branches with synthesized libc calls, dramatically reducing instruction counts and branch penalties.
 
 ### Intra-Function Escape Analysis & Heap-to-Stack Promotion (Sprint 233)

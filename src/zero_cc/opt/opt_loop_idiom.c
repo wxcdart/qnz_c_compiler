@@ -436,6 +436,16 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, LoopInfo *loop, IdiomPlan *pla
             }
         }
         if (val_matches) {
+            /* The load must read elements of the same width the store
+             * writes: a widening or narrowing copy (e.g. `short d[N];
+             * char s[N]; d[i] = s[i];`) is per-element conversion, not a
+             * byte copy, and memcpy would pack the source bytes
+             * contiguously and over-read (c-torture pr51933). */
+            int ld_elem_size = 1;
+            if (ld->op == OP_LOAD_16) ld_elem_size = 2;
+            else if (ld->op == OP_LOAD_32 || ld->op == OP_VLOADSS) ld_elem_size = 4;
+            else if (ld->op == OP_LOAD64 || ld->op == OP_FLOAD || ld->op == OP_VLOADSD) ld_elem_size = 8;
+            if (ld_elem_size != dest_elem_size) return false;
             int src_base = -1;
             int src_base_def = -1;
             int src_elem_size = 1;
