@@ -199,9 +199,21 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         if (cast_ti && cast_ti->is_half && cast_ti->kind == TYPE_KIND_SHORT && result != TEMP_NONE) {
             /* cast to _Float16: round through binary16, rvalue stays a double. */
             if (!c->last_expr_is_float) {
-                int hf = zc_alloc_temp(c);
-                ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)result);
-                result = hf;
+                TypeInfo *src_ti_h = cast_src ? ast_node_get_typeinfo(c, cast_src) : NULL;
+                if (c->last_expr_is_128 && !zc_target_is_32bit(c) &&
+                    src_ti_h && src_ti_h->kind == TYPE_KIND_INT128) {
+                    /* __int128 source: a raw cvtsi2sd reads only the low
+                     * 64 bits of the GPR128 temp (2^70 converted as 0).
+                     * Convert through the 128-bit helper to a correctly
+                     * rounded double first; the double -> half step below
+                     * is then the only rounding that matters (a 53-bit
+                     * intermediate is exact for an 11-bit target). */
+                    result = zc_emit_128_to_fp(c, result, type_is_unsigned(src_ti_h), false);
+                } else {
+                    int hf = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)result);
+                    result = hf;
+                }
             }
             int hb = zc_alloc_temp(c);
             zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)result);
@@ -213,9 +225,18 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         if (cast_ti && cast_ti->is_bf16 && cast_ti->kind == TYPE_KIND_SHORT && result != TEMP_NONE) {
             /* cast to __bf16: round through bfloat16, rvalue stays a double. */
             if (!c->last_expr_is_float) {
-                int hf = zc_alloc_temp(c);
-                ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)result);
-                result = hf;
+                TypeInfo *src_ti_h = cast_src ? ast_node_get_typeinfo(c, cast_src) : NULL;
+                if (c->last_expr_is_128 && !zc_target_is_32bit(c) &&
+                    src_ti_h && src_ti_h->kind == TYPE_KIND_INT128) {
+                    /* __int128 source: same low-64-bit truncation as the
+                     * _Float16 branch above; go through the 128-bit
+                     * helper to a correctly rounded double first. */
+                    result = zc_emit_128_to_fp(c, result, type_is_unsigned(src_ti_h), false);
+                } else {
+                    int hf = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)result);
+                    result = hf;
+                }
             }
             int hb = zc_alloc_temp(c);
             zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)result);
