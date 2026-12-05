@@ -14,7 +14,7 @@ status: active
 
 Optimization passes are registered in `src/zero_cc/opt/opt_pass.c` (`g_opt_passes`) and execute sequentially over `ZeroCCCompiler`'s `IRArena`.
 
-IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `ir_op_has_flags()`): each opcode carries a property bitmask (basic/extended memory writes, memory reads, calls, atomics, barriers, traps, control flow, stack/frame ops, flag writes), and DCE, ADCE, LICM, loop deletion, loop unrolling and mem2reg compose the exact mask they need from these flags (`opt_mem2reg.c`'s `instr_invalidates_slots` includes `IR_OPF_VL_MASK_STORE`, and `opt_slp.c`'s `is_bb_boundary` includes `OP_V128_MASK_STORE`/`OP_V256_MASK_STORE`). Adding an IR op now assigns its properties in one place; the previous per-pass switch lists let a missing entry miscompile only at `-O2` (e.g. DCE deleting the AVX-512VL mask stores before they were registered there).
+IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `ir_op_has_flags()`): each opcode carries a property bitmask (basic/extended memory writes, memory reads, calls, atomics, barriers, traps, control flow, stack/frame ops, flag writes), and DCE, ADCE, LICM, loop deletion, loop unrolling and mem2reg compose the exact mask they need from these flags (`opt_mem2reg.c`'s `instr_invalidates_slots` includes `IR_OPF_VL_MASK_STORE`, and `src/zero_cc/simd/slp/opt_slp.c`'s `is_bb_boundary` includes `OP_V128_MASK_STORE`/`OP_V256_MASK_STORE`). Adding an IR op now assigns its properties in one place; the previous per-pass switch lists let a missing entry miscompile only at `-O2` (e.g. DCE deleting the AVX-512VL mask stores before they were registered there).
 
 ## Active Optimization Pipeline
 
@@ -94,7 +94,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
      - Allocates a dedicated accumulator temporary (`zc_alloc_temp`) in the preheader (`accum_temp = *addr_temp`), replaces in-loop loads and stores with register moves (`OP_MOV_REG`), and commits the final value to memory (`*addr_temp = accum_temp`) on loop exit blocks.
      - Multi-exit support: identifies all exit target labels and emits the committing store at every loop exit.
      - Preserves 0-trip loop semantics by loading the initial value before the loop and storing back on exit.
-     - Downstream SIMD reduction integration: `opt_vectorize.c` traces register accumulators through `MOV_REG` definitions to identify the true loop accumulator register, NOP-ing scalar moves in the vector loop body while preserving scalar remainder execution.
+     - Downstream SIMD reduction integration: `src/zero_cc/simd/vectorize/opt_vectorize.c` traces register accumulators through `MOV_REG` definitions to identify the true loop accumulator register, NOP-ing scalar moves in the vector loop body while preserving scalar remainder execution.
 8. **Loop Unswitching (`opt_loop_unswitch.c`, Sprint 216)**
    - Registered at priority 56 (`OPT_LEVEL_O3`), executing directly after LICM.
    - Detects loop-invariant conditional branches (`if (flag)`, `if (mode == 1)`) within loop bodies whose comparison operands are not defined inside the loop.
@@ -128,8 +128,8 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
      - Updates the outer loop bound to $N \times M$.
      - Detects 2D index computations (`t_mul = out_ctr * M; t_idx = t_mul + in_ctr`) and replaces them with direct moves from the outer induction variable.
      - Eliminates the inner loop header, condition test, induction step, backedge, and exit label.
-     - Allows downstream SIMD auto-vectorization (`opt_vectorize.c`) to vectorize seamlessly across outer loop boundaries without remainder loops or scalar stalls.
-12. **SIMD Auto-Vectorization (`opt_vectorize.c`)**
+     - Allows downstream SIMD auto-vectorization (`src/zero_cc/simd/vectorize/opt_vectorize.c`) to vectorize seamlessly across outer loop boundaries without remainder loops or scalar stalls.
+12. **SIMD Auto-Vectorization (`src/zero_cc/simd/vectorize/opt_vectorize.c`)**
    - Detects countable array arithmetic loops:
      - **Single-Precision Floats (`float[N]`)**: maps `OP_VLOADSS`, `OP_VSTORESS`, `OP_FADD`/`OP_FSUB`/`OP_FMUL`/`OP_FDIV` &rarr; 128-bit packed single vector instructions (`OP_VADDPS`, `OP_VSUBPS`, `OP_VMULPS`, `OP_VDIVPS`, `OP_VLOAD`, `OP_VSTORE`) with `vec_width = 4` (stride 4, `i += 4`).
      - **Double-Precision Floats (`double[N]`)**: maps `OP_VLOADSD`, `OP_VSTORESD`, `OP_FADD`/`OP_FSUB`/`OP_FMUL`/`OP_FDIV` &rarr; 128-bit packed double vector instructions (`OP_VADDPD`, `OP_VSUBPD`, `OP_VMULPD`, `OP_VDIVPD`, `OP_VLOAD`, `OP_VSTORE`) with `vec_width = 2` (stride 8, `i += 2`).
@@ -201,7 +201,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
         - RISC-V RVV: `OP_RVV_VREDSUM`, `OP_RVV_VREDMIN`, `OP_RVV_VREDMAX` + scalar extraction (`vmv.x.s` / `vfmv.f.s`).
         - ARM SVE: `OP_SVE_UADDV` / `OP_SVE_ADDV`, `OP_SVE_SMINV`, `OP_SVE_SMAXV`, `OP_SVE_FMINV`, `OP_SVE_FMAXV`.
     - **Strided & Non-Unit Stride SIMD Auto-Vectorization (Sprint 211)**:
-      - Expands `opt_vectorize.c` beyond unit-stride contiguous accesses (`a[i]`) to handle arbitrary constant non-unit induction strides (`stride != 1`), including interleaved data and Array-of-Structures (AoS) memory layouts (`a[2*i]`, `points[i].x`).
+      - Expands `src/zero_cc/simd/vectorize/opt_vectorize.c` beyond unit-stride contiguous accesses (`a[i]`) to handle arbitrary constant non-unit induction strides (`stride != 1`), including interleaved data and Array-of-Structures (AoS) memory layouts (`a[2*i]`, `points[i].x`).
       - Added IR instructions `OP_V128_LOAD_STRIDED` and `OP_V128_STORE_STRIDED` with operand format `dst/src, base_addr_temp, byte_stride_imm`.
       - Lowered across all target ISA backends:
         - x86-64: SSE/AVX scalar element insertion and extraction sequences using `pinsrd`/`pextrd` (32-bit integer and float) and `pinsrq`/`pextrq` (64-bit double/integer).
@@ -218,7 +218,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
       - Employs in-place replacement of scalar instructions with vector loads, vector ALUs, and vector stores, NOPing out obsolete scalar loads, sign-extensions, and stores.
       - **IR insertion-index invariant**: When broadcast SLP inserts `OP_V128_LOAD_STRIDED`, it adjusts every cached instruction index at or after the insertion point, including sibling-lane load/intermediate/definition indexes and all later store candidates. Stale indexes can make a later SLP group rewrite the wrong lane operations and miscompile vector results at `-O3`.
     - **Indexed Gather & Scatter Auto-Vectorization (Sprint 218)**:
-      - Expands `opt_vectorize.c` beyond contiguous and strided accesses to auto-vectorize non-contiguous, indirect array lookups and mutations (`dest[i] = src[idx[i]]` and `dest[idx[i]] = src[i]`).
+      - Expands `src/zero_cc/simd/vectorize/opt_vectorize.c` beyond contiguous and strided accesses to auto-vectorize non-contiguous, indirect array lookups and mutations (`dest[i] = src[idx[i]]` and `dest[idx[i]] = src[i]`).
       - Identifies address computation patterns (`is_indexed_add`) where the address is formed by `base + idx[i] * scale` and `idx[i]` is loaded from an array within the loop body.
       - Employs a pre-classification pass in `vectorize_loop_full` (`LoopAddrInfo`) that categorizes all address temporaries before modifying the IR, preventing mutation interference and temp clobbering.
       - Introduced IR opcodes `OP_V128_GATHER` and `OP_V128_SCATTER`, with live range rules (`live_range.h`) treating `OP_V128_SCATTER`'s `temp_dest` as a read use of the vector value to store.
@@ -260,7 +260,7 @@ Sprint 264 extends the compiler's vectorization subsystem with 256-bit AVX and A
 
 ### SIMD If-Conversion & Conditional Vectorization (Sprint 219)
 
-Sprint 219 extends the loop auto-vectorizer (`opt_vectorize.c`) with conditional if-conversion and vector selection:
+Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vectorize.c`) with conditional if-conversion and vector selection:
 - **`OP_V128_CMP`**: Computes element-wise comparison masks across 32-bit/64-bit integer and floating-point vector registers (`pcmpeqd`/`pcmpgtd` on x86, `cmeq`/`cmgt`/`fcmgt` on AArch64, `rvv_vcmp` on RISC-V). Produces an all-1s (`~0`) bitmask in true lanes and all-0s in false lanes.
 - **`OP_V128_SELECT`**: Universal bitwise select `(src_true & mask) | (src_false & ~mask)` using SSE2 `movaps`, `andnps`, `andps`, `orps` on x86-64, NEON `bsl` on AArch64, and vector bitwise blend on RISC-V RVV.
 - **Diamond Pattern Matching & Vectorization**: Detects internal conditional diamonds (`CMP` -> `COND_SET` -> `JE` -> `then_arm` -> `JMP` -> `else_arm`) without rejecting the loop for mid-body conditional branches. Replaces the scalar branch sequence with a packed `OP_V128_CMP` and `OP_V128_SELECT`, completely eliminating conditional branching inside the loop body.
