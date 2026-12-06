@@ -97,28 +97,32 @@ ASTRef zero_cc_ast_alloc_node(ZeroCCASTArena *arena, ZeroCCASTTag tag) {
 }
 
 static inline size_t zero_cc_ast_node_count_impl(ZeroCCASTArena *arena, ASTRef ref, int depth) {
-    if (!arena || ref == AST_NULL || depth > 64) return 0;
-    ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
-    if (!n) return 0;
-
-    size_t cnt = 1;
-    if (n->left != AST_NULL) cnt += zero_cc_ast_node_count_impl(arena, n->left, depth + 1);
-    if (n->right != AST_NULL) cnt += zero_cc_ast_node_count_impl(arena, n->right, depth + 1);
-    if (n->tag == NODE_IF || n->tag == NODE_TERNARY) {
-        if (n->aux.alt != AST_NULL) cnt += zero_cc_ast_node_count_impl(arena, n->aux.alt, depth + 1);
-    } else if (n->tag == NODE_FOR) {
-        if (n->aux.step != AST_NULL) cnt += zero_cc_ast_node_count_impl(arena, n->aux.step, depth + 1);
-        if (n->aux.alt != AST_NULL) cnt += zero_cc_ast_node_count_impl(arena, n->aux.alt, depth + 1);
+    size_t total = 0;
+    /* Siblings are iterated, not recursed into: depth counts nesting only. */
+    while (arena && ref != AST_NULL && depth <= 64) {
+        ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
+        if (!n) break;
+        total += 1;
+        total += n->left != AST_NULL ? zero_cc_ast_node_count_impl(arena, n->left, depth + 1) : 0;
+        total += n->right != AST_NULL ? zero_cc_ast_node_count_impl(arena, n->right, depth + 1) : 0;
+        if (n->tag == NODE_IF || n->tag == NODE_TERNARY) {
+            if (n->aux.alt != AST_NULL) total += zero_cc_ast_node_count_impl(arena, n->aux.alt, depth + 1);
+        } else if (n->tag == NODE_FOR) {
+            if (n->aux.step != AST_NULL) total += zero_cc_ast_node_count_impl(arena, n->aux.step, depth + 1);
+            if (n->aux.alt != AST_NULL) total += zero_cc_ast_node_count_impl(arena, n->aux.alt, depth + 1);
+        }
+        ref = n->next;
     }
-    if (n->next != AST_NULL) cnt += zero_cc_ast_node_count_impl(arena, n->next, depth + 1);
-    return cnt;
+    return total;
 }
 
 size_t zero_cc_ast_node_count(ZeroCCASTArena *arena, ASTRef root) {
     return zero_cc_ast_node_count_impl(arena, root, 0);
 }
 
-static inline ASTRef zero_cc_ast_clone_impl(ZeroCCASTArena *src_arena, ASTRef src_ref, ZeroCCASTArena *dst_arena, int depth) {
+static inline ASTRef zero_cc_ast_clone_impl(ZeroCCASTArena *src_arena, ASTRef src_ref, ZeroCCASTArena *dst_arena, int depth);
+
+static inline ASTRef zero_cc_ast_clone_node(ZeroCCASTArena *src_arena, ASTRef src_ref, ZeroCCASTArena *dst_arena, int depth) {
     if (!src_arena || src_ref == AST_NULL || !dst_arena || depth > 256) return AST_NULL;
     ZeroCCASTNode *src_n = zero_cc_ast_get(src_arena, src_ref);
     if (!src_n) return AST_NULL;
@@ -167,13 +171,31 @@ static inline ASTRef zero_cc_ast_clone_impl(ZeroCCASTArena *src_arena, ASTRef sr
             if (dst_n) dst_n->aux.alt = ca;
         }
     }
-    if (src_copy.next != AST_NULL) {
-        ASTRef cn = zero_cc_ast_clone_impl(src_arena, src_copy.next, dst_arena, depth + 1);
-        dst_n = zero_cc_ast_get(dst_arena, dst_ref);
-        if (dst_n) dst_n->next = cn;
-    }
-
+    /* ->next is handled by zero_cc_ast_clone_impl (iterative). */
+    dst_n = zero_cc_ast_get(dst_arena, dst_ref);
+    if (dst_n) dst_n->next = AST_NULL;
     return dst_ref;
+}
+
+/* Clone a node and its sibling chain. Siblings are linked in a loop, so a block
+ * with hundreds of statements costs no recursion depth: depth counts nesting
+ * only (a recursive ->next used to truncate every statement past the 256th
+ * level, silently dropping the tail of long bodies). */
+static inline ASTRef zero_cc_ast_clone_impl(ZeroCCASTArena *src_arena, ASTRef src_ref, ZeroCCASTArena *dst_arena, int depth) {
+    ASTRef first = AST_NULL, prev = AST_NULL;
+    while (src_ref != AST_NULL) {
+        ASTRef cur = zero_cc_ast_clone_node(src_arena, src_ref, dst_arena, depth);
+        if (cur == AST_NULL) break;
+        if (prev == AST_NULL) first = cur;
+        else {
+            ZeroCCASTNode *pn = zero_cc_ast_get(dst_arena, prev);
+            if (pn) pn->next = cur;
+        }
+        prev = cur;
+        ZeroCCASTNode *sn = zero_cc_ast_get(src_arena, src_ref);
+        src_ref = sn ? sn->next : AST_NULL;
+    }
+    return first;
 }
 
 ASTRef zero_cc_ast_clone(ZeroCCASTArena *src_arena, ASTRef root, ZeroCCASTArena *dst_arena) {
@@ -181,6 +203,7 @@ ASTRef zero_cc_ast_clone(ZeroCCASTArena *src_arena, ASTRef root, ZeroCCASTArena 
 }
 
 static inline bool zero_cc_ast_has_call_impl(ZeroCCASTArena *arena, ASTRef ref, const char *target_name, int depth) {
+next_sibling:
     if (!arena || ref == AST_NULL || depth > 64) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
@@ -201,7 +224,9 @@ static inline bool zero_cc_ast_has_call_impl(ZeroCCASTArena *arena, ASTRef ref, 
         if (n->aux.step != AST_NULL && zero_cc_ast_has_call_impl(arena, n->aux.step, target_name, depth + 1)) return true;
         if (n->aux.alt != AST_NULL && zero_cc_ast_has_call_impl(arena, n->aux.alt, target_name, depth + 1)) return true;
     }
-    if (n->next != AST_NULL && zero_cc_ast_has_call_impl(arena, n->next, target_name, depth + 1)) return true;
+    /* Siblings are iterated, not recursed into: depth counts nesting only, so a
+     * long statement list cannot hit the depth cap. */
+    if (n->next != AST_NULL) { ref = n->next; goto next_sibling; }
     return false;
 }
 
@@ -219,6 +244,7 @@ bool zero_cc_ast_has_call(ZeroCCASTArena *arena, ASTRef root, const char *target
 static inline bool zero_cc_ast_walk(ZeroCCASTArena *arena, ASTRef ref, int depth,
                                     bool (*pred)(ZeroCCASTNode *, size_t), size_t ctx) {
     (void)depth;
+next_sibling:
     if (!arena || ref == AST_NULL || depth > 128) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
@@ -231,7 +257,9 @@ static inline bool zero_cc_ast_walk(ZeroCCASTArena *arena, ASTRef ref, int depth
         if (n->aux.step != AST_NULL && zero_cc_ast_walk(arena, n->aux.step, depth + 1, pred, ctx)) return true;
         if (n->aux.alt != AST_NULL && zero_cc_ast_walk(arena, n->aux.alt, depth + 1, pred, ctx)) return true;
     }
-    if (n->next != AST_NULL && zero_cc_ast_walk(arena, n->next, depth + 1, pred, ctx)) return true;
+    /* Siblings are iterated, not recursed into: depth counts nesting only, so a
+     * long statement list cannot hit the depth cap. */
+    if (n->next != AST_NULL) { ref = n->next; goto next_sibling; }
     return false;
 }
 
@@ -274,6 +302,7 @@ bool zero_cc_ast_has_asm(ZeroCCASTArena *arena, ASTRef root) {
  * this segfaulting at -O2). */
 static bool zero_cc_ast_addr_of_param_impl(ZeroCCASTArena *arena, ASTRef ref, int depth,
                                            const char *param_names[], size_t param_count) {
+next_sibling:
     if (!arena || ref == AST_NULL || depth > 128) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
@@ -293,7 +322,9 @@ static bool zero_cc_ast_addr_of_param_impl(ZeroCCASTArena *arena, ASTRef ref, in
         if (n->aux.step != AST_NULL && zero_cc_ast_addr_of_param_impl(arena, n->aux.step, depth + 1, param_names, param_count)) return true;
         if (n->aux.alt != AST_NULL && zero_cc_ast_addr_of_param_impl(arena, n->aux.alt, depth + 1, param_names, param_count)) return true;
     }
-    if (n->next != AST_NULL && zero_cc_ast_addr_of_param_impl(arena, n->next, depth + 1, param_names, param_count)) return true;
+    /* Siblings are iterated, not recursed into: depth counts nesting only, so a
+     * long statement list cannot hit the depth cap. */
+    if (n->next != AST_NULL) { ref = n->next; goto next_sibling; }
     return false;
 }
 bool zero_cc_ast_addr_of_param(ZeroCCASTArena *arena, ASTRef root,
@@ -313,6 +344,7 @@ bool zero_cc_ast_addr_of_param(ZeroCCASTArena *arena, ASTRef root,
  * Modelled on zero_cc_ast_addr_of_param_impl. */
 static bool zero_cc_ast_member_on_param_impl(ZeroCCASTArena *arena, ASTRef ref, int depth,
                                              const char *param_names[], size_t param_count) {
+next_sibling:
     if (!arena || ref == AST_NULL || depth > 128) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
@@ -346,7 +378,9 @@ static bool zero_cc_ast_member_on_param_impl(ZeroCCASTArena *arena, ASTRef ref, 
         if (n->aux.step != AST_NULL && zero_cc_ast_member_on_param_impl(arena, n->aux.step, depth + 1, param_names, param_count)) return true;
         if (n->aux.alt != AST_NULL && zero_cc_ast_member_on_param_impl(arena, n->aux.alt, depth + 1, param_names, param_count)) return true;
     }
-    if (n->next != AST_NULL && zero_cc_ast_member_on_param_impl(arena, n->next, depth + 1, param_names, param_count)) return true;
+    /* Siblings are iterated, not recursed into: depth counts nesting only, so a
+     * long statement list cannot hit the depth cap. */
+    if (n->next != AST_NULL) { ref = n->next; goto next_sibling; }
     return false;
 }
 bool zero_cc_ast_member_on_param(ZeroCCASTArena *arena, ASTRef root,
@@ -364,6 +398,7 @@ bool zero_cc_ast_member_on_param(ZeroCCASTArena *arena, ASTRef root,
  * supported, so NODE_ASSIGN covers every write form. */
 static bool zero_cc_ast_assigns_to_param_impl(ZeroCCASTArena *arena, ASTRef ref, int depth,
                                               const char *param_names[], size_t param_count) {
+next_sibling:
     if (!arena || ref == AST_NULL || depth > 128) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
@@ -386,7 +421,9 @@ static bool zero_cc_ast_assigns_to_param_impl(ZeroCCASTArena *arena, ASTRef ref,
         if (n->aux.step != AST_NULL && zero_cc_ast_assigns_to_param_impl(arena, n->aux.step, depth + 1, param_names, param_count)) return true;
         if (n->aux.alt != AST_NULL && zero_cc_ast_assigns_to_param_impl(arena, n->aux.alt, depth + 1, param_names, param_count)) return true;
     }
-    if (n->next != AST_NULL && zero_cc_ast_assigns_to_param_impl(arena, n->next, depth + 1, param_names, param_count)) return true;
+    /* Siblings are iterated, not recursed into: depth counts nesting only, so a
+     * long statement list cannot hit the depth cap. */
+    if (n->next != AST_NULL) { ref = n->next; goto next_sibling; }
     return false;
 }
 bool zero_cc_ast_assigns_to_param(ZeroCCASTArena *arena, ASTRef root,

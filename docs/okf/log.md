@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T03:42:29Z
+timestamp: 2026-12-06T04:20:06Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2140,11 +2140,14 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 317: SVE predicate-logic builtins (and, orr, eor, not)
 
+
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 318: SVE auto-vectorizer qemu corpus (sve_autovec)
 
+
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 319: SVE vectorizer sum-reduction miscompile fixed
+
 
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 320: SVE vectorizer short-trip cost model, int8/int16 element size fix
@@ -2163,3 +2166,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `architecture-pipeline.md`
 - Sprint 325: split the compile-and-link stage out of src/main.c into src/zero_cc/driver/link_pipeline.c (+ link_pipeline.h sharing the per-TU helpers that stay in main.c). Pure mechanical move: main.c 3345 -> 2222 lines, retiring the SIZ001 overage from Sprint 324; link_pipeline.o links into zerocc only (not EXTRA_OBJS - the standalone test binaries have no main.o to satisfy its helper calls).
+
+## 2026-12-06 — Updated `optimization-passes.md`
+- Sprint 326: AST clone and the parser.c AST walkers iterate over ->next instead of recursing with depth + 1. Fixes the -O2 SEGV on a loop body of 246 or more statements (clone dropped the tail) and the missed parameter write after about 120 statements (wrong specialization, endless loop). Two fail-on-base tests.

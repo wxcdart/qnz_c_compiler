@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-06T00:43:34Z
+timestamp: 2026-12-06T04:20:06Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -241,6 +241,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
 - Clones AST and parameter descriptors into specialized function variants (`callee.const_p<idx>_<val>`), allocating independent `lto_locals` copies to prevent heap sharing and double-free issues during cleanup.
 - Substitutes parameter references directly with constants in cloned function bodies (`lto_param_is_const`), unlocking aggressive downstream dead branch elimination, constant folding, and loop unrolling within specialized callee bodies.
 - Unreferenced original static functions whose call sites are all specialized are marked `lto_eliminated = true` during translation unit finalization if their address is never taken.
+- **Sibling lists are walked iteratively (Sprint 326)**: `zero_cc_ast_clone` and the parser.c AST walkers (`node_count`, `has_call`, `walk`, `addr_of_param`, `member_on_param`, `assigns_to_param`) used to recurse along `->next` with `depth + 1`, so a block of about 245 statements hit the depth cap (256 for clone, 128 for the param scans, 64 for count and has_call). The clone silently dropped the tail of the body (SEGV at -O2 on a 246-statement loop body) and the param-write scan missed a write after about 120 statements, so the parameter was specialized as a constant and the loop never ended. Depth now counts nesting only. Tests: `test/jit/ast_clone_long_body.c`, `test/jit/ast_param_write_long_body.c`. Not changed: the same recursion pattern remains in `core/lto.h` (several `ZERO_CC_LTO_MAX_DEPTH` walkers), `ir/ast_lowering_stmt.c` (caps 32 and 64) and `ir/ast_lowering_call.c` (`zc_ast_splice_va_arg_pack`, cap 128).
 
 ### 256-bit AVX / AVX2 Vector Operations & Auto-Vectorization (Sprint 264)
 
