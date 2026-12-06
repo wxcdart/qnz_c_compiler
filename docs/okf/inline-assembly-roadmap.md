@@ -4,7 +4,7 @@ title: Integrated Inline Assembly Roadmap
 description: Architectural roadmap and design for Clang-style integrated inline assembly in ZeroCC across AOT and JIT modes.
 resource: backend/inline-asm
 tags: [inline-asm, roadmap, jit, aot, register-allocation, isa, assembly]
-timestamp: 2026-11-26T10:43:49Z
+timestamp: 2026-12-06T11:51:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -158,6 +158,7 @@ flowchart TD
      - **RISC-V (`riscv_asm.c`)**: `%0`..`%9`, memory operands `0(reg)`, goto labels `%l0`/`%l[name]`, input digit matching materialization (`mv <out>, <in>`).
 3. **Parameter Promotion and Inlining Safety**:
    - Identified and fixed latent bug where parameter promotion promoted variables modified by `NODE_ASM` outputs into virtual registers with zero stack offset. Added `zero_cc_ast_has_asm` to disallow parameter promotion and function inlining when functions contain inline assembly, guaranteeing a proper stack frame and frame slots for operand address resolution.
+   - **No LTO/IPCP clone for asm bodies (Sprint 335)**: the `NODE_ASM` payload in `c->asm_stmts` holds operand refs into the arena the body was parsed in. `compile.c` cloned static function bodies into the TU arena at `-O2`/`-flto` even when they held asm, so the clone read the operand refs in the wrong arena: for `test/asm/asm_goto.c` a ref aliased the asm node itself and `zc_prescan_visit` recursed until the stack overflowed (`-S -O2` and `-O3` crashed). Bodies with asm are now skipped by that clone, as the inline clone already did (`zero_cc_ast_has_asm`). `make test-asm` failed on this before the fix.
 4. **Verification**:
    - Added `test/asm/asm_filescope.c` (testing file-scope asm in text AOT, JIT `--run`, and raw AOT `ZC_RAW_AOT=1`).
    - Added `test/asm/asm_multi_isa.c` (exercising math, in/out operands, and asm goto across x86-64, AArch64, and RISC-V 64).

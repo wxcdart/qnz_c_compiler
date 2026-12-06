@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T11:38:28Z
+timestamp: 2026-12-06T11:51:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2193,3 +2193,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 334: stage E split, the x86-64 text (GAS) __int128 and GNU inline-asm emitters (22 functions, add128 through x86_emit_inline_asm_asm and its dialect helpers) move from x86_64_asm.c (2140 to 1678 lines) into x86_64_asm_ext.c. Code moved verbatim (static dropped, prototypes in x86_64_asm_internal.h); -S and -c output identical to the pre-split build.
+
+## 2026-12-06 — Updated `inline-assembly-roadmap.md`
+- Sprint 335: fix the asm_goto -S -O2/-O3 crash. compile.c cloned static bodies with GNU asm into the TU arena for LTO/IPCP, but the asm payload operand refs point into the original arena, so the prescan followed a self-referencing ref until stack overflow. Bodies with asm are no longer cloned for LTO/IPCP. make test-asm passes 72/72 (it failed on asm_goto at -O2 and -O3 before).

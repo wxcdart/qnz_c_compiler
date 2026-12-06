@@ -1364,9 +1364,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                     }
                 }
             }
-
+            /* No LTO/IPCP clone of GNU asm bodies: asm operand refs name the source arena. */
             if ((c->lto_mode || c->opt_level >= OPT_LEVEL_O2) && !has_nested && c->tu_ast_arena &&
-                (fn_static || c->lto_mode)) {
+                (fn_static || c->lto_mode) && !zero_cc_ast_has_asm(&arena, body)) {
                 ZeroCCASTArena *tu_arena = (ZeroCCASTArena *)c->tu_ast_arena;
                 ASTRef lto_cloned = zero_cc_ast_clone(&arena, body, tu_arena);
                 if (lto_cloned != AST_NULL) {
