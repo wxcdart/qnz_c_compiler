@@ -136,6 +136,7 @@ void riscv64_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2);
 void riscv64_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
 void riscv64_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
 
+const char *riscv_get_hw_reg_name(int phys_reg);
 void riscv_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 void riscv_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
 
@@ -181,5 +182,12 @@ void riscv32_emit_div64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a
 void riscv32_emit_mod64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
 void riscv32_emit_udiv64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
 void riscv32_emit_umod64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+
+/* inline asm, overflow trap and ASan emitters (riscv_asm_trap.c) */
+void riscv_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out);
+void riscvasm_emit_san_report_block(ZeroCCCompiler *c, int res, int width, int op, FILE *out);
+void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b, int width, int op, FILE *out);
+void riscv64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out);
+void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi, int alo, int ahi, int blo, int bhi, int width, int op, FILE *out);
 
 #endif
