@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-05T22:33:02Z
+timestamp: 2026-12-06T00:25:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -418,3 +418,4 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - See [Two-Pass IR & Register Allocation](./ir-and-regalloc.md)
 - See [Multi-ISA Backends](./isa-backends.md)
 - Sprint 314: the pass driver resolves a per-(level, ISA) pipeline from the pass catalog once per run (opt_pipeline_build) instead of testing levels inside the loop; a pass can carry an isa_mask (0 = every ISA) so SVE-only passes can later stay out of NEON/RVV pipelines. No pass has a mask yet, so every ISA gets the same pipeline as before
+- Sprint 318: the SVE auto-vectorizer path (`is_sve`: WHILELT loop control, predicated LD1/ST1 and arithmetic, no scalar remainder loop) was already in place from Sprint 207 but had no qemu coverage. New test sve_autovec runs int add/sub/mul, float add and multiply-add, and an int sum over runtime trip counts 0 to 517 (tails included) at -O0 to -O3 and VL 128/256/512, in both modes. Loops that vectorize under `-msve -O3` show `whilelt` in the `-S` output. Integer-sum reductions are not vectorized on the SVE path yet.
