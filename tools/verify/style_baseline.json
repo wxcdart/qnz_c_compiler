@@ -14,7 +14,7 @@
   "src/zero_cc/ir/ast_lowering_stmt.c": 2963,
   "src/zero_cc/ir/ir.h": 1730,
   "src/zero_cc/isa/aarch32.c": 1168,
-  "src/zero_cc/isa/aarch64/aarch64.c": 2478,
+  "src/zero_cc/isa/aarch64/aarch64.c": 1466,
   "src/zero_cc/isa/aarch64/aarch64_asm.c": 1626,
   "src/zero_cc/isa/riscv/riscv64.c": 1465,
   "src/zero_cc/isa/riscv/riscv_asm.c": 1434,

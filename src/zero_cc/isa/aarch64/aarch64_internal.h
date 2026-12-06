@@ -137,4 +137,76 @@ void aarch64_emit_sve_addv_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int es
 void aarch64_emit_sve_qadd_asm(ZeroCCCompiler *c, int zd, int zn, int zm, int esz, FILE *out);
 void aarch64_emit_sve_qsub_asm(ZeroCCCompiler *c, int zd, int zn, int zm, int esz, FILE *out);
 
+/* trampoline stub (aarch64_tramp.c) */
+void tramp64_ldr_neg(ZeroCCCompiler *c, int dst, uint32_t off, bool fp);
+void tramp64_str_neg(ZeroCCCompiler *c, int src, uint32_t off, bool fp);
+void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf);
+
+/* int128 emitters (aarch64_i128.c) */
+void aarch64_emit_add128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void aarch64_emit_sub128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void aarch64_emit_mul128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void aarch64_emit_mul128_spilled(ZeroCCCompiler *c, int32_t d_lo, int32_t d_hi, int32_t a_lo, int32_t a_hi, int32_t b_lo, int32_t b_hi);
+void aarch64_emit_mul128_mixed(ZeroCCCompiler *c, int d_mem, int d_lo, int d_hi, int a_mem, int a_lo, int a_hi, int b_mem, int b_lo, int b_hi);
+void aarch64_emit_and128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void aarch64_emit_or128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void aarch64_emit_xor128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void aarch64_emit_not128(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi);
+void aarch64_emit_neg128(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi);
+void aarch64_emit_mov128(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi);
+void aarch64_emit_load128(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset);
+void aarch64_emit_store128(ZeroCCCompiler *c, int slo, int shi, int base, int32_t offset);
+void aarch64_emit_zext64_128(ZeroCCCompiler *c, int dlo, int dhi, int src);
+void aarch64_emit_sext64_128(ZeroCCCompiler *c, int dlo, int dhi, int src);
+void aarch64_emit_trunc128_64(ZeroCCCompiler *c, int dst, int slo);
+void aarch64_emit_mov128_imm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
+
+/* syscall/trap/ASan emitters (aarch64_sys.c) */
+void aarch64_emit_mfence(ZeroCCCompiler *c);
+void aarch64_emit_trap(ZeroCCCompiler *c);
+void aarch64_emit_trap_asm(ZeroCCCompiler *c, FILE *out);
+void aarch64_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg);
+void aarch64_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out);
+void aarch64_emit_san_report_block(ZeroCCCompiler *c, int res, int width, int op);
+void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, int op);
+void aarch64_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write);
+void aarch64_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
+void aarch64_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
+
+/* scalar FP emitters (aarch64_fp.c) */
+void aarch64_emit_load_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void aarch64_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void aarch64_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset);
+void aarch64_emit_load_single_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void aarch64_emit_store_single_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void aarch64_emit_load_single_fp_raw(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void aarch64_emit_store_single_fp_raw(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void aarch64_emit_store_half_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void aarch64_emit_fp_cvttsd2ss(ZeroCCCompiler *c, int dst, int src);
+void aarch64_emit_fp_add(ZeroCCCompiler *c, int dst, int src1, int src2);
+void aarch64_emit_fp_sub(ZeroCCCompiler *c, int dst, int src1, int src2);
+void aarch64_emit_fp_mul(ZeroCCCompiler *c, int dst, int src1, int src2);
+void aarch64_emit_fp_div(ZeroCCCompiler *c, int dst, int src1, int src2);
+void aarch64_emit_fp_neg(ZeroCCCompiler *c, int dst, int src);
+void aarch64_emit_fp_cvtss2sd(ZeroCCCompiler *c, int dst, int src);
+void aarch64_emit_fp_cvtsd2ss(ZeroCCCompiler *c, int dst, int src);
+void aarch64_emit_fp_cvtsi2ss(ZeroCCCompiler *c, int fp_dst, int int_src);
+void aarch64_emit_fp_cmp(ZeroCCCompiler *c, int src1, int src2);
+void aarch64_emit_fp_cvtsi(ZeroCCCompiler *c, int int_dst, int fp_src);
+void aarch64_emit_fp_cvtsf(ZeroCCCompiler *c, int fp_dst, int int_src);
+void aarch64_emit_fp_cvth2d(ZeroCCCompiler *c, int fp_dst, int int_src);
+void aarch64_emit_fp_cvtd2h(ZeroCCCompiler *c, int int_dst, int fp_src);
+void aarch64_emit_fp_mov(ZeroCCCompiler *c, int dst, int src);
+
+/* aarch64.c emitters shared with the split files */
+void aarch64_emit_add(ZeroCCCompiler *c, int dst, int src1, int src2);
+void aarch64_emit_and(ZeroCCCompiler *c, int dst, int src1, int src2);
+void aarch64_emit_call(ZeroCCCompiler *c, const char *func_name);
+void aarch64_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void aarch64_emit_mov_reg(ZeroCCCompiler *c, int dst, int src);
+void aarch64_emit_not(ZeroCCCompiler *c, int dst, int src);
+void aarch64_emit_or(ZeroCCCompiler *c, int dst, int src1, int src2);
+void aarch64_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void aarch64_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2);
+
 #endif
