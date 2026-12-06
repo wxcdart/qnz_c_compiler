@@ -9,12 +9,6 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/isa/x86/x86_64_asm_internal.h"
 
-#include <string.h>
-#include "zero_cc/isa/isa_backend.h"
-#include "zero_cc/ir/machine_emitter.h"
-#include "zero_cc/isa/x86/x86_64_common.h"
-#include "zero_cc/isa/x86/x86_64_internal.h"
-
 
 /* Vector packed single add - addps */
 void x86_emit_vaddps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {

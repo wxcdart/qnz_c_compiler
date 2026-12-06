@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T11:13:11Z
+timestamp: 2026-12-06T11:38:28Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2190,3 +2190,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 333: stage E split, the x86-64 text (GAS) vector block (72 functions: packed 128-bit and 256-bit ops, scalar FP converts and compares, v128 helpers, v256 ops; twins of x86_64_vec.c and x86_64_vec128.c) moves from x86_64_asm.c (2880 to 2140 lines) into x86_64_asm_vec.c. Code moved verbatim (static dropped, prototypes in x86_64_asm_internal.h); -S and -c output identical to the pre-split build.
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 334: stage E split, the x86-64 text (GAS) __int128 and GNU inline-asm emitters (22 functions, add128 through x86_emit_inline_asm_asm and its dialect helpers) move from x86_64_asm.c (2140 to 1678 lines) into x86_64_asm_ext.c. Code moved verbatim (static dropped, prototypes in x86_64_asm_internal.h); -S and -c output identical to the pre-split build.

@@ -253,4 +253,36 @@ void x86_emit_v256_pand_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE
 void x86_emit_v256_por_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
 void x86_emit_v256_pxor_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
 
+void x86_emit_add128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void x86_emit_sub128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void x86_emit_mul128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void x86_emit_mul128_spilled_asm(ZeroCCCompiler *c,
+                                        int32_t d_lo, int32_t d_hi,
+                                        int32_t a_lo, int32_t a_hi,
+                                        int32_t b_lo, int32_t b_hi, FILE *out);
+void x86_emit_bin128_sp_asm(ZeroCCCompiler *c, int op, int a_mem,
+                                   int a_lo, int a_hi,
+                                   int32_t b_lo, int32_t b_hi,
+                                   int32_t d_lo, int32_t d_hi, FILE *out);
+void x86_emit_mul128_mixed_asm(ZeroCCCompiler *c,
+                                      int d_mem, int d_lo, int d_hi,
+                                      int a_mem, int a_lo, int a_hi,
+                                      int b_mem, int b_lo, int b_hi, FILE *out);
+void x86_emit_and128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void x86_emit_or128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void x86_emit_xor128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void x86_emit_not128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void x86_emit_neg128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void x86_emit_mov128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void x86_emit_mov128_imm_asm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out);
+void x86_emit_load128_asm(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out);
+void x86_emit_store128_asm(ZeroCCCompiler *c, int slo, int shi, int base, int32_t offset, FILE *out);
+void x86_emit_zext64_128_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+void x86_emit_sext64_128_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+void x86_emit_trunc128_64_asm(ZeroCCCompiler *c, int dst, int slo, FILE *out);
+const char *x86_asm_operand_reg_name(int phys, int width);
+const char *x86_asm_mov_suffix(int width);
+void x86_filter_dialect(const char *in, char *out, size_t out_cap);
+void x86_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out);
+
 #endif
