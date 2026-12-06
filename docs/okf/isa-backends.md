@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T19:00:26Z
+timestamp: 2026-12-06T19:10:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -90,6 +90,7 @@ Across target ISAs, structs exceeding 16 bytes return via an implicit caller-all
   - The register-return limit is 8 bytes (`ret_struct_max_regs_size`); larger structs AND 16-byte generic vectors return via `a0` sret. `ast_expr_is_struct_addr` uses the same per-target limit.
   - By-value aggregates (struct/union/vector) larger than 8 bytes are passed as a hidden pointer (`zero_cc_abi_agg_ref_threshold`).
   - On 32-bit targets the sret/return/initializer copies move 4-byte words (the old 8-byte chunk loop used pointer-sized loads and dropped every other word). Known gap: 64-bit vector elements (`v2di`) on ILP32 are still truncated to 32 bits.
+- **AArch32** (Sprint 354): vectors over 8 bytes return by sret and pass by hidden pointer (structs keep the 16-byte limit); struct-init copies use 4-byte words; nested-function capture args past the GP register window ride the caller stack.
 
 ## Prologue & Epilogue Management
 

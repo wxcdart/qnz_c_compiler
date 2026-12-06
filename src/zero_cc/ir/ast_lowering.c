@@ -819,7 +819,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
-            } else if (is_multi_chunk_struct && sym->type.size > zero_cc_abi_agg_ref_threshold(c) &&
+            } else if (is_multi_chunk_struct && sym->type.size > zero_cc_abi_agg_ref_threshold(c, sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) &&
                 (zc_target_is_32bit(c) || !(sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)))) {
                 if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* Sprint 158 (x86-64): a >16B struct/union parameter is

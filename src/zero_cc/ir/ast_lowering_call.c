@@ -1111,7 +1111,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     bool hfp = callee_fn->nested_capture_types &&
                                (callee_fn->nested_capture_types[hci].tag == TYPE_FLOAT ||
                                 callee_fn->nested_capture_types[hci].tag == TYPE_DOUBLE);
-                    if (hbyref || !hfp) gp_stream++;
+                    if (hbyref || !hfp) { if (gp_stream >= gp_regs_avail) stack_arg_count++; gp_stream++; }
                     else fp_stream++;
                 }
                 gp_stream += 2 * callee_fn->goto_pair_count;
@@ -2016,8 +2016,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int big_mem_chunks = 0;     /* 8-byte stack slots the value occupies */
                     bool big_mem_range = false; /* > inline chunk cap: one range entry */
                     int big_src_addr = TEMP_NONE;
-                    if (arg_struct_sz > zero_cc_abi_agg_ref_threshold(c) &&
-                        (arg_is_struct_u || (c->isa == ISA_RISCV32 && arg_struct_sz > 0))) {
+                    if (arg_struct_sz > zero_cc_abi_agg_ref_threshold(c, !arg_is_struct_u) && (arg_is_struct_u || zc_target_is_32bit(c))) {
                         if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                             /* System V AMD64: a by-value struct/union LARGER than
                              * 16 bytes is a MEMORY-class argument - the CALLER lays
@@ -2747,6 +2746,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (!is_indirect_call && callee_fn && callee_fn->is_nested &&
                 callee_fn->nested_captured_count > 0 &&
                 callee_fn->enclosing_local_snapshot) {
+                int cap_gp = (callee_uses_sret && zc_target_traits(c)->sret_consumes_arg0), cap_stk = 0;
                 for (size_t ci = 0; ci < callee_fn->nested_captured_count &&
                      all_arg_count < IR_CALL_MAX_ARGS; ci++) {
                     /* Prefer the LIVE enclosing local (it carries
@@ -2790,7 +2790,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     all_arg_is_fp[all_arg_count] = byref ? 0 :
                         ((cap_sym->type.tag == TYPE_FLOAT ||
                           cap_sym->type.tag == TYPE_DOUBLE) ? 1 : 0);
-                    all_arg_stack_pos[all_arg_count] = 255;
+                    all_arg_stack_pos[all_arg_count] = ((byref || cap_sym->type.tag != TYPE_FLOAT) && cap_gp++ >= gp_regs_avail) ? (uint8_t)cap_stk++ : 255;
                     all_arg_count++;
                 }
             }

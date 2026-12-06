@@ -1678,14 +1678,14 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             bool rhs_is_struct_addr = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
                                                       ast_expr_is_struct_addr(c, arena, node->left);
                             if (rhs_is_struct_addr) {
-                                if (sym->type.size <= 8) {
+                                if (zc_target_is_32bit(c) && sym->type.size > 4) zc_copy_object_words32(c, result_temp, sym->stack_offset, sym->type.size);
+                                else if (sym->type.size <= 8) {
                                     int val_temp = zc_alloc_temp(c);
                                     if (sym->type.size == 1) ir_emit_load_byte(c, val_temp, result_temp);
                                     else if (sym->type.size == 2) ir_emit_load_16(c, val_temp, result_temp);
                                     else if (sym->type.size == 4) ir_emit_load_32(c, val_temp, result_temp);
                                     else ir_emit_deref(c, val_temp, result_temp);
                                     ir_emit_store(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
-                                } else if (zc_target_is_32bit(c)) { zc_copy_object_words32(c, result_temp, sym->stack_offset, sym->type.size);
                                 } else {
                                     int val1 = zc_alloc_temp(c);
                                     ir_emit_deref(c, val1, result_temp);

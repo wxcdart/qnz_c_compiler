@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T19:00:26Z
+timestamp: 2026-12-06T19:10:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2250,3 +2250,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `build-and-verification.md`
 - Sprint 353: isa_qemu_diff.py runs riscv64 under qemu with V enabled; prebuilt musl.cc cross toolchains documented
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 354: AArch32 vector sret/hidden-pointer, struct-init word copy, nested-function captures on stack
