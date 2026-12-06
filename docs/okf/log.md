@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T03:01:49Z
+timestamp: 2026-12-06T03:28:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2151,3 +2151,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 321: moved the x86-64 backend files (x86_64.c, x86_64_asm.c, x86_64_ext.c, x86_64_inline_asm.c, x86_64_common.h) into src/zero_cc/isa/x86/ with no code edits (stage D/E move commit); paths in OKF pages, Makefile and style baseline updated.
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 322: split the x86-64 AVX-512 raw binary emitters (170 functions, 1215 lines) out of x86_64.c into x86_64_avx512.c as a separate translation unit; the functions lose static and are declared in x86_64_internal.h. No logic edits; -S and -c output unchanged.
