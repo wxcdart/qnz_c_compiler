@@ -136,4 +136,50 @@ void riscv64_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2);
 void riscv64_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
 void riscv64_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
 
+void riscv_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
+void riscv_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
+
+/* int128 and rv32 i64 pair emitters (riscv_asm_i64.c) */
+void riscv_emit_add128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_sub128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_mul128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_mul128_spilled_asm(ZeroCCCompiler *c, int32_t d_lo, int32_t d_hi, int32_t a_lo, int32_t a_hi, int32_t b_lo, int32_t b_hi, FILE *out);
+void riscv_emit_and128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_or128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_xor128_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_not128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void riscv_emit_neg128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void riscv_emit_mov128_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void riscv_emit_mov128_imm_asm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out);
+void riscv_emit_load128_asm(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out);
+void riscv_emit_store128_asm(ZeroCCCompiler *c, int slo, int shi, int base, int32_t offset, FILE *out);
+void riscv_emit_zext64_128_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+void riscv_emit_sext64_128_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+void riscv_emit_trunc128_64_asm(ZeroCCCompiler *c, int dst, int slo, FILE *out);
+void riscv_emit_64_pred_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out);
+void riscv_emit_add64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_sub64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_mul64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_and64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_or64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_xor64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi, FILE *out);
+void riscv_emit_not64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void riscv_emit_neg64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void riscv_emit_shl64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, int cnt, FILE *out);
+void riscv_emit_shr64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, int cnt, FILE *out);
+void riscv_emit_sar64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, int cnt, FILE *out);
+void riscv_emit_cmp64_asm(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+void riscv_emit_mov64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out);
+void riscv_emit_load64_asm(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset, FILE *out);
+void riscv_emit_store64_asm(ZeroCCCompiler *c, int slo, int shi, int base, int32_t offset, FILE *out);
+void riscv_emit_zext32_64_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+void riscv_emit_sext32_64_asm(ZeroCCCompiler *c, int dlo, int dhi, int src, FILE *out);
+void riscv_emit_trunc64_32_asm(ZeroCCCompiler *c, int dst, int slo, int shi, FILE *out);
+void riscv_emit_mov64_imm_asm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm, FILE *out);
+void riscv32_emit_64div_asm(ZeroCCCompiler *c, const char *fn, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+void riscv32_emit_div64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+void riscv32_emit_mod64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+void riscv32_emit_udiv64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+void riscv32_emit_umod64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out);
+
 #endif
