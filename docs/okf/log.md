@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T14:27:55Z
+timestamp: 2026-12-06T15:07:58Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2232,3 +2232,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `ir-and-regalloc.md`
 - Sprint 347: opcode classifiers moved to ir_opcode_class.h; all classifier switches (is_float/is_simd/is_evex_vec/op_flags, narrow-int, cfg terminal/branch) exhaustive over 507 opcodes, no default: - -Wswitch tripwire like 346's name table
+
+## 2026-12-06 — Updated `build-and-verification.md`
+- Sprint 349: avx512_hw_exec.sh skips avx512bf16 tests on AVX-512 hosts without BF16 (suspected CI AVX-512 gate failure)

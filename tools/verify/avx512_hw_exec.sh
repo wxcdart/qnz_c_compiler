@@ -18,6 +18,11 @@ for src in test/jit/avx512_*.c; do
     if grep -q avx512fp16 "$src" && ! grep -qw -e avx512_fp16 -e avx512fp16 /proc/cpuinfo; then
         echo "skip $n (host has no AVX512-FP16)"; continue
     fi
+    # Same for AVX512-BF16 (Cooper Lake, Sapphire Rapids, Zen 4 and later):
+    # an AVX-512 host without it (Skylake-X, Ice Lake) would SIGILL.
+    if grep -q avx512bf16 "$src" && ! grep -qw avx512_bf16 /proc/cpuinfo; then
+        echo "skip $n (host has no AVX512-BF16)"; continue
+    fi
     for O in -O0 -O2; do
         if ! "$ZC" -mavx512f -mavx512dq -mavx512bw -mavx512vl -mavx512cd -mavx512vnni -mavx512vpopcntdq -mavx512vbmi -mavx512vbmi2 -mavx512bf16 -mavx512fp16 $O -c "$src" -o "$T/$n.o" ||
            ! gcc -static "$T/$n.o" -o "$T/$n" -lm; then
