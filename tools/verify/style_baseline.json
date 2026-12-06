@@ -18,7 +18,7 @@
   "src/zero_cc/isa/aarch64_asm.c": 2339,
   "src/zero_cc/isa/riscv64.c": 2760,
   "src/zero_cc/isa/riscv_asm.c": 2879,
-  "src/zero_cc/isa/x86/x86_64.c": 3491,
+  "src/zero_cc/isa/x86/x86_64.c": 3004,
   "src/zero_cc/isa/x86/x86_64_asm.c": 2880,
   "src/zero_cc/jit/compile.c": 2166,
   "src/zero_cc/jit/compile_unit.c": 2828,

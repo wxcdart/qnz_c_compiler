@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T09:38:05Z
+timestamp: 2026-12-06T10:22:15Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2178,3 +2178,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `zero-rt.md`
 - Sprint 329: compile_and_link reference now points at src/zero_cc/driver/link_pipeline.c (moved out of main.c in Sprint 325). README and the development plan refreshed for the x86 split, the simd/ tree, the SVE gate and the SVE A1 to A4 status.
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 330: stage E split, the x86-64 packed 128-bit and 256-bit vector raw emitters (47 functions, SSE and AVX/AVX2 ALU ops) move from x86_64.c (3491 to 3004 lines) into x86_64_vec.c. Code moved verbatim (static dropped, prototypes in x86_64_internal.h); -c and -S output identical to the pre-split build.
