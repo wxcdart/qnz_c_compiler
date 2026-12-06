@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T22:02:21Z
+timestamp: 2026-12-06T22:14:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2263,3 +2263,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 358: riscv64.c trampoline stub moves to riscv64_tramp.c (2392 to 2095 lines, no codegen change)
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 359: riscv64.c FP/vector and syscall/semihosting/ASan blocks move to riscv64_fp.c and riscv64_sys.c (2095 to 1465 lines, no codegen change)

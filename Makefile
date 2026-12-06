@@ -155,6 +155,8 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/isa/riscv/riscv64.o \
 	src/zero_cc/isa/riscv/riscv64_vec.o \
 	src/zero_cc/isa/riscv/riscv64_tramp.o \
+	src/zero_cc/isa/riscv/riscv64_fp.o \
+	src/zero_cc/isa/riscv/riscv64_sys.o \
 	src/zero_cc/isa/riscv/riscv32.o \
 	src/zero_cc/isa/riscv/riscv_asm_vec.o \
 	src/zero_cc/jit/elf_writer.o \
