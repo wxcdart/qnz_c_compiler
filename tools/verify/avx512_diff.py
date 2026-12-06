@@ -97,6 +97,23 @@ def have_avx512_bf16():
     return " avx512_bf16" in flags or " avx512bf16" in flags
 
 
+def host_cpu_summary():
+    """One line naming the host CPU model and its avx512 flags, so a hardware-exec failure on CI says which runner CPU it hit."""
+    try:
+        text = Path("/proc/cpuinfo").read_text()
+    except OSError:
+        return "host CPU: /proc/cpuinfo unreadable"
+    model, flags = "unknown", []
+    for line in text.splitlines():
+        key, _, val = line.partition(":")
+        key, val = key.strip(), val.strip()
+        if key == "model name" and model == "unknown":
+            model = val
+        elif key == "flags" and not flags:
+            flags = sorted(f for f in val.split() if f.startswith("avx512"))
+    return f"host CPU: {model} | avx512 flags: {' '.join(flags) if flags else 'none'}"
+
+
 def run(cmd, timeout=120):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -138,6 +155,7 @@ def main():
         print("avx512_diff: missing tools:", miss, file=sys.stderr)
         return 2
 
+    print(host_cpu_summary())
     hw = have_avx512_hw()
     fp16 = have_avx512_fp16()
     bf16 = have_avx512_bf16()
