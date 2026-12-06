@@ -2539,7 +2539,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             ir_insert_at(c, (size_t)vinfo->cmp_instr_idx, mov_b);
             end_idx++;
             if (vinfo->test_instr_idx >= vinfo->cmp_instr_idx) vinfo->test_instr_idx++;
-            if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx++;
+            zc_vec_shift_red(vinfo, vinfo->cmp_instr_idx, 1); if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx++;
             bound_t = (uint32_t)bt;
 
             Instr *cmp_ins = ir_get(c, vinfo->cmp_instr_idx + 1);
@@ -2565,7 +2565,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             ir_insert_at(c, (size_t)insert_pos, mov_b);
             insert_pos++;
             end_idx++;
-            if (vinfo->inc_instr_idx >= insert_pos - 1) vinfo->inc_instr_idx++;
+            zc_vec_shift_red(vinfo, insert_pos - 1, 1); if (vinfo->inc_instr_idx >= insert_pos - 1) vinfo->inc_instr_idx++;
             bound_t = (uint32_t)bt;
         }
 
@@ -2587,7 +2587,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             ir_insert_at(c, (size_t)insert_pos, mov_c);
             insert_pos++;
             end_idx++;
-            if (vinfo->inc_instr_idx >= insert_pos - 1) vinfo->inc_instr_idx++;
+            zc_vec_shift_red(vinfo, insert_pos - 1, 1); if (vinfo->inc_instr_idx >= insert_pos - 1) vinfo->inc_instr_idx++;
             cur_var_t = ct;
         }
 
@@ -2624,7 +2624,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             ir_insert_at(c, (size_t)insert_pos, sub_rem);
             ir_insert_at(c, (size_t)(insert_pos + 1), setvl);
             end_idx += 2;
-            if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
+            zc_vec_shift_red(vinfo, insert_pos, 2); if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
             step_t = vl_t;
         } else if (vinfo->is_sve) {
             int cnt_t = zc_alloc_temp(c);
@@ -2655,7 +2655,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             ir_insert_at(c, (size_t)insert_pos, whilelt);
             ir_insert_at(c, (size_t)(insert_pos + 1), get_cnt);
             end_idx += 2;
-            if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
+            zc_vec_shift_red(vinfo, insert_pos, 2); if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
             step_t = cnt_t;
         }
 
@@ -3237,7 +3237,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             .temp_dest = (uint32_t)scalar_red_t,
             .temp_src1 = (uint32_t)v_acc,
             .temp_src2 = TEMP_NONE,
-            .cond = 0,
+            .cond = vinfo->is_sve ? 1 : 0, /* 1: reduce every SVE lane */
             .flags_out = 0xFF,
             .flags_in = 0xFF,
             .imm = (int16_t)esz,

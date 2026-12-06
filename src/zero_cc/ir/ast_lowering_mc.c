@@ -2969,11 +2969,9 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
             /* Advanced SIMD Vector Reductions (Sprint 210) */
             case OP_V128_HADD:
-                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hadd_asm)) {
-                    BE(c)->simd128->emit_v128_hadd_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
-                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hadd)) {
-                    BE(c)->simd128->emit_v128_hadd(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
-                }
+                if (zc_sve_hadd_emit(c, instr, phys_dst, phys_src1, c->emit_asm ? c->asm_out : NULL)) break;
+                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hadd_asm)) BE(c)->simd128->emit_v128_hadd_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, c->asm_out);
+                else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_v128_hadd)) BE(c)->simd128->emit_v128_hadd(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64);
                 break;
 
             case OP_V128_HMIN:

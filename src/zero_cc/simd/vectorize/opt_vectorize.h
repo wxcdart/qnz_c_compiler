@@ -75,6 +75,13 @@ typedef struct {
     int cond_diamond_count;    /* Number of detected conditional diamonds */
 } VectorizationInfo;
 
+/* Instructions inserted ahead of a loop body also move the recorded reduction indices. */
+static inline void zc_vec_shift_red(VectorizationInfo *v, int from, int n) {
+    if (v->red_load_idx >= from) v->red_load_idx += n;
+    if (v->red_store_idx >= from) v->red_store_idx += n;
+    if (v->red_arith_idx >= from) v->red_arith_idx += n;
+}
+
 #define MAX_VECTOR_LOOPS 64
 
 /**

@@ -2130,7 +2130,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         /* Advanced SIMD Vector Reductions (Sprint 210) */
         case OP_V128_HADD:
-            if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_hadd_asm)) BE(c)->simd128->emit_v128_hadd_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
+            if (zc_sve_hadd_emit(c, instr, phys_dst, phys_src1, out)) {} else if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_hadd_asm)) BE(c)->simd128->emit_v128_hadd_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
             return;
         case OP_V128_HMIN:
             if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_hmin_asm)) BE(c)->simd128->emit_v128_hmin_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);

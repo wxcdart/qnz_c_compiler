@@ -7,6 +7,7 @@
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/ir/machine_emitter.h"
+#include "zero_cc/ir/sve_hadd_emit.h"
 
 static inline void zc_sve_pred_mem_emit(ZeroCCCompiler *c, const Instr *in, int base, FILE *asm_out) {
     const ZeroCCBackendSVE *s = BE(c)->sve;
