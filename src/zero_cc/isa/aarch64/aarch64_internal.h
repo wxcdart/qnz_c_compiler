@@ -209,4 +209,16 @@ void aarch64_emit_or(ZeroCCCompiler *c, int dst, int src1, int src2);
 void aarch64_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
 void aarch64_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2);
 
+/* text call/syscall/trap emitters (aarch64_asm_call.c) */
+void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, int *arg_temps, int *is_fp, int *stack_pos, FILE *out);
+void aarch64_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *arg_temps, FILE *out);
+void aarch64_emit_clone_asm(ZeroCCCompiler *c, int arg_count, const int *arg_temps, FILE *out);
+void aarch64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out);
+void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b, int width, int op, FILE *out);
+void aarch64_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out);
+
+/* aarch64_asm.c helpers shared with aarch64_asm_call.c */
+void aarch64asm_emit_san_report_block(ZeroCCCompiler *c, int res, int width, int op, FILE *out);
+const char *aarch64_asm_operand_reg_name(int phys_reg, int width);
+
 #endif

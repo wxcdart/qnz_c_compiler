@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T23:04:23Z
+timestamp: 2026-12-06T23:10:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -28,6 +28,7 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **AArch64 raw emitter split**: `src/zero_cc/isa/aarch64/aarch64_tramp.c` (nested-function trampoline stub), `aarch64_i128.c` (__int128 ops), `aarch64_sys.c` (syscall, clone, trap, semihosting, overflow trap, ASan check) and `aarch64_fp.c` (scalar FP), split from `aarch64.c` in Sprint 362 with prototypes in `aarch64_internal.h`; aarch64.c 2478 to 1466 lines, no codegen change (308-file aarch64 output byte-identical at -O0/-O2, with -fsanitize=undefined and address). Nine static emitters (add, and, or, xor, not, mov_reg, load, store, call) became non-static for the new files.
 - **x86-64 raw emitter split**: `src/zero_cc/isa/x86/x86_64_fp.c` (scalar FP and SSE load/store), `x86_64_alu.c` (integer ALU, shifts, extend, setcc) and `x86_64_ctl.c` (jumps, call, stack guard, param save, variadic spill, VLA), split from `x86_64.c` in Sprint 364 with prototypes in `x86_64_internal.h`; x86_64.c 2434 to 1201 lines, no codegen change (308-file x86_64 output byte-identical at -O0/-O2, with -fsanitize=undefined and address). `x86_emit_load` and `x86_emit_store` became non-static.
 - **x86-64 text call emitter**: `src/zero_cc/isa/x86/x86_64_asm_call.c` (`x86_emit_call_asm`, `x86_emit_syscall_asm`), split from `x86_64_asm.c` in Sprint 365 with prototypes in `x86_64_asm_internal.h`; x86_64_asm.c 1678 to 1158 lines, no codegen change (308-file x86_64 -c/-S output byte-identical at -O0/-O2 and with -fsanitize=undefined).
+- **AArch64 text call/syscall/trap emitters**: `src/zero_cc/isa/aarch64/aarch64_asm_call.c` (call, syscall, clone, ASan check, overflow trap, inline asm text emitters), split from `aarch64_asm.c` in Sprint 366 with prototypes in `aarch64_internal.h`; aarch64_asm.c 1624 to 1114 lines, no codegen change (308-file aarch64 -c/-S output byte-identical at -O0/-O2, with -fsanitize=undefined and address). `aarch64asm_emit_san_report_block` and `aarch64_asm_operand_reg_name` became non-static.
 - **Backend registry**: `src/zero_cc/isa/backend_registry.c`
 
 ## Lazy Backend Initialization
