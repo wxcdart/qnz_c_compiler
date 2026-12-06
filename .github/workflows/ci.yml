@@ -106,3 +106,25 @@ jobs:
             echo "runner has no AVX-512: codegen diff only, hardware execution is skipped by the script"
           fi
           make test-avx512
+
+      - name: AVX-512 execution under Intel SDE (icl, zen4, spr; non-blocking)
+        # SDE enforces the CPU model, so an instruction outside the Ice Lake or
+        # Sapphire Rapids feature set faults even on a bigger host. Non-blocking
+        # until it has a track record on the runners. SDE has no AMD model: the
+        # zen4 profile runs the Ice Lake model with BF16 tests skipped.
+        continue-on-error: true
+        env:
+          SDE_URL: https://downloadmirror.intel.com/924984/sde-external-10.13.1-2026-07-28-lin.tar.xz
+        run: |
+          mkdir -p ~/.cache/sde
+          if ! ls ~/.cache/sde/*/sde64 >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/sde.tar.xz "$SDE_URL"
+            tar -xJf /tmp/sde.tar.xz -C ~/.cache/sde
+          fi
+          sudo sysctl kernel.yama.ptrace_scope=0 || true
+          # Same glibc mismatch as the optimizer sweep: link with the system gcc.
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          export PATH="$HOME/bin-sys:$PATH"
+          python3 tools/verify/avx512_sde.py --require --level 2

@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-06T13:50:00Z
+timestamp: 2026-12-06T13:55:02Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -239,6 +239,10 @@ The model doubles as a defined-behavior validator: div-by-zero, out-of-range shi
 ### AVX-512 intrinsic fuzzer (`make test-fuzz-avx512`, Sprint 343)
 
 `tools/fuzz/avx512_fuzz.py` generates seeded programs that chain 25-50 AVX-512 integer intrinsics (add/sub/min/max/abs/blend/shift/logic/permute/popcnt/lzcnt/compress/expand, mask and maskz forms) over 14 vector registers, dumps the vectors, and compares zerocc output with native gcc. `FUZZ_FROM`/`FUZZ_TO`/`FUZZ_LEVEL` pick seeds (default 1-40) and the zerocc level (default -O2). It needs a host with AVX-512 F/BW/DQ/CD/VL/VBMI/VBMI2/VPOPCNTDQ/BITALG and skips with exit 0 otherwise. Each seed is deterministic; failing sources are kept in `build/fuzz-avx512/seed_N.c`. It is not part of `make test`. First runs: 215+ programs at -O0 to -O3, one real bug at -O3 (Sprint 342, narrow conditional-select vectorization).
+
+### AVX-512 execution under Intel SDE (`make test-avx512-sde`, Sprint 344)
+
+`tools/verify/avx512_sde.py` builds every `test/jit/avx512_*.c` with zerocc using real `-mavx512*` flags (so the EVEX emitters run, not the C fallback) and runs it inside Intel SDE with a CPU model, diffing stdout and rc against the same source built by gcc and run under the same model. SDE enforces the model's feature set, so an instruction outside it faults even on a bigger host. Profiles: `icl` (`-icl`), `spr` (`-spr`, adds BF16 and FP16) and `zen4`. SDE has no AMD model, so `zen4` runs the Ice Lake model and skips tests that mention `avx512bf16` or `avx512fp16` (Zen 4 = Ice Lake features + BF16, no FP16). SDE is found via `--sde`, `$SDE`, `$SDE_HOME`, `~/.cache/sde` or `build/sde`; the script skips with exit 0 when it is absent (`--require` makes that an error). SDE is free, runs rootless, and needs `kernel.yama.ptrace_scope=0` on Yama hosts. CI has a non-blocking step (`continue-on-error`) that caches the 38 MB tarball. First results: -O0 to -O3, icl and spr, 0 diffs (icl runs 18 tests and skips 10 that need BF16/FP16; spr runs all 28).
 
 ### Compile-performance budget gate (`make test-perf`, Sprint 178)
 

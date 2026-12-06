@@ -170,7 +170,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-neon-qemu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-neon-qemu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -1254,6 +1254,11 @@ test-isa128: $(ZC_BIN)
 test-avx512: $(ZC_BIN)
 	@python3 tools/verify/avx512_diff.py
 	@sh tools/verify/avx512_hw_exec.sh $(ZC_BIN)
+
+# AVX-512 execution under Intel SDE (Sprint 344): icl, zen4 and spr models.
+# SDE path via SDE or SDE_HOME; skips when SDE is absent.
+test-avx512-sde: $(ZC_BIN)
+	@python3 tools/verify/avx512_sde.py --level $(or $(SDE_LEVEL),2)
 
 # Vectorizer corpora: generated loops compared against gcc at -O3 (float/int).
 test-vec-corpus: $(ZC_BIN)
