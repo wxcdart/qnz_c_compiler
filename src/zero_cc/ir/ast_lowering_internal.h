@@ -218,6 +218,26 @@ static inline void zc_sym_store(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t
     }
 }
 
+/* ILP32: store an 8-byte integer initializer leaf at frame offset `off`.
+ * A 32-bit-wide source widens to a (lo,hi) pair first; a plain store wrote
+ * only the low word. */
+static inline bool zc_store_i64_leaf32(ZeroCCCompiler *c, ZeroCCASTNode *node,
+                                       int val, int32_t off, size_t sz) {
+    if (!zc_target_is_32bit(c) || sz != 8) return false;
+    if (!c->last_expr_is_64) {
+        TypeInfo *ti = ast_node_get_typeinfo(c, node);
+        int w = zc_alloc_temp(c);
+        if (ti && (ti->modifiers & TYPE_MOD_UNSIGNED)) ir_emit_zext32_64(c, w, val);
+        else ir_emit_sext32_64(c, w, val);
+        val = w;
+    }
+    int a = zc_alloc_temp(c);
+    ir_emit_lea(c, a, TEMP_NONE, off);
+    ir_emit_store64(c, val, a, 0);
+    c->last_expr_is_64 = 0;
+    return true;
+}
+
 /* Sprint 170 (rv32 i64): 64-bit (lo,hi) pair load/store of a local symbol.
  * `dest`/`val` are GPR64 temps (a (lo,hi) 32-bit GPR pair). The value lives
  * as two adjacent 32-bit words at the symbol's frame slot (or data-section

@@ -2592,7 +2592,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                 size_t offset = 0;
                 while (offset < total_size) {
                     size_t chunk = total_size - offset;
-                    if (chunk >= 8) chunk = 8;
+                    if (chunk >= 8 && !zc_target_is_32bit(c)) chunk = 8;
                     else if (chunk >= 4) chunk = 4;
                     else if (chunk >= 2) chunk = 2;
                     else chunk = 1;
@@ -2837,8 +2837,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     }
                     if (zc_dec_active(c) &&
                         zc_type_offset_is_decimal128(&sym->type, abs_off)) {
-                        /* _Decimal128 element: convert the value to an
-                         * address-form object and copy its 16 bytes. */
+                        /* _Decimal128 element: copy its 16 bytes as an object. */
                         TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
                         int obj = zc_dec_from_value(c, val_temp, eti, 128);
                         int addr_temp = zc_alloc_temp(c);
@@ -2882,6 +2881,8 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                             int addr_temp = zc_alloc_temp(c);
                             ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
                             ir_emit_vstoresd(c, (uint32_t)addr_temp, (uint32_t)val_temp);
+                            c->last_expr_is_float = 0;
+                        } else if (zc_store_i64_leaf32(c, elem_node, val_temp, abs_store_off, abs_sz)) {
                             c->last_expr_is_float = 0;
                         } else {
                             ir_emit_store(c, val_temp, BE(c)->fp_reg, abs_store_off);
@@ -2978,9 +2979,8 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     elem_is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
                 }
                 int32_t store_offset = -(sym->stack_offset - (int32_t)elem_offset);
-                /* Struct element whose RHS lowers to an address (a struct
-                 * member like `s->d`): copy the whole element, not the
-                 * 8-byte pointer (c-torture 20071202-1). */
+                /* Struct element from an address (`s->d`): copy it whole,
+                 * not the 8-byte pointer (c-torture 20071202-1). */
                 if (elem_size >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) {
                     int dst_t = zc_alloc_temp(c);
                     ir_emit_lea(c, dst_t, TEMP_NONE, store_offset);
@@ -3008,9 +3008,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                     val_temp = conv;
                     c->last_expr_is_float = 0;
                 }
-                /* A float element is held in an XMM temp (double form): the
-                 * 4/8-byte stores must be the width-correct VSTORESS/VSTORESD
-                 * (cvt + movss/movsd), not the GPR store_32/store. */
+                /* Float elements: width-correct VSTORESS/VSTORESD, not GPR stores. */
                 if (elem_is_f128) {
                     /* __float128 leaf (quad model): convert the element
                      * to an address-form quad object and copy its full
@@ -3074,6 +3072,8 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
                         int addr_temp = zc_alloc_temp(c);
                         ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
                         ir_emit_vstoresd(c, (uint32_t)addr_temp, (uint32_t)val_temp);
+                        c->last_expr_is_float = 0;
+                    } else if (zc_store_i64_leaf32(c, elem_node, val_temp, store_offset, elem_size)) {
                         c->last_expr_is_float = 0;
                     } else {
                         ir_emit_store(c, val_temp, BE(c)->fp_reg, store_offset);

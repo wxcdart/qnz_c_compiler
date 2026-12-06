@@ -1174,7 +1174,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             size_t zoff = 0;
             while (zoff < total_size) {
                 size_t chunk = total_size - zoff;
-                if (chunk >= 8) chunk = 8;
+                if (chunk >= 8 && !zc_target_is_32bit(c)) chunk = 8;
                 else if (chunk >= 4) chunk = 4;
                 else if (chunk >= 2) chunk = 2;
                 else chunk = 1;
