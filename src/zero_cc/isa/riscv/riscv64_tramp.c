@@ -1,0 +1,308 @@
+/* RISC-V 64-bit nested-function trampoline stub, split out of riscv64.c */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/tramp_stub.h"
+#include "zero_cc/ir/machine_emitter.h"
+#include "zero_cc/isa/riscv/riscv_common.h"
+
+void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
+
+/* =====================================================================
+ * Phase 3b (cross-ISA): trampoline stub for a capturing nested function.
+ *
+ * Mirrors zero_cc_aarch64_emit_tramp_stub for the RISC-V 64-bit
+ * calling convention: GPR units take a0..a7, FP units fa0..fa7 (complex
+ * = 2), >16B struct/union = one GPR unit (zerocc's hidden-pointer
+ * convention - the >16B by-value struct capture is copied from ctx into
+ * the stub frame and its address is passed). A >16B struct RETURN needs
+ * nothing: the sret pointer takes the FIRST integer slot (a0) at the
+ * USER call, and the stub's stream starts at a0 as well, so it passes
+ * straight through untouched.
+ *
+ * Frame layout (s0 = entry_sp - 16, after `addi sp,-16; sd ra,8(sp);
+ * sd s0,0(sp); mv s0,sp`):
+ *   [s0+8]              stub's own ra (the caller's jal linked into RA,
+ *                        the stack was untouched - like x30 on AArch64)
+ *   [s0+16+8m]          entry stack unit m (stack arg 0 sits at [entry_sp])
+ *   [s0-8-8g]           entry GPR arg saves (a0..a7)
+ *   [s0-80-16f]         entry FP arg saves (fa0..fa7)
+ *   [s0-208-8s]         entry stack unit saves
+ *   [s0-208-8m-32ci-8w] >16B by-value capture copies
+ * Scratch: t0 = ctx base, t1/t2 = GPR temps, ft8 = FP temp.
+ * ===================================================================== */
+
+void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
+    if (c->isa != ISA_RISCV64 && c->isa != ISA_RISCV32) return;
+    bool is_32 = (c->isa == ISA_RISCV32);
+    int gpr_sz = is_32 ? 4 : 8;
+    int f3_gpr = is_32 ? 2 : 3; /* funct3: 2 for lw/sw, 3 for ld/sd */
+    size_t C = nf->nested_captured_count;
+    size_t U = nf->param_count - C;
+
+    /* ---- pass 1: entry geometry of the USER call's units (same shared
+     * stack-stream model as the AArch64 stub; register slot and shared
+     * stack index are SEPARATE namespaces - see the AArch64 notes) ---- */
+    bool ue_isfp[ZERO_CC_TRAMP_MAX_UNITS];
+    int  ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
+    int  ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
+    int ue_n = 0, e_gpr = 0, e_fp = 0, e_shared = 0;
+    for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
+        const ZeroCCType *t = &nf->param_types[C + ui];
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        for (int w = 0; w < slots; w++) {
+            int sidx = isfp ? e_fp : e_gpr;
+            ue_isfp[ue_n] = isfp;
+            if (sidx < 8) { ue_reg[ue_n] = sidx; ue_stk[ue_n] = -1; }
+            else          { ue_reg[ue_n] = -1;  ue_stk[ue_n] = e_shared++; }
+            ue_n++;
+        }
+        if (isfp) e_fp += slots; else e_gpr += slots;
+    }
+    int entry_stack_n = e_shared;
+
+    /* ---- pass 2: final unit list (captures first, then user params) ---- */
+    ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
+    int n = 0, gpr_run = 0, fp_run = 0, decl_stack_run = 0;
+    int copy_words = 0;
+
+    for (size_t ci = 0; ci < C; ci++) {
+        if (nf->nested_capture_byref[ci]) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+            u[n].is_fp = false;
+            u[n].fin_slot = gpr_run < 8 ? gpr_run++ : -1;
+            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            u[n].src = 0;
+            u[n].src_off = (int)(32 * ci);
+            n++;
+            continue;
+        }
+        const ZeroCCType *t = &nf->nested_capture_types[ci];
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+                          !zero_cc_type_is_vector(t) && t->size > (size_t)(is_32 ? 8 : 16);
+        int words = (int)((t->size + (size_t)(gpr_sz - 1)) / (size_t)gpr_sz);
+        for (int w = 0; w < slots; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+            u[n].is_fp = isfp;
+            u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
+                                 : (gpr_run < 8 ? gpr_run++ : -1);
+            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            if (big_struct) {
+                if (w == 0) {
+                    u[n].src = 5;
+                    u[n].src_off = 208 + gpr_sz * entry_stack_n + 32 * (int)ci;
+                    copy_words += words;
+                }
+            } else {
+                u[n].src = 0;
+                u[n].src_off = (int)(32 * ci) + gpr_sz * w;
+            }
+            n++;
+        }
+    }
+    /* Sprint 99: nonlocal goto pairs, between captures and user params
+     * (ctx words at 32*C + 16*i (rbp) and +8 (rsp)). */
+    for (int pi = 0; pi < nf->goto_pair_count; pi++) {
+        for (int w = 0; w < 2; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+            u[n].is_fp = false;
+            u[n].fin_slot = gpr_run < 8 ? gpr_run++ : -1;
+            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            u[n].src = 0;
+            u[n].src_off = (int)(32 * C + 16 * pi) + gpr_sz * w;
+            n++;
+        }
+    }
+    int entry_gpr_off = gpr_sz;   /* first entry GPR save: [s0-gpr_sz] */
+    int entry_fp_off = entry_gpr_off + 8 * gpr_sz;    /* first entry FP save: [s0-fp_off] */
+    int entry_st_off = entry_fp_off + 8 * 16;  /* first entry stack save */
+
+    int j = 0;
+    for (size_t ui = 0; ui < U; ui++) {
+        const ZeroCCType *t = &nf->param_types[C + ui];
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        for (int w = 0; w < slots; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+            u[n].is_fp = isfp;
+            u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
+                                 : (gpr_run < 8 ? gpr_run++ : -1);
+            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            if (ue_isfp[j]) {
+                if (ue_reg[j] >= 0) {
+                    u[n].src = 2;
+                    u[n].src_off = entry_fp_off + 16 * ue_reg[j];
+                } else {
+                    u[n].src = 3;
+                    u[n].src_off = entry_st_off + gpr_sz * ue_stk[j];
+                }
+            } else if (ue_reg[j] >= 0) {
+                u[n].src = 1;
+                u[n].src_off = entry_gpr_off + gpr_sz * ue_reg[j];
+            } else {
+                u[n].src = 3;
+                u[n].src_off = entry_st_off + gpr_sz * ue_stk[j];
+            }
+            n++;
+            j++;
+        }
+    }
+    int fin_stack_n = decl_stack_run;
+
+    size_t D = (size_t)entry_st_off + (size_t)gpr_sz * (size_t)entry_stack_n + (size_t)gpr_sz * (size_t)copy_words;
+    int stack_bytes = 0;
+    for (int i = 0; i < n; i++) {
+        if (u[i].fin_stack >= 0)
+            stack_bytes += u[i].is_fp ? 8 : gpr_sz;
+    }
+    int stack_pad = ((stack_bytes + 15) & ~15) - stack_bytes;
+    D += (size_t)stack_pad;
+    D = (D + 15) & ~(size_t)15;
+
+    /* a0..a7 = 10..17, fa0..fa7 = 10..17 (FP-numbering) */
+    /* ---- prologue ---- */
+    riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, -16, 0x13));    /* addi sp, sp, -16 */
+    riscv_emit_u32(c, rv64_S(RV64_SP, RV64_RA, f3_gpr, 8, 0x23)); /* sw/sd ra, 8(sp) */
+    riscv_emit_u32(c, rv64_S(RV64_SP, RV64_S0, f3_gpr, 0, 0x23)); /* sw/sd s0, 0(sp) */
+    riscv_emit_u32(c, rv64_I(RV64_S0, RV64_SP, 0, 0, 0x13));      /* mv s0, sp */
+    /* allocate the stub frame - WITHOUT this the entry saves below
+     * write into the CALLER's live stack. D <= 2047 in practice; use
+     * t0 for the (theoretical) large case. */
+    if (D <= 2047) {
+        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, -(int32_t)D, 0x13));  /* addi sp, sp, -D */
+    } else {
+        riscv64_emit_mov_imm(c, RV64_T0, (int64_t)D); /* li t0, D (t0 free at entry) */
+        riscv_emit_u32(c, rv64_R(RV64_SP, RV64_SP, RV64_T0, 0, 0x20));  /* sub sp, sp, t0 (f7=0x20) */
+    }
+
+    /* save entry GPR arg regs a0..a7 */
+    for (int g = 0; g < 8; g++)
+        riscv_emit_u32(c, rv64_S(RV64_S0, 10 + g, f3_gpr, -(int32_t)(entry_gpr_off + gpr_sz * g), 0x23));
+    /* save entry FP arg regs fa0..fa7 */
+    for (int f = 0; f < 8; f++)
+        riscv_emit_u32(c, rv64_S(RV64_S0, 10 + f, 3, -(int32_t)(entry_fp_off + 16 * f), 0x27));
+    /* save entry stack units: [s0+16+gpr_sz*m] -> [s0-entry_st_off-gpr_sz*m] (via t1) */
+    for (int s = 0; s < entry_stack_n; s++) {
+        riscv_emit_u32(c, rv64_I(RV64_T1, RV64_S0, f3_gpr, 16 + gpr_sz * s, 0x03)); /* lw/ld t1, ... */
+        riscv_emit_u32(c, rv64_S(RV64_S0, RV64_T1, f3_gpr, -(int32_t)(entry_st_off + gpr_sz * s), 0x23));
+    }
+
+    /* ctx base in t0: auipc+addi pair with the data reloc (same shape
+     * as OP_MOV_GLOBAL - the ELF writer patches the addi's imm). */
+    riscv_emit_u32(c, (uint32_t)(RV64_T0 << 7) | 0x17u);          /* auipc t0, 0 */
+    riscv_emit_u32(c, (uint32_t)(RV64_T0 << 15) | (uint32_t)(RV64_T0 << 7) | 0x13u); /* addi t0, t0, 0 */
+    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+        r->text_patch_offset = me_get_offset(c) - 4;
+        snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
+        r->is_call = false;
+    } else {
+        zero_cc_reloc_overflow_note(c);
+    }
+
+    /* copy >16B (or >8B on RV32) by-value struct captures from ctx into the frame */
+    for (size_t ci = 0; ci < C; ci++) {
+        if (nf->nested_capture_byref[ci]) continue;
+        const ZeroCCType *t = &nf->nested_capture_types[ci];
+        bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+                          !zero_cc_type_is_vector(t) && t->size > (size_t)(is_32 ? 8 : 16);
+        if (!big_struct) continue;
+        int words = (int)((t->size + (size_t)(gpr_sz - 1)) / (size_t)gpr_sz);
+        for (int w = 0; w < words; w++) {
+            riscv_emit_u32(c, rv64_I(RV64_T1, RV64_T0, f3_gpr, 32 * (int)ci + gpr_sz * w, 0x03));
+            riscv_emit_u32(c, rv64_S(RV64_S0, RV64_T1, f3_gpr,
+                                     -(int32_t)(entry_st_off + gpr_sz * entry_stack_n + 32 * (int)ci + gpr_sz * w), 0x23));
+        }
+    }
+
+    /* ---- place final REGISTER units ---- */
+    for (int i = 0; i < n; i++) {
+        ZeroCCTrampUnit *a = &u[i];
+        if (a->fin_slot < 0) continue;
+        int dst = 10 + a->fin_slot;   /* a0..a7 / fa0..fa7 */
+        if (a->is_fp) {
+            switch (a->src) {
+            case 0:  /* ctx: fld dst, off(t0) */
+                riscv_emit_u32(c, rv64_I(dst, RV64_T0, 3, a->src_off, 0x07));
+                break;
+            case 2:  /* entry FP save */
+            case 3:  /* entry stack save */
+                riscv_emit_u32(c, rv64_I(dst, RV64_S0, 3, -a->src_off, 0x07));
+                break;
+            default: break;
+            }
+        } else {
+            switch (a->src) {
+            case 0:  /* ctx: lw/ld dst, off(t0) */
+                riscv_emit_u32(c, rv64_I(dst, RV64_T0, f3_gpr, a->src_off, 0x03));
+                break;
+            case 1:  /* entry GPR save */
+            case 3:  /* entry stack save */
+                riscv_emit_u32(c, rv64_I(dst, RV64_S0, f3_gpr, -a->src_off, 0x03));
+                break;
+            case 5:  /* address of the big-capture frame storage */
+                riscv64_emit_mov_imm(c, RV64_T5, -(int64_t)a->src_off);
+                riscv_emit_u32(c, rv64_R(dst, RV64_S0, RV64_T5, 0, 0)); /* add dst, s0, t5 */
+                break;
+            default: break;
+            }
+        }
+    }
+
+    /* ---- final STACK units: push in DESCENDING index order so unit 0
+     * ends up at the lowest address = [sp] just before the jal = the
+     * real fn's stack arg 0 (jal leaves SP untouched) ---- */
+    for (int idx = fin_stack_n - 1; idx >= 0; idx--) {
+        for (int i = 0; i < n; i++) {
+            ZeroCCTrampUnit *a = &u[i];
+            if (a->fin_stack != idx) continue;
+            if (a->is_fp) {
+                switch (a->src) {
+                case 0:
+                    riscv_emit_u32(c, rv64_I(28 /* ft8 */, RV64_T0, 3, a->src_off, 0x07));
+                    break;
+                case 2:
+                case 3:
+                    riscv_emit_u32(c, rv64_I(28, RV64_S0, 3, -a->src_off, 0x07));
+                    break;
+                default: break;
+                }
+                riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, -8, 0x13)); /* addi sp, sp, -8 */
+                riscv_emit_u32(c, rv64_S(RV64_SP, 28, 3, 0, 0x27));       /* fsd ft8, 0(sp) */
+            } else {
+                switch (a->src) {
+                case 0:
+                    riscv_emit_u32(c, rv64_I(RV64_T1, RV64_T0, f3_gpr, a->src_off, 0x03));
+                    break;
+                case 1:
+                case 3:
+                    riscv_emit_u32(c, rv64_I(RV64_T1, RV64_S0, f3_gpr, -a->src_off, 0x03));
+                    break;
+                case 5:
+                    riscv64_emit_mov_imm(c, RV64_T1, -(int64_t)a->src_off);
+                    riscv_emit_u32(c, rv64_R(RV64_T1, RV64_S0, RV64_T1, 0, 0)); /* t1 = s0 - off */
+                    break;
+                default: break;
+                }
+                riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, -(int32_t)gpr_sz, 0x13)); /* addi sp, sp, -gpr_sz */
+                riscv_emit_u32(c, rv64_S(RV64_SP, RV64_T1, f3_gpr, 0, 0x23));           /* sw/sd t1, 0(sp) */
+            }
+        }
+    }
+
+    /* 16-byte stack alignment at the jal: handled by the pre-push pad
+     * in the prologue frame. jal leaves SP untouched (return address goes in ra). */
+    size_t call_pos = me_get_offset(c);
+    riscv_emit_u32(c, rv64_J(1 /* ra */, (int32_t)(nf->text_offset - call_pos)));
+
+    /* the target's `ret` lands here: return to the original caller */
+    riscv_emit_u32(c, rv64_I(RV64_SP, RV64_S0, 0, 0, 0x13));  /* addi sp, s0, 0 */
+    riscv_emit_u32(c, rv64_I(RV64_RA, RV64_SP, f3_gpr, 8, 0x03));  /* lw/ld ra, 8(sp) */
+    riscv_emit_u32(c, rv64_I(RV64_S0, RV64_SP, f3_gpr, 0, 0x03));  /* lw/ld s0, 0(sp) */
+    riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, 16, 0x13)); /* addi sp, sp, 16 */
+    riscv_emit_u32(c, 0x00008067u);                           /* ret (jalr zero, 0(ra)) */
+}

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T20:04:21Z
+timestamp: 2026-12-06T22:02:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -21,6 +21,7 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **Shared RISC-V encoders**: `src/zero_cc/isa/riscv/riscv_common.h`
 - **RISC-V RVV/vector text emitters**: `src/zero_cc/isa/riscv/riscv_asm_vec.c` (split from `riscv_asm.c` in Sprint 348; declarations in `riscv_internal.h`)
 - **RISC-V raw RVV/vector/`__int128` emitters**: `src/zero_cc/isa/riscv/riscv64_vec.c` (split from `riscv64.c` in Sprint 352)
+- **RISC-V nested-function trampoline stub**: `src/zero_cc/isa/riscv/riscv64_tramp.c` (`zero_cc_riscv_emit_tramp_stub`, split from `riscv64.c` in Sprint 358; riscv64.c 2392 to 2095 lines, no codegen change).
 - **Backend registry**: `src/zero_cc/isa/backend_registry.c`
 
 ## Lazy Backend Initialization
