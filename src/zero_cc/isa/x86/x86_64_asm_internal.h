@@ -285,4 +285,8 @@ const char *x86_asm_mov_suffix(int width);
 void x86_filter_dialect(const char *in, char *out, size_t out_cap);
 void x86_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out);
 
+/* call emitter (x86_64_asm_call.c) */
+void x86_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *arg_temps, FILE *out);
+void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, int *arg_temps, int *is_fp, int *stack_pos, FILE *out);
+
 #endif
