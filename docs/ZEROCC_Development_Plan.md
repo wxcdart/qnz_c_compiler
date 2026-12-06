@@ -59,6 +59,7 @@ Exact per-case counts ratchet in baseline files (`test/*/baseline.json`); status
 | Project diff (cJSON/zlib/sqlite3.c) | `make test-project-diff` | ✅ Pass |
 | Cross-ISA raw-emitter QEMU (5 ISAs) | `make test-isa-qemu` | ✅ Pass |
 | Cross-ISA `__int128` QEMU | `make test-isa128` | ✅ Pass |
+| SVE execution (aarch64, VL 128/256/512) | `make test-sve-qemu` | ✅ Pass |
 | Cross-ISA dynamic loading (`dlopen`) | `make test-dlfcn-isa` | ✅ Pass |
 | Self-hosting bootstrap (Stage 1 == Stage 2) | `make test-self-host*` | ✅ Pass |
 | Self-hosting audit (103 TUs) | `make audit-self-host` | ✅ Pass |
@@ -93,7 +94,7 @@ See [`docs/okf/architecture-pipeline.md`](./okf/architecture-pipeline.md), [`doc
 Remaining active work streams (architectural detail in `docs/okf/`):
 
 1. **Advanced optimizer**: tail-call optimization, ADCE, SROA/DSE, loop unswitching/peeling/fusion refinements
-2. **SIMD vendor intrinsics & wider vectors**: `<arm_neon.h>` / SVE / RVV parity and remaining AVX-512 / half-float gaps:
+2. **SIMD vendor intrinsics & wider vectors**: `<arm_neon.h>` / RVV parity, remaining SVE builtins and remaining AVX-512 / half-float gaps. SVE status: predicate-register operand roles are verified (Sprint 312), the aarch64 SVE emitters honor `pd`/`pg` (313), the pass pipeline is resolved per opt level and ISA (314), predicates can spill (315), cmp encodings and predicate logic builtins are fixed or added (316, 317), and the auto-vectorizer's scalable path has a qemu corpus plus a short-trip cost model (318 to 320, `make test-sve-qemu`):
    - Extended vector register file (`zmm16–zmm31` / `ymm16–ymm31` / `xmm16–xmm31`) in the register allocator (`EVEX.R'`/`V'`/`X`)
    - Remaining AVX-512 / half-float details: `vpermt2b` and `__bf16` scalar type
 3. **Cross-platform portability**: Windows PE/COFF & macOS Mach-O backends are complete; continued hardening of the Linux-host verification harness
@@ -110,7 +111,7 @@ Remaining active work streams (architectural detail in `docs/okf/`):
 
 **Current state (updated 2026-12-01).**
 - The own linker (`--zerocc-link`) produces static `ET_EXEC` for all 5 ISAs (x86-64 static-PIE too), passes `make test-linker` **57/57** with AArch32/RV32 relocations audited (task `7.2`), and links the full compiler plus musl `libc.a` bit-identically at `-O1` with no host `libgcc` (`make test-self-host` and `make test-self-host-ownlink` both 103/103 objects identical, tasks `7.1a`–`7.1e`).
-- The driver still shells out to `gcc` / `<triple>-gcc` / `<triple>-as` unless `--zerocc-link` is passed (`src/main.c`, "Linking with system linker") and links `-lc -lm` from the host (bundled sysroot + toolchain probing remain open in tasks `7.3`–`7.5`).
+- The driver still shells out to `gcc` / `<triple>-gcc` / `<triple>-as` unless `--zerocc-link` is passed (`src/zero_cc/driver/link_pipeline.c`, "Linking with system linker") and links `-lc -lm` from the host (bundled sysroot + toolchain probing remain open in tasks `7.3`–`7.5`).
 - Reference gates (`test-torture`, `test-c23`, `test-preproc`, `test-fuzz`, `test-isa128`, `test-isa-qemu`) hard-require `gcc-15`, qemu-user and the musl cross wrappers (contributor fetch tooling open in task `7.7`).
 
 | # | Task | Status | Notes |

@@ -4,7 +4,7 @@ title: Zero_RT — ZeroCC's Own Freestanding Runtime (Linux x86-64 + AArch64/RIS
 description: The zero_rt/ runtime (heap, strings, exit, minimal stdio with Ryū float formatting) compiled by zerocc itself, auto-linked by --zerocc-link, and the zeroc_main_wrapper entry routing that makes atexit work on a plain return from main.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-03T23:52:53Z
+timestamp: 2026-12-06T09:38:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -66,7 +66,7 @@ Virtual freestanding headers in [`src/zero_cc/core/virtual_headers.h`](../../src
 
 ## Auto-Linking (`--zerocc-link` & `--baremetal`)
 
-In `compile_and_link` (`src/main.c`), when `--zerocc-link` is used the driver appends the matching zero_rt archive to the archive list: `zero_rt.a` for x86-64, `zero_rt_aarch64.a` for AArch64, `zero_rt_riscv64.a` for RISC-V64, and `zero_rt_riscv32.a` for RISC-V 32 (Sprint 145). When `--baremetal` or a linker script (`-T`) is passed, the driver selects the baremetal variant: `zero_rt_baremetal.a`, `zero_rt_baremetal_rv32.a`, or `zero_rt_baremetal_arm.a`. **`--no-zerocc-rt`** or `-nostdlib` disables automatic runtime archive linking.
+In `compile_and_link` (`src/zero_cc/driver/link_pipeline.c`), when `--zerocc-link` is used the driver appends the matching zero_rt archive to the archive list: `zero_rt.a` for x86-64, `zero_rt_aarch64.a` for AArch64, `zero_rt_riscv64.a` for RISC-V64, and `zero_rt_riscv32.a` for RISC-V 32 (Sprint 145). When `--baremetal` or a linker script (`-T`) is passed, the driver selects the baremetal variant: `zero_rt_baremetal.a`, `zero_rt_baremetal_rv32.a`, or `zero_rt_baremetal_arm.a`. **`--no-zerocc-rt`** or `-nostdlib` disables automatic runtime archive linking.
 
 ## Linker Changes for zero_rt (`src/zero_cc/linker/linker.c`)
 

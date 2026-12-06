@@ -77,17 +77,18 @@ Common gcc flags such as `-g`, `-Wall`, `-fPIC`, `-pthread`, and `-static` are a
 zero_cc/
 ├─ include/                # Public embeddable headers (zero_cc.h, zero_cc_fwd.h, C11 reference headers)
 ├─ src/
-│   ├─ main.c              # Driver: CLI, multi-TU, AOT/JIT, linker dispatch
+│   ├─ main.c              # Driver entry: CLI, mode dispatch, multi-TU and LTO phases
 │   └─ zero_cc/
 │       ├─ common/         # Arena allocator, hash tables, POSIX shims
 │       ├─ core/           # Compiler state, preprocessor, pragma state, LTO engine, multi-TU merge
-│       ├─ driver/         # Driver helpers (CLI option parsing, AOT asm emission)
+│       ├─ driver/         # Driver helpers (CLI option parsing, AOT asm emission, link_pipeline.c: compile-and-link stages)
 │       ├─ lexer/          # Tokenizer
 │       ├─ parser/         # Arena-based AST parser
 │       ├─ semantic/       # Semantic analysis: types, scopes, diagnostics
 │       ├─ ir/             # IR, AST→IR lowering, linear-scan regalloc, ABI classify, asm/machine emitters
 │       ├─ opt/            # IR passes + CFG/dominators
-│       ├─ isa/            # TargetTraits + Backend vtable + x86_64, aarch64, aarch32, riscv (64/32)
+│       ├─ isa/            # TargetTraits + Backend vtable; x86/ (x86-64, split into core, AVX-512, ext, inline-asm files), aarch64, aarch32, riscv (64/32)
+│       ├─ simd/           # Vector support: builtins/ (intrinsic lowering), vectorize/ (loop auto-vectorizer), slp/
 │       ├─ jit/            # JIT image build/merge, ELF emission, TLS backend
 │       ├─ linker/         # Own ELF64/ELF32 static linker, linker scripts (LMA/VMA), ar writer
 │       └─ types/          # Type system, symbols, virtual registers
@@ -126,6 +127,9 @@ make test-macho          # macOS Mach-O 64-bit native output battery
 make test-isa-qemu      # Raw-emitter QEMU gate (all ISAs; needs cross toolchains + QEMU)
 make test-isa128        # Cross-ISA __int128 gate
 make test-avx512        # AVX-512 EVEX encoding differential gate
+make test-neon-qemu     # NEON execution gate under qemu-user (aarch64)
+make test-sve-qemu      # SVE execution gate (hardware predicate path, VL 128/256/512 under qemu-user)
+make test-rvv-qemu      # RVV execution gate under qemu-riscv64 (VLEN 128/256/512)
 make test-dlfcn-isa     # Cross-ISA dynamic loading gate (all ISAs under QEMU)
 make audit-self-host    # Self-hosting compilation audit of all 103 TUs with zerocc -c
 make test-self-host     # 3-stage self-hosting fixed-point bootstrap gate
@@ -306,7 +310,7 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 ## Future Roadmap
 
-Tracked in [`docs/ZEROCC_Development_Plan.md`](docs/ZEROCC_Development_Plan.md): tail-call refinements, SROA, extended `zmm16–zmm31` register allocation, `<arm_neon.h>`/SVE/RVV intrinsic parity, and the standalone GPU compiler repository (`zero_gpu`, PTX & SPIR-V).
+Tracked in [`docs/ZEROCC_Development_Plan.md`](docs/ZEROCC_Development_Plan.md): tail-call refinements, SROA, extended `zmm16–zmm31` register allocation, `<arm_neon.h>`/RVV intrinsic parity and the remaining SVE builtins, and the standalone GPU compiler repository (`zero_gpu`, PTX & SPIR-V).
 
 ## Self-Hosting
 
