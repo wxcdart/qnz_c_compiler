@@ -31,8 +31,7 @@
   "src/zero_cc/parser/decl_struct.c": 2280,
   "src/zero_cc/parser/init_common.c": 3613,
   "src/zero_cc/parser/type_parser.h": 1927,
-  "src/zero_cc/parser/zero_cc_declarator_stack.h": 1676,
-  "src/zero_cc/simd/vectorize/opt_vectorize.c": 3439
+  "src/zero_cc/parser/zero_cc_declarator_stack.h": 1676
  },
  "pass_header_missing": []
 }

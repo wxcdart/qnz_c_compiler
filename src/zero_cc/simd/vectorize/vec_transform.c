@@ -1,0 +1,1122 @@
+/* vec_transform.c: the loop transform for the auto-vectorizer (vectorization_transform), split out of opt_vectorize.c */
+#include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
+
+/**
+ * Transform a vectorizable loop to use SIMD instructions
+ */
+bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int loop_idx) {
+    if (!c || !state || loop_idx < 0 || loop_idx >= state->loop_count) {
+        ZC_VEC_REFUSE("transform: bad arguments");
+        return false;
+    }
+
+    VectorizationInfo *vinfo = &state->loops[loop_idx];
+    if (!vinfo->is_vectorizable || vinfo->inc_instr_idx < 0) {
+        ZC_VEC_REFUSE("transform: loop not marked vectorizable");
+        return false;
+    }
+
+    int vec_width = vinfo->vector_width;
+    int total_bytes = vec_width * vinfo->elem_size;
+    bool is_512 = !vinfo->is_scalable && !vinfo->is_int8 && !vinfo->is_int16 && (total_bytes >= 64);
+    bool is_256 = !vinfo->is_scalable && !is_512 && (total_bytes >= 32);
+    {
+        int pre_defs[VEC_MAX_SPLATS];
+        int pre_n = (c->isa == ISA_X86_64)
+            ? collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, pre_defs) : 0;
+        if (c->isa != ISA_X86_64) {
+            /* constants are only splatted on x86-64: check there are none */
+            bool saved = g_allow_const_splat; g_allow_const_splat = true;
+            int dummy[VEC_MAX_SPLATS];
+            pre_n = collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, dummy);
+            g_allow_const_splat = saved;
+        }
+        if (pre_n != 0 && (pre_n < 0 || vinfo->is_scalable ||
+                           c->isa != ISA_X86_64 || vinfo->has_cond_select)) {
+            ZC_VEC_REFUSE("transform: prologue peel not supported here");
+            return false;
+        }
+    }
+    if (vinfo->is_scalable) {
+        if (vinfo->is_rvv && c) c->rvv_dynamic_vl = true;
+    } else {
+        if (is_512 && c) { c->used_avx512 = true; c->used_avx = true; }
+        else if (is_256 && c) c->used_avx = true;
+    }
+    int start_idx = vinfo->body_start_idx;
+    int end_idx = vinfo->body_end_idx;
+    int span = end_idx - start_idx + 1;
+    if (span <= 2 || vinfo->inc_instr_idx < start_idx || vinfo->inc_instr_idx > end_idx) {
+        ZC_VEC_REFUSE("transform: bad loop span");
+        return false;
+    }
+
+    /* 1. NOP out any sNaN fixup diamonds on scalar float accesses before transform */
+    uint8_t skip_buf[2048];
+    uint8_t *skip_mask = (span <= 2048) ? skip_buf : (uint8_t *)calloc((size_t)span, 1);
+    if (!skip_mask) { ZC_VEC_REFUSE("transform: allocation failed"); return false; }
+    mark_snan_fixup_ranges(c, start_idx, end_idx, skip_mask);
+    for (int i = start_idx; i <= end_idx; i++) {
+        if (skip_mask[i - start_idx]) {
+            Instr *sk = ir_get(c, i);
+            if (sk) sk->op = OP_NOP;
+        }
+    }
+    if (skip_mask != skip_buf) free(skip_mask);
+
+    int red_exit_label = -1;
+    int orig_exit_label = -1;
+    int rem_head_label = -1;
+    if (vinfo->is_reduction) {
+        red_exit_label = (int)c->ir_next_label++;
+        Instr *test_ins = ir_get(c, vinfo->test_instr_idx);
+        if (test_ins) orig_exit_label = (int)test_ins->label_idx;
+    }
+
+    /* 1.5 If remainder peeling is needed, clone scalar loop after end_idx and retarget vector loop */
+    if (!vinfo->is_scalable && vinfo->needs_peel && vinfo->test_instr_idx >= start_idx && vinfo->test_instr_idx <= end_idx &&
+        vinfo->cmp_instr_idx >= start_idx && vinfo->cmp_instr_idx <= end_idx) {
+        int orig_head_label = (int)ir_get(c, start_idx)->label_idx;
+        rem_head_label = (int)c->ir_next_label++;
+
+        int rem_label_map[VEC_LABEL_MAP_CAP];
+        for (int i = 0; i < VEC_LABEL_MAP_CAP; i++) rem_label_map[i] = -1;
+        if (orig_head_label < VEC_LABEL_MAP_CAP) rem_label_map[orig_head_label] = rem_head_label;
+
+        for (int k = start_idx + 1; k < end_idx; k++) {
+            const Instr *ins = ir_get(c, k);
+            if (ins && ins->op == OP_LABEL && ins->label_idx < VEC_LABEL_MAP_CAP) {
+                if (rem_label_map[ins->label_idx] < 0) {
+                    rem_label_map[ins->label_idx] = (int)c->ir_next_label++;
+                }
+            }
+        }
+
+        size_t orig_len = (size_t)(end_idx - start_idx + 1);
+        Instr *rem_instrs = (Instr *)malloc(orig_len * sizeof(Instr));
+        if (!rem_instrs) { ZC_VEC_REFUSE("transform: allocation failed"); return false; }
+
+        for (size_t k = 0; k < orig_len; k++) {
+            Instr ins = *ir_get(c, start_idx + (int)k);
+            if (ins.op == OP_LABEL) {
+                if (ins.label_idx < VEC_LABEL_MAP_CAP && rem_label_map[ins.label_idx] >= 0) {
+                    ins.label_idx = (uint16_t)rem_label_map[ins.label_idx];
+                }
+            } else if (ins.op == OP_JMP || ins.op == OP_JE || ins.op == OP_JNE ||
+                       ins.op == OP_JL || ins.op == OP_JLE || ins.op == OP_JG ||
+                       ins.op == OP_JCOND) {
+                if (ins.label_idx < VEC_LABEL_MAP_CAP && rem_label_map[ins.label_idx] >= 0) {
+                    ins.label_idx = (uint16_t)rem_label_map[ins.label_idx];
+                }
+            }
+            rem_instrs[k] = ins;
+        }
+
+        /* Insert remainder loop instructions right after end_idx */
+        for (size_t k = 0; k < orig_len; k++) {
+            ir_insert_at(c, (size_t)(end_idx + 1 + (int)k), rem_instrs[k]);
+        }
+        free(rem_instrs);
+
+        /* Insert peel marker right after remainder loop header to avoid re-peeling */
+        Instr marker = {
+            .op = OP_NOP,
+            .temp_dest = TEMP_NONE,
+            .temp_src1 = TEMP_NONE,
+            .temp_src2 = TEMP_NONE,
+            .cond = 0,
+            .flags_out = 0xFF,
+            .flags_in = 0xFF,
+            .imm = VEC_PEEL_MARKER,
+            .imm64 = VEC_PEEL_MARKER,
+            .label_idx = 0
+        };
+        ir_insert_at(c, (size_t)(end_idx + 2), marker);
+
+        /* Vector loop exit test jumps to remainder loop header (or red_exit_label for reductions) */
+        Instr *test_ins = ir_get(c, vinfo->test_instr_idx);
+        if (test_ins) {
+            test_ins->label_idx = (uint16_t)(vinfo->is_reduction ? red_exit_label : rem_head_label);
+        }
+
+        /* Insert v_bound definition right before CMP in vector loop */
+        int v_bound_temp = zc_alloc_temp(c);
+        if (vinfo->rt_bound) {
+            int mask_temp = zc_alloc_temp(c);
+            Instr mov_mask = {
+                .op = OP_MOV_IMM, .temp_dest = (uint32_t)mask_temp,
+                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                .flags_out = 0xFF, .flags_in = 0xFF,
+                .imm = (int16_t)(-vinfo->rt_width), .imm64 = -(int64_t)vinfo->rt_width,
+                .label_idx = 0
+            };
+            Instr and_b = {
+                .op = OP_AND, .temp_dest = (uint32_t)v_bound_temp,
+                .temp_src1 = vinfo->rt_bound_temp, .temp_src2 = (uint32_t)mask_temp,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0
+            };
+            ir_insert_at(c, (size_t)vinfo->cmp_instr_idx, mov_mask);
+            ir_insert_at(c, (size_t)vinfo->cmp_instr_idx + 1, and_b);
+            end_idx += 2;
+            if (vinfo->test_instr_idx >= vinfo->cmp_instr_idx) vinfo->test_instr_idx += 2;
+            if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx += 2;
+            if (vinfo->red_load_idx >= vinfo->cmp_instr_idx) vinfo->red_load_idx += 2;
+            if (vinfo->red_store_idx >= vinfo->cmp_instr_idx) vinfo->red_store_idx += 2;
+            if (vinfo->red_arith_idx >= vinfo->cmp_instr_idx) vinfo->red_arith_idx += 2;
+            vinfo->cmp_instr_idx += 2;
+            Instr *cmp_rt = ir_get(c, vinfo->cmp_instr_idx);
+            if (cmp_rt) {
+                if (vinfo->bound_is_src2) cmp_rt->temp_src2 = (uint32_t)v_bound_temp;
+                else cmp_rt->temp_src1 = (uint32_t)v_bound_temp;
+            }
+            c->cfg_cache.valid = false;
+        } else {
+        Instr mov_vbound = {
+            .op = OP_MOV_IMM,
+            .temp_dest = (uint32_t)v_bound_temp,
+            .temp_src1 = TEMP_NONE,
+            .temp_src2 = TEMP_NONE,
+            .cond = 0,
+            .flags_out = 0xFF,
+            .flags_in = 0xFF,
+            .imm = (int16_t)vinfo->v_bound,
+            .imm64 = vinfo->v_bound,
+            .label_idx = 0
+        };
+        ir_insert_at(c, (size_t)vinfo->cmp_instr_idx, mov_vbound);
+        end_idx++;
+        if (vinfo->test_instr_idx >= vinfo->cmp_instr_idx) vinfo->test_instr_idx++;
+        if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx++;
+        if (vinfo->red_load_idx >= vinfo->cmp_instr_idx) vinfo->red_load_idx++;
+        if (vinfo->red_store_idx >= vinfo->cmp_instr_idx) vinfo->red_store_idx++;
+        if (vinfo->red_arith_idx >= vinfo->cmp_instr_idx) vinfo->red_arith_idx++;
+
+        Instr *cmp_ins = ir_get(c, vinfo->cmp_instr_idx + 1);
+        if (cmp_ins) {
+            if (vinfo->bound_is_src2) cmp_ins->temp_src2 = (uint32_t)v_bound_temp;
+            else cmp_ins->temp_src1 = (uint32_t)v_bound_temp;
+        }
+        }
+
+        c->cfg_cache.valid = false;
+    }
+
+    if (vinfo->is_reduction && !vinfo->needs_peel) {
+        Instr *test_ins = ir_get(c, vinfo->test_instr_idx);
+        if (test_ins) test_ins->label_idx = (uint16_t)red_exit_label;
+    }
+
+    int v_acc = -1;
+    if (vinfo->is_reduction) {
+        v_acc = zc_alloc_temp(c);
+        Instr zero_acc = {
+            .op = OP_VXORPS,
+            .temp_dest = (uint32_t)v_acc,
+            .temp_src1 = (uint32_t)v_acc,
+            .temp_src2 = (uint32_t)v_acc,
+            .cond = 0,
+            .flags_out = 0xFF,
+            .flags_in = 0xFF,
+            .imm = 0,
+            .imm64 = 0,
+            .label_idx = 0
+        };
+        ir_insert_at(c, (size_t)start_idx, zero_acc);
+        start_idx++;
+        end_idx++;
+        if (vinfo->inc_instr_idx >= start_idx - 1) vinfo->inc_instr_idx++;
+        if (vinfo->test_instr_idx >= start_idx - 1) vinfo->test_instr_idx++;
+        if (vinfo->cmp_instr_idx >= start_idx - 1) vinfo->cmp_instr_idx++;
+        if (vinfo->red_load_idx >= start_idx - 1) vinfo->red_load_idx++;
+        if (vinfo->red_store_idx >= start_idx - 1) vinfo->red_store_idx++;
+        if (vinfo->red_arith_idx >= start_idx - 1) vinfo->red_arith_idx++;
+    }
+
+    /* 1.9 Loop-invariant constants feeding vector arithmetic: load a 16-byte splat
+     *     from rodata once, before the loop, and map the scalar constant to it. */
+    int splat_def[VEC_MAX_SPLATS];
+    int splat_vec[VEC_MAX_SPLATS];
+    int splat_n = 0;
+    if (!vinfo->is_scalable && c->isa == ISA_X86_64 && !vinfo->has_cond_select) {
+        splat_n = collect_splat_defs(c, vinfo, start_idx, end_idx, splat_def);
+        if (splat_n < 0) splat_n = 0;
+        for (int z = 0; z < splat_n; z++) {
+            const Instr *cd = ir_get(c, splat_def[z]);
+            size_t off = splat_rodata(c, vinfo, cd, is_512 ? 64 : (is_256 ? 32 : 16));
+            int addr_t = zc_alloc_temp(c);
+            int vec_t = zc_alloc_temp(c);
+            splat_vec[z] = vec_t;
+            Instr lea = {.op = OP_LEA_RIP, .temp_dest = (uint32_t)addr_t, .temp_src1 = TEMP_NONE,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = (int64_t)off, .label_idx = 0};
+            Instr vld = {.op = is_512 ? OP_V512_LOAD : (is_256 ? OP_V256_LOAD : OP_VLOAD), .temp_dest = (uint32_t)vec_t, .temp_src1 = (uint32_t)addr_t,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = 0, .label_idx = 0};
+            ir_insert_at(c, (size_t)start_idx, vld);
+            ir_insert_at(c, (size_t)start_idx, lea);
+            start_idx += 2;
+            end_idx += 2;
+            for (int z2 = 0; z2 < splat_n; z2++) splat_def[z2] += 2;
+            if (vinfo->inc_instr_idx >= start_idx - 2) vinfo->inc_instr_idx += 2;
+            if (vinfo->test_instr_idx >= start_idx - 2) vinfo->test_instr_idx += 2;
+            if (vinfo->cmp_instr_idx >= start_idx - 2) vinfo->cmp_instr_idx += 2;
+            if (vinfo->red_load_idx >= start_idx - 2) vinfo->red_load_idx += 2;
+            if (vinfo->red_store_idx >= start_idx - 2) vinfo->red_store_idx += 2;
+            if (vinfo->red_arith_idx >= start_idx - 2) vinfo->red_arith_idx += 2;
+        }
+    }
+
+    /* 2. Rewrite loop increment */
+    if (vinfo->is_scalable) {
+        uint32_t bound_t = vinfo->bound_temp;
+        int insert_pos = vinfo->test_instr_idx + 1;
+        if (bound_t == TEMP_NONE) {
+            int bt = zc_alloc_temp(c);
+            Instr mov_b = {
+                .op = OP_MOV_IMM,
+                .temp_dest = (uint32_t)bt,
+                .temp_src1 = TEMP_NONE,
+                .temp_src2 = TEMP_NONE,
+                .cond = 0,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF,
+                .imm = (int16_t)vinfo->v_bound,
+                .imm64 = vinfo->v_bound,
+                .label_idx = 0
+            };
+            ir_insert_at(c, (size_t)vinfo->cmp_instr_idx, mov_b);
+            end_idx++;
+            if (vinfo->test_instr_idx >= vinfo->cmp_instr_idx) vinfo->test_instr_idx++;
+            zc_vec_shift_red(vinfo, vinfo->cmp_instr_idx, 1); if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx++;
+            bound_t = (uint32_t)bt;
+
+            Instr *cmp_ins = ir_get(c, vinfo->cmp_instr_idx + 1);
+            if (cmp_ins) {
+                if (vinfo->bound_is_src2) cmp_ins->temp_src2 = bound_t;
+                else cmp_ins->temp_src1 = bound_t;
+            }
+            insert_pos = vinfo->test_instr_idx + 1;
+        } else if (vinfo->bound_slot != 0x7fffffff) {
+            int bt = zc_alloc_temp(c);
+            Instr mov_b = {
+                .op = OP_MOV,
+                .temp_dest = (uint32_t)bt,
+                .temp_src1 = TEMP_NONE,
+                .temp_src2 = TEMP_NONE,
+                .cond = 0,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF,
+                .imm = (int16_t)vinfo->bound_slot,
+                .imm64 = vinfo->bound_slot,
+                .label_idx = 0
+            };
+            ir_insert_at(c, (size_t)insert_pos, mov_b);
+            insert_pos++;
+            end_idx++;
+            zc_vec_shift_red(vinfo, insert_pos - 1, 1); if (vinfo->inc_instr_idx >= insert_pos - 1) vinfo->inc_instr_idx++;
+            bound_t = (uint32_t)bt;
+        }
+
+        int cur_var_t = vinfo->loop_var_temp;
+        if (vinfo->counter_slot != 0x7fffffff) {
+            int ct = zc_alloc_temp(c);
+            Instr mov_c = {
+                .op = OP_MOV,
+                .temp_dest = (uint32_t)ct,
+                .temp_src1 = TEMP_NONE,
+                .temp_src2 = TEMP_NONE,
+                .cond = 0,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF,
+                .imm = (int16_t)vinfo->counter_slot,
+                .imm64 = vinfo->counter_slot,
+                .label_idx = 0
+            };
+            ir_insert_at(c, (size_t)insert_pos, mov_c);
+            insert_pos++;
+            end_idx++;
+            zc_vec_shift_red(vinfo, insert_pos - 1, 1); if (vinfo->inc_instr_idx >= insert_pos - 1) vinfo->inc_instr_idx++;
+            cur_var_t = ct;
+        }
+
+        int esz = vinfo->is_double ? 3 : (vinfo->elem_size == 2) ? 1 : (vinfo->elem_size == 1) ? 0 : 2;
+        int step_t = -1;
+
+        if (vinfo->is_rvv) {
+            int rem_t = zc_alloc_temp(c);
+            int vl_t = zc_alloc_temp(c);
+            Instr sub_rem = {
+                .op = OP_SUB,
+                .temp_dest = (uint32_t)rem_t,
+                .temp_src1 = bound_t,
+                .temp_src2 = (uint32_t)cur_var_t,
+                .cond = 0,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF,
+                .imm = 0,
+                .imm64 = 0,
+                .label_idx = 0
+            };
+            Instr setvl = {
+                .op = OP_RVV_VSETVLI,
+                .temp_dest = (uint32_t)vl_t,
+                .temp_src1 = (uint32_t)rem_t,
+                .temp_src2 = TEMP_NONE,
+                .cond = 0,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF,
+                .imm = (int16_t)esz,
+                .imm64 = 0,
+                .label_idx = 0
+            };
+            ir_insert_at(c, (size_t)insert_pos, sub_rem);
+            ir_insert_at(c, (size_t)(insert_pos + 1), setvl);
+            end_idx += 2;
+            zc_vec_shift_red(vinfo, insert_pos, 2); if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
+            step_t = vl_t;
+        } else if (vinfo->is_sve) {
+            int cnt_t = zc_alloc_temp(c);
+            Instr whilelt = {
+                .op = OP_SVE_WHILELT,
+                .temp_dest = TEMP_NONE,
+                .temp_src1 = (uint32_t)cur_var_t,
+                .temp_src2 = bound_t,
+                .cond = 0,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF,
+                .imm = (int16_t)esz,
+                .imm64 = 0,
+                .label_idx = 0
+            };
+            Instr get_cnt = {
+                .op = OP_SVE_CNT,
+                .temp_dest = (uint32_t)cnt_t,
+                .temp_src1 = TEMP_NONE,
+                .temp_src2 = TEMP_NONE,
+                .cond = 0,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF,
+                .imm = (int16_t)esz,
+                .imm64 = 31,
+                .label_idx = 0
+            };
+            ir_insert_at(c, (size_t)insert_pos, whilelt);
+            ir_insert_at(c, (size_t)(insert_pos + 1), get_cnt);
+            end_idx += 2;
+            zc_vec_shift_red(vinfo, insert_pos, 2); if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
+            step_t = cnt_t;
+        }
+
+        int inc_idx = vinfo->inc_instr_idx;
+        Instr *inc = ir_get(c, inc_idx);
+        if (!inc) { ZC_VEC_REFUSE("transform: missing increment instruction"); return false; }
+        if (inc->op == OP_INC || inc->op == OP_ADD_IMM) {
+            inc->op = OP_ADD;
+            inc->temp_src1 = (inc->temp_dest != TEMP_NONE) ? inc->temp_dest : (uint32_t)vinfo->loop_var_temp;
+            inc->temp_src2 = (uint32_t)step_t;
+            inc->imm = 0;
+            inc->imm64 = 0;
+        } else if (inc->op == OP_ADD) {
+            if (vinfo->inc_use_src2) inc->temp_src1 = (uint32_t)step_t;
+            else inc->temp_src2 = (uint32_t)step_t;
+        } else {
+            ZC_VEC_REFUSE("transform: unsupported increment form");
+            return false;
+        }
+    } else {
+        int inc_idx = vinfo->inc_instr_idx;
+        Instr *inc = ir_get(c, inc_idx);
+        if (!inc) { ZC_VEC_REFUSE("transform: missing increment instruction"); return false; }
+        if (inc->op == OP_INC || inc->op == OP_ADD_IMM) {
+            inc->op = OP_ADD_IMM;
+            inc->temp_src1 = TEMP_NONE;
+            inc->temp_src2 = TEMP_NONE;
+            inc->imm = (int16_t)vec_width;
+            inc->imm64 = vec_width;
+        } else if (inc->op == OP_ADD) {
+            uint32_t counter_src = vinfo->inc_use_src2 ? inc->temp_src2 : inc->temp_src1;
+            if (inc->temp_dest == counter_src) {
+                inc->op = OP_ADD_IMM;
+                inc->temp_src1 = TEMP_NONE;
+                inc->temp_src2 = TEMP_NONE;
+                inc->imm = (int16_t)vec_width;
+                inc->imm64 = vec_width;
+            } else {
+                int step_t = zc_alloc_temp(c);
+                Instr mov_step = {
+                    .op = OP_MOV_IMM,
+                    .temp_dest = (uint32_t)step_t,
+                    .temp_src1 = TEMP_NONE,
+                    .temp_src2 = TEMP_NONE,
+                    .cond = 0,
+                    .flags_out = 0xFF,
+                    .flags_in = 0xFF,
+                    .imm = (int16_t)vec_width,
+                    .imm64 = vec_width,
+                    .label_idx = 0
+                };
+                ir_insert_at(c, (size_t)inc_idx, mov_step);
+                end_idx++;
+                if (vinfo->red_load_idx >= inc_idx) vinfo->red_load_idx++;
+                if (vinfo->red_store_idx >= inc_idx) vinfo->red_store_idx++;
+                if (vinfo->red_arith_idx >= inc_idx) vinfo->red_arith_idx++;
+                Instr *inc_after = ir_get(c, inc_idx + 1);
+                if (!inc_after) { ZC_VEC_REFUSE("transform: missing increment instruction"); return false; }
+                if (vinfo->inc_use_src2) inc_after->temp_src1 = (uint32_t)step_t;
+                else inc_after->temp_src2 = (uint32_t)step_t;
+            }
+        } else {
+            ZC_VEC_REFUSE("transform: unsupported increment form");
+            return false;
+        }
+    }
+
+    LoopCondDiamond diamonds[16];
+    int diamond_count = 0;
+    int v_zero = -1;
+    if (vinfo->has_cond_select) {
+        v_zero = zc_alloc_temp(c);
+        Instr z_ins = {
+            .op = OP_VXORPS,
+            .temp_dest = (uint32_t)v_zero,
+            .temp_src1 = (uint32_t)v_zero,
+            .temp_src2 = (uint32_t)v_zero,
+            .cond = 0,
+            .flags_out = 0xFF,
+            .flags_in = 0xFF,
+            .imm = 0,
+            .imm64 = 0,
+            .label_idx = 0
+        };
+        ir_insert_at(c, (size_t)start_idx, z_ins);
+        start_idx++;
+        end_idx++;
+        if (vinfo->inc_instr_idx >= start_idx - 1) vinfo->inc_instr_idx++;
+        if (vinfo->test_instr_idx >= start_idx - 1) vinfo->test_instr_idx++;
+        if (vinfo->cmp_instr_idx >= start_idx - 1) vinfo->cmp_instr_idx++;
+        diamond_count = detect_loop_diamonds(c, start_idx, end_idx, vinfo->test_instr_idx, NULL, diamonds, 16);
+    }
+
+    /* Track scalar temp -> fresh untagged vector temp mapping so REG_CLASS_VEC
+     * never aliases compacted REG_CLASS_GPR / REG_CLASS_XMM temp IDs. */
+    static int32_t s_scalar_to_vec_map[65536];
+    int32_t *scalar_to_vec_map = s_scalar_to_vec_map;
+    memset(scalar_to_vec_map, 0xFF, sizeof(s_scalar_to_vec_map));
+
+    for (int d = 0; d < diamond_count; d++) {
+        uint32_t ops[4] = {
+            (uint32_t)diamonds[d].then_val,
+            (uint32_t)diamonds[d].else_val,
+            ir_get(c, diamonds[d].cmp_idx)->temp_src1,
+            ir_get(c, diamonds[d].cmp_idx)->temp_src2
+        };
+        int search_from[4] = {
+            diamonds[d].then_end,
+            (diamonds[d].else_end >= 0 ? diamonds[d].else_end : diamonds[d].end_label_idx),
+            diamonds[d].cmp_idx,
+            diamonds[d].cmp_idx
+        };
+        for (int op_idx = 0; op_idx < 4; op_idx++) {
+            uint32_t t = ops[op_idx];
+            if (t == TEMP_NONE || t >= 65536) continue;
+            int64_t cv = 0;
+            int def_k = -1;
+            if (resolve_const_at(c, search_from[op_idx], t, &cv, &def_k) && cv == 0) {
+                scalar_to_vec_map[t] = v_zero;
+                if ((uint32_t)diamonds[d].then_val == t) diamonds[d].vec_then = v_zero;
+                if ((uint32_t)diamonds[d].else_val == t) diamonds[d].vec_else = v_zero;
+            }
+        }
+    }
+
+    /* 2.5 Pre-classify address temps for loads and stores BEFORE modifying
+     *     any instructions in the loop, avoiding mutation interference. */
+    int loop_span = end_idx - start_idx + 1;
+    typedef struct {
+        int cls;
+        int scale;
+        int base_t;
+        int idx_t;
+    } LoopAddrInfo;
+    LoopAddrInfo addr_info_buf[256];
+    LoopAddrInfo *addr_info = (loop_span <= 256)
+        ? addr_info_buf
+        : (LoopAddrInfo *)calloc((size_t)loop_span, sizeof(LoopAddrInfo));
+    if (loop_span <= 256) memset(addr_info_buf, 0, sizeof(addr_info_buf));
+
+    for (int i = start_idx; i <= end_idx; i++) {
+        Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        bool is_load = (ins->op == OP_LOAD_BYTE || ins->op == OP_LOAD_16 ||
+                        ins->op == OP_LOAD_32 || ins->op == OP_FLOAD ||
+                        ins->op == OP_VLOADSS || ins->op == OP_VLOADSD);
+        bool is_store = (ins->op == OP_STORE_BYTE || ins->op == OP_STORE_16 ||
+                         ins->op == OP_STORE_32 || ins->op == OP_FSTORE ||
+                         ins->op == OP_VSTORESS || ins->op == OP_VSTORESD);
+        if (!is_load && !is_store) continue;
+        bool is_int_st = (ins->op == OP_STORE_BYTE || ins->op == OP_STORE_16 || ins->op == OP_STORE_32);
+        uint32_t addr = is_int_st ? ins->temp_src2 : ins->temp_src1;
+        int sc = 0;
+        int cls = classify_addr_temp(c, start_idx, end_idx, i, NULL, addr,
+                                     vinfo->loop_var_temp, vinfo->counter_slot, 0, &sc, NULL, NULL);
+        int base_t = -1, idx_t = -1, sc_idx = 0;
+        if (cls == 2) {
+            get_indexed_info(c, start_idx, end_idx, i, NULL, addr,
+                             vinfo->loop_var_temp, vinfo->counter_slot, &base_t, &idx_t, &sc_idx);
+        }
+        int rel = i - start_idx;
+        addr_info[rel].cls = cls;
+        addr_info[rel].scale = sc;
+        addr_info[rel].base_t = base_t;
+        addr_info[rel].idx_t = idx_t;
+    }
+
+    static uint8_t splat_flag[65536];
+    memset(splat_flag, 0, sizeof(splat_flag));
+    int esz = (vinfo->elem_size == 8) ? 3 : (vinfo->elem_size == 4) ? 2 : (vinfo->elem_size == 2) ? 1 : 0;
+
+    for (int i = start_idx; i <= end_idx; i++) {
+        Instr *instr = ir_get(c, i);
+        if (!instr || instr->op == OP_NOP || instr->op == OP_DEAD) continue;
+
+        if (splat_n > 0) {
+            int sidx = -1;
+            for (int z = 0; z < splat_n; z++) if (splat_def[z] == i) sidx = z;
+            uint32_t dt = instr->temp_dest;
+            if (sidx >= 0 && dt < 65536) {
+                scalar_to_vec_map[dt] = splat_vec[sidx];
+                splat_flag[dt] = 1;
+                continue;
+            }
+            if (dt < 65536 && splat_flag[dt] && instr->temp_src1 != dt && instr->temp_src2 != dt) {
+                scalar_to_vec_map[dt] = -1;
+                splat_flag[dt] = 0;
+            }
+        }
+
+        if (diamond_count > 0) {
+            int d_idx = -1;
+            for (int d = 0; d < diamond_count; d++) {
+                if (i == diamonds[d].cmp_idx || i == diamonds[d].condset_idx ||
+                    i == diamonds[d].je_idx || i == diamonds[d].jmp_idx ||
+                    i == diamonds[d].else_label_idx || i == diamonds[d].end_label_idx ||
+                    (i >= diamonds[d].then_start && i <= diamonds[d].then_end) ||
+                    (diamonds[d].else_start >= 0 && i >= diamonds[d].else_start && i <= diamonds[d].else_end)) {
+                    d_idx = d;
+                    break;
+                }
+            }
+            if (d_idx >= 0) {
+                LoopCondDiamond *d = &diamonds[d_idx];
+                if (i == d->cmp_idx) {
+                    Instr *cm = instr;
+                    uint32_t s1 = cm->temp_src1;
+                    uint32_t s2 = cm->temp_src2;
+                    int vec_s1 = (s1 < 65536 && scalar_to_vec_map[s1] >= 0) ? scalar_to_vec_map[s1] : v_zero;
+                    int vec_s2 = (s2 < 65536 && scalar_to_vec_map[s2] >= 0) ? scalar_to_vec_map[s2] : v_zero;
+                    int v_mask = zc_alloc_temp(c);
+                    d->vec_mask = v_mask;
+                    cm->op = OP_V128_CMP;
+                    cm->temp_dest = (uint32_t)v_mask;
+                    cm->temp_src1 = (uint32_t)vec_s1;
+                    cm->temp_src2 = (uint32_t)vec_s2;
+                    cm->imm = (int16_t)vinfo->elem_size;
+                    cm->cond = (uint8_t)d->cond;
+                    cm->imm64 = (int64_t)(d->is_fp ? 1 : 0);
+                    cm->label_idx = 0;
+                    cm->flags_out = 0xFF; cm->flags_in = 0xFF;
+                    continue;
+                }
+                if (i == d->condset_idx || i == d->je_idx ||
+                    (d->jmp_idx >= 0 && i == d->jmp_idx) ||
+                    (d->else_label_idx >= 0 && i == d->else_label_idx)) {
+                    instr->op = OP_NOP;
+                    continue;
+                }
+                if (i >= d->then_start && i <= d->then_end) {
+                    if ((instr->op == OP_MOV_REG || instr->op == OP_FMOV) && (int)instr->temp_dest == d->res_temp) {
+                        instr->op = OP_NOP;
+                        continue;
+                    }
+                }
+                if (d->else_start >= 0 && i >= d->else_start && i <= d->else_end) {
+                    if ((instr->op == OP_MOV_REG || instr->op == OP_FMOV) && (int)instr->temp_dest == d->res_temp) {
+                        instr->op = OP_NOP;
+                        continue;
+                    }
+                }
+                if (i == d->end_label_idx) {
+                    int vec_then = (d->vec_then >= 0) ? d->vec_then :
+                        ((d->then_val < 65536 && scalar_to_vec_map[d->then_val] >= 0) ? scalar_to_vec_map[d->then_val] : v_zero);
+                    int vec_else = (d->vec_else >= 0) ? d->vec_else :
+                        ((d->else_val < 65536 && scalar_to_vec_map[d->else_val] >= 0) ? scalar_to_vec_map[d->else_val] : v_zero);
+                    int v_res = zc_alloc_temp(c);
+                    d->vec_res = v_res;
+                    instr->op = OP_V128_SELECT;
+                    instr->temp_dest = (uint32_t)v_res;
+                    instr->temp_src1 = (uint32_t)vec_then;
+                    instr->temp_src2 = (uint32_t)vec_else;
+                    instr->imm64 = (int64_t)d->vec_mask;
+                    instr->imm = (int16_t)vinfo->elem_size;
+                    instr->label_idx = 0;
+                    instr->cond = 0;
+                    instr->flags_out = 0xFF; instr->flags_in = 0xFF;
+                    if (d->res_temp < 65536) scalar_to_vec_map[d->res_temp] = v_res;
+                    continue;
+                }
+            }
+        }
+
+        if (vinfo->is_reduction) {
+            bool is_red_load = (i == vinfo->red_load_idx);
+            bool is_red_store = (i == vinfo->red_store_idx);
+            if (vinfo->reduction_slot != 0x7fffffff) {
+                if (instr->op == OP_MOV && instr->temp_src1 == TEMP_NONE && instr->imm == vinfo->reduction_slot) is_red_load = true;
+                if ((instr->op == OP_MOV_MEM || instr->op == OP_FSTORE) && instr->imm == vinfo->reduction_slot) is_red_store = true;
+            }
+            if (instr->op == OP_LOAD_32) is_red_load = false;
+            if (is_red_load || is_red_store) {
+                instr->op = OP_NOP;
+                continue;
+            }
+            if (i == vinfo->red_arith_idx) {
+                int vec_elem = -1;
+                if (zc_temp_is_user(instr->temp_src1) && instr->temp_src1 < 65536 && scalar_to_vec_map[instr->temp_src1] >= 0) {
+                    vec_elem = scalar_to_vec_map[instr->temp_src1];
+                } else if (zc_temp_is_user(instr->temp_src2) && instr->temp_src2 < 65536 && scalar_to_vec_map[instr->temp_src2] >= 0) {
+                    vec_elem = scalar_to_vec_map[instr->temp_src2];
+                }
+                int vec_op;
+                if (vinfo->is_scalable) {
+                    vec_op = vinfo->is_rvv ? get_rvv_op(instr->op) : get_sve_op(instr->op);
+                } else {
+                    vec_op = vinfo->is_reduction_fp ? (vinfo->is_double ? OP_VADDPD : OP_VADDPS) : OP_VPADDD;
+                }
+                instr->op = (uint16_t)vec_op;
+                instr->temp_dest = (uint32_t)v_acc;
+                instr->temp_src1 = (uint32_t)v_acc;
+                instr->temp_src2 = (uint32_t)vec_elem;
+                instr->imm = vinfo->is_scalable ? (int16_t)esz : 0;
+                instr->imm64 = vinfo->is_scalable ? (vinfo->is_reduction_fp ? 1 : 0) : 0;
+                instr->label_idx = 0;
+                instr->cond = 0;
+                instr->width = 0;
+                instr->flags_out = 0xFF;
+                instr->flags_in = 0xFF;
+                continue;
+            }
+        }
+
+        /* Scalar loads -> vector load into fresh vector temp */
+        if (instr->op == OP_LOAD_BYTE || instr->op == OP_LOAD_16 ||
+            instr->op == OP_LOAD_32 || instr->op == OP_FLOAD ||
+            instr->op == OP_VLOADSS || instr->op == OP_VLOADSD) {
+            if (!zc_temp_is_user(instr->temp_dest) || instr->temp_dest >= 65536) continue;
+            uint32_t old_dest = instr->temp_dest;
+            int vec_temp = zc_alloc_temp(c);
+
+            int rel = i - start_idx;
+            int cls = addr_info[rel].cls;
+            int scale = addr_info[rel].scale;
+            bool is_strided = (cls == 1 && scale > vinfo->elem_size);
+
+            if (cls == 2) {
+                int base_t = addr_info[rel].base_t;
+                int idx_t = addr_info[rel].idx_t;
+                int vec_idx = (idx_t >= 0 && idx_t < 65536) ? scalar_to_vec_map[idx_t] : -1;
+                if (vec_idx >= 0) {
+                    instr->op = vinfo->is_rvv ? OP_RVV_VLUXEI : OP_V128_GATHER;
+                    instr->temp_dest = (uint32_t)vec_temp;
+                    instr->temp_src1 = (uint32_t)base_t;
+                    instr->temp_src2 = (uint32_t)vec_idx;
+                    instr->imm = (int16_t)vinfo->elem_size;
+                    instr->imm64 = 0;
+                } else {
+                    instr->op = OP_VLOAD;
+                    instr->temp_dest = (uint32_t)vec_temp;
+                    instr->temp_src2 = TEMP_NONE;
+                    instr->imm64 = 0;
+                }
+            } else if (is_strided) {
+                instr->op = OP_V128_LOAD_STRIDED;
+                instr->temp_dest = (uint32_t)vec_temp;
+                instr->temp_src2 = TEMP_NONE;
+                instr->imm = (int16_t)scale;
+                instr->imm64 = (int64_t)vinfo->elem_size;
+            } else if (vinfo->is_scalable && !vinfo->has_strided_access) {
+                instr->op = vinfo->is_rvv ? OP_RVV_VLE : OP_SVE_LD1;
+                instr->temp_dest = (uint32_t)vec_temp;
+                instr->temp_src2 = TEMP_NONE;
+                instr->imm = (int16_t)esz;
+                instr->imm64 = 0;
+            } else {
+                instr->op = is_512 ? OP_V512_LOAD : (is_256 ? OP_V256_LOAD : OP_VLOAD);
+                instr->temp_dest = (uint32_t)vec_temp;
+                instr->temp_src2 = TEMP_NONE;
+                instr->imm64 = 0;
+            }
+            instr->label_idx = 0;
+            instr->cond = 0;
+            instr->width = 0;
+            instr->flags_out = 0xFF;
+            instr->flags_in = 0xFF;
+            scalar_to_vec_map[old_dest] = vec_temp;
+            if (diamond_count > 0) {
+                for (int d = 0; d < diamond_count; d++) {
+                    if (i >= diamonds[d].then_start && i <= diamonds[d].then_end) {
+                        if (old_dest == (uint32_t)diamonds[d].then_val) diamonds[d].vec_then = vec_temp;
+                    }
+                    if (diamonds[d].else_start >= 0 && i >= diamonds[d].else_start && i <= diamonds[d].else_end) {
+                        if (old_dest == (uint32_t)diamonds[d].else_val) diamonds[d].vec_else = vec_temp;
+                    }
+                }
+            }
+            continue;
+        }
+
+        /* Forward mapped vector values through casts and copies */
+        if (instr->op == OP_CVTSS2SD || instr->op == OP_CVTSD2SS || instr->op == OP_MOV_REG) {
+            if (zc_temp_is_user(instr->temp_src1) && instr->temp_src1 < 65536 &&
+                scalar_to_vec_map[instr->temp_src1] >= 0 &&
+                zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536) {
+                scalar_to_vec_map[instr->temp_dest] = scalar_to_vec_map[instr->temp_src1];
+                if (diamond_count > 0) {
+                    for (int d = 0; d < diamond_count; d++) {
+                        if (i >= diamonds[d].then_start && i <= diamonds[d].then_end) {
+                            if (instr->temp_dest == (uint32_t)diamonds[d].then_val) {
+                                diamonds[d].vec_then = scalar_to_vec_map[instr->temp_src1];
+                            }
+                        }
+                        if (diamonds[d].else_start >= 0 && i >= diamonds[d].else_start && i <= diamonds[d].else_end) {
+                            if (instr->temp_dest == (uint32_t)diamonds[d].else_val) {
+                                diamonds[d].vec_else = scalar_to_vec_map[instr->temp_src1];
+                            }
+                        }
+                    }
+                }
+                instr->op = OP_NOP;
+                continue;
+            }
+            if (zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536) {
+                scalar_to_vec_map[instr->temp_dest] = -1;
+            }
+            continue;
+        }
+
+        /* Drop redundant scalar width extends on values now held in vector temps */
+        if (instr->op == OP_SEXT8 || instr->op == OP_SEXT16 || instr->op == OP_SEXT32 ||
+            instr->op == OP_ZEXT8 || instr->op == OP_ZEXT16 || instr->op == OP_ZEXT32) {
+            uint32_t t = (instr->temp_src1 != TEMP_NONE) ? instr->temp_src1 : instr->temp_dest;
+            if (zc_temp_is_user(t) && t < 65536 && scalar_to_vec_map[t] >= 0) {
+                if (instr->temp_dest != TEMP_NONE && instr->temp_src1 != TEMP_NONE &&
+                    instr->temp_dest < 65536 && instr->temp_dest != instr->temp_src1) {
+                    scalar_to_vec_map[instr->temp_dest] = scalar_to_vec_map[instr->temp_src1];
+                }
+                instr->op = OP_NOP;
+            }
+            continue;
+        }
+
+        /* Integer negate -> 0 - x with the zero vector */
+        if (instr->op == OP_NEG && instr->width == 4 && v_zero >= 0 &&
+            zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536 &&
+            zc_temp_is_user(instr->temp_src1) && instr->temp_src1 < 65536 &&
+            scalar_to_vec_map[instr->temp_src1] >= 0 &&
+            !vinfo->is_scalable && !vinfo->is_double) {
+            int vec_src = scalar_to_vec_map[instr->temp_src1];
+            int vec_op = get_vec_op(OP_SUB, vinfo->is_double, vinfo->is_int32, vinfo->is_int16, vinfo->is_int8, is_256, is_512);
+            int vec_dest = zc_alloc_temp(c);
+            scalar_to_vec_map[instr->temp_dest] = vec_dest;
+            for (int d = 0; d < diamond_count; d++) {
+                if (i >= diamonds[d].then_start && i <= diamonds[d].then_end &&
+                    instr->temp_dest == (uint32_t)diamonds[d].then_val) diamonds[d].vec_then = vec_dest;
+                if (diamonds[d].else_start >= 0 && i >= diamonds[d].else_start && i <= diamonds[d].else_end &&
+                    instr->temp_dest == (uint32_t)diamonds[d].else_val) diamonds[d].vec_else = vec_dest;
+            }
+            instr->op = (uint16_t)vec_op;
+            instr->temp_dest = (uint32_t)vec_dest;
+            instr->temp_src1 = (uint32_t)v_zero;
+            instr->temp_src2 = (uint32_t)vec_src;
+            instr->imm = 0;
+            instr->imm64 = 0;
+            instr->label_idx = 0;
+            instr->cond = 0;
+            instr->width = 0;
+            instr->flags_out = 0xFF;
+            instr->flags_in = 0xFF;
+            continue;
+        }
+
+        /* Scalar arithmetic -> packed vector arithmetic with fresh vector temp */
+        if (is_vec_arith(instr)) {
+            if (zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536 &&
+                zc_temp_is_user(instr->temp_src1) && instr->temp_src1 < 65536 &&
+                zc_temp_is_user(instr->temp_src2) && instr->temp_src2 < 65536) {
+                int vec_src1 = scalar_to_vec_map[instr->temp_src1];
+                int vec_src2 = scalar_to_vec_map[instr->temp_src2];
+                if (vec_src1 >= 0 && vec_src2 >= 0) {
+                    bool is_fp = (instr->op == OP_FADD || instr->op == OP_FSUB || instr->op == OP_FMUL || instr->op == OP_FDIV);
+                    int vec_op;
+                    if (vinfo->is_scalable) {
+                        vec_op = vinfo->is_rvv ? get_rvv_op(instr->op) : get_sve_op(instr->op);
+                    } else {
+                        vec_op = get_vec_op(instr->op, vinfo->is_double, vinfo->is_int32, vinfo->is_int16, vinfo->is_int8, is_256, is_512);
+                    }
+                    int vec_dest = zc_alloc_temp(c);
+                    scalar_to_vec_map[instr->temp_dest] = vec_dest;
+                    if (diamond_count > 0) {
+                        for (int d = 0; d < diamond_count; d++) {
+                            if (i >= diamonds[d].then_start && i <= diamonds[d].then_end) {
+                                if (instr->temp_dest == (uint32_t)diamonds[d].then_val) diamonds[d].vec_then = vec_dest;
+                            }
+                            if (diamonds[d].else_start >= 0 && i >= diamonds[d].else_start && i <= diamonds[d].else_end) {
+                                if (instr->temp_dest == (uint32_t)diamonds[d].else_val) diamonds[d].vec_else = vec_dest;
+                            }
+                        }
+                    }
+
+                    instr->op = (uint16_t)vec_op;
+                    instr->temp_dest = (uint32_t)vec_dest;
+                    instr->temp_src1 = (uint32_t)vec_src1;
+                    instr->temp_src2 = (uint32_t)vec_src2;
+                    instr->imm = vinfo->is_scalable ? (int16_t)esz : 0;
+                    instr->imm64 = vinfo->is_scalable ? (is_fp ? 1 : 0) : 0;
+                    instr->label_idx = 0;
+                    instr->cond = 0;
+                    instr->width = 0;
+                    instr->flags_out = 0xFF;
+                    instr->flags_in = 0xFF;
+                    continue;
+                }
+            }
+            if (zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536) {
+                scalar_to_vec_map[instr->temp_dest] = -1;
+            }
+            continue;
+        }
+
+        /* Scalar stores -> OP_VSTORE */
+        if (instr->op == OP_STORE_BYTE || instr->op == OP_STORE_16 ||
+            instr->op == OP_STORE_32 || instr->op == OP_FSTORE ||
+            instr->op == OP_VSTORESS || instr->op == OP_VSTORESD) {
+            bool is_int_store = (instr->op == OP_STORE_BYTE || instr->op == OP_STORE_16 || instr->op == OP_STORE_32);
+            uint32_t scalar_val_temp = is_int_store ? instr->temp_src1 : instr->temp_src2;
+            uint32_t scalar_addr_temp = is_int_store ? instr->temp_src2 : instr->temp_src1;
+            int vec_value = (scalar_val_temp < 65536) ? scalar_to_vec_map[scalar_val_temp] : -1;
+            if (vec_value < 0) continue;
+
+            int rel = i - start_idx;
+            int cls = addr_info[rel].cls;
+            int scale = addr_info[rel].scale;
+            bool is_strided = (cls == 1 && scale > vinfo->elem_size);
+
+            if (cls == 2) {
+                int base_t = addr_info[rel].base_t;
+                int idx_t = addr_info[rel].idx_t;
+                int vec_idx = (idx_t >= 0 && idx_t < 65536) ? scalar_to_vec_map[idx_t] : -1;
+                if (vec_idx >= 0) {
+                    instr->op = vinfo->is_rvv ? OP_RVV_VSUXEI : OP_V128_SCATTER;
+                    instr->temp_dest = (uint32_t)vec_value;
+                    instr->temp_src1 = (uint32_t)base_t;
+                    instr->temp_src2 = (uint32_t)vec_idx;
+                    instr->imm = (int16_t)vinfo->elem_size;
+                    instr->imm64 = 0;
+                } else {
+                    instr->op = OP_VSTORE;
+                    instr->temp_dest = TEMP_NONE;
+                    instr->temp_src1 = scalar_addr_temp;
+                    instr->temp_src2 = (uint32_t)vec_value;
+                    instr->imm64 = 0;
+                }
+            } else if (is_strided) {
+                instr->op = OP_V128_STORE_STRIDED;
+                instr->temp_dest = TEMP_NONE;
+                instr->temp_src1 = scalar_addr_temp;
+                instr->temp_src2 = (uint32_t)vec_value;
+                instr->imm = (int16_t)scale;
+                instr->imm64 = (int64_t)vinfo->elem_size;
+            } else if (vinfo->is_scalable && !vinfo->has_strided_access) {
+                instr->op = vinfo->is_rvv ? OP_RVV_VSE : OP_SVE_ST1;
+                instr->temp_dest = TEMP_NONE;
+                instr->temp_src1 = scalar_addr_temp;
+                instr->temp_src2 = (uint32_t)vec_value;
+                instr->imm = (int16_t)esz;
+                instr->imm64 = 0;
+            } else {
+                instr->op = is_512 ? OP_V512_STORE : (is_256 ? OP_V256_STORE : OP_VSTORE);
+                instr->temp_dest = TEMP_NONE;
+                instr->temp_src1 = scalar_addr_temp;
+                instr->temp_src2 = (uint32_t)vec_value;
+                instr->imm64 = 0;
+            }
+            instr->label_idx = 0;
+            instr->cond = 0;
+            instr->width = 0;
+            instr->flags_out = 0xFF;
+            instr->flags_in = 0xFF;
+            continue;
+        }
+
+        /* Any non-vector write invalidates stale scalar->vec mapping for that ID */
+        if (zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536 &&
+            instr_writes_temp(instr, instr->temp_dest)) {
+            scalar_to_vec_map[instr->temp_dest] = -1;
+        }
+    }
+
+    if (vinfo->is_reduction) {
+        int ins_pos = end_idx + 1;
+        Instr lbl = {
+            .op = OP_LABEL,
+            .temp_dest = TEMP_NONE,
+            .temp_src1 = TEMP_NONE,
+            .temp_src2 = TEMP_NONE,
+            .label_idx = (uint16_t)red_exit_label,
+            .flags_out = 0xFF,
+            .flags_in = 0xFF
+        };
+        ir_insert_at(c, (size_t)ins_pos++, lbl);
+
+        int scalar_red_t = zc_alloc_temp(c);
+        int esz = vinfo->is_double ? 3 : (vinfo->elem_size == 2) ? 1 : (vinfo->elem_size == 1) ? 0 : 2;
+        int is_fp = vinfo->is_reduction_fp ? 1 : 0;
+        Instr hadd = {
+            .op = OP_V128_HADD,
+            .temp_dest = (uint32_t)scalar_red_t,
+            .temp_src1 = (uint32_t)v_acc,
+            .temp_src2 = TEMP_NONE,
+            .cond = vinfo->is_sve ? 1 : 0, /* 1: reduce every SVE lane */
+            .flags_out = 0xFF,
+            .flags_in = 0xFF,
+            .imm = (int16_t)esz,
+            .imm64 = is_fp,
+            .label_idx = 0
+        };
+        ir_insert_at(c, (size_t)ins_pos++, hadd);
+
+        if (vinfo->reduction_slot != 0x7fffffff) {
+            if (is_fp) {
+                int addr_t = zc_alloc_temp(c);
+                Instr lea = {
+                    .op = OP_LEA,
+                    .temp_dest = (uint32_t)addr_t,
+                    .temp_src1 = TEMP_NONE,
+                    .temp_src2 = TEMP_NONE,
+                    .imm = (int16_t)vinfo->reduction_slot,
+                    .imm64 = vinfo->reduction_slot,
+                    .flags_out = 0xFF,
+                    .flags_in = 0xFF
+                };
+                ir_insert_at(c, (size_t)ins_pos++, lea);
+
+                int acc_old = zc_alloc_temp(c);
+                Instr fload = {
+                    .op = vinfo->is_double ? OP_VLOADSD : OP_VLOADSS,
+                    .temp_dest = (uint32_t)acc_old,
+                    .temp_src1 = (uint32_t)addr_t,
+                    .temp_src2 = TEMP_NONE,
+                    .flags_out = 0xFF,
+                    .flags_in = 0xFF
+                };
+                ir_insert_at(c, (size_t)ins_pos++, fload);
+
+                int acc_new = zc_alloc_temp(c);
+                Instr fadd = {
+                    .op = OP_FADD,
+                    .temp_dest = (uint32_t)acc_new,
+                    .temp_src1 = (uint32_t)acc_old,
+                    .temp_src2 = (uint32_t)scalar_red_t,
+                    .flags_out = 0xFF,
+                    .flags_in = 0xFF
+                };
+                ir_insert_at(c, (size_t)ins_pos++, fadd);
+
+                Instr fstore = {
+                    .op = vinfo->is_double ? OP_VSTORESD : OP_VSTORESS,
+                    .temp_dest = TEMP_NONE,
+                    .temp_src1 = (uint32_t)addr_t,
+                    .temp_src2 = (uint32_t)acc_new,
+                    .flags_out = 0xFF,
+                    .flags_in = 0xFF
+                };
+                ir_insert_at(c, (size_t)ins_pos++, fstore);
+            } else {
+                int acc_old = zc_alloc_temp(c);
+                Instr load_m = {
+                    .op = OP_MOV,
+                    .temp_dest = (uint32_t)acc_old,
+                    .temp_src1 = TEMP_NONE,
+                    .temp_src2 = TEMP_NONE,
+                    .imm = (int16_t)vinfo->reduction_slot,
+                    .imm64 = vinfo->reduction_slot,
+                    .flags_out = 0xFF,
+                    .flags_in = 0xFF
+                };
+                ir_insert_at(c, (size_t)ins_pos++, load_m);
+
+                int acc_new = zc_alloc_temp(c);
+                Instr add_m = {
+                    .op = OP_ADD,
+                    .temp_dest = (uint32_t)acc_new,
+                    .temp_src1 = (uint32_t)acc_old,
+                    .temp_src2 = (uint32_t)scalar_red_t,
+                    .flags_out = 0xFF,
+                    .flags_in = 0xFF
+                };
+                ir_insert_at(c, (size_t)ins_pos++, add_m);
+
+                Instr store_m = {
+                    .op = OP_MOV_MEM,
+                    .temp_dest = TEMP_NONE,
+                    .temp_src1 = (uint32_t)acc_new,
+                    .temp_src2 = TEMP_NONE,
+                    .imm = (int16_t)vinfo->reduction_slot,
+                    .imm64 = vinfo->reduction_slot,
+                    .flags_out = 0xFF,
+                    .flags_in = 0xFF
+                };
+                ir_insert_at(c, (size_t)ins_pos++, store_m);
+            }
+        } else if (vinfo->reduction_temp != TEMP_NONE) {
+            int acc_new = zc_alloc_temp(c);
+            Instr add_r = {
+                .op = is_fp ? OP_FADD : OP_ADD,
+                .temp_dest = (uint32_t)acc_new,
+                .temp_src1 = (uint32_t)vinfo->reduction_temp,
+                .temp_src2 = (uint32_t)scalar_red_t,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF
+            };
+            ir_insert_at(c, (size_t)ins_pos++, add_r);
+
+            Instr mov_r = {
+                .op = OP_MOV_REG,
+                .temp_dest = (uint32_t)vinfo->reduction_temp,
+                .temp_src1 = (uint32_t)acc_new,
+                .temp_src2 = TEMP_NONE,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF
+            };
+            ir_insert_at(c, (size_t)ins_pos++, mov_r);
+        }
+
+        int target_label = vinfo->needs_peel ? rem_head_label : orig_exit_label;
+        Instr jmp_target = {
+            .op = OP_JMP,
+            .temp_dest = TEMP_NONE,
+            .temp_src1 = TEMP_NONE,
+            .temp_src2 = TEMP_NONE,
+            .imm = 0,
+            .imm64 = 0,
+            .label_idx = (uint16_t)target_label,
+            .flags_out = 0xFF,
+            .flags_in = 0xFF
+        };
+        ir_insert_at(c, (size_t)ins_pos++, jmp_target);
+
+        c->cfg_cache.valid = false;
+    }
+
+    if (addr_info != addr_info_buf) free(addr_info);
+    return true;
+}

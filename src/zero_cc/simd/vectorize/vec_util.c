@@ -1,0 +1,829 @@
+/* vec_util.c: shared helpers for the loop auto-vectorizer: constant resolution, address classification, reduction detection, split out of opt_vectorize.c */
+#include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
+
+/**
+ * Check if instruction is a vectorizable arithmetic operation
+ * Pattern: dest = src1 + src2 (or -, *)
+ */
+/* ZC_VEC_DEBUG=1 prints why a loop was not vectorized (one stderr line per
+ * refusal: function, line, reason). No effect on code generation. */
+void zc_vec_refuse(const char *fn, int line, const char *reason) {
+    static int enabled = -1;
+    if (enabled < 0) enabled = getenv("ZC_VEC_DEBUG") != NULL;
+    if (enabled) fprintf(stderr, "vec-refuse: %s:%d %s\n", fn, line, reason);
+}
+
+bool is_vec_arith(Instr *instr) {
+    if (!instr) return false;
+
+    switch (instr->op) {
+        case OP_ADD:
+        case OP_SUB:
+        case OP_MUL:
+        case OP_AND:
+        case OP_OR:
+        case OP_XOR:
+        case OP_FADD:
+        case OP_FSUB:
+        case OP_FMUL:
+        case OP_FDIV:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool instr_writes_temp(const Instr *ins, uint32_t t) {
+    if (!ins || t == TEMP_NONE) return false;
+    if (ins->op == OP_NOP || ins->op == OP_DEAD ||
+        ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
+        ins->op == OP_CALL_ARG || ins->op == OP_SYSCALL ||
+        ins->op == OP_CLONE || ins->op == OP_ASM ||
+        ins->op == OP_ASM_ARG || ins->op == OP_ASM_LABEL ||
+        ins->op == OP_OVF_TRAP) {
+        return false;
+    }
+    return ins->temp_dest == t;
+}
+
+bool is_inplace_ext_on(const Instr *ins, uint32_t t) {
+    if (!ins || t == TEMP_NONE) return false;
+    switch (ins->op) {
+        case OP_SEXT8: case OP_SEXT16: case OP_SEXT32:
+        case OP_ZEXT8: case OP_ZEXT16: case OP_ZEXT32:
+            return ins->temp_src1 == t || ins->temp_dest == t;
+        default:
+            return false;
+    }
+}
+
+bool resolve_const_at(ZeroCCCompiler *c, int from_idx, uint32_t temp, int64_t *out, int *def_idx_out) {
+    if (!c || temp == TEMP_NONE || !zc_temp_is_user(temp) || !out) return false;
+    uint32_t cur = temp;
+    int pos = from_idx;
+    for (int hop = 0; hop < 16; hop++) {
+        bool killed = false;
+        bool traced = false;
+        int limit = (pos > 512) ? (pos - 512) : 0;
+        for (int i = pos - 1; i >= limit; i--) {
+            const Instr *ins = ir_get(c, i);
+            if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+            if (is_inplace_ext_on(ins, cur)) continue;
+            if (!instr_writes_temp(ins, cur)) continue;
+            if (ins->op == OP_MOV_IMM) {
+                *out = ins->imm64;
+                if (def_idx_out) *def_idx_out = i;
+                return true;
+            }
+            if (ins->op == OP_MOV_REG && ins->temp_src1 != TEMP_NONE) {
+                cur = ins->temp_src1;
+                pos = i;
+                traced = true;
+                break;
+            }
+            killed = true;
+            break;
+        }
+        if (killed) return false;
+        if (!traced) {
+            if (cur < 65536 && ir_is_constant((int)cur)) {
+                *out = ir_get_constant((int)cur);
+                if (def_idx_out) *def_idx_out = -1;
+                return true;
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+bool resolve_const(ZeroCCCompiler *c, int from_idx, uint32_t temp, int64_t *out) {
+    return resolve_const_at(c, from_idx, temp, out, NULL);
+}
+
+/*
+ * Recognize compiler-generated float sNaN fixup diamonds emitted by
+ * ir_emit_vloadss / ir_emit_vstoress (ast_lowering_builtin_helpers.c):
+ * packed OP_VLOAD / OP_VSTORE + OP_VADDPS operate directly on 32-bit IEEE-754
+ * floats without double widening, so the scalar sNaN bit-fixup sequences are
+ * unnecessary when vectorized and must be ignored during analysis / NOP'd
+ * during transform.
+ */
+void mark_snan_fixup_ranges(ZeroCCCompiler *c, int start, int end, uint8_t *skip_mask) {
+    int span = end - start + 1;
+    if (!c || !skip_mask || span <= 0) return;
+    memset(skip_mask, 0, (size_t)span);
+    for (int idx = start; idx <= end; idx++) {
+        const Instr *ins = ir_get(c, idx);
+        if (!ins) continue;
+        if (ins->op == OP_VLOADSS) {
+            if (idx >= start + 20 && idx + 8 <= end) {
+                const Instr *ld = ir_get(c, idx - 20);
+                const Instr *je = ir_get(c, idx + 1);
+                const Instr *fs = ir_get(c, idx + 2);
+                const Instr *fl = ir_get(c, idx + 7);
+                const Instr *lb = ir_get(c, idx + 8);
+                if (ld && je && fs && fl && lb &&
+                    ld->op == OP_LOAD_32 && ld->temp_src1 == ins->temp_src1 &&
+                    je->op == OP_JE &&
+                    fs->op == OP_FSTORE && fs->temp_src1 == ins->temp_dest &&
+                    fl->op == OP_FLOAD && fl->temp_dest == ins->temp_dest &&
+                    lb->op == OP_LABEL && lb->label_idx == je->label_idx) {
+                    for (int k = idx - 20; k < idx; k++) skip_mask[k - start] = 1;
+                    for (int k = idx + 1; k <= idx + 8; k++) skip_mask[k - start] = 1;
+                }
+            }
+        } else if (ins->op == OP_VSTORESS) {
+            if (idx + 31 <= end) {
+                const Instr *fs = ir_get(c, idx + 1);
+                const Instr *ld = ir_get(c, idx + 3);
+                const Instr *je = ir_get(c, idx + 25);
+                const Instr *st = ir_get(c, idx + 30);
+                const Instr *lb = ir_get(c, idx + 31);
+                if (fs && ld && je && st && lb &&
+                    fs->op == OP_FSTORE && fs->temp_src1 == ins->temp_src2 &&
+                    ld->op == OP_LOAD_32 && ld->temp_src1 == ins->temp_src1 &&
+                    je->op == OP_JE &&
+                    st->op == OP_STORE_32 && st->temp_src2 == ins->temp_src1 &&
+                    lb->op == OP_LABEL && lb->label_idx == je->label_idx) {
+                    for (int k = idx + 1; k <= idx + 31; k++) skip_mask[k - start] = 1;
+                }
+            }
+        }
+    }
+}
+
+bool temp_redefined_in_span(ZeroCCCompiler *c, int start, int end,
+                                   const uint8_t *skip_mask, uint32_t t) {
+    for (int k = start; k <= end; k++) {
+        if (skip_mask && skip_mask[k - start]) continue;
+        const Instr *ins = ir_get(c, k);
+        if (!ins || is_inplace_ext_on(ins, t)) continue;
+        if (instr_writes_temp(ins, t)) return true;
+    }
+    return false;
+}
+
+int find_def_backward_in_loop(ZeroCCCompiler *c, int start, int pos,
+                                     const uint8_t *skip_mask, uint32_t t) {
+    for (int k = pos - 1; k >= start; k--) {
+        if (skip_mask && skip_mask[k - start]) continue;
+        const Instr *ins = ir_get(c, k);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (is_inplace_ext_on(ins, t)) continue;
+        if (instr_writes_temp(ins, t)) return k;
+    }
+    return -1;
+}
+
+bool is_temp_or_slot_invariant_bound(ZeroCCCompiler *c, int start, int end, int cmp_idx,
+                                            const uint8_t *skip_mask, uint32_t t,
+                                            int32_t *out_slot) {
+    if (t == TEMP_NONE) return false;
+    if (out_slot) *out_slot = 0x7fffffff;
+    if (!temp_redefined_in_span(c, start, end, skip_mask, t)) {
+        return true;
+    }
+    int def_idx = find_def_backward_in_loop(c, start, cmp_idx, skip_mask, t);
+    if (def_idx >= start) {
+        const Instr *ld = ir_get(c, def_idx);
+        if (ld && ld->op == OP_MOV && ld->temp_src1 == TEMP_NONE && ld->imm < 0) {
+            int32_t slot = ld->imm;
+            bool written = false;
+            for (int k = start; k <= end; k++) {
+                if (skip_mask && skip_mask[k - start]) continue;
+                const Instr *ins = ir_get(c, k);
+                if (ins && ins->op == OP_MOV_MEM && ins->imm == slot) {
+                    written = true;
+                    break;
+                }
+            }
+            if (!written) {
+                if (out_slot) *out_slot = slot;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+
+/*
+ * Detect indexed memory address pattern: addr = base + (idx << scale_shift) or base + (idx * scale)
+ * where base is loop-invariant (cls == 0) and idx was loaded from an affine array load in the loop.
+ * Returns true if indexed access, with out_base_temp, out_idx_temp, out_scale.
+ */
+bool is_indexed_add(ZeroCCCompiler *c, int start, int end, int add_idx,
+                           const uint8_t *skip_mask, int loop_var, int32_t counter_slot,
+                           int *out_base_temp, int *out_idx_temp, int *out_scale) {
+    if (add_idx < 0) return false;
+    const Instr *d = ir_get(c, add_idx);
+    if (!d || d->op != OP_ADD) return false;
+    uint32_t op1 = d->temp_src1;
+    uint32_t op2 = d->temp_src2;
+    if (op1 == TEMP_NONE || op2 == TEMP_NONE) return false;
+
+    /* Try (op1=base, op2=offset) and (op2=base, op1=offset) */
+    for (int pass = 0; pass < 2; pass++) {
+        uint32_t base = (pass == 0) ? op1 : op2;
+        uint32_t offset = (pass == 0) ? op2 : op1;
+
+        int sc_base = 0;
+        int cls_base = classify_addr_temp(c, start, end, add_idx, skip_mask, base,
+                                          loop_var, counter_slot, 0, &sc_base, NULL, NULL);
+        if (cls_base != 0) continue;
+
+        /* Analyze offset */
+        int scale = 0;
+        uint32_t cand = offset;
+
+        int def_off = find_def_backward_in_loop(c, start, add_idx, skip_mask, offset);
+        if (def_off >= 0) {
+            const Instr *oi = ir_get(c, def_off);
+            if (oi->op == OP_SHL) {
+                int64_t sh = 0;
+                if (resolve_const(c, def_off, oi->temp_src2, &sh) && sh >= 0 && sh <= 4) {
+                    scale = 1 << (int)sh;
+                    cand = oi->temp_src1;
+                }
+            } else if (oi->op == OP_MUL) {
+                int64_t m = 0;
+                if (resolve_const(c, def_off, oi->temp_src2, &m) && m > 0 && m <= 16) {
+                    scale = (int)m;
+                    cand = oi->temp_src1;
+                } else if (resolve_const(c, def_off, oi->temp_src1, &m) && m > 0 && m <= 16) {
+                    scale = (int)m;
+                    cand = oi->temp_src2;
+                }
+            }
+        }
+
+        if (scale == 0) continue;
+
+        /* Trace candidate backwards past in-place SEXT/ZEXT and copies */
+        uint32_t cur = cand;
+        int cur_pos = add_idx;
+        for (int depth = 0; depth < 8; depth++) {
+            int dc = find_def_backward_in_loop(c, start, cur_pos, skip_mask, cur);
+            if (dc < 0) break;
+            const Instr *ci = ir_get(c, dc);
+            if (!ci) break;
+            if (ci->op == OP_SEXT8 || ci->op == OP_SEXT16 || ci->op == OP_SEXT32 ||
+                ci->op == OP_ZEXT8 || ci->op == OP_ZEXT16 || ci->op == OP_ZEXT32) {
+                if (ci->temp_src1 != TEMP_NONE && ci->temp_src1 != cur) {
+                    cur = ci->temp_src1;
+                }
+                cur_pos = dc;
+                continue;
+            }
+            if (ci->op == OP_MOV_REG && ci->temp_src1 != TEMP_NONE) {
+                cur = ci->temp_src1;
+                cur_pos = dc;
+                continue;
+            }
+            break;
+        }
+
+        /* Verify that cur was loaded from an array in the loop */
+        int def_load = find_def_backward_in_loop(c, start, cur_pos, skip_mask, cur);
+        if (def_load >= 0) {
+            const Instr *li = ir_get(c, def_load);
+            if (li->op == OP_LOAD_32 || li->op == OP_FLOAD ||
+                li->op == OP_VLOADSS || li->op == OP_VLOADSD) {
+                int sc_load = 0;
+                int cls_load = classify_addr_temp(c, start, end, def_load, skip_mask, li->temp_src1,
+                                                  loop_var, counter_slot, 0, &sc_load, NULL, NULL);
+                if (cls_load == 1) {
+                    if (out_base_temp) *out_base_temp = (int)base;
+                    if (out_idx_temp) *out_idx_temp = (int)li->temp_dest;
+                    if (out_scale) *out_scale = scale;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool get_indexed_info(ZeroCCCompiler *c, int start, int end, int pos,
+                             const uint8_t *skip_mask, uint32_t addr,
+                             int loop_var, int32_t counter_slot,
+                             int *out_base_temp, int *out_idx_temp, int *out_scale) {
+    if (addr == TEMP_NONE) return false;
+    int def_idx = find_def_backward_in_loop(c, start, pos, skip_mask, addr);
+    if (def_idx < 0) return false;
+    const Instr *d = ir_get(c, def_idx);
+    if (!d) return false;
+
+    if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE) {
+        return get_indexed_info(c, start, end, def_idx, skip_mask, d->temp_src1,
+                                loop_var, counter_slot, out_base_temp, out_idx_temp, out_scale);
+    }
+    return is_indexed_add(c, start, end, def_idx, skip_mask, loop_var, counter_slot,
+                          out_base_temp, out_idx_temp, out_scale);
+}
+
+/*
+ * Classify a temp's definition strictly before consumer index `pos`:
+ *   0  = loop-invariant (constant, or invariant pointer/base defined before loop)
+ *   1  = affine loop index expression loop_var * S (*scale_out = S)
+ *  <0  = not affine
+ */
+int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
+                              const uint8_t *skip_mask, uint32_t t,
+                              int loop_var, int32_t counter_slot, int depth,
+                              int *scale_out, int32_t *out_base, bool *have_base) {
+    if (depth > 8) return -1;
+    *scale_out = 0;
+    if (t == TEMP_NONE) return -1;
+
+    int def_idx = find_def_backward_in_loop(c, start, pos, skip_mask, t);
+    if (def_idx < 0) {
+        if (counter_slot == 0x7fffffff && loop_var >= 0 && (int)t == loop_var) {
+            *scale_out = 1;
+            return 1;
+        }
+        if (temp_redefined_in_span(c, start, end, skip_mask, t)) {
+            if (loop_var >= 0 && (int)t == loop_var) {
+                *scale_out = 1;
+                return 1;
+            }
+            return -1;
+        }
+        if (t < 65536 && ir_is_constant((int)t)) return 0;
+        /* Defined before loop header: allow invariant LEA / param / global / slot load */
+        int start_scan = (start > 256) ? (start - 256) : 0;
+        for (int k = start - 1; k >= start_scan; k--) {
+            const Instr *pre = ir_get(c, k);
+            if (!pre || is_inplace_ext_on(pre, t)) continue;
+            if (!instr_writes_temp(pre, t)) continue;
+            if (pre->op == OP_LEA) {
+                if (out_base) *out_base = (int32_t)pre->imm64;
+                if (have_base) *have_base = true;
+                return 0;
+            }
+            if (pre->op == OP_LEA_RIP || pre->op == OP_MOV_GLOBAL ||
+                pre->op == OP_PARAM_LOAD || pre->op == OP_MOV ||
+                pre->op == OP_MOV_IMM || pre->op == OP_MOV_REG) {
+                return 0;
+            }
+            break;
+        }
+        return 0;
+    }
+
+    const Instr *d = ir_get(c, def_idx);
+    uint32_t s1 = d->temp_src1;
+    uint32_t s2 = d->temp_src2;
+    int sc1 = 0, sc2 = 0;
+
+    switch (d->op) {
+        case OP_MOV_REG:
+            return classify_addr_temp(c, start, end, def_idx, skip_mask, s1,
+                                      loop_var, counter_slot, depth + 1, scale_out,
+                                      out_base, have_base);
+        case OP_MOV:
+            if (counter_slot != 0x7fffffff && s1 == TEMP_NONE && d->imm == counter_slot) {
+                *scale_out = 1;
+                return 1;
+            }
+            return 0;  /* loop-invariant local pointer reload */
+        case OP_LEA:
+            if (out_base) *out_base = (int32_t)d->imm64;
+            if (have_base) *have_base = true;
+            return 0;
+        case OP_MOV_IMM:
+        case OP_LEA_RIP:
+        case OP_MOV_GLOBAL:
+            return 0;
+        case OP_SHL: {
+            int64_t cval = 0;
+            if (!resolve_const(c, def_idx, s2, &cval)) return -1;
+            if (cval < 0 || cval > 30) return -1;
+            int cls = classify_addr_temp(c, start, end, def_idx, skip_mask, s1,
+                                         loop_var, counter_slot, depth + 1, &sc1,
+                                         NULL, NULL);
+            if (cls == 1) { *scale_out = sc1 << (int)cval; return 1; }
+            if (cls == 0) return 0;
+            return -1;
+        }
+        case OP_MUL: {
+            int64_t cs = -1;
+            uint32_t other = TEMP_NONE;
+            int64_t cval = 0;
+            if (resolve_const(c, def_idx, s1, &cval)) { cs = cval; other = s2; }
+            else if (resolve_const(c, def_idx, s2, &cval)) { cs = cval; other = s1; }
+            if (cs < 0 || cs > (1LL << 20) || other == TEMP_NONE) return -1;
+            int cls = classify_addr_temp(c, start, end, def_idx, skip_mask, other,
+                                         loop_var, counter_slot, depth + 1, &sc1,
+                                         NULL, NULL);
+            if (cls == 1) { *scale_out = sc1 * (int)cs; return 1; }
+            if (cls == 0) return 0;
+            return -1;
+        }
+        case OP_ADD:
+        case OP_ADD_IMM: {
+            uint32_t op1 = (s1 != TEMP_NONE) ? s1 : d->temp_dest;
+            int cls1 = classify_addr_temp(c, start, end, def_idx, skip_mask, op1,
+                                          loop_var, counter_slot, depth + 1, &sc1,
+                                          out_base, have_base);
+            if (s2 == TEMP_NONE) {
+                if (cls1 == 1) { *scale_out = sc1; return 1; }
+                if (cls1 == 0) return 0;
+                return -1;
+            }
+            int cls2 = classify_addr_temp(c, start, end, def_idx, skip_mask, s2,
+                                          loop_var, counter_slot, depth + 1, &sc2,
+                                          out_base, have_base);
+            if (cls1 == 1 && cls2 == 0) { *scale_out = sc1; return 1; }
+            if (cls2 == 1 && cls1 == 0) { *scale_out = sc2; return 1; }
+            int b_t = -1, i_t = -1, sc_idx = 0;
+            if (is_indexed_add(c, start, end, def_idx, skip_mask, loop_var, counter_slot, &b_t, &i_t, &sc_idx)) {
+                *scale_out = sc_idx;
+                return 2;
+            }
+            return -1;
+        }
+        default:
+            return -1;
+    }
+}
+
+/*
+ * True when `t` at consumer index `pos` is a pure element-wise arithmetic
+ * chain (ADD/SUB/MUL/FADD/FSUB/FMUL/FDIV) built only from loop array loads.
+ */
+bool g_chain_saw_neg; /* set when a chain contains an OP_NEG (needs the zero vector) */
+bool g_allow_const_splat; /* x86-64: loop-invariant constants in a chain are splatted */
+bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
+                               const uint8_t *skip_mask, uint32_t t, int depth) {
+    if (depth > 24 || t == TEMP_NONE) return false;
+
+    int def_idx = -1;
+    for (int k = pos - 1; k >= start; k--) {
+        if (skip_mask && skip_mask[k - start]) continue;
+        const Instr *d = ir_get(c, k);
+        if (!d || d->op == OP_NOP || d->op == OP_DEAD) continue;
+        if ((d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
+             d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32) &&
+            (d->temp_src1 == t || d->temp_dest == t)) {
+            if (d->temp_src1 != TEMP_NONE && d->temp_dest != d->temp_src1) {
+                return value_is_vec_chain(c, start, k, skip_mask, d->temp_src1, depth + 1);
+            }
+            continue;
+        }
+        if (instr_writes_temp(d, t)) { def_idx = k; break; }
+    }
+    if (def_idx < 0) return false;
+
+    const Instr *d = ir_get(c, def_idx);
+    if (d->op == OP_LOAD_BYTE || d->op == OP_LOAD_16 ||
+        d->op == OP_LOAD_32 || d->op == OP_FLOAD ||
+        d->op == OP_VLOADSS || d->op == OP_VLOADSD) {
+        return true;
+    }
+    if (d->op == OP_MOV_REG || d->op == OP_CVTSS2SD || d->op == OP_CVTSD2SS) {
+        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
+    }
+    if (d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
+        d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32) {
+        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
+    }
+
+    /* Integer negate (`-x`, 32-bit scalar op, also covers narrower
+     * elements held sign-extended): vectorized as 0 - x. */
+    if (d->op == OP_NEG && d->width == 4) {
+        g_chain_saw_neg = true;
+        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
+    }
+
+    /* A constant defined in the body is a loop-invariant splat operand. */
+    if (g_allow_const_splat && (d->op == OP_MOV_IMM || d->op == OP_FMOV_IMM)) {
+        if (d->op == OP_FMOV_IMM) return true;
+        int64_t v = d->imm64 ? d->imm64 : d->imm;
+        return v >= INT32_MIN && v <= INT32_MAX;
+    }
+
+    bool arith = (d->op == OP_ADD || d->op == OP_SUB || d->op == OP_MUL ||
+                  d->op == OP_AND || d->op == OP_OR || d->op == OP_XOR ||
+                  d->op == OP_FADD || d->op == OP_FSUB || d->op == OP_FMUL ||
+                  d->op == OP_FDIV);
+    if (!arith) return false;
+
+    return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1) &&
+           value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src2, depth + 1);
+}
+
+bool trace_temp_to_slot_load(ZeroCCCompiler *c, int start, int pos,
+                                    const uint8_t *skip_mask, uint32_t t,
+                                    int32_t counter_slot) {
+    uint32_t cur = t;
+    int cur_pos = pos;
+    for (int depth = 0; depth < 8; depth++) {
+        int def_idx = find_def_backward_in_loop(c, start, cur_pos, skip_mask, cur);
+        if (def_idx < 0) return false;
+        const Instr *d = ir_get(c, def_idx);
+        if (d->op == OP_MOV && d->temp_src1 == TEMP_NONE && d->imm == counter_slot) {
+            return true;
+        }
+        if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE) {
+            cur = d->temp_src1;
+            cur_pos = def_idx;
+            continue;
+        }
+        return false;
+    }
+    return false;
+}
+
+/**
+ * Detect horizontal vector reduction in loop
+ */
+/* True when `t` (read at `pos`) is the plain accumulator value: a load or a
+ * copy/extend of one, not the result of arithmetic. A step like
+ * `s = s * 31 + a[i]` feeds the add with a MUL result, and treating that as
+ * a horizontal sum reduction silently drops the multiply. */
+bool acc_operand_is_plain(ZeroCCCompiler *c, int start, int pos,
+                                 const uint8_t *skip_mask, uint32_t t, int depth) {
+    if (depth > 8) return false;
+    if (t == TEMP_NONE) return false;
+    int def = find_def_backward_in_loop(c, start, pos, skip_mask, t);
+    if (def < 0) return true; /* defined before the loop */
+    const Instr *d = ir_get(c, def);
+    if (!d) return false;
+    switch (d->op) {
+        case OP_LOAD_32: case OP_FLOAD: case OP_VLOADSS: case OP_VLOADSD:
+        case OP_MOV: case OP_MOV_MEM:
+            return true;
+        case OP_MOV_REG: case OP_SEXT32: case OP_ZEXT32: case OP_CVTSS2SD: case OP_CVTSD2SS:
+            return acc_operand_is_plain(c, start, def, skip_mask,
+                                        d->temp_src1 != TEMP_NONE ? d->temp_src1 : d->temp_dest,
+                                        depth + 1);
+        default:
+            return false;
+    }
+}
+
+bool detect_loop_reduction(
+    ZeroCCCompiler *c,
+    int start, int end,
+    const uint8_t *skip_mask,
+    int loop_var,
+    int32_t counter_slot,
+    int *out_arr_load_idx,
+    int *out_red_load_idx,
+    int *out_red_store_idx,
+    int *out_red_arith_idx,
+    int32_t *out_red_slot,
+    int *out_red_temp,
+    int *out_red_op,
+    bool *out_is_fp,
+    bool *out_is_double
+) {
+    int arr_load_idx = -1;
+    int arr_load_count = 0;
+    int elem_size = 4;
+    (void)elem_size;
+    bool is_fp = false;
+    bool is_double = false;
+
+    /* 1. Find the single array load and check for NO array stores */
+    for (int i = start; i <= end; i++) {
+        if (skip_mask && skip_mask[i - start]) continue;
+        Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
+
+        bool is_load = (ins->op == OP_LOAD_32 || ins->op == OP_FLOAD ||
+                        ins->op == OP_VLOADSS || ins->op == OP_VLOADSD);
+        bool is_store = (ins->op == OP_STORE_32 || ins->op == OP_FSTORE ||
+                         ins->op == OP_VSTORESS || ins->op == OP_VSTORESD);
+
+        if (is_load || is_store) {
+            uint32_t addr = (ins->op == OP_STORE_32) ? ins->temp_src2 : ins->temp_src1;
+            int scale = 0;
+            int32_t base_off = 0;
+            bool have_base = false;
+            int cls = classify_addr_temp(c, start, end, i, skip_mask, addr,
+                                         loop_var, counter_slot, 0, &scale,
+                                         &base_off, &have_base);
+            if (cls == 1) {
+                if (is_store) {
+                    /* Array store found - not a pure reduction loop */
+                    ZC_VEC_REFUSE("reduction: array store in loop");
+                    return false;
+                }
+                bool is_dbl = (ins->op == OP_VLOADSD || ins->op == OP_FLOAD);
+                int esz_req = is_dbl ? 8 : 4;
+                if (scale <= 0 || (scale % esz_req) != 0) { ZC_VEC_REFUSE("reduction: element scale does not match width"); return false; }
+                arr_load_idx = i;
+                arr_load_count++;
+                elem_size = esz_req;
+                if (is_dbl) {
+                    is_double = true;
+                    is_fp = true;
+                } else if (ins->op == OP_VLOADSS) {
+                    is_fp = true;
+                }
+            }
+        }
+    }
+
+    if (arr_load_count != 1 || arr_load_idx < 0) { ZC_VEC_REFUSE("reduction: not exactly one array load"); return false; }
+
+    Instr *arr_ins = ir_get(c, arr_load_idx);
+    uint32_t arr_dest = arr_ins->temp_dest;
+
+    /* 2. Find reduction arithmetic instruction that uses arr_dest */
+    int red_arith_idx = -1;
+    int red_op = 0;
+    uint32_t acc_in_temp = TEMP_NONE;
+    uint32_t acc_out_temp = TEMP_NONE;
+
+    for (int i = arr_load_idx + 1; i <= end; i++) {
+        if (skip_mask && skip_mask[i - start]) continue;
+        Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
+
+        if (ins->op == OP_ADD || ins->op == OP_FADD) {
+            bool src1_matches = (ins->temp_src1 == arr_dest);
+            bool src2_matches = (ins->temp_src2 == arr_dest);
+
+            /* Also check if temp was cast/extended from arr_dest */
+            if (!src1_matches && zc_temp_is_user(ins->temp_src1)) {
+                int def1 = find_def_backward_in_loop(c, start, i, skip_mask, ins->temp_src1);
+                if (def1 >= 0) {
+                    Instr *d1 = ir_get(c, def1);
+                    if (d1 && (d1->op == OP_SEXT32 || d1->op == OP_ZEXT32 || d1->op == OP_MOV_REG || d1->op == OP_CVTSS2SD)) {
+                        uint32_t s = (d1->temp_src1 != TEMP_NONE) ? d1->temp_src1 : d1->temp_dest;
+                        if (s == arr_dest) src1_matches = true;
+                    }
+                }
+            }
+            if (!src2_matches && zc_temp_is_user(ins->temp_src2)) {
+                int def2 = find_def_backward_in_loop(c, start, i, skip_mask, ins->temp_src2);
+                if (def2 >= 0) {
+                    Instr *d2 = ir_get(c, def2);
+                    if (d2 && (d2->op == OP_SEXT32 || d2->op == OP_ZEXT32 || d2->op == OP_MOV_REG || d2->op == OP_CVTSS2SD)) {
+                        uint32_t s = (d2->temp_src1 != TEMP_NONE) ? d2->temp_src1 : d2->temp_dest;
+                        if (s == arr_dest) src2_matches = true;
+                    }
+                }
+            }
+
+            if (src1_matches || src2_matches) {
+                red_arith_idx = i;
+                red_op = ins->op;
+                acc_in_temp = src1_matches ? ins->temp_src2 : ins->temp_src1;
+                acc_out_temp = ins->temp_dest;
+                if (ins->op == OP_FADD) is_fp = true;
+                break;
+            }
+        }
+    }
+
+    if (red_arith_idx < 0) { ZC_VEC_REFUSE("reduction: no accumulating arithmetic"); return false; }
+    if (!acc_operand_is_plain(c, start, red_arith_idx, skip_mask, acc_in_temp, 0)) { ZC_VEC_REFUSE("reduction: accumulator operand not plain"); return false; }
+
+    /* 3. Find accumulator store and load */
+    int red_store_idx = -1;
+    int32_t red_slot = 0x7fffffff;
+    int red_temp = -1;
+
+    /* Find store that writes acc_out_temp */
+    for (int i = red_arith_idx + 1; i <= end; i++) {
+        if (skip_mask && skip_mask[i - start]) continue;
+        Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
+
+        if (ins->op == OP_MOV_MEM && ins->imm < 0 && ins->imm != counter_slot) {
+            if (ins->temp_src1 == acc_out_temp) {
+                red_store_idx = i;
+                red_slot = ins->imm;
+                break;
+            }
+            int def = find_def_backward_in_loop(c, start, i, skip_mask, ins->temp_src1);
+            if (def == red_arith_idx) {
+                red_store_idx = i;
+                red_slot = ins->imm;
+                break;
+            }
+        } else if (ins->op == OP_VSTORESS || ins->op == OP_VSTORESD || ins->op == OP_FSTORE) {
+            uint32_t val = (ins->op == OP_FSTORE) ? ins->temp_src1 : ins->temp_src2;
+            if (val == acc_out_temp) {
+                uint32_t addr = ins->temp_src1;
+                int def_addr = find_def_backward_in_loop(c, 0, i, skip_mask, addr);
+                if (def_addr >= 0) {
+                    Instr *da = ir_get(c, def_addr);
+                    if (da && da->op == OP_LEA && da->imm < 0 && da->imm != counter_slot) {
+                        red_store_idx = i;
+                        red_slot = da->imm;
+                        break;
+                    }
+                } else if (ins->imm < 0 && ins->imm != counter_slot) {
+                    red_store_idx = i;
+                    red_slot = (int32_t)ins->imm64;
+                    break;
+                }
+            }
+        }
+    }
+
+    int red_load_idx = -1;
+    if (red_slot != 0x7fffffff) {
+        /* Find accumulator load from red_slot */
+        for (int i = start; i <= end; i++) {
+            if (skip_mask && skip_mask[i - start]) continue;
+            Instr *ins = ir_get(c, i);
+            if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
+
+            if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE && ins->imm == red_slot) {
+                red_load_idx = i;
+                break;
+            } else if (ins->op == OP_VLOADSS || ins->op == OP_VLOADSD || ins->op == OP_FLOAD) {
+                uint32_t addr = ins->temp_src1;
+                int def_addr = find_def_backward_in_loop(c, 0, i, skip_mask, addr);
+                if (def_addr >= 0) {
+                    Instr *da = ir_get(c, def_addr);
+                    if (da && da->op == OP_LEA && da->imm == red_slot) {
+                        red_load_idx = i;
+                        break;
+                    }
+                } else if (ins->imm == red_slot || ins->imm64 == red_slot) {
+                    red_load_idx = i;
+                    break;
+                }
+            }
+        }
+    } else {
+        /* Register accumulator */
+        uint32_t true_acc = acc_in_temp;
+        int def_in = find_def_backward_in_loop(c, start, red_arith_idx, skip_mask, acc_in_temp);
+        int store_out = -1;
+        if (def_in >= 0) {
+            Instr *din = ir_get(c, def_in);
+            if (din && din->op == OP_MOV_REG && zc_temp_is_user(din->temp_src1)) {
+                for (int j = red_arith_idx + 1; j <= end; j++) {
+                    if (skip_mask && skip_mask[j - start]) continue;
+                    Instr *dj = ir_get(c, j);
+                    if (dj && dj->op == OP_MOV_REG && dj->temp_dest == din->temp_src1 && dj->temp_src1 == acc_out_temp) {
+                        true_acc = din->temp_src1;
+                        store_out = j;
+                        break;
+                    }
+                }
+            }
+        }
+        /* A register accumulator is loop-carried only if the add updates it in
+         * place or its result is copied back to it; `arr[i] + invariant` is not. */
+        if (store_out < 0 && acc_out_temp != true_acc) { ZC_VEC_REFUSE("reduction: register accumulator not loop-carried"); return false; }
+        if (zc_temp_is_user(true_acc) && zc_temp_is_user(acc_out_temp)) {
+            red_temp = (int)true_acc;
+            if (store_out >= 0 && def_in >= 0) {
+                red_load_idx = def_in;
+                red_store_idx = store_out;
+            }
+        } else {
+            ZC_VEC_REFUSE("reduction: unrecognized accumulator form");
+            return false;
+        }
+    }
+
+    if (red_slot == 0x7fffffff && red_temp < 0) { ZC_VEC_REFUSE("reduction: no accumulator found"); return false; }
+
+    /* The accumulator operand of the matched add must really be the value
+     * loaded from the accumulator slot. Otherwise the add is an unrelated
+     * `arr[i] + invariant` and the true accumulation happens elsewhere. */
+    if (red_slot != 0x7fffffff) {
+        if (red_load_idx < 0) { ZC_VEC_REFUSE("reduction: accumulator load missing"); return false; }
+        uint32_t cur = acc_in_temp;
+        int at = red_arith_idx;
+        bool traced = false;
+        for (int step = 0; step < 8 && cur != TEMP_NONE; step++) {
+            int dd = find_def_backward_in_loop(c, start, at, skip_mask, cur);
+            if (dd < 0) break;
+            if (dd == red_load_idx) { traced = true; break; }
+            const Instr *di = ir_get(c, dd);
+            if (!di) break;
+            if (di->op == OP_MOV_REG || di->op == OP_SEXT32 || di->op == OP_ZEXT32 ||
+                di->op == OP_CVTSS2SD || di->op == OP_CVTSD2SS) {
+                cur = (di->temp_src1 != TEMP_NONE) ? di->temp_src1 : di->temp_dest;
+                at = dd;
+            } else {
+                break;
+            }
+        }
+        if (!traced) { ZC_VEC_REFUSE("reduction: accumulator trace failed"); return false; }
+    }
+
+    *out_arr_load_idx = arr_load_idx;
+    *out_red_load_idx = red_load_idx;
+    *out_red_store_idx = red_store_idx;
+    *out_red_arith_idx = red_arith_idx;
+    *out_red_slot = red_slot;
+    *out_red_temp = red_temp;
+    *out_red_op = red_op;
+    *out_is_fp = is_fp;
+    *out_is_double = is_double;
+
+    return true;
+}

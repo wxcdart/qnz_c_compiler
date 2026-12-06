@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-06T09:36:39Z
+timestamp: 2026-12-06T10:56:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -131,6 +131,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
      - Eliminates the inner loop header, condition test, induction step, backedge, and exit label.
      - Allows downstream SIMD auto-vectorization (`src/zero_cc/simd/vectorize/opt_vectorize.c`) to vectorize seamlessly across outer loop boundaries without remainder loops or scalar stalls.
 12. **SIMD Auto-Vectorization (`src/zero_cc/simd/vectorize/opt_vectorize.c`)**
+   - **File layout (Sprint 332)**: the pass is split by stage. `opt_vectorize.c` keeps the state init and `opt_auto_vectorize`; `vec_util.c` holds the shared helpers (constant resolution, address classification, reduction detection); `vec_analyze.c` holds the per-loop analysis and `vectorization_analyze_full`; `vec_ops.c` holds the scalar-to-vector opcode tables and splat helpers; `vec_transform.c` holds `vectorization_transform`. Shared types and prototypes live in `opt_vectorize_internal.h`. Code moved verbatim; output is unchanged.
    - Detects countable array arithmetic loops:
      - **Single-Precision Floats (`float[N]`)**: maps `OP_VLOADSS`, `OP_VSTORESS`, `OP_FADD`/`OP_FSUB`/`OP_FMUL`/`OP_FDIV` &rarr; 128-bit packed single vector instructions (`OP_VADDPS`, `OP_VSUBPS`, `OP_VMULPS`, `OP_VDIVPS`, `OP_VLOAD`, `OP_VSTORE`) with `vec_width = 4` (stride 4, `i += 4`).
      - **Double-Precision Floats (`double[N]`)**: maps `OP_VLOADSD`, `OP_VSTORESD`, `OP_FADD`/`OP_FSUB`/`OP_FMUL`/`OP_FDIV` &rarr; 128-bit packed double vector instructions (`OP_VADDPD`, `OP_VSUBPD`, `OP_VMULPD`, `OP_VDIVPD`, `OP_VLOAD`, `OP_VSTORE`) with `vec_width = 2` (stride 8, `i += 2`).
