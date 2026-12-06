@@ -2016,7 +2016,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int big_mem_chunks = 0;     /* 8-byte stack slots the value occupies */
                     bool big_mem_range = false; /* > inline chunk cap: one range entry */
                     int big_src_addr = TEMP_NONE;
-                    if (arg_struct_sz > 16 && arg_is_struct_u) {
+                    if (arg_struct_sz > zero_cc_abi_agg_ref_threshold(c) &&
+                        (arg_is_struct_u || (c->isa == ISA_RISCV32 && arg_struct_sz > 0))) {
                         if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                             /* System V AMD64: a by-value struct/union LARGER than
                              * 16 bytes is a MEMORY-class argument - the CALLER lays
@@ -3169,7 +3170,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * object and hand back its ADDRESS (consumers - subscript,
              * assignment, nested ops - load through it). 9-16B vectors
              * arrive in the VREG_0/VREG_2 pair; <=8B in VREG_0 alone. */
-            if (call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
+            if (!callee_uses_sret && call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
                 ((call_ret_type.size >= 1 && call_ret_type.size <= 16) ||
                  zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||
                  zero_cc_abi_vec512_in_zmm(c, &call_ret_type, callee_is_ms_abi))) {

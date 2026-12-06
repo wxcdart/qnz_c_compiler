@@ -901,3 +901,33 @@ bool zc_fp_special_suffix(const char *sfx) {
     }
     return false;
 }
+
+/* ILP32: copy `sz` bytes from the object at address temp `src` into the frame
+ * slot at -stack_offset, in 4-byte words plus a byte tail (deref/store are
+ * pointer-sized, so the 8-byte chunk loops used elsewhere drop words). */
+void zc_copy_object_words32(ZeroCCCompiler *c, int src, int32_t stack_offset, size_t sz) {
+    size_t off = 0;
+    for (; off + 4 <= sz; off += 4) {
+        int w = zc_alloc_temp(c);
+        int sa = src;
+        if (off) {
+            int o4 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o4, (int)off);
+            sa = zc_alloc_temp(c);
+            ir_emit_add(c, sa, src, o4);
+        }
+        ir_emit_load_32(c, w, sa);
+        ir_emit_store(c, w, BE(c)->fp_reg, -(stack_offset - (int32_t)off));
+    }
+    for (; off < sz; off++) {
+        int ob = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, ob, (int)off);
+        int sa = zc_alloc_temp(c);
+        ir_emit_add(c, sa, src, ob);
+        int bv = zc_alloc_temp(c);
+        ir_emit_load_byte(c, bv, sa);
+        int da = zc_alloc_temp(c);
+        ir_emit_lea(c, da, TEMP_NONE, -(stack_offset - (int32_t)off));
+        ir_emit_store_byte(c, bv, da);
+    }
+}

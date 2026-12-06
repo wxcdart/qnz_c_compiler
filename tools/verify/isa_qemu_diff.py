@@ -95,8 +95,12 @@ def run_exe(cfg, exe, timeout=15):
     """Run an executable under the matching QEMU; return (stdout, exit, timed_out).
     stdout is RAW BYTES (a broken emitter can emit non-UTF8, so no text decode)."""
     try:
+        env = dict(os.environ)
+        if cfg["target"] == "riscv64":
+            # zerocc's riscv64 vector paths emit RVV; the default qemu rv64 CPU has no V
+            env.setdefault("QEMU_CPU", "rv64,v=true,vlen=128")
         r = subprocess.run([cfg["qemu"], str(exe)], capture_output=True,
-                           timeout=timeout)
+                           timeout=timeout, env=env)
         return r.stdout, r.returncode, False
     except subprocess.TimeoutExpired:
         return b"", None, True

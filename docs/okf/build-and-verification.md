@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-06T15:51:37Z
+timestamp: 2026-12-06T19:00:26Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -425,6 +425,8 @@ make test-self-host-ownlink
 python3 tools/verify/self_host_cycle.py --own-linker
 
 ### Cross-ISA Raw-Binary-Emitter Differential Test (`make test-isa-qemu`)
+
+Prebuilt static musl cross toolchains from https://musl.cc (`{x86_64,aarch64,riscv64,riscv32}-linux-musl-cross`, `armv7l-linux-musleabihf-cross`) work rootless: unpack under `~/musl` and make `musl-gcc-<arch>` wrapper scripts exec their `*-gcc`. The runner sets `QEMU_CPU=rv64,v=true,vlen=128` for riscv64 (zerocc emits RVV; the default qemu rv64 CPU has no V). Sprint 353.
 
 `tools/verify/isa_qemu_diff.py` is the differential harness that was missing for the
 **raw** binary emitters (the `-o`/`-c` AOT paths route aarch64/riscv through the

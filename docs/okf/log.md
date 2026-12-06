@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T17:32:05Z
+timestamp: 2026-12-06T19:00:26Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2244,3 +2244,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 352: RISC-V raw RVV/128-bit vector/__int128 emitters (45 functions) split from riscv64.c (2760 -> 2392) into riscv64_vec.c; verbatim move, byte-identical output
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 353: RV32 aggregate ABI: >8B struct/vector args and returns go by hidden pointer / sret, 4-byte word copies on 32-bit targets
+
+## 2026-12-06 — Updated `build-and-verification.md`
+- Sprint 353: isa_qemu_diff.py runs riscv64 under qemu with V enabled; prebuilt musl.cc cross toolchains documented

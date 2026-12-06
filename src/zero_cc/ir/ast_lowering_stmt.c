@@ -1642,7 +1642,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             if (is_inplace_brace_init) {
                                 /* Already initialized in place. */
                             } else {
-                                int num_chunks = (int)((sym->type.size + 7) / 8);
+                                const int vcsz = zc_target_is_32bit(c) ? 4 : 8; int num_chunks = (int)((sym->type.size + vcsz - 1) / vcsz);
                                 ZeroCCASTNode *lnode = zero_cc_ast_get(arena, node->left);
                                 ZeroCCSym *src_sym = (lnode && lnode->tag == NODE_IDENT) ? zero_cc_find_local(c, lnode->s.str) : NULL;
                                 bool src_is_vec_ident = src_sym && src_sym->type.tag == TYPE_USER_0 &&
@@ -1657,20 +1657,20 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                         if (src_sym->is_promoted) {
                                             ch_val = src_sym->promoted_vreg;  /* 8B single-reg */
                                         } else {
-                                            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - i * 8));
+                                            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - i * vcsz));
                                         }
                                     } else {
                                         if (i == 0) {
                                             ir_emit_deref(c, ch_val, result_temp);
                                         } else {
                                             int o8 = zc_alloc_temp(c);
-                                            ir_emit_mov_imm(c, o8, i * 8);
+                                            ir_emit_mov_imm(c, o8, i * vcsz);
                                             int a2 = zc_alloc_temp(c);
                                             ir_emit_add(c, a2, result_temp, o8);
                                             ir_emit_deref(c, ch_val, a2);
                                         }
                                     }
-                                    ir_emit_store(c, ch_val, BE(c)->fp_reg, -(sym->stack_offset - i * 8));
+                                    ir_emit_store(c, ch_val, BE(c)->fp_reg, -(sym->stack_offset - i * vcsz));
                                 }
                             }
                         } else {
@@ -1685,6 +1685,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                     else if (sym->type.size == 4) ir_emit_load_32(c, val_temp, result_temp);
                                     else ir_emit_deref(c, val_temp, result_temp);
                                     ir_emit_store(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
+                                } else if (zc_target_is_32bit(c)) { zc_copy_object_words32(c, result_temp, sym->stack_offset, sym->type.size);
                                 } else {
                                     int val1 = zc_alloc_temp(c);
                                     ir_emit_deref(c, val1, result_temp);
@@ -2342,9 +2343,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, -sret_off);
 
                 /* Store each 8-byte chunk to [hidden_ptr + i*8] */
-                int num_chunks = (sym->type.size + 7) / 8;
+                const size_t csz = zc_target_is_32bit(c) ? 4 : 8; int num_chunks = (int)((sym->type.size + csz - 1) / csz);
                 for (int i = 0; i < num_chunks; i++) {
-                    size_t rem = sym->type.size - (size_t)(i * 8);
+                    size_t rem = sym->type.size - (size_t)i * csz;
                     int chunk_temp = zc_alloc_temp(c);
                     int addr_temp;
                     if (i == 0) {
@@ -2354,14 +2355,14 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                         int base_temp = zc_alloc_temp(c);
                         ir_emit_load(c, base_temp, BE(c)->fp_reg, -sret_off);
                         int off_temp = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, off_temp, i * 8);
+                        ir_emit_mov_imm(c, off_temp, (int)(i * csz));
                         addr_temp = zc_alloc_temp(c);
                         ir_emit_add(c, addr_temp, base_temp, off_temp);
                     }
 
                     /* Load chunk from local stack: local offset is -(sym->stack_offset - i*8) */
-                    int32_t chunk_stack_off = -(sym->stack_offset - i * 8);
-                    if (rem >= 8) {
+                    int32_t chunk_stack_off = -(sym->stack_offset - (int)(i * csz));
+                    if (rem >= 8 && csz == 8) {
                         ir_emit_load(c, chunk_temp, BE(c)->fp_reg, chunk_stack_off);
                         ir_emit_store_64(c, chunk_temp, addr_temp);
                     } else if (rem >= 4) {
@@ -2611,7 +2612,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 return;
             }
             if ((fn_ret.tag == TYPE_USER_0 && zero_cc_type_is_vector(&fn_ret)) &&
-                fn_ret.size <= 16 && !c->last_expr_is_float) {
+                fn_ret.size <= 16 && !c->last_expr_is_float && !zero_cc_abi_type_uses_sret(c, &fn_ret)) {
                 /* Vector return value (call / builtin / cast / binop / compound
                  * literal): the expression lowered to the address of a 16/8B
                  * stack object; load the 8-byte chunks into the register pair. */
@@ -2651,9 +2652,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             ir_emit_store(c, result_temp, BE(c)->fp_reg, -src_ptr_off);
 
             size_t st_size = (size_t)cur_fn->ret_struct_sz;
-            int num_chunks = (int)((st_size + 7) / 8);
+            const size_t csz = zc_target_is_32bit(c) ? 4 : 8; int num_chunks = (int)((st_size + csz - 1) / csz);
             for (int i = 0; i < num_chunks; i++) {
-                size_t rem = st_size - (size_t)(i * 8);
+                size_t rem = st_size - (size_t)i * csz;
                 int chunk_temp = zc_alloc_temp(c);
                 int src_addr;
                 int dst_addr;
@@ -2666,18 +2667,18 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     int s_base = zc_alloc_temp(c);
                     ir_emit_load(c, s_base, BE(c)->fp_reg, -src_ptr_off);
                     int s_off = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, s_off, i * 8);
+                    ir_emit_mov_imm(c, s_off, (int)(i * csz));
                     src_addr = zc_alloc_temp(c);
                     ir_emit_add(c, src_addr, s_base, s_off);
 
                     int d_base = zc_alloc_temp(c);
                     ir_emit_load(c, d_base, BE(c)->fp_reg, -sret_off);
                     int d_off = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, d_off, i * 8);
+                    ir_emit_mov_imm(c, d_off, (int)(i * csz));
                     dst_addr = zc_alloc_temp(c);
                     ir_emit_add(c, dst_addr, d_base, d_off);
                 }
-                if (rem >= 8) {
+                if (rem >= 8 && csz == 8) {
                     ir_emit_deref(c, chunk_temp, src_addr);
                     ir_emit_store_64(c, chunk_temp, dst_addr);
                 } else if (rem >= 4) {

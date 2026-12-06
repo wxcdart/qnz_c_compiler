@@ -482,6 +482,8 @@ int zc_dec_to_value_zt(ZeroCCCompiler *c, int t, int width, const ZeroCCType *ds
 int zc_dec_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int width);
 
 /* Check if an AST reference evaluates to a struct/union in memory (an address temp) */
+void zc_copy_object_words32(ZeroCCCompiler *c, int src, int32_t stack_offset, size_t sz);
+
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (ref == AST_NULL) return false;
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
@@ -509,7 +511,9 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
                 size_t sz = type_size(ti);
                 if (sz != 1 && sz != 2 && sz != 4 && sz != 8) return true;
             }
-            if (type_size(ti) > 16) return true;
+            /* sret (address form) above the target's register-return limit:
+             * 16 on 64-bit, 8 on RISC-V ILP32, 4 on AAPCS32. */
+            if (type_size(ti) > (size_t)zc_target_ret_struct_max_regs_size(c)) return true;
         }
         /* Sprint 158 (x86-64): a 9-16B struct call with any SSE unit
          * (float/double member) is materialized into a stack object by
@@ -522,7 +526,7 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
             return true;
     } else if (node->tag == NODE_COMPOUND_LIT) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti) && type_size(ti) > 16) return true;
+        if (type_is_struct_or_union(ti) && type_size(ti) > (size_t)zc_target_ret_struct_max_regs_size(c)) return true;
     } else if (node->tag == NODE_UNOP && (node->aux.op == '*' || node->aux.op == TK_STAR)) {
         /* A multi-chunk struct deref (p_size > 8) yields the ADDRESS (see
          * lower_expr_unop), so consumers read chunks from ptr + i*8. */

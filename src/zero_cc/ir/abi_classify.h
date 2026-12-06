@@ -178,6 +178,13 @@ static inline bool zero_cc_abi_vec512_in_zmm(const ZeroCCCompiler *c, const Zero
            type && type->tag == TYPE_USER_0 && type->size == 64 && zero_cc_type_is_vector(type);
 }
 
+/* Size above which a by-value aggregate argument travels as a hidden pointer.
+ * RISC-V ILP32 passes anything larger than 2*XLEN (8 bytes) by reference
+ * (vectors included); every other target keeps the 16-byte limit. */
+static inline size_t zero_cc_abi_agg_ref_threshold(const ZeroCCCompiler *c) {
+    return (c && c->isa == ISA_RISCV32) ? 8 : 16;
+}
+
 static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
     if (!type) return false;
     if (c && c->isa == ISA_X86_64 && (is_ms_abi || c->is_win64_abi)) {
@@ -192,6 +199,9 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
     if (type->tag == TYPE_USER_0 && zero_cc_type_is_vector(type)) {
         if (zero_cc_abi_vec256_in_ymm(c, type, is_ms_abi)) return false;
         if (zero_cc_abi_vec512_in_zmm(c, type, is_ms_abi)) return false;
+        /* RISC-V ILP32: an aggregate larger than 2*XLEN (8 bytes) is returned
+         * in memory, so a 16-byte vector uses the hidden sret pointer. */
+        if (c && c->isa == ISA_RISCV32 && !c->has_rvv) return type->size > 8;
         return type->size > 16;
     }
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
