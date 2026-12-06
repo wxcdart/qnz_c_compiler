@@ -866,6 +866,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         ZC_VEC_REFUSE("analysis: runtime bound with indexed store");
         return;
     }
+    /* The V128_CMP / V128_SELECT lowering compares dword lanes (LoopCondDiamond.esz is 4
+     * for integers), so a diamond over 8- or 16-bit elements loaded 8/16 lanes but
+     * compared 4: `r[i] = x[i] > y[i] ? x[i] : y[i]` on shorts gave wrong lanes. Refuse. */
+    if (vinfo->has_cond_select && (elem_size == 1 || elem_size == 2)) {
+        ZC_VEC_REFUSE("analysis: conditional select over 8/16-bit elements");
+        return;
+    }
     vinfo->is_vectorizable = true;
     vinfo->is_double = has_double;
     vinfo->is_int32 = (elem_size == 4 && !has_fp);

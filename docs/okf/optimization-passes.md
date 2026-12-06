@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-06T10:56:11Z
+timestamp: 2026-12-06T13:47:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -270,6 +270,7 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - **Diamond Pattern Matching & Vectorization**: Detects internal conditional diamonds (`CMP` -> `COND_SET` -> `JE` -> `then_arm` -> `JMP` -> `else_arm`) without rejecting the loop for mid-body conditional branches. Replaces the scalar branch sequence with a packed `OP_V128_CMP` and `OP_V128_SELECT`, completely eliminating conditional branching inside the loop body.
 - **Liveness & DCE Integration**: DCE (`opt_dce.c`) tracks `OP_V128_SELECT`'s vector mask operand stored in `imm64`, preserving `OP_V128_CMP` across dead code elimination iterations.
 - **Verification**: Verified via `test/jit/simd_cond_vectorize_test.c` across `-O0..-O3` in both JIT and AOT.
+- **8/16-bit refusal (Sprint 342)**: `OP_V128_CMP` compares dword lanes, so a diamond over 8- or 16-bit elements (`r[i] = x[i] > y[i] ? x[i] : y[i]` on `short`/`char`) loaded 8 or 16 lanes but compared 4 and gave wrong results at -O3. `analyze_loop_for_vectorization_full` now refuses such loops (`vec-refuse: conditional select over 8/16-bit elements`). Found by the AVX-512 intrinsic fuzzer through the portable `_mm512_max_epi16` fallback. Regression test: `test/jit/simd_cond_select_narrow.c` (fails at -O3 before the fix).
 
 ### `OP_ASM` — the inline-asm barrier contract (Sprint 135)
 
