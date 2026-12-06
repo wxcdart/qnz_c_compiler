@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T10:56:11Z
+timestamp: 2026-12-06T11:13:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2187,3 +2187,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 332: stage D split, opt_vectorize.c (3439 lines) is divided into opt_vectorize.c (167), vec_util.c (829), vec_analyze.c (983), vec_ops.c (284) and vec_transform.c (1122) with shared declarations in opt_vectorize_internal.h. Functions moved verbatim (static dropped, two chain flags become extern globals); -c and -S output identical to the pre-split build at -O3 on x86-64, aarch64 and riscv64.
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 333: stage E split, the x86-64 text (GAS) vector block (72 functions: packed 128-bit and 256-bit ops, scalar FP converts and compares, v128 helpers, v256 ops; twins of x86_64_vec.c and x86_64_vec128.c) moves from x86_64_asm.c (2880 to 2140 lines) into x86_64_asm_vec.c. Code moved verbatim (static dropped, prototypes in x86_64_asm_internal.h); -S and -c output identical to the pre-split build.
