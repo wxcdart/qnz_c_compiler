@@ -1,6 +1,8 @@
 #ifndef ZERO_CC_CORE_VIRTUAL_HEADERS_AVX512_FILL_H
 #define ZERO_CC_CORE_VIRTUAL_HEADERS_AVX512_FILL_H
 
+#include "zero_cc/core/virtual_headers_avx512_bf16vl.h"
+
 /* AVX-512 integer intrinsics as portable C (Sprint 341), spliced into the
    immintrin.h text by virtual_headers.h. */
 #define ZC_AVX512_FILL_SRC \

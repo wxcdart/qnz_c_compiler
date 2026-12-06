@@ -1994,7 +1994,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#else\n"
             "static inline float __zc_bf2f(short __h) { union { unsigned int u; float f; } __x; __x.u = ((unsigned int)(unsigned short)__h) << 16; return __x.f; }\n"
             "static inline short __zc_f2bf(float __f) { union { unsigned int u; float f; } __x; __x.f = __f; unsigned int __u = __x.u; if ((__u & 0x7fffffffu) > 0x7f800000u) return (short)((__u >> 16) | 0x40); return (short)((__u + 0x7fffu + ((__u >> 16) & 1)) >> 16); }\n"
-            "static inline __m512 _mm512_dpbf16_ps(__m512 __s, __m512bh __a, __m512bh __b) { __v16sf __r = (__v16sf)__s; for (int i = 0; i < 16; i++) { __r[i] += __zc_bf2f(__a[2 * i]) * __zc_bf2f(__b[2 * i]); __r[i] += __zc_bf2f(__a[2 * i + 1]) * __zc_bf2f(__b[2 * i + 1]); } return (__m512)__r; }\n"
+            "static inline __m512 _mm512_dpbf16_ps(__m512 __s, __m512bh __a, __m512bh __b) { __v16sf __r = (__v16sf)__s; for (int i = 0; i < 16; i++) { __r[i] += __zc_bf2f(__a[2 * i + 1]) * __zc_bf2f(__b[2 * i + 1]); __r[i] += __zc_bf2f(__a[2 * i]) * __zc_bf2f(__b[2 * i]); } return (__m512)__r; }\n"
             "static inline __m512 _mm512_mask_dpbf16_ps(__m512 __s, __mmask16 __k, __m512bh __a, __m512bh __b) { __v16sf __r = (__v16sf)_mm512_dpbf16_ps(__s, __a, __b), __o = (__v16sf)__s; for (int i = 0; i < 16; i++) if (!((__k >> i) & 1)) __r[i] = __o[i]; return (__m512)__r; }\n"
             "static inline __m512 _mm512_maskz_dpbf16_ps(__mmask16 __k, __m512 __s, __m512bh __a, __m512bh __b) { __v16sf __r = (__v16sf)_mm512_dpbf16_ps(__s, __a, __b); for (int i = 0; i < 16; i++) if (!((__k >> i) & 1)) __r[i] = 0; return (__m512)__r; }\n"
             "static inline __m512bh _mm512_cvtne2ps_pbh(__m512 __a, __m512 __b) { __m512bh __r; for (int i = 0; i < 16; i++) { __r[i] = __zc_f2bf(((__v16sf)__b)[i]); __r[16 + i] = __zc_f2bf(((__v16sf)__a)[i]); } return __r; }\n"
@@ -2015,7 +2015,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "static inline __m256bh _mm512_cvtneps_pbh(__m512 __a) { return _zc_cvtneps_pbh(__a); }\n"
             "#endif\n"
             "static inline __m256bh _mm512_mask_cvtneps_pbh(__m256bh __s, __mmask16 __k, __m512 __a) { __m256bh __r = _mm512_cvtneps_pbh(__a); for (int i = 0; i < 16; i++) if (!((__k >> i) & 1)) __r[i] = __s[i]; return __r; }\n"
-            "static inline __m256bh _mm512_maskz_cvtneps_pbh(__mmask16 __k, __m512 __a) { __m256bh __r = _mm512_cvtneps_pbh(__a); for (int i = 0; i < 16; i++) if (!((__k >> i) & 1)) __r[i] = 0; return __r; }\n"
+            "static inline __m256bh _mm512_maskz_cvtneps_pbh(__mmask16 __k, __m512 __a) { __m256bh __r = _mm512_cvtneps_pbh(__a); for (int i = 0; i < 16; i++) if (!((__k >> i) & 1)) __r[i] = 0; return __r; }\n" ZC_AVX512_BF16VL_SRC
             "#if !defined(__AVX512FP16__) || defined(__ZEROCC__)\n"
             "typedef short __m512h __attribute__((__vector_size__(64)));\n"
             "static inline __m512h _mm512_loadu_ph(const void *__p) { __m512h __r; __builtin_memcpy(&__r, __p, 64); return __r; }\n"
