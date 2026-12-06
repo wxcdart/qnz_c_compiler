@@ -56,6 +56,7 @@ ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name) {
  * va_pack_len inside an inlined variadic function body. */
 static void zc_ast_splice_va_arg_pack(ZeroCCASTArena *arena, ASTRef ref,
                                       ASTRef va_pack_head, int va_pack_len, int depth) {
+again:
     if (!arena || ref == AST_NULL || depth > 128) return;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return;
@@ -68,10 +69,8 @@ static void zc_ast_splice_va_arg_pack(ZeroCCASTArena *arena, ASTRef ref,
             n->int_val = va_pack_len;
             n->left = AST_NULL;
             n->right = AST_NULL;
-            if (n->next != AST_NULL) {
-                zc_ast_splice_va_arg_pack(arena, n->next, va_pack_head, va_pack_len, depth + 1);
-            }
-            return;
+            ref = n->next; /* siblings iterate: depth counts nesting only */
+            goto again;
         }
         /* Check argument list of this call for __builtin_va_arg_pack() */
         ASTRef prev_arg = AST_NULL;
@@ -125,10 +124,9 @@ static void zc_ast_splice_va_arg_pack(ZeroCCASTArena *arena, ASTRef ref,
             cur_arg = next_arg;
         }
         n = zero_cc_ast_get(arena, ref);
-        if (n && n->next != AST_NULL) {
-            zc_ast_splice_va_arg_pack(arena, n->next, va_pack_head, va_pack_len, depth + 1);
-        }
-        return;
+        if (!n) return;
+        ref = n->next;
+        goto again;
     }
 
     ASTRef l = n->left;
@@ -145,7 +143,8 @@ static void zc_ast_splice_va_arg_pack(ZeroCCASTArena *arena, ASTRef ref,
     if (tag == NODE_FOR && step != AST_NULL) {
         zc_ast_splice_va_arg_pack(arena, step, va_pack_head, va_pack_len, depth + 1);
     }
-    if (nx != AST_NULL) zc_ast_splice_va_arg_pack(arena, nx, va_pack_head, va_pack_len, depth + 1);
+    ref = nx;
+    goto again;
 }
 
 int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {

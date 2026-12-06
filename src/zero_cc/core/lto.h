@@ -558,6 +558,7 @@ typedef struct {
 static inline void zc_lto_scan_dirty_ast(
     ZeroCCLTOAttrCtx *ac, ZeroCCCompiler *tu, const ZeroCCFunction *cur_fn,
     ZeroCCASTArena *arena, ASTRef ref, bool is_call_tgt, bool is_write_or_addr, int depth) {
+again:
     if (!arena || ref == AST_NULL || depth > ZERO_CC_LTO_MAX_DEPTH) return;
     const ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return;
@@ -596,14 +597,14 @@ static inline void zc_lto_scan_dirty_ast(
     } else if (n->tag == NODE_ASSIGN) {
         zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->left, false, true, depth + 1);
         zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->right, false, false, depth + 1);
-        zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->next, false, false, depth + 1);
-        return;
+        ref = n->next; is_call_tgt = false; is_write_or_addr = false;
+        goto again;
     } else if (n->tag == NODE_UNOP &&
                (n->aux.op == TK_INC || n->aux.op == TK_DEC || n->aux.op == TK_AMP)) {
         zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->left, false, true, depth + 1);
         zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->right, false, false, depth + 1);
-        zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->next, false, false, depth + 1);
-        return;
+        ref = n->next; is_call_tgt = false; is_write_or_addr = false;
+        goto again;
     } else if (n->tag == NODE_CALL) {
         zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->left, true, false, depth + 1);
         ASTRef arg = n->right;
@@ -618,13 +619,13 @@ static inline void zc_lto_scan_dirty_ast(
             }
             arg = an->next;
         }
-        zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->next, false, false, depth + 1);
-        return;
+        ref = n->next; is_call_tgt = false; is_write_or_addr = false;
+        goto again;
     } else if (n->tag == NODE_MEMBER || n->tag == NODE_INDEX) {
         zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->left, false, is_write_or_addr, depth + 1);
         zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->right, false, false, depth + 1);
-        zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->next, false, false, depth + 1);
-        return;
+        ref = n->next; is_call_tgt = false; is_write_or_addr = false;
+        goto again;
     }
 
     zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->left, false, false, depth + 1);
@@ -637,11 +638,13 @@ static inline void zc_lto_scan_dirty_ast(
     } else if (n->tag == NODE_CASE) {
         zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->aux.step, false, false, depth + 1);
     }
-    zc_lto_scan_dirty_ast(ac, tu, cur_fn, arena, n->next, false, false, depth + 1);
+    ref = n->next; is_call_tgt = false; is_write_or_addr = false;
+    goto again;
 }
 
 static inline bool zc_lto_inline_body_is_cross_safe(
     ZeroCCCompiler *tu, const ZeroCCFunction *fn, ZeroCCASTArena *arena, ASTRef ref, int depth) {
+again:
     if (!arena || ref == AST_NULL || depth > ZERO_CC_LTO_MAX_DEPTH) return true;
     const ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return true;
@@ -670,7 +673,8 @@ static inline bool zc_lto_inline_body_is_cross_safe(
          !zc_lto_inline_body_is_cross_safe(tu, fn, arena, (ASTRef)n->aux.alt, depth + 1))) {
         return false;
     }
-    return zc_lto_inline_body_is_cross_safe(tu, fn, arena, n->next, depth + 1);
+    ref = n->next;
+    goto again;
 }
 
 static inline bool zc_lto_stmt_const_return(
@@ -756,6 +760,7 @@ static inline void zc_lto_prereach_push(ZeroCCLTOPreReach *pr, int tu_idx, size_
 static inline void zc_lto_prereach_walk_ast(
     ZeroCCLTOPreReach *pr, ZeroCCCompiler *tu, const ZeroCCFunction *cur_fn,
     ZeroCCASTArena *arena, ASTRef ref, int depth) {
+again:
     if (!arena || ref == AST_NULL || depth > ZERO_CC_LTO_MAX_DEPTH) return;
     const ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return;
@@ -776,8 +781,8 @@ static inline void zc_lto_prereach_walk_ast(
             zc_lto_prereach_walk_ast(pr, tu, cur_fn, arena, n->right, depth + 1);
             zc_lto_prereach_walk_ast(pr, tu, cur_fn, arena, (ASTRef)n->aux.alt, depth + 1);
         }
-        zc_lto_prereach_walk_ast(pr, tu, cur_fn, arena, n->next, depth + 1);
-        return;
+        ref = n->next;
+        goto again;
     }
 
     if (n->tag == NODE_IDENT && n->s.str) {
@@ -805,7 +810,8 @@ static inline void zc_lto_prereach_walk_ast(
     } else if (n->tag == NODE_CASE) {
         zc_lto_prereach_walk_ast(pr, tu, cur_fn, arena, n->aux.step, depth + 1);
     }
-    zc_lto_prereach_walk_ast(pr, tu, cur_fn, arena, n->next, depth + 1);
+    ref = n->next;
+    goto again;
 }
 
 typedef struct {
@@ -818,6 +824,7 @@ static inline void zc_lto_ipcp_collect_calls(
     ZeroCCLTOContext *lto, ZeroCCCompiler *tu, const ZeroCCFunction *cur_fn,
     ZeroCCASTArena *arena, ASTRef ref,
     ZeroCCLTOIpcpAccum *acc[ZERO_CC_MAX_LTO_TUS], int depth) {
+again:
     if (!arena || ref == AST_NULL || depth > ZERO_CC_LTO_MAX_DEPTH) return;
     const ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return;
@@ -838,8 +845,8 @@ static inline void zc_lto_ipcp_collect_calls(
             zc_lto_ipcp_collect_calls(lto, tu, cur_fn, arena, n->right, acc, depth + 1);
             zc_lto_ipcp_collect_calls(lto, tu, cur_fn, arena, (ASTRef)n->aux.alt, acc, depth + 1);
         }
-        zc_lto_ipcp_collect_calls(lto, tu, cur_fn, arena, n->next, acc, depth + 1);
-        return;
+        ref = n->next;
+        goto again;
     }
 
     if (n->tag == NODE_CALL) {
@@ -897,7 +904,8 @@ static inline void zc_lto_ipcp_collect_calls(
     } else if (n->tag == NODE_CASE) {
         zc_lto_ipcp_collect_calls(lto, tu, cur_fn, arena, n->aux.step, acc, depth + 1);
     }
-    zc_lto_ipcp_collect_calls(lto, tu, cur_fn, arena, n->next, acc, depth + 1);
+    ref = n->next;
+    goto again;
 }
 
 /* Whole-program LTO analysis: duplicate checking, constant globals, cross-TU

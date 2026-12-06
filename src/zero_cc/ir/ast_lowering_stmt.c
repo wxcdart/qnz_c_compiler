@@ -28,6 +28,7 @@ int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 
 static bool zc_stmt_has_label_or_case(ZeroCCASTArena *arena, ASTRef ref, int depth) {
+again:
     if (!arena || ref == AST_NULL || depth > 64) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
@@ -43,11 +44,9 @@ static bool zc_stmt_has_label_or_case(ZeroCCASTArena *arena, ASTRef ref, int dep
          zc_stmt_has_label_or_case(arena, (ASTRef)n->aux.alt, depth + 1))) {
         return true;
     }
-    if (n->tag == NODE_CASE &&
-        zc_stmt_has_label_or_case(arena, n->aux.step, depth + 1)) {
-        return true;
-    }
-    return zc_stmt_has_label_or_case(arena, n->next, depth + 1);
+    if (n->tag == NODE_CASE && zc_stmt_has_label_or_case(arena, n->aux.step, depth + 1)) return true;
+    ref = n->next; /* siblings iterate: depth counts nesting only */
+    goto again;
 }
 
 static bool zc_stmt_always_terminates(ZeroCCCompiler *c, ZeroCCASTArena *arena,

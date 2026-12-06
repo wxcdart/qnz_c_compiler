@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T04:20:06Z
+timestamp: 2026-12-06T08:58:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2169,3 +2169,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 326: AST clone and the parser.c AST walkers iterate over ->next instead of recursing with depth + 1. Fixes the -O2 SEGV on a loop body of 246 or more statements (clone dropped the tail) and the missed parameter write after about 120 statements (wrong specialization, endless loop). Two fail-on-base tests.
+
+## 2026-12-06 — Updated `optimization-passes.md`
+- Sprint 327: the remaining AST walkers iterate over ->next (core/lto.h dirty scan, cross-safe, prereach, IPCP collect; has_label_or_case; va_arg_pack splice). Fixes the lost case body after about 60 dead statements in -flto.
