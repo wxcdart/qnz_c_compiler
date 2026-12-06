@@ -2235,3 +2235,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `build-and-verification.md`
 - Sprint 349: avx512_hw_exec.sh skips avx512bf16 tests on AVX-512 hosts without BF16 (suspected CI AVX-512 gate failure)
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 348: RISC-V RVV/128-bit vector text emitters (68 functions) split from riscv_asm.c (2879 -> 2284) into new TU riscv_asm_vec.c + riscv_internal.h; verbatim move, byte-identical -S/-c output

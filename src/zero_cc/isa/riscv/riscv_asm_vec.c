@@ -1,0 +1,605 @@
+/* RISC-V text (GAS) emitters for RVV and 128-bit vector helpers, split out of riscv_asm.c */
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/types/symbols.h"
+#include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/regalloc.h"
+#include "zero_cc/isa/riscv/riscv_internal.h"
+
+/* =========================================================================
+ * Vector Instruction Emission (RVV)
+ * ========================================================================= */
+
+/* Vector load - vle32.v */
+void riscv_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    const char *addr_name = base_name;
+    if (offset != 0) {
+        if (offset >= -2048 && offset <= 2047) {
+            fprintf(out, "\taddi\tt5, %s, %d\n", base_name, (int)offset);
+        } else {
+            fprintf(out, "\tli\tt5, %d\n", (int)offset);
+            fprintf(out, "\tadd\tt5, %s, t5\n", base_name);
+        }
+        addr_name = "t5";
+    }
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvle32.v\t%s, (%s)\n", dst_name, addr_name);
+}
+
+/* Vector store - vse32.v */
+void riscv_emit_vstore_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    const char *addr_name = base_name;
+    if (offset != 0) {
+        if (offset >= -2048 && offset <= 2047) {
+            fprintf(out, "\taddi\tt5, %s, %d\n", base_name, (int)offset);
+        } else {
+            fprintf(out, "\tli\tt5, %d\n", (int)offset);
+            fprintf(out, "\tadd\tt5, %s, t5\n", base_name);
+        }
+        addr_name = "t5";
+    }
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvse32.v\t%s, (%s)\n", src_name, addr_name);
+}
+
+/* Vector scalar single add - fadd.s */
+void riscv_emit_vaddss_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfadd.s\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector scalar single sub - fsub.s */
+void riscv_emit_vsubss_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfsub.s\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector scalar single mul - fmul.s */
+void riscv_emit_vmulss_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfmul.s\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector scalar single div - fdiv.s */
+void riscv_emit_vdivss_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfdiv.s\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed add - vfadd.vv */
+void riscv_emit_vaddps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvfadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed sub - vfsub.vv */
+void riscv_emit_vsubps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvfsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed mul - vfmul.vv */
+void riscv_emit_vmulps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvfmul.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed div - vfdiv.vv */
+void riscv_emit_vdivps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvfdiv.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector scalar double add - fadd.d */
+void riscv_emit_vaddsd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfadd.d\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector scalar double sub - fsub.d */
+void riscv_emit_vsubsd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfsub.d\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector scalar double mul - fmul.d */
+void riscv_emit_vmulsd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfmul.d\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector scalar double div - fdiv.d */
+void riscv_emit_vdivsd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfdiv.d\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed double add - vfadd.vv (double) */
+void riscv_emit_vaddpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
+    fprintf(out, "\tvfadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed double sub - vfsub.vv (double) */
+void riscv_emit_vsubpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
+    fprintf(out, "\tvfsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed double mul - vfmul.vv (double) */
+void riscv_emit_vmulpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
+    fprintf(out, "\tvfmul.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed double div - vfdiv.vv (double) */
+void riscv_emit_vdivpd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
+    fprintf(out, "\tvfdiv.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed 8-bit int add - vadd.vv */
+void riscv_emit_vpaddb_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 16, e8, m1, ta, ma\n");
+    fprintf(out, "\tvadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed 8-bit int sub - vsub.vv */
+void riscv_emit_vpsubb_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 16, e8, m1, ta, ma\n");
+    fprintf(out, "\tvsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed 16-bit int add - vadd.vv */
+void riscv_emit_vpaddw_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 8, e16, m1, ta, ma\n");
+    fprintf(out, "\tvadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed 16-bit int sub - vsub.vv */
+void riscv_emit_vpsubw_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 8, e16, m1, ta, ma\n");
+    fprintf(out, "\tvsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed 16-bit int mul - vmul.vv */
+void riscv_emit_vpmullw_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 8, e16, m1, ta, ma\n");
+    fprintf(out, "\tvmul.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed 32-bit int add - vadd.vv */
+void riscv_emit_vpaddd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvadd.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed 32-bit int sub - vsub.vv */
+void riscv_emit_vpsubd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvsub.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector packed 32-bit int mul - vmul.vv */
+void riscv_emit_vpmulld_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvmul.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector move - fmv.s */
+void riscv_emit_vmovss_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src_name = (src >= 0 && src < 32) ? BE(c)->regs->fp_regs[src] : "fa0";
+    fprintf(out, "\tfmv.s\t%s, %s\n", dst_name, src_name);
+}
+
+/* Vector scalar double move - fmv.d */
+void riscv_emit_vmovsd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src_name = (src >= 0 && src < 32) ? BE(c)->regs->fp_regs[src] : "fa0";
+    fprintf(out, "\tfmv.d\t%s, %s\n", dst_name, src_name);
+}
+
+/* Vector move packed - vmv.v.v */
+void riscv_emit_vmovaps_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvmv.v.v\t%s, %s\n", dst_name, src_name);
+}
+
+/* Vector move packed double - vmv.v.v */
+void riscv_emit_vmovapd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
+    fprintf(out, "\tvmv.v.v\t%s, %s\n", dst_name, src_name);
+}
+
+/* Vector bitwise and - vand.vv */
+void riscv_emit_vandps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvand.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector bitwise or - vor.vv */
+void riscv_emit_vorps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvor.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector bitwise xor - vxor.vv */
+void riscv_emit_vxorps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvxor.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+}
+
+/* Vector shuffle - Not directly supported in RVV, use vmv.v.v */
+void riscv_emit_vshufps_asm(ZeroCCCompiler *c, int dst, int, int src2, int imm, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\t# RVV shuffle (imm=%d): %s <- %s\n", imm, dst_name, src2_name);
+    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    fprintf(out, "\tvmv.v.v\t%s, %s\n", dst_name, src2_name);
+}
+
+/* Convert scalar int to scalar single - fcvt.s.w */
+void riscv_emit_vcvt_si2ss_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    fprintf(out, "\tfcvt.s.w\t%s, %s\n", dst_name, src_name);
+}
+
+/* Convert scalar single to scalar int - fcvt.w.s */
+void riscv_emit_vcvt_ss2si_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = (src >= 0 && src < 32) ? BE(c)->regs->fp_regs[src] : "fa0";
+    fprintf(out, "\tfcvt.w.s\t%s, %s\n", dst_name, src_name);
+}
+
+/* Convert scalar single to scalar double - fcvt.d.s */
+void riscv_emit_cvtss2sd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src_name = (src >= 0 && src < 32) ? BE(c)->regs->fp_regs[src] : "fa1";
+    fprintf(out, "\tfcvt.d.s\t%s, %s\n", dst_name, src_name);
+}
+
+/* Convert scalar double to scalar single - fcvt.s.d */
+void riscv_emit_cvtsd2ss_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
+    const char *src_name = (src >= 0 && src < 32) ? BE(c)->regs->fp_regs[src] : "fa1";
+    fprintf(out, "\tfcvt.s.d\t%s, %s\n", dst_name, src_name);
+}
+
+/* Vector compare - feq.s */
+void riscv_emit_vcmpss_asm(ZeroCCCompiler *c, int, int src1, int src2, int, FILE *out) {
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfeq.s\tt0, %s, %s\n", src1_name, src2_name);
+}
+
+/* Vector scalar double comparison - feq.d */
+void riscv_emit_vcmpsd_asm(ZeroCCCompiler *c, int, int src1, int src2, int, FILE *out) {
+    const char *src1_name = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
+    const char *src2_name = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
+    fprintf(out, "\tfeq.d\tt0, %s, %s\n", src1_name, src2_name);
+}
+
+/* =========================================================================
+ * RISC-V Vector Extension (RVV 1.0 - Sprint 204)
+ * ========================================================================= */
+void riscv_emit_rvv_vsetivli_default(ZeroCCCompiler *c, int esz, FILE *out) {
+    if (c && c->rvv_dynamic_vl) return;
+    if (esz == 0)      fprintf(out, "\tvsetivli\tzero, 16, e8, m1, ta, ma\n");
+    else if (esz == 1) fprintf(out, "\tvsetivli\tzero, 8, e16, m1, ta, ma\n");
+    else if (esz == 2) fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    else               fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
+}
+
+void riscv_emit_rvv_vsetvli_asm(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul, FILE *out) {
+    (void)lmul;
+    if (c) c->rvv_dynamic_vl = true;
+    const char *rd_name = BE(c)->core.get_hw_reg_name(rd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *e_str = (esz == 0) ? "e8" : (esz == 1) ? "e16" : (esz == 2) ? "e32" : "e64";
+    fprintf(out, "\tvsetvli\t%s, %s, %s, m1, ta, ma\n", rd_name, rs1_name, e_str);
+}
+
+void riscv_emit_rvv_vle_asm(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
+    fprintf(out, "\tvle%s.v\t%s, (%s)\n", sz_str, vd_name, rs1_name);
+}
+
+void riscv_emit_rvv_vse_asm(ZeroCCCompiler *c, int vs3, int rs1, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
+    fprintf(out, "\tvse%s.v\t%s, (%s)\n", sz_str, vs3_name, rs1_name);
+}
+
+void riscv_emit_rvv_vlse_asm(ZeroCCCompiler *c, int vd, int rs1, int rs2, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *rs2_name = BE(c)->core.get_hw_reg_name(rs2);
+    const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
+    fprintf(out, "\tvlse%s.v\t%s, (%s), %s\n", sz_str, vd_name, rs1_name, rs2_name);
+}
+
+void riscv_emit_rvv_vsse_asm(ZeroCCCompiler *c, int vs3, int rs1, int rs2, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *rs2_name = BE(c)->core.get_hw_reg_name(rs2);
+    const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
+    fprintf(out, "\tvsse%s.v\t%s, (%s), %s\n", sz_str, vs3_name, rs1_name, rs2_name);
+}
+
+void riscv_emit_rvv_vluxei_asm(ZeroCCCompiler *c, int vd, int rs1, int vs2, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
+    fprintf(out, "\tvluxei%s.v\t%s, (%s), %s\n", sz_str, vd_name, rs1_name, vs2_name);
+}
+
+void riscv_emit_rvv_vsuxei_asm(ZeroCCCompiler *c, int vs3, int rs1, int vs2, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
+    fprintf(out, "\tvsuxei%s.v\t%s, (%s), %s\n", sz_str, vs3_name, rs1_name, vs2_name);
+}
+
+void riscv_emit_rvv_vadd_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    if (is_fp) fprintf(out, "\tvfadd.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    else       fprintf(out, "\tvadd.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+}
+
+void riscv_emit_rvv_vsub_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    if (is_fp) fprintf(out, "\tvfsub.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    else       fprintf(out, "\tvsub.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+}
+
+void riscv_emit_rvv_vmul_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    if (is_fp) fprintf(out, "\tvfmul.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    else       fprintf(out, "\tvmul.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+}
+
+void riscv_emit_rvv_vdiv_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    if (is_fp) fprintf(out, "\tvfdiv.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    else       fprintf(out, "\tvdiv.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+}
+
+void riscv_emit_rvv_vand_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, 2, out);
+    fprintf(out, "\tvand.vv\t%s, %s, %s\n", BE(c)->core.get_vec_reg_name(vd), BE(c)->core.get_vec_reg_name(vs1), BE(c)->core.get_vec_reg_name(vs2));
+}
+
+void riscv_emit_rvv_vor_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, 2, out);
+    fprintf(out, "\tvor.vv\t%s, %s, %s\n", BE(c)->core.get_vec_reg_name(vd), BE(c)->core.get_vec_reg_name(vs1), BE(c)->core.get_vec_reg_name(vs2));
+}
+
+void riscv_emit_rvv_vxor_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, 2, out);
+    fprintf(out, "\tvxor.vv\t%s, %s, %s\n", BE(c)->core.get_vec_reg_name(vd), BE(c)->core.get_vec_reg_name(vs1), BE(c)->core.get_vec_reg_name(vs2));
+}
+
+void riscv_emit_rvv_vcmp_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int cond, int is_fp, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    if (is_fp) {
+        if (cond == 0) fprintf(out, "\tvmfeq.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+        else           fprintf(out, "\tvmflt.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    } else {
+        if (cond == 0) fprintf(out, "\tvmseq.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+        else           fprintf(out, "\tvmslt.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    }
+}
+
+void riscv_emit_rvv_vredsum_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    if (is_fp) fprintf(out, "\tvfredusum.vs\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    else       fprintf(out, "\tvredsum.vs\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+}
+
+void riscv_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    if (is_fp) {
+        const char *dst_name = (dst >= 0 && dst < BE(c)->regs->num_fp_regs) ? BE(c)->regs->fp_regs[dst] : "fa0";
+        fprintf(out, "\tvfredusum.vs\tv16, %s, %s\n", src_name, src_name);
+        fprintf(out, "\tvfmv.f.s\t%s, v16\n", dst_name);
+        if (esz == 2) {
+            fprintf(out, "\tfcvt.d.s\t%s, %s\n", dst_name, dst_name);
+        }
+    } else {
+        const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+        fprintf(out, "\tvredsum.vs\tv16, %s, %s\n", src_name, src_name);
+        fprintf(out, "\tvmv.x.s\t%s, v16\n", dst_name);
+    }
+}
+
+void riscv_emit_v128_load_strided_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, (esz == 8 ? 3 : 2), out);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    fprintf(out, "\tli\tt5, %d\n", stride);
+    fprintf(out, "\tvlse%d.v\t%s, (%s), t5\n", (esz == 8 ? 64 : 32), dst_name, base_name);
+}
+
+void riscv_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, (esz == 8 ? 3 : 2), out);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    fprintf(out, "\tli\tt5, %d\n", stride);
+    fprintf(out, "\tvsse%d.v\t%s, (%s), t5\n", (esz == 8 ? 64 : 32), src_name, base_name);
+}
+
+void riscv_emit_v128_gather_asm(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out) {
+    int rvv_esz = (esz == 8) ? 3 : 2;
+    riscv_emit_rvv_vluxei_asm(c, dst, base, idx, rvv_esz, out);
+}
+
+void riscv_emit_v128_scatter_asm(ZeroCCCompiler *c, int src, int base, int idx, int esz, FILE *out) {
+    int rvv_esz = (esz == 8) ? 3 : 2;
+    riscv_emit_rvv_vsuxei_asm(c, src, base, idx, rvv_esz, out);
+}
+
+void riscv_emit_v128_select_asm(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz, FILE *out) {
+    (void)esz;
+    riscv_emit_rvv_vsetivli_default(c, 2, out);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *true_name = BE(c)->core.get_vec_reg_name(src_true);
+    const char *false_name = BE(c)->core.get_vec_reg_name(src_false);
+    const char *mask_name = BE(c)->core.get_vec_reg_name(mask);
+    const char *scratch_name = BE(c)->core.get_vec_reg_name(31);
+    fprintf(out, "\tvand.vv\t%s, %s, %s\n", dst_name, true_name, mask_name);
+    fprintf(out, "\tvnot.v\t%s, %s\n", scratch_name, mask_name);
+    fprintf(out, "\tvand.vv\t%s, %s, %s\n", scratch_name, false_name, scratch_name);
+    fprintf(out, "\tvor.vv\t%s, %s, %s\n", dst_name, dst_name, scratch_name);
+}
+
+void riscv_emit_v128_cmp_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp, FILE *out) {
+    int rvv_esz = (esz == 8 || esz == 3) ? 3 : 2;
+    riscv_emit_rvv_vcmp_asm(c, dst, src1, src2, rvv_esz, cond, is_fp, out);
+}
+
+void riscv_emit_rvv_vmv_v_x_asm(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    fprintf(out, "\tvmv.v.x\t%s, %s\n", BE(c)->core.get_vec_reg_name(vd), BE(c)->core.get_hw_reg_name(rs1));
+}
+
+void riscv_emit_rvv_vfmv_v_f_asm(ZeroCCCompiler *c, int vd, int fs1, int esz, FILE *out) {
+    const char *fname = (fs1 >= 0 && fs1 < BE(c)->regs->num_fp_regs) ? BE(c)->regs->fp_regs[fs1] : "fa0";
+    if (esz == 2) {
+        fprintf(out, "\tfcvt.s.d\t%s, %s\n", fname, fname);
+    }
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    fprintf(out, "\tvfmv.v.f\t%s, %s\n", BE(c)->core.get_vec_reg_name(vd), fname);
+    if (esz == 2) {
+        fprintf(out, "\tfcvt.d.s\t%s, %s\n", fname, fname);
+    }
+}
+
+void riscv_emit_rvv_vmv_x_s_asm(ZeroCCCompiler *c, int rd, int vs2, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    fprintf(out, "\tvmv.x.s\t%s, %s\n", BE(c)->core.get_hw_reg_name(rd), BE(c)->core.get_vec_reg_name(vs2));
+}
+
+void riscv_emit_rvv_vfmv_f_s_asm(ZeroCCCompiler *c, int fd, int vs2, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *fname = (fd >= 0 && fd < BE(c)->regs->num_fp_regs) ? BE(c)->regs->fp_regs[fd] : "fa0";
+    fprintf(out, "\tvfmv.f.s\t%s, %s\n", fname, BE(c)->core.get_vec_reg_name(vs2));
+    if (esz == 2) {
+        fprintf(out, "\tfcvt.d.s\t%s, %s\n", fname, fname);
+    }
+}
+

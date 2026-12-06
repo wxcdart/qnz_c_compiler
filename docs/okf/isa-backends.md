@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T14:02:57Z
+timestamp: 2026-12-06T14:40:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -19,6 +19,7 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv/riscv64.c` & `src/zero_cc/isa/riscv/riscv_asm.c`
 - **RISC-V (RV32GC / RV32I Soft-Float)**: `src/zero_cc/isa/riscv/riscv32.c` (Sprint 170 rv32 i64 GPR64 pairs; Sprint 276 freestanding soft-float runtime in `zero_rt_riscv32.a`)
 - **Shared RISC-V encoders**: `src/zero_cc/isa/riscv/riscv_common.h`
+- **RISC-V RVV/vector text emitters**: `src/zero_cc/isa/riscv/riscv_asm_vec.c` (split from `riscv_asm.c` in Sprint 348; declarations in `riscv_internal.h`)
 - **Backend registry**: `src/zero_cc/isa/backend_registry.c`
 
 ## Lazy Backend Initialization
@@ -826,3 +827,4 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
 - Sprint 317: SVE predicate-logic builtins svand_b_z, svorr_b_z, sveor_b_z and svnot_b_z, all lowered from `__builtin_zerocc_sve_plog(op, pg, a, b)` and computing `pg & (a OP b)` (svnot uses `a XOR pg`). Under `-msve` the lowering fills P1/P2/P3 from the three predicate slots and emits OP_SVE_PSTORE with imm = op + 1, which the shared helper in sve_pred_emit.h turns into `AND/ORR/EOR P4.B, P1/Z, P2.B, P3.B` (0x25004000, 0x25804000, 0x25004200) before the STR of P4, in both the machine-code and text emitters; no new opcode. Without `-msve` it works on the 64-bit lane masks. New qemu test sve_pred_logic, run at VL 128/256/512 in both modes.
 - Sprint 338: stage F split, the AArch64 text (GAS) NEON, SVE and 128-bit vector emitters (68 functions, aarch64_emit_vload_asm through aarch64_emit_sve_qsub_asm) move from aarch64_asm.c (2339 to 1626 lines) into aarch64_asm_vec.c. Code moved verbatim (static dropped, prototypes in aarch64_internal.h). -S and -c output is byte-identical to the pre-change build.
 - Sprint 339: stage F move, the RISC-V backend (riscv64.c, riscv32.c, riscv_asm.c, riscv_common.h) moves into src/zero_cc/isa/riscv/, the same shape as the x86 (321) and AArch64 (336) moves. Pure move: only include paths, the Makefile object paths, the SIZ001 baseline keys, the README tree line and OKF page paths change; -S and -c output is identical to the pre-move build.
+- Sprint 348: stage G split, the RISC-V text (GAS) RVV and 128-bit vector emitters (68 functions, riscv_emit_vload_asm through riscv_emit_rvv_vfmv_f_s_asm) move from riscv_asm.c (2879 to 2284 lines) into the new translation unit riscv_asm_vec.c, the same shape as the AArch64 asm split (338). Code moved verbatim (static dropped, prototypes in the new riscv_internal.h); riscv_asm_vec.o joins the Makefile object list (riscv_asm.c itself stays #included by riscv64.c). -S and -c output is byte-identical to the pre-change build over the jit corpus (riscv64, -O0/-O2/-O3) and the x86-64 vector corpus.
