@@ -203,6 +203,17 @@
       ],
       "gcc_error_count": 1,
       "gcc_categories": []
+    },
+    "18_undeclared_intrinsic": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 2,
+      "zerocc_categories": [
+        "undeclared-ident"
+      ],
+      "gcc_error_count": 1,
+      "gcc_categories": [
+        "incompatible-types"
+      ]
     }
   }
 }

@@ -226,6 +226,17 @@ bool sem_implicit_fn_decl(SemContext *ctx, uint32_t line, uint32_t col, const ch
         strcmp(name, "alloca") == 0) {
         return false;
     }
+    /* Intel vector intrinsics (_mm_*, _mm256_*, _mm512_*) return vectors or
+     * masks, so the gnu89 implicit-int fallback is never right: the call would
+     * link against a nonexistent function or read garbage from eax. Reject it
+     * instead of warning (the name is an intrinsic the headers do not define). */
+    if (strncmp(name, "_mm_", 4) == 0 || strncmp(name, "_mm256_", 7) == 0 ||
+        strncmp(name, "_mm512_", 7) == 0) {
+        diag_report_error(ctx->diags, line, col, NULL,
+                          "call to undeclared intrinsic '%s' (not provided by the bundled intrinsics headers)",
+                          name);
+        return false;
+    }
     /* Did-you-mean against the visible scope BEFORE inserting the implicit
      * symbol (otherwise the name matches itself at distance 0). */
     const char *names[1024];
