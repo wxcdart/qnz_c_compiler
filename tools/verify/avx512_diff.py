@@ -89,6 +89,14 @@ def have_avx512_fp16():
     return " avx512_fp16" in flags or " avx512fp16" in flags
 
 
+def have_avx512_bf16():
+    try:
+        flags = Path("/proc/cpuinfo").read_text()
+    except OSError:
+        return False
+    return " avx512_bf16" in flags or " avx512bf16" in flags
+
+
 def run(cmd, timeout=120):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -132,14 +140,20 @@ def main():
 
     hw = have_avx512_hw()
     fp16 = have_avx512_fp16()
+    bf16 = have_avx512_bf16()
     fp16_tests = {t.name for t in tests
                   if "avx512fp16" in t.read_text(encoding="utf-8", errors="ignore")}
+    bf16_tests = {t.name for t in tests
+                  if "avx512bf16" in t.read_text(encoding="utf-8", errors="ignore")}
     fails, total, all_mn = 0, 0, set()
     print(f"AVX-512 gate: {len(tests)} tests x {len(a.levels)} levels | "
           f"hardware exec: {'yes' if hw else 'skipped (no AVX-512 host; TCG lacks it)'}")
     if hw and not fp16 and fp16_tests:
         print(f"  note: host lacks AVX512-FP16; hardware exec skipped for "
               f"{sorted(fp16_tests)} (encoding checks still run)")
+    if hw and not bf16 and bf16_tests:
+        print(f"  note: host lacks AVX512-BF16; hardware exec skipped for "
+              f"{sorted(bf16_tests)} (encoding checks still run)")
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         for t in tests:
@@ -173,7 +187,7 @@ def main():
                           f"text={lb[d] if d < len(lb) else '<end>'!r}; {len(la)} vs {len(lb)} lines)")
                     fails += 1
                     continue
-                if hw and (fp16 or t.name not in fp16_tests):
+                if hw and (fp16 or t.name not in fp16_tests) and (bf16 or t.name not in bf16_tests):
                     exe, ref = td / "z.exe", td / "g.exe"
                     # zerocc's own link step emits a PE32+ image on Linux, which
                     # cannot run natively: link the ELF object with the host gcc.

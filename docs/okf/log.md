@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T15:07:58Z
+timestamp: 2026-12-06T15:51:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2238,3 +2238,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 348: RISC-V RVV/128-bit vector text emitters (68 functions) split from riscv_asm.c (2879 -> 2284) into new TU riscv_asm_vec.c + riscv_internal.h; verbatim move, byte-identical -S/-c output
+
+## 2026-12-06 — Updated `build-and-verification.md`
+- Sprint 350: avx512_diff.py skips hardware exec of avx512bf16 tests on hosts without BF16 (confirmed cause of CI AVX-512 gate failure, bf16vl SIGILL)

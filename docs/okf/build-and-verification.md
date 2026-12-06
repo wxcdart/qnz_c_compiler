@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-06T15:07:58Z
+timestamp: 2026-12-06T15:51:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -640,4 +640,5 @@ This keeps paths correct regardless of nesting depth or future moves to the
 - See [Compilation Pipeline & Two-Pass Architecture](./architecture-pipeline.md)
 - Sprint 311: AVX-512 jit tests that lacked a host-CPU guard (bf16, cvt_shift, va_arg_wide, vbmi, vbmi2, vl_mask_*, vnni, vector_align) skip cleanly on hosts without the needed AVX-512 features, so CI no longer fails when a runner lands on a non-AVX-512 machine
 - Sprint 349: `tools/verify/avx512_hw_exec.sh` skips tests that mention `avx512bf16` on AVX-512 hosts whose cpuinfo lacks `avx512_bf16` (Skylake-X, Ice Lake), the same way it already skipped AVX512-FP16 tests. Compiled by zerocc the runtime cpu-supports guard is gone, so those binaries would SIGILL. Suspected cause of the red AVX-512 gate on CI runs for 346 and 347 (the step passed for 345); the CI job log was not readable, so the cause is unconfirmed until the next run.
+- Sprint 350: the real cause of the red AVX-512 gate on CI for 346 and 347, read from the job log: `tools/verify/avx512_diff.py` (not only `avx512_hw_exec.sh`) ran `avx512_bf16vl_test.c` on a runner with AVX-512 but no BF16 and got SIGILL (rc -4 vs 0). `avx512_diff.py` now skips hardware execution for tests that mention `avx512bf16` when `/proc/cpuinfo` lacks `avx512_bf16`, as it already did for FP16; the encoding checks still run.
 - **Undeclared Intel intrinsics are an error (Sprint 340)**: a call to an undeclared name starting with `_mm_`, `_mm256_` or `_mm512_` no longer falls back to a gnu89 implicit `int f()` declaration (which linked against a nonexistent function or read garbage). `sem_implicit_fn_decl` in `semantic/visitor.c` now reports `call to undeclared intrinsic '<name>' (not provided by the bundled intrinsics headers)`. Other implicit declarations keep the gnu89 warning. Covered by diag battery case `test/diag/18_undeclared_intrinsic.c`. A probe of 97 common AVX-512 integer intrinsics found 35 that the bundled headers did not define, which this change turns from silent miscalls into compile errors until they are added.
