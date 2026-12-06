@@ -180,10 +180,12 @@ static inline bool zero_cc_abi_vec512_in_zmm(const ZeroCCCompiler *c, const Zero
 
 /* Size above which a by-value aggregate argument travels as a hidden pointer.
  * RISC-V ILP32 passes anything larger than 2*XLEN (8 bytes) by reference;
- * AArch32 does the same for vectors only (structs keep the AAPCS register
- * copy); every other target keeps the 16-byte limit. */
+ * AArch32 does the same (zerocc-internal: the 4-byte AAPCS register copy of
+ * 9-16B structs was never implemented; the 8-byte chunk loops dropped words);
+ * every other target keeps the 16-byte limit. */
 static inline size_t zero_cc_abi_agg_ref_threshold(const ZeroCCCompiler *c, bool is_vector) {
-    return (c && (c->isa == ISA_RISCV32 || (c->isa == ISA_AARCH32 && is_vector))) ? 8 : 16;
+    (void)is_vector;
+    return (c && (c->isa == ISA_RISCV32 || c->isa == ISA_AARCH32)) ? 8 : 16;
 }
 
 static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {

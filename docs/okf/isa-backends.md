@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T19:10:10Z
+timestamp: 2026-12-06T19:17:59Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -91,6 +91,7 @@ Across target ISAs, structs exceeding 16 bytes return via an implicit caller-all
   - By-value aggregates (struct/union/vector) larger than 8 bytes are passed as a hidden pointer (`zero_cc_abi_agg_ref_threshold`).
   - On 32-bit targets the sret/return/initializer copies move 4-byte words (the old 8-byte chunk loop used pointer-sized loads and dropped every other word). Known gap: 64-bit vector elements (`v2di`) on ILP32 are still truncated to 32 bits.
 - **AArch32** (Sprint 354): vectors over 8 bytes return by sret and pass by hidden pointer (structs keep the 16-byte limit); struct-init copies use 4-byte words; nested-function capture args past the GP register window ride the caller stack.
+  - Sprint 355: by-value structs over 8 bytes on AArch32 also go by hidden pointer (`zero_cc_abi_agg_ref_threshold` is 8 for RV32 and AArch32). The old 9-16 byte register-copy path used 8-byte chunks and dropped words; this is a zerocc-internal convention, not the AAPCS register copy.
 
 ## Prologue & Epilogue Management
 
