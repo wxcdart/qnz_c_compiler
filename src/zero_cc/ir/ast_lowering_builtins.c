@@ -24,8 +24,6 @@
 
 
 
-
-
 /* True when the active target implements ARM SVE. */
 static bool zc_simd_has_sve(const ZeroCCCompiler *c) {
     return c->has_sve && c->isa == ISA_AARCH64;
@@ -119,6 +117,8 @@ static bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     ASTRef arg5_ref = arg4 ? arg4->next : AST_NULL;
     (void)arg3; (void)arg4; (void)arg5_ref;
     c->last_expr_is_float = 0;
+
+    if (strcmp(sve_name, "plog") == 0) return zc_sve_plog_lower(c, arena, (int)zc_get_imm_arg(arena, arg0_ref), arg1_ref, arg2_ref, arg3_ref, out_temp);
 
     if (strcmp(sve_name, "ptrue") == 0) {
         int esz = (int)zc_get_imm_arg(arena, arg0_ref);

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-05T23:04:24Z
+timestamp: 2026-12-06T00:21:14Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -821,3 +821,4 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
 - Sprint 313: aarch64 SVE emitters (machine-code and text twins) honor the pd and pg predicate parameters (P0-P7) instead of hardcoding P0; the machine-code cmp used P1 as its governing predicate while the text twin used P0, now both use pg. Lowering still passes 0, so only cmp output changes. New unit test sve_pred_emit_test
 - Sprint 315: SVE predicate spill model on the `-msve` path. Two live predicates now work: each consumer reloads its own predicate instead of using whichever was defined last. New opcodes OP_SVE_PSTORE and OP_SVE_PLOAD with STR/LDR predicate emitters in both aarch64 twins; fixed the LD1H and ST1H machine-code words (element size 1 used the LD1B and ST1B-to-.s encodings); sve_qemu.sh now also runs every test with -msve. Tests sve_pred_spill_test (unit) and sve_pred_live (qemu)
 - Sprint 316: aarch64 SVE integer compare (CMPGT/CMPEQ, machine-code twin) base encodings no longer carry the 32-bit size bit (0x24008010 and 0x2400a000 before the esz field), so esz 0..3 produce the correct element size instead of always .s. sve_pred_spill_test pins the cmp words for esz 0..3. Predicate-logic builtins (svand_b_z and friends) are deferred to the next SVE sprint.
+- Sprint 317: SVE predicate-logic builtins svand_b_z, svorr_b_z, sveor_b_z and svnot_b_z, all lowered from `__builtin_zerocc_sve_plog(op, pg, a, b)` and computing `pg & (a OP b)` (svnot uses `a XOR pg`). Under `-msve` the lowering fills P1/P2/P3 from the three predicate slots and emits OP_SVE_PSTORE with imm = op + 1, which the shared helper in sve_pred_emit.h turns into `AND/ORR/EOR P4.B, P1/Z, P2.B, P3.B` (0x25004000, 0x25804000, 0x25004200) before the STR of P4, in both the machine-code and text emitters; no new opcode. Without `-msve` it works on the 64-bit lane masks. New qemu test sve_pred_logic, run at VL 128/256/512 in both modes.

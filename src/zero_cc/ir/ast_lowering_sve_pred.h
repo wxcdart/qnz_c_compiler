@@ -55,4 +55,28 @@ static inline void zc_sve_emit_store_p(ZeroCCCompiler *c, int addr, int vt, int 
                        .flags_out = 0xFF, .flags_in = 0xFF});
 }
 
+/* Predicate logic (svand_b_z, svorr_b_z, sveor_b_z, svnot_b_z): result = pg & (a OP b).
+ * op 0 = and, 1 = orr, 2 = eor. SVE path loads pg, a, b into P1, P2, P3, computes P4 and
+ * spills it; OP_SVE_PSTORE with imm = op + 1 does the logic op before the STR. Emulation
+ * path works on the 64-bit lane masks. */
+static inline bool zc_sve_plog_lower(ZeroCCCompiler *c, ZeroCCASTArena *arena, int op,
+                                     ASTRef pg_ref, ASTRef a_ref, ASTRef b_ref, int *out_temp) {
+    int pg = lower_expr(c, arena, pg_ref), a = lower_expr(c, arena, a_ref), b = lower_expr(c, arena, b_ref);
+    if (c->has_sve && c->isa == ISA_AARCH64) {
+        int slot = zc_simd_alloc_res512(c, NULL);
+        zc_sve_pred_begin(c, pg);
+        zc_sve_pred_fill(c, a, 2);
+        zc_sve_pred_fill(c, b, 3);
+        ir_emit(c, (Instr){.op = OP_SVE_PSTORE, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)slot,
+                           .imm = op + 1, .cond = 4, .flags_out = 0xFF, .flags_in = 0xFF});
+        *out_temp = slot;
+        return true;
+    }
+    int t = zc_alloc_temp(c), r = zc_alloc_temp(c);
+    if (op == 0) ir_emit_and(c, t, a, b); else if (op == 1) ir_emit_or(c, t, a, b); else ir_emit_xor(c, t, a, b);
+    ir_emit_and(c, r, t, pg);
+    *out_temp = r;
+    return true;
+}
+
 #endif

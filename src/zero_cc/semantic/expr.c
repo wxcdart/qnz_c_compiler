@@ -631,6 +631,7 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
             res = type_void(ctx->perm_arena);
         } else if (strcmp(callee->s.str, "__builtin_zerocc_sve_ptrue") == 0 ||
                    strcmp(callee->s.str, "__builtin_zerocc_sve_pfalse") == 0 ||
+                   strcmp(callee->s.str, "__builtin_zerocc_sve_plog") == 0 ||
                    strcmp(callee->s.str, "__builtin_zerocc_sve_whilelt") == 0 ||
                    strcmp(callee->s.str, "__builtin_zerocc_sve_cmp") == 0) {
             /* SVE predicate definitions return svbool_t, a 64-byte vector under -msve. */

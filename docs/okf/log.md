@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-05T23:04:24Z
+timestamp: 2026-12-06T00:21:14Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2136,3 +2136,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-05 — Updated `isa-backends.md`
 - Sprint 316: SVE integer cmp base encodings fixed for esz 0..3
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 317: SVE predicate-logic builtins (and, orr, eor, not)

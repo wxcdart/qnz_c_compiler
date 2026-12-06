@@ -765,6 +765,7 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                         expr_node_set_type(ctx, node, res);
                     } else if (strcmp(cn->s.str, "__builtin_zerocc_sve_ptrue") == 0 ||
                                strcmp(cn->s.str, "__builtin_zerocc_sve_pfalse") == 0 ||
+                               strcmp(cn->s.str, "__builtin_zerocc_sve_plog") == 0 ||
                                strcmp(cn->s.str, "__builtin_zerocc_sve_whilelt") == 0 ||
                                strcmp(cn->s.str, "__builtin_zerocc_sve_cmp") == 0) {
                         /* SVE predicate definitions return svbool_t, a 64-byte vector under -msve. */
