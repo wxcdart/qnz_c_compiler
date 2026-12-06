@@ -230,4 +230,35 @@ void x86_emit_v256_pand(ZeroCCCompiler *c, int dst, int src1, int src2);
 void x86_emit_v256_por(ZeroCCCompiler *c, int dst, int src1, int src2);
 void x86_emit_v256_pxor(ZeroCCCompiler *c, int dst, int src1, int src2);
 
+void x86_emit_haddps_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_haddpd_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_phaddd_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_movd_xmm_to_gpr(ZeroCCCompiler *c, int dst_gpr, int src_xmm);
+void x86_emit_movhlps_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_minps_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_maxps_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_minss_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_maxss_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_shufps_rr(ZeroCCCompiler *c, int dst, int src, uint8_t imm);
+void x86_emit_pshufd_rr(ZeroCCCompiler *c, int dst, int src, uint8_t imm);
+void x86_emit_pminsd_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_pmaxsd_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
+void x86_emit_v128_hmin(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
+void x86_emit_v128_hmax(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
+void x86_xmm_lane_mem(ZeroCCCompiler *c, bool three_byte, uint8_t op, int xmm, int base, int32_t disp, uint8_t lane);
+void x86_emit_v128_load_strided(ZeroCCCompiler *c, int dst, int base, int stride, int esz);
+void x86_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int stride, int esz);
+void x86_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz);
+void x86_emit_v128_scatter(ZeroCCCompiler *c, int src, int base, int idx, int esz);
+void x86_emit_andnps_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_pcmpeqd_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_pcmpgtd_rr(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_cmpps_rr(ZeroCCCompiler *c, int dst, int src, uint8_t pred);
+void x86_emit_cmppd_rr(ZeroCCCompiler *c, int dst, int src, uint8_t pred);
+void x86_emit_v128_select(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz);
+void x86_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp);
+
+void x86_emit_fp_cvtss2sd(ZeroCCCompiler *c, int fp_dst, int fp_src);
+
 #endif
