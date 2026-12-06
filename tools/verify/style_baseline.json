@@ -15,7 +15,7 @@
   "src/zero_cc/ir/ir.h": 2534,
   "src/zero_cc/isa/aarch32.c": 2424,
   "src/zero_cc/isa/aarch64/aarch64.c": 2478,
-  "src/zero_cc/isa/aarch64/aarch64_asm.c": 2339,
+  "src/zero_cc/isa/aarch64/aarch64_asm.c": 1626,
   "src/zero_cc/isa/riscv64.c": 2760,
   "src/zero_cc/isa/riscv_asm.c": 2879,
   "src/zero_cc/isa/x86/x86_64.c": 2434,
