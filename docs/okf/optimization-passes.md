@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-06T08:58:38Z
+timestamp: 2026-12-06T09:36:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -242,6 +242,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
 - Substitutes parameter references directly with constants in cloned function bodies (`lto_param_is_const`), unlocking aggressive downstream dead branch elimination, constant folding, and loop unrolling within specialized callee bodies.
 - Unreferenced original static functions whose call sites are all specialized are marked `lto_eliminated = true` during translation unit finalization if their address is never taken.
 - **Sibling lists are walked iteratively (Sprint 326)**: `zero_cc_ast_clone` and the parser.c AST walkers (`node_count`, `has_call`, `walk`, `addr_of_param`, `member_on_param`, `assigns_to_param`) used to recurse along `->next` with `depth + 1`, so a block of about 245 statements hit the depth cap (256 for clone, 128 for the param scans, 64 for count and has_call). The clone silently dropped the tail of the body (SEGV at -O2 on a 246-statement loop body) and the param-write scan missed a write after about 120 statements, so the parameter was specialized as a constant and the loop never ended. Depth now counts nesting only. Tests: `test/jit/ast_clone_long_body.c`, `test/jit/ast_param_write_long_body.c`. Sprint 327 applied the same change to the LTO walkers (`core/lto.h`: dirty-global scan, cross-TU inline safety, pre-reachability, IPCP call collection), `zc_stmt_has_label_or_case` (`ir/ast_lowering_stmt.c`) and `zc_ast_splice_va_arg_pack` (`ir/ast_lowering_call.c`). The label/case scan gave up at 64 siblings, so in `-flto` a `case` after about 60 dead statements was lost and the case body dropped. Test: `test/jit/ast_lto_label_after_dead_tail.c`; `test/jit/ast_lto_long_body_reach.c` is coverage only (the old build also passes it).
+- **`-flto` user label names are kept in the perm arena (Sprint 328)**: `fn->nl_labels[]` (the user label registry used by nested-function gotos and by the post-lowering IR label mapping) pointed into the semantic tmp arena. Phase 1 of `-flto` destroys that arena and the deferred lowering then read freed memory in `zero_cc_lower_ast`, so any function with a `goto` label crashed the compiler under `-flto` unless the call folded away. Names are now copied with `arena_strdup` into the perm arena, which `lto_kept_perm_arena` keeps alive. Test: `test/jit/lto_goto_label_after_return.c`.
 
 ### 256-bit AVX / AVX2 Vector Operations & Auto-Vectorization (Sprint 264)
 

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T08:58:38Z
+timestamp: 2026-12-06T09:36:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2172,3 +2172,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 327: the remaining AST walkers iterate over ->next (core/lto.h dirty scan, cross-safe, prereach, IPCP collect; has_label_or_case; va_arg_pack splice). Fixes the lost case body after about 60 dead statements in -flto.
+
+## 2026-12-06 — Updated `optimization-passes.md`
+- Sprint 328: -flto keeps user label names (fn->nl_labels) in the perm arena via arena_strdup. They pointed into the freed semantic tmp arena, so any function with a goto label crashed the compiler (use after free in zero_cc_lower_ast).

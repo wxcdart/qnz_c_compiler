@@ -1257,7 +1257,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         if (fn->nl_label_count == 0) {
             int n = (int)(ctx->label_count < 32 ? ctx->label_count : 32);
             for (int i = 0; i < n; i++) {
-                fn->nl_labels[i] = ctx->labels[i];
+                fn->nl_labels[i] = arena_strdup(perm, ctx->labels[i]);
                 fn->nl_label_count++;
             }
         }
@@ -1580,7 +1580,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 if (nf->nl_label_count == 0) {
                     int n = (int)(ctx->label_count < 32 ? ctx->label_count : 32);
                     for (int i = 0; i < n; i++) {
-                        nf->nl_labels[i] = ctx->labels[i];
+                        nf->nl_labels[i] = arena_strdup(perm, ctx->labels[i]);
                         nf->nl_label_count++;
                     }
                 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -50,3 +51,11 @@ size_t arena_index_of(const Arena *arena, const void *ptr);
 
 /** Convert a previously‑saved index back into a pointer. Returns NULL if out of bounds. */
 void *arena_index_to_ptr(const Arena *arena, size_t index);
+
+/** Copy a NUL-terminated string into the arena (NULL in, NULL out). */
+static inline char *arena_strdup(Arena *arena, const char *s) {
+    size_t n = s ? strlen(s) : 0;
+    char *d = s ? (char *)arena_alloc(arena, n + 1) : NULL;
+    if (d) memcpy(d, s, n + 1);
+    return d;
+}
