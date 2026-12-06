@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T22:42:56Z
+timestamp: 2026-12-06T22:53:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2278,3 +2278,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `build-and-verification.md`
 - Sprint 363: AVX-512 gate prints the host CPU model and avx512 flags first, so a hardware-exec failure on CI names the runner CPU
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 364: x86_64.c FP, ALU and control-flow emitters move to x86_64_fp.c, x86_64_alu.c, x86_64_ctl.c (2434 to 1201 lines, no codegen change)

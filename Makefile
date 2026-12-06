@@ -143,6 +143,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/isa/x86/x86_64_ext.o \
 	src/zero_cc/isa/x86/x86_64_avx512.o \
 	src/zero_cc/isa/x86/x86_64_vec.o src/zero_cc/isa/x86/x86_64_vec128.o \
+	src/zero_cc/isa/x86/x86_64_fp.o src/zero_cc/isa/x86/x86_64_alu.o src/zero_cc/isa/x86/x86_64_ctl.o \
 	src/zero_cc/isa/x86/x86_64_asm_avx512.o \
 	src/zero_cc/isa/x86/x86_64_asm_vec.o \
 	src/zero_cc/isa/x86/x86_64_asm_ext.o \

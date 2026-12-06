@@ -261,4 +261,87 @@ void x86_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int cond,
 
 void x86_emit_fp_cvtss2sd(ZeroCCCompiler *c, int fp_dst, int fp_src);
 
+/* scalar FP emitters (x86_64_fp.c) */
+void x86_emit_vload(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+void x86_emit_vstore(ZeroCCCompiler *c, int src, int base, int32_t offset);
+void x86_emit_vloadss(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+void x86_emit_vloadsd(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+void x86_emit_vstoress(ZeroCCCompiler *c, int src, int base, int32_t offset);
+void x86_emit_vloadss_raw(ZeroCCCompiler *c, int dst, int base, int32_t offset);
+void x86_emit_vstoress_raw(ZeroCCCompiler *c, int src, int base, int32_t offset);
+void x86_emit_cvttsd2ss(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_vstoredsd(ZeroCCCompiler *c, int src, int base, int32_t offset);
+void x86_emit_load_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void x86_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void x86_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset);
+void x86_emit_fp_add(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_fp_sub(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_fp_mul(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_fp_div(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_fp_neg(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_fp_cmp(ZeroCCCompiler *c, int src1, int src2);
+void x86_emit_fp_cvtsi(ZeroCCCompiler *c, int int_dst, int fp_src);
+void x86_emit_fp_cvtsf(ZeroCCCompiler *c, int fp_dst, int int_src);
+void x86_emit_fp_mov(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_fp_cvtss2sd(ZeroCCCompiler *c, int fp_dst, int fp_src);
+void x86_emit_fp_cvtsi2ss(ZeroCCCompiler *c, int fp_dst, int int_src);
+void x86_emit_fp_cvtsd2ss(ZeroCCCompiler *c, int fp_dst, int fp_src);
+void x86_emit_fp_cvth2d(ZeroCCCompiler *c, int fp_dst, int int_src);
+void x86_emit_fp_cvtd2h(ZeroCCCompiler *c, int int_dst, int fp_src);
+
+/* ALU emitters (x86_64_alu.c) */
+void x86_emit_idiv(ZeroCCCompiler *c, int src);
+void x86_divmod(ZeroCCCompiler *c, int dst, int src1, int src2, int want_rem);
+void x86_emit_div(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_mod(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_and(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_or(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2);
+void x86_emit_shift(ZeroCCCompiler *c, int dst_reg, int src1, int src2, int reg_field);
+void x86_emit_shl(ZeroCCCompiler *c, int dst_reg, int src1, int src2);
+void x86_emit_cmp(ZeroCCCompiler *c, int src1, int src2);
+void x86_emit_cond_set(ZeroCCCompiler *c, int dst, int cond);
+void x86_emit_neg(ZeroCCCompiler *c, int dst, int src);
+void x86_emit_extend(ZeroCCCompiler *c, int dst, int src, int width, int sign);
+void x86_emit_add_imm(ZeroCCCompiler *c, int dst_reg, int16_t imm);
+void x86_emit_sub_imm(ZeroCCCompiler *c, int dst_reg, int16_t imm);
+void x86_emit_inc(ZeroCCCompiler *c, int dst_reg);
+void x86_emit_dec(ZeroCCCompiler *c, int dst_reg);
+void x86_emit_sar(ZeroCCCompiler *c, int dst_reg, int src1, int src2);
+void x86_emit_shr(ZeroCCCompiler *c, int dst_reg, int src1, int src2);
+void x86_emit_setcc(ZeroCCCompiler *c, int dst_reg, uint8_t cond_byte);
+void x86_emit_setl(ZeroCCCompiler *c, int dst_reg);
+void x86_emit_setle(ZeroCCCompiler *c, int dst_reg);
+void x86_emit_setg(ZeroCCCompiler *c, int dst_reg);
+void x86_emit_setge(ZeroCCCompiler *c, int dst_reg);
+void x86_emit_sete(ZeroCCCompiler *c, int dst_reg);
+void x86_emit_setne(ZeroCCCompiler *c, int dst_reg);
+void x86_emit_not(ZeroCCCompiler *c, int dst_reg, int src_reg);
+void x86_emit_lnot(ZeroCCCompiler *c, int dst_reg, int src_reg);
+
+/* control-flow/call emitters (x86_64_ctl.c) */
+size_t x86_emit_jmp(ZeroCCCompiler *c, const char *label);
+size_t x86_emit_jeq(ZeroCCCompiler *c, const char *label);
+size_t x86_emit_jne(ZeroCCCompiler *c, const char *label);
+size_t x86_emit_jlt(ZeroCCCompiler *c, const char *label);
+size_t x86_emit_jle(ZeroCCCompiler *c, const char *label);
+size_t x86_emit_jgt(ZeroCCCompiler *c, const char *label);
+size_t x86_emit_jge(ZeroCCCompiler *c, const char *label);
+size_t x86_emit_jcond(ZeroCCCompiler *c, int cond, const char *label);
+void x86_emit_call(ZeroCCCompiler *c, const char *fn_name);
+void x86_emit_tail_jmp(ZeroCCCompiler *c, const char *fn_name);
+void x86_emit_stack_guard_init(ZeroCCCompiler *c, int32_t slot_off);
+void x86_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off);
+void x86_emit_call_reg(ZeroCCCompiler *c, int reg);
+void x86_emit_jmp_reg(ZeroCCCompiler *c, int reg);
+void x86_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg);
+void x86_emit_param_save_int(ZeroCCCompiler *c, int reg_idx, int32_t offset);
+void x86_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single);
+void x86_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_offset);
+void x86_emit_variadic_al_setup(ZeroCCCompiler *c, int num_fp_args);
+
+/* x86_64.c emitters shared with the split files */
+void x86_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void x86_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+
 #endif
