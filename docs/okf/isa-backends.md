@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T03:28:01Z
+timestamp: 2026-12-06T03:42:29Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,7 +13,7 @@ status: active
 # Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 
 ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src/zero_cc/isa/isa_backend.h`), supporting four architecture families (5 targets):
-- **x86-64**: `src/zero_cc/isa/x86/x86_64.c` (JIT binary emission; the AVX-512 raw emitters live in `x86_64_avx512.c`, declared in `x86_64_internal.h`) & `src/zero_cc/isa/x86/x86_64_asm.c` (AOT `.s` assembly emission)
+- **x86-64**: `src/zero_cc/isa/x86/x86_64.c` (JIT binary emission; the AVX-512 raw emitters live in `x86_64_avx512.c`, declared in `x86_64_internal.h`) & `src/zero_cc/isa/x86/x86_64_asm.c` (AOT `.s` assembly emission; the AVX-512 text emitters live in `x86_64_asm_avx512.c`, declared in `x86_64_asm_internal.h`)
 - **AArch64**: `src/zero_cc/isa/aarch64.c` & `src/zero_cc/isa/aarch64_asm.c`
 - **AArch32 (ARMv7-A & Thumb-2 Cortex-M)**: `src/zero_cc/isa/aarch32.c` & `src/zero_cc/isa/aarch32_asm.c` (Sprint 185 ARM32 MC/AOT; Sprint 275 Thumb-2 `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx`)
 - **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv64.c` & `src/zero_cc/isa/riscv_asm.c`
