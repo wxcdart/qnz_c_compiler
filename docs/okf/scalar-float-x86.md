@@ -30,7 +30,7 @@ full 64 bits. Consequences:
   low 32 bits of a `double` bit pattern are often zero and are NOT the float
   pattern).
 
-## 2. Scalar V-load/V-store emitters (`src/zero_cc/isa/x86_64.c`)
+## 2. Scalar V-load/V-store emitters (`src/zero_cc/isa/x86/x86_64.c`)
 
 `OP_VLOADSS/OP_VLOADSD/OP_VSTORESS/OP_VSTORESD` (scalar float access through an
 address register, e.g. global struct float members, `*fp = 1.5f`) use dedicated

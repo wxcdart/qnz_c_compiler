@@ -14,7 +14,7 @@ status: active
 
 > **Status (Sprint 138):** **Phases 1, 2, 3, and 4 are complete**:
 > - **Phase 1 (AOT text path)**: Non-empty GNU asm templates lower to `OP_ASM` (operand side table `IRAsmArgs`), the LRA honors `no_spill`/fixed-register/`forbidden_mask` operand constraints, and the substituted template is emitted between `#APP`/`#NO_APP` in the `.s` stream.
-> - **Phase 2 (JIT & Raw Binary AOT)**: Integrated x86-64 inline assembler (`src/zero_cc/isa/x86_64_inline_asm.c`) tokenizes interpolated AT&T assembly statements, encodes Tier 1 & Tier 2 instructions directly into `c->text_section`, allowing `--run` (JIT) and `ZC_RAW_AOT=1` (raw ELF emission) to execute non-empty templates without invoking external assemblers.
+> - **Phase 2 (JIT & Raw Binary AOT)**: Integrated x86-64 inline assembler (`src/zero_cc/isa/x86/x86_64_inline_asm.c`) tokenizes interpolated AT&T assembly statements, encodes Tier 1 & Tier 2 instructions directly into `c->text_section`, allowing `--run` (JIT) and `ZC_RAW_AOT=1` (raw ELF emission) to execute non-empty templates without invoking external assemblers.
 > - **Phase 3 (asm goto & Dialects)**: `asm goto` statements parsed with C label target lists, CFG edges wired to labels + fallthrough, `%l0`..`%lN` and symbolic `%l[name]` label operand expansion, forward/backward branch displacement patching in machine code emission, and dialect alternatives `{att | intel}` automatically resolved.
 > - **Phase 4 (File-Scope Asm & Multi-ISA AOT)**: Top-level `__asm__("...")` statements at translation unit scope across text AOT (`#APP`), in-memory JIT (`emit_filescope_asm_mc`), and raw AOT; Multi-ISA AOT text (`-S`) generation enabled for AArch64 and RISC-V 64/32 with operand formatting (`%wN`/`%xN`, `0(reg)`), register clobber normalization, and goto branch expansion; `zero_cc_ast_has_asm` guards parameter promotion and inlining for asm-containing functions.
 > Differential gate: `make test-asm` (`tools/asm_diff.py`) sweeps all 3 execution paths (`text`, `jit`, `raw`) at `-O0..-O3` (72/72 runs passed); AArch64 and RISC-V 64 tested under QEMU across `-O0..-O3`.
@@ -108,7 +108,7 @@ flowchart TD
 
 **Goal:** Execute inline assembly in-memory under `--run` and in standalone raw binaries (`ZC_RAW_AOT=1`) without invoking external assemblers.
 
-**As built (`src/zero_cc/isa/x86_64_inline_asm.c`)**:
+**As built (`src/zero_cc/isa/x86/x86_64_inline_asm.c`)**:
 1. **Lightweight AT&T Instruction Lexer & Parser**:
    - Parses operands: registers (`%rax`, `%eax`, `%ax`, `%al`, `%spl`, `%r8`–`%r15`), immediate values (`$imm`), and memory expressions (`disp(%base, %index, scale)` and `(%reg)`).
    - Template interpolation handles digit binding, operand width specifiers (`%qN`, `%lN`, `%wN`, `%bN`, `%aN`), and `%%` escapes into expanded AT&T assembly statements.

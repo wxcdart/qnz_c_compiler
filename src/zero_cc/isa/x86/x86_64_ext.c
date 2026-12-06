@@ -4,7 +4,7 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "zero_cc/isa/x86_64_common.h"
+#include "zero_cc/isa/x86/x86_64_common.h"
 
 /* F7 /4: mul [base+disp] -- rdx:rax = rax * [base+disp]. Used by the
  * spilled-MUL128 path where one factor lives in a frame slot. */

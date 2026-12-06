@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T00:21:14Z
+timestamp: 2026-12-06T03:01:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,7 +13,7 @@ status: active
 # Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 
 ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src/zero_cc/isa/isa_backend.h`), supporting four architecture families (5 targets):
-- **x86-64**: `src/zero_cc/isa/x86_64.c` (JIT binary emission) & `src/zero_cc/isa/x86_64_asm.c` (AOT `.s` assembly emission)
+- **x86-64**: `src/zero_cc/isa/x86/x86_64.c` (JIT binary emission) & `src/zero_cc/isa/x86/x86_64_asm.c` (AOT `.s` assembly emission)
 - **AArch64**: `src/zero_cc/isa/aarch64.c` & `src/zero_cc/isa/aarch64_asm.c`
 - **AArch32 (ARMv7-A & Thumb-2 Cortex-M)**: `src/zero_cc/isa/aarch32.c` & `src/zero_cc/isa/aarch32_asm.c` (Sprint 185 ARM32 MC/AOT; Sprint 275 Thumb-2 `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx`)
 - **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv64.c` & `src/zero_cc/isa/riscv_asm.c`
@@ -223,12 +223,12 @@ When loop vectorization emits packed vector opcodes (`OP_VLOAD`, `OP_VSTORE`, `O
 - **CLI & Feature Flags**: `-mavx`, `-mavx2`, `-mno-avx`, `-mno-avx2`, with `#define __AVX__ 1` and `#define __AVX2__ 1` defined during preprocessing when active.
 - **Target Traits & Vector Width**: `zc_target_default_vec_width` scales to 8 for single-precision floats and 4 for double-precision floats on x86-64 when `has_avx` is enabled; `zc_target_max_vec_bytes` reports 32 bytes.
 - **2-Byte and 3-Byte VEX Prefix Encoding**:
-  - `x86_vex` in `src/zero_cc/isa/x86_64_common.h` dynamically formats 2-byte VEX prefixes (`0xC5`) when `map_select == 1` and `X_bit == 1 && B_bit == 1`, falling back to 3-byte VEX prefixes (`0xC4`) when extended registers (`r8`–`r15`, `xmm8`–`xmm15`) or non-0F opcode maps are involved.
+  - `x86_vex` in `src/zero_cc/isa/x86/x86_64_common.h` dynamically formats 2-byte VEX prefixes (`0xC5`) when `map_select == 1` and `X_bit == 1 && B_bit == 1`, falling back to 3-byte VEX prefixes (`0xC4`) when extended registers (`r8`–`r15`, `xmm8`–`xmm15`) or non-0F opcode maps are involved.
   - Three-operand non-destructive vector instructions: `v_reg` is encoded inverted (`~v & 0x0F`) in bits [6:3] of byte 1 (2-byte VEX) or byte 2 (3-byte VEX). `L=1` designates 256-bit vector operations (`%ymm`).
 - **256-Bit Raw MC and Text Assembly Backend**:
   - Implemented 14 256-bit operations in `ZeroCCISABackend`: `emit_v256_load`, `emit_v256_store`, `emit_v256_addps`, `emit_v256_subps`, `emit_v256_mulps`, `emit_v256_divps`, `emit_v256_addpd`, `emit_v256_subpd`, `emit_v256_mulpd`, `emit_v256_divpd`, `emit_v256_andps`, `emit_v256_vorps`, `emit_v256_vxorps`, and `emit_v256_zeroupper`.
-  - Machine code emitters in `src/zero_cc/isa/x86_64.c` write VEX-prefixed machine code directly into the JIT/ELF text section.
-  - Text assembly emitters in `src/zero_cc/isa/x86_64_asm.c` emit AT&T syntax instructions with `%ymm0`–`%ymm15` (`vmovups`, `vaddps`, `vaddpd`, etc.) and `vzeroupper`.
+  - Machine code emitters in `src/zero_cc/isa/x86/x86_64.c` write VEX-prefixed machine code directly into the JIT/ELF text section.
+  - Text assembly emitters in `src/zero_cc/isa/x86/x86_64_asm.c` emit AT&T syntax instructions with `%ymm0`–`%ymm15` (`vmovups`, `vaddps`, `vaddpd`, etc.) and `vzeroupper`.
 - **Intrinsics Virtual Headers & Builtin Lowering**:
   - Virtual headers `<immintrin.h>`, `<avxintrin.h>`, `<avx2intrin.h>` define 256-bit vector types (`__m256`, `__m256d`, `__m256i`, `__v8sf`, `__v4df`, `__v8si`, `__v4di`) and standard intrinsics (`_mm256_loadu_ps`, `_mm256_storeu_ps`, `_mm256_add_ps`, `_mm256_sub_ps`, `_mm256_mul_ps`, `_mm256_div_ps`, `_mm256_add_pd`, `_mm256_sub_pd`, `_mm256_mul_pd`, `_mm256_div_pd`, `_mm256_set1_ps`, `_mm256_setzero_ps`, `_mm256_zeroupper`, etc.).
   - Builtins lower to hardware VEX opcodes on x86-64 when `-mavx` is enabled, and gracefully fall back to 8-lane / 4-lane scalar emulation when AVX is unavailable or targeting other ISAs.
@@ -245,12 +245,12 @@ When loop vectorization emits packed vector opcodes (`OP_VLOAD`, `OP_VSTORE`, `O
 - **CLI & Feature Flags**: `-mavx512f`, `-mno-avx512f` (with `-mavx512f` implying AVX and AVX2), with `#define __AVX512F__ 1` defined during preprocessing when active.
 - **Target Traits & Vector Width**: `zc_target_default_vec_width` scales to 16 for single-precision floats and 8 for double-precision floats on x86-64 when `has_avx512f` is enabled; `zc_target_max_vec_bytes` reports 64 bytes.
 - **4-Byte EVEX Prefix Encoding**:
-  - `x86_evex` in `src/zero_cc/isa/x86_64_common.h` formats standard 4-byte EVEX prefixes (`0x62`) with inverted field encoding: `R`, `X`, `B`, `R'`, `mm[1:0]` in Byte 1; `W`, `vvvv[3:0]`, fixed bit 2, `pp[1:0]` in Byte 2; and `z`, `L'L = 10` (512-bit vector length), `b = 0`, `V' = 1`, `aaa = 000` (k0 mask) in Byte 3.
+  - `x86_evex` in `src/zero_cc/isa/x86/x86_64_common.h` formats standard 4-byte EVEX prefixes (`0x62`) with inverted field encoding: `R`, `X`, `B`, `R'`, `mm[1:0]` in Byte 1; `W`, `vvvv[3:0]`, fixed bit 2, `pp[1:0]` in Byte 2; and `z`, `L'L = 10` (512-bit vector length), `b = 0`, `V' = 1`, `aaa = 000` (k0 mask) in Byte 3.
   - Supports 32 ZMM registers (`%zmm0`–`%zmm31`), non-destructive 3-operand vector instructions, and compressed displacement scaling (`disp8 * 64`) for memory operations.
 - **512-Bit Raw MC and Text Assembly Backend**:
   - Implemented 13 512-bit operations in `ZeroCCISABackend`: `emit_v512_load`, `emit_v512_store`, `emit_v512_addps`, `emit_v512_subps`, `emit_v512_mulps`, `emit_v512_divps`, `emit_v512_addpd`, `emit_v512_subpd`, `emit_v512_mulpd`, `emit_v512_divpd`, `emit_v512_andps`, `emit_v512_vorps`, `emit_v512_vxorps`.
-  - Machine code emitters in `src/zero_cc/isa/x86_64.c` write EVEX-prefixed machine code directly into the JIT/ELF text section.
-  - Text assembly emitters in `src/zero_cc/isa/x86_64_asm.c` emit AT&T syntax instructions with `%zmm0`–`%zmm31` (`vmovups`, `vaddps`, `vsubps`, `vmulps`, `vdivps`, `vaddpd`, `vsubpd`, `vmulpd`, `vdivpd`, etc.).
+  - Machine code emitters in `src/zero_cc/isa/x86/x86_64.c` write EVEX-prefixed machine code directly into the JIT/ELF text section.
+  - Text assembly emitters in `src/zero_cc/isa/x86/x86_64_asm.c` emit AT&T syntax instructions with `%zmm0`–`%zmm31` (`vmovups`, `vaddps`, `vsubps`, `vmulps`, `vdivps`, `vaddpd`, `vsubpd`, `vmulpd`, `vdivpd`, etc.).
 - **Intrinsics Virtual Headers & Builtin Lowering**:
   - Virtual header `<immintrin.h>` defines 512-bit vector types (`__m512`, `__m512d`, `__m512i`, `__v16sf`, `__v8df`, `__v16si`, `__v8di`) and standard intrinsics (`_mm512_loadu_ps`, `_mm512_storeu_ps`, `_mm512_add_ps`, `_mm512_sub_ps`, `_mm512_mul_ps`, `_mm512_div_ps`, `_mm512_add_pd`, `_mm512_sub_pd`, `_mm512_mul_pd`, `_mm512_div_pd`, `_mm512_and_ps`, `_mm512_or_ps`, `_mm512_xor_ps`, `_mm512_set1_ps`, `_mm512_setzero_ps`, etc.).
   - Builtins lower to hardware EVEX opcodes on x86-64 when `-mavx512f` is enabled, and gracefully fall back to 16-lane / 8-lane scalar emulation when AVX-512 is unavailable or targeting other ISAs.
@@ -482,7 +482,7 @@ A 128-bit integer value is a **pair of GPRs** (`REG_CLASS_GPR128`: low in `assig
 - **128-bit function-pointer signatures & O2 inlining (Sprint 110 follow-up)**: `__int128`/`__uint128_t` now appear in function-pointer parameter and return types. Two fixes: (1) `type_is_compatible` gained a `TYPE_KIND_INT128` arm — without it two identical 128-bit types compared *incompatible*, so pointer-to-function compatibility failed and `__uint128_t (*fp)(__uint128_t) = id_u;` was rejected. (2) the small-function inliner (`ast_lowering_call.c`) lost the high half of 128-bit values in inlined bodies: the inlined-param substitution didn't set `last_expr_is_128` (so `v >> 64` lowered as `HI128(ZEXT64_128(v_lo)) = 0`), the arg loop lacked 128-bit width normalization, and the inlined `return` used `OP_MOV_REG` (one 64-bit half). Added `param_is_128[8]` to the inlining state, normalized arg width (zext/sext/trunc), set `last_expr_is_128` on substitution and on inlined 128-bit returns, and widened+`MOV128` the inlined return. 128-bit scalar returns are now inlining-eligible (`compile.h`: `ret_struct_sz <= 8 || ret_is_128_scalar`). Regression: `test/jit/int128_fnptr.c` (in the cross-ISA isa128 gate; static helpers are inlined at `-O2`).
 - **Remaining gaps (tracked for follow-up)**: RISC-V32 has no 128-bit pair pool yet. True binary128 **precision** is not implemented (see `__float128` below: the object/value model is in place, computed as double).
 - **Text-AOT Cross-ISA Fixes (Sprint 151b)**:
-  - **x86-64 `mul128_mixed` opcode byte**: line 159 of `src/zero_cc/isa/x86_64.c` defined `mul_op` as `{0xFF}` (`/4` encodes `jmp *%reg`), crashing on register-form 128-bit multiplications; corrected to `{0xF7}` (`mul %reg`).
+  - **x86-64 `mul128_mixed` opcode byte**: line 159 of `src/zero_cc/isa/x86/x86_64.c` defined `mul_op` as `{0xFF}` (`/4` encodes `jmp *%reg`), crashing on register-form 128-bit multiplications; corrected to `{0xF7}` (`mul %reg`).
   - **Text-AOT Call FP Spill Reloads**: in `x86_64_asm.c`, `aarch64_asm.c`, and `riscv_asm.c`, `emit_call_asm` failed to check if an FP argument temp was spilled (`phys_reg == -1`, `sp >= 0`), defaulting to register 0 and omitting the stack reload; added `emit_load_fp_asm` from `spill_base_offset + (sp + 1) * 8`.
   - **RISC-V Text Comparison Flag Materialization**: `riscv_emit_cmp_asm` previously emitted `sub t0, src1, src2; mv t1, src1; mv t2, src2` while `riscv_emit_cond_set_asm` read `t1/t2` for unsigned comparisons. When both operands spilled (`src1 == t0`, `src2 == t1`), the subtract clobbered `t0` before the moves, leaving both `t1` and `t2` holding `src1 - src2` and making `t2 <u t1` evaluate to 0 (broke unsigned and 128-bit relational comparisons in `int128_arith.c`). Aligned with the MC path: `riscv_emit_cmp_asm` is a no-op, operands are recorded in `c->lowering.cmp_src1/2`, and `riscv_emit_cond_set_asm` + branch emitters emit `slt`/`sltu`/`beq`/`bne`/`blt`/`bge` directly from operand registers.
 

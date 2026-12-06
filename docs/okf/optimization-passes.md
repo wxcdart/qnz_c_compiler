@@ -251,7 +251,7 @@ Sprint 264 extends the compiler's vectorization subsystem with 256-bit AVX and A
   - `OP_V256_PADDD`, `OP_V256_PSUBD`, `OP_V256_PMULLD`: 8x 32-bit packed integer add/sub/mul (`vpaddd`, `vpsubd`, `vpmulld`).
   - `OP_V256_PADDQ`, `OP_V256_PSUBQ`: 4x 64-bit packed integer add/sub (`vpaddq`, `vpsubq`).
   - `OP_V256_PAND`, `OP_V256_POR`, `OP_V256_PXOR`: 256-bit packed bitwise boolean operations (`vpand`, `vpor`, `vpxor`).
-- **x86-64 Hardware VEX Emitters (`src/zero_cc/isa/x86_64.c`, `src/zero_cc/isa/x86_64_asm.c`)**:
+- **x86-64 Hardware VEX Emitters (`src/zero_cc/isa/x86/x86_64.c`, `src/zero_cc/isa/x86/x86_64_asm.c`)**:
   - Raw binary VEX emitters: uses 2-byte VEX (`0xC5`) or 3-byte VEX (`0xC4`) prefixes with `L=1` (256-bit vector length) across YMM registers `%ymm0..%ymm15`.
   - Epilogue `vzeroupper`: automatically emitted in `x86_emit_epilogue` and `x86_emit_epilogue_asm` when `c->used_avx` is asserted, eliminating AVX-to-SSE transition penalties.
 - **Loop Auto-Vectorizer Scaling (`src/zero_cc/simd/vectorize/opt_vectorize.c`)**:

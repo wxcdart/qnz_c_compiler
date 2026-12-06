@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T00:43:34Z
+timestamp: 2026-12-06T03:01:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2148,3 +2148,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 320: SVE vectorizer short-trip cost model, int8/int16 element size fix
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 321: moved the x86-64 backend files (x86_64.c, x86_64_asm.c, x86_64_ext.c, x86_64_inline_asm.c, x86_64_common.h) into src/zero_cc/isa/x86/ with no code edits (stage D/E move commit); paths in OKF pages, Makefile and style baseline updated.

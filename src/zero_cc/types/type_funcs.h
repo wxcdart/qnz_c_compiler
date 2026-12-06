@@ -54,7 +54,7 @@ static inline ZeroCCType zero_cc_type_uint64(void) {
 }
 /* GNU __int128 / unsigned __int128: 16-byte integer, 16-byte alignment
  * (matches GCC on x86-64). The value model lowers it through two 64-bit
- * halves; see the int128 codegen (isa/x86_64.c). */
+ * halves; see the int128 codegen (isa/x86/x86_64.c). */
 static inline ZeroCCType zero_cc_type_int128(void) {
     ZeroCCType t; memset(&t, 0, sizeof(t));
     t.tag = TYPE_INT128; t.size = 16; t.align = 16;

@@ -1,8 +1,8 @@
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/ir/machine_emitter.h"
-#include "zero_cc/isa/x86_64_common.h"
-#include "zero_cc/isa/x86_64_asm.c"
+#include "zero_cc/isa/x86/x86_64_common.h"
+#include "zero_cc/isa/x86/x86_64_asm.c"
 #include "zero_cc/ir/abi_classify.h"
 
 /* x86-64 register info */
@@ -3974,7 +3974,7 @@ static int x86_get_fp_reg(int vreg) {
     return zc_temp_is_vreg((uint32_t)vreg) ? zc_vreg_hw_num((uint32_t)vreg) : vreg;
 }
 
-#include "zero_cc/isa/x86_64_inline_asm.c"  /* Phase 2: integrated inline assembler */
+#include "zero_cc/isa/x86/x86_64_inline_asm.c"  /* Phase 2: integrated inline assembler */
 
 /* simd128 capability group for x86_64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */
 static ZeroCCBackendSIMD128 x86_64_simd128 = {

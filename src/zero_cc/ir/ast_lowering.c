@@ -20,7 +20,7 @@
 #include "zero_cc/opt/opt_temp_renumber.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/dwarf/dwarf.h"
-#include "zero_cc/isa/x86_64_common.h"
+#include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/riscv_common.h"
 
 /* =========================================================================
