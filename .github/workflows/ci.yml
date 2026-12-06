@@ -55,6 +55,9 @@ jobs:
       - name: Style check
         run: python3 tools/verify/style_check.py
 
+      - name: Opcode table check
+        run: python3 tools/verify/opcode_table_check.py
+
       - name: Build
         # Bootlin gcc (PATH-first reference compiler) is configured
         # --disable-decimal-float, so zero_rt/core/soft_decimal.c cannot

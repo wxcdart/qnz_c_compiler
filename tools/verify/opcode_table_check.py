@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Opcode registration-completeness check, stage 1 (Sprint 346).
+
+Every Opcode enumerator in src/zero_cc/ir/ir.h must have exactly one row in
+ir_opcode_name() (the descriptor switch), and nothing else may be in that
+switch:
+  * each enumerator except the OP__COUNT sentinel has one `case OP_X: return "X";`
+  * the name is the enumerator without the OP_ prefix
+  * no case for a name that is not an enumerator, no duplicate case
+  * no `default:` (so -Wswitch flags a new opcode that has no row)
+  * OP__COUNT is the last enumerator
+Exit 1 with the list of problems. Usage: python3 tools/verify/opcode_table_check.py [ir.h] (ir_opcode_names.h is read from the same directory)
+"""
+import re, sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent.parent
+
+def main():
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "src/zero_cc/ir/ir.h"
+    text = path.read_text()
+    names_path = path.with_name("ir_opcode_names.h")
+    names_text = names_path.read_text() if names_path.exists() else text
+    m = re.search(r"typedef enum \{\s*/\* Data Movement.*?\} Opcode;", text, re.S)
+    if not m:
+        print("opcode_table_check: cannot find the Opcode enum"); return 2
+    body = re.sub(r"/\*.*?\*/", "", m.group(0), flags=re.S)
+    body = re.sub(r"//[^\n]*", "", body)
+    enums = re.findall(r"\b(OP_[A-Z0-9_]+)\s*(?:=\s*[^,\n}]+)?\s*(?=,|\n\s*\})", body)
+    f = re.search(r"static inline const char\* ir_opcode_name\(Opcode op\) \{(.*?)\n\}\n", names_text, re.S)
+    if not f:
+        print("opcode_table_check: cannot find ir_opcode_name"); return 2
+    fn = re.sub(r"/\*.*?\*/", "", f.group(1), flags=re.S)
+    cases = re.findall(r'case (OP_[A-Z0-9_]+): return "([^"]*)";', fn)
+    problems = []
+    if not enums or enums[-1] != "OP__COUNT":
+        problems.append("OP__COUNT must be the last enumerator")
+    real = [e for e in enums if e != "OP__COUNT"]
+    seen = {}
+    for c, n in cases:
+        seen[c] = seen.get(c, 0) + 1
+        if n != c[3:]:
+            problems.append("name mismatch: %s returns \"%s\"" % (c, n))
+    for c, k in seen.items():
+        if k > 1: problems.append("duplicate case %s" % c)
+        if c not in real: problems.append("case for non-opcode %s" % c)
+    for e in real:
+        if e not in seen: problems.append("opcode %s has no name row" % e)
+    if re.search(r"\bdefault\s*:", fn):
+        problems.append("ir_opcode_name has a default: (hides missing rows from -Wswitch)")
+    if problems:
+        print("opcode_table_check: %d problem(s)" % len(problems))
+        for p in problems: print("  " + p)
+        return 1
+    print("opcode_table_check: %d opcodes, all have one name row" % len(real))
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-05T18:08:54Z
+timestamp: 2026-12-06T14:11:36Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -32,6 +32,11 @@ Each `Instr` in `c->ir_arena` has:
 - **Scope guard:** lowering emits the op only for `c->isa == ISA_X86_64` (plus a defensive ISA guard in the shared raw-emitter loop, since cross-ISA raw AOT runs through the same function — x86 check bytes must never land in an aarch64/riscv binary); the AOT asm path skips other ISAs. Trap = `ud2` (SIGILL) — no external symbol, works in JIT + host AOT + `--zerocc-link`.
 - **Gate:** `make test-san` (`tools/san_sweep.py`, `test/san/`) — the flag-ON harness the roadmap required as the ongoing soundness guarantee: `san_ok_*` (valid code, exit 0, plus flag-OFF consistency) and `san_trap_*` (real overflow, SIGILL at every -O level in JIT + AOT), plus a cross-ISA qemu smoke. See [Build & Verification](./build-and-verification.md) and [zero_san roadmap](./sanitizer-roadmap.md).
 - **Sprint 161 — coverage extended to `++`/`--` and compound assignment.** The op now rides on the `OP_ADD`/`OP_SUB`/`OP_MUL` of *every* form that spells that arithmetic, not just the binary `+ - *`: the inc/dec `x ± 1` add (`ast_lowering_unop.c`, local/global/non-ident lvalue) and each integer `+= -= *=` site (`ast_lowering_assign.c`, plain local/global, pointer-deref, member via `member_apply_compound`, array-element). The check-width rule is factored into `zc_ovf_uac_width(lw,lu,rw,ru)` with three entry points — `zc_maybe_emit_ovf_trap` (binary **or** compound: `node->left` = lvalue, `node->right` = RHS) and `zc_maybe_emit_ovf_trap_incdec` (the `NODE_UNOP` `++`/`--`, whose RHS is the signed-int literal `1`, so the width is the lvalue's *promoted* width when signed). Deliberately unchecked: unsigned lvalues, pointer `++`/`--`/compound, bit-fields/sub-byte/`__int128`, the float-RHS compound (its C math is FP), and a *decayed* array in pointer arithmetic (`arr + 1` — unsigned/pointer). An array-**element** lvalue IS checked: `arr[i]`/`a[i][j]`/`p[i]` carry the element `TypeInfo`, so `int_info` resolves the element's width + signedness and an element overflow traps (`san_trap_arr_elem`). Narrow lvalues promote to `int` and check at width 4, so a store-back wrap is correctly not a trap. See [zero_san roadmap](./sanitizer-roadmap.md) §4b-as-built.
+
+### Opcode name table, stage 1 of registration completeness (Sprint 346)
+
+- `ir_opcode_name()` moved to `src/zero_cc/ir/ir_opcode_names.h`: one `case` row per `Opcode`, no `default:`, so `-Wswitch` (in `-Wall`) warns when a new opcode has no row. The enum ends with an `OP__COUNT` sentinel (not an opcode). Five opcodes had no row and printed as `UNKNOWN` in IR dumps and verifier messages (`OP_PARAM_LOAD`, `OP_CALLEE_SAVE_STORES`, `OP_CALLEE_SAVE_LOADS`, `OP_CALL_ARG`, `OP_TLS_LEA`); they now have names.
+- `tools/verify/opcode_table_check.py` (`make test-opcode-table`, CI step) checks enum and table agree: one row per opcode, name equals the enumerator without `OP_`, no stale rows, no `default:`, `OP__COUNT` last. Currently 507 opcodes. Later stages (per-opcode arity/flags rows, `_Static_assert` on the table, exhaustive switches in the backends) are not done.
 
 ### Parameter Promotion (`OP_PARAM_LOAD`)
 
