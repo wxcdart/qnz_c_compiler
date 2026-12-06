@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T19:35:27Z
+timestamp: 2026-12-06T20:04:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2259,3 +2259,4 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 356: ILP32 8-byte initializer leaves store both words; aggregate zero-fill by words
+- Sprint 357: aarch32.c split into aarch32.c, aarch32_fp64.c, aarch32_sys.c and aarch32_internal.h (2424 to 1168 lines, no codegen change)

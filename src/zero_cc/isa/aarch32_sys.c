@@ -1,0 +1,632 @@
+/* AArch32 raw (machine-code) syscall, trap, overflow, ASan, stack and
+ * nested-function trampoline emitters, split out of aarch32.c */
+#include "zero_cc/isa/aarch32_internal.h"
+
+/* =========================================================================
+ * Syscall / Clone (Linux ARM 32-bit syscall numbers)
+ * ========================================================================= */
+void aarch32_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *arg_temps) {
+    static const int syscall_regs[7] = {7, 0, 1, 2, 3, 4, 5};
+    int n = (arg_count < 7) ? arg_count : 7;
+    int32_t spill_base_offset = c->regalloc.spill_base_offset;
+
+    int save_regs[4];
+    int n_save = 0;
+    save_regs[n_save++] = 7;
+    if (n >= 6) save_regs[n_save++] = 4;
+    if (n >= 7) save_regs[n_save++] = 5;
+
+    for (int r = 0; r < n_save; r++) {
+        aarch32_emit_push_reg(c, save_regs[r]);
+    }
+    int32_t extra_sp = n_save * 4;
+
+    /* Pass 1: resolve each source (spill reloads into scratch_reg1 = r12),
+     * push the ones that need a move. */
+    int src_regs[8] = {0};
+    for (int a = 0; a < n; a++) {
+        int temp = arg_temps[a];
+        int src_reg;
+        int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
+        if (sp >= 0) {
+            int32_t off = spill_base_offset + (sp + 1) * 8;
+            aarch32_emit_load(c, 12 /* r12 */, zero_cc_frame_base_reg(c),
+                              zero_cc_frame_disp_at(c, -off, extra_sp));
+            src_reg = 12;
+        } else {
+            src_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
+        }
+        src_regs[a] = src_reg;
+        if (src_reg != syscall_regs[a]) {
+            aarch32_emit_push_reg(c, src_reg);
+            extra_sp += 4;
+        }
+    }
+    /* Pass 2: pop into the syscall registers (reverse order - LIFO). */
+    for (int a = n - 1; a >= 0; a--) {
+        if (src_regs[a] == syscall_regs[a]) continue;
+        aarch32_emit_pop_reg(c, syscall_regs[a]);
+        extra_sp -= 4;
+    }
+
+    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0xEF000000u);  /* SVC #0 */
+
+    /* Restore callee-saved registers (reverse order - LIFO). */
+    for (int r = n_save - 1; r >= 0; r--) {
+        aarch32_emit_pop_reg(c, save_regs[r]);
+    }
+}
+void aarch32_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_temps) {
+    aarch32_emit_syscall(c, arg_count, arg_temps);
+}
+
+void aarch32_emit_cmp_zero(ZeroCCCompiler *c, int src_reg) {
+    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_CMP) |
+                   ARM_S_BIT | ARM_RN(src_reg) | 0);
+}
+void aarch32_emit_lnot(ZeroCCCompiler *c, int dst_reg, int src_reg) {
+    aarch32_emit_cmp_zero(c, src_reg);
+    arm32_emit_u32(c, ARM_COND(ARM_CC_EQ) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) |
+                   ARM_RD(dst_reg) | 1);
+    arm32_emit_u32(c, ARM_COND(ARM_CC_NE) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) |
+                   ARM_RD(dst_reg) | 0);
+}
+
+/* =========================================================================
+ * Atomic operations (placeholder)
+ * ========================================================================= */
+void aarch32_emit_atomic_xadd(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
+void aarch32_emit_atomic_or(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
+void aarch32_emit_atomic_and(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
+void aarch32_emit_atomic_xor(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
+void aarch32_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)expected_reg; (void)desired_reg; (void)width; }
+void aarch32_emit_atomic_cmpxchg_bool(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)expected_reg; (void)desired_reg; (void)width; }
+void aarch32_emit_atomic_xchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
+void aarch32_emit_mfence(ZeroCCCompiler *c) {
+    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0xF57FF05Fu);  /* DMB ISH */
+}
+
+/* =========================================================================
+ * Trap / Overflow checks (zero_san)
+ * ========================================================================= */
+void aarch32_emit_trap(ZeroCCCompiler *c) {
+    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0xE7F000F0u);  /* UDF #0 */
+}
+void aarch32_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
+    (void)c;
+    fprintf(out, "\tudf #0\n");
+}
+
+void aarch32_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg) {
+    if (arg_reg == 0) {
+        aarch32_emit_mov_reg(c, 1, 0);
+        if (op_reg != 0 && op_reg != -1) aarch32_emit_mov_reg(c, 0, op_reg);
+    } else {
+        if (op_reg != 0 && op_reg != -1) aarch32_emit_mov_reg(c, 0, op_reg);
+        if (arg_reg != 1 && arg_reg != -1) aarch32_emit_mov_reg(c, 1, arg_reg);
+    }
+    if (c->is_thumb) {
+        thumb_emit_u16(c, 0xBEABu); /* bkpt 0xab */
+    } else {
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0x0F123456u); /* svc 0x123456 */
+    }
+    if (dst != 0 && dst != -1) {
+        aarch32_emit_mov_reg(c, dst, 0);
+    }
+}
+
+void aarch32_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out) {
+    const char *dst_name = (dst >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(dst) : "r0";
+    const char *op_name = (op_reg >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(op_reg) : "r0";
+    const char *arg_name = (arg_reg >= 0 && BE(c)->core.get_hw_reg_name) ? BE(c)->core.get_hw_reg_name(arg_reg) : "r1";
+    if (arg_reg == 0) {
+        fprintf(out, "\tmov r1, r0\n");
+        if (op_reg != 0 && op_reg != -1) fprintf(out, "\tmov r0, %s\n", op_name);
+    } else {
+        if (op_reg != 0 && op_reg != -1) fprintf(out, "\tmov r0, %s\n", op_name);
+        if (arg_reg != 1 && arg_reg != -1) fprintf(out, "\tmov r1, %s\n", arg_name);
+    }
+    if (c->is_thumb) {
+        fprintf(out, "\tbkpt #0xab\n");
+    } else {
+        fprintf(out, "\tsvc #0x123456\n");
+    }
+    if (dst != 0 && dst != -1) {
+        fprintf(out, "\tmov %s, r0\n", dst_name);
+    }
+}
+
+void aarch32_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, int op) {
+    int t = BE(c)->scratch_reg1;
+    if (op == ZC_OVF_OP_ADD || op == ZC_OVF_OP_SUB) {
+        aarch32_emit_xor(c, t, res, a);
+        int t2 = BE(c)->scratch_reg2;
+        aarch32_emit_xor(c, t2, res, b);
+        aarch32_emit_and(c, t, t, t2);
+        if (width == 4) {
+            aarch32_emit_cmp_zero(c, t);
+            size_t br = c->text_section.length;
+            arm32_emit_u32(c, ARM_COND(ARM_CC_GE) | 0x0A000000u);
+            aarch32_emit_trap(c);
+            aarch32_patch_jmp(c, br, c->text_section.length);
+        }
+    }
+    if (op == ZC_OVF_OP_DIV_ZERO || op == ZC_OVF_OP_REM_ZERO ||
+        op == ZC_OVF_OP_NULL_PTR || op == ZC_OVF_OP_PTR_OVERFLOW) {
+        aarch32_emit_cmp_zero(c, res);
+        size_t br = c->text_section.length;
+        arm32_emit_u32(c, ARM_COND(ARM_CC_NE) | 0x0A000000u);
+        aarch32_emit_trap(c);
+        aarch32_patch_jmp(c, br, c->text_section.length);
+    }
+    if (op == ZC_OVF_OP_VLA_BOUND) {
+        aarch32_emit_cmp_zero(c, res);
+        size_t br = c->text_section.length;
+        arm32_emit_u32(c, ARM_COND(ARM_CC_GT) | 0x0A000000u);
+        aarch32_emit_trap(c);
+        aarch32_patch_jmp(c, br, c->text_section.length);
+    }
+    if (op == ZC_OVF_OP_BOOL_ENUM) {
+        int t = BE(c)->scratch_reg1;
+        aarch32_emit_mov_imm(c, t, 1);
+        aarch32_emit_cmp(c, res, t);
+        size_t br = c->text_section.length;
+        arm32_emit_u32(c, ARM_COND(ARM_CC_LS) | 0x0A000000u);
+        aarch32_emit_trap(c);
+        aarch32_patch_jmp(c, br, c->text_section.length);
+    }
+    if (op == ZC_OVF_OP_SHIFT_COUNT) {
+        int t = BE(c)->scratch_reg1;
+        aarch32_emit_mov_imm(c, t, width * 8);
+        aarch32_emit_cmp(c, res, t);  /* count >= width*8 */
+        size_t br1 = c->text_section.length;
+        arm32_emit_u32(c, ARM_COND(ARM_CC_CC) | 0x0A000000u);
+        aarch32_emit_trap(c);
+        aarch32_patch_jmp(c, br1, c->text_section.length);
+    }
+}
+void aarch32_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b, int width, int op, FILE *out) {
+    uint32_t check_id = c->asm_san_check_seq++;
+    if (op == ZC_OVF_OP_ADD || op == ZC_OVF_OP_SUB) {
+        fprintf(out, "\teor\tr12, %s, %s\n", aarch32_get_hw_reg_name(res), aarch32_get_hw_reg_name(a));
+        fprintf(out, "\teor\tr9, %s, %s\n", aarch32_get_hw_reg_name(res), aarch32_get_hw_reg_name(b));
+        fprintf(out, "\tand\tr12, r12, r9\n");
+        if (width == 4) {
+            fprintf(out, "\tcmp\tr12, #0\n");
+            fprintf(out, "\tbge\t.Lovf_ok_%u\n", check_id);
+            fprintf(out, "\tudf\t#0\n");
+            fprintf(out, ".Lovf_ok_%u:\n", check_id);
+        }
+    } else if (op == ZC_OVF_OP_DIV_ZERO || op == ZC_OVF_OP_REM_ZERO ||
+               op == ZC_OVF_OP_NULL_PTR || op == ZC_OVF_OP_PTR_OVERFLOW) {
+        fprintf(out, "\tcmp\t%s, #0\n", aarch32_get_hw_reg_name(res));
+        fprintf(out, "\tbne\t.Lovf_ok_%u\n", check_id);
+        fprintf(out, "\tudf\t#0\n");
+        fprintf(out, ".Lovf_ok_%u:\n", check_id);
+    } else if (op == ZC_OVF_OP_VLA_BOUND) {
+        fprintf(out, "\tcmp\t%s, #0\n", aarch32_get_hw_reg_name(res));
+        fprintf(out, "\tbgt\t.Lovf_ok_%u\n", check_id);
+        fprintf(out, "\tudf\t#0\n");
+        fprintf(out, ".Lovf_ok_%u:\n", check_id);
+    } else if (op == ZC_OVF_OP_BOOL_ENUM) {
+        fprintf(out, "\tcmp\t%s, #1\n", aarch32_get_hw_reg_name(res));
+        fprintf(out, "\tbls\t.Lovf_ok_%u\n", check_id);
+        fprintf(out, "\tudf\t#0\n");
+        fprintf(out, ".Lovf_ok_%u:\n", check_id);
+    } else if (op == ZC_OVF_OP_SHIFT_COUNT) {
+        fprintf(out, "\tcmp\t%s, #%d\n", aarch32_get_hw_reg_name(res), width * 8);
+        fprintf(out, "\tblo\t.Lovf_ok_%u\n", check_id);
+        fprintf(out, "\tudf\t#0\n");
+        fprintf(out, ".Lovf_ok_%u:\n", check_id);
+    }
+}
+
+void aarch32_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write) {
+    /* 1. lsr r12, phys, #3 (mov r12, phys, lsr #3) */
+    arm32_emit_u32(c, 0xE1A0C1A0u | (uint32_t)(phys & 0xF));
+    /* 2. movw r9, #0; movt r9, #0; reloc __asan_shadow_offset */
+    arm32_emit_u32(c, 0xE3009000u);
+    arm32_emit_u32(c, 0xE3409000u);
+    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+        r->text_patch_offset = me_get_offset(c) - 4;
+        snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
+        r->is_call = false;
+        r->is_abs_call = false;
+        r->is_tls = false;
+    }
+    /* 3. ldr r9, [r9] */
+    arm32_emit_u32(c, 0xE5999000u);
+    /* 4. ldrb r9, [r9, r12] */
+    arm32_emit_u32(c, 0xE7D9900Cu);
+    /* 5. cmp r9, #0 */
+    arm32_emit_u32(c, 0xE3590000u);
+    /* beq .ok */
+    size_t br_ok1 = c->text_section.length;
+    arm32_emit_u32(c, ARM_COND(ARM_CC_EQ) | 0x0A000000u);
+    /* 6. cmp r9, #7 */
+    arm32_emit_u32(c, 0xE3590007u);
+    /* bhi .fail */
+    size_t br_fail = c->text_section.length;
+    arm32_emit_u32(c, ARM_COND(ARM_CC_HI) | 0x0A000000u);
+    /* 7. and r12, phys, #7 */
+    arm32_emit_u32(c, 0xE200C007u | ((uint32_t)(phys & 0xF) << 16));
+    /* 8. add r12, r12, #size */
+    arm32_emit_u32(c, 0xE28CC000u | (uint32_t)(size & 0xFF));
+    /* 9. cmp r12, r9 */
+    arm32_emit_u32(c, 0xE15C0009u);
+    /* bls .ok */
+    size_t br_ok2 = c->text_section.length;
+    arm32_emit_u32(c, ARM_COND(ARM_CC_LS) | 0x0A000000u);
+    /* .fail: */
+    aarch32_patch_jmp(c, br_fail, c->text_section.length);
+    /* mov r0, phys */
+    arm32_emit_u32(c, 0xE1A00000u | (uint32_t)(phys & 0xF));
+    /* mov r1, #size */
+    arm32_emit_u32(c, 0xE3A01000u | (uint32_t)(size & 0xFF));
+    /* mov r2, #is_write */
+    arm32_emit_u32(c, 0xE3A02000u | (uint32_t)(is_write & 0xFF));
+    /* mov r3, r9 */
+    arm32_emit_u32(c, 0xE1A03009u);
+    /* bl __asan_report_error */
+    aarch32_emit_call(c, "__asan_report_error");
+    /* udf #0 */
+    arm32_emit_u32(c, 0xE7F001F0u);
+    /* .ok: */
+    aarch32_patch_jmp(c, br_ok1, c->text_section.length);
+    aarch32_patch_jmp(c, br_ok2, c->text_section.length);
+}
+
+void aarch32_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out) {
+    const char *reg = aarch32_get_hw_reg_name(phys);
+    uint32_t check_id = c->asm_san_check_seq++;
+    fprintf(out, "\t@ AddressSanitizer memory access check\n");
+    fprintf(out, "\tlsr\tr12, %s, #3\n", reg);
+    fprintf(out, "\tmovw\tr9, #:lower16:__asan_shadow_offset\n");
+    fprintf(out, "\tmovt\tr9, #:upper16:__asan_shadow_offset\n");
+    fprintf(out, "\tldr\tr9, [r9]\n");
+    fprintf(out, "\tldrb\tr9, [r9, r12]\n");
+    fprintf(out, "\tcmp\tr9, #0\n");
+    fprintf(out, "\tbeq\t.Lasan_ok_%u\n", check_id);
+    fprintf(out, "\tcmp\tr9, #7\n");
+    fprintf(out, "\tbhi\t.Lasan_fail_%u\n", check_id);
+    fprintf(out, "\tand\tr12, %s, #7\n", reg);
+    fprintf(out, "\tadd\tr12, r12, #%d\n", size);
+    fprintf(out, "\tcmp\tr12, r9\n");
+    fprintf(out, "\tbls\t.Lasan_ok_%u\n", check_id);
+    fprintf(out, ".Lasan_fail_%u:\n", check_id);
+    fprintf(out, "\tmov\tr0, %s\n", reg);
+    fprintf(out, "\tmov\tr1, #%d\n", size);
+    fprintf(out, "\tmov\tr2, #%d\n", is_write);
+    fprintf(out, "\tmov\tr3, r9\n");
+    fprintf(out, "\tbl\t__asan_report_error\n");
+    fprintf(out, ".Lasan_ok_%u:\n", check_id);
+}
+
+void aarch32_emit_push_reg(ZeroCCCompiler *c, int reg) {
+    if (c->is_thumb) {
+        if (reg < 8) {
+            thumb_emit_u16(c, (uint16_t)(0xB400 | (1 << reg)));
+        } else {
+            thumb_emit_u32(c, 0xE92D, (uint16_t)(1 << reg));
+        }
+        return;
+    }
+    arm32_emit_u32(c, 0xE52D0004u | ((uint32_t)(reg & 0xF) << 12));
+}
+
+void aarch32_emit_pop_reg(ZeroCCCompiler *c, int reg) {
+    if (c->is_thumb) {
+        if (reg < 8) {
+            thumb_emit_u16(c, (uint16_t)(0xBC00 | (1 << reg)));
+        } else {
+            thumb_emit_u32(c, 0xE8BD, (uint16_t)(1 << reg));
+        }
+        return;
+    }
+    arm32_emit_u32(c, 0xE49D0004u | ((uint32_t)(reg & 0xF) << 12));
+}
+
+void aarch32_emit_add_imm(ZeroCCCompiler *c, int dst, int16_t offset) {
+    aarch32_emit_lea(c, dst, dst, offset);
+}
+
+void aarch32_emit_sub_imm(ZeroCCCompiler *c, int dst, int16_t offset) {
+    aarch32_emit_lea(c, dst, dst, -(int32_t)offset);
+}
+
+void aarch32_emit_inc(ZeroCCCompiler *c, int dst) {
+    aarch32_emit_lea(c, dst, dst, 1);
+}
+
+void aarch32_emit_dec(ZeroCCCompiler *c, int dst) {
+    aarch32_emit_lea(c, dst, dst, -1);
+}
+
+
+/* =====================================================================
+ * Trampoline stub for a capturing nested function on AArch32 (ARMv7-A)
+ *
+ * Calling convention:
+ *   GPR units: r0..r3 (4 registers)
+ *   FP units: d0..d7 (8 registers)
+ *   Overflow units: shared stack stream [entry_sp + 4*s]
+ *
+ * Frame layout (r11 = entry_sp - 8, after `push {r11, lr}; mov r11, sp`):
+ *   [r11 + 4]           saved lr
+ *   [r11 + 0]           saved r11
+ *   [r11 + 8 + 4*s]     entry stack unit s (the caller's stack args)
+ *   [r11 - 4 - 4*g]     entry GPR arg saves (r0..r3)
+ *   [r11 - 24 - 8*f]    entry FP arg saves (d0..d7, 8-byte aligned)
+ *   [r11 - 88 - 4*s]    entry stack unit saves
+ *
+ * Scratch registers:
+ *   r12 (IP): scratch temp
+ *   r14 (LR): saved in frame, free to use as ctx base pointer
+ * ===================================================================== */
+
+void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
+    if (c->isa != ISA_AARCH32) return;
+    size_t C = nf->nested_captured_count;
+    size_t U = nf->param_count - C;
+
+    /* ---- pass 1: entry geometry of USER call's units ---- */
+    bool ue_isfp[ZERO_CC_TRAMP_MAX_UNITS];
+    int  ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
+    int  ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
+    int ue_n = 0, e_gpr = 0, e_fp = 0, e_shared = 0;
+    for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
+        const ZeroCCType *t = &nf->param_types[C + ui];
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        for (int w = 0; w < slots; w++) {
+            int sidx = isfp ? e_fp : e_gpr;
+            ue_isfp[ue_n] = isfp;
+            if (isfp) {
+                if (sidx < 8) { ue_reg[ue_n] = sidx; ue_stk[ue_n] = -1; }
+                else          { ue_reg[ue_n] = -1;  ue_stk[ue_n] = e_shared++; }
+                e_fp++;
+            } else {
+                if (sidx < 4) { ue_reg[ue_n] = sidx; ue_stk[ue_n] = -1; }
+                else          { ue_reg[ue_n] = -1;  ue_stk[ue_n] = e_shared++; }
+                e_gpr++;
+            }
+            ue_n++;
+        }
+    }
+    int entry_stack_n = e_shared;
+
+    /* ---- pass 2: final unit list (captures first, then user params) ---- */
+    ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
+    int n = 0, gpr_run = 0, fp_run = 0, decl_stack_run = 0;
+    int copy_words = 0;
+
+    for (size_t ci = 0; ci < C; ci++) {
+        if (nf->nested_capture_byref[ci]) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+            u[n].is_fp = false;
+            u[n].fin_slot = gpr_run < 4 ? gpr_run++ : -1;
+            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            u[n].src = 0;
+            u[n].src_off = (int)(32 * ci);
+            n++;
+            continue;
+        }
+        const ZeroCCType *t = &nf->nested_capture_types[ci];
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+                          !zero_cc_type_is_vector(t) && t->size > 8;
+        int words = (int)((t->size + 3) / 4);
+        for (int w = 0; w < slots; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+            u[n].is_fp = isfp;
+            u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
+                                 : (gpr_run < 4 ? gpr_run++ : -1);
+            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            if (big_struct) {
+                if (w == 0) {
+                    u[n].src = 5;
+                    u[n].src_off = 88 + 4 * entry_stack_n + 32 * (int)ci;
+                    copy_words += words;
+                }
+            } else {
+                u[n].src = 0;
+                u[n].src_off = (int)(32 * ci) + 4 * w;
+            }
+            n++;
+        }
+    }
+    for (int pi = 0; pi < nf->goto_pair_count; pi++) {
+        for (int w = 0; w < 2; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+            u[n].is_fp = false;
+            u[n].fin_slot = gpr_run < 4 ? gpr_run++ : -1;
+            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            u[n].src = 0;
+            u[n].src_off = (int)(32 * C + 16 * pi) + 4 * w;
+            n++;
+        }
+    }
+    int entry_gpr_off = 4;
+    int entry_fp_off = 24;
+    int entry_st_off = 88;
+
+    int j = 0;
+    for (size_t ui = 0; ui < U; ui++) {
+        const ZeroCCType *t = &nf->param_types[C + ui];
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        for (int w = 0; w < slots; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+            u[n].is_fp = isfp;
+            u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
+                                 : (gpr_run < 4 ? gpr_run++ : -1);
+            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            if (ue_isfp[j]) {
+                if (ue_reg[j] >= 0) {
+                    u[n].src = 2;
+                    u[n].src_off = entry_fp_off + 8 * ue_reg[j];
+                } else {
+                    u[n].src = 3;
+                    u[n].src_off = entry_st_off + 4 * ue_stk[j];
+                }
+            } else if (ue_reg[j] >= 0) {
+                u[n].src = 1;
+                u[n].src_off = entry_gpr_off + 4 * ue_reg[j];
+            } else {
+                u[n].src = 3;
+                u[n].src_off = entry_st_off + 4 * ue_stk[j];
+            }
+            n++;
+            j++;
+        }
+    }
+    int fin_stack_n = decl_stack_run;
+
+    size_t D = 88 + 4 * (size_t)entry_stack_n + 4 * (size_t)copy_words;
+    int stack_bytes = 0;
+    for (int i = 0; i < n; i++) {
+        if (u[i].fin_stack >= 0)
+            stack_bytes += u[i].is_fp ? 8 : 4;
+    }
+    int stack_pad = ((stack_bytes + 7) & ~7) - stack_bytes;
+    D += (size_t)stack_pad;
+    D = (D + 7) & ~(size_t)7;
+
+    /* ---- prologue ---- */
+    arm32_emit_u32(c, 0xE92D4800u); /* STMDB sp!, {r11, lr} */
+    arm32_emit_u32(c, 0xE28DB000u); /* ADD r11, sp, #0 */
+    if (D > 0) {
+        uint32_t enc = arm32_encode_imm((int64_t)D);
+        if (enc != 0xFFFFFFFFu) {
+            arm32_emit_u32(c, 0xE24DD000u | enc); /* SUB sp, sp, #D */
+        } else {
+            aarch32_emit_mov_imm(c, 12, (int64_t)D);
+            arm32_emit_u32(c, 0xE04DD00Cu); /* SUB sp, sp, r12 */
+        }
+    }
+
+    /* Save entry GPRs r0..r3 */
+    for (int g = 0; g < 4; g++)
+        aarch32_emit_store(c, g, 11, -(int32_t)(entry_gpr_off + 4 * g));
+    /* Save entry FPs d0..d7 */
+    for (int f = 0; f < 8; f++)
+        aarch32_emit_store_fp(c, f, 11, -(int32_t)(entry_fp_off + 8 * f));
+    /* Save entry stack units: [r11+8+4s] -> [r11-entry_st_off-4s] */
+    for (int s = 0; s < entry_stack_n; s++) {
+        aarch32_emit_load(c, 12, 11, 8 + 4 * s);
+        aarch32_emit_store(c, 12, 11, -(int32_t)(entry_st_off + 4 * s));
+    }
+
+    /* Load ctx base into r14 (lr) via movw/movt with reloc */
+    arm32_emit_u32(c, 0xE300E000u); /* movw lr, #0 */
+    arm32_emit_u32(c, 0xE340E000u); /* movt lr, #0 */
+    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+        r->text_patch_offset = me_get_offset(c) - 4;
+        snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
+        r->is_call = false;
+    } else {
+        zero_cc_reloc_overflow_note(c);
+    }
+
+    /* Copy big struct captures if any */
+    for (size_t ci = 0; ci < C; ci++) {
+        if (nf->nested_capture_byref[ci]) continue;
+        const ZeroCCType *t = &nf->nested_capture_types[ci];
+        bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+                          !zero_cc_type_is_vector(t) && t->size > 8;
+        if (!big_struct) continue;
+        int words = (int)((t->size + 3) / 4);
+        for (int w = 0; w < words; w++) {
+            aarch32_emit_load(c, 12, 14, 32 * (int)ci + 4 * w);
+            aarch32_emit_store(c, 12, 11,
+                               -(int32_t)(entry_st_off + 4 * entry_stack_n + 32 * (int)ci + 4 * w));
+        }
+    }
+
+    /* ---- place final REGISTER units ---- */
+    for (int i = 0; i < n; i++) {
+        ZeroCCTrampUnit *a = &u[i];
+        if (a->fin_slot < 0) continue;
+        if (a->is_fp) {
+            int dst = a->fin_slot;
+            switch (a->src) {
+            case 0:
+                aarch32_emit_load_fp(c, dst, 14, a->src_off);
+                break;
+            case 2:
+            case 3:
+                aarch32_emit_load_fp(c, dst, 11, -a->src_off);
+                break;
+            default: break;
+            }
+        } else {
+            int dst = a->fin_slot;
+            switch (a->src) {
+            case 0:
+                aarch32_emit_load(c, dst, 14, a->src_off);
+                break;
+            case 1:
+            case 3:
+                aarch32_emit_load(c, dst, 11, -a->src_off);
+                break;
+            case 5:
+                aarch32_emit_lea(c, dst, 11, -a->src_off);
+                break;
+            default: break;
+            }
+        }
+    }
+
+    /* ---- place final STACK units (descending order) ---- */
+    for (int idx = fin_stack_n - 1; idx >= 0; idx--) {
+        for (int i = 0; i < n; i++) {
+            ZeroCCTrampUnit *a = &u[i];
+            if (a->fin_stack != idx) continue;
+            if (a->is_fp) {
+                switch (a->src) {
+                case 0:
+                    aarch32_emit_load_fp(c, 7, 14, a->src_off);
+                    break;
+                case 2:
+                case 3:
+                    aarch32_emit_load_fp(c, 7, 11, -a->src_off);
+                    break;
+                default: break;
+                }
+                arm32_emit_u32(c, 0xE24DD008u); /* SUB sp, sp, #8 */
+                aarch32_emit_store_fp(c, 7, 13, 0); /* VSTR.64 d7, [sp] */
+            } else {
+                switch (a->src) {
+                case 0:
+                    aarch32_emit_load(c, 12, 14, a->src_off);
+                    break;
+                case 1:
+                case 3:
+                    aarch32_emit_load(c, 12, 11, -a->src_off);
+                    break;
+                case 5:
+                    aarch32_emit_lea(c, 12, 11, -a->src_off);
+                    break;
+                default: break;
+                }
+                arm32_emit_u32(c, 0xE24DD004u); /* SUB sp, sp, #4 */
+                arm32_emit_u32(c, 0xE58DC000u); /* STR r12, [sp, #0] */
+            }
+        }
+    }
+
+    /* Call real nested function */
+    size_t call_pos = me_get_offset(c);
+    int32_t diff = (int32_t)(nf->text_offset - (call_pos + 8));
+    uint32_t imm24 = ((uint32_t)(diff >> 2)) & 0x00FFFFFFu;
+    arm32_emit_u32(c, 0xEB000000u | imm24); /* BL nf */
+
+    /* Epilogue */
+    arm32_emit_u32(c, 0xE28BD000u); /* ADD sp, r11, #0 */
+    arm32_emit_u32(c, 0xE8BD4800u); /* LDMIA sp!, {r11, lr} */
+    arm32_emit_u32(c, 0xE12FFF1Eu); /* BX lr */
+}
+

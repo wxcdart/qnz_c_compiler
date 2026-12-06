@@ -3,7 +3,6 @@
  * Included directly into src/zero_cc/isa/aarch32.c
  */
 
-static const char *aarch32_get_hw_reg_name(int phys_reg);
 static void aarch32_emit_mov_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out);
 static void aarch32_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 static void aarch32_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
@@ -136,7 +135,7 @@ static void aarch32_emit_stack_guard_check_asm(ZeroCCCompiler *c, int32_t slot_o
     fprintf(out, "\tcmp\tr12, r12\n");
     fprintf(out, "\tbne\t__stack_chk_fail\n");
 }
-static const char *aarch32_get_hw_reg_name(int phys_reg) {
+const char *aarch32_get_hw_reg_name(int phys_reg) {
     static const char *names[16] = {"r0","r1","r2","r3","r4","r5","r6","r7",
                                      "r8","r9","r10","r11","r12","sp","lr","pc"};
     if (phys_reg >= 0 && phys_reg < 16) return names[phys_reg];

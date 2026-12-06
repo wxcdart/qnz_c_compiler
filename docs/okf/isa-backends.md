@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T19:35:27Z
+timestamp: 2026-12-06T20:04:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -15,7 +15,7 @@ status: active
 ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src/zero_cc/isa/isa_backend.h`), supporting four architecture families (5 targets):
 - **x86-64**: `src/zero_cc/isa/x86/x86_64.c` (JIT binary emission; the AVX-512 raw emitters live in `x86_64_avx512.c` and the packed 128-bit and 256-bit vector ALU emitters (SSE and AVX/AVX2: `x86_emit_vaddps` through `x86_emit_v256_pxor`) in `x86_64_vec.c`, the 128-bit helpers (horizontal reductions, lane insert, strided load/store, gather/scatter, select, compare) in `x86_64_vec128.c`, all declared in `x86_64_internal.h`) & `src/zero_cc/isa/x86/x86_64_asm.c` (AOT `.s` assembly emission; the AVX-512 text emitters live in `x86_64_asm_avx512.c` and the text twins of the packed 128-bit/256-bit vector, scalar convert and 128-bit helper emitters (`x86_emit_vaddps_asm` through `x86_emit_v256_pxor_asm`) in `x86_64_asm_vec.c`, and the GNU `__int128` and inline-asm text emitters in `x86_64_asm_ext.c`, all declared in `x86_64_asm_internal.h`)
 - **AArch64**: `src/zero_cc/isa/aarch64/aarch64.c` (raw emitters; the NEON, SVE and 128-bit vector helper emitters live in `aarch64_vec.c`, with the shared `arm64_emit_u32` in `aarch64_internal.h`) & `src/zero_cc/isa/aarch64/aarch64_asm.c` (text emitters; the NEON, SVE and 128-bit vector text emitters live in `aarch64_asm_vec.c`)
-- **AArch32 (ARMv7-A & Thumb-2 Cortex-M)**: `src/zero_cc/isa/aarch32.c` & `src/zero_cc/isa/aarch32_asm.c` (Sprint 185 ARM32 MC/AOT; Sprint 275 Thumb-2 `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx`)
+- **AArch32 (ARMv7-A & Thumb-2 Cortex-M)**: `src/zero_cc/isa/aarch32.c` & `src/zero_cc/isa/aarch32_asm.c` (Sprint 357 split: the VFP scalar and 64-bit pair emitters live in `aarch32_fp64.c`; syscall, trap, overflow, ASan, stack and the nested-function trampoline stub live in `aarch32_sys.c`; shared encoders and prototypes in `aarch32_internal.h`; aarch32.c 2424 to 1168 lines) (Sprint 185 ARM32 MC/AOT; Sprint 275 Thumb-2 `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx`)
 - **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv/riscv64.c` & `src/zero_cc/isa/riscv/riscv_asm.c`
 - **RISC-V (RV32GC / RV32I Soft-Float)**: `src/zero_cc/isa/riscv/riscv32.c` (Sprint 170 rv32 i64 GPR64 pairs; Sprint 276 freestanding soft-float runtime in `zero_rt_riscv32.a`)
 - **Shared RISC-V encoders**: `src/zero_cc/isa/riscv/riscv_common.h`
