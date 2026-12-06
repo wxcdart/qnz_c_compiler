@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T14:11:36Z
+timestamp: 2026-12-06T14:27:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2229,3 +2229,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `ir-and-regalloc.md`
 - Sprint 346: opcode name table moved to ir_opcode_names.h, 5 missing rows added, OP__COUNT sentinel, opcode_table_check.py
+
+## 2026-12-06 — Updated `ir-and-regalloc.md`
+- Sprint 347: opcode classifiers moved to ir_opcode_class.h; all classifier switches (is_float/is_simd/is_evex_vec/op_flags, narrow-int, cfg terminal/branch) exhaustive over 507 opcodes, no default: - -Wswitch tripwire like 346's name table

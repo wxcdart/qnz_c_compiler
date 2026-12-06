@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-06T14:11:36Z
+timestamp: 2026-12-06T14:27:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -37,6 +37,10 @@ Each `Instr` in `c->ir_arena` has:
 
 - `ir_opcode_name()` moved to `src/zero_cc/ir/ir_opcode_names.h`: one `case` row per `Opcode`, no `default:`, so `-Wswitch` (in `-Wall`) warns when a new opcode has no row. The enum ends with an `OP__COUNT` sentinel (not an opcode). Five opcodes had no row and printed as `UNKNOWN` in IR dumps and verifier messages (`OP_PARAM_LOAD`, `OP_CALLEE_SAVE_STORES`, `OP_CALLEE_SAVE_LOADS`, `OP_CALL_ARG`, `OP_TLS_LEA`); they now have names.
 - `tools/verify/opcode_table_check.py` (`make test-opcode-table`, CI step) checks enum and table agree: one row per opcode, name equals the enumerator without `OP_`, no stale rows, no `default:`, `OP__COUNT` last. Currently 507 opcodes. Later stages (per-opcode arity/flags rows, `_Static_assert` on the table, exhaustive switches in the backends) are not done.
+
+### Opcode classifiers, stage 2 of registration completeness (Sprint 347)
+
+- The opcode classifiers `ir_opcode_is_float()`, `ir_opcode_is_simd()`, `ir_opcode_is_evex_vec()`, the `IR_OPF_*` flag bits and `ir_op_flags()` moved from `ir.h` to `src/zero_cc/ir/ir_opcode_class.h` (included by `ir.h`), and every classifier switch now lists all 507 `Opcode` enumerators plus `OP__COUNT` with no `default:`. `zc_op_can_define_narrow_int()` (ir.h) and the `cfg_is_terminal()` / `cfg_is_branch()` predicates (opt/cfg.c) are exhaustive the same way. A new opcode added without a classification is now a `-Wswitch` warning in each of these switches, matching the name-table tripwire from Sprint 346. Per-opcode arity rows, a `_Static_assert` on the table and exhaustive backend emit switches are not done; the small pattern switch in `zc_next_canonicalizes()` keeps its `default:` by design (it matches only the six SEXT/ZEXT ops).
 
 ### Parameter Promotion (`OP_PARAM_LOAD`)
 
