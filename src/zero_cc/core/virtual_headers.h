@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "zero_cc/types/type_system.h"
+#include "zero_cc/core/virtual_headers_avx512_fill.h"
 
 /* Freestanding C99 math.h (double + float families; the `long double`
  * family is intentionally omitted - ZeroCC models long double as double,
@@ -1982,7 +1983,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "static inline __m512i _mm512_maskz_permutex2var_epi8(__mmask64 __k, __m512i __a, __m512i __i, __m512i __b) { __v64qu __r = (__v64qu)_mm512_permutex2var_epi8(__a, __i, __b); for (int j = 0; j < 64; j++) if (!((__k >> j) & 1)) __r[j] = 0; return (__m512i)__r; }\n"
             "static inline __m512i _mm512_mask_permutex2var_epi8(__m512i __a, __mmask64 __k, __m512i __i, __m512i __b) { __v64qu __r = (__v64qu)_mm512_permutex2var_epi8(__a, __i, __b), __o = (__v64qu)__a; for (int j = 0; j < 64; j++) if (!((__k >> j) & 1)) __r[j] = __o[j]; return (__m512i)__r; }\n"
             "#endif\n"
-            "#if !defined(__AVX512BF16__) || defined(__ZEROCC__)\n"
+            ZC_AVX512_FILL_SRC
             "typedef short __m512bh __attribute__((__vector_size__(64)));\n"
             "#endif\n"
             "#if defined(__AVX512BF16__)\n"

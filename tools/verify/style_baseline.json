@@ -2,7 +2,7 @@
  "max_lines": {
   "src/main.c": 2221,
   "src/zero_cc/core/preprocessor.c": 2328,
-  "src/zero_cc/core/virtual_headers.h": 2882,
+  "src/zero_cc/core/virtual_headers.h": 2881,
   "src/zero_cc/ir/asm_emitter.c": 3153,
   "src/zero_cc/ir/ast_lowering.c": 2189,
   "src/zero_cc/ir/ast_lowering_assign.c": 2947,

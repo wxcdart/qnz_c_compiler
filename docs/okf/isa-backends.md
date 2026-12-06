@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T12:50:29Z
+timestamp: 2026-12-06T13:33:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -293,6 +293,7 @@ When loop vectorization emits packed vector opcodes (`OP_VLOAD`, `OP_VSTORE`, `O
     - Comparisons: `_mm512_cmpeq_epi32_mask`, `_mm512_cmplt_epi32_mask`, `_mm512_cmpgt_epi32_mask`, etc.
     - Masked moves: `_mm512_mask_mov_epi32`, `_mm512_maskz_mov_epi32`, `_mm512_mask_mov_epi64`, `_mm512_maskz_mov_epi64`.
   - Fallback emulation: bit-level scalar loops handling full 512-bit integer arithmetic, masking, and comparisons on hosts lacking AVX-512 hardware.
+  - Sprint 341 fill: 75 more integer intrinsics (min/max epi8/16, epu8/16, abs, blend epi8/16, and/or/xor/andnot epi32/64, lzcnt, permutexvar, permutex2var, with mask/maskz forms) are portable vector-extension C in `src/zero_cc/core/virtual_headers_avx512_fill.h`, spliced into the immintrin.h text. They are C fallbacks (the backend picks instructions), not dedicated EVEX opcodes. `test/jit/avx512_fill_test.c` matches gcc at -O0 and -O2.
 - **Auto-Vectorizer Scaling**:
   - `opt_auto_vectorize` maps 32-bit integer loop operations to `OP_V512_PADDD`, `OP_V512_PSUBD`, `OP_V512_PMULLD`, `OP_V512_PANDD`, `OP_V512_PORD`, `OP_V512_PXORD` when `has_avx512f` is active.
 

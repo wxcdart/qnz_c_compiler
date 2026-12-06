@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T13:13:11Z
+timestamp: 2026-12-06T13:33:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2211,3 +2211,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `build-and-verification.md`
 - Sprint 340: undeclared _mm*_ intrinsic calls are a compile error
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 341: 75 AVX-512 integer intrinsics filled as portable C in virtual_headers_avx512_fill.h; avx512_fill_test.c added
