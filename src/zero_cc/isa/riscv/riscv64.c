@@ -3,10 +3,10 @@
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/asm_emitter.h"
-#include "zero_cc/isa/riscv_asm.c"  /* Include assembly emission functions */
+#include "zero_cc/isa/riscv/riscv_asm.c"  /* Include assembly emission functions */
 
 /* Shared encoders/helpers live in riscv_common.h (Sprint 114 split). */
-#include "zero_cc/isa/riscv_common.h"
+#include "zero_cc/isa/riscv/riscv_common.h"
 
 /* RISC-V RV64 backend implementation */
 void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);  /* fwd (big frames); extern: also used by riscv32.c prologue */

@@ -13,7 +13,7 @@
  * keeps a single definition of every shared emitter in riscv64.c.
  * ========================================================================= */
 #include "zero_cc/isa/isa_backend.h"
-#include "zero_cc/isa/riscv_common.h"
+#include "zero_cc/isa/riscv/riscv_common.h"
 
 /* Shared 64-bit immediate loader (also used by the RV32 prologue for
  * large frames); defined in riscv64.c. */

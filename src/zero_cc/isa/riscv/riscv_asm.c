@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
-#include "zero_cc/isa/riscv_common.h"
+#include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
 

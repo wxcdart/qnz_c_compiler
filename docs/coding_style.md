@@ -87,7 +87,7 @@ in one step, keeping a `zero_cc.h` shim for compatibility.
 ### 2.4 `.c`-file includes
 
 Three ISA backends `#include` their text-emitter `.c` file
-(`"zero_cc/isa/riscv_asm.c"`) to pull static emission helpers into the raw
+(`"zero_cc/isa/riscv/riscv_asm.c"`) to pull static emission helpers into the raw
 emitter's translation unit. This is an established pattern; keep it
 root-relative like everything else.
 

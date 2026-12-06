@@ -103,7 +103,7 @@ According to the RISC-V ILP32 psABI:
    - On 32-bit RISC-V (ILP32), `long` and `unsigned long` are 32 bits (4 bytes), while `long long` and `unsigned long long` are 64 bits (8 bytes).
    - Scoped type resolution in `registry.h`, `type_info.h`, `type_parser.h`, `definitions.h`, `decl_local.c`, `decl_struct.c`, `zero_cc_declarator_stack.h`, and `ast_lowering_binop.c` to ensure single `long` maps to `TYPE_INT32`/`TYPE_UINT32` on RV32, preventing ABI parameter misalignment with libc `printf("%ld", ...)` or `long` parameters.
 6. **ASM Emitter Multiplier Fix**:
-   - `riscv_emit_mul64_asm` in `src/zero_cc/isa/riscv_asm.c` was corrected to emit `mulhu` (unsigned high multiply) rather than `mulh` for `P0.hi = alo * blo`, matching the raw emitter in `riscv64.c`.
+   - `riscv_emit_mul64_asm` in `src/zero_cc/isa/riscv/riscv_asm.c` was corrected to emit `mulhu` (unsigned high multiply) rather than `mulh` for `P0.hi = alo * blo`, matching the raw emitter in `riscv64.c`.
 
 ### Phase 2 Verification
 - Verified with `test/jit/rv32_abi.c` across 5 test suites (direct 64-bit params/returns, even-odd register alignment, stack spilling, variadic `printf %lld`, and intermixed 32/64-bit arguments).

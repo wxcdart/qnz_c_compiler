@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T12:48:17Z
+timestamp: 2026-12-06T12:50:29Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -16,9 +16,9 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **x86-64**: `src/zero_cc/isa/x86/x86_64.c` (JIT binary emission; the AVX-512 raw emitters live in `x86_64_avx512.c` and the packed 128-bit and 256-bit vector ALU emitters (SSE and AVX/AVX2: `x86_emit_vaddps` through `x86_emit_v256_pxor`) in `x86_64_vec.c`, the 128-bit helpers (horizontal reductions, lane insert, strided load/store, gather/scatter, select, compare) in `x86_64_vec128.c`, all declared in `x86_64_internal.h`) & `src/zero_cc/isa/x86/x86_64_asm.c` (AOT `.s` assembly emission; the AVX-512 text emitters live in `x86_64_asm_avx512.c` and the text twins of the packed 128-bit/256-bit vector, scalar convert and 128-bit helper emitters (`x86_emit_vaddps_asm` through `x86_emit_v256_pxor_asm`) in `x86_64_asm_vec.c`, and the GNU `__int128` and inline-asm text emitters in `x86_64_asm_ext.c`, all declared in `x86_64_asm_internal.h`)
 - **AArch64**: `src/zero_cc/isa/aarch64/aarch64.c` (raw emitters; the NEON, SVE and 128-bit vector helper emitters live in `aarch64_vec.c`, with the shared `arm64_emit_u32` in `aarch64_internal.h`) & `src/zero_cc/isa/aarch64/aarch64_asm.c` (text emitters; the NEON, SVE and 128-bit vector text emitters live in `aarch64_asm_vec.c`)
 - **AArch32 (ARMv7-A & Thumb-2 Cortex-M)**: `src/zero_cc/isa/aarch32.c` & `src/zero_cc/isa/aarch32_asm.c` (Sprint 185 ARM32 MC/AOT; Sprint 275 Thumb-2 `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx`)
-- **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv64.c` & `src/zero_cc/isa/riscv_asm.c`
-- **RISC-V (RV32GC / RV32I Soft-Float)**: `src/zero_cc/isa/riscv32.c` (Sprint 170 rv32 i64 GPR64 pairs; Sprint 276 freestanding soft-float runtime in `zero_rt_riscv32.a`)
-- **Shared RISC-V encoders**: `src/zero_cc/isa/riscv_common.h`
+- **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv/riscv64.c` & `src/zero_cc/isa/riscv/riscv_asm.c`
+- **RISC-V (RV32GC / RV32I Soft-Float)**: `src/zero_cc/isa/riscv/riscv32.c` (Sprint 170 rv32 i64 GPR64 pairs; Sprint 276 freestanding soft-float runtime in `zero_rt_riscv32.a`)
+- **Shared RISC-V encoders**: `src/zero_cc/isa/riscv/riscv_common.h`
 - **Backend registry**: `src/zero_cc/isa/backend_registry.c`
 
 ## Lazy Backend Initialization
@@ -206,9 +206,9 @@ When loop vectorization emits packed vector opcodes (`OP_VLOAD`, `OP_VSTORE`, `O
 
 - **AArch64 128-bit NEON Raw MC Emission**: `aarch64_emit_vload` and `aarch64_emit_vstore` in `src/zero_cc/isa/aarch64/aarch64.c` emit authentic 128-bit `ldr q` (`0x3DC00000` / `0x3CC00000`) and `str q` (`0x3D800000` / `0x3C800000`). Handles scaled 12-bit unsigned offsets (multiples of 16), unscaled 9-bit signed offsets, and scratch register `x16` computation for unaligned or large offsets.
 - **RISC-V RVV 1.0 Raw MC & Text Assembly Emission**:
-  - `src/zero_cc/isa/riscv64.c` implements authentic RVV 1.0 vector machine code emission with explicit vector configuration: `vsetivli zero, 4, e32, m1, ta, ma` (`0xCD027057`) for 4x32-bit single-precision floats and 32-bit integers, and `vsetivli zero, 2, e64, m1, ta, ma` (`0xCD817057`) for 2x64-bit double-precision floats.
+  - `src/zero_cc/isa/riscv/riscv64.c` implements authentic RVV 1.0 vector machine code emission with explicit vector configuration: `vsetivli zero, 4, e32, m1, ta, ma` (`0xCD027057`) for 4x32-bit single-precision floats and 32-bit integers, and `vsetivli zero, 2, e64, m1, ta, ma` (`0xCD817057`) for 2x64-bit double-precision floats.
   - Implements `emit_vload`, `emit_vstore`, `emit_vaddps` (`vfadd.vv`), `emit_vsubps` (`vfsub.vv`), `emit_vmulps` (`vfmul.vv`), `emit_vdivps` (`vfdiv.vv`), `emit_vaddpd`, `emit_vsubpd`, `emit_vmulpd`, `emit_vdivpd`, `emit_vpaddd` (`vadd.vv`), `emit_vpsubd` (`vsub.vv`), `emit_vpmulld` (`vmul.vv`), `emit_vandps` (`vand.vv`), `emit_vorps` (`vor.vv`), `emit_vxorps` (`vxor.vv`), and `emit_vmovaps` (`vmv.v.v`).
-  - Text assembly emission in `src/zero_cc/isa/riscv_asm.c` accumulates non-zero offsets into scratch register `t5` before emitting `vle32.v` / `vse32.v`, conforming to GNU assembler syntax which rejects immediate displacements on vector memory instructions.
+  - Text assembly emission in `src/zero_cc/isa/riscv/riscv_asm.c` accumulates non-zero offsets into scratch register `t5` before emitting `vle32.v` / `vse32.v`, conforming to GNU assembler syntax which rejects immediate displacements on vector memory instructions.
 - **Multi-ISA Raw MC Vector Bitwise Emission (Sprint 197 Track 1)**:
   - Added native raw machine code emitters for `OP_VANDPS`, `OP_VORPS`, `OP_VXORPS` to `ZeroCCISABackend` (`emit_vandps`, `emit_vorps`, `emit_vxorps`):
     - x86-64: `0x0F 0x54` (`andps`), `0x0F 0x56` (`orps`), `0x0F 0x57` (`xorps`) with ModR/M and operand swap/move when `dst != src1`.
@@ -640,11 +640,11 @@ ZeroCC implements the standard RISC-V Vector Extension (RVV 1.0 — `Zve32x` / `
 - **Virtual Header (`<riscv_vector.h>`)**: Virtual header in `src/zero_cc/core/virtual_headers.h` providing vector types (`vint8m1_t`..`vint64m1_t`, `vuint8m1_t`..`vuint64m1_t`, `vfloat32m1_t`, `vfloat64m1_t`, `vbool*`), vector length configuration (`__riscv_vsetvl_e*`, `__riscv_vsetvlmax_e*`), unit-stride loads/stores (`__riscv_vle*`, `__riscv_vse*`), strided loads/stores (`__riscv_vlse*`, `__riscv_vsse*`), indexed unordered loads/stores (`__riscv_vluxei*`, `__riscv_vsuxei*`), vector arithmetic (`vadd`, `vsub`, `vmul`, `vdiv`, `vfadd`, `vfsub`, `vfmul`, `vfdiv`), bitwise logic (`vand`, `vor`, `vxor`), comparisons (`vmseq`, `vmslt`, `vmfeq`, `vmflt`), reductions (`vredsum`, `vfredusum`), broadcasts (`vmv_v_x`, `vfmv_v_f`), and scalar extracts (`vmv_x_s`, `vfmv_f_s`).
 - **Software Simulation Fallback**: Builtins lower to scalar/lane simulation on non-RVV hosts and JIT runs, allowing portable execution of vector intrinsics including strided and indexed gather/scatter operations.
 - **Hardware Codegen & Vector State Invariants**:
-  - `src/zero_cc/isa/riscv64.c`: Direct binary MC emission for RVV 1.0 instructions:
+  - `src/zero_cc/isa/riscv/riscv64.c`: Direct binary MC emission for RVV 1.0 instructions:
     - Unit-stride: `vle<eew>.v` (`0x02000007`), `vse<eew>.v` (`0x02000027`)
     - Strided: `vlse<eew>.v` (`0x0A000007`), `vsse<eew>.v` (`0x0A000027`)
     - Indexed: `vluxei<eew>.v` (`0x06000007`), `vsuxei<eew>.v` (`0x06000027`)
-  - `src/zero_cc/isa/riscv_asm.c`: Textual assembly emission using standard GNU as RVV syntax (`vlse32.v vd, (rs1), rs2`, `vsse32.v vs3, (rs1), rs2`, `vluxei32.v vd, (rs1), vs2`, `vsuxei32.v vs3, (rs1), vs2`).
+  - `src/zero_cc/isa/riscv/riscv_asm.c`: Textual assembly emission using standard GNU as RVV syntax (`vlse32.v vd, (rs1), rs2`, `vsse32.v vs3, (rs1), rs2`, `vluxei32.v vd, (rs1), vs2`, `vsuxei32.v vs3, (rs1), vs2`).
   - Store instruction liveness invariant: `OP_RVV_VSSE` and `OP_RVV_VSUXEI` treat `temp_dest` as vector value USE (not definition), preventing incorrect SSA def tracking and clobbers.
   - Default `vsetivli zero, <lanes>, e<esz>, m1, ta, ma` insertion ensures active `vtype.sew` and `vl` state before vector operations; bypassed when `c->rvv_dynamic_vl` is active (set on dynamic `OP_RVV_VSETVLI` in scalable vector loops).
   - Scalar float conversion: `fcvt.s.d` ensures single-precision values are NaN-boxed into 64-bit FP registers before `vfmv.v.f`, and `fcvt.d.s` restores extracted scalars to double precision.
@@ -823,3 +823,4 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
 - Sprint 316: aarch64 SVE integer compare (CMPGT/CMPEQ, machine-code twin) base encodings no longer carry the 32-bit size bit (0x24008010 and 0x2400a000 before the esz field), so esz 0..3 produce the correct element size instead of always .s. sve_pred_spill_test pins the cmp words for esz 0..3. Predicate-logic builtins (svand_b_z and friends) are deferred to the next SVE sprint.
 - Sprint 317: SVE predicate-logic builtins svand_b_z, svorr_b_z, sveor_b_z and svnot_b_z, all lowered from `__builtin_zerocc_sve_plog(op, pg, a, b)` and computing `pg & (a OP b)` (svnot uses `a XOR pg`). Under `-msve` the lowering fills P1/P2/P3 from the three predicate slots and emits OP_SVE_PSTORE with imm = op + 1, which the shared helper in sve_pred_emit.h turns into `AND/ORR/EOR P4.B, P1/Z, P2.B, P3.B` (0x25004000, 0x25804000, 0x25004200) before the STR of P4, in both the machine-code and text emitters; no new opcode. Without `-msve` it works on the 64-bit lane masks. New qemu test sve_pred_logic, run at VL 128/256/512 in both modes.
 - Sprint 338: stage F split, the AArch64 text (GAS) NEON, SVE and 128-bit vector emitters (68 functions, aarch64_emit_vload_asm through aarch64_emit_sve_qsub_asm) move from aarch64_asm.c (2339 to 1626 lines) into aarch64_asm_vec.c. Code moved verbatim (static dropped, prototypes in aarch64_internal.h). -S and -c output is byte-identical to the pre-change build.
+- Sprint 339: stage F move, the RISC-V backend (riscv64.c, riscv32.c, riscv_asm.c, riscv_common.h) moves into src/zero_cc/isa/riscv/, the same shape as the x86 (321) and AArch64 (336) moves. Pure move: only include paths, the Makefile object paths, the SIZ001 baseline keys, the README tree line and OKF page paths change; -S and -c output is identical to the pre-move build.
