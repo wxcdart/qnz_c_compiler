@@ -20,6 +20,12 @@ for f in test/sve_qemu/*.c test/jit/sve_test.c; do
   done
  done
 done
-rm -f $out $out.log
+# Cost model (Sprint 320): a loop of at most one 128-bit vector stays scalar under -msve, longer ones use WHILELT.
+cm() { $ZC -O3 --target aarch64 -msve -Wno-sve-fallback -S "$1" -o $out.s 2>/dev/null; grep -c whilelt $out.s; }
+printf 'int a[64],b[64],c[64];\nvoid f(void){for(int i=0;i<4;i++)c[i]=a[i]+b[i];}\nint main(void){f();return 0;}\n' > $out.short.c
+printf 'int a[64],b[64],c[64];\nvoid f(void){for(int i=0;i<37;i++)c[i]=a[i]+b[i];}\nint main(void){f();return 0;}\n' > $out.long.c
+if [ "$(cm $out.short.c)" != 0 ]; then echo "FAIL cost model: 4-element loop used whilelt"; fail=1; fi
+if [ "$(cm $out.long.c)" = 0 ]; then echo "FAIL cost model: 37-element loop did not use whilelt"; fail=1; fi
+rm -f $out $out.log $out.s $out.short.c $out.long.c
 [ $fail -eq 0 ] && echo "sve_qemu: $n runs ok"
 exit $fail

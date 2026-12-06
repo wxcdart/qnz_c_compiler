@@ -1470,7 +1470,7 @@ static void analyze_loop_for_vectorization_full(VectorizationStateFull *state, L
                     has_fp = r_fp;
                 }
 
-                if (target_supports_scalable && trip > 0) {
+                if (target_supports_scalable && trip > 0 && !zc_sve_short_trip(has_sve, trip, has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4)) {
                     bound_ok = true;
                     vinfo->is_scalable = true;
                     vinfo->is_rvv = has_rvv;
@@ -2591,7 +2591,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             cur_var_t = ct;
         }
 
-        int esz = vinfo->is_double ? 3 : 2;
+        int esz = vinfo->is_double ? 3 : (vinfo->elem_size == 2) ? 1 : (vinfo->elem_size == 1) ? 0 : 2;
         int step_t = -1;
 
         if (vinfo->is_rvv) {
@@ -3230,7 +3230,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         ir_insert_at(c, (size_t)ins_pos++, lbl);
 
         int scalar_red_t = zc_alloc_temp(c);
-        int esz = vinfo->is_double ? 3 : 2;
+        int esz = vinfo->is_double ? 3 : (vinfo->elem_size == 2) ? 1 : (vinfo->elem_size == 1) ? 0 : 2;
         int is_fp = vinfo->is_reduction_fp ? 1 : 0;
         Instr hadd = {
             .op = OP_V128_HADD,

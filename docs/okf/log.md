@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T00:36:21Z
+timestamp: 2026-12-06T00:43:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2145,3 +2145,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 319: SVE vectorizer sum-reduction miscompile fixed
+
+## 2026-12-06 — Updated `optimization-passes.md`
+- Sprint 320: SVE vectorizer short-trip cost model, int8/int16 element size fix

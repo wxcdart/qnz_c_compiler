@@ -75,6 +75,11 @@ typedef struct {
     int cond_diamond_count;    /* Number of detected conditional diamonds */
 } VectorizationInfo;
 
+/* SVE cost model: the vector length is unknown at compile time but at least 128 bits, so a
+ * loop of at most one 128-bit vector (16 / esz elements) never runs a second predicated
+ * iteration at any length. WHILELT, CNT and the predicated body then only add overhead. */
+static inline bool zc_sve_short_trip(bool is_sve, int64_t trip, int esz) { return is_sve && trip <= 16 / esz; }
+
 /* Instructions inserted ahead of a loop body also move the recorded reduction indices. */
 static inline void zc_vec_shift_red(VectorizationInfo *v, int from, int n) {
     if (v->red_load_idx >= from) v->red_load_idx += n;
