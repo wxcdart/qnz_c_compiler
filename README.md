@@ -87,7 +87,7 @@ zero_cc/
 │       ├─ semantic/       # Semantic analysis: types, scopes, diagnostics
 │       ├─ ir/             # IR, AST→IR lowering, linear-scan regalloc, ABI classify, asm/machine emitters
 │       ├─ opt/            # IR passes + CFG/dominators
-│       ├─ isa/            # TargetTraits + Backend vtable; x86/ (x86-64, split into core, AVX-512, ext, inline-asm files), aarch64, aarch32, riscv (64/32)
+│       ├─ isa/            # TargetTraits + Backend vtable; x86/ (x86-64, split into core, AVX-512, ext, inline-asm files), aarch64/ (AArch64 raw and text emitters), aarch32, riscv (64/32)
 │       ├─ simd/           # Vector support: builtins/ (intrinsic lowering), vectorize/ (loop auto-vectorizer), slp/
 │       ├─ jit/            # JIT image build/merge, ELF emission, TLS backend
 │       ├─ linker/         # Own ELF64/ELF32 static linker, linker scripts (LMA/VMA), ar writer

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T11:51:11Z
+timestamp: 2026-12-06T11:59:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2196,3 +2196,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `inline-assembly-roadmap.md`
 - Sprint 335: fix the asm_goto -S -O2/-O3 crash. compile.c cloned static bodies with GNU asm into the TU arena for LTO/IPCP, but the asm payload operand refs point into the original arena, so the prescan followed a self-referencing ref until stack overflow. Bodies with asm are no longer cloned for LTO/IPCP. make test-asm passes 72/72 (it failed on asm_goto at -O2 and -O3 before).
+
+## 2026-12-06 — Updated `isa-backends.md`
+- Sprint 336: stage F move, the AArch64 backend moves into src/zero_cc/isa/aarch64/ (aarch64.c and aarch64_asm.c). Pure move: only the include path in aarch64.c, the Makefile object path, the SIZ001 baseline keys, the README tree line and OKF page paths change; -S and -c output identical to the pre-move build.

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T11:38:28Z
+timestamp: 2026-12-06T11:59:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -14,7 +14,7 @@ status: active
 
 ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src/zero_cc/isa/isa_backend.h`), supporting four architecture families (5 targets):
 - **x86-64**: `src/zero_cc/isa/x86/x86_64.c` (JIT binary emission; the AVX-512 raw emitters live in `x86_64_avx512.c` and the packed 128-bit and 256-bit vector ALU emitters (SSE and AVX/AVX2: `x86_emit_vaddps` through `x86_emit_v256_pxor`) in `x86_64_vec.c`, the 128-bit helpers (horizontal reductions, lane insert, strided load/store, gather/scatter, select, compare) in `x86_64_vec128.c`, all declared in `x86_64_internal.h`) & `src/zero_cc/isa/x86/x86_64_asm.c` (AOT `.s` assembly emission; the AVX-512 text emitters live in `x86_64_asm_avx512.c` and the text twins of the packed 128-bit/256-bit vector, scalar convert and 128-bit helper emitters (`x86_emit_vaddps_asm` through `x86_emit_v256_pxor_asm`) in `x86_64_asm_vec.c`, and the GNU `__int128` and inline-asm text emitters in `x86_64_asm_ext.c`, all declared in `x86_64_asm_internal.h`)
-- **AArch64**: `src/zero_cc/isa/aarch64.c` & `src/zero_cc/isa/aarch64_asm.c`
+- **AArch64**: `src/zero_cc/isa/aarch64/aarch64.c` & `src/zero_cc/isa/aarch64/aarch64_asm.c`
 - **AArch32 (ARMv7-A & Thumb-2 Cortex-M)**: `src/zero_cc/isa/aarch32.c` & `src/zero_cc/isa/aarch32_asm.c` (Sprint 185 ARM32 MC/AOT; Sprint 275 Thumb-2 `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx`)
 - **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv64.c` & `src/zero_cc/isa/riscv_asm.c`
 - **RISC-V (RV32GC / RV32I Soft-Float)**: `src/zero_cc/isa/riscv32.c` (Sprint 170 rv32 i64 GPR64 pairs; Sprint 276 freestanding soft-float runtime in `zero_rt_riscv32.a`)
@@ -204,7 +204,7 @@ When loop vectorization emits packed vector opcodes (`OP_VLOAD`, `OP_VSTORE`, `O
 
 ### Target SIMD Implementation & Register Allocator Integration (Sprint 179)
 
-- **AArch64 128-bit NEON Raw MC Emission**: `aarch64_emit_vload` and `aarch64_emit_vstore` in `src/zero_cc/isa/aarch64.c` emit authentic 128-bit `ldr q` (`0x3DC00000` / `0x3CC00000`) and `str q` (`0x3D800000` / `0x3C800000`). Handles scaled 12-bit unsigned offsets (multiples of 16), unscaled 9-bit signed offsets, and scratch register `x16` computation for unaligned or large offsets.
+- **AArch64 128-bit NEON Raw MC Emission**: `aarch64_emit_vload` and `aarch64_emit_vstore` in `src/zero_cc/isa/aarch64/aarch64.c` emit authentic 128-bit `ldr q` (`0x3DC00000` / `0x3CC00000`) and `str q` (`0x3D800000` / `0x3C800000`). Handles scaled 12-bit unsigned offsets (multiples of 16), unscaled 9-bit signed offsets, and scratch register `x16` computation for unaligned or large offsets.
 - **RISC-V RVV 1.0 Raw MC & Text Assembly Emission**:
   - `src/zero_cc/isa/riscv64.c` implements authentic RVV 1.0 vector machine code emission with explicit vector configuration: `vsetivli zero, 4, e32, m1, ta, ma` (`0xCD027057`) for 4x32-bit single-precision floats and 32-bit integers, and `vsetivli zero, 2, e64, m1, ta, ma` (`0xCD817057`) for 2x64-bit double-precision floats.
   - Implements `emit_vload`, `emit_vstore`, `emit_vaddps` (`vfadd.vv`), `emit_vsubps` (`vfsub.vv`), `emit_vmulps` (`vfmul.vv`), `emit_vdivps` (`vfdiv.vv`), `emit_vaddpd`, `emit_vsubpd`, `emit_vmulpd`, `emit_vdivpd`, `emit_vpaddd` (`vadd.vv`), `emit_vpsubd` (`vsub.vv`), `emit_vpmulld` (`vmul.vv`), `emit_vandps` (`vand.vv`), `emit_vorps` (`vor.vv`), `emit_vxorps` (`vxor.vv`), and `emit_vmovaps` (`vmv.v.v`).
@@ -629,8 +629,8 @@ ZeroCC implements scalable vector length support for AArch64 via ARM SVE and SVE
 - **ACLE Header (`<arm_sve.h>`)**: Virtual header in `src/zero_cc/core/virtual_headers.h` providing ACLE vector types (`svint8_t`..`svint64_t`, `svuint8_t`..`svuint64_t`, `svfloat32_t`, `svfloat64_t`, `svbool_t`), vector length helpers (`svcntb`, `svcnth`, `svcntw`, `svcntd`), predication constructors (`svptrue_b*`, `svpfalse_b`, `svwhilelt_b*`), predicate-driven memory access (`svld1_*`, `svst1_*`), arithmetic (`svadd_*`, `svsub_*`, `svmul_*`, `svdiv_*`), bitwise logic (`svand_*`, `svorr_*`, `sveor_*`), comparisons (`svcmpeq_*`, `svcmpgt_*`), reductions (`svaddv_*`), and SVE2 saturating arithmetic (`svqadd_*`, `svqsub_*`).
 - **Software Emulation Fallback & JIT**: On x86-64 native and targets without hardware SVE, builtins lower to 512-bit vector simulation (16 lanes of 32-bit elements, 8 lanes of 64-bit elements, etc.) with predication masking.
 - **AArch64 Hardware Emission**:
-  - `src/zero_cc/isa/aarch64_asm.c`: Formats textual SVE instructions (`ptrue`, `pfalse`, `whilelt`, `cntb/w/d`, `ld1b/w/d`, `st1b/w/d`, `add`, `sub`, `mul`, `fdiv`, `and`, `orr`, `eor`, `cmpeq/cmpgt`, `uaddv/faddv`, `sqadd/sqsub`).
-  - `src/zero_cc/isa/aarch64.c`: Emits raw machine code for SVE instructions. Predicated arithmetic operations (`add`, `sub`, `mul`, `div`) use exact SVE encodings with `(pg & 7) << 10`, `(zm & 0x1F) << 5`, and `zd & 0x1F`, and register copy via `0x04603000` (ORR).
+  - `src/zero_cc/isa/aarch64/aarch64_asm.c`: Formats textual SVE instructions (`ptrue`, `pfalse`, `whilelt`, `cntb/w/d`, `ld1b/w/d`, `st1b/w/d`, `add`, `sub`, `mul`, `fdiv`, `and`, `orr`, `eor`, `cmpeq/cmpgt`, `uaddv/faddv`, `sqadd/sqsub`).
+  - `src/zero_cc/isa/aarch64/aarch64.c`: Emits raw machine code for SVE instructions. Predicated arithmetic operations (`add`, `sub`, `mul`, `div`) use exact SVE encodings with `(pg & 7) << 10`, `(zm & 0x1F) << 5`, and `zd & 0x1F`, and register copy via `0x04603000` (ORR).
   - Predicate spill model (Sprint 315, `-msve` only): `svbool_t` is a 64-byte vector, the address of a frame slot. A definition builds the predicate in P1 (compare results in P2) and stores it with `OP_SVE_PSTORE` (`STR Pn,[Xm]`); a consumer loads it back into P1 with `OP_SVE_PLOAD` and keeps P0 all-true for internal vector slot transfers. Instr.cond carries the predicate numbers (low nibble governing, high nibble result). Without `-msve` `svbool_t` stays a 64-bit lane mask.
   - Active predicate registers bind to `p0`, and predicate bitmasks compute into GPRs for standard C logic and control flow. `OP_SVE_CNT` destination temporary is classified as `REG_CLASS_GPR`.
 

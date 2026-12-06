@@ -4,7 +4,7 @@
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/asm_emitter.h"
-#include "zero_cc/isa/aarch64_asm.c"
+#include "zero_cc/isa/aarch64/aarch64_asm.c"
 
 /* ARM64 register info */
 static ISARegInfo aarch64_regs = {
