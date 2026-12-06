@@ -77,4 +77,63 @@ void riscv_emit_rvv_vfmv_v_f_asm(ZeroCCCompiler *c, int vd, int fs1, int esz, FI
 void riscv_emit_rvv_vmv_x_s_asm(ZeroCCCompiler *c, int rd, int vs2, int esz, FILE *out);
 void riscv_emit_rvv_vfmv_f_s_asm(ZeroCCCompiler *c, int fd, int vs2, int esz, FILE *out);
 
+/* riscv64_vec.c: raw RVV / 128-bit vector / __int128 emitters */
+void riscv64_emit_rvv_vsetivli_default(ZeroCCCompiler *c, int esz);
+void riscv64_emit_rvv_vsetvli(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul);
+void riscv64_emit_rvv_vle(ZeroCCCompiler *c, int vd, int rs1, int esz);
+void riscv64_emit_rvv_vse(ZeroCCCompiler *c, int vs3, int rs1, int esz);
+void riscv64_emit_rvv_vlse(ZeroCCCompiler *c, int vd, int rs1, int rs2, int esz);
+void riscv64_emit_rvv_vsse(ZeroCCCompiler *c, int vs3, int rs1, int rs2, int esz);
+void riscv64_emit_rvv_vluxei(ZeroCCCompiler *c, int vd, int rs1, int vs2, int esz);
+void riscv64_emit_rvv_vsuxei(ZeroCCCompiler *c, int vs3, int rs1, int vs2, int esz);
+void riscv64_emit_rvv_vadd(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
+void riscv64_emit_rvv_vsub(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
+void riscv64_emit_rvv_vmul(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
+void riscv64_emit_rvv_vdiv(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
+void riscv64_emit_rvv_vand(ZeroCCCompiler *c, int vd, int vs1, int vs2);
+void riscv64_emit_rvv_vor(ZeroCCCompiler *c, int vd, int vs1, int vs2);
+void riscv64_emit_rvv_vxor(ZeroCCCompiler *c, int vd, int vs1, int vs2);
+void riscv64_emit_rvv_vcmp(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int cond, int is_fp);
+void riscv64_emit_rvv_vredsum(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
+void riscv64_emit_rvv_vmv_v_x(ZeroCCCompiler *c, int vd, int rs1, int esz);
+void riscv64_emit_rvv_vfmv_v_f(ZeroCCCompiler *c, int vd, int fs1, int esz);
+void riscv64_emit_rvv_vmv_x_s(ZeroCCCompiler *c, int rd, int vs2, int esz);
+void riscv64_emit_rvv_vfmv_f_s(ZeroCCCompiler *c, int fd, int vs2, int esz);
+void riscv64_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
+void riscv64_emit_v128_load_strided(ZeroCCCompiler *c, int dst, int base, int stride, int esz);
+void riscv64_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int stride, int esz);
+void riscv64_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz);
+void riscv64_emit_v128_scatter(ZeroCCCompiler *c, int src, int base, int idx, int esz);
+void riscv64_emit_v128_select(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz);
+void riscv64_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp);
+void riscv64_emit_add128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void riscv64_emit_sub128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void riscv64_emit_mul128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void riscv64_emit_mul128_spilled(ZeroCCCompiler *c, int32_t d_lo, int32_t d_hi, int32_t a_lo, int32_t a_hi, int32_t b_lo, int32_t b_hi);
+void riscv64_emit_mul128_mixed(ZeroCCCompiler *c, int d_mem, int d_lo, int d_hi, int a_mem, int a_lo, int a_hi, int b_mem, int b_lo, int b_hi);
+void riscv64_emit_and128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void riscv64_emit_or128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void riscv64_emit_xor128(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, int blo, int bhi);
+void riscv64_emit_not128(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi);
+void riscv64_emit_neg128(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi);
+void riscv64_emit_mov128(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi);
+void riscv64_emit_load128(ZeroCCCompiler *c, int dlo, int dhi, int base, int32_t offset);
+void riscv64_emit_store128(ZeroCCCompiler *c, int slo, int shi, int base, int32_t offset);
+void riscv64_emit_zext64_128(ZeroCCCompiler *c, int dlo, int dhi, int src);
+void riscv64_emit_sext64_128(ZeroCCCompiler *c, int dlo, int dhi, int src);
+void riscv64_emit_trunc128_64(ZeroCCCompiler *c, int dst, int slo);
+void riscv64_emit_mov128_imm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
+
+/* Defined in riscv64.c, used by riscv64_vec.c */
+void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
+void riscv64_emit_mov_reg(ZeroCCCompiler *c, int dst, int src);
+void riscv64_emit_add(ZeroCCCompiler *c, int dst, int src1, int src2);
+void riscv64_emit_sub(ZeroCCCompiler *c, int dst, int src1, int src2);
+void riscv64_emit_mul(ZeroCCCompiler *c, int dst, int src1, int src2);
+void riscv64_emit_and(ZeroCCCompiler *c, int dst, int src1, int src2);
+void riscv64_emit_or(ZeroCCCompiler *c, int dst, int src1, int src2);
+void riscv64_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2);
+void riscv64_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void riscv64_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+
 #endif

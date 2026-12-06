@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-06T14:40:11Z
+timestamp: 2026-12-06T17:32:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -20,6 +20,7 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **RISC-V (RV32GC / RV32I Soft-Float)**: `src/zero_cc/isa/riscv/riscv32.c` (Sprint 170 rv32 i64 GPR64 pairs; Sprint 276 freestanding soft-float runtime in `zero_rt_riscv32.a`)
 - **Shared RISC-V encoders**: `src/zero_cc/isa/riscv/riscv_common.h`
 - **RISC-V RVV/vector text emitters**: `src/zero_cc/isa/riscv/riscv_asm_vec.c` (split from `riscv_asm.c` in Sprint 348; declarations in `riscv_internal.h`)
+- **RISC-V raw RVV/vector/`__int128` emitters**: `src/zero_cc/isa/riscv/riscv64_vec.c` (split from `riscv64.c` in Sprint 352)
 - **Backend registry**: `src/zero_cc/isa/backend_registry.c`
 
 ## Lazy Backend Initialization
@@ -828,3 +829,4 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
 - Sprint 338: stage F split, the AArch64 text (GAS) NEON, SVE and 128-bit vector emitters (68 functions, aarch64_emit_vload_asm through aarch64_emit_sve_qsub_asm) move from aarch64_asm.c (2339 to 1626 lines) into aarch64_asm_vec.c. Code moved verbatim (static dropped, prototypes in aarch64_internal.h). -S and -c output is byte-identical to the pre-change build.
 - Sprint 339: stage F move, the RISC-V backend (riscv64.c, riscv32.c, riscv_asm.c, riscv_common.h) moves into src/zero_cc/isa/riscv/, the same shape as the x86 (321) and AArch64 (336) moves. Pure move: only include paths, the Makefile object paths, the SIZ001 baseline keys, the README tree line and OKF page paths change; -S and -c output is identical to the pre-move build.
 - Sprint 348: stage G split, the RISC-V text (GAS) RVV and 128-bit vector emitters (68 functions, riscv_emit_vload_asm through riscv_emit_rvv_vfmv_f_s_asm) move from riscv_asm.c (2879 to 2284 lines) into the new translation unit riscv_asm_vec.c, the same shape as the AArch64 asm split (338). Code moved verbatim (static dropped, prototypes in the new riscv_internal.h); riscv_asm_vec.o joins the Makefile object list (riscv_asm.c itself stays #included by riscv64.c). -S and -c output is byte-identical to the pre-change build over the jit corpus (riscv64, -O0/-O2/-O3) and the x86-64 vector corpus.
+- Sprint 352: stage G split, the RISC-V raw (machine-code) RVV emitters, 128-bit vector emitters and the `__int128` (lo,hi) pair emitters (45 functions, `riscv64_emit_rvv_*`, `riscv64_emit_v128_*`, `riscv64_emit_add128` through `riscv64_emit_mov128_imm`) move from riscv64.c (2760 to 2392 lines) into the new translation unit riscv64_vec.c. Code moved verbatim (static dropped, prototypes in riscv_internal.h, which also declares the riscv64.c primitives the new file calls); riscv64_vec.o joins the Makefile object list. -S and -c output is byte-identical to the pre-change build over the jit corpus on riscv64 (-O0/-O2/-O3), the int128 and RVV tests on riscv64 and riscv32, and the x86-64 vector corpus.
