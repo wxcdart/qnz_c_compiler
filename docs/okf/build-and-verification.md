@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-06T13:13:11Z
+timestamp: 2026-12-06T13:50:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -235,6 +235,10 @@ Sprint 176 also fixed the preprocessor bugs the gate first exposed: hash-used pa
 `tools/fuzz/fuzz_diff.py` generates random **self-checking** C programs from a seeded AST scoped to ZeroCC's supported feature set (integers incl. `__int128`, structs with by-value/pointer use, VLAs, pointers, if/for/switch, recursion, K&R definitions, `sizeof`, designated initializers, struct compound literals) and differential-executes them against the reference gcc (`FUZZ_GCC` override, else gcc-15/14/gcc, `-std=gnu11 -O2`) while zerocc runs at `-O0` AOT + `-O0` JIT (default 120 seeds; `--seeds`/`--levels`/`--base-seed` to widen). C text and the Python model are **two projections of the same AST** (arbitrary-precision ints + explicit width masking per C usual-arithmetic-conversions, LP64), so each program embeds compile-time self-checks (`if (v != EXPT) { printf(...); return 1; }`) computed by the model — a pass is exact `(rc, stdout)` equality, not approximate.
 
 The model doubles as a defined-behavior validator: div-by-zero, out-of-range shifts, signed overflow, and out-of-bounds index all raise and the case is *discarded* (deterministic per seed; >30% discards = generator bounds bug, exit 2). Generated C that gcc rejects is a **generator defect** (exit 2), never a green. Gate semantics ratchet like the other gates: `test/fuzz/baseline.json` records pass/diff per case (case = base_seed + index); a new failure or a changed ratcheted failure FAILs the gate, a ratcheted failure that now passes is an improvement; failing seeds' sources persist as `test/fuzz/seed_<seed>.c`. **Run after lowering/ABI/128-bit codegen changes** (the gate found two bugs in its first sweep, both fixed in Sprint 177): (1) a segfault in `lower_stmt_decl` — `strcmp` on `s.str` pointers borrowed from the realloc-able `c->locals` table (compound-literal decls with a parenthesized initializer, `test/jit/int128_unsigned_widen.c` sibling `test/fuzz/seed_20261121.c`); (2) 64-bit **unsigned** values sign-extended into **signed** `__int128` stores/returns/casts (the extension kind followed the *target's* signedness, not the source's, C 6.3.1.3 — `test/jit/int128_unsigned_widen.c`).
+
+### AVX-512 intrinsic fuzzer (`make test-fuzz-avx512`, Sprint 343)
+
+`tools/fuzz/avx512_fuzz.py` generates seeded programs that chain 25-50 AVX-512 integer intrinsics (add/sub/min/max/abs/blend/shift/logic/permute/popcnt/lzcnt/compress/expand, mask and maskz forms) over 14 vector registers, dumps the vectors, and compares zerocc output with native gcc. `FUZZ_FROM`/`FUZZ_TO`/`FUZZ_LEVEL` pick seeds (default 1-40) and the zerocc level (default -O2). It needs a host with AVX-512 F/BW/DQ/CD/VL/VBMI/VBMI2/VPOPCNTDQ/BITALG and skips with exit 0 otherwise. Each seed is deterministic; failing sources are kept in `build/fuzz-avx512/seed_N.c`. It is not part of `make test`. First runs: 215+ programs at -O0 to -O3, one real bug at -O3 (Sprint 342, narrow conditional-select vectorization).
 
 ### Compile-performance budget gate (`make test-perf`, Sprint 178)
 

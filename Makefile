@@ -171,7 +171,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
 	test-isa-qemu test-neon-qemu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
-	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-perf \
+	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
 	valgrind test-valgrind
@@ -601,6 +601,12 @@ test-preproc: $(ZC_BIN)
 # test/fuzz/seed_<seed>.c.
 test-fuzz: $(ZC_BIN)
 	@python3 tools/fuzz/fuzz_diff.py
+
+# AVX-512 integer intrinsic fuzzer (Sprint 342): seeded random intrinsic
+# chains, zerocc vs native gcc. FUZZ_FROM/FUZZ_TO/FUZZ_LEVEL override the
+# defaults (seeds 1-40, -O2). Skips when the host lacks AVX-512.
+test-fuzz-avx512: $(ZC_BIN)
+	@python3 tools/fuzz/avx512_fuzz.py --from $(or $(FUZZ_FROM),1) --to $(or $(FUZZ_TO),40) --level $(or $(FUZZ_LEVEL),2) --zerocc $(ZC_BIN)
 
 # Compile-performance budget gate (Sprint 178): ratcheted compile-time
 # budgets over a fixed increasing-size corpus (bench workloads, the

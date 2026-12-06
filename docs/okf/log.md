@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T13:47:49Z
+timestamp: 2026-12-06T13:50:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2217,3 +2217,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `optimization-passes.md`
 - Sprint 342: auto-vectorizer refuses conditional select over 8/16-bit elements (dword compare miscompile at -O3)
+
+## 2026-12-06 — Updated `build-and-verification.md`
+- Sprint 343: AVX-512 intrinsic fuzzer added (tools/fuzz/avx512_fuzz.py, make test-fuzz-avx512)
