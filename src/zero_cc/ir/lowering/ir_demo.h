@@ -43,21 +43,21 @@ static int lower_expr_ir(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     switch (node->tag) {
         case NODE_INT: {
             /* Emit: mov_imm temp, value */
-            int temp = c->next_temp_id++;
+            int temp = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, temp, node->int_val);
             return temp;
         }
 
         case NODE_BOOL: {
             /* Emit: mov_imm temp, value */
-            int temp = c->next_temp_id++;
+            int temp = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, temp, node->int_val);
             return temp;
         }
 
         case NODE_NULLPTR: {
             /* Emit: xor temp, temp, temp */
-            int temp = c->next_temp_id++;
+            int temp = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, temp, 0);  /* Simplified: use mov_imm for zero */
             return temp;
         }
@@ -70,12 +70,12 @@ static int lower_expr_ir(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
                     return sym->promoted_vreg;
                 }
                 /* Emit: load temp, fp, offset */
-                int temp = c->next_temp_id++;
+                int temp = c->ir.next_temp_id++;
                 ir_emit_load(c, temp, BE(c)->fp_reg, -sym->stack_offset);
                 return temp;
             } else {
                 /* Global variable: load address */
-                int temp = c->next_temp_id++;
+                int temp = c->ir.next_temp_id++;
                 ir_emit_mov_imm(c, temp, 0);  /* Placeholder: actual addr from reloc */
                 return temp;
             }
@@ -86,7 +86,7 @@ static int lower_expr_ir(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
             int left_temp = lower_expr_ir(c, arena, node->left);
             int right_temp = lower_expr_ir(c, arena, node->right);
 
-            int result_temp = c->next_temp_id++;
+            int result_temp = c->ir.next_temp_id++;
 
             switch (node->aux.op) {
                 case '+':
@@ -129,7 +129,7 @@ static int lower_expr_ir(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
 
         case NODE_UNOP: {
             int operand_temp = lower_expr_ir(c, arena, node->left);
-            int result_temp = c->next_temp_id++;
+            int result_temp = c->ir.next_temp_id++;
 
             switch (node->aux.op) {
                 case '-':  /* Negation */

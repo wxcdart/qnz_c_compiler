@@ -4,7 +4,7 @@
  * the instruction count).
  * REQUIRES:   opt_init(level) called; a pass runs only when its min_level is
  *             enabled and its name is not listed in ZC_OPT_SKIP.
- * PRESERVES:  after every pass it bumps c->cfg_version so cached CFGs are
+ * PRESERVES:  after every pass it bumps c->ir.cfg_version so cached CFGs are
  *             rebuilt; with -fverify-ir it runs ir_verify after lowering and
  *             after each pass; with profiling on it records per-pass time.
  * REFUSES:    nothing itself; each pass refuses on its own (see its header).
@@ -185,7 +185,7 @@ void opt_run_passes(ZeroCCCompiler *c) {
             /* The pass may have rewritten the IR in place (DCE compaction,
              * mem2reg forwarding, LICM rebuild): invalidate the cached CFG
              * (Sprint 35 Phase 2). */
-            c->cfg_version++;
+            c->ir.cfg_version++;
 
             if (before_count != after_count) {
                 changed = 1;

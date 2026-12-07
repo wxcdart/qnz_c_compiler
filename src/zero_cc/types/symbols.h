@@ -127,6 +127,33 @@ typedef struct ZeroCCAsmState {
     size_t operand_cap;
 } ZeroCCAsmState;
 
+/* Sprint 389: IR state, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCIrState {
+    int next_temp_id;                     /* Next temporary variable ID */
+    uint16_t next_label;               /* Next IR label index (resets per function) */
+    uint32_t ovf_label;                /* Monotonic text-asm overflow-trap label seed
+                                             (never reset per function, so .Lovf_%u labels
+                                             stay unique across functions in one .s file) */
+    /* Sprint 118 (type-system hardening #1): per-temp value-type tag table,
+     * indexed by temp id (0..65534); lazily allocated, reset in ir_reset.
+     * Stamped at lowering from the AST node's semantic TypeInfo (the
+     * frontend's verdict) and cross-checked against the backend width marks
+     * by tools/type_tag_verifier.py + the per-expression flag check in
+     * lower_expr. Slice 1: emitted, NOT consumed by codegen. */
+    uint8_t *type_tags;
+    uint32_t type_tags_hi;           /* High-water mark of tagged ids */
+    size_t type_tag_mismatches;           /* flag/tag disagreement count (Sprint 118) */
+
+    /* CFG layer cache (Sprint 35 Phase 2): lazily built view over the IR,
+     * invalidated whenever cfg_version is bumped (ir_reset, optimizer
+     * passes, callee-save append). */
+    ZeroCCCFG cfg;
+    uint64_t cfg_version;
+
+    /* IR arena - dynamic instruction buffer */
+    IRArena arena;              /* IR instruction arena */
+} ZeroCCIrState;
+
 /* Sprint 388: local symbol table and frame state, grouped out of ZeroCCCompiler. */
 typedef struct ZeroCCLocalsState {
     ZeroCCSym *syms;
@@ -305,20 +332,7 @@ typedef struct ZeroCCCompiler {
 
     /* Register allocator state */
     RegAllocator regalloc;                /* Linear-scan register allocator */
-    int next_temp_id;                     /* Next temporary variable ID */
-    uint16_t ir_next_label;               /* Next IR label index (resets per function) */
-    uint32_t ir_ovf_label;                /* Monotonic text-asm overflow-trap label seed
-                                             (never reset per function, so .Lovf_%u labels
-                                             stay unique across functions in one .s file) */
-    /* Sprint 118 (type-system hardening #1): per-temp value-type tag table,
-     * indexed by temp id (0..65534); lazily allocated, reset in ir_reset.
-     * Stamped at lowering from the AST node's semantic TypeInfo (the
-     * frontend's verdict) and cross-checked against the backend width marks
-     * by tools/type_tag_verifier.py + the per-expression flag check in
-     * lower_expr. Slice 1: emitted, NOT consumed by codegen. */
-    uint8_t *temp_type_tags;
-    uint32_t temp_type_tags_hi;           /* High-water mark of tagged ids */
-    size_t type_tag_mismatches;           /* flag/tag disagreement count (Sprint 118) */
+    ZeroCCIrState ir;                     /* IR arena, temp and label counters, type tags, CFG cache */
     SemContext *sem_ctx;                  /* Semantic context for type info */
 
     /* Label resolution for jump patching */
@@ -413,11 +427,6 @@ typedef struct ZeroCCCompiler {
     uint16_t current_col;                  /* Current source column during lowering */
     ZeroCCAsmState asm_st;                 /* assembly output and inline-asm state */
 
-    /* CFG layer cache (Sprint 35 Phase 2): lazily built view over the IR,
-     * invalidated whenever cfg_version is bumped (ir_reset, optimizer
-     * passes, callee-save append). */
-    ZeroCCCFG cfg_cache;
-    uint64_t cfg_version;
 
     /* Optimization level (from -O flag) */
     OptLevel opt_level;
@@ -454,8 +463,6 @@ typedef struct ZeroCCCompiler {
     size_t pgo_fn_name_rodata_offset; /* cached rodata offset of current function's name */
     struct ZeroCCPGOProfile *pgo_profile; /* loaded profile for -fprofile-use */
 
-    /* IR arena - dynamic instruction buffer */
-    IRArena ir_arena;              /* IR instruction arena */
 
     /* binary128 literal patterns (x86-64 quad model): the parser
      * interns the correctly-rounded 128-bit pattern of each Q- or

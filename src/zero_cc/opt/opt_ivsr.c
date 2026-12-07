@@ -9,7 +9,7 @@
  * PRESERVES:  rebuilds the IR into a new arena (original instructions are
  *             re-emitted in order), emits the initial pointer immediately before
  *             the loop header and the pointer step before the backedge, and bumps
- *             c->cfg_version.
+ *             c->ir.cfg_version.
  * REFUSES:    functions with setjmp; loops without a recognized counter;
  *             more than 16 candidates per function.
  * ASSUMES:    the base is loop-invariant (checked by ivsr_is_invariant over the
@@ -377,9 +377,9 @@ static bool ivsr_apply_cands(ZeroCCCompiler *c, IVSRCand *cands, int cand_count)
         ir_arena_emit(&new_arena, *ins);
     }
 
-    ir_arena_free(&c->ir_arena);
-    c->ir_arena = new_arena;
-    c->cfg_version++;
+    ir_arena_free(&c->ir.arena);
+    c->ir.arena = new_arena;
+    c->ir.cfg_version++;
     return true;
 }
 

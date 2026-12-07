@@ -10,7 +10,7 @@
  *   loop_analysis: placeholder, empty.
  * REQUIRES:   loop detection (detect_loops over the cached CFG); for store
  *             hoisting cfg_build() succeeds and at most 16 candidates.
- * PRESERVES:  licm rebuild bumps c->cfg_version. Instructions with side
+ * PRESERVES:  licm rebuild bumps c->ir.cfg_version. Instructions with side
  *             effects (calls, stores, jumps, labels, asm, traps, prologue and
  *             epilogue ops, physical-register dests) are never moved.
  * REFUSES:    functions with setjmp (licm, store hoist); any loop that has a
@@ -118,7 +118,7 @@ static void detect_loops(ZeroCCCompiler *c, LoopAnalysisState *state) {
     state->loop_count = 0;
 
     if (!c || !cfg_build(c)) return;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
 
     /* Dominator scaffolding (Sprint 149): best-effort - a dataflow OOM
      * leaves the views NULL without disturbing loop detection. */
@@ -553,8 +553,8 @@ void opt_licm(ZeroCCCompiler *c) {
      * buffer - nothing to remap. */
     if (c) {
         /* Replace compiler's ir_arena buffer with new_arena */
-        ir_arena_free(&c->ir_arena);
-        c->ir_arena = new_arena;
+        ir_arena_free(&c->ir.arena);
+        c->ir.arena = new_arena;
     } else {
         ir_arena_free(&new_arena);
     }
@@ -656,7 +656,7 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp) return;
     if (!cfg_build(c)) return;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     if (cfg->loop_count == 0) return;
 
     size_t count = ir_get_count(c);
@@ -943,9 +943,9 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
         }
     }
 
-    ir_arena_free(&c->ir_arena);
-    c->ir_arena = new_arena;
-    c->cfg_version++;
+    ir_arena_free(&c->ir.arena);
+    c->ir.arena = new_arena;
+    c->ir.cfg_version++;
 }
 
 /**

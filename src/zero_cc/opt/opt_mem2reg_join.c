@@ -9,7 +9,7 @@
  *             outside the join block.
  * PRESERVES:  rewrites in place: the two stores become OP_MOV_REG into a new
  *             temp (type tag copied from the stored temp) and the join-block
- *             loads become OP_MOV_REG from it; bumps c->cfg_version.
+ *             loads become OP_MOV_REG from it; bumps c->ir.cfg_version.
  * REFUSES:    functions with setjmp or a capture mirror; any function with a
  *             VLA; slots whose address is taken; predecessor blocks with a
  *             call, asm, setjmp, longjmp or VLA allocation; slots numbered
@@ -53,7 +53,7 @@ bool opt_promote_mem2reg_join(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp || c->lowering.has_capture_mirror) return false;
     if (!cfg_build(c)) return false;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     if (cfg->block_count < 3) return false;
 
     size_t count = ir_get_count(c);
@@ -197,7 +197,7 @@ bool opt_promote_mem2reg_join(ZeroCCCompiler *c) {
     }
 
     if (changed) {
-        c->cfg_version++;
+        c->ir.cfg_version++;
     }
 
     return changed;

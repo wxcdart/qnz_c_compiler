@@ -51,7 +51,7 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
     /* (struct member arrays are freed per-compile — see note above) */
 
     /* IR arenas (one-time init, per-instance) */
-    ir_arena_free(&c->ir_arena);
+    ir_arena_free(&c->ir.arena);
 
     /* GNU __asm__ payloads (Sprint 135) */
     for (size_t i = 0; i < c->asm_st.stmt_count; i++) {
@@ -81,9 +81,9 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
     c->asm_st.operand_cap = 0;
 
     /* Per-temp type-tag table (Sprint 118: lazy 64 KiB, indexed by temp id) */
-    free(c->temp_type_tags);
-    c->temp_type_tags = NULL;
-    c->temp_type_tags_hi = 0;
+    free(c->ir.type_tags);
+    c->ir.type_tags = NULL;
+    c->ir.type_tags_hi = 0;
 
     /* PGO Profile */
     if (c->pgo_profile) {
@@ -125,7 +125,7 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
 
     /* Register allocator + CFG cache (last-built snapshot) */
     regalloc_destroy(&c->regalloc);
-    zero_cc_cfg_cache_free(&c->cfg_cache);
+    zero_cc_cfg_cache_free(&c->ir.cfg);
 
     /* Machine-code sections */
     zero_cc_buf_free(&c->text_section);

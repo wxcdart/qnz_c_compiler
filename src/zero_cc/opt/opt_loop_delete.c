@@ -4,7 +4,7 @@
  *             side entry into the body); a conditional exit jump in the header
  *             to a label outside the loop.
  * PRESERVES:  the header entry becomes OP_JMP to the exit label and the rest of
- *             the loop span is marked OP_NOP; bumps c->cfg_version. No
+ *             the loop span is marked OP_NOP; bumps c->ir.cfg_version. No
  *             instruction is compacted away.
  * REFUSES:    functions with setjmp or a capture mirror; loops containing any
  *             call, asm, VLA, prologue or epilogue, return, setjmp, non-local
@@ -105,7 +105,7 @@ bool opt_loop_delete(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp || c->lowering.has_capture_mirror) return false;
     if (!cfg_build(c)) return false;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     if (cfg->loop_count == 0) return false;
 
     bool any_deleted = false;
@@ -203,7 +203,7 @@ bool opt_loop_delete(ZeroCCCompiler *c) {
     }
 
     if (any_deleted) {
-        c->cfg_version++;
+        c->ir.cfg_version++;
     }
 
     return any_deleted;

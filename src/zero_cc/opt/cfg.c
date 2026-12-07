@@ -215,11 +215,11 @@ static bool cfg_is_branch(int op) {
 }
 
 void zero_cc_cfg_bump_version(ZeroCCCompiler *c) {
-    if (c) c->cfg_version++;
+    if (c) c->ir.cfg_version++;
 }
 
 uint64_t zero_cc_cfg_version(ZeroCCCompiler *c) {
-    return c ? c->cfg_version : 0;
+    return c ? c->ir.cfg_version : 0;
 }
 
 void cfg_invalidate(ZeroCCCompiler *c) {
@@ -269,17 +269,17 @@ static void cfg_add_succ(ZeroCCBlock *blk, int succ, int nblocks) {
 
 bool cfg_build(ZeroCCCompiler *c) {
     if (!c) return false;
-    if (c->cfg_cache.valid && c->cfg_cache.version == c->cfg_version) {
+    if (c->ir.cfg.valid && c->ir.cfg.version == c->ir.cfg_version) {
         return true;
     }
 
     size_t count = ir_get_count(c);
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     cfg_free(cfg);
 
     if (count == 0) {
         cfg->valid = true;
-        cfg->version = c->cfg_version;
+        cfg->version = c->ir.cfg_version;
         return true;
     }
 
@@ -472,7 +472,7 @@ bool cfg_build(ZeroCCCompiler *c) {
     cfg->block_count = nblocks;
     cfg->loops = loops;
     cfg->valid = true;
-    cfg->version = c->cfg_version;
+    cfg->version = c->ir.cfg_version;
     return true;
 }
 
@@ -822,7 +822,7 @@ done:
  * Both live in the ZeroCCCFG and are freed with it. */
 static bool cfg_ensure_idom(ZeroCCCompiler *c, bool postdom, int **slot) {
     if (!c || !cfg_build(c)) return false;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     if (*slot) return true;
     int *out = (int *)malloc(((size_t)cfg->block_count + 1) * sizeof(int));
     if (!out) return false;
@@ -838,14 +838,14 @@ static bool cfg_ensure_idom(ZeroCCCompiler *c, bool postdom, int **slot) {
 
 const int *cfg_idom(ZeroCCCompiler *c) {
     if (!c) return NULL;
-    return cfg_ensure_idom(c, false, &c->cfg_cache.idom)
-               ? c->cfg_cache.idom : NULL;
+    return cfg_ensure_idom(c, false, &c->ir.cfg.idom)
+               ? c->ir.cfg.idom : NULL;
 }
 
 const int *cfg_post_idom(ZeroCCCompiler *c) {
     if (!c) return NULL;
-    return cfg_ensure_idom(c, true, &c->cfg_cache.post_idom)
-               ? c->cfg_cache.post_idom : NULL;
+    return cfg_ensure_idom(c, true, &c->ir.cfg.post_idom)
+               ? c->ir.cfg.post_idom : NULL;
 }
 
 /* Walk the idom chain from b up to the entry; true iff a is met.  The
@@ -884,7 +884,7 @@ bool cfg_block_post_dominates(const ZeroCCCFG *cfg, int a, int b) {
 void cfg_dump(ZeroCCCompiler *c, FILE *out) {
     if (!out) return;
     if (!c || !cfg_build(c)) return;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     const int *idom = cfg_idom(c);
     const int *pidom = cfg_post_idom(c);
     bool have_dom = (idom && pidom);

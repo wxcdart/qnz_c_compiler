@@ -828,7 +828,7 @@ const Instr *ir_get_buffer(const ZeroCCCompiler *c);
 
 /* Allocate the next function-local temp id, skipping the TEMP_NONE (0xFFFF)
  * sentinel so a churned 32-bit id space (Sprint 151) can never collide with
- * the "no temp" marker. Use this instead of c->next_temp_id++ when the id
+ * the "no temp" marker. Use this instead of c->ir.next_temp_id++ when the id
  * may reach/exceed the old 16-bit space. (Defined in ir.c - ir.h is also
  * included with an incomplete ZeroCCCompiler.) */
 int zc_alloc_temp(ZeroCCCompiler *c);

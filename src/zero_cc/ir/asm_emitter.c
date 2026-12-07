@@ -251,7 +251,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             const char *scratch_name = BE(c)->core.get_hw_reg_name(scratch);
 
             /* Unique label for the trap target (no IR OP_LABEL needed). */
-            uint32_t trap_lbl = c->ir_ovf_label++;
+            uint32_t trap_lbl = c->ir.ovf_label++;
             char lbl[32];
             snprintf(lbl, sizeof(lbl), ".Lovf_%u", (unsigned)trap_lbl);
 
@@ -304,7 +304,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     const char *rbase = (phys_src1 >= 0) ? BE(c)->core.get_hw_reg_name(phys_src1) : NULL;
                     const char *roff = (phys_src2 >= 0) ? BE(c)->core.get_hw_reg_name(phys_src2) : NULL;
                     if (rbase && roff) {
-                        uint32_t neg_lbl = c->ir_ovf_label++;
+                        uint32_t neg_lbl = c->ir.ovf_label++;
                         char neg_lbl_s[32];
                         snprintf(neg_lbl_s, sizeof(neg_lbl_s), ".Lovf_%u", (unsigned)neg_lbl);
                         fprintf(out, "\tcmp\t$0,%%%s\n", roff);
@@ -336,7 +336,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                      * operand bit width: width*8):
                      *   cmp $0;  jge .L1; <report> ud2; .L1:    (count < 0 -> trap)
                      *   cmp $W;  jl  .L2; <report> ud2; .L2:    (count >= W -> trap) */
-                    uint32_t lbl2 = c->ir_ovf_label++;
+                    uint32_t lbl2 = c->ir.ovf_label++;
                     char lbl2s[32];
                     snprintf(lbl2s, sizeof(lbl2s), ".Lovf_%u", (unsigned)lbl2);
                     fprintf(out, "\tcmp\t$0,%%%s\n", reg);

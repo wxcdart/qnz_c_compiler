@@ -142,7 +142,7 @@ bool opt_dse(ZeroCCCompiler *c) {
 
     /* 2. Build CFG */
     if (!cfg_build(c)) return false;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     int num_blocks = cfg->block_count;
     if (num_blocks <= 0) return false;
 
@@ -311,7 +311,7 @@ bool opt_dse(ZeroCCCompiler *c) {
                 write_idx++;
             }
         }
-        c->ir_arena.count = write_idx;
+        c->ir.arena.count = write_idx;
         cfg_invalidate(c);
         return true;
     }

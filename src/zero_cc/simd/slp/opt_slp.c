@@ -1148,7 +1148,7 @@ static void opt_slp_vectorize_blocks(ZeroCCCompiler *c);
 
 void opt_slp_vectorize(ZeroCCCompiler *c) {
     if (!c) return;
-    size_t ntemps = c->next_temp_id > 0 ? (size_t)c->next_temp_id : 0;
+    size_t ntemps = c->ir.next_temp_id > 0 ? (size_t)c->ir.next_temp_id : 0;
     unsigned char *before = slp_live_defs(c, ntemps);
     opt_slp_vectorize_blocks(c);
     if (before) slp_drop_orphan_fstores(c, before, ntemps);

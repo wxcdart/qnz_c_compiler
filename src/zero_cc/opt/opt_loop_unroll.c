@@ -9,7 +9,7 @@
  *             +1 per iteration; no other definition of the counter in the loop.
  * PRESERVES:  each copy keeps the body bit-for-bit including the induction
  *             step; in-loop labels are cloned per copy; the IR arena is
- *             rebuilt and c->cfg_version is bumped by the pass driver. At most
+ *             rebuilt and c->ir.cfg_version is bumped by the pass driver. At most
  *             one loop is transformed per call.
  * REFUSES:    functions with setjmp; bodies with calls, systraps, asm, computed
  *             goto, &&label, VLA, atomics, fences or traps; nested loops; side
@@ -888,7 +888,7 @@ static bool lu_apply(ZeroCCCompiler *c, const LUPlan *plan) {
     }
 
     int total_new_labels = T + T * internal_n;
-    if ((int)c->ir_next_label + total_new_labels + 4 > 60000) {
+    if ((int)c->ir.next_label + total_new_labels + 4 > 60000) {
         free(internal_pos);
         free(lmap);
         return false;
@@ -904,10 +904,10 @@ static bool lu_apply(ZeroCCCompiler *c, const LUPlan *plan) {
         free(lmap);
         return false;
     }
-    for (int k = 0; k < T; k++) hdr_label[k] = (int)c->ir_next_label++;
+    for (int k = 0; k < T; k++) hdr_label[k] = (int)c->ir.next_label++;
     for (int k = 0; k < T; k++)
         for (int j = 0; j < internal_n; j++)
-            copy_label[(size_t)k * (size_t)internal_n + (size_t)j] = (int)c->ir_next_label++;
+            copy_label[(size_t)k * (size_t)internal_n + (size_t)j] = (int)c->ir.next_label++;
 
     int new_total = H + T * (E - bh_end + 1) + (count - E - 1);
     IRArena new_arena;
@@ -991,8 +991,8 @@ static bool lu_apply(ZeroCCCompiler *c, const LUPlan *plan) {
     /* Sprint 154: the OP_ASM payload travels with its anchor in the
      * buffer - nothing to remap. */
     {
-        ir_arena_free(&c->ir_arena);
-        c->ir_arena = new_arena;
+        ir_arena_free(&c->ir.arena);
+        c->ir.arena = new_arena;
         ok = true;
     }
 
@@ -1197,21 +1197,21 @@ static bool lu_apply_partial(ZeroCCCompiler *c, const LUPlan *plan) {
     /* Labels: Lmain, f copy starts, f x internal clones,
      * 4 prologue labels for the signed general path. */
     int total_new = 1 + f + f * internal_n + 8;
-    if ((int)c->ir_next_label + total_new > 60000) {
+    if ((int)c->ir.next_label + total_new > 60000) {
         free(internal_pos); free(copy_start); free(copy_label); free(lmap);
         return false;
     }
-    int Lmain = (int)c->ir_next_label++;
-    for (int kk = 0; kk < f; kk++) copy_start[kk] = (int)c->ir_next_label++;
+    int Lmain = (int)c->ir.next_label++;
+    for (int kk = 0; kk < f; kk++) copy_start[kk] = (int)c->ir.next_label++;
     for (int kk = 0; kk < f; kk++)
         for (int j = 0; j < internal_n; j++)
-            copy_label[(size_t)kk * (size_t)internal_n + (size_t)j] = (int)c->ir_next_label++;
-    int Lpos = (int)c->ir_next_label++, Lm1 = (int)c->ir_next_label++;
-    int Lm2 = (int)c->ir_next_label++, Lm3 = (int)c->ir_next_label++;
-    int Lm4 = (int)c->ir_next_label++, Lm5 = (int)c->ir_next_label++;
-    int Lp1 = (int)c->ir_next_label++, Lp2 = (int)c->ir_next_label++;
-    int Lp3 = (int)c->ir_next_label++, Lp4 = (int)c->ir_next_label++;
-    int Lp5 = (int)c->ir_next_label++, Ldone = (int)c->ir_next_label++;
+            copy_label[(size_t)kk * (size_t)internal_n + (size_t)j] = (int)c->ir.next_label++;
+    int Lpos = (int)c->ir.next_label++, Lm1 = (int)c->ir.next_label++;
+    int Lm2 = (int)c->ir.next_label++, Lm3 = (int)c->ir.next_label++;
+    int Lm4 = (int)c->ir.next_label++, Lm5 = (int)c->ir.next_label++;
+    int Lp1 = (int)c->ir.next_label++, Lp2 = (int)c->ir.next_label++;
+    int Lp3 = (int)c->ir.next_label++, Lp4 = (int)c->ir.next_label++;
+    int Lp5 = (int)c->ir.next_label++, Ldone = (int)c->ir.next_label++;
 
     int new_total = H
         + 48                       /* prologue budget (signed path) */
@@ -1415,8 +1415,8 @@ static bool lu_apply_partial(ZeroCCCompiler *c, const LUPlan *plan) {
         ir_arena_emit(&new_arena, *ir_get(c, i));
 
     {
-        ir_arena_free(&c->ir_arena);
-        c->ir_arena = new_arena;
+        ir_arena_free(&c->ir.arena);
+        c->ir.arena = new_arena;
         ok = true;
     }
 

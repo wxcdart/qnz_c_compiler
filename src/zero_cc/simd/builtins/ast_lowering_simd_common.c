@@ -235,7 +235,7 @@ void zc_simd_emul_conflict(ZeroCCCompiler *c, int res_addr, int src_addr, size_t
             ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
             int t_bit = zc_alloc_temp(c);
             ir_emit_and(c, t_bit, k_val, t_mask);
-            l_skip = (uint16_t)c->ir_next_label++;
+            l_skip = (uint16_t)c->ir.next_label++;
             ir_emit_je(c, (uint32_t)t_bit, l_skip);
         }
         int cur_res = zc_alloc_temp(c);
@@ -294,7 +294,7 @@ void zc_simd_emul_expand(ZeroCCCompiler *c, int res_addr, int src_addr, size_t e
         ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
         int t_bit = zc_alloc_temp(c);
         ir_emit_and(c, t_bit, k_val, t_mask);
-        uint16_t l_skip = (uint16_t)c->ir_next_label++;
+        uint16_t l_skip = (uint16_t)c->ir.next_label++;
         ir_emit_je(c, (uint32_t)t_bit, l_skip);
 
         int t_off = zc_alloc_temp(c);
@@ -342,7 +342,7 @@ void zc_simd_emul_compress(ZeroCCCompiler *c, int res_addr, int src_addr, size_t
         ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
         int t_bit = zc_alloc_temp(c);
         ir_emit_and(c, t_bit, k_val, t_mask);
-        uint16_t l_skip = (uint16_t)c->ir_next_label++;
+        uint16_t l_skip = (uint16_t)c->ir.next_label++;
         ir_emit_je(c, (uint32_t)t_bit, l_skip);
 
         int lsrc = zc_simd_lane_addr(c, src_addr, i * esz);
@@ -388,7 +388,7 @@ void zc_simd_emul_gather(ZeroCCCompiler *c, int res_addr, int base_gpr, int idx_
             ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
             int t_bit = zc_alloc_temp(c);
             ir_emit_and(c, t_bit, k_val, t_mask);
-            l_skip = (uint16_t)c->ir_next_label++;
+            l_skip = (uint16_t)c->ir.next_label++;
             ir_emit_je(c, (uint32_t)t_bit, l_skip);
         }
 
@@ -431,7 +431,7 @@ void zc_simd_emul_scatter(ZeroCCCompiler *c, int base_gpr, int idx_addr, int dat
             ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
             int t_bit = zc_alloc_temp(c);
             ir_emit_and(c, t_bit, k_val, t_mask);
-            l_skip = (uint16_t)c->ir_next_label++;
+            l_skip = (uint16_t)c->ir.next_label++;
             ir_emit_je(c, (uint32_t)t_bit, l_skip);
         }
 

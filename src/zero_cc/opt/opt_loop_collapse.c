@@ -452,7 +452,7 @@ void opt_loop_collapse(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp) return;
     if (!cfg_build(c)) return;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     if (cfg->loop_count < 2) return;
 
     NestedLoopCandidate candidates[32];

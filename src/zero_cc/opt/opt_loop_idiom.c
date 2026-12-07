@@ -693,8 +693,8 @@ static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *plan) {
         ir_arena_emit(&new_arena, *ir_get(c, i));
     }
 
-    ir_arena_free(&c->ir_arena);
-    c->ir_arena = new_arena;
+    ir_arena_free(&c->ir.arena);
+    c->ir.arena = new_arena;
     return true;
 }
 

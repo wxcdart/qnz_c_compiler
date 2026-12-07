@@ -534,7 +534,7 @@ static int opt_gvn_diamond_hoist(ZeroCCCompiler *c) {
     if (!c || !cfg_build(c)) return 0;
     const int *idom = cfg_idom(c);
     if (!idom) return 0;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     int num_blocks = cfg->block_count;
     if (num_blocks <= 2) return 0;
 
@@ -608,7 +608,7 @@ static int opt_gvn_diamond_hoist(ZeroCCCompiler *c) {
                 /* Invalidate CFG and refresh definition table */
                 cfg_invalidate(c);
                 if (!cfg_build(c)) return total_hoisted;
-                cfg = &c->cfg_cache;
+                cfg = &c->ir.cfg;
                 collect_temp_definitions(c, cfg);
                 break;
             }
@@ -639,7 +639,7 @@ static void opt_gvn_dom_tree(ZeroCCCompiler *c) {
     if (!c || !cfg_build(c)) return;
     const int *idom = cfg_idom(c);
     if (!idom) return;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     int num_blocks = cfg->block_count;
     if (num_blocks <= 1) return;
 
@@ -706,7 +706,7 @@ static void opt_gvn_dom_tree(ZeroCCCompiler *c) {
  */
 static void opt_gvn_pre(ZeroCCCompiler *c) {
     if (!c || !cfg_build(c)) return;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     int num_blocks = cfg->block_count;
     if (num_blocks <= 2) return;
 

@@ -2,7 +2,7 @@
  * Sparse conditional constant propagation (Wegman-Zadeck) over the CFG with a
  * TOP / CONST / BOTTOM lattice per user temp. Runs at -O2.
  * REQUIRES:   cfg_build() succeeds and the function has at least one block.
- * PRESERVES:  rewrites in place and bumps c->cfg_version when it changed
+ * PRESERVES:  rewrites in place and bumps c->ir.cfg_version when it changed
  *             anything: JE or JNE on a constant condition becomes OP_JMP or
  *             OP_NOP; constant ALU results (add, sub, mul, div, mod, and, or,
  *             xor, shifts, COND_SET) become OP_MOV_IMM; instructions in
@@ -130,7 +130,7 @@ bool opt_sccp(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp) return false;
     if (!cfg_build(c)) return false;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     int num_blocks = cfg->block_count;
     if (num_blocks == 0) return false;
 
@@ -145,7 +145,7 @@ bool opt_sccp(ZeroCCCompiler *c) {
         }
     }
 
-    size_t temp_count = (size_t)c->next_temp_id + 64;
+    size_t temp_count = (size_t)c->ir.next_temp_id + 64;
     LatticeValue *lat = (LatticeValue *)calloc(temp_count, sizeof(LatticeValue));
     if (!lat) return false;
 
@@ -471,7 +471,7 @@ bool opt_sccp(ZeroCCCompiler *c) {
     free(block_executable);
 
     if (ir_modified) {
-        c->cfg_version++;
+        c->ir.cfg_version++;
     }
     return ir_modified;
 }

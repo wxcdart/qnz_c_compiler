@@ -19,9 +19,9 @@
 int lower_int64_jam_for_float(ZeroCCCompiler *c, int v) {
     int res = zc_alloc_temp(c);
     ir_emit_mov_reg(c, res, v);
-    uint16_t l_neg = c->ir_next_label++;
-    uint16_t l_jam = c->ir_next_label++;
-    uint16_t l_done = c->ir_next_label++;
+    uint16_t l_neg = c->ir.next_label++;
+    uint16_t l_jam = c->ir.next_label++;
+    uint16_t l_done = c->ir.next_label++;
     int hi = zc_alloc_temp(c);
     ir_emit_mov_imm(c, hi, 1LL << 53);
     int gt = zc_alloc_temp(c);
@@ -459,8 +459,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_cond_set(c, is_ge, CC_GE);
 
                     int fp_res = zc_alloc_temp(c);
-                    uint16_t neg_label = c->ir_next_label++;
-                    uint16_t done_label = c->ir_next_label++;
+                    uint16_t neg_label = c->ir.next_label++;
+                    uint16_t done_label = c->ir.next_label++;
 
                     ir_emit_je(c, (uint32_t)is_ge, neg_label);
 
@@ -550,8 +550,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int lo_i = zc_alloc_temp(c);
                 ir_emit_cvttsd2si(c, (uint32_t)lo_i, (uint32_t)result);
 
-                uint16_t label_lo = c->ir_next_label++;
-                uint16_t label_done = c->ir_next_label++;
+                uint16_t label_lo = c->ir.next_label++;
+                uint16_t label_done = c->ir.next_label++;
                 ir_emit_cmp_zero(c, cond_ge);
                 ir_emit_je(c, (uint32_t)cond_ge, label_lo);
 
@@ -604,7 +604,7 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int ct = zc_alloc_temp(c);
                         ir_emit_cmp(c, result, bt);
                         ir_emit_cond_set(c, ct, k == 0 ? CC_GE : CC_LT);
-                        uint16_t skip = c->ir_next_label++;
+                        uint16_t skip = c->ir.next_label++;
                         ir_emit_je(c, (uint32_t)ct, skip);
                         int cv = zc_alloc_temp(c);
                         ir_emit_fmov_imm(c, (uint32_t)cv, (int64_t)(ro + 16 * k + 8));

@@ -398,9 +398,9 @@ static bool fuse_loops(ZeroCCCompiler *c, FusibleLoopInfo *l1, FusibleLoopInfo *
         ir_arena_emit(&new_arena, *ins);
     }
 
-    ir_arena_free(&c->ir_arena);
-    c->ir_arena = new_arena;
-    c->cfg_version++;
+    ir_arena_free(&c->ir.arena);
+    c->ir.arena = new_arena;
+    c->ir.cfg_version++;
     return true;
 }
 
@@ -409,7 +409,7 @@ void opt_loop_fusion(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp) return;
     if (!cfg_build(c)) return;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     if (cfg->loop_count < 2) return;
 
     FusibleLoopInfo loops[MAX_FUSIBLE_LOOPS];

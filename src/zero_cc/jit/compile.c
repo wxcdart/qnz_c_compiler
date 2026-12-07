@@ -1393,8 +1393,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             if (!fn->lto_defer) {
                 /* Reset register allocator for this function */
                 regalloc_init(&c->regalloc);
-                c->next_temp_id = VREG_USER_START;
-                c->ir_next_label = 0;
+                c->ir.next_temp_id = VREG_USER_START;
+                c->ir.next_label = 0;
 
                 /* Reset IR buffer for this function */
                 ir_reset(c);
@@ -1742,8 +1742,8 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
     c->lto_perm_arena = fn->perm_arena;
 
     regalloc_init(&c->regalloc);
-    c->next_temp_id = VREG_USER_START;
-    c->ir_next_label = 0;
+    c->ir.next_temp_id = VREG_USER_START;
+    c->ir.next_label = 0;
     ir_reset(c);
 
     ZeroCCASTArena work_arena;

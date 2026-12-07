@@ -152,7 +152,7 @@ bool opt_adce(ZeroCCCompiler *c) {
     const int *pidom = cfg_post_idom(c);
     if (!pidom) return false;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     int nblocks = cfg->block_count;
     if (nblocks <= 0) return false;
 
@@ -403,7 +403,7 @@ bool opt_adce(ZeroCCCompiler *c) {
                 write_idx++;
             }
         }
-        c->ir_arena.count = write_idx;
+        c->ir.arena.count = write_idx;
         cfg_invalidate(c);
     }
 

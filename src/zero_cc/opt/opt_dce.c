@@ -354,6 +354,6 @@ void opt_eliminate_dead_code(ZeroCCCompiler *c) {
 
     // Update IR count
     if (c) {
-        c->ir_arena.count = (size_t)write_idx;
+        c->ir.arena.count = (size_t)write_idx;
     }
 }

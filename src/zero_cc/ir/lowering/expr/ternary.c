@@ -35,8 +35,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 }
                 c->expr.is_float = 0;
                 int res_obj = (dw == 128) ? zc_f128_new_obj(c) : zc_alloc_temp(c);
-                uint16_t d_else = (uint16_t)c->ir_next_label++;
-                uint16_t d_end = (uint16_t)c->ir_next_label++;
+                uint16_t d_else = (uint16_t)c->ir.next_label++;
+                uint16_t d_end = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)cond_temp, d_else);
                 {
                     int tv = zc_dec_lower_value(c, arena, node->right, dw);
@@ -92,8 +92,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 }
                 c->expr.is_float = 0;
                 int res_obj = zc_f128_new_obj(c);
-                uint16_t q_else = c->ir_next_label++;
-                uint16_t q_end = c->ir_next_label++;
+                uint16_t q_else = c->ir.next_label++;
+                uint16_t q_end = c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)cond_temp, q_else);
                 {
                     int tv = zc_f128_lower_value(c, arena, node->right);
@@ -204,8 +204,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
             c->expr.is_128 = 0;
         }
         int res_temp = zc_alloc_temp(c);
-        uint16_t else_label = c->ir_next_label++;
-        uint16_t end_label = c->ir_next_label++;
+        uint16_t else_label = c->ir.next_label++;
+        uint16_t end_label = c->ir.next_label++;
 
         int else_may_be_fp = ast_expr_is_fp(c, arena, node->aux.alt);
 

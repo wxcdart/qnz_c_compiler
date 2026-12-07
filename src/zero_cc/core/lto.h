@@ -1428,9 +1428,9 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
             for (size_t ri = reloc_before; ri < tu->reloc_count; ri++) {
                 zc_lto_demand_mark_sym(&dc, it.tu_idx, tu->relocs[ri].target_symbol);
             }
-            if (tu->asm_st.emit && tu->ir_arena.buffer) {
-                for (size_t ii = 0; ii < tu->ir_arena.count; ii++) {
-                    const Instr *in = &tu->ir_arena.buffer[ii];
+            if (tu->asm_st.emit && tu->ir.arena.buffer) {
+                for (size_t ii = 0; ii < tu->ir.arena.count; ii++) {
+                    const Instr *in = &tu->ir.arena.buffer[ii];
                     if ((in->op == OP_CALL || in->op == OP_MOV_GLOBAL || in->op == OP_TLS_LEA) &&
                         in->imm64 != 0) {
                         const char *sym = (const char *)(intptr_t)in->imm64;

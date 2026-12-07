@@ -150,8 +150,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         ir_emit_deref(c, he, addr_end_field);
                         int hd = zc_alloc_temp(c);
                         ir_emit_sub(c, hd, hp, he);
-                        uint16_t ov_lbl = c->ir_next_label++;
-                        uint16_t ok_lbl = c->ir_next_label++;
+                        uint16_t ov_lbl = c->ir.next_label++;
+                        uint16_t ok_lbl = c->ir.next_label++;
                         ir_emit_je(c, (uint32_t)hd, ov_lbl);
                         int val = (unit == 0) ? result_v : zc_alloc_temp(c);
                         ir_emit_deref(c, val, hp);
@@ -242,8 +242,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int vp = zc_alloc_temp(c); ir_emit_deref(c, vp, a_pf);
                 int ve = zc_alloc_temp(c); ir_emit_deref(c, ve, a_ef);
                 int vd = zc_alloc_temp(c); ir_emit_sub(c, vd, vp, ve);
-                uint16_t ov_l = c->ir_next_label++;
-                uint16_t en_l = c->ir_next_label++;
+                uint16_t ov_l = c->ir.next_label++;
+                uint16_t en_l = c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)vd, ov_l);
                 int e2 = zc_alloc_temp(c); ir_emit_add(c, e2, ve, ve);
                 int e3 = zc_alloc_temp(c); ir_emit_add(c, e3, e2, ve);
@@ -283,8 +283,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int vp = zc_alloc_temp(c); ir_emit_deref(c, vp, a_pf);
                 int ve = zc_alloc_temp(c); ir_emit_deref(c, ve, a_ef);
                 int vd = zc_alloc_temp(c); ir_emit_sub(c, vd, vp, ve);
-                uint16_t ov_l = c->ir_next_label++;
-                uint16_t en_l = c->ir_next_label++;
+                uint16_t ov_l = c->ir.next_label++;
+                uint16_t en_l = c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)vd, ov_l);
                 int e2 = zc_alloc_temp(c); ir_emit_add(c, e2, ve, ve);
                 int e3 = zc_alloc_temp(c); ir_emit_add(c, e3, e2, ve);
@@ -329,8 +329,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_mov_imm(c, t16, off_ovf);
                 ir_emit_add(c, addr_ovf, ap_addr, t16);
 
-                uint16_t ovf_label = c->ir_next_label++;
-                uint16_t end_label = c->ir_next_label++;
+                uint16_t ovf_label = c->ir.next_label++;
+                uint16_t end_label = c->ir.next_label++;
 
                 int gp_save_bytes = (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) ? 32 : 16;
 
@@ -488,8 +488,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         if (ap_addr != TEMP_NONE) {
             int32_t ptr_field = use_fp_stream ? 16 : 0;    /* va_list member offset of the stream ptr */
             int32_t end_field = use_fp_stream ? 24 : 8;   /* ...and of its end sentinel */
-            uint16_t ovf_label = c->ir_next_label++;
-            uint16_t end_label = c->ir_next_label++;
+            uint16_t ovf_label = c->ir.next_label++;
+            uint16_t end_label = c->ir.next_label++;
 
             int addr_ptr_field = ap_addr;
             if (ptr_field != 0) {
@@ -542,8 +542,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_deref(c, he, addr_end_field);    /* fresh end sentinel */
                 int hd = zc_alloc_temp(c);
                 ir_emit_sub(c, hd, hp, he);
-                uint16_t ho_lbl = c->ir_next_label++;
-                uint16_t ha_lbl = c->ir_next_label++;
+                uint16_t ho_lbl = c->ir.next_label++;
+                uint16_t ha_lbl = c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)hd, ho_lbl);
                 /* hp = ap[0] = the ADDRESS of the save slot; the slot
                  * holds the hidden POINTER to the caller's copy. The
@@ -596,8 +596,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_deref(c, ce, c_end_field);       /* fresh end sentinel */
                     int cd = zc_alloc_temp(c);
                     ir_emit_sub(c, cd, cp, ce);
-                    uint16_t o_lbl = c->ir_next_label++;
-                    uint16_t a_lbl = c->ir_next_label++;
+                    uint16_t o_lbl = c->ir.next_label++;
+                    uint16_t a_lbl = c->ir.next_label++;
                     ir_emit_je(c, (uint32_t)cd, o_lbl);
                     int dst = (ch == 0) ? result_temp : VREG_2;
                     ir_emit_deref(c, dst, cp);

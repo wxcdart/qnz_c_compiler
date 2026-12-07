@@ -225,7 +225,7 @@ static void opt_promote_loop_carried(ZeroCCCompiler *c) {
      * are derived from the CFG's pred/succ edges instead of a full
      * instruction pre-scan. */
     if (!c || !cfg_build(c)) return;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
 
     for (int l = 0; l < cfg->loop_count; l++) {
         int h = cfg->loops[l].header;

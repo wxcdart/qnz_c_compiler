@@ -411,7 +411,7 @@ int ir_verify(ZeroCCCompiler *c, const char *stage) {
     const Instr *buf = ir_get_buffer(c);
     size_t n = ir_get_count(c);
     if (!buf || n == 0) return 0;
-    uint32_t ntemps = c->next_temp_id > 0 ? (uint32_t)c->next_temp_id : 0;
+    uint32_t ntemps = c->ir.next_temp_id > 0 ? (uint32_t)c->ir.next_temp_id : 0;
     int bad = ir_verify_instrs(buf, n, ntemps, stage);
     if (bad) {
         fprintf(stderr, "ir-verify[%s]: %d problem(s)\n", stage, bad);

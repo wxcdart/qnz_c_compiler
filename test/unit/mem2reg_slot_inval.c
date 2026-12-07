@@ -32,7 +32,7 @@ static int load_forwarded(Opcode clobber, int emit_clobber) {
     /* ZeroCCCompiler is ~50 MB (embedded arenas/caches): heap-allocate. */
     ZeroCCCompiler *c = calloc(1, sizeof(*c));
     if (!c) return -1;
-    if (!ir_arena_init(&c->ir_arena, 64)) {
+    if (!ir_arena_init(&c->ir.arena, 64)) {
         fprintf(stderr, "ir_arena_init failed\n");
         free(c);
         return -1;
@@ -52,10 +52,10 @@ static int load_forwarded(Opcode clobber, int emit_clobber) {
     opt_promote_mem2reg(c);
     Instr *ld = ir_get(c, emit_clobber ? 2 : 1);
     int fwd = ld && ld->op == OP_MOV_REG;
-    ir_arena_free(&c->ir_arena);
+    ir_arena_free(&c->ir.arena);
     /* opt_promote_mem2reg builds the cached CFG; release it like
      * compiler_free does so LeakSanitizer stays quiet. */
-    zero_cc_cfg_cache_free(&c->cfg_cache);
+    zero_cc_cfg_cache_free(&c->ir.cfg);
     free(c);
     return fwd;
 }

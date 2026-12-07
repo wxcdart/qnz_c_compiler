@@ -579,7 +579,7 @@ static void x86_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *ou
     const char *dst8_name = x86_reg8_name(dst);
     const char *cc[] = {"l", "le", "g", "ge", "e", "ne", "b", "be", "a", "ae"};
     if (cond == 10) { /* CC_FP_EQ: sete dst8; jnp 1f; movb $0, dst8; 1: movzbq */
-        uint32_t lbl = c->ir_ovf_label++;
+        uint32_t lbl = c->ir.ovf_label++;
         fprintf(out, "\tsete\t%%%s\n", dst8_name);
         fprintf(out, "\tjnp\t.Lfp_eq_%u\n", lbl);
         fprintf(out, "\tmovb\t$0, %%%s\n", dst8_name);
@@ -588,7 +588,7 @@ static void x86_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *ou
         return;
     }
     if (cond == 11) { /* CC_FP_NE: setne dst8; jnp 1f; movb $1, dst8; 1: movzbq */
-        uint32_t lbl = c->ir_ovf_label++;
+        uint32_t lbl = c->ir.ovf_label++;
         fprintf(out, "\tsetne\t%%%s\n", dst8_name);
         fprintf(out, "\tjnp\t.Lfp_ne_%u\n", lbl);
         fprintf(out, "\tmovb\t$1, %%%s\n", dst8_name);

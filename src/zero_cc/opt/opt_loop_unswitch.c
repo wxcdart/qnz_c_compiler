@@ -209,7 +209,7 @@ static bool unswitch_loop(ZeroCCCompiler *c, const UnswitchPlan *plan) {
     uint16_t remap_label[65536];
     memset(remap_label, 0, sizeof(remap_label));
 
-    int L_true_head = (int)c->ir_next_label++;
+    int L_true_head = (int)c->ir.next_label++;
     Instr *hdr = ir_get(c, H);
     remap_label[hdr->label_idx] = (uint16_t)L_true_head;
 
@@ -217,7 +217,7 @@ static bool unswitch_loop(ZeroCCCompiler *c, const UnswitchPlan *plan) {
         Instr *ins = ir_get(c, i);
         if (ins && ins->op == OP_LABEL) {
             if (ins->label_idx != hdr->label_idx) {
-                remap_label[ins->label_idx] = (uint16_t)c->ir_next_label++;
+                remap_label[ins->label_idx] = (uint16_t)c->ir.next_label++;
             }
         }
     }
@@ -331,9 +331,9 @@ static bool unswitch_loop(ZeroCCCompiler *c, const UnswitchPlan *plan) {
         ir_arena_emit(&new_arena, *ir_get(c, i));
     }
 
-    ir_arena_free(&c->ir_arena);
-    c->ir_arena = new_arena;
-    c->cfg_version++;
+    ir_arena_free(&c->ir.arena);
+    c->ir.arena = new_arena;
+    c->ir.cfg_version++;
     return true;
 }
 
@@ -342,7 +342,7 @@ void opt_loop_unswitch(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp) return;
     if (!cfg_build(c)) return;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     if (cfg->loop_count == 0) return;
 
     for (int l = 0; l < cfg->loop_count; l++) {
@@ -502,7 +502,7 @@ static bool peel_loop(ZeroCCCompiler *c, const PeelPlan *plan) {
     for (int i = plan->test_idx + 1; i < plan->step_idx; i++) {
         Instr *ins = ir_get(c, i);
         if (ins && ins->op == OP_LABEL) {
-            remap_label[ins->label_idx] = (uint16_t)c->ir_next_label++;
+            remap_label[ins->label_idx] = (uint16_t)c->ir.next_label++;
         }
     }
 
@@ -587,9 +587,9 @@ static bool peel_loop(ZeroCCCompiler *c, const PeelPlan *plan) {
         ir_arena_emit(&new_arena, *ir_get(c, i));
     }
 
-    ir_arena_free(&c->ir_arena);
-    c->ir_arena = new_arena;
-    c->cfg_version++;
+    ir_arena_free(&c->ir.arena);
+    c->ir.arena = new_arena;
+    c->ir.cfg_version++;
     return true;
 }
 
@@ -598,7 +598,7 @@ void opt_loop_peel(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp) return;
     if (!cfg_build(c)) return;
 
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     if (cfg->loop_count == 0) return;
 
     for (int l = 0; l < cfg->loop_count; l++) {

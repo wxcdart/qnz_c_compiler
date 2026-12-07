@@ -123,15 +123,15 @@ static inline int zc_sym_uses_data_section(const ZeroCCSym *sym) {
  * address itself) - `&captured` in the nested body is the enclosing
  * storage address. */
 static inline int zc_sym_addr(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t extra) {
-    int a = c->next_temp_id++;
+    int a = c->ir.next_temp_id++;
     if (sym->is_vla_struct) {
         /* The slot holds the object pointer (runtime-allocated storage),
          * not an inline copy - load it. */
         ir_emit_load(c, a, BE(c)->fp_reg, -sym->stack_offset);
         if (extra != 0) {
-            int o = c->next_temp_id++;
+            int o = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, (uint32_t)o, (int64_t)extra);
-            int na = c->next_temp_id++;
+            int na = c->ir.next_temp_id++;
             ir_emit_add(c, (uint32_t)na, (uint32_t)a, (uint32_t)o);
             a = na;
         }
@@ -141,9 +141,9 @@ static inline int zc_sym_addr(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t e
         if (sym->is_promoted) ir_emit_mov_reg(c, a, (uint32_t)sym->promoted_vreg);
         else ir_emit_load(c, a, BE(c)->fp_reg, -sym->stack_offset);
         if (extra != 0) {
-            int o = c->next_temp_id++;
+            int o = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, (uint32_t)o, (int64_t)extra);
-            int na = c->next_temp_id++;
+            int na = c->ir.next_temp_id++;
             ir_emit_add(c, (uint32_t)na, (uint32_t)a, (uint32_t)o);
             a = na;
         }
@@ -152,9 +152,9 @@ static inline int zc_sym_addr(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t e
     if (zc_sym_uses_data_section(sym)) {
         ir_emit_mov_global(c, (uint32_t)a, sym->static_global_name);
         if (extra != 0) {
-            int o = c->next_temp_id++;
+            int o = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, (uint32_t)o, (int64_t)extra);
-            int na = c->next_temp_id++;
+            int na = c->ir.next_temp_id++;
             ir_emit_add(c, (uint32_t)na, (uint32_t)a, (uint32_t)o);
             a = na;
         }
@@ -173,9 +173,9 @@ static inline void zc_sym_load(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t 
     if (sym->is_capture_mirror) {
         int p = zc_sym_addr(c, sym, 0);
         if (extra != 0) {
-            int o = c->next_temp_id++;
+            int o = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, (uint32_t)o, (int64_t)extra);
-            int p2 = c->next_temp_id++;
+            int p2 = c->ir.next_temp_id++;
             ir_emit_add(c, (uint32_t)p2, (uint32_t)p, (uint32_t)o);
             p = p2;
         }
@@ -198,9 +198,9 @@ static inline void zc_sym_store(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t
     if (sym->is_capture_mirror) {
         int p = zc_sym_addr(c, sym, 0);
         if (extra != 0) {
-            int o = c->next_temp_id++;
+            int o = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, (uint32_t)o, (int64_t)extra);
-            int p2 = c->next_temp_id++;
+            int p2 = c->ir.next_temp_id++;
             ir_emit_add(c, (uint32_t)p2, (uint32_t)p, (uint32_t)o);
             p = p2;
         }
@@ -250,7 +250,7 @@ static inline void zc_sym_load64(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_
         int a = zc_sym_addr(c, sym, extra);
         ir_emit_load64(c, dest, a, 0);
     } else {
-        int a = c->next_temp_id++;
+        int a = c->ir.next_temp_id++;
         ir_emit_lea(c, a, BE(c)->fp_reg, -sym->stack_offset + extra);
         ir_emit_load64(c, dest, a, 0);
     }
@@ -260,7 +260,7 @@ static inline void zc_sym_store64(ZeroCCCompiler *c, const ZeroCCSym *sym, int32
         int a = zc_sym_addr(c, sym, extra);
         ir_emit_store64(c, val, a, 0);
     } else {
-        int a = c->next_temp_id++;
+        int a = c->ir.next_temp_id++;
         ir_emit_lea(c, a, BE(c)->fp_reg, -sym->stack_offset + extra);
         ir_emit_store64(c, val, a, 0);
     }
@@ -629,20 +629,20 @@ static inline void zc_store_low_bytes(ZeroCCCompiler *c, int val, int base_addr,
     c->loc.stack_frame += 8;
     int32_t scratch = c->loc.stack_frame;
     ir_emit_store(c, val, BE(c)->fp_reg, -scratch);
-    int sa = c->next_temp_id++;
+    int sa = c->ir.next_temp_id++;
     ir_emit_lea(c, sa, BE(c)->fp_reg, -scratch);
     for (size_t b = 0; b < rem; b++) {
-        int bv = c->next_temp_id++;
+        int bv = c->ir.next_temp_id++;
         int saddr = sa;
         int da = base_addr;
         if (b) {
-            int t = c->next_temp_id++;
+            int t = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, t, (int)b);
-            saddr = c->next_temp_id++;
+            saddr = c->ir.next_temp_id++;
             ir_emit_add(c, saddr, sa, t);
-            int t2 = c->next_temp_id++;
+            int t2 = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, t2, (int)b);
-            da = c->next_temp_id++;
+            da = c->ir.next_temp_id++;
             ir_emit_add(c, da, base_addr, t2);
         }
         ir_emit_load_byte(c, bv, saddr);
@@ -655,19 +655,19 @@ static inline void zc_emit_mem_copy(ZeroCCCompiler *c, int src, int dst, size_t 
     int word_sz = zc_target_slot_size(c);
     size_t full = n / (size_t)word_sz;
     size_t tail = n % (size_t)word_sz;
-    int s = c->next_temp_id++;
-    int d = c->next_temp_id++;
-    int v = c->next_temp_id++;
-    int step = c->next_temp_id++;
+    int s = c->ir.next_temp_id++;
+    int d = c->ir.next_temp_id++;
+    int v = c->ir.next_temp_id++;
+    int step = c->ir.next_temp_id++;
     ir_emit_mov_reg(c, s, src);
     ir_emit_mov_reg(c, d, dst);
     ir_emit_mov_imm(c, step, word_sz);
     if (full > 0) {
-        int cnt = c->next_temp_id++;
-        int one = c->next_temp_id++;
+        int cnt = c->ir.next_temp_id++;
+        int one = c->ir.next_temp_id++;
         ir_emit_mov_imm(c, cnt, (int32_t)full);
         ir_emit_mov_imm(c, one, 1);
-        uint16_t loop = c->ir_next_label++;
+        uint16_t loop = c->ir.next_label++;
         ir_emit_label(c, loop);
         if (word_sz == 4) {
             ir_emit_load_32(c, v, s);
@@ -690,7 +690,7 @@ static inline void zc_emit_mem_copy(ZeroCCCompiler *c, int src, int dst, size_t 
         if (rem >= 4) {
             ir_emit_load_32(c, v, s);
             ir_emit_store_32(c, v, d);
-            int o4 = c->next_temp_id++;
+            int o4 = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, o4, 4);
             ir_emit_add(c, s, s, o4);
             ir_emit_add(c, d, d, o4);
@@ -699,7 +699,7 @@ static inline void zc_emit_mem_copy(ZeroCCCompiler *c, int src, int dst, size_t 
         if (rem >= 2) {
             ir_emit_load_16(c, v, s);
             ir_emit_store_16(c, v, d);
-            int o2 = c->next_temp_id++;
+            int o2 = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, o2, 2);
             ir_emit_add(c, s, s, o2);
             ir_emit_add(c, d, d, o2);
@@ -758,7 +758,7 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
      * there are no captures). */
     if (!fn->is_nested ||
         (fn->nested_captured_count == 0 && fn->goto_pair_count == 0)) {
-        int t = c->next_temp_id++;
+        int t = c->ir.next_temp_id++;
         ir_emit_mov_global(c, (uint32_t)t, zero_cc_fn_emit_symbol(fn));
         return t;
     }
@@ -774,7 +774,7 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
         diag_report_error_at_token(c, "internal: missing trampoline context for '%s'", fn->name);
         return -1;
     }
-    int ctx = c->next_temp_id++;
+    int ctx = c->ir.next_temp_id++;
     ir_emit_global_addr(c, (uint32_t)ctx, gv);
     for (size_t ci = 0; ci < fn->nested_captured_count; ci++) {
         const char *cname = fn->param_names[ci];
@@ -789,9 +789,9 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
         /* ctx destination word: ctx + 32*ci (+8 for a second word) */
         int dst = ctx;
         if (ci > 0) {
-            int o = c->next_temp_id++;
+            int o = c->ir.next_temp_id++;
             ir_emit_mov_imm(c, (uint32_t)o, (int64_t)(32 * ci));
-            int d2 = c->next_temp_id++;
+            int d2 = c->ir.next_temp_id++;
             ir_emit_add(c, (uint32_t)d2, (uint32_t)ctx, (uint32_t)o);
             dst = d2;
         }
@@ -816,12 +816,12 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
                 ir_emit_store_64(c, (uint32_t)a, (uint32_t)dst);
             } else {
                 for (size_t off = 0; off < sz; off += 8) {
-                    int v = c->next_temp_id++;
+                    int v = c->ir.next_temp_id++;
                     zc_sym_load(c, sym, (int32_t)off, v);
                     if (off > 0) {
-                        int o = c->next_temp_id++;
+                        int o = c->ir.next_temp_id++;
                         ir_emit_mov_imm(c, (uint32_t)o, (int64_t)off);
-                        int d2 = c->next_temp_id++;
+                        int d2 = c->ir.next_temp_id++;
                         ir_emit_add(c, (uint32_t)d2, (uint32_t)dst, (uint32_t)o);
                         ir_emit_store_64(c, (uint32_t)v, (uint32_t)d2);
                     } else {
@@ -847,11 +847,11 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
         for (int pi = 0; pi < fn->goto_pair_count; pi++) {
             int base_off = (int)(32 * fn->nested_captured_count + 16 * pi);
             for (int w = 0; w < 2; w++) {
-                int dst = c->next_temp_id++;
+                int dst = c->ir.next_temp_id++;
                 ir_emit_mov_imm(c, (uint32_t)dst, (int64_t)(base_off + 8 * w));
-                int dst2 = c->next_temp_id++;
+                int dst2 = c->ir.next_temp_id++;
                 ir_emit_add(c, (uint32_t)dst2, (uint32_t)ctx, (uint32_t)dst);
-                int val = c->next_temp_id++;
+                int val = c->ir.next_temp_id++;
                 if (pi < my_depth) {
                     char nm[48];
                     snprintf(nm, sizeof(nm), w == 0 ? "__nlgbp_%d" : "__nlbsp_%d", pi);
@@ -883,7 +883,7 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
         }
     }
     const ZeroCCFunction *sf = &c->functions[fn->tramp_stub_fn_idx];
-    int t = c->next_temp_id++;
+    int t = c->ir.next_temp_id++;
     ir_emit_mov_global(c, (uint32_t)t, zero_cc_fn_emit_symbol(sf));
     return t;
 }
@@ -1119,20 +1119,20 @@ void zc_mc_record_or_patch_label(ZeroCCCompiler *c, size_t patch_pos, uint16_t l
 static inline int zc_emit_unit_bswap(ZeroCCCompiler *c, int val_temp, int unit) {
     if (unit < 2) unit = 2;
     if (unit > 8) unit = 8;
-    int eight = c->next_temp_id++;
+    int eight = c->ir.next_temp_id++;
     ir_emit_mov_imm(c, eight, 8);
     /* Extract the unit's bytes into temps b[i] = (W >> 8*i) & 0xFF. */
     int b[8];
     int sh = val_temp;
     for (int i = 0; i < unit; i++) {
         if (i > 0) {
-            int s = c->next_temp_id++;
+            int s = c->ir.next_temp_id++;
             ir_emit_shr(c, s, sh, eight);
             sh = s;
         }
-        int m = c->next_temp_id++;
+        int m = c->ir.next_temp_id++;
         ir_emit_mov_imm(c, m, 0xFF);
-        int t = c->next_temp_id++;
+        int t = c->ir.next_temp_id++;
         ir_emit_and(c, t, sh, m);
         b[i] = t;
     }
@@ -1140,9 +1140,9 @@ static inline int zc_emit_unit_bswap(ZeroCCCompiler *c, int val_temp, int unit) 
      * i.e. V = b[0] << 8*(unit-1) | b[1] << 8*(unit-2) | ... | b[unit-1]. */
     int acc = b[0];
     for (int i = 1; i < unit; i++) {
-        int s = c->next_temp_id++;
+        int s = c->ir.next_temp_id++;
         ir_emit_shl(c, s, acc, eight);
-        int o = c->next_temp_id++;
+        int o = c->ir.next_temp_id++;
         ir_emit_or(c, o, s, b[i]);
         acc = o;
     }
@@ -1152,11 +1152,11 @@ static inline int zc_emit_unit_bswap(ZeroCCCompiler *c, int val_temp, int unit) 
     /* Keep the bytes above the unit untouched. */
     uint64_t keep_mask = 0;
     for (int i = unit; i < 8; i++) keep_mask |= 0xFFULL << (8 * i);
-    int km = c->next_temp_id++;
+    int km = c->ir.next_temp_id++;
     ir_emit_mov_imm(c, km, (int64_t)keep_mask);
-    int kept = c->next_temp_id++;
+    int kept = c->ir.next_temp_id++;
     ir_emit_and(c, kept, val_temp, km);
-    int r = c->next_temp_id++;
+    int r = c->ir.next_temp_id++;
     ir_emit_or(c, r, kept, acc);
     return r;
 }
@@ -1165,13 +1165,13 @@ static inline int zc_emit_unit_bswap(ZeroCCCompiler *c, int val_temp, int unit) 
  * GPR128 (lo,hi) temp - bswap64(hi) becomes the low half, bswap64(lo)
  * the high half. Result is a new GPR128 temp. */
 static inline int zc_emit_unit_bswap128(ZeroCCCompiler *c, int gpr128_temp) {
-    int lo = c->next_temp_id++;
+    int lo = c->ir.next_temp_id++;
     ir_emit_lo128(c, lo, gpr128_temp);
-    int hi = c->next_temp_id++;
+    int hi = c->ir.next_temp_id++;
     ir_emit_hi128(c, hi, gpr128_temp);
     int lo_r = zc_emit_unit_bswap(c, hi, 8);
     int hi_r = zc_emit_unit_bswap(c, lo, 8);
-    int r = c->next_temp_id++;
+    int r = c->ir.next_temp_id++;
     ir_emit_mk128(c, r, lo_r, hi_r);
     return r;
 }

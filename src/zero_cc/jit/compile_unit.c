@@ -174,9 +174,9 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     for (size_t ri = 0; ri < c->reloc_count; ri++) {
         zero_cc_ipo_mark_sym(&ctx, c->relocs[ri].target_symbol);
     }
-    if (c->ir_arena.buffer) {
-        for (size_t ii = 0; ii < c->ir_arena.count; ii++) {
-            const Instr *in = &c->ir_arena.buffer[ii];
+    if (c->ir.arena.buffer) {
+        for (size_t ii = 0; ii < c->ir.arena.count; ii++) {
+            const Instr *in = &c->ir.arena.buffer[ii];
             if ((in->op == OP_CALL || in->op == OP_MOV_GLOBAL || in->op == OP_TLS_LEA) &&
                 in->imm64 != 0) {
                 const char *sym = (const char *)(intptr_t)in->imm64;
@@ -193,16 +193,16 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
         ZeroCCFunction *fn = &c->functions[fi];
         if ((fn->lto_defer || fn->is_clone) && !fn->lto_lowered && !fn->lto_eliminated) {
             size_t reloc_before = c->reloc_count;
-            size_t ir_before = c->ir_arena.count;
+            size_t ir_before = c->ir.arena.count;
             zero_cc_lower_deferred_fn(c, fn);
             if (c->diag.had_error) break;
 
             for (size_t ri = reloc_before; ri < c->reloc_count; ri++) {
                 zero_cc_ipo_mark_sym(&ctx, c->relocs[ri].target_symbol);
             }
-            if (c->ir_arena.buffer) {
-                for (size_t ii = ir_before; ii < c->ir_arena.count; ii++) {
-                    const Instr *in = &c->ir_arena.buffer[ii];
+            if (c->ir.arena.buffer) {
+                for (size_t ii = ir_before; ii < c->ir.arena.count; ii++) {
+                    const Instr *in = &c->ir.arena.buffer[ii];
                     if ((in->op == OP_CALL || in->op == OP_MOV_GLOBAL || in->op == OP_TLS_LEA) &&
                         in->imm64 != 0) {
                         const char *sym = (const char *)(intptr_t)in->imm64;
@@ -304,11 +304,11 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     zero_cc_set_tls_backend(c, NULL);
     /* Initialize register allocator */
     regalloc_init(&c->regalloc);
-    c->next_temp_id = 0;
+    c->ir.next_temp_id = 0;
 
     /* Initialize IR arenas if not already initialized */
-    if (!c->ir_arena.buffer) {
-        if (!ir_arena_init(&c->ir_arena, 4096)) {
+    if (!c->ir.arena.buffer) {
+        if (!ir_arena_init(&c->ir.arena, 4096)) {
             fprintf(stderr, "Error: Failed to initialize IR arena\n");
             zero_cc_type_pool_free();
             return;

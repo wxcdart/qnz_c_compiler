@@ -669,7 +669,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                     if (cloned_body != AST_NULL) {
                         int inline_res_temp = zc_alloc_temp(c);
-                        uint16_t inline_exit_label = c->ir_next_label++;
+                        uint16_t inline_exit_label = c->ir.next_label++;
 
                         /* Save previous inlining context */
                         int prev_bound = c->loc.lookup_bound;

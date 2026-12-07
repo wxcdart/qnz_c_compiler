@@ -440,7 +440,7 @@ void ir_emit_vstoress(ZeroCCCompiler *c, uint32_t temp_addr, uint32_t temp_src) 
     int nan2 = zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE);
     int sn = zc_ovf_and(c, nan1, nan2);
     sn = zc_ovf_and(c, sn, zc_fp_bitflag_eq(c, t_bits, 1, 51, 0, CC_EQ));
-    int lab_skip = c->ir_next_label++;
+    int lab_skip = c->ir.next_label++;
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
     int t_f2 = zc_alloc_temp(c);
     int m2 = zc_alloc_temp(c);
@@ -473,7 +473,7 @@ void ir_emit_vloadss(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr) 
     int t_q = zc_alloc_temp(c);
     ir_emit_and(c, t_q, t_f, m2);
     sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_q, 0, CC_EQ));
-    int lab_skip = c->ir_next_label++;
+    int lab_skip = c->ir.next_label++;
     ir_emit(c, (Instr){.op = OP_VLOADSS, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2= TEMP_NONE, .imm = 0, .label_idx = 0});
     /* The normal load already ran; if the stored pattern is a signaling
      * NaN the hardware quietly quieted it - fall through to the fixup. */

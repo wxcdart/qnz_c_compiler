@@ -168,7 +168,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             ir_emit_cmp(c, cv, zt);
             int nz = zc_alloc_temp(c);
             ir_emit_cond_set(c, (uint32_t)nz, CC_NE);
-            uint16_t done_lbl = (uint32_t)c->ir_next_label++;
+            uint16_t done_lbl = (uint32_t)c->ir.next_label++;
             ir_emit_je(c, (uint32_t)nz, done_lbl);
             ir_emit_mov_reg(c, sel, bv);
             ir_emit_label(c, done_lbl);

@@ -89,7 +89,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
                         int t_bit = zc_alloc_temp(c);
                         ir_emit_and(c, t_bit, k_val, t_mask);
-                        uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                        uint16_t l_skip = (uint16_t)c->ir.next_label++;
                         ir_emit_je(c, (uint32_t)t_bit, l_skip);
 
                         int la = zc_simd_lane_addr(c, a_addr, i * esz);
@@ -214,7 +214,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
                             int t_bit = zc_alloc_temp(c);
                             ir_emit_and(c, t_bit, k_val, t_mask);
-                            uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                            uint16_t l_skip = (uint16_t)c->ir.next_label++;
                             ir_emit_je(c, (uint32_t)t_bit, l_skip);
 
                             int la = zc_simd_lane_addr(c, a_addr, i * iesz);
@@ -244,7 +244,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                 ir_emit_cmp(c, (uint32_t)va, (uint32_t)zt2);
                                 int cc = zc_alloc_temp(c);
                                 ir_emit_cond_set(c, (uint32_t)cc, CC_LT);
-                                uint16_t l_neg = (uint16_t)c->ir_next_label++;
+                                uint16_t l_neg = (uint16_t)c->ir.next_label++;
                                 ir_emit_je(c, (uint32_t)cc, l_neg);
                                 ir_emit_neg(c, va, va);
                                 ir_emit_label(c, l_neg);
@@ -329,8 +329,8 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             int pa = zc_simd_lane_addr(c, a_addr, i * besz);
                             int pb = zc_simd_lane_addr(c, b_addr, i * besz);
                             int pr = zc_simd_lane_addr(c, res_addr, i * besz);
-                            uint16_t l_else = (uint16_t)c->ir_next_label++;
-                            uint16_t l_end = (uint16_t)c->ir_next_label++;
+                            uint16_t l_else = (uint16_t)c->ir.next_label++;
+                            uint16_t l_end = (uint16_t)c->ir.next_label++;
                             ir_emit_je(c, (uint32_t)t_bit, l_else);
                             int val_b = zc_alloc_temp(c);
                             if (besz == 8) { ir_emit_deref(c, val_b, pb); ir_emit_store_64(c, val_b, pr); }
@@ -405,7 +405,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
                             int t_bit = zc_alloc_temp(c);
                             ir_emit_and(c, t_bit, k_val, t_mask);
-                            uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                            uint16_t l_skip = (uint16_t)c->ir.next_label++;
                             ir_emit_je(c, (uint32_t)t_bit, l_skip);
                             int pa = zc_simd_lane_addr(c, ptr_val, i * esz);
                             int lr = zc_simd_lane_addr(c, res_addr, i * esz);
@@ -452,7 +452,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             ir_emit_mov_imm(c, t_mask, (int64_t)1 << i);
                             int t_bit = zc_alloc_temp(c);
                             ir_emit_and(c, t_bit, k_val, t_mask);
-                            uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                            uint16_t l_skip = (uint16_t)c->ir.next_label++;
                             ir_emit_je(c, (uint32_t)t_bit, l_skip);
                             int pa = zc_simd_lane_addr(c, ptr_val, i * esz);
                             int va = zc_simd_lane_addr(c, vec_addr, i * esz);

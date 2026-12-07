@@ -703,7 +703,7 @@ void zero_cc_init_compiler_with_target(ZeroCCCompiler *comp, ZeroCCISA target_is
     comp->parse_struct_body = zero_cc_parse_struct_body;
 
     /* Initialize IR arenas */
-    if (!ir_arena_init(&comp->ir_arena, 4096)) {
+    if (!ir_arena_init(&comp->ir.arena, 4096)) {
         fprintf(stderr, "Error: Failed to initialize IR arena\n");
         return;
     }

@@ -312,7 +312,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
 
     /* Find label positions up front */
     if (cfg_build(c)) {
-        ZeroCCCFG *cfg = &c->cfg_cache;
+        ZeroCCCFG *cfg = &c->ir.cfg;
         for (int b = 0; b < cfg->block_count && !has_mid_body_cond; b++) {
             ZeroCCBlock *blk = &cfg->blocks[b];
             if (blk->end <= (size_t)start) continue;

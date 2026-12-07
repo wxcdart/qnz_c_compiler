@@ -322,8 +322,8 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             ir_emit_cmp(c, (uint32_t)va, (uint32_t)vb);
             int cc = zc_alloc_temp(c);
             ir_emit_cond_set(c, (uint32_t)cc, cond);
-            uint16_t l_sel_b = (uint16_t)c->ir_next_label++;
-            uint16_t l_done = (uint16_t)c->ir_next_label++;
+            uint16_t l_sel_b = (uint16_t)c->ir.next_label++;
+            uint16_t l_done = (uint16_t)c->ir.next_label++;
             int vr = zc_alloc_temp(c);
             ir_emit_je(c, (uint32_t)cc, l_sel_b);
             if (is_fp) ir_emit_fmov(c, (uint32_t)vr, (uint32_t)va);
@@ -367,8 +367,8 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_cmp(c, va, zero);
                 int cc = zc_alloc_temp(c);
                 ir_emit_cond_set(c, (uint32_t)cc, CC_LT);
-                uint16_t l_pos = (uint16_t)c->ir_next_label++;
-                uint16_t l_done = (uint16_t)c->ir_next_label++;
+                uint16_t l_pos = (uint16_t)c->ir.next_label++;
+                uint16_t l_done = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)cc, l_pos);
                 ir_emit_neg(c, vr, va);
                 ir_emit_jmp(c, l_done);

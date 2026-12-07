@@ -66,7 +66,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     int orig_exit_label = -1;
     int rem_head_label = -1;
     if (vinfo->is_reduction) {
-        red_exit_label = (int)c->ir_next_label++;
+        red_exit_label = (int)c->ir.next_label++;
         Instr *test_ins = ir_get(c, vinfo->test_instr_idx);
         if (test_ins) orig_exit_label = (int)test_ins->label_idx;
     }
@@ -75,7 +75,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     if (!vinfo->is_scalable && vinfo->needs_peel && vinfo->test_instr_idx >= start_idx && vinfo->test_instr_idx <= end_idx &&
         vinfo->cmp_instr_idx >= start_idx && vinfo->cmp_instr_idx <= end_idx) {
         int orig_head_label = (int)ir_get(c, start_idx)->label_idx;
-        rem_head_label = (int)c->ir_next_label++;
+        rem_head_label = (int)c->ir.next_label++;
 
         int rem_label_map[VEC_LABEL_MAP_CAP];
         for (int i = 0; i < VEC_LABEL_MAP_CAP; i++) rem_label_map[i] = -1;
@@ -85,7 +85,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             const Instr *ins = ir_get(c, k);
             if (ins && ins->op == OP_LABEL && ins->label_idx < VEC_LABEL_MAP_CAP) {
                 if (rem_label_map[ins->label_idx] < 0) {
-                    rem_label_map[ins->label_idx] = (int)c->ir_next_label++;
+                    rem_label_map[ins->label_idx] = (int)c->ir.next_label++;
                 }
             }
         }
@@ -167,7 +167,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 if (vinfo->bound_is_src2) cmp_rt->temp_src2 = (uint32_t)v_bound_temp;
                 else cmp_rt->temp_src1 = (uint32_t)v_bound_temp;
             }
-            c->cfg_cache.valid = false;
+            c->ir.cfg.valid = false;
         } else {
         Instr mov_vbound = {
             .op = OP_MOV_IMM,
@@ -196,7 +196,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         }
         }
 
-        c->cfg_cache.valid = false;
+        c->ir.cfg.valid = false;
     }
 
     if (vinfo->is_reduction && !vinfo->needs_peel) {
@@ -1112,7 +1112,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         };
         ir_insert_at(c, (size_t)ins_pos++, jmp_target);
 
-        c->cfg_cache.valid = false;
+        c->ir.cfg.valid = false;
     }
 
     if (addr_info != addr_info_buf) free(addr_info);

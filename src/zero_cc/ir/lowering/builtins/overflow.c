@@ -203,7 +203,7 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
                     int t_lim = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, t_lim, (int64_t)limit);
                     int t_bz = zc_ovf_cmp_set_imm(c, t_b64, 0, CC_EQ);
-                    int lab_no = c->ir_next_label++;
+                    int lab_no = c->ir.next_label++;
                     ir_emit_jne(c, (uint32_t)t_bz, (uint32_t)lab_no);
                     int t_q = zc_alloc_temp(c);
                     ir_emit_div(c, t_q, t_lim, t_b64);
@@ -272,11 +272,11 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
                      * whole magnitude check on the zero path.  Both
                      * paths assign the same t_ovf temp. */
                     t_ovf = zc_alloc_temp(c);
-                    int lab_zero = c->ir_next_label++, lab_md = c->ir_next_label++;
+                    int lab_zero = c->ir.next_label++, lab_md = c->ir.next_label++;
                     ir_emit_jne(c, (uint32_t)t_zero, (uint32_t)lab_zero);
                     /* |A|, |B| via branch select (the IR has no CMOV). */
                     int t_Aabs = zc_alloc_temp(c);
-                    int lab_ad = c->ir_next_label++, lab_aneg = c->ir_next_label++;
+                    int lab_ad = c->ir.next_label++, lab_aneg = c->ir.next_label++;
                     ir_emit_jne(c, (uint32_t)t_an, (uint32_t)lab_aneg);
                     ir_emit_mov_reg(c, t_Aabs, t_a64);
                     ir_emit_jmp(c, (uint32_t)lab_ad);
@@ -284,7 +284,7 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
                     ir_emit_neg(c, t_Aabs, t_a64);
                     ir_emit_label(c, lab_ad);
                     int t_Babs = zc_alloc_temp(c);
-                    int lab_bd = c->ir_next_label++, lab_bneg = c->ir_next_label++;
+                    int lab_bd = c->ir.next_label++, lab_bneg = c->ir.next_label++;
                     ir_emit_jne(c, (uint32_t)t_bn, (uint32_t)lab_bneg);
                     ir_emit_mov_reg(c, t_Babs, t_b64);
                     ir_emit_jmp(c, (uint32_t)lab_bd);

@@ -283,7 +283,7 @@ static int try_match_site(ZeroCCCompiler *c, int i, SelectSite *site) {
 
     /* CFG predecessor checks. */
     if (!cfg_build(c)) return 0;
-    ZeroCCCFG *cfg = &c->cfg_cache;
+    ZeroCCCFG *cfg = &c->ir.cfg;
     int b_je   = cfg_block_at(cfg, (size_t)i);
     int b_then = cfg_block_at(cfg, (size_t)jmp_idx);
     int b_else = cfg_block_starting_at(cfg, (size_t)else_label);
@@ -343,7 +343,7 @@ void opt_branchless_select(ZeroCCCompiler *c) {
     /* Compact-space guard (Sprint 151): 4 fresh temps per site; the
      * renumbering pass keeps all optimizer-visible ids < 65535, so bail if
      * this transform would push past that space. */
-    if (c->next_temp_id + 4 * n_sites >= 65535) return;
+    if (c->ir.next_temp_id + 4 * n_sites >= 65535) return;
 
     /* Two-pass rebuild (same recipe as LICM): copy everything, splicing in
      * the branchless sequence for each site. */
@@ -414,8 +414,8 @@ void opt_branchless_select(ZeroCCCompiler *c) {
 
     /* Sprint 154: the OP_ASM payload travels with its anchor in the
      * buffer - nothing to remap. */
-    ir_arena_free(&c->ir_arena);
-    c->ir_arena = new_arena;
+    ir_arena_free(&c->ir.arena);
+    c->ir.arena = new_arena;
 
     free(old_to_new);
     opt_profile_count_branchless();

@@ -30,81 +30,81 @@ int32_t zero_cc_frame_disp(const ZeroCCCompiler *c, int32_t off) {
 
 /* Get instruction buffer (for live range analysis) */
 const Instr *ir_get_buffer(const ZeroCCCompiler *c) {
-    return c ? c->ir_arena.buffer : NULL;
+    return c ? c->ir.arena.buffer : NULL;
 }
 
 /* Sprint 118: per-temp type-tag table (lazy 64 KiB; indexed by temp id). */
 uint8_t zc_temp_tag(const ZeroCCCompiler *c, uint32_t id) {
-    if (!c || !c->temp_type_tags || id >= 65536) return 0;
-    return c->temp_type_tags[id];
+    if (!c || !c->ir.type_tags || id >= 65536) return 0;
+    return c->ir.type_tags[id];
 }
 
 void zc_temp_tag_set(ZeroCCCompiler *c, uint32_t id, uint8_t tag) {
     if (!c || id >= 65536) return;
-    if (!c->temp_type_tags) {
-        c->temp_type_tags = (uint8_t *)calloc(1, 65536);
-        if (!c->temp_type_tags) return;  /* table is advisory; never fatal */
-        c->temp_type_tags_hi = 0;
+    if (!c->ir.type_tags) {
+        c->ir.type_tags = (uint8_t *)calloc(1, 65536);
+        if (!c->ir.type_tags) return;  /* table is advisory; never fatal */
+        c->ir.type_tags_hi = 0;
     }
-    c->temp_type_tags[id] = tag;
-    if (id + 1 > c->temp_type_tags_hi) c->temp_type_tags_hi = id + 1;
+    c->ir.type_tags[id] = tag;
+    if (id + 1 > c->ir.type_tags_hi) c->ir.type_tags_hi = id + 1;
 }
 
 void zc_temp_tags_reset(ZeroCCCompiler *c) {
-    if (!c || !c->temp_type_tags) return;
-    uint32_t hi = c->temp_type_tags_hi < 65536 ? c->temp_type_tags_hi : 65536;
-    memset(c->temp_type_tags, 0, hi);
-    c->temp_type_tags_hi = 0;
+    if (!c || !c->ir.type_tags) return;
+    uint32_t hi = c->ir.type_tags_hi < 65536 ? c->ir.type_tags_hi : 65536;
+    memset(c->ir.type_tags, 0, hi);
+    c->ir.type_tags_hi = 0;
 }
 
 /* Allocate the next function-local temp id, skipping the TEMP_NONE (0xFFFF)
  * sentinel so a churned 32-bit id space (Sprint 151) can never collide with
  * the "no temp" marker. */
 int zc_alloc_temp(ZeroCCCompiler *c) {
-    int t = c->next_temp_id++;
-    if (t == TEMP_NONE) t = c->next_temp_id++;
+    int t = c->ir.next_temp_id++;
+    if (t == TEMP_NONE) t = c->ir.next_temp_id++;
     return t;
 }
 
 /* Reset IR buffer for next function - resets arena count (reuses memory) */
 void ir_reset(ZeroCCCompiler *c) {
     if (!c) return;
-    if (c->ir_arena.buffer) {
-        c->ir_arena.count = 0;
+    if (c->ir.arena.buffer) {
+        c->ir.arena.count = 0;
     }
 
     /* Sprint 118: temp ids restart at VREG_USER_START; clear the tag table. */
     zc_temp_tags_reset(c);
 
     /* A new function's IR invalidates any cached CFG (Sprint 35 Phase 2). */
-    c->cfg_version++;
-    c->cfg_cache.valid = false;
+    c->ir.cfg_version++;
+    c->ir.cfg.valid = false;
 }
 
 /* Get instruction count */
 size_t ir_get_count(const ZeroCCCompiler *c) {
-    return c ? c->ir_arena.count : 0;
+    return c ? c->ir.arena.count : 0;
 }
 
 /* Access instruction by index */
 Instr* ir_get(ZeroCCCompiler *c, size_t idx) {
-    if (!c || !c->ir_arena.buffer || idx >= c->ir_arena.count) return NULL;
-    return &c->ir_arena.buffer[idx];
+    if (!c || !c->ir.arena.buffer || idx >= c->ir.arena.count) return NULL;
+    return &c->ir.arena.buffer[idx];
 }
 
 /* Insert instruction at specific index (shifts existing instructions) */
 void ir_insert_at(ZeroCCCompiler *c, size_t idx, Instr instr) {
-    if (!c || !c->ir_arena.buffer) {
+    if (!c || !c->ir.arena.buffer) {
         fprintf(stderr, "Error: IR arena not initialized for insertion\n");
         exit(1);
     }
 
-    if (idx > c->ir_arena.count) {
-        fprintf(stderr, "Error: IR insert index %zu out of bounds (count=%zu)\n", idx, c->ir_arena.count);
+    if (idx > c->ir.arena.count) {
+        fprintf(stderr, "Error: IR insert index %zu out of bounds (count=%zu)\n", idx, c->ir.arena.count);
         exit(1);
     }
 
-    Instr *ptr = ir_arena_insert(&c->ir_arena, idx, instr);
+    Instr *ptr = ir_arena_insert(&c->ir.arena, idx, instr);
     if (!ptr) {
         fprintf(stderr, "Error: IR arena insertion failed\n");
         exit(1);
@@ -118,9 +118,9 @@ void ir_insert_at(ZeroCCCompiler *c, size_t idx, Instr instr) {
 const IRAsmArgs *ir_asm_args_collect(const ZeroCCCompiler *c,
                                      size_t instr_index,
                                      IRAsmArgs *out) {
-    if (!c || !out || !c->ir_arena.buffer ||
-        instr_index >= c->ir_arena.count) return NULL;
-    const Instr *anchor = &c->ir_arena.buffer[instr_index];
+    if (!c || !out || !c->ir.arena.buffer ||
+        instr_index >= c->ir.arena.count) return NULL;
+    const Instr *anchor = &c->ir.arena.buffer[instr_index];
     if (anchor->op != OP_ASM) return NULL;
 
     memset(out, 0, sizeof(*out));
@@ -135,8 +135,8 @@ const IRAsmArgs *ir_asm_args_collect(const ZeroCCCompiler *c,
 
     size_t k = instr_index + 1;
     for (int o = 0; o < out->op_count; o++) {
-        if (k >= c->ir_arena.count) break;
-        const Instr *arg = &c->ir_arena.buffer[k++];
+        if (k >= c->ir.arena.count) break;
+        const Instr *arg = &c->ir.arena.buffer[k++];
         if (arg->op != OP_ASM_ARG) break;
         out->ops[o].temp = (int32_t)arg->temp_src1;
         out->ops[o].kind = arg->cond;
@@ -146,8 +146,8 @@ const IRAsmArgs *ir_asm_args_collect(const ZeroCCCompiler *c,
             ? (int16_t)((int)arg->label_idx - 1) : -1;
     }
     for (int g = 0; g < out->goto_label_count; g++) {
-        if (k >= c->ir_arena.count) break;
-        const Instr *lg = &c->ir_arena.buffer[k++];
+        if (k >= c->ir.arena.count) break;
+        const Instr *lg = &c->ir.arena.buffer[k++];
         if (lg->op != OP_ASM_LABEL) break;
         out->goto_label_names[g] = (const char *)(uintptr_t)lg->imm64;
         out->goto_labels[g] = lg->label_idx;
@@ -157,7 +157,7 @@ const IRAsmArgs *ir_asm_args_collect(const ZeroCCCompiler *c,
 
 /* IR Emitter Functions - Arena-based with compiler context */
 void ir_emit(ZeroCCCompiler *c, Instr instr) {
-    if (!c || !c->ir_arena.buffer) {
+    if (!c || !c->ir.arena.buffer) {
         fprintf(stderr, "Error: IR arena not initialized\n");
         exit(1);
     }
@@ -193,7 +193,7 @@ void ir_emit(ZeroCCCompiler *c, Instr instr) {
             break;
     }
 
-    Instr *ptr = ir_arena_emit(&c->ir_arena, instr);
+    Instr *ptr = ir_arena_emit(&c->ir.arena, instr);
     if (!ptr) {
         fprintf(stderr, "Error: IR arena allocation failed\n");
         exit(1);
@@ -247,18 +247,18 @@ void ir_emit_jmp_label(ZeroCCCompiler *c, uint16_t label_idx) {
 /* Clear IR buffer for next function - resets arena count (reuses memory) */
 void ir_clear(ZeroCCCompiler *c) {
     if (!c) return;
-    if (c->ir_arena.buffer) {
-        c->ir_arena.count = 0;
+    if (c->ir.arena.buffer) {
+        c->ir.arena.count = 0;
     }
 }
 
 /* Debug: Dump IR to file */
 void ir_dump(const ZeroCCCompiler *c, FILE *f) {
-    if (!c || !c->ir_arena.buffer) return;
+    if (!c || !c->ir.arena.buffer) return;
 
-    size_t count = c->ir_arena.count;
+    size_t count = c->ir.arena.count;
     for (size_t i = 0; i < count; i++) {
-        Instr *instr = &c->ir_arena.buffer[i];
+        Instr *instr = &c->ir.arena.buffer[i];
 
         /* Print instruction index */
         fprintf(f, "%4zu: ", i);
@@ -832,10 +832,10 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
 
     /* Sprint 118: per-temp value-type tag table (type-tag verifier input).
      * Only tagged temps are listed; NONE (0) is omitted. */
-    if (c->temp_type_tags && c->temp_type_tags_hi > 0) {
+    if (c->ir.type_tags && c->ir.type_tags_hi > 0) {
         fprintf(f, "# temp tags:");
-        for (uint32_t id = 0; id < c->temp_type_tags_hi && id < 65536; id++) {
-            uint8_t tag = c->temp_type_tags[id];
+        for (uint32_t id = 0; id < c->ir.type_tags_hi && id < 65536; id++) {
+            uint8_t tag = c->ir.type_tags[id];
             if (tag == 0) continue;
             const char *cls = zc_tag_class(tag) == ZC_TAGCLS_INT ? "int" :
                               zc_tag_class(tag) == ZC_TAGCLS_UINT ? "uint" :

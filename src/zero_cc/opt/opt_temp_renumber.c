@@ -5,7 +5,7 @@
  *             recycled only within the same register class and type tag.
  * PRESERVES:  Instr fields (including OP_ASM_ARG operand temps),
  *             c->asm_st.operand_temps and the type-tag table are rewritten, and
- *             c->next_temp_id is reset to the compact top (new ids stay under
+ *             c->ir.next_temp_id is reset to the compact top (new ids stay under
  *             65536). Pairwise disjointness of extended ranges per new id is
  *             checked before the rewrite.
  * REFUSES:    returns 1 without changes for an empty function or one with no
@@ -54,7 +54,7 @@
  *
  * After the rewrite (Instr fields - including the in-stream OP_ASM_ARG
  * operand temps, Sprint 154 - and c->asm_st.operand_temps, type-tag table),
- * c->next_temp_id is reset to the top of the compact space so
+ * c->ir.next_temp_id is reset to the top of the compact space so
  * optimizer-phase allocations stay inside the <=65,534 budget.
  *
  * An independent verification (pairwise disjoint extended ranges per
@@ -87,7 +87,7 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
     size_t n = ir_get_count(c);
     if (n == 0) return 1;  /* empty function: nothing to do */
 
-    uint32_t max_id = (uint32_t)c->next_temp_id;  /* ids are 16..max_id-1 */
+    uint32_t max_id = (uint32_t)c->ir.next_temp_id;  /* ids are 16..max_id-1 */
     if (max_id <= VREG_USER_START) return 1;
 
     /* ---- 1. the LRA's own view: extended intervals per temp --------- */
@@ -157,7 +157,7 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
      * tagged - tag 0 = unknown, which every consumer handles
      * conservatively). */
     for (uint32_t t = VREG_USER_START; t < max_id; t++)
-        r_tag[t] = (t < 65536 && c->temp_type_tags) ? c->temp_type_tags[t] : 0;
+        r_tag[t] = (t < 65536 && c->ir.type_tags) ? c->ir.type_tags[t] : 0;
 
     /* Bucket referenced ids by extended-range start / end. */
     memset(head_start, 0xFF, n * sizeof(int32_t));  /* -1 sentinels */
@@ -341,7 +341,7 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
 
     /* Remap the type-tag table. Pooling by (class, tag) guarantees every
      * new id has exactly one tag (its pool's), so the remap is exact. */
-    if (c->temp_type_tags) {
+    if (c->ir.type_tags) {
         uint8_t *merged = (uint8_t *)calloc(1, 65536);
         if (merged) {
             for (uint32_t k = 0; k < id_count; k++) {
@@ -349,17 +349,17 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
                 uint32_t ni = new_id[t];
                 if (ni < TR_ID_LIMIT) merged[ni] = r_tag[t];
             }
-            memcpy(c->temp_type_tags, merged, 65536);
+            memcpy(c->ir.type_tags, merged, 65536);
             uint32_t hi = next_fresh < 65536 ? next_fresh : 65536;
-            memset(c->temp_type_tags + hi, 0, 65536 - hi);
-            c->temp_type_tags_hi = hi;
+            memset(c->ir.type_tags + hi, 0, 65536 - hi);
+            c->ir.type_tags_hi = hi;
             free(merged);
         }
     }
 
     /* Resume the id counter at the top of the compact space so later
      * allocations (optimizer passes) stay inside the <=65,534 budget. */
-    c->next_temp_id = (int)next_fresh;
+    c->ir.next_temp_id = (int)next_fresh;
 
 done_clean:
     live_range_free(&lra);

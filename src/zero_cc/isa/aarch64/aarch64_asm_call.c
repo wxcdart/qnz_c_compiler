@@ -299,7 +299,7 @@ void aarch64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_w
  * across the check (f64loop: hoisted addend destroyed by `eor b, b, res`). */
 void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
                                       int width, int op, FILE *out) {
-    uint16_t lbl = c->ir_ovf_label++;
+    uint16_t lbl = c->ir.ovf_label++;
     char L[32];
     snprintf(L, sizeof L, ".Lovf_%u", (unsigned)lbl);
     const char *s1 = BE(c)->core.get_hw_reg_name(16);  /* x16 - OVF check scratch */
@@ -341,7 +341,7 @@ void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         /* Trap when the count is < 0 or >= the operand bit width (width*8;
          * `width` is in bytes). */
         char L2[32];
-        uint16_t lbl2 = c->ir_ovf_label++;
+        uint16_t lbl2 = c->ir.ovf_label++;
         snprintf(L2, sizeof L2, ".Lovf_%u", (unsigned)lbl2);
         const char *rn = BE(c)->core.get_hw_reg_name(res);
         fprintf(out, "\tcmp\t%s, #0\n", rn);

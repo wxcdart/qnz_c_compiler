@@ -331,7 +331,7 @@ static void zc_cvtd2h_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) 
     ir_emit_and(c, t_man, dbits, m);
     sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE));
     sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, dbits, 1, 51, 0, CC_EQ));
-    int lab_skip = c->ir_next_label++;
+    int lab_skip = c->ir.next_label++;
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
     int cl = zc_alloc_temp(c);
     ir_emit_mov_imm(c, cl, (int64_t)(int32_t)0xFFFFFDFF);   /* ~0x0200 */
@@ -351,7 +351,7 @@ static void zc_cvth2d_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) 
     ir_emit_and(c, t_man, src, m);
     sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE));
     sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, (int)src, 0x0200, 0, 0, CC_EQ));
-    int lab_skip = c->ir_next_label++;
+    int lab_skip = c->ir.next_label++;
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
     c->loc.stack_frame += 8;
@@ -470,7 +470,7 @@ static void zc_cvtd2bf_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src)
     ir_emit_and(c, t_man, dbits, m);
     sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE));
     sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, dbits, 1, 51, 0, CC_EQ));
-    int lab_skip = c->ir_next_label++;
+    int lab_skip = c->ir.next_label++;
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
     int cl = zc_alloc_temp(c);
     ir_emit_mov_imm(c, cl, (int64_t)(int32_t)0xFFFFFFBF);   /* ~0x0040 */
@@ -1560,7 +1560,7 @@ static void zc_temp_tag_check_flags(ZeroCCCompiler *c, uint32_t t) {
                  : (cls == ZC_TAGCLS_FLOAT || cls == ZC_TAGCLS_INT128 ||
                     cls == ZC_TAGCLS_UINT128);
     if (!bad) return;
-    size_t n = ++c->type_tag_mismatches;
+    size_t n = ++c->ir.type_tag_mismatches;
     /* Report at 1st, 10th, 100th, ... mismatch (log-rate-limited). */
     size_t p = 1;
     while (p < n) p *= 10;

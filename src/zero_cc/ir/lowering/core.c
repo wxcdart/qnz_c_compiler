@@ -423,8 +423,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         c->regalloc.custom_callee_saved_gpr_mask = (1u << 3) | (1u << 6) | (1u << 7) |
                                                    (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15);
     }
-    c->next_temp_id = VREG_USER_START;
-    c->ir_next_label = 0;
+    c->ir.next_temp_id = VREG_USER_START;
+    c->ir.next_label = 0;
     c->pgo_block_seq = 0;
     c->pgo_fn_name_rodata_offset = (size_t)-1;
 
@@ -1221,7 +1221,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
     }
 
-    c->lowering.epilogue_label = c->ir_next_label++;
+    c->lowering.epilogue_label = c->ir.next_label++;
 
     /* Sprint 37: static locals. When the function has at least one, reserve
      * an 8-byte frame slot that shields VREG_0 (return value / sret
@@ -1281,7 +1281,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     /* Tail call entry label (Sprint 229) */
-    c->lowering.tail_call_entry_label = c->ir_next_label++;
+    c->lowering.tail_call_entry_label = c->ir.next_label++;
     ir_emit_label(c, c->lowering.tail_call_entry_label);
 
     /* PGO Function Entry Hit */
@@ -1545,7 +1545,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     /* Callee-save IR append (Phase D) mutated the IR: invalidate CFG cache. */
-    c->cfg_version++;
+    c->ir.cfg_version++;
 
     /* x86 float-compare CC remap (C12): on this host class (WSL2),
      * comisd/ucomisd sets CF/ZF but NOT SF/OF, so the signed condition
@@ -1588,7 +1588,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             }
         }
         /* In-place IR mutation: invalidate the cached CFG (Phase 2). */
-        c->cfg_version++;
+        c->ir.cfg_version++;
     }
 
     live_range_free(&lra);

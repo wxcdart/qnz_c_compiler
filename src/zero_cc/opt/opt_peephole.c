@@ -339,7 +339,7 @@ bool opt_peephole_simplify(ZeroCCCompiler *c) {
     }
 
     if (changed) {
-        c->cfg_version++;
+        c->ir.cfg_version++;
     }
 
     return changed;

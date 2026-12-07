@@ -141,7 +141,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
     const char *rn = BE(c)->core.get_hw_reg_name(res);
     const char *an = BE(c)->core.get_hw_reg_name(a);
     const char *bn = BE(c)->core.get_hw_reg_name(b);
-    uint16_t lbl = c->ir_ovf_label++;
+    uint16_t lbl = c->ir.ovf_label++;
     char L[32];
     snprintf(L, sizeof L, ".Lovf_%u", (unsigned)lbl);
     /* Follow-on (Sprint 166): div-by-zero / shift-count checks (mirrors the
@@ -180,7 +180,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
          * (W = width*8 bits; t4 is the check scratch - never t0, which may
          * hold the spill-reloaded count). */
         char L2[32];
-        uint16_t lbl2 = c->ir_ovf_label++;
+        uint16_t lbl2 = c->ir.ovf_label++;
         snprintf(L2, sizeof L2, ".Lovf_%u", (unsigned)lbl2);
         fprintf(out, "\tli\t%s, %d\n", BE(c)->core.get_hw_reg_name(29), width * 8);
         fprintf(out, "\tbge\t%s, zero, %s\n", rn, L);   /* res >= 0: no trap */
@@ -261,7 +261,7 @@ void riscv64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_w
 void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
                                         int alo, int ahi, int blo, int bhi,
                                         int width, int op, FILE *out) {
-    uint16_t lbl = c->ir_ovf_label++;
+    uint16_t lbl = c->ir.ovf_label++;
     char Lskip[32];
     snprintf(Lskip, sizeof Lskip, ".Lovf_%u", (unsigned)lbl);
 
@@ -298,7 +298,7 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
     }
     if (op == ZC_OVF_OP_SHIFT_COUNT) {
         const char *rn_lo = BE(c)->core.get_hw_reg_name(rlo);
-        uint16_t lbl2 = c->ir_ovf_label++;
+        uint16_t lbl2 = c->ir.ovf_label++;
         char L2[32];
         snprintf(L2, sizeof L2, ".Lovf_%u", (unsigned)lbl2);
         fprintf(out, "\tli\tt5, %d\n", width * 8);
@@ -348,7 +348,7 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         const char *bn_lo = BE(c)->core.get_hw_reg_name(blo);
         const char *bn_hi = BE(c)->core.get_hw_reg_name(bhi);
         const char *rn_hi = BE(c)->core.get_hw_reg_name(rhi);
-        uint16_t lbl_slow = c->ir_ovf_label++;
+        uint16_t lbl_slow = c->ir.ovf_label++;
         char Lslow[32];
         snprintf(Lslow, sizeof Lslow, ".Lovf_%u", (unsigned)lbl_slow);
 

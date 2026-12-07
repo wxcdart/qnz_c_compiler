@@ -69,8 +69,8 @@ static int zc_emit_int_to_fp_raw(ZeroCCCompiler *c, int src_temp, const TypeInfo
     int is_ge = zc_alloc_temp(c);
     ir_emit_cmp(c, src_temp, zero_temp);
     ir_emit_cond_set(c, is_ge, CC_GE);
-    uint16_t neg_label = c->ir_next_label++;
-    uint16_t done_label = c->ir_next_label++;
+    uint16_t neg_label = c->ir.next_label++;
+    uint16_t done_label = c->ir.next_label++;
     ir_emit_je(c, (uint32_t)is_ge, neg_label);
     ir_emit_cvtsi2sd(c, (uint32_t)fp_res, (uint32_t)(to_f32 ? lower_int64_jam_for_float(c, src_temp) : src_temp));
     ir_emit_jmp(c, done_label);

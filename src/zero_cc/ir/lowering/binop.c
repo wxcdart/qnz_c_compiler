@@ -468,8 +468,8 @@ void zc_emit_128_shift_var(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_
     int t64 = zc_alloc_temp(c);
     ir_emit_mov_imm(c, t64, 64);
     int ge = zc_cmp64_bool(c, n, t64, CC_GE);
-    uint16_t lab_ge = c->ir_next_label++;
-    uint16_t lab_end = c->ir_next_label++;
+    uint16_t lab_ge = c->ir.next_label++;
+    uint16_t lab_end = c->ir.next_label++;
     ir_emit_jne(c, (uint32_t)ge, lab_ge);
     /* n < 64 */
     {
@@ -2008,8 +2008,8 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
          * dereference a null `p`). */
         if (node->aux.op == TK_LOGAND || node->aux.op == TK_LOGOR) {
             int result_temp = zc_alloc_temp(c);
-            uint16_t rhs_label = c->ir_next_label++;
-            uint16_t end_label = c->ir_next_label++;
+            uint16_t rhs_label = c->ir.next_label++;
+            uint16_t end_label = c->ir.next_label++;
             int lc = lower_expr(c, arena, node->left);
             if (c->expr.is_float) {
                 int zero_f = zc_alloc_temp(c);

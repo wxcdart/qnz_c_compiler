@@ -128,8 +128,8 @@ bool zc_lower_builtin_frame(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 int lvl_temp = lower_expr(c, arena, node->right);
                 int cnt_temp = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, cnt_temp, lvl_temp);
-                uint16_t loop_lbl = (uint32_t)c->ir_next_label++;
-                uint16_t end_lbl = (uint32_t)c->ir_next_label++;
+                uint16_t loop_lbl = (uint32_t)c->ir.next_label++;
+                uint16_t end_lbl = (uint32_t)c->ir.next_label++;
 
                 ir_emit_label(c, loop_lbl);
                 int zero_t = zc_alloc_temp(c);

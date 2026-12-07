@@ -222,7 +222,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 ir_emit_longjmp(c, (uint32_t)buf_temp, (uint32_t)val_norm);
                 /* longjmp never returns: block fall-through with an infinite
                  * loop (the setjmp site in the target function resumes). */
-                uint16_t loop_lbl = (uint32_t)c->ir_next_label++;
+                uint16_t loop_lbl = (uint32_t)c->ir.next_label++;
                 ir_emit_label(c, loop_lbl);
                 ir_emit_jmp(c, loop_lbl);
                 *out_temp = VREG_0;
@@ -232,7 +232,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             /* setjmp: emit inline OP_SETJMP (sets VREG_0 = 0 on first pass,
              * or lands at resume label with VREG_0 = val from OP_LONGJMP),
              * then capture VREG_0 into a fresh allocatable temp. */
-            uint16_t resume_lbl = (uint32_t)c->ir_next_label++;
+            uint16_t resume_lbl = (uint32_t)c->ir.next_label++;
             ir_emit_setjmp(c, (uint32_t)buf_temp, resume_lbl);
             int res = zc_alloc_temp(c);
             ir_emit_mov_reg(c, res, VREG_0);

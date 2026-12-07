@@ -107,7 +107,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             ir_emit_cmp(c, sum_t, t2);
             int c_lt = zc_alloc_temp(c);
             ir_emit_cond_set(c, c_lt, CC_LT);
-            uint16_t l_skip = (uint16_t)c->ir_next_label++;
+            uint16_t l_skip = (uint16_t)c->ir.next_label++;
             ir_emit_je(c, (uint32_t)c_lt, l_skip);
             int bit_val = zc_alloc_temp(c);
             ir_emit_mov_imm(c, bit_val, 1ULL << i);
@@ -142,7 +142,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_mov_imm(c, mask_t, 1ULL << i);
                 int bit_t = zc_alloc_temp(c);
                 ir_emit_and(c, bit_t, pg, mask_t);
-                uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)bit_t, l_skip);
                 int src_elem = zc_simd_lane_addr(c, ptr, (size_t)i * elem_size);
                 int dst_elem = zc_simd_lane_addr(c, res_addr, (size_t)i * elem_size);
@@ -177,7 +177,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_mov_imm(c, mask_t, 1ULL << i);
                 int bit_t = zc_alloc_temp(c);
                 ir_emit_and(c, bit_t, pg, mask_t);
-                uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)bit_t, l_skip);
                 int src_elem = zc_simd_lane_addr(c, data_addr, (size_t)i * elem_size);
                 int dst_elem = zc_simd_lane_addr(c, ptr, (size_t)i * elem_size);
@@ -284,7 +284,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_mov_imm(c, mask_t, 1ULL << i);
                 int bit_t = zc_alloc_temp(c);
                 ir_emit_and(c, bit_t, pg, mask_t);
-                uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)bit_t, l_skip);
                 int la = zc_simd_lane_addr(c, a_addr, (size_t)i * elem_size);
                 int lb = zc_simd_lane_addr(c, b_addr, (size_t)i * elem_size);
@@ -403,7 +403,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_mov_imm(c, mask_t, 1ULL << i);
                 int bit_t = zc_alloc_temp(c);
                 ir_emit_and(c, bit_t, pg, mask_t);
-                uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)bit_t, l_skip);
                 int la = zc_simd_lane_addr(c, a_addr, (size_t)i * elem_size);
                 int lb = zc_simd_lane_addr(c, b_addr, (size_t)i * elem_size);
@@ -471,7 +471,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_mov_imm(c, mask_t, 1ULL << i);
                 int bit_t = zc_alloc_temp(c);
                 ir_emit_and(c, bit_t, pg, mask_t);
-                uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)bit_t, l_skip);
                 int la = zc_simd_lane_addr(c, a_addr, (size_t)i * elem_size);
                 int val_t = zc_alloc_temp(c);
@@ -511,7 +511,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_mov_imm(c, mask_t, 1ULL << i);
                 int bit_t = zc_alloc_temp(c);
                 ir_emit_and(c, bit_t, pg, mask_t);
-                uint16_t l_skip = (uint16_t)c->ir_next_label++;
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)bit_t, l_skip);
                 int la = zc_simd_lane_addr(c, a_addr, (size_t)i * 4);
                 int val_t = zc_alloc_temp(c);
@@ -560,7 +560,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_cmp(c, vres, max_t);
                 int c_gt = zc_alloc_temp(c);
                 ir_emit_cond_set(c, c_gt, CC_GT);
-                uint16_t l_not_max = (uint16_t)c->ir_next_label++;
+                uint16_t l_not_max = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)c_gt, l_not_max);
                 ir_emit_mov_imm(c, vres, 0x7FFFFFFFLL);
                 ir_emit_label(c, l_not_max);
@@ -570,7 +570,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_cmp(c, vres, min_t);
                 int c_lt = zc_alloc_temp(c);
                 ir_emit_cond_set(c, c_lt, CC_LT);
-                uint16_t l_not_min = (uint16_t)c->ir_next_label++;
+                uint16_t l_not_min = (uint16_t)c->ir.next_label++;
                 ir_emit_je(c, (uint32_t)c_lt, l_not_min);
                 ir_emit_mov_imm(c, vres, -0x80000000LL);
                 ir_emit_label(c, l_not_min);

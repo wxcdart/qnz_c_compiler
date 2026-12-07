@@ -264,8 +264,8 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             int cond_temp = zc_alloc_temp(c);
             ir_emit_cmp(c, arg_temp, zero_temp);
             ir_emit_cond_set(c, cond_temp, CC_LT);
-            uint16_t pos_label = c->ir_next_label++;
-            uint16_t end_label = c->ir_next_label++;
+            uint16_t pos_label = c->ir.next_label++;
+            uint16_t end_label = c->ir.next_label++;
             ir_emit_je(c, (uint32_t)cond_temp, pos_label);
             int neg_temp = zc_alloc_temp(c);
             ir_emit_sub(c, neg_temp, zero_temp, arg_temp);

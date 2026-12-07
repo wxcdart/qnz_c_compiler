@@ -94,8 +94,8 @@ void lower_stmt_if(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node
         }
     }
     int cond_temp = lower_condition_as_int(c, arena, node->left);
-    uint16_t else_label = c->ir_next_label++;
-    uint16_t end_label = c->ir_next_label++;
+    uint16_t else_label = c->ir.next_label++;
+    uint16_t end_label = c->ir.next_label++;
     uint32_t then_block = ++c->pgo_block_seq;
     uint32_t else_block = ++c->pgo_block_seq;
     const char *fn_name = zero_cc_get_current_fn(c) ? zero_cc_get_current_fn(c)->name : NULL;
@@ -115,8 +115,8 @@ void lower_stmt_if(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node
 void lower_stmt_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
     c->lowering.vla.loop_depth++;
     if (!node) return;
-    uint16_t loop_start = c->ir_next_label++;
-    uint16_t loop_exit = c->ir_next_label++;
+    uint16_t loop_start = c->ir.next_label++;
+    uint16_t loop_exit = c->ir.next_label++;
     uint32_t body_block = ++c->pgo_block_seq;
     const char *fn_name = zero_cc_get_current_fn(c) ? zero_cc_get_current_fn(c)->name : NULL;
     label_patcher_enter_loop(&c->label_patcher, loop_exit, loop_start);
@@ -134,9 +134,9 @@ void lower_stmt_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
 void lower_stmt_do_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
     c->lowering.vla.loop_depth++;
     if (!node) return;
-    uint16_t loop_start = c->ir_next_label++;
-    uint16_t loop_cond = c->ir_next_label++;
-    uint16_t loop_exit = c->ir_next_label++;
+    uint16_t loop_start = c->ir.next_label++;
+    uint16_t loop_cond = c->ir.next_label++;
+    uint16_t loop_exit = c->ir.next_label++;
     label_patcher_enter_loop(&c->label_patcher, loop_exit, loop_cond);
     ir_emit_label(c, loop_start);
     uint32_t body_block = ++c->pgo_block_seq;
@@ -165,9 +165,9 @@ void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         lower_node(c, arena, init_ref);
         init_ref = next_ref;
     }
-    uint16_t loop_start = c->ir_next_label++;
-    uint16_t loop_step = c->ir_next_label++;
-    uint16_t loop_exit = c->ir_next_label++;
+    uint16_t loop_start = c->ir.next_label++;
+    uint16_t loop_step = c->ir.next_label++;
+    uint16_t loop_exit = c->ir.next_label++;
     uint32_t body_block = ++c->pgo_block_seq;
     const char *fn_name = zero_cc_get_current_fn(c) ? zero_cc_get_current_fn(c)->name : NULL;
     label_patcher_enter_loop(&c->label_patcher, loop_exit, loop_step);
@@ -200,7 +200,7 @@ static void collect_switch_cases(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
             continue;
         }
         if (sn->tag == NODE_CASE) {
-            sn->aux.alt = c->ir_next_label++;
+            sn->aux.alt = c->ir.next_label++;
             uint16_t case_label = (uint32_t)sn->aux.alt;
             if (sn->aux.step != 0) {
                 ZeroCCASTNode *low_n = zero_cc_ast_get(arena, sn->left);
@@ -231,7 +231,7 @@ static void collect_switch_cases(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
                 collect_switch_cases(c, arena, sn->right, cond_temp, default_label);
             }
         } else if (sn->tag == NODE_DEFAULT) {
-            sn->aux.alt = c->ir_next_label++;
+            sn->aux.alt = c->ir.next_label++;
             *default_label = (uint32_t)sn->aux.alt;
             if (sn->left != AST_NULL) {
                 collect_switch_cases(c, arena, sn->left, cond_temp, default_label);
@@ -254,7 +254,7 @@ static void collect_switch_cases(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
 
 void lower_stmt_switch(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
     if (!node) return;
-    uint16_t switch_exit = c->ir_next_label++;
+    uint16_t switch_exit = c->ir.next_label++;
     label_patcher_enter_loop(&c->label_patcher, switch_exit, 0);
     int cond_temp = lower_expr(c, arena, node->left);
     uint16_t default_label = 0;
@@ -288,7 +288,7 @@ void lower_stmt_continue(ZeroCCCompiler *c, ZeroCCASTArena *arena __attribute__(
 uint16_t get_or_create_user_ir_label(ZeroCCCompiler *c, const char *name) {
     uint16_t lbl = label_patcher_find_or_create_user_label(&c->label_patcher, name);
     if (lbl == 0) {
-        lbl = c->ir_next_label++;
+        lbl = c->ir.next_label++;
         for (int i = 0; i < c->label_patcher.user_label_count; i++) {
             if (strcmp(c->label_patcher.user_labels[i].name, name) == 0) {
                 c->label_patcher.user_labels[i].ir_label = lbl;
