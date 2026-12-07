@@ -86,9 +86,14 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/lowering/lvalue.o \
 	src/zero_cc/ir/lowering/call.o \
 	src/zero_cc/ir/lowering/builtins/builtins.o \
-	src/zero_cc/ir/lowering/builtins/g1.o \
-	src/zero_cc/ir/lowering/builtins/g2.o \
-	src/zero_cc/ir/lowering/builtins/g3.o \
+	src/zero_cc/ir/lowering/builtins/frame.o \
+	src/zero_cc/ir/lowering/builtins/jump.o \
+	src/zero_cc/ir/lowering/builtins/hint.o \
+	src/zero_cc/ir/lowering/builtins/bits.o \
+	src/zero_cc/ir/lowering/builtins/fpconst.o \
+	src/zero_cc/ir/lowering/builtins/fpclass.o \
+	src/zero_cc/ir/lowering/builtins/overflow.o \
+	src/zero_cc/ir/lowering/builtins/syscall.o \
 	src/zero_cc/ir/lowering/builtins/sve.o \
 	src/zero_cc/ir/lowering/builtins/rvv.o \
 	src/zero_cc/simd/builtins/ast_lowering_simd_common.o \

@@ -1,0 +1,322 @@
+/* AST Lowering - jump builtins (Sprint 378, from lowering/builtins/g1.c) */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/builtins/internal.h"
+#include "zero_cc/parser/vla_struct.h"
+#include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/semantic/diagnostics.h"
+#include "zero_cc/simd/builtins/ast_lowering_simd.h"
+#include "zero_cc/ir/lowering/builtins/sve_pred.h"
+
+/* Builtin lowering (apply, setjmp and longjmp, alloca, __real and __imag): returns true when a builtin in this group was lowered. */
+bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
+        const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
+        int *out_temp) {
+    (void)callee_is_ident;
+    (void)callee;
+    (void)name;
+        if (callee_is_ident && callee->s.str &&
+            strcmp(callee->s.str, "__builtin_apply") == 0) {
+            ASTRef arg0 = node->right;
+            ZeroCCASTNode *a0n = zero_cc_ast_get(arena, arg0);
+            ASTRef arg1 = (a0n && a0n->next != AST_NULL) ? a0n->next : AST_NULL;
+            int fn_temp = lower_expr(c, arena, arg0);
+            c->last_expr_is_float = 0;
+            int p_temp = (arg1 != AST_NULL) ? lower_expr(c, arena, arg1) : -1;
+            c->last_expr_is_float = 0;
+            /* Third arg (nbytes) - lowered for side effects, value unused. */
+            ZeroCCASTNode *a1n = (arg1 != AST_NULL) ? zero_cc_ast_get(arena, arg1) : NULL;
+            ASTRef arg2 = (a1n && a1n->next != AST_NULL) ? a1n->next : AST_NULL;
+            if (arg2 != AST_NULL) { lower_expr(c, arena, arg2); c->last_expr_is_float = 0; }
+            if (p_temp < 0) {
+                diag_report_error_at_token(c, "__builtin_apply requires (fn, args, nbytes)");
+                *out_temp = VREG_0;
+                return true;
+            }
+            /* The pointee's declared signature drives the argument layout.
+             * For an identifier callee the ZeroCCFunction table is the
+             * authoritative parameter list (the semantic TypeInfo often
+             * carries no prototype), mirroring the direct-call path. */
+            int npp = 0;
+            ZeroCCType apply_pparams[IR_CALL_MAX_ARGS];
+            ZeroCCType apply_ret = zero_cc_type_int();
+            ZeroCCFunction *apply_callee_fn = NULL;
+            if (a0n && a0n->tag == NODE_IDENT && a0n->s.str) {
+                apply_callee_fn = zero_cc_find_function(c, a0n->s.str);
+            }
+            if (apply_callee_fn) {
+                /* Single source of truth (Sprint 121): the function table is
+                 * authoritative for a known function. NULL callee_node disables
+                 * the TypeInfo fallback - a `()` callee marshals with 0 params.
+                 * (The semantic TypeInfo often carries no prototype - reading it
+                 * would silently yield param_cnt == 0 and stale-register garbage.) */
+                npp = zero_cc_effective_call_params(c, apply_callee_fn, NULL,
+                                                    apply_pparams, IR_CALL_MAX_ARGS - 2);
+                apply_ret = apply_callee_fn->return_type;
+            } else {
+                npp = zero_cc_effective_call_params(c, NULL, a0n,
+                                                    apply_pparams, IR_CALL_MAX_ARGS - 2);
+                /* Return type from the pointee when recoverable. */
+                const TypeInfo *pointee = zc_call_pointee_typeinfo(c, a0n);
+                if (pointee && pointee->details.function.ret)
+                    apply_ret = typeinfo_to_zero_cc_type(pointee->details.function.ret);
+                /* else: no recoverable pointee signature (e.g. the function
+                 * pointer was cast through void *).  Fall back to a
+                 * K&R-style indirect call with no argument metadata -
+                 * the same shape the compiler already emits for calls
+                 * through unprototyped pointers. */
+            }
+            /* Reject the shapes the 8-byte slot model cannot represent. */
+            for (int j = 0; j < npp; j++) {
+                const ZeroCCType *pt = &apply_pparams[j];
+                if (pt->tag == TYPE_STRUCT || pt->tag == TYPE_UNION ||
+                    pt->tag == TYPE_ARRAY || pt->is_complex) {
+                    diag_report_error_at_token(c, "__builtin_apply with struct/complex parameters unsupported");
+                    *out_temp = VREG_0;
+                    return true;
+                }
+            }
+            if ((apply_ret.tag == TYPE_STRUCT || apply_ret.tag == TYPE_UNION) && apply_ret.size > 16) {
+                diag_report_error_at_token(c, "__builtin_apply of an sret-returning function unsupported");
+                *out_temp = VREG_0;
+                return true;
+            }
+            int gp_regs_avail = BE(c)->conv ? BE(c)->conv->int_arg_reg_count : 8;
+            int fp_regs_avail = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
+            int gp_stream = 0, fp_stream = 0, stack_arg_count = 0;
+            int int_arg_idx = 0, fp_arg_idx = 0;
+            int32_t fp_spill_offsets[IR_CALL_MAX_ARGS];
+            int all_arg_temps[IR_CALL_MAX_ARGS];
+            int all_arg_is_fp[IR_CALL_MAX_ARGS];   /* int[] - is_fp class per arg */
+            int all_arg_stack_pos[IR_CALL_MAX_ARGS];
+            int all_arg_count = 0;
+            for (int j = 0; j < npp; j++) {
+                ZeroCCType pt = apply_pparams[j];
+                int slot_addr = zc_alloc_temp(c);
+                if (j == 0) slot_addr = p_temp;
+                else {
+                    int off_t = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, off_t, 8 * j);
+                    int add_t = zc_alloc_temp(c);
+                    ir_emit_add(c, add_t, p_temp, off_t);
+                    slot_addr = add_t;
+                }
+                bool param_is_fp = (pt.tag == TYPE_FLOAT || pt.tag == TYPE_DOUBLE);
+                int val = zc_alloc_temp(c);
+                if (param_is_fp) {
+                    /* FP argument: load the bit pattern, spill it to a frame
+                     * slot the MC emitter reads into the FP arg register
+                     * (same mechanism as the direct-call path). */
+                    if (pt.tag == TYPE_FLOAT) ir_emit_load_32(c, (uint32_t)val, (uint32_t)slot_addr);
+                    else ir_emit_deref(c, val, slot_addr);
+                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+                    c->current_stack_frame += 8;
+                    fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                    ir_emit_store(c, val, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
+                    uint8_t sp = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
+                    all_arg_temps[all_arg_count] = val;
+                    all_arg_is_fp[all_arg_count] = 1;
+                    all_arg_stack_pos[all_arg_count] = sp;
+                    all_arg_count++;
+                    fp_stream++;
+                    fp_arg_idx++;
+                } else {
+                    size_t w = pt.size;
+                    if (w <= 4) ir_emit_load_32(c, (uint32_t)val, (uint32_t)slot_addr);
+                    else ir_emit_deref(c, val, slot_addr);
+                    uint8_t sp = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
+                    all_arg_temps[all_arg_count] = val;
+                    all_arg_is_fp[all_arg_count] = 0;
+                    all_arg_stack_pos[all_arg_count] = sp;
+                    all_arg_count++;
+                    gp_stream++;
+                    int_arg_idx++;
+                }
+            }
+            /* Spill the callee pointer (indirect-call convention). */
+            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+            c->current_stack_frame += 8;
+            int32_t callee_spill_off = c->current_stack_frame;
+            ir_emit_store(c, fn_temp, BE(c)->fp_reg, -callee_spill_off);
+            int callee_reload = zc_alloc_temp(c);
+            ir_emit_load(c, callee_reload, BE(c)->fp_reg, -callee_spill_off);
+            all_arg_temps[all_arg_count] = callee_reload;
+            all_arg_is_fp[all_arg_count] = 2;
+            all_arg_stack_pos[all_arg_count] = 255;
+            all_arg_count++;
+            ir_emit_call(c, NULL);
+            if (ir_get_count(c) > 0) {
+                Instr *last_instr = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
+                last_instr->temp_dest = (uint32_t)all_arg_count;
+                if (all_arg_count > 0) last_instr->temp_src1 = (uint32_t)all_arg_temps[0];
+                if (all_arg_count > 1) last_instr->temp_src2 = (uint32_t)all_arg_temps[1];
+                last_instr->imm = (int32_t)(all_arg_count > 0 ? all_arg_stack_pos[0] : 0)
+                                 | (int32_t)(all_arg_count > 1 ? all_arg_stack_pos[1] << 8 : 0);
+                last_instr->cond = (uint8_t)(all_arg_count > 0 ? all_arg_is_fp[0] : 0);
+                last_instr->width = (uint8_t)(all_arg_count > 1 ? all_arg_is_fp[1] : 0);
+                last_instr->label_idx = (uint16_t)(fp_arg_idx < fp_regs_avail ? fp_arg_idx : fp_regs_avail);
+                for (int a = 2; a < all_arg_count; a++) {
+                    ir_emit_call_arg(c, (uint32_t)all_arg_temps[a], all_arg_is_fp[a], all_arg_stack_pos[a]);
+                }
+            }
+            if (c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
+                int cidx = c->lowering.ir_ctx.call_count++;
+                c->lowering.ir_ctx.call_fp_spill_counts[cidx] = fp_arg_idx;
+                for (int f = 0; f < fp_arg_idx && f < 16; f++) {
+                    c->lowering.ir_ctx.call_fp_spills[cidx][f] = fp_spill_offsets[f];
+                }
+            }
+            /* Result: mirror the direct-call path's materialization. */
+            ZeroCCType call_ret = apply_ret;
+            if (call_ret.tag == TYPE_FLOAT || call_ret.tag == TYPE_DOUBLE) {
+                c->last_expr_is_float = 1;
+                int fp_res = zc_alloc_temp(c);
+                ir_emit_fmov(c, (uint32_t)fp_res, (uint32_t)VREG_F0);
+                *out_temp = fp_res;
+                return true;
+            }
+            c->last_expr_is_float = 0;
+            *out_temp = VREG_0;
+            return true;
+        }
+
+        /* __builtin_setjmp(buf) / __builtin_longjmp(buf, val) - non-local
+         * jumps lowered inline via OP_SETJMP / OP_LONGJMP across all target
+         * ISAs (x86-64, AArch64, RISC-V64, RISC-V32) in both JIT and AOT.
+         * Buffer layout (3 pointer-sized words, fitting GCC's 5-word buf):
+         *   buf[0] = caller FP (%rbp / x29 / s0)
+         *   buf[1] = resume PC (.Lsetjmp_resume)
+         *   buf[2] = caller SP (%rsp / sp / x2)
+         * Functions calling setjmp keep a real frame pointer (has_frame_address),
+         * keep automatics and call-spanning temps on the stack (has_setjmp), and
+         * save/restore the full ISA callee-saved GPR set in prologue/epilogue. */
+        if (callee_is_ident && callee->s.str &&
+            (strcmp(callee->s.str, "__builtin_setjmp") == 0 ||
+             strcmp(callee->s.str, "__builtin_longjmp") == 0)) {
+            bool is_longjmp = (strcmp(callee->s.str, "__builtin_longjmp") == 0);
+            c->lowering.has_frame_address = true;
+            if (!is_longjmp) {
+                c->lowering.has_setjmp = true;
+            }
+
+            ASTRef buf_arg = node->right;                 /* first arg: the buf */
+            int buf_temp = lower_expr(c, arena, buf_arg);
+            c->last_expr_is_float = 0;
+
+            if (is_longjmp) {
+                ZeroCCASTNode *bn = zero_cc_ast_get(arena, buf_arg);
+                ASTRef val_arg = (bn && bn->next != AST_NULL) ? bn->next : AST_NULL;
+                int val_raw = lower_expr(c, arena, val_arg);
+                /* C99 7.13.2.1: if val == 0, setjmp returns 1.
+                 * Branchless normalization: val = val_raw | (val_raw == 0). */
+                int is_zero = zc_alloc_temp(c);
+                ir_emit_cmp_zero(c, val_raw);
+                ir_emit_cond_set(c, is_zero, CC_EQ);
+                int val_norm = zc_alloc_temp(c);
+                ir_emit_or(c, val_norm, val_raw, is_zero);
+
+                ir_emit_longjmp(c, (uint32_t)buf_temp, (uint32_t)val_norm);
+                /* longjmp never returns: block fall-through with an infinite
+                 * loop (the setjmp site in the target function resumes). */
+                uint16_t loop_lbl = (uint32_t)c->ir_next_label++;
+                ir_emit_label(c, loop_lbl);
+                ir_emit_jmp(c, loop_lbl);
+                *out_temp = VREG_0;
+                return true;
+            }
+
+            /* setjmp: emit inline OP_SETJMP (sets VREG_0 = 0 on first pass,
+             * or lands at resume label with VREG_0 = val from OP_LONGJMP),
+             * then capture VREG_0 into a fresh allocatable temp. */
+            uint16_t resume_lbl = (uint32_t)c->ir_next_label++;
+            ir_emit_setjmp(c, (uint32_t)buf_temp, resume_lbl);
+            int res = zc_alloc_temp(c);
+            ir_emit_mov_reg(c, res, VREG_0);
+            *out_temp = res;
+            return true;
+        }
+
+        /* __builtin_alloca(size) / alloca(size) - dynamic stack allocation */
+        if (callee_is_ident && callee->s.str &&
+            (strcmp(callee->s.str, "__builtin_alloca") == 0 ||
+             strcmp(callee->s.str, "alloca") == 0)) {
+            c->lowering.vla.has_runtime_vla = true; /* no sibling tail call (20010122-1) */
+            int size_temp = lower_expr(c, arena, node->right);
+            int add15 = zc_alloc_temp(c); ir_emit_mov_imm(c, add15, 15);
+            int size_p15 = zc_alloc_temp(c);
+            ir_emit_add(c, size_p15, size_temp, add15);
+            int mask16 = zc_alloc_temp(c); ir_emit_mov_imm(c, mask16, -16);
+            int aligned_size = zc_alloc_temp(c);
+            ir_emit_and(c, aligned_size, size_p15, mask16);
+            int ptr_temp = zc_alloc_temp(c);
+            ir_emit_vla_alloc(c, ptr_temp, aligned_size);
+            c->last_expr_is_float = 0;
+            *out_temp = ptr_temp;
+            return true;
+        }
+
+        /* GNU complex part extractors: __real(E) / __real__(E) load
+         * the first half of the address-form complex value, __imag / __imag__
+         * the second. */
+        if (callee_is_ident && callee->s.str &&
+            (strcmp(callee->s.str, "__real") == 0 ||
+             strcmp(callee->s.str, "__real__") == 0 ||
+             strcmp(callee->s.str, "__imag") == 0 ||
+             strcmp(callee->s.str, "__imag__") == 0)) {
+            bool is_imag = (callee->s.str[2] == 'i');
+            ZeroCCASTNode *cx_node = zero_cc_ast_get(arena, node->right);
+            TypeInfo *cx_ti = ast_node_get_typeinfo(c, cx_node);
+            const TypeInfo *el_ti = (cx_ti && cx_ti->kind == TYPE_KIND_COMPLEX) ? cx_ti->details.array.base : NULL;
+            const ZeroCCType *el_zt = NULL;
+            if (!el_ti && cx_node && cx_node->tag == NODE_IDENT) {
+                ZeroCCSym *sym = zero_cc_find_local(c, cx_node->s.str);
+                if (sym && zero_cc_type_is_complex(&sym->type)) el_zt = sym->type.base;
+                else {
+                    ZeroCCGlobalVar *gv = find_global_var(c, cx_node->s.str);
+                    if (gv && zero_cc_type_is_complex(&gv->type)) el_zt = gv->type.base;
+                }
+            }
+            size_t esz = el_ti ? type_size(el_ti) : (el_zt ? el_zt->size : 8);
+            if (esz == 0) esz = 8;
+            bool is_elem_fp = el_ti ? type_is_floating(el_ti) :
+                              (el_zt ? (el_zt->tag == TYPE_FLOAT || el_zt->tag == TYPE_DOUBLE) : true);
+            if (is_elem_fp && esz != 4 && esz != 8) esz = 8; /* long double: double model */
+            int addr = lower_expr(c, arena, node->right);
+            int res = zc_alloc_temp(c);
+            int la = addr;
+            if (is_imag) {
+                int off = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, off, (int)esz);
+                la = zc_alloc_temp(c);
+                ir_emit_add(c, la, addr, off);
+            }
+            if (is_elem_fp) {
+                if (esz == 4) ir_emit_vloadss(c, res, (uint32_t)la);
+                else ir_emit_vloadsd(c, res, (uint32_t)la);
+                c->last_expr_is_float = 1;
+            } else {
+                bool is_u = el_ti ? type_is_unsigned(el_ti) :
+                            (el_zt ? zero_cc_type_is_unsigned(el_zt) : false);
+                if (esz == 1) {
+                    ir_emit_load_byte(c, res, la);
+                    if (!is_u) ir_emit_sext(c, res, 8);
+                } else if (esz == 2) {
+                    ir_emit_load_16(c, res, la);
+                    if (!is_u) ir_emit_sext(c, res, 16);
+                } else if (esz == 4) {
+                    ir_emit_load_32(c, res, la);
+                    if (!is_u) ir_emit_sext(c, res, 32);
+                } else {
+                    ir_emit_deref(c, res, la);
+                }
+                c->last_expr_is_float = 0;
+            }
+            *out_temp = res;
+            return true;
+        }
+    return false;
+}

@@ -182,11 +182,11 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     ZeroCCASTNode *callee = zero_cc_ast_get(arena, node->left);
     bool callee_is_ident = (callee && callee->tag == NODE_IDENT);
     (void)callee_is_ident;
-    if (zc_lower_builtin_grp1(c, arena, node, name, callee, callee_is_ident, out_temp)) {
+    if (zc_lower_builtin_frame(c, arena, node, name, callee, callee_is_ident, out_temp)) {
         return true;
     }
 
-    if (zc_lower_builtin_grp2(c, arena, node, name, callee, callee_is_ident, out_temp)) {
+    if (zc_lower_builtin_jump(c, arena, node, name, callee, callee_is_ident, out_temp)) {
         return true;
     }
 
@@ -319,31 +319,27 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             }
         }
 
-    if (zc_lower_builtin_grp3(c, arena, node, name, callee, callee_is_ident, out_temp)) {
+    if (zc_lower_builtin_hint(c, arena, node, name, callee, callee_is_ident, out_temp)) {
         return true;
     }
 
-    if (zc_lower_builtin_grp4(c, arena, node, name, callee, callee_is_ident, out_temp)) {
+    if (zc_lower_builtin_bits(c, arena, node, name, callee, callee_is_ident, out_temp)) {
         return true;
     }
 
-    if (zc_lower_builtin_grp5(c, arena, node, name, callee, callee_is_ident, out_temp)) {
+    if (zc_lower_builtin_fpconst(c, arena, node, name, callee, callee_is_ident, out_temp)) {
         return true;
     }
 
-    if (zc_lower_builtin_grp6(c, arena, node, name, callee, callee_is_ident, out_temp)) {
+    if (zc_lower_builtin_fpclass(c, arena, node, name, callee, callee_is_ident, out_temp)) {
         return true;
     }
 
-    if (zc_lower_builtin_grp7(c, arena, node, name, callee, callee_is_ident, out_temp)) {
+    if (zc_lower_builtin_overflow(c, arena, node, name, callee, callee_is_ident, out_temp)) {
         return true;
     }
 
-    if (zc_lower_builtin_grp8(c, arena, node, name, callee, callee_is_ident, out_temp)) {
-        return true;
-    }
-
-    if (zc_lower_builtin_grp9(c, arena, node, name, callee, callee_is_ident, out_temp)) {
+    if (zc_lower_builtin_syscall(c, arena, node, name, callee, callee_is_ident, out_temp)) {
         return true;
     }
 

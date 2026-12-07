@@ -21,20 +21,15 @@ bool zc_simd_has_rvv(const ZeroCCCompiler *c);
 void zc_rvv_emit_load(ZeroCCCompiler *c, int vt, int addr, int esz);
 void zc_rvv_emit_store(ZeroCCCompiler *c, int addr, int vt, int esz);
 
-/* builtin lowering groups (lowering/builtins/g1.c) */
-bool zc_lower_builtin_grp1(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
-bool zc_lower_builtin_grp2(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
-bool zc_lower_builtin_grp3(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
-
-/* builtin lowering groups (lowering/builtins/g2.c) */
-bool zc_lower_builtin_grp4(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
-bool zc_lower_builtin_grp5(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
-bool zc_lower_builtin_grp6(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
-bool zc_lower_builtin_grp7(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
-
-/* builtin lowering groups (lowering/builtins/g3.c) */
-bool zc_lower_builtin_grp8(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
-bool zc_lower_builtin_grp9(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
+/* builtin lowering families, one per file in lowering/builtins/ */
+bool zc_lower_builtin_frame(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
+bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
+bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
+bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
+bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
+bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
+bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
+bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name, ZeroCCASTNode *callee, bool callee_is_ident, int *out_temp);
 
 enum {
     ZC_F128_CLASS_ISSIGNALING,

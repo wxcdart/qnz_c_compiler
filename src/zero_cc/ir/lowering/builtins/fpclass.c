@@ -1,0 +1,389 @@
+/* AST Lowering - fpclass builtins (Sprint 378, from lowering/builtins/g2.c) */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/builtins/internal.h"
+#include "zero_cc/parser/vla_struct.h"
+#include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/semantic/diagnostics.h"
+#include "zero_cc/simd/builtins/ast_lowering_simd.h"
+#include "zero_cc/ir/lowering/builtins/sve_pred.h"
+
+/* Builtin lowering (isinf, signbit, float comparisons, copysign): returns true when a builtin in this group was lowered. */
+bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
+        const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
+        int *out_temp) {
+    (void)callee_is_ident;
+    (void)callee;
+    (void)name;
+
+        /* __builtin_isinf() / __builtin_isinff() / isinf() - infinity test.
+         * In IEEE 754, x != 0.0 && (x * 2.0 == x) holds iff x is +/-inf. */
+        if (callee_is_ident && callee->s.str &&
+            (strcmp(callee->s.str, "__builtin_isinf") == 0 ||
+             strcmp(callee->s.str, "__builtin_isinff") == 0 ||
+             strcmp(callee->s.str, "__builtin_isinfl") == 0 ||
+             (!zero_cc_find_local(c, callee->s.str) &&
+              (strcmp(callee->s.str, "isinf") == 0 ||
+               strcmp(callee->s.str, "isinff") == 0 ||
+               strcmp(callee->s.str, "isinfl") == 0)))) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISINF);
+                return true;
+            }
+            int arg_temp = lower_expr(c, arena, node->right);
+            if (!c->last_expr_is_float) {
+                int conv = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)arg_temp);
+                arg_temp = conv;
+            }
+            int two_i = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, two_i, 2);
+            int two_f = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)two_f, (uint32_t)two_i);
+
+            int zero_i = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, zero_i, 0);
+            int zero_f = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)zero_f, (uint32_t)zero_i);
+
+            int mul_temp = zc_alloc_temp(c);
+            ir_emit_fmul(c, (uint32_t)mul_temp, (uint32_t)arg_temp, (uint32_t)two_f);
+
+            int c1 = zc_alloc_temp(c);
+            ir_emit_cmp(c, arg_temp, zero_f);
+            ir_emit_cond_set(c, c1, CC_NE);
+
+            int c2 = zc_alloc_temp(c);
+            ir_emit_cmp(c, mul_temp, arg_temp);
+            ir_emit_cond_set(c, c2, CC_EQ);
+
+            int res_temp = zc_alloc_temp(c);
+            ir_emit_and(c, res_temp, c1, c2);
+            c->last_expr_is_float = 0;
+            *out_temp = res_temp;
+            return true;
+        }
+
+        /* __builtin_signbit() / __builtin_signbitf() - sign bit test.
+         * Returns 1 if sign bit is set (negative), 0 otherwise. */
+        if (callee_is_ident && callee->s.str &&
+            (strcmp(callee->s.str, "__builtin_signbit") == 0 ||
+             strcmp(callee->s.str, "__builtin_signbitf") == 0 ||
+             strcmp(callee->s.str, "__builtin_signbitl") == 0)) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_SIGNBIT);
+                return true;
+            }
+            int arg_temp = lower_expr(c, arena, node->right);
+            if (!c->last_expr_is_float) {
+                int conv = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)arg_temp);
+                arg_temp = conv;
+            }
+            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+            c->current_stack_frame += 8;
+            int32_t slot = c->current_stack_frame;
+            ir_emit_fstore(c, (uint32_t)arg_temp, TEMP_NONE, -slot);
+            int int_temp = zc_alloc_temp(c);
+            ir_emit_load(c, int_temp, BE(c)->fp_reg, -slot);
+            int shift_imm = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, shift_imm, 63);
+            int res_temp = zc_alloc_temp(c);
+            ir_emit_shr(c, res_temp, int_temp, shift_imm);
+            c->last_expr_is_float = 0;
+            *out_temp = res_temp;
+            return true;
+        }
+
+        /* IEEE 754-2008 comparison predicates (C11 <math.h>), also
+         * available as GCC builtins.  All reduce to ordinary FP
+         * compares: in IEEE 754 a relational compare being true
+         * already implies both operands are ordered (non-NaN).
+         *   isless(x,y)         == x < y
+         *   islessequal(x,y)    == x <= y
+         *   isgreater(x,y)      == x > y
+         *   isgreaterequal(x,y) == x >= y
+         *   islessgreater(x,y)  == (x < y) || (x > y)
+         *   isunordered(x,y)    == !((x <= y) || (x >= y))
+         * Return int 0/1; the f/l width variants are accepted
+         * (ZeroCC holds all FP values as 64-bit double).  Note the
+         * prefix order below: islessequal/islessgreater must be
+         * tested before isless, isgreaterequal before isgreater. */
+        if (callee_is_ident && callee->s.str) {
+            const char *bn = callee->s.str;
+            if (strncmp(bn, "__builtin_islessequal", 19) == 0 ||
+                strncmp(bn, "__builtin_islessgreater", 21) == 0 ||
+                strncmp(bn, "__builtin_isunordered", 19) == 0 ||
+                strncmp(bn, "__builtin_isless", 14) == 0 ||
+                strncmp(bn, "__builtin_isgreater", 17) == 0 ||
+                strncmp(bn, "__builtin_isgreaterequal", 22) == 0) {
+                ASTRef ia1 = node->right;
+                ZeroCCASTNode *a1n = zero_cc_ast_get(arena, ia1);
+                ASTRef ia2 = (a1n && a1n->next != AST_NULL) ? a1n->next : AST_NULL;
+                if (zc_arg_is_f128(c, arena, ia1) || zc_arg_is_f128(c, arena, ia2)) {
+                    /* Quad operands: the tf2 compare helpers return
+                     * -1/0/+1 (unordtf2: 1 iff unordered); the scalar
+                     * predicates map onto compares against 0. A
+                     * non-quad operand converts through the usual
+                     * value path. */
+                    int xa = zc_f128_lower_value(c, arena, ia1);
+                    int ya = zc_f128_lower_value(c, arena, ia2);
+                    int res_temp;
+                    if (strncmp(bn, "__builtin_isunordered", 19) == 0) {
+                        int cr = zc_emit_f128_cmp_call(c, "__unordtf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_NE);
+                    } else if (strncmp(bn, "__builtin_islessgreater", 21) == 0) {
+                        int cl = zc_emit_f128_cmp_call(c, "__lttf2", xa, ya);
+                        int ls = zc_ovf_cmp_set_imm(c, cl, 0, CC_LT);
+                        int cg = zc_emit_f128_cmp_call(c, "__gttf2", xa, ya);
+                        int gs = zc_ovf_cmp_set_imm(c, cg, 0, CC_GT);
+                        res_temp = zc_alloc_temp(c);
+                        ir_emit_or(c, (uint32_t)res_temp, (uint32_t)ls, (uint32_t)gs);
+                    } else if (strncmp(bn, "__builtin_islessequal", 19) == 0) {
+                        int cr = zc_emit_f128_cmp_call(c, "__letf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_LE);
+                    } else if (strncmp(bn, "__builtin_isgreaterequal", 22) == 0) {
+                        int cr = zc_emit_f128_cmp_call(c, "__getf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_GE);
+                    } else if (strncmp(bn, "__builtin_isless", 14) == 0) {
+                        int cr = zc_emit_f128_cmp_call(c, "__lttf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_LT);
+                    } else {
+                        int cr = zc_emit_f128_cmp_call(c, "__gttf2", xa, ya);
+                        res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_GT);
+                    }
+                    c->last_expr_is_float = 0;
+                    *out_temp = res_temp;
+                    return true;
+                }
+                int t_x = lower_expr(c, arena, ia1);
+                if (!c->last_expr_is_float) {
+                    int conv = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
+                    t_x = conv;
+                }
+                int t_y = lower_expr(c, arena, ia2);
+                if (!c->last_expr_is_float) {
+                    int conv = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_y);
+                    t_y = conv;
+                }
+                int res_temp = zc_alloc_temp(c);
+                if (strncmp(bn, "__builtin_isunordered", 19) == 0) {
+                    ir_emit_cmp(c, t_x, t_y);
+                    ir_emit_cond_set(c, res_temp, 12); /* CC_FP_UNORD */
+                } else if (strncmp(bn, "__builtin_islessgreater", 21) == 0) {
+                    int t_lt = zc_alloc_temp(c);
+                    ir_emit_cmp(c, t_x, t_y);
+                    ir_emit_cond_set(c, t_lt, CC_LT);
+                    int t_gt = zc_alloc_temp(c);
+                    ir_emit_cmp(c, t_x, t_y);
+                    ir_emit_cond_set(c, t_gt, CC_GT);
+                    ir_emit_or(c, res_temp, t_lt, t_gt);
+                } else if (strncmp(bn, "__builtin_islessequal", 19) == 0) {
+                    ir_emit_cmp(c, t_x, t_y);
+                    ir_emit_cond_set(c, res_temp, CC_LE);
+                } else if (strncmp(bn, "__builtin_isgreaterequal", 22) == 0) {
+                    ir_emit_cmp(c, t_x, t_y);
+                    ir_emit_cond_set(c, res_temp, CC_GE);
+                } else if (strncmp(bn, "__builtin_isless", 14) == 0) {
+                    ir_emit_cmp(c, t_x, t_y);
+                    ir_emit_cond_set(c, res_temp, CC_LT);
+                } else { /* __builtin_isgreater[f/l] */
+                    ir_emit_cmp(c, t_x, t_y);
+                    ir_emit_cond_set(c, res_temp, CC_GT);
+                }
+                c->last_expr_is_float = 0;
+                *out_temp = res_temp;
+                return true;
+            }
+        }
+
+        /* __builtin_isnan(x) / isnan(x) - NaN is the only value that is not
+         * equal to itself. The strncmp length must be the full 15 chars:
+         * at 13 ("__builtin_isn") this block also captured
+         * __builtin_isnormal, shadowing its handler below. */
+        if (callee_is_ident && callee->s.str &&
+            (strncmp(callee->s.str, "__builtin_isnan", 15) == 0 ||
+             (!zero_cc_find_local(c, callee->s.str) &&
+              (strcmp(callee->s.str, "isnan") == 0 ||
+               strcmp(callee->s.str, "isnanf") == 0 ||
+               strcmp(callee->s.str, "isnanl") == 0)))) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISNAN);
+                return true;
+            }
+            int t_x = lower_expr(c, arena, node->right);
+            if (!c->last_expr_is_float) {
+                int conv = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
+                t_x = conv;
+            }
+            int res_temp = zc_alloc_temp(c);
+            ir_emit_cmp(c, t_x, t_x);
+            ir_emit_cond_set(c, res_temp, 12); /* CC_FP_UNORD (setp) */
+            c->last_expr_is_float = 0;
+            *out_temp = res_temp;
+            return true;
+        }
+
+        /* __builtin_isfinite(x) - neither inf nor NaN:
+         * (x * 0 == 0) && (x == x).  x*0 is NaN for inf/NaN (unordered
+         * -> false), 0 for finite (ordered -> true). */
+        if (callee_is_ident && callee->s.str &&
+            strncmp(callee->s.str, "__builtin_isfinite", 18) == 0) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISFINITE);
+                return true;
+            }
+            int t_x = lower_expr(c, arena, node->right);
+            if (!c->last_expr_is_float) {
+                int conv = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
+                t_x = conv;
+            }
+            int zero_i = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, zero_i, 0);
+            int zero_f = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)zero_f, (uint32_t)zero_i);
+            int t_x0 = zc_alloc_temp(c);
+            ir_emit_fmul(c, (uint32_t)t_x0, (uint32_t)t_x, (uint32_t)zero_f);
+            int t_zero = zc_alloc_temp(c);
+            ir_emit_cmp(c, t_x0, zero_f);
+            ir_emit_cond_set(c, t_zero, CC_EQ);
+            int t_eq = zc_alloc_temp(c);
+            ir_emit_cmp(c, t_x, t_x);
+            ir_emit_cond_set(c, t_eq, CC_EQ);
+            int res_temp = zc_alloc_temp(c);
+            ir_emit_and(c, res_temp, t_zero, t_eq);
+            c->last_expr_is_float = 0;
+            *out_temp = res_temp;
+            return true;
+        }
+
+        /* __builtin_isnormal(x) - neither zero, subnormal, inf, nor
+         * NaN: x != 0 && x == x && x/2^30 != x (subnormals flush to 0
+         * at /2^30; inf scales to itself). */
+        if (callee_is_ident && callee->s.str &&
+            strncmp(callee->s.str, "__builtin_isnormal", 18) == 0) {
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                c->last_expr_is_float = 0;
+                *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISNORMAL);
+                return true;
+            }
+            int t_x = lower_expr(c, arena, node->right);
+            if (!c->last_expr_is_float) {
+                int conv = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
+                t_x = conv;
+            }
+            int zero_i = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, zero_i, 0);
+            int zero_f = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)zero_f, (uint32_t)zero_i);
+            int p230_i = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, p230_i, 1073741824); /* 2^30 */
+            int p230_f = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)p230_f, (uint32_t)p230_i);
+            int t_xd = zc_alloc_temp(c);
+            ir_emit_fdiv(c, (uint32_t)t_xd, (uint32_t)t_x, (uint32_t)p230_f);
+            int t_nz = zc_alloc_temp(c);
+            ir_emit_cmp(c, t_x, zero_f);
+            ir_emit_cond_set(c, t_nz, CC_NE);
+            int t_ne = zc_alloc_temp(c);
+            ir_emit_cmp(c, t_xd, t_x);
+            ir_emit_cond_set(c, t_ne, CC_NE);
+            int t_eq = zc_alloc_temp(c);
+            ir_emit_cmp(c, t_x, t_x);
+            ir_emit_cond_set(c, t_eq, CC_EQ);
+            int t_a = zc_alloc_temp(c);
+            ir_emit_and(c, t_a, t_nz, t_ne);
+            int res_temp = zc_alloc_temp(c);
+            ir_emit_and(c, res_temp, t_a, t_eq);
+            c->last_expr_is_float = 0;
+            *out_temp = res_temp;
+            return true;
+        }
+
+        /* __builtin_copysign(x, y) - magnitude of x with the sign
+         * of y (IEEE 754-2008).  Bit surgery: clear x's sign bit and
+         * set it from y's. */
+        if (callee_is_ident && callee->s.str &&
+            strncmp(callee->s.str, "__builtin_copysign", 16) == 0) {
+            ASTRef ca1 = node->right;
+            ZeroCCASTNode *ca1n = zero_cc_ast_get(arena, ca1);
+            ASTRef ca2 = (ca1n && ca1n->next != AST_NULL) ? ca1n->next : AST_NULL;
+            if (zc_arg_is_f128(c, arena, ca1) || zc_arg_is_f128(c, arena, ca2)) {
+                /* Quad: copy x's object, replace its sign bit (bit 63
+                 * of the hi half) with y's. */
+                int xa = zc_f128_lower_value(c, arena, ca1);
+                int ya = zc_f128_lower_value(c, arena, ca2);
+                int obj = zc_emit_f128_copy(c, xa);
+                int xh = zc_f128_half(c, obj, 1);
+                int yh = zc_f128_half(c, ya, 1);
+                int m_mag = zc_alloc_temp(c); ir_emit_mov_imm(c, m_mag, (int64_t)0x7FFFFFFFFFFFFFFFULL);
+                int mag = zc_alloc_temp(c); ir_emit_and(c, (uint32_t)mag, (uint32_t)xh, (uint32_t)m_mag);
+                int m_sgn = zc_alloc_temp(c); ir_emit_mov_imm(c, m_sgn, (int64_t)0x8000000000000000ULL);
+                int sgn = zc_alloc_temp(c); ir_emit_and(c, (uint32_t)sgn, (uint32_t)yh, (uint32_t)m_sgn);
+                int nh = zc_alloc_temp(c); ir_emit_or(c, (uint32_t)nh, (uint32_t)mag, (uint32_t)sgn);
+                int o8 = zc_alloc_temp(c); ir_emit_mov_imm(c, o8, 8);
+                int a8 = zc_alloc_temp(c); ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
+                ir_emit_store_64(c, (uint32_t)nh, (uint32_t)a8);
+                c->last_expr_is_float = 0;
+                *out_temp = obj;
+                return true;
+            }
+            int t_x = lower_expr(c, arena, ca1);
+            if (!c->last_expr_is_float) {
+                int conv = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
+                t_x = conv;
+            }
+            int t_y = lower_expr(c, arena, ca2);
+            if (!c->last_expr_is_float) {
+                int conv = zc_alloc_temp(c);
+                ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_y);
+                t_y = conv;
+            }
+            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+            c->current_stack_frame += 8;
+            int32_t slot = c->current_stack_frame;
+            ir_emit_fstore(c, (uint32_t)t_y, TEMP_NONE, -slot);
+            int y_int = zc_alloc_temp(c);
+            ir_emit_load(c, y_int, BE(c)->fp_reg, -slot);
+            int sh63 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, sh63, 63);
+            int y_sign = zc_alloc_temp(c);
+            ir_emit_shr(c, y_sign, y_int, sh63);
+            int sign_mask = zc_alloc_temp(c);
+            ir_emit_shl(c, sign_mask, y_sign, sh63);
+            ir_emit_fstore(c, (uint32_t)t_x, TEMP_NONE, -slot);
+            int x_int = zc_alloc_temp(c);
+            ir_emit_load(c, x_int, BE(c)->fp_reg, -slot);
+            int nosig_mask = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, nosig_mask, 0x7FFFFFFFFFFFFFFFLL);
+            int res_int = zc_alloc_temp(c);
+            ir_emit_and(c, res_int, x_int, nosig_mask);
+            ir_emit_or(c, res_int, res_int, sign_mask);
+            ir_emit_store(c, res_int, BE(c)->fp_reg, -slot);
+            int res_temp = zc_alloc_temp(c);
+            ir_emit_fload(c, (uint32_t)res_temp, TEMP_NONE, -slot);
+            c->last_expr_is_float = 1;
+            *out_temp = res_temp;
+            return true;
+        }
+    return false;
+}
