@@ -340,9 +340,9 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                         size_t elem_align = vt.align > 0 ? vt.align : 8;
                         if (elem_align < 8) elem_align = 8;
                         size_t vsize = (size_t)varray_len * elem_size;
-                        size_t vpad = (elem_align - (c->data_section.length % elem_align)) % elem_align;
-                        for (size_t i = 0; i < vpad; i++) zero_cc_emit_u8(&c->data_section, 0);
-                        size_t var_offset = c->data_section.length;
+                        size_t vpad = (elem_align - (c->out.data_section.length % elem_align)) % elem_align;
+                        for (size_t i = 0; i < vpad; i++) zero_cc_emit_u8(&c->out.data_section, 0);
+                        size_t var_offset = c->out.data_section.length;
                         bool vhas_init = false;
                         ZeroCCType vreg_type = vt;
                         for (int d = vdim_count - 1; d >= 0; d--) {
@@ -359,12 +359,12 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                 size_t fam_extra = (vdim_count == 0 && vptr_depth == 0) ?
                                     zc_measure_fam_init_bytes(c, &vt) : 0;
                                 if (fam_extra > 0) vsize += fam_extra;
-                                for (size_t i = 0; i < vsize; i++) zero_cc_emit_u8(&c->data_section, 0);
+                                for (size_t i = 0; i < vsize; i++) zero_cc_emit_u8(&c->out.data_section, 0);
                                 uint8_t *vbuf = calloc(vsize > 0 ? vsize : 1, 1);
                                 if (vbuf) {
                                     size_t top_cursor = 0;
                                     zero_cc_emit_brace_init_global(c, vreg_type, vbuf, 0, vsize, var_offset, &top_cursor, fam_extra);
-                                    memcpy((uint8_t *)c->data_section.data + var_offset, vbuf, vsize);
+                                    memcpy((uint8_t *)c->out.data_section.data + var_offset, vbuf, vsize);
                                 } else {
                                     while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RBRACE) c->token_pos++;
                                     if (c->token_pos < c->token_count) c->token_pos++;
@@ -407,9 +407,9 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                         c->token_pos++;
                                         ZeroCCGlobalVar *ref_gv = find_global_var(c, ref_name);
                                         int ref_idx = ref_gv ? (int)(ref_gv - c->global_vars) : -1;
-                                        zero_cc_emit_u64(&c->data_section, 0);
-                                        if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                            ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                        zero_cc_emit_u64(&c->out.data_section, 0);
+                                        if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                             dr->data_patch_offset = var_offset;
                                             dr->rodata_offset = 0;
                                             if (ref_idx >= 0) {
@@ -432,13 +432,13 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                 } else if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_STRING) {
                                     const char *sv = c->tokens[c->token_pos].allocated_str ?
                                         c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val;
-                                    size_t ro_off = c->rodata_section.length;
-                                    zero_cc_buf_put_bytes(&c->rodata_section, sv,
+                                    size_t ro_off = c->out.rodata_section.length;
+                                    zero_cc_buf_put_bytes(&c->out.rodata_section, sv,
                                                           zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
                                     c->token_pos++;
-                                    zero_cc_emit_u64(&c->data_section, 0);
-                                    if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                    zero_cc_emit_u64(&c->out.data_section, 0);
+                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                         dr->data_patch_offset = var_offset;
                                         dr->target_kind = 0; /* .rodata target */
                                         dr->rodata_offset = ro_off;
@@ -448,7 +448,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                 } else {
                                     uint64_t bits = (uint64_t)zero_cc_eval_const_expr(c);
                                     for (size_t b = 0; b < 8; b++) {
-                                        zero_cc_emit_u8(&c->data_section, (uint8_t)(bits >> (8 * b)));
+                                        zero_cc_emit_u8(&c->out.data_section, (uint8_t)(bits >> (8 * b)));
                                     }
                                 }
                             } else {
@@ -457,20 +457,20 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                 if (vfl) { double dv = zero_cc_eval_const_expr_float(c); memcpy(&bits, &dv, sizeof(bits)); }
                                 else { int64_t iv = zero_cc_eval_const_expr(c); bits = (uint64_t)iv; }
                                 for (size_t b = 0; b < (elem_size > 8 ? 8 : elem_size); b++) {
-                                    zero_cc_emit_u8(&c->data_section, (uint8_t)(bits >> (8 * b)));
+                                    zero_cc_emit_u8(&c->out.data_section, (uint8_t)(bits >> (8 * b)));
                                 }
-                                for (size_t i = (elem_size > 8 ? 8 : elem_size); i < vsize; i++) zero_cc_emit_u8(&c->data_section, 0);
+                                for (size_t i = (elem_size > 8 ? 8 : elem_size); i < vsize; i++) zero_cc_emit_u8(&c->out.data_section, 0);
                             }
                         } else {
                             if (!(vhas_init || vsize < ZERO_CC_BSS_THRESHOLD)) {
                                 /* Large zero-init -> .bss (no data-section bytes) */
-                                if (vpad > 0 && c->data_section.length >= vpad) c->data_section.length -= vpad;
-                                size_t bss_pad = (elem_align - (c->bss_size % elem_align)) % elem_align;
-                                c->bss_size += bss_pad;
-                                var_offset = c->bss_size;
-                                c->bss_size += vsize;
+                                if (vpad > 0 && c->out.data_section.length >= vpad) c->out.data_section.length -= vpad;
+                                size_t bss_pad = (elem_align - (c->out.bss_size % elem_align)) % elem_align;
+                                c->out.bss_size += bss_pad;
+                                var_offset = c->out.bss_size;
+                                c->out.bss_size += vsize;
                             } else {
-                                for (size_t i = 0; i < vsize; i++) zero_cc_emit_u8(&c->data_section, 0);
+                                for (size_t i = 0; i < vsize; i++) zero_cc_emit_u8(&c->out.data_section, 0);
                             }
                         }
                         if (add_global_var(c, alias, vreg_type, var_offset, vsize, st_is_static || dcl_is_static, vhas_init) < 0) {

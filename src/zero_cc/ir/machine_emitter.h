@@ -12,37 +12,37 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 
 /* Emit a single byte */
 static inline void me_emit_u8(ZeroCCCompiler *c, uint8_t byte) {
-    zero_cc_emit_u8(&c->text_section, byte);
+    zero_cc_emit_u8(&c->out.text_section, byte);
 }
 
 /* Emit 16-bit value */
 static inline void me_emit_u16(ZeroCCCompiler *c, uint16_t val) {
-    zero_cc_emit_u16(&c->text_section, val);
+    zero_cc_emit_u16(&c->out.text_section, val);
 }
 
 /* Emit 32-bit value */
 static inline void me_emit_u32(ZeroCCCompiler *c, uint32_t val) {
-    zero_cc_emit_u32(&c->text_section, val);
+    zero_cc_emit_u32(&c->out.text_section, val);
 }
 
 /* Emit 64-bit value */
 static inline void me_emit_u64(ZeroCCCompiler *c, uint64_t val) {
-    zero_cc_emit_u64(&c->text_section, val);
+    zero_cc_emit_u64(&c->out.text_section, val);
 }
 
 /* Emit bytes */
 static inline void me_emit_bytes(ZeroCCCompiler *c, const uint8_t *bytes, size_t len) {
-    zero_cc_buf_put_bytes(&c->text_section, bytes, len);
+    zero_cc_buf_put_bytes(&c->out.text_section, bytes, len);
 }
 
 /* Get current code offset */
 static inline size_t me_get_offset(ZeroCCCompiler *c) {
-    return c->text_section.length;
+    return c->out.text_section.length;
 }
 
 /* Patch offset at position */
 static inline void me_patch_u32(ZeroCCCompiler *c, size_t pos, uint32_t val) {
-    memcpy(c->text_section.data + pos, &val, 4);
+    memcpy(c->out.text_section.data + pos, &val, 4);
 }
 
 /* Emit MOV rax, imm64 */

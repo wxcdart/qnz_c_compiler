@@ -28,7 +28,7 @@ int main(void) {
     
     FILE *f = fopen("/tmp/text_fn.bin", "wb");
     if (f) {
-        fwrite(comp->text_section.data, 1, comp->text_section.length, f);
+        fwrite(comp->out.text_section.data, 1, comp->out.text_section.length, f);
         fclose(f);
     }
     int result = zero_cc_execute_jit(comp, NULL);

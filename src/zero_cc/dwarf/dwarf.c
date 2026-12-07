@@ -665,11 +665,11 @@ static void dwarf_generate_line_table(ZeroCCCompiler *c,
     }
 
     /* Trailing PC advance if code exists past last line entry */
-    if (c->text_section.length > cur_addr) {
-        uint64_t rem = c->text_section.length - cur_addr;
+    if (c->out.text_section.length > cur_addr) {
+        uint64_t rem = c->out.text_section.length - cur_addr;
         dwarf_emit_u8(out, DW_LNS_advance_pc);
         dwarf_emit_uleb128(out, rem);
-        cur_addr = c->text_section.length;
+        cur_addr = c->out.text_section.length;
     }
 
     /* End of sequence */
@@ -910,7 +910,7 @@ static void dwarf_generate_rnglists(ZeroCCCompiler *c,
     } else {
         dwarf_emit_u64(out, 0);
     }
-    size_t text_sz = c->text_section.length ? c->text_section.length : 0x10;
+    size_t text_sz = c->out.text_section.length ? c->out.text_section.length : 0x10;
     dwarf_emit_uleb128(out, (uint64_t)text_sz);
 
     /* End of list */
@@ -983,7 +983,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
         dwarf_emit_u64(info, 0);
     }
     /* DW_AT_high_pc (size of .text) */
-    dwarf_emit_u64(info, c->text_section.length);
+    dwarf_emit_u64(info, c->out.text_section.length);
     /* DW_AT_stmt_list (.debug_line + 0) */
     dwarf_relocs_add(relocs, debug_info_idx, info->length, ".debug_line", rel_sec_type, 0);
     dwarf_emit_u32(info, 0);

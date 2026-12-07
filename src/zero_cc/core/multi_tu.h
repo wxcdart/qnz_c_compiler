@@ -92,7 +92,7 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
      * when the names differ: a same-TU FORWARD call to a static that an
      * earlier TU also defines as a static would resolve by name to the
      * first copy - rare, and unobservable in the current corpus.) */
-    size_t dup_text_base = zero_cc_align_up(base->text_section.length, 16);
+    size_t dup_text_base = zero_cc_align_up(base->out.text_section.length, 16);
     for (size_t i = 0; i < tu->function_count; i++) {
         if (tu->functions[i].is_prototype || tu->functions[i].lto_eliminated) continue;
         ZeroCCFunction *prev = zero_cc_find_function(base, tu->functions[i].name);
@@ -123,34 +123,34 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
         snprintf(err, errsz, "too many functions for multi-TU image (max %d)", ZERO_CC_MAX_FUNCTIONS);
         return -1;
     }
-    if (base->reloc_count + tu->reloc_count > ZERO_CC_MAX_RELOCS) {
+    if (base->out.reloc_count + tu->out.reloc_count > ZERO_CC_MAX_RELOCS) {
         snprintf(err, errsz, "too many relocations for multi-TU image (max %d)", ZERO_CC_MAX_RELOCS);
         return -1;
     }
-    if (base->str_reloc_count + tu->str_reloc_count > ZERO_CC_MAX_STR_RELOCS) {
+    if (base->out.str_reloc_count + tu->out.str_reloc_count > ZERO_CC_MAX_STR_RELOCS) {
         snprintf(err, errsz, "too many string relocations for multi-TU image (max %d)", ZERO_CC_MAX_STR_RELOCS);
         return -1;
     }
-    if (base->data_reloc_count + tu->data_reloc_count > ZERO_CC_MAX_DATA_RELOCS) {
+    if (base->out.data_reloc_count + tu->out.data_reloc_count > ZERO_CC_MAX_DATA_RELOCS) {
         snprintf(err, errsz, "too many data relocations for multi-TU image (max %d)", ZERO_CC_MAX_DATA_RELOCS);
         return -1;
     }
 
-    size_t text_base = zero_cc_align_up(base->text_section.length, 16);
-    size_t rodata_base = zero_cc_align_up(base->rodata_section.length, 8);
-    size_t data_base = zero_cc_align_up(base->data_section.length, 8);
-    size_t bss_base = zero_cc_align_up(base->bss_size, 8);
+    size_t text_base = zero_cc_align_up(base->out.text_section.length, 16);
+    size_t rodata_base = zero_cc_align_up(base->out.rodata_section.length, 8);
+    size_t data_base = zero_cc_align_up(base->out.data_section.length, 8);
+    size_t bss_base = zero_cc_align_up(base->out.bss_size, 8);
 
     /* Alignment padding + section append. */
-    if (zero_cc_buf_append_zeros(&base->text_section, text_base - base->text_section.length) != 0 ||
-        zero_cc_buf_append_zeros(&base->rodata_section, rodata_base - base->rodata_section.length) != 0 ||
-        zero_cc_buf_append_zeros(&base->data_section, data_base - base->data_section.length) != 0) {
+    if (zero_cc_buf_append_zeros(&base->out.text_section, text_base - base->out.text_section.length) != 0 ||
+        zero_cc_buf_append_zeros(&base->out.rodata_section, rodata_base - base->out.rodata_section.length) != 0 ||
+        zero_cc_buf_append_zeros(&base->out.data_section, data_base - base->out.data_section.length) != 0) {
         snprintf(err, errsz, "out of memory appending sections");
         return -1;
     }
-    zero_cc_buf_put_bytes(&base->text_section, tu->text_section.data, tu->text_section.length);
-    zero_cc_buf_put_bytes(&base->rodata_section, tu->rodata_section.data, tu->rodata_section.length);
-    zero_cc_buf_put_bytes(&base->data_section, tu->data_section.data, tu->data_section.length);
+    zero_cc_buf_put_bytes(&base->out.text_section, tu->out.text_section.data, tu->out.text_section.length);
+    zero_cc_buf_put_bytes(&base->out.rodata_section, tu->out.rodata_section.data, tu->out.rodata_section.length);
+    zero_cc_buf_put_bytes(&base->out.data_section, tu->out.data_section.data, tu->out.data_section.length);
 
     /* Isolate internal-linkage (static) functions and globals from non-0 TUs
      * so merged JIT lookup by name never collides with earlier TUs. */
@@ -193,21 +193,21 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
                 }
                 snprintf(gv->name, sizeof(gv->name), "%s", s_new[k]);
             }
-            for (size_t r = 0; r < tu->reloc_count; r++) {
+            for (size_t r = 0; r < tu->out.reloc_count; r++) {
                 for (size_t k = 0; k < s_count; k++) {
-                    if (strcmp(tu->relocs[r].target_symbol, s_old[k]) == 0) {
-                        snprintf(tu->relocs[r].target_symbol,
-                                 sizeof(tu->relocs[r].target_symbol), "%s", s_new[k]);
+                    if (strcmp(tu->out.relocs[r].target_symbol, s_old[k]) == 0) {
+                        snprintf(tu->out.relocs[r].target_symbol,
+                                 sizeof(tu->out.relocs[r].target_symbol), "%s", s_new[k]);
                         break;
                     }
                 }
             }
-            for (size_t dr = 0; dr < tu->data_reloc_count; dr++) {
-                if (!tu->data_relocs[dr].target_extern_name[0]) continue;
+            for (size_t dr = 0; dr < tu->out.data_reloc_count; dr++) {
+                if (!tu->out.data_relocs[dr].target_extern_name[0]) continue;
                 for (size_t k = 0; k < s_count; k++) {
-                    if (strcmp(tu->data_relocs[dr].target_extern_name, s_old[k]) == 0) {
-                        snprintf(tu->data_relocs[dr].target_extern_name,
-                                 sizeof(tu->data_relocs[dr].target_extern_name), "%s", s_new[k]);
+                    if (strcmp(tu->out.data_relocs[dr].target_extern_name, s_old[k]) == 0) {
+                        snprintf(tu->out.data_relocs[dr].target_extern_name,
+                                 sizeof(tu->out.data_relocs[dr].target_extern_name), "%s", s_new[k]);
                         break;
                     }
                 }
@@ -246,50 +246,50 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
     /* Call/data relocations: shift the patch site by the text base. The
      * target symbol is resolved by name at patch time, so no retargeting
      * is needed. */
-    for (size_t i = 0; i < tu->reloc_count; i++) {
-        base->relocs[base->reloc_count] = tu->relocs[i];
-        base->relocs[base->reloc_count].text_patch_offset += text_base;
-        base->reloc_count++;
+    for (size_t i = 0; i < tu->out.reloc_count; i++) {
+        base->out.relocs[base->out.reloc_count] = tu->out.relocs[i];
+        base->out.relocs[base->out.reloc_count].text_patch_offset += text_base;
+        base->out.reloc_count++;
     }
 
     /* String-literal relocations: patch site by text base, rodata target
      * by rodata base. */
-    for (size_t i = 0; i < tu->str_reloc_count; i++) {
-        base->str_relocs[base->str_reloc_count] = tu->str_relocs[i];
-        base->str_relocs[base->str_reloc_count].text_patch_offset += text_base;
-        base->str_relocs[base->str_reloc_count].rodata_offset += rodata_base;
-        base->str_reloc_count++;
+    for (size_t i = 0; i < tu->out.str_reloc_count; i++) {
+        base->out.str_relocs[base->out.str_reloc_count] = tu->out.str_relocs[i];
+        base->out.str_relocs[base->out.str_reloc_count].text_patch_offset += text_base;
+        base->out.str_relocs[base->out.str_reloc_count].rodata_offset += rodata_base;
+        base->out.str_reloc_count++;
     }
 
     /* .data pointer initializers: patch site by data base; rodata targets
      * by rodata base, global-storage targets by data base. Kind-2 (extern by
      * name) targets need no rebase - they resolve by name at patch time. */
     int g_offset = (int)base->global_var_count;
-    for (size_t i = 0; i < tu->data_reloc_count; i++) {
-        base->data_relocs[base->data_reloc_count] = tu->data_relocs[i];
-        base->data_relocs[base->data_reloc_count].data_patch_offset += data_base;
-        if (base->data_relocs[base->data_reloc_count].target_kind == 0) {
-            base->data_relocs[base->data_reloc_count].rodata_offset += rodata_base;
-        } else if (base->data_relocs[base->data_reloc_count].target_kind == 1 ||
-                   base->data_relocs[base->data_reloc_count].target_kind == 4) {
+    for (size_t i = 0; i < tu->out.data_reloc_count; i++) {
+        base->out.data_relocs[base->out.data_reloc_count] = tu->out.data_relocs[i];
+        base->out.data_relocs[base->out.data_reloc_count].data_patch_offset += data_base;
+        if (base->out.data_relocs[base->out.data_reloc_count].target_kind == 0) {
+            base->out.data_relocs[base->out.data_reloc_count].rodata_offset += rodata_base;
+        } else if (base->out.data_relocs[base->out.data_reloc_count].target_kind == 1 ||
+                   base->out.data_relocs[base->out.data_reloc_count].target_kind == 4) {
             bool target_is_bss = false;
-            if (base->data_relocs[base->data_reloc_count].target_kind == 1 &&
-                base->data_relocs[base->data_reloc_count].target_global_idx >= 0) {
-                int old_gi = base->data_relocs[base->data_reloc_count].target_global_idx;
+            if (base->out.data_relocs[base->out.data_reloc_count].target_kind == 1 &&
+                base->out.data_relocs[base->out.data_reloc_count].target_global_idx >= 0) {
+                int old_gi = base->out.data_relocs[base->out.data_reloc_count].target_global_idx;
                 if ((size_t)old_gi < tu->global_var_count) {
                     target_is_bss = tu->global_vars[old_gi].is_bss;
                 }
-                base->data_relocs[base->data_reloc_count].target_global_idx += g_offset;
+                base->out.data_relocs[base->out.data_reloc_count].target_global_idx += g_offset;
             }
             /* Kind 1: target global's data offset rebases with data/bss base.
              * Kind 4: absolute in-TU .data offset (static local) - the
              * target moves with the patch site. The (size_t)-1 "global
              * base" sentinel is resolved at patch time, not rebased. */
-            if (base->data_relocs[base->data_reloc_count].target_data_offset != (size_t)-1)
-                base->data_relocs[base->data_reloc_count].target_data_offset +=
+            if (base->out.data_relocs[base->out.data_reloc_count].target_data_offset != (size_t)-1)
+                base->out.data_relocs[base->out.data_reloc_count].target_data_offset +=
                     target_is_bss ? bss_base : data_base;
         }
-        base->data_reloc_count++;
+        base->out.data_reloc_count++;
     }
 
     /* Merge global variables from tu into base */
@@ -308,7 +308,7 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
             base->global_var_count++;
         }
     }
-    base->bss_size = bss_base + tu->bss_size;
+    base->out.bss_size = bss_base + tu->out.bss_size;
 
     return 0;
 }

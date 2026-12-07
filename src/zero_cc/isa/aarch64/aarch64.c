@@ -383,11 +383,11 @@ static void aarch64_emit_lea_rip(ZeroCCCompiler *c, int dst, size_t offset) {
     arm64_emit_u32(c, 0x90000000u | (uint32_t)r);  /* adrp dst, 0 */
     size_t patch_pos = me_get_offset(c);
     arm64_emit_u32(c, 0x91000000u | ((uint32_t)r << 5) | (uint32_t)r);  /* add dst, dst, 0 */
-    if (c->str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
-        c->str_relocs[c->str_reloc_count].text_patch_offset = patch_pos;
-        c->str_relocs[c->str_reloc_count].rodata_offset = offset;
-        c->str_relocs[c->str_reloc_count].dst_reg = dst;
-        c->str_reloc_count++;
+    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+        c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
+        c->out.str_relocs[c->out.str_reloc_count].rodata_offset = offset;
+        c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst;
+        c->out.str_reloc_count++;
     }
 }
 
@@ -767,8 +767,8 @@ void aarch64_emit_call(ZeroCCCompiler *c, const char *func_name) {
     arm64_emit_u32(c, 0x94000000);  /* bl . (placeholder) */
 
     /* Add relocation entry for linker to patch */
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = patch_pos;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", func_name);
         r->is_call = true;
@@ -813,8 +813,8 @@ static void aarch64_emit_stack_guard_init(ZeroCCCompiler *c, int32_t slot_off) {
     uint32_t add  = 0x91000000u | (16u << 5) | 16u;
     arm64_emit_u32(c, adrp);
     arm64_emit_u32(c, add);
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__stack_chk_guard");
         r->is_call = false;
@@ -834,8 +834,8 @@ static void aarch64_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) 
     uint32_t add  = 0x91000000u | (17u << 5) | 17u;
     arm64_emit_u32(c, adrp);
     arm64_emit_u32(c, add);
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__stack_chk_guard");
         r->is_call = false;
@@ -946,8 +946,8 @@ static inline void aarch64_emit_fp_sqrt(ZeroCCCompiler *c, int dst, int src) {
 
 
 static size_t aarch64_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset) {
-    if (patch_offset + 4 <= c->text_section.length) {
-        uint8_t *buf = (uint8_t *)c->text_section.data;
+    if (patch_offset + 4 <= c->out.text_section.length) {
+        uint8_t *buf = (uint8_t *)c->out.text_section.data;
         uint32_t *insn = (uint32_t*)(buf + patch_offset);
 
         if ((*insn & 0x9F000000) == 0x10000000) {
@@ -974,8 +974,8 @@ static void aarch64_resolve_labels(ZeroCCCompiler *c) {
         for (int j = 0; j < c->labels[i].patch_count; j++) {
             size_t patch_offset = c->labels[i].patches[j];
 
-            if (patch_offset + 4 <= c->text_section.length) {
-                uint8_t *buf = (uint8_t *)c->text_section.data;
+            if (patch_offset + 4 <= c->out.text_section.length) {
+                uint8_t *buf = (uint8_t *)c->out.text_section.data;
                 uint32_t *insn = (uint32_t*)(buf + patch_offset);
                 int32_t rel = (int32_t)((target - patch_offset) >> 2);
 

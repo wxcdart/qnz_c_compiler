@@ -876,14 +876,14 @@ static void x86_emit_filescope_asm_mc(ZeroCCCompiler *c, const char *asm_str) {
                 ZeroCCFunction *fn = zero_cc_find_function(c, lbl_name);
                 if (fn) {
                     fn->is_prototype = false;
-                    fn->text_offset = c->text_section.length;
+                    fn->text_offset = c->out.text_section.length;
                 } else if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
                     ZeroCCFunction *nfn = &c->functions[c->function_count++];
                     memset(nfn, 0, sizeof(*nfn));
                     snprintf(nfn->name, sizeof(nfn->name), "%s", lbl_name);
                     nfn->return_type.tag = TYPE_INT32;
                     nfn->return_type.size = 4;
-                    nfn->text_offset = c->text_section.length;
+                    nfn->text_offset = c->out.text_section.length;
                 }
             } else {
                 (void)x86_assemble_single_stmt(c, line);

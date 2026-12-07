@@ -429,11 +429,11 @@ static void x86_emit_lea_rip(ZeroCCCompiler *c, int dst_reg, size_t rodata_offse
     x86_modrm(c, 0, dst_reg & 7, 5);  /* Mod=00, R/M=5 (RIP-relative) */
     size_t patch_pos = me_get_offset(c);
     me_emit_u32(c, 0);
-    if (c->str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
-        c->str_relocs[c->str_reloc_count].text_patch_offset = patch_pos;
-        c->str_relocs[c->str_reloc_count].rodata_offset = rodata_offset;
-        c->str_relocs[c->str_reloc_count].dst_reg = dst_reg;
-        c->str_reloc_count++;
+    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+        c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
+        c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
+        c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst_reg;
+        c->out.str_reloc_count++;
     }
 }
 
@@ -444,7 +444,7 @@ static void x86_resolve_labels(ZeroCCCompiler *c) {
         for (int j = 0; j < c->labels[i].patch_count; j++) {
             size_t patch_offset = c->labels[i].patches[j];
             int32_t rel = (int32_t)(target - (patch_offset + 4));
-            if (patch_offset + 4 <= c->text_section.length) {
+            if (patch_offset + 4 <= c->out.text_section.length) {
                 me_patch_u32(c, patch_offset, (uint32_t)rel);
             }
         }
@@ -454,7 +454,7 @@ static void x86_resolve_labels(ZeroCCCompiler *c) {
 /* patch_offset is the position of the rel32 field (as returned by emit_j*) */
 static size_t x86_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset) {
     int32_t rel = (int32_t)(target_offset - (patch_offset + 4));
-    if (patch_offset + 4 <= c->text_section.length) {
+    if (patch_offset + 4 <= c->out.text_section.length) {
         me_patch_u32(c, patch_offset, (uint32_t)rel);
     }
     return patch_offset;

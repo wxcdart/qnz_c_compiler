@@ -71,12 +71,12 @@ static int tls_declare(ZeroCCCompiler *c, const char *name,
     if (c->jit.mode) {
         /* TLS block == data section: append the variable (aligned),
          * write its initial value (or zero for tbss-style variables). */
-        size_t off = (c->data_section.length + align - 1) & ~(align - 1);
-        for (size_t i = c->data_section.length; i < off; i++) {
-            zero_cc_emit_u8(&c->data_section, 0);
+        size_t off = (c->out.data_section.length + align - 1) & ~(align - 1);
+        for (size_t i = c->out.data_section.length; i < off; i++) {
+            zero_cc_emit_u8(&c->out.data_section, 0);
         }
         for (size_t b = 0; b < size; b++) {
-            zero_cc_emit_u8(&c->data_section,
+            zero_cc_emit_u8(&c->out.data_section,
                 has_init ? (uint8_t)((uint64_t)init_value >> (8 * b)) : 0);
         }
         return (int)off;
@@ -104,7 +104,7 @@ static void tls_finalize(ZeroCCCompiler *c)
         if (c->tls_vars[i].align > max_align) max_align = c->tls_vars[i].align;
     }
     if (max_align > 8) max_align = 8;
-    c->tls_block_align = max_align;
+    c->out.tls_block_align = max_align;
 
     size_t tdata_len = 0;
     for (size_t i = 0; i < c->tls_var_count; i++) {
@@ -126,21 +126,21 @@ static void tls_finalize(ZeroCCCompiler *c)
         if (gv) gv->data_offset = total;
         tbss_len = (total - tdata_len) + t->size;
     }
-    c->tls_bss_size = tbss_len;
+    c->out.tls_bss_size = tbss_len;
 
     /* .tdata contents (initialized variables, packed with the same
      * alignment as above; the buffer is append-only, so zero-pad first). */
     for (size_t i = 0; i < c->tls_var_count; i++) {
         const ZeroCCTLSVar *t = &c->tls_vars[i];
         if (!t->has_init) continue;
-        size_t total = c->tls_data_section.length;
+        size_t total = c->out.tls_data_section.length;
         total = (total + t->align - 1) & ~(t->align - 1);
-        for (size_t p = c->tls_data_section.length; p < total; p++) {
-            zero_cc_emit_u8(&c->tls_data_section, 0);
+        for (size_t p = c->out.tls_data_section.length; p < total; p++) {
+            zero_cc_emit_u8(&c->out.tls_data_section, 0);
         }
         for (size_t b = total; b < total + t->size; b++) {
             uint64_t v = (uint64_t)t->init;
-            zero_cc_emit_u8(&c->tls_data_section, (uint8_t)(v >> (8 * (b - total))));
+            zero_cc_emit_u8(&c->out.tls_data_section, (uint8_t)(v >> (8 * (b - total))));
         }
     }
 }

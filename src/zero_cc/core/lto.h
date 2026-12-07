@@ -399,16 +399,16 @@ static inline bool zero_cc_lto_read_const_global_bytes(
     }
 
     size_t data_off = gv->data_offset + (size_t)offset;
-    if (data_off + sz > owner_tu->data_section.length || !owner_tu->data_section.data) {
+    if (data_off + sz > owner_tu->out.data_section.length || !owner_tu->out.data_section.data) {
         return false;
     }
-    for (size_t di = 0; di < owner_tu->data_reloc_count; di++) {
-        size_t ro = owner_tu->data_relocs[di].data_patch_offset;
+    for (size_t di = 0; di < owner_tu->out.data_reloc_count; di++) {
+        size_t ro = owner_tu->out.data_relocs[di].data_patch_offset;
         if (ro + 8 > data_off && ro < data_off + sz) return false;
     }
 
     uint64_t raw = 0;
-    const uint8_t *p = (const uint8_t *)owner_tu->data_section.data + data_off;
+    const uint8_t *p = (const uint8_t *)owner_tu->out.data_section.data + data_off;
     for (size_t b = 0; b < sz; b++) raw |= ((uint64_t)p[b]) << (b * 8);
 
     if (sz == 1) *out = (int64_t)(int8_t)raw;
@@ -992,8 +992,8 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
     /* 2. Scan data relocations and ASTs for writes / address-taken globals and functions. */
     for (int t = 0; t < lto->tu_count; t++) {
         ZeroCCCompiler *tu = lto->tus[t];
-        for (size_t di = 0; di < tu->data_reloc_count; di++) {
-            const ZeroCCDataReloc *dr = &tu->data_relocs[di];
+        for (size_t di = 0; di < tu->out.data_reloc_count; di++) {
+            const ZeroCCDataReloc *dr = &tu->out.data_relocs[di];
             if (dr->target_kind == 1 && dr->target_global_idx >= 0 &&
                 (size_t)dr->target_global_idx < tu->global_var_count) {
                 ac.dirty_gv[t][dr->target_global_idx] = 1;
@@ -1045,10 +1045,10 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
             if (gv->is_bss) {
                 val = 0;
                 ok = true;
-            } else if (gv->data_offset + sz <= tu->data_section.length && tu->data_section.data) {
+            } else if (gv->data_offset + sz <= tu->out.data_section.length && tu->out.data_section.data) {
                 bool has_reloc = false;
-                for (size_t di = 0; di < tu->data_reloc_count; di++) {
-                    size_t ro = tu->data_relocs[di].data_patch_offset;
+                for (size_t di = 0; di < tu->out.data_reloc_count; di++) {
+                    size_t ro = tu->out.data_relocs[di].data_patch_offset;
                     if (ro + 8 > gv->data_offset && ro < gv->data_offset + sz) {
                         has_reloc = true;
                         break;
@@ -1056,7 +1056,7 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
                 }
                 if (!has_reloc) {
                     uint64_t raw = 0;
-                    const uint8_t *p = (const uint8_t *)tu->data_section.data + gv->data_offset;
+                    const uint8_t *p = (const uint8_t *)tu->out.data_section.data + gv->data_offset;
                     for (size_t b = 0; b < sz; b++) {
                         raw |= ((uint64_t)p[b]) << (b * 8);
                     }
@@ -1128,8 +1128,8 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
                                tu_has_opaque[t];
                 if (is_root) zc_lto_prereach_push(&pr, t, fi);
             }
-            for (size_t di = 0; di < tu->data_reloc_count; di++) {
-                const ZeroCCDataReloc *dr = &tu->data_relocs[di];
+            for (size_t di = 0; di < tu->out.data_reloc_count; di++) {
+                const ZeroCCDataReloc *dr = &tu->out.data_relocs[di];
                 if (dr->target_kind == 3 && dr->target_extern_name[0]) {
                     int ft = -1;
                     size_t fi = 0;
@@ -1315,8 +1315,8 @@ static inline void zc_lto_demand_mark_gv(ZeroCCLTODemandCtx *dc, int tu_idx, siz
 
     size_t gsz = gv->size ? gv->size : gv->type.size;
     if (!gv->is_bss && gsz > 0) {
-        for (size_t di = 0; di < tu->data_reloc_count; di++) {
-            const ZeroCCDataReloc *dr = &tu->data_relocs[di];
+        for (size_t di = 0; di < tu->out.data_reloc_count; di++) {
+            const ZeroCCDataReloc *dr = &tu->out.data_relocs[di];
             if (dr->data_patch_offset >= gv->data_offset &&
                 dr->data_patch_offset < gv->data_offset + gsz) {
                 if (dr->target_kind == 1 && dr->target_global_idx >= 0) {
@@ -1406,8 +1406,8 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
             }
         }
         /* Pre-existing relocs from any eagerly-lowered (nested) functions. */
-        for (size_t ri = 0; ri < tu->reloc_count; ri++) {
-            zc_lto_demand_mark_sym(&dc, t, tu->relocs[ri].target_symbol);
+        for (size_t ri = 0; ri < tu->out.reloc_count; ri++) {
+            zc_lto_demand_mark_sym(&dc, t, tu->out.relocs[ri].target_symbol);
         }
     }
 
@@ -1416,7 +1416,7 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
         ZeroCCCompiler *tu = lto->tus[it.tu_idx];
         ZeroCCFunction *fn = &tu->functions[it.fn_idx];
         if ((fn->lto_defer || fn->is_clone) && !fn->lto_lowered && !fn->lto_eliminated) {
-            size_t reloc_before = tu->reloc_count;
+            size_t reloc_before = tu->out.reloc_count;
             zero_cc_lower_deferred_fn(tu, fn);
             if (tu->diag.had_error) {
                 lto->had_error = true;
@@ -1425,8 +1425,8 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
                 }
                 break;
             }
-            for (size_t ri = reloc_before; ri < tu->reloc_count; ri++) {
-                zc_lto_demand_mark_sym(&dc, it.tu_idx, tu->relocs[ri].target_symbol);
+            for (size_t ri = reloc_before; ri < tu->out.reloc_count; ri++) {
+                zc_lto_demand_mark_sym(&dc, it.tu_idx, tu->out.relocs[ri].target_symbol);
             }
             if (tu->asm_st.emit && tu->ir.arena.buffer) {
                 for (size_t ii = 0; ii < tu->ir.arena.count; ii++) {

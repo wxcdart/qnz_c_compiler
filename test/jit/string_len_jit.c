@@ -33,12 +33,12 @@ int main(void) {
     fprintf(stderr, "DEBUG: before compile\n");
     zero_cc_compile_c99(comp);
     fprintf(stderr, "DEBUG: after compile\n");
-    fprintf(stderr, "DEBUG: text_section.length=%zu\n", comp->text_section.length);
-    fprintf(stderr, "DEBUG: rodata_section.length=%zu\n", comp->rodata_section.length);
-    fprintf(stderr, "DEBUG: str_reloc_count=%zu\n", comp->str_reloc_count);
-    for (size_t i = 0; i < comp->str_reloc_count; i++) {
+    fprintf(stderr, "DEBUG: text_section.length=%zu\n", comp->out.text_section.length);
+    fprintf(stderr, "DEBUG: rodata_section.length=%zu\n", comp->out.rodata_section.length);
+    fprintf(stderr, "DEBUG: str_reloc_count=%zu\n", comp->out.str_reloc_count);
+    for (size_t i = 0; i < comp->out.str_reloc_count; i++) {
         fprintf(stderr, "DEBUG:   str_reloc[%zu]: rodata_off=%zu text_patch_off=%zu\n",
-                i, comp->str_relocs[i].rodata_offset, comp->str_relocs[i].text_patch_offset);
+                i, comp->out.str_relocs[i].rodata_offset, comp->out.str_relocs[i].text_patch_offset);
     }
     fprintf(stderr, "DEBUG: before execute\n");
     int result = zero_cc_execute_jit(comp, NULL);

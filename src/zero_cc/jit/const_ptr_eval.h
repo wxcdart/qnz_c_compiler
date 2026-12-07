@@ -98,8 +98,8 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
     if (cast_esz > 0) a->esz = cast_esz;
     if (c->token_pos >= c->token_count) { c->token_pos = save; return false; }
     if (c->tokens[c->token_pos].type == TK_STRING) {
-        size_t ro_off = c->rodata_section.length;
-        zero_cc_buf_put_bytes(&c->rodata_section,
+        size_t ro_off = c->out.rodata_section.length;
+        zero_cc_buf_put_bytes(&c->out.rodata_section,
             c->tokens[c->token_pos].allocated_str ? c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val,
             zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
         snprintf(a->base_str, sizeof(a->base_str), "%.*s",
@@ -211,8 +211,8 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
             c->token_pos++;
         }
         if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_STRING) {
-            size_t ro_off = c->rodata_section.length;
-            zero_cc_buf_put_bytes(&c->rodata_section,
+            size_t ro_off = c->out.rodata_section.length;
+            zero_cc_buf_put_bytes(&c->out.rodata_section,
                 c->tokens[c->token_pos].allocated_str ? c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val,
                 zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
             snprintf(a->base_str, sizeof(a->base_str), "%.*s",

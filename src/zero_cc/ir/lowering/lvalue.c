@@ -104,13 +104,13 @@ int zc_emit_int_to_double_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
 }
 
 int zc_rodata_double_offset(ZeroCCCompiler *c, double val) {
-    size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
+    size_t pad = (8 - (c->out.rodata_section.length % 8)) % 8;
     if (pad) {
         uint8_t z8[8] = {0};
-        zero_cc_buf_put_bytes(&c->rodata_section, z8, pad);
+        zero_cc_buf_put_bytes(&c->out.rodata_section, z8, pad);
     }
-    size_t off = c->rodata_section.length;
-    zero_cc_buf_put_bytes(&c->rodata_section, &val, sizeof(double));
+    size_t off = c->out.rodata_section.length;
+    zero_cc_buf_put_bytes(&c->out.rodata_section, &val, sizeof(double));
     return (int)off;
 }
 

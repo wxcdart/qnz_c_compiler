@@ -11,9 +11,9 @@ static int run_snippet(const char *src) {
     free(prep);
     zero_cc_compile_c99(comp);
     int ret = zero_cc_execute_jit(comp, NULL);
-    zero_cc_buf_free(&comp->text_section);
-    zero_cc_buf_free(&comp->rodata_section);
-    zero_cc_buf_free(&comp->data_section);
+    zero_cc_buf_free(&comp->out.text_section);
+    zero_cc_buf_free(&comp->out.rodata_section);
+    zero_cc_buf_free(&comp->out.data_section);
     free(comp->tokens);
     free(comp);
     return ret;

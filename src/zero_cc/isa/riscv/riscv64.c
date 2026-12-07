@@ -507,8 +507,8 @@ void riscv64_emit_call(ZeroCCCompiler *c, const char *func_name) {
     } else {
         /* External or prototype function: emit jal with 0 offset + relocation */
         riscv_emit_u32(c, rv64_J(1 /* ra */, 0));
-        if (func_name && c->reloc_count < ZERO_CC_MAX_RELOCS) {
-            ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+        if (func_name && c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+            ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
             r->text_patch_offset = pos;
             snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", func_name);
             r->is_call = true;
@@ -524,8 +524,8 @@ static void riscv_emit_stack_guard_init(ZeroCCCompiler *c, int32_t slot_off) {
     uint32_t addi  = (uint32_t)(((uint32_t)RV64_T5 << 15) | ((uint32_t)RV64_T5 << 7) | 0x13u);
     riscv_emit_u32(c, auipc);
     riscv_emit_u32(c, addi);
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__stack_chk_guard");
         r->is_call = false;
@@ -547,8 +547,8 @@ static void riscv_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) {
     uint32_t addi  = (uint32_t)(((uint32_t)RV64_T6 << 15) | ((uint32_t)RV64_T6 << 7) | 0x13u);
     riscv_emit_u32(c, auipc);
     riscv_emit_u32(c, addi);
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__stack_chk_guard");
         r->is_call = false;
@@ -661,8 +661,8 @@ static void riscv64_emit_label(ZeroCCCompiler *c, const char *name) {
 }
 
 static size_t riscv64_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset) {
-    if (patch_offset + 4 > c->text_section.length) return patch_offset;
-    uint32_t *insn = (uint32_t *)((uint8_t *)c->text_section.data + patch_offset);
+    if (patch_offset + 4 > c->out.text_section.length) return patch_offset;
+    uint32_t *insn = (uint32_t *)((uint8_t *)c->out.text_section.data + patch_offset);
     int32_t rel = (int32_t)(target_offset - patch_offset);
     uint32_t cur = *insn;
     uint32_t op = cur & 0x7Fu;
@@ -684,7 +684,7 @@ static size_t riscv64_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t t
         int32_t hi20 = (rel + 0x800) >> 12;
         int32_t lo12 = rel - (hi20 << 12);
         *insn = (cur & 0xFFFu) | ((uint32_t)hi20 << 12);
-        if (patch_offset + 8 <= c->text_section.length) {
+        if (patch_offset + 8 <= c->out.text_section.length) {
             uint32_t *addi_insn = insn + 1;
             *addi_insn = (*addi_insn & 0xFFFFF) | ((uint32_t)(lo12 & 0xFFF) << 20);
         }
@@ -811,11 +811,11 @@ static void riscv64_emit_lea_rip(ZeroCCCompiler *c, int dst, size_t rodata_offse
     riscv_emit_u32(c, rv64_AUIPC(RV_REG(dst), 0));
     size_t patch_pos = me_get_offset(c);
     riscv_emit_u32(c, rv64_I(RV_REG(dst), RV_REG(dst), 0, 0, 0x13));
-    if (c->str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
-        c->str_relocs[c->str_reloc_count].text_patch_offset = patch_pos;
-        c->str_relocs[c->str_reloc_count].rodata_offset = rodata_offset;
-        c->str_relocs[c->str_reloc_count].dst_reg = dst;
-        c->str_reloc_count++;
+    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+        c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
+        c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
+        c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst;
+        c->out.str_reloc_count++;
     }
 }
 

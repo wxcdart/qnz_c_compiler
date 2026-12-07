@@ -24,9 +24,9 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 fn_name = cur_fn->name;
             }
             size_t len = strlen(fn_name);
-            size_t rodata_offset = c->rodata_section.length;
-            zero_cc_buf_put_bytes(&c->rodata_section, fn_name, len);
-            zero_cc_buf_put_bytes(&c->rodata_section, "\0", 1);
+            size_t rodata_offset = c->out.rodata_section.length;
+            zero_cc_buf_put_bytes(&c->out.rodata_section, fn_name, len);
+            zero_cc_buf_put_bytes(&c->out.rodata_section, "\0", 1);
             int temp = zc_alloc_temp(c);
             ir_emit_lea_rip(c, temp, rodata_offset);
             c->expr.is_float = 0;

@@ -129,7 +129,7 @@ void x86mc_emit_san_check_branch(ZeroCCCompiler *c, uint8_t jcc,
         fprintf(stderr, "zerocc: internal: zero_san report block exceeds rel8 range\n");
         abort();
     }
-    c->text_section.data[dp] = (uint8_t)(int8_t)d;
+    c->out.text_section.data[dp] = (uint8_t)(int8_t)d;
 }
 
 /* Emit machine code from IR with allocated registers */

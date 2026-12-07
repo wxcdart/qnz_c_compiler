@@ -1081,20 +1081,20 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             if (!f->section[0]) { has_default_text = true; break; }
         }
     }
-    if (has_default_text && comp->text_section.length > 0) {
+    if (has_default_text && comp->out.text_section.length > 0) {
         elf_writer_add_section(&elf_ctx, ".text",
-                               (uint8_t*)comp->text_section.data,
-                               comp->text_section.length,
+                               (uint8_t*)comp->out.text_section.data,
+                               comp->out.text_section.length,
                                ELF_SHT_PROGBITS,
                                ELF_SHF_ALLOC | ELF_SHF_EXECINSTR,
                                16);
     }
 
     /* Add .rodata section */
-    if (comp->rodata_section.length > 0) {
+    if (comp->out.rodata_section.length > 0) {
         elf_writer_add_section(&elf_ctx, ".rodata",
-                               (uint8_t*)comp->rodata_section.data,
-                               comp->rodata_section.length,
+                               (uint8_t*)comp->out.rodata_section.data,
+                               comp->out.rodata_section.length,
                                ELF_SHT_PROGBITS,
                                ELF_SHF_ALLOC,
                                8);
@@ -1112,10 +1112,10 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         size_t ga = gv->type.align > 0 ? gv->type.align : 8;
         if (ga > data_align) data_align = ga;
     }
-    if (has_default_data && comp->data_section.length > 0) {
+    if (has_default_data && comp->out.data_section.length > 0) {
         elf_writer_add_section(&elf_ctx, ".data",
-                               (uint8_t*)comp->data_section.data,
-                               comp->data_section.length,
+                               (uint8_t*)comp->out.data_section.data,
+                               comp->out.data_section.length,
                                ELF_SHT_PROGBITS,
                                ELF_SHF_ALLOC | ELF_SHF_WRITE,
                                data_align);
@@ -1148,20 +1148,20 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
      * The TLS backend (tls_backend.c) packs the block; each _Thread_local
      * variable gets a symbol in its section, and OP_TLS_LEA accesses get
      * R_X86_64_TPOFF32 relocations (initial-exec static TLS). */
-    size_t tls_align = comp->tls_block_align > 0 ? comp->tls_block_align : 8;
-    if (comp->tls_data_section.length > 0) {
+    size_t tls_align = comp->out.tls_block_align > 0 ? comp->out.tls_block_align : 8;
+    if (comp->out.tls_data_section.length > 0) {
         elf_writer_add_section(&elf_ctx, ".tdata",
-                               (uint8_t*)comp->tls_data_section.data,
-                               comp->tls_data_section.length,
+                               (uint8_t*)comp->out.tls_data_section.data,
+                               comp->out.tls_data_section.length,
                                ELF_SHT_PROGBITS,
                                ELF_SHF_ALLOC | ELF_SHF_WRITE | 0x400 /* SHF_TLS */,
                                tls_align);
     }
-    if (comp->tls_bss_size > 0) {
-        uint8_t *tbss_zeros = (uint8_t *)calloc(comp->tls_bss_size, 1);
+    if (comp->out.tls_bss_size > 0) {
+        uint8_t *tbss_zeros = (uint8_t *)calloc(comp->out.tls_bss_size, 1);
         if (tbss_zeros) {
             elf_writer_add_section(&elf_ctx, ".tbss",
-                                   tbss_zeros, comp->tls_bss_size,
+                                   tbss_zeros, comp->out.tls_bss_size,
                                    ELF_SHT_NOBITS,
                                    ELF_SHF_ALLOC | ELF_SHF_WRITE | 0x400 /* SHF_TLS */,
                                    tls_align);
@@ -1224,9 +1224,9 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                         ZeroCCGlobalVar *gv = &comp->global_vars[i];
                         if (gv->lto_eliminated || strcmp(gv->section, ns_names[k]) != 0) continue;
                         if (!gv->is_bss && gv->size > 0 &&
-                            gv->data_offset + gv->size <= comp->data_section.length) {
+                            gv->data_offset + gv->size <= comp->out.data_section.length) {
                             memcpy(buf + gv->named_sec_off,
-                                   comp->data_section.data + gv->data_offset, gv->size);
+                                   comp->out.data_section.data + gv->data_offset, gv->size);
                         }
                     }
                     uint64_t sflags = ns_rodata[k] ? ELF_SHF_ALLOC : (ELF_SHF_ALLOC | ELF_SHF_WRITE);
@@ -1277,7 +1277,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     for (size_t i = 0; i < nreal; i++) {
         size_t fi = order[i];
         size_t end = (i + 1 < nreal) ? comp->functions[order[i + 1]].text_offset
-                                     : comp->text_section.length;
+                                     : comp->out.text_section.length;
         extent_end[fi] = end;
     }
 
@@ -1312,9 +1312,9 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 ZeroCCFunction *f = &comp->functions[fi];
                 if (strcmp(f->section, nts_names[k]) != 0) continue;
                 size_t sz = extent_end[fi] - f->text_offset;
-                if (f->text_offset + sz <= comp->text_section.length)
+                if (f->text_offset + sz <= comp->out.text_section.length)
                     memcpy(buf + f->named_text_sec_off,
-                           comp->text_section.data + f->text_offset, sz);
+                           comp->out.text_section.data + f->text_offset, sz);
             }
             elf_writer_add_section(&elf_ctx, nts_names[k], buf, total,
                                    ELF_SHT_PROGBITS, ELF_SHF_ALLOC | ELF_SHF_EXECINSTR, 16);
@@ -1336,20 +1336,20 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     /* Add .rodata section symbol first (needed for string literal relocations) */
     /* Section symbols must come before global symbols for correct sh_info calculation */
     int rodata_symbol_idx = 0;
-    if (comp->rodata_section.length > 0 && rodata_idx != 0) {
+    if (comp->out.rodata_section.length > 0 && rodata_idx != 0) {
         elf_writer_add_symbol(&elf_ctx, ".rodata",
                               ELF_STB_LOCAL, ELF_STT_SECTION,
                               rodata_idx,  /* .rodata section index */
                               0, 0);
         rodata_symbol_idx = elf_ctx.symbol_count;
     }
-    if (comp->data_section.length > 0 && data_idx != 0) {
+    if (comp->out.data_section.length > 0 && data_idx != 0) {
         elf_writer_add_symbol(&elf_ctx, ".data",
                               ELF_STB_LOCAL, ELF_STT_SECTION,
                               data_idx,  /* .data section index */
                               0, 0);
     }
-    if (comp->text_section.length > 0 && text_idx != 0) {
+    if (comp->out.text_section.length > 0 && text_idx != 0) {
         elf_writer_add_symbol(&elf_ctx, ".text",
                               ELF_STB_LOCAL, ELF_STT_SECTION,
                               text_idx,  /* .text section index */
@@ -1385,8 +1385,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                  * objects (whose soft-float 128-bit helpers are absent from
                  * the riscv32 musl cross shim) and break the link. */
                 bool prot_ref = false;
-                for (size_t r = 0; r < comp->reloc_count; r++) {
-                    if (strcmp(comp->relocs[r].target_symbol, fn_sym) == 0) {
+                for (size_t r = 0; r < comp->out.reloc_count; r++) {
+                    if (strcmp(comp->out.relocs[r].target_symbol, fn_sym) == 0) {
                         prot_ref = true;
                         break;
                     }
@@ -1395,8 +1395,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             }
             if (fn->is_external) {
                 bool referenced = false;
-                for (size_t r = 0; r < comp->reloc_count; r++) {
-                    if (strcmp(comp->relocs[r].target_symbol, fn_sym) == 0) {
+                for (size_t r = 0; r < comp->out.reloc_count; r++) {
+                    if (strcmp(comp->out.relocs[r].target_symbol, fn_sym) == 0) {
                         referenced = true;
                         break;
                     }
@@ -1454,7 +1454,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             if (gv->is_tls) {
                 /* TLS variable: symbol lives in .tdata or .tbss at its
                  * in-block offset (data_offset was patched by finalize). */
-                size_t tdata_len = comp->tls_data_section.length;
+                size_t tdata_len = comp->out.tls_data_section.length;
                 if (gv->data_offset < tdata_len) {
                     elf_writer_add_symbol(&elf_ctx, gv->name,
                                           binding, ELF_STT_OBJECT,
@@ -1543,8 +1543,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
 
     /* Add relocation entries for external function calls and symbol address loads */
     int reloc_type_hi20 = 23;  /* R_RISCV_PCREL_HI20 (auipc half of a global load) */
-    for (size_t i = 0; i < comp->reloc_count; i++) {
-        ZeroCCReloc *r = &comp->relocs[i];
+    for (size_t i = 0; i < comp->out.reloc_count; i++) {
+        ZeroCCReloc *r = &comp->out.relocs[i];
         int symbol_idx = 0;
         for (int j = 0; j < elf_ctx.symbol_count; j++) {
             if (strcmp(elf_ctx.strtab + elf_ctx.symbols[j].name_offset, r->target_symbol) == 0) {
@@ -1677,8 +1677,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     /* Add relocation entries for string literals (.rodata references) */
     if (rodata_symbol_idx == 0) rodata_symbol_idx = 1;
 
-    for (size_t i = 0; i < comp->str_reloc_count; i++) {
-        ZeroCCStringReloc *sr = &comp->str_relocs[i];
+    for (size_t i = 0; i < comp->out.str_reloc_count; i++) {
+        ZeroCCStringReloc *sr = &comp->out.str_relocs[i];
         uint16_t cur_sec = text_idx;
         uint64_t cur_off = sr->text_patch_offset;
         resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset, &cur_sec, &cur_off);
@@ -1818,9 +1818,9 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         case ISA_RISCV32: reloc_type_data_abs = 1;   /* R_RISCV_32 */ break;
         default: break;
     }
-    if (comp->data_section.length > 0) {
-        for (size_t i = 0; i < comp->data_reloc_count; i++) {
-            ZeroCCDataReloc *dr = &comp->data_relocs[i];
+    if (comp->out.data_section.length > 0) {
+        for (size_t i = 0; i < comp->out.data_reloc_count; i++) {
+            ZeroCCDataReloc *dr = &comp->out.data_relocs[i];
             bool in_elim_gv = false;
             for (size_t gi = 0; gi < comp->global_var_count; gi++) {
                 const ZeroCCGlobalVar *egv = &comp->global_vars[gi];
@@ -1840,7 +1840,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
 
             if (dr->target_kind == 0) {
                 /* .rodata + rodata_offset + target_data_offset: target the .rodata section symbol (idx 1) */
-                if (comp->rodata_section.length > 0) {
+                if (comp->out.rodata_section.length > 0) {
                     elf_writer_add_relocation(&elf_ctx, d_sec, d_off,
                                               rodata_symbol_idx, reloc_type_data_abs,
                                               (int64_t)dr->rodata_offset + (int64_t)dr->target_data_offset);

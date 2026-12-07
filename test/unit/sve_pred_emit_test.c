@@ -18,7 +18,7 @@ static int failures = 0;
 
 static uint32_t last_word(ZeroCCCompiler *c) {
     uint32_t w;
-    memcpy(&w, c->text_section.data + c->text_section.length - 4, 4);
+    memcpy(&w, c->out.text_section.data + c->out.text_section.length - 4, 4);
     return w;
 }
 
@@ -53,7 +53,7 @@ TX(tx_cmp,    S->emit_sve_cmp_asm(c, pd, pg, 4, 5, 2, 1, 0, f))
 TX(tx_addv,   S->emit_sve_addv_asm(c, 4, pg, 5, 2, 0, f))
 
 static uint32_t word(ZeroCCCompiler *c, mc_fn fn, int pd, int pg) {
-    c->text_section.length = 0;
+    c->out.text_section.length = 0;
     fn(c, pd, pg);
     return last_word(c);
 }
@@ -97,7 +97,7 @@ int main(void) {
     aarch64_init_asm_emission(&aarch64_backend);
     c->tgt.isa_backend = &aarch64_backend;
     S = aarch64_backend.sve;
-    zero_cc_buf_init(&c->text_section, 256);
+    zero_cc_buf_init(&c->out.text_section, 256);
     check_word(c, "ptrue", mc_ptrue, 1);
     check_word(c, "pfalse", mc_pfalse, 1);
     check_word(c, "whilelt", mc_while, 1);

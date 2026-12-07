@@ -190,8 +190,8 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
      * OP_MOV_GLOBAL - the ELF writer adds the companion hi21). */
     arm64_emit_u32(c, 0x90000000u | 9u);          /* adrp x9, 0 */
     arm64_emit_u32(c, 0x91000000u | (9u << 5) | 9u); /* add x9, x9, #0 */
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
         r->is_call = false;

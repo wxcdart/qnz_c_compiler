@@ -14,7 +14,7 @@ static int failures = 0;
 
 static uint32_t last_word(ZeroCCCompiler *c) {
     uint32_t w;
-    memcpy(&w, c->text_section.data + c->text_section.length - 4, 4);
+    memcpy(&w, c->out.text_section.data + c->out.text_section.length - 4, 4);
     return w;
 }
 
@@ -40,22 +40,22 @@ int main(void) {
     aarch64_init_asm_emission(&aarch64_backend);
     c->tgt.isa_backend = &aarch64_backend;
     ZeroCCBackendSVE *S = aarch64_backend.sve;
-    zero_cc_buf_init(&c->text_section, 256);
+    zero_cc_buf_init(&c->out.text_section, 256);
     if (!S->emit_sve_pstr || !S->emit_sve_pldr || !S->emit_sve_pstr_asm || !S->emit_sve_pldr_asm) {
         printf("  FAIL missing pstr/pldr emitter\n");
         return 1;
     }
-    c->text_section.length = 0; S->emit_sve_pstr(c, 1, 1);  expect_word("str p1,[x1]", last_word(c), 0xe5800021u);
-    c->text_section.length = 0; S->emit_sve_pstr(c, 2, 9);  expect_word("str p2,[x9]", last_word(c), 0xe5800122u);
-    c->text_section.length = 0; S->emit_sve_pldr(c, 1, 1);  expect_word("ldr p1,[x1]", last_word(c), 0x85800021u);
-    c->text_section.length = 0; S->emit_sve_pldr(c, 7, 30); expect_word("ldr p7,[x30]", last_word(c), 0x858003c7u);
-    c->text_section.length = 0; S->emit_sve_ld1(c, 3, 0, 1, 0, 1); expect_word("ld1h z3,p0/z,[x1]", last_word(c), 0xa4a0a023u);
-    c->text_section.length = 0; S->emit_sve_st1(c, 3, 0, 1, 0, 1); expect_word("st1h z3,p0,[x1]", last_word(c), 0xe4a0e023u);
+    c->out.text_section.length = 0; S->emit_sve_pstr(c, 1, 1);  expect_word("str p1,[x1]", last_word(c), 0xe5800021u);
+    c->out.text_section.length = 0; S->emit_sve_pstr(c, 2, 9);  expect_word("str p2,[x9]", last_word(c), 0xe5800122u);
+    c->out.text_section.length = 0; S->emit_sve_pldr(c, 1, 1);  expect_word("ldr p1,[x1]", last_word(c), 0x85800021u);
+    c->out.text_section.length = 0; S->emit_sve_pldr(c, 7, 30); expect_word("ldr p7,[x30]", last_word(c), 0x858003c7u);
+    c->out.text_section.length = 0; S->emit_sve_ld1(c, 3, 0, 1, 0, 1); expect_word("ld1h z3,p0/z,[x1]", last_word(c), 0xa4a0a023u);
+    c->out.text_section.length = 0; S->emit_sve_st1(c, 3, 0, 1, 0, 1); expect_word("st1h z3,p0,[x1]", last_word(c), 0xe4a0e023u);
     /* Integer cmp used the 32-bit size bits for every element size (Sprint 316). */
     for (int e = 0; e < 4; e++) {
-        c->text_section.length = 0; S->emit_sve_cmp(c, 0, 0, 4, 5, e, 1, 0);
+        c->out.text_section.length = 0; S->emit_sve_cmp(c, 0, 0, 4, 5, e, 1, 0);
         expect_word("cmpgt size", last_word(c), 0x24058090u | ((uint32_t)e << 22));
-        c->text_section.length = 0; S->emit_sve_cmp(c, 0, 0, 4, 5, e, 0, 0);
+        c->out.text_section.length = 0; S->emit_sve_cmp(c, 0, 0, 4, 5, e, 0, 0);
         expect_word("cmpeq size", last_word(c), 0x2405a080u | ((uint32_t)e << 22));
     }
     expect_text(c, "pstr", S->emit_sve_pstr_asm, 1, 1, "str", "p1");

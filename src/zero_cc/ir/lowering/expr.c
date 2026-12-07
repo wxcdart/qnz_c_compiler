@@ -630,10 +630,10 @@ static int zc_f128_collect_result(ZeroCCCompiler *c) {
 }
 
 int zc_emit_f128_const(ZeroCCCompiler *c, uint64_t lo, uint64_t hi) {
-    while (c->rodata_section.length % 16 != 0) zero_cc_emit_u8(&c->rodata_section, 0);
-    size_t ro = c->rodata_section.length;
-    zero_cc_buf_put_bytes(&c->rodata_section, &lo, sizeof(lo));
-    zero_cc_buf_put_bytes(&c->rodata_section, &hi, sizeof(hi));
+    while (c->out.rodata_section.length % 16 != 0) zero_cc_emit_u8(&c->out.rodata_section, 0);
+    size_t ro = c->out.rodata_section.length;
+    zero_cc_buf_put_bytes(&c->out.rodata_section, &lo, sizeof(lo));
+    zero_cc_buf_put_bytes(&c->out.rodata_section, &hi, sizeof(hi));
     int addr = zc_alloc_temp(c);
     ir_emit_lea_rip(c, (uint32_t)addr, ro);
     return addr;
@@ -974,9 +974,9 @@ int zc_emit_dec_const(ZeroCCCompiler *c, int width, uint64_t lo, uint64_t hi) {
         c->expr.is_float = 0;
         return t;
     }
-    while (c->rodata_section.length % 8 != 0) zero_cc_emit_u8(&c->rodata_section, 0);
-    size_t ro = c->rodata_section.length;
-    zero_cc_buf_put_bytes(&c->rodata_section, &lo, sizeof(lo));
+    while (c->out.rodata_section.length % 8 != 0) zero_cc_emit_u8(&c->out.rodata_section, 0);
+    size_t ro = c->out.rodata_section.length;
+    zero_cc_buf_put_bytes(&c->out.rodata_section, &lo, sizeof(lo));
     int addr = zc_alloc_temp(c);
     ir_emit_lea_rip(c, (uint32_t)addr, ro);
     int t = zc_alloc_temp(c);

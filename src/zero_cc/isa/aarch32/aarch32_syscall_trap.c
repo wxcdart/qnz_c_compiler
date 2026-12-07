@@ -145,44 +145,44 @@ void aarch32_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
         aarch32_emit_and(c, t, t, t2);
         if (width == 4) {
             aarch32_emit_cmp_zero(c, t);
-            size_t br = c->text_section.length;
+            size_t br = c->out.text_section.length;
             arm32_emit_u32(c, ARM_COND(ARM_CC_GE) | 0x0A000000u);
             aarch32_emit_trap(c);
-            aarch32_patch_jmp(c, br, c->text_section.length);
+            aarch32_patch_jmp(c, br, c->out.text_section.length);
         }
     }
     if (op == ZC_OVF_OP_DIV_ZERO || op == ZC_OVF_OP_REM_ZERO ||
         op == ZC_OVF_OP_NULL_PTR || op == ZC_OVF_OP_PTR_OVERFLOW) {
         aarch32_emit_cmp_zero(c, res);
-        size_t br = c->text_section.length;
+        size_t br = c->out.text_section.length;
         arm32_emit_u32(c, ARM_COND(ARM_CC_NE) | 0x0A000000u);
         aarch32_emit_trap(c);
-        aarch32_patch_jmp(c, br, c->text_section.length);
+        aarch32_patch_jmp(c, br, c->out.text_section.length);
     }
     if (op == ZC_OVF_OP_VLA_BOUND) {
         aarch32_emit_cmp_zero(c, res);
-        size_t br = c->text_section.length;
+        size_t br = c->out.text_section.length;
         arm32_emit_u32(c, ARM_COND(ARM_CC_GT) | 0x0A000000u);
         aarch32_emit_trap(c);
-        aarch32_patch_jmp(c, br, c->text_section.length);
+        aarch32_patch_jmp(c, br, c->out.text_section.length);
     }
     if (op == ZC_OVF_OP_BOOL_ENUM) {
         int t = BE(c)->scratch_reg1;
         aarch32_emit_mov_imm(c, t, 1);
         aarch32_emit_cmp(c, res, t);
-        size_t br = c->text_section.length;
+        size_t br = c->out.text_section.length;
         arm32_emit_u32(c, ARM_COND(ARM_CC_LS) | 0x0A000000u);
         aarch32_emit_trap(c);
-        aarch32_patch_jmp(c, br, c->text_section.length);
+        aarch32_patch_jmp(c, br, c->out.text_section.length);
     }
     if (op == ZC_OVF_OP_SHIFT_COUNT) {
         int t = BE(c)->scratch_reg1;
         aarch32_emit_mov_imm(c, t, width * 8);
         aarch32_emit_cmp(c, res, t);  /* count >= width*8 */
-        size_t br1 = c->text_section.length;
+        size_t br1 = c->out.text_section.length;
         arm32_emit_u32(c, ARM_COND(ARM_CC_CC) | 0x0A000000u);
         aarch32_emit_trap(c);
-        aarch32_patch_jmp(c, br1, c->text_section.length);
+        aarch32_patch_jmp(c, br1, c->out.text_section.length);
     }
 }
 void aarch32_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b, int width, int op, FILE *out) {
@@ -227,8 +227,8 @@ void aarch32_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write
     /* 2. movw r9, #0; movt r9, #0; reloc __asan_shadow_offset */
     arm32_emit_u32(c, 0xE3009000u);
     arm32_emit_u32(c, 0xE3409000u);
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
         r->is_call = false;
@@ -242,12 +242,12 @@ void aarch32_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write
     /* 5. cmp r9, #0 */
     arm32_emit_u32(c, 0xE3590000u);
     /* beq .ok */
-    size_t br_ok1 = c->text_section.length;
+    size_t br_ok1 = c->out.text_section.length;
     arm32_emit_u32(c, ARM_COND(ARM_CC_EQ) | 0x0A000000u);
     /* 6. cmp r9, #7 */
     arm32_emit_u32(c, 0xE3590007u);
     /* bhi .fail */
-    size_t br_fail = c->text_section.length;
+    size_t br_fail = c->out.text_section.length;
     arm32_emit_u32(c, ARM_COND(ARM_CC_HI) | 0x0A000000u);
     /* 7. and r12, phys, #7 */
     arm32_emit_u32(c, 0xE200C007u | ((uint32_t)(phys & 0xF) << 16));
@@ -256,10 +256,10 @@ void aarch32_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write
     /* 9. cmp r12, r9 */
     arm32_emit_u32(c, 0xE15C0009u);
     /* bls .ok */
-    size_t br_ok2 = c->text_section.length;
+    size_t br_ok2 = c->out.text_section.length;
     arm32_emit_u32(c, ARM_COND(ARM_CC_LS) | 0x0A000000u);
     /* .fail: */
-    aarch32_patch_jmp(c, br_fail, c->text_section.length);
+    aarch32_patch_jmp(c, br_fail, c->out.text_section.length);
     /* mov r0, phys */
     arm32_emit_u32(c, 0xE1A00000u | (uint32_t)(phys & 0xF));
     /* mov r1, #size */
@@ -273,8 +273,8 @@ void aarch32_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write
     /* udf #0 */
     arm32_emit_u32(c, 0xE7F001F0u);
     /* .ok: */
-    aarch32_patch_jmp(c, br_ok1, c->text_section.length);
-    aarch32_patch_jmp(c, br_ok2, c->text_section.length);
+    aarch32_patch_jmp(c, br_ok1, c->out.text_section.length);
+    aarch32_patch_jmp(c, br_ok2, c->out.text_section.length);
 }
 
 void aarch32_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out) {
@@ -522,8 +522,8 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     /* Load ctx base into r14 (lr) via movw/movt with reloc */
     arm32_emit_u32(c, 0xE300E000u); /* movw lr, #0 */
     arm32_emit_u32(c, 0xE340E000u); /* movt lr, #0 */
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
         r->is_call = false;

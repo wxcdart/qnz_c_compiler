@@ -292,8 +292,8 @@ void riscv64_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write
     uint32_t addi  = (uint32_t)(((uint32_t)RV_REG(29) << 15) | ((uint32_t)RV_REG(29) << 7) | 0x13u);
     riscv_emit_u32(c, auipc);
     riscv_emit_u32(c, addi);
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
         r->is_call = false;

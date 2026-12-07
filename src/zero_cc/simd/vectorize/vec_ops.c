@@ -242,8 +242,8 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
             const Instr *d = ir_get(c, cdef[q]);
             if (d->op == OP_FMOV_IMM) {
                 size_t off = (size_t)d->imm64;
-                if (vinfo->is_int32 || vinfo->is_int16 || vinfo->is_int8 || off + 8 > c->rodata_section.length) { result = -1; break; }
-                double v; memcpy(&v, c->rodata_section.data + off, sizeof v);
+                if (vinfo->is_int32 || vinfo->is_int16 || vinfo->is_int8 || off + 8 > c->out.rodata_section.length) { result = -1; break; }
+                double v; memcpy(&v, c->out.rodata_section.data + off, sizeof v);
                 if (!vinfo->is_double && (double)(float)v != v) { result = -1; break; }
             } else {
                 int64_t v = d->imm64 ? d->imm64 : d->imm;
@@ -266,7 +266,7 @@ size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, const Ins
     uint8_t e[8];
     int esz;
     if (d->op == OP_FMOV_IMM) {
-        double v; memcpy(&v, c->rodata_section.data + (size_t)d->imm64, sizeof v);
+        double v; memcpy(&v, c->out.rodata_section.data + (size_t)d->imm64, sizeof v);
         if (vinfo->is_double) { memcpy(e, &v, 8); esz = 8; }
         else { float f = (float)v; memcpy(e, &f, 4); esz = 4; }
     } else {
@@ -274,9 +274,9 @@ size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, const Ins
         memcpy(e, &v, 4); esz = 4;
     }
     for (int k = 0; k + esz <= bytes; k += esz) memcpy(b + k, e, (size_t)esz);
-    size_t pad = (16 - (c->rodata_section.length % 16)) % 16;
-    if (pad) { uint8_t z[16] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z, pad); }
-    size_t off = c->rodata_section.length;
-    zero_cc_buf_put_bytes(&c->rodata_section, b, (size_t)bytes);
+    size_t pad = (16 - (c->out.rodata_section.length % 16)) % 16;
+    if (pad) { uint8_t z[16] = {0}; zero_cc_buf_put_bytes(&c->out.rodata_section, z, pad); }
+    size_t off = c->out.rodata_section.length;
+    zero_cc_buf_put_bytes(&c->out.rodata_section, b, (size_t)bytes);
     return off;
 }

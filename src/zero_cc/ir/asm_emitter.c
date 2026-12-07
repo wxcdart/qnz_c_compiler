@@ -869,8 +869,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         case OP_MOV_GLOBAL: {
             const char *symbol_name = (const char *)(intptr_t)instr->imm64;
-            if (c->reloc_count < ZERO_CC_MAX_RELOCS && symbol_name && symbol_name[0]) {
-                ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+            if (c->out.reloc_count < ZERO_CC_MAX_RELOCS && symbol_name && symbol_name[0]) {
+                ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
                 r->text_patch_offset = 0;
                 snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", symbol_name);
                 r->is_call = false;
@@ -896,8 +896,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
              * the canonical GCC idiom - load the thread pointer, then add
              * the @tpoff displacement (the assembler emits TPOFF32). */
             const char *symbol_name = (const char *)(intptr_t)instr->imm64;
-            if (c->reloc_count < ZERO_CC_MAX_RELOCS && symbol_name && symbol_name[0]) {
-                ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+            if (c->out.reloc_count < ZERO_CC_MAX_RELOCS && symbol_name && symbol_name[0]) {
+                ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
                 r->text_patch_offset = 0;
                 snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", symbol_name);
                 r->is_call = false;
@@ -917,8 +917,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_CALL: {
             /* Get function name from imm64 (stored as pointer) */
             const char *func_name = (const char *)(intptr_t)instr->imm64;
-            if (c->reloc_count < ZERO_CC_MAX_RELOCS && func_name && func_name[0]) {
-                ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+            if (c->out.reloc_count < ZERO_CC_MAX_RELOCS && func_name && func_name[0]) {
+                ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
                 r->text_patch_offset = 0;
                 snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", func_name);
                 r->is_call = true;

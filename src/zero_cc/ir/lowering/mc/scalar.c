@@ -253,12 +253,12 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     if (c->jit.mode) {
                         extern uintptr_t __asan_shadow_offset;
                         uintptr_t s_off_addr = (uintptr_t)&__asan_shadow_offset;
-                        zero_cc_emit_u64(&c->text_section, s_off_addr);
+                        zero_cc_emit_u64(&c->out.text_section, s_off_addr);
                     } else {
-                        zero_cc_emit_u64(&c->text_section, 0);
-                        if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-                            ZeroCCReloc *r = &c->relocs[c->reloc_count++];
-                            r->text_patch_offset = c->text_section.length - 8;
+                        zero_cc_emit_u64(&c->out.text_section, 0);
+                        if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+                            ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+                            r->text_patch_offset = c->out.text_section.length - 8;
                             snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
                             r->is_call = false;
                             r->is_abs_call = false;
@@ -272,12 +272,12 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     /* testq %r10, %r10 */
                     me_emit_u8(c, 0x4D); me_emit_u8(c, 0x85); me_emit_u8(c, 0xD2);
                     /* jz .ok */
-                    size_t jz_patch = c->text_section.length;
+                    size_t jz_patch = c->out.text_section.length;
                     me_emit_u8(c, 0x74); me_emit_u8(c, 0x00);
                     /* cmpq $7, %r10 */
                     me_emit_u8(c, 0x49); me_emit_u8(c, 0x83); me_emit_u8(c, 0xFA); me_emit_u8(c, 0x07);
                     /* ja .fail */
-                    size_t ja_patch = c->text_section.length;
+                    size_t ja_patch = c->out.text_section.length;
                     me_emit_u8(c, 0x77); me_emit_u8(c, 0x00);
                     /* mov %phys, %r11 */
                     me_emit_u8(c, rex_mov); me_emit_u8(c, 0x89); me_emit_u8(c, 0xC0 | ((phys & 7) << 3) | 3);
@@ -288,12 +288,12 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     /* cmpq %r10, %r11 */
                     me_emit_u8(c, 0x4D); me_emit_u8(c, 0x39); me_emit_u8(c, 0xD3);
                     /* jbe .ok */
-                    size_t jbe_patch = c->text_section.length;
+                    size_t jbe_patch = c->out.text_section.length;
                     me_emit_u8(c, 0x76); me_emit_u8(c, 0x00);
 
                     /* .fail: call __asan_report_error(addr, size, is_write, poison) */
-                    size_t fail_loc = c->text_section.length;
-                    c->text_section.data[ja_patch + 1] = (uint8_t)(fail_loc - (ja_patch + 2));
+                    size_t fail_loc = c->out.text_section.length;
+                    c->out.text_section.data[ja_patch + 1] = (uint8_t)(fail_loc - (ja_patch + 2));
                     /* mov %phys, %rdi */
                     uint8_t rex_rdi = 0x48 | ((phys >= 8) ? 0x04 : 0);
                     me_emit_u8(c, rex_rdi); me_emit_u8(c, 0x89); me_emit_u8(c, 0xC0 | ((phys & 7) << 3) | 7);
@@ -307,9 +307,9 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     me_emit_u8(c, 0x0F); me_emit_u8(c, 0x0B); /* ud2 */
 
                     /* .ok: */
-                    size_t ok_loc = c->text_section.length;
-                    c->text_section.data[jz_patch + 1] = (uint8_t)(ok_loc - (jz_patch + 2));
-                    c->text_section.data[jbe_patch + 1] = (uint8_t)(ok_loc - (jbe_patch + 2));
+                    size_t ok_loc = c->out.text_section.length;
+                    c->out.text_section.data[jz_patch + 1] = (uint8_t)(ok_loc - (jz_patch + 2));
+                    c->out.text_section.data[jbe_patch + 1] = (uint8_t)(ok_loc - (jbe_patch + 2));
                 } else if (BE(c)->core.emit_asan_check) {
                     BE(c)->core.emit_asan_check(c, phys, size, is_write);
                 }
@@ -530,20 +530,20 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     int r = phys_dst & 0x1F;
                     uint32_t auipc = (uint32_t)(((uint32_t)r << 7) | 0x17u);
                     uint32_t addi  = (uint32_t)(((uint32_t)r << 15) | ((uint32_t)r << 7) | 0x13u);
-                    zero_cc_emit_u32(&c->text_section, auipc);
-                    zero_cc_emit_u32(&c->text_section, addi);
+                    zero_cc_emit_u32(&c->out.text_section, auipc);
+                    zero_cc_emit_u32(&c->out.text_section, addi);
                 } else if (c->tgt.isa == ISA_AARCH64) {
                     /* AArch64: adrp dst, 0; add dst, dst, 0 */
                     int r = phys_dst & 0x1F;
                     uint32_t adrp = 0x90000000u | (uint32_t)r;
                     uint32_t add  = 0x91000000u | ((uint32_t)r << 5) | (uint32_t)r;
-                    zero_cc_emit_u32(&c->text_section, adrp);
-                    zero_cc_emit_u32(&c->text_section, add);
+                    zero_cc_emit_u32(&c->out.text_section, adrp);
+                    zero_cc_emit_u32(&c->out.text_section, add);
                 } else if (c->tgt.isa == ISA_AARCH32) {
                     /* AArch32: movw dst, #0; movt dst, #0 */
                     uint32_t r = (uint32_t)(phys_dst & 0xF);
-                    zero_cc_emit_u32(&c->text_section, 0xE3000000u | (r << 12));
-                    zero_cc_emit_u32(&c->text_section, 0xE3400000u | (r << 12));
+                    zero_cc_emit_u32(&c->out.text_section, 0xE3000000u | (r << 12));
+                    zero_cc_emit_u32(&c->out.text_section, 0xE3400000u | (r << 12));
                 } else if (BE(c)->core.emit_mov_imm) {
                     BE(c)->core.emit_mov_imm(c, phys_dst, 0);
                 }
@@ -552,8 +552,8 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                  * auipc+addi pair; AArch64 emits an adrp+add pair; AArch32 emits
                  * a movw+movt pair (4-byte reloc field at the end). */
                 size_t reloc_field = zc_target_text_sym_reloc_field(c);
-                if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-                    ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+                if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+                    ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
                     r->text_patch_offset = BE(c)->core.get_code_offset(c) - reloc_field;
                     snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", symbol_name);
                     r->is_call = false;
@@ -585,20 +585,20 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 int d = phys_dst & 7;
                 int r_bit = (phys_dst >> 3) & 1;
                 /* movq %fs:0, dst */
-                zero_cc_emit_u8(&c->text_section, 0x64);                 /* FS override */
-                zero_cc_emit_u8(&c->text_section, 0x48 | (r_bit << 2));  /* REX.W|R */
-                zero_cc_emit_u8(&c->text_section, 0x8B);                 /* mov r64, r/m64 */
-                zero_cc_emit_u8(&c->text_section, (d << 3) | 4);         /* mod=00 reg=dst rm=101 */
-                zero_cc_emit_u8(&c->text_section, 0x25);                 /* SIB: disp32-only */
-                zero_cc_emit_u32(&c->text_section, 0);                   /* disp32 = 0 */
+                zero_cc_emit_u8(&c->out.text_section, 0x64);                 /* FS override */
+                zero_cc_emit_u8(&c->out.text_section, 0x48 | (r_bit << 2));  /* REX.W|R */
+                zero_cc_emit_u8(&c->out.text_section, 0x8B);                 /* mov r64, r/m64 */
+                zero_cc_emit_u8(&c->out.text_section, (d << 3) | 4);         /* mod=00 reg=dst rm=101 */
+                zero_cc_emit_u8(&c->out.text_section, 0x25);                 /* SIB: disp32-only */
+                zero_cc_emit_u32(&c->out.text_section, 0);                   /* disp32 = 0 */
                 /* leaq $var@tpoff, dst: mod=10, reg=dst, rm=dst */
-                zero_cc_emit_u8(&c->text_section, 0x48 | (r_bit << 2) | r_bit); /* REX.W|R|B */
-                zero_cc_emit_u8(&c->text_section, 0x8D);                 /* lea r64, m */
-                zero_cc_emit_u8(&c->text_section, 0x80 | (d << 3) | d);  /* mod=10 reg=dst rm=dst */
-                if (d == 4) zero_cc_emit_u8(&c->text_section, 0x24);     /* SIB for rsp base */
-                zero_cc_emit_u32(&c->text_section, 0);                   /* disp32 <- TPOFF32 */
-                if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-                    ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+                zero_cc_emit_u8(&c->out.text_section, 0x48 | (r_bit << 2) | r_bit); /* REX.W|R|B */
+                zero_cc_emit_u8(&c->out.text_section, 0x8D);                 /* lea r64, m */
+                zero_cc_emit_u8(&c->out.text_section, 0x80 | (d << 3) | d);  /* mod=10 reg=dst rm=dst */
+                if (d == 4) zero_cc_emit_u8(&c->out.text_section, 0x24);     /* SIB for rsp base */
+                zero_cc_emit_u32(&c->out.text_section, 0);                   /* disp32 <- TPOFF32 */
+                if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+                    ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
                     r->text_patch_offset = BE(c)->core.get_code_offset(c) - 4;
                     snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", symbol_name);
                     r->is_call = false;

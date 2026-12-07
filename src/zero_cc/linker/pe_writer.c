@@ -496,8 +496,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         num_imports++;
     }
 
-    for (size_t i = 0; i < comp->reloc_count; i++) {
-        ZeroCCReloc *r = &comp->relocs[i];
+    for (size_t i = 0; i < comp->out.reloc_count; i++) {
+        ZeroCCReloc *r = &comp->out.relocs[i];
         if (r->is_call || r->is_abs_call) {
             const char *sym = r->target_symbol;
             if (strncmp(sym, "__imp_", 6) == 0) sym += 6;
@@ -570,7 +570,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
 
     size_t stub_size = is_dll ? 16 : 32;
     size_t thunks_size = num_imports * 8;
-    size_t total_text_size = stub_size + comp->text_section.length + thunks_size;
+    size_t total_text_size = stub_size + comp->out.text_section.length + thunks_size;
 
     /* Build SEH .pdata/.xdata if requested */
     PeSehFunc seh_funcs[1024];
@@ -681,13 +681,13 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
 
     uint32_t rdata_rva = text_rva + text_virt_size;
     uint32_t rdata_raw_off = text_raw_off + text_raw_size;
-    uint32_t rdata_raw_size = pe_align_up((uint32_t)comp->rodata_section.length, file_align);
-    uint32_t rdata_virt_size = pe_align_up((uint32_t)(comp->rodata_section.length > 0 ? comp->rodata_section.length : 1), sec_align);
+    uint32_t rdata_raw_size = pe_align_up((uint32_t)comp->out.rodata_section.length, file_align);
+    uint32_t rdata_virt_size = pe_align_up((uint32_t)(comp->out.rodata_section.length > 0 ? comp->out.rodata_section.length : 1), sec_align);
 
     uint32_t data_rva = rdata_rva + rdata_virt_size;
     uint32_t data_raw_off = rdata_raw_off + rdata_raw_size;
-    uint32_t data_raw_size = pe_align_up((uint32_t)comp->data_section.length, file_align);
-    uint32_t data_virt_size = pe_align_up((uint32_t)(comp->data_section.length + bss_size > 0 ? comp->data_section.length + bss_size : 1), sec_align);
+    uint32_t data_raw_size = pe_align_up((uint32_t)comp->out.data_section.length, file_align);
+    uint32_t data_virt_size = pe_align_up((uint32_t)(comp->out.data_section.length + bss_size > 0 ? comp->out.data_section.length + bss_size : 1), sec_align);
 
     uint32_t pdata_bytes = (uint32_t)(num_seh_funcs * sizeof(ZeroCCRuntimeFunction));
     uint32_t xdata_bytes = (uint32_t)cur_xdata_len;
@@ -838,7 +838,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
                 sym_rva = text_rva + (uint32_t)stub_size + exports[i].offset;
             } else {
                 sym_rva = data_rva + exports[i].offset;
-                if (exports[i].is_bss) sym_rva += (uint32_t)comp->data_section.length;
+                if (exports[i].is_bss) sym_rva += (uint32_t)comp->out.data_section.length;
             }
             memcpy(edata_buf + off_eat + i * 4, &sym_rva, 4);
 
@@ -890,13 +890,13 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         full_text[17] = 0xC3;
     }
 
-    if (comp->text_section.data && comp->text_section.length > 0) {
-        memcpy(full_text + stub_size, comp->text_section.data, comp->text_section.length);
+    if (comp->out.text_section.data && comp->out.text_section.length > 0) {
+        memcpy(full_text + stub_size, comp->out.text_section.data, comp->out.text_section.length);
     }
 
     /* Build thunks */
     for (size_t k = 0; k < num_imports; k++) {
-        uint32_t thunk_off = (uint32_t)(stub_size + comp->text_section.length + k * 8);
+        uint32_t thunk_off = (uint32_t)(stub_size + comp->out.text_section.length + k * 8);
         imports[k].thunk_offset = thunk_off;
         full_text[thunk_off + 0] = 0xFF;
         full_text[thunk_off + 1] = 0x25;
@@ -907,8 +907,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     }
 
     /* Apply relocations */
-    for (size_t i = 0; i < comp->reloc_count; i++) {
-        ZeroCCReloc *r = &comp->relocs[i];
+    for (size_t i = 0; i < comp->out.reloc_count; i++) {
+        ZeroCCReloc *r = &comp->out.relocs[i];
         if (r->is_call) {
             const char *sym = r->target_symbol;
             const char *lookup_sym = sym;
@@ -951,7 +951,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             ZeroCCGlobalVar *gv = find_global_var(comp, r->target_symbol + 7);
             if (gv) {
                 uint32_t target_rva = data_rva + (uint32_t)gv->data_offset;
-                if (gv->is_bss) target_rva += (uint32_t)comp->data_section.length;
+                if (gv->is_bss) target_rva += (uint32_t)comp->out.data_section.length;
                 int32_t rel = (int32_t)(target_rva - (text_rva + stub_size + r->text_patch_offset + 4));
                 memcpy(full_text + stub_size + r->text_patch_offset, &rel, 4);
             }
@@ -968,14 +968,14 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             ZeroCCGlobalVar *gv = find_global_var(comp, r->target_symbol);
             if (gv) {
                 uint64_t va = ZERO_CC_PE_DEFAULT_IMAGE_BASE + data_rva + (uint64_t)gv->data_offset;
-                if (gv->is_bss) va += (uint64_t)comp->data_section.length;
+                if (gv->is_bss) va += (uint64_t)comp->out.data_section.length;
                 memcpy(full_text + stub_size + r->text_patch_offset, &va, 8);
             }
         }
     }
 
-    for (size_t i = 0; i < comp->str_reloc_count; i++) {
-        ZeroCCStringReloc *sr = &comp->str_relocs[i];
+    for (size_t i = 0; i < comp->out.str_reloc_count; i++) {
+        ZeroCCStringReloc *sr = &comp->out.str_relocs[i];
         uint32_t target_rva = rdata_rva + (uint32_t)sr->rodata_offset;
         uint32_t rip_at_next = text_rva + (uint32_t)stub_size + (uint32_t)sr->text_patch_offset + 4;
         int32_t rel = (int32_t)(target_rva - rip_at_next);
@@ -1089,7 +1089,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
 
     /* 2. .rdata */
     memcpy(sec[sec_idx].name, ".rdata\0\0", 8);
-    sec[sec_idx].virtual_size = (uint32_t)(comp->rodata_section.length > 0 ? comp->rodata_section.length : 1);
+    sec[sec_idx].virtual_size = (uint32_t)(comp->out.rodata_section.length > 0 ? comp->out.rodata_section.length : 1);
     sec[sec_idx].virtual_address = rdata_rva;
     sec[sec_idx].size_of_raw_data = rdata_raw_size;
     sec[sec_idx].pointer_to_raw_data = rdata_raw_off;
@@ -1099,7 +1099,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
 
     /* 3. .data */
     memcpy(sec[sec_idx].name, ".data\0\0\0", 8);
-    sec[sec_idx].virtual_size = (uint32_t)(comp->data_section.length + bss_size > 0 ? comp->data_section.length + bss_size : 1);
+    sec[sec_idx].virtual_size = (uint32_t)(comp->out.data_section.length + bss_size > 0 ? comp->out.data_section.length + bss_size : 1);
     sec[sec_idx].virtual_address = data_rva;
     sec[sec_idx].size_of_raw_data = data_raw_size;
     sec[sec_idx].pointer_to_raw_data = data_raw_off;
@@ -1172,16 +1172,16 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     for (size_t i = total_text_size; i < text_raw_size; i++) fputc(0x90, f);
 
     /* Write .rdata */
-    if (comp->rodata_section.data && comp->rodata_section.length > 0) {
-        fwrite(comp->rodata_section.data, 1, comp->rodata_section.length, f);
+    if (comp->out.rodata_section.data && comp->out.rodata_section.length > 0) {
+        fwrite(comp->out.rodata_section.data, 1, comp->out.rodata_section.length, f);
     }
-    for (size_t i = comp->rodata_section.length; i < rdata_raw_size; i++) fputc(0, f);
+    for (size_t i = comp->out.rodata_section.length; i < rdata_raw_size; i++) fputc(0, f);
 
     /* Write .data */
-    if (comp->data_section.data && comp->data_section.length > 0) {
-        fwrite(comp->data_section.data, 1, comp->data_section.length, f);
+    if (comp->out.data_section.data && comp->out.data_section.length > 0) {
+        fwrite(comp->out.data_section.data, 1, comp->out.data_section.length, f);
     }
-    for (size_t i = comp->data_section.length; i < data_raw_size; i++) fputc(0, f);
+    for (size_t i = comp->out.data_section.length; i < data_raw_size; i++) fputc(0, f);
 
     /* Write .pdata & .xdata (if SEH) */
     if (has_seh) {
@@ -1360,11 +1360,11 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     uint32_t text_reloc_count = 0;
 
     /* String relocations (.rdata symbol is index 2) */
-    for (size_t i = 0; i < comp->str_reloc_count && text_reloc_count < MAX_COFF_RELOCS; i++) {
-        ZeroCCStringReloc *sr = &comp->str_relocs[i];
-        if (comp->text_section.data && sr->text_patch_offset + 4 <= comp->text_section.length) {
+    for (size_t i = 0; i < comp->out.str_reloc_count && text_reloc_count < MAX_COFF_RELOCS; i++) {
+        ZeroCCStringReloc *sr = &comp->out.str_relocs[i];
+        if (comp->out.text_section.data && sr->text_patch_offset + 4 <= comp->out.text_section.length) {
             uint32_t val = (uint32_t)sr->rodata_offset;
-            memcpy(comp->text_section.data + sr->text_patch_offset, &val, 4);
+            memcpy(comp->out.text_section.data + sr->text_patch_offset, &val, 4);
         }
         text_relocs[text_reloc_count].virtual_address = (uint32_t)sr->text_patch_offset;
         text_relocs[text_reloc_count].symbol_table_index = 2;
@@ -1372,9 +1372,9 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
         text_reloc_count++;
     }
 
-    /* Relocations from comp->relocs */
-    for (size_t i = 0; i < comp->reloc_count && text_reloc_count < MAX_COFF_RELOCS; i++) {
-        ZeroCCReloc *r = &comp->relocs[i];
+    /* Relocations from comp->out.relocs */
+    for (size_t i = 0; i < comp->out.reloc_count && text_reloc_count < MAX_COFF_RELOCS; i++) {
+        ZeroCCReloc *r = &comp->out.relocs[i];
         const char *target = r->target_symbol;
         if (strncmp(target, "__data_", 7) == 0) target += 7;
 
@@ -1405,15 +1405,15 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     /* Calculate layout */
     uint32_t header_size = (uint32_t)(sizeof(ZeroCCCoffFileHeader) + num_sections * sizeof(ZeroCCSectionHeader));
     uint32_t text_offset = header_size;
-    uint32_t text_size = (uint32_t)comp->text_section.length;
+    uint32_t text_size = (uint32_t)comp->out.text_section.length;
     uint32_t text_relocs_offset = text_offset + text_size;
     uint32_t text_relocs_size = text_reloc_count * (uint32_t)sizeof(ZeroCCCoffReloc);
 
     uint32_t data_offset = text_relocs_offset + text_relocs_size;
-    uint32_t data_size = (uint32_t)comp->data_section.length;
+    uint32_t data_size = (uint32_t)comp->out.data_section.length;
 
     uint32_t rdata_offset = data_offset + data_size;
-    uint32_t rdata_size = (uint32_t)comp->rodata_section.length;
+    uint32_t rdata_size = (uint32_t)comp->out.rodata_section.length;
 
     uint32_t symtab_offset = rdata_offset + rdata_size;
 
@@ -1454,17 +1454,17 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     fwrite(&hdr, 1, sizeof(hdr), f);
     fwrite(sec, 1, sizeof(sec), f);
 
-    if (comp->text_section.data && text_size > 0) {
-        fwrite(comp->text_section.data, 1, text_size, f);
+    if (comp->out.text_section.data && text_size > 0) {
+        fwrite(comp->out.text_section.data, 1, text_size, f);
     }
     if (text_reloc_count > 0) {
         fwrite(text_relocs, sizeof(ZeroCCCoffReloc), text_reloc_count, f);
     }
-    if (comp->data_section.data && data_size > 0) {
-        fwrite(comp->data_section.data, 1, data_size, f);
+    if (comp->out.data_section.data && data_size > 0) {
+        fwrite(comp->out.data_section.data, 1, data_size, f);
     }
-    if (comp->rodata_section.data && rdata_size > 0) {
-        fwrite(comp->rodata_section.data, 1, rdata_size, f);
+    if (comp->out.rodata_section.data && rdata_size > 0) {
+        fwrite(comp->out.rodata_section.data, 1, rdata_size, f);
     }
     if (sym_count > 0) {
         fwrite(syms, sizeof(ZeroCCCoffSymbol), sym_count, f);

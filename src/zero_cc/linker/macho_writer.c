@@ -222,8 +222,8 @@ static bool macho_write_obj_core(const char *filename,
             }
         }
         /* Add undefined symbols for unresolved relocations */
-        for (size_t i = 0; i < comp->reloc_count && nsyms < 450; i++) {
-            ZeroCCReloc *r = &comp->relocs[i];
+        for (size_t i = 0; i < comp->out.reloc_count && nsyms < 450; i++) {
+            ZeroCCReloc *r = &comp->out.relocs[i];
             if (r->target_symbol[0] != '\0') {
                 char mangled[144];
                 snprintf(mangled, sizeof(mangled), "_%s", r->target_symbol);
@@ -267,12 +267,12 @@ static bool macho_write_obj_core(const char *filename,
     /* Build text section relocations */
     ZeroCCMachORelocation *text_relocs = NULL;
     uint32_t text_nreloc = 0;
-    size_t total_relocs = (comp ? comp->reloc_count + comp->str_reloc_count : 0);
+    size_t total_relocs = (comp ? comp->out.reloc_count + comp->out.str_reloc_count : 0);
     if (comp && total_relocs > 0) {
         text_relocs = (ZeroCCMachORelocation *)calloc(total_relocs + 1, sizeof(ZeroCCMachORelocation));
         if (text_relocs) {
-            for (size_t i = 0; i < comp->reloc_count; i++) {
-                ZeroCCReloc *r = &comp->relocs[i];
+            for (size_t i = 0; i < comp->out.reloc_count; i++) {
+                ZeroCCReloc *r = &comp->out.relocs[i];
                 char mangled[144];
                 snprintf(mangled, sizeof(mangled), "_%s", r->target_symbol);
                 int sym_idx = -1;
@@ -300,8 +300,8 @@ static bool macho_write_obj_core(const char *filename,
 
             if (rodata_size > 0 && text) {
                 uint8_t *mutable_text = (uint8_t *)text;
-                for (size_t i = 0; i < comp->str_reloc_count; i++) {
-                    ZeroCCStringReloc *sr = &comp->str_relocs[i];
+                for (size_t i = 0; i < comp->out.str_reloc_count; i++) {
+                    ZeroCCStringReloc *sr = &comp->out.str_relocs[i];
                     if (sr->text_patch_offset + 4 <= text_size) {
                         int32_t off = (int32_t)sr->rodata_offset;
                         memcpy(mutable_text + sr->text_patch_offset, &off, 4);
@@ -1284,12 +1284,12 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
     bool is_dylib = opts ? opts->is_dylib : false;
 
     /* 1. Extract sections from compiler */
-    const uint8_t *text_data = (const uint8_t *)comp->text_section.data;
-    size_t text_size = comp->text_section.length;
-    const uint8_t *rodata_data = (const uint8_t *)comp->rodata_section.data;
-    size_t rodata_size = comp->rodata_section.length;
-    const uint8_t *data_data = (const uint8_t *)comp->data_section.data;
-    size_t data_size = comp->data_section.length;
+    const uint8_t *text_data = (const uint8_t *)comp->out.text_section.data;
+    size_t text_size = comp->out.text_section.length;
+    const uint8_t *rodata_data = (const uint8_t *)comp->out.rodata_section.data;
+    size_t rodata_size = comp->out.rodata_section.length;
+    const uint8_t *data_data = (const uint8_t *)comp->out.data_section.data;
+    size_t data_size = comp->out.data_section.length;
     size_t bss_size = 0;
 
     for (size_t i = 0; i < comp->global_var_count; i++) {
@@ -1324,8 +1324,8 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
             memcpy(patched_text, text_data, text_size);
 
             /* Pass A: collect external function symbols */
-            for (size_t i = 0; i < comp->reloc_count; i++) {
-                ZeroCCReloc *r = &comp->relocs[i];
+            for (size_t i = 0; i < comp->out.reloc_count; i++) {
+                ZeroCCReloc *r = &comp->out.relocs[i];
                 if (r->is_call || r->is_abs_call) {
                     ZeroCCFunction *tgt = zero_cc_find_function_by_symbol(comp, r->target_symbol);
                     if (!tgt || tgt->is_prototype) {
@@ -1377,8 +1377,8 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
             uint32_t rodata_rel_offset = cur_calc_off - text_sec_offset;
 
             /* Pass B: patch call relocations */
-            for (size_t i = 0; i < comp->reloc_count; i++) {
-                ZeroCCReloc *r = &comp->relocs[i];
+            for (size_t i = 0; i < comp->out.reloc_count; i++) {
+                ZeroCCReloc *r = &comp->out.relocs[i];
                 if (r->is_call) {
                     ZeroCCFunction *tgt = zero_cc_find_function_by_symbol(comp, r->target_symbol);
                     if (tgt && !tgt->is_prototype) {
@@ -1444,8 +1444,8 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
             }
 
             /* Pass C: patch string relocations */
-            for (size_t i = 0; i < comp->str_reloc_count; i++) {
-                ZeroCCStringReloc *sr = &comp->str_relocs[i];
+            for (size_t i = 0; i < comp->out.str_reloc_count; i++) {
+                ZeroCCStringReloc *sr = &comp->out.str_relocs[i];
                 uint32_t target_off = rodata_rel_offset + (uint32_t)sr->rodata_offset;
                 uint32_t rip_at_next = (uint32_t)sr->text_patch_offset + 4;
                 int32_t disp = (int32_t)(target_off - rip_at_next);
@@ -1544,12 +1544,12 @@ bool zero_cc_macho_write_dylib_from_comp(const char *filename, ZeroCCCompiler *c
 bool zero_cc_macho_write_obj_from_comp(const char *filename, ZeroCCCompiler *comp) {
     if (!filename || !comp) return false;
 
-    const uint8_t *text_data = (const uint8_t *)comp->text_section.data;
-    size_t text_size = comp->text_section.length;
-    const uint8_t *rodata_data = (const uint8_t *)comp->rodata_section.data;
-    size_t rodata_size = comp->rodata_section.length;
-    const uint8_t *data_data = (const uint8_t *)comp->data_section.data;
-    size_t data_size = comp->data_section.length;
+    const uint8_t *text_data = (const uint8_t *)comp->out.text_section.data;
+    size_t text_size = comp->out.text_section.length;
+    const uint8_t *rodata_data = (const uint8_t *)comp->out.rodata_section.data;
+    size_t rodata_size = comp->out.rodata_section.length;
+    const uint8_t *data_data = (const uint8_t *)comp->out.data_section.data;
+    size_t data_size = comp->out.data_section.length;
     size_t bss_size = 0;
 
     for (size_t i = 0; i < comp->global_var_count; i++) {

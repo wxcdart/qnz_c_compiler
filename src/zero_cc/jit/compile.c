@@ -854,10 +854,10 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 size_t vsize = (vt.size > 0 ? vt.size : 8) * (size_t)vlen;
                 size_t valign = vt.align > 0 ? vt.align : 8;
                 if (valign < 8) valign = 8;
-                size_t vpad = (valign - (c->data_section.length % valign)) % valign;
-                for (size_t i = 0; i < vpad; i++) zero_cc_emit_u8(&c->data_section, 0);
-                size_t voff = c->data_section.length;
-                for (size_t i = 0; i < vsize; i++) zero_cc_emit_u8(&c->data_section, 0);
+                size_t vpad = (valign - (c->out.data_section.length % valign)) % valign;
+                for (size_t i = 0; i < vpad; i++) zero_cc_emit_u8(&c->out.data_section, 0);
+                size_t voff = c->out.data_section.length;
+                for (size_t i = 0; i < vsize; i++) zero_cc_emit_u8(&c->out.data_section, 0);
                 bool has_init = false;
                 if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_ASSIGN) {
                     c->token_pos++;
@@ -871,12 +871,12 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                         } else {
                             memcpy(&bits, &dv, sizeof(bits));
                         }
-                        memcpy((uint8_t *)c->data_section.data + voff, &bits, vsize > 8 ? 8 : vsize);
+                        memcpy((uint8_t *)c->out.data_section.data + voff, &bits, vsize > 8 ? 8 : vsize);
                     } else {
                         ZCConstVal cv = zero_cc_eval_const_expr_val(c);
                         int64_t iv = cv.i;
                         size_t copy_sz = vsize > 8 ? 8 : vsize;
-                        memcpy((uint8_t *)c->data_section.data + voff, &iv, copy_sz);
+                        memcpy((uint8_t *)c->out.data_section.data + voff, &iv, copy_sz);
                     }
                 }
                 if (add_global_var(c, vname, vt, voff, vsize, false, has_init) < 0) {
@@ -1013,7 +1013,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             snprintf(fn->asm_name, sizeof(fn->asm_name), "%s", fn_asm);
         }
         /* Record text_offset BEFORE emitting any prologue bytes for this function */
-        fn->text_offset = c->text_section.length;
+        fn->text_offset = c->out.text_section.length;
         fn->line = fn_line;
         fn->col = fn_col;
         /* Sprint 108: GNU __attribute__((section("name"))) on a function.  The
@@ -1404,7 +1404,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 c->pending_lowering_fn_idx = (size_t)(fn - c->functions);
                 zero_cc_lower_ast(c, &arena, body);
 
-                fn->text_size = c->text_section.length - fn->text_offset;
+                fn->text_size = c->out.text_section.length - fn->text_offset;
                 if (c->loc.count > 0) {
                     Arena *farena = zero_cc_get_fn_arena(c);
                     fn->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCDwarfVar));
@@ -1445,7 +1445,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 ZeroCCFunction *nf = &c->functions[ni];
                 if (!nf->is_nested || nf->text_offset != 0 || nf->is_tramp_stub) continue;
 
-                nf->text_offset = c->text_section.length;
+                nf->text_offset = c->out.text_section.length;
 
                 /* Save compiler state */
                 size_t save_token_pos = c->token_pos;
@@ -1607,7 +1607,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 c->pending_lowering_fn_idx = ni;
                 zero_cc_lower_ast(c, &n_arena, n_body);
 
-                nf->text_size = c->text_section.length - nf->text_offset;
+                nf->text_size = c->out.text_section.length - nf->text_offset;
                 if (c->loc.count > 0) {
                     Arena *farena = zero_cc_get_fn_arena(c);
                     nf->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCDwarfVar));
@@ -1654,7 +1654,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                  * Machine-code paths only (JIT + raw AOT). */
                 if (nf->tramp_stub_fn_idx >= 0) {
                     ZeroCCFunction *sf = &c->functions[nf->tramp_stub_fn_idx];
-                    sf->text_offset = c->text_section.length;
+                    sf->text_offset = c->out.text_section.length;
                     if (c->tgt.isa == ISA_X86_64)
                         zero_cc_x86_emit_tramp_stub(c, nf);
                     else if (c->tgt.isa == ISA_AARCH64)
@@ -1704,7 +1704,7 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
         fn->lto_body == AST_NULL || !fn->ast_arena) {
         return;
     }
-    fn->text_offset = c->text_section.length;
+    fn->text_offset = c->out.text_section.length;
     fn->lto_lowered = true;
 
     c->loc.count = 0;
@@ -1754,7 +1754,7 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
     c->pending_lowering_fn_idx = (size_t)(fn - c->functions);
     zero_cc_lower_ast(c, &work_arena, work_body != AST_NULL ? work_body : (ASTRef)fn->lto_body);
 
-    fn->text_size = c->text_section.length - fn->text_offset;
+    fn->text_size = c->out.text_section.length - fn->text_offset;
     if (c->loc.count > 0 && !fn->dwarf_vars) {
         Arena *farena = zero_cc_get_fn_arena(c);
         fn->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCDwarfVar));

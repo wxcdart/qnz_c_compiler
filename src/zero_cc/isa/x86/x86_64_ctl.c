@@ -164,8 +164,8 @@ void x86_emit_call(ZeroCCCompiler *c, const char *fn_name) {
         me_emit_u8(c, 0x41);              /* REX.B */
         me_emit_u8(c, 0xFF);              /* call *r/m64 */
         me_emit_u8(c, 0xD3);              /* r11 (scratch_reg2) */
-        if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-            ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+        if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+            ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
             r->text_patch_offset = patch_pos;
             snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", fn_name);
             r->is_call = false;
@@ -190,13 +190,13 @@ void x86_emit_call(ZeroCCCompiler *c, const char *fn_name) {
 
     /* Add relocation entry for linker to patch. The cap must be the full
      * array size (ZERO_CC_MAX_RELOCS), matching every other reloc-emitting
-     * site: the shared c->relocs array also receives data relocations
+     * site: the shared c->out.relocs array also receives data relocations
      * (OP_MOV_GLOBAL etc.), so a small hardcoded cap silently drops call
      * relocations once a TU accumulates enough of them — leaving `call +0`
      * instructions that skip the callee's body (Sprint 49: zero_rt printf
      * segfault root cause). */
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = patch_pos;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", fn_name);
         r->is_call = true;
@@ -218,8 +218,8 @@ void x86_emit_tail_jmp(ZeroCCCompiler *c, const char *fn_name) {
         me_emit_u8(c, 0x41);              /* REX.B */
         me_emit_u8(c, 0xFF);              /* jmp *r/m64 */
         me_emit_u8(c, 0xE3);              /* r11 (scratch_reg2) */
-        if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-            ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+        if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+            ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
             r->text_patch_offset = patch_pos;
             snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", fn_name);
             r->is_call = false;
@@ -240,8 +240,8 @@ void x86_emit_tail_jmp(ZeroCCCompiler *c, const char *fn_name) {
     }
     me_emit_u32(c, (uint32_t)rel);
 
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = patch_pos;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", fn_name);
         r->is_call = true;
@@ -277,7 +277,7 @@ void x86_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) {
     x86_emit_call(c, "__stack_chk_fail");
     size_t end_pos = me_get_offset(c);
     int8_t disp8 = (int8_t)(end_pos - (patch_jump + 1));
-    c->text_section.data[patch_jump] = (uint8_t)disp8;
+    c->out.text_section.data[patch_jump] = (uint8_t)disp8;
 }
 
 /* call [reg] - call through register */
@@ -417,7 +417,7 @@ void x86_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_of
 /* Variadic AL setup: set %al to number of SSE registers used */
 void x86_emit_variadic_al_setup(ZeroCCCompiler *c, int num_fp_args) {
     if (num_fp_args > 0) {
-        zero_cc_emit_u8(&c->text_section, 0xB0);  /* mov al, imm8 */
-        zero_cc_emit_u8(&c->text_section, (uint8_t)num_fp_args);
+        zero_cc_emit_u8(&c->out.text_section, 0xB0);  /* mov al, imm8 */
+        zero_cc_emit_u8(&c->out.text_section, (uint8_t)num_fp_args);
     }
 }

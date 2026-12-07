@@ -1288,8 +1288,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (c->opts.profile_generate && lowering_fn && lowering_fn->name[0]) {
         if (strcmp(lowering_fn->name, "main") == 0 && c->opts.profile_file &&
             strcmp(c->opts.profile_file, "default.zcprof") != 0) {
-            size_t ro_off = c->rodata_section.length;
-            zero_cc_buf_put_bytes(&c->rodata_section, c->opts.profile_file, strlen(c->opts.profile_file) + 1);
+            size_t ro_off = c->out.rodata_section.length;
+            zero_cc_buf_put_bytes(&c->out.rodata_section, c->opts.profile_file, strlen(c->opts.profile_file) + 1);
             int t_path = zc_alloc_temp(c);
             ir_emit_lea_rip(c, t_path, ro_off);
             ir_emit_call(c, "__zc_pgo_set_file");
@@ -1825,7 +1825,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     } else {
         /* For machine code: emit prologue first, then IR (param saves in IR) */
         if (c->dwarf.enabled && lowering_fn && lowering_fn->line > 0) {
-            zero_cc_dwarf_add_line(c, c->text_section.length, lowering_fn->line, lowering_fn->col, true);
+            zero_cc_dwarf_add_line(c, c->out.text_section.length, lowering_fn->line, lowering_fn->col, true);
         }
         emit_prologue_mc(c, alloc_frame_size);
         if (c->dwarf.enabled) {
@@ -1919,173 +1919,173 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 fprintf(out, "\tpop\t{r0, r1}\n");
             }
         } else if (c->tgt.isa == ISA_X86_64) {
-            zero_cc_emit_u8(&c->text_section, 0x49);
-            zero_cc_emit_u8(&c->text_section, 0x89);
-            zero_cc_emit_u8(&c->text_section, 0xEB); /* movq %rbp, %r11 */
-            zero_cc_emit_u8(&c->text_section, 0x49);
-            zero_cc_emit_u8(&c->text_section, 0x81);
-            zero_cc_emit_u8(&c->text_section, 0xEB);
-            zero_cc_emit_u32(&c->text_section, (uint32_t)fsize); /* subq $fsize, %r11 */
-            zero_cc_emit_u8(&c->text_section, 0x49);
-            zero_cc_emit_u8(&c->text_section, 0xC1);
-            zero_cc_emit_u8(&c->text_section, 0xEB);
-            zero_cc_emit_u8(&c->text_section, 0x03); /* shrq $3, %r11 */
-            zero_cc_emit_u8(&c->text_section, 0x49);
-            zero_cc_emit_u8(&c->text_section, 0xBA);
+            zero_cc_emit_u8(&c->out.text_section, 0x49);
+            zero_cc_emit_u8(&c->out.text_section, 0x89);
+            zero_cc_emit_u8(&c->out.text_section, 0xEB); /* movq %rbp, %r11 */
+            zero_cc_emit_u8(&c->out.text_section, 0x49);
+            zero_cc_emit_u8(&c->out.text_section, 0x81);
+            zero_cc_emit_u8(&c->out.text_section, 0xEB);
+            zero_cc_emit_u32(&c->out.text_section, (uint32_t)fsize); /* subq $fsize, %r11 */
+            zero_cc_emit_u8(&c->out.text_section, 0x49);
+            zero_cc_emit_u8(&c->out.text_section, 0xC1);
+            zero_cc_emit_u8(&c->out.text_section, 0xEB);
+            zero_cc_emit_u8(&c->out.text_section, 0x03); /* shrq $3, %r11 */
+            zero_cc_emit_u8(&c->out.text_section, 0x49);
+            zero_cc_emit_u8(&c->out.text_section, 0xBA);
             if (c->jit.mode) {
                 extern uintptr_t __asan_shadow_offset;
                 uintptr_t s_off_addr = (uintptr_t)&__asan_shadow_offset;
-                zero_cc_emit_u64(&c->text_section, s_off_addr); /* movabsq $&s_off, %r10 */
+                zero_cc_emit_u64(&c->out.text_section, s_off_addr); /* movabsq $&s_off, %r10 */
             } else {
-                zero_cc_emit_u64(&c->text_section, 0);
-                if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-                    ZeroCCReloc *r = &c->relocs[c->reloc_count++];
-                    r->text_patch_offset = c->text_section.length - 8;
+                zero_cc_emit_u64(&c->out.text_section, 0);
+                if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+                    ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+                    r->text_patch_offset = c->out.text_section.length - 8;
                     snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
                     r->is_call = false;
                     r->is_abs_call = false;
                     r->is_tls = false;
                 }
             }
-            zero_cc_emit_u8(&c->text_section, 0x4D);
-            zero_cc_emit_u8(&c->text_section, 0x8B);
-            zero_cc_emit_u8(&c->text_section, 0x12); /* movq (%r10), %r10 */
-            zero_cc_emit_u8(&c->text_section, 0x4D);
-            zero_cc_emit_u8(&c->text_section, 0x85);
-            zero_cc_emit_u8(&c->text_section, 0xD2); /* testq %r10, %r10 */
-            zero_cc_emit_u8(&c->text_section, 0x74);
-            zero_cc_emit_u8(&c->text_section, 24);   /* jz skip loop (24 bytes) */
-            zero_cc_emit_u8(&c->text_section, 0x4D);
-            zero_cc_emit_u8(&c->text_section, 0x01);
-            zero_cc_emit_u8(&c->text_section, 0xD3); /* addq %r10, %r11 */
-            zero_cc_emit_u8(&c->text_section, 0x49);
-            zero_cc_emit_u8(&c->text_section, 0xC7);
-            zero_cc_emit_u8(&c->text_section, 0xC2);
-            zero_cc_emit_u32(&c->text_section, (uint32_t)shadow_bytes); /* movq $count, %r10 */
+            zero_cc_emit_u8(&c->out.text_section, 0x4D);
+            zero_cc_emit_u8(&c->out.text_section, 0x8B);
+            zero_cc_emit_u8(&c->out.text_section, 0x12); /* movq (%r10), %r10 */
+            zero_cc_emit_u8(&c->out.text_section, 0x4D);
+            zero_cc_emit_u8(&c->out.text_section, 0x85);
+            zero_cc_emit_u8(&c->out.text_section, 0xD2); /* testq %r10, %r10 */
+            zero_cc_emit_u8(&c->out.text_section, 0x74);
+            zero_cc_emit_u8(&c->out.text_section, 24);   /* jz skip loop (24 bytes) */
+            zero_cc_emit_u8(&c->out.text_section, 0x4D);
+            zero_cc_emit_u8(&c->out.text_section, 0x01);
+            zero_cc_emit_u8(&c->out.text_section, 0xD3); /* addq %r10, %r11 */
+            zero_cc_emit_u8(&c->out.text_section, 0x49);
+            zero_cc_emit_u8(&c->out.text_section, 0xC7);
+            zero_cc_emit_u8(&c->out.text_section, 0xC2);
+            zero_cc_emit_u32(&c->out.text_section, (uint32_t)shadow_bytes); /* movq $count, %r10 */
             /* loop: */
-            zero_cc_emit_u8(&c->text_section, 0x41);
-            zero_cc_emit_u8(&c->text_section, 0xC6);
-            zero_cc_emit_u8(&c->text_section, 0x03);
-            zero_cc_emit_u8(&c->text_section, 0x00); /* movb $0, (%r11) */
-            zero_cc_emit_u8(&c->text_section, 0x49);
-            zero_cc_emit_u8(&c->text_section, 0xFF);
-            zero_cc_emit_u8(&c->text_section, 0xC3); /* incq %r11 */
-            zero_cc_emit_u8(&c->text_section, 0x49);
-            zero_cc_emit_u8(&c->text_section, 0xFF);
-            zero_cc_emit_u8(&c->text_section, 0xCA); /* decq %r10 */
-            zero_cc_emit_u8(&c->text_section, 0x75);
-            zero_cc_emit_u8(&c->text_section, 0xF4); /* jnz loop */
+            zero_cc_emit_u8(&c->out.text_section, 0x41);
+            zero_cc_emit_u8(&c->out.text_section, 0xC6);
+            zero_cc_emit_u8(&c->out.text_section, 0x03);
+            zero_cc_emit_u8(&c->out.text_section, 0x00); /* movb $0, (%r11) */
+            zero_cc_emit_u8(&c->out.text_section, 0x49);
+            zero_cc_emit_u8(&c->out.text_section, 0xFF);
+            zero_cc_emit_u8(&c->out.text_section, 0xC3); /* incq %r11 */
+            zero_cc_emit_u8(&c->out.text_section, 0x49);
+            zero_cc_emit_u8(&c->out.text_section, 0xFF);
+            zero_cc_emit_u8(&c->out.text_section, 0xCA); /* decq %r10 */
+            zero_cc_emit_u8(&c->out.text_section, 0x75);
+            zero_cc_emit_u8(&c->out.text_section, 0xF4); /* jnz loop */
         } else if (c->tgt.isa == ISA_AARCH64) {
             if (fsize <= 4095) {
-                zero_cc_emit_u32(&c->text_section, 0xD1000000u | ((uint32_t)(fsize & 0xFFF) << 10) | (29u << 5) | 16u);
+                zero_cc_emit_u32(&c->out.text_section, 0xD1000000u | ((uint32_t)(fsize & 0xFFF) << 10) | (29u << 5) | 16u);
             } else {
-                zero_cc_emit_u32(&c->text_section, 0xD2800000u | ((uint32_t)(fsize & 0xFFFF) << 5) | 17u);
-                zero_cc_emit_u32(&c->text_section, 0xCB1103B0u); /* sub x16, x29, x17 */
+                zero_cc_emit_u32(&c->out.text_section, 0xD2800000u | ((uint32_t)(fsize & 0xFFFF) << 5) | 17u);
+                zero_cc_emit_u32(&c->out.text_section, 0xCB1103B0u); /* sub x16, x29, x17 */
             }
-            zero_cc_emit_u32(&c->text_section, 0xD343FC00u | (16u << 5) | 16u); /* lsr x16, x16, #3 */
+            zero_cc_emit_u32(&c->out.text_section, 0xD343FC00u | (16u << 5) | 16u); /* lsr x16, x16, #3 */
             uint32_t adrp = 0x90000000u | 17u;
             uint32_t add  = 0x91000000u | (17u << 5) | 17u;
-            zero_cc_emit_u32(&c->text_section, adrp);
-            zero_cc_emit_u32(&c->text_section, add);
-            if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-                ZeroCCReloc *r = &c->relocs[c->reloc_count++];
-                r->text_patch_offset = c->text_section.length - 4;
+            zero_cc_emit_u32(&c->out.text_section, adrp);
+            zero_cc_emit_u32(&c->out.text_section, add);
+            if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+                ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+                r->text_patch_offset = c->out.text_section.length - 4;
                 snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
                 r->is_call = false;
                 r->is_abs_call = false;
                 r->is_tls = false;
             }
-            zero_cc_emit_u32(&c->text_section, 0xF9400231u); /* ldr x17, [x17] */
-            zero_cc_emit_u32(&c->text_section, 0x34000000u | ((uint32_t)6 << 5) | 17u); /* cbz x17, skip 5 instrs */
-            zero_cc_emit_u32(&c->text_section, 0x8B110210u); /* add x16, x16, x17 */
-            zero_cc_emit_u32(&c->text_section, 0xD2800000u | ((uint32_t)(shadow_bytes & 0xFFFF) << 5) | 17u);
+            zero_cc_emit_u32(&c->out.text_section, 0xF9400231u); /* ldr x17, [x17] */
+            zero_cc_emit_u32(&c->out.text_section, 0x34000000u | ((uint32_t)6 << 5) | 17u); /* cbz x17, skip 5 instrs */
+            zero_cc_emit_u32(&c->out.text_section, 0x8B110210u); /* add x16, x16, x17 */
+            zero_cc_emit_u32(&c->out.text_section, 0xD2800000u | ((uint32_t)(shadow_bytes & 0xFFFF) << 5) | 17u);
             /* loop: strb wzr, [x16], #1 */
-            zero_cc_emit_u32(&c->text_section, 0x3800161Fu);
+            zero_cc_emit_u32(&c->out.text_section, 0x3800161Fu);
             /* subs x17, x17, #1 */
-            zero_cc_emit_u32(&c->text_section, 0xF1000631u);
+            zero_cc_emit_u32(&c->out.text_section, 0xF1000631u);
             /* b.ne loop (-8 bytes -> 0x54FFFFC1) */
-            zero_cc_emit_u32(&c->text_section, 0x54FFFFC1u);
+            zero_cc_emit_u32(&c->out.text_section, 0x54FFFFC1u);
         } else if (c->tgt.isa == ISA_RISCV64) {
             if ((int64_t)fsize <= 2047) {
-                zero_cc_emit_u32(&c->text_section, rv64_I(28, 8, 0, -(int32_t)fsize, 0x13));
+                zero_cc_emit_u32(&c->out.text_section, rv64_I(28, 8, 0, -(int32_t)fsize, 0x13));
             } else {
-                zero_cc_emit_u32(&c->text_section, rv64_I(29, 0, 0, (int32_t)fsize, 0x13));
-                zero_cc_emit_u32(&c->text_section, rv64_R(28, 8, 29, 0, 0x20));
+                zero_cc_emit_u32(&c->out.text_section, rv64_I(29, 0, 0, (int32_t)fsize, 0x13));
+                zero_cc_emit_u32(&c->out.text_section, rv64_R(28, 8, 29, 0, 0x20));
             }
-            zero_cc_emit_u32(&c->text_section, rv64_I(28, 28, 5, 3, 0x13));
+            zero_cc_emit_u32(&c->out.text_section, rv64_I(28, 28, 5, 3, 0x13));
             uint32_t auipc = (uint32_t)(((uint32_t)29 << 7) | 0x17u);
             uint32_t addi  = (uint32_t)(((uint32_t)29 << 15) | ((uint32_t)29 << 7) | 0x13u);
-            zero_cc_emit_u32(&c->text_section, auipc);
-            zero_cc_emit_u32(&c->text_section, addi);
-            if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-                ZeroCCReloc *r = &c->relocs[c->reloc_count++];
-                r->text_patch_offset = c->text_section.length - 4;
+            zero_cc_emit_u32(&c->out.text_section, auipc);
+            zero_cc_emit_u32(&c->out.text_section, addi);
+            if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+                ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+                r->text_patch_offset = c->out.text_section.length - 4;
                 snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
                 r->is_call = false;
                 r->is_abs_call = false;
                 r->is_tls = false;
             }
-            zero_cc_emit_u32(&c->text_section, rv64_I(29, 29, 3, 0, 0x03)); /* ld t4, 0(t4) */
-            zero_cc_emit_u32(&c->text_section, rv64_B(29, 0, 0, 24)); /* beqz t4, +24 bytes (skip 5 instrs) */
-            zero_cc_emit_u32(&c->text_section, rv64_R(28, 28, 29, 0, 0)); /* add t3, t3, t4 */
-            zero_cc_emit_u32(&c->text_section, rv64_I(29, 0, 0, (int32_t)shadow_bytes, 0x13));
+            zero_cc_emit_u32(&c->out.text_section, rv64_I(29, 29, 3, 0, 0x03)); /* ld t4, 0(t4) */
+            zero_cc_emit_u32(&c->out.text_section, rv64_B(29, 0, 0, 24)); /* beqz t4, +24 bytes (skip 5 instrs) */
+            zero_cc_emit_u32(&c->out.text_section, rv64_R(28, 28, 29, 0, 0)); /* add t3, t3, t4 */
+            zero_cc_emit_u32(&c->out.text_section, rv64_I(29, 0, 0, (int32_t)shadow_bytes, 0x13));
             /* loop: sb zero, 0(t3) */
-            zero_cc_emit_u32(&c->text_section, rv64_S(28, 0, 0, 0, 0x23));
+            zero_cc_emit_u32(&c->out.text_section, rv64_S(28, 0, 0, 0, 0x23));
             /* addi t3, t3, 1 */
-            zero_cc_emit_u32(&c->text_section, rv64_I(28, 28, 0, 1, 0x13));
+            zero_cc_emit_u32(&c->out.text_section, rv64_I(28, 28, 0, 1, 0x13));
             /* addi t4, t4, -1 */
-            zero_cc_emit_u32(&c->text_section, rv64_I(29, 29, 0, -1, 0x13));
+            zero_cc_emit_u32(&c->out.text_section, rv64_I(29, 29, 0, -1, 0x13));
             /* bnez t4, loop (-12 bytes) */
-            zero_cc_emit_u32(&c->text_section, rv64_B(29, 0, 1, -12));
+            zero_cc_emit_u32(&c->out.text_section, rv64_B(29, 0, 1, -12));
         } else if (c->tgt.isa == ISA_AARCH32) {
             /* push {r0, r1} */
-            zero_cc_emit_u32(&c->text_section, 0xE92D0003u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE92D0003u);
             /* movw r12, #0; movt r12, #0 with reloc __asan_shadow_offset */
-            zero_cc_emit_u32(&c->text_section, 0xE300C000u);
-            zero_cc_emit_u32(&c->text_section, 0xE340C000u);
-            if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-                ZeroCCReloc *r = &c->relocs[c->reloc_count++];
-                r->text_patch_offset = c->text_section.length - 4;
+            zero_cc_emit_u32(&c->out.text_section, 0xE300C000u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE340C000u);
+            if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+                ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+                r->text_patch_offset = c->out.text_section.length - 4;
                 snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
                 r->is_call = false;
                 r->is_abs_call = false;
                 r->is_tls = false;
             }
             /* ldr r12, [r12] */
-            zero_cc_emit_u32(&c->text_section, 0xE59CC000u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE59CC000u);
             /* cmp r12, #0 */
-            zero_cc_emit_u32(&c->text_section, 0xE35C0000u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE35C0000u);
             /* beq .skip */
-            size_t br_skip = c->text_section.length;
-            zero_cc_emit_u32(&c->text_section, 0x0A000000u);
+            size_t br_skip = c->out.text_section.length;
+            zero_cc_emit_u32(&c->out.text_section, 0x0A000000u);
             /* sub r0, r11, #fsize */
             if (fsize <= 255) {
-                zero_cc_emit_u32(&c->text_section, 0xE24B0000u | (uint32_t)(fsize & 0xFF));
+                zero_cc_emit_u32(&c->out.text_section, 0xE24B0000u | (uint32_t)(fsize & 0xFF));
             } else {
-                zero_cc_emit_u32(&c->text_section, 0xE3000000u | (((fsize >> 12) & 0xF) << 16) | (fsize & 0xFFF));
+                zero_cc_emit_u32(&c->out.text_section, 0xE3000000u | (((fsize >> 12) & 0xF) << 16) | (fsize & 0xFFF));
                 if (fsize > 0xFFFF) {
-                    zero_cc_emit_u32(&c->text_section, 0xE3400000u | ((((fsize >> 16) >> 12) & 0xF) << 16) | ((fsize >> 16) & 0xFFF));
+                    zero_cc_emit_u32(&c->out.text_section, 0xE3400000u | ((((fsize >> 16) >> 12) & 0xF) << 16) | ((fsize >> 16) & 0xFFF));
                 }
-                zero_cc_emit_u32(&c->text_section, 0xE04B0000u);
+                zero_cc_emit_u32(&c->out.text_section, 0xE04B0000u);
             }
             /* lsr r0, r0, #3 */
-            zero_cc_emit_u32(&c->text_section, 0xE1A001A0u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE1A001A0u);
             /* add r0, r0, r12 */
-            zero_cc_emit_u32(&c->text_section, 0xE080000Cu);
+            zero_cc_emit_u32(&c->out.text_section, 0xE080000Cu);
             /* movw r1, #shadow_bytes */
-            zero_cc_emit_u32(&c->text_section, 0xE3001000u | (((shadow_bytes >> 12) & 0xF) << 16) | (shadow_bytes & 0xFFF));
+            zero_cc_emit_u32(&c->out.text_section, 0xE3001000u | (((shadow_bytes >> 12) & 0xF) << 16) | (shadow_bytes & 0xFFF));
             /* mov r12, #0 */
-            zero_cc_emit_u32(&c->text_section, 0xE3A0C000u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE3A0C000u);
             /* loop: strb r12, [r0], #1 */
-            zero_cc_emit_u32(&c->text_section, 0xE4C0C001u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE4C0C001u);
             /* subs r1, r1, #1 */
-            zero_cc_emit_u32(&c->text_section, 0xE2511001u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE2511001u);
             /* bne loop (-16 bytes -> 0x1AFFFFFC) */
-            zero_cc_emit_u32(&c->text_section, 0x1AFFFFFCu);
+            zero_cc_emit_u32(&c->out.text_section, 0x1AFFFFFCu);
             /* .skip: */
-            BE(c)->simd128->patch_jmp(c, br_skip, c->text_section.length);
+            BE(c)->simd128->patch_jmp(c, br_skip, c->out.text_section.length);
             /* pop {r0, r1} */
-            zero_cc_emit_u32(&c->text_section, 0xE8BD0003u);
+            zero_cc_emit_u32(&c->out.text_section, 0xE8BD0003u);
         }
     }
     if (!c->asm_st.emit && c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_check) {
@@ -2117,8 +2117,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     ir_clear(c);
 
     /* Resolve kind-5 and kind-6 data relocations (static label tables: &&label and &&l1 - &&l2) for this function */
-    for (size_t r = 0; r < c->data_reloc_count; r++) {
-        ZeroCCDataReloc *dr = &c->data_relocs[r];
+    for (size_t r = 0; r < c->out.data_reloc_count; r++) {
+        ZeroCCDataReloc *dr = &c->out.data_relocs[r];
         if (dr->target_kind == 5 && (size_t)dr->target_global_idx == current_fn_idx) {
             for (int u = 0; u < c->label_patcher.user_label_count; u++) {
                 if (strcmp(dr->target_extern_name, c->label_patcher.user_labels[u].name) == 0) {
@@ -2170,12 +2170,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                          ".L%zu_%u - .L%zu_%u", current_fn_idx, (unsigned)ir_lbl1,
                          current_fn_idx, (unsigned)ir_lbl2);
                 size_t patch_sz = dr->rodata_offset ? dr->rodata_offset : 4;
-                if (dr->data_patch_offset + patch_sz <= c->data_section.length) {
+                if (dr->data_patch_offset + patch_sz <= c->out.data_section.length) {
                     if (patch_sz == 8) {
-                        memcpy(c->data_section.data + dr->data_patch_offset, &diff, 8);
+                        memcpy(c->out.data_section.data + dr->data_patch_offset, &diff, 8);
                     } else {
                         int32_t diff32 = (int32_t)diff;
-                        memcpy(c->data_section.data + dr->data_patch_offset, &diff32, 4);
+                        memcpy(c->out.data_section.data + dr->data_patch_offset, &diff32, 4);
                     }
                 }
             }

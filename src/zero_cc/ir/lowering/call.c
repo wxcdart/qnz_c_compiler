@@ -345,10 +345,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (callee_gv->init_fn_target[0]) {
                     devirt_target = callee_gv->init_fn_target;
                 } else {
-                    for (size_t ri = 0; ri < c->data_reloc_count; ri++) {
-                        if (c->data_relocs[ri].data_patch_offset == callee_gv->data_offset &&
-                            c->data_relocs[ri].target_kind == 3) {
-                            snprintf(callee_gv->init_fn_target, sizeof(callee_gv->init_fn_target), "%s", c->data_relocs[ri].target_extern_name);
+                    for (size_t ri = 0; ri < c->out.data_reloc_count; ri++) {
+                        if (c->out.data_relocs[ri].data_patch_offset == callee_gv->data_offset &&
+                            c->out.data_relocs[ri].target_kind == 3) {
+                            snprintf(callee_gv->init_fn_target, sizeof(callee_gv->init_fn_target), "%s", c->out.data_relocs[ri].target_extern_name);
                             devirt_target = callee_gv->init_fn_target;
                             break;
                         }

@@ -97,8 +97,8 @@ bool zc_pgo_is_fn_cold(const ZeroCCPGOProfile *prof, const char *fn_name) {
 void zc_pgo_emit_hit(ZeroCCCompiler *c, const char *fn_name, uint32_t block_id) {
     if (!c || !c->opts.profile_generate || !fn_name) return;
     if (c->opts.pgo_fn_name_rodata_offset == (size_t)-1) {
-        c->opts.pgo_fn_name_rodata_offset = c->rodata_section.length;
-        zero_cc_buf_put_bytes(&c->rodata_section, fn_name, strlen(fn_name) + 1);
+        c->opts.pgo_fn_name_rodata_offset = c->out.rodata_section.length;
+        zero_cc_buf_put_bytes(&c->out.rodata_section, fn_name, strlen(fn_name) + 1);
     }
     int t_name = zc_alloc_temp(c);
     ir_emit_lea_rip(c, t_name, c->opts.pgo_fn_name_rodata_offset);

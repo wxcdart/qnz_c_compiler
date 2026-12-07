@@ -128,10 +128,10 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
     zero_cc_cfg_cache_free(&c->ir.cfg);
 
     /* Machine-code sections */
-    zero_cc_buf_free(&c->text_section);
-    zero_cc_buf_free(&c->rodata_section);
-    zero_cc_buf_free(&c->data_section);
-    zero_cc_buf_free(&c->tls_data_section);
+    zero_cc_buf_free(&c->out.text_section);
+    zero_cc_buf_free(&c->out.rodata_section);
+    zero_cc_buf_free(&c->out.data_section);
+    zero_cc_buf_free(&c->out.tls_data_section);
 
     /* Function-name hash table (append-only, persists across compiles on
      * the same instance, so it is freed here rather than per-compile) */

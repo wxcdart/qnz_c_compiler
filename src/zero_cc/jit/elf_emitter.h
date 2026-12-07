@@ -64,11 +64,11 @@ static inline bool zero_cc_emit_elf_obj(ZeroCCCompiler *c, const char *filepath)
     memset(shdrs, 0, sizeof(shdrs));
 
     shdrs[1].sh_name = 1; shdrs[1].sh_type = SHT_PROGBITS; shdrs[1].sh_flags = SHF_ALLOC | SHF_EXECINSTR;
-    shdrs[1].sh_offset = offset; shdrs[1].sh_size = c->text_section.length; shdrs[1].sh_addralign = 16;
+    shdrs[1].sh_offset = offset; shdrs[1].sh_size = c->out.text_section.length; shdrs[1].sh_addralign = 16;
     offset += shdrs[1].sh_size;
 
     shdrs[2].sh_name = 7; shdrs[2].sh_type = SHT_PROGBITS; shdrs[2].sh_flags = SHF_ALLOC;
-    shdrs[2].sh_offset = offset; shdrs[2].sh_size = c->rodata_section.length; shdrs[2].sh_addralign = 8;
+    shdrs[2].sh_offset = offset; shdrs[2].sh_size = c->out.rodata_section.length; shdrs[2].sh_addralign = 8;
     offset += shdrs[2].sh_size;
 
     const char shstrtab[] = "\0.text\0.rodata\0.shstrtab\0.symtab\0.strtab";
@@ -157,8 +157,8 @@ static inline bool zero_cc_emit_elf_obj(ZeroCCCompiler *c, const char *filepath)
     ehdr.e_shoff = offset;
 
     fwrite(&ehdr, 1, sizeof(ehdr), f);
-    fwrite(c->text_section.data, 1, c->text_section.length, f);
-    if (c->rodata_section.length) fwrite(c->rodata_section.data, 1, c->rodata_section.length, f);
+    fwrite(c->out.text_section.data, 1, c->out.text_section.length, f);
+    if (c->out.rodata_section.length) fwrite(c->out.rodata_section.data, 1, c->out.rodata_section.length, f);
     fwrite(shstrtab, 1, shstrtab_len, f);
     fwrite(shdrs, 1, sizeof(shdrs), f);
 
@@ -177,16 +177,16 @@ static inline bool zero_cc_emit_elf_exe(ZeroCCCompiler *c, const char *filepath)
     uint16_t e_machine = (uint16_t)zc_target_traits(c)->elf_machine;
 
     /* Patch string literal RIP offsets */
-    for (size_t i = 0; i < c->str_reloc_count; i++) {
-        int32_t rel = (int32_t)((c->text_section.length + c->str_relocs[i].rodata_offset) - (c->str_relocs[i].text_patch_offset + 4));
-        memcpy(c->text_section.data + c->str_relocs[i].text_patch_offset, &rel, 4);
+    for (size_t i = 0; i < c->out.str_reloc_count; i++) {
+        int32_t rel = (int32_t)((c->out.text_section.length + c->out.str_relocs[i].rodata_offset) - (c->out.str_relocs[i].text_patch_offset + 4));
+        memcpy(c->out.text_section.data + c->out.str_relocs[i].text_patch_offset, &rel, 4);
     }
 
     /* RISC-V: calls are patched at codegen time (riscv64_emit_call/riscv32_emit_call).
      * Internal calls have correct jal displacement; external calls use PLT relocations
      * handled by the linker. Skip the generic call reloc patching which corrupts
      * jal encoding (overwrites opcode/rd along with immediate). */
-    (void)c->reloc_count;
+    (void)c->out.reloc_count;
 
     uint64_t base_vaddr = 0x400000;
     size_t header_sz = sizeof(Elf64_Ehdr) + sizeof(Elf64_Phdr);
@@ -279,7 +279,7 @@ static inline bool zero_cc_emit_elf_exe(ZeroCCCompiler *c, const char *filepath)
     ehdr.e_phentsize = sizeof(Elf64_Phdr);
     ehdr.e_phnum = 1;
 
-    size_t total_payload = start_len + c->text_section.length + c->rodata_section.length;
+    size_t total_payload = start_len + c->out.text_section.length + c->out.rodata_section.length;
     size_t file_sz = header_sz + total_payload;
 
     Elf64_Phdr phdr;
@@ -296,8 +296,8 @@ static inline bool zero_cc_emit_elf_exe(ZeroCCCompiler *c, const char *filepath)
     fwrite(&ehdr, 1, sizeof(ehdr), f);
     fwrite(&phdr, 1, sizeof(phdr), f);
     fwrite(start_code, 1, start_len, f);
-    fwrite(c->text_section.data, 1, c->text_section.length, f);
-    if (c->rodata_section.length) fwrite(c->rodata_section.data, 1, c->rodata_section.length, f);
+    fwrite(c->out.text_section.data, 1, c->out.text_section.length, f);
+    if (c->out.rodata_section.length) fwrite(c->out.rodata_section.data, 1, c->out.rodata_section.length, f);
 
     fclose(f);
     chmod(filepath, 0755);

@@ -85,8 +85,8 @@ static void zero_cc_ipo_mark_gv_data(ZeroCCIPOCtx *ctx, ZeroCCGlobalVar *gv) {
     }
     size_t gsz = gv->size ? gv->size : gv->type.size;
     if (!gv->is_bss && gsz > 0) {
-        for (size_t di = 0; di < c->data_reloc_count; di++) {
-            const ZeroCCDataReloc *dr = &c->data_relocs[di];
+        for (size_t di = 0; di < c->out.data_reloc_count; di++) {
+            const ZeroCCDataReloc *dr = &c->out.data_relocs[di];
             if (dr->data_patch_offset >= gv->data_offset &&
                 dr->data_patch_offset < gv->data_offset + gsz) {
                 if (dr->target_kind == 1 && dr->target_global_idx >= 0) {
@@ -171,8 +171,8 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     }
 
     /* 3. Mark symbols from pre-existing relocs (from eagerly lowered functions) */
-    for (size_t ri = 0; ri < c->reloc_count; ri++) {
-        zero_cc_ipo_mark_sym(&ctx, c->relocs[ri].target_symbol);
+    for (size_t ri = 0; ri < c->out.reloc_count; ri++) {
+        zero_cc_ipo_mark_sym(&ctx, c->out.relocs[ri].target_symbol);
     }
     if (c->ir.arena.buffer) {
         for (size_t ii = 0; ii < c->ir.arena.count; ii++) {
@@ -192,13 +192,13 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
         size_t fi = ctx.q[ctx.q_head++];
         ZeroCCFunction *fn = &c->functions[fi];
         if ((fn->lto_defer || fn->is_clone) && !fn->lto_lowered && !fn->lto_eliminated) {
-            size_t reloc_before = c->reloc_count;
+            size_t reloc_before = c->out.reloc_count;
             size_t ir_before = c->ir.arena.count;
             zero_cc_lower_deferred_fn(c, fn);
             if (c->diag.had_error) break;
 
-            for (size_t ri = reloc_before; ri < c->reloc_count; ri++) {
-                zero_cc_ipo_mark_sym(&ctx, c->relocs[ri].target_symbol);
+            for (size_t ri = reloc_before; ri < c->out.reloc_count; ri++) {
+                zero_cc_ipo_mark_sym(&ctx, c->out.relocs[ri].target_symbol);
             }
             if (c->ir.arena.buffer) {
                 for (size_t ii = ir_before; ii < c->ir.arena.count; ii++) {
@@ -269,12 +269,12 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
      * struct/union TypeInfo* cached from a previous TU (same process,
      * multi-file AOT) would dangle.  See jit/type_info.h. */
     zero_cc_t2ti_memo_reset();
-    zero_cc_buf_init(&c->text_section, 4096);
-    zero_cc_buf_init(&c->rodata_section, 1024);
-    zero_cc_buf_init(&c->data_section, 1024);
-    zero_cc_buf_init(&c->tls_data_section, 256);
-    c->bss_size = 0;
-    c->tls_bss_size = 0;
+    zero_cc_buf_init(&c->out.text_section, 4096);
+    zero_cc_buf_init(&c->out.rodata_section, 1024);
+    zero_cc_buf_init(&c->out.data_section, 1024);
+    zero_cc_buf_init(&c->out.tls_data_section, 256);
+    c->out.bss_size = 0;
+    c->out.tls_bss_size = 0;
     c->tls_var_count = 0;
     c->function_count = 0;
     reset_global_vars(c); /* Reset global variable state */
@@ -287,7 +287,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
         zero_cc_type_pool_free();
         return;
     }
-    c->reloc_count = 0;
+    c->out.reloc_count = 0;
     c->user_label_offset_count = 0;
 
     /* Initialize ISA backend if not already set */
@@ -1278,9 +1278,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                     }
                     size_t valign = decl_type.align > 0 ? decl_type.align : 8;
                     if (valign < 8) valign = 8;
-                    size_t vpad = (valign - (c->data_section.length % valign)) % valign;
-                    for (size_t i = 0; i < vpad; i++) zero_cc_emit_u8(&c->data_section, 0);
-                    size_t voff = c->data_section.length;
+                    size_t vpad = (valign - (c->out.data_section.length % valign)) % valign;
+                    for (size_t i = 0; i < vpad; i++) zero_cc_emit_u8(&c->out.data_section, 0);
+                    size_t voff = c->out.data_section.length;
                     bool vinit = false;
                     if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_ASSIGN) {
                         c->token_pos++; /* = */
@@ -1320,7 +1320,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                             size_t slots = pdecl_arr_len > 0 ? (size_t)pdecl_arr_len : 1;
                             for (size_t slot = 0; slot < slots; slot++) {
                                 size_t slot_off = voff + slot * elem_w;
-                                zero_cc_emit_u64(&c->data_section, 0);
+                                zero_cc_emit_u64(&c->out.data_section, 0);
                                 if (c->token_pos >= c->token_count ||
                                     c->tokens[c->token_pos].type == TK_RBRACE) break;
                                 bool is_addr = (c->tokens[c->token_pos].type == TK_AMP);
@@ -1328,11 +1328,11 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                 if (c->token_pos < c->token_count &&
                                     c->tokens[c->token_pos].type == TK_IDENT &&
                                     zero_cc_find_function(c, c->tokens[c->token_pos].str_val) &&
-                                    c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                    c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                                     char fn_name[128];
                                     snprintf(fn_name, sizeof(fn_name), "%s", c->tokens[c->token_pos].str_val);
                                     c->token_pos++;
-                                    ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                     dr->data_patch_offset = slot_off;
                                     dr->target_kind = 3; /* function symbol */
                                     dr->rodata_offset = 0;
@@ -1351,7 +1351,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                                c->tokens[c->token_pos].type != TK_RBRACE) c->token_pos++;
                                     }
                                     for (size_t b = 0; b < elem_w; b++)
-                                        zero_cc_emit_u8(&c->data_section, (uint8_t)((uint64_t)iv >> (8 * b)));
+                                        zero_cc_emit_u8(&c->out.data_section, (uint8_t)((uint64_t)iv >> (8 * b)));
                                 }
                                 if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++;
                             }
@@ -1360,14 +1360,14 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                    c->token_pos + 1 < c->token_count &&
                                    c->tokens[c->token_pos + 1].type == TK_IDENT &&
                                    zero_cc_find_function(c, c->tokens[c->token_pos + 1].str_val) &&
-                                   c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                   c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                             /* `int (*fp)(void) = &foo;`: address of a function. */
                             c->token_pos++; /* '&' */
                             char fn_name[128];
                             snprintf(fn_name, sizeof(fn_name), "%s", c->tokens[c->token_pos].str_val);
                             c->token_pos++;
-                            zero_cc_emit_u64(&c->data_section, 0);
-                            ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                            zero_cc_emit_u64(&c->out.data_section, 0);
+                            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                             dr->data_patch_offset = voff;
                             dr->target_kind = 3; /* function symbol */
                             dr->rodata_offset = 0;
@@ -1378,7 +1378,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                    c->token_pos + 1 < c->token_count &&
                                    c->tokens[c->token_pos + 1].type == TK_IDENT &&
                                    find_global_var(c, c->tokens[c->token_pos + 1].str_val) &&
-                                   c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                   c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                             /* `char (*p)[3] = &ca[0];` - address of a global
                              * (array) object, optionally subscripted:
                              * `&g` / `&g[N]` -> kind-1 data reloc with an
@@ -1407,7 +1407,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
                                 addend = n * gesz;
                             }
-                            ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                             dr->data_patch_offset = voff;
                             dr->target_kind = 1; /* .data global target */
                             dr->rodata_offset = 0;
@@ -1420,17 +1420,17 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                             dr->target_data_offset = (gv ? gv->data_offset : 0) +
                                                      (size_t)(addend > 0 ? addend : 0);
                             dr->target_global_idx = gv ? (int)(gv - c->global_vars) : -1;
-                            zero_cc_emit_u64(&c->data_section, 0);
+                            zero_cc_emit_u64(&c->out.data_section, 0);
                         } else if (c->tokens[c->token_pos].type == TK_IDENT &&
                                    zero_cc_find_function(c, c->tokens[c->token_pos].str_val) &&
-                                   c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                   c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                             /* `int (*fp)(void) = foo;`: function designator
                              * decays to its address (data reloc, kind 3). */
                             char fn_name[128];
                             snprintf(fn_name, sizeof(fn_name), "%s", c->tokens[c->token_pos].str_val);
                             c->token_pos++;
-                            zero_cc_emit_u64(&c->data_section, 0);
-                            ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                            zero_cc_emit_u64(&c->out.data_section, 0);
+                            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                             dr->data_patch_offset = voff;
                             dr->target_kind = 3; /* function symbol */
                             dr->rodata_offset = 0;
@@ -1440,10 +1440,10 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         } else {
                             int64_t iv = zero_cc_eval_const_expr(c);
                             for (size_t b = 0; b < elem_w; b++)
-                                zero_cc_emit_u8(&c->data_section, (uint8_t)((uint64_t)iv >> (8 * b)));
+                                zero_cc_emit_u8(&c->out.data_section, (uint8_t)((uint64_t)iv >> (8 * b)));
                         }
                     } else {
-                        zero_cc_emit_u64(&c->data_section, 0);
+                        zero_cc_emit_u64(&c->out.data_section, 0);
                     }
                     /* Record the inferred bound in the registered type so
                      * `a[0]` etc. see the right element size/extent. */
@@ -1455,7 +1455,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         diag_report_error_at_token(c, "out of memory registering global variable");
                     }
                     if (c->opts.sanitize_address) {
-                        for (size_t rzi = 0; rzi < 32; rzi++) zero_cc_emit_u8(&c->data_section, 0);
+                        for (size_t rzi = 0; rzi < 32; rzi++) zero_cc_emit_u8(&c->out.data_section, 0);
                     }
                     zero_cc_ast_arena_free(&darena);
                     if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
@@ -1671,11 +1671,11 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         size_t size = (size_t)array_len * elem_size;
 
                         /* Align to alignment boundary */
-                        size_t padding = (elem_align - (c->data_section.length % elem_align)) % elem_align;
+                        size_t padding = (elem_align - (c->out.data_section.length % elem_align)) % elem_align;
                         for (size_t i = 0; i < padding; i++) {
-                            zero_cc_emit_u8(&c->data_section, 0);
+                            zero_cc_emit_u8(&c->out.data_section, 0);
                         }
-                        size_t var_offset = c->data_section.length;
+                        size_t var_offset = c->out.data_section.length;
                         bool has_initializer = false;
 
                         /* Write one scalar (int bits or IEEE float bits) of the
@@ -1684,7 +1684,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                             uint64_t _bits; \
                             if (is_f) { double _d = (fval); memcpy(&_bits, &_d, sizeof(_bits)); } \
                             else { _bits = (uint64_t)(ival); } \
-                            zero_cc_emit_scalar_bytes(&c->data_section, (width), _bits); \
+                            zero_cc_emit_scalar_bytes(&c->out.data_section, (width), _bits); \
                         } while (0)
 
                         if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_ASSIGN) {
@@ -1732,14 +1732,14 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         memcpy(&ibits, &fi, 4);
                                         half = 4;
                                     }
-                                    zero_cc_emit_scalar_bytes(&c->data_section, half, rbits);
-                                    zero_cc_emit_scalar_bytes(&c->data_section, half, ibits);
+                                    zero_cc_emit_scalar_bytes(&c->out.data_section, half, rbits);
+                                    zero_cc_emit_scalar_bytes(&c->out.data_section, half, ibits);
                                     for (size_t i = 2 * half; i < size; i++) {
-                                        zero_cc_emit_u8(&c->data_section, 0);
+                                        zero_cc_emit_u8(&c->out.data_section, 0);
                                     }
                                 } else {
                                     for (size_t i = 0; i < size; i++) {
-                                        zero_cc_emit_u8(&c->data_section, 0);
+                                        zero_cc_emit_u8(&c->out.data_section, 0);
                                     }
                                 }
                                 has_initializer = true;
@@ -1800,18 +1800,18 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     int64_t iv = cdiff;
                                     if (elem_size <= 4) {
                                         int32_t iv32 = (int32_t)iv;
-                                        for (int k = 0; k < 4; k++) zero_cc_emit_u8(&c->data_section, (uint8_t)((uint32_t)iv32 >> (8 * k)));
-                                        for (size_t k = 4; k < elem_size; k++) zero_cc_emit_u8(&c->data_section, (iv32 < 0) ? 0xFF : 0);
+                                        for (int k = 0; k < 4; k++) zero_cc_emit_u8(&c->out.data_section, (uint8_t)((uint32_t)iv32 >> (8 * k)));
+                                        for (size_t k = 4; k < elem_size; k++) zero_cc_emit_u8(&c->out.data_section, (iv32 < 0) ? 0xFF : 0);
                                     } else if (elem_size <= 8) {
                                         uint64_t uv = (uint64_t)iv;
-                                        for (int k = 0; k < 8; k++) zero_cc_emit_u8(&c->data_section, (uint8_t)(uv >> (8 * k)));
+                                        for (int k = 0; k < 8; k++) zero_cc_emit_u8(&c->out.data_section, (uint8_t)(uv >> (8 * k)));
                                     } else {
-                                        for (int k = 0; k < (int)elem_size; k++) zero_cc_emit_u8(&c->data_section, 0);
+                                        for (int k = 0; k < (int)elem_size; k++) zero_cc_emit_u8(&c->out.data_section, 0);
                                     }
                                 } else if (pe_r == 1) {
-                                    zero_cc_emit_u64(&c->data_section, 0);
-                                    if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                    zero_cc_emit_u64(&c->out.data_section, 0);
+                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                         dr->data_patch_offset = var_offset;
                                         if (cpa.kind == 0) {
                                             dr->target_kind = 0;
@@ -1841,7 +1841,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                             if (is_clit && (is_addr_of_clit || gtype.tag == TYPE_PTR)) {
                                 /* Pointer initialized from compound literal: emit 8-byte pointer slot */
                                 c->token_pos = clit_brace_pos; /* at '{' */
-                                zero_cc_emit_u64(&c->data_section, 0);
+                                zero_cc_emit_u64(&c->out.data_section, 0);
                                 size = 8;
                                 static int s_anon_clit_id = 0;
                                 char anon_name[48];
@@ -1850,9 +1850,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                 if (clit_type.tag == TYPE_STRUCT || clit_type.tag == TYPE_UNION) {
                                     size_t clit_sz = clit_type.size ? clit_type.size : 8;
                                     size_t clit_al = clit_type.align ? clit_type.align : 8;
-                                    size_t clit_pad = (clit_al - (c->data_section.length % clit_al)) % clit_al;
-                                    for (size_t p = 0; p < clit_pad; p++) zero_cc_emit_u8(&c->data_section, 0);
-                                    size_t anon_offset = c->data_section.length;
+                                    size_t clit_pad = (clit_al - (c->out.data_section.length % clit_al)) % clit_al;
+                                    for (size_t p = 0; p < clit_pad; p++) zero_cc_emit_u8(&c->out.data_section, 0);
+                                    size_t anon_offset = c->out.data_section.length;
                                     c->token_pos++; /* skip '{' */
                                     uint8_t *abuf = calloc(clit_sz > 0 ? clit_sz : 1, 1);
                                     size_t next_m = 0;
@@ -1876,12 +1876,12 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     }
                                     if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACE) c->token_pos++;
                                     if (abuf) {
-                                        zero_cc_buf_put_bytes(&c->data_section, abuf, clit_sz);
+                                        zero_cc_buf_put_bytes(&c->out.data_section, abuf, clit_sz);
                                         free(abuf);
                                     }
                                     int anon_idx = add_global_var(c, anon_name, clit_type, anon_offset, clit_sz, true, true);
-                                    if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                         dr->data_patch_offset = var_offset;
                                         dr->target_kind = 1;
                                         dr->target_data_offset = anon_offset;
@@ -1911,9 +1911,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     size_t clit_sz = clit_type.array_len * clit_elem_sz;
                                     clit_type.size = clit_sz;
                                     clit_type.align = clit_elem_al;
-                                    size_t clit_pad = (clit_elem_al - (c->data_section.length % clit_elem_al)) % clit_elem_al;
-                                    for (size_t p = 0; p < clit_pad; p++) zero_cc_emit_u8(&c->data_section, 0);
-                                    size_t anon_offset = c->data_section.length;
+                                    size_t clit_pad = (clit_elem_al - (c->out.data_section.length % clit_elem_al)) % clit_elem_al;
+                                    for (size_t p = 0; p < clit_pad; p++) zero_cc_emit_u8(&c->out.data_section, 0);
+                                    size_t anon_offset = c->out.data_section.length;
                                     c->token_pos++; /* skip '{' */
                                     uint8_t *abuf = calloc(clit_sz > 0 ? clit_sz : 1, 1);
                                     size_t a_off = 0;
@@ -1923,11 +1923,11 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         if (c->tokens[c->token_pos].type == TK_STRING && clit_is_ptr) {
                                             const char *sv = c->tokens[c->token_pos].allocated_str ?
                                                 c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val;
-                                            size_t ro_off = c->rodata_section.length;
-                                            zero_cc_buf_put_bytes(&c->rodata_section, sv, zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
+                                            size_t ro_off = c->out.rodata_section.length;
+                                            zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
                                             c->token_pos++;
-                                            if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                                ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                                ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                                 dr->data_patch_offset = anon_offset + a_off;
                                                 dr->target_kind = 0;
                                                 dr->rodata_offset = ro_off;
@@ -1949,12 +1949,12 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     }
                                     if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACE) c->token_pos++;
                                     if (abuf) {
-                                        zero_cc_buf_put_bytes(&c->data_section, abuf, clit_sz);
+                                        zero_cc_buf_put_bytes(&c->out.data_section, abuf, clit_sz);
                                         free(abuf);
                                     }
                                     int anon_idx = add_global_var(c, anon_name, clit_type, anon_offset, clit_sz, true, true);
-                                    if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                         dr->data_patch_offset = var_offset;
                                         dr->target_kind = 1;
                                         dr->target_data_offset = anon_offset;
@@ -1965,12 +1965,12 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                 /* Pointer to string: store rodata address via data reloc */
                                 const char *sv = c->tokens[c->token_pos].allocated_str ?
                                     c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val;
-                                size_t ro_off = c->rodata_section.length;
-                                zero_cc_buf_put_bytes(&c->rodata_section, sv, zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
+                                size_t ro_off = c->out.rodata_section.length;
+                                zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
                                 c->token_pos++;
-                                zero_cc_emit_u64(&c->data_section, 0);
-                                if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                    ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                zero_cc_emit_u64(&c->out.data_section, 0);
+                                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                     dr->data_patch_offset = var_offset;
                                     dr->target_kind = 0; /* .rodata target */
                                     dr->rodata_offset = ro_off;
@@ -1990,7 +1990,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                 size_t fam_extra = has_array_suffix ? 0 :
                                     zc_measure_fam_init_bytes(c, &gtype);
                                 if (fam_extra > 0) size += fam_extra;
-                                for (size_t i = 0; i < size; i++) zero_cc_emit_u8(&c->data_section, 0);
+                                for (size_t i = 0; i < size; i++) zero_cc_emit_u8(&c->out.data_section, 0);
                                 uint8_t *vbuf = calloc(size > 0 ? size : 1, 1);
                                 if (vbuf) {
                                     ZeroCCType init_type = gtype;
@@ -2023,7 +2023,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                                                    size, var_offset,
                                                                    &top_cursor,
                                                                    has_array_suffix ? 0 : fam_extra);
-                                    memcpy((uint8_t *)c->data_section.data + var_offset, vbuf, size);
+                                    memcpy((uint8_t *)c->out.data_section.data + var_offset, vbuf, size);
                                 } else {
                                     /* Allocation failed: zero-fill and skip to } */
                                     while (c->token_pos < c->token_count &&
@@ -2052,9 +2052,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                 size_t total = size;
                                 if (array_unsized || (array_len == 1 && sl + term_sz > size)) total = sl + term_sz;
                                 size_t copy = sl < total ? sl : total;
-                                zero_cc_buf_put_bytes(&c->data_section, sv, copy);
+                                zero_cc_buf_put_bytes(&c->out.data_section, sv, copy);
                                 for (size_t i = copy; i < total; i++) {
-                                    zero_cc_emit_u8(&c->data_section, 0);
+                                    zero_cc_emit_u8(&c->out.data_section, 0);
                                 }
                                 size = total;
                                 if (elem_size > 0 && total / elem_size != (size_t)array_len) array_len = (int64_t)(total / elem_size);
@@ -2072,18 +2072,18 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         int64_t iv = cdiff;
                                         if (elem_size <= 4) {
                                             int32_t iv32 = (int32_t)iv;
-                                            for (int k = 0; k < 4; k++) zero_cc_emit_u8(&c->data_section, (uint8_t)((uint32_t)iv32 >> (8 * k)));
-                                            for (size_t k = 4; k < elem_size; k++) zero_cc_emit_u8(&c->data_section, (iv32 < 0) ? 0xFF : 0);
+                                            for (int k = 0; k < 4; k++) zero_cc_emit_u8(&c->out.data_section, (uint8_t)((uint32_t)iv32 >> (8 * k)));
+                                            for (size_t k = 4; k < elem_size; k++) zero_cc_emit_u8(&c->out.data_section, (iv32 < 0) ? 0xFF : 0);
                                         } else if (elem_size <= 8) {
                                             uint64_t uv = (uint64_t)iv;
-                                            for (int k = 0; k < 8; k++) zero_cc_emit_u8(&c->data_section, (uint8_t)(uv >> (8 * k)));
+                                            for (int k = 0; k < 8; k++) zero_cc_emit_u8(&c->out.data_section, (uint8_t)(uv >> (8 * k)));
                                         } else {
-                                            for (int k = 0; k < (int)elem_size; k++) zero_cc_emit_u8(&c->data_section, 0);
+                                            for (int k = 0; k < (int)elem_size; k++) zero_cc_emit_u8(&c->out.data_section, 0);
                                         }
                                     } else if (cpe_r == 1) {
-                                        zero_cc_emit_u64(&c->data_section, 0);
-                                        if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                            ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                        zero_cc_emit_u64(&c->out.data_section, 0);
+                                        if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                             dr->data_patch_offset = var_offset;
                                             if (cpa.kind == 0) {
                                                 dr->target_kind = 0;
@@ -2229,9 +2229,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         c->token_pos = r;
                                         ZeroCCGlobalVar *ref_gv2 = find_global_var(c, ref_name);
                                         int ref_idx2 = ref_gv2 ? (int)(ref_gv2 - c->global_vars) : -1;
-                                        zero_cc_emit_u64(&c->data_section, 0);
-                                        if (ref_idx2 >= 0 && c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                            ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                        zero_cc_emit_u64(&c->out.data_section, 0);
+                                        if (ref_idx2 >= 0 && c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                             dr->data_patch_offset = var_offset;
                                             dr->rodata_offset = 0;
                                             dr->target_kind = 1; /* .data global target */
@@ -2242,7 +2242,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     } else {
                                         while (c->token_pos < c->token_count &&
                                                c->tokens[c->token_pos].type != TK_SEMI) c->token_pos++;
-                                        for (size_t i = 0; i < size; i++) zero_cc_emit_u8(&c->data_section, 0);
+                                        for (size_t i = 0; i < size; i++) zero_cc_emit_u8(&c->out.data_section, 0);
                                     }
                                 } else if (c->token_pos < c->token_count &&
                                            c->tokens[c->token_pos].type == TK_STRING) {
@@ -2251,8 +2251,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                      * literal - rodata reloc + N. */
                                     const char *sv = c->tokens[c->token_pos].allocated_str ?
                                         c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val;
-                                    size_t ro_off = c->rodata_section.length;
-                                    zero_cc_buf_put_bytes(&c->rodata_section, sv,
+                                    size_t ro_off = c->out.rodata_section.length;
+                                    zero_cc_buf_put_bytes(&c->out.rodata_section, sv,
                                                           zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
                                     c->token_pos++;
                                     int64_t str_off = 0;
@@ -2264,9 +2264,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         }
                                         if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
                                     }
-                                    zero_cc_emit_u64(&c->data_section, 0);
-                                    if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                    zero_cc_emit_u64(&c->out.data_section, 0);
+                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                         dr->data_patch_offset = var_offset;
                                         dr->target_kind = 0; /* .rodata target */
                                         dr->rodata_offset = ro_off;
@@ -2316,9 +2316,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                             }
                                         }
                                     }
-                                    zero_cc_emit_u64(&c->data_section, 0);
-                                    if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                    zero_cc_emit_u64(&c->out.data_section, 0);
+                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                         dr->data_patch_offset = var_offset;
                                         dr->rodata_offset = 0;
                                         if (ref_idx >= 0) {
@@ -2335,14 +2335,14 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         } else {
                                             /* Unresolvable reference: plain zero, no
                                              * reloc (pre-existing behavior). */
-                                            c->data_reloc_count--;
+                                            c->out.data_reloc_count--;
                                         }
                                     }
                                     size = 8;
                                 } else {
                                 while (c->token_pos < c->token_count &&
                                        c->tokens[c->token_pos].type != TK_SEMI) c->token_pos++;
-                                for (size_t i = 0; i < size; i++) zero_cc_emit_u8(&c->data_section, 0);
+                                for (size_t i = 0; i < size; i++) zero_cc_emit_u8(&c->out.data_section, 0);
                                 }
                             }
                             } else if (it == TK_IDENT && !has_array_suffix &&
@@ -2387,10 +2387,10 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         esz = (int64_t)tt.base->size;
                                     ptr_arith_off = (neg ? -n : n) * esz;
                                 }
-                                zero_cc_emit_u64(&c->data_section, 0);
+                                zero_cc_emit_u64(&c->out.data_section, 0);
                                 if (ref_idx >= 0 || ref_fn) {
-                                    if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                         dr->data_patch_offset = var_offset;
                                         dr->rodata_offset = 0;
                                         dr->target_global_idx = -1;
@@ -2449,10 +2449,10 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     size_t nb = dw == 32 ? 4 : dw == 64 ? 8 : 16;
                                     for (size_t i = 0; i < nb; i++) {
                                         uint64_t w = i < 8 ? dlo : dhi;
-                                        zero_cc_emit_u8(&c->data_section, (uint8_t)(w >> (8 * (i & 7))));
+                                        zero_cc_emit_u8(&c->out.data_section, (uint8_t)(w >> (8 * (i & 7))));
                                     }
                                     for (size_t i = elem_size; i < size; i++) {
-                                        zero_cc_emit_u8(&c->data_section, 0);
+                                        zero_cc_emit_u8(&c->out.data_section, 0);
                                     }
                                 } else if (gtype.is_float128 && c->tgt.isa == ISA_X86_64) {
                                     /* __float128 global (quad model): emit the
@@ -2467,10 +2467,10 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         double dvq = zero_cc_eval_const_expr_float(c);
                                         zc_quad_from_double(dvq, &qlo, &qhi);
                                     }
-                                    for (int i = 0; i < 8; i++) zero_cc_emit_u8(&c->data_section, (uint8_t)(qlo >> (8 * i)));
-                                    for (int i = 0; i < 8; i++) zero_cc_emit_u8(&c->data_section, (uint8_t)(qhi >> (8 * i)));
+                                    for (int i = 0; i < 8; i++) zero_cc_emit_u8(&c->out.data_section, (uint8_t)(qlo >> (8 * i)));
+                                    for (int i = 0; i < 8; i++) zero_cc_emit_u8(&c->out.data_section, (uint8_t)(qhi >> (8 * i)));
                                     for (size_t i = elem_size; i < size; i++) {
-                                        zero_cc_emit_u8(&c->data_section, 0);
+                                        zero_cc_emit_u8(&c->out.data_section, 0);
                                     }
                                 } else {
                                 double dv = zero_cc_eval_const_expr_float(c);
@@ -2485,9 +2485,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                 } else {
                                     memcpy(&bits, &dv, sizeof(bits));
                                 }
-                                zero_cc_emit_scalar_bytes(&c->data_section, elem_size > 8 ? 8 : elem_size, bits);
+                                zero_cc_emit_scalar_bytes(&c->out.data_section, elem_size > 8 ? 8 : elem_size, bits);
                                 for (size_t i = elem_size; i < size; i++) {
-                                    zero_cc_emit_u8(&c->data_section, 0);
+                                    zero_cc_emit_u8(&c->out.data_section, 0);
                                 }
                                 }
                             } else {
@@ -2516,9 +2516,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         init_val = cdiff2;
                                     } else if (pr2 == 1 &&
                                                (gtype.tag == TYPE_PTR || ptr_depth > 0)) {
-                                        zero_cc_emit_u64(&c->data_section, 0);
-                                        if (c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                            ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                        zero_cc_emit_u64(&c->out.data_section, 0);
+                                        if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                             dr->data_patch_offset = var_offset;
                                             if (cpa2.kind == 0) {
                                                 dr->target_kind = 0;
@@ -2544,11 +2544,11 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         ZCConstVal cv = zero_cc_eval_const_expr_val(c);
                                         if (cv.kind == ZC_CV_PTR &&
                                             (gtype.tag == TYPE_PTR || ptr_depth > 0)) {
-                                            zero_cc_emit_u64(&c->data_section, 0);
-                                            if (cv.ptr && c->data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                                const uint8_t *dbase = (const uint8_t *)c->data_section.data;
-                                                const uint8_t *dend = dbase + c->data_section.length;
-                                                ZeroCCDataReloc *dr = &c->data_relocs[c->data_reloc_count++];
+                                            zero_cc_emit_u64(&c->out.data_section, 0);
+                                            if (cv.ptr && c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                                const uint8_t *dbase = (const uint8_t *)c->out.data_section.data;
+                                                const uint8_t *dend = dbase + c->out.data_section.length;
+                                                ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                                                 memset(dr, 0, sizeof(*dr));
                                                 dr->data_patch_offset = var_offset;
                                                 dr->target_global_idx = -1;
@@ -2567,9 +2567,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                                     dr->target_data_offset = off;
                                                     dr->target_global_idx = gidx;
                                                 } else {
-                                                    size_t ro_off = c->rodata_section.length;
+                                                    size_t ro_off = c->out.rodata_section.length;
                                                     size_t slen = strlen((const char *)cv.ptr);
-                                                    zero_cc_buf_put_bytes(&c->rodata_section, cv.ptr, slen + 1);
+                                                    zero_cc_buf_put_bytes(&c->out.rodata_section, cv.ptr, slen + 1);
                                                     dr->target_kind = 0;
                                                     dr->rodata_offset = ro_off;
                                                     dr->target_data_offset = 0;
@@ -2604,12 +2604,12 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     if (init_hi == 0 && !u128 && init_val < 0) {
                                         init_hi = ~0ULL;  /* sign extension */
                                     }
-                                    zero_cc_emit_scalar_bytes(&c->data_section, 8, (uint64_t)init_val);
-                                    zero_cc_emit_scalar_bytes(&c->data_section, 8, init_hi);
+                                    zero_cc_emit_scalar_bytes(&c->out.data_section, 8, (uint64_t)init_val);
+                                    zero_cc_emit_scalar_bytes(&c->out.data_section, 8, init_hi);
                                 } else {
-                                    zero_cc_emit_scalar_bytes(&c->data_section, elem_size > 8 ? 8 : elem_size, (uint64_t)init_val);
+                                    zero_cc_emit_scalar_bytes(&c->out.data_section, elem_size > 8 ? 8 : elem_size, (uint64_t)init_val);
                                     for (size_t i = elem_size; i < size; i++) {
-                                        zero_cc_emit_u8(&c->data_section, 0);
+                                        zero_cc_emit_u8(&c->out.data_section, 0);
                                     }
                                 }
                                 }
@@ -2624,17 +2624,17 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                             /* Zero-initialized data */
                             if (!(has_initializer || size < ZERO_CC_BSS_THRESHOLD)) {
                                 /* Large zero-init global -> will be .bss, skip emission and assign BSS offset */
-                                if (padding > 0 && c->data_section.length >= padding) {
-                                    c->data_section.length -= padding;
+                                if (padding > 0 && c->out.data_section.length >= padding) {
+                                    c->out.data_section.length -= padding;
                                 }
-                                size_t bss_pad = (elem_align - (c->bss_size % elem_align)) % elem_align;
-                                c->bss_size += bss_pad;
-                                var_offset = c->bss_size;
-                                c->bss_size += size;
-                                if (c->opts.sanitize_address) c->bss_size += 32;
+                                size_t bss_pad = (elem_align - (c->out.bss_size % elem_align)) % elem_align;
+                                c->out.bss_size += bss_pad;
+                                var_offset = c->out.bss_size;
+                                c->out.bss_size += size;
+                                if (c->opts.sanitize_address) c->out.bss_size += 32;
                             } else {
                                 for (size_t i = 0; i < size; i++) {
-                                    zero_cc_emit_u8(&c->data_section, 0);
+                                    zero_cc_emit_u8(&c->out.data_section, 0);
                                 }
                             }
                         }
@@ -2642,7 +2642,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
 
                         zc_ptr_init_done:
                         if (c->opts.sanitize_address && (has_initializer || size < ZERO_CC_BSS_THRESHOLD)) {
-                            for (size_t rzi = 0; rzi < 32; rzi++) zero_cc_emit_u8(&c->data_section, 0);
+                            for (size_t rzi = 0; rzi < 32; rzi++) zero_cc_emit_u8(&c->out.data_section, 0);
                         }
                         /* Consume trailing comma (multi-declarator) or semicolon */
                         if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {

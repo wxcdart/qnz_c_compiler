@@ -613,8 +613,8 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     me_emit_u8(c, 0xBA);                 /* movabs r10, imm64 */
     size_t ctx_patch = me_get_offset(c);
     me_emit_u64(c, 0);
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = ctx_patch;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
         r->is_call = false;

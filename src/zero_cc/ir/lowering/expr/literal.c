@@ -162,10 +162,10 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             TypeInfo *lit_ti = ast_node_get_typeinfo(c, node);
             if (lit_ti && lit_ti->kind == TYPE_KIND_FLOAT) val = (double)(float)val;
         }
-            size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
-            if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z8, pad); }
-            size_t ro_off = c->rodata_section.length;
-            zero_cc_buf_put_bytes(&c->rodata_section, &val, sizeof(double));
+            size_t pad = (8 - (c->out.rodata_section.length % 8)) % 8;
+            if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->out.rodata_section, z8, pad); }
+            size_t ro_off = c->out.rodata_section.length;
+            zero_cc_buf_put_bytes(&c->out.rodata_section, &val, sizeof(double));
             int ca = zc_alloc_temp(c);
             ir_emit_lea(c, ca, BE(c)->fp_reg, -coff);
             int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
@@ -193,10 +193,10 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             TypeInfo *lit_ti = ast_node_get_typeinfo(c, node);
             if (lit_ti && lit_ti->kind == TYPE_KIND_FLOAT) val = (double)(float)val;
         }
-        size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
-        if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z8, pad); }
-        size_t rodata_offset = c->rodata_section.length;
-        zero_cc_buf_put_bytes(&c->rodata_section, &val, sizeof(double));
+        size_t pad = (8 - (c->out.rodata_section.length % 8)) % 8;
+        if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->out.rodata_section, z8, pad); }
+        size_t rodata_offset = c->out.rodata_section.length;
+        zero_cc_buf_put_bytes(&c->out.rodata_section, &val, sizeof(double));
         int temp = zc_alloc_temp(c);
         ir_emit_fmov_imm(c, (uint32_t)temp, (int64_t)rodata_offset);
         c->expr.is_float = 1;
@@ -211,19 +211,19 @@ int zc_lower_expr_string(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
         if (node->s.str) {
             size_t len = node->s_len; /* may contain embedded NULs */
             if (node->flags & NODE_FLAG_WIDE) {
-                while (c->rodata_section.length % 4 != 0) {
-                    zero_cc_emit_u8(&c->rodata_section, 0);
+                while (c->out.rodata_section.length % 4 != 0) {
+                    zero_cc_emit_u8(&c->out.rodata_section, 0);
                 }
-                size_t rodata_offset = c->rodata_section.length;
-                zero_cc_buf_put_bytes(&c->rodata_section, node->s.str, len);
+                size_t rodata_offset = c->out.rodata_section.length;
+                zero_cc_buf_put_bytes(&c->out.rodata_section, node->s.str, len);
                 uint32_t zero = 0;
-                zero_cc_buf_put_bytes(&c->rodata_section, &zero, 4);
+                zero_cc_buf_put_bytes(&c->out.rodata_section, &zero, 4);
                 ir_emit_lea_rip(c, temp, rodata_offset);
             } else {
-                size_t rodata_offset = c->rodata_section.length;
-                zero_cc_buf_put_bytes(&c->rodata_section, node->s.str, len);
+                size_t rodata_offset = c->out.rodata_section.length;
+                zero_cc_buf_put_bytes(&c->out.rodata_section, node->s.str, len);
                 uint8_t zero = 0;
-                zero_cc_buf_put_bytes(&c->rodata_section, &zero, 1);
+                zero_cc_buf_put_bytes(&c->out.rodata_section, &zero, 1);
                 ir_emit_lea_rip(c, temp, rodata_offset);
             }
         } else {

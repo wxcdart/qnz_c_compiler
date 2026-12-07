@@ -134,11 +134,11 @@ void aarch32_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_o
     arm32_emit_u32(c, 0xE3000000u | (imm4_lo << 16) | (r << 12) | imm12_lo);  /* movw r12, #lo16 */
     size_t patch_pos = me_get_offset(c);
     arm32_emit_u32(c, 0xE3400000u | (imm4_hi << 16) | (r << 12) | imm12_hi);  /* movt r12, #hi16 */
-    if (c->str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
-        c->str_relocs[c->str_reloc_count].text_patch_offset = patch_pos;
-        c->str_relocs[c->str_reloc_count].rodata_offset = rodata_offset;
-        c->str_relocs[c->str_reloc_count].dst_reg = scratch;
-        c->str_reloc_count++;
+    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+        c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
+        c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
+        c->out.str_relocs[c->out.str_reloc_count].dst_reg = scratch;
+        c->out.str_reloc_count++;
     }
     aarch32_emit_load_fp(c, dst_reg, scratch, 0);
 }

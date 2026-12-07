@@ -673,11 +673,11 @@ static void aarch32_emit_lea_rip(ZeroCCCompiler *c, int dst_reg, size_t rodata_o
     arm32_emit_u32(c, 0xE3000000u | (imm4_lo << 16) | (r << 12) | imm12_lo);  /* movw dst, #lo16 */
     size_t patch_pos = me_get_offset(c);
     arm32_emit_u32(c, 0xE3400000u | (imm4_hi << 16) | (r << 12) | imm12_hi);  /* movt dst, #hi16 */
-    if (c->str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
-        c->str_relocs[c->str_reloc_count].text_patch_offset = patch_pos;
-        c->str_relocs[c->str_reloc_count].rodata_offset = rodata_offset;
-        c->str_relocs[c->str_reloc_count].dst_reg = dst_reg;
-        c->str_reloc_count++;
+    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+        c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
+        c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
+        c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst_reg;
+        c->out.str_reloc_count++;
     }
 }
 
@@ -755,8 +755,8 @@ void aarch32_emit_call(ZeroCCCompiler *c, const char *func_name) {
         arm32_emit_u32(c, 0xEBFFFFFEu);  /* BL with placeholder */
     }
 
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = patch_pos;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", func_name);
         r->is_call = 1;
@@ -809,10 +809,10 @@ static void aarch32_emit_label(ZeroCCCompiler *c, const char *name) {
 
 /* patch_offset is the position of the instruction (as returned by emit_branch) */
 size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset) {
-    if (patch_offset + 4 <= c->text_section.length) {
+    if (patch_offset + 4 <= c->out.text_section.length) {
         if (c->tgt.is_thumb) {
-            uint16_t orig_hw1 = (uint16_t)(c->text_section.data[patch_offset] | (c->text_section.data[patch_offset + 1] << 8));
-            uint16_t orig_hw2 = (uint16_t)(c->text_section.data[patch_offset + 2] | (c->text_section.data[patch_offset + 3] << 8));
+            uint16_t orig_hw1 = (uint16_t)(c->out.text_section.data[patch_offset] | (c->out.text_section.data[patch_offset + 1] << 8));
+            uint16_t orig_hw2 = (uint16_t)(c->out.text_section.data[patch_offset + 2] | (c->out.text_section.data[patch_offset + 3] << 8));
             int32_t diff = (int32_t)target_offset - (int32_t)(patch_offset + 4);
             if ((orig_hw2 & 0xD000) == 0x9000) {
                 /* Unconditional b.w */
@@ -825,10 +825,10 @@ size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_o
                 uint32_t imm11 = ((uint32_t)diff >> 1) & 0x7FF;
                 uint16_t hw1 = (uint16_t)(0xF000 | (S << 10) | imm10);
                 uint16_t hw2 = (uint16_t)(0x9000 | (J1 << 13) | (J2 << 11) | imm11);
-                c->text_section.data[patch_offset] = (uint8_t)(hw1 & 0xFF);
-                c->text_section.data[patch_offset + 1] = (uint8_t)((hw1 >> 8) & 0xFF);
-                c->text_section.data[patch_offset + 2] = (uint8_t)(hw2 & 0xFF);
-                c->text_section.data[patch_offset + 3] = (uint8_t)((hw2 >> 8) & 0xFF);
+                c->out.text_section.data[patch_offset] = (uint8_t)(hw1 & 0xFF);
+                c->out.text_section.data[patch_offset + 1] = (uint8_t)((hw1 >> 8) & 0xFF);
+                c->out.text_section.data[patch_offset + 2] = (uint8_t)(hw2 & 0xFF);
+                c->out.text_section.data[patch_offset + 3] = (uint8_t)((hw2 >> 8) & 0xFF);
             } else if ((orig_hw2 & 0xD000) == 0x8000) {
                 /* Conditional b<cc>.w */
                 uint32_t S = ((uint32_t)diff >> 20) & 1;
@@ -838,15 +838,15 @@ size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_o
                 uint32_t imm11 = ((uint32_t)diff >> 1) & 0x7FF;
                 uint16_t hw1 = (uint16_t)((orig_hw1 & 0xFFC0) | (S << 10) | imm6);
                 uint16_t hw2 = (uint16_t)(0x8000 | (J1 << 13) | (J2 << 11) | imm11);
-                c->text_section.data[patch_offset] = (uint8_t)(hw1 & 0xFF);
-                c->text_section.data[patch_offset + 1] = (uint8_t)((hw1 >> 8) & 0xFF);
-                c->text_section.data[patch_offset + 2] = (uint8_t)(hw2 & 0xFF);
-                c->text_section.data[patch_offset + 3] = (uint8_t)((hw2 >> 8) & 0xFF);
+                c->out.text_section.data[patch_offset] = (uint8_t)(hw1 & 0xFF);
+                c->out.text_section.data[patch_offset + 1] = (uint8_t)((hw1 >> 8) & 0xFF);
+                c->out.text_section.data[patch_offset + 2] = (uint8_t)(hw2 & 0xFF);
+                c->out.text_section.data[patch_offset + 3] = (uint8_t)((hw2 >> 8) & 0xFF);
             }
             return patch_offset;
         }
         uint32_t orig = 0;
-        memcpy(&orig, c->text_section.data + patch_offset, 4);
+        memcpy(&orig, c->out.text_section.data + patch_offset, 4);
         int64_t byte_diff = (int64_t)target_offset - (int64_t)(patch_offset + 8);
         if ((orig & 0x0FE00000u) == 0x02800000u) {
             /* ADR Rd, label (ADD/SUB Rd, pc, #imm) */
@@ -951,7 +951,7 @@ static void aarch32_emit_stack_align(ZeroCCCompiler *c, uint8_t alignment) {
  * Code offset getter
  * ========================================================================= */
 static size_t aarch32_get_code_offset(ZeroCCCompiler *c) {
-    return c->text_section.length;
+    return c->out.text_section.length;
 }
 
 /* =========================================================================

@@ -180,8 +180,8 @@ void aarch64_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write
     uint32_t add  = 0x91000000u | (17u << 5) | 17u;
     arm64_emit_u32(c, adrp);
     arm64_emit_u32(c, add);
-    if (c->reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->relocs[c->reloc_count++];
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = me_get_offset(c) - 4;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__asan_shadow_offset");
         r->is_call = false;

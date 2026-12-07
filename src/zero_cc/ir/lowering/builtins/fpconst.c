@@ -68,13 +68,13 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                           : is_signaling ? 0x7FF0000000000001ULL
                                          : 0x7FF8000000000000ULL;
             double fpc; memcpy(&fpc, &fpbits, sizeof(fpc));
-            size_t fpad = (8 - (c->rodata_section.length % 8)) % 8;
+            size_t fpad = (8 - (c->out.rodata_section.length % 8)) % 8;
             if (fpad) {
                 uint8_t z8[8] = {0};
-                zero_cc_buf_put_bytes(&c->rodata_section, z8, fpad);
+                zero_cc_buf_put_bytes(&c->out.rodata_section, z8, fpad);
             }
-            size_t fro_off = c->rodata_section.length;
-            zero_cc_buf_put_bytes(&c->rodata_section, &fpc, sizeof(double));
+            size_t fro_off = c->out.rodata_section.length;
+            zero_cc_buf_put_bytes(&c->out.rodata_section, &fpc, sizeof(double));
             int ft = zc_alloc_temp(c);
             ir_emit_fmov_imm(c, (uint32_t)ft, (int64_t)fro_off);
             c->expr.is_float = 1;
@@ -189,10 +189,10 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             union { double d; int64_t i; } u;
             u.i = 0x7FF0000000000000LL;
             double inf = u.d;
-            size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
-            if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z8, pad); }
-            size_t rodata_offset = c->rodata_section.length;
-            zero_cc_buf_put_bytes(&c->rodata_section, &inf, sizeof(double));
+            size_t pad = (8 - (c->out.rodata_section.length % 8)) % 8;
+            if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->out.rodata_section, z8, pad); }
+            size_t rodata_offset = c->out.rodata_section.length;
+            zero_cc_buf_put_bytes(&c->out.rodata_section, &inf, sizeof(double));
             int temp = zc_alloc_temp(c);
             ir_emit_fmov_imm(c, (uint32_t)temp, (int64_t)rodata_offset);
             c->expr.is_float = 1;

@@ -1173,12 +1173,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     {
                                         size_t coff;
                                         if (nf->tramp_ctx_size >= 256) {
-                                            coff = c->bss_size;
-                                            c->bss_size += nf->tramp_ctx_size;
+                                            coff = c->out.bss_size;
+                                            c->out.bss_size += nf->tramp_ctx_size;
                                         } else {
-                                            coff = c->data_section.length;
+                                            coff = c->out.data_section.length;
                                             for (size_t i = 0; i < nf->tramp_ctx_size; i++)
-                                                zero_cc_emit_u8(&c->data_section, 0);
+                                                zero_cc_emit_u8(&c->out.data_section, 0);
                                         }
                                         ZeroCCGlobalVar *ctx_gv = find_global_var(c, nf->tramp_ctx_name);
                                         if (ctx_gv) {

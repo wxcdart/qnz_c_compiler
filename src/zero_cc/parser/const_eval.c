@@ -1609,8 +1609,8 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
                 ZeroCCType et = (ty.tag == TYPE_ARRAY && ty.base) ? *ty.base : ty;
                 uint32_t esz = (et.size > 0) ? (uint32_t)et.size : 4;
                 uint8_t etag = (uint8_t)et.tag;
-                uint8_t *ptr = (c->data_section.data && gv->data_offset + gv->size <= c->data_section.length)
-                               ? (uint8_t *)c->data_section.data + gv->data_offset
+                uint8_t *ptr = (c->out.data_section.data && gv->data_offset + gv->size <= c->out.data_section.length)
+                               ? (uint8_t *)c->out.data_section.data + gv->data_offset
                                : (uint8_t *)(uintptr_t)(0x10000000ULL + gv->data_offset);
                 ZCConstVal base_ptr = zc_cv_ptr(ptr, esz, etag);
                 while (*pos < c->token_count) {
@@ -1762,12 +1762,12 @@ bool zc_const_global_scalar(ZeroCCCompiler *c, const char *name,
                                           int64_t *out_i, double *out_d) {
     ZeroCCGlobalVar *gv = find_global_var(c, name);
     if (!gv || gv->size == 0) return false;
-    if (gv->data_offset + gv->size > c->data_section.length) return false;
+    if (gv->data_offset + gv->size > c->out.data_section.length) return false;
     ZeroCCType t = gv->type;
     if (t.tag == TYPE_ARRAY && t.base) t = *t.base;
     if (t.tag == TYPE_PTR || t.tag == TYPE_STRUCT || t.tag == TYPE_UNION) return false;
     if (t.is_func || t.is_func_ptr) return false;
-    const uint8_t *p = (const uint8_t *)c->data_section.data + gv->data_offset;
+    const uint8_t *p = (const uint8_t *)c->out.data_section.data + gv->data_offset;
     uint64_t bits = 0;
     size_t sz = (t.size > 0 && t.size <= 8) ? t.size : 8;
     for (size_t i = 0; i < sz; i++) bits |= (uint64_t)p[i] << (8 * i);
@@ -1999,29 +1999,29 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
         {
             ZeroCCGlobalVar *gv = find_global_var(c, c->tokens[*pos].str_val);
             if (gv && gv->type.tag == TYPE_ARRAY && gv->size > 0 &&
-                gv->data_offset + gv->size <= c->data_section.length) {
+                gv->data_offset + gv->size <= c->out.data_section.length) {
                 (*pos)++;
                 ZeroCCType et = gv->type.base ? *gv->type.base : zero_cc_type_int();
                 uint32_t esz = (et.size > 0) ? (uint32_t)et.size : 4;
-                return zc_cv_ptr((uint8_t *)c->data_section.data + gv->data_offset,
+                return zc_cv_ptr((uint8_t *)c->out.data_section.data + gv->data_offset,
                                  esz, (uint8_t)et.tag);
             }
             if (gv && gv->type.tag == TYPE_PTR && gv->size == 8 &&
-                gv->data_offset + 8 <= c->data_section.length) {
+                gv->data_offset + 8 <= c->out.data_section.length) {
                 ZeroCCType et = gv->type.base ? *gv->type.base : zero_cc_type_char();
                 uint32_t esz = (et.size > 0) ? (uint32_t)et.size : 1;
                 uint8_t *target = NULL;
-                for (size_t ri = 0; ri < c->data_reloc_count; ri++) {
-                    if (c->data_relocs[ri].data_patch_offset == gv->data_offset) {
-                        if (c->data_relocs[ri].target_kind == 0 &&
-                            c->data_relocs[ri].rodata_offset < c->rodata_section.length) {
-                            target = (uint8_t *)c->rodata_section.data +
-                                     c->data_relocs[ri].rodata_offset +
-                                     c->data_relocs[ri].target_data_offset;
-                        } else if (c->data_relocs[ri].target_kind == 1 &&
-                                   c->data_relocs[ri].target_data_offset <= c->data_section.length) {
-                            target = (uint8_t *)c->data_section.data +
-                                     c->data_relocs[ri].target_data_offset;
+                for (size_t ri = 0; ri < c->out.data_reloc_count; ri++) {
+                    if (c->out.data_relocs[ri].data_patch_offset == gv->data_offset) {
+                        if (c->out.data_relocs[ri].target_kind == 0 &&
+                            c->out.data_relocs[ri].rodata_offset < c->out.rodata_section.length) {
+                            target = (uint8_t *)c->out.rodata_section.data +
+                                     c->out.data_relocs[ri].rodata_offset +
+                                     c->out.data_relocs[ri].target_data_offset;
+                        } else if (c->out.data_relocs[ri].target_kind == 1 &&
+                                   c->out.data_relocs[ri].target_data_offset <= c->out.data_section.length) {
+                            target = (uint8_t *)c->out.data_section.data +
+                                     c->out.data_relocs[ri].target_data_offset;
                         }
                         break;
                     }

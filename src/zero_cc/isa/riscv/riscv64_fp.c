@@ -105,11 +105,11 @@ void riscv64_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_o
     riscv_emit_u32(c, rv64_AUIPC(RV64_T5, 0));
     size_t patch_pos = me_get_offset(c);
     riscv_emit_u32(c, rv64_I(RV_REG(dst_reg), RV64_T5, 3, 0, 0x07));
-    if (c->str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
-        c->str_relocs[c->str_reloc_count].text_patch_offset = patch_pos;
-        c->str_relocs[c->str_reloc_count].rodata_offset = rodata_offset;
-        c->str_relocs[c->str_reloc_count].dst_reg = dst_reg;
-        c->str_reloc_count++;
+    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+        c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
+        c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
+        c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst_reg;
+        c->out.str_reloc_count++;
     }
 }
 

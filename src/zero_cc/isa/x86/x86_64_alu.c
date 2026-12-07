@@ -177,7 +177,7 @@ void x86_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
         me_emit_u8(c, 0xB0 | (dst & 7));
         me_emit_u8(c, 0);
         size_t m_end = me_get_offset(c);
-        c->text_section.data[p] = (uint8_t)(m_end - m_start);
+        c->out.text_section.data[p] = (uint8_t)(m_end - m_start);
     } else if (cond == 11) { /* CC_FP_NE: setne dst8; jnp skip; movb $1, dst8; skip: movzx dst64, dst8 */
         x86_emit_setcc(c, dst, 0x95);
         me_emit_u8(c, 0x7B); /* jnp */
@@ -190,7 +190,7 @@ void x86_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
         me_emit_u8(c, 0xB0 | (dst & 7));
         me_emit_u8(c, 1);
         size_t m_end = me_get_offset(c);
-        c->text_section.data[p] = (uint8_t)(m_end - m_start);
+        c->out.text_section.data[p] = (uint8_t)(m_end - m_start);
     } else if (cond == 12) { /* CC_FP_UNORD: setp */
         x86_emit_setcc(c, dst, 0x9A);
     } else if (cond == 13) { /* CC_FP_ORD: setnp */

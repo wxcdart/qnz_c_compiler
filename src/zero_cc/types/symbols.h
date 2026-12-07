@@ -290,6 +290,32 @@ typedef struct ZeroCCTargetState {
     bool used_avx512;                      /* true if any 512-bit AVX-512 instruction was emitted */
 } ZeroCCTargetState;
 
+/* Sprint 393: output sections, sizes and relocations, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCOutputState {
+    ZeroCCBuffer text_section;            /* Machine bytecode (.text) */
+    ZeroCCBuffer rodata_section;          /* Read-only string constants (.rodata) */
+    ZeroCCBuffer data_section;            /* Initialized globals (.data) */
+    size_t bss_size;                      /* .bss size */
+    /* Static TLS block (_Thread_local, x86-64).  AOT: .tdata (initialized)
+     * followed by .tbss (uninitialized); finalized by the TLS backend after
+     * all top-level declarations.  JIT: the block lives in the data section
+     * and TLS variables are ordinary globals (jit.mode = 1). */
+    ZeroCCBuffer tls_data_section;        /* .tdata contents (AOT) */
+    size_t tls_bss_size;                  /* .tbss size (AOT) */
+    size_t tls_block_align;               /* .tdata/.tbss section alignment */
+    ZeroCCReloc relocs[ZERO_CC_MAX_RELOCS];
+    size_t reloc_count;
+    /* Latch: the text reloc table overflowed and the error was reported once.
+     * Emitters keep their silent-drop guard (compilation continues so the
+     * user sees one clear error, not a cascade), but must call
+     * zero_cc_reloc_overflow_note() on the drop path. */
+    int reloc_overflow_reported;
+    ZeroCCStringReloc str_relocs[ZERO_CC_MAX_STR_RELOCS];
+    size_t str_reloc_count;
+    ZeroCCDataReloc data_relocs[ZERO_CC_MAX_DATA_RELOCS];
+    size_t data_reloc_count;
+} ZeroCCOutputState;
+
 typedef struct ZeroCCCompiler {
     ZeroCCToken *tokens;
     size_t token_count;
@@ -373,20 +399,9 @@ typedef struct ZeroCCCompiler {
     /* Phase 2: nested function trampoline tracking */
     size_t nested_trampoline_count;        /* Number of trampolines allocated */
 
-    ZeroCCReloc relocs[ZERO_CC_MAX_RELOCS];
-    size_t reloc_count;
 
-    /* Latch: the text reloc table overflowed and the error was reported once.
-     * Emitters keep their silent-drop guard (compilation continues so the
-     * user sees one clear error, not a cascade), but must call
-     * zero_cc_reloc_overflow_note() on the drop path. */
-    int reloc_overflow_reported;
 
-    ZeroCCStringReloc str_relocs[ZERO_CC_MAX_STR_RELOCS];
-    size_t str_reloc_count;
 
-    ZeroCCDataReloc data_relocs[ZERO_CC_MAX_DATA_RELOCS];
-    size_t data_reloc_count;
 
     /* Global variable table & name hash (Sprint 77: migrated from file-scope globals) */
     ZeroCCGlobalVar *global_vars;
@@ -430,17 +445,7 @@ typedef struct ZeroCCCompiler {
 
     ZeroCCTargetState tgt;
 
-    ZeroCCBuffer text_section;            /* Machine bytecode (.text) */
-    ZeroCCBuffer rodata_section;          /* Read-only string constants (.rodata) */
-    ZeroCCBuffer data_section;            /* Initialized globals (.data) */
-    size_t bss_size;                      /* .bss size */
-    /* Static TLS block (_Thread_local, x86-64).  AOT: .tdata (initialized)
-     * followed by .tbss (uninitialized); finalized by the TLS backend after
-     * all top-level declarations.  JIT: the block lives in the data section
-     * and TLS variables are ordinary globals (jit.mode = 1). */
-    ZeroCCBuffer tls_data_section;        /* .tdata contents (AOT) */
-    size_t tls_bss_size;                  /* .tbss size (AOT) */
-    size_t tls_block_align;               /* .tdata/.tbss section alignment */
+    ZeroCCOutputState out;
     // Thread‑local (static alias) storage – per compiler instance
     struct {
         char name[128];
@@ -558,8 +563,8 @@ typedef struct ZeroCCCompiler {
  * Callers keep their silent-drop guard so the rest of the TU still emits
  * and the user gets exactly one clear diagnostic. */
 static inline void zero_cc_reloc_overflow_note(ZeroCCCompiler *c) {
-    if (c->reloc_overflow_reported) return;
-    c->reloc_overflow_reported = 1;
+    if (c->out.reloc_overflow_reported) return;
+    c->out.reloc_overflow_reported = 1;
     c->diag.had_error = 1;
     snprintf(c->diag.error_msg, sizeof(c->diag.error_msg),
              "too many relocations in this translation unit (limit %d); "

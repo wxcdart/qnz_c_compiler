@@ -21,7 +21,7 @@
 #include "zero_cc/common/mmap_adapter.h"
 
 static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
-    if (!c || c->diag.had_error || c->text_section.length == 0) return -1;
+    if (!c || c->diag.had_error || c->out.text_section.length == 0) return -1;
 
 #if defined(__linux__) || defined(__APPLE__) || defined(__unix__) || defined(__posix) || defined(__MACH__) || defined(_WIN32)
     size_t page_sz = zero_get_page_size();
@@ -51,19 +51,19 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
      * absolute form (is_abs_call) is a safe upper bound; usually zero
      * slots are consumed. */
     size_t tramp_slots = 0;
-    for (size_t i = 0; i < c->reloc_count; i++) {
-        if (c->relocs[i].is_call && !c->relocs[i].is_abs_call) tramp_slots++;
+    for (size_t i = 0; i < c->out.reloc_count; i++) {
+        if (c->out.relocs[i].is_call && !c->out.relocs[i].is_abs_call) tramp_slots++;
     }
     const size_t ZC_TRAMP_SIZE = 14; /* 6-byte jmp [rip+8] + 8-byte target */
     size_t tramp_sz = tramp_slots * ZC_TRAMP_SIZE;
-    size_t tramp_base = c->text_section.length + c->rodata_section.length;
+    size_t tramp_base = c->out.text_section.length + c->out.rodata_section.length;
 
-    size_t code_len = c->text_section.length + c->rodata_section.length + tramp_sz;
+    size_t code_len = c->out.text_section.length + c->out.rodata_section.length + tramp_sz;
     size_t code_page_sz = (code_len + page_sz - 1) & ~(page_sz - 1);
     if (code_page_sz == 0) code_page_sz = page_sz;
     size_t tramp_used = 0;
 
-    size_t data_len = c->data_section.length;
+    size_t data_len = c->out.data_section.length;
     /* Compute BSS size (zero-initialized globals above threshold) */
     size_t bss_len = 0;
     for (size_t i = 0; i < c->global_var_count; i++) {
@@ -83,12 +83,12 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
     size_t bss_offset = code_page_sz + data_page_sz;
 
     /* Patch internal function calls and string literal RIP offsets */
-    for (size_t i = 0; i < c->reloc_count; i++) {
-        if (c->relocs[i].is_abs_call) {
+    for (size_t i = 0; i < c->out.reloc_count; i++) {
+        if (c->out.relocs[i].is_abs_call) {
             /* Absolute call (JIT external call to a far target, e.g. a function
              * in the main executable or a shared library >2GB from the mmap'd
              * image): patch the 8-byte imm64 with the resolved target address. */
-            const char *sym = c->relocs[i].target_symbol;
+            const char *sym = c->out.relocs[i].target_symbol;
             /* GCC __builtin_X -> X alias: the lowering only rewrites the
              * alias when X is visible in the same TU; a cross-TU target
              * (another input file, or a libc symbol such as the FORTIFY
@@ -99,42 +99,42 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
                 target_fn = zero_cc_find_function_by_symbol(c, alias);
             if (target_fn && !target_fn->is_prototype) {
                 void *addr = (void *)((uintptr_t)mem + target_fn->text_offset);
-                memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &addr, 8);
+                memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &addr, 8);
             } else {
                 void *host_fn = zero_cc_resolve_symbol(sym);
                 if (!host_fn && alias) host_fn = zero_cc_resolve_symbol(alias);
                 if (host_fn) {
-                    memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &host_fn, 8);
+                    memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &host_fn, 8);
                 } else {
                     /* Undefined external (JIT): the AOT linker reports
                      * "undefined reference" for this; surface the same
                      * failure as a clean compile error instead of leaving
                      * a zeroed call target that segfaults at runtime. */
                     fprintf(stderr, "Compile error: undefined reference to '%s'\n",
-                            c->relocs[i].target_symbol);
+                            c->out.relocs[i].target_symbol);
                     zero_mmap_free(mem, total_sz);
                     return -1;
                 }
             }
-        } else if (c->relocs[i].is_call) {
-            const char *sym = c->relocs[i].target_symbol;
+        } else if (c->out.relocs[i].is_call) {
+            const char *sym = c->out.relocs[i].target_symbol;
             const char *alias = (strncmp(sym, "__builtin_", 10) == 0) ? sym + 10 : NULL;
             ZeroCCFunction *target_fn = zero_cc_find_function_by_symbol(c, sym);
             if ((!target_fn || target_fn->is_prototype) && alias)
                 target_fn = zero_cc_find_function_by_symbol(c, alias);
             if (target_fn && !target_fn->is_prototype) {
-                int32_t rel = (int32_t)(target_fn->text_offset - (c->relocs[i].text_patch_offset + 4));
-                memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &rel, 4);
+                int32_t rel = (int32_t)(target_fn->text_offset - (c->out.relocs[i].text_patch_offset + 4));
+                memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &rel, 4);
             } else {
                 void *host_fn = zero_cc_resolve_symbol(sym);
                 if (!host_fn && alias) host_fn = zero_cc_resolve_symbol(alias);
                 if (host_fn) {
-                    uintptr_t call_site = (uintptr_t)mem + c->relocs[i].text_patch_offset + 4;
+                    uintptr_t call_site = (uintptr_t)mem + c->out.relocs[i].text_patch_offset + 4;
                     intptr_t delta = (intptr_t)host_fn - (intptr_t)call_site;
                     int32_t rel = (int32_t)delta;
                     if ((intptr_t)rel == delta) {
                         /* Near external target: patch the rel32 directly. */
-                        memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &rel, 4);
+                        memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &rel, 4);
                     } else {
                         /* Far external target (>2GB away - the usual
                          * in-process JIT layout): install a trampoline in
@@ -142,7 +142,7 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
                          * range) and re-aim the call at it. */
                         if (tramp_used >= tramp_slots) {
                             fprintf(stderr, "Compile error: trampoline pool exhausted for '%s'\n",
-                                    c->relocs[i].target_symbol);
+                                    c->out.relocs[i].target_symbol);
                             zero_mmap_free(mem, total_sz);
                             return -1;
                         }
@@ -155,73 +155,73 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
                         memcpy(tp, zc_tramp_hdr, 6);
                         memcpy(tp + 6, &host_fn, 8);
                         int32_t tp_rel = (int32_t)((uintptr_t)tp - (intptr_t)call_site);
-                        memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &tp_rel, 4);
+                        memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &tp_rel, 4);
                     }
                 } else {
                     /* Undefined external (JIT): clean compile error instead
                      * of a zeroed rel32 that jumps to address 0. */
                     fprintf(stderr, "Compile error: undefined reference to '%s'\n",
-                            c->relocs[i].target_symbol);
+                            c->out.relocs[i].target_symbol);
                     zero_mmap_free(mem, total_sz);
                     return -1;
                 }
             }
-        } else if (strncmp(c->relocs[i].target_symbol, "__data_", 7) == 0) {
+        } else if (strncmp(c->out.relocs[i].target_symbol, "__data_", 7) == 0) {
             /* Data reference (global variable) - calculate RIP-relative offset to data_offset */
             char var_name[128];
             snprintf(var_name, sizeof var_name, "%s",
-                     c->relocs[i].target_symbol + 7);
+                     c->out.relocs[i].target_symbol + 7);
             ZeroCCGlobalVar *gv = find_global_var(c, var_name);
             if (gv) {
                 size_t target_addr = gv->is_bss ? (bss_offset + gv->data_offset)
                                                 : (data_offset + gv->data_offset);
-                int32_t rel = (int32_t)(target_addr - (c->relocs[i].text_patch_offset + 4));
-                memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &rel, 4);
+                int32_t rel = (int32_t)(target_addr - (c->out.relocs[i].text_patch_offset + 4));
+                memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &rel, 4);
             }
         } else {
             /* Address patch for global variables, internal or external
              * function pointers. OP_MOV_GLOBAL emits mov rdst, imm64(0) and
              * records the 8-byte immediate here; patch it with the variable's
              * absolute address in the JIT data page. */
-            ZeroCCGlobalVar *gv = find_global_var(c, c->relocs[i].target_symbol);
+            ZeroCCGlobalVar *gv = find_global_var(c, c->out.relocs[i].target_symbol);
             if (gv) {
                 uintptr_t gv_addr = (uintptr_t)((char *)mem +
                     (gv->is_bss ? bss_offset : data_offset) + gv->data_offset);
-                memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &gv_addr, 8);
+                memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &gv_addr, 8);
             } else {
-                ZeroCCFunction *target_fn = zero_cc_find_function_by_symbol(c, c->relocs[i].target_symbol);
+                ZeroCCFunction *target_fn = zero_cc_find_function_by_symbol(c, c->out.relocs[i].target_symbol);
                 if (target_fn && !target_fn->is_prototype) {
                     uintptr_t fn_addr = (uintptr_t)mem + target_fn->text_offset;
-                    memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &fn_addr, 8);
+                    memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &fn_addr, 8);
                 } else {
-                    void *host_fn = zero_cc_resolve_symbol(c->relocs[i].target_symbol);
+                    void *host_fn = zero_cc_resolve_symbol(c->out.relocs[i].target_symbol);
                     if (host_fn) {
-                        memcpy(c->text_section.data + c->relocs[i].text_patch_offset, &host_fn, 8);
+                        memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &host_fn, 8);
                     }
                 }
             }
         }
     }
-    for (size_t i = 0; i < c->str_reloc_count; i++) {
-        int32_t rel = (int32_t)((c->text_section.length + c->str_relocs[i].rodata_offset) - (c->str_relocs[i].text_patch_offset + 4));
-        memcpy(c->text_section.data + c->str_relocs[i].text_patch_offset, &rel, 4);
+    for (size_t i = 0; i < c->out.str_reloc_count; i++) {
+        int32_t rel = (int32_t)((c->out.text_section.length + c->out.str_relocs[i].rodata_offset) - (c->out.str_relocs[i].text_patch_offset + 4));
+        memcpy(c->out.text_section.data + c->out.str_relocs[i].text_patch_offset, &rel, 4);
     }
 
     /* Copy text section */
-    memcpy(mem, c->text_section.data, c->text_section.length);
+    memcpy(mem, c->out.text_section.data, c->out.text_section.length);
     /* Copy rodata section */
-    if (c->rodata_section.length > 0) {
-        memcpy((char*)mem + c->text_section.length, c->rodata_section.data, c->rodata_section.length);
+    if (c->out.rodata_section.length > 0) {
+        memcpy((char*)mem + c->out.text_section.length, c->out.rodata_section.data, c->out.rodata_section.length);
     }
     /* Copy data section (global variables) */
-    if (c->data_section.length > 0) {
-        memcpy((char*)mem + data_offset, c->data_section.data, c->data_section.length);
+    if (c->out.data_section.length > 0) {
+        memcpy((char*)mem + data_offset, c->out.data_section.data, c->out.data_section.length);
     }
 
     /* Patch .data pointer initializers (string literals -> .rodata,
      * &global -> other global's address). The data page stays RW. */
-    for (size_t i = 0; i < c->data_reloc_count; i++) {
-        ZeroCCDataReloc *dr = &c->data_relocs[i];
+    for (size_t i = 0; i < c->out.data_reloc_count; i++) {
+        ZeroCCDataReloc *dr = &c->out.data_relocs[i];
         if (dr->data_patch_offset + 8 > data_len) continue;
         uintptr_t target;
         if (dr->target_kind == 1) {
@@ -275,7 +275,7 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
             memcpy((char *)mem + data_offset + dr->data_patch_offset, &diff, sz);
             continue;
         } else {
-            target = (uintptr_t)((char *)mem + c->text_section.length + dr->rodata_offset + dr->target_data_offset);
+            target = (uintptr_t)((char *)mem + c->out.text_section.length + dr->rodata_offset + dr->target_data_offset);
         }
         memcpy((char *)mem + data_offset + dr->data_patch_offset, &target, 8);
     }

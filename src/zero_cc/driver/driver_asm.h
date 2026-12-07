@@ -13,7 +13,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
     if (!comp->asm_st.out) return;
 
     /* Emit .rodata if present */
-    if (comp->rodata_section.length > 0) {
+    if (comp->out.rodata_section.length > 0) {
         fprintf(comp->asm_st.out, "\t.section\t.rodata\n");
         if (comp->tgt.isa == ISA_AARCH64) {
             fprintf(comp->asm_st.out, "\t.align\t3\n");
@@ -21,8 +21,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             fprintf(comp->asm_st.out, "\t.p2align\t3\n");
         }
         fprintf(comp->asm_st.out, ".Lrodata:\n");
-        const uint8_t *ro = (const uint8_t *)comp->rodata_section.data;
-        for (size_t i = 0; i < comp->rodata_section.length; i++) {
+        const uint8_t *ro = (const uint8_t *)comp->out.rodata_section.data;
+        for (size_t i = 0; i < comp->out.rodata_section.length; i++) {
             fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", ro[i]);
         }
     }
@@ -36,11 +36,11 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             break;
         }
     }
-    if (has_data || comp->data_section.length > 0) {
+    if (has_data || comp->out.data_section.length > 0) {
         fprintf(comp->asm_st.out, "\t.section\t.data\n");
         fprintf(comp->asm_st.out, ".Lzc_data_start:\n");
-        const uint8_t *data_buf = (const uint8_t *)comp->data_section.data;
-        size_t data_len = comp->data_section.length;
+        const uint8_t *data_buf = (const uint8_t *)comp->out.data_section.data;
+        size_t data_len = comp->out.data_section.length;
         size_t cur_offset = 0;
 
         for (size_t i = 0; i < comp->global_var_count; i++) {
@@ -99,9 +99,9 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             while (byte_pos < var_end) {
                 /* Check if there is a 64-bit pointer relocation at byte_pos */
                 ZeroCCDataReloc *matching_reloc = NULL;
-                for (size_t r = 0; r < comp->data_reloc_count; r++) {
-                    if (comp->data_relocs[r].data_patch_offset == byte_pos) {
-                        matching_reloc = &comp->data_relocs[r];
+                for (size_t r = 0; r < comp->out.data_reloc_count; r++) {
+                    if (comp->out.data_relocs[r].data_patch_offset == byte_pos) {
+                        matching_reloc = &comp->out.data_relocs[r];
                         break;
                     }
                 }
@@ -175,10 +175,10 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                 /* Kind-4 patch (address of an in-TU static local): emit a
                  * section-relative reloc instead of the raw placeholder. */
                 ZeroCCDataReloc *mr4 = NULL;
-                for (size_t r = 0; r < comp->data_reloc_count; r++) {
-                    if (comp->data_relocs[r].target_kind == 4 &&
-                        comp->data_relocs[r].data_patch_offset == b) {
-                        mr4 = &comp->data_relocs[r];
+                for (size_t r = 0; r < comp->out.data_reloc_count; r++) {
+                    if (comp->out.data_relocs[r].target_kind == 4 &&
+                        comp->out.data_relocs[r].data_patch_offset == b) {
+                        mr4 = &comp->out.data_relocs[r];
                         break;
                     }
                 }
@@ -239,9 +239,9 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
      * initialized variables (packed image in tls_data_section), .tbss the
      * uninitialized ones.  In-block offsets come from the TLS backend
      * (tls_backend.c); the code references them via name@tpoff. */
-    if (comp->tls_data_section.length > 0 || comp->tls_bss_size > 0) {
-        const uint8_t *tdata = (const uint8_t *)comp->tls_data_section.data;
-        size_t tdata_len = comp->tls_data_section.length;
+    if (comp->out.tls_data_section.length > 0 || comp->out.tls_bss_size > 0) {
+        const uint8_t *tdata = (const uint8_t *)comp->out.tls_data_section.data;
+        size_t tdata_len = comp->out.tls_data_section.length;
         size_t emitted = 0;
         fprintf(comp->asm_st.out, "\t.section\t.tdata,\"awT\",@progbits\n");
         for (size_t i = 0; i < comp->global_var_count; i++) {
@@ -267,7 +267,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             }
             emitted += gv->size;
         }
-        if (comp->tls_bss_size > 0) {
+        if (comp->out.tls_bss_size > 0) {
             size_t tbss_off = 0;
             fprintf(comp->asm_st.out, "\t.section\t.tbss,\"aw\",@nobits\n");
             for (size_t i = 0; i < comp->global_var_count; i++) {

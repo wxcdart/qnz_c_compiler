@@ -527,8 +527,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                           (cast_ti->modifiers & TYPE_MOD_UNSIGNED) != 0;
             if (is_u64) {
                 double two63 = 9223372036854775808.0;
-                size_t ro63 = c->rodata_section.length;
-                zero_cc_buf_put_bytes(&c->rodata_section, &two63, sizeof(double));
+                size_t ro63 = c->out.rodata_section.length;
+                zero_cc_buf_put_bytes(&c->out.rodata_section, &two63, sizeof(double));
                 int two63_f = zc_alloc_temp(c);
                 ir_emit_fmov_imm(c, (uint32_t)two63_f, (int64_t)ro63);
 
@@ -591,12 +591,12 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int n_bounds = (w == 8) ? 1 : 2;
                     double bnd[2] = { upper_b, lower_b };
                     double clp[2] = { upper_c, lower_c };
-                    size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
-                    if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z8, pad); }
-                    size_t ro = c->rodata_section.length;
+                    size_t pad = (8 - (c->out.rodata_section.length % 8)) % 8;
+                    if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->out.rodata_section, z8, pad); }
+                    size_t ro = c->out.rodata_section.length;
                     for (int k = 0; k < n_bounds; k++) {
-                        zero_cc_buf_put_bytes(&c->rodata_section, &bnd[k], sizeof(double));
-                        zero_cc_buf_put_bytes(&c->rodata_section, &clp[k], sizeof(double));
+                        zero_cc_buf_put_bytes(&c->out.rodata_section, &bnd[k], sizeof(double));
+                        zero_cc_buf_put_bytes(&c->out.rodata_section, &clp[k], sizeof(double));
                     }
                     for (int k = 0; k < n_bounds; k++) {
                         int bt = zc_alloc_temp(c);

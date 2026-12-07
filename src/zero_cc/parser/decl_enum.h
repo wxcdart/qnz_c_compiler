@@ -150,10 +150,10 @@ static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
                 has_init = true;
             }
             /* Register as a variable of the enum type */
-            size_t var_offset = c->data_section.length;
+            size_t var_offset = c->out.data_section.length;
             /* Emit data for the enum variable */
             for (size_t i = 0; i < et.size; i++) {
-                zero_cc_emit_u8(&c->data_section, (uint8_t)((uint64_t)init_val >> (8 * i)));
+                zero_cc_emit_u8(&c->out.data_section, (uint8_t)((uint64_t)init_val >> (8 * i)));
             }
             if (add_global_var(c, var_name, et, var_offset, et.size, false, has_init) < 0) {
                 diag_report_error_at_token(c, "out of memory registering global variable");
