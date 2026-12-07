@@ -1,0 +1,284 @@
+/* AST Lowering - expression cases split out of lower_expr_body (Sprint 381) */
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/expr_internal.h"
+#include "zero_cc/ir/ir_emit_inline.h"
+#include "zero_cc/core/lto.h"
+#include "zero_cc/parser/vla_struct.h"
+#include "zero_cc/isa/isa_backend.h"
+
+int zc_lower_expr_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        if (node->flags & 8u) {
+            /* Imaginary integer literal (e.g. 200i, 2i):
+             * Materialize address-form complex object: (0, val). */
+            size_t cesz = (node->flags & 4u) ? 8 : ((node->flags & 2u) ? 8 : 4);
+            c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+            c->current_stack_frame = (c->current_stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
+            int32_t coff = c->current_stack_frame;
+            int ca = zc_alloc_temp(c);
+            ir_emit_lea(c, ca, BE(c)->fp_reg, -coff);
+            int zr = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, zr, 0);
+            int vi = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, vi, node->int_val);
+            ir_emit_store(c, zr, BE(c)->fp_reg, -coff);
+            ir_emit_store(c, vi, BE(c)->fp_reg, -coff + (int)cesz);
+            c->last_expr_is_float = 0;
+            return ca;
+        }
+        int us = 0;
+        int w = zero_cc_expr_int_info(c, arena, ref, &us);
+        if (zc_target_is_32bit(c) && w == 8) {
+            int temp = zc_alloc_temp(c);
+            ir_emit_mov64_imm(c, temp, node->int_val);
+            c->last_expr_is_float = 0;
+            c->last_expr_is_64 = 1;
+            return temp;
+        }
+        int temp = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, temp, node->int_val);
+        c->last_expr_is_float = 0;
+        return temp;
+}
+
+int zc_lower_expr_vla_slot(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        /* Runtime VLA object size (C99 6.5.3.4): load the per-
+         * declaration frame slot (VLA param: dim value evaluated at
+         * entry; VLA local: allocation size written at the
+         * declaration). int_val = c->locals index. */
+        int li = (int)node->int_val;
+        int temp = zc_alloc_temp(c);
+        if (li >= 0 && (size_t)li < c->local_count && c->locals[li].vla_slot_off > 0) {
+            ir_emit_load(c, temp, BE(c)->fp_reg, -c->locals[li].vla_slot_off);
+        } else {
+            ir_emit_mov_imm(c, temp, 0);  /* defensive: no slot reserved */
+        }
+        c->last_expr_is_float = 0;
+        return temp;
+}
+
+int zc_lower_expr_vla_dim_slot(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        /* GNU VLA struct member dimension: load the value captured
+         * when the struct definition executed (GCC semantics). */
+        int32_t slot = 0;
+        for (int ci = 0; ci < c->lowering.vla_struct_capture_count; ci++) {
+            const struct ZeroCCVlaStructCapture *cap = &c->lowering.vla_struct_captures[ci];
+            if (cap->count > 0 && cap->count <= 8 && node->s.str &&
+                node->desig_idx < (uint32_t)cap->count &&
+                strcmp(cap->tag, node->s.str) == 0) {
+                slot = cap->slots[node->desig_idx];
+                break;
+            }
+        }
+        int temp = zc_alloc_temp(c);
+        if (slot > 0) {
+            ir_emit_load(c, temp, BE(c)->fp_reg, -slot);
+        } else if (node->left != AST_NULL) {
+            /* No capture in this function (e.g. the struct was
+             * defined in an enclosing function and the size is used
+             * from a nested one) - evaluate the original dim expr. */
+            ASTRef dim = zero_cc_ast_clone((ZeroCCASTArena *)c->tu_ast_arena, node->left, arena);
+            if (dim != AST_NULL) return lower_expr(c, arena, dim);
+            ir_emit_mov_imm(c, temp, 0);
+        } else {
+            ir_emit_mov_imm(c, temp, 0);
+        }
+        c->last_expr_is_float = 0;
+        return temp;
+}
+
+int zc_lower_expr_bool(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        int temp = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, temp, node->int_val);
+        c->last_expr_is_float = 0;
+        return temp;
+}
+
+int zc_lower_expr_nullptr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        int temp = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, temp, 0);
+        c->last_expr_is_float = 0;
+        return temp;
+}
+
+int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        /* C23 decimal literal: the BID pattern was computed at
+         * scan time and interned in the quad_consts pool
+         * (node->dec_idx, 1-based); the rvalue is the pattern in
+         * the width's value form. */
+        {
+            TypeInfo *fl_ti = ast_node_get_typeinfo(c, node);
+            int dw = zc_dec_width_ti(fl_ti);
+            if (dw && zc_dec_active(c) && node->dec_idx != 0 &&
+                node->dec_idx <= c->quad_const_count) {
+                uint64_t lo = c->quad_consts[node->dec_idx - 1][0];
+                uint64_t hi = c->quad_consts[node->dec_idx - 1][1];
+                return zc_emit_dec_const(c, dw, lo, hi);
+            }
+        }
+        /* __float128 literal (quad model): the correctly-rounded
+         * binary128 pattern was computed at scan time and interned
+         * in the quad_consts pool (node->quad_idx, 1-based); the
+         * rvalue is the address of a rodata object holding it. */
+        {
+            TypeInfo *fl_ti = ast_node_get_typeinfo(c, node);
+            if (fl_ti && fl_ti->is_float128 && zc_f128_active(c) && node->quad_idx != 0 &&
+                node->quad_idx <= c->quad_const_count) {
+                uint64_t lo = c->quad_consts[node->quad_idx - 1][0];
+                uint64_t hi = c->quad_consts[node->quad_idx - 1][1];
+                int addr = zc_emit_f128_const(c, lo, hi);
+                c->last_expr_is_float = 0;
+                return addr;
+            }
+        }
+        /* C99 6.2.5p10: an imaginary floating literal (`1.0iF`) is the
+         * complex value 0 + v*i (value in the imaginary part).
+         * Materialize an address-form complex object: (0.0, val). */
+        if (node->flags & 8u) {
+            size_t cesz = (node->flags & 1u) ? 4 : 8; /* l/L: double model */
+            c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+            c->current_stack_frame = (c->current_stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
+            int32_t coff = c->current_stack_frame;
+            double val = node->float_val;
+        {   /* a float literal is a single-precision value: round it once here */
+            TypeInfo *lit_ti = ast_node_get_typeinfo(c, node);
+            if (lit_ti && lit_ti->kind == TYPE_KIND_FLOAT) val = (double)(float)val;
+        }
+            size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
+            if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z8, pad); }
+            size_t ro_off = c->rodata_section.length;
+            zero_cc_buf_put_bytes(&c->rodata_section, &val, sizeof(double));
+            int ca = zc_alloc_temp(c);
+            ir_emit_lea(c, ca, BE(c)->fp_reg, -coff);
+            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
+            int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, ca, o2);
+            int zr = zc_alloc_temp(c);
+            ir_emit_fmov_imm(c, (uint32_t)zr, (int64_t)zc_rodata_double_offset(c, 0.0));
+            int vv = zc_alloc_temp(c);
+            ir_emit_fmov_imm(c, (uint32_t)vv, (int64_t)ro_off);
+            if (cesz == 4) {
+                ir_emit_vstoress(c, (uint32_t)ca, (uint32_t)zr);
+                ir_emit_vstoress(c, (uint32_t)a2, (uint32_t)vv);
+            } else {
+                ir_emit_fstore(c, (uint32_t)zr, TEMP_NONE, -coff);
+                ir_emit_fstore(c, (uint32_t)vv, TEMP_NONE, -coff + (int)cesz);
+            }
+            c->last_expr_is_float = 0;
+            return ca;
+        }
+        /* Float literals: store in rodata and load via RIP-relative addressing.
+         * A double must be 8-byte aligned in .rodata (AArch64 LDR D requires 8-
+         * byte alignment; equally required on x86-64), so pad to the next 8-byte
+         * boundary before emitting it. (Sprint 41) */
+        double val = node->float_val;
+        {   /* a float literal is a single-precision value: round it once here */
+            TypeInfo *lit_ti = ast_node_get_typeinfo(c, node);
+            if (lit_ti && lit_ti->kind == TYPE_KIND_FLOAT) val = (double)(float)val;
+        }
+        size_t pad = (8 - (c->rodata_section.length % 8)) % 8;
+        if (pad) { uint8_t z8[8] = {0}; zero_cc_buf_put_bytes(&c->rodata_section, z8, pad); }
+        size_t rodata_offset = c->rodata_section.length;
+        zero_cc_buf_put_bytes(&c->rodata_section, &val, sizeof(double));
+        int temp = zc_alloc_temp(c);
+        ir_emit_fmov_imm(c, (uint32_t)temp, (int64_t)rodata_offset);
+        c->last_expr_is_float = 1;
+        return temp;
+}
+
+int zc_lower_expr_string(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        int temp = zc_alloc_temp(c);
+        if (node->s.str) {
+            size_t len = node->s_len; /* may contain embedded NULs */
+            if (node->flags & NODE_FLAG_WIDE) {
+                while (c->rodata_section.length % 4 != 0) {
+                    zero_cc_emit_u8(&c->rodata_section, 0);
+                }
+                size_t rodata_offset = c->rodata_section.length;
+                zero_cc_buf_put_bytes(&c->rodata_section, node->s.str, len);
+                uint32_t zero = 0;
+                zero_cc_buf_put_bytes(&c->rodata_section, &zero, 4);
+                ir_emit_lea_rip(c, temp, rodata_offset);
+            } else {
+                size_t rodata_offset = c->rodata_section.length;
+                zero_cc_buf_put_bytes(&c->rodata_section, node->s.str, len);
+                uint8_t zero = 0;
+                zero_cc_buf_put_bytes(&c->rodata_section, &zero, 1);
+                ir_emit_lea_rip(c, temp, rodata_offset);
+            }
+        } else {
+            ir_emit_mov_imm(c, temp, 0);
+        }
+        c->last_expr_is_float = 0;
+        return temp;
+}
+
+int zc_lower_expr_label_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        /* Cross-scope `&&label` (nested function taking the address of
+         * an ANCESTOR function's label - c-torture 920415-1): the
+         * label's OP_LABEL is emitted in the ancestor's MC pass, so
+         * carry the owner's function index; the MC layer resolves the
+         * text offset through user_label_offsets (same table as
+         * OP_NONLOCAL_GOTO). */
+        ZeroCCFunction *cur_la = &c->functions[c->lowering.current_func_idx];
+        bool la_own = false;
+        for (int li = 0; li < cur_la->nl_label_count; li++) {
+            if (cur_la->nl_labels[li] && strcmp(cur_la->nl_labels[li], node->s.str) == 0) {
+                la_own = true;
+                break;
+            }
+        }
+        int la_owner_fn = 0;   /* 1-based owner fn index; 0 = current function */
+        uint16_t la_lbl = 0;
+        bool la_found_ancestor = false;
+        if (cur_la->is_nested && !la_own) {
+            size_t la_chain[64];
+            int la_n = 0;
+            for (size_t ai = cur_la->nested_enclosing_fn_idx;
+                 ai != (size_t)-1 && la_n < 64; ) {
+                la_chain[la_n++] = ai;
+                if (!c->functions[ai].is_nested) break;
+                ai = c->functions[ai].nested_enclosing_fn_idx;
+            }
+            for (int ci = 0; ci < la_n && !la_found_ancestor; ci++) {
+                ZeroCCFunction *af = &c->functions[la_chain[ci]];
+                for (int li = 0; li < af->nl_label_count; li++) {
+                    if (!af->nl_labels[li] || strcmp(af->nl_labels[li], node->s.str) != 0) continue;
+                    la_found_ancestor = true;
+                    la_owner_fn = (int)la_chain[ci] + 1; /* 1-based: 0 = local */
+                    la_lbl = af->nl_label_ir[li];
+                    break;
+                }
+            }
+        }
+        if (!la_found_ancestor) {
+            la_lbl = get_or_create_user_ir_label(c, node->s.str);
+        }
+        int temp = zc_alloc_temp(c);
+        ir_emit_lea_label_owner(c, (uint32_t)temp, la_lbl, la_owner_fn);
+        c->last_expr_is_float = 0;
+        return temp;
+}

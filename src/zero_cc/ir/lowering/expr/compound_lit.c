@@ -1,0 +1,609 @@
+/* AST Lowering - expression cases split out of lower_expr_body (Sprint 381) */
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/expr_internal.h"
+#include "zero_cc/ir/ir_emit_inline.h"
+#include "zero_cc/core/lto.h"
+#include "zero_cc/parser/vla_struct.h"
+#include "zero_cc/isa/isa_backend.h"
+
+int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    (void)ref;
+    (void)arena;
+    (void)node;
+        ZeroCCSym *sym = lowering_local_sym(c, node, node->s.str);
+        if (!sym) {
+            if (node->left != AST_NULL) return lower_expr(c, arena, node->left);
+            return TEMP_NONE;
+        }
+        if (sym->is_static_local) {
+            ZeroCCGlobalVar *gv = find_global_var(c, sym->static_global_name);
+            int addr_temp = zc_alloc_temp(c);
+            ir_emit_global_addr(c, addr_temp, gv);
+            if (sym->type.tag == TYPE_ARRAY) {
+                c->last_expr_is_float = 0;
+                return addr_temp;
+            }
+            if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+                if (sym->type.size <= 8) {
+                    int val_temp = zc_alloc_temp(c);
+                    ir_emit_load(c, val_temp, addr_temp, 0);
+                    c->last_expr_is_float = 0;
+                    return val_temp;
+                } else if (sym->type.size <= 16) {
+                    int val_temp = zc_alloc_temp(c);
+                    ir_emit_load(c, val_temp, addr_temp, 0);
+                    ir_emit_load(c, VREG_2, addr_temp, 8);
+                    c->last_expr_is_float = 0;
+                    return val_temp;
+                } else {
+                    c->last_expr_is_float = 0;
+                    return addr_temp;
+                }
+            }
+            int val_temp = zc_alloc_temp(c);
+            if (sym->type.size == 1) {
+                ir_emit_load_byte(c, val_temp, addr_temp);
+            } else if (sym->type.size == 2) {
+                ir_emit_load_16(c, val_temp, addr_temp);
+            } else if (sym->type.size == 4) {
+                ir_emit_load_32(c, val_temp, addr_temp);
+            } else {
+                ir_emit_load(c, val_temp, addr_temp, 0);
+            }
+            c->last_expr_is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
+            return val_temp;
+        }
+        /* C99: zero-initialize entire object before designated/positional stores */
+        size_t total_size = sym->type.size ? sym->type.size : 4;
+        if (total_size > 0) {
+            int zero_temp = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, zero_temp, 0);
+            size_t offset = 0;
+            while (offset < total_size) {
+                size_t chunk = total_size - offset;
+                if (chunk >= 8 && !zc_target_is_32bit(c)) chunk = 8;
+                else if (chunk >= 4) chunk = 4;
+                else if (chunk >= 2) chunk = 2;
+                else chunk = 1;
+                int32_t store_offset = -(sym->stack_offset - (int32_t)offset);
+                if (chunk == 8) {
+                    ir_emit_store(c, zero_temp, BE(c)->fp_reg, store_offset);
+                } else if (chunk == 4) {
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                    ir_emit_store_32(c, zero_temp, addr_temp);
+                } else if (chunk == 2) {
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                    ir_emit_store_16(c, zero_temp, addr_temp);
+                } else {
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                    ir_emit_store_byte(c, zero_temp, addr_temp);
+                }
+                offset += chunk;
+            }
+        }
+        ASTRef cur_ref = node->left;
+        size_t idx = 0;
+        /* C11 6.7.9: a string literal initializing a char-array member
+         * is expanded by the parser into a run of byte nodes sharing the
+         * member designator; track the fill position within that member. */
+        int32_t desig_char_member = -1;
+        size_t desig_char_pos = 0;
+        while (cur_ref != AST_NULL) {
+            ZeroCCASTNode *elem_node = zero_cc_ast_get(arena, cur_ref);
+            if (!elem_node) break;
+            int val_temp = lower_expr(c, arena, cur_ref);
+            /* Sprint 44: elements stamped with an absolute placement by
+             * the brace-initializer parser (nested sub-aggregate
+             * designators, .member[i], [i..j] ranges) bypass the
+             * flat-leaf cursor logic below. */
+            if ((elem_node->desig_idx & ZC_INIT_ABS_TAG) != 0) {
+                size_t abs_off = ZC_INIT_ABS_OFF(elem_node->desig_idx);
+                size_t abs_sz = ZC_INIT_ABS_SIZE(elem_node->desig_idx);
+                int32_t abs_store_off = -(sym->stack_offset - (int32_t)abs_off);
+                if (ZC_INIT_IS_WIDE_BF(elem_node->desig_idx)) {
+                    /* Sprint 113: wide bit-field (16-byte unit) - the
+                     * RMW runs on a GPR128 (lo,hi). */
+                    uint8_t boff = ZC_INIT_WB_BOFF(elem_node->desig_idx);
+                    uint8_t bw = ZC_INIT_WB_BW(elem_node->desig_idx);
+                    /* SSO + signedness derived from the target struct's
+                     * member layout (no free stamp bits). */
+                    bool bf_sso = false, bf_signed = false;
+                    if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+                        for (size_t bmi = 0; bmi < sym->type.member_count; bmi++) {
+                            const ZeroCCStructMember *bmf = &sym->type.members[bmi];
+                            if (bmf->is_bitfield && bmf->offset == abs_off) {
+                                bf_sso = bmf->sso_be;
+                                bf_signed = bmf->is_signed;
+                                break;
+                            }
+                        }
+                    }
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    int unit = zc_alloc_temp(c);
+                    ir_emit_load128(c, unit, addr_temp);
+                    if (bf_sso) unit = zc_emit_unit_bswap128(c, unit);
+                    int val128 = val_temp;
+                    if (!c->last_expr_is_128) {
+                        int ext = zc_alloc_temp(c);
+                        if (bf_signed) ir_emit_sext64_128(c, ext, val_temp);
+                        else ir_emit_zext64_128(c, ext, val_temp);
+                        val128 = ext;
+                    }
+                    uint64_t vm_hi = (bw >= 128) ? ~0ULL :
+                                     (bw > 64 ? ((1ULL << (bw - 64)) - 1) : 0ULL);
+                    int vm = zc_alloc_temp(c);
+                    {
+                        int vml = zc_alloc_temp(c); ir_emit_mov_imm(c, vml, (int64_t)~0ULL);
+                        int vmh = zc_alloc_temp(c); ir_emit_mov_imm(c, vmh, (int64_t)vm_hi);
+                        ir_emit_mk128(c, vm, vml, vmh);
+                    }
+                    int bits = zc_alloc_temp(c);
+                    ir_emit_and128(c, bits, val128, vm);
+                    uint64_t f_lo, f_hi;
+                    if (boff == 0) { f_lo = ~0ULL; f_hi = vm_hi; }
+                    else if (boff < 64) {
+                        f_lo = ~0ULL << boff;
+                        f_hi = (vm_hi << boff) | (~0ULL >> (64 - boff));
+                    } else { f_lo = 0; f_hi = ~0ULL << (boff - 64); }
+                    int cmask = zc_alloc_temp(c);
+                    {
+                        int cml = zc_alloc_temp(c); ir_emit_mov_imm(c, cml, (int64_t)~f_lo);
+                        int cmh = zc_alloc_temp(c); ir_emit_mov_imm(c, cmh, (int64_t)~f_hi);
+                        ir_emit_mk128(c, cmask, cml, cmh);
+                    }
+                    int cleared = zc_alloc_temp(c);
+                    ir_emit_and128(c, cleared, unit, cmask);
+                    if (boff > 0) {
+                        int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, bits);
+                        int s_hi = zc_alloc_temp(c); ir_emit_hi128(c, s_hi, bits);
+                        int dlo = zc_alloc_temp(c), dhi = zc_alloc_temp(c);
+                        zc_emit_128_shift(c, dlo, dhi, s_lo, s_hi, boff, TK_SHL, false);
+                        bits = zc_alloc_temp(c); ir_emit_mk128(c, bits, dlo, dhi);
+                    }
+                    int comb = zc_alloc_temp(c);
+                    ir_emit_or128(c, comb, cleared, bits);
+                    if (bf_sso) comb = zc_emit_unit_bswap128(c, comb);
+                    int saddr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, saddr_temp, TEMP_NONE, abs_store_off);
+                    ir_emit_store128(c, comb, saddr_temp);
+                    cur_ref = elem_node->next;
+                    continue;
+                }
+                if (ZC_INIT_IS_BF(elem_node->desig_idx)) {
+                    uint8_t boff = ZC_INIT_BF_BOFF(elem_node->desig_idx);
+                    uint8_t bw = ZC_INIT_BF_BW(elem_node->desig_idx);
+                    /* scalar_storage_order("big-endian"): derive from the
+                     * target struct's member layout (no free stamp bit). */
+                    bool bf_sso = false;
+                    if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+                        for (size_t bmi = 0; bmi < sym->type.member_count; bmi++) {
+                            const ZeroCCStructMember *bmf = &sym->type.members[bmi];
+                            if (bmf->is_bitfield && bmf->offset == abs_off && bmf->sso_be) {
+                                bf_sso = true;
+                                break;
+                            }
+                        }
+                    }
+                    uint64_t vmask = (bw >= 64) ? ~0ULL : ((1ULL << bw) - 1);
+                    uint64_t fmask = (bw >= 64) ? ~0ULL : (vmask << boff);
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    int cur_temp = zc_alloc_temp(c);
+                    if (abs_sz == 1) ir_emit_load_byte(c, cur_temp, addr_temp);
+                    else if (abs_sz == 2) ir_emit_load_16(c, cur_temp, addr_temp);
+                    else if (abs_sz == 4) ir_emit_load_32(c, cur_temp, addr_temp);
+                    else ir_emit_deref(c, cur_temp, addr_temp);
+                    if (bf_sso) {
+                        cur_temp = zc_emit_unit_bswap(c, cur_temp, (int)abs_sz);
+                    }
+                    int cmask_temp = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, cmask_temp, (int64_t)(~fmask));
+                    int cleared_temp = zc_alloc_temp(c);
+                    ir_emit_and(c, cleared_temp, cur_temp, cmask_temp);
+                    int vmask_temp = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, vmask_temp, (int64_t)vmask);
+                    int mval_temp = zc_alloc_temp(c);
+                    ir_emit_and(c, mval_temp, val_temp, vmask_temp);
+                    if (boff > 0) {
+                        int sh_temp = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, sh_temp, (int32_t)boff);
+                        int shval_temp = zc_alloc_temp(c);
+                        ir_emit_shl(c, shval_temp, mval_temp, sh_temp);
+                        mval_temp = shval_temp;
+                    }
+                    int new_temp = zc_alloc_temp(c);
+                    ir_emit_or(c, new_temp, cleared_temp, mval_temp);
+                    if (bf_sso) {
+                        new_temp = zc_emit_unit_bswap(c, new_temp, (int)abs_sz);
+                    }
+                    int saddr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, saddr_temp, TEMP_NONE, abs_store_off);
+                    if (abs_sz == 1) ir_emit_store_byte(c, new_temp, saddr_temp);
+                    else if (abs_sz == 2) ir_emit_store_16(c, new_temp, saddr_temp);
+                    else if (abs_sz == 4) ir_emit_store_32(c, new_temp, saddr_temp);
+                    else ir_emit_store(c, new_temp, BE(c)->fp_reg, abs_store_off);
+                    cur_ref = elem_node->next;
+                    continue;
+                }
+                /* Struct element whose RHS lowers to an address (a struct
+                 * member like `s->d` in `{ ..., s->d }`): copy the whole
+                 * element, not the 8-byte pointer (c-torture 20071202-1).
+                 * The ABS size code caps at 8, so recover the true member
+                 * size from the type layout when the target is a struct. */
+                if (abs_sz >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) {
+                    size_t real_sz = abs_sz;
+                    if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+                        for (size_t mi = 0; mi < sym->type.member_count; mi++) {
+                            if (sym->type.members[mi].offset == abs_off) {
+                                if (sym->type.members[mi].tag == TYPE_STRUCT ||
+                                    sym->type.members[mi].tag == TYPE_UNION) {
+                                    real_sz = sym->type.members[mi].size;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    int dst_t = zc_alloc_temp(c);
+                    ir_emit_lea(c, dst_t, TEMP_NONE, abs_store_off);
+                    zero_cc_emit_struct_copy_to_addr(c, arena, dst_t, real_sz, cur_ref, val_temp);
+                    c->last_expr_is_float = 0;
+                    cur_ref = elem_node->next;
+                    continue;
+                }
+                if (abs_sz == 2 && zc_type_offset_is_half(&sym->type, abs_off))
+                    val_temp = zc_half_init_bits(c, val_temp);
+                if (abs_sz == 2 && zc_type_offset_is_bf16(&sym->type, abs_off))
+                    val_temp = zc_bf16_init_bits(c, val_temp);
+                if (zc_type_offset_is_int128(&sym->type, abs_off)) {
+                    /* __int128 element: the ABS size code caps at 8,
+                     * so store the full 16-byte value. An FP element
+                     * converts to int64 first; a narrower integer
+                     * element widens (sign/zero per its type). */
+                    if (c->last_expr_is_float) {
+                        int conv = zc_alloc_temp(c);
+                        ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
+                        val_temp = conv;
+                        c->last_expr_is_float = 0;
+                    }
+                    if (!c->last_expr_is_128) {
+                        TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
+                        int w128 = zc_alloc_temp(c);
+                        if (eti && (eti->modifiers & TYPE_MOD_UNSIGNED))
+                            ir_emit_zext64_128(c, w128, val_temp);
+                        else
+                            ir_emit_sext64_128(c, w128, val_temp);
+                        val_temp = w128;
+                    }
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    ir_emit_store128(c, val_temp, addr_temp);
+                    c->last_expr_is_float = 0;
+                    c->last_expr_is_128 = 0;
+                    cur_ref = elem_node->next;
+                    continue;
+                }
+                if (zc_f128_active(c) &&
+                    zc_type_offset_is_float128(&sym->type, abs_off)) {
+                    /* __float128 element (quad model): the ABS size
+                     * code caps at 8, so a quad member arrives here
+                     * as an 8-byte "double" element; convert the
+                     * value to an address-form quad object and copy
+                     * its full 16 bytes. */
+                    TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
+                    int obj = zc_f128_convert_temp(c, val_temp, eti);
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    int t128 = zc_alloc_temp(c);
+                    ir_emit_load128(c, t128, obj);
+                    ir_emit_store128(c, t128, addr_temp);
+                    c->last_expr_is_float = 0;
+                    cur_ref = elem_node->next;
+                    continue;
+                }
+                if (zc_dec_active(c) &&
+                    zc_type_offset_is_decimal128(&sym->type, abs_off)) {
+                    /* _Decimal128 element: copy its 16 bytes as an object. */
+                    TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
+                    int obj = zc_dec_from_value(c, val_temp, eti, 128);
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    int t128 = zc_alloc_temp(c);
+                    ir_emit_load128(c, t128, obj);
+                    ir_emit_store128(c, t128, addr_temp);
+                    c->last_expr_is_float = 0;
+                    cur_ref = elem_node->next;
+                    continue;
+                }
+                bool abs_is_float = zc_type_offset_is_float(&sym->type, abs_off);
+                if (abs_is_float && !c->last_expr_is_float) {
+                    val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), abs_sz == 4);
+                } else if (!abs_is_float && c->last_expr_is_float) {
+                    int conv = zc_alloc_temp(c);
+                    ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
+                    val_temp = conv;
+                    c->last_expr_is_float = 0;
+                }
+
+                if (abs_sz == 1) {
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    ir_emit_store_byte(c, val_temp, addr_temp);
+                } else if (abs_sz == 2) {
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    ir_emit_store_16(c, val_temp, addr_temp);
+                } else if (abs_sz == 4) {
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    if (abs_is_float) {
+                        ir_emit_vstoress(c, (uint32_t)addr_temp, (uint32_t)val_temp);
+                        c->last_expr_is_float = 0;
+                    } else {
+                        ir_emit_store_32(c, val_temp, addr_temp);
+                    }
+                } else {
+                    if (abs_is_float) {
+                        int addr_temp = zc_alloc_temp(c);
+                        ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                        ir_emit_vstoresd(c, (uint32_t)addr_temp, (uint32_t)val_temp);
+                        c->last_expr_is_float = 0;
+                    } else if (zc_store_i64_leaf32(c, elem_node, val_temp, abs_store_off, abs_sz)) {
+                        c->last_expr_is_float = 0;
+                    } else {
+                        ir_emit_store(c, val_temp, BE(c)->fp_reg, abs_store_off);
+                    }
+                }
+                cur_ref = elem_node->next;
+                continue;
+            }
+            size_t elem_offset = 0;
+            size_t elem_size = 4;
+            bool elem_is_float = false;
+            if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+                if ((elem_node->flags & NODE_FLAG_DESIGNATED) != 0) {
+                    size_t m_idx = (size_t)elem_node->desig_idx;
+                    if (m_idx < sym->type.member_count) {
+                        if (sym->type.members[m_idx].is_flexible) {
+                            diag_report_error_at_token(c,
+                                "initialization of flexible array member '%s'",
+                                sym->type.members[m_idx].name);
+                            return TEMP_NONE;
+                        }
+                        const ZeroCCStructMember *dm = &sym->type.members[m_idx];
+                        if (dm->tag == TYPE_ARRAY && dm->base &&
+                            (dm->base->tag == TYPE_INT8 || dm->base->tag == TYPE_UINT8)) {
+                            /* Byte node of an expanded string literal: one
+                             * byte per node, consecutive within member. */
+                            if ((int32_t)m_idx == desig_char_member) {
+                                desig_char_pos++;
+                            } else {
+                                desig_char_member = (int32_t)m_idx;
+                                desig_char_pos = 0;
+                            }
+                            if (desig_char_pos >= dm->size) {
+                                cur_ref = elem_node->next; /* past member end */
+                                continue;
+                            }
+                            elem_offset = dm->offset + desig_char_pos;
+                            elem_size = 1;
+                        } else {
+                            elem_offset = dm->offset;
+                            elem_size = dm->size;
+                            elem_is_float = (dm->tag == TYPE_FLOAT || dm->tag == TYPE_DOUBLE);
+                        }
+                    }
+                } else {
+                    size_t cur_leaf = 0;
+                    const char *flex_name = NULL;
+                    if (!zc_struct_resolve_scalar_leaf(&sym->type, idx, &cur_leaf, 0, &elem_offset, &elem_size, &flex_name, &elem_is_float)) {
+                        if (flex_name) {
+                            diag_report_error_at_token(c,
+                                "initialization of flexible array member '%s'",
+                                flex_name);
+                            return TEMP_NONE;
+                        }
+                    }
+                }
+            } else if (sym->type.tag == TYPE_ARRAY) {
+                size_t a_idx = idx;
+                if ((elem_node->flags & NODE_FLAG_DESIGNATED) != 0) {
+                    a_idx = (size_t)elem_node->desig_idx;
+                    idx = a_idx;
+                }
+                size_t off, sz;
+                /* Positional elements are flattened by the parser to
+                 * leaf level: place by leaf index.  Designated [idx]
+                 * names an ELEMENT, so map it to the element's first
+                 * leaf (1-D scalar arrays: identical to before). */
+                size_t leaf_idx;
+                if ((elem_node->flags & NODE_FLAG_DESIGNATED) &&
+                    sym->type.base) {
+                    size_t per = zc_object_count_scalar_leaves(sym->type.base);
+                    leaf_idx = a_idx * (per ? per : 1);
+                } else {
+                    leaf_idx = idx;
+                }
+                if (zc_object_resolve_scalar_leaf(&sym->type, leaf_idx, &off, &sz, &elem_is_float)) {
+                    elem_offset = off;
+                    elem_size = sz;
+                } else {
+                    size_t unit_sz = (sym->type.base && sym->type.base->size > 0) ? sym->type.base->size : 4;
+                    elem_offset = a_idx * unit_sz;
+                    elem_size = unit_sz;
+                    elem_is_float = (sym->type.base && (sym->type.base->tag == TYPE_FLOAT || sym->type.base->tag == TYPE_DOUBLE));
+                }
+            } else if (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) {
+                /* GNU vector: lanes at idx * elem_size */
+                size_t unit_sz = (sym->type.base && sym->type.base->size > 0) ? sym->type.base->size : 4;
+                elem_offset = idx * unit_sz;
+                elem_size = unit_sz;
+                elem_is_float = (sym->type.base && (sym->type.base->tag == TYPE_FLOAT || sym->type.base->tag == TYPE_DOUBLE));
+            } else {
+                elem_offset = 0;
+                elem_size = sym->type.size ? sym->type.size : 4;
+                elem_is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
+            }
+            int32_t store_offset = -(sym->stack_offset - (int32_t)elem_offset);
+            /* Struct element from an address (`s->d`): copy it whole,
+             * not the 8-byte pointer (c-torture 20071202-1). */
+            if (elem_size >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) {
+                int dst_t = zc_alloc_temp(c);
+                ir_emit_lea(c, dst_t, TEMP_NONE, store_offset);
+                zero_cc_emit_struct_copy_to_addr(c, arena, dst_t, elem_size, cur_ref, val_temp);
+                c->last_expr_is_float = 0;
+                idx++;
+                cur_ref = elem_node->next;
+                continue;
+            }
+            if (elem_size == 2 && zc_type_offset_is_half(&sym->type, elem_offset))
+                val_temp = zc_half_init_bits(c, val_temp);
+            if (elem_size == 2 && zc_type_offset_is_bf16(&sym->type, elem_offset))
+                val_temp = zc_bf16_init_bits(c, val_temp);
+            bool elem_is_f128 = elem_size == 16 && zc_f128_active(c) &&
+                                zc_type_offset_is_float128(&sym->type, elem_offset);
+            bool elem_is_d128 = elem_size == 16 && zc_dec_active(c) &&
+                                zc_type_offset_is_decimal128(&sym->type, elem_offset);
+            bool elem_is_i128 = elem_size == 16 &&
+                                zc_type_offset_is_int128(&sym->type, elem_offset);
+            if (!elem_is_f128 && !elem_is_d128 && elem_is_float && !c->last_expr_is_float) {
+                val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), elem_size == 4);
+            } else if (!elem_is_f128 && !elem_is_d128 && !elem_is_float && c->last_expr_is_float) {
+                int conv = zc_alloc_temp(c);
+                ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
+                val_temp = conv;
+                c->last_expr_is_float = 0;
+            }
+            /* Float elements: width-correct VSTORESS/VSTORESD, not GPR stores. */
+            if (elem_is_f128) {
+                /* __float128 leaf (quad model): convert the element
+                 * to an address-form quad object and copy its full
+                 * 16 bytes (the generic path would vstoresd the
+                 * double model into the low half only). */
+                TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
+                int obj = zc_f128_convert_temp(c, val_temp, eti);
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                int t128 = zc_alloc_temp(c);
+                ir_emit_load128(c, t128, obj);
+                ir_emit_store128(c, t128, addr_temp);
+            } else if (elem_is_d128) {
+                /* _Decimal128 leaf: same 16-byte copy treatment. */
+                TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
+                int obj = zc_dec_from_value(c, val_temp, eti, 128);
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                int t128 = zc_alloc_temp(c);
+                ir_emit_load128(c, t128, obj);
+                ir_emit_store128(c, t128, addr_temp);
+                c->last_expr_is_float = 0;
+            } else if (elem_is_i128) {
+                /* __int128 leaf: store the full 16-byte value (the
+                 * generic path stores only the low 8). An FP source
+                 * was converted to int64 by the block above; a
+                 * narrower integer source widens per its signedness. */
+                if (!c->last_expr_is_128) {
+                    TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
+                    int w128 = zc_alloc_temp(c);
+                    if (eti && (eti->modifiers & TYPE_MOD_UNSIGNED))
+                        ir_emit_zext64_128(c, w128, val_temp);
+                    else
+                        ir_emit_sext64_128(c, w128, val_temp);
+                    val_temp = w128;
+                }
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                ir_emit_store128(c, val_temp, addr_temp);
+                c->last_expr_is_float = 0;
+                c->last_expr_is_128 = 0;
+            } else if (elem_size == 1) {
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                ir_emit_store_byte(c, val_temp, addr_temp);
+            } else if (elem_size == 2) {
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                ir_emit_store_16(c, val_temp, addr_temp);
+            } else if (elem_size == 4) {
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                if (elem_is_float) {
+                    ir_emit_vstoress(c, (uint32_t)addr_temp, (uint32_t)val_temp);
+                    c->last_expr_is_float = 0;
+                } else {
+                    ir_emit_store_32(c, val_temp, addr_temp);
+                }
+            } else {
+                if (elem_is_float) {
+                    int addr_temp = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
+                    ir_emit_vstoresd(c, (uint32_t)addr_temp, (uint32_t)val_temp);
+                    c->last_expr_is_float = 0;
+                } else if (zc_store_i64_leaf32(c, elem_node, val_temp, store_offset, elem_size)) {
+                    c->last_expr_is_float = 0;
+                } else {
+                    ir_emit_store(c, val_temp, BE(c)->fp_reg, store_offset);
+                }
+            }
+            idx++;
+            cur_ref = elem_node->next;
+        }
+        if (sym->type.tag == TYPE_ARRAY) {
+            int ptr_temp = zc_alloc_temp(c);
+            ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
+            c->last_expr_is_float = 0;
+            return ptr_temp;
+        } else if (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) {
+            /* GNU vector compound literal: the value is in place; consumers
+             * (binops, calls, assignments) read lanes through the address. */
+            int ptr_temp = zc_alloc_temp(c);
+            ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
+            c->last_expr_is_float = 0;
+            return ptr_temp;
+        } else if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+            if (sym->type.size <= 8) {
+                int val_temp = zc_alloc_temp(c);
+                ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
+                c->last_expr_is_float = 0;
+                return val_temp;
+            } else if (sym->type.size <= 16) {
+                int val_temp = zc_alloc_temp(c);
+                ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
+                /* Second chunk in the ABI secondary value register
+                 * (VREG_2: rdx on x86-64, x1 on AArch64, a1 on RISC-V)
+                 * — same convention as 9-16 byte struct returns and
+                 * by-value argument marshaling. */
+                ir_emit_load(c, VREG_2, BE(c)->fp_reg, -(sym->stack_offset - 8));
+                c->last_expr_is_float = 0;
+                return val_temp;
+            } else {
+                int ptr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
+                c->last_expr_is_float = 0;
+                return ptr_temp;
+            }
+        } else {
+            int val_temp = zc_alloc_temp(c);
+            if (sym->type.size == 1) {
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, -sym->stack_offset);
+                ir_emit_load_byte(c, val_temp, addr_temp);
+            } else if (sym->type.size == 2) {
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, -sym->stack_offset);
+                ir_emit_load_16(c, val_temp, addr_temp);
+            } else if (sym->type.size == 4) {
+                int addr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, addr_temp, TEMP_NONE, -sym->stack_offset);
+                ir_emit_load_32(c, val_temp, addr_temp);
+            } else {
+                ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
+            }
+            c->last_expr_is_float = 0;
+            return val_temp;
+        }
+}

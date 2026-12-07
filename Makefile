@@ -83,6 +83,13 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/lowering/stmt.o \
 	src/zero_cc/ir/lowering/ctrl.o \
 	src/zero_cc/ir/lowering/expr.o \
+	src/zero_cc/ir/lowering/expr/literal.o \
+	src/zero_cc/ir/lowering/expr/ident.o \
+	src/zero_cc/ir/lowering/expr/ternary.o \
+	src/zero_cc/ir/lowering/expr/compound_lit.o \
+	src/zero_cc/ir/lowering/expr/stmt_expr.o \
+	src/zero_cc/ir/lowering/expr/index.o \
+	src/zero_cc/ir/lowering/expr/member.o \
 	src/zero_cc/ir/lowering/lvalue.o \
 	src/zero_cc/ir/lowering/call.o \
 	src/zero_cc/ir/lowering/builtins/builtins.o \
