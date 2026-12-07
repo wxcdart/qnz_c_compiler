@@ -136,13 +136,13 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
         c->global_vars[existing].is_static = is_static;
         c->global_vars[existing].has_initializer = has_init;
         c->global_vars[existing].is_bss = (!has_init && size >= ZERO_CC_BSS_THRESHOLD);
-        if (c->pending_section[0]) {
-            strncpy(c->global_vars[existing].section, c->pending_section, sizeof(c->global_vars[existing].section) - 1);
+        if (c->pend.section[0]) {
+            strncpy(c->global_vars[existing].section, c->pend.section, sizeof(c->global_vars[existing].section) - 1);
             c->global_vars[existing].section[sizeof(c->global_vars[existing].section) - 1] = '\0';
         }
-        if (c->pending_weak) c->global_vars[existing].is_weak = 1;
-        if (c->pending_dllimport) c->global_vars[existing].is_dllimport = true;
-        if (c->pending_dllexport) c->global_vars[existing].is_dllexport = true;
+        if (c->pend.weak) c->global_vars[existing].is_weak = 1;
+        if (c->pend.dllimport) c->global_vars[existing].is_dllimport = true;
+        if (c->pend.dllexport) c->global_vars[existing].is_dllexport = true;
         return (int)existing;
     }
     if (c->global_var_count >= c->global_var_capacity) {
@@ -166,13 +166,13 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
     gv->alias_target[0] = '\0';
     gv->section[0] = '\0';
     gv->owner_tu = c->tu_index;
-    if (c->pending_section[0]) {
-        strncpy(gv->section, c->pending_section, sizeof(gv->section) - 1);
+    if (c->pend.section[0]) {
+        strncpy(gv->section, c->pend.section, sizeof(gv->section) - 1);
         gv->section[sizeof(gv->section) - 1] = '\0';
     }
-    gv->is_weak = c->pending_weak;
-    gv->is_dllimport = c->pending_dllimport ? true : false;
-    gv->is_dllexport = c->pending_dllexport ? true : false;
+    gv->is_weak = c->pend.weak;
+    gv->is_dllimport = c->pend.dllimport ? true : false;
+    gv->is_dllexport = c->pend.dllexport ? true : false;
     zero_cc_gname_hash_insert(c, name, c->global_var_count - 1, c->global_var_count);
     return (int)(c->global_var_count - 1);
 }

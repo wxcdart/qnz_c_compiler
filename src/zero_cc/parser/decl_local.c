@@ -525,7 +525,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
          * (File-scope definitions go through zero_cc_stmt_typedef_struct.) */
         if ((type_tok == TK_STRUCT || type_tok == TK_UNION) &&
             c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACE) {
-            if (packed_attr) c->pending_struct_packed = true;
+            if (packed_attr) c->pend.struct_packed = true;
             ZeroCCType st = zero_cc_parse_struct_body(c, type_tok == TK_UNION);
             char tag[128];
             if (c->tokens[type_start_pos].type == TK_IDENT) {

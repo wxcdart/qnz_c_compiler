@@ -370,14 +370,14 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
          * add_global_var places the object (or the function registration,
          * Sprint 108, places the function) in the named section for AOT -c
          * output.  Both object and function section routing are supported. */
-        c->pending_section[0] = '\0';
-        c->pending_weak = 0;
-        c->pending_constexpr_fn = 0;
-        c->pending_interrupt = 0;
-        c->pending_interrupt_mode[0] = '\0';
-        c->pending_ms_abi = 0;
-        c->pending_dllimport = 0;
-        c->pending_dllexport = 0;
+        c->pend.section[0] = '\0';
+        c->pend.weak = 0;
+        c->pend.constexpr_fn = 0;
+        c->pend.interrupt = 0;
+        c->pend.interrupt_mode[0] = '\0';
+        c->pend.ms_abi = 0;
+        c->pend.dllimport = 0;
+        c->pend.dllexport = 0;
         {
             size_t dstart = c->token_pos;
             size_t dend = zero_cc_find_decl_header_end(c, dstart);
@@ -394,9 +394,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         c->tokens[p + 2].type == TK_STRING &&
                         c->tokens[p + 3].type == TK_RPAREN) {
                         const char *sv = c->tokens[p + 2].allocated_str ? c->tokens[p + 2].allocated_str : c->tokens[p + 2].str_val;
-                        if (!c->pending_section[0]) {
-                            strncpy(c->pending_section, sv, sizeof(c->pending_section) - 1);
-                            c->pending_section[sizeof(c->pending_section) - 1] = '\0';
+                        if (!c->pend.section[0]) {
+                            strncpy(c->pend.section, sv, sizeof(c->pend.section) - 1);
+                            c->pend.section[sizeof(c->pend.section) - 1] = '\0';
                         }
                         size_t after = p + 4;
                         memmove(&c->tokens[p], &c->tokens[after], (c->token_count - after) * sizeof(c->tokens[0]));
@@ -424,7 +424,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                 if (c->tokens[p].type == TK_IDENT) {
                     const char *id = c->tokens[p].allocated_str ? c->tokens[p].allocated_str : c->tokens[p].str_val;
                     if (id && strcmp(id, "__zc_weak__") == 0) {
-                        c->pending_weak = 1;
+                        c->pend.weak = 1;
                         size_t after = p + 1;
                         memmove(&c->tokens[p], &c->tokens[after], (c->token_count - after) * sizeof(c->tokens[0]));
                         c->token_count--;
@@ -448,15 +448,15 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                 if (c->tokens[p].type == TK_IDENT) {
                     const char *id = c->tokens[p].allocated_str ? c->tokens[p].allocated_str : c->tokens[p].str_val;
                     if (id && strcmp(id, "__zc_interrupt__") == 0) {
-                        c->pending_interrupt = 1;
+                        c->pend.interrupt = 1;
                         if (p + 3 < dend &&
                             c->tokens[p + 1].type == TK_LPAREN &&
                             (c->tokens[p + 2].type == TK_STRING || c->tokens[p + 2].type == TK_IDENT) &&
                             c->tokens[p + 3].type == TK_RPAREN) {
                             const char *sv = c->tokens[p + 2].allocated_str ? c->tokens[p + 2].allocated_str : c->tokens[p + 2].str_val;
                             if (sv) {
-                                strncpy(c->pending_interrupt_mode, sv, sizeof(c->pending_interrupt_mode) - 1);
-                                c->pending_interrupt_mode[sizeof(c->pending_interrupt_mode) - 1] = '\0';
+                                strncpy(c->pend.interrupt_mode, sv, sizeof(c->pend.interrupt_mode) - 1);
+                                c->pend.interrupt_mode[sizeof(c->pend.interrupt_mode) - 1] = '\0';
                             }
                             size_t after = p + 4;
                             memmove(&c->tokens[p], &c->tokens[after], (c->token_count - after) * sizeof(c->tokens[0]));
@@ -471,7 +471,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         break;
                     }
                     if (id && strcmp(id, "__zc_ms_abi__") == 0) {
-                        c->pending_ms_abi = 1;
+                        c->pend.ms_abi = 1;
                         size_t after = p + 1;
                         memmove(&c->tokens[p], &c->tokens[after], (c->token_count - after) * sizeof(c->tokens[0]));
                         c->token_count--;
@@ -480,7 +480,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         continue;
                     }
                     if (id && strcmp(id, "__zc_sysv_abi__") == 0) {
-                        c->pending_ms_abi = 2;
+                        c->pend.ms_abi = 2;
                         size_t after = p + 1;
                         memmove(&c->tokens[p], &c->tokens[after], (c->token_count - after) * sizeof(c->tokens[0]));
                         c->token_count--;
@@ -489,7 +489,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         continue;
                     }
                     if (id && strcmp(id, "__zc_dllimport__") == 0) {
-                        c->pending_dllimport = 1;
+                        c->pend.dllimport = 1;
                         size_t after = p + 1;
                         memmove(&c->tokens[p], &c->tokens[after], (c->token_count - after) * sizeof(c->tokens[0]));
                         c->token_count--;
@@ -498,7 +498,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         continue;
                     }
                     if (id && strcmp(id, "__zc_dllexport__") == 0) {
-                        c->pending_dllexport = 1;
+                        c->pend.dllexport = 1;
                         size_t after = p + 1;
                         memmove(&c->tokens[p], &c->tokens[after], (c->token_count - after) * sizeof(c->tokens[0]));
                         c->token_count--;
@@ -617,7 +617,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                  * up and set ZeroCCFunction.is_constexpr.  Rewrite to TK_CONST
                  * so the rest of the declaration path treats it as a const
                  * qualifier (harmless for functions). */
-                c->pending_constexpr_fn = 1;
+                c->pend.constexpr_fn = 1;
                 c->tokens[c->token_pos].type = TK_CONST;
                 /* fall through to the normal function dispatch */
             } else {
@@ -812,8 +812,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         fn->is_external = true;
                         fn->is_prototype = true;
                         fn->is_object = true; /* extern variable, not a function */
-                        fn->is_dllimport = (c->pending_dllimport != 0);
-                        fn->is_dllexport = (c->pending_dllexport != 0);
+                        fn->is_dllimport = (c->pend.dllimport != 0);
+                        fn->is_dllexport = (c->pend.dllexport != 0);
                     }
                     zero_cc_ast_arena_free(&darena);
                     /* Comma declarators share the applied type. */
@@ -882,8 +882,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         fn->is_external = true;
                         fn->is_prototype = true;
                         fn->is_object = true; /* extern variable, not a function */
-                        fn->is_dllimport = (c->pending_dllimport != 0);
-                        fn->is_dllexport = (c->pending_dllexport != 0);
+                        fn->is_dllimport = (c->pend.dllimport != 0);
+                        fn->is_dllexport = (c->pend.dllexport != 0);
                     }
                     /* GNU alias: `extern int b __attribute__((alias("a")));`
                      * - b is a synonym for a's storage.  Register a shadow

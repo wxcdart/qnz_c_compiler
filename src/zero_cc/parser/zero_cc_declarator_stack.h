@@ -979,8 +979,8 @@ static inline bool zero_cc_parse_declarator_internal(
              (strcmp(c->tokens[c->token_pos].str_val, "__zc_ms_abi__") == 0 ||
               strcmp(c->tokens[c->token_pos].str_val, "__zc_sysv_abi__") == 0)))) {
         if (c->tokens[c->token_pos].type == TK_IDENT) {
-            if (strcmp(c->tokens[c->token_pos].str_val, "__zc_ms_abi__") == 0) c->pending_ms_abi = 1;
-            else if (strcmp(c->tokens[c->token_pos].str_val, "__zc_sysv_abi__") == 0) c->pending_ms_abi = 2;
+            if (strcmp(c->tokens[c->token_pos].str_val, "__zc_ms_abi__") == 0) c->pend.ms_abi = 1;
+            else if (strcmp(c->tokens[c->token_pos].str_val, "__zc_sysv_abi__") == 0) c->pend.ms_abi = 2;
             c->token_pos++;
             continue;
         }
@@ -1001,8 +1001,8 @@ static inline bool zero_cc_parse_declarator_internal(
             else if (c->tokens[c->token_pos].type == TK_RESTRICT) ptr_chunk.is_restrict = true;
             else if (c->tokens[c->token_pos].type == TK_ATOMIC) ptr_chunk.is_atomic = true;
             else if (c->tokens[c->token_pos].type == TK_IDENT) {
-                if (strcmp(c->tokens[c->token_pos].str_val, "__zc_ms_abi__") == 0) c->pending_ms_abi = 1;
-                else if (strcmp(c->tokens[c->token_pos].str_val, "__zc_sysv_abi__") == 0) c->pending_ms_abi = 2;
+                if (strcmp(c->tokens[c->token_pos].str_val, "__zc_ms_abi__") == 0) c->pend.ms_abi = 1;
+                else if (strcmp(c->tokens[c->token_pos].str_val, "__zc_sysv_abi__") == 0) c->pend.ms_abi = 2;
             }
             c->token_pos++;
         }
@@ -1111,10 +1111,10 @@ static inline bool zero_cc_parse_declarator_internal(
             ZeroCCDeclaratorChunk fn_chunk;
             memset(&fn_chunk, 0, sizeof(fn_chunk));
             fn_chunk.kind = ZERO_CC_DECL_CHUNK_FUNCTION;
-            if (c->pending_ms_abi == 1) fn_chunk.is_ms_abi = true;
-            else if (c->pending_ms_abi == 2) fn_chunk.is_ms_abi = false;
+            if (c->pend.ms_abi == 1) fn_chunk.is_ms_abi = true;
+            else if (c->pend.ms_abi == 2) fn_chunk.is_ms_abi = false;
             else fn_chunk.is_ms_abi = c->is_win64_abi;
-            c->pending_ms_abi = 0;
+            c->pend.ms_abi = 0;
             bool record_zt = want_param_zt && d->name != NULL &&
                              level == d->name_level && lvl->suffix_count == 0;
             zero_cc_parse_param_list(c, arena, ctx, &fn_chunk, d, record_zt);

@@ -58,7 +58,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
         skip_c23_attributes(c);
         packed_attr |= zero_cc_consume_packed_attr(c);
         if (c->tokens[c->token_pos].type == TK_LBRACE) {
-            if (packed_attr) c->pending_struct_packed = true;
+            if (packed_attr) c->pend.struct_packed = true;
             ZeroCCType st = zero_cc_parse_struct_body(c, is_union);
             /* GNU aligned(N) trailing the struct body:
              * `struct x { ... } __attribute__((aligned(32))) X;`

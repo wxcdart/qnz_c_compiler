@@ -269,9 +269,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     ZeroCCType st; memset(&st, 0, sizeof(st));
     st.tag = is_union ? TYPE_UNION : TYPE_STRUCT;
     bool is_packed = (c->default_pack == 1);
-    if (c->pending_struct_packed) {
+    if (c->pend.struct_packed) {
         is_packed = true;
-        c->pending_struct_packed = false;
+        c->pend.struct_packed = false;
     }
     is_packed |= zero_cc_consume_packed_attr(c);
     int orig_pack = c->default_pack;

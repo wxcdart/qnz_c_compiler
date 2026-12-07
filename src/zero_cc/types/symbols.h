@@ -42,6 +42,44 @@ typedef struct ZeroCCJitState {
     char **argv;                          /* JIT main argv */
 } ZeroCCJitState;
 
+/* Sprint 386: pending declaration attributes, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCPendingAttrs {
+    /* GNU __attribute__((section("name"))): set by the file-scope loop when a
+     * `__zc_section__("name")` marker is found on the current declaration.  Consumed
+     * by add_global_var (objects) and by the function registration (Sprint 108,
+     * functions) to place the entity in the named ELF section (AOT -c). */
+    char section[64];
+
+    /* GNU __attribute__((weak)): set by the file-scope loop when a
+     * `__zc_weak__` marker (preprocessor-emitted for `__attribute__((weak))`)
+     * is found on the current declaration.  Consumed by add_global_var
+     * (objects) and the function registration to mark the entity a weak
+     * ELF symbol (AOT -c), so a later strong definition in another TU wins
+     * at link time (Unity test-framework setup stubs). */
+    int weak;
+
+    /* C23 constexpr: set by the file-scope loop when a `constexpr` keyword
+     * is found on a function declaration.  Consumed by zero_cc_compile_function
+     * to set ZeroCCFunction.is_constexpr, enabling compile-time evaluation
+     * of calls to this function in constant-expression contexts. */
+    int constexpr_fn;
+
+    /* Embedded ISR: set by file-scope loop when __zc_interrupt__ marker is found */
+    int interrupt;
+    char interrupt_mode[32];
+
+    /* Microsoft x64 Calling Convention: 0 = default, 1 = ms_abi, 2 = sysv_abi */
+    int ms_abi;
+    /* Windows PE/COFF declspec attributes */
+    int dllimport;
+    int dllexport;
+    /* Pending GNU __attribute__((packed)) (preprocessor marker
+     * __zc_packed__) seen between the struct/union keyword and the tag:
+     * consumed by the specifier parsers, applied and cleared by the next
+     * zero_cc_parse_struct_body call. */
+    bool struct_packed;
+} ZeroCCPendingAttrs;
+
 /* Sprint 385: diagnostics state, grouped out of ZeroCCCompiler. */
 typedef struct ZeroCCDiagState {
     int had_error;
@@ -140,38 +178,10 @@ typedef struct ZeroCCCompiler {
      * to recover the pre-star base type. */
     int last_type_ptr_depth;
 
-    /* GNU __attribute__((section("name"))): set by the file-scope loop when a
-     * `__zc_section__("name")` marker is found on the current declaration.  Consumed
-     * by add_global_var (objects) and by the function registration (Sprint 108,
-     * functions) to place the entity in the named ELF section (AOT -c). */
-    char pending_section[64];
-
-    /* GNU __attribute__((weak)): set by the file-scope loop when a
-     * `__zc_weak__` marker (preprocessor-emitted for `__attribute__((weak))`)
-     * is found on the current declaration.  Consumed by add_global_var
-     * (objects) and the function registration to mark the entity a weak
-     * ELF symbol (AOT -c), so a later strong definition in another TU wins
-     * at link time (Unity test-framework setup stubs). */
-    int pending_weak;
-
-    /* C23 constexpr: set by the file-scope loop when a `constexpr` keyword
-     * is found on a function declaration.  Consumed by zero_cc_compile_function
-     * to set ZeroCCFunction.is_constexpr, enabling compile-time evaluation
-     * of calls to this function in constant-expression contexts. */
-    int pending_constexpr_fn;
-
-    /* Embedded ISR: set by file-scope loop when __zc_interrupt__ marker is found */
-    int pending_interrupt;
-    char pending_interrupt_mode[32];
-
-    /* Microsoft x64 Calling Convention: 0 = default, 1 = ms_abi, 2 = sysv_abi */
-    int pending_ms_abi;
     bool is_win64_abi;
 
-    /* Windows PE/COFF declspec attributes */
-    int pending_dllimport;
-    int pending_dllexport;
     bool emit_seh;
+    ZeroCCPendingAttrs pend;               /* attributes seen, applied to the next declaration */
 
     ZeroCCSym *locals;
     size_t local_count;
@@ -364,11 +374,6 @@ typedef struct ZeroCCCompiler {
 
     /* Pragma pack alignment (0 = default) */
     int default_pack;
-    /* Pending GNU __attribute__((packed)) (preprocessor marker
-     * __zc_packed__) seen between the struct/union keyword and the tag:
-     * consumed by the specifier parsers, applied and cleared by the next
-     * zero_cc_parse_struct_body call. */
-    bool pending_struct_packed;
     /* #pragma pack events recorded by the tokenizer: from token index
      * pack_ev_tok[i] onward the pack value is pack_ev_val[i]. */
     size_t pack_ev_tok[256];

@@ -242,7 +242,7 @@ bool zero_cc_parse_fn_declarator(
             zero_cc_declarator_get_function_chunk(&d);
         *has_prototype = fc->has_prototype;
         *is_variadic_fn = fc->is_variadic;
-        if (fc->is_ms_abi) c->pending_ms_abi = 1;
+        if (fc->is_ms_abi) c->pend.ms_abi = 1;
         /* Walk the AST param list once (O(n)) - re-walking from the head
          * for each param is O(n^2) and blew the 10s c-torture build budget
          * on limits-fndefn's 100,001-param prototype (31s vs 8s legacy). */
@@ -962,26 +962,26 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             fn->has_prototype = has_prototype;
             fn->is_inline = fn_inline;
             fn->is_static = fn_static;
-            fn->is_constexpr = c->pending_constexpr_fn;
-            fn->is_interrupt = c->pending_interrupt;
-            fn->is_dllimport = (c->pending_dllimport != 0);
-            fn->is_dllexport = (c->pending_dllexport != 0);
-            if (c->pending_ms_abi == 1) fn->is_ms_abi = true;
-            else if (c->pending_ms_abi == 2) fn->is_ms_abi = false;
+            fn->is_constexpr = c->pend.constexpr_fn;
+            fn->is_interrupt = c->pend.interrupt;
+            fn->is_dllimport = (c->pend.dllimport != 0);
+            fn->is_dllexport = (c->pend.dllexport != 0);
+            if (c->pend.ms_abi == 1) fn->is_ms_abi = true;
+            else if (c->pend.ms_abi == 2) fn->is_ms_abi = false;
             else fn->is_ms_abi = c->is_win64_abi;
-            c->pending_ms_abi = 0;
-            if (c->pending_interrupt) {
-                if (strcasecmp(c->pending_interrupt_mode, "FIQ") == 0) {
+            c->pend.ms_abi = 0;
+            if (c->pend.interrupt) {
+                if (strcasecmp(c->pend.interrupt_mode, "FIQ") == 0) {
                     fn->interrupt_mode = 1;
-                } else if (strcasecmp(c->pending_interrupt_mode, "user") == 0 || strcasecmp(c->pending_interrupt_mode, "u") == 0) {
+                } else if (strcasecmp(c->pend.interrupt_mode, "user") == 0 || strcasecmp(c->pend.interrupt_mode, "u") == 0) {
                     fn->interrupt_mode = 2;
-                } else if (strcasecmp(c->pending_interrupt_mode, "supervisor") == 0 || strcasecmp(c->pending_interrupt_mode, "s") == 0) {
+                } else if (strcasecmp(c->pend.interrupt_mode, "supervisor") == 0 || strcasecmp(c->pend.interrupt_mode, "s") == 0) {
                     fn->interrupt_mode = 3;
                 } else {
                     fn->interrupt_mode = 0;
                 }
-                c->pending_interrupt = 0;
-                c->pending_interrupt_mode[0] = '\0';
+                c->pend.interrupt = 0;
+                c->pend.interrupt_mode[0] = '\0';
             }
             fn->align = fn_align;
             if (first_param_count > 0) {
@@ -1018,36 +1018,36 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         fn->col = fn_col;
         /* Sprint 108: GNU __attribute__((section("name"))) on a function.  The
          * file-scope loop already stripped the __zc_section__("name") marker and
-         * recorded the name in c->pending_section.  Record it here so the AOT -c
+         * recorded the name in c->pend.section.  Record it here so the AOT -c
          * emitter places the function's code in the named section.  (The code is
          * still emitted into text_section so JIT execution is unaffected.) */
         fn->section[0] = '\0';
-        if (c->pending_section[0]) {
-            snprintf(fn->section, sizeof(fn->section), "%s", c->pending_section);
+        if (c->pend.section[0]) {
+            snprintf(fn->section, sizeof(fn->section), "%s", c->pend.section);
         }
         /* GNU __attribute__((weak)): STB_WEAK at AOT -c so a strong
          * definition in another TU wins at link time (Unity setup stubs). */
-        fn->is_weak = c->pending_weak;
-        fn->is_interrupt = c->pending_interrupt;
-        fn->is_dllimport = (c->pending_dllimport != 0);
-        fn->is_dllexport = (c->pending_dllexport != 0);
-        if (c->pending_ms_abi == 1) fn->is_ms_abi = true;
-        else if (c->pending_ms_abi == 2) fn->is_ms_abi = false;
+        fn->is_weak = c->pend.weak;
+        fn->is_interrupt = c->pend.interrupt;
+        fn->is_dllimport = (c->pend.dllimport != 0);
+        fn->is_dllexport = (c->pend.dllexport != 0);
+        if (c->pend.ms_abi == 1) fn->is_ms_abi = true;
+        else if (c->pend.ms_abi == 2) fn->is_ms_abi = false;
         else fn->is_ms_abi = c->is_win64_abi;
-        c->pending_ms_abi = 0;
+        c->pend.ms_abi = 0;
         c->lowering.current_func_idx = c->function_count - 1;
-        if (c->pending_interrupt) {
-            if (strcasecmp(c->pending_interrupt_mode, "FIQ") == 0) {
+        if (c->pend.interrupt) {
+            if (strcasecmp(c->pend.interrupt_mode, "FIQ") == 0) {
                 fn->interrupt_mode = 1;
-            } else if (strcasecmp(c->pending_interrupt_mode, "user") == 0 || strcasecmp(c->pending_interrupt_mode, "u") == 0) {
+            } else if (strcasecmp(c->pend.interrupt_mode, "user") == 0 || strcasecmp(c->pend.interrupt_mode, "u") == 0) {
                 fn->interrupt_mode = 2;
-            } else if (strcasecmp(c->pending_interrupt_mode, "supervisor") == 0 || strcasecmp(c->pending_interrupt_mode, "s") == 0) {
+            } else if (strcasecmp(c->pend.interrupt_mode, "supervisor") == 0 || strcasecmp(c->pend.interrupt_mode, "s") == 0) {
                 fn->interrupt_mode = 3;
             } else {
                 fn->interrupt_mode = 0; /* default (machine / IRQ) */
             }
-            c->pending_interrupt = 0;
-            c->pending_interrupt_mode[0] = '\0';
+            c->pend.interrupt = 0;
+            c->pend.interrupt_mode[0] = '\0';
         }
         fn->param_count = param_count;
         fn->return_type = fn_ret_type;
@@ -1060,7 +1060,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         fn->has_prototype = has_prototype;
         fn->is_inline = fn_inline;
         fn->is_static = fn_static;
-        fn->is_constexpr = c->pending_constexpr_fn;
+        fn->is_constexpr = c->pend.constexpr_fn;
         fn->align = fn_align;
         if (param_count > 0) {
             Arena *farena = zero_cc_get_fn_arena(c);

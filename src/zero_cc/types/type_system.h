@@ -365,7 +365,7 @@ typedef struct ZeroCCFunction {
 
     /* C23 constexpr: body token range for compile-time function evaluation.
      * [constexpr_body_start, constexpr_body_end) spans the function body
-     * tokens (including the braces). Set when pending_constexpr_fn is true
+     * tokens (including the braces). Set when pend.constexpr_fn is true
      * and the function has a body. */
     size_t constexpr_body_start;
     size_t constexpr_body_end;
