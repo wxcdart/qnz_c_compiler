@@ -384,8 +384,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
 
     /* 1. BSS calculation */
     size_t bss_size = 0;
-    for (size_t i = 0; i < comp->global_var_count; i++) {
-        ZeroCCGlobalVar *gv = &comp->global_vars[i];
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
         if (gv->is_bss && !gv->is_tls && !gv->lto_eliminated) {
             size_t end = gv->data_offset + gv->size;
             if (end > bss_size) bss_size = end;
@@ -395,8 +395,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     /* 2. Collect Exports (for DLL, or non-static functions if DLL, or __declspec(dllexport)) */
     PeExportItem exports[1024];
     size_t num_exports = 0;
-    for (size_t i = 0; i < comp->function_count; i++) {
-        ZeroCCFunction *f = &comp->functions[i];
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        ZeroCCFunction *f = &comp->syms.functions[i];
         if (!f->name[0] || f->is_prototype || f->is_external || f->is_object || f->lto_eliminated) continue;
         bool do_export = f->is_dllexport || (is_dll && !f->is_static);
         if (do_export && num_exports < 1024) {
@@ -408,8 +408,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             num_exports++;
         }
     }
-    for (size_t i = 0; i < comp->global_var_count; i++) {
-        ZeroCCGlobalVar *gv = &comp->global_vars[i];
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
         if (!gv->name[0] || gv->lto_eliminated || gv->is_tls) continue;
         bool do_export = gv->is_dllexport || (is_dll && !gv->is_static);
         if (do_export && num_exports < 1024) {
@@ -430,8 +430,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     uint32_t entry_offset = 0;
     bool entry_found = false;
     if (is_dll) {
-        for (size_t i = 0; i < comp->function_count; i++) {
-            ZeroCCFunction *f = &comp->functions[i];
+        for (size_t i = 0; i < comp->syms.function_count; i++) {
+            ZeroCCFunction *f = &comp->syms.functions[i];
             if (strcmp(f->name, "DllMain") == 0) {
                 entry_offset = (uint32_t)f->text_offset;
                 entry_found = true;
@@ -439,8 +439,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             }
         }
     } else if (is_gui) {
-        for (size_t i = 0; i < comp->function_count; i++) {
-            ZeroCCFunction *f = &comp->functions[i];
+        for (size_t i = 0; i < comp->syms.function_count; i++) {
+            ZeroCCFunction *f = &comp->syms.functions[i];
             if (strcmp(f->name, "WinMain") == 0) {
                 entry_offset = (uint32_t)f->text_offset;
                 entry_found = true;
@@ -448,8 +448,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             }
         }
         if (!entry_found) {
-            for (size_t i = 0; i < comp->function_count; i++) {
-                ZeroCCFunction *f = &comp->functions[i];
+            for (size_t i = 0; i < comp->syms.function_count; i++) {
+                ZeroCCFunction *f = &comp->syms.functions[i];
                 if (strcmp(f->name, "main") == 0) {
                     entry_offset = (uint32_t)f->text_offset;
                     entry_found = true;
@@ -458,8 +458,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             }
         }
     } else {
-        for (size_t i = 0; i < comp->function_count; i++) {
-            ZeroCCFunction *f = &comp->functions[i];
+        for (size_t i = 0; i < comp->syms.function_count; i++) {
+            ZeroCCFunction *f = &comp->syms.functions[i];
             if (strcmp(f->name, "main") == 0) {
                 entry_offset = (uint32_t)f->text_offset;
                 entry_found = true;
@@ -467,8 +467,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             }
         }
         if (!entry_found) {
-            for (size_t i = 0; i < comp->function_count; i++) {
-                ZeroCCFunction *f = &comp->functions[i];
+            for (size_t i = 0; i < comp->syms.function_count; i++) {
+                ZeroCCFunction *f = &comp->syms.functions[i];
                 if (strcmp(f->name, "WinMain") == 0) {
                     entry_offset = (uint32_t)f->text_offset;
                     entry_found = true;
@@ -582,8 +582,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     if (has_seh) {
         xdata_cap = 4096;
         xdata_buf = (uint8_t *)calloc(1, xdata_cap);
-        for (size_t i = 0; i < comp->function_count; i++) {
-            ZeroCCFunction *f = &comp->functions[i];
+        for (size_t i = 0; i < comp->syms.function_count; i++) {
+            ZeroCCFunction *f = &comp->syms.functions[i];
             if (!f->name[0] || f->is_prototype || f->is_external || f->is_object || f->lto_eliminated) continue;
             if (f->text_size == 0) continue;
             if (num_seh_funcs >= 1024) break;
@@ -1337,8 +1337,8 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     add_coff_symbol(syms, &sym_count, strtab, &strtab_size, ".rdata", 0, 3, 0, ZERO_CC_IMAGE_SYM_CLASS_STATIC);
 
     /* Defined function symbols */
-    for (size_t i = 0; i < comp->function_count; i++) {
-        ZeroCCFunction *fn = &comp->functions[i];
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        ZeroCCFunction *fn = &comp->syms.functions[i];
         if (fn->name[0] && !fn->is_prototype && !fn->is_external && !fn->lto_eliminated) {
             add_coff_symbol(syms, &sym_count, strtab, &strtab_size,
                             fn->name, (uint32_t)fn->text_offset, 1, 0x20, ZERO_CC_IMAGE_SYM_CLASS_EXTERNAL);
@@ -1346,8 +1346,8 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     }
 
     /* Global variable symbols */
-    for (size_t i = 0; i < comp->global_var_count; i++) {
-        ZeroCCGlobalVar *gv = &comp->global_vars[i];
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
         if (gv->name[0] && !gv->alias_target[0] && !gv->lto_eliminated) {
             int16_t sec_num = gv->type.is_const ? 3 : 2;
             add_coff_symbol(syms, &sym_count, strtab, &strtab_size,

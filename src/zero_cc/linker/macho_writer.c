@@ -181,8 +181,8 @@ static bool macho_write_obj_core(const char *filename,
     uint32_t nsyms = 0;
 
     if (comp) {
-        for (size_t i = 0; i < comp->function_count && nsyms < 450; i++) {
-            ZeroCCFunction *fn = &comp->functions[i];
+        for (size_t i = 0; i < comp->syms.function_count && nsyms < 450; i++) {
+            ZeroCCFunction *fn = &comp->syms.functions[i];
             if (!fn->is_prototype && fn->name[0] != '\0') {
                 snprintf(syms[nsyms].name, sizeof(syms[nsyms].name), "_%s", fn->name);
                 syms[nsyms].type = ZERO_CC_N_SECT | ZERO_CC_N_EXT;
@@ -198,8 +198,8 @@ static bool macho_write_obj_core(const char *filename,
                 }
             }
         }
-        for (size_t i = 0; i < comp->global_var_count && nsyms < 450; i++) {
-            ZeroCCGlobalVar *gv = &comp->global_vars[i];
+        for (size_t i = 0; i < comp->syms.global_var_count && nsyms < 450; i++) {
+            ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
             if (gv->name[0] != '\0') {
                 uint8_t sect = 1;
                 if (gv->is_bss && bss_sect > 0) {
@@ -1292,8 +1292,8 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
     size_t data_size = comp->out.data_section.length;
     size_t bss_size = 0;
 
-    for (size_t i = 0; i < comp->global_var_count; i++) {
-        ZeroCCGlobalVar *gv = &comp->global_vars[i];
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
         if (gv->is_bss) {
             size_t end = gv->data_offset + gv->size;
             if (end > bss_size) bss_size = end;
@@ -1302,8 +1302,8 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
 
     /* 2. Locate entry point (_main) */
     uint32_t entry_offset = 0;
-    for (size_t i = 0; i < comp->function_count; i++) {
-        ZeroCCFunction *f = &comp->functions[i];
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        ZeroCCFunction *f = &comp->syms.functions[i];
         if (f->name[0] && strcmp(f->name, "main") == 0) {
             entry_offset = (uint32_t)f->text_offset;
             break;
@@ -1420,9 +1420,9 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
                     }
                 } else if (strncmp(r->target_symbol, "__data_", 7) == 0) {
                     ZeroCCGlobalVar *gv = NULL;
-                    for (size_t g = 0; g < comp->global_var_count; g++) {
-                        if (strcmp(comp->global_vars[g].name, r->target_symbol + 7) == 0) {
-                            gv = &comp->global_vars[g];
+                    for (size_t g = 0; g < comp->syms.global_var_count; g++) {
+                        if (strcmp(comp->syms.global_vars[g].name, r->target_symbol + 7) == 0) {
+                            gv = &comp->syms.global_vars[g];
                             break;
                         }
                     }
@@ -1481,8 +1481,8 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
         uint32_t header_and_cmds_size = (uint32_t)sizeof(ZeroCCMachHeader64) + sizeofcmds;
         uint32_t text_sec_offset = macho_align_up(header_and_cmds_size, 16);
 
-        for (size_t i = 0; i < comp->function_count && nsyms < 60; i++) {
-            ZeroCCFunction *fn = &comp->functions[i];
+        for (size_t i = 0; i < comp->syms.function_count && nsyms < 60; i++) {
+            ZeroCCFunction *fn = &comp->syms.functions[i];
             if (!fn->is_prototype && fn->name[0] != '\0') {
                 snprintf(syms[nsyms].name, sizeof(syms[nsyms].name), "_%s", fn->name);
                 syms[nsyms].type = ZERO_CC_N_SECT | ZERO_CC_N_EXT;
@@ -1552,8 +1552,8 @@ bool zero_cc_macho_write_obj_from_comp(const char *filename, ZeroCCCompiler *com
     size_t data_size = comp->out.data_section.length;
     size_t bss_size = 0;
 
-    for (size_t i = 0; i < comp->global_var_count; i++) {
-        ZeroCCGlobalVar *gv = &comp->global_vars[i];
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
         if (gv->is_bss) {
             size_t end = gv->data_offset + gv->size;
             if (end > bss_size) bss_size = end;

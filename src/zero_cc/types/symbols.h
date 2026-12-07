@@ -316,6 +316,74 @@ typedef struct ZeroCCOutputState {
     size_t data_reloc_count;
 } ZeroCCOutputState;
 
+/* Sprint 394: type, function and global symbol tables, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCSymbolState {
+    ZeroCCTypedef typedefs[ZERO_CC_MAX_TYPEDEFS];
+    size_t typedef_count;
+    size_t fn_typedef_base;
+    ZeroCCStructDef structs[ZERO_CC_MAX_STRUCTS];
+    size_t struct_count;
+    size_t fn_struct_base;
+    /* Struct/union member-array ownership (make asan / LeakSanitizer):
+     * every member array reachable from the live tables or the type pool
+     * at the end of a compilation is RECORDED here (zero_cc_note_members_array)
+     * instead of being freed per-compile - the structs/typedefs tables
+     * persist across compiles, so a per-compile free would dangle an array
+     * the next compile still reads; and an array retired by a redefinition
+     * overwrite is unreachable from the tables by then, so a per-compile
+     * free would leak it.  The list is the single owner: freed exactly once
+     * in zero_cc_compiler_free. */
+    ZeroCCStructMember **members_arrays;
+    size_t members_arrays_count;
+    size_t members_arrays_cap;
+    ZeroCCEnumDef enums[ZERO_CC_MAX_ENUM_DEFS];
+    size_t enum_count;
+    /* Enum constants: open-addressing hash table (string -> value).
+     * Power-of-two capacity; empty slots have name[0] == '\0'.
+     * Grows on load factor > 0.7.  O(1) registration and lookup. */
+    ZeroCCEnumConst *enum_constants;     /* dynamically allocated table */
+    size_t enum_const_capacity;          /* power of two */
+    size_t enum_const_count;             /* active entries */
+    ZeroCCFunction functions[ZERO_CC_MAX_FUNCTIONS];
+    size_t function_count;
+    Arena *fn_arena;                      /* Arena for function parameter slices */
+    /* Function-name hash backing zero_cc_find_function (Sprint 67):
+     * covers entries [0, fn_hash_upto), incrementally updated - the table
+     * is append-only.  Without it, a TU with 100k extern declarations
+     * (c-torture compile/limits-externdecl) pays O(n^2) strcmps. */
+    int32_t *fn_hash;                     /* open addressing; -1 = empty */
+    int32_t *fn_hash_next;                /* same-name chain per entry; -1 end */
+    size_t fn_hash_cap;                   /* power of two */
+    size_t fn_hash_upto;                  /* entries covered by the hash */
+    size_t nested_fn_base;
+    /* Explicit identity for the next zero_cc_lower_ast call: the index in
+     * c->syms.functions of the function whose body is about to be lowered.
+     * When unset, the heuristic (most recently registered non-prototype)
+     * is used. Needed because nested functions registered while PARSING
+     * the enclosing body sit on top of the enclosing function in
+     * c->syms.functions, so the heuristic would capture the nested one (losing
+     * main's implicit-`return 0` init and mis-attributing diagnostics). */
+    bool has_pending_lowering_fn;
+    size_t pending_lowering_fn_idx;
+    /* Set while re-parsing a nested function's body: the by-reference
+     * capture flags of the ENCLOSING function. A nested function capturing
+     * another nested function's by-ref capture POINTER PARAM (same name as
+     * the mirror local that shadows it) must rename that param to a hidden
+     * name, or the duplicate name resolves to the pointer and `x += 4`
+     * lowers as pointer arithmetic (c-torture execute/20061220-1.c). */
+    const bool *enc_byref_captures;
+    size_t enc_capture_count;
+    /* Phase 2: nested function trampoline tracking */
+    size_t nested_trampoline_count;        /* Number of trampolines allocated */
+    /* Global variable table & name hash (Sprint 77: migrated from file-scope globals) */
+    ZeroCCGlobalVar *global_vars;
+    size_t global_var_count;
+    size_t global_var_capacity;
+    size_t g_name_hash_cap;
+    size_t *g_name_hash;
+    uint32_t *g_name_hash_sig;
+} ZeroCCSymbolState;
+
 typedef struct ZeroCCCompiler {
     ZeroCCToken *tokens;
     size_t token_count;
@@ -331,85 +399,22 @@ typedef struct ZeroCCCompiler {
     int tu_index;                         /* Translation unit index in multi-TU builds (default 0) */
     size_t anon_struct_seq;               /* unique name counter for anonymous struct/union definitions */
     ZeroCCType (*parse_struct_body)(struct ZeroCCCompiler *c, bool is_union);
-    ZeroCCTypedef typedefs[ZERO_CC_MAX_TYPEDEFS];
-    size_t typedef_count;
-    size_t fn_typedef_base;
-
-    ZeroCCStructDef structs[ZERO_CC_MAX_STRUCTS];
-    size_t struct_count;
-    size_t fn_struct_base;
-
-    /* Struct/union member-array ownership (make asan / LeakSanitizer):
-     * every member array reachable from the live tables or the type pool
-     * at the end of a compilation is RECORDED here (zero_cc_note_members_array)
-     * instead of being freed per-compile - the structs/typedefs tables
-     * persist across compiles, so a per-compile free would dangle an array
-     * the next compile still reads; and an array retired by a redefinition
-     * overwrite is unreachable from the tables by then, so a per-compile
-     * free would leak it.  The list is the single owner: freed exactly once
-     * in zero_cc_compiler_free. */
-    ZeroCCStructMember **members_arrays;
-    size_t members_arrays_count;
-    size_t members_arrays_cap;
-
-    ZeroCCEnumDef enums[ZERO_CC_MAX_ENUM_DEFS];
-    size_t enum_count;
-
-    /* Enum constants: open-addressing hash table (string -> value).
-     * Power-of-two capacity; empty slots have name[0] == '\0'.
-     * Grows on load factor > 0.7.  O(1) registration and lookup. */
-    ZeroCCEnumConst *enum_constants;     /* dynamically allocated table */
-    size_t enum_const_capacity;          /* power of two */
-    size_t enum_const_count;             /* active entries */
-
-    ZeroCCFunction functions[ZERO_CC_MAX_FUNCTIONS];
-    size_t function_count;
-    Arena *fn_arena;                      /* Arena for function parameter slices */
-
-    /* Function-name hash backing zero_cc_find_function (Sprint 67):
-     * covers entries [0, fn_hash_upto), incrementally updated - the table
-     * is append-only.  Without it, a TU with 100k extern declarations
-     * (c-torture compile/limits-externdecl) pays O(n^2) strcmps. */
-    int32_t *fn_hash;                     /* open addressing; -1 = empty */
-    int32_t *fn_hash_next;                /* same-name chain per entry; -1 end */
-    size_t fn_hash_cap;                   /* power of two */
-    size_t fn_hash_upto;                  /* entries covered by the hash */
-
-    size_t nested_fn_base;
-
-    /* Explicit identity for the next zero_cc_lower_ast call: the index in
-     * c->functions of the function whose body is about to be lowered.
-     * When unset, the heuristic (most recently registered non-prototype)
-     * is used. Needed because nested functions registered while PARSING
-     * the enclosing body sit on top of the enclosing function in
-     * c->functions, so the heuristic would capture the nested one (losing
-     * main's implicit-`return 0` init and mis-attributing diagnostics). */
-    bool has_pending_lowering_fn;
-    size_t pending_lowering_fn_idx;
-
-    /* Set while re-parsing a nested function's body: the by-reference
-     * capture flags of the ENCLOSING function. A nested function capturing
-     * another nested function's by-ref capture POINTER PARAM (same name as
-     * the mirror local that shadows it) must rename that param to a hidden
-     * name, or the duplicate name resolves to the pointer and `x += 4`
-     * lowers as pointer arithmetic (c-torture execute/20061220-1.c). */
-    const bool *enc_byref_captures;
-    size_t enc_capture_count;
-
-    /* Phase 2: nested function trampoline tracking */
-    size_t nested_trampoline_count;        /* Number of trampolines allocated */
+    ZeroCCSymbolState syms;
 
 
 
 
 
-    /* Global variable table & name hash (Sprint 77: migrated from file-scope globals) */
-    ZeroCCGlobalVar *global_vars;
-    size_t global_var_count;
-    size_t global_var_capacity;
-    size_t g_name_hash_cap;
-    size_t *g_name_hash;
-    uint32_t *g_name_hash_sig;
+
+
+
+
+
+
+
+
+
+
 
     /* Register allocator state */
     RegAllocator regalloc;                /* Linear-scan register allocator */

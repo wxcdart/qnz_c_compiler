@@ -178,10 +178,10 @@ static inline ZeroCCSym* zero_cc_add_local(ZeroCCCompiler *c, const char *name, 
 }
 
 static inline Arena *zero_cc_get_fn_arena(ZeroCCCompiler *c) {
-    if (!c->fn_arena) {
-        c->fn_arena = arena_create(4096);
+    if (!c->syms.fn_arena) {
+        c->syms.fn_arena = arena_create(4096);
     }
-    return c->fn_arena;
+    return c->syms.fn_arena;
 }
 
 /* Incrementally extend the function-name hash to cover entries
@@ -190,49 +190,49 @@ static inline Arena *zero_cc_get_fn_arena(ZeroCCCompiler *c) {
  * definition) chain through fn_hash_next.  A capacity overrun rehashes the
  * covered range (rare - capacity doubles). */
 static inline void zero_cc_fn_hash_extend(ZeroCCCompiler *c) {
-    if (c->fn_hash_upto >= c->function_count) return;
-    if (!c->fn_hash) {
-        if (!c->fn_hash_next) {
-            c->fn_hash_next = (int32_t *)malloc(ZERO_CC_MAX_FUNCTIONS * sizeof(int32_t));
-            if (!c->fn_hash_next) { c->fn_hash_upto = c->function_count; return; }
+    if (c->syms.fn_hash_upto >= c->syms.function_count) return;
+    if (!c->syms.fn_hash) {
+        if (!c->syms.fn_hash_next) {
+            c->syms.fn_hash_next = (int32_t *)malloc(ZERO_CC_MAX_FUNCTIONS * sizeof(int32_t));
+            if (!c->syms.fn_hash_next) { c->syms.fn_hash_upto = c->syms.function_count; return; }
         }
         size_t cap = 256;
-        while (cap < c->function_count * 2) cap *= 2;
-        c->fn_hash_cap = cap;
-        c->fn_hash = (int32_t *)calloc(cap, sizeof(int32_t));
-        if (!c->fn_hash) { c->fn_hash_upto = c->function_count; return; }
-        for (size_t i = 0; i < cap; i++) c->fn_hash[i] = -1;
+        while (cap < c->syms.function_count * 2) cap *= 2;
+        c->syms.fn_hash_cap = cap;
+        c->syms.fn_hash = (int32_t *)calloc(cap, sizeof(int32_t));
+        if (!c->syms.fn_hash) { c->syms.fn_hash_upto = c->syms.function_count; return; }
+        for (size_t i = 0; i < cap; i++) c->syms.fn_hash[i] = -1;
     }
-    if (c->function_count * 2 > c->fn_hash_cap) {
-        size_t ncap = c->fn_hash_cap * 2;
-        while (ncap < c->function_count * 2) ncap *= 2;
+    if (c->syms.function_count * 2 > c->syms.fn_hash_cap) {
+        size_t ncap = c->syms.fn_hash_cap * 2;
+        while (ncap < c->syms.function_count * 2) ncap *= 2;
         int32_t *nh = (int32_t *)calloc(ncap, sizeof(int32_t));
-        if (!nh) { c->fn_hash_upto = c->function_count; return; }
+        if (!nh) { c->syms.fn_hash_upto = c->syms.function_count; return; }
         for (size_t i = 0; i < ncap; i++) nh[i] = -1;
-        free(c->fn_hash);
-        c->fn_hash = nh;
-        c->fn_hash_cap = ncap;
-        c->fn_hash_upto = 0;
+        free(c->syms.fn_hash);
+        c->syms.fn_hash = nh;
+        c->syms.fn_hash_cap = ncap;
+        c->syms.fn_hash_upto = 0;
     }
-    uint64_t mask = c->fn_hash_cap - 1;
-    for (size_t i = c->fn_hash_upto; i < c->function_count; i++) {
-        const char *nm = c->functions[i].name;
+    uint64_t mask = c->syms.fn_hash_cap - 1;
+    for (size_t i = c->syms.fn_hash_upto; i < c->syms.function_count; i++) {
+        const char *nm = c->syms.functions[i].name;
         if (!nm || !nm[0]) continue;
-        c->fn_hash_next[i] = -1;
+        c->syms.fn_hash_next[i] = -1;
         size_t b = (size_t)(zero_cc_hash64(nm) & mask);
         size_t same_b = (size_t)-1;
         bool claimed = false;
-        for (size_t probe = 0; probe <= c->fn_hash_cap; probe++) {
-            int32_t cur = c->fn_hash[b];
+        for (size_t probe = 0; probe <= c->syms.fn_hash_cap; probe++) {
+            int32_t cur = c->syms.fn_hash[b];
             if (cur < 0) {
                 /* First empty slot: claim it unless the name is already
                  * chained elsewhere in this probe sequence. */
-                if (same_b == (size_t)-1) c->fn_hash[b] = (int32_t)i;
+                if (same_b == (size_t)-1) c->syms.fn_hash[b] = (int32_t)i;
                 claimed = true;
                 break;
             }
             if (same_b == (size_t)-1 &&
-                strcmp(c->functions[cur].name, nm) == 0) {
+                strcmp(c->syms.functions[cur].name, nm) == 0) {
                 same_b = b;
             }
             b = (b + 1) & mask;
@@ -241,11 +241,11 @@ static inline void zero_cc_fn_hash_extend(ZeroCCCompiler *c) {
         if (same_b != (size_t)-1) {
             /* Same name already hashed (prototype + definition): join its
              * slot chain (newest first); the entry owns no slot of its own. */
-            c->fn_hash_next[i] = c->fn_hash[same_b];
-            c->fn_hash[same_b] = (int32_t)i;
+            c->syms.fn_hash_next[i] = c->syms.fn_hash[same_b];
+            c->syms.fn_hash[same_b] = (int32_t)i;
         }
     }
-    c->fn_hash_upto = c->function_count;
+    c->syms.fn_hash_upto = c->syms.function_count;
 }
 
 static inline ZeroCCFunction* zero_cc_find_function(ZeroCCCompiler *c, const char *name) {
@@ -257,15 +257,15 @@ static inline ZeroCCFunction* zero_cc_find_function(ZeroCCCompiler *c, const cha
      * dlsym() - a wrong target for internal functions. */
     if (!c || !name) return NULL;
     zero_cc_fn_hash_extend(c);
-    if (c->fn_hash && c->fn_hash_cap > 0) {
-        uint64_t mask = c->fn_hash_cap - 1;
+    if (c->syms.fn_hash && c->syms.fn_hash_cap > 0) {
+        uint64_t mask = c->syms.fn_hash_cap - 1;
         size_t b = (size_t)(zero_cc_hash64(name) & mask);
         /* Probe the linear sequence: entries displaced by collisions live
          * past the home bucket; an empty slot ends the search. */
-        for (size_t probe = 0; probe <= c->fn_hash_cap; probe++) {
-            int32_t idx = c->fn_hash[b];
+        for (size_t probe = 0; probe <= c->syms.fn_hash_cap; probe++) {
+            int32_t idx = c->syms.fn_hash[b];
             if (idx < 0) return NULL;
-            if (strcmp(c->functions[idx].name, name) != 0) {
+            if (strcmp(c->syms.functions[idx].name, name) != 0) {
                 b = (b + 1) & mask;
                 continue;
             }
@@ -275,23 +275,23 @@ static inline ZeroCCFunction* zero_cc_find_function(ZeroCCCompiler *c, const cha
             ZeroCCFunction *proto = NULL, *def = NULL;
             size_t guard = 0;
             while (idx >= 0 && guard++ < ZERO_CC_MAX_FUNCTIONS) {
-                if (!c->functions[idx].lto_eliminated) {
-                    if (c->functions[idx].is_prototype) proto = &c->functions[idx];
-                    else def = &c->functions[idx];
+                if (!c->syms.functions[idx].lto_eliminated) {
+                    if (c->syms.functions[idx].is_prototype) proto = &c->syms.functions[idx];
+                    else def = &c->syms.functions[idx];
                 }
-                idx = (idx < ZERO_CC_MAX_FUNCTIONS) ? c->fn_hash_next[idx] : -1;
+                idx = (idx < ZERO_CC_MAX_FUNCTIONS) ? c->syms.fn_hash_next[idx] : -1;
             }
             return def ? def : proto;
         }
         return NULL;
     }
     ZeroCCFunction *proto = NULL;
-    for (size_t i = 0; i < c->function_count; i++) {
-        if (!c->functions[i].lto_eliminated && strcmp(c->functions[i].name, name) == 0) {
-            if (c->functions[i].is_prototype) {
-                if (!proto) proto = &c->functions[i];
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        if (!c->syms.functions[i].lto_eliminated && strcmp(c->syms.functions[i].name, name) == 0) {
+            if (c->syms.functions[i].is_prototype) {
+                if (!proto) proto = &c->syms.functions[i];
             } else {
-                return &c->functions[i];
+                return &c->syms.functions[i];
             }
         }
     }
@@ -326,8 +326,8 @@ static inline bool zero_cc_no_builtin(const ZeroCCCompiler *c, const char *name)
 static inline void zero_cc_fn_set_asm_name(ZeroCCCompiler *c, const char *fn_name,
                                            const char *asm_name) {
     if (!c || !fn_name || !asm_name || !asm_name[0]) return;
-    for (size_t i = 0; i < c->function_count; i++) {
-        ZeroCCFunction *fn = &c->functions[i];
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        ZeroCCFunction *fn = &c->syms.functions[i];
         if (fn->is_tramp_stub || strcmp(fn->name, fn_name) != 0) continue;
         if (fn->asm_name[0] && strcmp(fn->asm_name, asm_name) != 0) continue;
         snprintf(fn->asm_name, sizeof(fn->asm_name), "%s", asm_name);
@@ -338,8 +338,8 @@ static inline ZeroCCFunction* zero_cc_find_function_by_symbol(ZeroCCCompiler *c,
     ZeroCCFunction *fn = zero_cc_find_function(c, name);
     if (fn || !name) return fn;
     if (strncmp(name, "__zf", 4) == 0) {
-        for (size_t i = 0; i < c->function_count; i++) {
-            const ZeroCCFunction *f = &c->functions[i];
+        for (size_t i = 0; i < c->syms.function_count; i++) {
+            const ZeroCCFunction *f = &c->syms.functions[i];
             if (!f->lto_eliminated && f->is_nested && f->nested_sym_name[0] &&
                 strcmp(f->nested_sym_name, name) == 0) {
                 return (ZeroCCFunction *)f;
@@ -352,8 +352,8 @@ static inline ZeroCCFunction* zero_cc_find_function_by_symbol(ZeroCCCompiler *c,
      * A source name may collide with another function's asm label, so
      * prefer a record whose plain name matches over an asm-name match. */
     ZeroCCFunction *asm_match = NULL;
-    for (size_t i = 0; i < c->function_count; i++) {
-        const ZeroCCFunction *f = &c->functions[i];
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        const ZeroCCFunction *f = &c->syms.functions[i];
         if (!f->lto_eliminated && f->asm_name[0] && strcmp(f->asm_name, name) == 0) {
             asm_match = (ZeroCCFunction *)f;
             break;

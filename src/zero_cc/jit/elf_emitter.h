@@ -79,8 +79,8 @@ static inline bool zero_cc_emit_elf_obj(ZeroCCCompiler *c, const char *filepath)
 
     /* Build dynamic symbol table for all functions */
     size_t fn_count = 0;
-    for (size_t i = 0; i < c->function_count; i++) {
-        if (!c->functions[i].is_prototype) fn_count++;
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        if (!c->syms.functions[i].is_prototype) fn_count++;
     }
 
     /* Allocate symbol table: 1 null entry + function entries */
@@ -89,9 +89,9 @@ static inline bool zero_cc_emit_elf_obj(ZeroCCCompiler *c, const char *filepath)
 
     /* Build string table for function names */
     size_t strtab_size = 1;  /* null byte */
-    for (size_t i = 0; i < c->function_count; i++) {
-        if (!c->functions[i].is_prototype) {
-            strtab_size += strlen(c->functions[i].name) + 1;
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        if (!c->syms.functions[i].is_prototype) {
+            strtab_size += strlen(c->syms.functions[i].name) + 1;
         }
     }
 
@@ -104,8 +104,8 @@ static inline bool zero_cc_emit_elf_obj(ZeroCCCompiler *c, const char *filepath)
     size_t str_off = 1;  /* Skip null byte */
 
     /* First pass: add local symbols (static functions) */
-    for (size_t i = 0; i < c->function_count; i++) {
-        ZeroCCFunction *fn = &c->functions[i];
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        ZeroCCFunction *fn = &c->syms.functions[i];
         if (fn->is_prototype) continue;
         if (fn->is_static) {  /* Local symbol */
             size_t name_len = strlen(fn->name);
@@ -120,8 +120,8 @@ static inline bool zero_cc_emit_elf_obj(ZeroCCCompiler *c, const char *filepath)
     }
 
     /* Second pass: add global symbols (non-static functions) */
-    for (size_t i = 0; i < c->function_count; i++) {
-        ZeroCCFunction *fn = &c->functions[i];
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        ZeroCCFunction *fn = &c->syms.functions[i];
         if (fn->is_prototype) continue;
         if (!fn->is_static) {  /* Global symbol */
             size_t name_len = strlen(fn->name);

@@ -756,7 +756,7 @@ static inline ZeroCCFunction *find_fn_for_text_offset(ZeroCCCompiler *comp,
                                                       size_t offset) {
     for (size_t i = 0; i < nreal; i++) {
         size_t fi = order[i];
-        ZeroCCFunction *f = &comp->functions[fi];
+        ZeroCCFunction *f = &comp->syms.functions[fi];
         if (offset >= f->text_offset && offset < extent_end[fi]) {
             return f;
         }
@@ -792,8 +792,8 @@ static inline void resolve_data_reloc_loc(ZeroCCCompiler *comp,
                                           size_t patch_offset,
                                           uint16_t *out_sec_idx,
                                           uint64_t *out_sec_offset) {
-    for (size_t i = 0; i < comp->global_var_count; i++) {
-        ZeroCCGlobalVar *gv = &comp->global_vars[i];
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
         if (!gv->name[0] || gv->alias_target[0] || gv->is_tls || gv->lto_eliminated) continue;
         size_t sz = gv->size ? gv->size : gv->type.size;
         if (patch_offset >= gv->data_offset && patch_offset < gv->data_offset + sz) {
@@ -1044,8 +1044,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
 
     /* If -ffunction-sections is enabled, assign each function to its own section .text.<name> */
     if (comp->opts.function_sections) {
-        for (size_t i = 0; i < comp->function_count; i++) {
-            ZeroCCFunction *f = &comp->functions[i];
+        for (size_t i = 0; i < comp->syms.function_count; i++) {
+            ZeroCCFunction *f = &comp->syms.functions[i];
             if (f->name[0] && !f->is_prototype && !f->is_external && !f->is_object && !f->lto_eliminated) {
                 if (!f->section[0]) {
                     const char *fn_sym = zero_cc_fn_emit_symbol(f);
@@ -1057,8 +1057,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
 
     /* If -fdata-sections is enabled, assign each global variable to .bss.<name>, .rodata.<name>, or .data.<name> */
     if (comp->opts.data_sections) {
-        for (size_t i = 0; i < comp->global_var_count; i++) {
-            ZeroCCGlobalVar *gv = &comp->global_vars[i];
+        for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+            ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
             if (gv->name[0] && !gv->alias_target[0] && !gv->is_tls && !gv->lto_eliminated) {
                 if (!gv->section[0]) {
                     if (gv->is_bss) {
@@ -1075,8 +1075,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
 
     /* Add .text section (if any functions remain in default .text) */
     bool has_default_text = false;
-    for (size_t i = 0; i < comp->function_count; i++) {
-        ZeroCCFunction *f = &comp->functions[i];
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        ZeroCCFunction *f = &comp->syms.functions[i];
         if (f->name[0] && !f->is_prototype && !f->is_external && !f->is_object && !f->lto_eliminated) {
             if (!f->section[0]) { has_default_text = true; break; }
         }
@@ -1105,8 +1105,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
      * the section (and its _Alignas(N) objects) too low (C11 6.7.5). */
     size_t data_align = 8;
     bool has_default_data = false;
-    for (size_t gi = 0; gi < comp->global_var_count; gi++) {
-        ZeroCCGlobalVar *gv = &comp->global_vars[gi];
+    for (size_t gi = 0; gi < comp->syms.global_var_count; gi++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[gi];
         if (gv->is_bss || gv->is_tls || gv->lto_eliminated) continue;
         if (!gv->section[0]) has_default_data = true;
         size_t ga = gv->type.align > 0 ? gv->type.align : 8;
@@ -1125,13 +1125,13 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     size_t bss_total = 0;
     size_t bss_align = 8;
     bool has_default_bss = false;
-    for (size_t i = 0; i < comp->global_var_count; i++) {
-        if (comp->global_vars[i].is_bss && !comp->global_vars[i].is_tls &&
-            !comp->global_vars[i].lto_eliminated) {
-            if (!comp->global_vars[i].section[0]) has_default_bss = true;
-            size_t end = comp->global_vars[i].data_offset + comp->global_vars[i].size + (comp->opts.sanitize_address ? 32 : 0);
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        if (comp->syms.global_vars[i].is_bss && !comp->syms.global_vars[i].is_tls &&
+            !comp->syms.global_vars[i].lto_eliminated) {
+            if (!comp->syms.global_vars[i].section[0]) has_default_bss = true;
+            size_t end = comp->syms.global_vars[i].data_offset + comp->syms.global_vars[i].size + (comp->opts.sanitize_address ? 32 : 0);
             if (end > bss_total) bss_total = end;
-            size_t ga = comp->global_vars[i].type.align > 0 ? comp->global_vars[i].type.align : 8;
+            size_t ga = comp->syms.global_vars[i].type.align > 0 ? comp->syms.global_vars[i].type.align : 8;
             if (ga > bss_align) bss_align = ga;
         }
     }
@@ -1176,7 +1176,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
      * Relocations target the symbol, so every reference resolves to the named
      * section. */
     {
-        size_t gvn = comp->global_var_count;
+        size_t gvn = comp->syms.global_var_count;
         size_t max_ns = gvn + 16;
         char (*ns_names)[64] = calloc(max_ns, 64);
         size_t *ns_size = calloc(max_ns, sizeof(size_t));
@@ -1188,7 +1188,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             for (size_t k = 0; k < max_ns; k++) { ns_size[k] = 0; ns_align[k] = 8; ns_bss[k] = false; ns_rodata[k] = false; }
 
             for (size_t i = 0; i < gvn; i++) {
-                ZeroCCGlobalVar *gv = &comp->global_vars[i];
+                ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
                 if (!gv->name[0] || !gv->section[0] || gv->alias_target[0] || gv->is_tls || gv->lto_eliminated) continue;
                 int si = -1;
                 for (int k = 0; k < ns_count; k++)
@@ -1221,7 +1221,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                     uint8_t *buf = (uint8_t *)calloc(total, 1);
                     if (!buf) continue;
                     for (size_t i = 0; i < gvn; i++) {
-                        ZeroCCGlobalVar *gv = &comp->global_vars[i];
+                        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
                         if (gv->lto_eliminated || strcmp(gv->section, ns_names[k]) != 0) continue;
                         if (!gv->is_bss && gv->size > 0 &&
                             gv->data_offset + gv->size <= comp->out.data_section.length) {
@@ -1251,7 +1251,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
      * The function's extent in text_section is [text_offset, next-function-text_offset)
      * (or to the end of the section for the last one); a contiguous copy preserves
      * the function's internal relative offsets. */
-    size_t fcn = comp->function_count;
+    size_t fcn = comp->syms.function_count;
     size_t max_nts = fcn + 16;
     char (*nts_names)[64] = calloc(max_nts, 64);
     size_t *nts_size = calloc(max_nts, sizeof(size_t));
@@ -1261,7 +1261,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     size_t *order = (size_t *)calloc(fcn ? fcn : 1, sizeof(size_t));
     size_t nreal = 0;
     for (size_t i = 0; i < fcn; i++) {
-        ZeroCCFunction *f = &comp->functions[i];
+        ZeroCCFunction *f = &comp->syms.functions[i];
         if (f->name[0] && !f->is_prototype && !f->is_external && !f->is_object && !f->lto_eliminated) {
             order[nreal++] = i;
         }
@@ -1269,14 +1269,14 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     /* insertion sort by text_offset (n is small) */
     for (size_t i = 1; i < nreal; i++) {
         size_t key = order[i]; size_t j = i;
-        while (j > 0 && comp->functions[order[j - 1]].text_offset > comp->functions[key].text_offset) {
+        while (j > 0 && comp->syms.functions[order[j - 1]].text_offset > comp->syms.functions[key].text_offset) {
             order[j] = order[j - 1]; j--;
         }
         order[j] = key;
     }
     for (size_t i = 0; i < nreal; i++) {
         size_t fi = order[i];
-        size_t end = (i + 1 < nreal) ? comp->functions[order[i + 1]].text_offset
+        size_t end = (i + 1 < nreal) ? comp->syms.functions[order[i + 1]].text_offset
                                      : comp->out.text_section.length;
         extent_end[fi] = end;
     }
@@ -1285,7 +1285,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         /* lay out sectioned functions in named sections (in text_offset order) */
         for (size_t i = 0; i < nreal; i++) {
             size_t fi = order[i];
-            ZeroCCFunction *f = &comp->functions[fi];
+            ZeroCCFunction *f = &comp->syms.functions[fi];
             if (!f->section[0]) continue;
             int si = -1;
             for (int k = 0; k < nts_count; k++)
@@ -1309,7 +1309,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             if (!buf) continue;
             for (size_t i = 0; i < nreal; i++) {
                 size_t fi = order[i];
-                ZeroCCFunction *f = &comp->functions[fi];
+                ZeroCCFunction *f = &comp->syms.functions[fi];
                 if (strcmp(f->section, nts_names[k]) != 0) continue;
                 size_t sz = extent_end[fi] - f->text_offset;
                 if (f->text_offset + sz <= comp->out.text_section.length)
@@ -1357,8 +1357,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     }
 
     /* Add symbols for functions */
-    for (size_t i = 0; i < comp->function_count; i++) {
-        ZeroCCFunction *fn = &comp->functions[i];
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        ZeroCCFunction *fn = &comp->syms.functions[i];
         if (fn->lto_eliminated) continue;
         /* Nested functions may share source names across enclosing
          * functions; they are emitted (and referenced by call relocs) under
@@ -1369,10 +1369,10 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             if (fn->is_prototype) {
                 /* Skip forward prototype if a real definition exists in this TU */
                 bool has_def = false;
-                for (size_t k = 0; k < comp->function_count; k++) {
-                    if (k != i && !comp->functions[k].is_prototype && !comp->functions[k].is_external &&
-                        !comp->functions[k].lto_eliminated &&
-                        strcmp(comp->functions[k].name, fn->name) == 0) {
+                for (size_t k = 0; k < comp->syms.function_count; k++) {
+                    if (k != i && !comp->syms.functions[k].is_prototype && !comp->syms.functions[k].is_external &&
+                        !comp->syms.functions[k].lto_eliminated &&
+                        strcmp(comp->syms.functions[k].name, fn->name) == 0) {
                         has_def = true;
                         break;
                     }
@@ -1443,8 +1443,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     /* Add symbols for global variables (.data / .bss sections) */
     int data_section_idx = data_idx;
     int bss_section_idx = bss_idx;
-    for (size_t i = 0; i < comp->global_var_count; i++) {
-        ZeroCCGlobalVar *gv = &comp->global_vars[i];
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
         if (gv->lto_eliminated) continue;
         if (gv->name[0]) {
             /* GNU alias entry: no storage, no ELF symbol (uses resolve to
@@ -1822,8 +1822,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         for (size_t i = 0; i < comp->out.data_reloc_count; i++) {
             ZeroCCDataReloc *dr = &comp->out.data_relocs[i];
             bool in_elim_gv = false;
-            for (size_t gi = 0; gi < comp->global_var_count; gi++) {
-                const ZeroCCGlobalVar *egv = &comp->global_vars[gi];
+            for (size_t gi = 0; gi < comp->syms.global_var_count; gi++) {
+                const ZeroCCGlobalVar *egv = &comp->syms.global_vars[gi];
                 if (!egv->lto_eliminated || egv->is_bss || egv->is_tls || egv->alias_target[0]) continue;
                 size_t esz = egv->size ? egv->size : egv->type.size;
                 if (dr->data_patch_offset >= egv->data_offset &&
@@ -1846,11 +1846,11 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                               (int64_t)dr->rodata_offset + (int64_t)dr->target_data_offset);
                 }
             } else if (dr->target_kind == 1 && dr->target_global_idx >= 0 &&
-                       dr->target_global_idx < (int)comp->global_var_count) {
+                       dr->target_global_idx < (int)comp->syms.global_var_count) {
                 /* &global: target the global variable's own symbol (value = data_offset).
                  * target_data_offset may carry a member/element extra offset
                  * (`&((arr + N)->member)`) - emitted as the reloc addend. */
-                const char *tname = comp->global_vars[dr->target_global_idx].name;
+                const char *tname = comp->syms.global_vars[dr->target_global_idx].name;
                 int sym_idx = 0;
                 for (int j = 0; j < elf_ctx.symbol_count; j++) {
                     if (strcmp(elf_ctx.strtab + elf_ctx.symbols[j].name_offset, tname) == 0) { sym_idx = j + 1; break; }
@@ -1858,7 +1858,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 if (sym_idx > 0) {
                     int64_t extra = (dr->target_data_offset == (size_t)-1) ? 0 :
                                     (int64_t)dr->target_data_offset -
-                                    (int64_t)comp->global_vars[dr->target_global_idx].data_offset;
+                                    (int64_t)comp->syms.global_vars[dr->target_global_idx].data_offset;
                     elf_writer_add_relocation(&elf_ctx, d_sec, d_off,
                                               sym_idx, reloc_type_data_abs, extra);
                 }

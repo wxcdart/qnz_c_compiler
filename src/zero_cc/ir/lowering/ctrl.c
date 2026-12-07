@@ -317,7 +317,7 @@ void lower_stmt_goto(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
     }
     if (!node->s.str) return;
 
-    ZeroCCFunction *cur = &c->functions[c->lowering.current_func_idx];
+    ZeroCCFunction *cur = &c->syms.functions[c->lowering.current_func_idx];
     if (cur->is_nested && cur->goto_pair_count > 0) {
         const char *nm = node->s.str;
         bool own = false;
@@ -330,12 +330,12 @@ void lower_stmt_goto(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             for (size_t ai = cur->nested_enclosing_fn_idx;
                  ai != (size_t)-1 && chain_n < 64; ) {
                 chain[chain_n++] = ai;
-                if (!c->functions[ai].is_nested) break;
-                ai = c->functions[ai].nested_enclosing_fn_idx;
+                if (!c->syms.functions[ai].is_nested) break;
+                ai = c->syms.functions[ai].nested_enclosing_fn_idx;
             }
             for (int ci = 0; ci < chain_n; ci++) {
                 size_t ai = chain[ci];
-                ZeroCCFunction *af = &c->functions[ai];
+                ZeroCCFunction *af = &c->syms.functions[ai];
                 for (int li = 0; li < af->nl_label_count; li++) {
                     if (!af->nl_labels[li] || strcmp(af->nl_labels[li], nm) != 0) continue;
                     int pair = chain_n - 1 - ci;

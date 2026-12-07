@@ -374,7 +374,7 @@ typedef struct ZeroCCFunction {
      * Captured variables are passed as additional leading parameters to the
      * nested function, avoiding stack-slot issues with register-allocated
      * enclosing variables. */
-    size_t nested_enclosing_fn_idx;         /* Index of enclosing function in c->functions, or (size_t)-1 */
+    size_t nested_enclosing_fn_idx;         /* Index of enclosing function in c->syms.functions, or (size_t)-1 */
     size_t nested_captured_count;           /* Number of captured variables (leading hidden params) */
     size_t *nested_captured_indices;        /* Arena-allocated array: indices into enclosing_local_snapshot */
     ZeroCCSym *enclosing_local_snapshot;    /* Copy of enclosing function's locals for type lookup */
@@ -399,7 +399,7 @@ typedef struct ZeroCCFunction {
     char tramp_stub_name[128];              /* "" when no trampoline (no captures) */
     char tramp_ctx_name[128];
     size_t tramp_ctx_size;
-    int tramp_stub_fn_idx;                  /* c->functions index of the stub, -1 = none */
+    int tramp_stub_fn_idx;                  /* c->syms.functions index of the stub, -1 = none */
     bool is_tramp_stub;                      /* this entry IS a trampoline stub (no AST body) */
 
     /* Sprint 99: nonlocal goto (goto to a label in an ANCESTOR function).
@@ -458,7 +458,7 @@ typedef struct ZeroCCFunction {
 
     /* Sprint 217: Function Cloning & IPCP Specialization */
     bool is_clone;                           /* Specialized clone of another function */
-    size_t clone_orig_fn_idx;                /* Index of original function in c->functions */
+    size_t clone_orig_fn_idx;                /* Index of original function in c->syms.functions */
     int call_count;                          /* Direct call site count */
     bool is_addr_taken;                      /* Function address was taken */
     bool has_specialized_clones;             /* Original function has spawned specialized clones */

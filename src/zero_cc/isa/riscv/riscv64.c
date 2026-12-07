@@ -16,8 +16,8 @@ static void riscv64_emit_leave(ZeroCCCompiler *c);                              
 void riscv64_emit_ret(ZeroCCCompiler *c);                                        /* fwd */
 
 static void riscv64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t callee_save_mask) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
     if (c->lowering.is_frameless && !is_isr) return;
@@ -104,8 +104,8 @@ static void riscv64_emit_epilogue(ZeroCCCompiler *c) {
 }
 
 static void riscv64_emit_leave(ZeroCCCompiler *c) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
     if (!c->lowering.is_frameless) {
@@ -560,8 +560,8 @@ static void riscv_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) {
 }
 
 void riscv64_emit_ret(ZeroCCCompiler *c) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     if (cur_fn && cur_fn->is_interrupt) {
         if (cur_fn->interrupt_mode == 2) {
             riscv_emit_u32(c, 0x00200073); /* uret */

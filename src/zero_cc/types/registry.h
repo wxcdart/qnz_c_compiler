@@ -7,10 +7,10 @@
 
 /* Struct Registry */
 static inline void zero_cc_register_struct(ZeroCCCompiler *c, const char *name, ZeroCCType type) {
-    size_t start = c ? c->fn_struct_base : 0;
-    for (size_t i = start; c && i < c->struct_count; i++) {
-        if (strcmp(c->structs[i].name, name) == 0) {
-            ZeroCCType *prev = &c->structs[i].type;
+    size_t start = c ? c->syms.fn_struct_base : 0;
+    for (size_t i = start; c && i < c->syms.struct_count; i++) {
+        if (strcmp(c->syms.structs[i].name, name) == 0) {
+            ZeroCCType *prev = &c->syms.structs[i].type;
             /* Block-scope tag redefinition (C11 6.7.2.1 / GCC extension):
              * identical redefinitions and incomplete->complete transitions
              * are fine. A DIFFERENT layout under the same tag in sibling
@@ -49,22 +49,22 @@ static inline void zero_cc_register_struct(ZeroCCCompiler *c, const char *name, 
              * list so zero_cc_compiler_free releases it (make asan / LSan:
              * the redefinition-rejection path leaked 1664 B). */
             zero_cc_note_members_array(c, prev->members);
-            c->structs[i].type = type;
+            c->syms.structs[i].type = type;
             return;
         }
     }
-    if (c && c->struct_count < ZERO_CC_MAX_STRUCTS) {
-        snprintf(c->structs[c->struct_count].name, 128, "%s", name);
-        c->structs[c->struct_count].type = type;
-        c->struct_count++;
+    if (c && c->syms.struct_count < ZERO_CC_MAX_STRUCTS) {
+        snprintf(c->syms.structs[c->syms.struct_count].name, 128, "%s", name);
+        c->syms.structs[c->syms.struct_count].type = type;
+        c->syms.struct_count++;
     }
 }
 
 static inline ZeroCCType* zero_cc_find_struct(ZeroCCCompiler *c, const char *name) {
     if (!c) return NULL;
-    for (size_t i = c->struct_count; i > 0; i--) {
-        if (strcmp(c->structs[i - 1].name, name) == 0) {
-            return &c->structs[i - 1].type;
+    for (size_t i = c->syms.struct_count; i > 0; i--) {
+        if (strcmp(c->syms.structs[i - 1].name, name) == 0) {
+            return &c->syms.structs[i - 1].type;
         }
     }
     return NULL;
@@ -101,34 +101,34 @@ static inline void zero_cc_type_sync_struct(ZeroCCType *t, const char *name, con
 
 static inline void zero_cc_sync_typedefs_with_struct(ZeroCCCompiler *c, const char *name, const ZeroCCType *complete) {
     if (!c || !name || name[0] == '\0' || !complete) return;
-    for (size_t i = 0; i < c->typedef_count; i++) {
-        zero_cc_type_sync_struct(&c->typedefs[i].type, name, complete);
+    for (size_t i = 0; i < c->syms.typedef_count; i++) {
+        zero_cc_type_sync_struct(&c->syms.typedefs[i].type, name, complete);
     }
 }
 
 /* Typedef Registry */
 static inline void zero_cc_register_typedef(ZeroCCCompiler *c, const char *alias, ZeroCCType type) {
-    size_t start = c ? c->fn_typedef_base : 0;
-    for (size_t i = start; c && i < c->typedef_count; i++) {
-        if (strcmp(c->typedefs[i].alias, alias) == 0) {
+    size_t start = c ? c->syms.fn_typedef_base : 0;
+    for (size_t i = start; c && i < c->syms.typedef_count; i++) {
+        if (strcmp(c->syms.typedefs[i].alias, alias) == 0) {
             /* Retired-array recording: see zero_cc_register_struct. */
-            zero_cc_note_members_array(c, c->typedefs[i].type.members);
-            c->typedefs[i].type = type;
+            zero_cc_note_members_array(c, c->syms.typedefs[i].type.members);
+            c->syms.typedefs[i].type = type;
             return;
         }
     }
-    if (c && c->typedef_count < ZERO_CC_MAX_TYPEDEFS) {
-        snprintf(c->typedefs[c->typedef_count].alias, 128, "%s", alias);
-        c->typedefs[c->typedef_count].type = type;
-        c->typedef_count++;
+    if (c && c->syms.typedef_count < ZERO_CC_MAX_TYPEDEFS) {
+        snprintf(c->syms.typedefs[c->syms.typedef_count].alias, 128, "%s", alias);
+        c->syms.typedefs[c->syms.typedef_count].type = type;
+        c->syms.typedef_count++;
     }
 }
 
 static inline ZeroCCType* zero_cc_find_typedef(ZeroCCCompiler *c, const char *alias) {
     if (!c) return NULL;
-    for (size_t i = c->typedef_count; i > 0; i--) {
-        if (strcmp(c->typedefs[i - 1].alias, alias) == 0) {
-            return &c->typedefs[i - 1].type;
+    for (size_t i = c->syms.typedef_count; i > 0; i--) {
+        if (strcmp(c->syms.typedefs[i - 1].alias, alias) == 0) {
+            return &c->syms.typedefs[i - 1].type;
         }
     }
     return NULL;
@@ -156,23 +156,23 @@ static inline bool zero_cc_token_is_complex_inner_base(ZeroCCCompiler *c, size_t
 
 /* Enum Type Registry */
 static inline void zero_cc_register_enum(ZeroCCCompiler *c, const char *name, ZeroCCType type) {
-    for (size_t i = 0; i < c->enum_count; i++) {
-        if (strcmp(c->enums[i].name, name) == 0) {
-            c->enums[i].type = type;
+    for (size_t i = 0; i < c->syms.enum_count; i++) {
+        if (strcmp(c->syms.enums[i].name, name) == 0) {
+            c->syms.enums[i].type = type;
             return;
         }
     }
-    if (c->enum_count < ZERO_CC_MAX_ENUM_DEFS) {
-        snprintf(c->enums[c->enum_count].name, 128, "%s", name);
-        c->enums[c->enum_count].type = type;
-        c->enum_count++;
+    if (c->syms.enum_count < ZERO_CC_MAX_ENUM_DEFS) {
+        snprintf(c->syms.enums[c->syms.enum_count].name, 128, "%s", name);
+        c->syms.enums[c->syms.enum_count].type = type;
+        c->syms.enum_count++;
     }
 }
 
 static inline ZeroCCType* zero_cc_find_enum(ZeroCCCompiler *c, const char *name) {
-    for (size_t i = 0; i < c->enum_count; i++) {
-        if (strcmp(c->enums[i].name, name) == 0) {
-            return &c->enums[i].type;
+    for (size_t i = 0; i < c->syms.enum_count; i++) {
+        if (strcmp(c->syms.enums[i].name, name) == 0) {
+            return &c->syms.enums[i].type;
         }
     }
     return NULL;
@@ -190,21 +190,21 @@ static inline size_t enum_const_hash(const char *name, size_t capacity) {
 }
 
 static inline void enum_const_table_init(ZeroCCCompiler *c) {
-    if (c->enum_const_capacity) return; /* already initialized */
-    c->enum_const_capacity = 256;
-    c->enum_constants = (ZeroCCEnumConst *)calloc(c->enum_const_capacity,
+    if (c->syms.enum_const_capacity) return; /* already initialized */
+    c->syms.enum_const_capacity = 256;
+    c->syms.enum_constants = (ZeroCCEnumConst *)calloc(c->syms.enum_const_capacity,
                                                  sizeof(ZeroCCEnumConst));
-    c->enum_const_count = 0;
+    c->syms.enum_const_count = 0;
 }
 
 static inline void enum_const_table_reset(ZeroCCCompiler *c) {
     /* Reuse allocated table, just clear entries */
-    if (c->enum_constants) {
-        for (size_t i = 0; i < c->enum_const_capacity; i++) {
-            c->enum_constants[i].name[0] = '\0';
+    if (c->syms.enum_constants) {
+        for (size_t i = 0; i < c->syms.enum_const_capacity; i++) {
+            c->syms.enum_constants[i].name[0] = '\0';
         }
     }
-    c->enum_const_count = 0;
+    c->syms.enum_const_count = 0;
 }
 
 static inline void enum_const_table_grow(ZeroCCCompiler *c);
@@ -212,19 +212,19 @@ static inline void enum_const_table_grow(ZeroCCCompiler *c);
 static inline void zero_cc_register_enum_const(ZeroCCCompiler *c, const char *name, int64_t val) {
     enum_const_table_init(c);
     /* Check load factor before insertion */
-    if (c->enum_const_count * 10 >= c->enum_const_capacity * 7) {
+    if (c->syms.enum_const_count * 10 >= c->syms.enum_const_capacity * 7) {
         enum_const_table_grow(c);
     }
-    size_t idx = enum_const_hash(name, c->enum_const_capacity);
-    for (size_t probe = 0; probe < c->enum_const_capacity; probe++) {
-        size_t pos = (idx + probe) & (c->enum_const_capacity - 1);
-        if (c->enum_constants[pos].name[0] == '\0' ||
-            strcmp(c->enum_constants[pos].name, name) == 0) {
-            if (c->enum_constants[pos].name[0] == '\0') {
-                c->enum_const_count++;
+    size_t idx = enum_const_hash(name, c->syms.enum_const_capacity);
+    for (size_t probe = 0; probe < c->syms.enum_const_capacity; probe++) {
+        size_t pos = (idx + probe) & (c->syms.enum_const_capacity - 1);
+        if (c->syms.enum_constants[pos].name[0] == '\0' ||
+            strcmp(c->syms.enum_constants[pos].name, name) == 0) {
+            if (c->syms.enum_constants[pos].name[0] == '\0') {
+                c->syms.enum_const_count++;
             }
-            snprintf(c->enum_constants[pos].name, 128, "%s", name);
-            c->enum_constants[pos].value = val;
+            snprintf(c->syms.enum_constants[pos].name, 128, "%s", name);
+            c->syms.enum_constants[pos].value = val;
             return;
         }
     }
@@ -234,12 +234,12 @@ static inline void zero_cc_register_enum_const(ZeroCCCompiler *c, const char *na
 }
 
 static inline void enum_const_table_grow(ZeroCCCompiler *c) {
-    size_t old_cap = c->enum_const_capacity;
-    ZeroCCEnumConst *old_table = c->enum_constants;
+    size_t old_cap = c->syms.enum_const_capacity;
+    ZeroCCEnumConst *old_table = c->syms.enum_constants;
     size_t new_cap = old_cap ? old_cap * 2 : 256;
-    c->enum_constants = (ZeroCCEnumConst *)calloc(new_cap, sizeof(ZeroCCEnumConst));
-    c->enum_const_capacity = new_cap;
-    c->enum_const_count = 0;
+    c->syms.enum_constants = (ZeroCCEnumConst *)calloc(new_cap, sizeof(ZeroCCEnumConst));
+    c->syms.enum_const_capacity = new_cap;
+    c->syms.enum_const_count = 0;
     if (old_table) {
         for (size_t i = 0; i < old_cap; i++) {
             if (old_table[i].name[0] != '\0') {
@@ -251,13 +251,13 @@ static inline void enum_const_table_grow(ZeroCCCompiler *c) {
 }
 
 static inline ZeroCCEnumConst* zero_cc_find_enum_const(ZeroCCCompiler *c, const char *name) {
-    if (!c->enum_constants || c->enum_const_count == 0) return NULL;
-    size_t idx = enum_const_hash(name, c->enum_const_capacity);
-    for (size_t probe = 0; probe < c->enum_const_capacity; probe++) {
-        size_t pos = (idx + probe) & (c->enum_const_capacity - 1);
-        if (c->enum_constants[pos].name[0] == '\0') return NULL; /* empty slot */
-        if (strcmp(c->enum_constants[pos].name, name) == 0) {
-            return &c->enum_constants[pos];
+    if (!c->syms.enum_constants || c->syms.enum_const_count == 0) return NULL;
+    size_t idx = enum_const_hash(name, c->syms.enum_const_capacity);
+    for (size_t probe = 0; probe < c->syms.enum_const_capacity; probe++) {
+        size_t pos = (idx + probe) & (c->syms.enum_const_capacity - 1);
+        if (c->syms.enum_constants[pos].name[0] == '\0') return NULL; /* empty slot */
+        if (strcmp(c->syms.enum_constants[pos].name, name) == 0) {
+            return &c->syms.enum_constants[pos];
         }
     }
     return NULL;

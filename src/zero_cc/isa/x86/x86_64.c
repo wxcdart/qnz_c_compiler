@@ -202,8 +202,8 @@ static void x86_emit_frame_teardown(ZeroCCCompiler *c) {
 
 static void x86_emit_epilogue(ZeroCCCompiler *c) {
     bool wide_ret = false;
-    if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
-        const ZeroCCType *rt = &c->functions[c->lowering.current_func_idx].return_type;
+    if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
+        const ZeroCCType *rt = &c->syms.functions[c->lowering.current_func_idx].return_type;
         wide_ret = zero_cc_abi_vec256_in_ymm_cur(c, rt) || zero_cc_abi_vec512_in_zmm_cur(c, rt);
     }
     if (c->lowering.fn_dirty_upper && !wide_ret) {

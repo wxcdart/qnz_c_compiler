@@ -548,7 +548,7 @@ static bool lu_analyze(ZeroCCCompiler *c, const LoopAnalysisState *state,
                          * nonlocal-goto it; the OP_NONLOCAL_GOTO resolves
                          * against this function's compiled label indices, so
                          * re-labeling the loop would break it. */
-                        ZeroCCFunction *fn = &c->functions[c->lowering.current_func_idx];
+                        ZeroCCFunction *fn = &c->syms.functions[c->lowering.current_func_idx];
                         for (int i = 0; i < fn->nl_label_count && hdr_ok; i++) {
                             int p = lu_label_pos(lmap, lmap_n, fn->nl_label_ir[i]);
                             if (p >= H && p <= E) hdr_ok = false;

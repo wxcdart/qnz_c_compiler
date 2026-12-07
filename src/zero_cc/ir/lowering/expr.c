@@ -269,9 +269,9 @@ int zc_bf16_init_bits(ZeroCCCompiler *c, int val_temp) {
  * ------------------------------------------------------------------- */
 
 static void zc_register_half_helper(ZeroCCCompiler *c, const char *fn) {
-    if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
         !zero_cc_find_function(c, fn)) {
-        ZeroCCFunction *zfn = &c->functions[c->function_count++];
+        ZeroCCFunction *zfn = &c->syms.functions[c->syms.function_count++];
         memset(zfn, 0, sizeof(*zfn));
         snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
         zfn->text_offset = 0;

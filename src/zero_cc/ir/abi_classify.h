@@ -216,24 +216,24 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
 
 static inline bool zero_cc_abi_vec256_in_ymm_cur(const ZeroCCCompiler *c, const ZeroCCType *type) {
     bool is_ms = false;
-    if (c && c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
-        is_ms = c->functions[c->lowering.current_func_idx].is_ms_abi;
+    if (c && c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
+        is_ms = c->syms.functions[c->lowering.current_func_idx].is_ms_abi;
     }
     return zero_cc_abi_vec256_in_ymm(c, type, is_ms);
 }
 
 static inline bool zero_cc_abi_vec512_in_zmm_cur(const ZeroCCCompiler *c, const ZeroCCType *type) {
     bool is_ms = false;
-    if (c && c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
-        is_ms = c->functions[c->lowering.current_func_idx].is_ms_abi;
+    if (c && c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
+        is_ms = c->syms.functions[c->lowering.current_func_idx].is_ms_abi;
     }
     return zero_cc_abi_vec512_in_zmm(c, type, is_ms);
 }
 
 static inline bool zero_cc_abi_type_uses_sret(const ZeroCCCompiler *c, const ZeroCCType *type) {
     bool is_ms = false;
-    if (c && c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
-        is_ms = c->functions[c->lowering.current_func_idx].is_ms_abi;
+    if (c && c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
+        is_ms = c->syms.functions[c->lowering.current_func_idx].is_ms_abi;
     }
     return zero_cc_abi_type_uses_sret_fn(c, type, is_ms);
 }

@@ -243,7 +243,7 @@ int zc_lower_expr_label_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
          * carry the owner's function index; the MC layer resolves the
          * text offset through user_label_offsets (same table as
          * OP_NONLOCAL_GOTO). */
-        ZeroCCFunction *cur_la = &c->functions[c->lowering.current_func_idx];
+        ZeroCCFunction *cur_la = &c->syms.functions[c->lowering.current_func_idx];
         bool la_own = false;
         for (int li = 0; li < cur_la->nl_label_count; li++) {
             if (cur_la->nl_labels[li] && strcmp(cur_la->nl_labels[li], node->s.str) == 0) {
@@ -260,11 +260,11 @@ int zc_lower_expr_label_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
             for (size_t ai = cur_la->nested_enclosing_fn_idx;
                  ai != (size_t)-1 && la_n < 64; ) {
                 la_chain[la_n++] = ai;
-                if (!c->functions[ai].is_nested) break;
-                ai = c->functions[ai].nested_enclosing_fn_idx;
+                if (!c->syms.functions[ai].is_nested) break;
+                ai = c->syms.functions[ai].nested_enclosing_fn_idx;
             }
             for (int ci = 0; ci < la_n && !la_found_ancestor; ci++) {
-                ZeroCCFunction *af = &c->functions[la_chain[ci]];
+                ZeroCCFunction *af = &c->syms.functions[la_chain[ci]];
                 for (int li = 0; li < af->nl_label_count; li++) {
                     if (!af->nl_labels[li] || strcmp(af->nl_labels[li], node->s.str) != 0) continue;
                     la_found_ancestor = true;

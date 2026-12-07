@@ -93,33 +93,33 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
      * earlier TU also defines as a static would resolve by name to the
      * first copy - rare, and unobservable in the current corpus.) */
     size_t dup_text_base = zero_cc_align_up(base->out.text_section.length, 16);
-    for (size_t i = 0; i < tu->function_count; i++) {
-        if (tu->functions[i].is_prototype || tu->functions[i].lto_eliminated) continue;
-        ZeroCCFunction *prev = zero_cc_find_function(base, tu->functions[i].name);
+    for (size_t i = 0; i < tu->syms.function_count; i++) {
+        if (tu->syms.functions[i].is_prototype || tu->syms.functions[i].lto_eliminated) continue;
+        ZeroCCFunction *prev = zero_cc_find_function(base, tu->syms.functions[i].name);
         if (prev && !prev->is_prototype && !prev->lto_eliminated) {
-            if (prev->is_static || tu->functions[i].is_static) {
+            if (prev->is_static || tu->syms.functions[i].is_static) {
                 /* Internal linkage on at least one side: no cross-TU
                  * collision (ELF local symbols); keep both copies. */
                 continue;
             }
-            if (!prev->is_weak && !tu->functions[i].is_weak) {
+            if (!prev->is_weak && !tu->syms.functions[i].is_weak) {
                 snprintf(err, errsz, "multiple definition of '%s' (first in an earlier input file)",
-                         tu->functions[i].name);
+                         tu->syms.functions[i].name);
                 return -1;
             }
-            if (prev->is_weak && !tu->functions[i].is_weak) {
+            if (prev->is_weak && !tu->syms.functions[i].is_weak) {
                 /* Strong beats weak: the appended copy of the strong
                  * definition wins; re-point the (first-found) symbol entry
                  * at it.  Signatures match by C name-identity, so the
                  * stale param metadata on the entry stays valid. */
-                prev->text_offset = dup_text_base + tu->functions[i].text_offset;
+                prev->text_offset = dup_text_base + tu->syms.functions[i].text_offset;
                 prev->is_weak = 0;
             }
         }
     }
 
     /* Capacity headroom for the merged tables. */
-    if (base->function_count + tu->function_count > ZERO_CC_MAX_FUNCTIONS) {
+    if (base->syms.function_count + tu->syms.function_count > ZERO_CC_MAX_FUNCTIONS) {
         snprintf(err, errsz, "too many functions for multi-TU image (max %d)", ZERO_CC_MAX_FUNCTIONS);
         return -1;
     }
@@ -155,13 +155,13 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
     /* Isolate internal-linkage (static) functions and globals from non-0 TUs
      * so merged JIT lookup by name never collides with earlier TUs. */
     if (tu->tu_index > 0) {
-        size_t s_cap = tu->function_count + tu->global_var_count;
+        size_t s_cap = tu->syms.function_count + tu->syms.global_var_count;
         char (*s_old)[128] = s_cap ? (char (*)[128])malloc(s_cap * 128) : NULL;
         char (*s_new)[128] = s_cap ? (char (*)[128])malloc(s_cap * 128) : NULL;
         size_t s_count = 0;
         if (s_old && s_new) {
-            for (size_t i = 0; i < tu->function_count; i++) {
-                ZeroCCFunction *fn = &tu->functions[i];
+            for (size_t i = 0; i < tu->syms.function_count; i++) {
+                ZeroCCFunction *fn = &tu->syms.functions[i];
                 if (!fn->is_static || fn->lto_eliminated || fn->is_nested || fn->is_tramp_stub) continue;
                 const char *emit = zero_cc_fn_emit_symbol(fn);
                 if (!emit || !emit[0]) continue;
@@ -179,8 +179,8 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
                     snprintf(fn->asm_name, sizeof(fn->asm_name), "%s", s_new[k]);
                 }
             }
-            for (size_t g = 0; g < tu->global_var_count; g++) {
-                ZeroCCGlobalVar *gv = &tu->global_vars[g];
+            for (size_t g = 0; g < tu->syms.global_var_count; g++) {
+                ZeroCCGlobalVar *gv = &tu->syms.global_vars[g];
                 if (!gv->is_static || gv->lto_eliminated || !gv->name[0]) continue;
                 size_t k = 0;
                 for (; k < s_count; k++) {
@@ -218,29 +218,29 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
     }
 
     /* Functions: re-base text_offset and append (skipping LTO-eliminated entries). */
-    for (size_t i = 0; i < tu->function_count; i++) {
-        if (tu->functions[i].lto_eliminated) continue;
-        base->functions[base->function_count] = tu->functions[i];
-        base->functions[base->function_count].lto_locals = NULL;
-        base->functions[base->function_count].lto_local_count = 0;
-        base->functions[base->function_count].param_dim_arena = NULL;
-        if (tu->functions[i].param_count > 0 && tu->functions[i].param_types) {
+    for (size_t i = 0; i < tu->syms.function_count; i++) {
+        if (tu->syms.functions[i].lto_eliminated) continue;
+        base->syms.functions[base->syms.function_count] = tu->syms.functions[i];
+        base->syms.functions[base->syms.function_count].lto_locals = NULL;
+        base->syms.functions[base->syms.function_count].lto_local_count = 0;
+        base->syms.functions[base->syms.function_count].param_dim_arena = NULL;
+        if (tu->syms.functions[i].param_count > 0 && tu->syms.functions[i].param_types) {
             Arena *farena = zero_cc_get_fn_arena(base);
-            base->functions[base->function_count].param_names =
-                (const char **)arena_alloc(farena, tu->functions[i].param_count * sizeof(const char *));
-            base->functions[base->function_count].param_types =
-                (ZeroCCType *)arena_alloc(farena, tu->functions[i].param_count * sizeof(ZeroCCType));
-            for (size_t p = 0; p < tu->functions[i].param_count; p++) {
-                base->functions[base->function_count].param_names[p] =
-                    tu->functions[i].param_names && tu->functions[i].param_names[p]
-                        ? zero_cc_intern_string(base, tu->functions[i].param_names[p])
+            base->syms.functions[base->syms.function_count].param_names =
+                (const char **)arena_alloc(farena, tu->syms.functions[i].param_count * sizeof(const char *));
+            base->syms.functions[base->syms.function_count].param_types =
+                (ZeroCCType *)arena_alloc(farena, tu->syms.functions[i].param_count * sizeof(ZeroCCType));
+            for (size_t p = 0; p < tu->syms.functions[i].param_count; p++) {
+                base->syms.functions[base->syms.function_count].param_names[p] =
+                    tu->syms.functions[i].param_names && tu->syms.functions[i].param_names[p]
+                        ? zero_cc_intern_string(base, tu->syms.functions[i].param_names[p])
                         : "";
-                base->functions[base->function_count].param_types[p] =
-                    tu->functions[i].param_types[p];
+                base->syms.functions[base->syms.function_count].param_types[p] =
+                    tu->syms.functions[i].param_types[p];
             }
         }
-        base->functions[base->function_count].text_offset += text_base;
-        base->function_count++;
+        base->syms.functions[base->syms.function_count].text_offset += text_base;
+        base->syms.function_count++;
     }
 
     /* Call/data relocations: shift the patch site by the text base. The
@@ -264,7 +264,7 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
     /* .data pointer initializers: patch site by data base; rodata targets
      * by rodata base, global-storage targets by data base. Kind-2 (extern by
      * name) targets need no rebase - they resolve by name at patch time. */
-    int g_offset = (int)base->global_var_count;
+    int g_offset = (int)base->syms.global_var_count;
     for (size_t i = 0; i < tu->out.data_reloc_count; i++) {
         base->out.data_relocs[base->out.data_reloc_count] = tu->out.data_relocs[i];
         base->out.data_relocs[base->out.data_reloc_count].data_patch_offset += data_base;
@@ -276,8 +276,8 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
             if (base->out.data_relocs[base->out.data_reloc_count].target_kind == 1 &&
                 base->out.data_relocs[base->out.data_reloc_count].target_global_idx >= 0) {
                 int old_gi = base->out.data_relocs[base->out.data_reloc_count].target_global_idx;
-                if ((size_t)old_gi < tu->global_var_count) {
-                    target_is_bss = tu->global_vars[old_gi].is_bss;
+                if ((size_t)old_gi < tu->syms.global_var_count) {
+                    target_is_bss = tu->syms.global_vars[old_gi].is_bss;
                 }
                 base->out.data_relocs[base->out.data_reloc_count].target_global_idx += g_offset;
             }
@@ -293,19 +293,19 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
     }
 
     /* Merge global variables from tu into base */
-    if (zero_cc_global_vars_reserve(base, tu->global_var_count) == 0) {
-        for (size_t g = 0; g < tu->global_var_count; g++) {
-            ZeroCCGlobalVar gv = tu->global_vars[g];
+    if (zero_cc_global_vars_reserve(base, tu->syms.global_var_count) == 0) {
+        for (size_t g = 0; g < tu->syms.global_var_count; g++) {
+            ZeroCCGlobalVar gv = tu->syms.global_vars[g];
             if (gv.is_bss) {
                 gv.data_offset += bss_base;
             } else {
                 gv.data_offset += data_base;
             }
-            base->global_vars[base->global_var_count] = gv;
+            base->syms.global_vars[base->syms.global_var_count] = gv;
             if (!gv.lto_eliminated) {
-                zero_cc_gname_hash_insert(base, gv.name, base->global_var_count, base->global_var_count + 1);
+                zero_cc_gname_hash_insert(base, gv.name, base->syms.global_var_count, base->syms.global_var_count + 1);
             }
-            base->global_var_count++;
+            base->syms.global_var_count++;
         }
     }
     base->out.bss_size = bss_base + tu->out.bss_size;

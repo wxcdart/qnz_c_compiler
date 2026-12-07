@@ -287,8 +287,8 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                             vreg_type = zero_cc_type_array(&vreg_type, (ssize_t)vdims[d]);
                         }
                         do {
-                            if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                                ZeroCCFunction *fn = &c->functions[c->function_count++];
+                            if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                                ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                                 fn->text_offset = 0; /* External, no code */
                                 snprintf(fn->name, sizeof(fn->name), "%s", alias);
                                 fn->return_type = vreg_type;
@@ -406,7 +406,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                         snprintf(ref_name, sizeof(ref_name), "%s", c->tokens[c->token_pos].str_val);
                                         c->token_pos++;
                                         ZeroCCGlobalVar *ref_gv = find_global_var(c, ref_name);
-                                        int ref_idx = ref_gv ? (int)(ref_gv - c->global_vars) : -1;
+                                        int ref_idx = ref_gv ? (int)(ref_gv - c->syms.global_vars) : -1;
                                         zero_cc_emit_u64(&c->out.data_section, 0);
                                         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                                             ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];

@@ -27,12 +27,12 @@
  * per C block scoping). Falls back to the global function table for
  * top-level names. */
 ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name) {
-    if (c->lowering.current_func_idx < c->function_count) {
+    if (c->lowering.current_func_idx < c->syms.function_count) {
         size_t lvl = c->lowering.current_func_idx;
-        while (lvl < c->function_count) {
-            const ZeroCCFunction *lf = &c->functions[lvl];
-            for (size_t f = 0; f < c->function_count; f++) {
-                const ZeroCCFunction *nf = &c->functions[f];
+        while (lvl < c->syms.function_count) {
+            const ZeroCCFunction *lf = &c->syms.functions[lvl];
+            for (size_t f = 0; f < c->syms.function_count; f++) {
+                const ZeroCCFunction *nf = &c->syms.functions[f];
                 if (!nf->is_nested || nf->nested_enclosing_fn_idx != lvl) continue;
                 if (strcmp(nf->name, name) == 0) return (ZeroCCFunction *)nf;
             }
@@ -411,11 +411,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * pollute later functions' global scope (c-torture
              * compile/fold-popcount-1.c). */
             if (!is_indirect_call && name &&
-                c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+                c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
                 !zero_cc_find_function(c, name) &&
                 strncmp(name, "__zerocc_", 9) != 0 &&
                 strncmp(name, "__builtin_", 10) != 0) {
-                ZeroCCFunction *fn = &c->functions[c->function_count++];
+                ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                 memset(fn, 0, sizeof(*fn));
                 snprintf(fn->name, sizeof(fn->name), "%s", name);
                 fn->text_offset = 0;
@@ -860,10 +860,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
                     /* Look for existing matching clone in callee_tu */
                     ZeroCCFunction *match_clone = NULL;
-                    size_t orig_fn_idx = (size_t)(callee_fn - callee_tu->functions);
+                    size_t orig_fn_idx = (size_t)(callee_fn - callee_tu->syms.functions);
                     size_t clone_count_for_orig = 0;
-                    for (size_t fi = 0; fi < callee_tu->function_count; fi++) {
-                        ZeroCCFunction *f = &callee_tu->functions[fi];
+                    for (size_t fi = 0; fi < callee_tu->syms.function_count; fi++) {
+                        ZeroCCFunction *f = &callee_tu->syms.functions[fi];
                         if (f->is_clone && f->clone_orig_fn_idx == orig_fn_idx) {
                             clone_count_for_orig++;
                             bool same = true;
@@ -877,8 +877,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             }
                         }
                     }
-                    if (!match_clone && clone_count_for_orig < 8 && callee_tu->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *clone = &callee_tu->functions[callee_tu->function_count++];
+                    if (!match_clone && clone_count_for_orig < 8 && callee_tu->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                        ZeroCCFunction *clone = &callee_tu->syms.functions[callee_tu->syms.function_count++];
                         memcpy(clone, callee_fn, sizeof(ZeroCCFunction));
                         clone->is_clone = true;
                         clone->clone_orig_fn_idx = orig_fn_idx;
@@ -929,8 +929,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         callee_fn = match_clone;
                         name = match_clone->name;
                         if (callee_tu != c && !zero_cc_find_function(c, match_clone->name)) {
-                            if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                                ZeroCCFunction *ext_fn = &c->functions[c->function_count++];
+                            if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                                ZeroCCFunction *ext_fn = &c->syms.functions[c->syms.function_count++];
                                 memset(ext_fn, 0, sizeof(*ext_fn));
                                 snprintf(ext_fn->name, sizeof(ext_fn->name), "%s", match_clone->name);
                                 ext_fn->owner_tu = c->tu_index;
@@ -2803,13 +2803,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * function's frame: (LEA 0, SP snapshot slot). */
             if (!is_indirect_call && callee_fn && callee_fn->is_nested &&
                 callee_fn->goto_pair_count > 0) {
-                ZeroCCFunction *cur_fn2 = &c->functions[c->lowering.current_func_idx];
+                ZeroCCFunction *cur_fn2 = &c->syms.functions[c->lowering.current_func_idx];
                 int my_depth = 0;
                 for (size_t ai = cur_fn2->nested_enclosing_fn_idx;
                      ai != (size_t)-1; ) {
                     my_depth++;
-                    if (!c->functions[ai].is_nested) break;
-                    ai = c->functions[ai].nested_enclosing_fn_idx;
+                    if (!c->syms.functions[ai].is_nested) break;
+                    ai = c->syms.functions[ai].nested_enclosing_fn_idx;
                 }
                 for (int pi = 0; pi < callee_fn->goto_pair_count &&
                                  all_arg_count < IR_CALL_MAX_ARGS; pi++) {

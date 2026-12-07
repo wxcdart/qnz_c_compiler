@@ -95,7 +95,7 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
                     bool nl_landing = false;
                     if (c->lowering.omit_frame_pointer && c->lowering.fp_snap_off > 0 &&
                         BE(c)->core.emit_load) {
-                        const ZeroCCFunction *lf = &c->functions[c->lowering.current_func_idx];
+                        const ZeroCCFunction *lf = &c->syms.functions[c->lowering.current_func_idx];
                         for (int li = 0; li < lf->nl_label_count; li++) {
                             if (lf->nl_label_ir[li] == (uint16_t)label_idx) {
                                 nl_landing = true;

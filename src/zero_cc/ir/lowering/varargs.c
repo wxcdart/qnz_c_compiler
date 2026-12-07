@@ -199,8 +199,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * The result is the ADDRESS of the vector (address-form). */
         if (t_t && type_is_vector(t_t) && (type_size(t_t) == 32 || type_size(t_t) == 64) &&
             c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
-            !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
-              c->functions[c->lowering.current_func_idx].is_ms_abi)) {
+            !(c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
+              c->syms.functions[c->lowering.current_func_idx].is_ms_abi)) {
             int64_t vsz = (int64_t)type_size(t_t);
             int result_w = zc_alloc_temp(c);
             int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
@@ -228,8 +228,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         if (t_t && (t_t->is_float128 || (t_t->is_decimal && t_t->dec_width == 128)) &&
             zc_f128_active(c) &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
-            !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
-              c->functions[c->lowering.current_func_idx].is_ms_abi)) {
+            !(c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
+              c->syms.functions[c->lowering.current_func_idx].is_ms_abi)) {
             int result_v = zc_alloc_temp(c);
             int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
             if (ap_addr != TEMP_NONE) {
@@ -269,8 +269,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         }
         if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 && c->tgt.isa == ISA_X86_64 &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
-            !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
-              c->functions[c->lowering.current_func_idx].is_ms_abi)) {
+            !(c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
+              c->syms.functions[c->lowering.current_func_idx].is_ms_abi)) {
             int result_v = zc_alloc_temp(c);
             int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
             if (ap_addr != TEMP_NONE) {

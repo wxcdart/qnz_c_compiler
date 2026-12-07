@@ -49,52 +49,52 @@ static inline uint32_t zero_cc_gname_hash_str(const char *s) {
 
 static inline void zero_cc_gname_hash_reset(ZeroCCCompiler *c) {
     if (!c) return;
-    if (c->g_name_hash) { free(c->g_name_hash); c->g_name_hash = NULL; }
-    if (c->g_name_hash_sig) { free(c->g_name_hash_sig); c->g_name_hash_sig = NULL; }
-    c->g_name_hash_cap = 0;
+    if (c->syms.g_name_hash) { free(c->syms.g_name_hash); c->syms.g_name_hash = NULL; }
+    if (c->syms.g_name_hash_sig) { free(c->syms.g_name_hash_sig); c->syms.g_name_hash_sig = NULL; }
+    c->syms.g_name_hash_cap = 0;
 }
 
 static inline void zero_cc_gname_hash_insert(ZeroCCCompiler *c, const char *name, size_t idx, size_t count) {
     if (!c) return;
     uint32_t h = zero_cc_gname_hash_str(name);
-    if (c->g_name_hash_cap == 0 || count * 10 > c->g_name_hash_cap * 7) {
-        size_t ncap = c->g_name_hash_cap ? c->g_name_hash_cap * 2 : 1024;
+    if (c->syms.g_name_hash_cap == 0 || count * 10 > c->syms.g_name_hash_cap * 7) {
+        size_t ncap = c->syms.g_name_hash_cap ? c->syms.g_name_hash_cap * 2 : 1024;
         while (count * 10 > ncap * 7) ncap *= 2;
         size_t *nh = (size_t *)calloc(ncap, sizeof(size_t));
         uint32_t *ns = (uint32_t *)calloc(ncap, sizeof(uint32_t));
         if (!nh || !ns) { free(nh); free(ns); return; }
-        for (size_t i = 0; i < c->g_name_hash_cap; i++) {
-            if (c->g_name_hash[i]) {
-                size_t ti = c->g_name_hash[i] - 1;
-                uint32_t th = zero_cc_gname_hash_str(c->global_vars[ti].name);
+        for (size_t i = 0; i < c->syms.g_name_hash_cap; i++) {
+            if (c->syms.g_name_hash[i]) {
+                size_t ti = c->syms.g_name_hash[i] - 1;
+                uint32_t th = zero_cc_gname_hash_str(c->syms.global_vars[ti].name);
                 size_t t = th % ncap;
                 while (nh[t]) t = (t + 1) % ncap;
-                nh[t] = c->g_name_hash[i];
+                nh[t] = c->syms.g_name_hash[i];
                 ns[t] = th;
             }
         }
-        free(c->g_name_hash);
-        free(c->g_name_hash_sig);
-        c->g_name_hash = nh;
-        c->g_name_hash_sig = ns;
-        c->g_name_hash_cap = ncap;
+        free(c->syms.g_name_hash);
+        free(c->syms.g_name_hash_sig);
+        c->syms.g_name_hash = nh;
+        c->syms.g_name_hash_sig = ns;
+        c->syms.g_name_hash_cap = ncap;
     }
-    size_t t = h % c->g_name_hash_cap;
-    while (c->g_name_hash[t]) t = (t + 1) % c->g_name_hash_cap;
-    c->g_name_hash[t] = idx + 1;
-    c->g_name_hash_sig[t] = h;
+    size_t t = h % c->syms.g_name_hash_cap;
+    while (c->syms.g_name_hash[t]) t = (t + 1) % c->syms.g_name_hash_cap;
+    c->syms.g_name_hash[t] = idx + 1;
+    c->syms.g_name_hash_sig[t] = h;
 }
 
 static inline size_t zero_cc_gname_hash_find(const ZeroCCCompiler *c, const char *name) {
-    if (!c || c->g_name_hash_cap == 0 || !c->g_name_hash) return (size_t)-1;
+    if (!c || c->syms.g_name_hash_cap == 0 || !c->syms.g_name_hash) return (size_t)-1;
     uint32_t h = zero_cc_gname_hash_str(name);
-    size_t t = h % c->g_name_hash_cap;
-    while (c->g_name_hash[t]) {
-        if (c->g_name_hash_sig[t] == h &&
-            strcmp(c->global_vars[c->g_name_hash[t] - 1].name, name) == 0) {
-            return c->g_name_hash[t] - 1;
+    size_t t = h % c->syms.g_name_hash_cap;
+    while (c->syms.g_name_hash[t]) {
+        if (c->syms.g_name_hash_sig[t] == h &&
+            strcmp(c->syms.global_vars[c->syms.g_name_hash[t] - 1].name, name) == 0) {
+            return c->syms.g_name_hash[t] - 1;
         }
-        t = (t + 1) % c->g_name_hash_cap;
+        t = (t + 1) % c->syms.g_name_hash_cap;
     }
     return (size_t)-1;
 }
@@ -102,21 +102,21 @@ static inline size_t zero_cc_gname_hash_find(const ZeroCCCompiler *c, const char
 /* Reset global variable state at compilation start (table kept for reuse) */
 static inline void reset_global_vars(ZeroCCCompiler *c) {
     if (!c) return;
-    c->global_var_count = 0;
+    c->syms.global_var_count = 0;
     zero_cc_gname_hash_reset(c);
 }
 
-/* Ensure capacity for `c->global_var_count + extra` entries (multi-TU driver
+/* Ensure capacity for `c->syms.global_var_count + extra` entries (multi-TU driver
  * re-appends snapshot entries after each per-TU compile wipe). */
 static inline int zero_cc_global_vars_reserve(ZeroCCCompiler *c, size_t extra) {
     if (!c) return -1;
-    if (c->global_var_count + extra <= c->global_var_capacity) return 0;
-    size_t new_cap = c->global_var_capacity ? c->global_var_capacity : ZERO_CC_GLOBALS_INITIAL_CAPACITY;
-    while (new_cap < c->global_var_count + extra) new_cap *= 2;
-    ZeroCCGlobalVar *grown = (ZeroCCGlobalVar *)realloc(c->global_vars, new_cap * sizeof(ZeroCCGlobalVar));
+    if (c->syms.global_var_count + extra <= c->syms.global_var_capacity) return 0;
+    size_t new_cap = c->syms.global_var_capacity ? c->syms.global_var_capacity : ZERO_CC_GLOBALS_INITIAL_CAPACITY;
+    while (new_cap < c->syms.global_var_count + extra) new_cap *= 2;
+    ZeroCCGlobalVar *grown = (ZeroCCGlobalVar *)realloc(c->syms.global_vars, new_cap * sizeof(ZeroCCGlobalVar));
     if (!grown) return -1;
-    c->global_vars = grown;
-    c->global_var_capacity = new_cap;
+    c->syms.global_vars = grown;
+    c->syms.global_var_capacity = new_cap;
     return 0;
 }
 
@@ -130,29 +130,29 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
      * (c-torture execute/20000403-1). */
     size_t existing = zero_cc_gname_hash_find(c, name);
     if (existing != (size_t)-1) {
-        c->global_vars[existing].type = type;
-        c->global_vars[existing].data_offset = offset;
-        c->global_vars[existing].size = size;
-        c->global_vars[existing].is_static = is_static;
-        c->global_vars[existing].has_initializer = has_init;
-        c->global_vars[existing].is_bss = (!has_init && size >= ZERO_CC_BSS_THRESHOLD);
+        c->syms.global_vars[existing].type = type;
+        c->syms.global_vars[existing].data_offset = offset;
+        c->syms.global_vars[existing].size = size;
+        c->syms.global_vars[existing].is_static = is_static;
+        c->syms.global_vars[existing].has_initializer = has_init;
+        c->syms.global_vars[existing].is_bss = (!has_init && size >= ZERO_CC_BSS_THRESHOLD);
         if (c->pend.section[0]) {
-            strncpy(c->global_vars[existing].section, c->pend.section, sizeof(c->global_vars[existing].section) - 1);
-            c->global_vars[existing].section[sizeof(c->global_vars[existing].section) - 1] = '\0';
+            strncpy(c->syms.global_vars[existing].section, c->pend.section, sizeof(c->syms.global_vars[existing].section) - 1);
+            c->syms.global_vars[existing].section[sizeof(c->syms.global_vars[existing].section) - 1] = '\0';
         }
-        if (c->pend.weak) c->global_vars[existing].is_weak = 1;
-        if (c->pend.dllimport) c->global_vars[existing].is_dllimport = true;
-        if (c->pend.dllexport) c->global_vars[existing].is_dllexport = true;
+        if (c->pend.weak) c->syms.global_vars[existing].is_weak = 1;
+        if (c->pend.dllimport) c->syms.global_vars[existing].is_dllimport = true;
+        if (c->pend.dllexport) c->syms.global_vars[existing].is_dllexport = true;
         return (int)existing;
     }
-    if (c->global_var_count >= c->global_var_capacity) {
-        size_t new_cap = c->global_var_capacity ? c->global_var_capacity * 2 : ZERO_CC_GLOBALS_INITIAL_CAPACITY;
-        ZeroCCGlobalVar *grown = (ZeroCCGlobalVar *)realloc(c->global_vars, new_cap * sizeof(ZeroCCGlobalVar));
+    if (c->syms.global_var_count >= c->syms.global_var_capacity) {
+        size_t new_cap = c->syms.global_var_capacity ? c->syms.global_var_capacity * 2 : ZERO_CC_GLOBALS_INITIAL_CAPACITY;
+        ZeroCCGlobalVar *grown = (ZeroCCGlobalVar *)realloc(c->syms.global_vars, new_cap * sizeof(ZeroCCGlobalVar));
         if (!grown) return -1; /* allocation failure only */
-        c->global_vars = grown;
-        c->global_var_capacity = new_cap;
+        c->syms.global_vars = grown;
+        c->syms.global_var_capacity = new_cap;
     }
-    ZeroCCGlobalVar *gv = &c->global_vars[c->global_var_count++];
+    ZeroCCGlobalVar *gv = &c->syms.global_vars[c->syms.global_var_count++];
     memset(gv, 0, sizeof(*gv));
     strncpy(gv->name, name, sizeof(gv->name) - 1);
     gv->name[sizeof(gv->name) - 1] = '\0';
@@ -173,8 +173,8 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
     gv->is_weak = c->pend.weak;
     gv->is_dllimport = c->pend.dllimport ? true : false;
     gv->is_dllexport = c->pend.dllexport ? true : false;
-    zero_cc_gname_hash_insert(c, name, c->global_var_count - 1, c->global_var_count);
-    return (int)(c->global_var_count - 1);
+    zero_cc_gname_hash_insert(c, name, c->syms.global_var_count - 1, c->syms.global_var_count);
+    return (int)(c->syms.global_var_count - 1);
 }
 
 /* Find global variable by name, return pointer or NULL.  GNU
@@ -188,18 +188,18 @@ static inline ZeroCCGlobalVar *find_global_var(const ZeroCCCompiler *c, const ch
     if (!c) return NULL;
     size_t hit = zero_cc_gname_hash_find(c, name);
     if (hit != (size_t)-1) {
-        ZeroCCGlobalVar *gv = &c->global_vars[hit];
+        ZeroCCGlobalVar *gv = &c->syms.global_vars[hit];
         int guard = 0;
         while (gv->alias_target[0] && guard++ < 8) {
             size_t t = zero_cc_gname_hash_find(c, gv->alias_target);
             if (t == (size_t)-1) break;
-            gv = &c->global_vars[t];
+            gv = &c->syms.global_vars[t];
         }
         if (!gv->lto_eliminated) return gv;
     }
-    for (size_t i = 0; i < c->global_var_count; i++) {
-        if (!c->global_vars[i].lto_eliminated && strcmp(c->global_vars[i].name, name) == 0) {
-            return &c->global_vars[i];
+    for (size_t i = 0; i < c->syms.global_var_count; i++) {
+        if (!c->syms.global_vars[i].lto_eliminated && strcmp(c->syms.global_vars[i].name, name) == 0) {
+            return &c->syms.global_vars[i];
         }
     }
     return NULL;

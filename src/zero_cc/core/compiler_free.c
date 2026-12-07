@@ -103,14 +103,14 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
         arena_destroy((Arena *)c->lto_kept_perm_arena);
         c->lto_kept_perm_arena = NULL;
     }
-    for (size_t fi = 0; fi < c->function_count; fi++) {
-        free(c->functions[fi].lto_locals);
-        c->functions[fi].lto_locals = NULL;
-        c->functions[fi].lto_local_count = 0;
-        if (c->functions[fi].param_dim_arena) {
-            zero_cc_ast_arena_free((ZeroCCASTArena *)c->functions[fi].param_dim_arena);
-            free(c->functions[fi].param_dim_arena);
-            c->functions[fi].param_dim_arena = NULL;
+    for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+        free(c->syms.functions[fi].lto_locals);
+        c->syms.functions[fi].lto_locals = NULL;
+        c->syms.functions[fi].lto_local_count = 0;
+        if (c->syms.functions[fi].param_dim_arena) {
+            zero_cc_ast_arena_free((ZeroCCASTArena *)c->syms.functions[fi].param_dim_arena);
+            free(c->syms.functions[fi].param_dim_arena);
+            c->syms.functions[fi].param_dim_arena = NULL;
         }
     }
 
@@ -118,9 +118,9 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
     zero_cc_free_string_pool(c);
 
     /* Function parameter slices arena */
-    if (c->fn_arena) {
-        arena_destroy(c->fn_arena);
-        c->fn_arena = NULL;
+    if (c->syms.fn_arena) {
+        arena_destroy(c->syms.fn_arena);
+        c->syms.fn_arena = NULL;
     }
 
     /* Register allocator + CFG cache (last-built snapshot) */
@@ -135,53 +135,53 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
 
     /* Function-name hash table (append-only, persists across compiles on
      * the same instance, so it is freed here rather than per-compile) */
-    if (c->fn_hash) {
-        free(c->fn_hash);
-        c->fn_hash = NULL;
-        c->fn_hash_cap = 0;
+    if (c->syms.fn_hash) {
+        free(c->syms.fn_hash);
+        c->syms.fn_hash = NULL;
+        c->syms.fn_hash_cap = 0;
     }
-    if (c->fn_hash_next) {
-        free(c->fn_hash_next);
-        c->fn_hash_next = NULL;
+    if (c->syms.fn_hash_next) {
+        free(c->syms.fn_hash_next);
+        c->syms.fn_hash_next = NULL;
     }
-    c->fn_hash_upto = 0;
+    c->syms.fn_hash_upto = 0;
 
     /* Struct/union member arrays: recorded per-compile by
      * zero_cc_free_all_struct_arrays (see ZeroCCCompiler.members_arrays),
      * released here as the single point of ownership. */
-    if (c->members_arrays) {
-        for (size_t i = 0; i < c->members_arrays_count; i++) {
-            free(c->members_arrays[i]);
+    if (c->syms.members_arrays) {
+        for (size_t i = 0; i < c->syms.members_arrays_count; i++) {
+            free(c->syms.members_arrays[i]);
         }
-        free(c->members_arrays);
-        c->members_arrays = NULL;
-        c->members_arrays_count = 0;
-        c->members_arrays_cap = 0;
+        free(c->syms.members_arrays);
+        c->syms.members_arrays = NULL;
+        c->syms.members_arrays_count = 0;
+        c->syms.members_arrays_cap = 0;
     }
 
     /* Global variable registry and name hash */
-    if (c->global_vars) {
-        free(c->global_vars);
-        c->global_vars = NULL;
-        c->global_var_count = 0;
-        c->global_var_capacity = 0;
+    if (c->syms.global_vars) {
+        free(c->syms.global_vars);
+        c->syms.global_vars = NULL;
+        c->syms.global_var_count = 0;
+        c->syms.global_var_capacity = 0;
     }
-    if (c->g_name_hash) {
-        free(c->g_name_hash);
-        c->g_name_hash = NULL;
+    if (c->syms.g_name_hash) {
+        free(c->syms.g_name_hash);
+        c->syms.g_name_hash = NULL;
     }
-    if (c->g_name_hash_sig) {
-        free(c->g_name_hash_sig);
-        c->g_name_hash_sig = NULL;
+    if (c->syms.g_name_hash_sig) {
+        free(c->syms.g_name_hash_sig);
+        c->syms.g_name_hash_sig = NULL;
     }
-    c->g_name_hash_cap = 0;
+    c->syms.g_name_hash_cap = 0;
 
     /* Enum constants hash table */
-    if (c->enum_constants) {
-        free(c->enum_constants);
-        c->enum_constants = NULL;
-        c->enum_const_capacity = 0;
-        c->enum_const_count = 0;
+    if (c->syms.enum_constants) {
+        free(c->syms.enum_constants);
+        c->syms.enum_constants = NULL;
+        c->syms.enum_const_capacity = 0;
+        c->syms.enum_const_count = 0;
     }
 
     /* C23 constexpr: local variable environment (strdup'd names + array buffers). */

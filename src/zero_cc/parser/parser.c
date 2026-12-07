@@ -472,35 +472,35 @@ static void zc_struct_owner_add(ZeroCCStructMember **set, size_t *n,
  * vla_struct_diag_test WANT_ERROR case). */
 void zero_cc_note_members_array(ZeroCCCompiler *c, ZeroCCStructMember *m) {
     if (!c || !m) return;
-    for (size_t i = 0; i < c->members_arrays_count; i++)
-        if (c->members_arrays[i] == m) return;
-    if (c->members_arrays_count == c->members_arrays_cap) {
-        size_t ncap = c->members_arrays_cap ? c->members_arrays_cap * 2 : 32;
+    for (size_t i = 0; i < c->syms.members_arrays_count; i++)
+        if (c->syms.members_arrays[i] == m) return;
+    if (c->syms.members_arrays_count == c->syms.members_arrays_cap) {
+        size_t ncap = c->syms.members_arrays_cap ? c->syms.members_arrays_cap * 2 : 32;
         ZeroCCStructMember **nl =
-            (ZeroCCStructMember **)realloc(c->members_arrays, ncap * sizeof(*nl));
+            (ZeroCCStructMember **)realloc(c->syms.members_arrays, ncap * sizeof(*nl));
         if (!nl) return;
-        c->members_arrays = nl;
-        c->members_arrays_cap = ncap;
+        c->syms.members_arrays = nl;
+        c->syms.members_arrays_cap = ncap;
     }
-    c->members_arrays[c->members_arrays_count++] = m;
+    c->syms.members_arrays[c->syms.members_arrays_count++] = m;
 }
 
 void zero_cc_free_all_struct_arrays(ZeroCCCompiler *c) {
     ZeroCCStructMember *owners[ZC_STRUCT_OWNER_SET_CAP];
     size_t n = 0;
     if (c) {
-        for (size_t i = 0; i < c->struct_count; i++)
-            zc_struct_owner_add(owners, &n, c->structs[i].type.members);
-        for (size_t i = 0; i < c->typedef_count; i++)
-            zc_struct_owner_add(owners, &n, c->typedefs[i].type.members);
+        for (size_t i = 0; i < c->syms.struct_count; i++)
+            zc_struct_owner_add(owners, &n, c->syms.structs[i].type.members);
+        for (size_t i = 0; i < c->syms.typedef_count; i++)
+            zc_struct_owner_add(owners, &n, c->syms.typedefs[i].type.members);
         for (size_t i = 0; i < c->loc.count; i++)
             zc_struct_owner_add(owners, &n, c->loc.syms[i].type.members);
-        for (size_t i = 0; i < c->function_count; i++) {
-            zc_struct_owner_add(owners, &n, c->functions[i].return_type.members);
-            if (c->functions[i].param_types) {
-                for (size_t j = 0; j < c->functions[i].param_count; j++)
+        for (size_t i = 0; i < c->syms.function_count; i++) {
+            zc_struct_owner_add(owners, &n, c->syms.functions[i].return_type.members);
+            if (c->syms.functions[i].param_types) {
+                for (size_t j = 0; j < c->syms.functions[i].param_count; j++)
                     zc_struct_owner_add(owners, &n,
-                                        c->functions[i].param_types[j].members);
+                                        c->syms.functions[i].param_types[j].members);
             }
         }
         for (size_t i = 0; i < c->thread_local_count && i < 64; i++)

@@ -125,7 +125,7 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
         int64_t esz = 1;
         if (gv) {
             a->kind = 1;
-            a->gidx = (int)(gv - c->global_vars);
+            a->gidx = (int)(gv - c->syms.global_vars);
             a->off = (int64_t)gv->data_offset;
             esz = gv->type.size > 0 ? (int64_t)gv->type.size : 1;
             if (gv->type.tag == TYPE_ARRAY && gv->type.base) {
@@ -133,9 +133,9 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
             }
         } else {
             bool is_ext = false;
-            for (size_t fi = 0; fi < c->function_count; fi++) {
-                if (c->functions[fi].is_external &&
-                    strcmp(c->functions[fi].name, nm) == 0) { is_ext = true; break; }
+            for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+                if (c->syms.functions[fi].is_external &&
+                    strcmp(c->syms.functions[fi].name, nm) == 0) { is_ext = true; break; }
             }
             if (!is_ext) { c->token_pos = save; return false; }
             a->kind = 2;
@@ -299,7 +299,7 @@ static inline bool zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a) {
         if (depth != 0) { c->token_pos = save; return false; }
         if (!bgv) { c->token_pos = save; return false; }
         a->kind = 1;
-        a->gidx = (int)(bgv - c->global_vars);
+        a->gidx = (int)(bgv - c->syms.global_vars);
         a->off = (int64_t)bgv->data_offset + off;
         a->esz = esz;
         if (cast_esz > 0) a->esz = cast_esz;

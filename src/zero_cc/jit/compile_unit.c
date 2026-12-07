@@ -65,7 +65,7 @@ static void zero_cc_ipo_ensure_gv_cap(ZeroCCIPOCtx *ctx, size_t needed) {
 }
 
 static void zero_cc_ipo_push_fn(ZeroCCIPOCtx *ctx, size_t fi) {
-    if (fi >= ctx->c->function_count) return;
+    if (fi >= ctx->c->syms.function_count) return;
     zero_cc_ipo_ensure_fn_cap(ctx, fi + 1);
     if (ctx->live_fn[fi]) return;
     ctx->live_fn[fi] = 1;
@@ -91,11 +91,11 @@ static void zero_cc_ipo_mark_gv_data(ZeroCCIPOCtx *ctx, ZeroCCGlobalVar *gv) {
                 dr->data_patch_offset < gv->data_offset + gsz) {
                 if (dr->target_kind == 1 && dr->target_global_idx >= 0) {
                     size_t gi = (size_t)dr->target_global_idx;
-                    if (gi < c->global_var_count) {
+                    if (gi < c->syms.global_var_count) {
                         zero_cc_ipo_ensure_gv_cap(ctx, gi + 1);
                         if (!ctx->live_gv[gi]) {
                             ctx->live_gv[gi] = 1;
-                            zero_cc_ipo_mark_gv_data(ctx, &c->global_vars[gi]);
+                            zero_cc_ipo_mark_gv_data(ctx, &c->syms.global_vars[gi]);
                         }
                     }
                 } else if ((dr->target_kind == 2 || dr->target_kind == 3) && dr->target_extern_name[0]) {
@@ -114,12 +114,12 @@ static void zero_cc_ipo_mark_sym(ZeroCCIPOCtx *ctx, const char *name) {
     ZeroCCFunction *fn = zero_cc_find_function(c, name);
     if (!fn) fn = zero_cc_find_function_by_symbol(c, name);
     if (fn && !fn->is_prototype && !fn->is_external && !fn->is_object && !fn->lto_eliminated) {
-        zero_cc_ipo_push_fn(ctx, (size_t)(fn - c->functions));
+        zero_cc_ipo_push_fn(ctx, (size_t)(fn - c->syms.functions));
     }
     ZeroCCGlobalVar *gv = find_global_var(c, name);
     if (gv && !gv->lto_eliminated) {
-        size_t gi = (size_t)(gv - c->global_vars);
-        if (gi < c->global_var_count) {
+        size_t gi = (size_t)(gv - c->syms.global_vars);
+        if (gi < c->syms.global_var_count) {
             zero_cc_ipo_ensure_gv_cap(ctx, gi + 1);
             if (!ctx->live_gv[gi]) {
                 ctx->live_gv[gi] = 1;
@@ -135,8 +135,8 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     ZeroCCIPOCtx ctx;
     memset(&ctx, 0, sizeof(ctx));
     ctx.c = c;
-    ctx.live_fn_cap = c->function_count + 64;
-    ctx.live_gv_cap = c->global_var_count + 64;
+    ctx.live_fn_cap = c->syms.function_count + 64;
+    ctx.live_gv_cap = c->syms.global_var_count + 64;
     ctx.live_fn = (uint8_t *)calloc(ctx.live_fn_cap, 1);
     ctx.live_gv = (uint8_t *)calloc(ctx.live_gv_cap, 1);
     if (!ctx.live_fn || !ctx.live_gv) {
@@ -148,8 +148,8 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     bool has_opaque = (c->asm_st.file_scope_count > 0);
 
     /* 1. Seed root functions */
-    for (size_t fi = 0; fi < c->function_count; fi++) {
-        ZeroCCFunction *fn = &c->functions[fi];
+    for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+        ZeroCCFunction *fn = &c->syms.functions[fi];
         if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) continue;
         if (!fn->is_static || fn->is_addr_taken || fn->section[0] != '\0' ||
             (!fn->lto_defer && !fn->is_clone) || has_opaque) {
@@ -158,8 +158,8 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     }
 
     /* 2. Seed root global variables */
-    for (size_t gi = 0; gi < c->global_var_count; gi++) {
-        ZeroCCGlobalVar *gv = &c->global_vars[gi];
+    for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
+        ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
         if (gv->lto_eliminated) continue;
         if (!gv->is_static || gv->section[0] != '\0' || gv->is_tls || has_opaque) {
             zero_cc_ipo_ensure_gv_cap(&ctx, gi + 1);
@@ -190,7 +190,7 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     /* 4. Demand-driven lowering worklist */
     while (ctx.q_head < ctx.q_tail) {
         size_t fi = ctx.q[ctx.q_head++];
-        ZeroCCFunction *fn = &c->functions[fi];
+        ZeroCCFunction *fn = &c->syms.functions[fi];
         if ((fn->lto_defer || fn->is_clone) && !fn->lto_lowered && !fn->lto_eliminated) {
             size_t reloc_before = c->out.reloc_count;
             size_t ir_before = c->ir.arena.count;
@@ -216,8 +216,8 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     }
 
     /* 5. Mark unreached functions and globals as eliminated */
-    for (size_t fi = 0; fi < c->function_count; fi++) {
-        ZeroCCFunction *fn = &c->functions[fi];
+    for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+        ZeroCCFunction *fn = &c->syms.functions[fi];
         bool is_live = (fi < ctx.live_fn_cap) ? ctx.live_fn[fi] : 0;
         if (!fn->is_prototype && !fn->is_external && !fn->is_object &&
             !is_live && (fn->lto_defer || fn->is_clone) && !fn->lto_lowered) {
@@ -225,8 +225,8 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
         }
     }
 
-    for (size_t gi = 0; gi < c->global_var_count; gi++) {
-        ZeroCCGlobalVar *gv = &c->global_vars[gi];
+    for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
+        ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
         bool is_live = (gi < ctx.live_gv_cap) ? ctx.live_gv[gi] : 0;
         if (!is_live && !gv->lto_eliminated && gv->is_static) {
             gv->lto_eliminated = true;
@@ -276,7 +276,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     c->out.bss_size = 0;
     c->out.tls_bss_size = 0;
     c->tls_var_count = 0;
-    c->function_count = 0;
+    c->syms.function_count = 0;
     reset_global_vars(c); /* Reset global variable state */
     enum_const_table_reset(c); /* Reset enum constants hash table */
     // Create permanent and temporary arenas for semantic analysis
@@ -804,8 +804,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                     ZeroCCType dt = zero_cc_declarator_apply(&d, ext_type);
                     char ext_name[128];
                     snprintf(ext_name, sizeof(ext_name), "%s", d.name);
-                    if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *fn = &c->functions[c->function_count++];
+                    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                         fn->text_offset = 0; /* External, no code */
                         snprintf(fn->name, sizeof(fn->name), "%s", ext_name);
                         fn->return_type = dt;
@@ -831,8 +831,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         char ext_name2[128];
                         snprintf(ext_name2, sizeof(ext_name2), "%s", c->tokens[c->token_pos].str_val);
                         c->token_pos++;
-                        if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                            ZeroCCFunction *fn = &c->functions[c->function_count++];
+                        if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                            ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                             fn->text_offset = 0;
                             snprintf(fn->name, sizeof(fn->name), "%s", ext_name2);
                             fn->return_type = dt;
@@ -874,8 +874,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         ext_decl_type = zero_cc_type_array(&ext_decl_type, ext_dims[d] > 0 ? ext_dims[d] : 1);
                     }
                     /* Register as external symbol (no code generation, just declaration) */
-                    if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *fn = &c->functions[c->function_count++];
+                    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                         fn->text_offset = 0; /* External, no code */
                         snprintf(fn->name, sizeof(fn->name), "%s", ext_name);
                         fn->return_type = ext_decl_type;
@@ -895,7 +895,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         size_t avsz = ext_decl_type.size > 0 ? ext_decl_type.size : 8;
                         int gi = add_global_var(c, ext_name, ext_decl_type, 0, avsz, false, false);
                         if (gi >= 0) {
-                            ZeroCCGlobalVar *agv = &c->global_vars[gi];
+                            ZeroCCGlobalVar *agv = &c->syms.global_vars[gi];
                             snprintf(agv->alias_target, sizeof(agv->alias_target), "%s", alias_tgt);
                             ZeroCCGlobalVar *tg = find_global_var(c, alias_tgt);
                             if (tg) agv->data_offset = tg->data_offset;
@@ -1419,7 +1419,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                              * at data offset 0). */
                             dr->target_data_offset = (gv ? gv->data_offset : 0) +
                                                      (size_t)(addend > 0 ? addend : 0);
-                            dr->target_global_idx = gv ? (int)(gv - c->global_vars) : -1;
+                            dr->target_global_idx = gv ? (int)(gv - c->syms.global_vars) : -1;
                             zero_cc_emit_u64(&c->out.data_section, 0);
                         } else if (c->tokens[c->token_pos].type == TK_IDENT &&
                                    zero_cc_find_function(c, c->tokens[c->token_pos].str_val) &&
@@ -1494,8 +1494,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         c->token_pos++;
                         ZeroCCType ret_t = gtype;
                         ret_t.is_func = false;
-                        if (!zero_cc_find_function(c, fn_name) && c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                            ZeroCCFunction *fn = &c->functions[c->function_count++];
+                        if (!zero_cc_find_function(c, fn_name) && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                            ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                             snprintf(fn->name, sizeof(fn->name), "%s", fn_name);
                             fn->text_offset = 0;
                             fn->return_type = ret_t;
@@ -2228,7 +2228,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     if (addr_ok) {
                                         c->token_pos = r;
                                         ZeroCCGlobalVar *ref_gv2 = find_global_var(c, ref_name);
-                                        int ref_idx2 = ref_gv2 ? (int)(ref_gv2 - c->global_vars) : -1;
+                                        int ref_idx2 = ref_gv2 ? (int)(ref_gv2 - c->syms.global_vars) : -1;
                                         zero_cc_emit_u64(&c->out.data_section, 0);
                                         if (ref_idx2 >= 0 && c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                                             ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
@@ -2298,7 +2298,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                         arr_sub_off = n * (esz > 0 ? esz : 8);
                                     }
                                     ZeroCCGlobalVar *ref_gv = find_global_var(c, ref_name);
-                                    int ref_idx = ref_gv ? (int)(ref_gv - c->global_vars) : -1;
+                                    int ref_idx = ref_gv ? (int)(ref_gv - c->syms.global_vars) : -1;
                                     ZeroCCFunction *ref_fn = NULL;
                                     if (ref_idx < 0) {
                                         /* Cross-TU: the referenced global is only
@@ -2308,10 +2308,10 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                          * turns it into a .rela..data against the
                                          * UND symbol; the JIT resolves it against
                                          * the merged registry at patch time. */
-                                        for (size_t fi = 0; fi < c->function_count; fi++) {
-                                            if (c->functions[fi].is_external &&
-                                                strcmp(c->functions[fi].name, ref_name) == 0) {
-                                                ref_fn = &c->functions[fi];
+                                        for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+                                            if (c->syms.functions[fi].is_external &&
+                                                strcmp(c->syms.functions[fi].name, ref_name) == 0) {
+                                                ref_fn = &c->syms.functions[fi];
                                                 break;
                                             }
                                         }
@@ -2359,12 +2359,12 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                 snprintf(ref_name, sizeof(ref_name), "%s", c->tokens[c->token_pos].str_val);
                                 c->token_pos++;
                                 ZeroCCGlobalVar *ref_gv = find_global_var(c, ref_name);
-                                int ref_idx = ref_gv ? (int)(ref_gv - c->global_vars) : -1;
+                                int ref_idx = ref_gv ? (int)(ref_gv - c->syms.global_vars) : -1;
                                 ZeroCCFunction *ref_fn = NULL;
                                 if (ref_idx < 0) {
-                                    for (size_t fi = 0; fi < c->function_count; fi++) {
-                                        if (strcmp(c->functions[fi].name, ref_name) == 0) {
-                                            ref_fn = &c->functions[fi];
+                                    for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+                                        if (strcmp(c->syms.functions[fi].name, ref_name) == 0) {
+                                            ref_fn = &c->syms.functions[fi];
                                             break;
                                         }
                                     }
@@ -2555,8 +2555,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                                 if (dbase && cv.ptr >= dbase && cv.ptr < dend) {
                                                     size_t off = (size_t)(cv.ptr - dbase);
                                                     int gidx = -1;
-                                                    for (size_t gi = 0; gi < c->global_var_count; gi++) {
-                                                        ZeroCCGlobalVar *gv = &c->global_vars[gi];
+                                                    for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
+                                                        ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
                                                         if (off >= gv->data_offset &&
                                                             off <= gv->data_offset + gv->size) {
                                                             gidx = (int)gi;
@@ -2722,8 +2722,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     &p2t, &p2n, &p2cap, &p2count, &p2var, &p2proto,
                                     &p2arena, p2dims, NULL)) {
                                     ZeroCCFunction *fn2 = zero_cc_find_function(c, fn2_name);
-                                    if (!fn2 && c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                                        fn2 = &c->functions[c->function_count++];
+                                    if (!fn2 && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                                        fn2 = &c->syms.functions[c->syms.function_count++];
                                         memset(fn2, 0, sizeof(*fn2));
                                         snprintf(fn2->name, sizeof(fn2->name), "%s", fn2_name);
                                         fn2->text_offset = 0;

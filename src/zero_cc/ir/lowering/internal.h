@@ -307,8 +307,8 @@ static inline const ZeroCCType *find_ident_zero_type(ZeroCCCompiler *c, const ch
 
 /* Helper: Get function currently being lowered */
 static inline ZeroCCFunction *zero_cc_get_current_fn(ZeroCCCompiler *c) {
-    if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
-        return &c->functions[c->lowering.current_func_idx];
+    if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
+        return &c->syms.functions[c->lowering.current_func_idx];
     }
     return NULL;
 }
@@ -836,13 +836,13 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
      * forward this function's own pair slots for the deeper ancestors,
      * and (LEA 0, SP snapshot) for this function's own frame. */
     if (fn->goto_pair_count > 0) {
-        ZeroCCFunction *cur_fn3 = &c->functions[c->lowering.current_func_idx];
+        ZeroCCFunction *cur_fn3 = &c->syms.functions[c->lowering.current_func_idx];
         int my_depth = 0;
         for (size_t ai = cur_fn3->nested_enclosing_fn_idx;
              ai != (size_t)-1; ) {
             my_depth++;
-            if (!c->functions[ai].is_nested) break;
-            ai = c->functions[ai].nested_enclosing_fn_idx;
+            if (!c->syms.functions[ai].is_nested) break;
+            ai = c->syms.functions[ai].nested_enclosing_fn_idx;
         }
         for (int pi = 0; pi < fn->goto_pair_count; pi++) {
             int base_off = (int)(32 * fn->nested_captured_count + 16 * pi);
@@ -882,7 +882,7 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
             }
         }
     }
-    const ZeroCCFunction *sf = &c->functions[fn->tramp_stub_fn_idx];
+    const ZeroCCFunction *sf = &c->syms.functions[fn->tramp_stub_fn_idx];
     int t = c->ir.next_temp_id++;
     ir_emit_mov_global(c, (uint32_t)t, zero_cc_fn_emit_symbol(sf));
     return t;

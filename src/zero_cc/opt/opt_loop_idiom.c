@@ -503,8 +503,8 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, LoopInfo *loop, IdiomPlan *pla
 
 /* Ensure helper functions are registered in the compiler symbol table */
 static void idiom_ensure_fn_declared(ZeroCCCompiler *c, const char *name) {
-    if (!zero_cc_find_function(c, name) && c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-        ZeroCCFunction *fn = &c->functions[c->function_count++];
+    if (!zero_cc_find_function(c, name) && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
         memset(fn, 0, sizeof(*fn));
         snprintf(fn->name, sizeof(fn->name), "%s", name);
         fn->is_prototype = true;

@@ -17,13 +17,13 @@
 
 void zero_cc_sync_globals_with_struct(ZeroCCCompiler *c, const char *name, const ZeroCCType *complete) {
     if (!c || !name || name[0] == '\0' || !complete) return;
-    for (size_t i = 0; i < c->global_var_count; i++) {
-        zero_cc_type_sync_struct(&c->global_vars[i].type, name, complete);
+    for (size_t i = 0; i < c->syms.global_var_count; i++) {
+        zero_cc_type_sync_struct(&c->syms.global_vars[i].type, name, complete);
     }
-    for (size_t i = 0; i < c->function_count; i++) {
-        zero_cc_type_sync_struct(&c->functions[i].return_type, name, complete);
-        for (size_t p = 0; p < c->functions[i].param_count; p++) {
-            zero_cc_type_sync_struct(&c->functions[i].param_types[p], name, complete);
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        zero_cc_type_sync_struct(&c->syms.functions[i].return_type, name, complete);
+        for (size_t p = 0; p < c->syms.functions[i].param_count; p++) {
+            zero_cc_type_sync_struct(&c->syms.functions[i].param_types[p], name, complete);
         }
     }
     /* Struct member tables: a self-referential pointer member
@@ -32,8 +32,8 @@ void zero_cc_sync_globals_with_struct(ZeroCCCompiler *c, const char *name, const
      * refresh the pointee stays fieldless forever, member access through
      * it (`t.next->d`) falls back to the lenient int default, and the
      * lowering loads a scalar from the garbage pointer (segfault). */
-    for (size_t i = 0; i < c->struct_count; i++) {
-        ZeroCCType *st2 = &c->structs[i].type;
+    for (size_t i = 0; i < c->syms.struct_count; i++) {
+        ZeroCCType *st2 = &c->syms.structs[i].type;
         for (size_t mi = 0; mi < st2->member_count; mi++) {
             if (st2->members[mi].base) {
                 zero_cc_type_sync_struct(st2->members[mi].base, name, complete);

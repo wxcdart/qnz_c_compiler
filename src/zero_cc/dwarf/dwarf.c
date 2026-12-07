@@ -848,14 +848,14 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
         dwarf_emit_u8(info, 4);             /* byte_size = 4 */
         dwarf_emit_u32(info, base_refs[0]); /* DW_AT_type -> int */
 
-        if (c->enum_constants) {
-            for (size_t ec = 0; ec < c->enum_const_capacity; ec++) {
-                if (c->enum_constants[ec].name[0]) {
+        if (c->syms.enum_constants) {
+            for (size_t ec = 0; ec < c->syms.enum_const_capacity; ec++) {
+                if (c->syms.enum_constants[ec].name[0]) {
                     dwarf_emit_uleb128(info, ABBREV_ENUMERATOR);
-                    uint32_t cname_off = dwarf_str_add(str_buf, c->enum_constants[ec].name);
+                    uint32_t cname_off = dwarf_str_add(str_buf, c->syms.enum_constants[ec].name);
                     dwarf_relocs_add(relocs, debug_info_idx, info->length, ".debug_str", rel_sec_type, cname_off);
                     dwarf_emit_u32(info, cname_off);
-                    dwarf_emit_sleb128(info, c->enum_constants[ec].value);
+                    dwarf_emit_sleb128(info, c->syms.enum_constants[ec].value);
                 }
             }
         }
@@ -1035,8 +1035,8 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
     dwarf_type_map_init(&type_map);
 
     /* Typedefs */
-    for (size_t ti = 0; ti < c->typedef_count; ti++) {
-        ZeroCCTypedef *td = &c->typedefs[ti];
+    for (size_t ti = 0; ti < c->syms.typedef_count; ti++) {
+        ZeroCCTypedef *td = &c->syms.typedefs[ti];
         if (!td->alias[0]) continue;
         char key[160];
         snprintf(key, sizeof(key), "typedef %s", td->alias);
@@ -1058,8 +1058,8 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
     }
 
     /* Named structs & unions */
-    for (size_t si = 0; si < c->struct_count; si++) {
-        ZeroCCStructDef *sd = &c->structs[si];
+    for (size_t si = 0; si < c->syms.struct_count; si++) {
+        ZeroCCStructDef *sd = &c->syms.structs[si];
         if (!sd->name[0] || strncmp(sd->name, "__anon_", 7) == 0) continue;
         char key[160];
         snprintf(key, sizeof(key), "%s %s", (sd->type.tag == TYPE_UNION) ? "union" : "struct", sd->name);
@@ -1070,8 +1070,8 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
     }
 
     /* Global variables */
-    for (size_t gi = 0; gi < c->global_var_count; gi++) {
-        ZeroCCGlobalVar *gv = &c->global_vars[gi];
+    for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
+        ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
         if (!gv->name[0] || gv->alias_target[0] || gv->is_tls || gv->lto_eliminated) continue;
 
         uint32_t gv_name_off = dwarf_str_add(str_buf, gv->name);
@@ -1105,8 +1105,8 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
     uint8_t fb_op = dwarf_frame_base_op(c);
 
     /* Functions */
-    for (size_t fi = 0; fi < c->function_count; fi++) {
-        ZeroCCFunction *fn = &c->functions[fi];
+    for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+        ZeroCCFunction *fn = &c->syms.functions[fi];
         if (!fn->name[0] || fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) {
             continue;
         }

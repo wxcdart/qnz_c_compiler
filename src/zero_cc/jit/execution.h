@@ -66,9 +66,9 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
     size_t data_len = c->out.data_section.length;
     /* Compute BSS size (zero-initialized globals above threshold) */
     size_t bss_len = 0;
-    for (size_t i = 0; i < c->global_var_count; i++) {
-        if (c->global_vars[i].is_bss && !c->global_vars[i].is_tls) {
-            size_t end = c->global_vars[i].data_offset + c->global_vars[i].size;
+    for (size_t i = 0; i < c->syms.global_var_count; i++) {
+        if (c->syms.global_vars[i].is_bss && !c->syms.global_vars[i].is_tls) {
+            size_t end = c->syms.global_vars[i].data_offset + c->syms.global_vars[i].size;
             if (end > bss_len) bss_len = end;
         }
     }
@@ -229,7 +229,7 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
              * data_offset is within the .bss page, not .data). The
              * (size_t)-1 sentinel means "the target's own storage base"
              * (resolve the final data_offset now). */
-            ZeroCCGlobalVar *tv = &c->global_vars[dr->target_global_idx];
+            ZeroCCGlobalVar *tv = &c->syms.global_vars[dr->target_global_idx];
             size_t t_off = (dr->target_data_offset == (size_t)-1)
                 ? tv->data_offset : dr->target_data_offset;
             target = (uintptr_t)((char *)mem +
@@ -251,10 +251,10 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
              * there is no host linker in JIT mode, so resolve them against
              * the host process the same way abs-calls do. */
             target = 0;
-            for (size_t fi = 0; fi < c->function_count; fi++) {
-                if (c->functions[fi].is_prototype) continue;
-                if (strcmp(c->functions[fi].name, dr->target_extern_name) == 0) {
-                    target = (uintptr_t)((char *)mem + c->functions[fi].text_offset);
+            for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+                if (c->syms.functions[fi].is_prototype) continue;
+                if (strcmp(c->syms.functions[fi].name, dr->target_extern_name) == 0) {
+                    target = (uintptr_t)((char *)mem + c->syms.functions[fi].text_offset);
                     break;
                 }
             }
@@ -297,8 +297,8 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
     int result;
     if (c->opts.sanitize_address) {
         extern void __asan_poison_global_var(void const volatile *addr, size_t size, size_t rz);
-        for (size_t i = 0; i < c->global_var_count; i++) {
-            ZeroCCGlobalVar *gv = &c->global_vars[i];
+        for (size_t i = 0; i < c->syms.global_var_count; i++) {
+            ZeroCCGlobalVar *gv = &c->syms.global_vars[i];
             if (!gv->name[0] || gv->lto_eliminated || gv->is_tls || gv->alias_target[0] || gv->size == 0) continue;
             uintptr_t addr = (uintptr_t)mem + (gv->is_bss ? bss_offset : data_offset) + gv->data_offset;
             __asan_poison_global_var((void *)addr, gv->size, 32);
@@ -316,8 +316,8 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
     }
     if (c->opts.sanitize_address) {
         extern void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
-        for (size_t i = 0; i < c->global_var_count; i++) {
-            ZeroCCGlobalVar *gv = &c->global_vars[i];
+        for (size_t i = 0; i < c->syms.global_var_count; i++) {
+            ZeroCCGlobalVar *gv = &c->syms.global_vars[i];
             if (!gv->name[0] || gv->lto_eliminated || gv->is_tls || gv->alias_target[0] || gv->size == 0) continue;
             uintptr_t addr = (uintptr_t)mem + (gv->is_bss ? bss_offset : data_offset) + gv->data_offset;
             __asan_unpoison_memory_region((void *)addr, gv->size + 32);

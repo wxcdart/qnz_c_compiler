@@ -291,8 +291,8 @@ static const ISACallingConvention riscv32_conv = {
 
 /* RISC-V 32-bit backend (for ESP32-C3/C6/H2, rv32gc) */
 static void riscv32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t callee_save_mask) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
     if (c->lowering.is_frameless && !is_isr) return;
@@ -357,8 +357,8 @@ static void riscv32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
 }
 
 static void riscv32_emit_leave(ZeroCCCompiler *c) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
     if (!c->lowering.is_frameless) {

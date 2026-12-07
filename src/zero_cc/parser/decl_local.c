@@ -305,8 +305,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
     bool name_already_declared = !!(find_global_var(c, c->tokens[c->token_pos].str_val) ||
         zero_cc_find_local(c, c->tokens[c->token_pos].str_val));
     if (!name_already_declared) {
-        for (size_t fi = 0; fi < c->function_count; fi++) {
-            if (strcmp(c->functions[fi].name, c->tokens[c->token_pos].str_val) == 0) {
+        for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+            if (strcmp(c->syms.functions[fi].name, c->tokens[c->token_pos].str_val) == 0) {
                 name_already_declared = true;
                 break;
             }
@@ -817,9 +817,9 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         /* Save body start (points at '{') */
                         size_t body_start = c->token_pos;
 
-                        /* Register the nested function in c->functions */
-                        if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                            ZeroCCFunction *nf = &c->functions[c->function_count++];
+                        /* Register the nested function in c->syms.functions */
+                        if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                            ZeroCCFunction *nf = &c->syms.functions[c->syms.function_count++];
                             memset(nf, 0, sizeof(*nf));
                             snprintf(nf->name, sizeof(nf->name), "%s", vname);
                             zero_cc_fn_set_asm_name(c, vname, decl.asm_name);
@@ -842,7 +842,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             char nf_nm_tmp[128];
                             snprintf(nf_nm_tmp, sizeof(nf_nm_tmp), "%s", nf->name);
                             snprintf(nf->nested_sym_name, sizeof(nf->nested_sym_name),
-                                     "__zf%u_%.112s", (unsigned)(c->function_count - 1), nf_nm_tmp);
+                                     "__zf%u_%.112s", (unsigned)(c->syms.function_count - 1), nf_nm_tmp);
                             nf->nested_body_start = body_start;
                             /* Phase 2: capture all enclosing locals as hidden
                              * leading parameters. The nested function's
@@ -851,7 +851,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                              *                      user_param_0, user_param_1, ...)
                              * Callers pass the current values of captured
                              * variables when invoking the nested function. */
-                            nf->nested_enclosing_fn_idx = (c->function_count >= 2) ? (c->function_count - 2) : (size_t)-1;
+                            nf->nested_enclosing_fn_idx = (c->syms.function_count >= 2) ? (c->syms.function_count - 2) : (size_t)-1;
                             nf->enclosing_local_count = c->loc.count;
                             if (c->loc.count > 0) {
                                 Arena *farena = zero_cc_get_fn_arena(c);
@@ -1052,8 +1052,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                 for (size_t ai = nf->nested_enclosing_fn_idx;
                                      ai != (size_t)-1; ) {
                                     depth++;
-                                    if (!c->functions[ai].is_nested) break;
-                                    ai = c->functions[ai].nested_enclosing_fn_idx;
+                                    if (!c->syms.functions[ai].is_nested) break;
+                                    ai = c->syms.functions[ai].nested_enclosing_fn_idx;
                                 }
                                 bool needs = false;
                                 for (int gi = 0; gi < gl_n && !needs; gi++) {
@@ -1136,7 +1136,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             nf->tramp_stub_fn_idx = -1;
                             if ((nf->nested_captured_count > 0 || nf->goto_pair_count > 0) &&
                                 !nf->is_variadic &&
-                                c->function_count < ZERO_CC_MAX_FUNCTIONS) {
+                                c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
                                 bool stub_ok = true;
                                 for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
                                     if (!nf->nested_capture_byref[ci]) {
@@ -1147,7 +1147,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                 if (stub_ok && zero_cc_tramp_total_units_isa(nf, c->tgt.isa) > ZERO_CC_TRAMP_MAX_UNITS)
                                     stub_ok = false;
                                 if (stub_ok) {
-                                    size_t nf_idx = c->function_count - 1;
+                                    size_t nf_idx = c->syms.function_count - 1;
                                     char nf_name_tmp[128];
                                     snprintf(nf_name_tmp, sizeof(nf_name_tmp), "%s", nf->name);
                                     snprintf(nf->tramp_stub_name, sizeof(nf->tramp_stub_name),
@@ -1186,7 +1186,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                             ctx_gv->is_bss = (nf->tramp_ctx_size >= 256);
                                         }
                                     }
-                                    ZeroCCFunction *sf = &c->functions[c->function_count++];
+                                    ZeroCCFunction *sf = &c->syms.functions[c->syms.function_count++];
                                     memset(sf, 0, sizeof(*sf));
                                     char tramp_tmp[128];
                                     snprintf(tramp_tmp, sizeof(tramp_tmp), "%s", nf->tramp_stub_name);
@@ -1212,7 +1212,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         memcpy(sf->param_names, up, uc * sizeof(const char *));
                                         memcpy(sf->param_types, ut, uc * sizeof(ZeroCCType));
                                     }
-                                    nf->tramp_stub_fn_idx = (int)(c->function_count - 1);
+                                    nf->tramp_stub_fn_idx = (int)(c->syms.function_count - 1);
                                 }
                             }
                         }
@@ -1226,8 +1226,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             c->token_pos++;
                         }
                         /* Store body end (points past '}') */
-                        if (c->function_count > 0) {
-                            c->functions[c->function_count - 1].nested_body_end = c->token_pos;
+                        if (c->syms.function_count > 0) {
+                            c->syms.functions[c->syms.function_count - 1].nested_body_end = c->token_pos;
                         }
 
                         /* Return a declaration AST node so the name is visible */
@@ -1259,9 +1259,9 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     func_node->right = AST_NULL;
                     decl_node_set_type(ctx, func_node, fn_ti);
 
-                    /* Register in c->functions if not already registered */
-                    if (!zero_cc_find_function(c, vname) && c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *fn = &c->functions[c->function_count++];
+                    /* Register in c->syms.functions if not already registered */
+                    if (!zero_cc_find_function(c, vname) && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                         snprintf(fn->name, sizeof(fn->name), "%s", vname);
                         fn->text_offset = 0;
                         fn->return_type = ret_type;
@@ -1309,8 +1309,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                 mn->right = AST_NULL;
                                 decl_node_set_type(ctx, mn, mfn_ti);
                                 if (!zero_cc_find_function(c, md.name) &&
-                                    c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                                    ZeroCCFunction *mfn = &c->functions[c->function_count++];
+                                    c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                                    ZeroCCFunction *mfn = &c->syms.functions[c->syms.function_count++];
                                     snprintf(mfn->name, sizeof(mfn->name), "%s", md.name);
                                     mfn->text_offset = 0;
                                     mfn->return_type = mret;
@@ -1501,8 +1501,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             break;
                         }
                     }
-                    if (!find_global_var(c, vname) && !prev_fn && c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *fn = &c->functions[c->function_count++];
+                    if (!find_global_var(c, vname) && !prev_fn && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                         fn->text_offset = 0;
                         snprintf(fn->name, sizeof(fn->name), "%s", vname);
                         fn->return_type = decl_type;
@@ -1770,8 +1770,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         next_sym->is_extern = true;
                         next_sym->stack_offset = 0;
                         c->loc.stack_frame = prev_next_frame;
-                        if (!find_global_var(c, next_vname) && !zero_cc_find_function(c, next_vname) && c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                            ZeroCCFunction *fn = &c->functions[c->function_count++];
+                        if (!find_global_var(c, next_vname) && !zero_cc_find_function(c, next_vname) && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                            ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                             fn->text_offset = 0;
                             snprintf(fn->name, sizeof(fn->name), "%s", next_vname);
                             fn->return_type = next_type;

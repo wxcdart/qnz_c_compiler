@@ -23,9 +23,9 @@ int assign_emit_128_divmod(ZeroCCCompiler *c, int a, int b,
     int bhi = zc_alloc_temp(c); ir_emit_hi128(c, bhi, b);
     const char *fn = is_div ? (is_unsigned ? "zc_udiv128" : "zc_sdiv128")
                             : (is_unsigned ? "zc_umod128" : "zc_smod128");
-    if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
         !zero_cc_find_function(c, fn)) {
-        ZeroCCFunction *zfn = &c->functions[c->function_count++];
+        ZeroCCFunction *zfn = &c->syms.functions[c->syms.function_count++];
         memset(zfn, 0, sizeof(*zfn));
         snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
         zfn->text_offset = 0;
@@ -65,9 +65,9 @@ int assign_emit_128_var_shift(ZeroCCCompiler *c, int a, int cnt,
     int alo = zc_alloc_temp(c); ir_emit_lo128(c, alo, a);
     int ahi = zc_alloc_temp(c); ir_emit_hi128(c, ahi, a);
     const char *fn = is_shl ? "zc_shl128_v" : (is_unsigned ? "zc_shr128_v" : "zc_sar128_v");
-    if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
         !zero_cc_find_function(c, fn)) {
-        ZeroCCFunction *zfn = &c->functions[c->function_count++];
+        ZeroCCFunction *zfn = &c->syms.functions[c->syms.function_count++];
         memset(zfn, 0, sizeof(*zfn));
         snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
         zfn->text_offset = 0;

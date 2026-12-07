@@ -56,27 +56,27 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
     size_t func_idx = c->lowering.current_func_idx;
 
     /* Emit .globl and label (skip .globl for static functions) */
-    if (func_idx < c->function_count && c->functions[func_idx].name[0]) {
-        if (c->functions[func_idx].section[0]) {
-            fprintf(out, "\t.section\t%s,\"ax\",@progbits\n", c->functions[func_idx].section);
+    if (func_idx < c->syms.function_count && c->syms.functions[func_idx].name[0]) {
+        if (c->syms.functions[func_idx].section[0]) {
+            fprintf(out, "\t.section\t%s,\"ax\",@progbits\n", c->syms.functions[func_idx].section);
         } else if (c->opts.function_sections) {
-            fprintf(out, "\t.section\t.text.%s,\"ax\",@progbits\n", zero_cc_fn_emit_symbol(&c->functions[func_idx]));
+            fprintf(out, "\t.section\t.text.%s,\"ax\",@progbits\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         }
         if (c->dwarf.enabled) {
             if (func_idx == 0 && c->source_filename) {
                 fprintf(out, "\t.file 1 \"%s\"\n", c->source_filename);
             }
-            if (c->functions[func_idx].line > 0) {
-                fprintf(out, "\t.loc 1 %u %u\n", (unsigned)c->functions[func_idx].line, (unsigned)c->functions[func_idx].col);
+            if (c->syms.functions[func_idx].line > 0) {
+                fprintf(out, "\t.loc 1 %u %u\n", (unsigned)c->syms.functions[func_idx].line, (unsigned)c->syms.functions[func_idx].col);
             }
         }
-        if (!c->functions[func_idx].is_static) {
-            fprintf(out, "\t.globl %s\n", c->functions[func_idx].name);
+        if (!c->syms.functions[func_idx].is_static) {
+            fprintf(out, "\t.globl %s\n", c->syms.functions[func_idx].name);
         }
         if (c->tgt.isa == ISA_AARCH32 && c->tgt.is_thumb) {
             fprintf(out, "\t.thumb_func\n");
         }
-        fprintf(out, "%s:\n", c->functions[func_idx].name);
+        fprintf(out, "%s:\n", c->syms.functions[func_idx].name);
         fflush(out);
     }
 }
@@ -596,7 +596,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             bool nl_landing = false;
             if (c->lowering.omit_frame_pointer && c->lowering.fp_snap_off > 0 &&
                 BE(c)->core.emit_load_asm) {
-                const ZeroCCFunction *lf = &c->functions[func_idx];
+                const ZeroCCFunction *lf = &c->syms.functions[func_idx];
                 for (int li = 0; li < lf->nl_label_count; li++) {
                     if (lf->nl_label_ir[li] == (uint32_t)instr->label_idx) {
                         nl_landing = true;

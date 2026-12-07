@@ -10,8 +10,8 @@ static void aarch32_emit_lea_asm(ZeroCCCompiler *c, int dst, int base, int32_t o
 
 static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
     if (c->lowering.is_frameless && !is_isr) return;
     if (is_isr) {
@@ -82,8 +82,8 @@ static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
 }
 static void aarch32_emit_epilogue_asm(ZeroCCCompiler *c) {
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
     if (c->lowering.is_frameless && !is_isr) {
         fprintf(out, "\tmov\tpc, lr\n");
@@ -668,8 +668,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
     }
 }
 static void aarch32_emit_ret_asm(ZeroCCCompiler *c, FILE *out) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     if (cur_fn && cur_fn->is_interrupt) {
         if (cur_fn->interrupt_mode <= 1) {
             fprintf(out, "\tsubs\tpc, lr, #4\n");

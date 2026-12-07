@@ -889,8 +889,8 @@ void cfg_dump(ZeroCCCompiler *c, FILE *out) {
     const int *pidom = cfg_post_idom(c);
     bool have_dom = (idom && pidom);
     const char *fn_name = "<anon>";
-    if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
-        fn_name = c->functions[c->lowering.current_func_idx].name;
+    if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
+        fn_name = c->syms.functions[c->lowering.current_func_idx].name;
     }
     fprintf(out, "fn %s\n", fn_name);
     int reachable = 0;

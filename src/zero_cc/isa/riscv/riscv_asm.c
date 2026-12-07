@@ -47,8 +47,8 @@ static const char *riscv_get_vec_reg_name(int vec_reg_idx) {
 
 /* Prologue: allocate frame with s0 (fp) at top of local frame so negative offsets -off(s0) lie above sp */
 static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
     if (c->lowering.is_frameless && !is_isr) return;
@@ -256,8 +256,8 @@ static void riscv_emit_return_asm(ZeroCCCompiler *c, ZeroCCFunction *cur_fn, FIL
 /* Epilogue: restore callee-saved, restore ra/s0, deallocate frame, ret */
 static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     if (c->lowering.is_frameless) {
         riscv_emit_return_asm(c, cur_fn, out);
         return;
@@ -868,8 +868,8 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
 
 /* RET: ret (jalr zero, ra) or mret/sret/uret */
 static void riscv_emit_ret_asm(ZeroCCCompiler *c, FILE *out) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     riscv_emit_return_asm(c, cur_fn, out);
 }
 

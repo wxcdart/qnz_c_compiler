@@ -674,8 +674,8 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 }
 
 void zero_cc_emit_vla_struct_copy(ZeroCCCompiler *c, int dst_addr, int src_addr, int size_temp) {
-    if (!zero_cc_find_function(c, "memcpy") && c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-        ZeroCCFunction *fn = &c->functions[c->function_count++];
+    if (!zero_cc_find_function(c, "memcpy") && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
         memset(fn, 0, sizeof(*fn));
         snprintf(fn->name, sizeof(fn->name), "%s", "memcpy");
         fn->is_prototype = true;
@@ -699,9 +699,9 @@ void zero_cc_emit_vla_struct_copy(ZeroCCCompiler *c, int dst_addr, int src_addr,
  * it as a symbol (a call target absent from the TU symbol table resolves to
  * symbol index 0 -> `call 0 <link_error>`; the JIT resolves it via dlsym). */
 void zc_register_rt_helper(ZeroCCCompiler *c, const char *fn) {
-    if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
         !zero_cc_find_function(c, fn)) {
-        ZeroCCFunction *zfn = &c->functions[c->function_count++];
+        ZeroCCFunction *zfn = &c->syms.functions[c->syms.function_count++];
         memset(zfn, 0, sizeof(*zfn));
         snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
         zfn->text_offset = 0;

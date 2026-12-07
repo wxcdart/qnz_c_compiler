@@ -799,8 +799,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 /* Register this declarator's own prototype (C99 6.7.5);
                  * its params occupy [p2_base, param_count) in the shared
                  * buffers, so the next declarator appends cleanly. */
-                if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                    ZeroCCFunction *fn2 = &c->functions[c->function_count++];
+                if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                    ZeroCCFunction *fn2 = &c->syms.functions[c->syms.function_count++];
                     memset(fn2, 0, sizeof(*fn2));
                     fn2->owner_tu = c->tu_index;
                     snprintf(fn2->name, sizeof(fn2->name), "%s", fn2_name);
@@ -942,8 +942,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
 
     if (c->tokens[c->token_pos].type == TK_SEMI) {
         /* Function prototype declaration: record prototype, no code emit */
-        if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-            ZeroCCFunction *fn = &c->functions[c->function_count++];
+        if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+            ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
             memset(fn, 0, sizeof(*fn));
             fn->owner_tu = c->tu_index;
             snprintf(fn->name, sizeof(fn->name), "%s", fn_name);
@@ -1000,8 +1000,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
     }
 
     if (c->tokens[c->token_pos].type == TK_LBRACE) {
-        if (c->function_count >= ZERO_CC_MAX_FUNCTIONS) return;
-        ZeroCCFunction *fn = &c->functions[c->function_count++];
+        if (c->syms.function_count >= ZERO_CC_MAX_FUNCTIONS) return;
+        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
         memset(fn, 0, sizeof(*fn));
         fn->owner_tu = c->tu_index;
         /* Sprint 99: top-level functions terminate the nested-enclosing
@@ -1035,7 +1035,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         else if (c->pend.ms_abi == 2) fn->is_ms_abi = false;
         else fn->is_ms_abi = c->is_win64_abi;
         c->pend.ms_abi = 0;
-        c->lowering.current_func_idx = c->function_count - 1;
+        c->lowering.current_func_idx = c->syms.function_count - 1;
         if (c->pend.interrupt) {
             if (strcasecmp(c->pend.interrupt_mode, "FIQ") == 0) {
                 fn->interrupt_mode = 1;
@@ -1082,7 +1082,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
 
         c->loc.count = 0;
         c->loc.lookup_bound = -1;
-        c->nested_fn_base = c->function_count;
+        c->syms.nested_fn_base = c->syms.function_count;
         if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
             for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
         }
@@ -1108,12 +1108,12 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             fn->sret_stack_offset = 0;
         }
 
-        size_t prev_fn_struct_base = c->fn_struct_base;
-        size_t prev_fn_typedef_base = c->fn_typedef_base;
-        size_t saved_struct_count = c->struct_count;
-        size_t saved_typedef_count = c->typedef_count;
-        c->fn_struct_base = saved_struct_count;
-        c->fn_typedef_base = saved_typedef_count;
+        size_t prev_fn_struct_base = c->syms.fn_struct_base;
+        size_t prev_fn_typedef_base = c->syms.fn_typedef_base;
+        size_t saved_struct_count = c->syms.struct_count;
+        size_t saved_typedef_count = c->syms.typedef_count;
+        c->syms.fn_struct_base = saved_struct_count;
+        c->syms.fn_typedef_base = saved_typedef_count;
 
         /* Parameters and locals are allocated stack offsets in c->loc.stack_frame.
          * The function prologue and parameter save instructions will be emitted into IR in zero_cc_lower_ast(). */
@@ -1160,8 +1160,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         while (global_scope_root && global_scope_root->parent) {
             global_scope_root = global_scope_root->parent;
         }
-        for (size_t i = 0; i < c->function_count; i++) {
-            ZeroCCFunction *f = &c->functions[i];
+        for (size_t i = 0; i < c->syms.function_count; i++) {
+            ZeroCCFunction *f = &c->syms.functions[i];
             /* Skip duplicates already in scope: scope_put_symbol would
              * return NULL anyway, but we avoid the type conversion work
              * up front (this loop runs once per function, making it
@@ -1226,11 +1226,11 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             fn_t->details.function.is_prototype = f->has_prototype;
             scope_put_symbol(global_scope_root, f->name, SYMBOL_FUNC, fn_t);
         }
-        for (size_t i = 0; i < c->global_var_count; i++) {
-            if (scope_lookup_current(global_scope_root, c->global_vars[i].name) != NULL) continue;
-            TypeInfo *gv_ti = zero_cc_type_to_typeinfo(perm, c->global_vars[i].type);
+        for (size_t i = 0; i < c->syms.global_var_count; i++) {
+            if (scope_lookup_current(global_scope_root, c->syms.global_vars[i].name) != NULL) continue;
+            TypeInfo *gv_ti = zero_cc_type_to_typeinfo(perm, c->syms.global_vars[i].type);
 
-            scope_put_symbol(global_scope_root, c->global_vars[i].name, SYMBOL_VAR, gv_ti);
+            scope_put_symbol(global_scope_root, c->syms.global_vars[i].name, SYMBOL_VAR, gv_ti);
         }
 
         // Set the AST arena for this function body
@@ -1270,8 +1270,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
 
         if (sem_ok) {
             bool has_nested = false;
-            for (size_t ni = c->nested_fn_base; ni < c->function_count; ni++) {
-                ZeroCCFunction *nf = &c->functions[ni];
+            for (size_t ni = c->syms.nested_fn_base; ni < c->syms.function_count; ni++) {
+                ZeroCCFunction *nf = &c->syms.functions[ni];
                 if (nf->is_nested && nf->text_offset == 0 && !nf->is_tramp_stub) {
                     has_nested = true;
                     break;
@@ -1400,8 +1400,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 ir_reset(c);
 
                 /* Pass 1: Lower AST to IR (instruction selection) */
-                c->has_pending_lowering_fn = true;
-                c->pending_lowering_fn_idx = (size_t)(fn - c->functions);
+                c->syms.has_pending_lowering_fn = true;
+                c->syms.pending_lowering_fn_idx = (size_t)(fn - c->syms.functions);
                 zero_cc_lower_ast(c, &arena, body);
 
                 fn->text_size = c->out.text_section.length - fn->text_offset;
@@ -1441,15 +1441,15 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
              * each one as a separate function in the same text section.
              * No closure capture in Phase 1 - nested functions that reference
              * enclosing locals will miscompile (acceptable limitation). */
-            for (size_t ni = c->nested_fn_base; ni < c->function_count; ni++) {
-                ZeroCCFunction *nf = &c->functions[ni];
+            for (size_t ni = c->syms.nested_fn_base; ni < c->syms.function_count; ni++) {
+                ZeroCCFunction *nf = &c->syms.functions[ni];
                 if (!nf->is_nested || nf->text_offset != 0 || nf->is_tramp_stub) continue;
 
                 nf->text_offset = c->out.text_section.length;
 
                 /* Save compiler state */
                 size_t save_token_pos = c->token_pos;
-                size_t save_function_count = c->function_count;
+                size_t save_function_count = c->syms.function_count;
                 size_t save_local_count = c->loc.count;
                 int32_t save_lookup_bound = c->loc.lookup_bound;
 
@@ -1530,17 +1530,17 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                  * Publish this function's by-ref capture flags so a nested
                  * function REGISTERED during this re-parse can rename
                  * pointer-param captures (see enc_byref_captures). */
-                c->enc_byref_captures = nf->nested_capture_byref;
-                c->enc_capture_count = nf->nested_captured_count;
+                c->syms.enc_byref_captures = nf->nested_capture_byref;
+                c->syms.enc_capture_count = nf->nested_captured_count;
                 c->token_pos = nf->nested_body_start;
                 ZeroCCASTArena n_arena;
                 zero_cc_ast_arena_init(&n_arena, 1024);
                 ASTRef n_body = zero_cc_parse_stmt_ast(c, &n_arena, ctx);
-                c->enc_byref_captures = NULL;
-                c->enc_capture_count = 0;
+                c->syms.enc_byref_captures = NULL;
+                c->syms.enc_capture_count = 0;
                 if (n_body == AST_NULL) {
                     c->token_pos = save_token_pos;
-                    c->function_count = save_function_count;
+                    c->syms.function_count = save_function_count;
                     c->loc.count = save_local_count;
                     c->loc.lookup_bound = save_lookup_bound;
                     ctx->ast_arena = &arena;
@@ -1590,7 +1590,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                     int al = 0;
                     for (size_t ai = nf->nested_enclosing_fn_idx;
                          ai != (size_t)-1 && al < 64; ) {
-                        ZeroCCFunction *af = &c->functions[ai];
+                        ZeroCCFunction *af = &c->syms.functions[ai];
                         for (int li = 0; li < af->nl_label_count && al < 64; li++) {
                             ctx->ancestor_labels[al++] = af->nl_labels[li];
                         }
@@ -1603,8 +1603,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 ctx->ancestor_label_count = 0;
 
                 /* Lower and emit */
-                c->has_pending_lowering_fn = true;
-                c->pending_lowering_fn_idx = ni;
+                c->syms.has_pending_lowering_fn = true;
+                c->syms.pending_lowering_fn_idx = ni;
                 zero_cc_lower_ast(c, &n_arena, n_body);
 
                 nf->text_size = c->out.text_section.length - nf->text_offset;
@@ -1637,7 +1637,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                  * non-existent function (segfault - c-torture
                  * execute/20061220-1.c baz/nested/nested2). */
                 c->token_pos = save_token_pos;
-                if (c->function_count < save_function_count) c->function_count = save_function_count;
+                if (c->syms.function_count < save_function_count) c->syms.function_count = save_function_count;
                 c->loc.count = save_local_count;
                 c->loc.lookup_bound = save_lookup_bound;
                 ctx->ast_arena = &arena;
@@ -1653,7 +1653,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                  * pair reloc; RISC-V64: auipc+addi pair reloc).
                  * Machine-code paths only (JIT + raw AOT). */
                 if (nf->tramp_stub_fn_idx >= 0) {
-                    ZeroCCFunction *sf = &c->functions[nf->tramp_stub_fn_idx];
+                    ZeroCCFunction *sf = &c->syms.functions[nf->tramp_stub_fn_idx];
                     sf->text_offset = c->out.text_section.length;
                     if (c->tgt.isa == ISA_X86_64)
                         zero_cc_x86_emit_tramp_stub(c, nf);
@@ -1667,8 +1667,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             }
 
             /* Lower any specialized clones created during this function's lowering */
-            for (size_t fi = 0; fi < c->function_count; fi++) {
-                ZeroCCFunction *cfn = &c->functions[fi];
+            for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+                ZeroCCFunction *cfn = &c->syms.functions[fi];
                 if (cfn->is_clone && !cfn->lto_lowered && cfn->lto_body != AST_NULL) {
                     zero_cc_lower_deferred_fn(c, cfn);
                 }
@@ -1694,8 +1694,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         // Consume closing brace if present
         if (c->tokens[c->token_pos].type == TK_RBRACE) c->token_pos++;
 
-        c->fn_struct_base = prev_fn_struct_base;
-        c->fn_typedef_base = prev_fn_typedef_base;
+        c->syms.fn_struct_base = prev_fn_struct_base;
+        c->syms.fn_typedef_base = prev_fn_typedef_base;
     }
 }
 
@@ -1750,8 +1750,8 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
     zero_cc_ast_arena_init(&work_arena, 1024);
     ASTRef work_body = zero_cc_ast_clone((ZeroCCASTArena *)fn->ast_arena, (ASTRef)fn->lto_body, &work_arena);
 
-    c->has_pending_lowering_fn = true;
-    c->pending_lowering_fn_idx = (size_t)(fn - c->functions);
+    c->syms.has_pending_lowering_fn = true;
+    c->syms.pending_lowering_fn_idx = (size_t)(fn - c->syms.functions);
     zero_cc_lower_ast(c, &work_arena, work_body != AST_NULL ? work_body : (ASTRef)fn->lto_body);
 
     fn->text_size = c->out.text_section.length - fn->text_offset;

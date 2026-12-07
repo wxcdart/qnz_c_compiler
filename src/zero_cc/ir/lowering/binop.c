@@ -1371,9 +1371,9 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             if (cesz == 8) {
                                 int div_args[4];
                                 int div_vals[4] = { ar, ai, br, bi };
-                                if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+                                if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
                                     !zero_cc_find_function(c, "__divdc3")) {
-                                    ZeroCCFunction *fn = &c->functions[c->function_count++];
+                                    ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                                     memset(fn, 0, sizeof(*fn));
                                     snprintf(fn->name, sizeof(fn->name), "%s", "__divdc3");
                                     fn->is_prototype = true;
@@ -1869,9 +1869,9 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 bool is_div = (vop == TK_SLASH);
                                 const char *fn = is_div ? (elem_unsigned ? "zc_udiv128" : "zc_sdiv128")
                                                         : (elem_unsigned ? "zc_umod128" : "zc_smod128");
-                                if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+                                if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
                                     !zero_cc_find_function(c, fn)) {
-                                    ZeroCCFunction *zfn = &c->functions[c->function_count++];
+                                    ZeroCCFunction *zfn = &c->syms.functions[c->syms.function_count++];
                                     memset(zfn, 0, sizeof(*zfn));
                                     snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
                                     zfn->text_offset = 0;
@@ -1910,9 +1910,9 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             case TK_SHR: {
                                 const char *fn = vop == TK_SHL ? "zc_shl128_v" :
                                                  (elem_unsigned ? "zc_shr128_v" : "zc_sar128_v");
-                                if (c->function_count < ZERO_CC_MAX_FUNCTIONS &&
+                                if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
                                     !zero_cc_find_function(c, fn)) {
-                                    ZeroCCFunction *zfn = &c->functions[c->function_count++];
+                                    ZeroCCFunction *zfn = &c->syms.functions[c->syms.function_count++];
                                     memset(zfn, 0, sizeof(*zfn));
                                     snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
                                     zfn->text_offset = 0;

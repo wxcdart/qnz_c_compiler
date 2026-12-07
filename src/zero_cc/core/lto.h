@@ -89,8 +89,8 @@ static inline ZeroCCFunction *zero_cc_lto_find_function_loc(
     for (int t = 0; t < lto->tu_count; t++) {
         ZeroCCCompiler *tu = lto->tus[t];
         if (!tu) continue;
-        for (size_t i = 0; i < tu->function_count; i++) {
-            ZeroCCFunction *fn = &tu->functions[i];
+        for (size_t i = 0; i < tu->syms.function_count; i++) {
+            ZeroCCFunction *fn = &tu->syms.functions[i];
             if (fn->is_static || fn->is_prototype || fn->is_external ||
                 fn->is_object || fn->is_nested || fn->lto_eliminated) {
                 continue;
@@ -134,8 +134,8 @@ static inline ZeroCCGlobalVar *zero_cc_lto_find_global_loc(
     for (int t = 0; t < lto->tu_count; t++) {
         ZeroCCCompiler *tu = lto->tus[t];
         if (!tu) continue;
-        for (size_t i = 0; i < tu->global_var_count; i++) {
-            ZeroCCGlobalVar *gv = &tu->global_vars[i];
+        for (size_t i = 0; i < tu->syms.global_var_count; i++) {
+            ZeroCCGlobalVar *gv = &tu->syms.global_vars[i];
             if (gv->is_static || gv->lto_eliminated || gv->alias_target[0]) continue;
             if (strcmp(gv->name, name) != 0) continue;
             if (!gv->is_weak && gv->has_initializer) {
@@ -570,7 +570,7 @@ again:
             if (is_write_or_addr) {
                 ZeroCCGlobalVar *gv = find_global_var(tu, n->s.str);
                 if (gv && gv->is_static) {
-                    size_t gi = (size_t)(gv - tu->global_vars);
+                    size_t gi = (size_t)(gv - tu->syms.global_vars);
                     ac->dirty_gv[tu->tu_index][gi] = 1;
                 } else {
                     int gt = -1;
@@ -583,7 +583,7 @@ again:
             if (!is_call_tgt) {
                 ZeroCCFunction *fn = zero_cc_find_function(tu, n->s.str);
                 if (fn && fn->is_static && !fn->is_prototype && !fn->is_external) {
-                    size_t fi = (size_t)(fn - tu->functions);
+                    size_t fi = (size_t)(fn - tu->syms.functions);
                     ac->addr_taken_fn[tu->tu_index][fi] = 1;
                 } else {
                     int ft = -1;
@@ -742,8 +742,8 @@ typedef struct {
 static inline void zc_lto_prereach_push(ZeroCCLTOPreReach *pr, int tu_idx, size_t fn_idx) {
     if (tu_idx < 0 || tu_idx >= pr->lto->tu_count) return;
     ZeroCCCompiler *tu = pr->lto->tus[tu_idx];
-    if (!tu || fn_idx >= tu->function_count) return;
-    ZeroCCFunction *fn = &tu->functions[fn_idx];
+    if (!tu || fn_idx >= tu->syms.function_count) return;
+    ZeroCCFunction *fn = &tu->syms.functions[fn_idx];
     if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) return;
     if (pr->reach[tu_idx][fn_idx]) return;
     pr->reach[tu_idx][fn_idx] = 1;
@@ -791,7 +791,7 @@ again:
         if (!is_local) {
             ZeroCCFunction *f = zero_cc_find_function(tu, n->s.str);
             if (f && !f->is_prototype && !f->is_external && !f->is_object) {
-                zc_lto_prereach_push(pr, tu->tu_index, (size_t)(f - tu->functions));
+                zc_lto_prereach_push(pr, tu->tu_index, (size_t)(f - tu->syms.functions));
             } else if (!f || !f->is_static) {
                 int ft = -1;
                 size_t fi = 0;
@@ -860,7 +860,7 @@ again:
                 !local_fn->is_object && !local_fn->lto_eliminated) {
                 target = local_fn;
                 tt = tu->tu_index;
-                tfi = (size_t)(local_fn - tu->functions);
+                tfi = (size_t)(local_fn - tu->syms.functions);
             } else if (!local_fn || !local_fn->is_static) {
                 target = zero_cc_lto_find_function_loc(lto, cal->s.str, &tt, &tfi);
             }
@@ -917,15 +917,15 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
     for (int i = 0; i < lto->tu_count; i++) {
         ZeroCCCompiler *ta = lto->tus[i];
         if (!ta) continue;
-        for (size_t fi = 0; fi < ta->function_count; fi++) {
-            ZeroCCFunction *fa = &ta->functions[fi];
+        for (size_t fi = 0; fi < ta->syms.function_count; fi++) {
+            ZeroCCFunction *fa = &ta->syms.functions[fi];
             if (fa->is_static || fa->is_prototype || fa->is_external ||
                 fa->is_object || fa->is_nested || fa->lto_eliminated) continue;
             for (int j = i + 1; j < lto->tu_count; j++) {
                 ZeroCCCompiler *tb = lto->tus[j];
                 if (!tb) continue;
-                for (size_t fj = 0; fj < tb->function_count; fj++) {
-                    ZeroCCFunction *fb = &tb->functions[fj];
+                for (size_t fj = 0; fj < tb->syms.function_count; fj++) {
+                    ZeroCCFunction *fb = &tb->syms.functions[fj];
                     if (fb->is_static || fb->is_prototype || fb->is_external ||
                         fb->is_object || fb->is_nested || fb->lto_eliminated) continue;
                     if (strcmp(fa->name, fb->name) != 0) continue;
@@ -940,14 +940,14 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
                 }
             }
         }
-        for (size_t gi = 0; gi < ta->global_var_count; gi++) {
-            ZeroCCGlobalVar *ga = &ta->global_vars[gi];
+        for (size_t gi = 0; gi < ta->syms.global_var_count; gi++) {
+            ZeroCCGlobalVar *ga = &ta->syms.global_vars[gi];
             if (ga->is_static || ga->lto_eliminated || ga->alias_target[0]) continue;
             for (int j = i + 1; j < lto->tu_count; j++) {
                 ZeroCCCompiler *tb = lto->tus[j];
                 if (!tb) continue;
-                for (size_t gj = 0; gj < tb->global_var_count; gj++) {
-                    ZeroCCGlobalVar *gb = &tb->global_vars[gj];
+                for (size_t gj = 0; gj < tb->syms.global_var_count; gj++) {
+                    ZeroCCGlobalVar *gb = &tb->syms.global_vars[gj];
                     if (gb->is_static || gb->lto_eliminated || gb->alias_target[0]) continue;
                     if (strcmp(ga->name, gb->name) != 0) continue;
                     if (ga->has_initializer && gb->has_initializer) {
@@ -977,11 +977,11 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
 
     for (int t = 0; t < lto->tu_count; t++) {
         ZeroCCCompiler *tu = lto->tus[t];
-        ac.dirty_gv[t] = (uint8_t *)calloc(tu->global_var_count + 1, 1);
-        ac.addr_taken_fn[t] = (uint8_t *)calloc(tu->function_count + 1, 1);
+        ac.dirty_gv[t] = (uint8_t *)calloc(tu->syms.global_var_count + 1, 1);
+        ac.addr_taken_fn[t] = (uint8_t *)calloc(tu->syms.function_count + 1, 1);
         if (tu->asm_st.file_scope_count > 0) tu_has_opaque[t] = true;
-        for (size_t fi = 0; fi < tu->function_count; fi++) {
-            ZeroCCFunction *fn = &tu->functions[fi];
+        for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+            ZeroCCFunction *fn = &tu->syms.functions[fi];
             if (!fn->is_prototype && !fn->is_external && !fn->is_object && !fn->lto_defer) {
                 tu_has_opaque[t] = true;
                 break;
@@ -995,7 +995,7 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
         for (size_t di = 0; di < tu->out.data_reloc_count; di++) {
             const ZeroCCDataReloc *dr = &tu->out.data_relocs[di];
             if (dr->target_kind == 1 && dr->target_global_idx >= 0 &&
-                (size_t)dr->target_global_idx < tu->global_var_count) {
+                (size_t)dr->target_global_idx < tu->syms.global_var_count) {
                 ac.dirty_gv[t][dr->target_global_idx] = 1;
             } else if ((dr->target_kind == 2 || dr->target_kind == 3) && dr->target_extern_name[0]) {
                 int gt = -1, ft = -1;
@@ -1005,14 +1005,14 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
                 }
                 ZeroCCFunction *lf = zero_cc_find_function(tu, dr->target_extern_name);
                 if (lf && lf->is_static && !lf->is_prototype && !lf->is_external) {
-                    ac.addr_taken_fn[t][(size_t)(lf - tu->functions)] = 1;
+                    ac.addr_taken_fn[t][(size_t)(lf - tu->syms.functions)] = 1;
                 } else if (zero_cc_lto_find_function_loc(lto, dr->target_extern_name, &ft, &fi)) {
                     ac.addr_taken_fn[ft][fi] = 1;
                 }
             }
         }
-        for (size_t fi = 0; fi < tu->function_count; fi++) {
-            ZeroCCFunction *fn = &tu->functions[fi];
+        for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+            ZeroCCFunction *fn = &tu->syms.functions[fi];
             if (!fn->lto_defer || fn->lto_eliminated || !fn->ast_arena || fn->lto_body == AST_NULL) {
                 continue;
             }
@@ -1024,8 +1024,8 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
     /* 3. Propagate read-only constant globals. */
     for (int t = 0; t < lto->tu_count; t++) {
         ZeroCCCompiler *tu = lto->tus[t];
-        for (size_t gi = 0; gi < tu->global_var_count; gi++) {
-            ZeroCCGlobalVar *gv = &tu->global_vars[gi];
+        for (size_t gi = 0; gi < tu->syms.global_var_count; gi++) {
+            ZeroCCGlobalVar *gv = &tu->syms.global_vars[gi];
             if (gv->lto_eliminated || ac.dirty_gv[t][gi] || tu_has_opaque[t]) continue;
             if (gv->is_tls || gv->is_weak || gv->alias_target[0] || gv->section[0]) continue;
             if (!zc_lto_is_scalar_int_type(tu, &gv->type)) continue;
@@ -1084,8 +1084,8 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
     /* 4. Refine cross-TU inlining safety: reject inline bodies touching local-TU static refs. */
     for (int t = 0; t < lto->tu_count; t++) {
         ZeroCCCompiler *tu = lto->tus[t];
-        for (size_t fi = 0; fi < tu->function_count; fi++) {
-            ZeroCCFunction *fn = &tu->functions[fi];
+        for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+            ZeroCCFunction *fn = &tu->syms.functions[fi];
             if (!fn->can_inline || !fn->lto_can_cross_inline ||
                 fn->is_static || !fn->ast_arena || fn->inline_body == AST_NULL) {
                 if (fn->is_static) fn->lto_can_cross_inline = false;
@@ -1100,7 +1100,7 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
     ZeroCCLTOIpcpAccum *acc[ZERO_CC_MAX_LTO_TUS];
     memset(acc, 0, sizeof(acc));
     for (int t = 0; t < lto->tu_count; t++) {
-        acc[t] = (ZeroCCLTOIpcpAccum *)calloc(lto->tus[t]->function_count + 1,
+        acc[t] = (ZeroCCLTOIpcpAccum *)calloc(lto->tus[t]->syms.function_count + 1,
                                               sizeof(ZeroCCLTOIpcpAccum));
     }
 
@@ -1112,13 +1112,13 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
         memset(&pr, 0, sizeof(pr));
         pr.lto = lto;
         for (int t = 0; t < lto->tu_count; t++) {
-            pr.reach[t] = (uint8_t *)calloc(lto->tus[t]->function_count + 1, 1);
+            pr.reach[t] = (uint8_t *)calloc(lto->tus[t]->syms.function_count + 1, 1);
         }
 
         for (int t = 0; t < lto->tu_count; t++) {
             ZeroCCCompiler *tu = lto->tus[t];
-            for (size_t fi = 0; fi < tu->function_count; fi++) {
-                ZeroCCFunction *fn = &tu->functions[fi];
+            for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+                ZeroCCFunction *fn = &tu->syms.functions[fi];
                 if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) continue;
                 bool is_root = (!fn->is_static && strcmp(fn->name, "main") == 0) ||
                                (!fn->is_static && strcmp(fn->name, "_start") == 0) ||
@@ -1135,7 +1135,7 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
                     size_t fi = 0;
                     ZeroCCFunction *lf = zero_cc_find_function(tu, dr->target_extern_name);
                     if (lf && lf->is_static && !lf->is_prototype && !lf->is_external) {
-                        zc_lto_prereach_push(&pr, t, (size_t)(lf - tu->functions));
+                        zc_lto_prereach_push(&pr, t, (size_t)(lf - tu->syms.functions));
                     } else if (zero_cc_lto_find_function_loc(lto, dr->target_extern_name, &ft, &fi)) {
                         zc_lto_prereach_push(&pr, ft, fi);
                     }
@@ -1145,7 +1145,7 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
         while (pr.q_head < pr.q_tail) {
             ZeroCCLTOFnItem it = pr.q[pr.q_head++];
             ZeroCCCompiler *tu = lto->tus[it.tu_idx];
-            ZeroCCFunction *fn = &tu->functions[it.fn_idx];
+            ZeroCCFunction *fn = &tu->syms.functions[it.fn_idx];
             if (fn->lto_defer && fn->ast_arena && fn->lto_body != AST_NULL) {
                 zc_lto_prereach_walk_ast(&pr, tu, fn, (ZeroCCASTArena *)fn->ast_arena,
                                          (ASTRef)fn->lto_body, 0);
@@ -1155,8 +1155,8 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
         /* 5b. Pure constant-return check. */
         for (int t = 0; t < lto->tu_count; t++) {
             ZeroCCCompiler *tu = lto->tus[t];
-            for (size_t fi = 0; fi < tu->function_count; fi++) {
-                ZeroCCFunction *fn = &tu->functions[fi];
+            for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+                ZeroCCFunction *fn = &tu->syms.functions[fi];
                 if (!fn->lto_defer || fn->lto_eliminated || fn->is_weak || fn->is_nested ||
                     fn->section[0] != '\0' || fn->lto_is_const_ret) {
                     continue;
@@ -1174,12 +1174,12 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
 
         /* 5c. IPCP accumulation across live functions & live branches. */
         for (int t = 0; t < lto->tu_count; t++) {
-            memset(acc[t], 0, (lto->tus[t]->function_count + 1) * sizeof(ZeroCCLTOIpcpAccum));
+            memset(acc[t], 0, (lto->tus[t]->syms.function_count + 1) * sizeof(ZeroCCLTOIpcpAccum));
         }
         for (int t = 0; t < lto->tu_count; t++) {
             ZeroCCCompiler *tu = lto->tus[t];
-            for (size_t fi = 0; fi < tu->function_count; fi++) {
-                ZeroCCFunction *fn = &tu->functions[fi];
+            for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+                ZeroCCFunction *fn = &tu->syms.functions[fi];
                 if (!pr.reach[t][fi] || !fn->lto_defer || fn->lto_eliminated ||
                     !fn->ast_arena || fn->lto_body == AST_NULL) {
                     continue;
@@ -1191,8 +1191,8 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
 
         for (int t = 0; t < lto->tu_count; t++) {
             ZeroCCCompiler *tu = lto->tus[t];
-            for (size_t fi = 0; fi < tu->function_count; fi++) {
-                ZeroCCFunction *fn = &tu->functions[fi];
+            for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+                ZeroCCFunction *fn = &tu->syms.functions[fi];
                 if (!fn->lto_defer || fn->lto_eliminated || fn->is_variadic || fn->is_weak ||
                     ac.addr_taken_fn[t][fi] || tu_has_opaque[t] ||
                     strcmp(fn->name, "main") == 0 || fn->section[0] != '\0') {
@@ -1281,8 +1281,8 @@ static inline void zc_lto_demand_ensure_gv_cap(ZeroCCLTODemandCtx *dc, int tu_id
 static inline void zc_lto_demand_push_fn(ZeroCCLTODemandCtx *dc, int tu_idx, size_t fn_idx) {
     if (tu_idx < 0 || tu_idx >= dc->lto->tu_count) return;
     ZeroCCCompiler *tu = dc->lto->tus[tu_idx];
-    if (!tu || fn_idx >= tu->function_count) return;
-    ZeroCCFunction *fn = &tu->functions[fn_idx];
+    if (!tu || fn_idx >= tu->syms.function_count) return;
+    ZeroCCFunction *fn = &tu->syms.functions[fn_idx];
     if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) return;
     zc_lto_demand_ensure_fn_cap(dc, tu_idx, fn_idx + 1);
     if (dc->live_fn[tu_idx][fn_idx]) return;
@@ -1302,8 +1302,8 @@ static inline void zc_lto_demand_mark_sym(ZeroCCLTODemandCtx *dc, int owner_tu, 
 static inline void zc_lto_demand_mark_gv(ZeroCCLTODemandCtx *dc, int tu_idx, size_t gv_idx) {
     if (tu_idx < 0 || tu_idx >= dc->lto->tu_count) return;
     ZeroCCCompiler *tu = dc->lto->tus[tu_idx];
-    if (!tu || gv_idx >= tu->global_var_count) return;
-    ZeroCCGlobalVar *gv = &tu->global_vars[gv_idx];
+    if (!tu || gv_idx >= tu->syms.global_var_count) return;
+    ZeroCCGlobalVar *gv = &tu->syms.global_vars[gv_idx];
     if (gv->lto_eliminated) return;
     zc_lto_demand_ensure_gv_cap(dc, tu_idx, gv_idx + 1);
     if (dc->live_gv[tu_idx][gv_idx]) return;
@@ -1338,7 +1338,7 @@ static inline void zc_lto_demand_mark_sym(ZeroCCLTODemandCtx *dc, int owner_tu, 
         ZeroCCFunction *lf = zero_cc_find_function(tu, name);
         if (!lf) lf = zero_cc_find_function_by_symbol(tu, name);
         if (lf && !lf->is_prototype && !lf->is_external && !lf->is_object && !lf->lto_eliminated) {
-            zc_lto_demand_push_fn(dc, owner_tu, (size_t)(lf - tu->functions));
+            zc_lto_demand_push_fn(dc, owner_tu, (size_t)(lf - tu->syms.functions));
         } else if (!lf || !lf->is_static) {
             int ft = -1;
             size_t fi = 0;
@@ -1349,7 +1349,7 @@ static inline void zc_lto_demand_mark_sym(ZeroCCLTODemandCtx *dc, int owner_tu, 
 
         ZeroCCGlobalVar *lg = find_global_var(tu, name);
         if (lg && !lg->lto_eliminated) {
-            zc_lto_demand_mark_gv(dc, owner_tu, (size_t)(lg - tu->global_vars));
+            zc_lto_demand_mark_gv(dc, owner_tu, (size_t)(lg - tu->syms.global_vars));
             return;
         }
     }
@@ -1372,8 +1372,8 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
         ZeroCCCompiler *tu = lto->tus[t];
         tu->lto_ctx = lto;
         tu->lto_phase = 2;
-        size_t init_fn_cap = tu->function_count > 64 ? tu->function_count + 64 : 128;
-        size_t init_gv_cap = tu->global_var_count > 64 ? tu->global_var_count + 64 : 128;
+        size_t init_fn_cap = tu->syms.function_count > 64 ? tu->syms.function_count + 64 : 128;
+        size_t init_gv_cap = tu->syms.global_var_count > 64 ? tu->syms.global_var_count + 64 : 128;
         dc.live_fn[t] = (uint8_t *)calloc(init_fn_cap, 1);
         dc.live_fn_cap[t] = init_fn_cap;
         dc.live_gv[t] = (uint8_t *)calloc(init_gv_cap, 1);
@@ -1381,8 +1381,8 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
 
         /* Non-deferred functions (e.g. GNU nested functions) already lowered in Phase 1. */
         bool has_opaque = (tu->asm_st.file_scope_count > 0);
-        for (size_t fi = 0; fi < tu->function_count; fi++) {
-            ZeroCCFunction *fn = &tu->functions[fi];
+        for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+            ZeroCCFunction *fn = &tu->syms.functions[fi];
             if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) continue;
             if (!fn->lto_defer) {
                 has_opaque = true;
@@ -1396,8 +1396,8 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
                 zc_lto_demand_push_fn(&dc, t, fi);
             }
         }
-        for (size_t gi = 0; gi < tu->global_var_count; gi++) {
-            ZeroCCGlobalVar *gv = &tu->global_vars[gi];
+        for (size_t gi = 0; gi < tu->syms.global_var_count; gi++) {
+            ZeroCCGlobalVar *gv = &tu->syms.global_vars[gi];
             if (gv->lto_eliminated) continue;
             if (gv->section[0] != '\0' || has_opaque ||
                 (!gv->is_static && lto->keep_all_exports) ||
@@ -1414,7 +1414,7 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
     while (dc.q_head < dc.q_tail) {
         ZeroCCLTOFnItem it = dc.q[dc.q_head++];
         ZeroCCCompiler *tu = lto->tus[it.tu_idx];
-        ZeroCCFunction *fn = &tu->functions[it.fn_idx];
+        ZeroCCFunction *fn = &tu->syms.functions[it.fn_idx];
         if ((fn->lto_defer || fn->is_clone) && !fn->lto_lowered && !fn->lto_eliminated) {
             size_t reloc_before = tu->out.reloc_count;
             zero_cc_lower_deferred_fn(tu, fn);
@@ -1443,15 +1443,15 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
 
     for (int t = 0; t < lto->tu_count; t++) {
         ZeroCCCompiler *tu = lto->tus[t];
-        for (size_t fi = 0; fi < tu->function_count; fi++) {
-            ZeroCCFunction *fn = &tu->functions[fi];
+        for (size_t fi = 0; fi < tu->syms.function_count; fi++) {
+            ZeroCCFunction *fn = &tu->syms.functions[fi];
             if (!fn->is_prototype && !fn->is_external && !fn->is_object &&
                 !dc.live_fn[t][fi] && (fn->lto_defer || fn->is_clone) && !fn->lto_lowered) {
                 fn->lto_eliminated = true;
             }
         }
-        for (size_t gi = 0; gi < tu->global_var_count; gi++) {
-            ZeroCCGlobalVar *gv = &tu->global_vars[gi];
+        for (size_t gi = 0; gi < tu->syms.global_var_count; gi++) {
+            ZeroCCGlobalVar *gv = &tu->syms.global_vars[gi];
             if (!dc.live_gv[t][gi] && !gv->lto_eliminated) {
                 gv->lto_eliminated = true;
             }

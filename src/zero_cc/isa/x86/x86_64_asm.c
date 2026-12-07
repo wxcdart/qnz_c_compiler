@@ -189,8 +189,8 @@ static void x86_emit_epilogue_asm(ZeroCCCompiler *c) {
     /* vzeroupper would clear the upper lanes of a YMM/ZMM return value
      * (SysV: __m256 returns in ymm0, __m512 in zmm0), so skip it then. */
     bool wide_ret = false;
-    if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count) {
-        const ZeroCCType *rt = &c->functions[c->lowering.current_func_idx].return_type;
+    if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
+        const ZeroCCType *rt = &c->syms.functions[c->lowering.current_func_idx].return_type;
         wide_ret = zero_cc_abi_vec256_in_ymm_cur(c, rt) || zero_cc_abi_vec512_in_zmm_cur(c, rt);
     }
     if (c->lowering.fn_dirty_upper && !wide_ret) {
@@ -885,8 +885,8 @@ static void x86_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t o
 static void x86_emit_vstore_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
 static void x86_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, int32_t base_offset, FILE *out) {
     (void)param_count;
-    if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
-        c->functions[c->lowering.current_func_idx].is_ms_abi) {
+    if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
+        c->syms.functions[c->lowering.current_func_idx].is_ms_abi) {
         static const char *ms_regs[4] = {"rcx", "rdx", "r8", "r9"};
         for (int i = 0; i < 4; i++) {
             fprintf(out, "\tmovq\t%%%s, %d(%%rbp)\n", ms_regs[i], 16 + i * 8);

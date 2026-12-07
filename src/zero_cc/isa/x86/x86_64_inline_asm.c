@@ -877,8 +877,8 @@ static void x86_emit_filescope_asm_mc(ZeroCCCompiler *c, const char *asm_str) {
                 if (fn) {
                     fn->is_prototype = false;
                     fn->text_offset = c->out.text_section.length;
-                } else if (c->function_count < ZERO_CC_MAX_FUNCTIONS) {
-                    ZeroCCFunction *nfn = &c->functions[c->function_count++];
+                } else if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                    ZeroCCFunction *nfn = &c->syms.functions[c->syms.function_count++];
                     memset(nfn, 0, sizeof(*nfn));
                     snprintf(nfn->name, sizeof(nfn->name), "%s", lbl_name);
                     nfn->return_type.tag = TYPE_INT32;

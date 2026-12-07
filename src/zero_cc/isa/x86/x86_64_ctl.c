@@ -380,8 +380,8 @@ void x86_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t offset, int 
 /* Variadic spill: spill remaining integer registers for va_start */
 void x86_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_offset) {
     (void)param_count;
-    if (c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
-        c->functions[c->lowering.current_func_idx].is_ms_abi) {
+    if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
+        c->syms.functions[c->lowering.current_func_idx].is_ms_abi) {
         static const uint8_t ms_regs[4] = {1, 2, 8, 9}; /* rcx, rdx, r8, r9 */
         for (int i = 0; i < 4; i++) {
             x86_rm(c, 0x89, ms_regs[i], X86_RBP, 16 + i * 8);

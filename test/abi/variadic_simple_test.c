@@ -32,9 +32,9 @@ int main(void) {
     
     zero_cc_compile_c99(comp);
     
-    printf("Function count after compile: %zu\n", comp->function_count);
-    for (size_t i = 0; i < comp->function_count; i++) {
-        printf("  [%zu] %s at offset %zu\n", i, comp->functions[i].name, comp->functions[i].text_offset);
+    printf("Function count after compile: %zu\n", comp->syms.function_count);
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        printf("  [%zu] %s at offset %zu\n", i, comp->syms.functions[i].name, comp->syms.functions[i].text_offset);
     }
     
     int result = zero_cc_execute_jit(comp, NULL);

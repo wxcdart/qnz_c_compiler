@@ -2358,7 +2358,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", lbl_name);
                     }
                     dr->target_data_offset = 0; /* resolved after function IR lowering */
-                    dr->target_global_idx = (c->function_count > 0) ? (int)(c->function_count - 1) : 0;
+                    dr->target_global_idx = (c->syms.function_count > 0) ? (int)(c->syms.function_count - 1) : 0;
                 }
                 if (cursor) {
                     if (has_desig) {
@@ -2460,7 +2460,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         dr->rodata_offset = 0;
                         dr->target_data_offset = (addoff > 0)
                             ? rgv->data_offset + addoff : (size_t)-1; /* global base */
-                        dr->target_global_idx = (int)(rgv - c->global_vars);
+                        dr->target_global_idx = (int)(rgv - c->syms.global_vars);
                     }
                 } else {
                     /* Extern object or function symbol */
@@ -2510,8 +2510,8 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                 dr->data_patch_offset = data_patch_off + tgt.abs_off;
                 int gidx = -1;
-                for (size_t gi = 0; gi < c->global_var_count; gi++) {
-                    if (strcmp(c->global_vars[gi].name, refn) == 0) { gidx = (int)gi; break; }
+                for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
+                    if (strcmp(c->syms.global_vars[gi].name, refn) == 0) { gidx = (int)gi; break; }
                 }
                 dr->target_kind = 1; /* global variable target */
                 dr->rodata_offset = 0;
@@ -3317,7 +3317,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                             memset(adr, 0, sizeof(*adr));
                             adr->data_patch_offset = sym->static_data_offset + off;
                             adr->target_kind = 1;
-                            adr->target_global_idx = (int)(agv - c->global_vars);
+                            adr->target_global_idx = (int)(agv - c->syms.global_vars);
                             adr->target_data_offset = moff;
                             c->out.data_reloc_count++;
                         }
@@ -3428,8 +3428,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 if (dr) {
                     dr->target_kind = 5;
                     dr->target_data_offset = 0;
-                    dr->target_global_idx = (c->function_count > 0) ?
-                        (int)(c->function_count - 1) : 0;
+                    dr->target_global_idx = (c->syms.function_count > 0) ?
+                        (int)(c->syms.function_count - 1) : 0;
                 }
                 ok = true;
             } else if (c->tokens[c->token_pos].type == TK_AMP) {
@@ -3443,7 +3443,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     if (gv) {
                         if (dr) {
                             dr->target_kind = 1;
-                            dr->target_global_idx = (int)(gv - c->global_vars);
+                            dr->target_global_idx = (int)(gv - c->syms.global_vars);
                         }
                         ok = true;
                     }
@@ -3480,13 +3480,13 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     if (gv) {
                         if (dr) {
                             dr->target_kind = 1;
-                            dr->target_global_idx = (int)(gv - c->global_vars);
+                            dr->target_global_idx = (int)(gv - c->syms.global_vars);
                         }
                         ok = true;
                     } else {
                         bool ext = false;
-                        for (size_t fi = 0; fi < c->function_count; fi++) {
-                            if (strcmp(c->functions[fi].name, nm) == 0) { ext = true; break; }
+                        for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+                            if (strcmp(c->syms.functions[fi].name, nm) == 0) { ext = true; break; }
                         }
                         if (ext) {
                             if (dr) {

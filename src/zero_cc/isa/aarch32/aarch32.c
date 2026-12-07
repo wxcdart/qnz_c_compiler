@@ -127,8 +127,8 @@ void aarch32_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm) {
  * Prologue / Epilogue / Leave
  * ========================================================================= */
 static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t callee_save_mask) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
     if (c->lowering.is_frameless && !is_isr) return;
@@ -205,8 +205,8 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
 }
 
 static void aarch32_emit_leave(ZeroCCCompiler *c) {
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
     if (c->tgt.is_thumb) {
@@ -790,8 +790,8 @@ static void aarch32_emit_ret(ZeroCCCompiler *c) {
         thumb_emit_u16(c, 0x4770); /* bx lr (for normal and Cortex-M ISR return) */
         return;
     }
-    ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
-                             ? &c->functions[c->lowering.current_func_idx] : NULL;
+    ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
+                             ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     if (cur_fn && cur_fn->is_interrupt) {
         if (cur_fn->interrupt_mode <= 1) {
             arm32_emit_u32(c, 0xE25EF004u); /* subs pc, lr, #4 */

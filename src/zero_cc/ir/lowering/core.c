@@ -325,9 +325,9 @@ static void static_local_mirror_out(ZeroCCCompiler *c, ZeroCCSym *ss) {
  * the enclosing function's locals at parse time, params first, so
  * ci < param_count identifies a captured parameter. */
 static bool zero_cc_param_captured_by_nested(const ZeroCCCompiler *c, const ZeroCCFunction *fn) {
-    size_t fn_idx = (size_t)(fn - c->functions);
-    for (size_t f = 0; f < c->function_count; f++) {
-        const ZeroCCFunction *nf = &c->functions[f];
+    size_t fn_idx = (size_t)(fn - c->syms.functions);
+    for (size_t f = 0; f < c->syms.function_count; f++) {
+        const ZeroCCFunction *nf = &c->syms.functions[f];
         if (!nf->is_nested || nf->nested_enclosing_fn_idx != fn_idx) continue;
         if (!nf->nested_capture_byref) continue;
         for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
@@ -359,9 +359,9 @@ static bool zero_cc_fn_has_capture_mirror(const ZeroCCCompiler *c, const ZeroCCF
  * them - mem2reg promoting a captured local would leave both dangling.
  * Used to disable mem2reg for the enclosing function. */
 static bool zero_cc_any_byref_capture(const ZeroCCCompiler *c, const ZeroCCFunction *fn) {
-    size_t fn_idx = (size_t)(fn - c->functions);
-    for (size_t f = 0; f < c->function_count; f++) {
-        const ZeroCCFunction *nf = &c->functions[f];
+    size_t fn_idx = (size_t)(fn - c->syms.functions);
+    for (size_t f = 0; f < c->syms.function_count; f++) {
+        const ZeroCCFunction *nf = &c->syms.functions[f];
         if (!nf->is_nested || nf->nested_enclosing_fn_idx != fn_idx) continue;
         if (!nf->nested_capture_byref) continue;
         for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
@@ -375,23 +375,23 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     /* The function being lowered is the most recently registered one at
      * entry (unless the caller pinned it explicitly via
      * pending_lowering_fn_idx - nested functions registered while parsing
-     * the enclosing body would otherwise shadow it in c->functions).
-     * Body lowering can append entries to c->functions afterwards
+     * the enclosing body would otherwise shadow it in c->syms.functions).
+     * Body lowering can append entries to c->syms.functions afterwards
      * (builtins mapped to libc symbols register their extern during
      * lowering), so capture the identity now for the implicit-`return 0`
      * check, diagnostics, and the -dump-ir label below. */
     size_t current_fn_idx;
-    if (c->has_pending_lowering_fn && c->pending_lowering_fn_idx < c->function_count) {
-        current_fn_idx = c->pending_lowering_fn_idx;
+    if (c->syms.has_pending_lowering_fn && c->syms.pending_lowering_fn_idx < c->syms.function_count) {
+        current_fn_idx = c->syms.pending_lowering_fn_idx;
     } else {
-        current_fn_idx = (c->function_count > 0) ? (c->function_count - 1) : 0;
-        while (current_fn_idx > 0 && c->functions[current_fn_idx].is_prototype) {
+        current_fn_idx = (c->syms.function_count > 0) ? (c->syms.function_count - 1) : 0;
+        while (current_fn_idx > 0 && c->syms.functions[current_fn_idx].is_prototype) {
             current_fn_idx--;
         }
     }
-    c->has_pending_lowering_fn = false;
-    ZeroCCFunction *lowering_fn = (c->function_count > 0)
-        ? &c->functions[current_fn_idx] : NULL;
+    c->syms.has_pending_lowering_fn = false;
+    ZeroCCFunction *lowering_fn = (c->syms.function_count > 0)
+        ? &c->syms.functions[current_fn_idx] : NULL;
 
     /* Initialize lowering state */
     memset(&c->lowering, 0, sizeof(c->lowering));
@@ -1255,10 +1255,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * extensions all happened earlier). */
     c->lowering.sp_snap_off = 0;
     c->lowering.fp_snap_off = 0;
-    if (lowering_fn && c->function_count > 0) {
+    if (lowering_fn && c->syms.function_count > 0) {
         size_t cur_idx = c->lowering.current_func_idx;
-        for (size_t fi = 0; fi < c->function_count; fi++) {
-            const ZeroCCFunction *nf2 = &c->functions[fi];
+        for (size_t fi = 0; fi < c->syms.function_count; fi++) {
+            const ZeroCCFunction *nf2 = &c->syms.functions[fi];
             if (nf2->is_nested && nf2->goto_pair_count > 0 &&
                 nf2->nested_enclosing_fn_idx == cur_idx) {
                 c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
@@ -1338,8 +1338,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             }
         }
         if (lowering_fn && strcmp(lowering_fn->name, "main") == 0) {
-            for (size_t gi = 0; gi < c->global_var_count; gi++) {
-                ZeroCCGlobalVar *gv = &c->global_vars[gi];
+            for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
+                ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
                 if (!gv->name[0] || gv->lto_eliminated || gv->is_tls || gv->alias_target[0] || gv->size == 0) continue;
                 int t_addr = zc_alloc_temp(c);
                 int t_sz = zc_alloc_temp(c);
@@ -1804,7 +1804,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * per-lowering and would be clobbered by the next function). Runs for
      * both the MC and -S emission paths. */
     {
-        ZeroCCFunction *rec = &c->functions[c->lowering.current_func_idx];
+        ZeroCCFunction *rec = &c->syms.functions[c->lowering.current_func_idx];
         for (int li = 0; li < rec->nl_label_count; li++) {
             for (int ul = 0; ul < c->label_patcher.user_label_count; ul++) {
                 if (strcmp(c->label_patcher.user_labels[ul].name,
@@ -2097,7 +2097,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
     /* Debug: Dump IR if requested */
     if (c->opts.dump_ir) {
-        fprintf(stderr, "DEBUG: dump_ir flag is SET, function_count=%zu\n", c->function_count);
+        fprintf(stderr, "DEBUG: dump_ir flag is SET, function_count=%zu\n", c->syms.function_count);
         if (lowering_fn) {
             fprintf(stderr, "=== IR for function '%s' ===\n", lowering_fn->name);
             ir_dump(c, stderr);
