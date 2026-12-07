@@ -735,7 +735,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
              * zero_cc_type_va_list). Recognize it directly so
              * `typedef __builtin_va_list va_list;` yields the correct size
              * instead of falling through to an integer type. */
-            ttype = zero_cc_type_va_list_arch(c->isa);
+            ttype = zero_cc_type_va_list_arch(c->tgt.isa);
             c->token_pos++;
         } else if (tname &&
                    (strcmp(tname, "__int128") == 0 || strcmp(tname, "__int128_t") == 0 ||

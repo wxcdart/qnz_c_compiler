@@ -453,7 +453,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                      instr->op == OP_HI64 || instr->op == OP_MK64 ||
                      instr->op == OP_DIV64 || instr->op == OP_MOD64 ||
                      instr->op == OP_UDIV64 || instr->op == OP_UMOD64 ||
-                     (c->isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8));
+                     (c->tgt.isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8));
         /* Operand widths are per-op semantics (mirrors live_range.h): the
          * shift COUNT and the load/store base are 32-bit; TRUNC64_32's dst,
          * CMP64's absence of a dst, and STORE64's absence of a dst. */
@@ -470,7 +470,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             instr->op == OP_TRUNC64_32 || instr->op == OP_HI64 ||
             instr->op == OP_DIV64 || instr->op == OP_MOD64 ||
             instr->op == OP_UDIV64 || instr->op == OP_UMOD64 ||
-            (c->isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8 &&
+            (c->tgt.isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8 &&
              instr->temp_src1 != TEMP_NONE);
         bool s2_64 = instr->op == OP_ADD64 || instr->op == OP_SUB64 ||
             instr->op == OP_MUL64 || instr->op == OP_AND64 ||
@@ -478,7 +478,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             instr->op == OP_CMP64 ||
             instr->op == OP_DIV64 || instr->op == OP_MOD64 ||
             instr->op == OP_UDIV64 || instr->op == OP_UMOD64 ||
-            (c->isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8 &&
+            (c->tgt.isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8 &&
              instr->temp_src2 != TEMP_NONE);
         bool d64_sp = d64_is && spill_dst >= 0;
         bool s164_sp = op64 && s1_64 && spill_src1 >= 0;
@@ -591,7 +591,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             phys_dst = g64_dlo; phys_src1 = g64_s1lo;
             if (s2_64) phys_src2 = g64_s2lo;
         }
-        if (instr->op == OP_OVF_TRAP && instr->width == 8 && c->isa == ISA_RISCV32 && spill_dst >= 0) {
+        if (instr->op == OP_OVF_TRAP && instr->width == 8 && c->tgt.isa == ISA_RISCV32 && spill_dst >= 0) {
             int32_t off_dst = spill_base_offset + (spill_dst + 1) * 8;
             if (instr->imm == ZC_OVF_OP_SHIFT_COUNT) {
                 if (BE(c)->core.emit_load) {

@@ -467,7 +467,7 @@ static int link_macho_binary(CompileOptions *opts) {
     memset(&macho_opts, 0, sizeof(macho_opts));
     macho_opts.is_dylib = (opts->is_shared != 0);
     macho_opts.dylib_name = output;
-    macho_opts.cputype = (comp->isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
+    macho_opts.cputype = (comp->tgt.isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
     bool ok = zero_cc_macho_write_binary_from_comp(output, comp, &macho_opts);
     zero_cc_compiler_free(comp);
     if (!ok) {

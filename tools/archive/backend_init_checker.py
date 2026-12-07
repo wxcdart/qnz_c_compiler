@@ -100,7 +100,7 @@ def analyze_backend_code(source: Path) -> dict:
         'backend_structs': len(re.findall(r'ZeroCCISABackend\s+\w+\s*=', content)),
         'isa_enum_values': len(re.findall(r'ISA_\w+', content)),
         'backend_init_calls': len(re.findall(r'zero_cc_get_backend|zero_cc_init_compiler_with_target', content)),
-        'isa_checks': len(re.findall(r'c->isa\s*==\s*ISA_\w+', content)),
+        'isa_checks': len(re.findall(r'c->tgt.isa\s*==\s*ISA_\w+', content)),
     }
     
     return analysis

@@ -144,7 +144,7 @@ void riscv64_emit_fp_cvtsi(ZeroCCCompiler *c, int int_dst, int fp_src) {
      * IR contract "CVTTSD2SI yields a 64-bit int" (narrower targets are
      * sign/zero-extended afterwards by the width fixup). On RV32 XLEN is 32,
      * so emit fcvt.w.d (rs2=0; fcvt.l.d is an illegal instruction on rv32). */
-    int rs2 = (c->isa == ISA_RISCV32) ? 0 : 2;
+    int rs2 = (c->tgt.isa == ISA_RISCV32) ? 0 : 2;
     riscv_emit_u32(c, rv64_FP(RV_REG(int_dst), RV_REG(fp_src), rs2, 0x61, 1));
 }
 
@@ -153,7 +153,7 @@ void riscv64_emit_fp_cvtsf(ZeroCCCompiler *c, int fp_dst, int int_src) {
      * IR ints are kept sign-extended to 64 bits, so a 32-bit read would
      * truncate long and zero-extended unsigned values). RV32 has no .l form
      * and keeps fcvt.d.w. Round to nearest even (dynamic rm=7). */
-    int rs2 = (c->isa == ISA_RISCV32) ? 0 : 2;
+    int rs2 = (c->tgt.isa == ISA_RISCV32) ? 0 : 2;
     riscv_emit_u32(c, rv64_FP(RV_REG(fp_dst), RV_REG(int_src), rs2, 0x69, 7));
 }
 

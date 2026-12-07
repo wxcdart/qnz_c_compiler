@@ -38,7 +38,7 @@ int main(void) {
     ZeroCCCompiler *c = calloc(1, sizeof(*c));
     if (!c) return 1;
     aarch64_init_asm_emission(&aarch64_backend);
-    c->isa_backend = &aarch64_backend;
+    c->tgt.isa_backend = &aarch64_backend;
     ZeroCCBackendSVE *S = aarch64_backend.sve;
     zero_cc_buf_init(&c->text_section, 256);
     if (!S->emit_sve_pstr || !S->emit_sve_pldr || !S->emit_sve_pstr_asm || !S->emit_sve_pldr_asm) {

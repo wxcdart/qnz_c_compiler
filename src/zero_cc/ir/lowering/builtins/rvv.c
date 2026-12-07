@@ -668,8 +668,8 @@ bool zc_lower_kmask_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int res = zc_alloc_temp(c);
 
         if (zc_simd_has_hw512(c)) {
-            c->used_avx512 = true;
-            c->used_avx = true;
+            c->tgt.used_avx512 = true;
+            c->tgt.used_avx = true;
             ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
             ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)tb, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
             ir_emit(c, (Instr){.op = OP_KORTESTW, .temp_dest = (uint32_t)res, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
@@ -705,8 +705,8 @@ bool zc_lower_kmask_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int res = zc_alloc_temp(c);
 
         if (zc_simd_has_hw512(c)) {
-            c->used_avx512 = true;
-            c->used_avx = true;
+            c->tgt.used_avx512 = true;
+            c->tgt.used_avx = true;
             ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
             ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)tb, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
             Opcode op = (strncmp(kname, "kand", 4) == 0) ? OP_KANDW : (strncmp(kname, "kor", 3) == 0 ? OP_KORW : OP_KXORW);
@@ -737,8 +737,8 @@ bool zc_lower_kmask_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int res = zc_alloc_temp(c);
 
         if (zc_simd_has_hw512(c)) {
-            c->used_avx512 = true;
-            c->used_avx = true;
+            c->tgt.used_avx512 = true;
+            c->tgt.used_avx = true;
             ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
             ir_emit(c, (Instr){.op = OP_KNOTW, .temp_dest = TEMP_NONE, .temp_src1 = TEMP_NONE,
                                .imm = 2 | (1 << 4), .flags_out = 0xFF, .flags_in = 0xFF});

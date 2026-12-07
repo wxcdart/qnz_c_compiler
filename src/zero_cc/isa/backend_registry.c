@@ -17,7 +17,7 @@ static void generic_emit_variadic_setup(ZeroCCCompiler *c, int ap_addr, int32_t 
                                         int gp_idx, int fp_idx, int stack_named) {
     const ZeroCCFunction *fn = (c && c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
                                    ? &c->functions[c->lowering.current_func_idx] : NULL;
-    bool is_ms = (c && c->isa == ISA_X86_64 && ((fn && fn->is_ms_abi) || c->is_win64_abi));
+    bool is_ms = (c && c->tgt.isa == ISA_X86_64 && ((fn && fn->is_ms_abi) || c->is_win64_abi));
     if (is_ms) {
         int zero_t = zc_alloc_temp(c);
         ir_emit_mov_imm(c, zero_t, 0);

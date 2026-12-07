@@ -882,7 +882,7 @@ static int zc_ovf_uac_width(int lw, int lu, int rw, int ru) {
 static void zc_emit_ovf_trap(ZeroCCCompiler *c, uint32_t result_temp,
                              uint32_t a_temp, uint32_t b_temp, int w, int op) {
     if (w != 4 && w != 8) return;
-    if (c->isa == ISA_X86_64) {
+    if (c->tgt.isa == ISA_X86_64) {
         /* x86-64: ADD/SUB/MUL read the CPU OF flag (width 8) / the
          * sign-extension round-trip of the result (width 4); the operands
          * are not needed, so keep the trap operand-less (no extra
@@ -2104,7 +2104,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             const ZeroCCASTNode *fnode = right_is_float ?
                 zero_cc_ast_get(arena, node->right) : zero_cc_ast_get(arena, node->left);
             TypeInfo *f_ti = fnode ? ast_node_get_typeinfo(c, fnode) : NULL;
-            bool fp_is_float = (f_ti && f_ti->kind == TYPE_KIND_FLOAT) && c->isa == ISA_X86_64 && zc_node_int_fits_32(c, zero_cc_ast_get(arena, right_is_float ? node->left : node->right)); /* VCVT_SI2SS reads 32 bits */
+            bool fp_is_float = (f_ti && f_ti->kind == TYPE_KIND_FLOAT) && c->tgt.isa == ISA_X86_64 && zc_node_int_fits_32(c, zero_cc_ast_get(arena, right_is_float ? node->left : node->right)); /* VCVT_SI2SS reads 32 bits */
             if (right_is_float) {
                 int conv_temp = zc_alloc_temp(c);
                 if (fp_is_float) {

@@ -100,7 +100,7 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
         return 1;  /* OOM: leave churned ids in place */
     }
     regalloc_init(scratch);
-    ZeroCCISA isa = c->regalloc.target_isa ? c->regalloc.target_isa : (c->isa ? c->isa : ISA_X86_64);
+    ZeroCCISA isa = c->regalloc.target_isa ? c->regalloc.target_isa : (c->tgt.isa ? c->tgt.isa : ISA_X86_64);
     regalloc_set_isa(scratch, isa);
     live_range_compute(&lra, scratch, c);
 

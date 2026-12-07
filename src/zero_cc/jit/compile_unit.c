@@ -291,9 +291,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     c->user_label_offset_count = 0;
 
     /* Initialize ISA backend if not already set */
-    if (!c->isa_backend) {
-        c->isa = zero_cc_get_native_backend()->isa;
-        c->isa_backend = zero_cc_get_native_backend();
+    if (!c->tgt.isa_backend) {
+        c->tgt.isa = zero_cc_get_native_backend()->isa;
+        c->tgt.isa_backend = zero_cc_get_native_backend();
     }
     int ptr_sz = zc_target_ptr_size(c);
     type_set_target_metrics(ptr_sz, ptr_sz);
@@ -2431,7 +2431,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                  * For a 4-byte float, convert to float first so the
                                  * stored bits are the float pattern (not the low
                                  * 32 bits of the double, which are often zero). */
-                                if (gtype.is_decimal && c->isa == ISA_X86_64) {
+                                if (gtype.is_decimal && c->tgt.isa == ISA_X86_64) {
                                     /* C23 decimal global: emit the exact
                                      * BID pattern from the typed decimal
                                      * constant folder (literals and
@@ -2454,7 +2454,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                     for (size_t i = elem_size; i < size; i++) {
                                         zero_cc_emit_u8(&c->data_section, 0);
                                     }
-                                } else if (gtype.is_float128 && c->isa == ISA_X86_64) {
+                                } else if (gtype.is_float128 && c->tgt.isa == ISA_X86_64) {
                                     /* __float128 global (quad model): emit the
                                      * exact binary128 pattern from the typed
                                      * constant folder (literals and arithmetic
@@ -2801,8 +2801,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     zero_cc_ipo_strip_dead_code(c);
     /* Finalize the static TLS block (.tdata/.tbss layout + per-variable
      * offsets) now that all top-level declarations are known. */
-    if (c->tls_backend && c->tls_backend->finalize) {
-        c->tls_backend->finalize(c);
+    if (c->tgt.tls_backend && c->tgt.tls_backend->finalize) {
+        c->tgt.tls_backend->finalize(c);
     }
     // End of compilation
     /* Merge semantic diagnostics into compiler buffer */

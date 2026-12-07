@@ -34,7 +34,7 @@ extern const ZeroCCTLSBackend zero_cc_default_tls_backend;
 static int tls_declare(ZeroCCCompiler *c, const char *name,
                        const ZeroCCType *type, int64_t init_value, bool has_init)
 {
-    if (c->isa != ISA_X86_64) {
+    if (c->tgt.isa != ISA_X86_64) {
         diag_report_error_at_token(c,
             "_Thread_local: only the x86-64 target implements TLS "
             "(.tdata/.tbss block emission is x86-64-specific)");
@@ -148,7 +148,7 @@ static void tls_finalize(ZeroCCCompiler *c)
 /* Setter for TLS backend - NULL resets to default */
 void zero_cc_set_tls_backend(struct ZeroCCCompiler *c, const ZeroCCTLSBackend *b)
 {
-    c->tls_backend = b ? b : &zero_cc_default_tls_backend;
+    c->tgt.tls_backend = b ? b : &zero_cc_default_tls_backend;
 }
 
 /* Export the default TLS backend */

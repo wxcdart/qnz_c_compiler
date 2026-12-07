@@ -1316,7 +1316,7 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
     uint32_t import_count = 0;
 
     uint32_t cputype = (opts && opts->cputype) ? opts->cputype :
-                       ((comp->isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64);
+                       ((comp->tgt.isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64);
 
     if (text_size > 0) {
         patched_text = (uint8_t *)malloc(text_size);
@@ -1529,7 +1529,7 @@ bool zero_cc_macho_write_exe_from_comp(const char *filename, ZeroCCCompiler *com
     ZeroCCMachoOptions opts;
     memset(&opts, 0, sizeof(opts));
     opts.is_dylib = false;
-    opts.cputype = (comp && comp->isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
+    opts.cputype = (comp && comp->tgt.isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
     return zero_cc_macho_write_binary_from_comp(filename, comp, &opts);
 }
 
@@ -1537,7 +1537,7 @@ bool zero_cc_macho_write_dylib_from_comp(const char *filename, ZeroCCCompiler *c
     ZeroCCMachoOptions opts;
     memset(&opts, 0, sizeof(opts));
     opts.is_dylib = true;
-    opts.cputype = (comp && comp->isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
+    opts.cputype = (comp && comp->tgt.isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
     return zero_cc_macho_write_binary_from_comp(filename, comp, &opts);
 }
 
@@ -1560,7 +1560,7 @@ bool zero_cc_macho_write_obj_from_comp(const char *filename, ZeroCCCompiler *com
         }
     }
 
-    uint32_t cputype = (comp->isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
+    uint32_t cputype = (comp->tgt.isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
     return macho_write_obj_core(filename,
                                 text_data, text_size,
                                 rodata_data, rodata_size,

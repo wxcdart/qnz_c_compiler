@@ -80,7 +80,7 @@ def analyze_current_state():
             print("  ⚠️  Contains emit_callee_save_loads() function")
         if "emit_callee_save_stores" in content:
             print("  ⚠️  Contains emit_callee_save_stores() function")
-        if "c->isa == ISA_X86_64" in content and "emit_callee_save_loads" in content:
+        if "c->tgt.isa == ISA_X86_64" in content and "emit_callee_save_loads" in content:
             print("  ✓  emit_callee_save_loads() is ISA-conditional (quick fix applied)")
     
     # ast_lowering_mc.c
@@ -91,7 +91,7 @@ def analyze_current_state():
         
         if "emit_callee_save_stores" in content:
             print("  ⚠️  Calls emit_callee_save_stores()")
-            if "c->isa == ISA_X86_64" in content:
+            if "c->tgt.isa == ISA_X86_64" in content:
                 print("  ✓  Call is ISA-conditional (quick fix applied)")
     
     # ast_lowering_internal.h
@@ -344,7 +344,7 @@ def generate_patches():
      ir_emit_prologue(0);
  
      /* Restore callee-saved registers before the epilogue leave/ret. */
--    if (c->isa == ISA_X86_64) {
+-    if (c->tgt.isa == ISA_X86_64) {
 -        emit_callee_save_loads(c);
 -    }
 +    if (BE(c)->emit_callee_save_loads) {
@@ -363,7 +363,7 @@ def generate_patches():
                  if (BE(c)->emit_prologue) {
                      BE(c)->emit_prologue(c, (size_t)instr->imm64);
                  }
--                if (c->isa == ISA_X86_64) {
+-                if (c->tgt.isa == ISA_X86_64) {
 -                    emit_callee_save_stores(c);
 -                }
 +                if (BE(c)->emit_callee_save_stores) {

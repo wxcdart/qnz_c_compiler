@@ -229,9 +229,9 @@ static inline bool zero_cc_emit_elf_exe(ZeroCCCompiler *c, const char *filepath)
     uint8_t *start_code = start_code_buf;
     size_t start_len;
 
-    if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+    if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
         /* Freestanding Linux RISC-V CRT0: align stack, call main, exit */
-        if (c->isa == ISA_RISCV32) {
+        if (c->tgt.isa == ISA_RISCV32) {
             memcpy(start_code, rv32_start, sizeof(rv32_start));
             start_len = sizeof(rv32_start);
         } else {

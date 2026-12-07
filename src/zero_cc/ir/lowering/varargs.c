@@ -198,7 +198,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * va_arg reads them from the overflow area: align up, bump past the value.
          * The result is the ADDRESS of the vector (address-form). */
         if (t_t && type_is_vector(t_t) && (type_size(t_t) == 32 || type_size(t_t) == 64) &&
-            c->isa == ISA_X86_64 && !c->is_win64_abi &&
+            c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
             !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
               c->functions[c->lowering.current_func_idx].is_ms_abi)) {
             int64_t vsz = (int64_t)type_size(t_t);
@@ -267,7 +267,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             c->expr.is_float = 0;
             return result_v;
         }
-        if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 && c->isa == ISA_X86_64 &&
+        if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 && c->tgt.isa == ISA_X86_64 &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
             !(c->function_count > 0 && c->lowering.current_func_idx < c->function_count &&
               c->functions[c->lowering.current_func_idx].is_ms_abi)) {
@@ -467,12 +467,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * advances by 16 there. */
         ZeroCCFunction *cur_fn_va = zero_cc_get_current_fn(c);
         bool is_half_va = t_t && t_t->is_half && type_size(t_t) == 2 &&
-                          (c->isa == ISA_X86_64 || c->isa == ISA_AARCH64) &&
+                          (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64) &&
                           !c->is_win64_abi &&
                           !(cur_fn_va && cur_fn_va->is_ms_abi);
         /* __bf16 travels in the FP stream exactly like _Float16. */
         bool is_bf16_va = t_t && t_t->is_bf16 && type_size(t_t) == 2 &&
-                          (c->isa == ISA_X86_64 || c->isa == ISA_AARCH64) &&
+                          (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64) &&
                           !c->is_win64_abi &&
                           !(cur_fn_va && cur_fn_va->is_ms_abi);
         /* _Decimal32 travels in the FP stream like float, but the

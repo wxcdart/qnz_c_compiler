@@ -14,7 +14,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         const char *s256 = suf + 4;
         if (strcmp(s256, "zeroupper") == 0) {
             if (zc_simd_has_hw256(c)) {
-                c->used_avx = true;
+                c->tgt.used_avx = true;
                 ir_emit(c, (Instr){.op = OP_V256_ZEROUPPER, .flags_out = 0xFF, .flags_in = 0xFF});
             }
             int z = zc_alloc_temp(c);
@@ -50,7 +50,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int b_addr = lower_expr(c, arena, arg1_ref);
             int res_addr = zc_simd_alloc_res256(c, NULL);
             if (zc_simd_has_hw256(c)) {
-                c->used_avx = true;
+                c->tgt.used_avx = true;
                 int va = zc_alloc_temp(c), vb = zc_alloc_temp(c), vr = zc_alloc_temp(c);
                 zc_simd_emit_v256_load(c, va, a_addr);
                 zc_simd_emit_v256_load(c, vb, b_addr);

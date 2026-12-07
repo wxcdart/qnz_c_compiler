@@ -73,7 +73,7 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
         if (!c->functions[func_idx].is_static) {
             fprintf(out, "\t.globl %s\n", c->functions[func_idx].name);
         }
-        if (c->isa == ISA_AARCH32 && c->is_thumb) {
+        if (c->tgt.isa == ISA_AARCH32 && c->tgt.is_thumb) {
             fprintf(out, "\t.thumb_func\n");
         }
         fprintf(out, "%s:\n", c->functions[func_idx].name);
@@ -225,13 +225,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
          * the raw 64-bit result fits in `width` signed bits and emit ud2
          * if not. All inline, self-contained labels. */
         case OP_OVF_TRAP: {
-            if (c->isa != ISA_X86_64) {
+            if (c->tgt.isa != ISA_X86_64) {
                 /* Sprint 163: compare-based check on aarch64/riscv. Operands
                  * (a, b) + op are carried in temp_src1/temp_src2 + imm (already
                  * resolved to phys_src1/phys_src2 by the caller). */
                 int width = zc_ovf_trap_width(c, instr);
                 int op = (int)instr->imm;
-                if (c->isa == ISA_RISCV32 && width == 8) {
+                if (c->tgt.isa == ISA_RISCV32 && width == 8) {
                     if ((BE(c)->int128 && BE(c)->int128->emit_ovf_trap64_asm)) {
                         BE(c)->int128->emit_ovf_trap64_asm(c, phys_dst, g64_dhi,
                                                       phys_src1, g64_s1hi,
@@ -388,7 +388,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             int size = (int)instr->imm;
             int is_write = (int)instr->imm64;
             uint32_t check_id = c->asm_st.san_check_seq++;
-            if (c->isa == ISA_X86_64) {
+            if (c->tgt.isa == ISA_X86_64) {
                 fprintf(out, "\t# AddressSanitizer memory access check\n");
                 fprintf(out, "\tmovq\t%%%s, %%r11\n", reg);
                 fprintf(out, "\tshrq\t$3, %%r11\n");
@@ -579,7 +579,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             c->lowering.cmp_src2 = 0;  /* zero register */
             c->lowering.cmp_is_fp = (rc0 == REG_CLASS_XMM || rc0 == REG_CLASS_VEC);
             c->lowering.cmp_is_64 = 0;  /* a 32-bit zero test (Sprint 170) */
-            if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 /* RISC-V flags materialization: state recorded in c->lowering */
             } else {
                 emit_test_zero_asm(c, phys_src1, out);
@@ -650,7 +650,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
                 const char *src_name = BE(c)->core.get_hw_reg_name(phys_src1);
-                if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+                if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                     fprintf(out, "\tbeq\t%s, zero, %s\n", src_name, lbl_buf);
                     return;
                 }
@@ -664,7 +664,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
                 const char *src_name = BE(c)->core.get_hw_reg_name(phys_src1);
-                if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+                if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                     fprintf(out, "\tbne\t%s, zero, %s\n", src_name, lbl_buf);
                     return;
                 }
@@ -720,10 +720,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_LEA_RIP: {
             size_t rodata_offset = (size_t)instr->imm64;
             const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, .Lrodata+%zu\n", dst_name, rodata_offset);
                 fprintf(out, "\tadd\t%s, %s, :lo12:.Lrodata+%zu\n", dst_name, dst_name, rodata_offset);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 if (rodata_offset == 0) {
                     fprintf(out, "\tmovw\t%s, #:lower16:.Lrodata\n", dst_name);
                     fprintf(out, "\tmovt\t%s, #:upper16:.Lrodata\n", dst_name);
@@ -731,7 +731,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     fprintf(out, "\tmovw\t%s, #:lower16:.Lrodata+%zu\n", dst_name, rodata_offset);
                     fprintf(out, "\tmovt\t%s, #:upper16:.Lrodata+%zu\n", dst_name, rodata_offset);
                 }
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 /* NOTE: `lla dst, .Lrodata+off` (and %pcrel_hi(sym+off)) are
                  * broken in binutils 2.41 for symbol+offset references on
                  * RISC-V (LO12 reloc references a phantom .L0, address comes
@@ -774,10 +774,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             size_t owner = (instr->imm64 != 0) ? (size_t)(instr->imm64 - 1) : (size_t)func_idx;
             snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", owner, (unsigned)instr->label_idx);
             const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, %s\n", dst_name, lbl_buf);
                 fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, lbl_buf);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tlla\t%s, %s\n", dst_name, lbl_buf);
             } else {
                 fprintf(out, "\tleaq\t%s(%%rip),%%%s\n", lbl_buf, dst_name);
@@ -787,9 +787,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         case OP_JMP_INDIRECT: {
             const char *src_name = BE(c)->core.get_hw_reg_name(phys_src1);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tbr\t%s\n", src_name);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tjr\t%s\n", src_name);
             } else {
                 fprintf(out, "\tjmp\t*%%%s\n", src_name);
@@ -806,9 +806,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                      (size_t)instr->imm64, (unsigned)instr->label_idx);
             const char *r1 = BE(c)->core.get_hw_reg_name(phys_src1);
             const char *r2 = BE(c)->core.get_hw_reg_name(phys_src2);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tmov\tx29, %s\n\tmov\tsp, %s\n\tb\t%s\n", r1, r2, tlbl);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tmv\ts0, %s\n\tmv\tsp, %s\n\tj\t%s\n", r1, r2, tlbl);
             } else {
                 fprintf(out, "\tmov\t%%%s, %%rbp\n\tmov\t%%%s, %%rsp\n\tjmp\t%s\n", r1, r2, tlbl);
@@ -826,9 +826,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             BE(c)->core.emit_store_asm(c, BE(c)->fp_reg, phys_src1, 0, out);
             BE(c)->core.emit_mov_reg_asm(c, s2, BE(c)->sp_reg, out);
             BE(c)->core.emit_store_asm(c, s2, phys_src1, 2 * w, out);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadr\t%s, %s\n", s2_name, lbl_buf);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tlla\t%s, %s\n", s2_name, lbl_buf);
             } else {
                 fprintf(out, "\tleaq\t%s(%%rip), %%%s\n", lbl_buf, s2_name);
@@ -855,11 +855,11 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             BE(c)->core.emit_load_asm(c, s2, s1, 2 * w, out);
             BE(c)->core.emit_mov_reg_asm(c, BE(c)->sp_reg, s2, out);
             BE(c)->core.emit_load_asm(c, s2, s1, 1 * w, out);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tbr\t%s\n", s2_name);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tbx\t%s\n", s2_name);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tjr\t%s\n", s2_name);
             } else {
                 fprintf(out, "\tjmp\t*%%%s\n", s2_name);
@@ -877,13 +877,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 r->is_tls = false;
             }
             const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, %s\n", dst_name, symbol_name);
                 fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, symbol_name);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tmovw\t%s, #:lower16:%s\n", dst_name, symbol_name);
                 fprintf(out, "\tmovt\t%s, #:upper16:%s\n", dst_name, symbol_name);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tlla\t%s, %s\n", dst_name, symbol_name);
             } else {
                 fprintf(out, "\tleaq\t%s(%%rip),%%%s\n", symbol_name, dst_name);
@@ -904,7 +904,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 r->is_tls = true;
             }
             const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
-            if (c->isa != ISA_X86_64) {
+            if (c->tgt.isa != ISA_X86_64) {
                 /* Unreachable: the TLS backend rejects other ISAs. */
                 fprintf(out, "\tmovq\t$0,%%%s\n", dst_name);
                 return;
@@ -1367,16 +1367,16 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_VLOADSS: {
             const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
             const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tldr\ts%s, [%s, #%d]\n", dst_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tldr\ts%s, [%s]\n", dst_name + 1, addr_name);
                 /* widen into the 64-bit double lane (FP model) */
                 fprintf(out, "\tfcvt\td%s, s%s\n", dst_name + 1, dst_name + 1);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 if (instr->imm != 0) fprintf(out, "\tvldr\ts%d, [%s, #%d]\n", phys_dst * 2, addr_name, instr->imm);
                 else fprintf(out, "\tvldr\ts%d, [%s]\n", phys_dst * 2, addr_name);
                 fprintf(out, "\tvcvt.f64.f32\td%d, s%d\n", phys_dst, phys_dst * 2);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
                 fprintf(out, "\tflw\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
                 fprintf(out, "\tfcvt.d.s\t%s, %s\n", fp_name, fp_name);  /* widen (FP model) */
@@ -1392,13 +1392,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_VLOADSD: {
             const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
             const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tldr\td%s, [%s, #%d]\n", dst_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tldr\td%s, [%s]\n", dst_name + 1, addr_name);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 if (instr->imm != 0) fprintf(out, "\tvldr\td%d, [%s, #%d]\n", phys_dst, addr_name, instr->imm);
                 else fprintf(out, "\tvldr\td%d, [%s]\n", phys_dst, addr_name);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
                 fprintf(out, "\tfld\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
             } else {
@@ -2186,16 +2186,16 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
              * FP scratch (outside the XMM pool, so the source survives) and
              * store 4 bytes - mirrors x86_emit_vstoress in the MC path. A bare
              * movss would store the low half of the double (0 for 1.5). */
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 int s = BE(c)->fp_scratch_reg1;
                 fprintf(out, "\tfcvt\ts%d, d%s\n", s, val_name + 1);
                 if (instr->imm != 0) fprintf(out, "\tstr\ts%d, [%s, #%d]\n", s, addr_name, instr->imm);
                 else fprintf(out, "\tstr\ts%d, [%s]\n", s, addr_name);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tvcvt.f32.f64\ts30, d%d\n", phys_src2);
                 if (instr->imm != 0) fprintf(out, "\tvstr\ts30, [%s, #%d]\n", addr_name, instr->imm);
                 else fprintf(out, "\tvstr\ts30, [%s]\n", addr_name);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_src2 >= 0 && phys_src2 < 32) ? BE(c)->regs->fp_regs[phys_src2] : "fa0";
                 int s = BE(c)->fp_scratch_reg1;
                 const char *s_name = (s >= 0 && s < 32) ? BE(c)->regs->fp_regs[s] : "ft7";
@@ -2212,13 +2212,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_VSTORESD: {
             const char *val_name = BE(c)->core.get_vec_reg_name(phys_src2);
             const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tstr\td%s, [%s, #%d]\n", val_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tstr\td%s, [%s]\n", val_name + 1, addr_name);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 if (instr->imm != 0) fprintf(out, "\tvstr\td%d, [%s, #%d]\n", phys_src2, addr_name, instr->imm);
                 else fprintf(out, "\tvstr\td%d, [%s]\n", phys_src2, addr_name);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_src2 >= 0 && phys_src2 < 32) ? BE(c)->regs->fp_regs[phys_src2] : "fa0";
                 fprintf(out, "\tfsd\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
             } else {
@@ -2233,13 +2233,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_VLOADSS_RAW: {
             const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
             const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tldr\ts%s, [%s, #%d]\n", dst_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tldr\ts%s, [%s]\n", dst_name + 1, addr_name);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 if (instr->imm != 0) fprintf(out, "\tvldr\ts%d, [%s, #%d]\n", phys_dst * 2, addr_name, instr->imm);
                 else fprintf(out, "\tvldr\ts%d, [%s]\n", phys_dst * 2, addr_name);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
                 fprintf(out, "\tflw\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
             } else {
@@ -2251,13 +2251,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_VSTORESS_RAW: {
             const char *val_name = BE(c)->core.get_vec_reg_name(phys_src2);
             const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 if (instr->imm != 0) fprintf(out, "\tstr\ts%s, [%s, #%d]\n", val_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tstr\ts%s, [%s]\n", val_name + 1, addr_name);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 if (instr->imm != 0) fprintf(out, "\tvstr\ts%d, [%s, #%d]\n", phys_src2 * 2, addr_name, instr->imm);
                 else fprintf(out, "\tvstr\ts%d, [%s]\n", phys_src2 * 2, addr_name);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_src2 >= 0 && phys_src2 < 32) ? BE(c)->regs->fp_regs[phys_src2] : "fa0";
                 fprintf(out, "\tfsw\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
             } else {
@@ -2270,11 +2270,11 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             /* Model double -> ABI float (in-register narrow). */
             const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
             const char *src_name = BE(c)->core.get_vec_reg_name(phys_src1);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tfcvt\ts%s, d%s\n", dst_name + 1, src_name + 1);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tvcvt.f32.f64\ts%d, d%d\n", phys_dst * 2, phys_src1);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *d = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "ft8";
                 const char *s = (phys_src1 >= 0 && phys_src1 < 32) ? BE(c)->regs->fp_regs[phys_src1] : "fa0";
                 fprintf(out, "\tfcvt.s.d\t%s, %s\n", d, s);
@@ -2287,15 +2287,15 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_FMOV_IMM: {
             size_t rodata_offset = (size_t)instr->imm64;
             const char *dst_name = BE(c)->core.get_vec_reg_name(phys_dst);
-            if (c->isa == ISA_AARCH64) {
+            if (c->tgt.isa == ISA_AARCH64) {
                 /* 8-byte double in rodata - load the d-lane, not s */
                 fprintf(out, "\tadrp\tx9, .Lrodata+%zu\n", rodata_offset);
                 fprintf(out, "\tldr\td%s, [x9, :lo12:.Lrodata+%zu]\n", dst_name + 1, rodata_offset);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tmovw\tr12, #:lower16:.Lrodata+%zu\n", rodata_offset);
                 fprintf(out, "\tmovt\tr12, #:upper16:.Lrodata+%zu\n", rodata_offset);
                 fprintf(out, "\tvldr\td%d, [r12]\n", phys_dst);
-            } else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+            } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 /* 8-byte double in rodata - fld, not flw.
                  * Plain-label load (binutils 2.41 mangles sym+offset on RV). */
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
@@ -2787,7 +2787,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
                  instr->op == OP_HI64 || instr->op == OP_MK64 ||
                  instr->op == OP_DIV64 || instr->op == OP_MOD64 ||
                  instr->op == OP_UDIV64 || instr->op == OP_UMOD64 ||
-                 (c->isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8));
+                 (c->tgt.isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8));
     bool d64_is = op64 && !(instr->op == OP_CMP64 || instr->op == OP_STORE64 ||
                             instr->op == OP_TRUNC64_32 || instr->op == OP_HI64 ||
                             instr->op == OP_OVF_TRAP);
@@ -2801,7 +2801,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         instr->op == OP_TRUNC64_32 || instr->op == OP_HI64 ||
         instr->op == OP_DIV64 || instr->op == OP_MOD64 ||
         instr->op == OP_UDIV64 || instr->op == OP_UMOD64 ||
-        (c->isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8 &&
+        (c->tgt.isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8 &&
          instr->temp_src1 != TEMP_NONE);
     bool s2_64 = instr->op == OP_ADD64 || instr->op == OP_SUB64 ||
         instr->op == OP_MUL64 || instr->op == OP_AND64 ||
@@ -2809,7 +2809,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         instr->op == OP_CMP64 ||
         instr->op == OP_DIV64 || instr->op == OP_MOD64 ||
         instr->op == OP_UDIV64 || instr->op == OP_UMOD64 ||
-        (c->isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8 &&
+        (c->tgt.isa == ISA_RISCV32 && instr->op == OP_OVF_TRAP && instr->width == 8 &&
          instr->temp_src2 != TEMP_NONE);
     bool d64_sp = d64_is && spill_dst >= 0;
     bool s164_sp = op64 && s1_64 && spill_src1 >= 0;
@@ -2915,7 +2915,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         phys_dst = g64_dlo; phys_src1 = g64_s1lo;
         if (s2_64) phys_src2 = g64_s2lo;
     }
-    if (instr->op == OP_OVF_TRAP && instr->width == 8 && c->isa == ISA_RISCV32 && spill_dst >= 0) {
+    if (instr->op == OP_OVF_TRAP && instr->width == 8 && c->tgt.isa == ISA_RISCV32 && spill_dst >= 0) {
         int32_t off_dst = spill_base_offset + (spill_dst + 1) * 8;
         if (instr->imm == ZC_OVF_OP_SHIFT_COUNT) {
             if (BE(c)->core.emit_load_asm) {
@@ -3110,7 +3110,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
         size_t fsize = (size_t)c->loc.stack_frame;
         size_t shadow_bytes = (fsize + 7) / 8;
         uint32_t unp_id = c->asm_st.san_check_seq++;
-        if (c->isa == ISA_X86_64) {
+        if (c->tgt.isa == ISA_X86_64) {
             fprintf(out, "\t# AddressSanitizer unpoison stack frame\n");
             fprintf(out, "\tmovq\t%%rbp, %%r11\n");
             fprintf(out, "\tsubq\t$%zu, %%r11\n", fsize);
@@ -3123,7 +3123,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
             fprintf(out, "\tincq\t%%r11\n");
             fprintf(out, "\tdecq\t%%r10\n");
             fprintf(out, "\tjnz\t.Lasan_unp_%u\n", unp_id);
-        } else if (c->isa == ISA_AARCH64) {
+        } else if (c->tgt.isa == ISA_AARCH64) {
             fprintf(out, "\t// AddressSanitizer unpoison stack frame\n");
             fprintf(out, "\tsub\tx16, x29, #%zu\n", fsize);
             fprintf(out, "\tlsr\tx16, x16, #3\n");
@@ -3135,7 +3135,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
             fprintf(out, "\tstrb\twzr, [x16], #1\n");
             fprintf(out, "\tsubs\tx17, x17, #1\n");
             fprintf(out, "\tb.ne\t.Lasan_unp_%u\n", unp_id);
-        } else if (c->isa == ISA_RISCV64) {
+        } else if (c->tgt.isa == ISA_RISCV64) {
             fprintf(out, "\t# AddressSanitizer unpoison stack frame\n");
             fprintf(out, "\taddi\tt3, s0, -%zu\n", fsize);
             fprintf(out, "\tsrli\tt3, t3, 3\n");

@@ -53,7 +53,7 @@ def check_isa_implementation():
             print("  ⚠️  emit_callee_save_loads() found (should be moved to backend)")
             
             # Check if it's already conditional
-            if "c->isa == ISA_X86_64" in content or "c->isa == ISA_AARCH64" in content:
+            if "c->tgt.isa == ISA_X86_64" in content or "c->tgt.isa == ISA_AARCH64" in content:
                 print("  ✓  Already ISA-conditional (quick fix applied)")
             else:
                 print("  ✗  NOT ISA-conditional (needs fix)")

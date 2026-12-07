@@ -202,7 +202,7 @@ class DesignVerificationSuite:
         # Check for callee-saved register handling
         if 'emit_callee_save' in content:
             # Check if it's conditional on ISA
-            if 'ISA_X86_64' in content or 'c->isa ==' in content:
+            if 'ISA_X86_64' in content or 'c->tgt.isa ==' in content:
                 self._add_result(
                     "AST Lowering", "PASS",
                     "Callee-saved handling is ISA-conditional",

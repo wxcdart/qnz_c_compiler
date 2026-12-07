@@ -413,8 +413,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             bool ok2 = (o2 != TEMP_NONE && resolve_const_at(c, cmp_idx, o2, &cval2, &def_o2));
             bool c1 = ok1 && (def_o1 >= start || !temp_redefined_in_span(c, start, end, skip_mask, o1));
             bool c2 = ok2 && (def_o2 >= start || !temp_redefined_in_span(c, start, end, skip_mask, o2));
-            bool has_sve = state->comp && state->comp->has_sve && (state->target_isa == ISA_AARCH64);
-            bool has_rvv = state->comp && state->comp->has_rvv && (state->target_isa == ISA_RISCV64 || state->target_isa == ISA_RISCV32);
+            bool has_sve = state->comp && state->comp->tgt.has_sve && (state->target_isa == ISA_AARCH64);
+            bool has_rvv = state->comp && state->comp->tgt.has_rvv && (state->target_isa == ISA_RISCV64 || state->target_isa == ISA_RISCV32);
             bool target_supports_scalable = has_rvv || has_sve;
             if (c1 != c2) {
                 int64_t bound = c1 ? cval1 : cval2;
@@ -494,9 +494,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     vinfo->bound_is_src2 = (!c1 && c2);
                     vinfo->bound_temp = TEMP_NONE;
                 } else {
-                    bool has_avx = state->comp && state->comp->has_avx && (state->target_isa == ISA_X86_64);
-                    bool has_avx2 = state->comp && state->comp->has_avx2 && (state->target_isa == ISA_X86_64);
-                    bool has_avx512 = state->comp && state->comp->has_avx512f && (state->target_isa == ISA_X86_64);
+                    bool has_avx = state->comp && state->comp->tgt.has_avx && (state->target_isa == ISA_X86_64);
+                    bool has_avx2 = state->comp && state->comp->tgt.has_avx2 && (state->target_isa == ISA_X86_64);
+                    bool has_avx512 = state->comp && state->comp->tgt.has_avx512f && (state->target_isa == ISA_X86_64);
                     int elem_size_pre = 4;
                     if (has_double) elem_size_pre = 8;
                     else if (has_int8_mem) elem_size_pre = 1;
@@ -596,9 +596,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                 has_fp = rfp;
                             }
                         }
-                        bool has_avx = state->comp && state->comp->has_avx;
-                        bool has_avx2 = state->comp && state->comp->has_avx2;
-                        bool has_avx512 = state->comp && state->comp->has_avx512f;
+                        bool has_avx = state->comp && state->comp->tgt.has_avx;
+                        bool has_avx2 = state->comp && state->comp->tgt.has_avx2;
+                        bool has_avx512 = state->comp && state->comp->tgt.has_avx512f;
                         int esz = has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4;
                         int width = is_red_rt ? (r_dbl_rt ? 2 : 4) :
                                     has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
@@ -810,7 +810,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             all_aligned = false;
         }
         if (!vinfo->is_reduction && (is_store || is_storef)) {
-            vc.allow_const_splat = (c->isa == ISA_X86_64) && diamond_count == 0;
+            vc.allow_const_splat = (c->tgt.isa == ISA_X86_64) && diamond_count == 0;
             bool chain_ok_here = value_is_vec_chain(c, start, i, skip_mask, val, 0, &vc);
             vc.allow_const_splat = false;
             if (!chain_ok_here) chains_ok = false;
@@ -890,9 +890,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         vinfo->elem_size = elem_size;
         vinfo->array_stride = elem_size;
     } else {
-        bool has_avx = state->comp && state->comp->has_avx && (state->target_isa == ISA_X86_64);
-        bool has_avx2 = state->comp && state->comp->has_avx2 && (state->target_isa == ISA_X86_64);
-        bool has_avx512 = state->comp && state->comp->has_avx512f && (state->target_isa == ISA_X86_64);
+        bool has_avx = state->comp && state->comp->tgt.has_avx && (state->target_isa == ISA_X86_64);
+        bool has_avx2 = state->comp && state->comp->tgt.has_avx2 && (state->target_isa == ISA_X86_64);
+        bool has_avx512 = state->comp && state->comp->tgt.has_avx512f && (state->target_isa == ISA_X86_64);
         /* The conditional-select ops (V128_CMP / V128_SELECT) only exist at
          * 128 bits: a diamond loop widened to 256/512 bits used them on
          * wider data and computed only the low lanes. Keep such loops at

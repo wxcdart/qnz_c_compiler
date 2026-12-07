@@ -269,6 +269,27 @@ typedef struct ZeroCCOptionsState {
     struct ZeroCCPGOProfile *pgo_profile; /* loaded profile for -fprofile-use */
 } ZeroCCOptionsState;
 
+/* Sprint 392: target ISA and feature state, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCTargetState {
+    /* ISA backend */
+    ZeroCCISA isa;                        /* Target ISA */
+    const ZeroCCISABackend *isa_backend;  /* ISA-specific codegen backend */
+    bool is_thumb;                        /* ARM Thumb / Thumb-2 mode (Sprint 275) */
+    /* Backend pointers */
+    const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
+    bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */
+    bool has_avx2;                         /* -mavx2: enable AVX2 vector integer ops */
+    bool has_avx512f;                      /* -mavx512f: enable 512-bit AVX-512 foundation */
+    bool has_avx512bw;                     /* -mavx512bw: enable AVX-512 byte and word instructions */
+    bool has_avx512dq;                     /* -mavx512dq: enable AVX-512 doubleword and quadword instructions */
+    bool has_sve;                          /* -msve: enable ARM Scalable Vector Extension */
+    bool has_sve2;                         /* -msve2: enable ARM SVE2 */
+    bool has_rvv;                          /* -mrvv: enable RISC-V Vector Extension (RVV 1.0) */
+    bool rvv_dynamic_vl;                   /* true when dynamic vector length is in effect via vsetvli */
+    bool used_avx;                         /* true if any 256-bit AVX instruction was emitted */
+    bool used_avx512;                      /* true if any 512-bit AVX-512 instruction was emitted */
+} ZeroCCTargetState;
+
 typedef struct ZeroCCCompiler {
     ZeroCCToken *tokens;
     size_t token_count;
@@ -407,10 +428,7 @@ typedef struct ZeroCCCompiler {
     } nl_goto_relocs[64];
     size_t nl_goto_reloc_count;
 
-    /* ISA backend */
-    ZeroCCISA isa;                        /* Target ISA */
-    const ZeroCCISABackend *isa_backend;  /* ISA-specific codegen backend */
-    bool is_thumb;                        /* ARM Thumb / Thumb-2 mode (Sprint 275) */
+    ZeroCCTargetState tgt;
 
     ZeroCCBuffer text_section;            /* Machine bytecode (.text) */
     ZeroCCBuffer rodata_section;          /* Read-only string constants (.rodata) */
@@ -434,8 +452,6 @@ typedef struct ZeroCCCompiler {
      * out the .tdata/.tbss block and patch each global's data_offset. */
     ZeroCCTLSVar tls_vars[64];
     size_t tls_var_count;
-    /* Backend pointers */
-    const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     ZeroCCJitState jit;                   /* --run JIT settings (mode, argc, argv) */
     bool zerocc_rt_linked;                /* output link includes ZeroCC's runtime ABI */
 
@@ -451,17 +467,6 @@ typedef struct ZeroCCCompiler {
 
     ZeroCCOptionsState opts;               /* compile options: dump flags, section flags, -O, dialect, sanitizers, PGO */
     ZeroCCDwarfState dwarf;                /* DWARF debug info state (-g) */
-    bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */
-    bool has_avx2;                         /* -mavx2: enable AVX2 vector integer ops */
-    bool has_avx512f;                      /* -mavx512f: enable 512-bit AVX-512 foundation */
-    bool has_avx512bw;                     /* -mavx512bw: enable AVX-512 byte and word instructions */
-    bool has_avx512dq;                     /* -mavx512dq: enable AVX-512 doubleword and quadword instructions */
-    bool has_sve;                          /* -msve: enable ARM Scalable Vector Extension */
-    bool has_sve2;                         /* -msve2: enable ARM SVE2 */
-    bool has_rvv;                          /* -mrvv: enable RISC-V Vector Extension (RVV 1.0) */
-    bool rvv_dynamic_vl;                   /* true when dynamic vector length is in effect via vsetvli */
-    bool used_avx;                         /* true if any 256-bit AVX instruction was emitted */
-    bool used_avx512;                      /* true if any 512-bit AVX-512 instruction was emitted */
     const char *source_filename;           /* Source filename */
     const char *comp_dir;                  /* Current compilation directory */
     uint32_t current_line;                 /* Current source line during lowering */
@@ -594,8 +599,8 @@ extern int64_t decl_align_spec; /* alignment specifier from _Alignas */
 
 static inline const TargetTraits *zc_target_traits(const ZeroCCCompiler *c) {
     if (!c) return zero_cc_get_target_traits(ISA_X86_64);
-    if (c->isa_backend && c->isa_backend->traits) return c->isa_backend->traits;
-    return zero_cc_get_target_traits(c->isa);
+    if (c->tgt.isa_backend && c->tgt.isa_backend->traits) return c->tgt.isa_backend->traits;
+    return zero_cc_get_target_traits(c->tgt.isa);
 }
 
 static inline bool zc_target_is_32bit(const ZeroCCCompiler *c) {
@@ -627,18 +632,18 @@ static inline bool zc_target_has_simd(const ZeroCCCompiler *c) {
 }
 
 static inline int zc_target_default_vec_width(const ZeroCCCompiler *c) {
-    if (c && c->has_rvv && (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32)) return 4;
-    if (c && c->has_sve && c->isa == ISA_AARCH64) return 16;
-    if (c && c->has_avx512f && c->isa == ISA_X86_64) return 16;
-    if (c && c->has_avx && c->isa == ISA_X86_64) return 8;
+    if (c && c->tgt.has_rvv && (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32)) return 4;
+    if (c && c->tgt.has_sve && c->tgt.isa == ISA_AARCH64) return 16;
+    if (c && c->tgt.has_avx512f && c->tgt.isa == ISA_X86_64) return 16;
+    if (c && c->tgt.has_avx && c->tgt.isa == ISA_X86_64) return 8;
     return (int)zc_target_traits(c)->default_vec_width_f32;
 }
 
 static inline int zc_target_max_vec_bytes(const ZeroCCCompiler *c) {
-    if (c && c->has_rvv && (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32)) return 16;
-    if (c && c->has_sve && c->isa == ISA_AARCH64) return 64;
-    if (c && c->has_avx512f && c->isa == ISA_X86_64) return 64;
-    if (c && c->has_avx && c->isa == ISA_X86_64) return 32;
+    if (c && c->tgt.has_rvv && (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32)) return 16;
+    if (c && c->tgt.has_sve && c->tgt.isa == ISA_AARCH64) return 64;
+    if (c && c->tgt.has_avx512f && c->tgt.isa == ISA_X86_64) return 64;
+    if (c && c->tgt.has_avx && c->tgt.isa == ISA_X86_64) return 32;
     return (int)zc_target_traits(c)->max_vec_bytes;
 }
 

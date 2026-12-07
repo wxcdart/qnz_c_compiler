@@ -462,7 +462,7 @@ const ZeroCCISABackend *zero_cc_get_backend(ZeroCCISA isa);
 const ZeroCCISABackend *zero_cc_get_native_backend(void);
 
 /* Convenience macro for compiler access */
-#define BE(c) ((c)->isa_backend)
+#define BE(c) ((c)->tgt.isa_backend)
 
 /* Frame slot addressing (Option 4: -fomit-frame-pointer). Frame-slot IR
  * operands (OP_MOV / OP_MOV_MEM / OP_LEA / OP_FLOAD / OP_FSTORE /

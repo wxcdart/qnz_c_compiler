@@ -71,7 +71,7 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
              * The x87 stack is implicit: each FLD pushes, each FSTP pops. */
             case OP_FLD_M64REAL: {
                 /* fld m64real [base + disp]: DD /0 */
-                if (c->isa != ISA_X86_64) break;
+                if (c->tgt.isa != ISA_X86_64) break;
                 int base = zero_cc_frame_base_reg(c);
                 int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
                 x86_emit_x87_fld_m64real(c, base, disp);
@@ -79,7 +79,7 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
             }
             case OP_FSTP_M64REAL: {
                 /* fstp m64real [base + disp]: DD /3 */
-                if (c->isa != ISA_X86_64) break;
+                if (c->tgt.isa != ISA_X86_64) break;
                 int base = zero_cc_frame_base_reg(c);
                 int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
                 x86_emit_x87_fstp_m64real(c, base, disp);
@@ -87,7 +87,7 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
             }
             case OP_FSTP_M80REAL: {
                 /* fstp m80real [base + disp]: DB /7 */
-                if (c->isa != ISA_X86_64) break;
+                if (c->tgt.isa != ISA_X86_64) break;
                 int base = zero_cc_frame_base_reg(c);
                 int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
                 x86_emit_x87_fstp_m80real(c, base, disp);

@@ -129,7 +129,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         /* Option 4: no frame pointer (s0). The decision in lowering/core.c
          * guarantees total_alloc <= 2047. The s0 slot is left unused, so
          * slot geometry (and the delta) match the FP layout. */
-        const char *s = (c->isa == ISA_RISCV32) ? "sw" : "sd";
+        const char *s = (c->tgt.isa == ISA_RISCV32) ? "sw" : "sd";
         fprintf(out, "\taddi\tsp, sp, -%zu\n", total_alloc);
         fprintf(out, "\t%s\tra, %zu(sp)\n", s, aligned_sz + 8);
 
@@ -159,7 +159,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         return;
     }
 
-    const char *st_op = (c->isa == ISA_RISCV32) ? "sw" : "sd";
+    const char *st_op = (c->tgt.isa == ISA_RISCV32) ? "sw" : "sd";
     if (total_alloc > 2047 || aligned_sz > 2047) {
         /* Large frame (many spilled 128-bit temps): addi/12-bit store offsets
          * cannot express the frame; build the addresses in scratch regs and
@@ -188,7 +188,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         if (!((mask >> reg) & 1u)) continue;
         const char *reg_name = BE(c)->core.get_hw_reg_name(reg);
         int offset = BE(c)->conv->callee_save_slot_offsets[i];
-        if (c->isa == ISA_RISCV32) {
+        if (c->tgt.isa == ISA_RISCV32) {
             fprintf(out, "\tsw\t%s, -%d(s0)\n", reg_name, offset);
         } else {
             fprintf(out, "\tsd\t%s, -%d(s0)\n", reg_name, offset);
@@ -196,7 +196,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     }
     /* Sprint 99: SP snapshot for nonlocal-goto pair marshalling. */
     if (c->lowering.sp_snap_off > 0) {
-        if (c->isa == ISA_RISCV32) {
+        if (c->tgt.isa == ISA_RISCV32) {
             fprintf(out, "\tsw\tsp, -%d(s0)\n", (int)c->lowering.sp_snap_off);
         } else {
             fprintf(out, "\tsd\tsp, -%d(s0)\n", (int)c->lowering.sp_snap_off);
@@ -207,8 +207,8 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
 static void riscv_emit_stack_guard_init_asm(ZeroCCCompiler *c, int32_t slot_off, FILE *out) {
     const char *base_name = c->lowering.omit_frame_pointer ? "sp" : "s0";
     int32_t disp = zero_cc_frame_disp(c, -slot_off);
-    const char *ld_op = (c->isa == ISA_RISCV32) ? "lw" : "ld";
-    const char *sd_op = (c->isa == ISA_RISCV32) ? "sw" : "sd";
+    const char *ld_op = (c->tgt.isa == ISA_RISCV32) ? "lw" : "ld";
+    const char *sd_op = (c->tgt.isa == ISA_RISCV32) ? "sw" : "sd";
     fprintf(out, "\tlla\tt5, __stack_chk_guard\n");
     fprintf(out, "\t%s\tt5, 0(t5)\n", ld_op);
     fprintf(out, "\t%s\tt5, %d(%s)\n", sd_op, (int)disp, base_name);
@@ -218,7 +218,7 @@ static void riscv_emit_stack_guard_init_asm(ZeroCCCompiler *c, int32_t slot_off,
 static void riscv_emit_stack_guard_check_asm(ZeroCCCompiler *c, int32_t slot_off, FILE *out) {
     const char *base_name = c->lowering.omit_frame_pointer ? "sp" : "s0";
     int32_t disp = zero_cc_frame_disp(c, -slot_off);
-    const char *ld_op = (c->isa == ISA_RISCV32) ? "lw" : "ld";
+    const char *ld_op = (c->tgt.isa == ISA_RISCV32) ? "lw" : "ld";
     size_t fn_idx = c->lowering.current_func_idx;
     fprintf(out, "\t%s\tt5, %d(%s)\n", ld_op, (int)disp, base_name);
     fprintf(out, "\tlla\tt6, __stack_chk_guard\n");
@@ -266,7 +266,7 @@ static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
     if (c->lowering.omit_frame_pointer && c->lowering.frame_align <= 16) {
         /* Option 4: no s0. aligned_sz = frame_delta. */
         size_t aligned_sz = (size_t)c->lowering.frame_delta;
-        const char *l = (c->isa == ISA_RISCV32) ? "lw" : "ld";
+        const char *l = (c->tgt.isa == ISA_RISCV32) ? "lw" : "ld";
 
         /* Restore callee-saved registers (only allocated ones) */
         const int *callee_saved = BE(c)->conv->callee_saved_gpr;
@@ -300,7 +300,7 @@ static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
         if (!((mask >> reg) & 1u)) continue;
         const char *reg_name = BE(c)->core.get_hw_reg_name(reg);
         int offset = BE(c)->conv->callee_save_slot_offsets[i];
-        const char *ld_op2 = (c->isa == ISA_RISCV32) ? "lw" : "ld";
+        const char *ld_op2 = (c->tgt.isa == ISA_RISCV32) ? "lw" : "ld";
         if (c->lowering.frame_align > 16) {
             int disp = (int)c->lowering.frame_delta - offset;
             if (disp >= -2048 && disp <= 2047) {
@@ -310,7 +310,7 @@ static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
                 fprintf(out, "\tadd\tt0, sp, t0\n");
                 fprintf(out, "\t%s\t%s, 0(t0)\n", ld_op2, reg_name);
             }
-        } else if (c->isa == ISA_RISCV32) {
+        } else if (c->tgt.isa == ISA_RISCV32) {
             fprintf(out, "\tlw\t%s, -%d(s0)\n", reg_name, offset);
         } else {
             fprintf(out, "\tld\t%s, -%d(s0)\n", reg_name, offset);
@@ -342,7 +342,7 @@ static void riscv_emit_mov_reg_asm(ZeroCCCompiler *c, int dst, int src, FILE *ou
 void riscv_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
     const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
-    const char *op = (c->isa == ISA_RISCV32) ? "lw" : "ld";
+    const char *op = (c->tgt.isa == ISA_RISCV32) ? "lw" : "ld";
     if (offset >= -2048 && offset <= 2047) {
         fprintf(out, "\t%s\t%s, %d(%s)\n", op, dst_name, offset, base_name);
     } else {
@@ -361,7 +361,7 @@ void riscv_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, F
 void riscv_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
     const char *src_name = BE(c)->core.get_hw_reg_name(src);
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
-    const char *op = (c->isa == ISA_RISCV32) ? "sw" : "sd";
+    const char *op = (c->tgt.isa == ISA_RISCV32) ? "sw" : "sd";
     if (offset >= -2048 && offset <= 2047) {
         fprintf(out, "\t%s\t%s, %d(%s)\n", op, src_name, offset, base_name);
     } else {
@@ -477,7 +477,7 @@ static void riscv_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int width
         return;
     }
     int shamt = (width == 1) ? 56 : (width == 2) ? 48 : 32;
-    if (c->isa == ISA_RISCV32) {
+    if (c->tgt.isa == ISA_RISCV32) {
         if (sign) {
             int shamt = (width == 1) ? 24 : (width == 2) ? 16 : 0;
             if (shamt > 0) {
@@ -656,7 +656,7 @@ static void riscv_emit_lea_asm(ZeroCCCompiler *c, int dst, int base, int32_t off
 static void riscv_emit_deref_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
     const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     const char *src_name = BE(c)->core.get_hw_reg_name(src);
-    const char *op = (c->isa == ISA_RISCV32) ? "lw" : "ld";
+    const char *op = (c->tgt.isa == ISA_RISCV32) ? "lw" : "ld";
     fprintf(out, "\t%s\t%s, 0(%s)\n", op, dst_name, src_name);
 }
 
@@ -664,7 +664,7 @@ static void riscv_emit_deref_asm(ZeroCCCompiler *c, int dst, int src, FILE *out)
 static void riscv_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, FILE *out) {
     if (reg_idx < 0 || reg_idx >= 8) return;
     const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
-    const char *s = (c->isa == ISA_RISCV32) ? "sw" : "sd";
+    const char *s = (c->tgt.isa == ISA_RISCV32) ? "sw" : "sd";
     int32_t disp = zero_cc_frame_disp(c, -offset);
     if (disp >= -2048 && disp <= 2047) {
         fprintf(out, "\t%s\ta%d, %d(%s)\n", s, reg_idx, (int)disp, base_name);
@@ -683,7 +683,7 @@ static void riscv_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t
     if (is_single == 5) {
         /* _Float16 parameter: fmv the FP register's bits to t0 and
          * store only the low 16 (the binary16 pattern). */
-        fprintf(out, "\t%s\tt0, fa%d\n", (c->isa == ISA_RISCV32) ? "fmv.x.w" : "fmv.x.d", reg_idx);
+        fprintf(out, "\t%s\tt0, fa%d\n", (c->tgt.isa == ISA_RISCV32) ? "fmv.x.w" : "fmv.x.d", reg_idx);
         if (disp >= -2048 && disp <= 2047) {
             fprintf(out, "\tsh\tt0, %d(%s)\n", (int)disp, base_name);
         } else {
@@ -693,7 +693,7 @@ static void riscv_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t
         }
         return;
     }
-    if (is_single && c->isa != ISA_RISCV32) {
+    if (is_single && c->tgt.isa != ISA_RISCV32) {
         /* Sprint 115m: raw low-32 store - the incoming register's low 32
          * bits ARE the ABI float pattern (no fcvt.s.d narrow). */
         if (disp >= -2048 && disp <= 2047) {
@@ -704,7 +704,7 @@ static void riscv_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t
             fprintf(out, "\tfsw\tfa%d, 0(t0)\n", reg_idx);
         }
     } else {
-        const char *s = (c->isa == ISA_RISCV32) ? "fsw" : "fsd";
+        const char *s = (c->tgt.isa == ISA_RISCV32) ? "fsw" : "fsd";
         if (disp >= -2048 && disp <= 2047) {
             fprintf(out, "\t%s\tfa%d, %d(%s)\n", s, reg_idx, (int)disp, base_name);
         } else {
@@ -1166,7 +1166,7 @@ static void riscv_emit_fp_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *o
 /* VARIADIC_SPILL: spill incoming a0..a7 and fa0..fa7 into the 16-slot save area */
 static void riscv_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, int32_t base_offset, FILE *out) {
     (void)param_count;
-    if (c->isa == ISA_RISCV32) {
+    if (c->tgt.isa == ISA_RISCV32) {
         int base = zero_cc_frame_base_reg(c);
         int gp_regs = BE(c)->conv->int_arg_reg_count;
         for (int i = 0; i < gp_regs; i++) {
@@ -1192,14 +1192,14 @@ static void riscv_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, in
 static void riscv_emit_fp_cvtsf_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out) {
     const char *dst_name = (fp_dst >= 0 && fp_dst < 32) ? BE(c)->regs->fp_regs[fp_dst] : "fa0";
     const char *src_name = BE(c)->core.get_hw_reg_name(int_src);
-    fprintf(out, "\t%s\t%s, %s\n", c->isa == ISA_RISCV32 ? "fcvt.d.w" : "fcvt.d.l", dst_name, src_name);
+    fprintf(out, "\t%s\t%s, %s\n", c->tgt.isa == ISA_RISCV32 ? "fcvt.d.w" : "fcvt.d.l", dst_name, src_name);
 }
 
 /* FP CVTSI: fcvt.l.d (RV64) / fcvt.w.d (RV32) rd, fs, rtz; IR contract is a 64-bit int */
 static void riscv_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out) {
     const char *dst_name = BE(c)->core.get_hw_reg_name(int_dst);
     const char *src_name = (fp_src >= 0 && fp_src < 32) ? BE(c)->regs->fp_regs[fp_src] : "fa0";
-    fprintf(out, "\t%s\t%s, %s, rtz\n", c->isa == ISA_RISCV32 ? "fcvt.w.d" : "fcvt.l.d", dst_name, src_name);
+    fprintf(out, "\t%s\t%s, %s, rtz\n", c->tgt.isa == ISA_RISCV32 ? "fcvt.w.d" : "fcvt.l.d", dst_name, src_name);
 }
 
 /* VLA_ALLOC: sub dst, sp, size */
@@ -1233,7 +1233,7 @@ static void riscv_emit_store_sized_asm(ZeroCCCompiler *c, int phys_val, int phys
         fprintf(out, "\tsh\t%s, 0(%s)\n", val_name, addr_name);
     } else if (size_bytes == 4) {
         fprintf(out, "\tsw\t%s, 0(%s)\n", val_name, addr_name);
-    } else if (c->isa == ISA_RISCV32) {
+    } else if (c->tgt.isa == ISA_RISCV32) {
         fprintf(out, "\tsw\t%s, 0(%s)\n", val_name, addr_name);
     } else {
         fprintf(out, "\tsd\t%s, 0(%s)\n", val_name, addr_name);

@@ -43,13 +43,13 @@ static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     } else {
         size_t sz = (stack_size + 7) & ~7;
         fprintf(out, "\tpush\t{r11, lr}\n");
-        if (c->is_thumb) {
+        if (c->tgt.is_thumb) {
             fprintf(out, "\tmov\tr11, sp\n");
         } else {
             fprintf(out, "\tadd\tr11, sp, #0\n");
         }
         if (stack_size > 0) {
-            if (c->is_thumb) {
+            if (c->tgt.is_thumb) {
                 if (sz <= 508 && (sz & 3) == 0) {
                     fprintf(out, "\tsub\tsp, sp, #%zu\n", sz);
                 } else {
@@ -108,7 +108,7 @@ static void aarch32_emit_epilogue_asm(ZeroCCCompiler *c) {
     }
     if (is_isr) {
         fprintf(out, "\tpop\t{r0, r1, r2, r3, r12}\n");
-        if (c->is_thumb) {
+        if (c->tgt.is_thumb) {
             fprintf(out, "\tbx\tlr\n");
         } else if (cur_fn->interrupt_mode <= 1) {
             fprintf(out, "\tsubs\tpc, lr, #4\n");
@@ -117,7 +117,7 @@ static void aarch32_emit_epilogue_asm(ZeroCCCompiler *c) {
         }
         return;
     }
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         fprintf(out, "\tbx\tlr\n");
     } else {
         fprintf(out, "\tmov\tpc, lr\n");
@@ -171,7 +171,7 @@ static void aarch32_emit_mov_reg_asm(ZeroCCCompiler *c, int dst, int src, FILE *
     if (dst != src) fprintf(out, "\tmov\t%s, %s\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(src));
 }
 static void aarch32_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
-    int max_neg = c->is_thumb ? -255 : -4095;
+    int max_neg = c->tgt.is_thumb ? -255 : -4095;
     if (offset >= max_neg && offset <= 4095) {
         fprintf(out, "\tldr\t%s, [%s, #%d]\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(base), offset);
     } else {
@@ -181,7 +181,7 @@ static void aarch32_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t 
     }
 }
 static void aarch32_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
-    int max_neg = c->is_thumb ? -255 : -4095;
+    int max_neg = c->tgt.is_thumb ? -255 : -4095;
     if (offset >= max_neg && offset <= 4095) {
         fprintf(out, "\tstr\t%s, [%s, #%d]\n", aarch32_get_hw_reg_name(src), aarch32_get_hw_reg_name(base), offset);
     } else {
@@ -419,29 +419,29 @@ static void aarch32_emit_64_pred_asm(ZeroCCCompiler *c, int dst, int cond, FILE 
 
     if (cond == 4) { /* CC_EQ */
         fprintf(out, "\tcmp\t%s, %s\n", aarch32_get_hw_reg_name(ahi), aarch32_get_hw_reg_name(bhi));
-        if (c->is_thumb) fprintf(out, "\tit\teq\n");
+        if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
         fprintf(out, "\tcmpeq\t%s, %s\n", aarch32_get_hw_reg_name(alo), aarch32_get_hw_reg_name(blo));
         fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
-        if (c->is_thumb) fprintf(out, "\tit\teq\n");
+        if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
         fprintf(out, "\tmoveq\t%s, #1\n", aarch32_get_hw_reg_name(dst));
         return;
     }
     if (cond == 5) { /* CC_NE */
         fprintf(out, "\tcmp\t%s, %s\n", aarch32_get_hw_reg_name(ahi), aarch32_get_hw_reg_name(bhi));
-        if (c->is_thumb) fprintf(out, "\tit\teq\n");
+        if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
         fprintf(out, "\tcmpeq\t%s, %s\n", aarch32_get_hw_reg_name(alo), aarch32_get_hw_reg_name(blo));
         fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
-        if (c->is_thumb) fprintf(out, "\tit\tne\n");
+        if (c->tgt.is_thumb) fprintf(out, "\tit\tne\n");
         fprintf(out, "\tmovne\t%s, #1\n", aarch32_get_hw_reg_name(dst));
         return;
     }
     if (cond >= 6 && cond <= 9) { /* Unsigned */
         fprintf(out, "\tcmp\t%s, %s\n", aarch32_get_hw_reg_name(ahi), aarch32_get_hw_reg_name(bhi));
-        if (c->is_thumb) fprintf(out, "\tit\teq\n");
+        if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
         fprintf(out, "\tcmpeq\t%s, %s\n", aarch32_get_hw_reg_name(alo), aarch32_get_hw_reg_name(blo));
         fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
         const char *cc_str = (cond == 6) ? "cc" : (cond == 7) ? "ls" : (cond == 8) ? "hi" : "cs";
-        if (c->is_thumb) fprintf(out, "\tit\t%s\n", cc_str);
+        if (c->tgt.is_thumb) fprintf(out, "\tit\t%s\n", cc_str);
         fprintf(out, "\tmov%s\t%s, #1\n", cc_str, aarch32_get_hw_reg_name(dst));
         return;
     }
@@ -461,7 +461,7 @@ static void aarch32_emit_64_pred_asm(ZeroCCCompiler *c, int dst, int cond, FILE 
     fprintf(out, "\tsubs\tr12, %s, %s\n", aarch32_get_hw_reg_name(s_alo), aarch32_get_hw_reg_name(s_blo));
     fprintf(out, "\tsbcs\tr12, %s, %s\n", aarch32_get_hw_reg_name(s_ahi), aarch32_get_hw_reg_name(s_bhi));
     fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
-    if (c->is_thumb) fprintf(out, "\tit\t%s\n", check_cc);
+    if (c->tgt.is_thumb) fprintf(out, "\tit\t%s\n", check_cc);
     fprintf(out, "\tmov%s\t%s, #1\n", check_cc, aarch32_get_hw_reg_name(dst));
 }
 
@@ -478,7 +478,7 @@ static void aarch32_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE
     };
     const char *cc = (cond >= 0 && cond < 14) ? arm_cc_str[cond] : "eq";
     fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
-    if (c->is_thumb) fprintf(out, "\tit\t%s\n", cc);
+    if (c->tgt.is_thumb) fprintf(out, "\tit\t%s\n", cc);
     fprintf(out, "\tmov%s\t%s, #1\n", cc, aarch32_get_hw_reg_name(dst));
 }
 static void aarch32_emit_neg_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {

@@ -110,27 +110,27 @@ void opt_auto_vectorize(ZeroCCCompiler *c) {
         !BE(c)->core.emit_vaddps || !zc_target_has_simd(c)) {
         return;
     }
-    ZeroCCISA isa = c->regalloc.target_isa ? c->regalloc.target_isa : c->isa;
+    ZeroCCISA isa = c->regalloc.target_isa ? c->regalloc.target_isa : c->tgt.isa;
 
     VectorizationStateFull state = {0};
     vectorization_init((VectorizationState *)&state, (int)isa);
     state.comp = c;
-    if (c->has_avx512f && isa == ISA_X86_64) {
+    if (c->tgt.has_avx512f && isa == ISA_X86_64) {
         state.vector_width = 16;
         for (int i = 0; i < MAX_VECTOR_LOOPS; i++) {
             state.loops[i].vector_width = 16;
         }
-    } else if (c->has_sve && isa == ISA_AARCH64) {
+    } else if (c->tgt.has_sve && isa == ISA_AARCH64) {
         state.vector_width = 16;
         for (int i = 0; i < MAX_VECTOR_LOOPS; i++) {
             state.loops[i].vector_width = 16;
         }
-    } else if (c->has_rvv && (isa == ISA_RISCV64 || isa == ISA_RISCV32)) {
+    } else if (c->tgt.has_rvv && (isa == ISA_RISCV64 || isa == ISA_RISCV32)) {
         state.vector_width = 4;
         for (int i = 0; i < MAX_VECTOR_LOOPS; i++) {
             state.loops[i].vector_width = 4;
         }
-    } else if (c->has_avx && isa == ISA_X86_64) {
+    } else if (c->tgt.has_avx && isa == ISA_X86_64) {
         state.vector_width = 8;
         for (int i = 0; i < MAX_VECTOR_LOOPS; i++) {
             state.loops[i].vector_width = 8;

@@ -149,17 +149,17 @@ static inline ABIStructClassification abi_classify_return(ZeroCCISA isa, const Z
  * Decoupled ABI lowering classification query via backend vtable hooks (Phase 3).
  */
 static inline ABIStructClassification zero_cc_classify_arg(const ZeroCCCompiler *c, const ZeroCCType *type) {
-    if (c && c->isa_backend && c->isa_backend->core.classify_arg) {
-        return c->isa_backend->core.classify_arg(type);
+    if (c && c->tgt.isa_backend && c->tgt.isa_backend->core.classify_arg) {
+        return c->tgt.isa_backend->core.classify_arg(type);
     }
-    return abi_classify_arg(c ? c->isa : ISA_X86_64, type);
+    return abi_classify_arg(c ? c->tgt.isa : ISA_X86_64, type);
 }
 
 static inline ABIStructClassification zero_cc_classify_return(const ZeroCCCompiler *c, const ZeroCCType *type) {
-    if (c && c->isa_backend && c->isa_backend->core.classify_return) {
-        return c->isa_backend->core.classify_return(type);
+    if (c && c->tgt.isa_backend && c->tgt.isa_backend->core.classify_return) {
+        return c->tgt.isa_backend->core.classify_return(type);
     }
-    return abi_classify_return(c ? c->isa : ISA_X86_64, type);
+    return abi_classify_return(c ? c->tgt.isa : ISA_X86_64, type);
 }
 
 /*
@@ -168,13 +168,13 @@ static inline ABIStructClassification zero_cc_classify_return(const ZeroCCCompil
 /* SysV x86-64 with -mavx: a 32-byte vector (__m256 & co) is SSE/SSEUP class,
  * passed in one YMM register and returned in YMM0 (gcc does the same). */
 static inline bool zero_cc_abi_vec256_in_ymm(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
-    return c && c->isa == ISA_X86_64 && c->has_avx && !is_ms_abi && !c->is_win64_abi &&
+    return c && c->tgt.isa == ISA_X86_64 && c->tgt.has_avx && !is_ms_abi && !c->is_win64_abi &&
            type && type->tag == TYPE_USER_0 && type->size == 32 && zero_cc_type_is_vector(type);
 }
 
 /* Same for 64-byte vectors (__m512 & co) with -mavx512f: one ZMM register. */
 static inline bool zero_cc_abi_vec512_in_zmm(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
-    return c && c->isa == ISA_X86_64 && c->has_avx512f && !is_ms_abi && !c->is_win64_abi &&
+    return c && c->tgt.isa == ISA_X86_64 && c->tgt.has_avx512f && !is_ms_abi && !c->is_win64_abi &&
            type && type->tag == TYPE_USER_0 && type->size == 64 && zero_cc_type_is_vector(type);
 }
 
@@ -185,12 +185,12 @@ static inline bool zero_cc_abi_vec512_in_zmm(const ZeroCCCompiler *c, const Zero
  * every other target keeps the 16-byte limit. */
 static inline size_t zero_cc_abi_agg_ref_threshold(const ZeroCCCompiler *c, bool is_vector) {
     (void)is_vector;
-    return (c && (c->isa == ISA_RISCV32 || c->isa == ISA_AARCH32)) ? 8 : 16;
+    return (c && (c->tgt.isa == ISA_RISCV32 || c->tgt.isa == ISA_AARCH32)) ? 8 : 16;
 }
 
 static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
     if (!type) return false;
-    if (c && c->isa == ISA_X86_64 && (is_ms_abi || c->is_win64_abi)) {
+    if (c && c->tgt.isa == ISA_X86_64 && (is_ms_abi || c->is_win64_abi)) {
         if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
             size_t sz = type->size;
             /* Microsoft x64 ABI: structs/unions of size 1, 2, 4, 8 return in RAX; all other sizes use sret */
@@ -204,7 +204,7 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         if (zero_cc_abi_vec512_in_zmm(c, type, is_ms_abi)) return false;
         /* RISC-V ILP32: an aggregate larger than 2*XLEN (8 bytes) is returned
          * in memory, so a 16-byte vector uses the hidden sret pointer. */
-        if (c && ((c->isa == ISA_RISCV32 && !c->has_rvv) || c->isa == ISA_AARCH32)) return type->size > 8;
+        if (c && ((c->tgt.isa == ISA_RISCV32 && !c->tgt.has_rvv) || c->tgt.isa == ISA_AARCH32)) return type->size > 8;
         return type->size > 16;
     }
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {

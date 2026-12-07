@@ -371,7 +371,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->is_thumb = (opts->is_thumb != 0);
+    comp->tgt.is_thumb = (opts->is_thumb != 0);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -396,14 +396,14 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
     comp->opts.function_sections = opts->function_sections;
     comp->opts.data_sections = opts->data_sections;
-    comp->has_avx = opts->has_avx != 0;
-    comp->has_avx2 = opts->has_avx2 != 0;
-    comp->has_avx512f = opts->has_avx512f != 0;
-    comp->has_avx512bw = opts->has_avx512bw != 0;
-    comp->has_avx512dq = opts->has_avx512dq != 0;
-    comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
-    comp->has_sve2 = opts->has_sve2 != 0;
-    comp->has_rvv = opts->has_rvv != 0;
+    comp->tgt.has_avx = opts->has_avx != 0;
+    comp->tgt.has_avx2 = opts->has_avx2 != 0;
+    comp->tgt.has_avx512f = opts->has_avx512f != 0;
+    comp->tgt.has_avx512bw = opts->has_avx512bw != 0;
+    comp->tgt.has_avx512dq = opts->has_avx512dq != 0;
+    comp->tgt.has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
+    comp->tgt.has_sve2 = opts->has_sve2 != 0;
+    comp->tgt.has_rvv = opts->has_rvv != 0;
     comp->opts.profile_generate = opts->profile_generate;
     comp->opts.profile_use = opts->profile_use;
     comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
@@ -458,7 +458,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->is_thumb = (opts->is_thumb != 0);
+    comp->tgt.is_thumb = (opts->is_thumb != 0);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -484,14 +484,14 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
     comp->opts.function_sections = opts->function_sections;
     comp->opts.data_sections = opts->data_sections;
-    comp->has_avx = opts->has_avx != 0;
-    comp->has_avx2 = opts->has_avx2 != 0;
-    comp->has_avx512f = opts->has_avx512f != 0;
-    comp->has_avx512bw = opts->has_avx512bw != 0;
-    comp->has_avx512dq = opts->has_avx512dq != 0;
-    comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
-    comp->has_sve2 = opts->has_sve2 != 0;
-    comp->has_rvv = opts->has_rvv != 0;
+    comp->tgt.has_avx = opts->has_avx != 0;
+    comp->tgt.has_avx2 = opts->has_avx2 != 0;
+    comp->tgt.has_avx512f = opts->has_avx512f != 0;
+    comp->tgt.has_avx512bw = opts->has_avx512bw != 0;
+    comp->tgt.has_avx512dq = opts->has_avx512dq != 0;
+    comp->tgt.has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
+    comp->tgt.has_sve2 = opts->has_sve2 != 0;
+    comp->tgt.has_rvv = opts->has_rvv != 0;
     comp->opts.profile_generate = opts->profile_generate;
     comp->opts.profile_use = opts->profile_use;
     comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
@@ -694,8 +694,8 @@ void zero_cc_init_compiler_with_target(ZeroCCCompiler *comp, ZeroCCISA target_is
         fprintf(stderr, "Error: Target architecture not supported\n");
         return;
     }
-    comp->isa = target_isa;
-    comp->isa_backend = backend;
+    comp->tgt.isa = target_isa;
+    comp->tgt.isa_backend = backend;
     int ptr_sz = zc_target_ptr_size(comp);
     type_set_target_metrics(ptr_sz, ptr_sz);
     comp->opts.omit_frame_pointer = -1; /* default: auto (omit at -O1+); CLI overrides */
@@ -887,7 +887,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     /* Initialize target ISA */
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->is_thumb = (opts->is_thumb != 0);
+    comp->tgt.is_thumb = (opts->is_thumb != 0);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -914,14 +914,14 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
     comp->opts.function_sections = opts->function_sections;
     comp->opts.data_sections = opts->data_sections;
-    comp->has_avx = opts->has_avx != 0;
-    comp->has_avx2 = opts->has_avx2 != 0;
-    comp->has_avx512f = opts->has_avx512f != 0;
-    comp->has_avx512bw = opts->has_avx512bw != 0;
-    comp->has_avx512dq = opts->has_avx512dq != 0;
-    comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
-    comp->has_sve2 = opts->has_sve2 != 0;
-    comp->has_rvv = opts->has_rvv != 0;
+    comp->tgt.has_avx = opts->has_avx != 0;
+    comp->tgt.has_avx2 = opts->has_avx2 != 0;
+    comp->tgt.has_avx512f = opts->has_avx512f != 0;
+    comp->tgt.has_avx512bw = opts->has_avx512bw != 0;
+    comp->tgt.has_avx512dq = opts->has_avx512dq != 0;
+    comp->tgt.has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
+    comp->tgt.has_sve2 = opts->has_sve2 != 0;
+    comp->tgt.has_rvv = opts->has_rvv != 0;
     comp->opts.profile_generate = opts->profile_generate;
     comp->opts.profile_use = opts->profile_use;
     comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
@@ -983,8 +983,8 @@ int compile_object_single(CompileOptions *opts, const char *input,
             zero_cc_compiler_free(comp);
             return 1;
         }
-        if (comp->isa == ISA_AARCH32) {
-            if (comp->is_thumb) {
+        if (comp->tgt.isa == ISA_AARCH32) {
+            if (comp->tgt.is_thumb) {
                 fprintf(comp->asm_st.out, "\t.syntax\tunified\n\t.thumb\n");
             } else {
                 fprintf(comp->asm_st.out, "\t.arch\tarmv7ve\n\t.fpu\tvfpv3-d16\n");
@@ -1415,7 +1415,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 uint16_t nti = elf_writer_section_index(&elf_ctx, fn->section);
                 if (nti != 0) {
                     uint64_t fn_val = fn->named_text_sec_off;
-                    if (comp->isa == ISA_AARCH32 && comp->is_thumb && !fn->is_prototype && !fn->is_external) {
+                    if (comp->tgt.isa == ISA_AARCH32 && comp->tgt.is_thumb && !fn->is_prototype && !fn->is_external) {
                         fn_val |= 1;
                     }
                     elf_writer_add_symbol(&elf_ctx, fn_sym,
@@ -1429,7 +1429,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 section_idx = text_idx;  // Compiled functions go in .text
             }
             uint64_t fn_val = fn->text_offset;
-            if (comp->isa == ISA_AARCH32 && comp->is_thumb && !fn->is_prototype && !fn->is_external) {
+            if (comp->tgt.isa == ISA_AARCH32 && comp->tgt.is_thumb && !fn->is_prototype && !fn->is_external) {
                 fn_val |= 1;
             }
             elf_writer_add_symbol(&elf_ctx, fn_sym,
@@ -1502,7 +1502,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     int reloc_type_call, reloc_type_rodata;
     int addend_call, addend_rodata;
 
-    switch (comp->isa) {
+    switch (comp->tgt.isa) {
         case ISA_X86_64:
             reloc_type_call = 4;   /* R_X86_64_PLT32 */
             reloc_type_rodata = 2; /* R_X86_64_PC32 */
@@ -1516,7 +1516,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             addend_rodata = 0;
             break;
         case ISA_AARCH32:
-            if (comp->is_thumb) {
+            if (comp->tgt.is_thumb) {
                 reloc_type_call = 10;   /* R_ARM_THM_CALL */
                 reloc_type_rodata = 47; /* R_ARM_THM_MOVW_ABS_NC */
             } else {
@@ -1606,7 +1606,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       0x17 /* R_X86_64_TPOFF32 */,
                                       0);
         } else if (symbol_idx > 0) {
-            if ((comp->isa == ISA_RISCV64 || comp->isa == ISA_RISCV32) &&
+            if ((comp->tgt.isa == ISA_RISCV64 || comp->tgt.isa == ISA_RISCV32) &&
                 r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);
@@ -1633,7 +1633,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                           label_sym_idx,
                                           reloc_type_rodata, /* R_RISCV_PCREL_LO12_I (24) */
                                           0);
-            } else if (comp->isa == ISA_AARCH64 && r->text_patch_offset >= 4) {
+            } else if (comp->tgt.isa == ISA_AARCH64 && r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);
                 /* AArch64: adrp at (patch_offset - 4) gets R_AARCH64_ADR_PREL_PG_HI21 (275),
@@ -1648,7 +1648,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                           symbol_idx,
                                           277 /* R_AARCH64_ADD_ABS_LO12_NC */,
                                           0);
-            } else if (comp->isa == ISA_AARCH32 && r->text_patch_offset >= 4) {
+            } else if (comp->tgt.isa == ISA_AARCH32 && r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);
                 /* AArch32: movw at (patch_offset - 4) gets R_ARM_MOVW_ABS_NC (43) or R_ARM_THM_MOVW_ABS_NC (47),
@@ -1656,15 +1656,15 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 elf_writer_add_relocation(&elf_ctx, hi_sec,
                                           hi_off,
                                           symbol_idx,
-                                          comp->is_thumb ? 47 /* R_ARM_THM_MOVW_ABS_NC */ : 43 /* R_ARM_MOVW_ABS_NC */,
+                                          comp->tgt.is_thumb ? 47 /* R_ARM_THM_MOVW_ABS_NC */ : 43 /* R_ARM_MOVW_ABS_NC */,
                                           0);
                 elf_writer_add_relocation(&elf_ctx, cur_sec,
                                           cur_off,
                                           symbol_idx,
-                                          comp->is_thumb ? 48 /* R_ARM_THM_MOVT_ABS */ : 44 /* R_ARM_MOVT_ABS */,
+                                          comp->tgt.is_thumb ? 48 /* R_ARM_THM_MOVT_ABS */ : 44 /* R_ARM_MOVT_ABS */,
                                           0);
             } else {
-                int reloc_type_abs64 = (comp->isa == ISA_X86_64) ? 1 /* R_X86_64_64 */ : reloc_type_rodata;
+                int reloc_type_abs64 = (comp->tgt.isa == ISA_X86_64) ? 1 /* R_X86_64_64 */ : reloc_type_rodata;
                 elf_writer_add_relocation(&elf_ctx, cur_sec,
                                           cur_off,
                                           symbol_idx,
@@ -1683,7 +1683,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         uint64_t cur_off = sr->text_patch_offset;
         resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset, &cur_sec, &cur_off);
 
-        if ((comp->isa == ISA_RISCV64 || comp->isa == ISA_RISCV32) &&
+        if ((comp->tgt.isa == ISA_RISCV64 || comp->tgt.isa == ISA_RISCV32) &&
             sr->text_patch_offset >= 4) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = sr->text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset - 4, &hi_sec, &hi_off);
@@ -1710,7 +1710,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       label_sym_idx,
                                       reloc_type_rodata, /* R_RISCV_PCREL_LO12_I (24) */
                                       0);
-        } else if (comp->isa == ISA_AARCH64 && sr->text_patch_offset >= 4) {
+        } else if (comp->tgt.isa == ISA_AARCH64 && sr->text_patch_offset >= 4) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = sr->text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset - 4, &hi_sec, &hi_off);
             /* AArch64: adrp at (patch_offset - 4) gets R_AARCH64_ADR_PREL_PG_HI21 (275),
@@ -1725,7 +1725,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       rodata_symbol_idx,
                                       277 /* R_AARCH64_ADD_ABS_LO12_NC */,
                                       (int64_t)sr->rodata_offset);
-        } else if (comp->isa == ISA_AARCH32 && sr->text_patch_offset >= 4) {
+        } else if (comp->tgt.isa == ISA_AARCH32 && sr->text_patch_offset >= 4) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = sr->text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset - 4, &hi_sec, &hi_off);
             /* AArch32: movw at (patch_offset - 4) gets R_ARM_MOVW_ABS_NC (43) or R_ARM_THM_MOVW_ABS_NC (47),
@@ -1733,12 +1733,12 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             elf_writer_add_relocation(&elf_ctx, hi_sec,
                                       hi_off,
                                       rodata_symbol_idx,
-                                      comp->is_thumb ? 47 /* R_ARM_THM_MOVW_ABS_NC */ : 43 /* R_ARM_MOVW_ABS_NC */,
+                                      comp->tgt.is_thumb ? 47 /* R_ARM_THM_MOVW_ABS_NC */ : 43 /* R_ARM_MOVW_ABS_NC */,
                                       (int64_t)sr->rodata_offset);
             elf_writer_add_relocation(&elf_ctx, cur_sec,
                                       cur_off,
                                       rodata_symbol_idx,
-                                      comp->is_thumb ? 48 /* R_ARM_THM_MOVT_ABS */ : 44 /* R_ARM_MOVT_ABS */,
+                                      comp->tgt.is_thumb ? 48 /* R_ARM_THM_MOVT_ABS */ : 44 /* R_ARM_MOVT_ABS */,
                                       (int64_t)sr->rodata_offset);
         } else {
             elf_writer_add_relocation(&elf_ctx, cur_sec,
@@ -1769,7 +1769,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         uint16_t cur_sec = text_idx; uint64_t cur_off = comp->nl_goto_relocs[i].text_patch_offset;
         resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, comp->nl_goto_relocs[i].text_patch_offset, &cur_sec, &cur_off);
 
-        if (comp->isa == ISA_RISCV64 || comp->isa == ISA_RISCV32) {
+        if (comp->tgt.isa == ISA_RISCV64 || comp->tgt.isa == ISA_RISCV32) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = comp->nl_goto_relocs[i].text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, comp->nl_goto_relocs[i].text_patch_offset - 4, &hi_sec, &hi_off);
 
@@ -1791,7 +1791,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       auipc_sym_idx,
                                       reloc_type_rodata, /* R_RISCV_PCREL_LO12_I (24) */
                                       0);
-        } else if (comp->isa == ISA_AARCH64) {
+        } else if (comp->tgt.isa == ISA_AARCH64) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = comp->nl_goto_relocs[i].text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, comp->nl_goto_relocs[i].text_patch_offset - 4, &hi_sec, &hi_off);
             elf_writer_add_relocation(&elf_ctx, hi_sec,
@@ -1810,7 +1810,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     /* Relocations for .data pointer initializers (string literals -> .rodata,
      * &global -> another global's address). */
     int reloc_type_data_abs = 1; /* R_X86_64_64 */
-    switch (comp->isa) {
+    switch (comp->tgt.isa) {
         case ISA_X86_64:  reloc_type_data_abs = 1;   /* R_X86_64_64 */ break;
         case ISA_AARCH64: reloc_type_data_abs = 257; /* R_AARCH64_ABS64 */ break;
         case ISA_AARCH32: reloc_type_data_abs = 2;   /* R_ARM_ABS32 */ break;

@@ -205,7 +205,7 @@ void riscv64_emit_san_report_block(ZeroCCCompiler *c, int res,
 
 void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,
                                   int width, int op) {
-    bool is64 = (c->isa == ISA_RISCV64);
+    bool is64 = (c->tgt.isa == ISA_RISCV64);
     int skip = c->opts.sanitize_report ? 24 : 8;  /* -fsanitize-trap block + unimp */
     /* Follow-on (Sprint 166): div-by-zero / shift-count checks.
      * The divisor/count temp is carried in temp_dest (`res`; src1 is

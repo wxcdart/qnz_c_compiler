@@ -1655,13 +1655,13 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 if (nf->tramp_stub_fn_idx >= 0) {
                     ZeroCCFunction *sf = &c->functions[nf->tramp_stub_fn_idx];
                     sf->text_offset = c->text_section.length;
-                    if (c->isa == ISA_X86_64)
+                    if (c->tgt.isa == ISA_X86_64)
                         zero_cc_x86_emit_tramp_stub(c, nf);
-                    else if (c->isa == ISA_AARCH64)
+                    else if (c->tgt.isa == ISA_AARCH64)
                         zero_cc_aarch64_emit_tramp_stub(c, nf);
-                    else if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32)
+                    else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32)
                         zero_cc_riscv_emit_tramp_stub(c, nf);
-                    else if (c->isa == ISA_AARCH32)
+                    else if (c->tgt.isa == ISA_AARCH32)
                         zero_cc_aarch32_emit_tramp_stub(c, nf);
                 }
             }
@@ -2143,7 +2143,7 @@ void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena 
             "unsupported _Thread_local type (integral or pointer scalars up to 8 bytes only)");
         return;
     }
-    int off = c->tls_backend ? c->tls_backend->declare(c, var_name, &vtype, init_val, has_init) : -1;
+    int off = c->tgt.tls_backend ? c->tgt.tls_backend->declare(c, var_name, &vtype, init_val, has_init) : -1;
     if (off < 0) {
         c->diag.had_error = 1;
         return;

@@ -27,7 +27,7 @@
 
 /* True when the active target implements ARM SVE. */
 bool zc_simd_has_sve(const ZeroCCCompiler *c) {
-    return c->has_sve && c->isa == ISA_AARCH64;
+    return c->tgt.has_sve && c->tgt.isa == ISA_AARCH64;
 }
 
 int64_t zc_get_imm_arg(ZeroCCASTArena *arena, ASTRef ref) {
@@ -44,7 +44,7 @@ int64_t zc_get_imm_arg(ZeroCCASTArena *arena, ASTRef ref) {
 }
 
 bool zc_simd_has_rvv(const ZeroCCCompiler *c) {
-    return c->has_rvv && (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32);
+    return c->tgt.has_rvv && (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32);
 }
 
 void zc_rvv_emit_load(ZeroCCCompiler *c, int vt, int addr, int esz) {

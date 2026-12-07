@@ -15,7 +15,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
     /* Emit .rodata if present */
     if (comp->rodata_section.length > 0) {
         fprintf(comp->asm_st.out, "\t.section\t.rodata\n");
-        if (comp->isa == ISA_AARCH64) {
+        if (comp->tgt.isa == ISA_AARCH64) {
             fprintf(comp->asm_st.out, "\t.align\t3\n");
         } else {
             fprintf(comp->asm_st.out, "\t.p2align\t3\n");
@@ -67,7 +67,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
 
             /* Alignment directive */
             size_t align = gv->type.align ? gv->type.align : 8;
-            if (comp->isa == ISA_AARCH64) {
+            if (comp->tgt.isa == ISA_AARCH64) {
                 int p2 = 0;
                 while ((1ULL << p2) < align) p2++;
                 fprintf(comp->asm_st.out, "\t.align\t%d\n", p2);
@@ -203,7 +203,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
         }
     }
     if (has_bss) {
-        if (comp->isa == ISA_AARCH64) {
+        if (comp->tgt.isa == ISA_AARCH64) {
             fprintf(comp->asm_st.out, "\t.section\t.bss,\"aw\",@nobits\n");
         } else {
             fprintf(comp->asm_st.out, "\t.section\t.bss\n");
@@ -213,7 +213,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             if (!gv->name[0] || gv->is_tls || !gv->is_bss || gv->alias_target[0] || gv->lto_eliminated) continue;
 
             size_t align = gv->type.align ? gv->type.align : 8;
-            if (comp->isa == ISA_AARCH64) {
+            if (comp->tgt.isa == ISA_AARCH64) {
                 int p2 = 0;
                 while ((1ULL << p2) < align) p2++;
                 fprintf(comp->asm_st.out, "\t.align\t%d\n", p2);

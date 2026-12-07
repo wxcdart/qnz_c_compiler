@@ -259,12 +259,12 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
                 }
                 BE(c)->core.emit_mov_reg(c, BE(c)->fp_reg, phys_src1);
                 BE(c)->core.emit_mov_reg(c, BE(c)->sp_reg, phys_src2);
-                if (c->isa == ISA_X86_64) {
+                if (c->tgt.isa == ISA_X86_64) {
                     size_t patch_pos = BE(c)->core.emit_jmp(c, "");
                     BE(c)->simd128->patch_jmp(c, patch_pos, target_off);
-                } else if (c->isa == ISA_AARCH64) {
+                } else if (c->tgt.isa == ISA_AARCH64) {
                     zero_cc_aarch64_emit_nonlocal_goto_jump(c, target_off);
-                } else if (c->isa == ISA_RISCV64) {
+                } else if (c->tgt.isa == ISA_RISCV64) {
                     zero_cc_riscv_emit_nonlocal_goto_jump(c, target_off);
                 } else {
                     diag_report_error_at_token(c,

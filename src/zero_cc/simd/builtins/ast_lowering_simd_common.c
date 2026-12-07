@@ -90,7 +90,7 @@ int zc_simd_alloc_res256(ZeroCCCompiler *c, int32_t *off_out) {
 
 /* True when the active target implements 256-bit hardware vector load/store. */
 bool zc_simd_has_hw256(const ZeroCCCompiler *c) {
-    return c->has_avx && c->isa == ISA_X86_64 && (BE(c)->simd256 && BE(c)->simd256->emit_v256_load) && (BE(c)->simd256 && BE(c)->simd256->emit_v256_store);
+    return c->tgt.has_avx && c->tgt.isa == ISA_X86_64 && (BE(c)->simd256 && BE(c)->simd256->emit_v256_load) && (BE(c)->simd256 && BE(c)->simd256->emit_v256_store);
 }
 
 void zc_simd_emit_v256_load(ZeroCCCompiler *c, int vt, int addr) {
@@ -114,7 +114,7 @@ void zc_simd_emit_v256_bin(ZeroCCCompiler *c, Opcode op, int vr, int va, int vb)
 /* Copy 32 bytes between vector addresses (hardware AVX when available, else 8x32-bit). */
 void zc_simd_copy256(ZeroCCCompiler *c, int dst_addr, int src_addr) {
     if (zc_simd_has_hw256(c)) {
-        c->used_avx = true;
+        c->tgt.used_avx = true;
         int vt = zc_alloc_temp(c);
         zc_simd_emit_v256_load(c, vt, src_addr);
         zc_simd_emit_v256_store(c, dst_addr, vt);
@@ -140,7 +140,7 @@ int zc_simd_alloc_res512(ZeroCCCompiler *c, int32_t *off_out) {
 
 /* True when the active target implements 512-bit hardware vector load/store. */
 bool zc_simd_has_hw512(const ZeroCCCompiler *c) {
-    return c->has_avx512f && c->isa == ISA_X86_64 && (BE(c)->avx512 && BE(c)->avx512->emit_v512_load) && (BE(c)->avx512 && BE(c)->avx512->emit_v512_store);
+    return c->tgt.has_avx512f && c->tgt.isa == ISA_X86_64 && (BE(c)->avx512 && BE(c)->avx512->emit_v512_load) && (BE(c)->avx512 && BE(c)->avx512->emit_v512_store);
 }
 
 void zc_simd_emit_v512_load(ZeroCCCompiler *c, int vt, int addr) {
@@ -164,8 +164,8 @@ void zc_simd_emit_v512_bin(ZeroCCCompiler *c, Opcode op, int vr, int va, int vb)
 /* Copy 64 bytes between vector addresses (hardware AVX-512 when available, else 16x32-bit). */
 void zc_simd_copy512(ZeroCCCompiler *c, int dst_addr, int src_addr) {
     if (zc_simd_has_hw512(c)) {
-        c->used_avx512 = true;
-        c->used_avx = true;
+        c->tgt.used_avx512 = true;
+        c->tgt.used_avx = true;
         int vt = zc_alloc_temp(c);
         zc_simd_emit_v512_load(c, vt, src_addr);
         zc_simd_emit_v512_store(c, dst_addr, vt);

@@ -105,7 +105,7 @@ void aarch32_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_re
         if (op_reg != 0 && op_reg != -1) aarch32_emit_mov_reg(c, 0, op_reg);
         if (arg_reg != 1 && arg_reg != -1) aarch32_emit_mov_reg(c, 1, arg_reg);
     }
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u16(c, 0xBEABu); /* bkpt 0xab */
     } else {
         arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0x0F123456u); /* svc 0x123456 */
@@ -126,7 +126,7 @@ void aarch32_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int ar
         if (op_reg != 0 && op_reg != -1) fprintf(out, "\tmov r0, %s\n", op_name);
         if (arg_reg != 1 && arg_reg != -1) fprintf(out, "\tmov r1, %s\n", arg_name);
     }
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         fprintf(out, "\tbkpt #0xab\n");
     } else {
         fprintf(out, "\tsvc #0x123456\n");
@@ -304,7 +304,7 @@ void aarch32_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_w
 }
 
 void aarch32_emit_push_reg(ZeroCCCompiler *c, int reg) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         if (reg < 8) {
             thumb_emit_u16(c, (uint16_t)(0xB400 | (1 << reg)));
         } else {
@@ -316,7 +316,7 @@ void aarch32_emit_push_reg(ZeroCCCompiler *c, int reg) {
 }
 
 void aarch32_emit_pop_reg(ZeroCCCompiler *c, int reg) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         if (reg < 8) {
             thumb_emit_u16(c, (uint16_t)(0xBC00 | (1 << reg)));
         } else {
@@ -366,7 +366,7 @@ void aarch32_emit_dec(ZeroCCCompiler *c, int dst) {
  * ===================================================================== */
 
 void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
-    if (c->isa != ISA_AARCH32) return;
+    if (c->tgt.isa != ISA_AARCH32) return;
     size_t C = nf->nested_captured_count;
     size_t U = nf->param_count - C;
 
@@ -377,7 +377,7 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     int ue_n = 0, e_gpr = 0, e_fp = 0, e_shared = 0;
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
-        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         for (int w = 0; w < slots; w++) {
             int sidx = isfp ? e_fp : e_gpr;
@@ -413,7 +413,7 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
             continue;
         }
         const ZeroCCType *t = &nf->nested_capture_types[ci];
-        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
                           !zero_cc_type_is_vector(t) && t->size > 8;
@@ -455,7 +455,7 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     int j = 0;
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
-        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;

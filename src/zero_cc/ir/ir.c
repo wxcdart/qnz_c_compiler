@@ -15,7 +15,7 @@
  * constant delta (LoweringState.frame_delta). These accessors keep every
  * emission site uniform. */
 int zero_cc_frame_base_reg(const ZeroCCCompiler *c) {
-    return c->lowering.omit_frame_pointer ? c->isa_backend->sp_reg : c->isa_backend->fp_reg;
+    return c->lowering.omit_frame_pointer ? c->tgt.isa_backend->sp_reg : c->tgt.isa_backend->fp_reg;
 }
 
 int32_t zero_cc_frame_disp_at(const ZeroCCCompiler *c, int32_t off, int32_t extra_sp) {

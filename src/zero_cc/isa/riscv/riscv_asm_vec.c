@@ -368,7 +368,7 @@ void riscv_emit_vcmpsd_asm(ZeroCCCompiler *c, int, int src1, int src2, int, FILE
  * RISC-V Vector Extension (RVV 1.0 - Sprint 204)
  * ========================================================================= */
 void riscv_emit_rvv_vsetivli_default(ZeroCCCompiler *c, int esz, FILE *out) {
-    if (c && c->rvv_dynamic_vl) return;
+    if (c && c->tgt.rvv_dynamic_vl) return;
     if (esz == 0)      fprintf(out, "\tvsetivli\tzero, 16, e8, m1, ta, ma\n");
     else if (esz == 1) fprintf(out, "\tvsetivli\tzero, 8, e16, m1, ta, ma\n");
     else if (esz == 2) fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
@@ -377,7 +377,7 @@ void riscv_emit_rvv_vsetivli_default(ZeroCCCompiler *c, int esz, FILE *out) {
 
 void riscv_emit_rvv_vsetvli_asm(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul, FILE *out) {
     (void)lmul;
-    if (c) c->rvv_dynamic_vl = true;
+    if (c) c->tgt.rvv_dynamic_vl = true;
     const char *rd_name = BE(c)->core.get_hw_reg_name(rd);
     const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
     const char *e_str = (esz == 0) ? "e8" : (esz == 1) ? "e16" : (esz == 2) ? "e32" : "e64";

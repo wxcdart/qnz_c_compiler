@@ -415,9 +415,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
     /* Reset register allocator for this function */
     regalloc_init(&c->regalloc);
-    regalloc_set_isa(&c->regalloc, c->isa);  /* Set target ISA and reserved registers */
+    regalloc_set_isa(&c->regalloc, c->tgt.isa);  /* Set target ISA and reserved registers */
     const ISACallingConvention *orig_conv = BE(c) ? BE(c)->conv : NULL;
-    bool is_ms_fn = (c->isa == ISA_X86_64) && lowering_fn && (lowering_fn->is_ms_abi || c->is_win64_abi);
+    bool is_ms_fn = (c->tgt.isa == ISA_X86_64) && lowering_fn && (lowering_fn->is_ms_abi || c->is_win64_abi);
     if (is_ms_fn) {
         if (BE(c)) ((ZeroCCISABackend *)BE(c))->conv = x86_64_get_win64_conv();
         c->regalloc.custom_callee_saved_gpr_mask = (1u << 3) | (1u << 6) | (1u << 7) |
@@ -891,8 +891,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
                        zero_cc_type_is_vector(&sym->type) &&
                        (sym->type.size == 16 ||
-                        (sym->type.size == 32 && c->has_avx) ||
-                        (sym->type.size == 64 && c->has_avx512f)) &&
+                        (sym->type.size == 32 && c->tgt.has_avx) ||
+                        (sym->type.size == 64 && c->tgt.has_avx512f)) &&
                        zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                 /* SysV x86-64: a vector parameter that did not take one of
                  * the register paths above (past the SSE register window,
@@ -1143,7 +1143,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             /* x86-64 System V: a 128-byte area of 8 full-width (16B) xmm slots sits
              * directly below the 8-byte save area so va_arg(ap, __m128) can read
              * whole vector arguments (see lower_expr_va_arg). */
-            int va_vec_bytes = (c->isa == ISA_X86_64 && !c->is_win64_abi && !fn->is_ms_abi &&
+            int va_vec_bytes = (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !fn->is_ms_abi &&
                                 BE(c)->conv->fp_arg_reg_count == 8) ? 128 : 0;
             c->loc.stack_frame = (int32_t)(((size_t)(base_spill_offset + va_slots * slot_size + va_vec_bytes) + 15) & ~(size_t)15);
             ir_emit_variadic_spill(c, (int)fn->param_count, base_spill_offset);
@@ -1554,7 +1554,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * CF/ZF bits encode the total order, so remap CC_LT/LE/GT/GE on the
      * COND_SET that follows an FP CMP to the CF/ZF-only variants
      * (setb/setbe/seta/setae) - the same scheme gcc uses for doubles. */
-    if (c->isa == ISA_X86_64) {
+    if (c->tgt.isa == ISA_X86_64) {
         size_t n = ir_get_count(c);
         for (size_t i = 1; i < n; i++) {
             Instr *cur = ir_get(c, i);
@@ -1773,20 +1773,20 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             c->lowering.omit_frame_pointer = true;
             c->lowering.frame_delta = (int32_t)total_frame_size;
         } else if (omit_wanted && !c->lowering.is_frameless && !is_variadic_fn && !c->lowering.has_frame_address &&
-                   c->isa != ISA_AARCH32) {
+                   c->tgt.isa != ISA_AARCH32) {
             bool has_vla = false;
             for (size_t i = 0; i < ir_count; i++) {
                 if (ir_buf[i].op == OP_VLA_ALLOC) { has_vla = true; break; }
             }
             if (!has_vla) {
                 size_t aligned = (alloc_frame_size + 15) & ~(size_t)15;
-                if (c->isa == ISA_X86_64) {
+                if (c->tgt.isa == ISA_X86_64) {
                     size_t X = (alloc_frame_size == 0 && is_leaf) ? 0 : alloc_frame_size + 8;
                     c->lowering.frame_delta = (int32_t)X - 8;
                     c->lowering.omit_frame_pointer = true;
                 } else {
                     c->lowering.frame_delta = (int32_t)aligned;
-                    bool fits = (c->isa != ISA_RISCV64 && c->isa != ISA_RISCV32) ||
+                    bool fits = (c->tgt.isa != ISA_RISCV64 && c->tgt.isa != ISA_RISCV32) ||
                                 (aligned + 16 <= 2047);
                     if (fits) {
                         c->lowering.omit_frame_pointer = true;
@@ -1853,7 +1853,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         if (c->asm_st.emit) {
             FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
             uint32_t seq = c->asm_st.san_check_seq++;
-            if (c->isa == ISA_X86_64) {
+            if (c->tgt.isa == ISA_X86_64) {
                 fprintf(out, "\t# AddressSanitizer: unpoison stack frame\n");
                 fprintf(out, "\tmovq\t%%rbp, %%r11\n");
                 fprintf(out, "\tsubq\t$%zu, %%r11\n", fsize);
@@ -1869,7 +1869,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 fprintf(out, "\tdecq\t%%r10\n");
                 fprintf(out, "\tjnz\t.Lasan_unp_%u\n", seq);
                 fprintf(out, ".Lasan_unp_skip_%u:\n", seq);
-            } else if (c->isa == ISA_AARCH64) {
+            } else if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\t// AddressSanitizer: unpoison stack frame\n");
                 fprintf(out, "\tsub\tx16, x29, #%zu\n", fsize);
                 fprintf(out, "\tlsr\tx16, x16, #3\n");
@@ -1883,7 +1883,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 fprintf(out, "\tsubs\tx17, x17, #1\n");
                 fprintf(out, "\tb.ne\t.Lasan_unp_%u\n", seq);
                 fprintf(out, ".Lasan_unp_skip_%u:\n", seq);
-            } else if (c->isa == ISA_RISCV64) {
+            } else if (c->tgt.isa == ISA_RISCV64) {
                 fprintf(out, "\t# AddressSanitizer: unpoison stack frame\n");
                 fprintf(out, "\taddi\tt3, s0, -%zu\n", fsize);
                 fprintf(out, "\tsrli\tt3, t3, 3\n");
@@ -1898,7 +1898,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 fprintf(out, "\taddi\tt4, t4, -1\n");
                 fprintf(out, "\tbnez\tt4, .Lasan_unp_%u\n", seq);
                 fprintf(out, ".Lasan_unp_skip_%u:\n", seq);
-            } else if (c->isa == ISA_AARCH32) {
+            } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\t@ AddressSanitizer: unpoison stack frame\n");
                 fprintf(out, "\tpush\t{r0, r1}\n");
                 fprintf(out, "\tmovw\tr12, #:lower16:__asan_shadow_offset\n");
@@ -1918,7 +1918,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 fprintf(out, ".Lasan_unp_skip_%u:\n", seq);
                 fprintf(out, "\tpop\t{r0, r1}\n");
             }
-        } else if (c->isa == ISA_X86_64) {
+        } else if (c->tgt.isa == ISA_X86_64) {
             zero_cc_emit_u8(&c->text_section, 0x49);
             zero_cc_emit_u8(&c->text_section, 0x89);
             zero_cc_emit_u8(&c->text_section, 0xEB); /* movq %rbp, %r11 */
@@ -1975,7 +1975,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             zero_cc_emit_u8(&c->text_section, 0xCA); /* decq %r10 */
             zero_cc_emit_u8(&c->text_section, 0x75);
             zero_cc_emit_u8(&c->text_section, 0xF4); /* jnz loop */
-        } else if (c->isa == ISA_AARCH64) {
+        } else if (c->tgt.isa == ISA_AARCH64) {
             if (fsize <= 4095) {
                 zero_cc_emit_u32(&c->text_section, 0xD1000000u | ((uint32_t)(fsize & 0xFFF) << 10) | (29u << 5) | 16u);
             } else {
@@ -2005,7 +2005,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             zero_cc_emit_u32(&c->text_section, 0xF1000631u);
             /* b.ne loop (-8 bytes -> 0x54FFFFC1) */
             zero_cc_emit_u32(&c->text_section, 0x54FFFFC1u);
-        } else if (c->isa == ISA_RISCV64) {
+        } else if (c->tgt.isa == ISA_RISCV64) {
             if ((int64_t)fsize <= 2047) {
                 zero_cc_emit_u32(&c->text_section, rv64_I(28, 8, 0, -(int32_t)fsize, 0x13));
             } else {
@@ -2037,7 +2037,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             zero_cc_emit_u32(&c->text_section, rv64_I(29, 29, 0, -1, 0x13));
             /* bnez t4, loop (-12 bytes) */
             zero_cc_emit_u32(&c->text_section, rv64_B(29, 0, 1, -12));
-        } else if (c->isa == ISA_AARCH32) {
+        } else if (c->tgt.isa == ISA_AARCH32) {
             /* push {r0, r1} */
             zero_cc_emit_u32(&c->text_section, 0xE92D0003u);
             /* movw r12, #0; movt r12, #0 with reloc __asan_shadow_offset */

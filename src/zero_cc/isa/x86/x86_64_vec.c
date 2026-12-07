@@ -289,7 +289,7 @@ void x86_emit_vxorps(ZeroCCCompiler *c, int dst, int src1, int src2) {
 
 /* 256-bit AVX Vector Emitters (VEX prefix encoded) */
 void x86_emit_v256_load(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, dst, base, 0, 1);
     me_emit_u8(c, 0x10);  /* vmovups ymm_dst, [base + offset] */
     int mod;
@@ -303,7 +303,7 @@ void x86_emit_v256_load(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
 }
 
 void x86_emit_v256_store(ZeroCCCompiler *c, int src, int base, int32_t offset) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, src, base, 0, 1);
     me_emit_u8(c, 0x11);  /* vmovups [base + offset], ymm_src */
     int mod;
@@ -317,77 +317,77 @@ void x86_emit_v256_store(ZeroCCCompiler *c, int src, int base, int32_t offset) {
 }
 
 void x86_emit_v256_addps(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x58);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_subps(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x5C);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_mulps(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x59);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_divps(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x5E);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_addpd(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x58);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_subpd(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x5C);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_mulpd(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x59);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_divpd(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x5E);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_andps(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x54);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_orps(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x56);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_vxorps(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 0, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x57);
     x86_modrm(c, 3, dst & 7, src2 & 7);
@@ -401,91 +401,91 @@ void x86_emit_v256_zeroupper(ZeroCCCompiler *c) {
 }
 
 void x86_emit_v256_paddb(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xFC);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_psubb(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xF8);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_paddw(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xFD);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_psubw(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xF9);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_pmullw(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xD5);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_paddd(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xFE);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_psubd(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xFA);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_pmulld(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 2, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0x40);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_paddq(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xD4);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_psubq(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xFB);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_pand(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xDB);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_por(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xEB);
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
 void x86_emit_v256_pxor(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    c->used_avx = true;
+    c->tgt.used_avx = true;
     x86_vex(c, 1, 1, 0, dst, src2, src1, 1);
     me_emit_u8(c, 0xEF);
     x86_modrm(c, 3, dst & 7, src2 & 7);

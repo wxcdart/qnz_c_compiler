@@ -393,7 +393,7 @@ static inline bool zc_abi_struct_unit_is_fp(ZeroCCCompiler *c, const ZeroCCType 
  * call sites gate on that separately. */
 static inline bool zc_isa_has_half_fp_abi(ZeroCCCompiler *c) {
     if (!c) return false;
-    switch (c->isa) {
+    switch (c->tgt.isa) {
         case ISA_X86_64: case ISA_AARCH64: case ISA_AARCH32:
         case ISA_RISCV64: case ISA_RISCV32:
             return true;
@@ -435,7 +435,7 @@ void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
  * Other targets keep the historical double model (an 8-byte double in
  * the low half of a 16-byte object). Defined in lowering/expr.c. */
 static inline bool zc_f128_active(ZeroCCCompiler *c) {
-    return c && c->isa == ISA_X86_64;
+    return c && c->tgt.isa == ISA_X86_64;
 }
 /* Address of a fresh 16-byte frame object holding the constant. */
 int zc_emit_f128_const(ZeroCCCompiler *c, uint64_t lo, uint64_t hi);
@@ -478,7 +478,7 @@ int zc_f128_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
  * helper call against zero_rt's soft_decimal. Defined in
  * lowering/expr.c. */
 static inline bool zc_dec_active(ZeroCCCompiler *c) {
-    return c && c->isa == ISA_X86_64;
+    return c && c->tgt.isa == ISA_X86_64;
 }
 /* 32/64/128 for a decimal TypeInfo / ZeroCCType, else 0. */
 int zc_dec_width_ti(const TypeInfo *ti);
@@ -512,7 +512,7 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
     if (node->tag == NODE_CALL) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
         if (type_is_struct_or_union(ti)) {
-            bool is_ms = (c && c->isa == ISA_X86_64 && c->is_win64_abi);
+            bool is_ms = (c && c->tgt.isa == ISA_X86_64 && c->is_win64_abi);
             ZeroCCASTNode *cal = zero_cc_ast_get(arena, node->left);
             if (cal && cal->tag == NODE_IDENT && cal->s.str) {
                 const ZeroCCFunction *cf = zero_cc_find_function(c, cal->s.str);

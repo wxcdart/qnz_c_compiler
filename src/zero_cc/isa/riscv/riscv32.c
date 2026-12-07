@@ -2,7 +2,7 @@
  * RISC-V 32-bit backend (Sprint 114, extracted from riscv.c).
  *
  * RV32 reuses the RV64 MC emitters wholesale - they are shared code that
- * branches on c->isa at the 32/64-bit boundary (lw vs ld, sw vs sd, ...).
+ * branches on c->tgt.isa at the 32/64-bit boundary (lw vs ld, sw vs sd, ...).
  * The only RV32-specific MC code is the 4-byte prologue/leave/epilogue/
  * push/pop frame sequence below.
  *

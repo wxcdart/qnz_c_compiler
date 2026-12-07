@@ -2752,7 +2752,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 }
             }
             size_t wv = (w < 8) ? w : 8; /* value width actually written */
-            if (is_f && tgt.val_type.is_decimal && c->isa == ISA_X86_64 && tgt.is_scalar) {
+            if (is_f && tgt.val_type.is_decimal && c->tgt.isa == ISA_X86_64 && tgt.is_scalar) {
                 /* C23 decimal leaf: the full BID pattern from the
                  * typed decimal constant folder (literals and
                  * arithmetic alike); shapes the folder rejects fall
@@ -2773,7 +2773,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         buf[eo + i] = (uint8_t)(w64 >> (8 * (i & 7)));
                     }
                 }
-            } else if (is_f && tgt.val_type.is_float128 && c->isa == ISA_X86_64 && tgt.is_scalar) {
+            } else if (is_f && tgt.val_type.is_float128 && c->tgt.isa == ISA_X86_64 && tgt.is_scalar) {
                 /* __float128 leaf (quad model): the full 16-byte
                  * binary128 pattern from the typed constant folder
                  * (literals and arithmetic alike); shapes the folder
@@ -3047,7 +3047,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         ZeroCCTokType t2 = c->tokens[c->token_pos].type;
         if (is_float) {
             if (t2 != TK_FLOAT && t2 != TK_NUM) return false;
-            if (sym->type.is_decimal && c->isa == ISA_X86_64) {
+            if (sym->type.is_decimal && c->tgt.isa == ISA_X86_64) {
                 /* C23 decimal static local: a plain signed decimal
                  * literal takes its BID pattern here (the sign was
                  * consumed above and arrives as `neg`); anything
@@ -3087,7 +3087,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 }
                 return true;
             }
-            if (sym->type.is_float128 && c->isa == ISA_X86_64) {
+            if (sym->type.is_float128 && c->tgt.isa == ISA_X86_64) {
                 /* __float128 static local (quad model): a plain signed
                  * literal takes its exact binary128 pattern here (the
                  * sign was consumed above and arrives as `neg`); an
@@ -3510,7 +3510,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     }
     if (is_float) {
         size_t start = c->token_pos;
-        if (sym->type.is_decimal && c->isa == ISA_X86_64) {
+        if (sym->type.is_decimal && c->tgt.isa == ISA_X86_64) {
             /* C23 decimal static local: exact BID pattern from the
              * typed decimal constant folder (literals and arithmetic
              * alike); shapes the folder rejects keep the
@@ -3535,7 +3535,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 return true;
             }
         }
-        if (sym->type.is_float128 && c->isa == ISA_X86_64) {
+        if (sym->type.is_float128 && c->tgt.isa == ISA_X86_64) {
             /* __float128 static local (quad model): exact binary128
              * pattern from the typed constant folder (literals and
              * arithmetic alike); shapes the folder rejects keep the

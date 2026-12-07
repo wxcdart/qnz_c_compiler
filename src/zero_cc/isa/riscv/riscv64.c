@@ -39,7 +39,7 @@ static void riscv64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
          * at 4096 (checked in lowering/core.c). Slots are [SP' - k] via
          * frame_delta = frame; the epilogue is the plain FP-mode leave
          * (sp restored from the s0 value). */
-        int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;  /* sw (32-bit) vs sd (64-bit) */
+        int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;  /* sw (32-bit) vs sd (64-bit) */
         size_t frame = (size_t)c->lowering.frame_delta;
         riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, -16, 0x13));         /* addi sp, sp, -16 */
         riscv_emit_u32(c, rv64_S(RV64_SP, RV64_RA, f3, 8, 0x23));          /* sd/w ra, 8(sp) */
@@ -71,7 +71,7 @@ static void riscv64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
          * guarantees total <= 2047 so a single addi suffices. The 8 bytes
          * that would hold s0 are left unused, keeping slot geometry
          * identical to the FP layout (delta = aligned). */
-        int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;  /* sw (32-bit) vs sd (64-bit) */
+        int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;  /* sw (32-bit) vs sd (64-bit) */
         riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, (int16_t)(-(int32_t)total), 0x13));
         riscv_emit_u32(c, rv64_S(RV64_SP, RV64_RA, f3, (int16_t)(aligned + 8), 0x23));  /* s ra, aligned+8(sp) */
         return;
@@ -113,7 +113,7 @@ static void riscv64_emit_leave(ZeroCCCompiler *c) {
             /* Option 4: no s0. aligned = frame_delta (decision in
              * lowering/core.c guarantees aligned+16 <= 2047). */
             int aligned = (int)c->lowering.frame_delta;
-            int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;  /* lw (32-bit) vs ld (64-bit) */
+            int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;  /* lw (32-bit) vs ld (64-bit) */
             riscv_emit_u32(c, rv64_I(RV64_RA, RV64_SP, f3, (int16_t)(aligned + 8), 0x03));  /* l ra, aligned+8(sp) */
             riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, (int16_t)(aligned + 16), 0x13));  /* addi sp, sp, aligned+16 */
             if (is_isr) goto restore_isr;
@@ -205,14 +205,14 @@ static void riscv64_emit_mov_imm_32(ZeroCCCompiler *c, int dst_reg, int32_t imm)
              * the positive remainder never carries back, leaving garbage in
              * bits 32-63 (e.g. INT_MAX -> 0xFFFFFFFF7FFFFFFF; Sprint 164).
              * RV32 has no ADDIW and needs none (XLEN == 32). */
-            uint32_t opc = (hi && c->isa == ISA_RISCV64) ? 0x1B : 0x13;
+            uint32_t opc = (hi && c->tgt.isa == ISA_RISCV64) ? 0x1B : 0x13;
             riscv_emit_u32(c, rv64_I(RV_REG(dst_reg), hi ? RV_REG(dst_reg) : 0, 0, (int16_t)lo64, opc));
         }
     }
 }
 
 void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm) {
-    if (c->isa == ISA_RISCV32 || (imm >= -2147483648LL && imm <= 2147483647LL)) {
+    if (c->tgt.isa == ISA_RISCV32 || (imm >= -2147483648LL && imm <= 2147483647LL)) {
         riscv64_emit_mov_imm_32(c, dst_reg, (int32_t)imm);
         return;
     }
@@ -358,7 +358,7 @@ static void riscv64_emit_extend(ZeroCCCompiler *c, int dst, int src, int width, 
         if (dst != src) riscv64_emit_mov_reg(c, dst, src);
         return;
     }
-    if (c->isa == ISA_RISCV32) {
+    if (c->tgt.isa == ISA_RISCV32) {
         if (sign) {
             int shamt = (width == 1) ? 24 : (width == 2) ? 16 : 0;
             if (shamt > 0) {
@@ -393,7 +393,7 @@ static void riscv64_emit_extend(ZeroCCCompiler *c, int dst, int src, int width, 
 
 void riscv64_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset) {
     /* ld dst, offset(base) for RV64 (f3=3), lw for RV32 (f3=2) */
-    int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;
+    int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;
     if (offset >= -2048 && offset <= 2047) {
         riscv_emit_u32(c, rv64_I(RV_REG(dst_reg), RV_REG(base_reg), f3, (int16_t)offset, 0x03));
     } else {
@@ -407,7 +407,7 @@ void riscv64_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t off
 
 void riscv64_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset) {
     /* sd src, offset(base) for RV64 (f3=3), sw for RV32 (f3=2) */
-    int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;
+    int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;
     if (offset >= -2048 && offset <= 2047) {
         riscv_emit_u32(c, rv64_S(RV_REG(base_reg), RV_REG(src_reg), f3, (int16_t)offset, 0x23));
     } else {
@@ -530,7 +530,7 @@ static void riscv_emit_stack_guard_init(ZeroCCCompiler *c, int32_t slot_off) {
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__stack_chk_guard");
         r->is_call = false;
     }
-    int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;
+    int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;
     riscv_emit_u32(c, rv64_I(RV_REG(RV64_T5), RV_REG(RV64_T5), f3, 0, 0x03)); /* ld/lw t5, 0(t5) */
     int base_reg = zero_cc_frame_base_reg(c);
     int32_t disp = zero_cc_frame_disp(c, -slot_off);
@@ -553,7 +553,7 @@ static void riscv_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) {
         snprintf(r->target_symbol, sizeof(r->target_symbol), "__stack_chk_guard");
         r->is_call = false;
     }
-    int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;
+    int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;
     riscv_emit_u32(c, rv64_I(RV_REG(RV64_T6), RV_REG(RV64_T6), f3, 0, 0x03)); /* ld/lw t6, 0(t6) */
     riscv_emit_u32(c, 0x01ff0463); /* beq t5, t6, +8 */
     riscv64_emit_call(c, "__stack_chk_fail");
@@ -757,7 +757,7 @@ static void riscv64_emit_shr(ZeroCCCompiler *c, int dst, int src1, int src2) {
 
 /* deref dst, [src] - pointer dereference (64-bit load on RV64, 32-bit on RV32) */
 static void riscv64_emit_deref(ZeroCCCompiler *c, int dst, int src) {
-    int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;
+    int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;
     riscv_emit_u32(c, rv64_I(RV_REG(dst), RV_REG(src), f3, 0, 0x03));
 }
 
@@ -781,7 +781,7 @@ static void riscv64_emit_load_byte(ZeroCCCompiler *c, int dst, int base) {
 
 /* store_64 src, [base] - 64-bit store on RV64, 32-bit word store on RV32 (offset 0). */
 static void riscv64_emit_store_64(ZeroCCCompiler *c, int src, int base) {
-    int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;
+    int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;
     riscv_emit_u32(c, rv64_S(RV_REG(base), RV_REG(src), f3, 0, 0x23));
 }
 
@@ -1001,7 +1001,7 @@ static void riscv64_emit_lnot(ZeroCCCompiler *c, int dst, int src) {
 static void riscv64_emit_param_save_int(ZeroCCCompiler *c, int reg_idx, int slot) {
     if (reg_idx < 0 || reg_idx >= 8) return;
     int reg = 10 + reg_idx;  /* a0..a7 = x10..x17 */
-    int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;  /* sw (32-bit) vs sd (64-bit) */
+    int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;  /* sw (32-bit) vs sd (64-bit) */
     int32_t off = zero_cc_frame_disp(c, -slot);
     int base = zero_cc_frame_base_reg(c);
     if (off >= -2048 && off <= 2047) {
@@ -1032,7 +1032,7 @@ static void riscv64_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int slot,
          * Encodings verified against GNU as: fmv.x.d t0, fa3 =
          * 0xE20682D3; fmv.x.w t1, fa2 = 0xE0060353. */
         int t0 = BE(c)->scratch_reg1;
-        uint32_t fmv_base = (c->isa == ISA_RISCV32) ? 0xE0000053u : 0xE2000053u;
+        uint32_t fmv_base = (c->tgt.isa == ISA_RISCV32) ? 0xE0000053u : 0xE2000053u;
         riscv_emit_u32(c, fmv_base | ((RV_REG(src_reg)) << 15) | ((RV_REG(t0)) << 7));
         if (disp >= -2048 && disp <= 2047) {
             riscv_emit_u32(c, rv64_S(RV_REG(base), RV_REG(t0), 1, (int16_t)disp, 0x23));  /* sh t0, disp(base) */
@@ -1044,7 +1044,7 @@ static void riscv64_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int slot,
         }
         return;
     }
-    if (is_single && c->isa != ISA_RISCV32) {
+    if (is_single && c->tgt.isa != ISA_RISCV32) {
         /* Sprint 115m: raw low-32 store - an external caller's float param
          * arrives as a float pattern in the low 32; the old fcvt-narrowing
          * store destroyed it. */
@@ -1061,7 +1061,7 @@ static void riscv64_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int slot,
  * no-op: the 8-byte slot model assumes LP64 pointers/args.) */
 static void riscv64_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_offset) {
     (void)param_count;
-    if (c->isa == ISA_RISCV32) {
+    if (c->tgt.isa == ISA_RISCV32) {
         int base = zero_cc_frame_base_reg(c);
         int gp_regs = BE(c)->conv->int_arg_reg_count;
         for (int i = 0; i < gp_regs; i++) {
@@ -1451,7 +1451,7 @@ ZeroCCISABackend riscv64_backend = {  /* writable: ASM emit pointers are filled 
  * jalr zero, 0(t0) (R_RISCV_PCREL_LO12_I against the auipc position)
  * t0 is a caller-saved scratch, dead after the jump. */
 void zero_cc_riscv_emit_nonlocal_goto_jump(ZeroCCCompiler *c, size_t text_offset) {
-    if (c->isa != ISA_RISCV64) return;
+    if (c->tgt.isa != ISA_RISCV64) return;
     size_t patch_pos = me_get_offset(c);
     uint32_t auipc = (uint32_t)(((uint32_t)RV64_T0 << 7) | 0x17u);
     uint32_t jalr  = (uint32_t)(((uint32_t)RV64_T0 << 15) | 0x67u);

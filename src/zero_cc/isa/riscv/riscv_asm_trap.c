@@ -137,7 +137,7 @@ void riscvasm_emit_san_report_block(ZeroCCCompiler *c, int res,
 
 void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
                                       int width, int op, FILE *out) {
-    bool is64 = (c->isa == ISA_RISCV64);
+    bool is64 = (c->tgt.isa == ISA_RISCV64);
     const char *rn = BE(c)->core.get_hw_reg_name(res);
     const char *an = BE(c)->core.get_hw_reg_name(a);
     const char *bn = BE(c)->core.get_hw_reg_name(b);

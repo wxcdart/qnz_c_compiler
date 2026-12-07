@@ -109,7 +109,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
              * the raw 64-bit result fits in `width` signed bits and trap (ud2)
              * if not. All inline, no labels/fixups needed. */
             case OP_OVF_TRAP: {
-                if (c->isa != ISA_X86_64) {
+                if (c->tgt.isa != ISA_X86_64) {
                     /* Sprint 163: compare-based check on aarch64/riscv.
                      * The operands (a, b) + op are carried in temp_src1/
                      * temp_src2 + imm; the shared loop has already resolved
@@ -117,7 +117,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                      * they are valid here. */
                     int width = zc_ovf_trap_width(c, instr);
                     int op = (int)instr->imm;
-                    if (c->isa == ISA_RISCV32 && width == 8) {
+                    if (c->tgt.isa == ISA_RISCV32 && width == 8) {
                         if ((BE(c)->int128 && BE(c)->int128->emit_ovf_trap64)) {
                             BE(c)->int128->emit_ovf_trap64(c, phys_dst, g64_dhi,
                                                   phys_src1, g64_s1hi,
@@ -240,7 +240,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 int phys = phys_src1;
                 int size = (int)instr->imm;
                 int is_write = (int)instr->imm64;
-                if (c->isa == ISA_X86_64) {
+                if (c->tgt.isa == ISA_X86_64) {
                     uint8_t rex_mov = 0x49 | ((phys >= 8) ? 0x04 : 0);
                     /* mov %phys, %r11 */
                     me_emit_u8(c, rex_mov);
@@ -525,21 +525,21 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
             case OP_MOV_GLOBAL: {
                 /* Global variable load with relocation */
                 const char *symbol_name = (const char *)(intptr_t)instr->imm64;
-                if (c->isa == ISA_RISCV64 || c->isa == ISA_RISCV32) {
+                if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                     /* RISC-V: auipc dst, 0; addi dst, dst, 0 */
                     int r = phys_dst & 0x1F;
                     uint32_t auipc = (uint32_t)(((uint32_t)r << 7) | 0x17u);
                     uint32_t addi  = (uint32_t)(((uint32_t)r << 15) | ((uint32_t)r << 7) | 0x13u);
                     zero_cc_emit_u32(&c->text_section, auipc);
                     zero_cc_emit_u32(&c->text_section, addi);
-                } else if (c->isa == ISA_AARCH64) {
+                } else if (c->tgt.isa == ISA_AARCH64) {
                     /* AArch64: adrp dst, 0; add dst, dst, 0 */
                     int r = phys_dst & 0x1F;
                     uint32_t adrp = 0x90000000u | (uint32_t)r;
                     uint32_t add  = 0x91000000u | ((uint32_t)r << 5) | (uint32_t)r;
                     zero_cc_emit_u32(&c->text_section, adrp);
                     zero_cc_emit_u32(&c->text_section, add);
-                } else if (c->isa == ISA_AARCH32) {
+                } else if (c->tgt.isa == ISA_AARCH32) {
                     /* AArch32: movw dst, #0; movt dst, #0 */
                     uint32_t r = (uint32_t)(phys_dst & 0xF);
                     zero_cc_emit_u32(&c->text_section, 0xE3000000u | (r << 12));
@@ -576,7 +576,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                  * JIT mode never reaches here (TLS vars are plain globals
                  * there, lowered as OP_MOV_GLOBAL). */
                 const char *symbol_name = (const char *)(intptr_t)instr->imm64;
-                if (c->isa != ISA_X86_64) {
+                if (c->tgt.isa != ISA_X86_64) {
                     /* Defensive: the TLS backend rejects non-x86-64 at
                      * declaration time, so this is unreachable in practice. */
                     BE(c)->core.emit_mov_imm(c, phys_dst, 0);

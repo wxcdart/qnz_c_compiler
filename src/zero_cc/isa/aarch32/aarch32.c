@@ -81,7 +81,7 @@ static const ISACallingConvention aarch32_conv = {
  * ========================================================================= */
 void aarch32_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm) {
     uint32_t v = (uint32_t)imm;
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         if (v <= 255 && dst_reg < 8) {
             thumb_emit_u16(c, (uint16_t)(0x2000 | (dst_reg << 8) | (v & 0xFF)));
             return;
@@ -142,7 +142,7 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
     /* AAPCS requires 8-byte stack alignment at call sites */
     stack_size = (stack_size + 7) & ~7;
 
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         if (is_isr) {
             thumb_emit_u32(c, 0xE92D, 0x100F); /* push {r0-r3, r12} */
             if (c->lowering.is_frameless) return;
@@ -209,7 +209,7 @@ static void aarch32_emit_leave(ZeroCCCompiler *c) {
                              ? &c->functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         if (!c->lowering.is_frameless) {
             thumb_emit_u16(c, 0x46DD);         /* mov sp, r11 */
             thumb_emit_u32(c, 0xE8BD, 0x4800); /* pop {r11, lr} */
@@ -273,7 +273,7 @@ static void aarch32_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) 
  * Integer arithmetic
  * ========================================================================= */
 void aarch32_emit_add(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xEB00 | (src1 & 0xF)), (uint16_t)(((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -282,7 +282,7 @@ void aarch32_emit_add(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 static void aarch32_emit_sub(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xEBA0 | (src1 & 0xF)), (uint16_t)(((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -291,7 +291,7 @@ static void aarch32_emit_sub(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 void aarch32_emit_mul(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xFB00 | (src1 & 0xF)), (uint16_t)(0xF000 | ((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -299,7 +299,7 @@ void aarch32_emit_mul(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 static void aarch32_emit_div(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         uint16_t hw1 = c->lowering.div_is_unsigned ? (uint16_t)(0xFBB0 | (src1 & 0xF)) : (uint16_t)(0xFB90 | (src1 & 0xF));
         uint16_t hw2 = (uint16_t)(0xF0F0 | ((dst & 0xF) << 8) | (src2 & 0xF));
         thumb_emit_u32(c, hw1, hw2);
@@ -319,7 +319,7 @@ static void aarch32_emit_mod(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 void aarch32_emit_and(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xEA00 | (src1 & 0xF)), (uint16_t)(((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -328,7 +328,7 @@ void aarch32_emit_and(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 static void aarch32_emit_or(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xEA40 | (src1 & 0xF)), (uint16_t)(((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -337,7 +337,7 @@ static void aarch32_emit_or(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 void aarch32_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xEA80 | (src1 & 0xF)), (uint16_t)(((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -346,7 +346,7 @@ void aarch32_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 static void aarch32_emit_shl(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xFA00 | (src1 & 0xF)), (uint16_t)(0xF000 | ((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -354,7 +354,7 @@ static void aarch32_emit_shl(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 static void aarch32_emit_shr(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xFA20 | (src1 & 0xF)), (uint16_t)(0xF000 | ((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -362,7 +362,7 @@ static void aarch32_emit_shr(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 static void aarch32_emit_sar(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xFA40 | (src1 & 0xF)), (uint16_t)(0xF000 | ((dst & 0xF) << 8) | (src2 & 0xF)));
         return;
     }
@@ -370,7 +370,7 @@ static void aarch32_emit_sar(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 void aarch32_emit_cmp(ZeroCCCompiler *c, int src1, int src2) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xEBB0 | (src1 & 0xF)), (uint16_t)(0x0F00 | (src2 & 0xF)));
         return;
     }
@@ -448,7 +448,7 @@ static void aarch32_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
         ARM_CC_VS, ARM_CC_VC
     };
     int cc = (cond >= 0 && cond < 14) ? arm_cc[cond] : ARM_CC_EQ;
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         aarch32_emit_mov_imm(c, dst, 0);
         thumb_emit_u16(c, (uint16_t)(0xBF00 | ((cc & 0xF) << 4) | 0x8)); /* it <cc> */
         if (dst < 8) {
@@ -492,7 +492,7 @@ static void aarch32_emit_extend(ZeroCCCompiler *c, int dst, int src, int width, 
 
 void aarch32_emit_mov_reg(ZeroCCCompiler *c, int dst, int src) {
     if (dst == src) return;
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         uint16_t insn = (uint16_t)(0x4600 | ((dst & 8) << 4) | ((src & 0xF) << 3) | (dst & 7));
         thumb_emit_u16(c, insn);
         return;
@@ -524,7 +524,7 @@ void aarch32_emit_lea(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
         aarch32_emit_mov_reg(c, dst, base);
         return;
     }
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         int scratch = (base != 12) ? 12 : 9;
         aarch32_emit_mov_imm(c, scratch, offset);
         thumb_emit_u32(c, (uint16_t)(0xEB00 | (base & 0xF)), (uint16_t)(((dst & 0xF) << 8) | (scratch & 0xF)));
@@ -549,7 +549,7 @@ void aarch32_emit_lea(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
  * Load/Store
  * ========================================================================= */
 void aarch32_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         if (offset >= 0 && offset <= 4095) {
             thumb_emit_u32(c, (uint16_t)(0xF8D0 | (base_reg & 0xF)), (uint16_t)(((dst_reg & 0xF) << 12) | (offset & 0xFFF)));
             return;
@@ -577,7 +577,7 @@ void aarch32_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t off
 }
 
 void aarch32_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         if (offset >= 0 && offset <= 4095) {
             thumb_emit_u32(c, (uint16_t)(0xF8C0 | (base_reg & 0xF)), (uint16_t)(((src_reg & 0xF) << 12) | (offset & 0xFFF)));
             return;
@@ -606,14 +606,14 @@ void aarch32_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t of
 
 /* Byte/half/word load/store */
 static void aarch32_emit_load_byte(ZeroCCCompiler *c, int dst_reg, int src_reg) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xF890 | (src_reg & 0xF)), (uint16_t)((dst_reg & 0xF) << 12));
         return;
     }
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_LDR_STR(1, 1, 1, 0, 1) | ARM_RN(src_reg) | ARM_RD(dst_reg) | 0);
 }
 static void aarch32_emit_load_16(ZeroCCCompiler *c, int dst_reg, int src_reg) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xF8B0 | (src_reg & 0xF)), (uint16_t)((dst_reg & 0xF) << 12));
         return;
     }
@@ -623,14 +623,14 @@ static void aarch32_emit_load_32(ZeroCCCompiler *c, int dst_reg, int src_reg) {
     aarch32_emit_load(c, dst_reg, src_reg, 0);
 }
 static void aarch32_emit_store_byte(ZeroCCCompiler *c, int src_reg, int base_reg) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xF880 | (base_reg & 0xF)), (uint16_t)((src_reg & 0xF) << 12));
         return;
     }
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_LDR_STR(1, 1, 1, 0, 0) | ARM_RN(base_reg) | ARM_RD(src_reg) | 0);
 }
 static void aarch32_emit_store_16(ZeroCCCompiler *c, int src_reg, int base_reg) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xF8A0 | (base_reg & 0xF)), (uint16_t)((src_reg & 0xF) << 12));
         return;
     }
@@ -687,7 +687,7 @@ static void aarch32_emit_lea_rip(ZeroCCCompiler *c, int dst_reg, size_t rodata_o
 
 static size_t aarch32_emit_branch(ZeroCCCompiler *c, uint32_t cond, const char *label) {
     size_t patch_pos = me_get_offset(c);
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         if (cond == ARM_CC_AL) {
             thumb_emit_u32(c, 0xF000, 0x9000); /* b.w placeholder */
         } else {
@@ -749,7 +749,7 @@ static size_t aarch32_emit_jcond(ZeroCCCompiler *c, int cond, const char *label)
 
 void aarch32_emit_call(ZeroCCCompiler *c, const char *func_name) {
     size_t patch_pos = me_get_offset(c);
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u32(c, 0xF000, 0xD000); /* BL placeholder */
     } else {
         arm32_emit_u32(c, 0xEBFFFFFEu);  /* BL with placeholder */
@@ -764,7 +764,7 @@ void aarch32_emit_call(ZeroCCCompiler *c, const char *func_name) {
 }
 
 static void aarch32_emit_call_reg(ZeroCCCompiler *c, int reg) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u16(c, (uint16_t)(0x4780 | ((reg & 0xF) << 3))); /* BLX reg */
         return;
     }
@@ -772,7 +772,7 @@ static void aarch32_emit_call_reg(ZeroCCCompiler *c, int reg) {
 }
 
 static void aarch32_emit_jmp_reg(ZeroCCCompiler *c, int reg) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u16(c, (uint16_t)(0x4700 | ((reg & 0xF) << 3))); /* BX reg */
         return;
     }
@@ -786,7 +786,7 @@ static size_t aarch32_emit_lea_label(ZeroCCCompiler *c, int dst_reg) {
 }
 
 static void aarch32_emit_ret(ZeroCCCompiler *c) {
-    if (c->is_thumb) {
+    if (c->tgt.is_thumb) {
         thumb_emit_u16(c, 0x4770); /* bx lr (for normal and Cortex-M ISR return) */
         return;
     }
@@ -810,7 +810,7 @@ static void aarch32_emit_label(ZeroCCCompiler *c, const char *name) {
 /* patch_offset is the position of the instruction (as returned by emit_branch) */
 size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset) {
     if (patch_offset + 4 <= c->text_section.length) {
-        if (c->is_thumb) {
+        if (c->tgt.is_thumb) {
             uint16_t orig_hw1 = (uint16_t)(c->text_section.data[patch_offset] | (c->text_section.data[patch_offset + 1] << 8));
             uint16_t orig_hw2 = (uint16_t)(c->text_section.data[patch_offset + 2] | (c->text_section.data[patch_offset + 3] << 8));
             int32_t diff = (int32_t)target_offset - (int32_t)(patch_offset + 4);

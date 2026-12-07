@@ -34,8 +34,8 @@ void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
  * ===================================================================== */
 
 void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
-    if (c->isa != ISA_RISCV64 && c->isa != ISA_RISCV32) return;
-    bool is_32 = (c->isa == ISA_RISCV32);
+    if (c->tgt.isa != ISA_RISCV64 && c->tgt.isa != ISA_RISCV32) return;
+    bool is_32 = (c->tgt.isa == ISA_RISCV32);
     int gpr_sz = is_32 ? 4 : 8;
     int f3_gpr = is_32 ? 2 : 3; /* funct3: 2 for lw/sw, 3 for ld/sd */
     size_t C = nf->nested_captured_count;
@@ -50,7 +50,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
     int ue_n = 0, e_gpr = 0, e_fp = 0, e_shared = 0;
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
-        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         for (int w = 0; w < slots; w++) {
             int sidx = isfp ? e_fp : e_gpr;
@@ -80,7 +80,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
             continue;
         }
         const ZeroCCType *t = &nf->nested_capture_types[ci];
-        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
                           !zero_cc_type_is_vector(t) && t->size > (size_t)(is_32 ? 8 : 16);
@@ -124,7 +124,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
     int j = 0;
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
-        int slots = zero_cc_tramp_unit_slots_isa(t, c->isa);
+        int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;

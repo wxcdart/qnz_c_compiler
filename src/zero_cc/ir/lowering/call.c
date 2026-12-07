@@ -1075,7 +1075,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             int mem_arg_range_count = 0;
             bool mem_arg_range_pending = false;
             bool callee_is_ms_abi = false;
-            if (c->isa == ISA_X86_64) {
+            if (c->tgt.isa == ISA_X86_64) {
                 if (c->is_win64_abi) callee_is_ms_abi = true;
                 if (callee_fn) {
                     if (callee_fn->is_ms_abi) callee_is_ms_abi = true;
@@ -1133,7 +1133,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             bool runtime_mulxc3_uses_internal_abi = c->zerocc_rt_linked &&
                 name && strcmp(name, "__mulxc3") == 0;
             bool callee_uses_x87_long_double_abi =
-                c->isa == ISA_X86_64 && !callee_is_ms_abi &&
+                c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi &&
                 callee_is_external && !runtime_mulxc3_uses_internal_abi;
             int named_params = callee_fn ? (int)callee_fn->param_count :
                 (name && strcmp(name, "printf") == 0 ? 1 :
@@ -2069,8 +2069,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                         (vti_m && type_is_vector(vti_m));
                         if (is_vec_m) {
                             bool width_in_reg = (arg_struct_sz == 16) ||
-                                                (arg_struct_sz == 32 && c->has_avx) ||
-                                                (arg_struct_sz == 64 && c->has_avx512f);
+                                                (arg_struct_sz == 32 && c->tgt.has_avx) ||
+                                                (arg_struct_sz == 64 && c->tgt.has_avx512f);
                             /* SysV: an UNNAMED (variadic) __m256/__m512 is always passed
                              * in memory - the callee's save area only holds xmm. */
                             bool unnamed_wide_vec = arg_struct_sz >= 32 && is_callee_variadic &&
@@ -2422,8 +2422,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * 24+, see ZC_FPSLOT_*). Falls back to the legacy chunk
                      * convention past XMM7 and past the 64-call side table. */
                     bool arg_is_vec_xmm = false;
-                    if (is_mem_struct && (arg_struct_sz == 16 || (arg_struct_sz == 32 && c->has_avx) ||
-                                         (arg_struct_sz == 64 && c->has_avx512f)) && !callee_is_ms_abi &&
+                    if (is_mem_struct && (arg_struct_sz == 16 || (arg_struct_sz == 32 && c->tgt.has_avx) ||
+                                         (arg_struct_sz == 64 && c->tgt.has_avx512f)) && !callee_is_ms_abi &&
                         zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
                         !(arg_struct_sz >= 32 && is_callee_variadic && param_idx > named_params) &&
                         fp_stream < fp_regs_avail && fp_arg_idx < 16 &&
@@ -3076,7 +3076,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             if (call_ret_type.is_float128 &&
-                c->isa == ISA_X86_64 && !callee_is_ms_abi &&
+                c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi &&
                 !(callee_fn && callee_fn->is_nested)) {
                 /* __float128 / _Float128 / _Float64x return (x86-64, gcc
                  * xmm ABI): the whole 16-byte value arrives in xmm0

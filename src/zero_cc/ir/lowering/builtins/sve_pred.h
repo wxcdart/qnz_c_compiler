@@ -62,7 +62,7 @@ static inline void zc_sve_emit_store_p(ZeroCCCompiler *c, int addr, int vt, int 
 static inline bool zc_sve_plog_lower(ZeroCCCompiler *c, ZeroCCASTArena *arena, int op,
                                      ASTRef pg_ref, ASTRef a_ref, ASTRef b_ref, int *out_temp) {
     int pg = lower_expr(c, arena, pg_ref), a = lower_expr(c, arena, a_ref), b = lower_expr(c, arena, b_ref);
-    if (c->has_sve && c->isa == ISA_AARCH64) {
+    if (c->tgt.has_sve && c->tgt.isa == ISA_AARCH64) {
         int slot = zc_simd_alloc_res512(c, NULL);
         zc_sve_pred_begin(c, pg);
         zc_sve_pred_fill(c, a, 2);

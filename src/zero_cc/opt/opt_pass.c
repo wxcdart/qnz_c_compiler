@@ -149,7 +149,7 @@ void opt_run_passes(ZeroCCCompiler *c) {
     int iteration = 0;
     const int max_iterations = 10;
     OptPipeline pipe;
-    opt_pipeline_build(g_opt_level, c->isa_backend ? (int)c->isa_backend->isa : 0, &pipe);
+    opt_pipeline_build(g_opt_level, c->tgt.isa_backend ? (int)c->tgt.isa_backend->isa : 0, &pipe);
 
     if (ir_verify_enabled()) ir_verify(c, "lowering");
     /* Profile: record initial instruction count */

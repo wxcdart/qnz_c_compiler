@@ -1030,7 +1030,7 @@ static void aarch64_emit_lea(ZeroCCCompiler *c, int dst, int base, int32_t offse
         /* sub dst, base, #-offset/4096, LSL #12 */
         uint32_t imm12 = (uint32_t)(-offset / 4096) & 0xFFF;
         arm64_emit_u32(c, 0xD1000000 | (1u << 22) | (imm12 << 10) | ((base & 0x1F) << 5) | (dst & 0x1F));
-    } else if (base == c->isa_backend->sp_reg) {
+    } else if (base == c->tgt.isa_backend->sp_reg) {
         /* SP base with an arbitrary large offset: add the low 12 bits,
          * then the remainder (multiple of 4096, via LSL #12) in a
          * second immediate add (dst is a GPR here, so this is legal). */

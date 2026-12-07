@@ -369,7 +369,7 @@ static void zc_cvth2d_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) 
 }
 
 void zc_emit_cvtd2h(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
-    if (c->isa == ISA_AARCH64) {
+    if (c->tgt.isa == ISA_AARCH64) {
         ir_emit_cvtd2h(c, dst, src);
         zc_cvtd2h_snan_fixup(c, dst, src);
         return;
