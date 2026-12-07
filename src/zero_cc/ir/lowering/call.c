@@ -1426,6 +1426,751 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, bool abi_float_arg, bool ar
     return false;
 }
 
+/* Sprint 402: the non-FP argument branch: structs and unions by value (register chunks, hidden pointer, memory copy), vectors, integers and 128-bit scalars are placed in the GPR and stack streams. The loop advances afterwards. */
+static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg, ZeroCCASTNode *arg_node, ZeroCCFunction *callee_fn, bool callee_is_ms_abi, int eff_param_count, ZeroCCType *eff_params, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, bool is_callee_variadic, int *mem_arg_range_count, int *mem_arg_range_off, bool *mem_arg_range_pending, int *mem_arg_range_pos, int named_params, int param_idx, int *stack_arg_count, int *temp) {
+    size_t arg_struct_sz = 0;
+    ZeroCCSym *arg_struct_sym = NULL;
+    if (arg_node && arg_node->tag == NODE_IDENT) {
+        arg_struct_sym = zero_cc_find_local(c, arg_node->s.str);
+        if (arg_struct_sym && (arg_struct_sym->type.tag == TYPE_STRUCT ||
+                               arg_struct_sym->type.tag == TYPE_UNION ||
+                               (arg_struct_sym->type.tag == TYPE_USER_0 &&
+                                zero_cc_type_is_vector(&arg_struct_sym->type)))) {
+            arg_struct_sz = arg_struct_sym->type.size;
+        } else if (!arg_struct_sym) {
+            ZeroCCGlobalVar *gv = find_global_var(c, arg_node->s.str);
+            if (gv && (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION ||
+                       (gv->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&gv->type)))) {
+                arg_struct_sz = gv->type.size;
+            }
+        }
+    } else if (arg_node) {
+        TypeInfo *arg_ti = ast_node_get_typeinfo(c, arg_node);
+        if (arg_ti && (arg_ti->kind == TYPE_KIND_STRUCT || arg_ti->kind == TYPE_KIND_UNION ||
+                       type_is_vector(arg_ti))) {
+            arg_struct_sz = type_size(arg_ti);
+        }
+    }
+    /* A vector argument <=16B passes as 8-byte chunk(s),
+     * exactly like a 9-16B struct; the vector IDENT /
+     * binop temp / compound literal all yield an address
+     * the chunks are read from. */
+    bool is_mem_struct = (arg_struct_sz > 0 &&
+                          (ast_expr_is_struct_addr(c, arena, arg) ||
+                           ast_expr_is_vector_addr(c, arena, arg)));
+    int mem_struct_addr = is_mem_struct ? (*temp) : (int)TEMP_NONE;
+    /* SysV ABI: a by-value struct/union argument LARGER
+     * than 16 bytes is passed by hidden pointer (one GP
+     * slot), not as a chunk stream - a 128KB struct must
+     * not become 16K register/stack arguments (c-torture
+     * execute/pr23135). The caller copies the value into
+     * a stack buffer and passes its address; the callee
+     * prologue reads the pointer back and copies.
+     * Vector arguments keep the chunk convention. */
+    bool arg_is_struct_u = false;
+    if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
+        arg_is_struct_u = (arg_struct_sym->type.tag == TYPE_STRUCT ||
+                           arg_struct_sym->type.tag == TYPE_UNION);
+    } else if (arg_node) {
+        TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
+        arg_is_struct_u = (arg_struct_sz > 0 && ati &&
+                           (ati->kind == TYPE_KIND_STRUCT ||
+                            ati->kind == TYPE_KIND_UNION));
+    }
+    bool big_struct_ptr_conv = false;
+    bool big_mem_arg = false;    /* Sprint 158 (x86-64): >16B struct arg
+                                  * rides the CALLER STACK as a value
+                                  * (System V memory argument), not a
+                                  * hidden pointer. */
+    int big_mem_chunks = 0;     /* 8-byte stack slots the value occupies */
+    bool big_mem_range = false; /* > inline chunk cap: one range entry */
+    int big_src_addr = TEMP_NONE;
+    if (arg_struct_sz > zero_cc_abi_agg_ref_threshold(c, !arg_is_struct_u) && (arg_is_struct_u || zc_target_is_32bit(c))) {
+        if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
+            /* System V AMD64: a by-value struct/union LARGER than
+             * 16 bytes is a MEMORY-class argument - the CALLER lays
+             * the value on the stack (first such arg at RSP+0, packed
+             * in argument order) and consumes NO register.  The
+             * pre-Sprint-158 hidden-pointer convention was
+             * zerocc-internal only; gcc callers/callees pass the
+             * value in memory (test/abi_interop s05/s06/s07). */
+            big_mem_arg = true;
+            big_mem_chunks = (int)((arg_struct_sz + 7) / 8);
+            if (big_mem_chunks > ABI_MAX_INLINE_MEM_CHUNKS) {
+                /* 16K+ chunks (c-torture execute/pr23135's 128KB
+                 * struct) would blow the OP_CALL_ARG stream: a
+                 * single range entry (is_fp=4) carries
+                 * (pos_start, count, source frame offset) and the
+                 * call emitters block-copy it. */
+                big_mem_range = true;
+            }
+        }
+        if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
+            big_src_addr = zc_alloc_temp(c);
+            ir_emit_lea(c, big_src_addr, BE(c)->fp_reg, -arg_struct_sym->stack_offset);
+        } else if (arg_node && arg_node->tag == NODE_IDENT && !arg_struct_sym) {
+            ZeroCCGlobalVar *bgv = find_global_var(c, arg_node->s.str);
+            if (bgv && (bgv->type.tag == TYPE_STRUCT || bgv->type.tag == TYPE_UNION)) {
+                big_src_addr = zc_alloc_temp(c);
+                ir_emit_global_addr(c, big_src_addr, bgv);
+            }
+        } else if (is_mem_struct) {
+            /* call result / compound literal / deref / index:
+             * `temp` already holds the value's address. */
+            big_src_addr = (*temp);
+        }
+        if (big_src_addr != TEMP_NONE && !big_mem_arg) big_struct_ptr_conv = true;
+    }
+    /* SysV x86-64: a vector argument that cannot take the
+     * ZC_FPSLOT_V* register path below - past the SSE
+     * register window, past the 16-entry FP-spill table,
+     * or wider than the enabled ISAs hold in one register -
+     * is a MEMORY-class argument, exactly like a >16B
+     * struct: the value rides the CALLER STACK in argument
+     * order and consumes NO register. */
+    if (!big_mem_arg && !arg_is_struct_u && is_mem_struct &&
+        arg_struct_sz >= 16 &&
+        zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
+        !callee_is_ms_abi) {
+        TypeInfo *vti_m = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+        bool is_vec_m = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
+                         zero_cc_type_is_vector(&arg_struct_sym->type)) ||
+                        (vti_m && type_is_vector(vti_m));
+        if (is_vec_m) {
+            bool width_in_reg = (arg_struct_sz == 16) ||
+                                (arg_struct_sz == 32 && c->tgt.has_avx) ||
+                                (arg_struct_sz == 64 && c->tgt.has_avx512f);
+            /* SysV: an UNNAMED (variadic) __m256/__m512 is always passed
+             * in memory - the callee's save area only holds xmm. */
+            bool unnamed_wide_vec = arg_struct_sz >= 32 && is_callee_variadic &&
+                                    (param_idx > named_params);
+            bool reg_path = width_in_reg && !unnamed_wide_vec &&
+                            (*fp_stream) < fp_regs_avail && (*fp_arg_idx) < 16 &&
+                            c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS;
+            /* Only widths the enabled ISAs hold in one register
+             * take this path: an un-enabled width (e.g. __m512
+             * under `#pragma GCC target` without -mavx512f)
+             * keeps the legacy chunk convention both sides use. */
+            if ((width_in_reg || unnamed_wide_vec) && !reg_path) {
+                big_mem_arg = true;
+                big_mem_chunks = (int)((arg_struct_sz + 7) / 8);
+                if (big_mem_chunks > ABI_MAX_INLINE_MEM_CHUNKS) {
+                    big_mem_range = true;
+                }
+                /* SysV: a stack argument keeps its type
+                 * alignment - the callee may read it with an
+                 * aligned vector load (gcc relies on this).
+                 * Round the slot index up to the width and
+                 * make the function realign its frame so the
+                 * outgoing area base meets the alignment. */
+                (*stack_arg_count) = ((*stack_arg_count) + big_mem_chunks - 1) &
+                                  ~(big_mem_chunks - 1);
+                if ((int32_t)arg_struct_sz > c->lowering.max_outgoing_align)
+                    c->lowering.max_outgoing_align = (int32_t)arg_struct_sz;
+                big_src_addr = mem_struct_addr;
+            }
+        }
+    }
+    /* glibc x86-64 va_list shadow: ZeroCC's private
+     * 5-pointer va_list is unreadable by libc's variadic
+     * functions (vprintf/vfprintf/...), which expect the
+     * 4-field glibc layout (u32 gp_offset, u32 fp_offset,
+     * overflow_arg_area, reg_save_area) with a 176-byte
+     * register save region: GP slots 0..5 at +0..+47, FP
+     * slots 0..7 as 16-byte XMM words at +48..+175,
+     * growing UP from the RDI slot (slot k at +8k).
+     * ZeroCC's prologue spill grows DOWN from slot 0
+     * (slot k at base-8k) and stores FP as 8-byte
+     * doubles at 8B spacing, so the shadow materializes
+     * a glibc-ordered COPY of the region: GP slot l at
+     * region+8l, FP slot l at region+48+16l (low 8 bytes
+     * of the double, high 8 bytes zeroed; FP slots 6..7
+     * zero-filled). Buffer = 32B header + 176B region
+     * (6 GP x 8 + 8 FP x 16, the glibc size).
+     *  - gp_offset = save_abs - gp_ptr, always in [0,48]
+     *    (48 == the glibc "exhausted" value);
+     *  - fp_offset = 48 + 16 * (FP slots consumed)
+     *    (= 48 + 2 * (gp_end - fp_ptr)), always in
+     *    [48,176]; the zero-filled slots 6..7 make the
+     *    exhausted value read 0.0 cleanly;
+     *  - overflow_arg_area = the zerocc overflow pointer
+     *    (the caller's stack args).  NOTE: glibc steps
+     *    the overflow pointer by 16 while ZeroCC's
+     *    caller packs stack args at 8B spacing - overflow
+     *    (more than 6 GP or 6 FP variadics) to an extern
+     *    is unsupported; the tested printf-family cases
+     *    fit in the register region.
+     * Zerocc-compiled callees keep the native layout. */
+    TypeInfo *vati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+    bool arg_is_vl = (vati && vati->kind == TYPE_KIND_STRUCT &&
+                      vati->details.record.tag &&
+                      strcmp(vati->details.record.tag, "va_list") == 0 &&
+                      vati->details.record.size > 16);
+    bool callee_extern_vl = (callee_fn != NULL && callee_fn->is_prototype);
+    bool emit_vl_shadow = (arg_is_vl && callee_extern_vl && zc_target_traits(c)->has_sysv_va_list);
+    bool mem_arg_range_done = false;  /* range entry covers all chunks */
+    int mem_arg_chunk_src = TEMP_NONE; /* per-chunk source address (x86-64 mem arg) */
+    if (big_struct_ptr_conv || (big_mem_arg && emit_vl_shadow)) {
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        int32_t asz = emit_vl_shadow ? 208 : (int32_t)((arg_struct_sz + 7) & ~(size_t)7);
+        c->loc.stack_frame += asz;
+        int buf_t = zc_alloc_temp(c);
+        ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->loc.stack_frame);
+        if (emit_vl_shadow) {
+            /* The save region lives in the frame of the
+             * ORIGINAL variadic function (the va_list may
+             * be forwarded through wrapper frames, e.g.
+             * __vprintf_chk -> vprintf), so derive the
+             * slot-0 base from the va_list itself:
+             * gp_end (ap+8) = slot0 - 48 (6 GP x 8), so
+             * slot0 = gp_end + 48. */
+            int o8a = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o8a, 8);
+            int ap8a = zc_alloc_temp(c);
+            ir_emit_add(c, ap8a, big_src_addr, o8a);
+            int gpend = zc_alloc_temp(c);
+            ir_emit_deref(c, gpend, ap8a);        /* *(ap+8) */
+            int o48a = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o48a, 48);
+            int save_abs = zc_alloc_temp(c);
+            ir_emit_add(c, save_abs, gpend, o48a);
+            /* region base = buf + 32 */
+            int o32h = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o32h, 32);
+            int reg_base = zc_alloc_temp(c);
+            ir_emit_add(c, reg_base, buf_t, o32h);
+            /* GP region copy: origin slot l at
+             * save_abs - 8l -> region + 8l. */
+            for (int l = 0; l < 6; l++) {
+                int sv = zc_alloc_temp(c);
+                int nl = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, nl, -8 * l);
+                ir_emit_add(c, sv, save_abs, nl);
+                int val = zc_alloc_temp(c);
+                ir_emit_deref(c, val, sv);
+                if (l == 0) {
+                    ir_emit_store_64(c, (uint32_t)val, (uint32_t)reg_base);
+                } else {
+                    int ol = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, ol, 8 * l);
+                    int dl = zc_alloc_temp(c);
+                    ir_emit_add(c, dl, reg_base, ol);
+                    ir_emit_store_64(c, (uint32_t)val, (uint32_t)dl);
+                }
+            }
+            /* FP region copy: origin slot l (8-byte
+             * double) at save_abs - 48 - 8l (= gp_end -
+             * 8l) -> region + 48 + 16l, high 8 bytes
+             * zeroed.  glibc sizes the region for 8 XMMs,
+             * so slots 6..7 are zero-filled: an exhausted
+             * FP stream (fp_offset 144..176) then reads
+             * 0.0 from the shadow instead of running past
+             * the buffer. */
+            for (int l = 0; l < 8; l++) {
+                int val;
+                if (l < 6) {
+                    int sv = zc_alloc_temp(c);
+                    int nl = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, nl, -8 * l);
+                    ir_emit_add(c, sv, gpend, nl);
+                    val = zc_alloc_temp(c);
+                    ir_emit_deref(c, val, sv);
+                } else {
+                    val = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, val, 0);
+                }
+                int ol = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, ol, 48 + 16 * l);
+                int dl = zc_alloc_temp(c);
+                ir_emit_add(c, dl, reg_base, ol);
+                ir_emit_store_64(c, (uint32_t)val, (uint32_t)dl);
+                int z0 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, z0, 0);
+                int oh = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, oh, 8);
+                int dh = zc_alloc_temp(c);
+                ir_emit_add(c, dh, dl, oh);
+                ir_emit_store_64(c, (uint32_t)z0, (uint32_t)dh);
+            }
+            /* gp_offset = (save_abs - gp_ptr): always in
+             * [0, 48] (gp_ptr runs from slot 0 down to
+             * gp_end = slot 5), and 48 IS the exhausted
+             * value glibc needs (48+8 > 48 -> overflow),
+             * so no clamp/branch is required.  Branchy
+             * clamp patterns here were fragile: at -O1 the
+             * redundant-move elimination/LRA dropped the
+             * non-exhausted restore and stored (gpd-48) -
+             * vprintf-1 printed (null)/segfaulted. */
+            int gp0 = zc_alloc_temp(c);
+            ir_emit_deref(c, gp0, big_src_addr);       /* *(ap+0) */
+            int gpd = zc_alloc_temp(c);
+            ir_emit_sub(c, gpd, save_abs, gp0);        /* 8*idx, 0..48 */
+            ir_emit_store_32(c, (uint32_t)gpd, (uint32_t)buf_t);
+            /* fp_offset = 48 + 16*(FP consumed) = 48 +
+             * 2*(gp_end - fp_ptr), always in [48, 176];
+             * the 8-slot zero-filled region above makes
+             * the exhausted value (176) read 0.0 cleanly -
+             * no branch needed. */
+            int o16a = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o16a, 16);
+            int ap16a = zc_alloc_temp(c);
+            ir_emit_add(c, ap16a, big_src_addr, o16a);
+            int fp0 = zc_alloc_temp(c);
+            ir_emit_deref(c, fp0, ap16a);              /* *(ap+16) */
+            int fpd = zc_alloc_temp(c);
+            ir_emit_sub(c, fpd, gpend, fp0);           /* 8*idx, 0..48 */
+            int fpo = zc_alloc_temp(c);
+            ir_emit_shl(c, fpo, fpd, 1);               /* 16 * idx */
+            int o48b = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o48b, 48);
+            ir_emit_add(c, fpo, o48b, fpo);            /* 48 + 16*idx */
+            int o4 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o4, 4);
+            int b4 = zc_alloc_temp(c);
+            ir_emit_add(c, b4, buf_t, o4);
+            ir_emit_store_32(c, (uint32_t)fpo, (uint32_t)b4);
+            /* +8: overflow_arg_area = *(ap+32) */
+            int o32 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o32, 32);
+            int ap32a = zc_alloc_temp(c);
+            ir_emit_add(c, ap32a, big_src_addr, o32);
+            int ov0 = zc_alloc_temp(c);
+            ir_emit_deref(c, ov0, ap32a);
+            int o8 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o8, 8);
+            int b8 = zc_alloc_temp(c);
+            ir_emit_add(c, b8, buf_t, o8);
+            ir_emit_store_64(c, (uint32_t)ov0, (uint32_t)b8);
+            /* +16: reg_save_area = region base */
+            int o16 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o16, 16);
+            int b16 = zc_alloc_temp(c);
+            ir_emit_add(c, b16, buf_t, o16);
+            ir_emit_store_64(c, (uint32_t)reg_base, (uint32_t)b16);
+            /* Sprint 158: on x86-64 glibc's va_list
+             * parameter is `va_list[1]` - it DECAYS TO A
+             * POINTER and travels in one integer register
+             * (rsi in vprintf(fmt, ap)), NOT as a 32-byte
+             * System V memory argument. Pass the buffer
+             * ADDRESS as an ordinary int argument (the
+             * hidden-pointer form is the correct glibc
+             * boundary even on x86-64): big_struct_ptr_conv
+             * suppresses the memory-arg chunk emission and
+             * the generic path puts buf_t in the int
+             * register stream. (Pushing the 32 B header as
+             * 4 memory chunks made glibc's vprintf clean up
+             * a different span than we pushed - RSP
+             * corruption, segfault on the next call.
+             * c-torture execute/vprintf-1 & co.) */
+            (*temp) = buf_t;
+            big_struct_ptr_conv = true;
+            big_mem_arg = false;
+            big_mem_chunks = 0;
+        } else {
+            zc_emit_mem_copy(c, big_src_addr, buf_t, arg_struct_sz);
+        }
+        if (big_struct_ptr_conv) {
+            (*temp) = buf_t;
+        } else {
+            /* mem-arg chunk 0: first 8 bytes of the shadow
+             * header (the value, not a pointer). */
+            int val0 = zc_alloc_temp(c);
+            ir_emit_deref(c, val0, buf_t);
+            (*temp) = val0;
+        }
+    } else if (big_mem_arg && big_mem_range) {
+        /* x86-64 range: frame buffer + block copy now; the
+         * range entry (is_fp=4) is appended to the all_arg
+         * list after the sret region (below). */
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        c->loc.stack_frame += (int32_t)((arg_struct_sz + 7) & ~(size_t)7);
+        int buf_t = zc_alloc_temp(c);
+        ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->loc.stack_frame);
+        zc_emit_mem_copy(c, big_src_addr, buf_t, arg_struct_sz);
+        (*mem_arg_range_off) = c->loc.stack_frame;
+        (*mem_arg_range_pos) = (*stack_arg_count);
+        (*mem_arg_range_count) = big_mem_chunks;
+        (*stack_arg_count) += big_mem_chunks;
+        mem_arg_range_done = true;
+        (*mem_arg_range_pending) = true;
+    } else if (big_mem_arg) {
+        /* x86-64 per-chunk memory arg: chunk 0 rides the
+         * generic spill below (stack position forced),
+         * chunks 1..n-1 the chunk loop; both read from the
+         * source address. */
+        mem_arg_chunk_src = big_src_addr;
+        int val0 = zc_alloc_temp(c);
+        ir_emit_deref(c, val0, big_src_addr);
+        (*temp) = val0;
+    } else if (is_mem_struct) {
+        int val0 = zc_alloc_temp(c);
+        if (arg_struct_sz < 8) {
+            if (arg_struct_sz == 1) ir_emit_load_byte(c, val0, mem_struct_addr);
+            else if (arg_struct_sz == 2) ir_emit_load_16(c, val0, mem_struct_addr);
+            else if (arg_struct_sz == 4) ir_emit_load_32(c, val0, mem_struct_addr);
+            else ir_emit_deref(c, val0, mem_struct_addr);
+        } else {
+            ir_emit_deref(c, val0, mem_struct_addr);
+        }
+        (*temp) = val0;
+    }
+
+    /* GNU 128-bit (lo,hi) integer argument: the ABI unit
+     * count is TWO consecutive GP units (low half in the
+     * first register, high half in the second; on stack
+     * overflow the 16 bytes ride in argument order, low
+     * unit at the lower address). Normalize the value to
+     * the parameter's width first: a narrow int argument
+     * is converted to 128 bits (zero/sign-extended per the
+     * ARGUMENT's signedness, C 6.3.1.3); a 128-bit value
+     * passed to a 64-bit parameter truncates to the low
+     * half. `expr.is_128` says whether `temp` is a
+     * GPR128 pair after lower_expr + the conversions
+     * above. */
+    bool p128 = (eff_param_count > 0 && (param_idx - 1) < eff_param_count &&
+                 (eff_params[param_idx - 1].tag == TYPE_INT128 ||
+                  eff_params[param_idx - 1].tag == TYPE_UINT128));
+    bool t128 = c->expr.is_128;
+    c->expr.is_128 = 0;
+    if (p128 && !t128) {
+        int t128_new = zc_alloc_temp(c);
+        bool src_signed = false;
+        TypeInfo *ati128 = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+        if (ati128) {
+            int k = ati128->kind;
+            src_signed = (k == TYPE_KIND_CHAR || k == TYPE_KIND_SHORT ||
+                          k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
+                         !(ati128->modifiers & TYPE_MOD_UNSIGNED);
+        }
+        if (src_signed) ir_emit_sext64_128(c, t128_new, (*temp));
+        else ir_emit_zext64_128(c, t128_new, (*temp));
+        (*temp) = t128_new;
+        t128 = true;
+    } else if (!p128 && t128) {
+        int t64 = zc_alloc_temp(c);
+        ir_emit_trunc128_64(c, t64, (*temp));
+        (*temp) = t64;
+        if (eff_param_count > 0 && (param_idx - 1) < eff_param_count) {
+            zero_cc_emit_int_extend(c, (*temp), &eff_params[param_idx - 1]);
+        }
+        t128 = false;
+    }
+
+    bool p64 = (zc_target_is_32bit(c) && eff_param_count > 0 && (param_idx - 1) < eff_param_count &&
+                (eff_params[param_idx - 1].tag == TYPE_INT64 ||
+                 eff_params[param_idx - 1].tag == TYPE_UINT64));
+    bool t64 = (zc_target_is_32bit(c) && c->expr.is_64);
+    c->expr.is_64 = 0;
+    if (p64 && !t64) {
+        int t64_new = zc_alloc_temp(c);
+        bool src_signed = false;
+        TypeInfo *ati64 = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+        if (ati64) {
+            int k = ati64->kind;
+            src_signed = (k == TYPE_KIND_CHAR || k == TYPE_KIND_SHORT ||
+                          k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
+                         !(ati64->modifiers & TYPE_MOD_UNSIGNED);
+        }
+        if (src_signed) ir_emit_sext32_64(c, t64_new, (*temp));
+        else ir_emit_zext32_64(c, t64_new, (*temp));
+        (*temp) = t64_new;
+        t64 = true;
+    } else if (!p64 && t64 && eff_param_count > 0 && (param_idx - 1) < eff_param_count) {
+        int t32 = zc_alloc_temp(c);
+        ir_emit_trunc64_32(c, t32, (*temp));
+        (*temp) = t32;
+        zero_cc_emit_int_extend(c, (*temp), &eff_params[param_idx - 1]);
+        t64 = false;
+    }
+
+    /* SysV x86-64: a 16-byte vector (__m128 & co) is an SSE-class
+     * argument: the whole value rides one XMM register (same
+     * stream as float/double). The value is copied into a
+     * 16-byte frame slot and the call emitters load the register
+     * from it (the slot offset carries a width code in bits
+     * 24+, see ZC_FPSLOT_*). Falls back to the legacy chunk
+     * convention past XMM7 and past the 64-call side table. */
+    bool arg_is_vec_xmm = false;
+    if (is_mem_struct && (arg_struct_sz == 16 || (arg_struct_sz == 32 && c->tgt.has_avx) ||
+                         (arg_struct_sz == 64 && c->tgt.has_avx512f)) && !callee_is_ms_abi &&
+        zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
+        !(arg_struct_sz >= 32 && is_callee_variadic && param_idx > named_params) &&
+        (*fp_stream) < fp_regs_avail && (*fp_arg_idx) < 16 &&
+        c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
+        TypeInfo *vti_a = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+        bool is_vec_a = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
+                         zero_cc_type_is_vector(&arg_struct_sym->type)) ||
+                        (vti_a && type_is_vector(vti_a));
+        arg_is_vec_xmm = is_vec_a;
+    }
+    /* Integer or struct argument: spill to stack slot(s) */
+    if (arg_is_vec_xmm) {
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        c->loc.stack_frame += (int32_t)arg_struct_sz;
+        int32_t vslot = c->loc.stack_frame;
+        /* copy the vector into the frame slot, 8 bytes at a
+         * time (slot grows downward: word i is at -(vslot - 8*i)) */
+        for (int vw = 0; vw < (int)(arg_struct_sz / 8); vw++) {
+            int v_src = mem_struct_addr;
+            if (vw > 0) {
+                int v_off = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, v_off, 8 * vw);
+                v_src = zc_alloc_temp(c);
+                ir_emit_add(c, v_src, mem_struct_addr, v_off);
+            }
+            int v_w = zc_alloc_temp(c);
+            ir_emit_deref(c, v_w, v_src);
+            ir_emit_store(c, v_w, BE(c)->fp_reg, -(vslot - 8 * vw));
+        }
+        fp_spill_stack_pos[(*fp_arg_idx)] = 255;
+        (*fp_stream)++;
+        fp_spill_offsets[(*fp_arg_idx)] = vslot |
+            ((arg_struct_sz == 64 ? ZC_FPSLOT_V512 :
+              arg_struct_sz == 32 ? ZC_FPSLOT_V256 : ZC_FPSLOT_V128) << 24);
+        (*fp_arg_idx)++;
+    } else if (mem_arg_range_done) {
+        /* Sprint 158 x86-64: a range entry (is_fp=4) covers
+         * ALL of this arg's chunks - no per-chunk spill. */
+    } else if (t128) {
+        int hi_temp = zc_alloc_temp(c);
+        ir_emit_hi128(c, hi_temp, (*temp));
+        int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+        (*gp_stream)++;
+        if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+            ir_emit_store(c, (*temp), BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+            (*int_arg_idx)++;
+        }
+        int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+        (*gp_stream)++;
+        if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+            ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+            (*int_arg_idx)++;
+        }
+    } else if (t64) {
+        int lo_temp = zc_alloc_temp(c);
+        int hi_temp = zc_alloc_temp(c);
+        ir_emit_trunc64_32(c, lo_temp, (*temp));
+        ir_emit_hi64(c, hi_temp, (*temp));
+        if ((*gp_stream) + 1 < gp_regs_avail) {
+            /* RISC-V psABI: 2*XLEN arg aligns to an even argument register. */
+            if ((*gp_stream) & 1) {
+                int dummy = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, dummy, 0);
+                int_spill_stack_pos[(*int_arg_idx)] = 255;
+                (*gp_stream)++;
+                if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+                    ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                    (*int_arg_idx)++;
+                }
+            }
+        }
+        if ((*gp_stream) + 1 < gp_regs_avail) {
+            /* Pass in register pair (gp_stream, gp_stream + 1) */
+            int_spill_stack_pos[(*int_arg_idx)] = 255;
+            (*gp_stream)++;
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+                ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                (*int_arg_idx)++;
+            }
+            int_spill_stack_pos[(*int_arg_idx)] = 255;
+            (*gp_stream)++;
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+                ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                (*int_arg_idx)++;
+            }
+        } else {
+            /* Fewer than 2 registers remain: pass entirely on stack. */
+            (*gp_stream) = gp_regs_avail;
+            if ((*stack_arg_count) & 1) (*stack_arg_count)++; /* 8-byte align */
+            int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+                ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                (*int_arg_idx)++;
+            }
+            int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+                ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                (*int_arg_idx)++;
+            }
+        }
+    } else if (zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, arg_node), 0) &&
+               arg_is_struct_u &&
+               arg_struct_sz > 8 && arg_struct_sz <= 16 &&
+               !big_mem_arg) {
+        /* Sprint 158: 9-16B struct unit 0 that holds a
+         * float/double member travels in the SSE stream
+         * (XMM register / FP stack stream), not the GPR
+         * int stream. Re-read the value as a double from
+         * the source object (all 9-16B struct shapes keep
+         * the value in memory: local slot, sret buffer,
+         * compound literal, ...). */
+        int src_addr = TEMP_NONE;
+        if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
+            src_addr = zc_alloc_temp(c);
+            ir_emit_lea(c, src_addr, BE(c)->fp_reg, -arg_struct_sym->stack_offset);
+        } else if (is_mem_struct && mem_struct_addr != TEMP_NONE) {
+            src_addr = zc_alloc_temp(c);
+            ir_emit_mov_reg(c, src_addr, mem_struct_addr);
+        }
+        if (src_addr == TEMP_NONE) {
+            /* no usable source address - fall back to the
+             * GPR spill (best effort, pre-158 behavior) */
+            int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+            (*gp_stream)++;
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+                ir_emit_store(c, (*temp), BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                (*int_arg_idx)++;
+            }
+        } else {
+            int f0 = zc_alloc_temp(c);
+            ir_emit_vloadsd(c, (uint32_t)f0, (uint32_t)src_addr);
+            fp_spill_stack_pos[(*fp_arg_idx)] = ((*fp_stream) < fp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+            (*fp_stream)++;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            fp_spill_offsets[(*fp_arg_idx)] = c->loc.stack_frame;
+            ir_emit_fstore(c, (uint32_t)f0, TEMP_NONE, -fp_spill_offsets[(*fp_arg_idx)]);
+            (*fp_arg_idx)++;
+        }
+    } else {
+        /* Sprint 158: an x86-64 memory arg (>16B struct
+         * value) never takes a register - this first chunk
+         * occupies a call-stack slot in argument order and
+         * consumes no GP stream. */
+        int_spill_stack_pos[(*int_arg_idx)] = (big_mem_arg) ? (uint8_t)((*stack_arg_count)++)
+                 : ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+        if (!big_mem_arg) (*gp_stream)++;
+        if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+            ir_emit_store(c, (*temp), BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+            (*int_arg_idx)++;
+        }
+    }
+    /* By-value struct/union argument larger than one 8-byte
+     * unit: the remaining 8-byte units travel in the
+     * following GP registers (SysV/psABI: every 8-byte
+     * unit of a MEMORY class type is one INT unit in
+     * argument order). Chunk source by expression shape:
+     *  - struct/union local (NODE_IDENT): lower_expr
+     *    loaded only chunk 0 into `temp`, so the other
+     *    chunks are read from the local's stack slot;
+     *  - struct/union in memory (NODE_INDEX, global, member):
+     *    chunks are read from mem_struct_addr + ch * 8;
+     *  - any other 9-16 byte value (compound literal,
+     *    struct-returning call): chunk 1 sits in the ABI
+     *    secondary value register (rdx / a1 / x1);
+     *  - >16 byte struct/union values: on x86-64 they are
+     *    MEMORY args (big_mem_arg) - every chunk, including
+     *    this first one, rides the caller stack in argument
+     *    order (System V) and reads from mem_arg_chunk_src;
+     *    other ISAs keep the hidden-pointer convention
+     *    (big_struct_ptr_conv above), so no extra chunks. */
+    if (arg_struct_sz > 8 && !big_struct_ptr_conv && !mem_arg_range_done && !arg_is_vec_xmm) {
+        /* Sprint 158: for x86-64 memory args the slot count is
+         * big_mem_chunks - normally (size+7)/8, but the glibc
+         * va_list shadow PASSES the 32-byte glibc header
+         * (big_mem_chunks = 4) although the source (ZeroCC's
+         * own va_list) is larger. Pushing (arg_struct_sz+7)/8
+         * slots would leave the callee (glibc) cleaning up a
+         * different span than the caller pushed - RSP
+         * corruption, segfault (c-torture vprintf-1 & co). */
+        int num_chunks = (big_mem_arg) ? big_mem_chunks
+                                       : (int)((arg_struct_sz + 7) / 8);
+        for (int ch = 1; ch < num_chunks && (*int_arg_idx) < IR_CALL_MAX_ARGS; ch++) {
+            int ch_temp = zc_alloc_temp(c);
+            /* Sprint 158 (x86-64): a 9-16B struct unit that
+             * holds a float/double member travels in the SSE
+             * stream (XMM register, or the FP stack stream
+             * past XMM7), not the GPR chunk stream - the
+             * pre-158 all-GPR model broke gcc interop for
+             * {double,double} & co (s03_struct16). */
+            if (zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, arg_node), ch) &&
+                !big_mem_arg && arg_is_struct_u) {
+                int ch_addr = TEMP_NONE;
+                if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
+                    ch_addr = zc_alloc_temp(c);
+                    ir_emit_lea(c, ch_addr, BE(c)->fp_reg,
+                                -(arg_struct_sym->stack_offset - ch * 8));
+                } else if (is_mem_struct) {
+                    int off_t = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, off_t, ch * 8);
+                    ch_addr = zc_alloc_temp(c);
+                    ir_emit_add(c, ch_addr, mem_struct_addr, off_t);
+                }
+                if (ch_addr != TEMP_NONE) {
+                    int fch = zc_alloc_temp(c);
+                    ir_emit_vloadsd(c, (uint32_t)fch, (uint32_t)ch_addr);
+                    fp_spill_stack_pos[(*fp_arg_idx)] = ((*fp_stream) < fp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                    (*fp_stream)++;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    fp_spill_offsets[(*fp_arg_idx)] = c->loc.stack_frame;
+                    ir_emit_fstore(c, (uint32_t)fch, TEMP_NONE, -fp_spill_offsets[(*fp_arg_idx)]);
+                    (*fp_arg_idx)++;
+                    continue;
+                }
+            }
+            int_spill_stack_pos[(*int_arg_idx)] = (big_mem_arg) ? (uint8_t)((*stack_arg_count)++)
+                     : ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+            if (!big_mem_arg) (*gp_stream)++;
+            if (big_mem_arg && mem_arg_chunk_src != TEMP_NONE) {
+                int off_t = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, off_t, ch * 8);
+                int ch_addr = zc_alloc_temp(c);
+                ir_emit_add(c, ch_addr, mem_arg_chunk_src, off_t);
+                ir_emit_deref(c, ch_temp, ch_addr);
+            } else if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
+                ir_emit_load(c, ch_temp, BE(c)->fp_reg, -(arg_struct_sym->stack_offset - ch * 8));
+            } else if (is_mem_struct) {
+                int off_t = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, off_t, ch * 8);
+                int ch_addr = zc_alloc_temp(c);
+                ir_emit_add(c, ch_addr, mem_struct_addr, off_t);
+                int ch_val = zc_alloc_temp(c);
+                size_t rem = arg_struct_sz - ch * 8;
+                if (rem == 1) ir_emit_load_byte(c, ch_val, ch_addr);
+                else if (rem == 2) ir_emit_load_16(c, ch_val, ch_addr);
+                else if (rem == 4) ir_emit_load_32(c, ch_val, ch_addr);
+                else ir_emit_deref(c, ch_val, ch_addr);
+                ch_temp = ch_val;
+            } else {
+                ir_emit_mov_reg(c, ch_temp, VREG_2);
+            }
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+            ir_emit_store(c, ch_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+            (*int_arg_idx)++;
+        }
+    }
+}
+
 int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* Function call - handle float args directly in machine code, int args via IR.
          * The callee may be an identifier (direct call, or indirect through a
@@ -2249,747 +2994,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         fp_arg_idx++;
                     }
                 } else {
-                    size_t arg_struct_sz = 0;
-                    ZeroCCSym *arg_struct_sym = NULL;
-                    if (arg_node && arg_node->tag == NODE_IDENT) {
-                        arg_struct_sym = zero_cc_find_local(c, arg_node->s.str);
-                        if (arg_struct_sym && (arg_struct_sym->type.tag == TYPE_STRUCT ||
-                                               arg_struct_sym->type.tag == TYPE_UNION ||
-                                               (arg_struct_sym->type.tag == TYPE_USER_0 &&
-                                                zero_cc_type_is_vector(&arg_struct_sym->type)))) {
-                            arg_struct_sz = arg_struct_sym->type.size;
-                        } else if (!arg_struct_sym) {
-                            ZeroCCGlobalVar *gv = find_global_var(c, arg_node->s.str);
-                            if (gv && (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION ||
-                                       (gv->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&gv->type)))) {
-                                arg_struct_sz = gv->type.size;
-                            }
-                        }
-                    } else if (arg_node) {
-                        TypeInfo *arg_ti = ast_node_get_typeinfo(c, arg_node);
-                        if (arg_ti && (arg_ti->kind == TYPE_KIND_STRUCT || arg_ti->kind == TYPE_KIND_UNION ||
-                                       type_is_vector(arg_ti))) {
-                            arg_struct_sz = type_size(arg_ti);
-                        }
-                    }
-                    /* A vector argument <=16B passes as 8-byte chunk(s),
-                     * exactly like a 9-16B struct; the vector IDENT /
-                     * binop temp / compound literal all yield an address
-                     * the chunks are read from. */
-                    bool is_mem_struct = (arg_struct_sz > 0 &&
-                                          (ast_expr_is_struct_addr(c, arena, arg) ||
-                                           ast_expr_is_vector_addr(c, arena, arg)));
-                    int mem_struct_addr = is_mem_struct ? temp : (int)TEMP_NONE;
-                    /* SysV ABI: a by-value struct/union argument LARGER
-                     * than 16 bytes is passed by hidden pointer (one GP
-                     * slot), not as a chunk stream - a 128KB struct must
-                     * not become 16K register/stack arguments (c-torture
-                     * execute/pr23135). The caller copies the value into
-                     * a stack buffer and passes its address; the callee
-                     * prologue reads the pointer back and copies.
-                     * Vector arguments keep the chunk convention. */
-                    bool arg_is_struct_u = false;
-                    if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-                        arg_is_struct_u = (arg_struct_sym->type.tag == TYPE_STRUCT ||
-                                           arg_struct_sym->type.tag == TYPE_UNION);
-                    } else if (arg_node) {
-                        TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
-                        arg_is_struct_u = (arg_struct_sz > 0 && ati &&
-                                           (ati->kind == TYPE_KIND_STRUCT ||
-                                            ati->kind == TYPE_KIND_UNION));
-                    }
-                    bool big_struct_ptr_conv = false;
-                    bool big_mem_arg = false;    /* Sprint 158 (x86-64): >16B struct arg
-                                                  * rides the CALLER STACK as a value
-                                                  * (System V memory argument), not a
-                                                  * hidden pointer. */
-                    int big_mem_chunks = 0;     /* 8-byte stack slots the value occupies */
-                    bool big_mem_range = false; /* > inline chunk cap: one range entry */
-                    int big_src_addr = TEMP_NONE;
-                    if (arg_struct_sz > zero_cc_abi_agg_ref_threshold(c, !arg_is_struct_u) && (arg_is_struct_u || zc_target_is_32bit(c))) {
-                        if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
-                            /* System V AMD64: a by-value struct/union LARGER than
-                             * 16 bytes is a MEMORY-class argument - the CALLER lays
-                             * the value on the stack (first such arg at RSP+0, packed
-                             * in argument order) and consumes NO register.  The
-                             * pre-Sprint-158 hidden-pointer convention was
-                             * zerocc-internal only; gcc callers/callees pass the
-                             * value in memory (test/abi_interop s05/s06/s07). */
-                            big_mem_arg = true;
-                            big_mem_chunks = (int)((arg_struct_sz + 7) / 8);
-                            if (big_mem_chunks > ABI_MAX_INLINE_MEM_CHUNKS) {
-                                /* 16K+ chunks (c-torture execute/pr23135's 128KB
-                                 * struct) would blow the OP_CALL_ARG stream: a
-                                 * single range entry (is_fp=4) carries
-                                 * (pos_start, count, source frame offset) and the
-                                 * call emitters block-copy it. */
-                                big_mem_range = true;
-                            }
-                        }
-                        if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-                            big_src_addr = zc_alloc_temp(c);
-                            ir_emit_lea(c, big_src_addr, BE(c)->fp_reg, -arg_struct_sym->stack_offset);
-                        } else if (arg_node && arg_node->tag == NODE_IDENT && !arg_struct_sym) {
-                            ZeroCCGlobalVar *bgv = find_global_var(c, arg_node->s.str);
-                            if (bgv && (bgv->type.tag == TYPE_STRUCT || bgv->type.tag == TYPE_UNION)) {
-                                big_src_addr = zc_alloc_temp(c);
-                                ir_emit_global_addr(c, big_src_addr, bgv);
-                            }
-                        } else if (is_mem_struct) {
-                            /* call result / compound literal / deref / index:
-                             * `temp` already holds the value's address. */
-                            big_src_addr = temp;
-                        }
-                        if (big_src_addr != TEMP_NONE && !big_mem_arg) big_struct_ptr_conv = true;
-                    }
-                    /* SysV x86-64: a vector argument that cannot take the
-                     * ZC_FPSLOT_V* register path below - past the SSE
-                     * register window, past the 16-entry FP-spill table,
-                     * or wider than the enabled ISAs hold in one register -
-                     * is a MEMORY-class argument, exactly like a >16B
-                     * struct: the value rides the CALLER STACK in argument
-                     * order and consumes NO register. */
-                    if (!big_mem_arg && !arg_is_struct_u && is_mem_struct &&
-                        arg_struct_sz >= 16 &&
-                        zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
-                        !callee_is_ms_abi) {
-                        TypeInfo *vti_m = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        bool is_vec_m = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
-                                         zero_cc_type_is_vector(&arg_struct_sym->type)) ||
-                                        (vti_m && type_is_vector(vti_m));
-                        if (is_vec_m) {
-                            bool width_in_reg = (arg_struct_sz == 16) ||
-                                                (arg_struct_sz == 32 && c->tgt.has_avx) ||
-                                                (arg_struct_sz == 64 && c->tgt.has_avx512f);
-                            /* SysV: an UNNAMED (variadic) __m256/__m512 is always passed
-                             * in memory - the callee's save area only holds xmm. */
-                            bool unnamed_wide_vec = arg_struct_sz >= 32 && is_callee_variadic &&
-                                                    (param_idx > named_params);
-                            bool reg_path = width_in_reg && !unnamed_wide_vec &&
-                                            fp_stream < fp_regs_avail && fp_arg_idx < 16 &&
-                                            c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS;
-                            /* Only widths the enabled ISAs hold in one register
-                             * take this path: an un-enabled width (e.g. __m512
-                             * under `#pragma GCC target` without -mavx512f)
-                             * keeps the legacy chunk convention both sides use. */
-                            if ((width_in_reg || unnamed_wide_vec) && !reg_path) {
-                                big_mem_arg = true;
-                                big_mem_chunks = (int)((arg_struct_sz + 7) / 8);
-                                if (big_mem_chunks > ABI_MAX_INLINE_MEM_CHUNKS) {
-                                    big_mem_range = true;
-                                }
-                                /* SysV: a stack argument keeps its type
-                                 * alignment - the callee may read it with an
-                                 * aligned vector load (gcc relies on this).
-                                 * Round the slot index up to the width and
-                                 * make the function realign its frame so the
-                                 * outgoing area base meets the alignment. */
-                                stack_arg_count = (stack_arg_count + big_mem_chunks - 1) &
-                                                  ~(big_mem_chunks - 1);
-                                if ((int32_t)arg_struct_sz > c->lowering.max_outgoing_align)
-                                    c->lowering.max_outgoing_align = (int32_t)arg_struct_sz;
-                                big_src_addr = mem_struct_addr;
-                            }
-                        }
-                    }
-                    /* glibc x86-64 va_list shadow: ZeroCC's private
-                     * 5-pointer va_list is unreadable by libc's variadic
-                     * functions (vprintf/vfprintf/...), which expect the
-                     * 4-field glibc layout (u32 gp_offset, u32 fp_offset,
-                     * overflow_arg_area, reg_save_area) with a 176-byte
-                     * register save region: GP slots 0..5 at +0..+47, FP
-                     * slots 0..7 as 16-byte XMM words at +48..+175,
-                     * growing UP from the RDI slot (slot k at +8k).
-                     * ZeroCC's prologue spill grows DOWN from slot 0
-                     * (slot k at base-8k) and stores FP as 8-byte
-                     * doubles at 8B spacing, so the shadow materializes
-                     * a glibc-ordered COPY of the region: GP slot l at
-                     * region+8l, FP slot l at region+48+16l (low 8 bytes
-                     * of the double, high 8 bytes zeroed; FP slots 6..7
-                     * zero-filled). Buffer = 32B header + 176B region
-                     * (6 GP x 8 + 8 FP x 16, the glibc size).
-                     *  - gp_offset = save_abs - gp_ptr, always in [0,48]
-                     *    (48 == the glibc "exhausted" value);
-                     *  - fp_offset = 48 + 16 * (FP slots consumed)
-                     *    (= 48 + 2 * (gp_end - fp_ptr)), always in
-                     *    [48,176]; the zero-filled slots 6..7 make the
-                     *    exhausted value read 0.0 cleanly;
-                     *  - overflow_arg_area = the zerocc overflow pointer
-                     *    (the caller's stack args).  NOTE: glibc steps
-                     *    the overflow pointer by 16 while ZeroCC's
-                     *    caller packs stack args at 8B spacing - overflow
-                     *    (more than 6 GP or 6 FP variadics) to an extern
-                     *    is unsupported; the tested printf-family cases
-                     *    fit in the register region.
-                     * Zerocc-compiled callees keep the native layout. */
-                    TypeInfo *vati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                    bool arg_is_vl = (vati && vati->kind == TYPE_KIND_STRUCT &&
-                                      vati->details.record.tag &&
-                                      strcmp(vati->details.record.tag, "va_list") == 0 &&
-                                      vati->details.record.size > 16);
-                    bool callee_extern_vl = (callee_fn != NULL && callee_fn->is_prototype);
-                    bool emit_vl_shadow = (arg_is_vl && callee_extern_vl && zc_target_traits(c)->has_sysv_va_list);
-                    bool mem_arg_range_done = false;  /* range entry covers all chunks */
-                    int mem_arg_chunk_src = TEMP_NONE; /* per-chunk source address (x86-64 mem arg) */
-                    if (big_struct_ptr_conv || (big_mem_arg && emit_vl_shadow)) {
-                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                        int32_t asz = emit_vl_shadow ? 208 : (int32_t)((arg_struct_sz + 7) & ~(size_t)7);
-                        c->loc.stack_frame += asz;
-                        int buf_t = zc_alloc_temp(c);
-                        ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->loc.stack_frame);
-                        if (emit_vl_shadow) {
-                            /* The save region lives in the frame of the
-                             * ORIGINAL variadic function (the va_list may
-                             * be forwarded through wrapper frames, e.g.
-                             * __vprintf_chk -> vprintf), so derive the
-                             * slot-0 base from the va_list itself:
-                             * gp_end (ap+8) = slot0 - 48 (6 GP x 8), so
-                             * slot0 = gp_end + 48. */
-                            int o8a = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o8a, 8);
-                            int ap8a = zc_alloc_temp(c);
-                            ir_emit_add(c, ap8a, big_src_addr, o8a);
-                            int gpend = zc_alloc_temp(c);
-                            ir_emit_deref(c, gpend, ap8a);        /* *(ap+8) */
-                            int o48a = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o48a, 48);
-                            int save_abs = zc_alloc_temp(c);
-                            ir_emit_add(c, save_abs, gpend, o48a);
-                            /* region base = buf + 32 */
-                            int o32h = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o32h, 32);
-                            int reg_base = zc_alloc_temp(c);
-                            ir_emit_add(c, reg_base, buf_t, o32h);
-                            /* GP region copy: origin slot l at
-                             * save_abs - 8l -> region + 8l. */
-                            for (int l = 0; l < 6; l++) {
-                                int sv = zc_alloc_temp(c);
-                                int nl = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, nl, -8 * l);
-                                ir_emit_add(c, sv, save_abs, nl);
-                                int val = zc_alloc_temp(c);
-                                ir_emit_deref(c, val, sv);
-                                if (l == 0) {
-                                    ir_emit_store_64(c, (uint32_t)val, (uint32_t)reg_base);
-                                } else {
-                                    int ol = zc_alloc_temp(c);
-                                    ir_emit_mov_imm(c, ol, 8 * l);
-                                    int dl = zc_alloc_temp(c);
-                                    ir_emit_add(c, dl, reg_base, ol);
-                                    ir_emit_store_64(c, (uint32_t)val, (uint32_t)dl);
-                                }
-                            }
-                            /* FP region copy: origin slot l (8-byte
-                             * double) at save_abs - 48 - 8l (= gp_end -
-                             * 8l) -> region + 48 + 16l, high 8 bytes
-                             * zeroed.  glibc sizes the region for 8 XMMs,
-                             * so slots 6..7 are zero-filled: an exhausted
-                             * FP stream (fp_offset 144..176) then reads
-                             * 0.0 from the shadow instead of running past
-                             * the buffer. */
-                            for (int l = 0; l < 8; l++) {
-                                int val;
-                                if (l < 6) {
-                                    int sv = zc_alloc_temp(c);
-                                    int nl = zc_alloc_temp(c);
-                                    ir_emit_mov_imm(c, nl, -8 * l);
-                                    ir_emit_add(c, sv, gpend, nl);
-                                    val = zc_alloc_temp(c);
-                                    ir_emit_deref(c, val, sv);
-                                } else {
-                                    val = zc_alloc_temp(c);
-                                    ir_emit_mov_imm(c, val, 0);
-                                }
-                                int ol = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, ol, 48 + 16 * l);
-                                int dl = zc_alloc_temp(c);
-                                ir_emit_add(c, dl, reg_base, ol);
-                                ir_emit_store_64(c, (uint32_t)val, (uint32_t)dl);
-                                int z0 = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, z0, 0);
-                                int oh = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, oh, 8);
-                                int dh = zc_alloc_temp(c);
-                                ir_emit_add(c, dh, dl, oh);
-                                ir_emit_store_64(c, (uint32_t)z0, (uint32_t)dh);
-                            }
-                            /* gp_offset = (save_abs - gp_ptr): always in
-                             * [0, 48] (gp_ptr runs from slot 0 down to
-                             * gp_end = slot 5), and 48 IS the exhausted
-                             * value glibc needs (48+8 > 48 -> overflow),
-                             * so no clamp/branch is required.  Branchy
-                             * clamp patterns here were fragile: at -O1 the
-                             * redundant-move elimination/LRA dropped the
-                             * non-exhausted restore and stored (gpd-48) -
-                             * vprintf-1 printed (null)/segfaulted. */
-                            int gp0 = zc_alloc_temp(c);
-                            ir_emit_deref(c, gp0, big_src_addr);       /* *(ap+0) */
-                            int gpd = zc_alloc_temp(c);
-                            ir_emit_sub(c, gpd, save_abs, gp0);        /* 8*idx, 0..48 */
-                            ir_emit_store_32(c, (uint32_t)gpd, (uint32_t)buf_t);
-                            /* fp_offset = 48 + 16*(FP consumed) = 48 +
-                             * 2*(gp_end - fp_ptr), always in [48, 176];
-                             * the 8-slot zero-filled region above makes
-                             * the exhausted value (176) read 0.0 cleanly -
-                             * no branch needed. */
-                            int o16a = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o16a, 16);
-                            int ap16a = zc_alloc_temp(c);
-                            ir_emit_add(c, ap16a, big_src_addr, o16a);
-                            int fp0 = zc_alloc_temp(c);
-                            ir_emit_deref(c, fp0, ap16a);              /* *(ap+16) */
-                            int fpd = zc_alloc_temp(c);
-                            ir_emit_sub(c, fpd, gpend, fp0);           /* 8*idx, 0..48 */
-                            int fpo = zc_alloc_temp(c);
-                            ir_emit_shl(c, fpo, fpd, 1);               /* 16 * idx */
-                            int o48b = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o48b, 48);
-                            ir_emit_add(c, fpo, o48b, fpo);            /* 48 + 16*idx */
-                            int o4 = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o4, 4);
-                            int b4 = zc_alloc_temp(c);
-                            ir_emit_add(c, b4, buf_t, o4);
-                            ir_emit_store_32(c, (uint32_t)fpo, (uint32_t)b4);
-                            /* +8: overflow_arg_area = *(ap+32) */
-                            int o32 = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o32, 32);
-                            int ap32a = zc_alloc_temp(c);
-                            ir_emit_add(c, ap32a, big_src_addr, o32);
-                            int ov0 = zc_alloc_temp(c);
-                            ir_emit_deref(c, ov0, ap32a);
-                            int o8 = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o8, 8);
-                            int b8 = zc_alloc_temp(c);
-                            ir_emit_add(c, b8, buf_t, o8);
-                            ir_emit_store_64(c, (uint32_t)ov0, (uint32_t)b8);
-                            /* +16: reg_save_area = region base */
-                            int o16 = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, o16, 16);
-                            int b16 = zc_alloc_temp(c);
-                            ir_emit_add(c, b16, buf_t, o16);
-                            ir_emit_store_64(c, (uint32_t)reg_base, (uint32_t)b16);
-                            /* Sprint 158: on x86-64 glibc's va_list
-                             * parameter is `va_list[1]` - it DECAYS TO A
-                             * POINTER and travels in one integer register
-                             * (rsi in vprintf(fmt, ap)), NOT as a 32-byte
-                             * System V memory argument. Pass the buffer
-                             * ADDRESS as an ordinary int argument (the
-                             * hidden-pointer form is the correct glibc
-                             * boundary even on x86-64): big_struct_ptr_conv
-                             * suppresses the memory-arg chunk emission and
-                             * the generic path puts buf_t in the int
-                             * register stream. (Pushing the 32 B header as
-                             * 4 memory chunks made glibc's vprintf clean up
-                             * a different span than we pushed - RSP
-                             * corruption, segfault on the next call.
-                             * c-torture execute/vprintf-1 & co.) */
-                            temp = buf_t;
-                            big_struct_ptr_conv = true;
-                            big_mem_arg = false;
-                            big_mem_chunks = 0;
-                        } else {
-                            zc_emit_mem_copy(c, big_src_addr, buf_t, arg_struct_sz);
-                        }
-                        if (big_struct_ptr_conv) {
-                            temp = buf_t;
-                        } else {
-                            /* mem-arg chunk 0: first 8 bytes of the shadow
-                             * header (the value, not a pointer). */
-                            int val0 = zc_alloc_temp(c);
-                            ir_emit_deref(c, val0, buf_t);
-                            temp = val0;
-                        }
-                    } else if (big_mem_arg && big_mem_range) {
-                        /* x86-64 range: frame buffer + block copy now; the
-                         * range entry (is_fp=4) is appended to the all_arg
-                         * list after the sret region (below). */
-                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                        c->loc.stack_frame += (int32_t)((arg_struct_sz + 7) & ~(size_t)7);
-                        int buf_t = zc_alloc_temp(c);
-                        ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->loc.stack_frame);
-                        zc_emit_mem_copy(c, big_src_addr, buf_t, arg_struct_sz);
-                        mem_arg_range_off = c->loc.stack_frame;
-                        mem_arg_range_pos = stack_arg_count;
-                        mem_arg_range_count = big_mem_chunks;
-                        stack_arg_count += big_mem_chunks;
-                        mem_arg_range_done = true;
-                        mem_arg_range_pending = true;
-                    } else if (big_mem_arg) {
-                        /* x86-64 per-chunk memory arg: chunk 0 rides the
-                         * generic spill below (stack position forced),
-                         * chunks 1..n-1 the chunk loop; both read from the
-                         * source address. */
-                        mem_arg_chunk_src = big_src_addr;
-                        int val0 = zc_alloc_temp(c);
-                        ir_emit_deref(c, val0, big_src_addr);
-                        temp = val0;
-                    } else if (is_mem_struct) {
-                        int val0 = zc_alloc_temp(c);
-                        if (arg_struct_sz < 8) {
-                            if (arg_struct_sz == 1) ir_emit_load_byte(c, val0, mem_struct_addr);
-                            else if (arg_struct_sz == 2) ir_emit_load_16(c, val0, mem_struct_addr);
-                            else if (arg_struct_sz == 4) ir_emit_load_32(c, val0, mem_struct_addr);
-                            else ir_emit_deref(c, val0, mem_struct_addr);
-                        } else {
-                            ir_emit_deref(c, val0, mem_struct_addr);
-                        }
-                        temp = val0;
-                    }
-
-                    /* GNU 128-bit (lo,hi) integer argument: the ABI unit
-                     * count is TWO consecutive GP units (low half in the
-                     * first register, high half in the second; on stack
-                     * overflow the 16 bytes ride in argument order, low
-                     * unit at the lower address). Normalize the value to
-                     * the parameter's width first: a narrow int argument
-                     * is converted to 128 bits (zero/sign-extended per the
-                     * ARGUMENT's signedness, C 6.3.1.3); a 128-bit value
-                     * passed to a 64-bit parameter truncates to the low
-                     * half. `expr.is_128` says whether `temp` is a
-                     * GPR128 pair after lower_expr + the conversions
-                     * above. */
-                    bool p128 = (eff_param_count > 0 && (param_idx - 1) < eff_param_count &&
-                                 (eff_params[param_idx - 1].tag == TYPE_INT128 ||
-                                  eff_params[param_idx - 1].tag == TYPE_UINT128));
-                    bool t128 = c->expr.is_128;
-                    c->expr.is_128 = 0;
-                    if (p128 && !t128) {
-                        int t128_new = zc_alloc_temp(c);
-                        bool src_signed = false;
-                        TypeInfo *ati128 = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        if (ati128) {
-                            int k = ati128->kind;
-                            src_signed = (k == TYPE_KIND_CHAR || k == TYPE_KIND_SHORT ||
-                                          k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
-                                         !(ati128->modifiers & TYPE_MOD_UNSIGNED);
-                        }
-                        if (src_signed) ir_emit_sext64_128(c, t128_new, temp);
-                        else ir_emit_zext64_128(c, t128_new, temp);
-                        temp = t128_new;
-                        t128 = true;
-                    } else if (!p128 && t128) {
-                        int t64 = zc_alloc_temp(c);
-                        ir_emit_trunc128_64(c, t64, temp);
-                        temp = t64;
-                        if (eff_param_count > 0 && (param_idx - 1) < eff_param_count) {
-                            zero_cc_emit_int_extend(c, temp, &eff_params[param_idx - 1]);
-                        }
-                        t128 = false;
-                    }
-
-                    bool p64 = (zc_target_is_32bit(c) && eff_param_count > 0 && (param_idx - 1) < eff_param_count &&
-                                (eff_params[param_idx - 1].tag == TYPE_INT64 ||
-                                 eff_params[param_idx - 1].tag == TYPE_UINT64));
-                    bool t64 = (zc_target_is_32bit(c) && c->expr.is_64);
-                    c->expr.is_64 = 0;
-                    if (p64 && !t64) {
-                        int t64_new = zc_alloc_temp(c);
-                        bool src_signed = false;
-                        TypeInfo *ati64 = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        if (ati64) {
-                            int k = ati64->kind;
-                            src_signed = (k == TYPE_KIND_CHAR || k == TYPE_KIND_SHORT ||
-                                          k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
-                                         !(ati64->modifiers & TYPE_MOD_UNSIGNED);
-                        }
-                        if (src_signed) ir_emit_sext32_64(c, t64_new, temp);
-                        else ir_emit_zext32_64(c, t64_new, temp);
-                        temp = t64_new;
-                        t64 = true;
-                    } else if (!p64 && t64 && eff_param_count > 0 && (param_idx - 1) < eff_param_count) {
-                        int t32 = zc_alloc_temp(c);
-                        ir_emit_trunc64_32(c, t32, temp);
-                        temp = t32;
-                        zero_cc_emit_int_extend(c, temp, &eff_params[param_idx - 1]);
-                        t64 = false;
-                    }
-
-                    /* SysV x86-64: a 16-byte vector (__m128 & co) is an SSE-class
-                     * argument: the whole value rides one XMM register (same
-                     * stream as float/double). The value is copied into a
-                     * 16-byte frame slot and the call emitters load the register
-                     * from it (the slot offset carries a width code in bits
-                     * 24+, see ZC_FPSLOT_*). Falls back to the legacy chunk
-                     * convention past XMM7 and past the 64-call side table. */
-                    bool arg_is_vec_xmm = false;
-                    if (is_mem_struct && (arg_struct_sz == 16 || (arg_struct_sz == 32 && c->tgt.has_avx) ||
-                                         (arg_struct_sz == 64 && c->tgt.has_avx512f)) && !callee_is_ms_abi &&
-                        zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
-                        !(arg_struct_sz >= 32 && is_callee_variadic && param_idx > named_params) &&
-                        fp_stream < fp_regs_avail && fp_arg_idx < 16 &&
-                        c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
-                        TypeInfo *vti_a = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        bool is_vec_a = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
-                                         zero_cc_type_is_vector(&arg_struct_sym->type)) ||
-                                        (vti_a && type_is_vector(vti_a));
-                        arg_is_vec_xmm = is_vec_a;
-                    }
-                    /* Integer or struct argument: spill to stack slot(s) */
-                    if (arg_is_vec_xmm) {
-                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                        c->loc.stack_frame += (int32_t)arg_struct_sz;
-                        int32_t vslot = c->loc.stack_frame;
-                        /* copy the vector into the frame slot, 8 bytes at a
-                         * time (slot grows downward: word i is at -(vslot - 8*i)) */
-                        for (int vw = 0; vw < (int)(arg_struct_sz / 8); vw++) {
-                            int v_src = mem_struct_addr;
-                            if (vw > 0) {
-                                int v_off = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, v_off, 8 * vw);
-                                v_src = zc_alloc_temp(c);
-                                ir_emit_add(c, v_src, mem_struct_addr, v_off);
-                            }
-                            int v_w = zc_alloc_temp(c);
-                            ir_emit_deref(c, v_w, v_src);
-                            ir_emit_store(c, v_w, BE(c)->fp_reg, -(vslot - 8 * vw));
-                        }
-                        fp_spill_stack_pos[fp_arg_idx] = 255;
-                        fp_stream++;
-                        fp_spill_offsets[fp_arg_idx] = vslot |
-                            ((arg_struct_sz == 64 ? ZC_FPSLOT_V512 :
-                              arg_struct_sz == 32 ? ZC_FPSLOT_V256 : ZC_FPSLOT_V128) << 24);
-                        fp_arg_idx++;
-                    } else if (mem_arg_range_done) {
-                        /* Sprint 158 x86-64: a range entry (is_fp=4) covers
-                         * ALL of this arg's chunks - no per-chunk spill. */
-                    } else if (t128) {
-                        int hi_temp = zc_alloc_temp(c);
-                        ir_emit_hi128(c, hi_temp, temp);
-                        int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                        gp_stream++;
-                        if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                            c->loc.stack_frame += 8;
-                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                            ir_emit_store(c, temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                            int_arg_idx++;
-                        }
-                        int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                        gp_stream++;
-                        if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                            c->loc.stack_frame += 8;
-                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                            ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                            int_arg_idx++;
-                        }
-                    } else if (t64) {
-                        int lo_temp = zc_alloc_temp(c);
-                        int hi_temp = zc_alloc_temp(c);
-                        ir_emit_trunc64_32(c, lo_temp, temp);
-                        ir_emit_hi64(c, hi_temp, temp);
-                        if (gp_stream + 1 < gp_regs_avail) {
-                            /* RISC-V psABI: 2*XLEN arg aligns to an even argument register. */
-                            if (gp_stream & 1) {
-                                int dummy = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, dummy, 0);
-                                int_spill_stack_pos[int_arg_idx] = 255;
-                                gp_stream++;
-                                if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                    c->loc.stack_frame += 8;
-                                    int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                                    ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                                    int_arg_idx++;
-                                }
-                            }
-                        }
-                        if (gp_stream + 1 < gp_regs_avail) {
-                            /* Pass in register pair (gp_stream, gp_stream + 1) */
-                            int_spill_stack_pos[int_arg_idx] = 255;
-                            gp_stream++;
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                                ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                                int_arg_idx++;
-                            }
-                            int_spill_stack_pos[int_arg_idx] = 255;
-                            gp_stream++;
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                                ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                                int_arg_idx++;
-                            }
-                        } else {
-                            /* Fewer than 2 registers remain: pass entirely on stack. */
-                            gp_stream = gp_regs_avail;
-                            if (stack_arg_count & 1) stack_arg_count++; /* 8-byte align */
-                            int_spill_stack_pos[int_arg_idx] = (uint8_t)(stack_arg_count++);
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                                ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                                int_arg_idx++;
-                            }
-                            int_spill_stack_pos[int_arg_idx] = (uint8_t)(stack_arg_count++);
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                                ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                                int_arg_idx++;
-                            }
-                        }
-                    } else if (zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, arg_node), 0) &&
-                               arg_is_struct_u &&
-                               arg_struct_sz > 8 && arg_struct_sz <= 16 &&
-                               !big_mem_arg) {
-                        /* Sprint 158: 9-16B struct unit 0 that holds a
-                         * float/double member travels in the SSE stream
-                         * (XMM register / FP stack stream), not the GPR
-                         * int stream. Re-read the value as a double from
-                         * the source object (all 9-16B struct shapes keep
-                         * the value in memory: local slot, sret buffer,
-                         * compound literal, ...). */
-                        int src_addr = TEMP_NONE;
-                        if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-                            src_addr = zc_alloc_temp(c);
-                            ir_emit_lea(c, src_addr, BE(c)->fp_reg, -arg_struct_sym->stack_offset);
-                        } else if (is_mem_struct && mem_struct_addr != TEMP_NONE) {
-                            src_addr = zc_alloc_temp(c);
-                            ir_emit_mov_reg(c, src_addr, mem_struct_addr);
-                        }
-                        if (src_addr == TEMP_NONE) {
-                            /* no usable source address - fall back to the
-                             * GPR spill (best effort, pre-158 behavior) */
-                            int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                            gp_stream++;
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                                ir_emit_store(c, temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                                int_arg_idx++;
-                            }
-                        } else {
-                            int f0 = zc_alloc_temp(c);
-                            ir_emit_vloadsd(c, (uint32_t)f0, (uint32_t)src_addr);
-                            fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                            fp_stream++;
-                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                            c->loc.stack_frame += 8;
-                            fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
-                            ir_emit_fstore(c, (uint32_t)f0, TEMP_NONE, -fp_spill_offsets[fp_arg_idx]);
-                            fp_arg_idx++;
-                        }
-                    } else {
-                        /* Sprint 158: an x86-64 memory arg (>16B struct
-                         * value) never takes a register - this first chunk
-                         * occupies a call-stack slot in argument order and
-                         * consumes no GP stream. */
-                        int_spill_stack_pos[int_arg_idx] = (big_mem_arg) ? (uint8_t)(stack_arg_count++)
-                                 : (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                        if (!big_mem_arg) gp_stream++;
-                        if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                            c->loc.stack_frame += 8;
-                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                            ir_emit_store(c, temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                            int_arg_idx++;
-                        }
-                    }
-                    /* By-value struct/union argument larger than one 8-byte
-                     * unit: the remaining 8-byte units travel in the
-                     * following GP registers (SysV/psABI: every 8-byte
-                     * unit of a MEMORY class type is one INT unit in
-                     * argument order). Chunk source by expression shape:
-                     *  - struct/union local (NODE_IDENT): lower_expr
-                     *    loaded only chunk 0 into `temp`, so the other
-                     *    chunks are read from the local's stack slot;
-                     *  - struct/union in memory (NODE_INDEX, global, member):
-                     *    chunks are read from mem_struct_addr + ch * 8;
-                     *  - any other 9-16 byte value (compound literal,
-                     *    struct-returning call): chunk 1 sits in the ABI
-                     *    secondary value register (rdx / a1 / x1);
-                     *  - >16 byte struct/union values: on x86-64 they are
-                     *    MEMORY args (big_mem_arg) - every chunk, including
-                     *    this first one, rides the caller stack in argument
-                     *    order (System V) and reads from mem_arg_chunk_src;
-                     *    other ISAs keep the hidden-pointer convention
-                     *    (big_struct_ptr_conv above), so no extra chunks. */
-                    if (arg_struct_sz > 8 && !big_struct_ptr_conv && !mem_arg_range_done && !arg_is_vec_xmm) {
-                        /* Sprint 158: for x86-64 memory args the slot count is
-                         * big_mem_chunks - normally (size+7)/8, but the glibc
-                         * va_list shadow PASSES the 32-byte glibc header
-                         * (big_mem_chunks = 4) although the source (ZeroCC's
-                         * own va_list) is larger. Pushing (arg_struct_sz+7)/8
-                         * slots would leave the callee (glibc) cleaning up a
-                         * different span than the caller pushed - RSP
-                         * corruption, segfault (c-torture vprintf-1 & co). */
-                        int num_chunks = (big_mem_arg) ? big_mem_chunks
-                                                       : (int)((arg_struct_sz + 7) / 8);
-                        for (int ch = 1; ch < num_chunks && int_arg_idx < IR_CALL_MAX_ARGS; ch++) {
-                            int ch_temp = zc_alloc_temp(c);
-                            /* Sprint 158 (x86-64): a 9-16B struct unit that
-                             * holds a float/double member travels in the SSE
-                             * stream (XMM register, or the FP stack stream
-                             * past XMM7), not the GPR chunk stream - the
-                             * pre-158 all-GPR model broke gcc interop for
-                             * {double,double} & co (s03_struct16). */
-                            if (zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, arg_node), ch) &&
-                                !big_mem_arg && arg_is_struct_u) {
-                                int ch_addr = TEMP_NONE;
-                                if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-                                    ch_addr = zc_alloc_temp(c);
-                                    ir_emit_lea(c, ch_addr, BE(c)->fp_reg,
-                                                -(arg_struct_sym->stack_offset - ch * 8));
-                                } else if (is_mem_struct) {
-                                    int off_t = zc_alloc_temp(c);
-                                    ir_emit_mov_imm(c, off_t, ch * 8);
-                                    ch_addr = zc_alloc_temp(c);
-                                    ir_emit_add(c, ch_addr, mem_struct_addr, off_t);
-                                }
-                                if (ch_addr != TEMP_NONE) {
-                                    int fch = zc_alloc_temp(c);
-                                    ir_emit_vloadsd(c, (uint32_t)fch, (uint32_t)ch_addr);
-                                    fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                    fp_stream++;
-                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                    c->loc.stack_frame += 8;
-                                    fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
-                                    ir_emit_fstore(c, (uint32_t)fch, TEMP_NONE, -fp_spill_offsets[fp_arg_idx]);
-                                    fp_arg_idx++;
-                                    continue;
-                                }
-                            }
-                            int_spill_stack_pos[int_arg_idx] = (big_mem_arg) ? (uint8_t)(stack_arg_count++)
-                                     : (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                            if (!big_mem_arg) gp_stream++;
-                            if (big_mem_arg && mem_arg_chunk_src != TEMP_NONE) {
-                                int off_t = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, off_t, ch * 8);
-                                int ch_addr = zc_alloc_temp(c);
-                                ir_emit_add(c, ch_addr, mem_arg_chunk_src, off_t);
-                                ir_emit_deref(c, ch_temp, ch_addr);
-                            } else if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-                                ir_emit_load(c, ch_temp, BE(c)->fp_reg, -(arg_struct_sym->stack_offset - ch * 8));
-                            } else if (is_mem_struct) {
-                                int off_t = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, off_t, ch * 8);
-                                int ch_addr = zc_alloc_temp(c);
-                                ir_emit_add(c, ch_addr, mem_struct_addr, off_t);
-                                int ch_val = zc_alloc_temp(c);
-                                size_t rem = arg_struct_sz - ch * 8;
-                                if (rem == 1) ir_emit_load_byte(c, ch_val, ch_addr);
-                                else if (rem == 2) ir_emit_load_16(c, ch_val, ch_addr);
-                                else if (rem == 4) ir_emit_load_32(c, ch_val, ch_addr);
-                                else ir_emit_deref(c, ch_val, ch_addr);
-                                ch_temp = ch_val;
-                            } else {
-                                ir_emit_mov_reg(c, ch_temp, VREG_2);
-                            }
-                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                            c->loc.stack_frame += 8;
-                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                            ir_emit_store(c, ch_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                            int_arg_idx++;
-                        }
-                    }
+                    lower_call_arg_by_value(c, arena, arg, arg_node, callee_fn, callee_is_ms_abi, eff_param_count, eff_params, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_callee_variadic, &mem_arg_range_count, &mem_arg_range_off, &mem_arg_range_pending, &mem_arg_range_pos, named_params, param_idx, &stack_arg_count, &temp);
                 }
                 arg_node = zero_cc_ast_get(arena, arg);
                 arg = arg_node ? arg_node->next : AST_NULL;
