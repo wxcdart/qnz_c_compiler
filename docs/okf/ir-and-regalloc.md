@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-06T14:27:55Z
+timestamp: 2026-12-07T00:53:47Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -353,3 +353,4 @@ An inlined call (`-O2`+, `ast_lowering_call.c`) redirects `return` into a result
 - See [System V AMD64 ABI & Struct Calling Conventions](./abi-sysv-x86_64.md)
 - See [Multi-ISA Backends](./isa-backends.md)
 - Sprint 312: the IR verifier checks SVE operand roles (PTRUE/PFALSE/WHILELT/ST1 define no temp, other OP_SVE_* ops define temp_dest); predicates are not temps yet, so no predicate ordering check exists (it false-positived on every SVE test because svbool_t is a plain value and the emitters materialize P0)
+- Sprint 367: SVE, RVV and AVX-512 k-mask builtin lowering moved out of `ast_lowering_builtins.c` (4042 to 2721 lines) into `ast_lowering_sve.c` (`zc_lower_sve_builtin`) and `ast_lowering_rvv.c` (`zc_lower_rvv_builtin`, `zc_lower_kmask_builtin`). Prototypes and the shared helpers (`zc_get_imm_arg`, `zc_simd_has_sve/rvv`, `zc_rvv_emit_load/store`) live in `ast_lowering_builtins_internal.h`. Output is byte-identical; `lower_expr_builtin` (about 2500 lines) is still in the original file.

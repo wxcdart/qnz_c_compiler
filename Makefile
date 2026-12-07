@@ -86,6 +86,8 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/ast_lowering_lvalue.o \
 	src/zero_cc/ir/ast_lowering_call.o \
 	src/zero_cc/ir/ast_lowering_builtins.o \
+	src/zero_cc/ir/ast_lowering_sve.o \
+	src/zero_cc/ir/ast_lowering_rvv.o \
 	src/zero_cc/simd/builtins/ast_lowering_simd_common.o \
 	src/zero_cc/simd/builtins/ast_lowering_simd_avx512vl.o \
 	src/zero_cc/simd/builtins/ast_lowering_simd_avx512.o \

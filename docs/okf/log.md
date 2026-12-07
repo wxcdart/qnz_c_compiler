@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-06T23:10:31Z
+timestamp: 2026-12-07T00:53:47Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2287,3 +2287,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-06 — Updated `isa-backends.md`
 - Sprint 366: aarch64_asm.c call, syscall, clone, ASan, overflow-trap and inline-asm text emitters move to aarch64_asm_call.c (1624 to 1114 lines, no codegen change)
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 367: split SVE/RVV/k-mask builtin lowering out of ast_lowering_builtins.c
