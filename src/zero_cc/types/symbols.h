@@ -42,6 +42,16 @@ typedef struct ZeroCCJitState {
     char **argv;                          /* JIT main argv */
 } ZeroCCJitState;
 
+/* Sprint 383: DWARF debug info state, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCDwarfState {
+    int enabled;                           /* 1 = emit DWARF debug info (-g) */
+    int version;                           /* 4 (default) or 5 (-gdwarf-5) */
+    ZeroCCDwarfLineEntry *lines;           /* Line number entries for .debug_line */
+    size_t line_count;
+    size_t line_capacity;
+    bool pending_prologue_end;
+} ZeroCCDwarfState;
+
 typedef struct ZeroCCCompiler {
     ZeroCCToken *tokens;
     size_t token_count;
@@ -337,8 +347,7 @@ typedef struct ZeroCCCompiler {
     bool dump_cfg; /* Dump CFG after lowering (-dump-cfg) */
     bool emit_asm; /* Emit assembly (-S flag) */
     FILE *asm_out; /* Assembly output file (NULL = stdout) */
-    int debug_info;                        /* 1 = emit DWARF debug info (-g) */
-    int dwarf_version;                     /* 4 (default) or 5 (-gdwarf-5) */
+    ZeroCCDwarfState dwarf;                /* DWARF debug info state (-g) */
     int function_sections;                 /* -ffunction-sections: emit each function in .text.<name> */
     int data_sections;                     /* -fdata-sections: emit each global var in .data/.bss/.rodata.<name> */
     bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */
@@ -356,10 +365,6 @@ typedef struct ZeroCCCompiler {
     const char *comp_dir;                  /* Current compilation directory */
     uint32_t current_line;                 /* Current source line during lowering */
     uint16_t current_col;                  /* Current source column during lowering */
-    ZeroCCDwarfLineEntry *dwarf_lines;     /* Line number entries for .debug_line */
-    size_t dwarf_line_count;
-    size_t dwarf_line_capacity;
-    bool dwarf_pending_prologue_end;
     /* AOT text path: OP_CALL sequence counter for the current function's
      * emit pass - indexes the lowering ir_ctx per-call tables
      * (call_fp_spills / call_range_*) that the call emitters read. */

@@ -200,19 +200,19 @@ static uint32_t dwarf_str_add(ZeroCCBuffer *str_buf, const char *str) {
 }
 
 void zero_cc_dwarf_mark_prologue_end(ZeroCCCompiler *c) {
-    if (c) c->dwarf_pending_prologue_end = true;
+    if (c) c->dwarf.pending_prologue_end = true;
 }
 
 void zero_cc_dwarf_add_line(ZeroCCCompiler *c, size_t text_offset,
                             uint32_t line, uint16_t col, bool is_stmt) {
     if (!c || line == 0) return;
     bool is_prologue_end = false;
-    if (c->dwarf_pending_prologue_end) {
+    if (c->dwarf.pending_prologue_end) {
         is_prologue_end = true;
-        c->dwarf_pending_prologue_end = false;
+        c->dwarf.pending_prologue_end = false;
     }
-    if (c->dwarf_line_count > 0) {
-        ZeroCCDwarfLineEntry *last = &c->dwarf_lines[c->dwarf_line_count - 1];
+    if (c->dwarf.line_count > 0) {
+        ZeroCCDwarfLineEntry *last = &c->dwarf.lines[c->dwarf.line_count - 1];
         if (last->text_offset == text_offset) {
             last->line = line;
             last->col = col;
@@ -224,15 +224,15 @@ void zero_cc_dwarf_add_line(ZeroCCCompiler *c, size_t text_offset,
             return;
         }
     }
-    if (c->dwarf_line_count >= c->dwarf_line_capacity) {
-        size_t new_cap = c->dwarf_line_capacity ? c->dwarf_line_capacity * 2 : 256;
+    if (c->dwarf.line_count >= c->dwarf.line_capacity) {
+        size_t new_cap = c->dwarf.line_capacity ? c->dwarf.line_capacity * 2 : 256;
         ZeroCCDwarfLineEntry *new_entries = (ZeroCCDwarfLineEntry *)realloc(
-            c->dwarf_lines, new_cap * sizeof(ZeroCCDwarfLineEntry));
+            c->dwarf.lines, new_cap * sizeof(ZeroCCDwarfLineEntry));
         if (!new_entries) return;
-        c->dwarf_lines = new_entries;
-        c->dwarf_line_capacity = new_cap;
+        c->dwarf.lines = new_entries;
+        c->dwarf.line_capacity = new_cap;
     }
-    c->dwarf_lines[c->dwarf_line_count++] = (ZeroCCDwarfLineEntry){
+    c->dwarf.lines[c->dwarf.line_count++] = (ZeroCCDwarfLineEntry){
         .text_offset = text_offset,
         .line = line,
         .col = col,
@@ -243,7 +243,7 @@ void zero_cc_dwarf_add_line(ZeroCCCompiler *c, size_t text_offset,
 
 /* Generate .debug_abbrev section content */
 static void dwarf_generate_abbrev(ZeroCCCompiler *c, ZeroCCBuffer *out) {
-    bool is_d5 = (c && c->dwarf_version >= 5);
+    bool is_d5 = (c && c->dwarf.version >= 5);
     /* Abbrev 1: DW_TAG_compile_unit (children = yes) */
     dwarf_emit_uleb128(out, ABBREV_COMPILE_UNIT);
     dwarf_emit_uleb128(out, DW_TAG_compile_unit);
@@ -493,7 +493,7 @@ static void dwarf_generate_line_table(ZeroCCCompiler *c,
                                       uint32_t rel_sec_type,
                                       uint32_t rel_addr_type,
                                       DwarfRelocList *relocs) {
-    bool is_d5 = (c && c->dwarf_version >= 5);
+    bool is_d5 = (c && c->dwarf.version >= 5);
     int addr_size = zc_target_ptr_size(c);
     size_t unit_length_pos = out->length;
     dwarf_emit_u32(out, 0);  /* unit_length placeholder */
@@ -626,8 +626,8 @@ static void dwarf_generate_line_table(ZeroCCCompiler *c,
         dwarf_emit_uleb128(out, 1);
     }
 
-    for (size_t i = 0; i < c->dwarf_line_count; i++) {
-        ZeroCCDwarfLineEntry *ent = &c->dwarf_lines[i];
+    for (size_t i = 0; i < c->dwarf.line_count; i++) {
+        ZeroCCDwarfLineEntry *ent = &c->dwarf.lines[i];
         if (ent->text_offset < cur_addr) continue;
 
         int64_t addr_diff = (int64_t)(ent->text_offset - cur_addr);
@@ -933,7 +933,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
     size_t unit_length_pos = info->length;
     dwarf_emit_u32(info, 0);  /* unit_length placeholder */
 
-    bool is_d5 = (c && c->dwarf_version >= 5);
+    bool is_d5 = (c && c->dwarf.version >= 5);
     int addr_size = zc_target_ptr_size(c);
 
     if (is_d5) {
@@ -1219,9 +1219,9 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
 }
 
 bool zero_cc_dwarf_emit(ZeroCCCompiler *c, ElfWriterCtx *elf_ctx) {
-    if (!c || !elf_ctx || !c->debug_info) return true;
+    if (!c || !elf_ctx || !c->dwarf.enabled) return true;
 
-    bool is_d5 = (c && c->dwarf_version >= 5);
+    bool is_d5 = (c && c->dwarf.version >= 5);
 
     ZeroCCBuffer line_buf;
     zero_cc_buf_init(&line_buf, 1024);

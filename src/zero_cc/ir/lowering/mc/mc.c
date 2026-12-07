@@ -163,7 +163,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             continue;
         }
 
-        if (c->debug_info && instr->line > 0) {
+        if (c->dwarf.enabled && instr->line > 0) {
             zero_cc_dwarf_add_line(c, me_get_offset(c), instr->line, instr->col, true);
         }
 

@@ -62,7 +62,7 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
         } else if (c->function_sections) {
             fprintf(out, "\t.section\t.text.%s,\"ax\",@progbits\n", zero_cc_fn_emit_symbol(&c->functions[func_idx]));
         }
-        if (c->debug_info) {
+        if (c->dwarf.enabled) {
             if (func_idx == 0 && c->source_filename) {
                 fprintf(out, "\t.file 1 \"%s\"\n", c->source_filename);
             }
@@ -3097,7 +3097,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
     /* Emit all IR instructions */
     for (size_t i = 0; i < count; i++) {
-        if (c->debug_info && instrs[i].line > 0) {
+        if (c->dwarf.enabled && instrs[i].line > 0) {
             FILE *out = c->asm_out ? c->asm_out : stdout;
             fprintf(out, "\t.loc 1 %u %u\n", (unsigned)instrs[i].line, (unsigned)instrs[i].col);
         }

@@ -392,8 +392,8 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->sanitize_bool = opts->sanitize_bool != 0;
     comp->stack_protector = opts->stack_protector;
     comp->std_dialect = opts->std_dialect;
-    comp->debug_info = opts->debug_info;
-    comp->dwarf_version = opts->dwarf_version ? opts->dwarf_version : 4;
+    comp->dwarf.enabled = opts->debug_info;
+    comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
     comp->function_sections = opts->function_sections;
     comp->data_sections = opts->data_sections;
     comp->has_avx = opts->has_avx != 0;
@@ -480,8 +480,8 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->sanitize_bool = opts->sanitize_bool != 0;
     comp->stack_protector = opts->stack_protector;
     comp->std_dialect = opts->std_dialect;
-    comp->debug_info = opts->debug_info;
-    comp->dwarf_version = opts->dwarf_version ? opts->dwarf_version : 4;
+    comp->dwarf.enabled = opts->debug_info;
+    comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
     comp->function_sections = opts->function_sections;
     comp->data_sections = opts->data_sections;
     comp->has_avx = opts->has_avx != 0;
@@ -910,8 +910,8 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->sanitize_bool = opts->sanitize_bool != 0;
     comp->stack_protector = opts->stack_protector;
     comp->std_dialect = opts->std_dialect;
-    comp->debug_info = opts->debug_info;
-    comp->dwarf_version = opts->dwarf_version ? opts->dwarf_version : 4;
+    comp->dwarf.enabled = opts->debug_info;
+    comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
     comp->function_sections = opts->function_sections;
     comp->data_sections = opts->data_sections;
     comp->has_avx = opts->has_avx != 0;
@@ -1943,7 +1943,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     }
 
     /* Emit DWARF debug info (.debug_line, .debug_info, .debug_abbrev, .debug_str) */
-    if (comp->debug_info && !opts->emit_asm) {
+    if (comp->dwarf.enabled && !opts->emit_asm) {
         zero_cc_dwarf_emit(comp, &elf_ctx);
     }
 
