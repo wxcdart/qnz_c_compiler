@@ -295,6 +295,357 @@ static const char *lower_call_builtin_alias(ZeroCCCompiler *c, ZeroCCASTArena *a
     return name;
 }
 
+/* Sprint 397: small-function inlining at a call site.  When callee_fn is an
+ * inline candidate and the inlining policy allows it, expands the body in place
+ * and stores the result temp in *out_temp.  Returns false when the call is not
+ * inlined (the caller then lowers an ordinary call). */
+static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
+                                  ZeroCCFunction *callee_fn, int *out_temp) {
+    bool same_tu_inline = (!c->lto_mode || !callee_fn || callee_fn->owner_tu == c->tu_index);
+    if (callee_fn && callee_fn->can_inline && callee_fn->inline_body != AST_NULL &&
+        (same_tu_inline || callee_fn->lto_can_cross_inline) &&
+        c->lowering.inlining.active_depth < 4 &&
+        (c->opts.opt_level >= OPT_LEVEL_O2 || (c->lto_mode && c->opts.opt_level >= OPT_LEVEL_O1) || callee_fn->is_variadic)) {
+        ZeroCCASTArena *callee_arena = (ZeroCCASTArena *)callee_fn->ast_arena;
+        if (callee_arena) {
+            /* 1. Evaluate arguments */
+            int inlined_param_temps[8];
+            bool inlined_param_is_const[8];
+            int64_t inlined_param_const_val[8];
+            const char *inlined_param_fn_target[8] = {NULL};
+            bool inlined_param_is_float[8] = {false};
+            int p_idx = 0;
+            ASTRef a_ref = node->right;
+            while (a_ref != AST_NULL && p_idx < (int)callee_fn->param_count && p_idx < 8) {
+                int64_t p_cval = 0;
+                const ZeroCCType *ipt_pre = &callee_fn->param_types[p_idx];
+                bool p_is_const = (c->lto_mode || c->opts.opt_level >= OPT_LEVEL_O2) && zc_lto_is_scalar_int_type(c, ipt_pre) &&
+                                  zc_ast_const_eval(c, arena, a_ref, &p_cval);
+                if (p_is_const) {
+                    switch (ipt_pre->tag) {
+                        case TYPE_BOOL:   p_cval = p_cval ? 1 : 0; break;
+                        case TYPE_INT8:   p_cval = (int64_t)(int8_t)p_cval; break;
+                        case TYPE_UINT8:  p_cval = (int64_t)(uint8_t)p_cval; break;
+                        case TYPE_INT16:  p_cval = (int64_t)(int16_t)p_cval; break;
+                        case TYPE_UINT16: p_cval = (int64_t)(uint16_t)p_cval; break;
+                        case TYPE_INT32:
+                        case TYPE_ENUM:   p_cval = (int64_t)(int32_t)p_cval; break;
+                        case TYPE_UINT32: p_cval = (int64_t)(uint32_t)p_cval; break;
+                        default: break;
+                    }
+                }
+                inlined_param_is_const[p_idx] = p_is_const;
+                inlined_param_const_val[p_idx] = p_cval;
+
+                /* Track function pointer target for devirtualization */
+                const char *arg_fn_target = NULL;
+                ZeroCCASTNode *an_pre = zero_cc_ast_get(arena, a_ref);
+                ZeroCCASTNode *target_an = an_pre;
+                while (target_an && (target_an->tag == NODE_UNOP && (target_an->aux.op == TK_AMP || target_an->aux.op == TK_STAR))) {
+                    target_an = zero_cc_ast_get(arena, target_an->left);
+                }
+                if (target_an && target_an->tag == NODE_IDENT && target_an->s.str) {
+                    const char *cand = target_an->s.str;
+                    if (zero_cc_resolve_callee(c, cand)) {
+                        arg_fn_target = cand;
+                    } else {
+                        ZeroCCSym *asym = zero_cc_find_local(c, cand);
+                        if (asym && asym->fn_target_name[0]) {
+                            arg_fn_target = asym->fn_target_name;
+                        } else {
+                            ZeroCCGlobalVar *agv = find_global_var(c, cand);
+                            if (agv && agv->init_fn_target[0]) {
+                                arg_fn_target = agv->init_fn_target;
+                            } else if (c->lowering.inlining.active_depth > 0) {
+                                for (int ap = 0; ap < c->lowering.inlining.param_count; ap++) {
+                                    if (c->lowering.inlining.param_names[ap] &&
+                                        strcmp(cand, c->lowering.inlining.param_names[ap]) == 0 &&
+                                        c->lowering.inlining.param_fn_target[ap]) {
+                                        arg_fn_target = c->lowering.inlining.param_fn_target[ap];
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                inlined_param_fn_target[p_idx] = arg_fn_target;
+
+                int a_temp = lower_expr(c, arena, a_ref);
+                /* Sprint 110: normalize 128-bit argument width. The
+                 * inlined body substitutes the param temp directly,
+                 * so the temp must carry the callee parameter's value
+                 * representation: a narrow argument to a 128-bit param
+                 * must be zext/sext to GPR128 (an in-place narrow
+                 * extend would drop nothing here but the inlined body
+                 * would read a garbage high half), and a 128-bit
+                 * argument to a 64-bit param must truncate to the low
+                 * half. `zero_cc_emit_int_extend` below only handles
+                 * 1/2/4-byte params. */
+                bool a_is128 = c->expr.is_128;
+                c->expr.is_128 = 0;
+                const ZeroCCType *ipt = &callee_fn->param_types[p_idx];
+                bool p_is128 = (ipt->tag == TYPE_INT128 || ipt->tag == TYPE_UINT128);
+                bool p_is_fp = (ipt->tag == TYPE_FLOAT || ipt->tag == TYPE_DOUBLE);
+                bool a_is_f128 = false;
+                if (zc_f128_active(c) && !ipt->is_float128) {
+                    ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
+                    TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
+                    a_is_f128 = qti && qti->is_float128;
+                }
+                int a_dec_w = 0, p_dec_w = 0;
+                TypeInfo *a_dec_ti = NULL;
+                if (zc_dec_active(c)) {
+                    ZeroCCASTNode *dan = zero_cc_ast_get(arena, a_ref);
+                    a_dec_ti = dan ? ast_node_get_typeinfo(c, dan) : NULL;
+                    a_dec_w = zc_dec_width_ti(a_dec_ti);
+                    p_dec_w = zc_dec_width_zt(ipt);
+                }
+                if (a_dec_w && !p_dec_w) {
+                    /* Decimal argument, non-decimal param
+                     * (inlined): convert the BID value to the
+                     * param's value form, like the real call
+                     * path. */
+                    a_temp = zc_dec_to_value_zt(c, a_temp, a_dec_w, ipt);
+                } else if (p_dec_w) {
+                    /* Decimal param (inlined): the body reads
+                     * the width's value form; convert like the
+                     * real call path. */
+                    a_temp = zc_dec_from_value(c, a_temp, a_dec_ti, p_dec_w);
+                } else if (a_is_f128) {
+                    /* Quad argument, non-quad param (inlined):
+                     * convert the address-form object to the
+                     * param's value form, like the real call
+                     * path; the scalar chain below would
+                     * cvtsi2sd/cvttsd2si the address. */
+                    a_temp = zc_f128_convert_from_zt(c, a_temp, ipt);
+                } else if (ipt->is_half && ipt->size == 2) {
+                    /* _Float16 param: body reads the binary16 bits. */
+                    if (!c->expr.is_float) {
+                        int hf = zc_alloc_temp(c);
+                        ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)a_temp);
+                        a_temp = hf;
+                    }
+                    int hb = zc_alloc_temp(c);
+                    zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)a_temp);
+                    a_temp = hb;
+                    c->expr.is_float = 0;
+                } else if (ipt->is_bf16 && ipt->size == 2) {
+                    /* __bf16 param: body reads the bfloat16 bits. */
+                    if (!c->expr.is_float) {
+                        int hf = zc_alloc_temp(c);
+                        ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)a_temp);
+                        a_temp = hf;
+                    }
+                    int hb = zc_alloc_temp(c);
+                    zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)a_temp);
+                    a_temp = hb;
+                    c->expr.is_float = 0;
+                } else if (ipt->is_float128 && zc_f128_active(c)) {
+                    /* __float128 param (quad model): the body
+                     * reads the ADDRESS of a 16-byte object. The
+                     * scalar chain below would cvtsi2sd the
+                     * address; convert like the real call path
+                     * (a no-op for an address-form argument). */
+                    ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
+                    TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
+                    a_temp = zc_f128_convert_temp(c, a_temp, qti);
+                    c->expr.is_float = 0;
+                } else
+                if (!c->expr.is_float) {
+                    if (p_is_fp) {
+                        a_temp = zc_emit_int_to_double_node(c, arena, a_ref, a_temp, ipt->tag == TYPE_FLOAT);
+                    } else if (p_is128 && !a_is128) {
+                        int t128 = zc_alloc_temp(c);
+                        bool src_signed = false;
+                        ZeroCCASTNode *an0 = zero_cc_ast_get(arena, a_ref);
+                        TypeInfo *ati = an0 ? ast_node_get_typeinfo(c, an0) : NULL;
+                        if (ati) {
+                            int k = ati->kind;
+                            src_signed = (k == TYPE_KIND_CHAR || k == TYPE_KIND_SHORT ||
+                                          k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
+                                         !(ati->modifiers & TYPE_MOD_UNSIGNED);
+                        }
+                        if (src_signed) ir_emit_sext64_128(c, t128, a_temp);
+                        else ir_emit_zext64_128(c, t128, a_temp);
+                        a_temp = t128;
+                        a_is128 = true;
+                    } else if (!p_is128 && a_is128) {
+                        int t64 = zc_alloc_temp(c);
+                        ir_emit_trunc128_64(c, t64, a_temp);
+                        a_temp = t64;
+                        a_is128 = false;
+                    }
+                    /* Extend integer argument if narrow */
+                    if (!a_is128 && !p_is_fp) {
+                        zero_cc_emit_int_extend(c, a_temp, ipt);
+                    }
+                } else if (!p_is_fp) {
+                    int it = zc_alloc_temp(c);
+                    ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)a_temp);
+                    a_temp = it;
+                    zero_cc_emit_int_extend(c, a_temp, ipt);
+                }
+                /* A quad-model param temp is an object ADDRESS,
+                 * not an FP value: body reads must not see the
+                 * float flag. Same for _Decimal32 (GPR bits) and
+                 * _Decimal128 (object address) params;
+                 * _Decimal64 params ARE FP temps (raw bits). */
+                inlined_param_is_float[p_idx] = ((ipt->is_float128 && zc_f128_active(c)) ||
+                                                 (p_dec_w && p_dec_w != 64)) ? false : p_is_fp;
+                inlined_param_temps[p_idx++] = a_temp;
+                ZeroCCASTNode *an = zero_cc_ast_get(arena, a_ref);
+                a_ref = an ? an->next : AST_NULL;
+            }
+            int va_pack_len = 0;
+            if (callee_fn->is_variadic) {
+                ASTRef vp = a_ref;
+                while (vp != AST_NULL) {
+                    va_pack_len++;
+                    ZeroCCASTNode *vpn = zero_cc_ast_get(arena, vp);
+                    vp = vpn ? vpn->next : AST_NULL;
+                }
+            }
+
+            /* 2. Clone callee body AST into caller's current arena */
+            ASTRef cloned_body = zero_cc_ast_clone(callee_arena, (ASTRef)callee_fn->inline_body, arena);
+            if (cloned_body != AST_NULL && callee_fn->is_variadic) {
+                zc_ast_splice_va_arg_pack(arena, cloned_body, a_ref, va_pack_len, 0);
+            }
+            if (cloned_body != AST_NULL) {
+                int inline_res_temp = zc_alloc_temp(c);
+                uint16_t inline_exit_label = c->ir.next_label++;
+
+                /* Save previous inlining context */
+                int prev_bound = c->loc.lookup_bound;
+                int prev_depth = c->lowering.inlining.active_depth;
+                void *prev_perm_arena = c->lowering.inlining.perm_arena;
+                int prev_ret_temp = c->lowering.inlining.return_target_temp;
+                uint16_t prev_ret_label = c->lowering.inlining.return_target_label;
+                ZeroCCType prev_ret_type = c->lowering.inlining.return_type;
+                int prev_param_count = c->lowering.inlining.param_count;
+                const char *prev_param_names[8];
+                int prev_param_temps[8];
+                bool prev_param_is_func_ptr[8];
+                bool prev_param_is_128[8];
+                bool prev_param_is_64[8];
+                bool prev_param_is_const[8];
+                int64_t prev_param_const_val[8];
+                const char *prev_param_fn_target[8];
+                bool prev_param_is_float[8];
+                for (int p = 0; p < 8; p++) {
+                    prev_param_names[p] = c->lowering.inlining.param_names[p];
+                    prev_param_temps[p] = c->lowering.inlining.param_temps[p];
+                    prev_param_is_func_ptr[p] = c->lowering.inlining.param_is_func_ptr[p];
+                    prev_param_is_128[p] = c->lowering.inlining.param_is_128[p];
+                    prev_param_is_64[p] = c->lowering.inlining.param_is_64[p];
+                    prev_param_is_const[p] = c->lowering.inlining.param_is_const[p];
+                    prev_param_const_val[p] = c->lowering.inlining.param_const_val[p];
+                    prev_param_fn_target[p] = c->lowering.inlining.param_fn_target[p];
+                    prev_param_is_float[p] = c->lowering.inlining.param_is_float[p];
+                }
+
+                /* Setup new inlining context */
+                c->loc.lookup_bound = 0;
+                c->lowering.inlining.active_depth = prev_depth + 1;
+                c->lowering.inlining.perm_arena = callee_fn->perm_arena ? callee_fn->perm_arena : c->lto_perm_arena;
+                c->lowering.inlining.return_target_temp = inline_res_temp;
+                c->lowering.inlining.return_target_label = inline_exit_label;
+                c->lowering.inlining.return_type = callee_fn->return_type;
+                c->lowering.inlining.param_count = (int)callee_fn->param_count;
+                for (int p = 0; p < (int)callee_fn->param_count && p < 8; p++) {
+                    c->lowering.inlining.param_names[p] = callee_fn->param_names[p];
+                    c->lowering.inlining.param_temps[p] = inlined_param_temps[p];
+                    c->lowering.inlining.param_is_func_ptr[p] =
+                        (callee_fn->param_types &&
+                         callee_fn->param_types[p].is_func_ptr);
+                    c->lowering.inlining.param_is_128[p] =
+                        (callee_fn->param_types &&
+                         (callee_fn->param_types[p].tag == TYPE_INT128 ||
+                          callee_fn->param_types[p].tag == TYPE_UINT128));
+                    c->lowering.inlining.param_is_64[p] =
+                        (zc_target_is_32bit(c) && callee_fn->param_types &&
+                         (callee_fn->param_types[p].tag == TYPE_INT64 ||
+                          callee_fn->param_types[p].tag == TYPE_UINT64));
+                    c->lowering.inlining.param_is_const[p] = inlined_param_is_const[p];
+                    c->lowering.inlining.param_const_val[p] = inlined_param_const_val[p];
+                    c->lowering.inlining.param_fn_target[p] = inlined_param_fn_target[p];
+                    c->lowering.inlining.param_is_float[p] = inlined_param_is_float[p];
+                }
+
+                /* Lower inlined body statements into IR */
+                lower_node(c, arena, cloned_body);
+
+                /* `inline_res_temp` must be DEFINED on every path
+                 * reaching the exit label - the caller may read it
+                 * for any call expression (a ternary arm,
+                 * `x ? f() : g()`, MOVs the arm's "value" into the
+                 * result temp even for void arms).  The non-inlined
+                 * path always emits `MOV res = VREG_0` after the
+                 * CALL, so do the same here: the fallthrough
+                 * materializes VREG_0 (a body that falls off the end
+                 * without a return - noreturn body or missing return,
+                 * both UB but accepted - otherwise leaves the temp
+                 * undefined: c-torture compile/pr37913), and an
+                 * inlined `return;` in a void body is patched the same
+                 * way in lower_stmt_return (c-torture
+                 * compile/pr39394: `x ? f1() : f1()` with an empty
+                 * inline body).  Unspecified value, matching the
+                 * non-inlined case; dead code when every path
+                 * returns a value. */
+                if ((callee_fn->return_type.tag == TYPE_FLOAT ||
+                     callee_fn->return_type.tag == TYPE_DOUBLE) &&
+                    !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
+                    !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
+                      zc_dec_width_zt(&callee_fn->return_type) != 64)) {
+                    ir_emit_fmov(c, (uint32_t)inline_res_temp, (uint32_t)VREG_F0);
+                } else {
+                    ir_emit_mov_reg(c, inline_res_temp, VREG_0);
+                }
+                ir_emit_label(c, inline_exit_label);
+
+                /* Restore previous inlining context */
+                c->loc.lookup_bound = prev_bound;
+                c->lowering.inlining.active_depth = prev_depth;
+                c->lowering.inlining.perm_arena = prev_perm_arena;
+                c->lowering.inlining.return_target_temp = prev_ret_temp;
+                c->lowering.inlining.return_target_label = prev_ret_label;
+                c->lowering.inlining.return_type = prev_ret_type;
+                c->lowering.inlining.param_count = prev_param_count;
+                for (int p = 0; p < 8; p++) {
+                    c->lowering.inlining.param_names[p] = prev_param_names[p];
+                    c->lowering.inlining.param_temps[p] = prev_param_temps[p];
+                    c->lowering.inlining.param_is_func_ptr[p] = prev_param_is_func_ptr[p];
+                    c->lowering.inlining.param_is_128[p] = prev_param_is_128[p];
+                    c->lowering.inlining.param_is_64[p] = prev_param_is_64[p];
+                    c->lowering.inlining.param_is_const[p] = prev_param_is_const[p];
+                    c->lowering.inlining.param_const_val[p] = prev_param_const_val[p];
+                    c->lowering.inlining.param_fn_target[p] = prev_param_fn_target[p];
+                    c->lowering.inlining.param_is_float[p] = prev_param_is_float[p];
+                }
+
+                c->expr.is_float = (callee_fn->return_type.tag == TYPE_FLOAT ||
+                                         callee_fn->return_type.tag == TYPE_DOUBLE) &&
+                                        !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
+                                        !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
+                                          zc_dec_width_zt(&callee_fn->return_type) != 64);
+                /* Sprint 110: an inlined 128-bit return yields a
+                 * GPR128 temp - tell the caller its value is 128-bit
+                 * so consuming ops (binops, assigns, casts) classify
+                 * it correctly. */
+                c->expr.is_128 = (callee_fn->return_type.tag == TYPE_INT128 ||
+                                       callee_fn->return_type.tag == TYPE_UINT128) ? 1 : 0;
+                c->expr.is_64 = (zc_target_is_32bit(c) &&
+                                      (callee_fn->return_type.tag == TYPE_INT64 ||
+                                       callee_fn->return_type.tag == TYPE_UINT64)) ? 1 : 0;
+                *out_temp = inline_res_temp;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* Function call - handle float args directly in machine code, int args via IR.
          * The callee may be an identifier (direct call, or indirect through a
@@ -463,347 +814,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             /* Small Function Inlining: Expand candidate body directly at call site */
-            bool same_tu_inline = (!c->lto_mode || !callee_fn || callee_fn->owner_tu == c->tu_index);
-            if (callee_fn && callee_fn->can_inline && callee_fn->inline_body != AST_NULL &&
-                (same_tu_inline || callee_fn->lto_can_cross_inline) &&
-                c->lowering.inlining.active_depth < 4 &&
-                (c->opts.opt_level >= OPT_LEVEL_O2 || (c->lto_mode && c->opts.opt_level >= OPT_LEVEL_O1) || callee_fn->is_variadic)) {
-                ZeroCCASTArena *callee_arena = (ZeroCCASTArena *)callee_fn->ast_arena;
-                if (callee_arena) {
-                    /* 1. Evaluate arguments */
-                    int inlined_param_temps[8];
-                    bool inlined_param_is_const[8];
-                    int64_t inlined_param_const_val[8];
-                    const char *inlined_param_fn_target[8] = {NULL};
-                    bool inlined_param_is_float[8] = {false};
-                    int p_idx = 0;
-                    ASTRef a_ref = node->right;
-                    while (a_ref != AST_NULL && p_idx < (int)callee_fn->param_count && p_idx < 8) {
-                        int64_t p_cval = 0;
-                        const ZeroCCType *ipt_pre = &callee_fn->param_types[p_idx];
-                        bool p_is_const = (c->lto_mode || c->opts.opt_level >= OPT_LEVEL_O2) && zc_lto_is_scalar_int_type(c, ipt_pre) &&
-                                          zc_ast_const_eval(c, arena, a_ref, &p_cval);
-                        if (p_is_const) {
-                            switch (ipt_pre->tag) {
-                                case TYPE_BOOL:   p_cval = p_cval ? 1 : 0; break;
-                                case TYPE_INT8:   p_cval = (int64_t)(int8_t)p_cval; break;
-                                case TYPE_UINT8:  p_cval = (int64_t)(uint8_t)p_cval; break;
-                                case TYPE_INT16:  p_cval = (int64_t)(int16_t)p_cval; break;
-                                case TYPE_UINT16: p_cval = (int64_t)(uint16_t)p_cval; break;
-                                case TYPE_INT32:
-                                case TYPE_ENUM:   p_cval = (int64_t)(int32_t)p_cval; break;
-                                case TYPE_UINT32: p_cval = (int64_t)(uint32_t)p_cval; break;
-                                default: break;
-                            }
-                        }
-                        inlined_param_is_const[p_idx] = p_is_const;
-                        inlined_param_const_val[p_idx] = p_cval;
-
-                        /* Track function pointer target for devirtualization */
-                        const char *arg_fn_target = NULL;
-                        ZeroCCASTNode *an_pre = zero_cc_ast_get(arena, a_ref);
-                        ZeroCCASTNode *target_an = an_pre;
-                        while (target_an && (target_an->tag == NODE_UNOP && (target_an->aux.op == TK_AMP || target_an->aux.op == TK_STAR))) {
-                            target_an = zero_cc_ast_get(arena, target_an->left);
-                        }
-                        if (target_an && target_an->tag == NODE_IDENT && target_an->s.str) {
-                            const char *cand = target_an->s.str;
-                            if (zero_cc_resolve_callee(c, cand)) {
-                                arg_fn_target = cand;
-                            } else {
-                                ZeroCCSym *asym = zero_cc_find_local(c, cand);
-                                if (asym && asym->fn_target_name[0]) {
-                                    arg_fn_target = asym->fn_target_name;
-                                } else {
-                                    ZeroCCGlobalVar *agv = find_global_var(c, cand);
-                                    if (agv && agv->init_fn_target[0]) {
-                                        arg_fn_target = agv->init_fn_target;
-                                    } else if (c->lowering.inlining.active_depth > 0) {
-                                        for (int ap = 0; ap < c->lowering.inlining.param_count; ap++) {
-                                            if (c->lowering.inlining.param_names[ap] &&
-                                                strcmp(cand, c->lowering.inlining.param_names[ap]) == 0 &&
-                                                c->lowering.inlining.param_fn_target[ap]) {
-                                                arg_fn_target = c->lowering.inlining.param_fn_target[ap];
-                                                break;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        inlined_param_fn_target[p_idx] = arg_fn_target;
-
-                        int a_temp = lower_expr(c, arena, a_ref);
-                        /* Sprint 110: normalize 128-bit argument width. The
-                         * inlined body substitutes the param temp directly,
-                         * so the temp must carry the callee parameter's value
-                         * representation: a narrow argument to a 128-bit param
-                         * must be zext/sext to GPR128 (an in-place narrow
-                         * extend would drop nothing here but the inlined body
-                         * would read a garbage high half), and a 128-bit
-                         * argument to a 64-bit param must truncate to the low
-                         * half. `zero_cc_emit_int_extend` below only handles
-                         * 1/2/4-byte params. */
-                        bool a_is128 = c->expr.is_128;
-                        c->expr.is_128 = 0;
-                        const ZeroCCType *ipt = &callee_fn->param_types[p_idx];
-                        bool p_is128 = (ipt->tag == TYPE_INT128 || ipt->tag == TYPE_UINT128);
-                        bool p_is_fp = (ipt->tag == TYPE_FLOAT || ipt->tag == TYPE_DOUBLE);
-                        bool a_is_f128 = false;
-                        if (zc_f128_active(c) && !ipt->is_float128) {
-                            ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
-                            TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
-                            a_is_f128 = qti && qti->is_float128;
-                        }
-                        int a_dec_w = 0, p_dec_w = 0;
-                        TypeInfo *a_dec_ti = NULL;
-                        if (zc_dec_active(c)) {
-                            ZeroCCASTNode *dan = zero_cc_ast_get(arena, a_ref);
-                            a_dec_ti = dan ? ast_node_get_typeinfo(c, dan) : NULL;
-                            a_dec_w = zc_dec_width_ti(a_dec_ti);
-                            p_dec_w = zc_dec_width_zt(ipt);
-                        }
-                        if (a_dec_w && !p_dec_w) {
-                            /* Decimal argument, non-decimal param
-                             * (inlined): convert the BID value to the
-                             * param's value form, like the real call
-                             * path. */
-                            a_temp = zc_dec_to_value_zt(c, a_temp, a_dec_w, ipt);
-                        } else if (p_dec_w) {
-                            /* Decimal param (inlined): the body reads
-                             * the width's value form; convert like the
-                             * real call path. */
-                            a_temp = zc_dec_from_value(c, a_temp, a_dec_ti, p_dec_w);
-                        } else if (a_is_f128) {
-                            /* Quad argument, non-quad param (inlined):
-                             * convert the address-form object to the
-                             * param's value form, like the real call
-                             * path; the scalar chain below would
-                             * cvtsi2sd/cvttsd2si the address. */
-                            a_temp = zc_f128_convert_from_zt(c, a_temp, ipt);
-                        } else if (ipt->is_half && ipt->size == 2) {
-                            /* _Float16 param: body reads the binary16 bits. */
-                            if (!c->expr.is_float) {
-                                int hf = zc_alloc_temp(c);
-                                ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)a_temp);
-                                a_temp = hf;
-                            }
-                            int hb = zc_alloc_temp(c);
-                            zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)a_temp);
-                            a_temp = hb;
-                            c->expr.is_float = 0;
-                        } else if (ipt->is_bf16 && ipt->size == 2) {
-                            /* __bf16 param: body reads the bfloat16 bits. */
-                            if (!c->expr.is_float) {
-                                int hf = zc_alloc_temp(c);
-                                ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)a_temp);
-                                a_temp = hf;
-                            }
-                            int hb = zc_alloc_temp(c);
-                            zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)a_temp);
-                            a_temp = hb;
-                            c->expr.is_float = 0;
-                        } else if (ipt->is_float128 && zc_f128_active(c)) {
-                            /* __float128 param (quad model): the body
-                             * reads the ADDRESS of a 16-byte object. The
-                             * scalar chain below would cvtsi2sd the
-                             * address; convert like the real call path
-                             * (a no-op for an address-form argument). */
-                            ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
-                            TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
-                            a_temp = zc_f128_convert_temp(c, a_temp, qti);
-                            c->expr.is_float = 0;
-                        } else
-                        if (!c->expr.is_float) {
-                            if (p_is_fp) {
-                                a_temp = zc_emit_int_to_double_node(c, arena, a_ref, a_temp, ipt->tag == TYPE_FLOAT);
-                            } else if (p_is128 && !a_is128) {
-                                int t128 = zc_alloc_temp(c);
-                                bool src_signed = false;
-                                ZeroCCASTNode *an0 = zero_cc_ast_get(arena, a_ref);
-                                TypeInfo *ati = an0 ? ast_node_get_typeinfo(c, an0) : NULL;
-                                if (ati) {
-                                    int k = ati->kind;
-                                    src_signed = (k == TYPE_KIND_CHAR || k == TYPE_KIND_SHORT ||
-                                                  k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
-                                                 !(ati->modifiers & TYPE_MOD_UNSIGNED);
-                                }
-                                if (src_signed) ir_emit_sext64_128(c, t128, a_temp);
-                                else ir_emit_zext64_128(c, t128, a_temp);
-                                a_temp = t128;
-                                a_is128 = true;
-                            } else if (!p_is128 && a_is128) {
-                                int t64 = zc_alloc_temp(c);
-                                ir_emit_trunc128_64(c, t64, a_temp);
-                                a_temp = t64;
-                                a_is128 = false;
-                            }
-                            /* Extend integer argument if narrow */
-                            if (!a_is128 && !p_is_fp) {
-                                zero_cc_emit_int_extend(c, a_temp, ipt);
-                            }
-                        } else if (!p_is_fp) {
-                            int it = zc_alloc_temp(c);
-                            ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)a_temp);
-                            a_temp = it;
-                            zero_cc_emit_int_extend(c, a_temp, ipt);
-                        }
-                        /* A quad-model param temp is an object ADDRESS,
-                         * not an FP value: body reads must not see the
-                         * float flag. Same for _Decimal32 (GPR bits) and
-                         * _Decimal128 (object address) params;
-                         * _Decimal64 params ARE FP temps (raw bits). */
-                        inlined_param_is_float[p_idx] = ((ipt->is_float128 && zc_f128_active(c)) ||
-                                                         (p_dec_w && p_dec_w != 64)) ? false : p_is_fp;
-                        inlined_param_temps[p_idx++] = a_temp;
-                        ZeroCCASTNode *an = zero_cc_ast_get(arena, a_ref);
-                        a_ref = an ? an->next : AST_NULL;
-                    }
-                    int va_pack_len = 0;
-                    if (callee_fn->is_variadic) {
-                        ASTRef vp = a_ref;
-                        while (vp != AST_NULL) {
-                            va_pack_len++;
-                            ZeroCCASTNode *vpn = zero_cc_ast_get(arena, vp);
-                            vp = vpn ? vpn->next : AST_NULL;
-                        }
-                    }
-
-                    /* 2. Clone callee body AST into caller's current arena */
-                    ASTRef cloned_body = zero_cc_ast_clone(callee_arena, (ASTRef)callee_fn->inline_body, arena);
-                    if (cloned_body != AST_NULL && callee_fn->is_variadic) {
-                        zc_ast_splice_va_arg_pack(arena, cloned_body, a_ref, va_pack_len, 0);
-                    }
-                    if (cloned_body != AST_NULL) {
-                        int inline_res_temp = zc_alloc_temp(c);
-                        uint16_t inline_exit_label = c->ir.next_label++;
-
-                        /* Save previous inlining context */
-                        int prev_bound = c->loc.lookup_bound;
-                        int prev_depth = c->lowering.inlining.active_depth;
-                        void *prev_perm_arena = c->lowering.inlining.perm_arena;
-                        int prev_ret_temp = c->lowering.inlining.return_target_temp;
-                        uint16_t prev_ret_label = c->lowering.inlining.return_target_label;
-                        ZeroCCType prev_ret_type = c->lowering.inlining.return_type;
-                        int prev_param_count = c->lowering.inlining.param_count;
-                        const char *prev_param_names[8];
-                        int prev_param_temps[8];
-                        bool prev_param_is_func_ptr[8];
-                        bool prev_param_is_128[8];
-                        bool prev_param_is_64[8];
-                        bool prev_param_is_const[8];
-                        int64_t prev_param_const_val[8];
-                        const char *prev_param_fn_target[8];
-                        bool prev_param_is_float[8];
-                        for (int p = 0; p < 8; p++) {
-                            prev_param_names[p] = c->lowering.inlining.param_names[p];
-                            prev_param_temps[p] = c->lowering.inlining.param_temps[p];
-                            prev_param_is_func_ptr[p] = c->lowering.inlining.param_is_func_ptr[p];
-                            prev_param_is_128[p] = c->lowering.inlining.param_is_128[p];
-                            prev_param_is_64[p] = c->lowering.inlining.param_is_64[p];
-                            prev_param_is_const[p] = c->lowering.inlining.param_is_const[p];
-                            prev_param_const_val[p] = c->lowering.inlining.param_const_val[p];
-                            prev_param_fn_target[p] = c->lowering.inlining.param_fn_target[p];
-                            prev_param_is_float[p] = c->lowering.inlining.param_is_float[p];
-                        }
-
-                        /* Setup new inlining context */
-                        c->loc.lookup_bound = 0;
-                        c->lowering.inlining.active_depth = prev_depth + 1;
-                        c->lowering.inlining.perm_arena = callee_fn->perm_arena ? callee_fn->perm_arena : c->lto_perm_arena;
-                        c->lowering.inlining.return_target_temp = inline_res_temp;
-                        c->lowering.inlining.return_target_label = inline_exit_label;
-                        c->lowering.inlining.return_type = callee_fn->return_type;
-                        c->lowering.inlining.param_count = (int)callee_fn->param_count;
-                        for (int p = 0; p < (int)callee_fn->param_count && p < 8; p++) {
-                            c->lowering.inlining.param_names[p] = callee_fn->param_names[p];
-                            c->lowering.inlining.param_temps[p] = inlined_param_temps[p];
-                            c->lowering.inlining.param_is_func_ptr[p] =
-                                (callee_fn->param_types &&
-                                 callee_fn->param_types[p].is_func_ptr);
-                            c->lowering.inlining.param_is_128[p] =
-                                (callee_fn->param_types &&
-                                 (callee_fn->param_types[p].tag == TYPE_INT128 ||
-                                  callee_fn->param_types[p].tag == TYPE_UINT128));
-                            c->lowering.inlining.param_is_64[p] =
-                                (zc_target_is_32bit(c) && callee_fn->param_types &&
-                                 (callee_fn->param_types[p].tag == TYPE_INT64 ||
-                                  callee_fn->param_types[p].tag == TYPE_UINT64));
-                            c->lowering.inlining.param_is_const[p] = inlined_param_is_const[p];
-                            c->lowering.inlining.param_const_val[p] = inlined_param_const_val[p];
-                            c->lowering.inlining.param_fn_target[p] = inlined_param_fn_target[p];
-                            c->lowering.inlining.param_is_float[p] = inlined_param_is_float[p];
-                        }
-
-                        /* Lower inlined body statements into IR */
-                        lower_node(c, arena, cloned_body);
-
-                        /* `inline_res_temp` must be DEFINED on every path
-                         * reaching the exit label - the caller may read it
-                         * for any call expression (a ternary arm,
-                         * `x ? f() : g()`, MOVs the arm's "value" into the
-                         * result temp even for void arms).  The non-inlined
-                         * path always emits `MOV res = VREG_0` after the
-                         * CALL, so do the same here: the fallthrough
-                         * materializes VREG_0 (a body that falls off the end
-                         * without a return - noreturn body or missing return,
-                         * both UB but accepted - otherwise leaves the temp
-                         * undefined: c-torture compile/pr37913), and an
-                         * inlined `return;` in a void body is patched the same
-                         * way in lower_stmt_return (c-torture
-                         * compile/pr39394: `x ? f1() : f1()` with an empty
-                         * inline body).  Unspecified value, matching the
-                         * non-inlined case; dead code when every path
-                         * returns a value. */
-                        if ((callee_fn->return_type.tag == TYPE_FLOAT ||
-                             callee_fn->return_type.tag == TYPE_DOUBLE) &&
-                            !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
-                            !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
-                              zc_dec_width_zt(&callee_fn->return_type) != 64)) {
-                            ir_emit_fmov(c, (uint32_t)inline_res_temp, (uint32_t)VREG_F0);
-                        } else {
-                            ir_emit_mov_reg(c, inline_res_temp, VREG_0);
-                        }
-                        ir_emit_label(c, inline_exit_label);
-
-                        /* Restore previous inlining context */
-                        c->loc.lookup_bound = prev_bound;
-                        c->lowering.inlining.active_depth = prev_depth;
-                        c->lowering.inlining.perm_arena = prev_perm_arena;
-                        c->lowering.inlining.return_target_temp = prev_ret_temp;
-                        c->lowering.inlining.return_target_label = prev_ret_label;
-                        c->lowering.inlining.return_type = prev_ret_type;
-                        c->lowering.inlining.param_count = prev_param_count;
-                        for (int p = 0; p < 8; p++) {
-                            c->lowering.inlining.param_names[p] = prev_param_names[p];
-                            c->lowering.inlining.param_temps[p] = prev_param_temps[p];
-                            c->lowering.inlining.param_is_func_ptr[p] = prev_param_is_func_ptr[p];
-                            c->lowering.inlining.param_is_128[p] = prev_param_is_128[p];
-                            c->lowering.inlining.param_is_64[p] = prev_param_is_64[p];
-                            c->lowering.inlining.param_is_const[p] = prev_param_is_const[p];
-                            c->lowering.inlining.param_const_val[p] = prev_param_const_val[p];
-                            c->lowering.inlining.param_fn_target[p] = prev_param_fn_target[p];
-                            c->lowering.inlining.param_is_float[p] = prev_param_is_float[p];
-                        }
-
-                        c->expr.is_float = (callee_fn->return_type.tag == TYPE_FLOAT ||
-                                                 callee_fn->return_type.tag == TYPE_DOUBLE) &&
-                                                !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
-                                                !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
-                                                  zc_dec_width_zt(&callee_fn->return_type) != 64);
-                        /* Sprint 110: an inlined 128-bit return yields a
-                         * GPR128 temp - tell the caller its value is 128-bit
-                         * so consuming ops (binops, assigns, casts) classify
-                         * it correctly. */
-                        c->expr.is_128 = (callee_fn->return_type.tag == TYPE_INT128 ||
-                                               callee_fn->return_type.tag == TYPE_UINT128) ? 1 : 0;
-                        c->expr.is_64 = (zc_target_is_32bit(c) &&
-                                              (callee_fn->return_type.tag == TYPE_INT64 ||
-                                               callee_fn->return_type.tag == TYPE_UINT64)) ? 1 : 0;
-                        return inline_res_temp;
-                    }
-                }
-            }
+            int inline_call_temp = 0;
+            if (lower_call_try_inline(c, arena, node, callee_fn, &inline_call_temp)) return inline_call_temp;
 
             /* Sprint 217 & Sprint 267: Inter-Procedural Constant Propagation & Function Cloning:
              * If callee has a saved AST body (lto_body), is not variadic, and has
