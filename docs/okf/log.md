@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T04:52:38Z
+timestamp: 2026-12-07T05:16:33Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2311,3 +2311,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `ir-and-regalloc.md`
 - Sprint 373: split lower_expr_assign guard blocks into zc_assign_guard_gN in ast_lowering_assign_g1.c
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 374: split rest of lower_expr_assign into zc_assign_path_gN in ast_lowering_assign_g2.c and g3.c
