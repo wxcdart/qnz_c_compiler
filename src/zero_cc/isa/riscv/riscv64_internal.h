@@ -1,7 +1,7 @@
 #ifndef ZERO_CC_RISCV64_INTERNAL_H
 #define ZERO_CC_RISCV64_INTERNAL_H
 /* Shared declarations for the RISC-V 64 raw (machine-code) emitter files:
- * riscv64.c, riscv64_fp.c and riscv64_sys.c. Private to src/zero_cc/isa/riscv. */
+ * riscv64.c, riscv64_fp.c and riscv64_syscall_trap.c. Private to src/zero_cc/isa/riscv. */
 
 #include <stdint.h>
 #include <stdio.h>

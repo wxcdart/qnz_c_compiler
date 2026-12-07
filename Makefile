@@ -169,30 +169,30 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/core/pragma_state.o \
 	src/zero_cc/isa/backend_registry.o \
 	src/zero_cc/isa/x86/x86_64.o \
-	src/zero_cc/isa/x86/x86_64_ext.o \
+	src/zero_cc/isa/x86/x86_64_int128_atomic.o \
 	src/zero_cc/isa/x86/x86_64_avx512.o \
 	src/zero_cc/isa/x86/x86_64_vec.o src/zero_cc/isa/x86/x86_64_vec128.o \
 	src/zero_cc/isa/x86/x86_64_fp.o src/zero_cc/isa/x86/x86_64_alu.o src/zero_cc/isa/x86/x86_64_ctl.o \
 	src/zero_cc/isa/x86/x86_64_asm_avx512.o \
 	src/zero_cc/isa/x86/x86_64_asm_vec.o \
-	src/zero_cc/isa/x86/x86_64_asm_ext.o \
+	src/zero_cc/isa/x86/x86_64_asm_int128.o \
 	src/zero_cc/isa/x86/x86_64_asm_call.o \
 	src/zero_cc/isa/aarch64/aarch64.o \
 	src/zero_cc/isa/aarch64/aarch64_vec.o \
 	src/zero_cc/isa/aarch64/aarch64_tramp.o \
 	src/zero_cc/isa/aarch64/aarch64_i128.o \
-	src/zero_cc/isa/aarch64/aarch64_sys.o \
+	src/zero_cc/isa/aarch64/aarch64_syscall_trap.o \
 	src/zero_cc/isa/aarch64/aarch64_fp.o \
 	src/zero_cc/isa/aarch64/aarch64_asm_vec.o \
 	src/zero_cc/isa/aarch64/aarch64_asm_call.o \
-	src/zero_cc/isa/aarch32.o \
-	src/zero_cc/isa/aarch32_fp64.o \
-	src/zero_cc/isa/aarch32_sys.o \
+	src/zero_cc/isa/aarch32/aarch32.o \
+	src/zero_cc/isa/aarch32/aarch32_fp64.o \
+	src/zero_cc/isa/aarch32/aarch32_syscall_trap.o \
 	src/zero_cc/isa/riscv/riscv64.o \
 	src/zero_cc/isa/riscv/riscv64_vec.o \
 	src/zero_cc/isa/riscv/riscv64_tramp.o \
 	src/zero_cc/isa/riscv/riscv64_fp.o \
-	src/zero_cc/isa/riscv/riscv64_sys.o \
+	src/zero_cc/isa/riscv/riscv64_syscall_trap.o \
 	src/zero_cc/isa/riscv/riscv32.o \
 	src/zero_cc/isa/riscv/riscv_asm_vec.o \
 	src/zero_cc/isa/riscv/riscv_asm_i64.o \

@@ -161,7 +161,7 @@ void aarch64_emit_sext64_128(ZeroCCCompiler *c, int dlo, int dhi, int src);
 void aarch64_emit_trunc128_64(ZeroCCCompiler *c, int dst, int slo);
 void aarch64_emit_mov128_imm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
 
-/* syscall/trap/ASan emitters (aarch64_sys.c) */
+/* syscall/trap/ASan emitters (aarch64_syscall_trap.c) */
 void aarch64_emit_mfence(ZeroCCCompiler *c);
 void aarch64_emit_trap(ZeroCCCompiler *c);
 void aarch64_emit_trap_asm(ZeroCCCompiler *c, FILE *out);

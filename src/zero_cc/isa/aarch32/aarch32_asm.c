@@ -1,6 +1,6 @@
 /*
  * AArch32 Assembly Emitter (ARM and Thumb-2 unified syntax, Sprint 275)
- * Included directly into src/zero_cc/isa/aarch32.c
+ * Included directly into src/zero_cc/isa/aarch32/aarch32.c
  */
 
 static void aarch32_emit_mov_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out);

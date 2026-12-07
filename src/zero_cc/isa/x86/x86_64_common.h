@@ -2,7 +2,7 @@
 #define ZERO_CC_ISA_X86_64_COMMON_H
 
 /* Shared x86-64 machine-code encoding primitives and cross-TU emitter
- * declarations between x86_64.c and x86_64_ext.c. */
+ * declarations between x86_64.c and x86_64_int128_atomic.c. */
 
 #include <stdio.h>
 #include "zero_cc/isa/isa_backend.h"
@@ -178,12 +178,12 @@ static inline void x86_alu3_comm(ZeroCCCompiler *c, uint8_t opcode, int dst, int
     x86_alu(c, opcode, dst, src2);
 }
 
-/* Defined in x86_64.c, shared with x86_64_ext.c */
+/* Defined in x86_64.c, shared with x86_64_int128_atomic.c */
 void x86_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
 void x86_emit_add_imm(ZeroCCCompiler *c, int dst_reg, int16_t imm);
 void x86_emit_not(ZeroCCCompiler *c, int dst_reg, int src_reg);
 
-/* Defined in x86_64_ext.c */
+/* Defined in x86_64_int128_atomic.c */
 void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf);
 void x86_emit_mul128_spilled(ZeroCCCompiler *c, int32_t d_lo, int32_t d_hi,
                              int32_t a_lo, int32_t a_hi, int32_t b_lo, int32_t b_hi);

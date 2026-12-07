@@ -1,7 +1,7 @@
 #ifndef ZERO_CC_AARCH32_INTERNAL_H
 #define ZERO_CC_AARCH32_INTERNAL_H
 /* Shared declarations for the AArch32 raw (machine-code) emitter files:
- * aarch32.c, aarch32_fp64.c and aarch32_sys.c. Private to src/zero_cc/isa. */
+ * aarch32.c, aarch32_fp64.c and aarch32_syscall_trap.c. Private to src/zero_cc/isa. */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -186,7 +186,7 @@ static inline uint32_t arm32_encode_imm(int64_t val) {
     return 0xFFFFFFFFu;
 }
 
-/* Functions defined in aarch32.c, aarch32_fp64.c and aarch32_sys.c */
+/* Functions defined in aarch32.c, aarch32_fp64.c and aarch32_syscall_trap.c */
 void aarch32_emit_load_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
 void aarch32_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
 void aarch32_emit_load_single_fp_raw(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);

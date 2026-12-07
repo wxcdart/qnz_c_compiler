@@ -20,7 +20,7 @@
  *
  * This file mirrors the AArch64 backend structure but with 32-bit ARM encodings.
  * ========================================================================= */
-#include "zero_cc/isa/aarch32_internal.h"
+#include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/isa/isa_backend_int128.h"
 
@@ -944,7 +944,7 @@ static void aarch32_emit_stack_align(ZeroCCCompiler *c, uint8_t alignment) {
     (void)c; (void)alignment;
 }
 
-#include "zero_cc/isa/aarch32_asm.c"
+#include "zero_cc/isa/aarch32/aarch32_asm.c"
 #include "zero_cc/isa/isa_backend_int128.h"
 
 /* =========================================================================

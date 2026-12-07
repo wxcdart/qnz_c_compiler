@@ -1,6 +1,6 @@
 /* AArch32 raw (machine-code) VFP scalar and 64-bit (lo,hi) pair emitters,
  * split out of aarch32.c */
-#include "zero_cc/isa/aarch32_internal.h"
+#include "zero_cc/isa/aarch32/aarch32_internal.h"
 
 /* =========================================================================
  * Floating point (VFPv3) - Phase 2
