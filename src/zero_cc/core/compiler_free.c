@@ -86,9 +86,9 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
     c->ir.type_tags_hi = 0;
 
     /* PGO Profile */
-    if (c->pgo_profile) {
-        zc_pgo_free_profile(c->pgo_profile);
-        c->pgo_profile = NULL;
+    if (c->opts.pgo_profile) {
+        zc_pgo_free_profile(c->opts.pgo_profile);
+        c->opts.pgo_profile = NULL;
     }
 
     /* Translation-unit AST arena (inlinable function bodies / LTO deferred bodies) */

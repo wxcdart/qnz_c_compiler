@@ -375,27 +375,27 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
-    comp->opt_level = (OptLevel)opts->opt_level;
-    comp->omit_frame_pointer = opts->omit_frame_pointer;
-    comp->no_builtin_all = opts->no_builtin_all != 0;
-    comp->no_builtin_count = opts->no_builtin_count;
+    comp->opts.opt_level = (OptLevel)opts->opt_level;
+    comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
+    comp->opts.no_builtin_all = opts->no_builtin_all != 0;
+    comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
-        snprintf(comp->no_builtin_names[nb], sizeof(comp->no_builtin_names[nb]),
+        snprintf(comp->opts.no_builtin_names[nb], sizeof(comp->opts.no_builtin_names[nb]),
                  "%s", opts->no_builtin[nb]);
     }
-    comp->sanitize_overflow = opts->sanitize_overflow != 0;
-    comp->sanitize_report = opts->sanitize_report != 0;
-    comp->sanitize_address = opts->sanitize_address != 0;
-    comp->sanitize_null = opts->sanitize_null != 0;
-    comp->sanitize_vla_bound = opts->sanitize_vla_bound != 0;
-    comp->sanitize_ptr_overflow = opts->sanitize_ptr_overflow != 0;
-    comp->sanitize_bool = opts->sanitize_bool != 0;
-    comp->stack_protector = opts->stack_protector;
-    comp->std_dialect = opts->std_dialect;
+    comp->opts.sanitize_overflow = opts->sanitize_overflow != 0;
+    comp->opts.sanitize_report = opts->sanitize_report != 0;
+    comp->opts.sanitize_address = opts->sanitize_address != 0;
+    comp->opts.sanitize_null = opts->sanitize_null != 0;
+    comp->opts.sanitize_vla_bound = opts->sanitize_vla_bound != 0;
+    comp->opts.sanitize_ptr_overflow = opts->sanitize_ptr_overflow != 0;
+    comp->opts.sanitize_bool = opts->sanitize_bool != 0;
+    comp->opts.stack_protector = opts->stack_protector;
+    comp->opts.std_dialect = opts->std_dialect;
     comp->dwarf.enabled = opts->debug_info;
     comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
-    comp->function_sections = opts->function_sections;
-    comp->data_sections = opts->data_sections;
+    comp->opts.function_sections = opts->function_sections;
+    comp->opts.data_sections = opts->data_sections;
     comp->has_avx = opts->has_avx != 0;
     comp->has_avx2 = opts->has_avx2 != 0;
     comp->has_avx512f = opts->has_avx512f != 0;
@@ -404,11 +404,11 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->has_sve2 = opts->has_sve2 != 0;
     comp->has_rvv = opts->has_rvv != 0;
-    comp->profile_generate = opts->profile_generate;
-    comp->profile_use = opts->profile_use;
-    comp->profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
-    if (opts->profile_use && opts->profile_use_path && !comp->pgo_profile) {
-        comp->pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
+    comp->opts.profile_generate = opts->profile_generate;
+    comp->opts.profile_use = opts->profile_use;
+    comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
+    if (opts->profile_use && opts->profile_use_path && !comp->opts.pgo_profile) {
+        comp->opts.pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
     }
     comp->source_filename = input;
     static char cwd_buf[1024];
@@ -430,8 +430,8 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
 
-    if (opts->dump_ir) comp->dump_ir = 1;
-    if (opts->dump_cfg) comp->dump_cfg = 1;
+    if (opts->dump_ir) comp->opts.dump_ir = 1;
+    if (opts->dump_cfg) comp->opts.dump_cfg = 1;
     if (opts->profile_opts) {
         opt_profile_enable(1);
         opt_profile_reset();
@@ -463,27 +463,27 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
 
-    comp->opt_level = (OptLevel)opts->opt_level;
-    comp->omit_frame_pointer = opts->omit_frame_pointer;
-    comp->no_builtin_all = opts->no_builtin_all != 0;
-    comp->no_builtin_count = opts->no_builtin_count;
+    comp->opts.opt_level = (OptLevel)opts->opt_level;
+    comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
+    comp->opts.no_builtin_all = opts->no_builtin_all != 0;
+    comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
-        snprintf(comp->no_builtin_names[nb], sizeof(comp->no_builtin_names[nb]),
+        snprintf(comp->opts.no_builtin_names[nb], sizeof(comp->opts.no_builtin_names[nb]),
                  "%s", opts->no_builtin[nb]);
     }
-    comp->sanitize_overflow = opts->sanitize_overflow != 0;
-    comp->sanitize_report = opts->sanitize_report != 0;
-    comp->sanitize_address = opts->sanitize_address != 0;
-    comp->sanitize_null = opts->sanitize_null != 0;
-    comp->sanitize_vla_bound = opts->sanitize_vla_bound != 0;
-    comp->sanitize_ptr_overflow = opts->sanitize_ptr_overflow != 0;
-    comp->sanitize_bool = opts->sanitize_bool != 0;
-    comp->stack_protector = opts->stack_protector;
-    comp->std_dialect = opts->std_dialect;
+    comp->opts.sanitize_overflow = opts->sanitize_overflow != 0;
+    comp->opts.sanitize_report = opts->sanitize_report != 0;
+    comp->opts.sanitize_address = opts->sanitize_address != 0;
+    comp->opts.sanitize_null = opts->sanitize_null != 0;
+    comp->opts.sanitize_vla_bound = opts->sanitize_vla_bound != 0;
+    comp->opts.sanitize_ptr_overflow = opts->sanitize_ptr_overflow != 0;
+    comp->opts.sanitize_bool = opts->sanitize_bool != 0;
+    comp->opts.stack_protector = opts->stack_protector;
+    comp->opts.std_dialect = opts->std_dialect;
     comp->dwarf.enabled = opts->debug_info;
     comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
-    comp->function_sections = opts->function_sections;
-    comp->data_sections = opts->data_sections;
+    comp->opts.function_sections = opts->function_sections;
+    comp->opts.data_sections = opts->data_sections;
     comp->has_avx = opts->has_avx != 0;
     comp->has_avx2 = opts->has_avx2 != 0;
     comp->has_avx512f = opts->has_avx512f != 0;
@@ -492,11 +492,11 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->has_sve2 = opts->has_sve2 != 0;
     comp->has_rvv = opts->has_rvv != 0;
-    comp->profile_generate = opts->profile_generate;
-    comp->profile_use = opts->profile_use;
-    comp->profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
-    if (opts->profile_use && opts->profile_use_path && !comp->pgo_profile) {
-        comp->pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
+    comp->opts.profile_generate = opts->profile_generate;
+    comp->opts.profile_use = opts->profile_use;
+    comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
+    if (opts->profile_use && opts->profile_use_path && !comp->opts.pgo_profile) {
+        comp->opts.pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
     }
     comp->source_filename = zero_cc_intern_string(comp, source_name ? source_name : "<lto>");
     static char cwd_buf[1024];
@@ -512,8 +512,8 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->tu_index = tu_index;
 
     zero_cc_tokenize_c99(prep_source, comp);
-    if (opts->dump_ir) comp->dump_ir = 1;
-    if (opts->dump_cfg) comp->dump_cfg = 1;
+    if (opts->dump_ir) comp->opts.dump_ir = 1;
+    if (opts->dump_cfg) comp->opts.dump_cfg = 1;
     if (opts->profile_opts) {
         opt_profile_enable(1);
         opt_profile_reset();
@@ -698,7 +698,7 @@ void zero_cc_init_compiler_with_target(ZeroCCCompiler *comp, ZeroCCISA target_is
     comp->isa_backend = backend;
     int ptr_sz = zc_target_ptr_size(comp);
     type_set_target_metrics(ptr_sz, ptr_sz);
-    comp->omit_frame_pointer = -1; /* default: auto (omit at -O1+); CLI overrides */
+    comp->opts.omit_frame_pointer = -1; /* default: auto (omit at -O1+); CLI overrides */
     comp->loc.lookup_bound = -1; /* default: unbounded */
     comp->parse_struct_body = zero_cc_parse_struct_body;
 
@@ -893,27 +893,27 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
 
     /* Store optimization level in compiler for use by AST lowering */
-    comp->opt_level = (OptLevel)opts->opt_level;
-    comp->omit_frame_pointer = opts->omit_frame_pointer;
-    comp->no_builtin_all = opts->no_builtin_all != 0;
-    comp->no_builtin_count = opts->no_builtin_count;
+    comp->opts.opt_level = (OptLevel)opts->opt_level;
+    comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
+    comp->opts.no_builtin_all = opts->no_builtin_all != 0;
+    comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
-        snprintf(comp->no_builtin_names[nb], sizeof(comp->no_builtin_names[nb]),
+        snprintf(comp->opts.no_builtin_names[nb], sizeof(comp->opts.no_builtin_names[nb]),
                  "%s", opts->no_builtin[nb]);
     }
-    comp->sanitize_overflow = opts->sanitize_overflow != 0;
-    comp->sanitize_report = opts->sanitize_report != 0;
-    comp->sanitize_address = opts->sanitize_address != 0;
-    comp->sanitize_null = opts->sanitize_null != 0;
-    comp->sanitize_vla_bound = opts->sanitize_vla_bound != 0;
-    comp->sanitize_ptr_overflow = opts->sanitize_ptr_overflow != 0;
-    comp->sanitize_bool = opts->sanitize_bool != 0;
-    comp->stack_protector = opts->stack_protector;
-    comp->std_dialect = opts->std_dialect;
+    comp->opts.sanitize_overflow = opts->sanitize_overflow != 0;
+    comp->opts.sanitize_report = opts->sanitize_report != 0;
+    comp->opts.sanitize_address = opts->sanitize_address != 0;
+    comp->opts.sanitize_null = opts->sanitize_null != 0;
+    comp->opts.sanitize_vla_bound = opts->sanitize_vla_bound != 0;
+    comp->opts.sanitize_ptr_overflow = opts->sanitize_ptr_overflow != 0;
+    comp->opts.sanitize_bool = opts->sanitize_bool != 0;
+    comp->opts.stack_protector = opts->stack_protector;
+    comp->opts.std_dialect = opts->std_dialect;
     comp->dwarf.enabled = opts->debug_info;
     comp->dwarf.version = opts->dwarf_version ? opts->dwarf_version : 4;
-    comp->function_sections = opts->function_sections;
-    comp->data_sections = opts->data_sections;
+    comp->opts.function_sections = opts->function_sections;
+    comp->opts.data_sections = opts->data_sections;
     comp->has_avx = opts->has_avx != 0;
     comp->has_avx2 = opts->has_avx2 != 0;
     comp->has_avx512f = opts->has_avx512f != 0;
@@ -922,11 +922,11 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->has_sve2 = opts->has_sve2 != 0;
     comp->has_rvv = opts->has_rvv != 0;
-    comp->profile_generate = opts->profile_generate;
-    comp->profile_use = opts->profile_use;
-    comp->profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
-    if (opts->profile_use && opts->profile_use_path && !comp->pgo_profile) {
-        comp->pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
+    comp->opts.profile_generate = opts->profile_generate;
+    comp->opts.profile_use = opts->profile_use;
+    comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
+    if (opts->profile_use && opts->profile_use_path && !comp->opts.pgo_profile) {
+        comp->opts.pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
     }
     comp->source_filename = input;
     static char cwd_buf[1024];
@@ -954,12 +954,12 @@ int compile_object_single(CompileOptions *opts, const char *input,
 
     /* Enable IR dump if requested */
     if (opts->dump_ir) {
-        comp->dump_ir = 1;
+        comp->opts.dump_ir = 1;
     }
 
     /* Enable CFG dump if requested (Sprint 35 Phase 2) */
     if (opts->dump_cfg) {
-        comp->dump_cfg = 1;
+        comp->opts.dump_cfg = 1;
     }
 
     /* Enable optimization profiling if requested (Sprint 35 Phase 4: the
@@ -1043,7 +1043,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     elf_writer_init(&elf_ctx, (ElfMachineType)traits->elf_machine, traits->is_32bit);
 
     /* If -ffunction-sections is enabled, assign each function to its own section .text.<name> */
-    if (comp->function_sections) {
+    if (comp->opts.function_sections) {
         for (size_t i = 0; i < comp->function_count; i++) {
             ZeroCCFunction *f = &comp->functions[i];
             if (f->name[0] && !f->is_prototype && !f->is_external && !f->is_object && !f->lto_eliminated) {
@@ -1056,7 +1056,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     }
 
     /* If -fdata-sections is enabled, assign each global variable to .bss.<name>, .rodata.<name>, or .data.<name> */
-    if (comp->data_sections) {
+    if (comp->opts.data_sections) {
         for (size_t i = 0; i < comp->global_var_count; i++) {
             ZeroCCGlobalVar *gv = &comp->global_vars[i];
             if (gv->name[0] && !gv->alias_target[0] && !gv->is_tls && !gv->lto_eliminated) {
@@ -1129,7 +1129,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         if (comp->global_vars[i].is_bss && !comp->global_vars[i].is_tls &&
             !comp->global_vars[i].lto_eliminated) {
             if (!comp->global_vars[i].section[0]) has_default_bss = true;
-            size_t end = comp->global_vars[i].data_offset + comp->global_vars[i].size + (comp->sanitize_address ? 32 : 0);
+            size_t end = comp->global_vars[i].data_offset + comp->global_vars[i].size + (comp->opts.sanitize_address ? 32 : 0);
             if (end > bss_total) bss_total = end;
             size_t ga = comp->global_vars[i].type.align > 0 ? comp->global_vars[i].type.align : 8;
             if (ga > bss_align) bss_align = ga;

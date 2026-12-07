@@ -311,7 +311,7 @@ void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         op == ZC_OVF_OP_NULL_PTR || op == ZC_OVF_OP_PTR_OVERFLOW) {
         /* cbnz res, L: skip brk when the divisor/ptr != 0 */
         fprintf(out, "\tcbnz\t%s, %s\n", BE(c)->core.get_hw_reg_name(res), L);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             aarch64asm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L, out);
@@ -321,7 +321,7 @@ void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         const char *rn = BE(c)->core.get_hw_reg_name(res);
         fprintf(out, "\tcmp\t%s, #0\n", rn);
         fprintf(out, "\tb.gt\t%s\n", L);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             aarch64asm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L, out);
@@ -331,7 +331,7 @@ void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         const char *rn = BE(c)->core.get_hw_reg_name(res);
         fprintf(out, "\tcmp\t%s, #1\n", rn);
         fprintf(out, "\tb.ls\t%s\n", L);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             aarch64asm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L, out);
@@ -346,13 +346,13 @@ void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         const char *rn = BE(c)->core.get_hw_reg_name(res);
         fprintf(out, "\tcmp\t%s, #0\n", rn);
         fprintf(out, "\tb.ge\t%s\n", L);              /* count >= 0: no trap */
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             aarch64asm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L, out);
         fprintf(out, "\tcmp\t%s, #%d\n", rn, width * 8);
         fprintf(out, "\tb.lt\t%s\n", L2);             /* count < width bits: no trap */
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             aarch64asm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L2, out);
@@ -362,7 +362,7 @@ void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         BE(c)->core.emit_extend_asm(c, 16, res, 4, 1, out);   /* sxtw x16, wres */
         BE(c)->core.emit_cmp_asm(c, res, 16, out);            /* cmp res, x16 */
         BE(c)->core.emit_jeq_asm(c, L, out);                 /* b.eq L: skip brk if fits */
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             aarch64asm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);                   /* brk #0 */
         BE(c)->core.emit_label_asm(c, L, out);               /* L: */
@@ -374,7 +374,7 @@ void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         fprintf(out, "\tasr\t%s, %s, #63\n", s2, rn);        /* x17 = signext(res) */
         BE(c)->core.emit_cmp_asm(c, 16, 17, out);         /* cmp x16, x17 */
         BE(c)->core.emit_jeq_asm(c, L, out);              /* b.eq L: skip brk if equal */
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             aarch64asm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);                /* brk #0 */
         BE(c)->core.emit_label_asm(c, L, out);             /* L: */
@@ -394,7 +394,7 @@ void aarch64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
      * style). asr sign-extends bit63 (-1 iff overflow); cbz skips the brk. */
     fprintf(out, "\tasr\t%s, %s, #63\n", s1, s1);
     fprintf(out, "\tcbz\t%s, %s\n", s1, L);
-    if (c->sanitize_report)
+    if (c->opts.sanitize_report)
         aarch64asm_emit_san_report_block(c, res, width, op, out);
     BE(c)->core.emit_trap_asm(c, out);                    /* brk #0 */
     BE(c)->core.emit_label_asm(c, L, out);                /* L: */

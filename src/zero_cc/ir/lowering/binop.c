@@ -920,10 +920,10 @@ static bool zc_node_is_pointer(ZeroCCCompiler *c, const ZeroCCASTNode *n) {
 void zc_maybe_emit_ovf_trap(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             ZeroCCASTNode *node, uint32_t result_temp,
                             int a_temp, int b_temp, int op) {
-    if (!c->sanitize_overflow) return;
+    if (!c->opts.sanitize_overflow) return;
     if (zc_node_is_pointer(c, zero_cc_ast_get(arena, node->left)) ||
         zc_node_is_pointer(c, zero_cc_ast_get(arena, node->right))) {
-        if (c->sanitize_ptr_overflow && (op == ZC_OVF_OP_ADD || op == ZC_OVF_OP_SUB)) {
+        if (c->opts.sanitize_ptr_overflow && (op == ZC_OVF_OP_ADD || op == ZC_OVF_OP_SUB)) {
             int pw = zc_target_is_32bit(c) ? 4 : 8;
             zc_emit_ovf_trap(c, result_temp, (uint32_t)a_temp, (uint32_t)b_temp,
                              pw, ZC_OVF_OP_PTR_OVERFLOW);
@@ -944,7 +944,7 @@ void zc_maybe_emit_ovf_trap(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 void zc_maybe_emit_ovf_trap_incdec(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                    ZeroCCASTNode *node, uint32_t result_temp,
                                    int a_temp, int b_temp) {
-    if (!c->sanitize_overflow) return;
+    if (!c->opts.sanitize_overflow) return;
     if (zc_node_is_pointer(c, zero_cc_ast_get(arena, node->left))) return;
     int lu = 0;
     int lw = zero_cc_expr_int_info(c, arena, node->left, &lu);
@@ -961,7 +961,7 @@ void zc_maybe_emit_ovf_trap_incdec(ZeroCCCompiler *c, ZeroCCASTArena *arena,
  * sanitize_overflow is off. */
 void zc_maybe_emit_div_zero_trap(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                  ZeroCCASTNode *node, uint32_t divisor_temp) {
-    if (!c->sanitize_overflow) return;
+    if (!c->opts.sanitize_overflow) return;
     int lu = 0, ru = 0;
     int lw = zero_cc_expr_int_info(c, arena, node->left, &lu);
     int rw = zero_cc_expr_int_info(c, arena, node->right, &ru);
@@ -977,7 +977,7 @@ void zc_maybe_emit_div_zero_trap(ZeroCCCompiler *c, ZeroCCASTArena *arena,
  * div-zero but for the modulo operator (op = ZC_OVF_OP_REM_ZERO). */
 void zc_maybe_emit_rem_zero_trap(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                  ZeroCCASTNode *node, uint32_t divisor_temp) {
-    if (!c->sanitize_overflow) return;
+    if (!c->opts.sanitize_overflow) return;
     int lu = 0, ru = 0;
     int lw = zero_cc_expr_int_info(c, arena, node->left, &lu);
     int rw = zero_cc_expr_int_info(c, arena, node->right, &ru);
@@ -996,7 +996,7 @@ void zc_maybe_emit_rem_zero_trap(ZeroCCCompiler *c, ZeroCCASTArena *arena,
  * sanitize_overflow is off. */
 void zc_maybe_emit_shift_count_trap(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                      ZeroCCASTNode *node, uint32_t count_temp) {
-    if (!c->sanitize_overflow) return;
+    if (!c->opts.sanitize_overflow) return;
     int lu = 0, ru = 0;
     int lw = zero_cc_expr_int_info(c, arena, node->left, &lu);
     int rw = zero_cc_expr_int_info(c, arena, node->right, &ru);

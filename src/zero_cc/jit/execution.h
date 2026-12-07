@@ -295,7 +295,7 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
     static char default_prog_name[] = "zerocc";
     static char *default_argv[] = { default_prog_name, NULL };
     int result;
-    if (c->sanitize_address) {
+    if (c->opts.sanitize_address) {
         extern void __asan_poison_global_var(void const volatile *addr, size_t size, size_t rz);
         for (size_t i = 0; i < c->global_var_count; i++) {
             ZeroCCGlobalVar *gv = &c->global_vars[i];
@@ -314,7 +314,7 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
         char **argv = (c->jit.argc > 0 && c->jit.argv) ? c->jit.argv : default_argv;
         result = jit_main_args(argc, argv, environ);
     }
-    if (c->sanitize_address) {
+    if (c->opts.sanitize_address) {
         extern void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
         for (size_t i = 0; i < c->global_var_count; i++) {
             ZeroCCGlobalVar *gv = &c->global_vars[i];

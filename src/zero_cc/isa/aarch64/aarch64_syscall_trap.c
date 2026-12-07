@@ -88,7 +88,7 @@ void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
      * {res,a,b}: those can only be allocated regs or scratch_reg1/2
      * (x9/x10) when a source/dest was spill-reloaded. */
     const int s1 = 16, s2 = 17;
-    int skip = c->sanitize_report ? 6 : 2;
+    int skip = c->opts.sanitize_report ? 6 : 2;
     /* Follow-on (Sprint 166): div-by-zero / shift-count checks. The
      * divisor/count temp is carried in temp_dest (`res`; src1 is TEMP_NONE
      * for these ops) and the check runs before the div/shift, so `res`
@@ -98,7 +98,7 @@ void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
         op == ZC_OVF_OP_NULL_PTR || op == ZC_OVF_OP_PTR_OVERFLOW) {
         /* cbnz res, skip: no trap when the divisor/ptr != 0 */
         arm64_emit_u32(c, 0xB5000000u | ((uint32_t)skip << 5) | (uint32_t)(res & 0x1F));
-        if (c->sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
         arm64_emit_u32(c, 0xD4200000u);  /* brk #0 */
         return;
     }
@@ -106,7 +106,7 @@ void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
         /* cmp res, #0; b.gt skip (cond 12) */
         arm64_emit_u32(c, 0xF100001Fu | ((uint32_t)(res & 0x1F) << 5));
         arm64_emit_u32(c, 0x54000000u | ((uint32_t)skip << 5) | 12u);
-        if (c->sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
         arm64_emit_u32(c, 0xD4200000u);  /* brk #0 */
         return;
     }
@@ -114,7 +114,7 @@ void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
         /* cmp res, #1; b.ls skip (cond 9) */
         arm64_emit_u32(c, 0xF100001Fu | (1u << 10) | ((uint32_t)(res & 0x1F) << 5));
         arm64_emit_u32(c, 0x54000000u | ((uint32_t)skip << 5) | 9u);
-        if (c->sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
         arm64_emit_u32(c, 0xD4200000u);  /* brk #0 */
         return;
     }
@@ -124,11 +124,11 @@ void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
          * cmp = subs XZR, Rn, #imm: Rn in bits 9:5, Rd=31 (0xF100001F base). */
         arm64_emit_u32(c, 0xF100001Fu | ((uint32_t)(res & 0x1F) << 5));  /* cmp res, #0 */
         arm64_emit_u32(c, 0x54000000u | ((uint32_t)skip << 5) | 10u);   /* b.ge: count >= 0, skip */
-        if (c->sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
         arm64_emit_u32(c, 0xD4200000u);                         /* brk #0 */
         arm64_emit_u32(c, 0xF100001Fu | ((uint32_t)(width * 8) << 10) | ((uint32_t)(res & 0x1F) << 5));  /* cmp res, #width*8 */
         arm64_emit_u32(c, 0x54000000u | ((uint32_t)skip << 5) | 11u);   /* b.lt: count < width bits, skip */
-        if (c->sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
         arm64_emit_u32(c, 0xD4200000u);                         /* brk #0 */
         return;
     }
@@ -137,7 +137,7 @@ void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
         arm64_emit_u32(c, 0x93407C00u | (uint32_t)(s1 & 0x1F) | ((uint32_t)(res & 0x1F) << 5));  /* sxtw s1, wres */
         arm64_emit_u32(c, 0xEB00001Fu | ((uint32_t)(s1 & 0x1F) << 16) | ((uint32_t)(res & 0x1F) << 5)); /* cmp res, s1 */
         arm64_emit_u32(c, 0x54000000u | ((uint32_t)skip << 5));  /* b.eq: skip when res fits in 32 bits */
-        if (c->sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
         arm64_emit_u32(c, 0xD4200000u);  /* brk #0 */
         return;
     }
@@ -148,7 +148,7 @@ void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
         arm64_emit_u32(c, 0x937FFC00u | ((uint32_t)(res & 0x1F) << 5) | (uint32_t)(s2 & 0x1F));                    /* asr s2, res, #63 */
         arm64_emit_u32(c, 0xEB00001Fu | ((uint32_t)(s2 & 0x1F) << 16) | ((uint32_t)(s1 & 0x1F) << 5));             /* cmp s1, s2 */
         arm64_emit_u32(c, 0x54000000u | ((uint32_t)skip << 5));  /* b.eq: skip when high == signext(res) */
-        if (c->sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
         arm64_emit_u32(c, 0xD4200000u);  /* brk #0 */
         return;
     }
@@ -168,7 +168,7 @@ void aarch64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
      * branches). cbz s1,skip skips the report block + brk when s1==0. */
     arm64_emit_u32(c, 0x937FFC00u | ((uint32_t)(s1 & 0x1F) << 5) | (uint32_t)(s1 & 0x1F)); /* asr s1, s1, #63 */
     arm64_emit_u32(c, 0xB4000000u | ((uint32_t)skip << 5) | (uint32_t)(s1 & 0x1F));  /* cbz s1, skip: no overflow */
-    if (c->sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
+    if (c->opts.sanitize_report) aarch64_emit_san_report_block(c, res, width, op);
     arm64_emit_u32(c, 0xD4200000u);  /* brk #0 */
 }
 

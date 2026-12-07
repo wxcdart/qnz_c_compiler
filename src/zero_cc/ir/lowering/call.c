@@ -460,7 +460,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (callee_fn && callee_fn->can_inline && callee_fn->inline_body != AST_NULL &&
                 (same_tu_inline || callee_fn->lto_can_cross_inline) &&
                 c->lowering.inlining.active_depth < 4 &&
-                (c->opt_level >= OPT_LEVEL_O2 || (c->lto_mode && c->opt_level >= OPT_LEVEL_O1) || callee_fn->is_variadic)) {
+                (c->opts.opt_level >= OPT_LEVEL_O2 || (c->lto_mode && c->opts.opt_level >= OPT_LEVEL_O1) || callee_fn->is_variadic)) {
                 ZeroCCASTArena *callee_arena = (ZeroCCASTArena *)callee_fn->ast_arena;
                 if (callee_arena) {
                     /* 1. Evaluate arguments */
@@ -474,7 +474,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     while (a_ref != AST_NULL && p_idx < (int)callee_fn->param_count && p_idx < 8) {
                         int64_t p_cval = 0;
                         const ZeroCCType *ipt_pre = &callee_fn->param_types[p_idx];
-                        bool p_is_const = (c->lto_mode || c->opt_level >= OPT_LEVEL_O2) && zc_lto_is_scalar_int_type(c, ipt_pre) &&
+                        bool p_is_const = (c->lto_mode || c->opts.opt_level >= OPT_LEVEL_O2) && zc_lto_is_scalar_int_type(c, ipt_pre) &&
                                           zc_ast_const_eval(c, arena, a_ref, &p_cval);
                         if (p_is_const) {
                             switch (ipt_pre->tag) {
@@ -807,7 +807,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             bool can_specialize = callee_fn && (callee_fn->is_static || c->lto_mode) &&
                                   callee_fn->lto_body != AST_NULL &&
                                   !callee_fn->is_variadic && !callee_fn->is_clone &&
-                                  (c->opt_level >= OPT_LEVEL_O2 || c->lto_mode) &&
+                                  (c->opts.opt_level >= OPT_LEVEL_O2 || c->lto_mode) &&
                                   c->lowering.inlining.active_depth == 0 && callee_fn->param_count <= 8;
             if (can_specialize) {
                 bool has_const = false;

@@ -142,7 +142,7 @@ static inline ZeroCCSym* zero_cc_add_local(ZeroCCCompiler *c, const char *name, 
         type.is_vla = vla_chain; /* normalize: flag the outer type too */
     }
     if (type.is_vla) alloc_sz = 24; /* [0..7]=data ptr, [8..15]=saved SP, [16..23]=inner runtime stride */
-    bool add_rz = c->sanitize_address && (alloc_sz > 8 || type.tag == TYPE_ARRAY || type.tag == TYPE_STRUCT);
+    bool add_rz = c->opts.sanitize_address && (alloc_sz > 8 || type.tag == TYPE_ARRAY || type.tag == TYPE_STRUCT);
     if (add_rz) {
         c->loc.stack_frame += 16; /* left redzone */
         c->loc.stack_frame = (c->loc.stack_frame + (int32_t)alignment - 1) & ~((int32_t)alignment - 1);
@@ -302,9 +302,9 @@ static inline ZeroCCFunction* zero_cc_find_function(ZeroCCCompiler *c, const cha
  * builtin recognition for `name` is disabled. */
 static inline bool zero_cc_no_builtin(const ZeroCCCompiler *c, const char *name) {
     if (!c || !name) return false;
-    if (c->no_builtin_all) return true;
-    for (int i = 0; i < c->no_builtin_count; i++) {
-        if (strcmp(c->no_builtin_names[i], name) == 0) return true;
+    if (c->opts.no_builtin_all) return true;
+    for (int i = 0; i < c->opts.no_builtin_count; i++) {
+        if (strcmp(c->opts.no_builtin_names[i], name) == 0) return true;
     }
     return false;
 }

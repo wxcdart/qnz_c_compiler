@@ -121,7 +121,7 @@ void x86mc_emit_san_check_branch(ZeroCCCompiler *c, uint8_t jcc,
     me_emit_u8(c, jcc);
     size_t dp = me_get_offset(c);
     me_emit_u8(c, 0x02);  /* displacement placeholder (trap-only size) */
-    if (c->sanitize_report) x86mc_emit_san_report_block(c, phys, width, op);
+    if (c->opts.sanitize_report) x86mc_emit_san_report_block(c, phys, width, op);
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x0B);  /* ud2 */
     int32_t d = (int32_t)(me_get_offset(c) - (dp + 1));

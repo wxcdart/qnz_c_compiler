@@ -663,9 +663,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
     } else if (c->token_pos < c->token_count &&
                (c->tokens[c->token_pos].type == TK_IDENT ||
                 (c->tokens[c->token_pos].type == TK_TRUE &&
-                 c->std_dialect != ZC_STD_C23 && c->std_dialect != ZC_STD_GNU23) ||
+                 c->opts.std_dialect != ZC_STD_C23 && c->opts.std_dialect != ZC_STD_GNU23) ||
                 (c->tokens[c->token_pos].type == TK_FALSE &&
-                 c->std_dialect != ZC_STD_C23 && c->std_dialect != ZC_STD_GNU23))) {
+                 c->opts.std_dialect != ZC_STD_C23 && c->opts.std_dialect != ZC_STD_GNU23))) {
         size_t name_pos = c->token_pos;  /* declarator start (Stage 2 rewind) */
         fn_line = (uint32_t)c->tokens[name_pos].line;
         fn_col = (uint16_t)c->tokens[name_pos].col;
@@ -1090,7 +1090,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
 
         /* Stack protector canary slot: sits between local variables and
          * the callee-saved register reserve / saved FP. */
-        if (c->stack_protector != 0) {
+        if (c->opts.stack_protector != 0) {
             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
             c->loc.stack_frame += 8;
             c->loc.canary_offset = c->loc.stack_frame;
@@ -1307,9 +1307,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 !fn->returns_struct && (fn->ret_struct_sz <= 8 || ret_is_128_scalar)) {
                 ZeroCCASTArena *tu_arena = (ZeroCCASTArena *)c->tu_ast_arena;
                 size_t node_count = zero_cc_ast_node_count(&arena, body);
-                size_t max_nodes = (fn_inline || c->opt_level >= OPT_LEVEL_O3) ? 100 : 60;
-                if (c->profile_use && c->pgo_profile && fn->name[0]) {
-                    uint64_t fn_hits = zc_pgo_get_fn_count(c->pgo_profile, fn->name);
+                size_t max_nodes = (fn_inline || c->opts.opt_level >= OPT_LEVEL_O3) ? 100 : 60;
+                if (c->opts.profile_use && c->opts.pgo_profile && fn->name[0]) {
+                    uint64_t fn_hits = zc_pgo_get_fn_count(c->opts.pgo_profile, fn->name);
                     if (fn_hits == 0 && !fn_inline) {
                         max_nodes = 0; /* Cold function: avoid inlining */
                     } else if (fn_hits >= 10) {
@@ -1365,7 +1365,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 }
             }
             /* No LTO/IPCP clone of GNU asm bodies: asm operand refs name the source arena. */
-            if ((c->lto_mode || c->opt_level >= OPT_LEVEL_O2) && !has_nested && c->tu_ast_arena &&
+            if ((c->lto_mode || c->opts.opt_level >= OPT_LEVEL_O2) && !has_nested && c->tu_ast_arena &&
                 (fn_static || c->lto_mode) && !zero_cc_ast_has_asm(&arena, body)) {
                 ZeroCCASTArena *tu_arena = (ZeroCCASTArena *)c->tu_ast_arena;
                 ASTRef lto_cloned = zero_cc_ast_clone(&arena, body, tu_arena);
@@ -1383,7 +1383,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                     fn->ast_arena = tu_arena;
                     fn->perm_arena = perm;
                     fn->owner_tu = c->tu_index;
-                    if ((c->lto_mode && c->lto_phase == 1) || (c->opt_level >= OPT_LEVEL_O2 && fn_static)) {
+                    if ((c->lto_mode && c->lto_phase == 1) || (c->opts.opt_level >= OPT_LEVEL_O2 && fn_static)) {
                         fn->lto_defer = true;
                         dim_arena = NULL; /* ownership remains on fn->param_dim_arena until Phase 2 / IPO */
                     }
@@ -1490,7 +1490,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                     for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
                 }
                 c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
-                if (c->stack_protector != 0) {
+                if (c->opts.stack_protector != 0) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     c->loc.canary_offset = c->loc.stack_frame;

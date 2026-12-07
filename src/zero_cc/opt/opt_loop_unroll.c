@@ -843,7 +843,7 @@ static bool lu_analyze(ZeroCCCompiler *c, const LoopAnalysisState *state,
                         else if (plan->cc == CC_LE) trip = plan->bound - plan->init + 1;
                         else hdr_ok = false;
                         int max_trip = LU_MAX_TRIP;
-                        if (c->profile_use && c->pgo_profile) {
+                        if (c->opts.profile_use && c->opts.pgo_profile) {
                             max_trip = 16;
                         }
                         if (hdr_ok && (trip < 1 || trip > max_trip)) hdr_ok = false;

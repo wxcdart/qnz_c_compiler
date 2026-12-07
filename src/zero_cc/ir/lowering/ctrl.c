@@ -96,8 +96,8 @@ void lower_stmt_if(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node
     int cond_temp = lower_condition_as_int(c, arena, node->left);
     uint16_t else_label = c->ir.next_label++;
     uint16_t end_label = c->ir.next_label++;
-    uint32_t then_block = ++c->pgo_block_seq;
-    uint32_t else_block = ++c->pgo_block_seq;
+    uint32_t then_block = ++c->opts.pgo_block_seq;
+    uint32_t else_block = ++c->opts.pgo_block_seq;
     const char *fn_name = zero_cc_get_current_fn(c) ? zero_cc_get_current_fn(c)->name : NULL;
 
     ir_emit_je(c, (uint32_t)cond_temp, else_label);
@@ -117,7 +117,7 @@ void lower_stmt_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
     if (!node) return;
     uint16_t loop_start = c->ir.next_label++;
     uint16_t loop_exit = c->ir.next_label++;
-    uint32_t body_block = ++c->pgo_block_seq;
+    uint32_t body_block = ++c->opts.pgo_block_seq;
     const char *fn_name = zero_cc_get_current_fn(c) ? zero_cc_get_current_fn(c)->name : NULL;
     label_patcher_enter_loop(&c->label_patcher, loop_exit, loop_start);
     ir_emit_label(c, loop_start);
@@ -139,7 +139,7 @@ void lower_stmt_do_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode
     uint16_t loop_exit = c->ir.next_label++;
     label_patcher_enter_loop(&c->label_patcher, loop_exit, loop_cond);
     ir_emit_label(c, loop_start);
-    uint32_t body_block = ++c->pgo_block_seq;
+    uint32_t body_block = ++c->opts.pgo_block_seq;
     const char *fn_name = zero_cc_get_current_fn(c) ? zero_cc_get_current_fn(c)->name : NULL;
     zc_pgo_emit_hit(c, fn_name, body_block);
     lower_node(c, arena, node->right);
@@ -168,7 +168,7 @@ void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
     uint16_t loop_start = c->ir.next_label++;
     uint16_t loop_step = c->ir.next_label++;
     uint16_t loop_exit = c->ir.next_label++;
-    uint32_t body_block = ++c->pgo_block_seq;
+    uint32_t body_block = ++c->opts.pgo_block_seq;
     const char *fn_name = zero_cc_get_current_fn(c) ? zero_cc_get_current_fn(c)->name : NULL;
     label_patcher_enter_loop(&c->label_patcher, loop_exit, loop_step);
     ir_emit_label(c, loop_start);

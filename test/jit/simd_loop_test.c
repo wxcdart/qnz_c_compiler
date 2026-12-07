@@ -22,7 +22,7 @@ int main(void) {
     char *prep = zero_cc_preprocess(src, NULL);
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
-    comp->dump_ir = 0;
+    comp->opts.dump_ir = 0;
     zero_cc_compile_c99(comp);
     int res = zero_cc_execute_jit(comp, NULL);
     zero_cc_compiler_free(comp);

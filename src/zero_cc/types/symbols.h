@@ -224,6 +224,51 @@ typedef struct ZeroCCDwarfState {
     bool pending_prologue_end;
 } ZeroCCDwarfState;
 
+/* Sprint 391: compile options, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCOptionsState {
+    /* Debug flags */
+    bool dump_ir;  /* Dump IR after lowering */
+    bool dump_cfg; /* Dump CFG after lowering (-dump-cfg) */
+
+    int function_sections;                 /* -ffunction-sections: emit each function in .text.<name> */
+    int data_sections;                     /* -fdata-sections: emit each global var in .data/.bss/.rodata.<name> */
+
+    /* Optimization level (from -O flag) */
+    OptLevel opt_level;
+
+    /* Frame pointer policy (from -fomit-frame-pointer / -fno-omit-frame-pointer):
+     * -1 = default (omit for fixed-frame functions at -O1 and above),
+     *  0 = always keep the frame pointer,
+     *  1 = always omit when the frame is static. */
+    int omit_frame_pointer;
+
+    /* Standard dialect (from -std=): drives __STDC_VERSION__ and dialect-gated
+     * keywords (true/false/constexpr under c23/gnu23).  ZeroCC's unified
+     * permissive dialect accepts syntax from all standards regardless. */
+    ZeroCCStdDialect std_dialect;
+
+    /* -fno-builtin control (c-torture execute/builtins: the abs/labs
+     * builtin lowering must fall back to a real call when the flag is set
+     * and the user declares the function). */
+    bool no_builtin_all;          /* -fno-builtin */
+    int no_builtin_count;         /* -fno-builtin-<name> entries */
+    char no_builtin_names[16][32];
+    int sanitize_overflow;        /* -fsanitize=undefined: emit OP_OVF_TRAP after signed add/sub/mul */
+    int sanitize_report;          /* -fsanitize-trap: report (UBSan-style) before each zero_san trap */
+    int sanitize_address;         /* -fsanitize=address: target AddressSanitizer */
+    int sanitize_null;            /* -fsanitize=null: trap on NULL pointer dereference */
+    int sanitize_vla_bound;       /* -fsanitize=vla-bound: trap on non-positive VLA dimension */
+    int sanitize_ptr_overflow;    /* -fsanitize=pointer-overflow: trap on pointer index overflow */
+    int sanitize_bool;            /* -fsanitize=bool: trap on invalid bool value */
+    int stack_protector;          /* -fstack-protector[-all|-strong]: 0=off, 1=basic, 2=all, 3=strong */
+    int profile_generate;         /* -fprofile-generate: instrument execution profile */
+    int profile_use;              /* -fprofile-use: guide optimizations with profile */
+    const char *profile_file;     /* profile file path (default.zcprof) */
+    uint32_t pgo_block_seq;       /* per-function sequence number for PGO block IDs */
+    size_t pgo_fn_name_rodata_offset; /* cached rodata offset of current function's name */
+    struct ZeroCCPGOProfile *pgo_profile; /* loaded profile for -fprofile-use */
+} ZeroCCOptionsState;
+
 typedef struct ZeroCCCompiler {
     ZeroCCToken *tokens;
     size_t token_count;
@@ -404,12 +449,8 @@ typedef struct ZeroCCCompiler {
     int pack_ev_val[256];
     size_t pack_ev_n;
 
-    /* Debug flags */
-    bool dump_ir;  /* Dump IR after lowering */
-    bool dump_cfg; /* Dump CFG after lowering (-dump-cfg) */
+    ZeroCCOptionsState opts;               /* compile options: dump flags, section flags, -O, dialect, sanitizers, PGO */
     ZeroCCDwarfState dwarf;                /* DWARF debug info state (-g) */
-    int function_sections;                 /* -ffunction-sections: emit each function in .text.<name> */
-    int data_sections;                     /* -fdata-sections: emit each global var in .data/.bss/.rodata.<name> */
     bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */
     bool has_avx2;                         /* -mavx2: enable AVX2 vector integer ops */
     bool has_avx512f;                      /* -mavx512f: enable 512-bit AVX-512 foundation */
@@ -428,40 +469,6 @@ typedef struct ZeroCCCompiler {
     ZeroCCAsmState asm_st;                 /* assembly output and inline-asm state */
 
 
-    /* Optimization level (from -O flag) */
-    OptLevel opt_level;
-
-    /* Frame pointer policy (from -fomit-frame-pointer / -fno-omit-frame-pointer):
-     * -1 = default (omit for fixed-frame functions at -O1 and above),
-     *  0 = always keep the frame pointer,
-     *  1 = always omit when the frame is static. */
-    int omit_frame_pointer;
-
-    /* Standard dialect (from -std=): drives __STDC_VERSION__ and dialect-gated
-     * keywords (true/false/constexpr under c23/gnu23).  ZeroCC's unified
-     * permissive dialect accepts syntax from all standards regardless. */
-    ZeroCCStdDialect std_dialect;
-
-    /* -fno-builtin control (c-torture execute/builtins: the abs/labs
-     * builtin lowering must fall back to a real call when the flag is set
-     * and the user declares the function). */
-    bool no_builtin_all;          /* -fno-builtin */
-    int no_builtin_count;         /* -fno-builtin-<name> entries */
-    char no_builtin_names[16][32];
-    int sanitize_overflow;        /* -fsanitize=undefined: emit OP_OVF_TRAP after signed add/sub/mul */
-    int sanitize_report;          /* -fsanitize-trap: report (UBSan-style) before each zero_san trap */
-    int sanitize_address;         /* -fsanitize=address: target AddressSanitizer */
-    int sanitize_null;            /* -fsanitize=null: trap on NULL pointer dereference */
-    int sanitize_vla_bound;       /* -fsanitize=vla-bound: trap on non-positive VLA dimension */
-    int sanitize_ptr_overflow;    /* -fsanitize=pointer-overflow: trap on pointer index overflow */
-    int sanitize_bool;            /* -fsanitize=bool: trap on invalid bool value */
-    int stack_protector;          /* -fstack-protector[-all|-strong]: 0=off, 1=basic, 2=all, 3=strong */
-    int profile_generate;         /* -fprofile-generate: instrument execution profile */
-    int profile_use;              /* -fprofile-use: guide optimizations with profile */
-    const char *profile_file;     /* profile file path (default.zcprof) */
-    uint32_t pgo_block_seq;       /* per-function sequence number for PGO block IDs */
-    size_t pgo_fn_name_rodata_offset; /* cached rodata offset of current function's name */
-    struct ZeroCCPGOProfile *pgo_profile; /* loaded profile for -fprofile-use */
 
 
     /* binary128 literal patterns (x86-64 quad model): the parser

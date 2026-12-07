@@ -201,7 +201,7 @@ void ir_emit(ZeroCCCompiler *c, Instr instr) {
 }
 
 void ir_emit_asan_check(ZeroCCCompiler *c, uint32_t addr_temp, uint32_t size, int is_write) {
-    if (!c || !c->sanitize_address) return;
+    if (!c || !c->opts.sanitize_address) return;
     ir_emit(c, (Instr){
         .op = OP_ASAN_CHECK,
         .temp_dest = TEMP_NONE,

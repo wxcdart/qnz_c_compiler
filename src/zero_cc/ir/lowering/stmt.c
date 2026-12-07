@@ -116,7 +116,7 @@ static bool zc_expr_has_local_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
 
 /* Sprint 229 & 234: Tail Call Optimization (TCO) helper for self and sibling tail calls */
 static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef call_ref, ZeroCCASTNode *call_node) {
-    if (!c || !call_node || c->opt_level < OPT_LEVEL_O1) return false;
+    if (!c || !call_node || c->opts.opt_level < OPT_LEVEL_O1) return false;
     if (c->lowering.inlining.active_depth > 0) return false;
     if (c->lowering.vla.has_runtime_vla) return false;
 
@@ -969,7 +969,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
 
             /* 1. Evaluate outermost dimension expression */
             int count_temp = lower_expr(c, arena, node->right);
-            if (c->sanitize_vla_bound) {
+            if (c->opts.sanitize_vla_bound) {
                 int pw = zc_target_is_32bit(c) ? 4 : 8;
                 ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)count_temp,
                     .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
@@ -1002,7 +1002,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 while (it && it->tag == TYPE_ARRAY && it->is_vla) {
                     if (it->vla_dim != 0) {
                         int d_temp = lower_expr(c, arena, (ASTRef)it->vla_dim);
-                        if (c->sanitize_vla_bound) {
+                        if (c->opts.sanitize_vla_bound) {
                             int pw = zc_target_is_32bit(c) ? 4 : 8;
                             ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)d_temp,
                                 .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,

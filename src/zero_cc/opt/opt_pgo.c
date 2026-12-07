@@ -3,7 +3,7 @@
  * answers hot/cold queries; also emits the counting call for
  * profile-generate builds.
  * REQUIRES:   a readable profile path for zc_pgo_load_profile (returns NULL
- *             otherwise); zc_pgo_emit_hit needs c->profile_generate set.
+ *             otherwise); zc_pgo_emit_hit needs c->opts.profile_generate set.
  * PRESERVES:  loading and queries never touch IR. zc_pgo_emit_hit appends
  *             IR that loads the function name from rodata (stored once), the
  *             block id, and calls __zc_pgo_hit.
@@ -95,13 +95,13 @@ bool zc_pgo_is_fn_cold(const ZeroCCPGOProfile *prof, const char *fn_name) {
 }
 
 void zc_pgo_emit_hit(ZeroCCCompiler *c, const char *fn_name, uint32_t block_id) {
-    if (!c || !c->profile_generate || !fn_name) return;
-    if (c->pgo_fn_name_rodata_offset == (size_t)-1) {
-        c->pgo_fn_name_rodata_offset = c->rodata_section.length;
+    if (!c || !c->opts.profile_generate || !fn_name) return;
+    if (c->opts.pgo_fn_name_rodata_offset == (size_t)-1) {
+        c->opts.pgo_fn_name_rodata_offset = c->rodata_section.length;
         zero_cc_buf_put_bytes(&c->rodata_section, fn_name, strlen(fn_name) + 1);
     }
     int t_name = zc_alloc_temp(c);
-    ir_emit_lea_rip(c, t_name, c->pgo_fn_name_rodata_offset);
+    ir_emit_lea_rip(c, t_name, c->opts.pgo_fn_name_rodata_offset);
     int t_block = zc_alloc_temp(c);
     ir_emit_mov_imm(c, t_block, (int64_t)block_id);
     ir_emit_call(c, "__zc_pgo_hit");

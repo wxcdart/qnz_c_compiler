@@ -425,8 +425,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
     c->ir.next_temp_id = VREG_USER_START;
     c->ir.next_label = 0;
-    c->pgo_block_seq = 0;
-    c->pgo_fn_name_rodata_offset = (size_t)-1;
+    c->opts.pgo_block_seq = 0;
+    c->opts.pgo_fn_name_rodata_offset = (size_t)-1;
 
     /* Reset label patcher state */
     label_patcher_init(&c->label_patcher);
@@ -477,10 +477,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
     /* Determine stack protector requirements */
     bool needs_protect = false;
-    if (c->stack_protector == 2) {
+    if (c->opts.stack_protector == 2) {
         /* -fstack-protector-all: protect every function */
         needs_protect = true;
-    } else if (c->stack_protector != 0) {
+    } else if (c->opts.stack_protector != 0) {
         for (size_t i = 0; i < c->loc.count; i++) {
             ZeroCCSym *s = &c->loc.syms[i];
             if (s->is_vla) {
@@ -488,12 +488,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 break;
             }
             if (s->type.tag == TYPE_ARRAY) {
-                if (c->stack_protector == 3 || s->type.size >= 8) {
+                if (c->opts.stack_protector == 3 || s->type.size >= 8) {
                     needs_protect = true;
                     break;
                 }
             }
-            if (c->stack_protector == 3) {
+            if (c->opts.stack_protector == 3) {
                 if (zc_type_contains_array(&s->type)) {
                     needs_protect = true;
                     break;
@@ -1285,11 +1285,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     ir_emit_label(c, c->lowering.tail_call_entry_label);
 
     /* PGO Function Entry Hit */
-    if (c->profile_generate && lowering_fn && lowering_fn->name[0]) {
-        if (strcmp(lowering_fn->name, "main") == 0 && c->profile_file &&
-            strcmp(c->profile_file, "default.zcprof") != 0) {
+    if (c->opts.profile_generate && lowering_fn && lowering_fn->name[0]) {
+        if (strcmp(lowering_fn->name, "main") == 0 && c->opts.profile_file &&
+            strcmp(c->opts.profile_file, "default.zcprof") != 0) {
             size_t ro_off = c->rodata_section.length;
-            zero_cc_buf_put_bytes(&c->rodata_section, c->profile_file, strlen(c->profile_file) + 1);
+            zero_cc_buf_put_bytes(&c->rodata_section, c->opts.profile_file, strlen(c->opts.profile_file) + 1);
             int t_path = zc_alloc_temp(c);
             ir_emit_lea_rip(c, t_path, ro_off);
             ir_emit_call(c, "__zc_pgo_set_file");
@@ -1307,7 +1307,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     /* AddressSanitizer: initialize shadow memory at main entry and poison stack redzones */
-    if (c->sanitize_address) {
+    if (c->opts.sanitize_address) {
         if (lowering_fn && strcmp(lowering_fn->name, "main") == 0) {
             ir_emit_call(c, "__asan_init");
             ir_note_helper_call(c);
@@ -1406,7 +1406,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     /* 1. Run IR optimization passes FIRST (before register allocation) */
-    opt_init(c->opt_level);
+    opt_init(c->opts.opt_level);
     opt_run_passes(c);
     opt_shutdown();
 
@@ -1528,7 +1528,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         c->regalloc.used_callee_saved_gpr_mask |= zc_target_traits(c)->regs.initial_used_callee_saved_mask;
     }
 
-    if (c->dump_ir) {
+    if (c->opts.dump_ir) {
         fprintf(stderr, "=== Allocated Intervals (%zu) ===\n", c->regalloc.interval_count);
         for (size_t i = 0; i < c->regalloc.interval_count; i++) {
             LiveInterval *inv = &c->regalloc.intervals[i];
@@ -1706,13 +1706,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             ir_buf[i].op == OP_CLONE ||
             ir_buf[i].op == OP_SETJMP || ir_buf[i].op == OP_LONGJMP ||
             ir_buf[i].op == OP_ASAN_CHECK ||
-            (ir_buf[i].op == OP_OVF_TRAP && c->sanitize_report)) {
+            (ir_buf[i].op == OP_OVF_TRAP && c->opts.sanitize_report)) {
             is_leaf = false;
             break;
         }
     }
 
-    if (c->sanitize_address) is_leaf = false;
+    if (c->opts.sanitize_address) is_leaf = false;
 
     /* Option 1: Leaf functions with no stack needs are frameless */
     c->lowering.is_frameless = (!c->lowering.has_stack_protector &&
@@ -1759,8 +1759,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     c->lowering.omit_frame_pointer = false;
     c->lowering.frame_delta = 0;
     {
-        bool omit_wanted = (c->omit_frame_pointer == 1 ||
-                           (c->omit_frame_pointer < 0 && c->opt_level >= OPT_LEVEL_O1 && !c->dwarf.enabled)) && !c->sanitize_address;
+        bool omit_wanted = (c->opts.omit_frame_pointer == 1 ||
+                           (c->opts.omit_frame_pointer < 0 && c->opts.opt_level >= OPT_LEVEL_O1 && !c->dwarf.enabled)) && !c->opts.sanitize_address;
         /* Disable frame pointer omission for variadic functions:
          * va_start offset computation assumes a stable frame pointer. */
         bool is_variadic_fn = (lowering_fn != NULL) && lowering_fn->is_variadic;
@@ -1846,7 +1846,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     /* Callee-saved register loads are now handled by OP_CALLEE_SAVE_LOADS IR instruction */
 
     /* Emit epilogue */
-    if (c->sanitize_address && alloc_frame_size > 0) {
+    if (c->opts.sanitize_address && alloc_frame_size > 0) {
         /* AddressSanitizer: unpoison stack frame before leave */
         size_t fsize = alloc_frame_size;
         size_t shadow_bytes = (fsize + 7) / 8;
@@ -2096,7 +2096,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     regalloc_destroy(&c->regalloc);
 
     /* Debug: Dump IR if requested */
-    if (c->dump_ir) {
+    if (c->opts.dump_ir) {
         fprintf(stderr, "DEBUG: dump_ir flag is SET, function_count=%zu\n", c->function_count);
         if (lowering_fn) {
             fprintf(stderr, "=== IR for function '%s' ===\n", lowering_fn->name);
@@ -2108,7 +2108,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     /* Debug: Dump CFG if requested (Sprint 35 Phase 2) */
-    if (c->dump_cfg) {
+    if (c->opts.dump_cfg) {
         cfg_dump(c, stderr);
         fprintf(stderr, "\n");
     }

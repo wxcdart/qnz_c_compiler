@@ -59,7 +59,7 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
     if (func_idx < c->function_count && c->functions[func_idx].name[0]) {
         if (c->functions[func_idx].section[0]) {
             fprintf(out, "\t.section\t%s,\"ax\",@progbits\n", c->functions[func_idx].section);
-        } else if (c->function_sections) {
+        } else if (c->opts.function_sections) {
             fprintf(out, "\t.section\t.text.%s,\"ax\",@progbits\n", zero_cc_fn_emit_symbol(&c->functions[func_idx]));
         }
         if (c->dwarf.enabled) {
@@ -268,7 +268,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     /* test %reg,%reg; jnz .Lskip  (trap if divisor == 0) */
                     fprintf(out, "\ttest\t%%%s,%%%s\n", reg, reg);
                     fprintf(out, "\tjnz\t%s\n", lbl);
-                    if (c->sanitize_report)
+                    if (c->opts.sanitize_report)
                         x86asm_emit_san_report_block(c, reg, width, op, out);
                     fprintf(out, "\tud2\n");            /* trap: divisor == 0 */
                     fprintf(out, "%s:\n", lbl);
@@ -277,7 +277,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     /* test %reg,%reg; jnz .Lskip  (trap if ptr == 0) */
                     fprintf(out, "\ttest\t%%%s,%%%s\n", reg, reg);
                     fprintf(out, "\tjnz\t%s\n", lbl);
-                    if (c->sanitize_report)
+                    if (c->opts.sanitize_report)
                         x86asm_emit_san_report_block(c, reg, width, op, out);
                     fprintf(out, "\tud2\n");            /* trap: null ptr */
                     fprintf(out, "%s:\n", lbl);
@@ -286,7 +286,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     /* cmp $0,%reg; jg .Lskip  (trap if size <= 0) */
                     fprintf(out, "\tcmp\t$0,%%%s\n", reg);
                     fprintf(out, "\tjg\t%s\n", lbl);
-                    if (c->sanitize_report)
+                    if (c->opts.sanitize_report)
                         x86asm_emit_san_report_block(c, reg, width, op, out);
                     fprintf(out, "\tud2\n");            /* trap: size <= 0 */
                     fprintf(out, "%s:\n", lbl);
@@ -295,7 +295,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     /* cmp $1,%reg; jbe .Lskip  (trap if val > 1) */
                     fprintf(out, "\tcmp\t$1,%%%s\n", reg);
                     fprintf(out, "\tjbe\t%s\n", lbl);
-                    if (c->sanitize_report)
+                    if (c->opts.sanitize_report)
                         x86asm_emit_san_report_block(c, reg, width, op, out);
                     fprintf(out, "\tud2\n");            /* trap: val > 1 */
                     fprintf(out, "%s:\n", lbl);
@@ -311,21 +311,21 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                         fprintf(out, "\tjl\t%s\n", neg_lbl_s);
                         fprintf(out, "\tcmp\t%%%s,%%%s\n", rbase, reg);
                         fprintf(out, "\tjae\t%s\n", lbl);
-                        if (c->sanitize_report)
+                        if (c->opts.sanitize_report)
                             x86asm_emit_san_report_block(c, reg, width, op, out);
                         fprintf(out, "\tud2\n");
                         fprintf(out, "\tjmp\t%s\n", lbl);
                         fprintf(out, "%s:\n", neg_lbl_s);
                         fprintf(out, "\tcmp\t%%%s,%%%s\n", rbase, reg);
                         fprintf(out, "\tjbe\t%s\n", lbl);
-                        if (c->sanitize_report)
+                        if (c->opts.sanitize_report)
                             x86asm_emit_san_report_block(c, reg, width, op, out);
                         fprintf(out, "\tud2\n");
                         fprintf(out, "%s:\n", lbl);
                     } else {
                         fprintf(out, "\ttest\t%%%s,%%%s\n", reg, reg);
                         fprintf(out, "\tjnz\t%s\n", lbl);
-                        if (c->sanitize_report)
+                        if (c->opts.sanitize_report)
                             x86asm_emit_san_report_block(c, reg, width, op, out);
                         fprintf(out, "\tud2\n");
                         fprintf(out, "%s:\n", lbl);
@@ -341,13 +341,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     snprintf(lbl2s, sizeof(lbl2s), ".Lovf_%u", (unsigned)lbl2);
                     fprintf(out, "\tcmp\t$0,%%%s\n", reg);
                     fprintf(out, "\tjge\t%s\n", lbl);
-                    if (c->sanitize_report)
+                    if (c->opts.sanitize_report)
                         x86asm_emit_san_report_block(c, reg, width, op, out);
                     fprintf(out, "\tud2\n");            /* trap: count < 0 */
                     fprintf(out, "%s:\n", lbl);
                     fprintf(out, "\tcmp\t$%d,%%%s\n", width * 8, reg);
                     fprintf(out, "\tjl\t%s\n", lbl2s);
-                    if (c->sanitize_report)
+                    if (c->opts.sanitize_report)
                         x86asm_emit_san_report_block(c, reg, width, op, out);
                     fprintf(out, "\tud2\n");            /* trap: count >= bits */
                     fprintf(out, "%s:\n", lbl2s);
@@ -360,7 +360,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                  * Overflow (OF=1) falls through to the report block
                  * (when -fsanitize-trap) + ud2 -> SIGILL. */
                 fprintf(out, "\tjno\t%s\n", lbl);
-                if (c->sanitize_report)
+                if (c->opts.sanitize_report)
                     x86asm_emit_san_report_block(c, reg, width, op, out);
                 fprintf(out, "\tud2\n");
                 fprintf(out, "%s:\n", lbl);
@@ -375,7 +375,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 fprintf(out, "\tsar\t$%d,%%%s\n", shift, scratch_name);
                 fprintf(out, "\tcmp\t%%%s,%%%s\n", scratch_name, reg);
                 fprintf(out, "\tje\t%s\n", lbl);   /* equal (fits): skip trap */
-                if (c->sanitize_report)
+                if (c->opts.sanitize_report)
                     x86asm_emit_san_report_block(c, reg, width, op, out);
                 fprintf(out, "\tud2\n");            /* trap on overflow */
                 fprintf(out, "%s:\n", lbl);
@@ -3105,7 +3105,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     }
 
     /* Emit epilogue */
-    if (c->sanitize_address && c->loc.stack_frame > 0) {
+    if (c->opts.sanitize_address && c->loc.stack_frame > 0) {
         FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
         size_t fsize = (size_t)c->loc.stack_frame;
         size_t shadow_bytes = (fsize + 7) / 8;

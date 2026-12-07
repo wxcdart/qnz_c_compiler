@@ -1042,7 +1042,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                 }
                 ir_emit_asan_check(c, (uint32_t)operand_temp, (uint32_t)(p_size ? p_size : 8), 0);
-                if (c->sanitize_null) {
+                if (c->opts.sanitize_null) {
                     int pw = zc_target_is_32bit(c) ? 4 : 8;
                     ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)operand_temp,
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
@@ -1072,7 +1072,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 else ir_emit_deref(c, result_temp, operand_temp);
                 lower_extend_narrow(c, result_temp, ti);
-                if (c->sanitize_bool && ti && ti->kind == TYPE_KIND_BOOL) {
+                if (c->opts.sanitize_bool && ti && ti->kind == TYPE_KIND_BOOL) {
                     ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)result_temp,
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                         .imm = ZC_OVF_OP_BOOL_ENUM, .label_idx = 0, .width = 4});

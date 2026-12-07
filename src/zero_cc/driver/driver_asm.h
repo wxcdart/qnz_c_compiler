@@ -80,7 +80,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             /* Visibility / symbol label */
             if (gv->section[0]) {
                 fprintf(comp->asm_st.out, "\t.section\t%s,\"aw\",@progbits\n", gv->section);
-            } else if (comp->data_sections) {
+            } else if (comp->opts.data_sections) {
                 if (gv->type.is_const) {
                     fprintf(comp->asm_st.out, "\t.section\t.rodata.%s,\"a\",@progbits\n", gv->name);
                 } else {
@@ -224,14 +224,14 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             }
             if (gv->section[0]) {
                 fprintf(comp->asm_st.out, "\t.section\t%s,\"aw\",@nobits\n", gv->section);
-            } else if (comp->data_sections) {
+            } else if (comp->opts.data_sections) {
                 fprintf(comp->asm_st.out, "\t.section\t.bss.%s,\"aw\",@nobits\n", gv->name);
             }
             if (!gv->is_static) {
                 fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
             }
             fprintf(comp->asm_st.out, "%s:\n", gv->name);
-            fprintf(comp->asm_st.out, "\t.zero\t%zu\n", gv->size + (comp->sanitize_address ? 32 : 0));
+            fprintf(comp->asm_st.out, "\t.zero\t%zu\n", gv->size + (comp->opts.sanitize_address ? 32 : 0));
         }
     }
 

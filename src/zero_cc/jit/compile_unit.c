@@ -130,7 +130,7 @@ static void zero_cc_ipo_mark_sym(ZeroCCIPOCtx *ctx, const char *name) {
 }
 
 static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
-    if (!c || c->lto_mode || c->opt_level < OPT_LEVEL_O2) return;
+    if (!c || c->lto_mode || c->opts.opt_level < OPT_LEVEL_O2) return;
 
     ZeroCCIPOCtx ctx;
     memset(&ctx, 0, sizeof(ctx));
@@ -1454,7 +1454,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                     if (add_global_var(c, d.name, decl_type, voff, vsize, is_static, vinit) < 0) {
                         diag_report_error_at_token(c, "out of memory registering global variable");
                     }
-                    if (c->sanitize_address) {
+                    if (c->opts.sanitize_address) {
                         for (size_t rzi = 0; rzi < 32; rzi++) zero_cc_emit_u8(&c->data_section, 0);
                     }
                     zero_cc_ast_arena_free(&darena);
@@ -1478,9 +1478,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
             if (!pdecl_handoff_fn &&
                 (c->tokens[c->token_pos].type == TK_IDENT ||
                  (c->tokens[c->token_pos].type == TK_TRUE &&
-                  c->std_dialect != ZC_STD_C23 && c->std_dialect != ZC_STD_GNU23) ||
+                  c->opts.std_dialect != ZC_STD_C23 && c->opts.std_dialect != ZC_STD_GNU23) ||
                  (c->tokens[c->token_pos].type == TK_FALSE &&
-                  c->std_dialect != ZC_STD_C23 && c->std_dialect != ZC_STD_GNU23))) {
+                  c->opts.std_dialect != ZC_STD_C23 && c->opts.std_dialect != ZC_STD_GNU23))) {
                 /* Check if this is a function (followed by '(') or variable */
                 if (c->tokens[c->token_pos + 1].type == TK_LPAREN) {
                     /* This is a function definition, back up to start and let function parser handle it */
@@ -2631,7 +2631,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                                 c->bss_size += bss_pad;
                                 var_offset = c->bss_size;
                                 c->bss_size += size;
-                                if (c->sanitize_address) c->bss_size += 32;
+                                if (c->opts.sanitize_address) c->bss_size += 32;
                             } else {
                                 for (size_t i = 0; i < size; i++) {
                                     zero_cc_emit_u8(&c->data_section, 0);
@@ -2641,7 +2641,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         #undef CV_WRITE_SCALAR
 
                         zc_ptr_init_done:
-                        if (c->sanitize_address && (has_initializer || size < ZERO_CC_BSS_THRESHOLD)) {
+                        if (c->opts.sanitize_address && (has_initializer || size < ZERO_CC_BSS_THRESHOLD)) {
                             for (size_t rzi = 0; rzi < 32; rzi++) zero_cc_emit_u8(&c->data_section, 0);
                         }
                         /* Consume trailing comma (multi-declarator) or semicolon */

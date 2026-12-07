@@ -152,7 +152,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         op == ZC_OVF_OP_NULL_PTR || op == ZC_OVF_OP_PTR_OVERFLOW) {
         /* bne res, zero, L; unimp  (trap if divisor/ptr == 0) */
         fprintf(out, "\tbne\t%s, zero, %s\n", rn, L);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L, out);
@@ -160,7 +160,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
     }
     if (op == ZC_OVF_OP_VLA_BOUND) {
         fprintf(out, "\tbgt\t%s, zero, %s\n", rn, L);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L, out);
@@ -169,7 +169,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
     if (op == ZC_OVF_OP_BOOL_ENUM) {
         fprintf(out, "\tli\t%s, 1\n", BE(c)->core.get_hw_reg_name(29));
         fprintf(out, "\tbleu\t%s, %s, %s\n", rn, BE(c)->core.get_hw_reg_name(29), L);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L, out);
@@ -184,12 +184,12 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         snprintf(L2, sizeof L2, ".Lovf_%u", (unsigned)lbl2);
         fprintf(out, "\tli\t%s, %d\n", BE(c)->core.get_hw_reg_name(29), width * 8);
         fprintf(out, "\tbge\t%s, zero, %s\n", rn, L);   /* res >= 0: no trap */
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);                   /* unimp: res < 0 */
         BE(c)->core.emit_label_asm(c, L, out);               /* L: */
         fprintf(out, "\tblt\t%s, %s, %s\n", rn, BE(c)->core.get_hw_reg_name(29), L2); /* res < W: no trap */
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);                   /* unimp: res >= W */
         BE(c)->core.emit_label_asm(c, L2, out);              /* L2: */
@@ -200,7 +200,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         fprintf(out, "\tslli\t%s, %s, 32\n", BE(c)->core.get_hw_reg_name(28), rn);   /* t3 = res << 32 */
         fprintf(out, "\tsrai\t%s, %s, 32\n", BE(c)->core.get_hw_reg_name(28), BE(c)->core.get_hw_reg_name(28)); /* t3 = t3 >> 32 (arith) */
         fprintf(out, "\tbeq\t%s, %s, %s\n", rn, BE(c)->core.get_hw_reg_name(28), L); /* skip unimp if fits */
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);                   /* unimp */
         BE(c)->core.emit_label_asm(c, L, out);               /* L: */
@@ -212,7 +212,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
         fprintf(out, "\tmulh\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(28), an, bn);
         fprintf(out, "\tsrai\t%s, %s, %d\n", BE(c)->core.get_hw_reg_name(29), rn, asr_sh);
         fprintf(out, "\tbeq\t%s, %s, %s\n", BE(c)->core.get_hw_reg_name(28), BE(c)->core.get_hw_reg_name(29), L);   /* skip unimp if equal */
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, res, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);                   /* unimp */
         BE(c)->core.emit_label_asm(c, L, out);               /* L: */
@@ -228,7 +228,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
     }
     BE(c)->core.emit_and_asm(c, 28, 28, 29, out);            /* and t3, t3, t4 */
     fprintf(out, "\tbge\t%s, zero, %s\n", BE(c)->core.get_hw_reg_name(28), L); /* skip unimp if t3 >= 0 */
-    if (c->sanitize_report)
+    if (c->opts.sanitize_report)
         riscvasm_emit_san_report_block(c, res, width, op, out);
     BE(c)->core.emit_trap_asm(c, out);                       /* unimp */
     BE(c)->core.emit_label_asm(c, L, out);                   /* L: */
@@ -271,7 +271,7 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         const char *rn_hi = BE(c)->core.get_hw_reg_name(rhi);
         fprintf(out, "\tor\tt0, %s, %s\n", rn_lo, rn_hi);
         fprintf(out, "\tbne\tt0, zero, %s\n", Lskip);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, Lskip, out);
@@ -280,7 +280,7 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
     if (op == ZC_OVF_OP_VLA_BOUND) {
         const char *rn_lo = BE(c)->core.get_hw_reg_name(rlo);
         fprintf(out, "\tbgt\t%s, zero, %s\n", rn_lo, Lskip);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, Lskip, out);
@@ -290,7 +290,7 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         const char *rn_lo = BE(c)->core.get_hw_reg_name(rlo);
         fprintf(out, "\tli\tt5, 1\n");
         fprintf(out, "\tbleu\t%s, t5, %s\n", rn_lo, Lskip);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, Lskip, out);
@@ -303,12 +303,12 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         snprintf(L2, sizeof L2, ".Lovf_%u", (unsigned)lbl2);
         fprintf(out, "\tli\tt5, %d\n", width * 8);
         fprintf(out, "\tbge\t%s, zero, %s\n", rn_lo, Lskip);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, Lskip, out);
         fprintf(out, "\tblt\t%s, t5, %s\n", rn_lo, L2);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, L2, out);
@@ -322,7 +322,7 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         fprintf(out, "\txor\tt2, %s, %s\n", bn_hi, rn_hi);
         fprintf(out, "\tand\tt0, t0, t2\n");
         fprintf(out, "\tbge\tt0, zero, %s\n", Lskip);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, Lskip, out);
@@ -336,7 +336,7 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         fprintf(out, "\txor\tt2, %s, %s\n", an_hi, bn_hi);
         fprintf(out, "\tand\tt0, t0, t2\n");
         fprintf(out, "\tbge\tt0, zero, %s\n", Lskip);
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, Lskip, out);
@@ -375,7 +375,7 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         fprintf(out, "\tsrai\tt2, %s, 31\n", rn_hi);
         fprintf(out, "\tbeq\tt0, t2, %s\n", Lskip);
 
-        if (c->sanitize_report)
+        if (c->opts.sanitize_report)
             riscvasm_emit_san_report_block(c, rlo, width, op, out);
         BE(c)->core.emit_trap_asm(c, out);
         BE(c)->core.emit_label_asm(c, Lskip, out);

@@ -54,7 +54,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
 
         ZeroCCSym *sym = zero_cc_find_local(c, name);
         if (sym && !sym->is_extern) {
-            if ((c->lto_mode || c->opt_level >= OPT_LEVEL_O2) && c->lowering.inlining.active_depth == 0 &&
+            if ((c->lto_mode || c->opts.opt_level >= OPT_LEVEL_O2) && c->lowering.inlining.active_depth == 0 &&
                 sym->is_param && sym->param_reg_idx >= 0 && sym->param_reg_idx < 16) {
                 ZeroCCFunction *cur_fn = zero_cc_get_current_fn(c);
                 if (cur_fn && cur_fn->lto_param_is_const[sym->param_reg_idx] &&
@@ -184,7 +184,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                  * 64-bit width (sign/zero per type) so overflowed values
                  * compare and store correctly. No-op for ptr/8-byte. */
                 zero_cc_emit_int_extend(c, temp, &sym->type);
-                if (c->sanitize_bool && sym->type.tag == TYPE_BOOL) {
+                if (c->opts.sanitize_bool && sym->type.tag == TYPE_BOOL) {
                     ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)temp,
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                         .imm = ZC_OVF_OP_BOOL_ENUM, .label_idx = 0, .width = 4});
@@ -281,7 +281,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 /* Width-aware loads zero-extend; complete sign extension
                  * for signed narrow ints (e.g. `int g=-1`). */
                 zero_cc_emit_int_extend(c, val_temp, &gv->type);
-                if (c->sanitize_bool && gv->type.tag == TYPE_BOOL) {
+                if (c->opts.sanitize_bool && gv->type.tag == TYPE_BOOL) {
                     ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)val_temp,
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                         .imm = ZC_OVF_OP_BOOL_ENUM, .label_idx = 0, .width = 4});

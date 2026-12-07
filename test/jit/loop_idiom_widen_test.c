@@ -38,7 +38,7 @@ int main(void) {
         "}\n";
 
     ZeroCCCompiler *comp = calloc(1, sizeof(ZeroCCCompiler));
-    comp->opt_level = OPT_LEVEL_O2;
+    comp->opts.opt_level = OPT_LEVEL_O2;
     char *prep = zero_cc_preprocess(src, NULL);
     zero_cc_tokenize_c99(prep, comp);
     free(prep);

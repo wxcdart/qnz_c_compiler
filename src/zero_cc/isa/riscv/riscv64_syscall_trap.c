@@ -206,7 +206,7 @@ void riscv64_emit_san_report_block(ZeroCCCompiler *c, int res,
 void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,
                                   int width, int op) {
     bool is64 = (c->isa == ISA_RISCV64);
-    int skip = c->sanitize_report ? 24 : 8;  /* -fsanitize-trap block + unimp */
+    int skip = c->opts.sanitize_report ? 24 : 8;  /* -fsanitize-trap block + unimp */
     /* Follow-on (Sprint 166): div-by-zero / shift-count checks.
      * The divisor/count temp is carried in temp_dest (`res`; src1 is
      * TEMP_NONE for these ops); the check precedes the div/shift, so `res`
@@ -216,14 +216,14 @@ void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,
         op == ZC_OVF_OP_NULL_PTR || op == ZC_OVF_OP_PTR_OVERFLOW) {
         /* bne res, zero, skip; unimp  (trap if divisor/ptr == 0) */
         riscv_emit_u32(c, rv64_B(RV_REG(res), 0, 1, skip));
-        if (c->sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
         riscv_emit_u32(c, 0xC0001073u);
         return;
     }
     if (op == ZC_OVF_OP_VLA_BOUND) {
         /* blt zero, res, skip: res > 0 (bgt res, zero) */
         riscv_emit_u32(c, rv64_B(0, RV_REG(res), 4, skip));
-        if (c->sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
         riscv_emit_u32(c, 0xC0001073u);
         return;
     }
@@ -231,7 +231,7 @@ void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,
         /* li t4, 1; bgeu t4, res, skip: res <= 1 (bleu res, t4) */
         riscv_emit_u32(c, rv64_I(RV_REG(29), 0, 0, 1, 0x13));
         riscv_emit_u32(c, rv64_B(RV_REG(29), RV_REG(res), 7, skip));
-        if (c->sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
         riscv_emit_u32(c, 0xC0001073u);
         return;
     }
@@ -242,10 +242,10 @@ void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,
          * Branch funct3: BEQ=0 BNE=1 BLT=4 BGE=5. */
         riscv_emit_u32(c, rv64_I(RV_REG(29), 0, 0, width * 8, 0x13));     /* li t4, W */
         riscv_emit_u32(c, rv64_B(RV_REG(res), 0, 5, skip));               /* bge res, zero: res >= 0 */
-        if (c->sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
         riscv_emit_u32(c, 0xC0001073u);                                    /* unimp: res < 0 */
         riscv_emit_u32(c, rv64_B(RV_REG(res), RV_REG(29), 4, skip));       /* blt res, t4: res < W */
-        if (c->sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
         riscv_emit_u32(c, 0xC0001073u);                                    /* unimp: res >= W */
         return;
     }
@@ -254,7 +254,7 @@ void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,
         riscv_emit_u32(c, rv64_I(RV_REG(28), RV_REG(res), 1, 32, 0x13));     /* slli t3, res, 32 */
         riscv_emit_u32(c, rv64_I(RV_REG(28), RV_REG(28), 5, 0x400 | 32, 0x13)); /* srai t3, t3, 32 */
         riscv_emit_u32(c, rv64_B(RV_REG(res), RV_REG(28), 0, skip));        /* beq res, t3: fits */
-        if (c->sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
         riscv_emit_u32(c, 0xC0001073u);                                     /* unimp */
         return;
     }
@@ -266,7 +266,7 @@ void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,
         riscv_emit_u32(c, rv64_R(RV_REG(28), RV_REG(a), RV_REG(b), 1, 1));            /* mulh t3, a, b */
         riscv_emit_u32(c, rv64_I(RV_REG(29), RV_REG(res), 5, 0x400 | asr_sh, 0x13));  /* srai t4, res, sh */
         riscv_emit_u32(c, rv64_B(RV_REG(28), RV_REG(29), 0, skip));                   /* beq t3, t4: equal */
-        if (c->sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
+        if (c->opts.sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
         riscv_emit_u32(c, 0xC0001073u);                                              /* unimp */
         return;
     }
@@ -280,7 +280,7 @@ void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,
     }
     riscv_emit_u32(c, rv64_R(RV_REG(28), RV_REG(28), RV_REG(29), 7, 0));              /* and t3, t3, t4 */
     riscv_emit_u32(c, rv64_B(RV_REG(28), 0, 5, skip));                                /* bge t3, zero: no overflow */
-    if (c->sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
+    if (c->opts.sanitize_report) riscv64_emit_san_report_block(c, res, width, op);
     riscv_emit_u32(c, 0xC0001073u);                                                  /* unimp */
 }
 
