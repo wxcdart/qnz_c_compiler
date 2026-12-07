@@ -86,7 +86,7 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
      * area, slot k at [sp + k*8]. FP slots use the 64-bit d-precision store
      * (float args read back as their low 32 bits by the callee). */
     int n_stack = 0;
-    int stack_pos_list[IR_CALL_MAX_ARGS];
+    int stack_pos_list[IR_CALL_MAX_ARGS] = {0};
     for (int i = 0; i < arg_count && i < IR_CALL_MAX_ARGS; i++) {
         int arg_pos = stack_pos ? stack_pos[i] : 255;
         if (arg_pos < 255 && arg_pos < IR_CALL_MAX_ARGS) {
