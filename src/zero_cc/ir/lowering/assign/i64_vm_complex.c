@@ -56,7 +56,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             if (shift64) {
                                 /* shift count is 32-bit (trunc a 64-bit count) */
                                 rv = lower_expr(c, arena, node->right);
-                                if (c->last_expr_is_64) {
+                                if (c->expr.is_64) {
                                     int t = zc_alloc_temp(c);
                                     ir_emit_trunc64_32(c, t, rv);
                                     rv = t;
@@ -104,8 +104,8 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             }
                         }
                         ir_emit_store64(c, val, target, 0);
-                        c->last_expr_is_float = 0;
-                        c->last_expr_is_64 = 1;  /* the stored value is 64-bit */
+                        c->expr.is_float = 0;
+                        c->expr.is_64 = 1;  /* the stored value is 64-bit */
                         { *res = val; return true; }
                     }
                 }
@@ -149,7 +149,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     ir_emit_mov_imm(c, n_v, (int32_t)vla_v->size);
                 }
                 zero_cc_emit_vla_struct_copy(c, dst_v, src_v, n_v);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 { *res = src_v; return true; }
             }
         }
@@ -260,7 +260,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             ir_emit_store_64(c, lic, sa3);
                         }
                     }
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     int zt = zc_alloc_temp(c); ir_emit_mov_imm(c, zt, 0);
                     { *res = zt; return true; }
                 }
@@ -321,7 +321,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         }
                         int prv = lower_expr(c, arena, node->right);
                         if (pel_is_fp) {
-                            if (c->last_expr_is_float) {
+                            if (c->expr.is_float) {
                                 if (pesz == 4) ir_emit_vstoress(c, (uint32_t)paddr, (uint32_t)prv);
                                 else ir_emit_vstoresd(c, (uint32_t)paddr, (uint32_t)prv);
                                 { *res = prv; return true; }
@@ -329,12 +329,12 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                                 int pdv = zc_emit_int_to_double(c, prv, rhs_ti_a);
                                 if (pesz == 4) ir_emit_vstoress(c, (uint32_t)paddr, (uint32_t)pdv);
                                 else ir_emit_vstoresd(c, (uint32_t)paddr, (uint32_t)pdv);
-                                c->last_expr_is_float = 1;
+                                c->expr.is_float = 1;
                                 { *res = pdv; return true; }
                             }
                         } else {
                             int piv = prv;
-                            if (c->last_expr_is_float) {
+                            if (c->expr.is_float) {
                                 piv = zc_alloc_temp(c);
                                 ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = piv,
                                     .temp_src1 = prv, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
@@ -343,7 +343,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             else if (pesz == 2) ir_emit_store_16(c, piv, paddr);
                             else if (pesz == 4) ir_emit_store_32(c, piv, paddr);
                             else ir_emit_store_64(c, piv, paddr);
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                             { *res = piv; return true; }
                         }
                     }
@@ -408,13 +408,13 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 }
 
                 int rv = lower_expr(c, arena, node->right);
-                bool rv_is_float = c->last_expr_is_float;
+                bool rv_is_float = c->expr.is_float;
                 int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
                 if (rhs_cx) {
-                    if (c->last_cx_valid && (size_t)c->last_cx_esz == rhs_esz) {
-                        rh = c->last_cx_rr;
-                        li = c->last_cx_ri;
-                        c->last_cx_valid = 0;
+                    if (c->expr.cx_valid && (size_t)c->expr.cx_esz == rhs_esz) {
+                        rh = c->expr.cx_rr;
+                        li = c->expr.cx_ri;
+                        c->expr.cx_valid = 0;
                     } else if (rhs_is_fp) {
                         if (rhs_esz == 4) { ir_emit_vloadss(c, rh, (uint32_t)rv); int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4); int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2); ir_emit_vloadss(c, li, (uint32_t)a2); }
                         else { ir_emit_vloadsd(c, rh, (uint32_t)rv); int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 8); int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2); ir_emit_vloadsd(c, li, (uint32_t)a2); }
@@ -505,19 +505,19 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             ir_emit_store_64(c, li, sa3);
                         }
                     }
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     { *res = target_addr; return true; }
                 } else {
                     /* scalar LHS = complex RHS: real half */
                     (void)li;
                     if (lhs_ti && (lhs_ti->kind == TYPE_KIND_FLOAT || lhs_ti->kind == TYPE_KIND_DOUBLE)) {
                         if (rhs_is_fp) {
-                            c->last_expr_is_float = 1;
+                            c->expr.is_float = 1;
                             { *res = rh; return true; }
                         } else {
                             int fd = zc_alloc_temp(c);
                             ir_emit_cvtsi2sd(c, (uint32_t)fd, (uint32_t)rh);
-                            c->last_expr_is_float = 1;
+                            c->expr.is_float = 1;
                             { *res = fd; return true; }
                         }
                     }
@@ -526,10 +526,10 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         int zt2 = zc_alloc_temp(c);
                         ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = zt2,
                             .temp_src1 = rh, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         { *res = zt2; return true; }
                     } else {
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         { *res = rh; return true; }
                     }
                 }

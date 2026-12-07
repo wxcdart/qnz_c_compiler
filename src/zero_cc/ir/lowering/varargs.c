@@ -106,7 +106,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
             }
         }
 
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return VREG_0;
 }
 
@@ -179,7 +179,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         ir_emit_label(c, ok_lbl);
                     }
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return result_v;
             }
         }
@@ -216,7 +216,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int ho2 = zc_alloc_temp(c); ir_emit_add(c, ho2, result_w, psz);
                 ir_emit_store_64(c, ho2, a_ov);
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return result_w;
         }
         /* x86-64 System V: va_arg(ap, __float128) (quad model). The
@@ -264,7 +264,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_store_64(c, ho2, a_ov);
                 ir_emit_label(c, en_l);
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return result_v;
         }
         if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 && c->isa == ISA_X86_64 &&
@@ -305,7 +305,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_store_64(c, ho2, a_ov);
                 ir_emit_label(c, en_l);
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return result_v;
         }
         if (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_ARM32 ||
@@ -455,8 +455,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_label(c, end_label);
                 }
             }
-            c->last_expr_is_float = is_fp ? 1 : 0;
-            c->last_expr_is_64 = (is_8byte && !is_fp) ? 1 : 0;
+            c->expr.is_float = is_fp ? 1 : 0;
+            c->expr.is_64 = (is_8byte && !is_fp) ? 1 : 0;
             return result_temp;
         }
         /* x86-64 System V / AAPCS64: va_arg(ap, _Float16) reads the FP
@@ -530,7 +530,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     int ho2 = zc_alloc_temp(c);
                     ir_emit_add(c, ho2, ho, inc);
                     ir_emit_store_64(c, (uint32_t)ho2, (uint32_t)addr_ovf_field);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return result_temp;
                 }
                 /* psABI (>16B struct va_arg): the caller passed ONE hidden
@@ -720,7 +720,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             }
             /* _Decimal32's result is a BID pattern in an integer temp,
              * not an FP value (its kind is FLOAT, so is_fp is set). */
-            c->last_expr_is_float = is_fp && !is_dec32_va;
+            c->expr.is_float = is_fp && !is_dec32_va;
         } else {
             /* No identifiable va_list - legacy single-pointer
              * behaviour (dereference and bump) as a fallback. */
@@ -730,7 +730,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             ir_emit_mov_imm(c, eight_temp, 8);
             int new_ap_temp = zc_alloc_temp(c);
             ir_emit_add(c, new_ap_temp, ap_temp, eight_temp);
-            c->last_expr_is_float = is_fp;
+            c->expr.is_float = is_fp;
         }
         return result_temp;
 }

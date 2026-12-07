@@ -49,7 +49,7 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     return true;
                 }
                 ir_emit_syscall(c, sys_arg_count, sys_arg_temps);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = VREG_0;
                 return true;
             }
@@ -75,7 +75,7 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     return true;
                 }
                 ir_emit_clone(c, clone_arg_count, clone_arg_temps);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = VREG_0;
                 return true;
             }
@@ -266,7 +266,7 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         break;
                     }
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = res_temp;
                 return true;
             }

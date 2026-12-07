@@ -127,6 +127,47 @@ typedef struct ZeroCCAsmState {
     size_t operand_cap;
 } ZeroCCAsmState;
 
+/* Sprint 387: expression lowering and parsing state, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCExprState {
+    int is_float;
+    /* _Float16 double model: the most recent zc_emit_cvth2d widening
+     * (bits temp -> double temp). A consumer that needs to narrow the
+     * SAME value back (the _Float16 return path) can reuse the bits
+     * temp directly - narrowing a just-widened half is the identity,
+     * and routing it through the cvtd2h helper makes the helper's own
+     * definition (zero_rt __truncdfhf2) call itself. TEMP_NONE when no
+     * widening is live; the return path clears it before evaluating
+     * the return expression so a stale record cannot match. */
+    int half_bits_temp;
+    int half_value_temp;
+    /* Complex numbers (Sprint 227): temps holding the real and imaginary parts
+     * of the most recent lower_expr if it produced a complex value in registers. */
+    int cx_valid;
+    int cx_rr;
+    int cx_ri;
+    int cx_esz;
+    /* GNU __int128 (Sprint 109): 1 if the most recent lower_expr produced a
+     * 128-bit (lo,hi) GPR128 value (a 128-bit local/global load, a 128-bit
+     * arithmetic binop/unop, or a 128-bit cast); 0 if it produced a plain
+     * 64-bit temp (a constant, a narrow value, a boolean, ...). Consumers
+     * (assignment, binop) use it to decide whether to widen to GPR128. */
+    int is_128;
+    /* Sprint 170 (rv32 i64): 1 if the most recent lower_expr produced a
+     * 64-bit (lo,hi) GPR64 value (a 64-bit local/global load, a 64-bit
+     * arithmetic binop/unop, or a 64-bit cast) on --target riscv32; 0
+     * otherwise (a 32-bit temp, a constant, a pointer, ...). Mirrors
+     * is_128 but for the 64-bit pair ops. Consumers (assignment,
+     * binop) use it to decide whether to emit *64 pair ops. Always 0 on
+     * non-rv32 targets. */
+    int is_64;
+    /* Pointer stars consumed by the most recent zero_cc_parse_type_name
+     * call (declarator stars immediately following the base specifier,
+     * e.g. the `*` in `char *a, *b;`).  Multi-declarator parsing uses this
+     * to recover the pre-star base type. */
+    int type_ptr_depth;
+    int depth;                             /* Expression parser recursion depth counter */
+} ZeroCCExprState;
+
 /* Sprint 383: DWARF debug info state, grouped out of ZeroCCCompiler. */
 typedef struct ZeroCCDwarfState {
     int enabled;                           /* 1 = emit DWARF debug info (-g) */
@@ -141,42 +182,7 @@ typedef struct ZeroCCCompiler {
     ZeroCCToken *tokens;
     size_t token_count;
     size_t token_pos;
-    int last_expr_is_float;
-    /* _Float16 double model: the most recent zc_emit_cvth2d widening
-     * (bits temp -> double temp). A consumer that needs to narrow the
-     * SAME value back (the _Float16 return path) can reuse the bits
-     * temp directly - narrowing a just-widened half is the identity,
-     * and routing it through the cvtd2h helper makes the helper's own
-     * definition (zero_rt __truncdfhf2) call itself. TEMP_NONE when no
-     * widening is live; the return path clears it before evaluating
-     * the return expression so a stale record cannot match. */
-    int last_half_bits_temp;
-    int last_half_value_temp;
-    /* Complex numbers (Sprint 227): temps holding the real and imaginary parts
-     * of the most recent lower_expr if it produced a complex value in registers. */
-    int last_cx_valid;
-    int last_cx_rr;
-    int last_cx_ri;
-    int last_cx_esz;
-    /* GNU __int128 (Sprint 109): 1 if the most recent lower_expr produced a
-     * 128-bit (lo,hi) GPR128 value (a 128-bit local/global load, a 128-bit
-     * arithmetic binop/unop, or a 128-bit cast); 0 if it produced a plain
-     * 64-bit temp (a constant, a narrow value, a boolean, ...). Consumers
-     * (assignment, binop) use it to decide whether to widen to GPR128. */
-    int last_expr_is_128;
-    /* Sprint 170 (rv32 i64): 1 if the most recent lower_expr produced a
-     * 64-bit (lo,hi) GPR64 value (a 64-bit local/global load, a 64-bit
-     * arithmetic binop/unop, or a 64-bit cast) on --target riscv32; 0
-     * otherwise (a 32-bit temp, a constant, a pointer, ...). Mirrors
-     * last_expr_is_128 but for the 64-bit pair ops. Consumers (assignment,
-     * binop) use it to decide whether to emit *64 pair ops. Always 0 on
-     * non-rv32 targets. */
-    int last_expr_is_64;
-    /* Pointer stars consumed by the most recent zero_cc_parse_type_name
-     * call (declarator stars immediately following the base specifier,
-     * e.g. the `*` in `char *a, *b;`).  Multi-declarator parsing uses this
-     * to recover the pre-star base type. */
-    int last_type_ptr_depth;
+    ZeroCCExprState expr;                  /* state carried between lower_expr and its consumers */
 
     bool is_win64_abi;
 
@@ -368,7 +374,6 @@ typedef struct ZeroCCCompiler {
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     ZeroCCJitState jit;                   /* --run JIT settings (mode, argc, argv) */
     bool zerocc_rt_linked;                /* output link includes ZeroCC's runtime ABI */
-    int expr_depth;                       /* Expression parser recursion depth counter */
 
     ZeroCCDiagState diag;                 /* error flag, messages and pragma state */
 

@@ -1283,7 +1283,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
              * call-site expander re-lowers the body in the CALLER's context, where the
              * callee's parse-time state is unavailable or collides:
              *  - no float/double params or return (param temps carry no FP class; the
-             *    param-substitution path forces last_expr_is_float=0, so FP params/
+             *    param-substitution path forces expr.is_float=0, so FP params/
              *    returns miscompile at -O2),
              *  - no local declarations in the body (locals are registered at parse
              *    time in the callee's per-function table; at the call site they lower
@@ -1294,7 +1294,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
              *  Real calls from the inlined body, struct params/returns <=8B, multiple
              *  returns, and nested inlining (depth < 2) are verified safe.
              *  Sprint 110: 128-bit scalar params/returns are safe to inline - the
-             *  inlined param substitution sets last_expr_is_128, the arg loop
+             *  inlined param substitution sets expr.is_128, the arg loop
              *  normalizes 128-bit width, and the inlined return widens + MOV128s
              *  into the target temp. */
             bool uses_va_arg_pack = fn->is_variadic && fn_inline &&

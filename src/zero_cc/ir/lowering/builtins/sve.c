@@ -27,7 +27,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     ZeroCCASTNode *arg4 = arg4_ref ? zero_cc_ast_get(arena, arg4_ref) : NULL;
     ASTRef arg5_ref = arg4 ? arg4->next : AST_NULL;
     (void)arg3; (void)arg4; (void)arg5_ref;
-    c->last_expr_is_float = 0;
+    c->expr.is_float = 0;
 
     if (strcmp(sve_name, "plog") == 0) return zc_sve_plog_lower(c, arena, (int)zc_get_imm_arg(arena, arg0_ref), arg1_ref, arg2_ref, arg3_ref, out_temp);
 
@@ -154,7 +154,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_label(c, l_skip);
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -217,7 +217,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int dst_elem = zc_simd_lane_addr(c, res_addr, (size_t)i * 4);
             ir_emit_vstoress(c, dst_elem, val_t);
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -229,7 +229,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int dst_elem = zc_simd_lane_addr(c, res_addr, (size_t)i * 8);
             ir_emit_vstoresd(c, dst_elem, val_t);
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -335,7 +335,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_label(c, l_skip);
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -368,7 +368,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_store_32(c, vr, sr);
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -451,7 +451,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                .temp_src1 = (uint32_t)va, .imm = esz, .imm64 = is_fp, .cond = 1,
                                .flags_out = 0xFF, .flags_in = 0xFF});
             if (is_fp) {
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
                 *out_temp = vr;
             } else {
                 int slot = zc_simd_alloc_res128(c, NULL);
@@ -520,7 +520,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_label(c, l_skip);
             }
         }
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         *out_temp = res;
         return true;
     }
@@ -578,7 +578,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_store_32(c, vres, lr);
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }

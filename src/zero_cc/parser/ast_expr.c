@@ -897,7 +897,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             }
             c->token_pos = cast_start;
         }
-        if (c->expr_depth >= 150) {
+        if (c->expr.depth >= 150) {
             diag_report_error_at_token(c, "expression nesting depth exceeds parser limit");
             c->diag.had_error = 1;
             c->token_pos++;
@@ -905,7 +905,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         }
 
         c->token_pos++;
-        c->expr_depth++;
+        c->expr.depth++;
         /* C99 6.5.9: a parenthesized expression must contain an expression.
          * `()` is not a valid expression — GCC: "expected expression before
          * ')' token". Rejecting it at the parse level (Sprint 151 side
@@ -914,12 +914,12 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) {
             diag_report_error_at_token(c, "expected expression before ')' token");
             c->diag.had_error = 1;
-            c->expr_depth--;
+            c->expr.depth--;
             c->token_pos++; /* consume ')' */
             return AST_NULL;
         }
         ASTRef inner = parse_expr_ast_internal(c, arena);
-        c->expr_depth--;
+        c->expr.depth--;
         if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) {
             c->token_pos++;
         }

@@ -22,9 +22,9 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 if (zero_cc_lto_read_const_global_bytes(agv, aotu, aoff, asz, &const_val)) {
                     int temp = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, temp, const_val);
-                    c->last_expr_is_float = 0;
-                    c->last_expr_is_128 = 0;
-                    c->last_expr_is_64 = (asz == 8);
+                    c->expr.is_float = 0;
+                    c->expr.is_128 = 0;
+                    c->expr.is_64 = (asz == 8);
                     return temp;
                 }
             }
@@ -167,7 +167,7 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             /* Array element is an array (e.g. a[i] in a[i][j]) or a struct/union/complex (e.g. p[i][j] in p[i][j].x).
              * In C, array expressions decay to pointers to their elements, and composite elements
              * in lvalue/member contexts need the address directly without loading. */
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return addr_temp;
         }
         if (!elem_ti) {
@@ -175,7 +175,7 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             if (ln && ln->tag == NODE_IDENT) {
                 const ZeroCCType *zt = find_ident_zero_type(c, ln->s.str);
                 if (zt && zt->base && zero_cc_type_is_complex(zt->base)) {
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return addr_temp;
                 }
             }
@@ -199,23 +199,23 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
         if (elem_ti && elem_ti->is_decimal && elem_ti->dec_width == 32 && zc_dec_active(c)) {
             /* _Decimal32 element: raw BID pattern load. */
             ir_emit_load_32(c, result_temp, addr_temp);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
         } else if (is_elem_float) {
             if (elem_size == 4) {
                 ir_emit_vloadss(c, (uint32_t)result_temp, (uint32_t)addr_temp);
             } else {
                 ir_emit_vloadsd(c, (uint32_t)result_temp, (uint32_t)addr_temp);
             }
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
         } else if (elem_size == 16 || (elem_ti && elem_ti->kind == TYPE_KIND_INT128)) {
             ir_emit_load128(c, result_temp, addr_temp);
-            c->last_expr_is_float = 0;
-            c->last_expr_is_128 = 1;
+            c->expr.is_float = 0;
+            c->expr.is_128 = 1;
         } else if (zc_target_is_32bit(c) &&
                    (elem_size == 8 || (elem_ti && elem_ti->kind == TYPE_KIND_LONG))) {
             ir_emit_load64(c, result_temp, addr_temp, 0);
-            c->last_expr_is_float = 0;
-            c->last_expr_is_64 = 1;
+            c->expr.is_float = 0;
+            c->expr.is_64 = 1;
         } else {
             if (elem_size == 1) {
                 ir_emit_load_byte(c, result_temp, addr_temp);
@@ -236,7 +236,7 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     }
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
         }
         return result_temp;
 }

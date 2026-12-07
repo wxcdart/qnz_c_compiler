@@ -1597,7 +1597,7 @@ static inline bool zero_cc_generic_select_span(ZeroCCCompiler *c, size_t *pos,
 static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
     // Handle parentheses
     bool lparen = false;
-    if (c->last_type_ptr_depth != 0) c->last_type_ptr_depth = 0;
+    if (c->expr.type_ptr_depth != 0) c->expr.type_ptr_depth = 0;
     if (c->tokens[c->token_pos].type == TK_LPAREN) {
         lparen = true;
         c->token_pos++;
@@ -1881,7 +1881,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
             !named_declarator) {
             int added_ptrs = 0;
             zc_parse_paren_declarator_ex(c, &c->token_pos, &ty, &added_ptrs);
-            c->last_type_ptr_depth += added_ptrs;
+            c->expr.type_ptr_depth += added_ptrs;
             did_paren = true;
         }
         int star_waits = 0;
@@ -1890,7 +1890,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
         while (c->tokens[c->token_pos].type == TK_STAR) {
             star_waits++;
             ty = zero_cc_type_ptr(&ty);
-            c->last_type_ptr_depth++;
+            c->expr.type_ptr_depth++;
             c->token_pos++;
             zc_apply_qual_mask(&ty, zc_consume_qualifiers(c, &c->token_pos));
             {

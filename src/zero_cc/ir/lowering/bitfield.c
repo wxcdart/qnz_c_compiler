@@ -229,8 +229,8 @@ int assign_member_bitfield(ZeroCCCompiler *c,
         ir_emit_or128(c, combined, cleared, bits);
         if (sso_be) combined = zc_emit_unit_bswap128(c, combined);
         ir_emit_store128(c, combined, addr_temp);
-        c->last_expr_is_float = 0;
-        c->last_expr_is_128 = 1;
+        c->expr.is_float = 0;
+        c->expr.is_128 = 1;
         return field_val;
     }
 
@@ -341,6 +341,6 @@ int assign_member_bitfield(ZeroCCCompiler *c,
     if (is_64) ir_emit_store_64(c, combined_temp, addr_temp);
     else ir_emit_store_32(c, combined_temp, addr_temp);
 
-    c->last_expr_is_float = 0;
+    c->expr.is_float = 0;
     return field_val;
 }

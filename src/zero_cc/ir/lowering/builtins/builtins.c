@@ -224,7 +224,7 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     if (is_elem_fp) {
                         if (esz == 4) ir_emit_vloadss(c, (uint32_t)res, (uint32_t)base);
                         else ir_emit_vloadsd(c, (uint32_t)res, (uint32_t)base);
-                        c->last_expr_is_float = 1;
+                        c->expr.is_float = 1;
                     } else {
                         if (esz == 1) ir_emit_load_byte(c, res, base);
                         else if (esz == 2) ir_emit_load_16(c, res, base);
@@ -235,7 +235,7 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             else if (esz == 2) ir_emit_sext(c, res, 16);
                             else if (esz == 4) ir_emit_sext(c, res, 32);
                         }
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     }
                     *out_temp = res;
                     return true;
@@ -313,7 +313,7 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     ir_emit_store_64(c, neg_li, res_a2);
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
             }

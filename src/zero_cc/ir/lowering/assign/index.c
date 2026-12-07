@@ -80,7 +80,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
              * temp is not the value (c-torture pr66233: `v[i] = (float)i;`
              * into `unsigned int v[]`). right_is_float was captured right
              * after the RHS lowered; the LHS lowering below clobbers
-             * c->last_expr_is_float. */
+             * c->expr.is_float. */
             if (right_is_float && !(elem_ti && type_is_floating(elem_ti))) {
                 int it = zc_alloc_temp(c);
                 ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)right_temp);
@@ -89,7 +89,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     else ir_emit_sext(c, it, (int)elem_size);
                 }
                 right_temp = it;
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
             }
             if (is_compound) {
                 /* C11 6.5.16.1: floating-point compound on an array element
@@ -200,7 +200,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     ir_emit_add(c, zaddr, addr_temp, o8);
                     ir_emit_store_64(c, (uint32_t)z8, (uint32_t)zaddr);
                 }
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
             } else {
                 bool is_elem_struct = (elem_ti && (elem_ti->kind == TYPE_KIND_STRUCT || elem_ti->kind == TYPE_KIND_UNION || type_is_vector(elem_ti)));
                 if (!is_elem_struct) {
@@ -214,7 +214,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 }
                 if (is_elem_struct && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, elem_size, node->right, right_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     { *res = (elem_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (elem_size == 1) {
@@ -226,7 +226,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 } else {
                     ir_emit_store_64(c, right_temp, addr_temp);
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
             }
             lower_extend_narrow(c, right_temp, elem_ti);
             { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }

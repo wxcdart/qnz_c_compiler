@@ -21,23 +21,23 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             int addr_temp = zc_alloc_temp(c);
             ir_emit_global_addr(c, addr_temp, gv);
             if (sym->type.tag == TYPE_ARRAY) {
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return addr_temp;
             }
             if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
                 if (sym->type.size <= 8) {
                     int val_temp = zc_alloc_temp(c);
                     ir_emit_load(c, val_temp, addr_temp, 0);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 } else if (sym->type.size <= 16) {
                     int val_temp = zc_alloc_temp(c);
                     ir_emit_load(c, val_temp, addr_temp, 0);
                     ir_emit_load(c, VREG_2, addr_temp, 8);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 } else {
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return addr_temp;
                 }
             }
@@ -51,7 +51,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             } else {
                 ir_emit_load(c, val_temp, addr_temp, 0);
             }
-            c->last_expr_is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
+            c->expr.is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
             return val_temp;
         }
         /* C99: zero-initialize entire object before designated/positional stores */
@@ -128,7 +128,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     ir_emit_load128(c, unit, addr_temp);
                     if (bf_sso) unit = zc_emit_unit_bswap128(c, unit);
                     int val128 = val_temp;
-                    if (!c->last_expr_is_128) {
+                    if (!c->expr.is_128) {
                         int ext = zc_alloc_temp(c);
                         if (bf_signed) ir_emit_sext64_128(c, ext, val_temp);
                         else ir_emit_zext64_128(c, ext, val_temp);
@@ -251,7 +251,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     int dst_t = zc_alloc_temp(c);
                     ir_emit_lea(c, dst_t, TEMP_NONE, abs_store_off);
                     zero_cc_emit_struct_copy_to_addr(c, arena, dst_t, real_sz, cur_ref, val_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     cur_ref = elem_node->next;
                     continue;
                 }
@@ -264,13 +264,13 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                      * so store the full 16-byte value. An FP element
                      * converts to int64 first; a narrower integer
                      * element widens (sign/zero per its type). */
-                    if (c->last_expr_is_float) {
+                    if (c->expr.is_float) {
                         int conv = zc_alloc_temp(c);
                         ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
                         val_temp = conv;
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     }
-                    if (!c->last_expr_is_128) {
+                    if (!c->expr.is_128) {
                         TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
                         int w128 = zc_alloc_temp(c);
                         if (eti && (eti->modifiers & TYPE_MOD_UNSIGNED))
@@ -282,8 +282,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     int addr_temp = zc_alloc_temp(c);
                     ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
                     ir_emit_store128(c, val_temp, addr_temp);
-                    c->last_expr_is_float = 0;
-                    c->last_expr_is_128 = 0;
+                    c->expr.is_float = 0;
+                    c->expr.is_128 = 0;
                     cur_ref = elem_node->next;
                     continue;
                 }
@@ -301,7 +301,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     int t128 = zc_alloc_temp(c);
                     ir_emit_load128(c, t128, obj);
                     ir_emit_store128(c, t128, addr_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     cur_ref = elem_node->next;
                     continue;
                 }
@@ -315,18 +315,18 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     int t128 = zc_alloc_temp(c);
                     ir_emit_load128(c, t128, obj);
                     ir_emit_store128(c, t128, addr_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     cur_ref = elem_node->next;
                     continue;
                 }
                 bool abs_is_float = zc_type_offset_is_float(&sym->type, abs_off);
-                if (abs_is_float && !c->last_expr_is_float) {
+                if (abs_is_float && !c->expr.is_float) {
                     val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), abs_sz == 4);
-                } else if (!abs_is_float && c->last_expr_is_float) {
+                } else if (!abs_is_float && c->expr.is_float) {
                     int conv = zc_alloc_temp(c);
                     ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
                     val_temp = conv;
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                 }
 
                 if (abs_sz == 1) {
@@ -342,7 +342,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
                     if (abs_is_float) {
                         ir_emit_vstoress(c, (uint32_t)addr_temp, (uint32_t)val_temp);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     } else {
                         ir_emit_store_32(c, val_temp, addr_temp);
                     }
@@ -351,9 +351,9 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         int addr_temp = zc_alloc_temp(c);
                         ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
                         ir_emit_vstoresd(c, (uint32_t)addr_temp, (uint32_t)val_temp);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     } else if (zc_store_i64_leaf32(c, elem_node, val_temp, abs_store_off, abs_sz)) {
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     } else {
                         ir_emit_store(c, val_temp, BE(c)->fp_reg, abs_store_off);
                     }
@@ -455,7 +455,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 int dst_t = zc_alloc_temp(c);
                 ir_emit_lea(c, dst_t, TEMP_NONE, store_offset);
                 zero_cc_emit_struct_copy_to_addr(c, arena, dst_t, elem_size, cur_ref, val_temp);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 idx++;
                 cur_ref = elem_node->next;
                 continue;
@@ -470,13 +470,13 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                                 zc_type_offset_is_decimal128(&sym->type, elem_offset);
             bool elem_is_i128 = elem_size == 16 &&
                                 zc_type_offset_is_int128(&sym->type, elem_offset);
-            if (!elem_is_f128 && !elem_is_d128 && elem_is_float && !c->last_expr_is_float) {
+            if (!elem_is_f128 && !elem_is_d128 && elem_is_float && !c->expr.is_float) {
                 val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), elem_size == 4);
-            } else if (!elem_is_f128 && !elem_is_d128 && !elem_is_float && c->last_expr_is_float) {
+            } else if (!elem_is_f128 && !elem_is_d128 && !elem_is_float && c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
                 val_temp = conv;
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
             }
             /* Float elements: width-correct VSTORESS/VSTORESD, not GPR stores. */
             if (elem_is_f128) {
@@ -500,13 +500,13 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 int t128 = zc_alloc_temp(c);
                 ir_emit_load128(c, t128, obj);
                 ir_emit_store128(c, t128, addr_temp);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
             } else if (elem_is_i128) {
                 /* __int128 leaf: store the full 16-byte value (the
                  * generic path stores only the low 8). An FP source
                  * was converted to int64 by the block above; a
                  * narrower integer source widens per its signedness. */
-                if (!c->last_expr_is_128) {
+                if (!c->expr.is_128) {
                     TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
                     int w128 = zc_alloc_temp(c);
                     if (eti && (eti->modifiers & TYPE_MOD_UNSIGNED))
@@ -518,8 +518,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 int addr_temp = zc_alloc_temp(c);
                 ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
                 ir_emit_store128(c, val_temp, addr_temp);
-                c->last_expr_is_float = 0;
-                c->last_expr_is_128 = 0;
+                c->expr.is_float = 0;
+                c->expr.is_128 = 0;
             } else if (elem_size == 1) {
                 int addr_temp = zc_alloc_temp(c);
                 ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
@@ -533,7 +533,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
                 if (elem_is_float) {
                     ir_emit_vstoress(c, (uint32_t)addr_temp, (uint32_t)val_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                 } else {
                     ir_emit_store_32(c, val_temp, addr_temp);
                 }
@@ -542,9 +542,9 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     int addr_temp = zc_alloc_temp(c);
                     ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
                     ir_emit_vstoresd(c, (uint32_t)addr_temp, (uint32_t)val_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                 } else if (zc_store_i64_leaf32(c, elem_node, val_temp, store_offset, elem_size)) {
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                 } else {
                     ir_emit_store(c, val_temp, BE(c)->fp_reg, store_offset);
                 }
@@ -555,20 +555,20 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
         if (sym->type.tag == TYPE_ARRAY) {
             int ptr_temp = zc_alloc_temp(c);
             ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return ptr_temp;
         } else if (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) {
             /* GNU vector compound literal: the value is in place; consumers
              * (binops, calls, assignments) read lanes through the address. */
             int ptr_temp = zc_alloc_temp(c);
             ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return ptr_temp;
         } else if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
             if (sym->type.size <= 8) {
                 int val_temp = zc_alloc_temp(c);
                 ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return val_temp;
             } else if (sym->type.size <= 16) {
                 int val_temp = zc_alloc_temp(c);
@@ -578,12 +578,12 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                  * — same convention as 9-16 byte struct returns and
                  * by-value argument marshaling. */
                 ir_emit_load(c, VREG_2, BE(c)->fp_reg, -(sym->stack_offset - 8));
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return val_temp;
             } else {
                 int ptr_temp = zc_alloc_temp(c);
                 ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return ptr_temp;
             }
         } else {
@@ -603,7 +603,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             } else {
                 ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return val_temp;
         }
 }

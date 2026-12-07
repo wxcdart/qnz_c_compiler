@@ -225,27 +225,27 @@ bool zc_type_offset_is_bf16(const ZeroCCType *t, size_t off) {
 
 /* Convert an initializer value to the _Float16 bit pattern (GPR int). */
 int zc_half_init_bits(ZeroCCCompiler *c, int val_temp) {
-    if (!c->last_expr_is_float) {
+    if (!c->expr.is_float) {
         int f = zc_alloc_temp(c);
         ir_emit_cvtsi2sd(c, (uint32_t)f, (uint32_t)val_temp);
         val_temp = f;
     }
     int b = zc_alloc_temp(c);
     zc_emit_cvtd2h(c, (uint32_t)b, (uint32_t)val_temp);
-    c->last_expr_is_float = 0;
+    c->expr.is_float = 0;
     return b;
 }
 
 /* Convert an initializer value to the __bf16 bit pattern (GPR int). */
 int zc_bf16_init_bits(ZeroCCCompiler *c, int val_temp) {
-    if (!c->last_expr_is_float) {
+    if (!c->expr.is_float) {
         int f = zc_alloc_temp(c);
         ir_emit_cvtsi2sd(c, (uint32_t)f, (uint32_t)val_temp);
         val_temp = f;
     }
     int b = zc_alloc_temp(c);
     zc_emit_cvtd2bf(c, (uint32_t)b, (uint32_t)val_temp);
-    c->last_expr_is_float = 0;
+    c->expr.is_float = 0;
     return b;
 }
 
@@ -406,8 +406,8 @@ void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
     if (be && (be->core.emit_fp_cvth2d || be->core.emit_fp_cvth2d_asm)) {
         ir_emit_cvth2d(c, dst, src);
         zc_cvth2d_snan_fixup(c, dst, src);
-        c->last_half_bits_temp = (int)src;
-        c->last_half_value_temp = (int)dst;
+        c->expr.half_bits_temp = (int)src;
+        c->expr.half_value_temp = (int)dst;
         return;
     }
     /* __extendhfdf2 takes an HFmode argument (libgcc signature): the
@@ -432,8 +432,8 @@ void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
     zc_note_fp_arg_helper_call(c, slot);
     ir_emit_fmov(c, dst, VREG_F0);
     zc_cvth2d_snan_fixup(c, dst, src);
-    c->last_half_bits_temp = (int)src;
-    c->last_half_value_temp = (int)dst;
+    c->expr.half_bits_temp = (int)src;
+    c->expr.half_value_temp = (int)dst;
 }
 
 /* ---------------------------------------------------------------------
@@ -535,8 +535,8 @@ void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
      * widens the loaded float) - no separate cvtss2sd, which would
      * re-read the double's low 32 bits as a float. */
     ir_emit_vloadss(c, dst, (uint32_t)addr);
-    c->last_half_bits_temp = (int)src;
-    c->last_half_value_temp = (int)dst;
+    c->expr.half_bits_temp = (int)src;
+    c->expr.half_value_temp = (int)dst;
 }
 
 /* ---------------------------------------------------------------------
@@ -818,17 +818,17 @@ int zc_emit_f128_from_int(ZeroCCCompiler *c, int int_temp, const TypeInfo *src_t
 
 int zc_f128_convert_temp(ZeroCCCompiler *c, int t, const TypeInfo *ti) {
     if (ti && ti->is_float128) {
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return t;
     }
-    if (c->last_expr_is_float) {
+    if (c->expr.is_float) {
         int r = (ti && ti->kind == TYPE_KIND_FLOAT)
                     ? zc_emit_f128_from_float(c, t)
                     : zc_emit_f128_from_double(c, t);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return r;
     }
-    if (c->last_expr_is_128) {
+    if (c->expr.is_128) {
         /* __int128 -> quad, composed exactly: hi * 2^64 + lo with the
          * signed high half and the unsigned low half. */
         int lo = zc_alloc_temp(c);
@@ -843,13 +843,13 @@ int zc_f128_convert_temp(ZeroCCCompiler *c, int t, const TypeInfo *ti) {
         a = zc_emit_f128_binop(c, "__multf3", a, scale);
         int b = zc_emit_f128_from_int(c, lo, &u64);
         int r = zc_emit_f128_binop(c, "__addtf3", a, b);
-        c->last_expr_is_128 = 0;
-        c->last_expr_is_float = 0;
+        c->expr.is_128 = 0;
+        c->expr.is_float = 0;
         return r;
     }
     {
         int r = zc_emit_f128_from_int(c, t, ti);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return r;
     }
 }
@@ -859,7 +859,7 @@ int zc_f128_convert_temp(ZeroCCCompiler *c, int t, const TypeInfo *ti) {
  * uses only dst_size/dst_unsigned). This is the implicit-conversion
  * counterpart of the explicit-cast dispatch in lowering/cast.c:
  * assignment, declaration initializers, returns and call arguments all
- * convert a quad source through here. Sets last_expr_is_float to the
+ * convert a quad source through here. Sets expr.is_float to the
  * result's form (1 for float/double/half/bf16 model values). */
 int zc_f128_convert_from(ZeroCCCompiler *c, int addr, int dst_kind,
                          size_t dst_size, bool dst_unsigned,
@@ -872,7 +872,7 @@ int zc_f128_convert_from(ZeroCCCompiler *c, int addr, int dst_kind,
         zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)d);
         int hr = zc_alloc_temp(c);
         zc_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         return hr;
     }
     if (dst_is_bf16) {
@@ -881,31 +881,31 @@ int zc_f128_convert_from(ZeroCCCompiler *c, int addr, int dst_kind,
         zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)d);
         int hr = zc_alloc_temp(c);
         zc_emit_cvtbf2d(c, (uint32_t)hr, (uint32_t)hb);
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         return hr;
     }
     switch (dst_kind) {
         case TYPE_KIND_DOUBLE: {
             int r = zc_emit_f128_to_double(c, addr);
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
             return r;
         }
         case TYPE_KIND_FLOAT: {
             int r = zc_emit_f128_to_float(c, addr);
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
             return r;
         }
         case TYPE_KIND_BOOL: {
             int r = zc_emit_f128_to_bool(c, addr);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return r;
         }
         case TYPE_KIND_VOID:
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return addr;
         default: {
             int r = zc_emit_f128_to_int_sz(c, addr, dst_size, dst_unsigned);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return r;
         }
     }
@@ -971,7 +971,7 @@ int zc_emit_dec_const(ZeroCCCompiler *c, int width, uint64_t lo, uint64_t hi) {
     if (width == 32) {
         int t = zc_alloc_temp(c);
         ir_emit_mov_imm(c, (uint32_t)t, (int64_t)(uint32_t)lo);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return t;
     }
     while (c->rodata_section.length % 8 != 0) zero_cc_emit_u8(&c->rodata_section, 0);
@@ -981,7 +981,7 @@ int zc_emit_dec_const(ZeroCCCompiler *c, int width, uint64_t lo, uint64_t hi) {
     ir_emit_lea_rip(c, (uint32_t)addr, ro);
     int t = zc_alloc_temp(c);
     ir_emit_vloadsd(c, (uint32_t)t, (uint32_t)addr);
-    c->last_expr_is_float = 1;
+    c->expr.is_float = 1;
     return t;
 }
 
@@ -1040,12 +1040,12 @@ static int zc_dec_collect(ZeroCCCompiler *c, int width) {
         ir_emit_vstoresd(c, (uint32_t)sa, (uint32_t)VREG_F0);
         int res = zc_alloc_temp(c);
         ir_emit_load_32(c, (uint32_t)res, (uint32_t)sa);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return res;
     }
     int res = zc_alloc_temp(c);
     ir_emit_fmov(c, (uint32_t)res, (uint32_t)VREG_F0);
-    c->last_expr_is_float = 1;
+    c->expr.is_float = 1;
     return res;
 }
 
@@ -1085,7 +1085,7 @@ int zc_emit_dec_cmp_call(ZeroCCCompiler *c, int width, const char *op, int a, in
      * comparison dispatch performs (a host-compiled helper in JIT
      * mode leaves the high half of rax unspecified). */
     ir_emit_sext(c, (uint32_t)res, 4);
-    c->last_expr_is_float = 0;
+    c->expr.is_float = 0;
     return res;
 }
 
@@ -1127,7 +1127,7 @@ int zc_emit_dec_to_bool(ZeroCCCompiler *c, int t, int width) {
         int nz = zc_ovf_cmp_set_imm(c, any, 0, CC_NE);
         int res = zc_alloc_temp(c);
         ir_emit_or(c, (uint32_t)res, (uint32_t)formb, (uint32_t)nz);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return res;
     }
     int bits = t;
@@ -1151,7 +1151,7 @@ int zc_emit_dec_to_bool(ZeroCCCompiler *c, int t, int width) {
     int nz = zc_ovf_cmp_set_imm(c, coef, 0, CC_NE);
     int res = zc_alloc_temp(c);
     ir_emit_or(c, (uint32_t)res, (uint32_t)formb, (uint32_t)nz);
-    c->last_expr_is_float = 0;
+    c->expr.is_float = 0;
     return res;
 }
 
@@ -1206,7 +1206,7 @@ static int zc_emit_dec_to_int_sz(ZeroCCCompiler *c, int t, int width,
             else ir_emit_sext(c, (uint32_t)res, (int)dsz);
         }
     }
-    c->last_expr_is_float = 0;
+    c->expr.is_float = 0;
     return res;
 }
 
@@ -1219,7 +1219,7 @@ static int zc_emit_dec_to_double(ZeroCCCompiler *c, int t, int width) {
     /* The helper returns a true double in VREG_F0; zc_dec_collect for
      * width 64 already moved it into an FP temp. */
     (void)r;
-    c->last_expr_is_float = 1;
+    c->expr.is_float = 1;
     return r;
 }
 
@@ -1242,7 +1242,7 @@ static int zc_emit_dec_to_float(ZeroCCCompiler *c, int t, int width) {
     ir_emit_vstoress_raw(c, (uint32_t)sa, (uint32_t)VREG_F0);
     int res = zc_alloc_temp(c);
     ir_emit_vloadss(c, (uint32_t)res, (uint32_t)sa);
-    c->last_expr_is_float = 1;
+    c->expr.is_float = 1;
     return res;
 }
 
@@ -1278,7 +1278,7 @@ int zc_dec_from_value(ZeroCCCompiler *c, int t, const TypeInfo *src_ti, int widt
     int sw = zc_dec_width_ti(src_ti);
     if (sw) {
         if (sw == width) {
-            c->last_expr_is_float = (width == 64);
+            c->expr.is_float = (width == 64);
             return t;
         }
         char buf[28];
@@ -1292,7 +1292,7 @@ int zc_dec_from_value(ZeroCCCompiler *c, int t, const TypeInfo *src_ti, int widt
         int d = zc_emit_f128_to_double(c, t);
         return zc_emit_dec_from_binary(c, d, false, width);
     }
-    if (c->last_expr_is_float) {
+    if (c->expr.is_float) {
         bool isfk = src_ti && (src_ti->kind == TYPE_KIND_FLOAT ||
                                src_ti->is_half || src_ti->is_bf16);
         /* half/bf16 arrive as model doubles (their widening already
@@ -1301,7 +1301,7 @@ int zc_dec_from_value(ZeroCCCompiler *c, int t, const TypeInfo *src_ti, int widt
         if (src_ti && (src_ti->is_half || src_ti->is_bf16)) isfk = false;
         return zc_emit_dec_from_binary(c, t, isfk, width);
     }
-    if (c->last_expr_is_128) {
+    if (c->expr.is_128) {
         /* __int128 -> decimal, composed in _Decimal128 arithmetic
          * (hi * 2^64 + lo, signed high half, unsigned low half; the
          * 2^64 constant is exact at 34 digits), then narrowed to the
@@ -1319,8 +1319,8 @@ int zc_dec_from_value(ZeroCCCompiler *c, int t, const TypeInfo *src_ti, int widt
         a = zc_emit_dec_binop(c, 128, "mul", a, scale);
         int b = zc_emit_dec_from_int(c, lo, &u64, 128);
         int r = zc_emit_dec_binop(c, 128, "add", a, b);
-        c->last_expr_is_128 = 0;
-        if (width == 128) { c->last_expr_is_float = 0; return r; }
+        c->expr.is_128 = 0;
+        if (width == 128) { c->expr.is_float = 0; return r; }
         char buf[28];
         return zc_dec_call_1d(c, zc_dec_width_fn(128, width, buf, sizeof buf),
                               128, r, width);
@@ -1329,10 +1329,10 @@ int zc_dec_from_value(ZeroCCCompiler *c, int t, const TypeInfo *src_ti, int widt
 }
 
 int zc_dec_to_value_ti(ZeroCCCompiler *c, int t, int width, const TypeInfo *dst_ti) {
-    if (!dst_ti) { c->last_expr_is_float = 0; return t; }
+    if (!dst_ti) { c->expr.is_float = 0; return t; }
     int dw = zc_dec_width_ti(dst_ti);
     if (dw) {
-        if (dw == width) { c->last_expr_is_float = (width == 64); return t; }
+        if (dw == width) { c->expr.is_float = (width == 64); return t; }
         char buf[28];
         return zc_dec_call_1d(c, zc_dec_width_fn(width, dw, buf, sizeof buf),
                               width, t, dw);
@@ -1340,7 +1340,7 @@ int zc_dec_to_value_ti(ZeroCCCompiler *c, int t, int width, const TypeInfo *dst_
     if (dst_ti->is_float128 && zc_f128_active(c)) {
         int d = zc_emit_dec_to_double(c, t, width);
         int r = zc_emit_f128_from_double(c, d);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return r;
     }
     if (dst_ti->is_half) {
@@ -1349,7 +1349,7 @@ int zc_dec_to_value_ti(ZeroCCCompiler *c, int t, int width, const TypeInfo *dst_
         zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)d);
         int hr = zc_alloc_temp(c);
         zc_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         return hr;
     }
     if (dst_ti->is_bf16) {
@@ -1358,42 +1358,42 @@ int zc_dec_to_value_ti(ZeroCCCompiler *c, int t, int width, const TypeInfo *dst_
         zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)d);
         int hr = zc_alloc_temp(c);
         zc_emit_cvtbf2d(c, (uint32_t)hr, (uint32_t)hb);
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         return hr;
     }
     switch (dst_ti->kind) {
         case TYPE_KIND_DOUBLE: {
             int r = zc_emit_dec_to_double(c, t, width);
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
             return r;
         }
         case TYPE_KIND_FLOAT: {
             int r = zc_emit_dec_to_float(c, t, width);
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
             return r;
         }
         case TYPE_KIND_BOOL: {
             int r = zc_emit_dec_to_bool(c, t, width);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return r;
         }
         case TYPE_KIND_VOID:
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return t;
         default: {
             int r = zc_emit_dec_to_int_sz(c, t, width, type_size(dst_ti),
                                           (dst_ti->modifiers & TYPE_MOD_UNSIGNED) != 0);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return r;
         }
     }
 }
 
 int zc_dec_to_value_zt(ZeroCCCompiler *c, int t, int width, const ZeroCCType *dst_zt) {
-    if (!dst_zt) { c->last_expr_is_float = 0; return t; }
+    if (!dst_zt) { c->expr.is_float = 0; return t; }
     int dw = zc_dec_width_zt(dst_zt);
     if (dw) {
-        if (dw == width) { c->last_expr_is_float = (width == 64); return t; }
+        if (dw == width) { c->expr.is_float = (width == 64); return t; }
         char buf[28];
         return zc_dec_call_1d(c, zc_dec_width_fn(width, dw, buf, sizeof buf),
                               width, t, dw);
@@ -1401,7 +1401,7 @@ int zc_dec_to_value_zt(ZeroCCCompiler *c, int t, int width, const ZeroCCType *ds
     if (dst_zt->is_float128 && zc_f128_active(c)) {
         int d = zc_emit_dec_to_double(c, t, width);
         int r = zc_emit_f128_from_double(c, d);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return r;
     }
     if (dst_zt->is_half) {
@@ -1410,7 +1410,7 @@ int zc_dec_to_value_zt(ZeroCCCompiler *c, int t, int width, const ZeroCCType *ds
         zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)d);
         int hr = zc_alloc_temp(c);
         zc_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         return hr;
     }
     if (dst_zt->is_bf16) {
@@ -1419,7 +1419,7 @@ int zc_dec_to_value_zt(ZeroCCCompiler *c, int t, int width, const ZeroCCType *ds
         zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)d);
         int hr = zc_alloc_temp(c);
         zc_emit_cvtbf2d(c, (uint32_t)hr, (uint32_t)hb);
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         return hr;
     }
     int kind = TYPE_KIND_LONG;
@@ -1430,26 +1430,26 @@ int zc_dec_to_value_zt(ZeroCCCompiler *c, int t, int width, const ZeroCCType *ds
     switch (kind) {
         case TYPE_KIND_DOUBLE: {
             int r = zc_emit_dec_to_double(c, t, width);
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
             return r;
         }
         case TYPE_KIND_FLOAT: {
             int r = zc_emit_dec_to_float(c, t, width);
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
             return r;
         }
         case TYPE_KIND_BOOL: {
             int r = zc_emit_dec_to_bool(c, t, width);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return r;
         }
         case TYPE_KIND_VOID:
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return t;
         default: {
             int r = zc_emit_dec_to_int_sz(c, t, width, dst_zt->size,
                                           zero_cc_type_is_unsigned(dst_zt));
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return r;
         }
     }
@@ -1469,7 +1469,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
  * The value every expression produces is stamped with the semantic type of
  * its AST node (the frontend's verdict, independent of the lowering's own
  * UAC/width analysis). The tags let the width marks, OP_OVF_TRAP metadata,
- * the last_expr_is_float/last_expr_is_128 flags, and the FP/128-bit op
+ * the expr.is_float/expr.is_128 flags, and the FP/128-bit op
  * choices become CHECKABLE invariants (tools/type_tag_verifier.py + the
  * flag check below) instead of conventions enforced by memory. Slice 1:
  * emission + checks only - no codegen consumes the tags yet.
@@ -1553,9 +1553,9 @@ static inline uint8_t zc_tag_from_typeinfo(ZeroCCCompiler *c, const TypeInfo *ti
  * tools/type_tag_verifier.py. */
 static void zc_temp_tag_check_flags(ZeroCCCompiler *c, uint32_t t) {
     uint8_t cls = zc_tag_class(zc_temp_tag(c, t));
-    bool bad = c->last_expr_is_float
+    bool bad = c->expr.is_float
                ? cls != ZC_TAGCLS_FLOAT
-               : c->last_expr_is_128
+               : c->expr.is_128
                  ? !(cls == ZC_TAGCLS_INT128 || cls == ZC_TAGCLS_UINT128)
                  : (cls == ZC_TAGCLS_FLOAT || cls == ZC_TAGCLS_INT128 ||
                     cls == ZC_TAGCLS_UINT128);
@@ -1568,8 +1568,8 @@ static void zc_temp_tag_check_flags(ZeroCCCompiler *c, uint32_t t) {
         fprintf(stderr,
             "type-tag check: %zu flag/type mismatches so far "
             "(temp r%u: class=%u float=%d t128=%d)\n",
-            n, (unsigned)t, (unsigned)cls, (int)c->last_expr_is_float,
-            (int)c->last_expr_is_128);
+            n, (unsigned)t, (unsigned)cls, (int)c->expr.is_float,
+            (int)c->expr.is_128);
     }
 }
 
@@ -1585,7 +1585,7 @@ int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
         {
             TypeInfo *hti = ast_node_get_typeinfo(c, node);
             if (hti && hti->is_half && hti->kind == TYPE_KIND_SHORT) {
-                if (!c->last_expr_is_float) {
+                if (!c->expr.is_float) {
                     int d = zc_alloc_temp(c);
                     zc_emit_cvth2d(c, (uint32_t)d, (uint32_t)t);
                     t = d;
@@ -1596,12 +1596,12 @@ int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
                     zc_emit_cvth2d(c, (uint32_t)d, (uint32_t)h);
                     t = d;
                 }
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
             }
             /* __bf16 rvalues: same two shapes as _Float16 above (storage
              * bits widened, or a float-model value rounded back). */
             if (hti && hti->is_bf16 && hti->kind == TYPE_KIND_SHORT) {
-                if (!c->last_expr_is_float) {
+                if (!c->expr.is_float) {
                     int d = zc_alloc_temp(c);
                     zc_emit_cvtbf2d(c, (uint32_t)d, (uint32_t)t);
                     t = d;
@@ -1612,7 +1612,7 @@ int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
                     zc_emit_cvtbf2d(c, (uint32_t)d, (uint32_t)h);
                     t = d;
                 }
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
             }
         }
         /* Stamp only untagged temps: a ternary/comma returns a branch temp
@@ -1635,9 +1635,9 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
         c->current_line = node->line;
         c->current_col = (uint16_t)node->col;
     }
-    c->last_expr_is_128 = 0;  /* GNU __int128 (Sprint 109): 128-bit cases set it */
-    c->last_expr_is_64 = 0;   /* Sprint 170 (rv32 i64): 64-bit cases set it */
-    c->last_cx_valid = 0;     /* Complex (Sprint 227): complex cases set it */
+    c->expr.is_128 = 0;  /* GNU __int128 (Sprint 109): 128-bit cases set it */
+    c->expr.is_64 = 0;   /* Sprint 170 (rv32 i64): 64-bit cases set it */
+    c->expr.cx_valid = 0;     /* Complex (Sprint 227): complex cases set it */
 
     switch (node->tag) {
         case NODE_INT:

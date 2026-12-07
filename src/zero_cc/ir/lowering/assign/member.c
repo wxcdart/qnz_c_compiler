@@ -21,12 +21,12 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
              * (c-torture pr47538: `x->a = y->a` style `y.a = 10`). */
             {
                 TypeInfo *lhs_ti = ast_node_get_typeinfo(c, left_node);
-                if (!is_compound && !c->last_expr_is_float &&
+                if (!is_compound && !c->expr.is_float &&
                     lhs_ti && type_is_floating(lhs_ti)) {
                     int cvt_t = zc_alloc_temp(c);
                     cvt_t = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                     right_temp = cvt_t;
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     right_is_float = 1;
                 }
             }
@@ -62,14 +62,14 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 size_t m_size = 4;
                 TypeInfo *member_ti = ast_node_get_typeinfo(c, left_node);
                 if (member_ti) m_size = type_size(member_ti);
-                bool is_flt = (member_ti && type_is_floating(member_ti)) || c->last_expr_is_float;
+                bool is_flt = (member_ti && type_is_floating(member_ti)) || c->expr.is_float;
                 if (is_compound) {
                     if (is_flt) {
                         int lhs_val = zc_alloc_temp(c);
                         if (m_size == 4) ir_emit_vloadss(c, (uint32_t)lhs_val, (uint32_t)addr);
                         else ir_emit_vloadsd(c, (uint32_t)lhs_val, (uint32_t)addr);
                         int float_rhs = right_temp;
-                        if (!c->last_expr_is_float) {
+                        if (!c->expr.is_float) {
                             float_rhs = zc_alloc_temp(c);
                             float_rhs = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                         }
@@ -82,7 +82,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                             default: op_res = float_rhs; break;
                         }
                         right_temp = op_res;
-                        c->last_expr_is_float = 1;
+                        c->expr.is_float = 1;
                     } else {
                         int curr_val = zc_alloc_temp(c);
                         if (m_size == 1) ir_emit_load_byte(c, curr_val, addr);
@@ -113,19 +113,19 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                       ast_expr_is_vector_addr(c, arena, node->right))));
                 if ((m_size > 8 || m_rhs_struct_addr) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, addr, m_size, node->right, right_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     { *res = (m_size > 8) ? addr : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
-                if (c->last_expr_is_float) {
+                if (c->expr.is_float) {
                     if (m_size == 4) ir_emit_vstoress(c, addr, (uint32_t)right_temp);
                     else ir_emit_vstoresd(c, addr, (uint32_t)right_temp);
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                 } else {
                     if (m_size == 1) ir_emit_store_byte(c, right_temp, addr);
                     else if (m_size == 2) ir_emit_store_16(c, right_temp, addr);
                     else if (m_size == 4) ir_emit_store_32(c, right_temp, addr);
                     else ir_emit_store_64(c, right_temp, addr);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                 }
                 { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
             }
@@ -177,14 +177,14 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                                 else vel.tag = TYPE_INT64;
                             }
                             zc_emit_vector_compound_inplace(c, addr_temp, m_size, &vel, node->aux.op,
-                                                            right_temp, rhs_v, c->last_expr_is_float);
-                            c->last_expr_is_float = 0;
+                                                            right_temp, rhs_v, c->expr.is_float);
+                            c->expr.is_float = 0;
                             { *res = addr_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                         }
                         member_apply_compound(c, arena, node, node->aux.op, addr_temp, &right_temp,
                                                m_size,
                                                member_ti && type_is_floating(member_ti), member_ti);
-                        right_is_float = c->last_expr_is_float;
+                        right_is_float = c->expr.is_float;
                     }
                     bool m_rhs_struct_addr = (m_size <= 8 && member_ti &&
                         (((member_ti->kind == TYPE_KIND_STRUCT || member_ti->kind == TYPE_KIND_UNION) &&
@@ -193,16 +193,16 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                           ast_expr_is_vector_addr(c, arena, node->right))));
                     if ((m_size > 8 || m_rhs_struct_addr) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
-                    if (right_is_float || c->last_expr_is_float) {
+                    if (right_is_float || c->expr.is_float) {
                         if (m_size == 4) {
                             ir_emit_vstoress(c, addr_temp, (uint32_t)right_temp);
                         } else {
                             ir_emit_vstoresd(c, addr_temp, (uint32_t)right_temp);
                         }
-                        c->last_expr_is_float = 1;
+                        c->expr.is_float = 1;
                     } else {
                         if (m_size == 1) {
                             ir_emit_store_byte(c, right_temp, addr_temp);
@@ -213,7 +213,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         } else {
                             ir_emit_store_64(c, right_temp, addr_temp);
                         }
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     }
                     lower_extend_narrow(c, right_temp, member_ti);
                     { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
@@ -268,14 +268,14 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                                 else vel.tag = TYPE_INT64;
                             }
                             zc_emit_vector_compound_inplace(c, gen_addr, gm_size, &vel, node->aux.op,
-                                                            right_temp, rhs_v, c->last_expr_is_float);
-                            c->last_expr_is_float = 0;
+                                                            right_temp, rhs_v, c->expr.is_float);
+                            c->expr.is_float = 0;
                             { *res = gen_addr; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                         }
                         member_apply_compound(c, arena, node, node->aux.op, gen_addr, &right_temp,
                                                gm_size,
                                                gm_ti && type_is_floating(gm_ti), gm_ti);
-                        right_is_float = c->last_expr_is_float;
+                        right_is_float = c->expr.is_float;
                     }
                     bool gm_rhs_struct_addr = (gm_size <= 8 && gm_ti &&
                         (((gm_ti->kind == TYPE_KIND_STRUCT || gm_ti->kind == TYPE_KIND_UNION) &&
@@ -284,19 +284,19 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                           ast_expr_is_vector_addr(c, arena, node->right))));
                     if ((gm_size > 8 || gm_rhs_struct_addr) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, gen_addr, gm_size, node->right, right_temp);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         { *res = (gm_size > 8) ? gen_addr : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
-                    if (right_is_float || c->last_expr_is_float) {
+                    if (right_is_float || c->expr.is_float) {
                         if (gm_size == 4) ir_emit_vstoress(c, gen_addr, (uint32_t)right_temp);
                         else ir_emit_vstoresd(c, gen_addr, (uint32_t)right_temp);
-                        c->last_expr_is_float = 1;
+                        c->expr.is_float = 1;
                     } else {
                         if (gm_size == 1) ir_emit_store_byte(c, right_temp, gen_addr);
                         else if (gm_size == 2) ir_emit_store_16(c, right_temp, gen_addr);
                         else if (gm_size == 4) ir_emit_store_32(c, right_temp, gen_addr);
                         else ir_emit_store_64(c, right_temp, gen_addr);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     }
                     lower_extend_narrow(c, right_temp, gm_ti);
                     { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
@@ -329,12 +329,12 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         int32_t slot_off = -sym->sroa_offsets[m_idx];
                         if (is_compound) {
                             TypeInfo *mc_ti = ast_node_get_typeinfo(c, left_node);
-                            bool is_flt = (mc_ti && type_is_floating(mc_ti)) || c->last_expr_is_float;
+                            bool is_flt = (mc_ti && type_is_floating(mc_ti)) || c->expr.is_float;
                             int curr_val = zc_alloc_temp(c);
                             if (is_flt) {
                                 ir_emit_fload(c, (uint32_t)curr_val, TEMP_NONE, slot_off);
                                 int float_rhs = right_temp;
-                                if (!c->last_expr_is_float) {
+                                if (!c->expr.is_float) {
                                     float_rhs = zc_alloc_temp(c);
                                     float_rhs = zc_emit_int_to_double_node(c, arena, node->right, right_temp, zc_node_is_f32(c, node));
                                 }
@@ -347,7 +347,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                                     default: op_res = float_rhs; break;
                                 }
                                 right_temp = op_res;
-                                c->last_expr_is_float = 1;
+                                c->expr.is_float = 1;
                             } else {
                                 ir_emit_load(c, curr_val, BE(c)->fp_reg, slot_off);
                                 int op_res = zc_alloc_temp(c);
@@ -367,12 +367,12 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                                 right_temp = op_res;
                             }
                         }
-                        if (right_is_float || c->last_expr_is_float) {
+                        if (right_is_float || c->expr.is_float) {
                             ir_emit_fstore(c, (uint32_t)right_temp, TEMP_NONE, slot_off);
-                            c->last_expr_is_float = 1;
+                            c->expr.is_float = 1;
                         } else {
                             ir_emit_store(c, right_temp, BE(c)->fp_reg, slot_off);
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                         }
                         { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
@@ -415,14 +415,14 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                                 else vel.tag = TYPE_INT64;
                             }
                             zc_emit_vector_compound_inplace(c, addr_temp, m_size, &vel, node->aux.op,
-                                                            right_temp, rhs_v, c->last_expr_is_float);
-                            c->last_expr_is_float = 0;
+                                                            right_temp, rhs_v, c->expr.is_float);
+                            c->expr.is_float = 0;
                             { *res = addr_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                         }
                         member_apply_compound(c, arena, node, node->aux.op, addr_temp, &right_temp,
                                                m_size,
                                                member_ti && type_is_floating(member_ti), member_ti);
-                        right_is_float = c->last_expr_is_float;
+                        right_is_float = c->expr.is_float;
                     }
                     bool m_rhs_struct_addr = (m_size <= 8 && member_ti &&
                         (((member_ti->kind == TYPE_KIND_STRUCT || member_ti->kind == TYPE_KIND_UNION) &&
@@ -431,16 +431,16 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                           ast_expr_is_vector_addr(c, arena, node->right))));
                     if ((m_size > 8 || m_rhs_struct_addr) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
-                    if (right_is_float || c->last_expr_is_float) {
+                    if (right_is_float || c->expr.is_float) {
                         if (m_size == 4) {
                             ir_emit_vstoress(c, addr_temp, (uint32_t)right_temp);
                         } else {
                             ir_emit_vstoresd(c, addr_temp, (uint32_t)right_temp);
                         }
-                        c->last_expr_is_float = 1;
+                        c->expr.is_float = 1;
                     } else {
                         if (m_size == 1) {
                             ir_emit_store_byte(c, right_temp, addr_temp);
@@ -451,7 +451,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         } else {
                             ir_emit_store_64(c, right_temp, addr_temp);
                         }
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     }
                     { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
@@ -523,14 +523,14 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                             else vel.tag = TYPE_INT64;
                         }
                         zc_emit_vector_compound_inplace(c, addr_temp, m_size, &vel, node->aux.op,
-                                                        right_temp, rhs_v, c->last_expr_is_float);
-                        c->last_expr_is_float = 0;
+                                                        right_temp, rhs_v, c->expr.is_float);
+                        c->expr.is_float = 0;
                         { *res = addr_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     member_apply_compound(c, arena, node, node->aux.op, addr_temp, &right_temp,
                                            m_size,
                                            member_ti && type_is_floating(member_ti), member_ti);
-                    right_is_float = c->last_expr_is_float;
+                    right_is_float = c->expr.is_float;
                 }
                 bool m_rhs_struct_addr = (m_size <= 8 && member_ti &&
                     (((member_ti->kind == TYPE_KIND_STRUCT || member_ti->kind == TYPE_KIND_UNION) &&
@@ -539,16 +539,16 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                       ast_expr_is_vector_addr(c, arena, node->right))));
                 if ((m_size > 8 || m_rhs_struct_addr) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
-                if (right_is_float || c->last_expr_is_float) {
+                if (right_is_float || c->expr.is_float) {
                     if (m_size == 4) {
                         ir_emit_vstoress(c, addr_temp, (uint32_t)right_temp);
                     } else {
                         ir_emit_vstoresd(c, addr_temp, (uint32_t)right_temp);
                     }
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                 } else {
                     if (m_size == 1) {
                         ir_emit_store_byte(c, right_temp, addr_temp);
@@ -559,7 +559,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     } else {
                         ir_emit_store_64(c, right_temp, addr_temp);
                     }
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                 }
                 { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
             }
@@ -602,16 +602,16 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         else vel.tag = TYPE_INT64;
                     }
                     zc_emit_vector_compound_inplace(c, mc_addr, mc_size, &vel, node->aux.op,
-                                                    right_temp, rhs_v, c->last_expr_is_float);
-                    c->last_expr_is_float = 0;
+                                                    right_temp, rhs_v, c->expr.is_float);
+                    c->expr.is_float = 0;
                     { *res = mc_addr; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 member_apply_compound(c, arena, node, node->aux.op, mc_addr, &right_temp, mc_size,
                                        mc_ti && type_is_floating(mc_ti), mc_ti);
-                right_is_float = c->last_expr_is_float;
+                right_is_float = c->expr.is_float;
             }
 
-            if (right_is_float || c->last_expr_is_float) {
+            if (right_is_float || c->expr.is_float) {
                 /* Float value: store via IR. A 4-byte float member must
                  * use the width-correct VSTORESS - the 8-byte FSTORE
                  * writes the raw double bits and clobbers the bytes
@@ -626,7 +626,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 } else {
                     ir_emit_fstore(c, (uint32_t)right_temp, TEMP_NONE, total_offset); /* TEMP_NONE = frame-pointer base */
                 }
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
                 { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
             } else {
                 /* Integer/pointer value in GPR - width-correct store
@@ -643,14 +643,14 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                       ast_expr_is_vector_addr(c, arena, node->right))));
                 if ((mc_size2 > 8 || mc_rhs_struct_addr) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, mc_addr2, mc_size2, node->right, right_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     { *res = (mc_size2 > 8) ? mc_addr2 : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (mc_size2 == 1) ir_emit_store_byte(c, (uint32_t)right_temp, (uint32_t)mc_addr2);
                 else if (mc_size2 == 2) ir_emit_store_16(c, (uint32_t)right_temp, (uint32_t)mc_addr2);
                 else if (mc_size2 == 4) ir_emit_store_32(c, (uint32_t)right_temp, (uint32_t)mc_addr2);
                 else ir_emit_store_64(c, (uint32_t)right_temp, (uint32_t)mc_addr2);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 lower_extend_narrow(c, right_temp, mc_ti2);
                 { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
             }

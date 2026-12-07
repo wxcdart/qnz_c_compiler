@@ -31,7 +31,7 @@ bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             if (arg_node && arg_node->next != AST_NULL) {
                 (void)lower_expr(c, arena, arg_node->next);
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res;
             return true;
         }
@@ -47,7 +47,7 @@ bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 ZeroCCASTNode *an = zero_cc_ast_get(arena, pa);
                 pa = (an && an->next != AST_NULL) ? an->next : AST_NULL;
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = VREG_0;
             return true;
         }
@@ -195,7 +195,7 @@ bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         }
                         int addr = zc_alloc_temp(c);
                         ir_emit_lea(c, addr, BE(c)->fp_reg, -res_off);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         *out_temp = addr;
                         return true;
                     }
@@ -315,7 +315,7 @@ bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
 
                         int addr = zc_alloc_temp(c);
                         ir_emit_lea(c, addr, BE(c)->fp_reg, -res_off);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         *out_temp = addr;
                         return true;
                     }
@@ -331,7 +331,7 @@ bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             (strcmp(callee->s.str, "__builtin_unreachable") == 0 ||
              strcmp(callee->s.str, "__builtin_trap") == 0)) {
             ir_emit_trap(c);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = VREG_0;
             return true;
         }

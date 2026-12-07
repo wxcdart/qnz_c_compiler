@@ -116,7 +116,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         ir_emit_label(c, l_skip);
                     }
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = res_addr;
                 return true;
             }
@@ -291,7 +291,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             ir_emit_label(c, l_skip);
                         }
                     }
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     *out_temp = res_addr;
                     return true;
                 }
@@ -343,7 +343,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             ir_emit_label(c, l_end);
                         }
                     }
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     *out_temp = res_addr;
                     return true;
                 }
@@ -420,7 +420,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             ir_emit_label(c, l_skip);
                         }
                     }
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     *out_temp = res_addr;
                     return true;
                 }
@@ -469,7 +469,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                     int z = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, z, 0);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     *out_temp = z;
                     return true;
                 }
@@ -538,7 +538,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_or(c, res_mask, res_mask, cc);
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_mask;
         return true;
     }
@@ -603,7 +603,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 }
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }

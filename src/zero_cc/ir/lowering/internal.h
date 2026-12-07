@@ -60,7 +60,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset);
  * *unsigned* sources (unsigned long / pointers) as signed, so values with
  * the high bit set come out as (v - 2^64); the u64-aware path computes
  * cvtsi2sd((v>>1)|(v&1)) * 2.0 instead. Returns the fresh FP temp and sets
- * c->last_expr_is_float. If the source is not a 64-bit unsigned, this is a
+ * c->expr.is_float. If the source is not a 64-bit unsigned, this is a
  * plain cvtsi2sd. */
 int zc_emit_int_to_double(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti);
 /* As above; when `to_f32` the destination is a float, so a 64-bit source is
@@ -225,7 +225,7 @@ static inline void zc_sym_store(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t
 static inline bool zc_store_i64_leaf32(ZeroCCCompiler *c, ZeroCCASTNode *node,
                                        int val, int32_t off, size_t sz) {
     if (!zc_target_is_32bit(c) || sz != 8) return false;
-    if (!c->last_expr_is_64) {
+    if (!c->expr.is_64) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
         int w = zc_alloc_temp(c);
         if (ti && (ti->modifiers & TYPE_MOD_UNSIGNED)) ir_emit_zext32_64(c, w, val);
@@ -235,7 +235,7 @@ static inline bool zc_store_i64_leaf32(ZeroCCCompiler *c, ZeroCCASTNode *node,
     int a = zc_alloc_temp(c);
     ir_emit_lea(c, a, TEMP_NONE, off);
     ir_emit_store64(c, val, a, 0);
-    c->last_expr_is_64 = 0;
+    c->expr.is_64 = 0;
     return true;
 }
 
@@ -467,7 +467,7 @@ int zc_emit_f128_from_int(ZeroCCCompiler *c, int int_temp, const TypeInfo *src_t
 int zc_f128_convert_temp(ZeroCCCompiler *c, int temp, const TypeInfo *ti);
 /* Lower an expression and return the address of an address-form quad
  * object holding its value, converting double/float/int/__int128
- * results through the tf helpers. Sets last_expr_is_float = 0. */
+ * results through the tf helpers. Sets expr.is_float = 0. */
 int zc_f128_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 
 /* C23 decimal floating point (x86-64): BID bit patterns carried as

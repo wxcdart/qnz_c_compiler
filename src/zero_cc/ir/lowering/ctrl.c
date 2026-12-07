@@ -20,7 +20,7 @@ static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
         /* __float128 condition (quad model): the lowered value is an
          * address-form object; truth is the exact nonzero test. */
         int b = zc_emit_f128_to_bool(c, cond_temp);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return b;
     }
     if (cond_ti && cond_ti->is_decimal && zc_dec_active(c)) {
@@ -28,7 +28,7 @@ static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
          * (a decimal zero's pattern is a nonzero double bit pattern,
          * so the FP path below would call 0.00dd true). */
         int b = zc_emit_dec_to_bool(c, cond_temp, zc_dec_width_ti(cond_ti));
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return b;
     }
     if (cond_ti && cond_ti->kind == TYPE_KIND_COMPLEX) {
@@ -57,10 +57,10 @@ static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
         ir_emit_cond_set(c, ci, CC_NE);
         int res = zc_alloc_temp(c);
         ir_emit_or(c, res, cr, ci);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return res;
     }
-    if (c->last_expr_is_float) {
+    if (c->expr.is_float) {
         int zero_i = zc_alloc_temp(c);
         ir_emit_mov_imm(c, zero_i, 0);
         int zero_f = zc_alloc_temp(c);
@@ -69,15 +69,15 @@ static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
         ir_emit_cmp(c, cond_temp, zero_f);
         ir_emit_cond_set(c, cmp_i, CC_NE);
         cond_temp = cmp_i;
-        c->last_expr_is_float = 0;
-    } else if (zc_target_is_32bit(c) && c->last_expr_is_64) {
+        c->expr.is_float = 0;
+    } else if (zc_target_is_32bit(c) && c->expr.is_64) {
         int zero64 = zc_alloc_temp(c);
         ir_emit_mov64_imm(c, zero64, 0);
         ir_emit_cmp64(c, cond_temp, zero64);
         int cmp_i = zc_alloc_temp(c);
         ir_emit_cond_set(c, cmp_i, CC_NE);
         cond_temp = cmp_i;
-        c->last_expr_is_64 = 0;
+        c->expr.is_64 = 0;
     }
     return cond_temp;
 }

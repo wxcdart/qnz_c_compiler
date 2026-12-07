@@ -382,7 +382,7 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
                             zc_ovf_and(c, zc_ovf_not1(c, t_of), t_exact));
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = t_ovf;
             return true;
         }

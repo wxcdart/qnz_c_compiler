@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T12:35:30Z
+timestamp: 2026-12-07T12:44:16Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2410,3 +2410,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `frontend-and-types.md`
 - Sprint 386: c->pending_* attribute fields are now c->pend.*
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 387: ZeroCCCompiler expression-state fields grouped into c->expr; output unchanged

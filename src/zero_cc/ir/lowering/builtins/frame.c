@@ -51,7 +51,7 @@ bool zc_lower_builtin_frame(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
             }
             int res = zc_alloc_temp(c);
             ir_emit_mov_imm(c, res, (uint64_t)sz);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res;
             return true;
         }
@@ -78,7 +78,7 @@ bool zc_lower_builtin_frame(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     (void)lower_expr(c, arena, sa0->next);
                     int res = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, res, 0);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     *out_temp = res;
                     return true;
                 }
@@ -162,7 +162,7 @@ bool zc_lower_builtin_frame(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 ir_emit_deref(c, res, ra_ptr);
             }
 
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res;
             return true;
         }
@@ -207,7 +207,7 @@ bool zc_lower_builtin_frame(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 if (w == 8) ir_emit_store_64(c, (uint32_t)val, (uint32_t)slot_addr);
                 else ir_emit_store_32(c, (uint32_t)val, (uint32_t)slot_addr);
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = base;
             return true;
         }

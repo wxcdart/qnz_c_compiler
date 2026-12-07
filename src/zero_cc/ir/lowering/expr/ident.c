@@ -29,7 +29,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             zero_cc_buf_put_bytes(&c->rodata_section, "\0", 1);
             int temp = zc_alloc_temp(c);
             ir_emit_lea_rip(c, temp, rodata_offset);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return temp;
         }
 
@@ -39,14 +39,14 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 if (c->lowering.inlining.param_names[p] &&
                     strcmp(name, c->lowering.inlining.param_names[p]) == 0) {
                     int p_temp = c->lowering.inlining.param_temps[p];
-                    c->last_expr_is_float = c->lowering.inlining.param_is_float[p] ? 1 : 0;
+                    c->expr.is_float = c->lowering.inlining.param_is_float[p] ? 1 : 0;
                     /* Sprint 110: a 128-bit param's temp is a GPR128
                      * pair - without this, consumers (binop lowering,
                      * shifts, casts) classify it as a plain 64-bit
                      * value and silently drop the high half (O2
                      * inlining of `hi128(v)` became `hi128(zext64(v))`). */
-                    c->last_expr_is_128 = c->lowering.inlining.param_is_128[p] ? 1 : 0;
-                    c->last_expr_is_64 = (zc_target_is_32bit(c) && c->lowering.inlining.param_is_64[p]) ? 1 : 0;
+                    c->expr.is_128 = c->lowering.inlining.param_is_128[p] ? 1 : 0;
+                    c->expr.is_64 = (zc_target_is_32bit(c) && c->lowering.inlining.param_is_64[p]) ? 1 : 0;
                     return p_temp;
                 }
             }
@@ -61,14 +61,14 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     zc_lto_is_scalar_int_type(c, &sym->type)) {
                     int temp = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, temp, cur_fn->lto_param_const_val[sym->param_reg_idx]);
-                    c->last_expr_is_float = 0;
-                    c->last_expr_is_128 = 0;
-                    c->last_expr_is_64 = 0;
+                    c->expr.is_float = 0;
+                    c->expr.is_128 = 0;
+                    c->expr.is_64 = 0;
                     return temp;
                 }
             }
             if (sym->is_promoted) {
-                c->last_expr_is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE) ? 1 : 0;
+                c->expr.is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE) ? 1 : 0;
                 return sym->promoted_vreg;
             }
             if (zero_cc_type_is_complex(&sym->type)) {
@@ -76,7 +76,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                  * real half first) - like a vector, consumers load
                  * the parts from this address. */
                 int temp = zc_sym_addr(c, sym, 0);  /* Sprint 72 */
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             }
             if (sym->type.is_float128 && zc_f128_active(c)) {
@@ -84,13 +84,13 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                  * 16-byte object in its frame slot) - consumers read
                  * the halves from this address. */
                 int temp = zc_sym_addr(c, sym, 0);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             }
             if (sym->type.is_decimal && sym->type.size == 16 && zc_dec_active(c)) {
                 /* _Decimal128: address-form value, like __float128. */
                 int temp = zc_sym_addr(c, sym, 0);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             }
             if (sym->type.is_decimal && sym->type.size == 4 && zc_dec_active(c)) {
@@ -101,14 +101,14 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 int addr = zc_sym_addr(c, sym, 0);
                 int temp = zc_alloc_temp(c);
                 ir_emit_load_32(c, (uint32_t)temp, (uint32_t)addr);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             }
             if (sym->type.tag == TYPE_FLOAT) {
                 int addr = zc_sym_addr(c, sym, 0);  /* Sprint 72 */
                 int temp = zc_alloc_temp(c);
                 ir_emit_vloadss(c, (uint32_t)temp, (uint32_t)addr);
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
                 return temp;
             } else if (sym->type.tag == TYPE_DOUBLE) {
                 /* Float load via IR for proper register allocation.
@@ -117,19 +117,19 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 int a = zc_sym_addr(c, sym, 0);
                 int temp = zc_alloc_temp(c);
                 ir_emit_vloadsd(c, (uint32_t)temp, (uint32_t)a);
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
                 return temp;
             } else if (sym->type.tag == TYPE_ARRAY && !sym->is_vla) {
                 /* Fixed-size array decays to pointer (Sprint 72: data
                  * section for address-taken statics). */
                 int temp = zc_sym_addr(c, sym, 0);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             } else if (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) {
                 /* GNU vector: decays to its address, like an array.
                  * Sprint 72: data section for address-taken statics. */
                 int temp = zc_sym_addr(c, sym, 0);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             } else if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
                 /* By-value struct rvalue.  <=16B follows the ABI
@@ -145,18 +145,18 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 if (sym->type.size <= 8) {
                     int temp = zc_alloc_temp(c);
                     zc_sym_load(c, sym, 0, temp);  /* Sprint 72 */
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return temp;
                 } else if (sym->type.size <= 16) {
                     int temp = zc_alloc_temp(c);
                     zc_sym_load(c, sym, 0, temp);  /* Sprint 72 */
                     zc_sym_load(c, sym, 8, VREG_2);  /* Sprint 72 */
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return temp;
                 } else {
                     int temp = zc_alloc_temp(c);
                     zc_sym_load(c, sym, 0, temp);  /* Sprint 72 */
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return temp;
                 }
             } else if (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128) {
@@ -165,8 +165,8 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 int addr = zc_sym_addr(c, sym, 0);
                 int temp = zc_alloc_temp(c);
                 ir_emit_load128(c, temp, addr);
-                c->last_expr_is_float = 0;
-                c->last_expr_is_128 = 1;
+                c->expr.is_float = 0;
+                c->expr.is_128 = 1;
                 return temp;
             } else if (zc_target_is_32bit(c) &&
                        (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64)) {
@@ -174,8 +174,8 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                  * GPR64 (lo,hi) temp. */
                 int temp = zc_alloc_temp(c);
                 zc_sym_load64(c, sym, 0, temp);
-                c->last_expr_is_float = 0;
-                c->last_expr_is_64 = 1;
+                c->expr.is_float = 0;
+                c->expr.is_64 = 1;
                 return temp;
             } else {
                 int temp = zc_alloc_temp(c);
@@ -193,7 +193,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     /* Each restrict pointer gets its own alias group (locals index + 1) */
                     c->lowering.temp_alias_group[temp] = (uint8_t)((sym - c->locals) + 1);
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             }
         } else {
@@ -209,9 +209,9 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 if (c->lto_mode && gv->lto_is_const_val) {
                     int temp = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, temp, gv->lto_const_val);
-                    c->last_expr_is_float = 0;
-                    c->last_expr_is_128 = 0;
-                    c->last_expr_is_64 = 0;
+                    c->expr.is_float = 0;
+                    c->expr.is_128 = 0;
+                    c->expr.is_64 = 0;
                     return temp;
                 }
 
@@ -221,12 +221,12 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     /* __float128 global (quad model): address-form
                      * value - consumers read the halves from the
                      * object's address. */
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return addr_temp;
                 }
                 if (gv->type.is_decimal && gv->type.size == 16 && zc_dec_active(c)) {
                     /* _Decimal128 global: address-form value. */
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return addr_temp;
                 }
                 /* Arrays, structs and vectors decay/return address, scalars load value */
@@ -236,32 +236,32 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     /* _Complex global: address-form value (16-byte
                      * object, real half first) - consumers load the
                      * two parts from this address. */
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return addr_temp;
                 }
                 int val_temp = zc_alloc_temp(c);
                 if (gv->type.is_decimal && gv->type.size == 4 && zc_dec_active(c)) {
                     /* _Decimal32 global: raw BID pattern load. */
                     ir_emit_load_32(c, (uint32_t)val_temp, (uint32_t)addr_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 }
                 if (gv->type.tag == TYPE_FLOAT) {
                     ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)addr_temp);
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return val_temp;
                 }
                 if (gv->type.tag == TYPE_DOUBLE) {
                     ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)addr_temp);
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return val_temp;
                 }
                 if (gv->type.tag == TYPE_INT128 || gv->type.tag == TYPE_UINT128) {
                     /* GNU __int128 (Sprint 109): load the full 16 bytes
                      * into a GPR128 (lo,hi) temp. */
                     ir_emit_load128(c, val_temp, addr_temp);
-                    c->last_expr_is_float = 0;
-                    c->last_expr_is_128 = 1;
+                    c->expr.is_float = 0;
+                    c->expr.is_128 = 1;
                     return val_temp;
                 }
                 if (zc_target_is_32bit(c) &&
@@ -269,8 +269,8 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     /* Sprint 170 (rv32 i64) / AArch32: load the full 8 bytes into a
                      * GPR64 (lo,hi) temp. */
                     ir_emit_load64(c, val_temp, addr_temp, 0);
-                    c->last_expr_is_float = 0;
-                    c->last_expr_is_64 = 1;
+                    c->expr.is_float = 0;
+                    c->expr.is_64 = 1;
                     return val_temp;
                 }
                 size_t gv_sz = gv->size > 0 ? gv->size : 4;
@@ -286,14 +286,14 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                         .imm = ZC_OVF_OP_BOOL_ENUM, .label_idx = 0, .width = 4});
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return val_temp;
             }
             ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, name);
             if (ec) {
                 int temp = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, temp, ec->value);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             }
             ZeroCCFunction *fn = zero_cc_find_function(c, name);
@@ -309,13 +309,13 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     if (fn->return_type.tag == TYPE_FLOAT) {
                         int ftemp = zc_alloc_temp(c);
                         ir_emit_vloadss(c, (uint32_t)ftemp, (uint32_t)temp);
-                        c->last_expr_is_float = 1;
+                        c->expr.is_float = 1;
                         return ftemp;
                     }
                     if (fn->return_type.tag == TYPE_DOUBLE) {
                         int ftemp = zc_alloc_temp(c);
                         ir_emit_vloadsd(c, (uint32_t)ftemp, (uint32_t)temp);
-                        c->last_expr_is_float = 1;
+                        c->expr.is_float = 1;
                         return ftemp;
                     }
                     if (fn->return_type.tag == TYPE_ARRAY ||
@@ -325,7 +325,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                          * the identifier decays to the object's address - no
                          * value load (multi-chunk copies and member accesses
                          * index from this address). */
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         return temp;
                     }
                     int val_temp = zc_alloc_temp(c);
@@ -334,10 +334,10 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     else if (ext_sz == 2) ir_emit_load_16(c, val_temp, temp);
                     else if (ext_sz == 4) ir_emit_load_32(c, val_temp, temp);
                     else ir_emit_deref(c, val_temp, temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return temp;
             }
             return TEMP_NONE;

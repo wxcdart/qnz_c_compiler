@@ -19,7 +19,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             }
             int z = zc_alloc_temp(c);
             ir_emit_mov_imm(c, z, 0);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = z;
             return true;
         }
@@ -83,7 +83,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -93,7 +93,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int ptr_temp = lower_expr(c, arena, arg1_ref);
             int res_addr = zc_simd_alloc_res256(c, NULL);
             zc_simd_copy256(c, res_addr, ptr_temp);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -105,7 +105,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             zc_simd_copy256(c, ptr_temp, vec_addr);
             int z = zc_alloc_temp(c);
             ir_emit_mov_imm(c, z, 0);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = z;
             return true;
         }
@@ -118,9 +118,9 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             if (strcmp(ts, "pd") == 0 || strcmp(ts, "epi64") == 0) esz = 8;
             else if (strcmp(ts, "ps") != 0 && strcmp(ts, "epi32") != 0) return false;
 
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             int val = lower_expr(c, arena, arg1_ref);
-            bool val_flt = (c->last_expr_is_float != 0);
+            bool val_flt = (c->expr.is_float != 0);
             if (is_fp && !val_flt) {
                 int tf = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)tf, (uint32_t)val);
@@ -143,7 +143,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     ir_emit_store_64(c, val, la);
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -216,7 +216,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 }
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -229,7 +229,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int ptr_temp = lower_expr(c, arena, arg1_ref);
         int res_addr = zc_simd_alloc_res128(c, NULL);
         zc_simd_copy128(c, res_addr, ptr_temp);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -240,7 +240,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         zc_simd_copy128(c, ptr_temp, vec_addr);
         int z = zc_alloc_temp(c);
         ir_emit_mov_imm(c, z, 0);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = z;
         return true;
     }
@@ -256,9 +256,9 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         else if (strcmp(ts, "epi8") == 0) esz = 1;
         else if (strcmp(ts, "ps") != 0 && strcmp(ts, "epi32") != 0) return false;
 
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         int val = lower_expr(c, arena, arg1_ref);
-        bool val_flt = (c->last_expr_is_float != 0);
+        bool val_flt = (c->expr.is_float != 0);
         if (is_fp && !val_flt) {
             int tf = zc_alloc_temp(c);
             ir_emit_cvtsi2sd(c, (uint32_t)tf, (uint32_t)val);
@@ -285,7 +285,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_store_64(c, val, la);
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -340,7 +340,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_store_32(c, vr, lr);
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -378,7 +378,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             }
             ir_emit_store_32(c, vr, lr);
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -431,7 +431,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 }
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }
@@ -446,9 +446,9 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         size_t lanes = 16 / esz;
 
         int vec_addr = lower_expr(c, arena, arg0_ref);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         int val = lower_expr(c, arena, arg1_ref);
-        bool val_flt = (c->last_expr_is_float != 0);
+        bool val_flt = (c->expr.is_float != 0);
         if (is_fp && !val_flt) {
             int tf = zc_alloc_temp(c);
             ir_emit_cvtsi2sd(c, (uint32_t)tf, (uint32_t)val);
@@ -485,7 +485,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         } else {
             ir_emit_store_32(c, val, dst_lane);
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         *out_temp = res_addr;
         return true;
     }

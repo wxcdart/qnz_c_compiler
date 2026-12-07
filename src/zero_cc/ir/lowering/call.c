@@ -449,9 +449,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 zero_cc_lto_args_are_pure(arena, node->right)) {
                 int const_ret_temp = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, const_ret_temp, callee_fn->lto_const_ret_val);
-                c->last_expr_is_float = 0;
-                c->last_expr_is_128 = 0;
-                c->last_expr_is_64 = 0;
+                c->expr.is_float = 0;
+                c->expr.is_128 = 0;
+                c->expr.is_64 = 0;
                 return const_ret_temp;
             }
 
@@ -537,8 +537,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                          * argument to a 64-bit param must truncate to the low
                          * half. `zero_cc_emit_int_extend` below only handles
                          * 1/2/4-byte params. */
-                        bool a_is128 = c->last_expr_is_128;
-                        c->last_expr_is_128 = 0;
+                        bool a_is128 = c->expr.is_128;
+                        c->expr.is_128 = 0;
                         const ZeroCCType *ipt = &callee_fn->param_types[p_idx];
                         bool p_is128 = (ipt->tag == TYPE_INT128 || ipt->tag == TYPE_UINT128);
                         bool p_is_fp = (ipt->tag == TYPE_FLOAT || ipt->tag == TYPE_DOUBLE);
@@ -576,7 +576,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             a_temp = zc_f128_convert_from_zt(c, a_temp, ipt);
                         } else if (ipt->is_half && ipt->size == 2) {
                             /* _Float16 param: body reads the binary16 bits. */
-                            if (!c->last_expr_is_float) {
+                            if (!c->expr.is_float) {
                                 int hf = zc_alloc_temp(c);
                                 ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)a_temp);
                                 a_temp = hf;
@@ -584,10 +584,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int hb = zc_alloc_temp(c);
                             zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)a_temp);
                             a_temp = hb;
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                         } else if (ipt->is_bf16 && ipt->size == 2) {
                             /* __bf16 param: body reads the bfloat16 bits. */
-                            if (!c->last_expr_is_float) {
+                            if (!c->expr.is_float) {
                                 int hf = zc_alloc_temp(c);
                                 ir_emit_cvtsi2sd(c, (uint32_t)hf, (uint32_t)a_temp);
                                 a_temp = hf;
@@ -595,7 +595,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int hb = zc_alloc_temp(c);
                             zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)a_temp);
                             a_temp = hb;
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                         } else if (ipt->is_float128 && zc_f128_active(c)) {
                             /* __float128 param (quad model): the body
                              * reads the ADDRESS of a 16-byte object. The
@@ -605,9 +605,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
                             TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
                             a_temp = zc_f128_convert_temp(c, a_temp, qti);
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                         } else
-                        if (!c->last_expr_is_float) {
+                        if (!c->expr.is_float) {
                             if (p_is_fp) {
                                 a_temp = zc_emit_int_to_double_node(c, arena, a_ref, a_temp, ipt->tag == TYPE_FLOAT);
                             } else if (p_is128 && !a_is128) {
@@ -779,7 +779,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             c->lowering.inlining.param_is_float[p] = prev_param_is_float[p];
                         }
 
-                        c->last_expr_is_float = (callee_fn->return_type.tag == TYPE_FLOAT ||
+                        c->expr.is_float = (callee_fn->return_type.tag == TYPE_FLOAT ||
                                                  callee_fn->return_type.tag == TYPE_DOUBLE) &&
                                                 !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
                                                 !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
@@ -788,9 +788,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                          * GPR128 temp - tell the caller its value is 128-bit
                          * so consuming ops (binops, assigns, casts) classify
                          * it correctly. */
-                        c->last_expr_is_128 = (callee_fn->return_type.tag == TYPE_INT128 ||
+                        c->expr.is_128 = (callee_fn->return_type.tag == TYPE_INT128 ||
                                                callee_fn->return_type.tag == TYPE_UINT128) ? 1 : 0;
-                        c->last_expr_is_64 = (zc_target_is_32bit(c) &&
+                        c->expr.is_64 = (zc_target_is_32bit(c) &&
                                               (callee_fn->return_type.tag == TYPE_INT64 ||
                                                callee_fn->return_type.tag == TYPE_UINT64)) ? 1 : 0;
                         return inline_res_temp;
@@ -1260,7 +1260,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         /* _Float16 parameter: reduce the value to its
                          * binary16 bits (the register class is decided
                          * below: XMM on x86-64 System V, GPR elsewhere). */
-                        if (!c->last_expr_is_float) {
+                        if (!c->expr.is_float) {
                             int fconv = zc_alloc_temp(c);
                             ir_emit_cvtsi2sd(c, (uint32_t)fconv, (uint32_t)temp);
                             temp = fconv;
@@ -1268,13 +1268,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int hbits = zc_alloc_temp(c);
                         zc_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
                         temp = hbits;
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         half_bits_ready = true;
                     } else if (pt->is_bf16 && pt->size == 2) {
                         /* __bf16 parameter: reduce the value to its
                          * bfloat16 bits (register class decided below,
                          * exactly like _Float16). */
-                        if (!c->last_expr_is_float) {
+                        if (!c->expr.is_float) {
                             int fconv = zc_alloc_temp(c);
                             ir_emit_cvtsi2sd(c, (uint32_t)fconv, (uint32_t)temp);
                             temp = fconv;
@@ -1282,20 +1282,20 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int hbits = zc_alloc_temp(c);
                         zc_emit_cvtd2bf(c, (uint32_t)hbits, (uint32_t)temp);
                         temp = hbits;
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         half_bits_ready = true;
-                    } else if (param_is_fp && !c->last_expr_is_float) {
+                    } else if (param_is_fp && !c->expr.is_float) {
                         int conv_temp = zc_alloc_temp(c);
                         conv_temp = zc_emit_int_to_double_node(c, arena, arg, temp, pt->tag == TYPE_FLOAT);
                         temp = conv_temp;
-                        c->last_expr_is_float = 1;
-                    } else if (!param_is_fp && c->last_expr_is_float) {
+                        c->expr.is_float = 1;
+                    } else if (!param_is_fp && c->expr.is_float) {
                         int conv_temp = zc_alloc_temp(c);
                         ir_emit_cvttsd2si(c, (uint32_t)conv_temp, (uint32_t)temp);
                         zero_cc_emit_int_extend(c, conv_temp, pt);
                         temp = conv_temp;
-                        c->last_expr_is_float = 0;
-                    } else if (!param_is_fp && !c->last_expr_is_float) {
+                        c->expr.is_float = 0;
+                    } else if (!param_is_fp && !c->expr.is_float) {
                         zero_cc_emit_int_extend(c, temp, pt);
                     }
                     arg_is_wide_fp = arg_is_wide_fp_local;
@@ -1325,7 +1325,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         stack_arg_count = slot - 4 + 1;
                     }
 
-                    if (c->last_expr_is_float) {
+                    if (c->expr.is_float) {
                         c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
                         c->current_stack_frame += 8;
                         int32_t f_slot = c->current_stack_frame;
@@ -1452,13 +1452,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         if (el_is_fp) {
                             if (el_sz == 4) ir_emit_vloadss(c, (uint32_t)real_val, (uint32_t)temp);
                             else ir_emit_vloadsd(c, (uint32_t)real_val, (uint32_t)temp);
-                            c->last_expr_is_float = 1;
+                            c->expr.is_float = 1;
                         } else {
                             if (el_sz == 1) ir_emit_load_byte(c, real_val, temp);
                             else if (el_sz == 2) ir_emit_load_16(c, real_val, temp);
                             else if (el_sz == 4) ir_emit_load_32(c, real_val, temp);
                             else ir_emit_deref(c, real_val, temp);
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                         }
                         temp = real_val;
                     } else if (param_is_cx || arg_is_cx) {
@@ -1497,7 +1497,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int r_val = TEMP_NONE, i_val = TEMP_NONE;
                             if (!arg_is_cx) {
                                 r_val = temp;
-                                if (!c->last_expr_is_float) {
+                                if (!c->expr.is_float) {
                                     int f = zc_alloc_temp(c);
                                     ir_emit_cvtsi2sd(c, (uint32_t)f, (uint32_t)temp);
                                     r_val = f;
@@ -1561,7 +1561,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             /* Integer complex argument in GPR(s) */
                             if (!arg_is_cx) {
                                 int r_val = temp;
-                                if (c->last_expr_is_float) {
+                                if (c->expr.is_float) {
                                     r_val = zc_alloc_temp(c);
                                     ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = r_val,
                                                        .temp_src1 = temp, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
@@ -1709,13 +1709,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 bool is_var_arg = is_callee_variadic && (param_idx > named_params);
 
-                if (c->last_expr_is_float && zc_target_traits(c)->vararg_floats_in_gpr && is_var_arg) {
+                if (c->expr.is_float && zc_target_traits(c)->vararg_floats_in_gpr && is_var_arg) {
                     /* In RISC-V psABI and ARM AAPCS, variadic FP arguments are passed in integer registers/stack. */
                     c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
                     c->current_stack_frame += 8;
                     int32_t slot = c->current_stack_frame;
                     ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -slot);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
 
                     if (zc_target_is_32bit(c)) {
                         /* 32-bit targets: double is passed in an even-aligned pair of 32-bit GPRs or 8-byte aligned stack. */
@@ -1799,7 +1799,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int_spill_offsets[int_arg_idx] = arg_slot - ch * 8;
                         int_arg_idx++;
                     }
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                 } else if (arg_is_dec32_fp) {
                     /* _Decimal32 argument (gcc FP-register ABI): the
                      * BID pattern rides the FP stream in the low 32
@@ -1827,7 +1827,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * materializes it via movd), so an 8-byte slot store
                      * leaves the register's upper bits zero. */
                     if (!half_bits_ready) {
-                        if (!c->last_expr_is_float) {
+                        if (!c->expr.is_float) {
                             int fconv = zc_alloc_temp(c);
                             ir_emit_cvtsi2sd(c, (uint32_t)fconv, (uint32_t)temp);
                             temp = fconv;
@@ -1836,7 +1836,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         if (arg_is_bf16_fp) zc_emit_cvtd2bf(c, (uint32_t)hbits, (uint32_t)temp);
                         else zc_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
                         temp = hbits;
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                     }
                     fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                     fp_stream++;
@@ -1903,7 +1903,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             fp_arg_idx++;
                         }
                     }
-                } else if (c->last_expr_is_float) {
+                } else if (c->expr.is_float) {
                     if (arg_is_wide_fp) {
                         /* __float128 / _Float128 / _Float64x: 16 bytes =
                          * 2 SSE eightbytes (xmmN:xmmN+1), matching gcc's
@@ -2355,14 +2355,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * is converted to 128 bits (zero/sign-extended per the
                      * ARGUMENT's signedness, C 6.3.1.3); a 128-bit value
                      * passed to a 64-bit parameter truncates to the low
-                     * half. `last_expr_is_128` says whether `temp` is a
+                     * half. `expr.is_128` says whether `temp` is a
                      * GPR128 pair after lower_expr + the conversions
                      * above. */
                     bool p128 = (eff_param_count > 0 && (param_idx - 1) < eff_param_count &&
                                  (eff_params[param_idx - 1].tag == TYPE_INT128 ||
                                   eff_params[param_idx - 1].tag == TYPE_UINT128));
-                    bool t128 = c->last_expr_is_128;
-                    c->last_expr_is_128 = 0;
+                    bool t128 = c->expr.is_128;
+                    c->expr.is_128 = 0;
                     if (p128 && !t128) {
                         int t128_new = zc_alloc_temp(c);
                         bool src_signed = false;
@@ -2390,8 +2390,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     bool p64 = (zc_target_is_32bit(c) && eff_param_count > 0 && (param_idx - 1) < eff_param_count &&
                                 (eff_params[param_idx - 1].tag == TYPE_INT64 ||
                                  eff_params[param_idx - 1].tag == TYPE_UINT64));
-                    bool t64 = (zc_target_is_32bit(c) && c->last_expr_is_64);
-                    c->last_expr_is_64 = 0;
+                    bool t64 = (zc_target_is_32bit(c) && c->expr.is_64);
+                    c->expr.is_64 = 0;
                     if (p64 && !t64) {
                         int t64_new = zc_alloc_temp(c);
                         bool src_signed = false;
@@ -2981,7 +2981,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                          * frame grows downward). */
                         ir_emit_fstp_m64real(c, -cres_off);           /* real */
                         ir_emit_fstp_m64real(c, -(cres_off - 8));     /* imag */
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         return caddr;
                     }
                     if (call_ir_idx < ir_get_count(c)) {
@@ -3032,7 +3032,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         else ir_emit_store_64(c, t0, a0);
                     }
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return caddr;
             }
 
@@ -3053,7 +3053,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_vstoresd(c, (uint32_t)haddr, (uint32_t)VREG_F0);
                 int hres = zc_alloc_temp(c);
                 ir_emit_load_16(c, hres, haddr);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return hres;
             }
 
@@ -3071,7 +3071,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_vstoresd(c, (uint32_t)haddr, (uint32_t)VREG_F0);
                 int hres = zc_alloc_temp(c);
                 ir_emit_load_16(c, hres, haddr);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return hres;
             }
 
@@ -3091,7 +3091,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 /* Quad model: the rvalue IS the materialized object -
                  * hand back its address (both halves hold true
                  * binary128 bits), like a vector return. */
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return f128_addr;
             }
 
@@ -3109,7 +3109,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int d128_addr = zc_alloc_temp(c);
                     ir_emit_lea(c, d128_addr, BE(c)->fp_reg, -d128_off);
                     ir_emit_vstore(c, (uint32_t)d128_addr, (uint32_t)VREG_F0);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return d128_addr;
                 }
                 if (rw == 32) {
@@ -3125,7 +3125,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_vstoresd(c, (uint32_t)d32_addr, (uint32_t)VREG_F0);
                     int d32_res = zc_alloc_temp(c);
                     ir_emit_load_32(c, (uint32_t)d32_res, (uint32_t)d32_addr);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return d32_res;
                 }
                 /* _Decimal64 falls through: the double branch's fmov
@@ -3133,7 +3133,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             if (call_ret_type.tag == TYPE_FLOAT || call_ret_type.tag == TYPE_DOUBLE) {
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
                 /* Materialize the FP result into a tracked temp (C8):
                  * returning VREG_F0 directly leaves xmm0 untracked by
                  * the LRA, so the allocator may assign a later temp
@@ -3164,7 +3164,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return fp_res;
             }
 
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
 
             /* Vector return: materialize into an aligned stack temp
              * object and hand back its ADDRESS (consumers - subscript,
@@ -3322,8 +3322,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_mov_reg(c, hi, VREG_2);
                 int res = zc_alloc_temp(c);
                 ir_emit_mk128(c, res, lo, hi);
-                c->last_expr_is_float = 0;
-                c->last_expr_is_128 = 1;
+                c->expr.is_float = 0;
+                c->expr.is_128 = 1;
                 return res;
             }
 
@@ -3337,8 +3337,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_mov_reg(c, hi, VREG_2);
                 int res = zc_alloc_temp(c);
                 ir_emit_mk64(c, res, lo, hi);
-                c->last_expr_is_float = 0;
-                c->last_expr_is_64 = 1;
+                c->expr.is_float = 0;
+                c->expr.is_64 = 1;
                 return res;
             }
 

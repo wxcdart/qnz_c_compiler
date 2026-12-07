@@ -73,8 +73,8 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         ir_emit_store128(c, (uint32_t)t128, (uint32_t)target);
                         val = target;
                     }
-                    c->last_expr_is_float = (lhs_w == 64);
-                    c->last_expr_is_128 = 0;
+                    c->expr.is_float = (lhs_w == 64);
+                    c->expr.is_128 = 0;
                     { *res = val; return true; }
                 }
             }
@@ -94,10 +94,10 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         int cur = zc_alloc_temp(c);
                         if (lhs_ti_d->kind == TYPE_KIND_FLOAT) {
                             ir_emit_vloadss(c, (uint32_t)cur, (uint32_t)target);
-                            c->last_expr_is_float = 1;
+                            c->expr.is_float = 1;
                         } else if (lhs_ti_d->kind == TYPE_KIND_DOUBLE) {
                             ir_emit_vloadsd(c, (uint32_t)cur, (uint32_t)target);
-                            c->last_expr_is_float = 1;
+                            c->expr.is_float = 1;
                         } else {
                             size_t lsz = type_size(lhs_ti_d);
                             if (lsz == 1) ir_emit_load_byte(c, (uint32_t)cur, (uint32_t)target);
@@ -105,7 +105,7 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             else if (lsz == 4) ir_emit_load_32(c, (uint32_t)cur, (uint32_t)target);
                             else ir_emit_deref(c, (uint32_t)cur, (uint32_t)target);
                             lower_extend_narrow(c, cur, lhs_ti_d);
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                         }
                         int dlhs = zc_dec_from_value(c, cur, lhs_ti_d, rhs_w);
                         int drhs = zc_dec_lower_value(c, arena, node->right, rhs_w);
@@ -123,7 +123,7 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         else if (lsz == 4) ir_emit_store_32(c, (uint32_t)val, (uint32_t)target);
                         else ir_emit_store_64(c, (uint32_t)val, (uint32_t)target);
                     }
-                    c->last_expr_is_128 = 0;
+                    c->expr.is_128 = 0;
                     { *res = val; return true; }
                 }
             }
@@ -179,11 +179,11 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         int val_is128 = 0;
                         if (!is_compound) {
                             val = lower_expr(c, arena, node->right);
-                            val_is128 = c->last_expr_is_128;
+                            val_is128 = c->expr.is_128;
                         } else if (shift_op && shift_const) {
                             int64_t N = zero_cc_ast_get(arena, node->right)->int_val;
                             int lv = lower_expr(c, arena, node->left);
-                            int lv128 = c->last_expr_is_128;
+                            int lv128 = c->expr.is_128;
                             if (!lv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, lv); else ir_emit_sext64_128(c, d, lv); lv = d; }
                             int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, lv);
                             int s_hi = zc_alloc_temp(c); ir_emit_hi128(c, s_hi, lv);
@@ -195,7 +195,7 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         } else if (shift_op) {
                             /* Variable-count compound shift. */
                             int lv = lower_expr(c, arena, node->left);
-                            int lv128 = c->last_expr_is_128;
+                            int lv128 = c->expr.is_128;
                             int rv = lower_expr(c, arena, node->right);
                             if (!lv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, lv); else ir_emit_sext64_128(c, d, lv); lv = d; }
                             int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, lv);
@@ -206,9 +206,9 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             val_is128 = 1;
                         } else {
                             int lv = lower_expr(c, arena, node->left);
-                            int lv128 = c->last_expr_is_128;
+                            int lv128 = c->expr.is_128;
                             int rv = lower_expr(c, arena, node->right);
-                            int rv128 = c->last_expr_is_128;
+                            int rv128 = c->expr.is_128;
                             if (!lv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, lv); else ir_emit_sext64_128(c, d, lv); lv = d; }
                             if (!rv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, rv); else ir_emit_sext64_128(c, d, rv); rv = d; }
                             if (cop == TK_SLASH || cop == TK_PERCENT) {
@@ -232,8 +232,8 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             val = d;
                         }
                         ir_emit_store128(c, val, target);
-                        c->last_expr_is_float = 0;
-                        c->last_expr_is_128 = 1;  /* the stored value is 128-bit */
+                        c->expr.is_float = 0;
+                        c->expr.is_128 = 1;  /* the stored value is 128-bit */
                         { *res = val; return true; }
                     }
                 }
@@ -276,8 +276,8 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         int t128 = zc_alloc_temp(c);
                         ir_emit_load128(c, t128, val_addr);
                         ir_emit_store128(c, t128, target);
-                        c->last_expr_is_float = 0;
-                        c->last_expr_is_128 = 0;
+                        c->expr.is_float = 0;
+                        c->expr.is_128 = 0;
                         { *res = target; return true; }
                     }
                 }
@@ -323,10 +323,10 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             int cur = zc_alloc_temp(c);
                             if (lhs_ti_s->kind == TYPE_KIND_FLOAT) {
                                 ir_emit_vloadss(c, (uint32_t)cur, (uint32_t)target);
-                                c->last_expr_is_float = 1;
+                                c->expr.is_float = 1;
                             } else if (lhs_ti_s->kind == TYPE_KIND_DOUBLE) {
                                 ir_emit_vloadsd(c, (uint32_t)cur, (uint32_t)target);
-                                c->last_expr_is_float = 1;
+                                c->expr.is_float = 1;
                             } else {
                                 size_t lsz = type_size(lhs_ti_s);
                                 if (lsz == 1) ir_emit_load_byte(c, (uint32_t)cur, (uint32_t)target);
@@ -334,7 +334,7 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                                 else if (lsz == 4) ir_emit_load_32(c, (uint32_t)cur, (uint32_t)target);
                                 else ir_emit_deref(c, (uint32_t)cur, (uint32_t)target);
                                 lower_extend_narrow(c, cur, lhs_ti_s);
-                                c->last_expr_is_float = 0;
+                                c->expr.is_float = 0;
                             }
                             int qlhs = zc_f128_convert_temp(c, cur, lhs_ti_s);
                             int qrhs = zc_f128_lower_value(c, arena, node->right);
@@ -352,7 +352,7 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             else if (lsz == 4) ir_emit_store_32(c, (uint32_t)val, (uint32_t)target);
                             else ir_emit_store_64(c, (uint32_t)val, (uint32_t)target);
                         }
-                        c->last_expr_is_128 = 0;
+                        c->expr.is_128 = 0;
                         { *res = val; return true; }
                     }
                 }

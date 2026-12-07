@@ -151,7 +151,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                    .temp_src2 = (nin >= 2) ? (uint32_t)vb : TEMP_NONE, .cond = (uint8_t)mask_mode,
                                    .flags_out = 0xFF, .flags_in = 0xFF});
                 zc_simd_emit_v512_store(c, res_addr, vr);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = res_addr;
                 return true;
             }
@@ -293,7 +293,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -474,7 +474,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     ir_emit_label(c, l_skip);
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -528,7 +528,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     zc_simd_emul_compress(c, res_addr, a_addr, esz, k_val, mask_mode, src_addr);
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -628,7 +628,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 } else {
                     zc_simd_emul_gather(c, res_addr, base_gpr, idx_addr, scale, esz, k_val, mask_mode, src_addr);
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = res_addr;
                 return true;
             } else {
@@ -644,7 +644,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 } else {
                     zc_simd_emul_scatter(c, base_gpr, idx_addr, data_addr, scale, esz, k_val, mask_mode);
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = 0;
                 return true;
             }
@@ -682,7 +682,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -740,7 +740,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -792,7 +792,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -856,7 +856,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     ir_emit_label(c, l_skip);
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -903,7 +903,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             }
             int z = zc_alloc_temp(c);
             ir_emit_mov_imm(c, z, 0);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = z;
             return true;
         }
@@ -969,7 +969,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     ir_emit_label(c, l_end);
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -1076,7 +1076,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     ir_emit_or(c, res_mask, res_mask, cc);
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_mask;
             return true;
         }
@@ -1086,7 +1086,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int ptr_temp = lower_expr(c, arena, arg1_ref);
             int res_addr = zc_simd_alloc_res512(c, NULL);
             zc_simd_copy512(c, res_addr, ptr_temp);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }
@@ -1098,7 +1098,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             zc_simd_copy512(c, ptr_temp, vec_addr);
             int z = zc_alloc_temp(c);
             ir_emit_mov_imm(c, z, 0);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = z;
             return true;
         }
@@ -1113,9 +1113,9 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             else if (strcmp(ts, "epi8") == 0) esz = 1;
             else if (strcmp(ts, "ps") != 0 && strcmp(ts, "epi32") != 0) return false;
 
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             int val = lower_expr(c, arena, arg1_ref);
-            bool val_flt = (c->last_expr_is_float != 0);
+            bool val_flt = (c->expr.is_float != 0);
             if (is_fp && !val_flt) {
                 int tf = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)tf, (uint32_t)val);
@@ -1142,7 +1142,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     ir_emit_store_byte(c, val, la);
                 }
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_addr;
             return true;
         }

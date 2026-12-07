@@ -26,7 +26,7 @@ int zc_lower_expr_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Zero
             ir_emit_mov_imm(c, vi, node->int_val);
             ir_emit_store(c, zr, BE(c)->fp_reg, -coff);
             ir_emit_store(c, vi, BE(c)->fp_reg, -coff + (int)cesz);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return ca;
         }
         int us = 0;
@@ -34,13 +34,13 @@ int zc_lower_expr_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Zero
         if (zc_target_is_32bit(c) && w == 8) {
             int temp = zc_alloc_temp(c);
             ir_emit_mov64_imm(c, temp, node->int_val);
-            c->last_expr_is_float = 0;
-            c->last_expr_is_64 = 1;
+            c->expr.is_float = 0;
+            c->expr.is_64 = 1;
             return temp;
         }
         int temp = zc_alloc_temp(c);
         ir_emit_mov_imm(c, temp, node->int_val);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return temp;
 }
 
@@ -59,7 +59,7 @@ int zc_lower_expr_vla_slot(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
         } else {
             ir_emit_mov_imm(c, temp, 0);  /* defensive: no slot reserved */
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return temp;
 }
 
@@ -92,7 +92,7 @@ int zc_lower_expr_vla_dim_slot(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
         } else {
             ir_emit_mov_imm(c, temp, 0);
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return temp;
 }
 
@@ -102,7 +102,7 @@ int zc_lower_expr_bool(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Zer
     (void)node;
         int temp = zc_alloc_temp(c);
         ir_emit_mov_imm(c, temp, node->int_val);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return temp;
 }
 
@@ -112,7 +112,7 @@ int zc_lower_expr_nullptr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
     (void)node;
         int temp = zc_alloc_temp(c);
         ir_emit_mov_imm(c, temp, 0);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return temp;
 }
 
@@ -145,7 +145,7 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 uint64_t lo = c->quad_consts[node->quad_idx - 1][0];
                 uint64_t hi = c->quad_consts[node->quad_idx - 1][1];
                 int addr = zc_emit_f128_const(c, lo, hi);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return addr;
             }
         }
@@ -181,7 +181,7 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 ir_emit_fstore(c, (uint32_t)zr, TEMP_NONE, -coff);
                 ir_emit_fstore(c, (uint32_t)vv, TEMP_NONE, -coff + (int)cesz);
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return ca;
         }
         /* Float literals: store in rodata and load via RIP-relative addressing.
@@ -199,7 +199,7 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
         zero_cc_buf_put_bytes(&c->rodata_section, &val, sizeof(double));
         int temp = zc_alloc_temp(c);
         ir_emit_fmov_imm(c, (uint32_t)temp, (int64_t)rodata_offset);
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         return temp;
 }
 
@@ -229,7 +229,7 @@ int zc_lower_expr_string(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
         } else {
             ir_emit_mov_imm(c, temp, 0);
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return temp;
 }
 
@@ -279,6 +279,6 @@ int zc_lower_expr_label_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
         }
         int temp = zc_alloc_temp(c);
         ir_emit_lea_label_owner(c, (uint32_t)temp, la_lbl, la_owner_fn);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return temp;
 }

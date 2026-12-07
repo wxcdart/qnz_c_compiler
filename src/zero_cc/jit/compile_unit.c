@@ -1173,9 +1173,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
             /* Keep the pre-pointer base so comma declarators with their own
              * star chains (`int a, *b, **c;`) can re-derive their type.
              * zero_cc_parse_type_name may have already consumed declarator
-             * stars (recorded in c->last_type_ptr_depth), so unwrap exactly
+             * stars (recorded in c->expr.type_ptr_depth), so unwrap exactly
              * those layers to get the pure base type. */
-            int consumed_ptrs = c->last_type_ptr_depth;
+            int consumed_ptrs = c->expr.type_ptr_depth;
             ZeroCCType gtype_base = gtype;
             for (int k = 0; k < consumed_ptrs &&
                              gtype_base.tag == TYPE_PTR && gtype_base.base; k++) {

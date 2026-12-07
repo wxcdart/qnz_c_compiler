@@ -58,7 +58,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                      * with a 64-byte local struct). */
                     right_temp = zc_alloc_temp(c);
                     ir_emit_lea(c, right_temp, BE(c)->fp_reg, -rhs_sym->stack_offset);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                 } else {
                     right_temp = lower_expr(c, arena, node->right);
                 }
@@ -78,7 +78,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
              * (c-torture execute/zero-struct-1). */
             if (p_size == 0 && target_ti &&
                 (target_ti->kind == TYPE_KIND_STRUCT || target_ti->kind == TYPE_KIND_UNION)) {
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 { *res = right_temp; return true; }
             }
 
@@ -132,7 +132,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                                    ir_emit_add(c, raddr, right_temp, o2); }
                             if (elsz == 4) ir_emit_vloadss(c, (uint32_t)rvl, (uint32_t)raddr);
                             else ir_emit_vloadsd(c, (uint32_t)rvl, (uint32_t)raddr);
-                        } else if (c->last_expr_is_float) {
+                        } else if (c->expr.is_float) {
                             ir_emit_mov_reg(c, rvl, right_temp);
                         } else {
                             ir_emit_cvtsi2sd(c, (uint32_t)rvl, (uint32_t)right_temp);
@@ -185,7 +185,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 }
                 final_val = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, final_val, 0);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 { *res = final_val; return true; }
             }
             if (is_compound) {
@@ -227,7 +227,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         default: ir_emit_mov_reg(c, op_res, rhs_f); break; /* bit/shift/mod invalid */
                     }
                     final_val = op_res;
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                 } else {
                     int curr_val = zc_alloc_temp(c);
                     if (p_size == 1) ir_emit_load_byte(c, curr_val, ptr_temp);
@@ -252,25 +252,25 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     final_val = op_res;
                 }
             }
-            if (!c->last_expr_is_float && !is_compound &&
+            if (!c->expr.is_float && !is_compound &&
                 target_ti && type_is_floating(target_ti)) {
                 /* C11 6.5.16.1: `*p = <int>` into a float/double pointee
                  * must convert before the FP store (c-torture pr47538). */
                 int cvt_t = zc_alloc_temp(c);
                 cvt_t = zc_emit_int_to_double_node(c, arena, node->right, final_val, zc_node_is_f32(c, node));
                 final_val = cvt_t;
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
             }
-            if (c->last_expr_is_float) {
+            if (c->expr.is_float) {
                 if (p_size == 4) ir_emit_vstoress(c, (uint32_t)ptr_temp, (uint32_t)final_val);
                 else ir_emit_vstoresd(c, (uint32_t)ptr_temp, (uint32_t)final_val);
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
             } else if (target_ti && type_is_vector(target_ti)) {
                 /* Vector target: the RHS is in address form (binop temp,
                  * compound literal, local decay, call result); copy the
                  * 8-byte chunk(s) through the address. */
                 zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
             } else if (p_size <= 8 && !is_compound &&
                        target_ti && (target_ti->kind == TYPE_KIND_STRUCT || target_ti->kind == TYPE_KIND_UNION) &&
                        ast_expr_is_struct_addr(c, arena, node->right)) {
@@ -278,22 +278,22 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                  * member's address - copy through it, don't store the
                  * pointer value. */
                 zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
             } else if (p_size <= 8) {
                 if (p_size == 1) ir_emit_store_byte(c, final_val, ptr_temp);
                 else if (p_size == 2) ir_emit_store_16(c, final_val, ptr_temp);
                 else if (p_size == 4) ir_emit_store_32(c, final_val, ptr_temp);
                 else ir_emit_store_64(c, final_val, ptr_temp);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
             } else if (p_size > 8 && !is_compound) {
                 zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 /* The assignment expression's value is its destination:
                  * report the pointee's address (chained `*p = *q = r` etc.
                  * copy from there). */
                 final_val = ptr_temp;
             }
-            if (!c->last_expr_is_float) {
+            if (!c->expr.is_float) {
                 lower_extend_narrow(c, final_val, target_ti);
             }
             { *res = final_val; return true; }

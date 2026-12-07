@@ -573,7 +573,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
     if (shift) {
         int l = lower_expr(c, arena, node->left);
-        int l_is128 = c->last_expr_is_128;
+        int l_is128 = c->expr.is_128;
         if (!l_is128) {
             int d = zc_alloc_temp(c);
             if (unsigned_) ir_emit_zext64_128(c, d, l); else ir_emit_sext64_128(c, d, l);
@@ -582,13 +582,13 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int res = zc_alloc_temp(c);
         if (cr_node && cr_node->tag == NODE_INT) {
             int64_t N = cr_node->int_val;
-            if (N <= 0) { ir_emit_mov128(c, res, l); c->last_expr_is_128 = 1; return res; }
+            if (N <= 0) { ir_emit_mov128(c, res, l); c->expr.is_128 = 1; return res; }
             int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, l);
             int s_hi = zc_alloc_temp(c); ir_emit_hi128(c, s_hi, l);
             int dlo = zc_alloc_temp(c), dhi = zc_alloc_temp(c);
             zc_emit_128_shift(c, dlo, dhi, s_lo, s_hi, N, op, !unsigned_);
             ir_emit_mk128(c, res, dlo, dhi);
-            c->last_expr_is_128 = 1;
+            c->expr.is_128 = 1;
             return res;
         }
         /* Variable count: the generic path would shift only the low
@@ -599,21 +599,21 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int dlo = zc_alloc_temp(c), dhi = zc_alloc_temp(c);
         zc_emit_128_shift_var(c, dlo, dhi, s_lo, s_hi, r, op, !unsigned_);
         ir_emit_mk128(c, res, dlo, dhi);
-        c->last_expr_is_128 = 1;
+        c->expr.is_128 = 1;
         return res;
     }
 
     /* arithmetic & comparison: widen both operands to GPR128 */
     int l = lower_expr(c, arena, node->left);
-    int l_is128 = c->last_expr_is_128;
+    int l_is128 = c->expr.is_128;
     int r = lower_expr(c, arena, node->right);
-    int r_is128 = c->last_expr_is_128;
+    int r_is128 = c->expr.is_128;
     if (!l_is128) { int d = zc_alloc_temp(c); if (cl_ti ? type_is_unsigned(cl_ti) : unsigned_) ir_emit_zext64_128(c, d, l); else ir_emit_sext64_128(c, d, l); l = d; }
     if (!r_is128) { int d = zc_alloc_temp(c); if (cr_ti ? type_is_unsigned(cr_ti) : unsigned_) ir_emit_zext64_128(c, d, r); else ir_emit_sext64_128(c, d, r); r = d; }
 
     if (divmod) {
         int res = zc_emit_128_divmod(c, l, r, op, unsigned_);
-        c->last_expr_is_128 = 1;
+        c->expr.is_128 = 1;
         return res;
     }
 
@@ -627,7 +627,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             case TK_PIPE:  ir_emit_or128(c, res, l, r);  break;
             case TK_CARET: ir_emit_xor128(c, res, l, r); break;
         }
-        c->last_expr_is_128 = 1;
+        c->expr.is_128 = 1;
         return res;
     }
 
@@ -639,7 +639,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     int rl = zc_alloc_temp(c); ir_emit_lo128(c, rl, r);
     int hi_cc_lt = unsigned_ ? CC_FLT_LT : CC_LT;
     int hi_cc_gt = unsigned_ ? CC_FLT_GT : CC_GT;
-    c->last_expr_is_128 = 0;
+    c->expr.is_128 = 0;
     switch (op) {
     case TK_EQ: {
         int eh = zc_cmp64_bool(c, lh, rh, CC_EQ);
@@ -743,7 +743,7 @@ int zc_operand_to64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef oref) {
         return d;
     }
     int t = lower_expr(c, arena, oref);
-    if (c->last_expr_is_64) return t;  /* already a GPR64 temp */
+    if (c->expr.is_64) return t;  /* already a GPR64 temp */
     int us = 0;
     zero_cc_expr_int_info(c, arena, oref, &us);
     int d = zc_alloc_temp(c);
@@ -756,7 +756,7 @@ int zc_operand_to64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef oref) {
  * and/or/xor, shifts, ordered/equality compares, div/rem) on the (lo,hi)
  * GPR64 pair. Returns the result GPR64 temp, or TEMP_NONE when the op is not
  * a supported 64-bit integer op (pointer/float/logical fall through to the
- * 32-bit path). The result is a GPR64 temp and sets last_expr_is_64. */
+ * 32-bit path). The result is a GPR64 temp and sets expr.is_64. */
 int zc_lower_binop64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
     uint32_t op = node->aux.op;
     bool is_arith = (op == TK_PLUS || op == TK_MINUS || op == TK_STAR);
@@ -778,7 +778,7 @@ int zc_lower_binop64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         /* value operand -> 64-bit; count operand -> 32-bit (trunc if 64). */
         l = zc_operand_to64(c, arena, node->left);
         r = lower_expr(c, arena, node->right);
-        if (c->last_expr_is_64) {
+        if (c->expr.is_64) {
             int t = zc_alloc_temp(c);
             ir_emit_trunc64_32(c, t, r);
             r = t;
@@ -846,10 +846,10 @@ int zc_lower_binop64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         }
         ir_emit_cmp64(c, l, r);
         ir_emit_cond_set(c, result_temp, cond);
-        c->last_expr_is_64 = 0;  /* the result is a 0/1 boolean, not 64-bit */
+        c->expr.is_64 = 0;  /* the result is a 0/1 boolean, not 64-bit */
         return result_temp;
     }
-    c->last_expr_is_64 = 1;
+    c->expr.is_64 = 1;
     return result_temp;
 }
 
@@ -1057,11 +1057,11 @@ static int zc_lower_binop_dec(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
         ir_emit_cond_set(c, (uint32_t)res,
                          cmp_test == 0 ? CC_EQ : cmp_test == 1 ? CC_NE :
                          cmp_test == 2 ? CC_LT : CC_GT);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return res;
     }
     int r = zc_emit_dec_binop(c, width, fn, a, b);
-    c->last_expr_is_float = (width == 64);
+    c->expr.is_float = (width == 64);
     return r;
 }
 
@@ -1091,11 +1091,11 @@ static int zc_lower_binop_f128(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
         int res = zc_alloc_temp(c);
         ir_emit_cmp(c, (uint32_t)r, (uint32_t)z);
         ir_emit_cond_set(c, (uint32_t)res, cmp_cc);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return res;
     }
     int r = zc_emit_f128_binop(c, fn, a, b);
-    c->last_expr_is_float = 0;
+    c->expr.is_float = 0;
     return r;
 }
 
@@ -1125,7 +1125,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     !(cl_ti && cl_ti->kind == TYPE_KIND_COMPLEX) &&
                     !(cr_ti && cr_ti->kind == TYPE_KIND_COMPLEX)) {
                     int r128 = zc_lower_binop128(c, arena, node, cl_node, cr_node, cl_ti, cr_ti);
-                    if (r128 != TEMP_NONE) { c->last_expr_is_float = 0; return r128; }
+                    if (r128 != TEMP_NONE) { c->expr.is_float = 0; return r128; }
                 }
             }
             /* Sprint 170 (rv32 i64): a 64-bit integer operand (and not a
@@ -1136,7 +1136,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                   (cr_ti && cr_ti->kind == TYPE_KIND_COMPLEX))) {
                 if (zc_node_is_int64(c, cl_node) || zc_node_is_int64(c, cr_node)) {
                     int r64 = zc_lower_binop64(c, arena, node);
-                    if (r64 != TEMP_NONE) { c->last_expr_is_float = 0; return r64; }
+                    if (r64 != TEMP_NONE) { c->expr.is_float = 0; return r64; }
                 }
             }
             /* C23 decimal: helper-call lowering on BID value forms.
@@ -1189,10 +1189,10 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int32_t croff = c->current_stack_frame;
                 int clv = lower_expr(c, arena, node->left);
                 bool left_cx = (cl_ti && cl_ti->kind == TYPE_KIND_COMPLEX);
-                bool left_is_float = c->last_expr_is_float;
+                bool left_is_float = c->expr.is_float;
                 int crv = lower_expr(c, arena, node->right);
                 bool right_cx = (cr_ti && cr_ti->kind == TYPE_KIND_COMPLEX);
-                bool right_is_float = c->last_expr_is_float;
+                bool right_is_float = c->expr.is_float;
 
                 const TypeInfo *l_el = (left_cx && cl_ti && cl_ti->details.array.base) ? cl_ti->details.array.base : NULL;
                 const TypeInfo *r_el = (right_cx && cr_ti && cr_ti->details.array.base) ? cr_ti->details.array.base : NULL;
@@ -1423,7 +1423,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 int da2 = zc_alloc_temp(c);
                                 ir_emit_add(c, da2, daddr, do2);
                                 ir_emit_vstoresd(c, (uint32_t)da2, (uint32_t)VREG_F1);
-                                c->last_expr_is_float = 0;
+                                c->expr.is_float = 0;
                                 return daddr;
                             }
                             int fab_br = zc_cx_fabs(c, br);
@@ -1477,7 +1477,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 rr = both;
                             }
                             ir_emit_mov_imm(c, ri, 0);
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                             return rr;
                         }
                         default:
@@ -1545,7 +1545,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 rr = both;
                             }
                             ir_emit_mov_imm(c, ri, 0);
-                            c->last_expr_is_float = 0;
+                            c->expr.is_float = 0;
                             return rr;
                         }
                         default:
@@ -1591,11 +1591,11 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 }
                 int addr = zc_alloc_temp(c);
                 ir_emit_lea(c, addr, BE(c)->fp_reg, -croff);
-                c->last_expr_is_float = 0;
-                c->last_cx_valid = 1;
-                c->last_cx_rr = rr;
-                c->last_cx_ri = ri;
-                c->last_cx_esz = (int)cesz;
+                c->expr.is_float = 0;
+                c->expr.cx_valid = 1;
+                c->expr.cx_rr = rr;
+                c->expr.cx_ri = ri;
+                c->expr.cx_esz = (int)cesz;
                 return addr;
             }
         }
@@ -1630,7 +1630,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     diag_report_error_at_token(c, "unsupported vector operand size");
                     int zt = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, zt, 0);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return zt;
                 }
                 bool elem_float = type_is_floating(el_ti);
@@ -1648,10 +1648,10 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
 
                 int left_temp = lower_expr(c, arena, node->left);
                 bool left_vec = (l_ti && type_is_vector(l_ti));
-                bool left_flt = c->last_expr_is_float;
+                bool left_flt = c->expr.is_float;
                 int right_temp = lower_expr(c, arena, node->right);
                 bool right_vec = (r_ti && type_is_vector(r_ti));
-                bool right_flt = c->last_expr_is_float;
+                bool right_flt = c->expr.is_float;
 
                 /* C integer conversions: a scalar operand is converted
                  * to the vector element type before the operation. For
@@ -1997,7 +1997,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 }
                 int res_addr = zc_alloc_temp(c);
                 ir_emit_lea(c, res_addr, BE(c)->fp_reg, -res_off);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return res_addr;
             }
         }
@@ -2011,23 +2011,23 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             uint16_t rhs_label = c->ir_next_label++;
             uint16_t end_label = c->ir_next_label++;
             int lc = lower_expr(c, arena, node->left);
-            if (c->last_expr_is_float) {
+            if (c->expr.is_float) {
                 int zero_f = zc_alloc_temp(c);
                 ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
                 int cmp_i = zc_alloc_temp(c);
                 ir_emit_cmp(c, lc, zero_f);
                 ir_emit_cond_set(c, cmp_i, CC_NE);
                 lc = cmp_i;
-                c->last_expr_is_float = 0;
-            } else if (zc_target_is_32bit(c) && c->last_expr_is_64) {
+                c->expr.is_float = 0;
+            } else if (zc_target_is_32bit(c) && c->expr.is_64) {
                 int zero64 = zc_alloc_temp(c);
                 ir_emit_mov64_imm(c, zero64, 0);
                 ir_emit_cmp64(c, lc, zero64);
                 int cmp_i = zc_alloc_temp(c);
                 ir_emit_cond_set(c, cmp_i, CC_NE);
                 lc = cmp_i;
-                c->last_expr_is_64 = 0;
-            } else if (c->last_expr_is_128) {
+                c->expr.is_64 = 0;
+            } else if (c->expr.is_128) {
                 /* A bare __int128 condition: the value is nonzero iff
                  * either half is nonzero. Reduce to lo|hi (a plain
                  * 64-bit temp) so the branch below tests both halves,
@@ -2036,7 +2036,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, lc);
                 int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
                 lc = both;
-                c->last_expr_is_128 = 0;
+                c->expr.is_128 = 0;
             }
             if (node->aux.op == TK_LOGAND) {
                 ir_emit_mov_imm(c, result_temp, 0);
@@ -2048,19 +2048,19 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             ir_emit_label(c, rhs_label);
             int rc = lower_expr(c, arena, node->right);
             int rt = zc_alloc_temp(c);
-            if (c->last_expr_is_float) {
+            if (c->expr.is_float) {
                 int zero_f = zc_alloc_temp(c);
                 ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
                 ir_emit_cmp(c, rc, zero_f);
                 ir_emit_cond_set(c, rt, CC_NE);
-                c->last_expr_is_float = 0;
-            } else if (zc_target_is_32bit(c) && c->last_expr_is_64) {
+                c->expr.is_float = 0;
+            } else if (zc_target_is_32bit(c) && c->expr.is_64) {
                 int zero64 = zc_alloc_temp(c);
                 ir_emit_mov64_imm(c, zero64, 0);
                 ir_emit_cmp64(c, rc, zero64);
                 ir_emit_cond_set(c, rt, CC_NE);
-                c->last_expr_is_64 = 0;
-            } else if (c->last_expr_is_128) {
+                c->expr.is_64 = 0;
+            } else if (c->expr.is_128) {
                 /* Bare __int128 condition: reduce to lo|hi first (see
                  * the left-operand case above). */
                 int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, rc);
@@ -2068,26 +2068,26 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
                 ir_emit_cmp_zero(c, both);
                 ir_emit_cond_set(c, rt, CC_NE);
-                c->last_expr_is_128 = 0;
+                c->expr.is_128 = 0;
             } else {
                 ir_emit_cmp_zero(c, rc);
                 ir_emit_cond_set(c, rt, CC_NE);
             }
             ir_emit_mov_reg(c, result_temp, rt);
             ir_emit_label(c, end_label);
-            c->last_expr_is_float = 0;
-            c->last_expr_is_64 = 0;
-            c->last_expr_is_128 = 0;  /* the result is a plain int */
+            c->expr.is_float = 0;
+            c->expr.is_64 = 0;
+            c->expr.is_128 = 0;  /* the result is a plain int */
             return result_temp;
         }
 
         /* Evaluate left operand first */
         int left_temp = lower_expr(c, arena, node->left);
-        bool left_is_float = c->last_expr_is_float;
+        bool left_is_float = c->expr.is_float;
 
         /* Evaluate right operand */
         int right_temp = lower_expr(c, arena, node->right);
-        bool right_is_float = c->last_expr_is_float;
+        bool right_is_float = c->expr.is_float;
 
         /* Mixed float/int operands (e.g. `double_member * 2`, `d + 1`):
          * promote the integer operand to the FLOATING-POINT operand's
@@ -2144,22 +2144,22 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 case TK_PLUS:
                     ir_emit_fadd(c, (uint32_t)result_temp, (uint32_t)left_temp, (uint32_t)right_temp);
                     result_temp = lower_round_float_result(c, result_temp, ast_node_get_typeinfo(c, node));
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return result_temp;
                 case TK_MINUS:
                     ir_emit_fsub(c, (uint32_t)result_temp, (uint32_t)left_temp, (uint32_t)right_temp);
                     result_temp = lower_round_float_result(c, result_temp, ast_node_get_typeinfo(c, node));
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return result_temp;
                 case TK_STAR:
                     ir_emit_fmul(c, (uint32_t)result_temp, (uint32_t)left_temp, (uint32_t)right_temp);
                     result_temp = lower_round_float_result(c, result_temp, ast_node_get_typeinfo(c, node));
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return result_temp;
                 case TK_SLASH:
                     ir_emit_fdiv(c, (uint32_t)result_temp, (uint32_t)left_temp, (uint32_t)right_temp);
                     result_temp = lower_round_float_result(c, result_temp, ast_node_get_typeinfo(c, node));
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return result_temp;
                 case TK_EQ:
                 case TK_NE:
@@ -2179,13 +2179,13 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     }
                     ir_emit_cmp(c, left_temp, right_temp);
                     ir_emit_cond_set(c, result_temp, cond);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return result_temp;
                 }
                 default:
                     break;
             }
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
             return result_temp;
         }
 
@@ -2214,7 +2214,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     ir_emit_div(c, dq, d, ds);
                     d = dq;
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return d;
             }
             if (l_ptr || (r_ptr && node->aux.op == TK_PLUS)) {
@@ -2361,7 +2361,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     zero_cc_binop_is_unsigned(c, arena, node->left, node->right)) {
                     cond += 6;
                 }
-                if (!c->last_expr_is_float) {
+                if (!c->expr.is_float) {
                     int lu = 0, ru = 0;
                     int lw = zero_cc_expr_int_info(c, arena, node->left, &lu);
                     int rw = zero_cc_expr_int_info(c, arena, node->right, &ru);
@@ -2417,7 +2417,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 }
             }
         }
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return result_temp;
 }
 

@@ -32,12 +32,12 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                strcmp(callee->s.str, "isinfl") == 0)))) {
             if (zc_arg_is_f128(c, arena, node->right)) {
                 int addr = lower_expr(c, arena, node->right);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISINF);
                 return true;
             }
             int arg_temp = lower_expr(c, arena, node->right);
-            if (!c->last_expr_is_float) {
+            if (!c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)arg_temp);
                 arg_temp = conv;
@@ -65,7 +65,7 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
 
             int res_temp = zc_alloc_temp(c);
             ir_emit_and(c, res_temp, c1, c2);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_temp;
             return true;
         }
@@ -78,12 +78,12 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
              strcmp(callee->s.str, "__builtin_signbitl") == 0)) {
             if (zc_arg_is_f128(c, arena, node->right)) {
                 int addr = lower_expr(c, arena, node->right);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_SIGNBIT);
                 return true;
             }
             int arg_temp = lower_expr(c, arena, node->right);
-            if (!c->last_expr_is_float) {
+            if (!c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)arg_temp);
                 arg_temp = conv;
@@ -98,7 +98,7 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             ir_emit_mov_imm(c, shift_imm, 63);
             int res_temp = zc_alloc_temp(c);
             ir_emit_shr(c, res_temp, int_temp, shift_imm);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_temp;
             return true;
         }
@@ -160,18 +160,18 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         int cr = zc_emit_f128_cmp_call(c, "__gttf2", xa, ya);
                         res_temp = zc_ovf_cmp_set_imm(c, cr, 0, CC_GT);
                     }
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     *out_temp = res_temp;
                     return true;
                 }
                 int t_x = lower_expr(c, arena, ia1);
-                if (!c->last_expr_is_float) {
+                if (!c->expr.is_float) {
                     int conv = zc_alloc_temp(c);
                     ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
                     t_x = conv;
                 }
                 int t_y = lower_expr(c, arena, ia2);
-                if (!c->last_expr_is_float) {
+                if (!c->expr.is_float) {
                     int conv = zc_alloc_temp(c);
                     ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_y);
                     t_y = conv;
@@ -201,7 +201,7 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     ir_emit_cmp(c, t_x, t_y);
                     ir_emit_cond_set(c, res_temp, CC_GT);
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = res_temp;
                 return true;
             }
@@ -219,12 +219,12 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                strcmp(callee->s.str, "isnanl") == 0)))) {
             if (zc_arg_is_f128(c, arena, node->right)) {
                 int addr = lower_expr(c, arena, node->right);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISNAN);
                 return true;
             }
             int t_x = lower_expr(c, arena, node->right);
-            if (!c->last_expr_is_float) {
+            if (!c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
                 t_x = conv;
@@ -232,7 +232,7 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             int res_temp = zc_alloc_temp(c);
             ir_emit_cmp(c, t_x, t_x);
             ir_emit_cond_set(c, res_temp, 12); /* CC_FP_UNORD (setp) */
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_temp;
             return true;
         }
@@ -244,12 +244,12 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             strncmp(callee->s.str, "__builtin_isfinite", 18) == 0) {
             if (zc_arg_is_f128(c, arena, node->right)) {
                 int addr = lower_expr(c, arena, node->right);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISFINITE);
                 return true;
             }
             int t_x = lower_expr(c, arena, node->right);
-            if (!c->last_expr_is_float) {
+            if (!c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
                 t_x = conv;
@@ -268,7 +268,7 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             ir_emit_cond_set(c, t_eq, CC_EQ);
             int res_temp = zc_alloc_temp(c);
             ir_emit_and(c, res_temp, t_zero, t_eq);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_temp;
             return true;
         }
@@ -280,12 +280,12 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             strncmp(callee->s.str, "__builtin_isnormal", 18) == 0) {
             if (zc_arg_is_f128(c, arena, node->right)) {
                 int addr = lower_expr(c, arena, node->right);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISNORMAL);
                 return true;
             }
             int t_x = lower_expr(c, arena, node->right);
-            if (!c->last_expr_is_float) {
+            if (!c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
                 t_x = conv;
@@ -313,7 +313,7 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             ir_emit_and(c, t_a, t_nz, t_ne);
             int res_temp = zc_alloc_temp(c);
             ir_emit_and(c, res_temp, t_a, t_eq);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = res_temp;
             return true;
         }
@@ -342,18 +342,18 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 int o8 = zc_alloc_temp(c); ir_emit_mov_imm(c, o8, 8);
                 int a8 = zc_alloc_temp(c); ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
                 ir_emit_store_64(c, (uint32_t)nh, (uint32_t)a8);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = obj;
                 return true;
             }
             int t_x = lower_expr(c, arena, ca1);
-            if (!c->last_expr_is_float) {
+            if (!c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
                 t_x = conv;
             }
             int t_y = lower_expr(c, arena, ca2);
-            if (!c->last_expr_is_float) {
+            if (!c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_y);
                 t_y = conv;
@@ -381,7 +381,7 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             ir_emit_store(c, res_int, BE(c)->fp_reg, -slot);
             int res_temp = zc_alloc_temp(c);
             ir_emit_fload(c, (uint32_t)res_temp, TEMP_NONE, -slot);
-            c->last_expr_is_float = 1;
+            c->expr.is_float = 1;
             *out_temp = res_temp;
             return true;
         }

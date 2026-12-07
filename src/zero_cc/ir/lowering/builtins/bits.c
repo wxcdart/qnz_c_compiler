@@ -34,7 +34,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 int folded = zc_eval_bitop_const(bname, (uint64_t)cval, nbits);
                 int t_res = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, t_res, folded);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 *out_temp = t_res;
                 return true;
             }
@@ -77,7 +77,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 ir_emit(c, (Instr){.op = OP_MUL, .temp_dest = t_result,
                                    .temp_src1 = t_plus1, .temp_src2 = t_nz});
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = t_result;
             return true;
         }
@@ -87,7 +87,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
              strcmp(callee->s.str, "__builtin_va_arg_pack_len") == 0)) {
             int temp = zc_alloc_temp(c);
             ir_emit_mov_imm(c, temp, 0);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = temp;
             return true;
         }
@@ -100,7 +100,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             int res = zc_node_is_const_expr(c, arena, cp_arg) ? 1 : 0;
             int temp = zc_alloc_temp(c);
             ir_emit_mov_imm(c, temp, res);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = temp;
             return true;
         }
@@ -131,7 +131,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             if (al == 0) al = 8;
             int temp = zc_alloc_temp(c);
             ir_emit_mov_imm(c, temp, (int32_t)al);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = temp;
             return true;
         }
@@ -172,7 +172,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             ir_emit_je(c, (uint32_t)nz, done_lbl);
             ir_emit_mov_reg(c, sel, bv);
             ir_emit_label(c, done_lbl);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = sel;
             return true;
         }
@@ -205,7 +205,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             }
             int temp = zc_alloc_temp(c);
             ir_emit_mov_imm(c, temp, class_id);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = temp;
             return true;
         }
@@ -234,7 +234,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             int u_result = zc_alloc_temp(c);
             ir_emit(c, (Instr){.op=OP_OR,.temp_dest=(uint32_t)u_result,
                 .temp_src1=(uint32_t)u_b0s,.temp_src2=(uint32_t)u_b1});
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = u_result;
             return true;
         }
@@ -289,7 +289,7 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             int t_result = zc_alloc_temp(c);
             ir_emit(c, (Instr){.op=OP_OR,.temp_dest=(uint32_t)t_result,
                 .temp_src1=(uint32_t)t_r2,.temp_src2=(uint32_t)t_b3});
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = t_result;
             return true;
         }

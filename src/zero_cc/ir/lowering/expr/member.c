@@ -22,9 +22,9 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 if (zero_cc_lto_read_const_global_bytes(agv, aotu, aoff, asz, &const_val)) {
                     int temp = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, temp, const_val);
-                    c->last_expr_is_float = 0;
-                    c->last_expr_is_128 = 0;
-                    c->last_expr_is_64 = (asz == 8);
+                    c->expr.is_float = 0;
+                    c->expr.is_128 = 0;
+                    c->expr.is_64 = (asz == 8);
                     return temp;
                 }
             }
@@ -62,7 +62,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
         if (member_ti && member_ti->is_float128 && zc_f128_active(c)) {
             int q_addr = zero_cc_lower_lvalue_addr(c, arena, ref);
             if (q_addr != TEMP_NONE) {
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return q_addr;
             }
         }
@@ -70,7 +70,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
             /* A _Decimal128 member is an address-form value too. */
             int d_addr = zero_cc_lower_lvalue_addr(c, arena, ref);
             if (d_addr != TEMP_NONE) {
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return d_addr;
             }
         }
@@ -83,7 +83,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
             if (d_addr != TEMP_NONE) {
                 int v32 = zc_alloc_temp(c);
                 ir_emit_load_32(c, (uint32_t)v32, (uint32_t)d_addr);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return v32;
             }
         }
@@ -162,20 +162,20 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
             if (multi_addr != TEMP_NONE) {
                 if (member_is_array || member_is_struct) {
                     ir_emit_mov_reg(c, val_temp, multi_addr);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 }
                 if (member_is_float) {
                     if (member_sz == 4) ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)multi_addr);
                     else ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)multi_addr);
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return val_temp;
                 }
                 if (member_is_wide_bf) {
                     ir_emit_load128(c, val_temp, multi_addr);
                 } else if (zc_target_is_32bit(c) && member_sz == 8) {
                     ir_emit_load64(c, val_temp, multi_addr, 0);
-                    c->last_expr_is_64 = 1;
+                    c->expr.is_64 = 1;
                 } else {
                     /* 64-bit load; the shared width-narrowing tail below
                      * fixes up sub-8-byte members. */
@@ -206,12 +206,12 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     if (member_is_float) {
                         if (member_sz == 4) ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)gaddr2);
                         else ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)gaddr2);
-                        c->last_expr_is_float = 1;
+                        c->expr.is_float = 1;
                         return val_temp;
                     }
                     if (member_is_array || member_is_struct) {
                         ir_emit_mov_reg(c, val_temp, gaddr2);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         return val_temp;
                     }
                     /* Plain scalar member: 64-bit deref, then fall through
@@ -219,11 +219,11 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                      * pack smaller members - e.g. `int a; float f;` - so
                      * the upper bytes of the load are not zero and an
                      * early return would leak them into the value). */
-                    if (member_is_128) { ir_emit_load128(c, val_temp, gaddr2); c->last_expr_is_128 = 1; }
+                    if (member_is_128) { ir_emit_load128(c, val_temp, gaddr2); c->expr.is_128 = 1; }
                     else if (member_is_wide_bf) ir_emit_load128(c, val_temp, gaddr2);
                     else if (zc_target_is_32bit(c) && member_sz == 8) {
                         ir_emit_load64(c, val_temp, gaddr2, 0);
-                        c->last_expr_is_64 = 1;
+                        c->expr.is_64 = 1;
                     } else ir_emit_deref(c, val_temp, gaddr2);
             } else if (sym && base_is_ptr) {
                 /* Unknown identifier falls through to the local-style
@@ -242,19 +242,19 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 }
                 if (member_is_array || member_is_struct) {
                     ir_emit_mov_reg(c, val_temp, addr_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 } else if (member_is_float) {
                     if (member_sz == 4) ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)addr_temp);
                     else ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)addr_temp);
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return val_temp;
                 } else {
-                    if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->last_expr_is_128 = 1; }
+                    if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->expr.is_128 = 1; }
                     else if (member_is_wide_bf) ir_emit_load128(c, val_temp, addr_temp);
                     else if (zc_target_is_32bit(c) && member_sz == 8) {
                         ir_emit_load64(c, val_temp, addr_temp, 0);
-                        c->last_expr_is_64 = 1;
+                        c->expr.is_64 = 1;
                     } else ir_emit_deref(c, val_temp, addr_temp);
                 }
             } else if (sym && sym->is_vla_struct) {
@@ -287,19 +287,19 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 }
                 if (member_is_array || member_is_struct) {
                     ir_emit_mov_reg(c, val_temp, addr_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 } else if (member_is_float) {
                     if (member_sz == 4) ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)addr_temp);
                     else ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)addr_temp);
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return val_temp;
                 } else {
-                    if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->last_expr_is_128 = 1; }
+                    if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->expr.is_128 = 1; }
                     else if (member_is_wide_bf) ir_emit_load128(c, val_temp, addr_temp);
                     else if (zc_target_is_32bit(c) && member_sz == 8) {
                         ir_emit_load64(c, val_temp, addr_temp, 0);
-                        c->last_expr_is_64 = 1;
+                        c->expr.is_64 = 1;
                     } else ir_emit_deref(c, val_temp, addr_temp);
                 }
             } else if (sym) {
@@ -325,12 +325,12 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                         int32_t slot_off = -sym->sroa_offsets[m_idx];
                         if (member_is_float) {
                             ir_emit_fload(c, (uint32_t)val_temp, TEMP_NONE, slot_off);
-                            c->last_expr_is_float = 1;
+                            c->expr.is_float = 1;
                             return val_temp;
                         }
                         ir_emit_load(c, val_temp, BE(c)->fp_reg, slot_off);
                         if (member_ti) lower_extend_narrow(c, val_temp, member_ti);
-                        c->last_expr_is_float = 0;
+                        c->expr.is_float = 0;
                         return val_temp;
                     }
                 }
@@ -350,18 +350,18 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     } else {
                         ir_emit_fload(c, (uint32_t)val_temp, TEMP_NONE, total_offset);
                     }
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return val_temp;
                 }
                 if (member_is_array || member_is_struct) {
                     ir_emit_lea(c, val_temp, BE(c)->fp_reg, total_offset);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 } else if (member_is_128) {
                     int waddr = zc_alloc_temp(c);
                     ir_emit_lea(c, waddr, TEMP_NONE, total_offset);
                     ir_emit_load128(c, val_temp, waddr);
-                    c->last_expr_is_128 = 1;
+                    c->expr.is_128 = 1;
                 } else if (member_is_wide_bf) {
                     int waddr = zc_alloc_temp(c);
                     ir_emit_lea(c, waddr, TEMP_NONE, total_offset);
@@ -370,7 +370,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     int waddr = zc_alloc_temp(c);
                     ir_emit_lea(c, waddr, BE(c)->fp_reg, total_offset);
                     ir_emit_load64(c, val_temp, waddr, 0);
-                    c->last_expr_is_64 = 1;
+                    c->expr.is_64 = 1;
                 } else {
                     ir_emit_load(c, val_temp, BE(c)->fp_reg, total_offset);
                 }
@@ -397,19 +397,19 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 }
                 if (member_is_array || member_is_struct) {
                     ir_emit_mov_reg(c, val_temp, addr_temp);
-                    c->last_expr_is_float = 0;
+                    c->expr.is_float = 0;
                     return val_temp;
                 } else if (member_is_float) {
                     if (member_sz == 4) ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)addr_temp);
                     else ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)addr_temp);
-                    c->last_expr_is_float = 1;
+                    c->expr.is_float = 1;
                     return val_temp;
                 } else {
-                    if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->last_expr_is_128 = 1; }
+                    if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->expr.is_128 = 1; }
                     else if (member_is_wide_bf) ir_emit_load128(c, val_temp, addr_temp);
                     else if (zc_target_is_32bit(c) && member_sz == 8) {
                         ir_emit_load64(c, val_temp, addr_temp, 0);
-                        c->last_expr_is_64 = 1;
+                        c->expr.is_64 = 1;
                     } else ir_emit_deref(c, val_temp, addr_temp);
                 }
             }
@@ -428,18 +428,18 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 } else {
                     ir_emit_fload(c, (uint32_t)val_temp, TEMP_NONE, total_offset);
                 }
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
                 return val_temp;
             }
             if (member_is_array || member_is_struct) {
                 ir_emit_lea(c, val_temp, BE(c)->fp_reg, total_offset);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return val_temp;
             } else if (member_is_128) {
                 int waddr = zc_alloc_temp(c);
                 ir_emit_lea(c, waddr, TEMP_NONE, total_offset);
                 ir_emit_load128(c, val_temp, waddr);
-                c->last_expr_is_128 = 1;
+                c->expr.is_128 = 1;
             } else if (member_is_wide_bf) {
                 int waddr = zc_alloc_temp(c);
                 ir_emit_lea(c, waddr, TEMP_NONE, total_offset);
@@ -448,7 +448,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 int waddr = zc_alloc_temp(c);
                 ir_emit_lea(c, waddr, BE(c)->fp_reg, total_offset);
                 ir_emit_load64(c, val_temp, waddr, 0);
-                c->last_expr_is_64 = 1;
+                c->expr.is_64 = 1;
             } else {
                 ir_emit_load(c, val_temp, BE(c)->fp_reg, total_offset);
             }
@@ -487,22 +487,22 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
             }
             if (member_is_array || member_is_struct) {
                 ir_emit_mov_reg(c, val_temp, addr_temp);
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return val_temp;
             } else if (member_is_float) {
                 if (member_sz == 4) ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)addr_temp);
                 else ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)addr_temp);
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
                 return val_temp;
             } else {
-                if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->last_expr_is_128 = 1; }
+                if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->expr.is_128 = 1; }
                 else if (member_is_wide_bf) ir_emit_load128(c, val_temp, addr_temp);
                 else ir_emit_deref(c, val_temp, addr_temp);
             }
         }
 
         if (member_is_array || member_is_struct) {
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             return val_temp;
         }
 
@@ -555,7 +555,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                         val_temp = zc_alloc_temp(c);
                         ir_emit_sub128(c, val_temp, xt, sbt);
                     }
-                    c->last_expr_is_128 = 1;
+                    c->expr.is_128 = 1;
                 } else {
                     /* Narrow field in the upper word: after the shift the
                      * value sits in the low bits - extract it into the
@@ -577,9 +577,9 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                         val_temp = zc_alloc_temp(c);
                         ir_emit_sub(c, val_temp, xor_temp, sign_temp);
                     }
-                    c->last_expr_is_128 = 0;
+                    c->expr.is_128 = 0;
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
                 return val_temp;
             }
 
@@ -626,10 +626,10 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 if (is_u) ir_emit_zext(c, val_temp, (int)sz);
                 else ir_emit_sext(c, val_temp, (int)sz);
             } else if (zc_target_is_32bit(c) && sz == 8) {
-                c->last_expr_is_64 = 1;
+                c->expr.is_64 = 1;
             }
         }
 
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return val_temp;
 }

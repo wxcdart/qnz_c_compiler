@@ -48,7 +48,7 @@ int zc_emit_int_to_fp(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, b
     ir_emit_cvtsd2ss(c, (uint32_t)ss, (uint32_t)r);
     int sd = zc_alloc_temp(c);
     ir_emit_cvtss2sd(c, (uint32_t)sd, (uint32_t)ss);
-    c->last_expr_is_float = 1;
+    c->expr.is_float = 1;
     return sd;
 }
 
@@ -61,7 +61,7 @@ static int zc_emit_int_to_fp_raw(ZeroCCCompiler *c, int src_temp, const TypeInfo
     if (!u64) {
         if (to_f32 && src_ti && type_size(src_ti) == 8) src_temp = lower_int64_jam_for_float(c, src_temp);
         ir_emit_cvtsi2sd(c, (uint32_t)fp_res, (uint32_t)src_temp);
-        c->last_expr_is_float = 1;
+        c->expr.is_float = 1;
         return fp_res;
     }
     int zero_temp = zc_alloc_temp(c);
@@ -89,7 +89,7 @@ static int zc_emit_int_to_fp_raw(ZeroCCCompiler *c, int src_temp, const TypeInfo
     ir_emit_cvtsi2sd(c, (uint32_t)half_d, (uint32_t)adj_temp);
     ir_emit_fadd(c, (uint32_t)fp_res, (uint32_t)half_d, (uint32_t)half_d);
     ir_emit_label(c, done_label);
-    c->last_expr_is_float = 1;
+    c->expr.is_float = 1;
     return fp_res;
 }
 
@@ -753,8 +753,8 @@ int zc_emit_128_to_fp(ZeroCCCompiler *c, int src128, bool is_unsigned, bool to_f
     int f = zc_alloc_temp(c);
     if (to_f32) { ir_emit_store_32(c, bits, addr); ir_emit_vloadss(c, (uint32_t)f, (uint32_t)addr); }
     else        { ir_emit_store_64(c, bits, addr); ir_emit_vloadsd(c, (uint32_t)f, (uint32_t)addr); }
-    c->last_expr_is_float = 1;
-    c->last_expr_is_128 = 0;
+    c->expr.is_float = 1;
+    c->expr.is_128 = 0;
     return f;
 }
 
@@ -786,16 +786,16 @@ int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, i
     const ZeroCCType *t = &c->lowering.inlining.return_type;
     bool fp = (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) && !t->is_half && !t->is_bf16 &&
               !t->is_float128 && !(t->is_decimal && zc_dec_active(c));
-    if (fp && res != TEMP_NONE && !c->last_expr_is_float)
+    if (fp && res != TEMP_NONE && !c->expr.is_float)
         return zc_emit_int_to_double_node(c, arena, expr, res, t->tag == TYPE_FLOAT);
-    if (!fp && res != TEMP_NONE && c->last_expr_is_float &&
+    if (!fp && res != TEMP_NONE && c->expr.is_float &&
         (t->tag == TYPE_BOOL || t->tag == TYPE_INT8 || t->tag == TYPE_UINT8 ||
          t->tag == TYPE_INT16 || t->tag == TYPE_UINT16 || t->tag == TYPE_INT32 ||
          t->tag == TYPE_UINT32 || t->tag == TYPE_ENUM || t->tag == TYPE_INT64 ||
          t->tag == TYPE_UINT64)) {
         int it = zc_alloc_temp(c);
         ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)res);
-        c->last_expr_is_float = 0;
+        c->expr.is_float = 0;
         return it;
     }
     return res;

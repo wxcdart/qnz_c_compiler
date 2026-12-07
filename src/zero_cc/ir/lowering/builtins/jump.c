@@ -25,13 +25,13 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             ZeroCCASTNode *a0n = zero_cc_ast_get(arena, arg0);
             ASTRef arg1 = (a0n && a0n->next != AST_NULL) ? a0n->next : AST_NULL;
             int fn_temp = lower_expr(c, arena, arg0);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             int p_temp = (arg1 != AST_NULL) ? lower_expr(c, arena, arg1) : -1;
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             /* Third arg (nbytes) - lowered for side effects, value unused. */
             ZeroCCASTNode *a1n = (arg1 != AST_NULL) ? zero_cc_ast_get(arena, arg1) : NULL;
             ASTRef arg2 = (a1n && a1n->next != AST_NULL) ? a1n->next : AST_NULL;
-            if (arg2 != AST_NULL) { lower_expr(c, arena, arg2); c->last_expr_is_float = 0; }
+            if (arg2 != AST_NULL) { lower_expr(c, arena, arg2); c->expr.is_float = 0; }
             if (p_temp < 0) {
                 diag_report_error_at_token(c, "__builtin_apply requires (fn, args, nbytes)");
                 *out_temp = VREG_0;
@@ -173,13 +173,13 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             /* Result: mirror the direct-call path's materialization. */
             ZeroCCType call_ret = apply_ret;
             if (call_ret.tag == TYPE_FLOAT || call_ret.tag == TYPE_DOUBLE) {
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
                 int fp_res = zc_alloc_temp(c);
                 ir_emit_fmov(c, (uint32_t)fp_res, (uint32_t)VREG_F0);
                 *out_temp = fp_res;
                 return true;
             }
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = VREG_0;
             return true;
         }
@@ -205,7 +205,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
 
             ASTRef buf_arg = node->right;                 /* first arg: the buf */
             int buf_temp = lower_expr(c, arena, buf_arg);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
 
             if (is_longjmp) {
                 ZeroCCASTNode *bn = zero_cc_ast_get(arena, buf_arg);
@@ -254,7 +254,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             ir_emit_and(c, aligned_size, size_p15, mask16);
             int ptr_temp = zc_alloc_temp(c);
             ir_emit_vla_alloc(c, ptr_temp, aligned_size);
-            c->last_expr_is_float = 0;
+            c->expr.is_float = 0;
             *out_temp = ptr_temp;
             return true;
         }
@@ -297,7 +297,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             if (is_elem_fp) {
                 if (esz == 4) ir_emit_vloadss(c, res, (uint32_t)la);
                 else ir_emit_vloadsd(c, res, (uint32_t)la);
-                c->last_expr_is_float = 1;
+                c->expr.is_float = 1;
             } else {
                 bool is_u = el_ti ? type_is_unsigned(el_ti) :
                             (el_zt ? zero_cc_type_is_unsigned(el_zt) : false);
@@ -313,7 +313,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 } else {
                     ir_emit_deref(c, res, la);
                 }
-                c->last_expr_is_float = 0;
+                c->expr.is_float = 0;
             }
             *out_temp = res;
             return true;

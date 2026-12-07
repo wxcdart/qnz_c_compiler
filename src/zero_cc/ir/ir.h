@@ -873,8 +873,8 @@ static inline void ir_mark_last_unsigned(ZeroCCCompiler *c, uint8_t u) {
 /* Sprint 118 (type-system hardening #1, slice 1): per-temp value-type tags.
  *
  * The IR is untyped: type currently flows through side channels (the C99
- * width marks on defining instructions, `last_expr_is_float`,
- * `last_expr_is_128`). Each temp id carries a tag recording the semantic
+ * width marks on defining instructions, `expr.is_float`,
+ * `expr.is_128`). Each temp id carries a tag recording the semantic
  * type of the value it holds, stamped at lowering from the AST node's
  * TypeInfo (the frontend's verdict - independent of the lowering's own UAC
  * analysis) so the side-channel conventions become CHECKABLE invariants:
