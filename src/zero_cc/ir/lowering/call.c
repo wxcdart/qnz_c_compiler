@@ -646,6 +646,166 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
     return false;
 }
 
+/* Sprint 398: Inter-procedural constant propagation and function cloning at a
+ * call site (details in the comment below).  Retargets *callee_fn_io and *name_io
+ * to a matching clone when one is created or found; otherwise leaves them. */
+static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
+                                  ZeroCCFunction **callee_fn_io, const char **name_io) {
+    ZeroCCFunction *callee_fn = *callee_fn_io;
+    const char *name = *name_io;
+    /* Sprint 217 & Sprint 267: Inter-Procedural Constant Propagation & Function Cloning:
+     * If callee has a saved AST body (lto_body), is not variadic, and has
+     * compile-time constant scalar arguments, specialize into a dedicated clone.
+     * Extended in Sprint 267 to support:
+     *   - Static functions and non-static global functions under -flto
+     *   - Cross-TU functions under -flto (cloned in owning callee TU) */
+    bool can_specialize = callee_fn && (callee_fn->is_static || c->lto_mode) &&
+                          callee_fn->lto_body != AST_NULL &&
+                          !callee_fn->is_variadic && !callee_fn->is_clone &&
+                          (c->opts.opt_level >= OPT_LEVEL_O2 || c->lto_mode) &&
+                          c->lowering.inlining.active_depth == 0 && callee_fn->param_count <= 8;
+    if (can_specialize) {
+        bool has_const = false;
+        bool p_is_c[8] = {false};
+        int64_t p_val[8] = {0};
+        size_t p_i = 0;
+        ASTRef a_cur = node->right;
+        while (a_cur != AST_NULL && p_i < callee_fn->param_count && p_i < 8) {
+            const ZeroCCType *ipt = &callee_fn->param_types[p_i];
+            int64_t cv = 0;
+            /* A param that the body writes to or takes the address of is not a
+             * constant: specializing it would freeze every read at the call-site
+             * value (`while (n > 0) n -= 1;` never terminates). */
+            bool p_written = false;
+            if (callee_fn->param_names && callee_fn->param_names[p_i] && callee_fn->ast_arena) {
+                const char *pn = callee_fn->param_names[p_i];
+                ZeroCCASTArena *ca = (ZeroCCASTArena *)callee_fn->ast_arena;
+                p_written = zero_cc_ast_assigns_to_param(ca, (ASTRef)callee_fn->lto_body, &pn, 1) ||
+                            zero_cc_ast_addr_of_param(ca, (ASTRef)callee_fn->lto_body, &pn, 1);
+            }
+            if (!p_written && zc_lto_is_scalar_int_type(c, ipt) && zc_ast_const_eval(c, arena, a_cur, &cv)) {
+                switch (ipt->tag) {
+                    case TYPE_BOOL:   cv = cv ? 1 : 0; break;
+                    case TYPE_INT8:   cv = (int64_t)(int8_t)cv; break;
+                    case TYPE_UINT8:  cv = (int64_t)(uint8_t)cv; break;
+                    case TYPE_INT16:  cv = (int64_t)(int16_t)cv; break;
+                    case TYPE_UINT16: cv = (int64_t)(uint16_t)cv; break;
+                    case TYPE_INT32:
+                    case TYPE_ENUM:   cv = (int64_t)(int32_t)cv; break;
+                    case TYPE_UINT32: cv = (int64_t)(uint32_t)cv; break;
+                    default: break;
+                }
+                p_is_c[p_i] = true;
+                p_val[p_i] = cv;
+                has_const = true;
+            }
+            ZeroCCASTNode *an = zero_cc_ast_get(arena, a_cur);
+            a_cur = an ? an->next : AST_NULL;
+            p_i++;
+        }
+        if (has_const) {
+            ZeroCCCompiler *callee_tu = c;
+            if (c->lto_mode && c->lto_ctx) {
+                ZeroCCLTOContext *lto_ctx = (ZeroCCLTOContext *)c->lto_ctx;
+                if (callee_fn->owner_tu >= 0 && callee_fn->owner_tu < lto_ctx->tu_count &&
+                    lto_ctx->tus[callee_fn->owner_tu]) {
+                    callee_tu = lto_ctx->tus[callee_fn->owner_tu];
+                }
+            }
+
+            /* Look for existing matching clone in callee_tu */
+            ZeroCCFunction *match_clone = NULL;
+            size_t orig_fn_idx = (size_t)(callee_fn - callee_tu->syms.functions);
+            size_t clone_count_for_orig = 0;
+            for (size_t fi = 0; fi < callee_tu->syms.function_count; fi++) {
+                ZeroCCFunction *f = &callee_tu->syms.functions[fi];
+                if (f->is_clone && f->clone_orig_fn_idx == orig_fn_idx) {
+                    clone_count_for_orig++;
+                    bool same = true;
+                    for (size_t p = 0; p < callee_fn->param_count && p < 8; p++) {
+                        if (f->lto_param_is_const[p] != p_is_c[p]) { same = false; break; }
+                        if (p_is_c[p] && f->lto_param_const_val[p] != p_val[p]) { same = false; break; }
+                    }
+                    if (same) {
+                        match_clone = f;
+                        break;
+                    }
+                }
+            }
+            if (!match_clone && clone_count_for_orig < 8 && callee_tu->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                ZeroCCFunction *clone = &callee_tu->syms.functions[callee_tu->syms.function_count++];
+                memcpy(clone, callee_fn, sizeof(ZeroCCFunction));
+                clone->is_clone = true;
+                clone->clone_orig_fn_idx = orig_fn_idx;
+                clone->owner_tu = callee_tu->tu_index;
+                clone->is_static = (callee_tu == c && callee_fn->is_static);
+                clone->text_offset = 0;
+                clone->text_size = 0;
+                clone->lto_defer = (c->lto_mode && callee_tu->lto_phase == 2) ? true : false;
+                clone->lto_lowered = false;
+                clone->can_inline = false;
+                clone->dwarf_vars = NULL;
+                clone->dwarf_var_count = 0;
+                clone->call_count = 0;
+                clone->asm_name[0] = '\0';
+                clone->param_dim_arena = NULL;
+                if (callee_fn->lto_local_count > 0 && callee_fn->lto_locals) {
+                    clone->lto_locals = (ZeroCCSym *)malloc(callee_fn->lto_local_count * sizeof(ZeroCCSym));
+                    if (clone->lto_locals) {
+                        memcpy(clone->lto_locals, callee_fn->lto_locals, callee_fn->lto_local_count * sizeof(ZeroCCSym));
+                        clone->lto_local_count = callee_fn->lto_local_count;
+                    } else {
+                        clone->lto_local_count = 0;
+                    }
+                } else {
+                    clone->lto_locals = NULL;
+                    clone->lto_local_count = 0;
+                }
+                char suffix[64] = {0};
+                for (size_t p = 0; p < callee_fn->param_count && p < 8; p++) {
+                    clone->lto_param_is_const[p] = p_is_c[p];
+                    clone->lto_param_const_val[p] = p_val[p];
+                    if (p_is_c[p]) {
+                        char part[32];
+                        if (p_val[p] < 0) {
+                            uint64_t mag = (uint64_t)0 - (uint64_t)p_val[p];
+                            snprintf(part, sizeof(part), "_p%zu_n%llu", p, (unsigned long long)mag);
+                        } else {
+                            snprintf(part, sizeof(part), "_p%zu_%llu", p, (unsigned long long)p_val[p]);
+                        }
+                        strncat(suffix, part, sizeof(suffix) - strlen(suffix) - 1);
+                    }
+                }
+                snprintf(clone->name, sizeof(clone->name), "%.60s.const%.60s", callee_fn->name, suffix);
+                callee_fn->has_specialized_clones = true;
+                match_clone = clone;
+            }
+            if (match_clone) {
+                callee_fn = match_clone;
+                name = match_clone->name;
+                if (callee_tu != c && !zero_cc_find_function(c, match_clone->name)) {
+                    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                        ZeroCCFunction *ext_fn = &c->syms.functions[c->syms.function_count++];
+                        memset(ext_fn, 0, sizeof(*ext_fn));
+                        snprintf(ext_fn->name, sizeof(ext_fn->name), "%s", match_clone->name);
+                        ext_fn->owner_tu = c->tu_index;
+                        ext_fn->is_prototype = true;
+                        ext_fn->has_prototype = true;
+                        ext_fn->is_external = true;
+                        ext_fn->return_type = match_clone->return_type;
+                        ext_fn->returns_struct = match_clone->returns_struct;
+                        ext_fn->ret_struct_sz = match_clone->ret_struct_sz;
+                        ext_fn->param_count = match_clone->param_count;
+                        ext_fn->param_types = match_clone->param_types;
+                    }
+                }
+            }
+        }
+    }
+    *callee_fn_io = callee_fn;
+    *name_io = name;
+}
+
 int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* Function call - handle float args directly in machine code, int args via IR.
          * The callee may be an identifier (direct call, or indirect through a
@@ -817,155 +977,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             int inline_call_temp = 0;
             if (lower_call_try_inline(c, arena, node, callee_fn, &inline_call_temp)) return inline_call_temp;
 
-            /* Sprint 217 & Sprint 267: Inter-Procedural Constant Propagation & Function Cloning:
-             * If callee has a saved AST body (lto_body), is not variadic, and has
-             * compile-time constant scalar arguments, specialize into a dedicated clone.
-             * Extended in Sprint 267 to support:
-             *   - Static functions and non-static global functions under -flto
-             *   - Cross-TU functions under -flto (cloned in owning callee TU) */
-            bool can_specialize = callee_fn && (callee_fn->is_static || c->lto_mode) &&
-                                  callee_fn->lto_body != AST_NULL &&
-                                  !callee_fn->is_variadic && !callee_fn->is_clone &&
-                                  (c->opts.opt_level >= OPT_LEVEL_O2 || c->lto_mode) &&
-                                  c->lowering.inlining.active_depth == 0 && callee_fn->param_count <= 8;
-            if (can_specialize) {
-                bool has_const = false;
-                bool p_is_c[8] = {false};
-                int64_t p_val[8] = {0};
-                size_t p_i = 0;
-                ASTRef a_cur = node->right;
-                while (a_cur != AST_NULL && p_i < callee_fn->param_count && p_i < 8) {
-                    const ZeroCCType *ipt = &callee_fn->param_types[p_i];
-                    int64_t cv = 0;
-                    /* A param that the body writes to or takes the address of is not a
-                     * constant: specializing it would freeze every read at the call-site
-                     * value (`while (n > 0) n -= 1;` never terminates). */
-                    bool p_written = false;
-                    if (callee_fn->param_names && callee_fn->param_names[p_i] && callee_fn->ast_arena) {
-                        const char *pn = callee_fn->param_names[p_i];
-                        ZeroCCASTArena *ca = (ZeroCCASTArena *)callee_fn->ast_arena;
-                        p_written = zero_cc_ast_assigns_to_param(ca, (ASTRef)callee_fn->lto_body, &pn, 1) ||
-                                    zero_cc_ast_addr_of_param(ca, (ASTRef)callee_fn->lto_body, &pn, 1);
-                    }
-                    if (!p_written && zc_lto_is_scalar_int_type(c, ipt) && zc_ast_const_eval(c, arena, a_cur, &cv)) {
-                        switch (ipt->tag) {
-                            case TYPE_BOOL:   cv = cv ? 1 : 0; break;
-                            case TYPE_INT8:   cv = (int64_t)(int8_t)cv; break;
-                            case TYPE_UINT8:  cv = (int64_t)(uint8_t)cv; break;
-                            case TYPE_INT16:  cv = (int64_t)(int16_t)cv; break;
-                            case TYPE_UINT16: cv = (int64_t)(uint16_t)cv; break;
-                            case TYPE_INT32:
-                            case TYPE_ENUM:   cv = (int64_t)(int32_t)cv; break;
-                            case TYPE_UINT32: cv = (int64_t)(uint32_t)cv; break;
-                            default: break;
-                        }
-                        p_is_c[p_i] = true;
-                        p_val[p_i] = cv;
-                        has_const = true;
-                    }
-                    ZeroCCASTNode *an = zero_cc_ast_get(arena, a_cur);
-                    a_cur = an ? an->next : AST_NULL;
-                    p_i++;
-                }
-                if (has_const) {
-                    ZeroCCCompiler *callee_tu = c;
-                    if (c->lto_mode && c->lto_ctx) {
-                        ZeroCCLTOContext *lto_ctx = (ZeroCCLTOContext *)c->lto_ctx;
-                        if (callee_fn->owner_tu >= 0 && callee_fn->owner_tu < lto_ctx->tu_count &&
-                            lto_ctx->tus[callee_fn->owner_tu]) {
-                            callee_tu = lto_ctx->tus[callee_fn->owner_tu];
-                        }
-                    }
-
-                    /* Look for existing matching clone in callee_tu */
-                    ZeroCCFunction *match_clone = NULL;
-                    size_t orig_fn_idx = (size_t)(callee_fn - callee_tu->syms.functions);
-                    size_t clone_count_for_orig = 0;
-                    for (size_t fi = 0; fi < callee_tu->syms.function_count; fi++) {
-                        ZeroCCFunction *f = &callee_tu->syms.functions[fi];
-                        if (f->is_clone && f->clone_orig_fn_idx == orig_fn_idx) {
-                            clone_count_for_orig++;
-                            bool same = true;
-                            for (size_t p = 0; p < callee_fn->param_count && p < 8; p++) {
-                                if (f->lto_param_is_const[p] != p_is_c[p]) { same = false; break; }
-                                if (p_is_c[p] && f->lto_param_const_val[p] != p_val[p]) { same = false; break; }
-                            }
-                            if (same) {
-                                match_clone = f;
-                                break;
-                            }
-                        }
-                    }
-                    if (!match_clone && clone_count_for_orig < 8 && callee_tu->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *clone = &callee_tu->syms.functions[callee_tu->syms.function_count++];
-                        memcpy(clone, callee_fn, sizeof(ZeroCCFunction));
-                        clone->is_clone = true;
-                        clone->clone_orig_fn_idx = orig_fn_idx;
-                        clone->owner_tu = callee_tu->tu_index;
-                        clone->is_static = (callee_tu == c && callee_fn->is_static);
-                        clone->text_offset = 0;
-                        clone->text_size = 0;
-                        clone->lto_defer = (c->lto_mode && callee_tu->lto_phase == 2) ? true : false;
-                        clone->lto_lowered = false;
-                        clone->can_inline = false;
-                        clone->dwarf_vars = NULL;
-                        clone->dwarf_var_count = 0;
-                        clone->call_count = 0;
-                        clone->asm_name[0] = '\0';
-                        clone->param_dim_arena = NULL;
-                        if (callee_fn->lto_local_count > 0 && callee_fn->lto_locals) {
-                            clone->lto_locals = (ZeroCCSym *)malloc(callee_fn->lto_local_count * sizeof(ZeroCCSym));
-                            if (clone->lto_locals) {
-                                memcpy(clone->lto_locals, callee_fn->lto_locals, callee_fn->lto_local_count * sizeof(ZeroCCSym));
-                                clone->lto_local_count = callee_fn->lto_local_count;
-                            } else {
-                                clone->lto_local_count = 0;
-                            }
-                        } else {
-                            clone->lto_locals = NULL;
-                            clone->lto_local_count = 0;
-                        }
-                        char suffix[64] = {0};
-                        for (size_t p = 0; p < callee_fn->param_count && p < 8; p++) {
-                            clone->lto_param_is_const[p] = p_is_c[p];
-                            clone->lto_param_const_val[p] = p_val[p];
-                            if (p_is_c[p]) {
-                                char part[32];
-                                if (p_val[p] < 0) {
-                                    uint64_t mag = (uint64_t)0 - (uint64_t)p_val[p];
-                                    snprintf(part, sizeof(part), "_p%zu_n%llu", p, (unsigned long long)mag);
-                                } else {
-                                    snprintf(part, sizeof(part), "_p%zu_%llu", p, (unsigned long long)p_val[p]);
-                                }
-                                strncat(suffix, part, sizeof(suffix) - strlen(suffix) - 1);
-                            }
-                        }
-                        snprintf(clone->name, sizeof(clone->name), "%.60s.const%.60s", callee_fn->name, suffix);
-                        callee_fn->has_specialized_clones = true;
-                        match_clone = clone;
-                    }
-                    if (match_clone) {
-                        callee_fn = match_clone;
-                        name = match_clone->name;
-                        if (callee_tu != c && !zero_cc_find_function(c, match_clone->name)) {
-                            if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
-                                ZeroCCFunction *ext_fn = &c->syms.functions[c->syms.function_count++];
-                                memset(ext_fn, 0, sizeof(*ext_fn));
-                                snprintf(ext_fn->name, sizeof(ext_fn->name), "%s", match_clone->name);
-                                ext_fn->owner_tu = c->tu_index;
-                                ext_fn->is_prototype = true;
-                                ext_fn->has_prototype = true;
-                                ext_fn->is_external = true;
-                                ext_fn->return_type = match_clone->return_type;
-                                ext_fn->returns_struct = match_clone->returns_struct;
-                                ext_fn->ret_struct_sz = match_clone->ret_struct_sz;
-                                ext_fn->param_count = match_clone->param_count;
-                                ext_fn->param_types = match_clone->param_types;
-                            }
-                        }
-                    }
-                }
-            }
+            /* Sprint 217 & Sprint 267: IPCP and function cloning (see lower_call_specialize). */
+            lower_call_specialize(c, arena, node, &callee_fn, &name);
             if (callee_fn) callee_fn->call_count++;
 
             /* Determine return type of the call */

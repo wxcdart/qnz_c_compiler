@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T16:43:52Z
+timestamp: 2026-12-07T16:50:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2442,3 +2442,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `ir-and-regalloc.md`
 - Sprint 397: lower_expr_call inlining block extracted into lower_call_try_inline; output unchanged
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 398: lower_expr_call IPCP specialization block extracted into lower_call_specialize; output unchanged
