@@ -100,8 +100,8 @@ bool opt_dse(ZeroCCCompiler *c) {
     int num_candidates = 0;
 
     /* 1. Whitelist candidate slots: only non-address-taken, non-volatile scalar locals and SROA slots */
-    for (size_t i = 0; i < c->local_count; i++) {
-        ZeroCCSym *sym = &c->locals[i];
+    for (size_t i = 0; i < c->loc.count; i++) {
+        ZeroCCSym *sym = &c->loc.syms[i];
         if (sym->is_param || sym->is_static_local || sym->is_vla || sym->is_vla_struct) continue;
         if (sym->addr_taken || sym->is_volatile) continue;
         if (sym->is_sroa) {

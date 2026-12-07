@@ -424,9 +424,9 @@ void ir_emit_vstoress(ZeroCCCompiler *c, uint32_t temp_addr, uint32_t temp_src) 
     /* sNaN fixup: materialize the double's 64-bit pattern as an int, then
      * if it was a signaling NaN (exp all-ones, mantissa != 0, quiet bit
      * clear), read the stored float bits and clear the float quiet bit. */
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, temp_src, TEMP_NONE, -slot);
     int t_bits = zc_alloc_temp(c);
     ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot);
@@ -481,9 +481,9 @@ void ir_emit_vloadss(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr) 
 
     /* The loaded double is a quieted qNaN; restore the signaling bit by
      * clearing bit 51 of its 64-bit pattern via a stack slot. */
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, temp_dest, TEMP_NONE, -slot);
     int t_bits = zc_alloc_temp(c);
     ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot);

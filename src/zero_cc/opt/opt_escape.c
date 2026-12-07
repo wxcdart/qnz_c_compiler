@@ -4,7 +4,7 @@
  *             constant (MOV_IMM, MUL, SHL, copies, one frame-slot round trip)
  *             of at most 4096 bytes; the result moves from VREG_0 into a temp;
  *             runs at -O2.
- * PRESERVES:  frame size is rounded to 16 and grown (current_stack_frame);
+ * PRESERVES:  frame size is rounded to 16 and grown (loc.stack_frame);
  *             the call and every matching free become OP_NOP (call side table
  *             entry removed) and the pointer temp becomes OP_LEA of the new
  *             slot with a PTR tag. No cfg_invalidate: no label or jump moves.
@@ -254,9 +254,9 @@ static bool escape_try_promote_malloc(ZeroCCCompiler *c, int call_idx) {
 
     /* Promote heap allocation to local stack frame */
     int32_t aligned_size = (int32_t)((alloc_size + 15) & ~15);
-    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-    c->current_stack_frame += aligned_size;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+    c->loc.stack_frame += aligned_size;
+    int32_t slot = c->loc.stack_frame;
 
     /* Replace malloc call with OP_NOP */
     ir_remove_call_side_entry(c, call_idx);

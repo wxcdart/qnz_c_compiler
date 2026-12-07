@@ -281,9 +281,9 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             }
 
             size_t csz = esz * 2;
-            c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-            c->current_stack_frame += (int32_t)csz;
-            int32_t res_off = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+            c->loc.stack_frame += (int32_t)csz;
+            int32_t res_off = c->loc.stack_frame;
             int res_addr = zc_alloc_temp(c);
             ir_emit_lea(c, res_addr, BE(c)->fp_reg, -res_off);
             int off_m = zc_alloc_temp(c);

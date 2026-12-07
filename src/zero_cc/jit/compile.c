@@ -567,10 +567,10 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
     for (size_t di = 0; di < ZERO_CC_MAX_PARAMS; di++) dim_exprs[di] = AST_NULL;
     bool is_variadic_fn = false;
     bool has_prototype = false; /* set once the param list holds at least one entry */
-    c->local_count = 0;
-    c->local_lookup_bound = -1;
-    if (c->local_hash_buckets && c->local_hash_bucket_count > 0) {
-        for (size_t b = 0; b < c->local_hash_bucket_count; b++) c->local_hash_buckets[b] = -1;
+    c->loc.count = 0;
+    c->loc.lookup_bound = -1;
+    if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
+        for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
     }
 
     if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN &&
@@ -1080,30 +1080,30 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             }
         }
 
-        c->local_count = 0;
-        c->local_lookup_bound = -1;
+        c->loc.count = 0;
+        c->loc.lookup_bound = -1;
         c->nested_fn_base = c->function_count;
-        if (c->local_hash_buckets && c->local_hash_bucket_count > 0) {
-            for (size_t b = 0; b < c->local_hash_bucket_count; b++) c->local_hash_buckets[b] = -1;
+        if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
+            for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
         }
-        c->current_stack_frame = BE(c)->callee_save_frame_reserve; /* Reserve top of frame for callee-saves */
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve; /* Reserve top of frame for callee-saves */
 
         /* Stack protector canary slot: sits between local variables and
          * the callee-saved register reserve / saved FP. */
         if (c->stack_protector != 0) {
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += 8;
-            c->canary_stack_offset = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            c->loc.canary_offset = c->loc.stack_frame;
         } else {
-            c->canary_stack_offset = 0;
+            c->loc.canary_offset = 0;
         }
 
         /* Hidden pointer sret return:
          * Reserve a stack slot for the hidden pointer before params. */
         if (zero_cc_abi_type_uses_sret_fn(c, &fn->return_type, fn->is_ms_abi)) {
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += 8;
-            fn->sret_stack_offset = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            fn->sret_stack_offset = c->loc.stack_frame;
         } else {
             fn->sret_stack_offset = 0;
         }
@@ -1115,7 +1115,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         c->fn_struct_base = saved_struct_count;
         c->fn_typedef_base = saved_typedef_count;
 
-        /* Parameters and locals are allocated stack offsets in c->current_stack_frame.
+        /* Parameters and locals are allocated stack offsets in c->loc.stack_frame.
          * The function prologue and parameter save instructions will be emitted into IR in zero_cc_lower_ast(). */
         int xmm_reg_idx = 0;
         int int_reg_idx = 0;
@@ -1370,15 +1370,15 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 ZeroCCASTArena *tu_arena = (ZeroCCASTArena *)c->tu_ast_arena;
                 ASTRef lto_cloned = zero_cc_ast_clone(&arena, body, tu_arena);
                 if (lto_cloned != AST_NULL) {
-                    if (c->local_count > 0) {
-                        fn->lto_locals = (ZeroCCSym *)malloc(c->local_count * sizeof(ZeroCCSym));
+                    if (c->loc.count > 0) {
+                        fn->lto_locals = (ZeroCCSym *)malloc(c->loc.count * sizeof(ZeroCCSym));
                         if (fn->lto_locals) {
-                            memcpy(fn->lto_locals, c->locals, c->local_count * sizeof(ZeroCCSym));
-                            fn->lto_local_count = c->local_count;
+                            memcpy(fn->lto_locals, c->loc.syms, c->loc.count * sizeof(ZeroCCSym));
+                            fn->lto_local_count = c->loc.count;
                         }
                     }
-                    fn->lto_stack_frame = c->current_stack_frame;
-                    fn->lto_canary_offset = c->canary_stack_offset;
+                    fn->lto_stack_frame = c->loc.stack_frame;
+                    fn->lto_canary_offset = c->loc.canary_offset;
                     fn->lto_body = lto_cloned;
                     fn->ast_arena = tu_arena;
                     fn->perm_arena = perm;
@@ -1405,12 +1405,12 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 zero_cc_lower_ast(c, &arena, body);
 
                 fn->text_size = c->text_section.length - fn->text_offset;
-                if (c->local_count > 0) {
+                if (c->loc.count > 0) {
                     Arena *farena = zero_cc_get_fn_arena(c);
-                    fn->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->local_count * sizeof(ZeroCCDwarfVar));
-                    fn->dwarf_var_count = c->local_count;
-                    for (size_t li = 0; li < c->local_count; li++) {
-                        ZeroCCSym *sym = &c->locals[li];
+                    fn->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCDwarfVar));
+                    fn->dwarf_var_count = c->loc.count;
+                    for (size_t li = 0; li < c->loc.count; li++) {
+                        ZeroCCSym *sym = &c->loc.syms[li];
                         ZeroCCDwarfVar *dv = &fn->dwarf_vars[li];
                         snprintf(dv->name, sizeof(dv->name), "%s", sym->name);
                         dv->type = sym->type;
@@ -1450,8 +1450,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 /* Save compiler state */
                 size_t save_token_pos = c->token_pos;
                 size_t save_function_count = c->function_count;
-                size_t save_local_count = c->local_count;
-                int32_t save_lookup_bound = c->local_lookup_bound;
+                size_t save_local_count = c->loc.count;
+                int32_t save_lookup_bound = c->loc.lookup_bound;
 
                 /* Do NOT truncate function_count to ni+1: zero_cc_lower_ast
                  * is pinned to this function via has_pending_lowering_fn /
@@ -1466,13 +1466,13 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 /* Set up the nested function's local table BEFORE re-parsing
                  * the body. Two reasons:
                  *  (1) zero_cc_add_local assigns stack_offset from
-                 *      c->current_stack_frame at call time, so the frame
+                 *      c->loc.stack_frame at call time, so the frame
                  *      must be reset before params are added (adding them
                  *      against the enclosing function's leftover frame left
                  *      the slots pointing outside the nested frame).
-                 *  (2) declaration nodes bake c->local_count into
+                 *  (2) declaration nodes bake c->loc.count into
                  *      node->aux.step at parse time; lowering resolves the
-                 *      symbol as c->locals[aux.step - 1]. Re-parsing while
+                 *      symbol as c->loc.syms[aux.step - 1]. Re-parsing while
                  *      the enclosing table was still active made body locals
                  *      carry indices valid for the ENCLOSING table, so e.g.
                  *      the first body local resolved to the nested table's
@@ -1484,25 +1484,25 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                  * The first nested_captured_count params are captured values
                  * (passed in registers by the caller); the rest are user
                  * params. */
-                c->local_count = 0;
-                c->local_lookup_bound = -1;
-                if (c->local_hash_buckets && c->local_hash_bucket_count > 0) {
-                    for (size_t b = 0; b < c->local_hash_bucket_count; b++) c->local_hash_buckets[b] = -1;
+                c->loc.count = 0;
+                c->loc.lookup_bound = -1;
+                if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
+                    for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
                 }
-                c->current_stack_frame = BE(c)->callee_save_frame_reserve;
+                c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
                 if (c->stack_protector != 0) {
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    c->canary_stack_offset = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    c->loc.canary_offset = c->loc.stack_frame;
                 } else {
-                    c->canary_stack_offset = 0;
+                    c->loc.canary_offset = 0;
                 }
                 /* Hidden pointer sret return: reserve its slot before the params
                  * (same as the top-level function path). */
                 if (zero_cc_abi_type_uses_sret_fn(c, &nf->return_type, nf->is_ms_abi)) {
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    nf->sret_stack_offset = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    nf->sret_stack_offset = c->loc.stack_frame;
                 } else {
                     nf->sret_stack_offset = 0;
                 }
@@ -1522,8 +1522,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                  * aliasing with &capture passed as a user argument). */
                 for (size_t ci = 0; ci < nf->nested_captured_count && ci < nf->param_count; ci++) {
                     if (!nf->nested_capture_byref || !nf->nested_capture_byref[ci]) continue;
-                    c->locals[ci].is_capture_mirror = true;
-                    c->locals[ci].type = nf->nested_capture_types[ci];
+                    c->loc.syms[ci].is_capture_mirror = true;
+                    c->loc.syms[ci].type = nf->nested_capture_types[ci];
                 }
 
                 /* Re-parse the nested function body from saved tokens.
@@ -1541,8 +1541,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 if (n_body == AST_NULL) {
                     c->token_pos = save_token_pos;
                     c->function_count = save_function_count;
-                    c->local_count = save_local_count;
-                    c->local_lookup_bound = save_lookup_bound;
+                    c->loc.count = save_local_count;
+                    c->loc.lookup_bound = save_lookup_bound;
                     ctx->ast_arena = &arena;
                     zero_cc_ast_arena_free(&n_arena);
                     continue;
@@ -1608,12 +1608,12 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 zero_cc_lower_ast(c, &n_arena, n_body);
 
                 nf->text_size = c->text_section.length - nf->text_offset;
-                if (c->local_count > 0) {
+                if (c->loc.count > 0) {
                     Arena *farena = zero_cc_get_fn_arena(c);
-                    nf->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->local_count * sizeof(ZeroCCDwarfVar));
-                    nf->dwarf_var_count = c->local_count;
-                    for (size_t li = 0; li < c->local_count; li++) {
-                        ZeroCCSym *sym = &c->locals[li];
+                    nf->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCDwarfVar));
+                    nf->dwarf_var_count = c->loc.count;
+                    for (size_t li = 0; li < c->loc.count; li++) {
+                        ZeroCCSym *sym = &c->loc.syms[li];
                         ZeroCCDwarfVar *dv = &nf->dwarf_vars[li];
                         snprintf(dv->name, sizeof(dv->name), "%s", sym->name);
                         dv->type = sym->type;
@@ -1638,8 +1638,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                  * execute/20061220-1.c baz/nested/nested2). */
                 c->token_pos = save_token_pos;
                 if (c->function_count < save_function_count) c->function_count = save_function_count;
-                c->local_count = save_local_count;
-                c->local_lookup_bound = save_lookup_bound;
+                c->loc.count = save_local_count;
+                c->loc.lookup_bound = save_lookup_bound;
                 ctx->ast_arena = &arena;
 
                 zero_cc_ast_arena_free(&n_arena);
@@ -1707,37 +1707,37 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
     fn->text_offset = c->text_section.length;
     fn->lto_lowered = true;
 
-    c->local_count = 0;
-    c->local_lookup_bound = -1;
+    c->loc.count = 0;
+    c->loc.lookup_bound = -1;
     if (fn->lto_local_count > 0 && fn->lto_locals) {
-        if (fn->lto_local_count > c->local_capacity) {
-            size_t ncap = c->local_capacity ? c->local_capacity : 64;
+        if (fn->lto_local_count > c->loc.capacity) {
+            size_t ncap = c->loc.capacity ? c->loc.capacity : 64;
             while (ncap < fn->lto_local_count) ncap *= 2;
-            ZeroCCSym *nl = (ZeroCCSym *)realloc(c->locals, ncap * sizeof(ZeroCCSym));
-            int32_t *nn = (int32_t *)realloc(c->local_hash_next, ncap * sizeof(int32_t));
+            ZeroCCSym *nl = (ZeroCCSym *)realloc(c->loc.syms, ncap * sizeof(ZeroCCSym));
+            int32_t *nn = (int32_t *)realloc(c->loc.hash_next, ncap * sizeof(int32_t));
             if (!nl || !nn) {
-                if (nl) c->locals = nl;
-                if (nn) c->local_hash_next = nn;
+                if (nl) c->loc.syms = nl;
+                if (nn) c->loc.hash_next = nn;
                 c->diag.had_error = 1;
                 return;
             }
-            c->locals = nl;
-            c->local_hash_next = nn;
-            c->local_capacity = ncap;
+            c->loc.syms = nl;
+            c->loc.hash_next = nn;
+            c->loc.capacity = ncap;
         }
-        memcpy(c->locals, fn->lto_locals, fn->lto_local_count * sizeof(ZeroCCSym));
-        c->local_count = fn->lto_local_count;
+        memcpy(c->loc.syms, fn->lto_locals, fn->lto_local_count * sizeof(ZeroCCSym));
+        c->loc.count = fn->lto_local_count;
         size_t bcap = 64;
         while (bcap < fn->lto_local_count * 2) bcap *= 2;
         zero_cc_local_hash_rehash(c, bcap);
-    } else if (c->local_hash_buckets && c->local_hash_bucket_count > 0) {
-        for (size_t b = 0; b < c->local_hash_bucket_count; b++) {
-            c->local_hash_buckets[b] = -1;
+    } else if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
+        for (size_t b = 0; b < c->loc.hash_bucket_count; b++) {
+            c->loc.hash_buckets[b] = -1;
         }
     }
 
-    c->current_stack_frame = fn->lto_stack_frame;
-    c->canary_stack_offset = fn->lto_canary_offset;
+    c->loc.stack_frame = fn->lto_stack_frame;
+    c->loc.canary_offset = fn->lto_canary_offset;
     void *prev_lto_perm = c->lto_perm_arena;
     c->lto_perm_arena = fn->perm_arena;
 
@@ -1755,12 +1755,12 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
     zero_cc_lower_ast(c, &work_arena, work_body != AST_NULL ? work_body : (ASTRef)fn->lto_body);
 
     fn->text_size = c->text_section.length - fn->text_offset;
-    if (c->local_count > 0 && !fn->dwarf_vars) {
+    if (c->loc.count > 0 && !fn->dwarf_vars) {
         Arena *farena = zero_cc_get_fn_arena(c);
-        fn->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->local_count * sizeof(ZeroCCDwarfVar));
-        fn->dwarf_var_count = c->local_count;
-        for (size_t li = 0; li < c->local_count; li++) {
-            ZeroCCSym *sym = &c->locals[li];
+        fn->dwarf_vars = (ZeroCCDwarfVar *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCDwarfVar));
+        fn->dwarf_var_count = c->loc.count;
+        for (size_t li = 0; li < c->loc.count; li++) {
+            ZeroCCSym *sym = &c->loc.syms[li];
             ZeroCCDwarfVar *dv = &fn->dwarf_vars[li];
             snprintf(dv->name, sizeof(dv->name), "%s", sym->name);
             dv->type = sym->type;

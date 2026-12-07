@@ -127,6 +127,25 @@ typedef struct ZeroCCAsmState {
     size_t operand_cap;
 } ZeroCCAsmState;
 
+/* Sprint 388: local symbol table and frame state, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCLocalsState {
+    ZeroCCSym *syms;
+    size_t count;
+    size_t capacity;
+    int32_t *hash_buckets;
+    size_t   hash_bucket_count;
+    int32_t *hash_next;
+    /* Block scope (C11 6.2.1): when lowering a NODE_BLOCK, local lookup is
+     * capped at this many local symbols (visible indices 0..bound-1).
+     * Symbols at index >= bound were declared in a LATER sibling block and
+     * must not shadow references in the current block. -1 = unbounded.
+     * Set from NODE_BLOCK->aux.step (parse-time loc.count + 1). */
+    int32_t lookup_bound;
+    int32_t stack_frame;
+    int32_t canary_offset;          /* Dedicated frame slot offset for stack protector canary */
+    size_t static_seq;              /* Sprint 37: unique mangle counter for static locals */
+} ZeroCCLocalsState;
+
 /* Sprint 387: expression lowering and parsing state, grouped out of ZeroCCCompiler. */
 typedef struct ZeroCCExprState {
     int is_float;
@@ -189,21 +208,7 @@ typedef struct ZeroCCCompiler {
     bool emit_seh;
     ZeroCCPendingAttrs pend;               /* attributes seen, applied to the next declaration */
 
-    ZeroCCSym *locals;
-    size_t local_count;
-    size_t local_capacity;
-    int32_t *local_hash_buckets;
-    size_t   local_hash_bucket_count;
-    int32_t *local_hash_next;
-    /* Block scope (C11 6.2.1): when lowering a NODE_BLOCK, local lookup is
-     * capped at this many local symbols (visible indices 0..bound-1).
-     * Symbols at index >= bound were declared in a LATER sibling block and
-     * must not shadow references in the current block. -1 = unbounded.
-     * Set from NODE_BLOCK->aux.step (parse-time local_count + 1). */
-    int32_t local_lookup_bound;
-    int32_t current_stack_frame;
-    int32_t canary_stack_offset;          /* Dedicated frame slot offset for stack protector canary */
-    size_t static_local_seq;              /* Sprint 37: unique mangle counter for static locals */
+    ZeroCCLocalsState loc;                 /* local symbol table, scope bound and frame offsets */
     int tu_index;                         /* Translation unit index in multi-TU builds (default 0) */
     size_t anon_struct_seq;               /* unique name counter for anonymous struct/union definitions */
     ZeroCCType (*parse_struct_body)(struct ZeroCCCompiler *c, bool is_union);

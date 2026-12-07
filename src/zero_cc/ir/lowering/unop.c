@@ -734,9 +734,9 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 bool elem_float = type_is_floating(el_ti);
                 bool elem_unsigned = type_is_unsigned(el_ti);
                 size_t vsize = lanes * esz;
-                if (vsize > 16) c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame = (c->current_stack_frame + (int32_t)vsize + 7) & ~7;
-                int32_t res_off = c->current_stack_frame;
+                if (vsize > 16) c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)vsize + 7) & ~7;
+                int32_t res_off = c->loc.stack_frame;
                 int op_addr = lower_expr(c, arena, node->left);
                 for (size_t i = 0; i < lanes; i++) {
                     int a = op_addr;
@@ -911,11 +911,11 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 /* _Decimal64: round-trip the FP temp through a slot,
                  * flip bit 63, reload. The slot stays past the
                  * callee-save reserve (see zc_dec_frame_slot). */
-                if (c->current_stack_frame < BE(c)->callee_save_frame_reserve)
-                    c->current_stack_frame = BE(c)->callee_save_frame_reserve;
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                int32_t nslot = c->current_stack_frame;
+                if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+                    c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t nslot = c->loc.stack_frame;
                 ir_emit_fstore(c, (uint32_t)operand_temp, TEMP_NONE, -nslot);
                 int bits = zc_alloc_temp(c);
                 ir_emit_load(c, (uint32_t)bits, BE(c)->fp_reg, -nslot);
@@ -1084,9 +1084,9 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     /* IEEE 754 float negation: flip the sign bit (bit 63).
                      * (0.0 - x) does not preserve -0.0 because 0.0 - 0.0 = +0.0
                      * per IEEE 754 §6.3. */
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    int32_t slot = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t slot = c->loc.stack_frame;
                     ir_emit_fstore(c, (uint32_t)operand_temp, TEMP_NONE, -slot);
                     int int_temp = zc_alloc_temp(c);
                     ir_emit_load(c, int_temp, BE(c)->fp_reg, -slot);
@@ -1244,9 +1244,9 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ir_emit_neg(c, neg_li, li);
                     }
                     size_t csz = cesz * 2;
-                    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                    c->current_stack_frame += (int32_t)csz;
-                    int32_t res_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    c->loc.stack_frame += (int32_t)csz;
+                    int32_t res_off = c->loc.stack_frame;
                     int res_addr = zc_alloc_temp(c);
                     ir_emit_lea(c, res_addr, BE(c)->fp_reg, -res_off);
                     int res_a2 = zc_alloc_temp(c);

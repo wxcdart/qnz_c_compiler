@@ -1,5 +1,5 @@
 /* Regression: in `int a = 1, b[3] = { (int){6}, ... };` the initializer parse
- * adds locals (compound literals) and can realloc c->locals, so the comma
+ * adds locals (compound literals) and can realloc c->loc.syms, so the comma
  * declarator must refresh its symbol pointer afterwards (the first
  * declarator already did). Each function lands the second declarator at a
  * different local count so one of them crosses the capacity boundary; the

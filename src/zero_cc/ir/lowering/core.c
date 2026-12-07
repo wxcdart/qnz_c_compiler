@@ -80,8 +80,8 @@ static void zc_prescan_mark_addr_of(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         return;
     }
     if (n->tag == NODE_IDENT && n->s.str) {
-        for (size_t i = 0; i < c->local_count; i++) {
-            ZeroCCSym *s = &c->locals[i];
+        for (size_t i = 0; i < c->loc.count; i++) {
+            ZeroCCSym *s = &c->loc.syms[i];
             if (s->name[0] && strcmp(s->name, n->s.str) == 0) {
                 if (s->is_static_local) {
                     s->static_addr_taken = true;
@@ -157,8 +157,8 @@ static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
             break;
         case NODE_IDENT:
             if (n->s.str) {
-                for (size_t i = 0; i < c->local_count; i++) {
-                    ZeroCCSym *s = &c->locals[i];
+                for (size_t i = 0; i < c->loc.count; i++) {
+                    ZeroCCSym *s = &c->loc.syms[i];
                     if (s->name[0] && strcmp(s->name, n->s.str) == 0) { s->has_bare_use = true; }
                 }
             }
@@ -178,8 +178,8 @@ static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
             break;
         }
         case NODE_COMPOUND_LIT:
-            if (n->aux.step > 0 && (size_t)(n->aux.step - 1) < c->local_count) {
-                c->locals[n->aux.step - 1].has_bare_use = true;
+            if (n->aux.step > 0 && (size_t)(n->aux.step - 1) < c->loc.count) {
+                c->loc.syms[n->aux.step - 1].has_bare_use = true;
             }
             zc_prescan_visit(c, arena, n->left);
             zc_prescan_visit(c, arena, n->right);
@@ -245,8 +245,8 @@ static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
             break;
         case NODE_DEFAULT:
         case NODE_DECL:
-            if (n->left != AST_NULL && n->aux.step > 0 && (size_t)(n->aux.step - 1) < c->local_count) {
-                ZeroCCSym *s = &c->locals[n->aux.step - 1];
+            if (n->left != AST_NULL && n->aux.step > 0 && (size_t)(n->aux.step - 1) < c->loc.count) {
+                ZeroCCSym *s = &c->loc.syms[n->aux.step - 1];
                 if (s->type.tag == TYPE_STRUCT) s->has_bare_use = true;
             }
             zc_prescan_visit(c, arena, n->left);
@@ -264,8 +264,8 @@ static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
  * appears as the operand of `&` (directly or as the base of a member chain).
  * Must run before lowering so the flag is visible to every access site. */
 static void zero_cc_prescan_static_addr_taken(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef body) {
-    for (size_t i = 0; i < c->local_count; i++) {
-        ZeroCCSym *s = &c->locals[i];
+    for (size_t i = 0; i < c->loc.count; i++) {
+        ZeroCCSym *s = &c->loc.syms[i];
         if (s->is_static_local && s->type.tag == TYPE_ARRAY) s->static_addr_taken = true;
     }
     zc_prescan_visit(c, arena, body);
@@ -402,7 +402,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
 
     /* Block scope starts unbounded at the function top level (-1 = unbounded) */
-    c->local_lookup_bound = -1;
+    c->loc.lookup_bound = -1;
 
     /* Initialize VLA state */
     c->lowering.vla.has_runtime_vla = false;
@@ -439,8 +439,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
     /* SROA candidate identification (Sprint 231):
      * Non-escaping local structs with scalar fields get independent 8-byte aligned slots */
-    for (size_t i = 0; i < c->local_count; i++) {
-        ZeroCCSym *s = &c->locals[i];
+    for (size_t i = 0; i < c->loc.count; i++) {
+        ZeroCCSym *s = &c->loc.syms[i];
         if (s->is_param || s->is_static_local || s->is_vla || s->is_vla_struct) continue;
         if (s->addr_taken || s->has_bare_use) continue;
         if (s->type.tag != TYPE_STRUCT) continue;
@@ -469,9 +469,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
         s->is_sroa = true;
         for (size_t m = 0; m < s->type.member_count; m++) {
-            c->current_stack_frame += 8;
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            s->sroa_offsets[m] = c->current_stack_frame;
+            c->loc.stack_frame += 8;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            s->sroa_offsets[m] = c->loc.stack_frame;
         }
     }
 
@@ -481,8 +481,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         /* -fstack-protector-all: protect every function */
         needs_protect = true;
     } else if (c->stack_protector != 0) {
-        for (size_t i = 0; i < c->local_count; i++) {
-            ZeroCCSym *s = &c->locals[i];
+        for (size_t i = 0; i < c->loc.count; i++) {
+            ZeroCCSym *s = &c->loc.syms[i];
             if (s->is_vla) {
                 needs_protect = true;
                 break;
@@ -506,7 +506,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
     }
     c->lowering.has_stack_protector = needs_protect;
-    c->lowering.canary_stack_off = needs_protect ? c->canary_stack_offset : 0;
+    c->lowering.canary_stack_off = needs_protect ? c->loc.canary_offset : 0;
 
     /* Determine if incoming parameters can be kept directly in virtual registers (frameless leaf) */
     bool can_promote_params = false;
@@ -514,7 +514,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         ZeroCCFunction *fn = lowering_fn;
         int max_int_params = zc_target_traits(c)->max_promoted_int_params;
         if (!fn->is_variadic && !zero_cc_abi_type_uses_sret(c, &fn->return_type) &&
-            c->local_count == fn->param_count &&
+            c->loc.count == fn->param_count &&
             !zero_cc_ast_has_call(arena, root, NULL) &&
             !zero_cc_ast_has_asm(arena, root) &&
             !zero_cc_param_captured_by_nested(c, fn) &&
@@ -530,8 +530,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 can_promote_params = true;
                 int chk_int = 0;
                 int chk_fp = 0;
-                for (size_t p = 0; p < fn->param_count && p < (size_t)c->local_count; p++) {
-                    ZeroCCSym *sym = &c->locals[p];
+                for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
+                    ZeroCCSym *sym = &c->loc.syms[p];
                     if (!sym->is_param) continue;
                     /* GNU 128-bit parameters consume TWO consecutive GP
                      * argument units and the promoted-vreg model has no
@@ -626,14 +626,14 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * parameter's size word arrives as an ABI argument stored into this
      * slot during the save. */
     if (lowering_fn && lowering_fn->param_count > 0) {
-        for (size_t p = 0; p < lowering_fn->param_count && p < c->local_count; p++) {
-            if (!c->locals[p].is_param || c->locals[p].vla_slot_off) continue;
-            ZeroCCType t = c->locals[p].type;
+        for (size_t p = 0; p < lowering_fn->param_count && p < c->loc.count; p++) {
+            if (!c->loc.syms[p].is_param || c->loc.syms[p].vla_slot_off) continue;
+            ZeroCCType t = c->loc.syms[p].type;
             while (t.tag == TYPE_PTR && t.base) t = *t.base;
             if (zc_type_chain_has_vla(t)) {
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                c->locals[p].vla_slot_off = (int32_t)c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                c->loc.syms[p].vla_slot_off = (int32_t)c->loc.stack_frame;
             }
         }
     }
@@ -642,8 +642,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * object pointer (member access loads it) and the size word lives in
      * a separate VLA slot - a single promoted vreg cannot model both. */
     if (can_promote_params && lowering_fn) {
-        for (size_t p = 0; p < lowering_fn->param_count && p < (size_t)c->local_count; p++) {
-            ZeroCCSym *ps = &c->locals[p];
+        for (size_t p = 0; p < lowering_fn->param_count && p < (size_t)c->loc.count; p++) {
+            ZeroCCSym *ps = &c->loc.syms[p];
             if (ps->is_param && zc_type_is_vla_struct_obj(&ps->type)) {
                 can_promote_params = false;
                 break;
@@ -652,12 +652,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     if (can_promote_params) {
-        c->current_stack_frame = 0;
+        c->loc.stack_frame = 0;
         ZeroCCFunction *fn = lowering_fn;
         int int_idx = 0;
         int fp_idx = 0;
-        for (size_t p = 0; p < fn->param_count && p < (size_t)c->local_count; p++) {
-            ZeroCCSym *sym = &c->locals[p];
+        for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
+            ZeroCCSym *sym = &c->loc.syms[p];
             if (!sym->is_param) continue;
             sym->stack_offset = 0;
             sym->is_promoted = true;
@@ -713,8 +713,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
         if (is_ms_fn) {
             int ms_slot = uses_sret ? 1 : 0;
-            for (size_t p = 0; p < fn->param_count && p < (size_t)c->local_count; p++) {
-                ZeroCCSym *sym = &c->locals[p];
+            for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
+                ZeroCCSym *sym = &c->loc.syms[p];
                 if (!sym->is_param) continue;
                 int slot = ms_slot++;
                 bool is_fp = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
@@ -726,9 +726,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if (is_fp) {
                         ir_emit_param_save_fp(c, slot, sym->stack_offset, sym->type.tag == TYPE_FLOAT ? 1 : 0);
                     } else if (is_pass_by_ref_struct) {
-                        c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                        c->current_stack_frame += 8;
-                        int32_t pt_off = c->current_stack_frame;
+                        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                        c->loc.stack_frame += 8;
+                        int32_t pt_off = c->loc.stack_frame;
                         ir_emit_param_save_int(c, slot, pt_off);
                         if (big_param_copy_count < 64) {
                             big_param_pt_off[big_param_copy_count] = pt_off;
@@ -742,9 +742,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 } else {
                     int32_t caller_off = 16 + slot * 8;
                     if (is_pass_by_ref_struct) {
-                        c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                        c->current_stack_frame += 8;
-                        int32_t pt_off = c->current_stack_frame;
+                        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                        c->loc.stack_frame += 8;
+                        int32_t pt_off = c->loc.stack_frame;
                         ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -pt_off);
                         if (big_param_copy_count < 64) {
@@ -760,8 +760,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
             }
         } else {
-        for (size_t p = 0; p < fn->param_count && p < (size_t)c->local_count; p++) {
-            ZeroCCSym *sym = &c->locals[p];
+        for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
+            ZeroCCSym *sym = &c->loc.syms[p];
             if (!sym->is_param) continue;
             /* Phase 3b: a by-ref capture's ABI param is a POINTER (GPR),
              * but sym->type is retyped to the pointee for body lowering -
@@ -1139,13 +1139,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
              * clobber spilled variadic args. */
             int slot_size = zc_target_traits(c)->is_32bit ? 4 : 8;
             int va_slots = BE(c)->conv->int_arg_reg_count + BE(c)->conv->fp_arg_reg_count;
-            int32_t base_spill_offset = c->current_stack_frame + slot_size;
+            int32_t base_spill_offset = c->loc.stack_frame + slot_size;
             /* x86-64 System V: a 128-byte area of 8 full-width (16B) xmm slots sits
              * directly below the 8-byte save area so va_arg(ap, __m128) can read
              * whole vector arguments (see lower_expr_va_arg). */
             int va_vec_bytes = (c->isa == ISA_X86_64 && !c->is_win64_abi && !fn->is_ms_abi &&
                                 BE(c)->conv->fp_arg_reg_count == 8) ? 128 : 0;
-            c->current_stack_frame = (int32_t)(((size_t)(base_spill_offset + va_slots * slot_size + va_vec_bytes) + 15) & ~(size_t)15);
+            c->loc.stack_frame = (int32_t)(((size_t)(base_spill_offset + va_slots * slot_size + va_vec_bytes) + 15) & ~(size_t)15);
             ir_emit_variadic_spill(c, (int)fn->param_count, base_spill_offset);
         }
 
@@ -1215,8 +1215,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 last_val = lower_expr(c, dim_arena, dim);
                 dim = dn ? dn->next : AST_NULL;
             }
-            if (last_val >= 0 && p < c->local_count && c->locals[p].vla_slot_off > 0) {
-                ir_emit_store(c, last_val, BE(c)->fp_reg, -c->locals[p].vla_slot_off);
+            if (last_val >= 0 && p < c->loc.count && c->loc.syms[p].vla_slot_off > 0) {
+                ir_emit_store(c, last_val, BE(c)->fp_reg, -c->loc.syms[p].vla_slot_off);
             }
         }
     }
@@ -1232,16 +1232,16 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     c->lowering.static_local_rt_off = 0;
     c->lowering.static_local_rt2_off = 0;
     bool need_rt_slot = false;
-    for (size_t i = 0; i < c->local_count; i++) {
-        if (c->locals[i].is_static_local) { need_rt_slot = true; break; }
+    for (size_t i = 0; i < c->loc.count; i++) {
+        if (c->loc.syms[i].is_static_local) { need_rt_slot = true; break; }
     }
     if (need_rt_slot) {
-        c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-        c->current_stack_frame += 8;
-        c->lowering.static_local_rt_off = (int)c->current_stack_frame;
-        c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-        c->current_stack_frame += 8;
-        c->lowering.static_local_rt2_off = (int)c->current_stack_frame;
+        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+        c->loc.stack_frame += 8;
+        c->lowering.static_local_rt_off = (int)c->loc.stack_frame;
+        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+        c->loc.stack_frame += 8;
+        c->lowering.static_local_rt2_off = (int)c->loc.stack_frame;
     }
 
     /* Sprint 99: nonlocal goto - if a nested function with goto pairs is
@@ -1251,7 +1251,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * so the prologue stores SP into a reserved frame slot right after
      * frame setup and the call site loads that slot. MUST run before
      * lower_node - the call sites read the offset while lowering the body.
-     * current_stack_frame is final here (params + locals + VLA/variadic
+     * loc.stack_frame is final here (params + locals + VLA/variadic
      * extensions all happened earlier). */
     c->lowering.sp_snap_off = 0;
     c->lowering.fp_snap_off = 0;
@@ -1261,11 +1261,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             const ZeroCCFunction *nf2 = &c->functions[fi];
             if (nf2->is_nested && nf2->goto_pair_count > 0 &&
                 nf2->nested_enclosing_fn_idx == cur_idx) {
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                c->lowering.sp_snap_off = (int32_t)c->current_stack_frame;
-                c->current_stack_frame += 8;
-                c->lowering.fp_snap_off = (int32_t)c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                c->lowering.sp_snap_off = (int32_t)c->loc.stack_frame;
+                c->loc.stack_frame += 8;
+                c->lowering.fp_snap_off = (int32_t)c->loc.stack_frame;
                 break;
             }
         }
@@ -1275,9 +1275,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * before any body statement can read the (mirrored) slot.  Sprint 72:
      * skip the mirror for address-taken statics - their slot is never used
      * (every access goes to the data section directly). */
-    for (size_t i = 0; i < c->local_count; i++) {
-        if (c->locals[i].is_static_local && !c->locals[i].static_addr_taken)
-            static_local_mirror_in(c, &c->locals[i]);
+    for (size_t i = 0; i < c->loc.count; i++) {
+        if (c->loc.syms[i].is_static_local && !c->loc.syms[i].static_addr_taken)
+            static_local_mirror_in(c, &c->loc.syms[i]);
     }
 
     /* Tail call entry label (Sprint 229) */
@@ -1312,8 +1312,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             ir_emit_call(c, "__asan_init");
             ir_note_helper_call(c);
         }
-        for (size_t li = 0; li < c->local_count; li++) {
-            ZeroCCSym *sym = &c->locals[li];
+        for (size_t li = 0; li < c->loc.count; li++) {
+            ZeroCCSym *sym = &c->loc.syms[li];
             if (!sym->is_param && !sym->is_extern && !sym->is_static_local && sym->stack_offset > 0) {
                 size_t sz = sym->type.size;
                 if (sz > 8 || sym->type.tag == TYPE_ARRAY || sym->type.tag == TYPE_STRUCT) {
@@ -1387,13 +1387,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (c->lowering.static_local_rt_off != 0) {
         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -c->lowering.static_local_rt_off);
         ir_emit_store(c, VREG_2, BE(c)->fp_reg, -c->lowering.static_local_rt2_off);
-        for (size_t i = 0; i < c->local_count; i++) {
+        for (size_t i = 0; i < c->loc.count; i++) {
             /* Sprint 72: skip the mirror-out for address-taken statics - the
              * slot is stale scratch and flushing it would clobber the data
              * section object a callee may have written through the escaped
              * pointer. */
-            if (c->locals[i].is_static_local && !c->locals[i].static_addr_taken)
-                static_local_mirror_out(c, &c->locals[i]);
+            if (c->loc.syms[i].is_static_local && !c->loc.syms[i].static_addr_taken)
+                static_local_mirror_out(c, &c->loc.syms[i]);
         }
         ir_emit_load(c, VREG_2, BE(c)->fp_reg, -c->lowering.static_local_rt2_off);
         ir_emit_load(c, VREG_0, BE(c)->fp_reg, -c->lowering.static_local_rt_off);
@@ -1594,18 +1594,18 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     live_range_free(&lra);
 
     /* Allocate frame spill slots for any temps that were spilled */
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
     /* Ensure spill_base_offset is at least CALLEE_SAVE_FRAME_RESERVE to avoid overlapping with callee-saved register area,
      * unless the function has no frame needs (no stack slots, no spills, and no callee-saved registers). */
-    if (c->current_stack_frame == 0 && c->regalloc.next_spill_slot == 0 && c->regalloc.used_callee_saved_gpr_mask == 0) {
-        c->current_stack_frame = 0;
-    } else if (c->current_stack_frame < BE(c)->callee_save_frame_reserve) {
-        c->current_stack_frame = BE(c)->callee_save_frame_reserve;
+    if (c->loc.stack_frame == 0 && c->regalloc.next_spill_slot == 0 && c->regalloc.used_callee_saved_gpr_mask == 0) {
+        c->loc.stack_frame = 0;
+    } else if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve) {
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
     }
-    int32_t spill_base_offset = c->current_stack_frame;
+    int32_t spill_base_offset = c->loc.stack_frame;
     c->regalloc.spill_base_offset = spill_base_offset;
     if (c->regalloc.next_spill_slot > 0) {
-        c->current_stack_frame += c->regalloc.next_spill_slot * 8;
+        c->loc.stack_frame += c->regalloc.next_spill_slot * 8;
     }
 
     /* Calculate total 16-byte aligned stack frame size */
@@ -1636,17 +1636,17 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * capped at 16 with a warning (never over-claimed). */
     size_t max_local_align = 0;
     size_t max_explicit_align = 0; /* non-vector locals (_Alignas / aligned types) */
-    for (size_t i = 0; i < c->local_count; i++) {
-        if ((size_t)c->locals[i].type.align > max_local_align)
-            max_local_align = (size_t)c->locals[i].type.align;
+    for (size_t i = 0; i < c->loc.count; i++) {
+        if ((size_t)c->loc.syms[i].type.align > max_local_align)
+            max_local_align = (size_t)c->loc.syms[i].type.align;
         /* Vector locals (and the __m512-style aggregates wrapping them)
          * are accessed with unaligned moves, so they never need the
          * realign guarantee; only scalar/array _Alignas locals do. */
-        if (c->locals[i].type.tag != TYPE_USER_0 &&
-            c->locals[i].type.tag != TYPE_STRUCT &&
-            c->locals[i].type.tag != TYPE_UNION &&
-            (size_t)c->locals[i].type.align > max_explicit_align)
-            max_explicit_align = (size_t)c->locals[i].type.align;
+        if (c->loc.syms[i].type.tag != TYPE_USER_0 &&
+            c->loc.syms[i].type.tag != TYPE_STRUCT &&
+            c->loc.syms[i].type.tag != TYPE_UNION &&
+            (size_t)c->loc.syms[i].type.align > max_explicit_align)
+            max_explicit_align = (size_t)c->loc.syms[i].type.align;
     }
     /* SysV: an outgoing stack argument keeps its type alignment (a
      * past-window vector is read by the callee with an aligned vector
@@ -1660,8 +1660,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         (max_local_align & (max_local_align - 1)) == 0 &&
         max_local_align <= 4096) {
         bool vla_local = false;
-        for (size_t i = 0; i < c->local_count; i++) {
-            if (c->locals[i].is_vla) { vla_local = true; break; }
+        for (size_t i = 0; i < c->loc.count; i++) {
+            if (c->loc.syms[i].is_vla) { vla_local = true; break; }
         }
         bool va_fn = (lowering_fn != NULL) && lowering_fn->is_variadic;
         /* The realigned SP is not a constant distance from the entry
@@ -1685,10 +1685,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             "using alignment 16",
             (unsigned long)max_local_align);
     }
-    size_t total_frame_size = (size_t)((c->current_stack_frame + 15) & ~15);
+    size_t total_frame_size = (size_t)((c->loc.stack_frame + 15) & ~15);
     if (align_realign) {
         size_t N = max_local_align;
-        total_frame_size = (c->current_stack_frame + N - 1) & ~(N - 1);
+        total_frame_size = (c->loc.stack_frame + N - 1) & ~(N - 1);
         c->lowering.frame_align = (int32_t)N;
     }
 

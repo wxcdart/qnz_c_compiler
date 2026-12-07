@@ -45,7 +45,7 @@ static inline void zero_cc_register_struct(ZeroCCCompiler *c, const char *name, 
             }
             /* The overwritten array may no longer be referenced by any
              * table or pool node (function-local struct definitions are
-             * not in c->locals) - record it in the compiler ownership
+             * not in c->loc.syms) - record it in the compiler ownership
              * list so zero_cc_compiler_free releases it (make asan / LSan:
              * the redefinition-rejection path leaked 1664 B). */
             zero_cc_note_members_array(c, prev->members);

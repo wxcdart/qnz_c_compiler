@@ -1089,7 +1089,7 @@ static int regalloc_get_vec_reg_count(ZeroCCISA isa) {
  *   r14  → [rbp - 32]
  *   r15  → [rbp - 40]
  *
- * The caller must start current_stack_frame at CALLEE_SAVE_FRAME_RESERVE (48)
+ * The caller must start loc.stack_frame at CALLEE_SAVE_FRAME_RESERVE (48)
  * to ensure locals do not overlap with these reserved slots.
  * ========================================================================= */
 

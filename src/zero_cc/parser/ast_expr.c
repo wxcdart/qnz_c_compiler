@@ -872,7 +872,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     if (sym) {
                         cn->s.str = sym->name;
                         cn->s_len = strlen(sym->name);
-                        cn->aux.step = (uint32_t)((size_t)(sym - c->locals)) + 1;
+                        cn->aux.step = (uint32_t)((size_t)(sym - c->loc.syms)) + 1;
                     }
                     if (c->sem_ctx && c->sem_ctx->perm_arena) {
                         TypeInfo *ti = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, lit_type);

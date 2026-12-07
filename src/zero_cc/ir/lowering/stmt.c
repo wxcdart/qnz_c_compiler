@@ -128,8 +128,8 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
      * that outlives this frame: a self tail call re-enters the body and
      * reinitializes the same slots, and a sibling tail call tears the
      * frame down. Reject both (20000412-2, 20000706-4/-5). */
-    for (size_t i = 0; i < c->local_count; i++)
-        if (c->locals[i].addr_taken) return false;
+    for (size_t i = 0; i < c->loc.count; i++)
+        if (c->loc.syms[i].addr_taken) return false;
 
     /* Callee check */
     ZeroCCASTNode *callee = zero_cc_ast_get(arena, call_node->left);
@@ -265,8 +265,8 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
 
     /* Check parameters validity for in-place update */
     for (size_t p = 0; p < cur_fn->param_count; p++) {
-        if (p >= (size_t)c->local_count) return false;
-        ZeroCCSym *sym = &c->locals[p];
+        if (p >= (size_t)c->loc.count) return false;
+        ZeroCCSym *sym = &c->loc.syms[p];
         if (!sym->is_param) return false;
         /* Reject non-local frame slots (caller stack) */
         if (!sym->is_promoted && sym->stack_offset <= 0) return false;
@@ -294,7 +294,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
 
     /* Step 2: Assign evaluated argument values to function parameters */
     for (size_t p = 0; p < arg_count; p++) {
-        ZeroCCSym *sym = &c->locals[p];
+        ZeroCCSym *sym = &c->loc.syms[p];
         bool is_fp = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
         int val = arg_temps[p];
 
@@ -342,13 +342,13 @@ void lower_stmt_block(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
          * loop or backward goto re-entering a VLA declaration restores SP
          * to the pre-allocation watermark instead of leaking stack space. */
         int zero_sp = TEMP_NONE;
-        for (size_t li = 0; li < c->local_count; li++) {
-            if (c->locals[li].is_vla && c->locals[li].stack_offset >= 16) {
+        for (size_t li = 0; li < c->loc.count; li++) {
+            if (c->loc.syms[li].is_vla && c->loc.syms[li].stack_offset >= 16) {
                 if (zero_sp == TEMP_NONE) {
                     zero_sp = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, zero_sp, 0);
                 }
-                ir_emit_store(c, zero_sp, BE(c)->fp_reg, -(c->locals[li].stack_offset - 8));
+                ir_emit_store(c, zero_sp, BE(c)->fp_reg, -(c->loc.syms[li].stack_offset - 8));
             }
         }
     }
@@ -929,9 +929,9 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 for (size_t mi = 0; mi < dreg->member_count; mi++) {
                     ZeroCCStructMember *m = &dreg->members[mi];
                     if (!m->is_vla || !m->vla_dim) continue;
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    cap->slots[cap->count] = (int32_t)c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    cap->slots[cap->count] = (int32_t)c->loc.stack_frame;
                     cap->count++;
                     ASTRef dim = zero_cc_ast_clone((ZeroCCASTArena *)c->tu_ast_arena,
                                                    (ASTRef)m->vla_dim, arena);
@@ -955,15 +955,15 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         if (sym && node->right != AST_NULL) {
             /* Invalidate saved-SP watermarks of any lexically-later VLAs so
              * they re-anchor below this VLA's new allocation. */
-            size_t self_idx = (size_t)(sym - c->locals);
+            size_t self_idx = (size_t)(sym - c->loc.syms);
             int zero_sp = TEMP_NONE;
-            for (size_t li = self_idx + 1; li < c->local_count; li++) {
-                if (c->locals[li].is_vla && c->locals[li].stack_offset >= 16) {
+            for (size_t li = self_idx + 1; li < c->loc.count; li++) {
+                if (c->loc.syms[li].is_vla && c->loc.syms[li].stack_offset >= 16) {
                     if (zero_sp == TEMP_NONE) {
                         zero_sp = zc_alloc_temp(c);
                         ir_emit_mov_imm(c, zero_sp, 0);
                     }
-                    ir_emit_store(c, zero_sp, BE(c)->fp_reg, -(c->locals[li].stack_offset - 8));
+                    ir_emit_store(c, zero_sp, BE(c)->fp_reg, -(c->loc.syms[li].stack_offset - 8));
                 }
             }
 
@@ -1032,9 +1032,9 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             /* 2b. C99 6.5.3.4: remember the exact object size in a frame
              * slot so `sizeof` of this VLA local is a runtime value (the
              * value at the declaration, per C99 6.7.6.2). */
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += 8;
-            sym->vla_slot_off = (int32_t)c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            sym->vla_slot_off = (int32_t)c->loc.stack_frame;
             ir_emit_store(c, size_temp, BE(c)->fp_reg, -sym->vla_slot_off);
 
             /* 3. Align size to 16 bytes: (size + 15) & ~15 */
@@ -1088,22 +1088,22 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
 
             /* Invalidate saved-SP watermarks of any lexically-later VLAs.
              * (Same pattern as the NODE_DECL_IS_VLA block above.) */
-            size_t self_idx = (size_t)(vls - c->locals);
+            size_t self_idx = (size_t)(vls - c->loc.syms);
             int zero_sp = TEMP_NONE;
-            for (size_t li = self_idx + 1; li < c->local_count; li++) {
-                if (c->locals[li].is_vla && c->locals[li].stack_offset >= 16) {
+            for (size_t li = self_idx + 1; li < c->loc.count; li++) {
+                if (c->loc.syms[li].is_vla && c->loc.syms[li].stack_offset >= 16) {
                     if (zero_sp == TEMP_NONE) {
                         zero_sp = zc_alloc_temp(c);
                         ir_emit_mov_imm(c, zero_sp, 0);
                     }
-                    ir_emit_store(c, zero_sp, BE(c)->fp_reg, -(c->locals[li].stack_offset - 8));
+                    ir_emit_store(c, zero_sp, BE(c)->fp_reg, -(c->loc.syms[li].stack_offset - 8));
                 }
             }
 
             /* Runtime size slot (C99 6.7.6.2 / sizeof at runtime). */
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += 8;
-            vls->vla_slot_off = (int32_t)c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            vls->vla_slot_off = (int32_t)c->loc.stack_frame;
 
             const ZeroCCType *vs = zc_find_vla_struct(&vls->type);
             if (vs && !vs->members && vs->struct_name[0]) {
@@ -1505,15 +1505,15 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     /* If initializer was a brace initializer storing directly to sym in-place, don't overwrite */
                     ZeroCCASTNode *init_node = zero_cc_ast_get(arena, node->left);
                     /* The compound literal's owning local is identified by
-                     * aux.step (an index into c->locals), NOT by s.str: s.str
-                     * borrows a pointer into the realloc-able c->locals table,
+                     * aux.step (an index into c->loc.syms), NOT by s.str: s.str
+                     * borrows a pointer into the realloc-able c->loc.syms table,
                      * which dangles once the table grows (fuzz seed 20261121:
                      * segfault in this strcmp - local_count reset per function
                      * makes the index the only stable identity). */
                     bool is_inplace_brace_init = (init_node && init_node->tag == NODE_COMPOUND_LIT &&
                                                   init_node->aux.step != 0 &&
-                                                  (size_t)(init_node->aux.step - 1) < c->local_count &&
-                                                  &c->locals[init_node->aux.step - 1] == sym);
+                                                  (size_t)(init_node->aux.step - 1) < c->loc.count &&
+                                                  &c->loc.syms[init_node->aux.step - 1] == sym);
                     if (!zero_cc_type_is_array(&sym->type) || !init_node || init_node->tag != NODE_COMPOUND_LIT) {
                         ZeroCCSym *src_sym = (init_node && init_node->tag == NODE_IDENT) ? zero_cc_find_local(c, init_node->s.str) : NULL;
                         if (zero_cc_type_is_struct_or_union(&sym->type) && sym->type.size > 16) {
@@ -1558,9 +1558,9 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                     /* System V AMD64 ABI: sret buffer pointer in result_temp.
                                      * Spill result_temp to a stack slot so offset additions don't clobber it.
                                      * Copy chunks from [result_temp + i*8] to local stack -(sym->stack_offset - i*8) */
-                                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                    c->current_stack_frame += 8;
-                                    int32_t buf_ptr_off = c->current_stack_frame;
+                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                    c->loc.stack_frame += 8;
+                                    int32_t buf_ptr_off = c->loc.stack_frame;
                                     ir_emit_store(c, result_temp, BE(c)->fp_reg, -buf_ptr_off);
 
                                     for (int i = 0; i < num_chunks; i++) {
@@ -1975,9 +1975,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     /* No GPR->XMM move in the IR: round-trip the bits
                      * through a frame slot into xmm0 (the same trick
                      * as the _Complex float return). */
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    int32_t hb_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t hb_off = c->loc.stack_frame;
                     ir_emit_store(c, hb, BE(c)->fp_reg, -hb_off);
                     int haddr = zc_alloc_temp(c);
                     ir_emit_lea(c, haddr, BE(c)->fp_reg, -hb_off);
@@ -2015,9 +2015,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
                 if (zc_bf16_fp_abi(c, &cur_fn2->return_type) &&
                     !cur_fn2->is_ms_abi && !cur_fn2->is_nested) {
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    int32_t hb_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t hb_off = c->loc.stack_frame;
                     ir_emit_store(c, hb, BE(c)->fp_reg, -hb_off);
                     int haddr = zc_alloc_temp(c);
                     ir_emit_lea(c, haddr, BE(c)->fp_reg, -hb_off);
@@ -2521,11 +2521,11 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 if (rw == 32) {
                     /* Slot past the callee-save reserve (see
                      * zc_dec_frame_slot in lowering/expr.c). */
-                    if (c->current_stack_frame < BE(c)->callee_save_frame_reserve)
-                        c->current_stack_frame = BE(c)->callee_save_frame_reserve;
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    int32_t rslot = c->current_stack_frame;
+                    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+                        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t rslot = c->loc.stack_frame;
                     ir_emit_store(c, (uint32_t)val, BE(c)->fp_reg, -rslot);
                     int sa = zc_alloc_temp(c);
                     ir_emit_lea(c, (uint32_t)sa, BE(c)->fp_reg, -rslot);
@@ -2646,9 +2646,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             /* Return expression (e.g., NODE_CALL or NODE_COMPOUND_LIT) evaluated to a pointer to a >16B struct buffer.
              * Copy chunks from [result_temp + i*8] to caller's sret buffer at -sret_off. */
             int32_t sret_off = cur_fn->sret_stack_offset;
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += 8;
-            int32_t src_ptr_off = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int32_t src_ptr_off = c->loc.stack_frame;
             ir_emit_store(c, result_temp, BE(c)->fp_reg, -src_ptr_off);
 
             size_t st_size = (size_t)cur_fn->ret_struct_sz;
@@ -2803,9 +2803,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * into VREG_F1 as an FP value. */
                 if (final_float_temp != VREG_F0)
                     ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)final_float_temp);
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                int32_t zero_off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t zero_off = c->loc.stack_frame;
                 int zero_tmp = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, zero_tmp, 0);
                 ir_emit_store(c, (uint32_t)zero_tmp, BE(c)->fp_reg, -zero_off);
@@ -2865,12 +2865,12 @@ void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
              * declaration raise it; on exit restore the entry bound - the
              * block's own declarations were marked scope-ended below, so
              * later outer statements skip them. */
-            int32_t saved_bound = c->local_lookup_bound;
+            int32_t saved_bound = c->loc.lookup_bound;
             int32_t entry_bound = (node->aux.alt != 0) ? (int32_t)(node->aux.alt - 1) : saved_bound;
             int32_t list_bound = (saved_bound < 0) ? entry_bound : ((entry_bound > saved_bound) ? entry_bound : saved_bound);
-            c->local_lookup_bound = list_bound;
+            c->loc.lookup_bound = list_bound;
             lower_stmt_block(c, arena, node->left);
-            c->local_lookup_bound = list_bound;
+            c->loc.lookup_bound = list_bound;
             /* C11 6.2.1 scope end: this block's own declarations (indices
              * [aux.alt-1, aux.step-2]) go out of scope at the closing brace.
              * The flat latest-wins table + single numeric bound cannot
@@ -2880,8 +2880,8 @@ void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
              * them.  Index-based access (lowering_local_sym, the prologue /
              * epilogue static-local mirrors) is unaffected. */
             if (node->aux.alt != 0 && node->aux.step != 0 && node->aux.step > node->aux.alt) {
-                for (size_t si = node->aux.alt - 1; si + 1 < node->aux.step && si < c->local_count; si++) {
-                    c->locals[si].scope_ended = true;
+                for (size_t si = node->aux.alt - 1; si + 1 < node->aux.step && si < c->loc.count; si++) {
+                    c->loc.syms[si].scope_ended = true;
                 }
             }
             break;
@@ -2903,15 +2903,15 @@ void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
                  * the NEW object (C99 6.7.9), and `int x = x;` reads the
                  * new indeterminate object, not a shadowed outer x.  The
                  * bound is raised again after the lowering regardless. */
-                int32_t pre_bound = c->local_lookup_bound;
+                int32_t pre_bound = c->loc.lookup_bound;
                 if (pre_bound >= 0 && node->aux.step != 0 &&
                     (int32_t)node->aux.step > pre_bound) {
-                    c->local_lookup_bound = (int32_t)node->aux.step;
+                    c->loc.lookup_bound = (int32_t)node->aux.step;
                 }
                 lower_stmt_decl(c, arena, node);
-                if (c->local_lookup_bound >= 0 && node->aux.step != 0) {
-                    if ((int32_t)node->aux.step > c->local_lookup_bound) {
-                        c->local_lookup_bound = (int32_t)node->aux.step;
+                if (c->loc.lookup_bound >= 0 && node->aux.step != 0) {
+                    if ((int32_t)node->aux.step > c->loc.lookup_bound) {
+                        c->loc.lookup_bound = (int32_t)node->aux.step;
                     }
                 }
             }

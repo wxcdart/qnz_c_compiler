@@ -32,8 +32,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
             /* Save area base: above all named locals (mirrors the
              * prologue's base_spill_offset = locals-top + 8). */
             int32_t top_local = (int32_t)BE(c)->callee_save_frame_reserve;
-            for (size_t i = 0; i < c->local_count; i++) {
-                if (c->locals[i].stack_offset > top_local) top_local = c->locals[i].stack_offset;
+            for (size_t i = 0; i < c->loc.count; i++) {
+                if (c->loc.syms[i].stack_offset > top_local) top_local = c->loc.syms[i].stack_offset;
             }
             int slot_sz = zc_target_traits(c)->is_32bit ? 4 : 8;
             int32_t save_base = top_local + slot_sz;
@@ -46,8 +46,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
             int gp_idx = (zero_cc_abi_type_uses_sret(c, &fn->return_type) && zc_target_traits(c)->sret_consumes_arg0) ? 1 : 0;
             int fp_idx = 0;
             int stack_named = 0;  /* stack-passed named params (ovf base) */
-            for (size_t p = 0; p < fn->param_count && p < c->local_count; p++) {
-                ZeroCCSym *ps = &c->locals[p];
+            for (size_t p = 0; p < fn->param_count && p < c->loc.count; p++) {
+                ZeroCCSym *ps = &c->loc.syms[p];
                 if (!ps->is_param) continue;
                 bool pfp = (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) ||
                            (!fn->is_ms_abi && !c->is_win64_abi && zc_half_fp_abi(c, &ps->type));

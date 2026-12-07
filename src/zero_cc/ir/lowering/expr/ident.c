@@ -191,7 +191,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 }
                 if (sym->is_restrict && sym->type.tag == TYPE_PTR && temp < 256) {
                     /* Each restrict pointer gets its own alias group (locals index + 1) */
-                    c->lowering.temp_alias_group[temp] = (uint8_t)((sym - c->locals) + 1);
+                    c->lowering.temp_alias_group[temp] = (uint8_t)((sym - c->loc.syms) + 1);
                 }
                 c->expr.is_float = 0;
                 return temp;

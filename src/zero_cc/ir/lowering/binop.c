@@ -14,9 +14,9 @@
  * through the same path. Used by the scaled complex division to compute
  * the scaling factor k = |br| + |bi| without branches. */
 int zc_cx_fabs(ZeroCCCompiler *c, int ftemp) {  /* Sprint 114: extern (shared with lowering/unop.c) */
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, (uint32_t)ftemp, TEMP_NONE, -slot);
     int it = zc_alloc_temp(c);
     ir_emit_load(c, it, BE(c)->fp_reg, -slot);
@@ -34,9 +34,9 @@ int zc_cx_fabs(ZeroCCCompiler *c, int ftemp) {  /* Sprint 114: extern (shared wi
  * cond != 0, else vb (bit-level select on the IEEE bits, the same
  * technique __builtin_shuffle uses for vector lanes). */
 int zc_cx_fselect(ZeroCCCompiler *c, int cond, int va, int vb) {  /* Sprint 114: extern (shared with lowering/unop.c) */
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 16;
-    int32_t s_a = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 16;
+    int32_t s_a = c->loc.stack_frame;
     int32_t s_b = s_a - 8;
     ir_emit_fstore(c, (uint32_t)va, TEMP_NONE, -s_a);
     ir_emit_fstore(c, (uint32_t)vb, TEMP_NONE, -s_b);
@@ -1184,9 +1184,9 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     }
                 }
                 uint32_t cop = node->aux.op;
-                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame = (c->current_stack_frame + 16 + 7) & ~7;
-                int32_t croff = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame = (c->loc.stack_frame + 16 + 7) & ~7;
+                int32_t croff = c->loc.stack_frame;
                 int clv = lower_expr(c, arena, node->left);
                 bool left_cx = (cl_ti && cl_ti->kind == TYPE_KIND_COMPLEX);
                 bool left_is_float = c->expr.is_float;
@@ -1380,9 +1380,9 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                     fn->is_external = true;
                                 }
                                 for (int h = 0; h < 4; h++) {
-                                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                    c->current_stack_frame += 8;
-                                    int32_t slot = c->current_stack_frame;
+                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                    c->loc.stack_frame += 8;
+                                    int32_t slot = c->loc.stack_frame;
                                     ir_emit_fstore(c, (uint32_t)div_vals[h], TEMP_NONE, -slot);
                                     div_args[h] = zc_alloc_temp(c);
                                     ir_emit_fload(c, (uint32_t)div_args[h], TEMP_NONE, -slot);
@@ -1404,13 +1404,13 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                         c->lowering.ir_ctx.call_fp_spill_counts[cidx] = 4;
                                         for (int h = 0; h < 4; h++) {
                                             c->lowering.ir_ctx.call_fp_spills[cidx][h] =
-                                                c->current_stack_frame - (3 - h) * 8;
+                                                c->loc.stack_frame - (3 - h) * 8;
                                         }
                                     }
                                 }
-                                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                                c->current_stack_frame += 16;
-                                int32_t dres_off = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                                c->loc.stack_frame += 16;
+                                int32_t dres_off = c->loc.stack_frame;
                                 if (ir_get_count(c) > 0) {
                                     Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
                                     li->label_idx = 0x0100 | (16 & 0xFF);
@@ -1642,9 +1642,9 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 /* Result temp object in the current frame (16-byte
                  * aligned for <=16B vectors, like SSE objects). */
                 size_t vsize = lanes * esz;
-                if (vsize > 16) c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame = (c->current_stack_frame + (int32_t)vsize + 7) & ~7;
-                int32_t res_off = c->current_stack_frame;
+                if (vsize > 16) c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)vsize + 7) & ~7;
+                int32_t res_off = c->loc.stack_frame;
 
                 int left_temp = lower_expr(c, arena, node->left);
                 bool left_vec = (l_ti && type_is_vector(l_ti));

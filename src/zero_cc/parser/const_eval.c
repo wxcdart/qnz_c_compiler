@@ -751,7 +751,7 @@ bool zero_cc_tok_is_type_start(ZeroCCCompiler *c, size_t pos) {
  * Returns 0 when the operand's type cannot be determined at parse time.
  * On success the operand (incl. any [..] suffix) is consumed from *pos.
  * Runtime VLA operand: returns SIZE_MAX and reports the VLA param/local's
- * c->locals index in *out_vla_local plus the product of the CONSTANT
+ * c->loc.syms index in *out_vla_local plus the product of the CONSTANT
  * dimensions stripped by [..] suffixes in *out_vla_strip (the remaining
  * VLA size lives in the runtime slot, loaded via NODE_VLA_SLOT). Pass
  * NULL/NULL for *out* in constant-expression contexts. */
@@ -849,7 +849,7 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos,
     }
     *pos = cur;
     if (out_vla_local && ls && zc_type_chain_has_vla(ty)) {
-        *out_vla_local = (int)(ls - c->locals);
+        *out_vla_local = (int)(ls - c->loc.syms);
         if (out_vla_strip) *out_vla_strip = strip;
         return SIZE_MAX;
     }

@@ -113,9 +113,9 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                      * (same mechanism as the direct-call path). */
                     if (pt.tag == TYPE_FLOAT) ir_emit_load_32(c, (uint32_t)val, (uint32_t)slot_addr);
                     else ir_emit_deref(c, val, slot_addr);
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                     ir_emit_store(c, val, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
                     uint8_t sp = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                     all_arg_temps[all_arg_count] = val;
@@ -138,9 +138,9 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 }
             }
             /* Spill the callee pointer (indirect-call convention). */
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += 8;
-            int32_t callee_spill_off = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int32_t callee_spill_off = c->loc.stack_frame;
             ir_emit_store(c, fn_temp, BE(c)->fp_reg, -callee_spill_off);
             int callee_reload = zc_alloc_temp(c);
             ir_emit_load(c, callee_reload, BE(c)->fp_reg, -callee_spill_off);

@@ -493,8 +493,8 @@ void zero_cc_free_all_struct_arrays(ZeroCCCompiler *c) {
             zc_struct_owner_add(owners, &n, c->structs[i].type.members);
         for (size_t i = 0; i < c->typedef_count; i++)
             zc_struct_owner_add(owners, &n, c->typedefs[i].type.members);
-        for (size_t i = 0; i < c->local_count; i++)
-            zc_struct_owner_add(owners, &n, c->locals[i].type.members);
+        for (size_t i = 0; i < c->loc.count; i++)
+            zc_struct_owner_add(owners, &n, c->loc.syms[i].type.members);
         for (size_t i = 0; i < c->function_count; i++) {
             zc_struct_owner_add(owners, &n, c->functions[i].return_type.members);
             if (c->functions[i].param_types) {

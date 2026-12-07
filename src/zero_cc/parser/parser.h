@@ -89,7 +89,7 @@ typedef enum {
     NODE_TYPEDEF_DECL,/* struct/enum/scalar typedef */
     NODE_STATIC_ASSERT/* left = cond */,
     NODE_COMMA,       /* left = lhs, right = rhs (comma operator) */
-    NODE_VLA_SLOT,    /* runtime VLA size: int_val = c->locals index of the
+    NODE_VLA_SLOT,    /* runtime VLA size: int_val = c->loc.syms index of the
                        * VLA param/local; lowers to LOAD [fp - vla_slot_off] */
     NODE_VLA_DIM_SLOT,/* GNU VLA struct member dimension: s.str = struct tag,
                        * desig_idx = index among the VLA members (member

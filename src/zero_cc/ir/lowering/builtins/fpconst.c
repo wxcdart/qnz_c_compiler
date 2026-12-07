@@ -103,9 +103,9 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)arg_temp);
                 arg_temp = conv;
             }
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += 8;
-            int32_t slot = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int32_t slot = c->loc.stack_frame;
             ir_emit_fstore(c, (uint32_t)arg_temp, TEMP_NONE, -slot);
             int bits = zc_alloc_temp(c);
             ir_emit_load(c, bits, BE(c)->fp_reg, -slot);   /* bit pattern */
@@ -313,9 +313,9 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)arg_temp);
                 arg_temp = conv;
             }
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += 8;
-            int32_t slot = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int32_t slot = c->loc.stack_frame;
             ir_emit_fstore(c, (uint32_t)arg_temp, TEMP_NONE, -slot);
             int int_temp = zc_alloc_temp(c);
             ir_emit_load(c, int_temp, BE(c)->fp_reg, -slot);

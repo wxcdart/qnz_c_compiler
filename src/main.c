@@ -699,7 +699,7 @@ void zero_cc_init_compiler_with_target(ZeroCCCompiler *comp, ZeroCCISA target_is
     int ptr_sz = zc_target_ptr_size(comp);
     type_set_target_metrics(ptr_sz, ptr_sz);
     comp->omit_frame_pointer = -1; /* default: auto (omit at -O1+); CLI overrides */
-    comp->local_lookup_bound = -1; /* default: unbounded */
+    comp->loc.lookup_bound = -1; /* default: unbounded */
     comp->parse_struct_body = zero_cc_parse_struct_body;
 
     /* Initialize IR arenas */

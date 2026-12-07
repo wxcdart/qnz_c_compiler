@@ -3105,9 +3105,9 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     }
 
     /* Emit epilogue */
-    if (c->sanitize_address && c->current_stack_frame > 0) {
+    if (c->sanitize_address && c->loc.stack_frame > 0) {
         FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
-        size_t fsize = (size_t)c->current_stack_frame;
+        size_t fsize = (size_t)c->loc.stack_frame;
         size_t shadow_bytes = (fsize + 7) / 8;
         uint32_t unp_id = c->asm_st.san_check_seq++;
         if (c->isa == ISA_X86_64) {

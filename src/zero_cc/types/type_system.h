@@ -277,7 +277,7 @@ typedef struct {
     /* C11 6.2.1: the block scope of this declaration has ended during
      * lowering (its enclosing NODE_BLOCK finished). The flat latest-wins
      * local table cannot express "out of scope" with the single numeric
-     * local_lookup_bound - a shadowed name declared in a nested block
+     * loc.lookup_bound - a shadowed name declared in a nested block
      * would otherwise be selected by outer-scope references before or
      * after the block. zero_cc_find_local skips scope-ended symbols. */
     bool scope_ended;
@@ -443,8 +443,8 @@ typedef struct ZeroCCFunction {
     void *perm_arena;                        /* Semantic perm Arena * for TypeInfo resolution */
     ZeroCCSym *lto_locals;                   /* Captured locals snapshot from Phase 1 */
     size_t lto_local_count;                  /* Count of lto_locals */
-    int32_t lto_stack_frame;                 /* Saved c->current_stack_frame */
-    int32_t lto_canary_offset;               /* Saved c->canary_stack_offset */
+    int32_t lto_stack_frame;                 /* Saved c->loc.stack_frame */
+    int32_t lto_canary_offset;               /* Saved c->loc.canary_offset */
     int owner_tu;                            /* Owning translation unit index */
     bool lto_defer;                          /* Phase 1: lowering deferred to LTO Phase 2 */
     bool lto_lowered;                        /* Phase 2: already lowered & emitted */

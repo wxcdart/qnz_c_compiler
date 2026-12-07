@@ -165,9 +165,9 @@ int lower_member_chain_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
         if (addr == TEMP_NONE) {
             addr = lower_expr(c, arena, base_ref);
             if (!innermost_is_ptr && !ast_expr_is_struct_addr(c, arena, base_ref)) {
-                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame += 16;
-                int32_t spill_slot = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame += 16;
+                int32_t spill_slot = c->loc.stack_frame;
                 ir_emit_store(c, addr, BE(c)->fp_reg, -spill_slot);
                 ir_emit_store(c, VREG_2, BE(c)->fp_reg, -(spill_slot - 8));
                 int struct_addr = zc_alloc_temp(c);
@@ -372,9 +372,9 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
         if (base_ptr == TEMP_NONE) {
             base_ptr = lower_expr(c, arena, base_ref);
             if (!base_is_ptr && !ast_expr_is_struct_addr(c, arena, base_ref)) {
-                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame += 16;
-                int32_t spill_slot = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame += 16;
+                int32_t spill_slot = c->loc.stack_frame;
                 ir_emit_store(c, base_ptr, BE(c)->fp_reg, -spill_slot);
                 ir_emit_store(c, VREG_2, BE(c)->fp_reg, -(spill_slot - 8));
                 int struct_addr = zc_alloc_temp(c);
@@ -745,9 +745,9 @@ int zc_emit_128_to_fp(ZeroCCCompiler *c, int src128, bool is_unsigned, bool to_f
     int at[4] = {alo, ahi, fl, z};
     zc_emit_rt_call_4int(c, "zc_i128_to_fp_bits", at);
     int bits = zc_alloc_temp(c); ir_emit_mov_reg(c, bits, VREG_0);
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t off = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t off = c->loc.stack_frame;
     int addr = zc_alloc_temp(c);
     ir_emit_lea(c, addr, BE(c)->fp_reg, -off);
     int f = zc_alloc_temp(c);

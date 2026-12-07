@@ -23,8 +23,8 @@ int zc_lower_expr_stmt_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref
          * metadata as NODE_BLOCK); cap the lookup here because this
          * path lowers the block's statements directly instead of going
          * through lower_node(NODE_BLOCK). */
-        int32_t saved_se_bound = c->local_lookup_bound;
-        if (block->aux.step != 0) c->local_lookup_bound = (int32_t)(block->aux.step - 1);
+        int32_t saved_se_bound = c->loc.lookup_bound;
+        if (block->aux.step != 0) c->loc.lookup_bound = (int32_t)(block->aux.step - 1);
 
         int res_temp = TEMP_NONE;
         ASTRef stmt = block->left;
@@ -39,7 +39,7 @@ int zc_lower_expr_stmt_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref
             stmt = snode->next;
         }
 
-        c->local_lookup_bound = saved_se_bound;
+        c->loc.lookup_bound = saved_se_bound;
         c->lowering.vla.block_depth--;
         return res_temp;
 }

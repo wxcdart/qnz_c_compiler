@@ -15,9 +15,9 @@ int zc_lower_expr_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Zero
             /* Imaginary integer literal (e.g. 200i, 2i):
              * Materialize address-form complex object: (0, val). */
             size_t cesz = (node->flags & 4u) ? 8 : ((node->flags & 2u) ? 8 : 4);
-            c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-            c->current_stack_frame = (c->current_stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
-            int32_t coff = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+            c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
+            int32_t coff = c->loc.stack_frame;
             int ca = zc_alloc_temp(c);
             ir_emit_lea(c, ca, BE(c)->fp_reg, -coff);
             int zr = zc_alloc_temp(c);
@@ -51,11 +51,11 @@ int zc_lower_expr_vla_slot(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
         /* Runtime VLA object size (C99 6.5.3.4): load the per-
          * declaration frame slot (VLA param: dim value evaluated at
          * entry; VLA local: allocation size written at the
-         * declaration). int_val = c->locals index. */
+         * declaration). int_val = c->loc.syms index. */
         int li = (int)node->int_val;
         int temp = zc_alloc_temp(c);
-        if (li >= 0 && (size_t)li < c->local_count && c->locals[li].vla_slot_off > 0) {
-            ir_emit_load(c, temp, BE(c)->fp_reg, -c->locals[li].vla_slot_off);
+        if (li >= 0 && (size_t)li < c->loc.count && c->loc.syms[li].vla_slot_off > 0) {
+            ir_emit_load(c, temp, BE(c)->fp_reg, -c->loc.syms[li].vla_slot_off);
         } else {
             ir_emit_mov_imm(c, temp, 0);  /* defensive: no slot reserved */
         }
@@ -154,9 +154,9 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
          * Materialize an address-form complex object: (0.0, val). */
         if (node->flags & 8u) {
             size_t cesz = (node->flags & 1u) ? 4 : 8; /* l/L: double model */
-            c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-            c->current_stack_frame = (c->current_stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
-            int32_t coff = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+            c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
+            int32_t coff = c->loc.stack_frame;
             double val = node->float_val;
         {   /* a float literal is a single-precision value: round it once here */
             TypeInfo *lit_ti = ast_node_get_typeinfo(c, node);

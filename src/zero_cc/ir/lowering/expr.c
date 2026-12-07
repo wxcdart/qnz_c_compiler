@@ -318,9 +318,9 @@ static int zc_half_bitflag_eq(ZeroCCCompiler *c, int bits, uint64_t mask, int sh
 }
 
 static void zc_cvtd2h_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, src, TEMP_NONE, -slot);
     int dbits = zc_alloc_temp(c);
     ir_emit_load(c, dbits, BE(c)->fp_reg, -slot);
@@ -353,9 +353,9 @@ static void zc_cvth2d_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) 
     sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, (int)src, 0x0200, 0, 0, CC_EQ));
     int lab_skip = c->ir_next_label++;
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, dst, TEMP_NONE, -slot);
     int dbits = zc_alloc_temp(c);
     ir_emit_load(c, dbits, BE(c)->fp_reg, -slot);
@@ -375,9 +375,9 @@ void zc_emit_cvtd2h(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
         return;
     }
     zc_register_half_helper(c, "__truncdfhf2");
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, src, TEMP_NONE, -slot);
     ir_emit_call(c, "__truncdfhf2");
     if (ir_get_count(c) > 0) {
@@ -414,9 +414,9 @@ void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
      * binary16 bits travel in an FP register, so spill them into an FP
      * argument slot exactly like a _Float16 call argument. */
     zc_register_half_helper(c, "__extendhfdf2");
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_store(c, src, BE(c)->fp_reg, -slot);
     ir_emit_call(c, "__extendhfdf2");
     if (ir_get_count(c) > 0) {
@@ -457,9 +457,9 @@ void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
  * direction needs no fixup: it passes through the backend's float
  * load, whose own fixup preserves sNaNs. */
 static void zc_cvtd2bf_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, src, TEMP_NONE, -slot);
     int dbits = zc_alloc_temp(c);
     ir_emit_load(c, dbits, BE(c)->fp_reg, -slot);
@@ -484,9 +484,9 @@ static void zc_cvtd2bf_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src)
 
 void zc_emit_cvtd2bf(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
     zc_register_half_helper(c, "__truncdfbf2");
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, src, TEMP_NONE, -slot);
     ir_emit_call(c, "__truncdfbf2");
     if (ir_get_count(c) > 0) {
@@ -525,9 +525,9 @@ void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
     ir_emit_mov_imm(c, sh, 16);
     int fb = zc_alloc_temp(c);
     ir_emit_shl(c, fb, cl, sh);
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     int addr = zc_alloc_temp(c);
     ir_emit_lea(c, (uint32_t)addr, BE(c)->fp_reg, -slot);
     ir_emit_store_32(c, (uint32_t)fb, (uint32_t)addr);
@@ -553,9 +553,9 @@ void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
  * ------------------------------------------------------------------- */
 
 int zc_f128_new_obj(ZeroCCCompiler *c) {
-    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-    c->current_stack_frame += 16;
-    int32_t off = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+    c->loc.stack_frame += 16;
+    int32_t off = c->loc.stack_frame;
     int addr = zc_alloc_temp(c);
     ir_emit_lea(c, (uint32_t)addr, BE(c)->fp_reg, -off);
     return addr;
@@ -582,9 +582,9 @@ int zc_f128_half(ZeroCCCompiler *c, int obj_addr, int hi) {
 static void zc_f128_spill_quads(ZeroCCCompiler *c, const int *addrs, int nq,
                                 int *args_out, int32_t *slots_out) {
     for (int h = 0; h < nq; h++) {
-        c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-        c->current_stack_frame += 16;
-        int32_t slot = c->current_stack_frame;
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        c->loc.stack_frame += 16;
+        int32_t slot = c->loc.stack_frame;
         for (int vw = 0; vw < 2; vw++) {
             int half = zc_f128_half(c, addrs[h], vw);
             ir_emit_store(c, (uint32_t)half, BE(c)->fp_reg, -(slot - 8 * vw));
@@ -699,9 +699,9 @@ int zc_emit_f128_to_float(ZeroCCCompiler *c, int addr) {
      * would reinterpret VREG_F0 as a model double and narrow that -
      * with a libgcc-convention helper the "double" is a subnormal
      * ~0), then reload as the model double (vloadss). */
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     int sa = zc_alloc_temp(c);
     ir_emit_lea(c, (uint32_t)sa, BE(c)->fp_reg, -slot);
     ir_emit_vstoress_raw(c, (uint32_t)sa, (uint32_t)VREG_F0);
@@ -757,9 +757,9 @@ int zc_emit_f128_to_bool(ZeroCCCompiler *c, int addr) {
 
 int zc_emit_f128_from_double(ZeroCCCompiler *c, int fp_temp) {
     zc_register_half_helper(c, "__extenddftf2");
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, (uint32_t)fp_temp, TEMP_NONE, -slot);
     int arg = zc_alloc_temp(c);
     ir_emit_fload(c, (uint32_t)arg, TEMP_NONE, -slot);
@@ -774,9 +774,9 @@ int zc_emit_f128_from_float(ZeroCCCompiler *c, int fp_temp) {
     zc_register_half_helper(c, "__extendsftf2");
     /* The helper takes a float: the spill slot must hold the float bit
      * pattern in its low 4 bytes (high half zeroed). */
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t slot = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
     int z = zc_alloc_temp(c);
     ir_emit_mov_imm(c, z, 0);
     ir_emit_store(c, (uint32_t)z, BE(c)->fp_reg, -slot);
@@ -987,18 +987,18 @@ int zc_emit_dec_const(ZeroCCCompiler *c, int width, uint64_t lo, uint64_t hi) {
 
 /* Allocate an ad-hoc frame slot for the decimal layer. The floor
  * is the callee-save reserve: in a frameless/promoted function the
- * shared current_stack_frame counter starts at 0, and an ad-hoc
+ * shared loc.stack_frame counter starts at 0, and an ad-hoc
  * slot at offset 8 would land exactly on the first callee-saved
  * register's save slot (the backend saves rbx at fp-8) — a helper
  * spill there silently corrupts the caller's rbx. Regalloc spill
  * slots are based past the final counter value, so raising the
  * counter here cannot collide with them. */
 static int32_t zc_dec_frame_slot(ZeroCCCompiler *c, int align, int size) {
-    if (c->current_stack_frame < BE(c)->callee_save_frame_reserve)
-        c->current_stack_frame = BE(c)->callee_save_frame_reserve;
-    c->current_stack_frame = (c->current_stack_frame + (align - 1)) & ~(align - 1);
-    c->current_stack_frame += size;
-    return c->current_stack_frame;
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = (c->loc.stack_frame + (align - 1)) & ~(align - 1);
+    c->loc.stack_frame += size;
+    return c->loc.stack_frame;
 }
 
 /* Spill one decimal value temp into a fresh frame slot and return the
@@ -1132,9 +1132,9 @@ int zc_emit_dec_to_bool(ZeroCCCompiler *c, int t, int width) {
     }
     int bits = t;
     if (width == 64) {
-        c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-        c->current_stack_frame += 8;
-        int32_t slot = c->current_stack_frame;
+        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+        c->loc.stack_frame += 8;
+        int32_t slot = c->loc.stack_frame;
         ir_emit_fstore(c, (uint32_t)t, TEMP_NONE, -slot);
         bits = zc_alloc_temp(c);
         ir_emit_load(c, (uint32_t)bits, BE(c)->fp_reg, -slot);

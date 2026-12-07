@@ -100,9 +100,9 @@ static int preds_is_pair(const ZeroCCBlock *blk, int x, int y) {
  * an integer/pointer/struct value? Float/double locals (XMM class) and
  * unknown slots (spills, stack args) are conservatively rejected. */
 static int frame_load_is_gpr(ZeroCCCompiler *c, int32_t off) {
-    for (size_t s = 0; s < c->local_count; s++) {
-        if ((int32_t)c->locals[s].stack_offset == -(int32_t)off) {
-            ZeroCCType ty = c->locals[s].type;
+    for (size_t s = 0; s < c->loc.count; s++) {
+        if ((int32_t)c->loc.syms[s].stack_offset == -(int32_t)off) {
+            ZeroCCType ty = c->loc.syms[s].type;
             return ty.tag != TYPE_FLOAT && ty.tag != TYPE_DOUBLE;
         }
     }

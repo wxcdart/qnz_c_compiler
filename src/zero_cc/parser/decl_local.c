@@ -133,7 +133,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
             dn->col = col;
             dn->s.str = zero_cc_intern_string(c, lname);
             dn->s_len = strlen(dn->s.str);
-            dn->aux.step = (uint32_t)((size_t)(sym - c->locals)) + 1;
+            dn->aux.step = (uint32_t)((size_t)(sym - c->loc.syms)) + 1;
             decl_node_set_type(ctx, dn, zero_cc_type_to_typeinfo(ctx->perm_arena, lt));
             if (head_ref == AST_NULL) {
                 head_ref = decl_ref;
@@ -852,14 +852,14 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                              * Callers pass the current values of captured
                              * variables when invoking the nested function. */
                             nf->nested_enclosing_fn_idx = (c->function_count >= 2) ? (c->function_count - 2) : (size_t)-1;
-                            nf->enclosing_local_count = c->local_count;
-                            if (c->local_count > 0) {
+                            nf->enclosing_local_count = c->loc.count;
+                            if (c->loc.count > 0) {
                                 Arena *farena = zero_cc_get_fn_arena(c);
-                                nf->enclosing_local_snapshot = (ZeroCCSym *)arena_alloc(farena, c->local_count * sizeof(ZeroCCSym));
-                                memcpy(nf->enclosing_local_snapshot, c->locals, c->local_count * sizeof(ZeroCCSym));
-                                nf->nested_captured_count = c->local_count;
+                                nf->enclosing_local_snapshot = (ZeroCCSym *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCSym));
+                                memcpy(nf->enclosing_local_snapshot, c->loc.syms, c->loc.count * sizeof(ZeroCCSym));
+                                nf->nested_captured_count = c->loc.count;
                                 /* Total parameters = captured + user params */
-                                size_t total_param_count = c->local_count + fc->param_count;
+                                size_t total_param_count = c->loc.count + fc->param_count;
                                 nf->param_count = total_param_count;
                                 if (total_param_count > 0) {
                                     nf->param_names = (const char **)arena_alloc(farena, total_param_count * sizeof(const char *));
@@ -867,12 +867,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     /* Phase 3a: per-capture by-ref flags +
                                      * original (pointee) types for the mirror
                                      * locals added in the nested setup. */
-                                    nf->nested_capture_byref = (bool *)arena_alloc(farena, c->local_count * sizeof(bool));
-                                    nf->nested_capture_types = (ZeroCCType *)arena_alloc(farena, c->local_count * sizeof(ZeroCCType));
+                                    nf->nested_capture_byref = (bool *)arena_alloc(farena, c->loc.count * sizeof(bool));
+                                    nf->nested_capture_types = (ZeroCCType *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCType));
                                     /* Captured variables come first */
                                     size_t pi = 0;
-                                    for (size_t ci = 0; ci < c->local_count; ci++, pi++) {
-                                        ZeroCCType lt = c->locals[ci].type;
+                                    for (size_t ci = 0; ci < c->loc.count; ci++, pi++) {
+                                        ZeroCCType lt = c->loc.syms[ci].type;
                                         bool scalar_small = (lt.tag != TYPE_STRUCT && lt.tag != TYPE_UNION &&
                                                               lt.tag != TYPE_ARRAY && !lt.is_vla &&
                                                               !lt.is_complex && !lt.is_func &&
@@ -907,7 +907,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                          * capture name with the pointee type while
                                          * lowering routes accesses through the param
                                          * (is_capture_mirror). */
-                                        nf->param_names[pi] = zero_cc_intern_string(c, c->locals[ci].name);
+                                        nf->param_names[pi] = zero_cc_intern_string(c, c->loc.syms[ci].name);
                                     }
                                     /* Then user parameters */
                                     if (kr_nested) {
@@ -1342,7 +1342,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             mn->line = line; mn->col = col;
                             mn->s.str = zero_cc_intern_string(c, md.name);
                             mn->s_len = strlen(md.name);
-                            mn->aux.step = (uint32_t)((size_t)(msym - c->locals)) + 1;
+                            mn->aux.step = (uint32_t)((size_t)(msym - c->loc.syms)) + 1;
                             decl_node_set_type(ctx, mn, mti);
                             if (c->token_pos < c->token_count &&
                                 c->tokens[c->token_pos].type == TK_ASSIGN) {
@@ -1463,11 +1463,11 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
 
                 /* Derive canonical TypeInfo* directly from decl_type */
                 TypeInfo *decl_ti = zero_cc_type_to_typeinfo(ctx->perm_arena, decl_type);
-                int32_t prev_frame = c->current_stack_frame;
+                int32_t prev_frame = c->loc.stack_frame;
                 ZeroCCSym *sym = zero_cc_add_local(c, vname, decl_type);
                 if (!sym) { diag_report_error_at_token(c, "out of memory allocating local variable '%s'", vname);
                     *out_ref = AST_NULL; return true; }
-                const size_t sym_slot = (size_t)(sym - c->locals); /* init parse may realloc c->locals */
+                const size_t sym_slot = (size_t)(sym - c->loc.syms); /* init parse may realloc c->loc.syms */
                 if (decl.asm_name[0]) {
                     snprintf(sym->asm_name, sizeof(sym->asm_name), "%s", decl.asm_name);
                 }
@@ -1484,17 +1484,17 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 if (is_extern) {
                     sym->is_extern = true;
                     sym->stack_offset = 0;
-                    c->current_stack_frame = prev_frame;
+                    c->loc.stack_frame = prev_frame;
                     ZeroCCFunction *prev_fn = zero_cc_find_function(c, vname);
                     if (prev_fn && prev_fn->is_object && prev_fn->return_type.size > decl_type.size) {
                         decl_type = prev_fn->return_type;
                         sym->type = decl_type;
                         decl_ti = zero_cc_type_to_typeinfo(ctx->perm_arena, decl_type);
                     }
-                    for (int si = (int)c->local_count - 2; si >= 0; si--) {
-                        if (c->locals[si].is_extern && strcmp(c->locals[si].name, vname) == 0) {
-                            if (c->locals[si].type.size > decl_type.size) {
-                                decl_type = c->locals[si].type;
+                    for (int si = (int)c->loc.count - 2; si >= 0; si--) {
+                        if (c->loc.syms[si].is_extern && strcmp(c->loc.syms[si].name, vname) == 0) {
+                            if (c->loc.syms[si].type.size > decl_type.size) {
+                                decl_type = c->loc.syms[si].type;
                                 sym->type = decl_type;
                                 decl_ti = zero_cc_type_to_typeinfo(ctx->perm_arena, decl_type);
                             }
@@ -1534,7 +1534,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                  * may legally reuse the name, and by-name lookup is
                  * latest-wins, so type-dependent initializers must resolve
                  * the symbol of this declaration (see lowering_local_sym). */
-                if (sym) dn->aux.step = (uint32_t)((size_t)(sym - c->locals)) + 1;
+                if (sym) dn->aux.step = (uint32_t)((size_t)(sym - c->loc.syms)) + 1;
                 if (has_any_vla && decl_type.tag == TYPE_ARRAY) {
                     dn->flags |= NODE_DECL_IS_VLA;
                     dn->right = vla_dim_expr; /* outermost runtime dimension expr */
@@ -1603,7 +1603,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         size_t elem_count = 0;
                         size_t decl_init_cursor = 0;
                         ASTRef head_expr = parse_brace_init_list_ast(c, arena, decl_type, 0,
-                                                                     &decl_init_cursor, &elem_count); sym = &c->locals[sym_slot];
+                                                                     &decl_init_cursor, &elem_count); sym = &c->loc.syms[sym_slot];
                         if (decl_type.tag == TYPE_ARRAY && decl_type.array_len == 0 && elem_count > 0) {
                             /* C99 6.7.9: infer the outermost dimension.  The
                              * flattened brace list holds LEAF nodes; an element
@@ -1636,11 +1636,11 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         if (sym) {
                             cn->s.str = sym->name;
                             cn->s_len = strlen(sym->name);
-                            cn->aux.step = (uint32_t)((size_t)(sym - c->locals)) + 1;
+                            cn->aux.step = (uint32_t)((size_t)(sym - c->loc.syms)) + 1;
                         }
                         init_val = comp_ref;
                     } else {
-                        init_val = parse_assignment_ast(c, arena); sym = &c->locals[sym_slot];
+                        init_val = parse_assignment_ast(c, arena); sym = &c->loc.syms[sym_slot];
                     }
                     dn = zero_cc_ast_get(arena, decl_ref);
                     if (dn) dn->left = init_val;
@@ -1746,15 +1746,15 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     }
 
                     TypeInfo *next_ti = zero_cc_type_to_typeinfo(ctx->perm_arena, next_type);
-                    int32_t prev_next_frame = c->current_stack_frame;
+                    int32_t prev_next_frame = c->loc.stack_frame;
                     ZeroCCSym *next_sym = zero_cc_add_local(c, next_vname, next_type);
                     if (!next_sym) {
                         diag_report_error_at_token(c, "out of memory allocating local variable '%s'", next_vname);
                         *out_ref = AST_NULL; return true;
                     }
-                    /* Initializer parsing can add locals and realloc c->locals:
+                    /* Initializer parsing can add locals and realloc c->loc.syms:
                      * keep the slot and refresh next_sym after each parse. */
-                    const size_t next_slot = (size_t)(next_sym - c->locals);
+                    const size_t next_slot = (size_t)(next_sym - c->loc.syms);
                     if (next_decl.asm_name[0]) {
                         snprintf(next_sym->asm_name, sizeof(next_sym->asm_name), "%s", next_decl.asm_name);
                     }
@@ -1769,7 +1769,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     if (is_extern) {
                         next_sym->is_extern = true;
                         next_sym->stack_offset = 0;
-                        c->current_stack_frame = prev_next_frame;
+                        c->loc.stack_frame = prev_next_frame;
                         if (!find_global_var(c, next_vname) && !zero_cc_find_function(c, next_vname) && c->function_count < ZERO_CC_MAX_FUNCTIONS) {
                             ZeroCCFunction *fn = &c->functions[c->function_count++];
                             fn->text_offset = 0;
@@ -1787,7 +1787,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     next_dn->col = col;
                     next_dn->s.str = next_vname;
                     next_dn->s_len = strlen(next_vname);
-                    if (next_sym) next_dn->aux.step = (uint32_t)((size_t)(next_sym - c->locals)) + 1;
+                    if (next_sym) next_dn->aux.step = (uint32_t)((size_t)(next_sym - c->loc.syms)) + 1;
                     if (nhas_any_vla && next_type.tag == TYPE_ARRAY) {
                         next_dn->flags |= NODE_DECL_IS_VLA;
                         next_dn->right = nvla_dim_expr; /* outermost runtime dimension expr */
@@ -1823,7 +1823,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             size_t next_init_cursor = 0;
                             ASTRef head_expr = parse_brace_init_list_ast(c, arena, next_type, 0,
                                                                          &next_init_cursor, &elem_count);
-                            next_sym = &c->locals[next_slot];
+                            next_sym = &c->loc.syms[next_slot];
                             if (next_type.tag == TYPE_ARRAY && next_type.array_len == 0 && elem_count > 0) {
                                 size_t inferred_len = elem_count;
                                 if (next_type.base) {
@@ -1852,12 +1852,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             if (next_sym) {
                                 cn->s.str = next_sym->name;
                                 cn->s_len = strlen(next_sym->name);
-                                cn->aux.step = (uint32_t)((size_t)(next_sym - c->locals)) + 1;
+                                cn->aux.step = (uint32_t)((size_t)(next_sym - c->loc.syms)) + 1;
                             }
                             next_init = comp_ref;
                         } else {
                             next_init = parse_assignment_ast(c, arena);
-                            next_sym = &c->locals[next_slot];
+                            next_sym = &c->loc.syms[next_slot];
                         }
                         next_dn = zero_cc_ast_get(arena, next_decl_ref);
                         if (next_dn) next_dn->left = next_init;

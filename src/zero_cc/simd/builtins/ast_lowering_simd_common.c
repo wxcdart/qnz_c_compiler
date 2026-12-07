@@ -20,8 +20,8 @@ void zc_simd_builtin_args(ZeroCCASTArena *arena, ZeroCCASTNode *node, ASTRef out
 /* Allocate a 16-byte aligned stack slot for a 128-bit SIMD vector result
  * and emit LEA into a fresh address temp. */
 int zc_simd_alloc_res128(ZeroCCCompiler *c, int32_t *off_out) {
-    c->current_stack_frame = (c->current_stack_frame + 16 + 15) & ~15;
-    int32_t res_off = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 16 + 15) & ~15;
+    int32_t res_off = c->loc.stack_frame;
     if (off_out) *off_out = res_off;
     int res_addr = zc_alloc_temp(c);
     ir_emit_lea(c, res_addr, BE(c)->fp_reg, -res_off);
@@ -80,8 +80,8 @@ void zc_simd_copy128(ZeroCCCompiler *c, int dst_addr, int src_addr) {
 
 /* Allocate a 32-byte aligned stack slot for a 256-bit AVX vector result. */
 int zc_simd_alloc_res256(ZeroCCCompiler *c, int32_t *off_out) {
-    c->current_stack_frame = (c->current_stack_frame + 32 + 31) & ~31;
-    int32_t res_off = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 32 + 31) & ~31;
+    int32_t res_off = c->loc.stack_frame;
     if (off_out) *off_out = res_off;
     int res_addr = zc_alloc_temp(c);
     ir_emit_lea(c, res_addr, BE(c)->fp_reg, -res_off);
@@ -130,8 +130,8 @@ void zc_simd_copy256(ZeroCCCompiler *c, int dst_addr, int src_addr) {
 }
 
 int zc_simd_alloc_res512(ZeroCCCompiler *c, int32_t *off_out) {
-    c->current_stack_frame = (c->current_stack_frame + 64 + 63) & ~63;
-    int32_t res_off = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 64 + 63) & ~63;
+    int32_t res_off = c->loc.stack_frame;
     if (off_out) *off_out = res_off;
     int res_addr = zc_alloc_temp(c);
     ir_emit_lea(c, res_addr, BE(c)->fp_reg, -res_off);

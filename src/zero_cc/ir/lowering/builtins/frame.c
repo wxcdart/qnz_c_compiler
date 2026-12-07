@@ -190,13 +190,13 @@ bool zc_lower_builtin_frame(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                            ? (int)cur_fn->param_count : 0;
             if (nparams > 16) nparams = 16;
             int block_sz = (nparams * 8) < 16 ? 16 : (nparams * 8);
-            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-            c->current_stack_frame += block_sz;
-            int32_t block_off = c->current_stack_frame;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += block_sz;
+            int32_t block_off = c->loc.stack_frame;
             int base = zc_alloc_temp(c);
             ir_emit_lea(c, base, BE(c)->fp_reg, -block_off);
-            for (int p = 0; p < nparams && p < (int)c->local_count; p++) {
-                ZeroCCSym *psym = &c->locals[p];
+            for (int p = 0; p < nparams && p < (int)c->loc.count; p++) {
+                ZeroCCSym *psym = &c->loc.syms[p];
                 if (!psym->is_param) continue;
                 const ZeroCCType *pt = (cur_fn && cur_fn->param_types) ? &cur_fn->param_types[p] : NULL;
                 int w = (pt && pt->size >= 5) ? 8 : 4; /* int/float -> 4, long/ptr/double -> 8 */

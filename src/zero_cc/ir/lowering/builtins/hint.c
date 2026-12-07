@@ -111,8 +111,8 @@ bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     if (n >= 1 && (n & (n - 1)) == 0 && n <= 16) {
                         int a_addr = lower_expr(c, arena, sh_a_ref);
                         int b_addr = lower_expr(c, arena, sh_a->next);
-                        c->current_stack_frame = (c->current_stack_frame + (int32_t)a_sz + 7) & ~7;
-                        int32_t res_off = c->current_stack_frame;
+                        c->loc.stack_frame = (c->loc.stack_frame + (int32_t)a_sz + 7) & ~7;
+                        int32_t res_off = c->loc.stack_frame;
                         int64_t bit_n = (int64_t)n;              /* k-th bit */
                         int64_t mask_nm1 = (int64_t)(n - 1);
                         for (size_t i = 0; i < n; i++) {
@@ -253,9 +253,9 @@ bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         int a_addr = lower_expr(c, arena, sh_a_ref);
                         int b_addr = lower_expr(c, arena, sh_a->next);
                         size_t res_size = num_indices * elsz;
-                        if (res_size > 16) c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                        c->current_stack_frame = (c->current_stack_frame + (int32_t)res_size + 7) & ~7;
-                        int32_t res_off = c->current_stack_frame;
+                        if (res_size > 16) c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                        c->loc.stack_frame = (c->loc.stack_frame + (int32_t)res_size + 7) & ~7;
+                        int32_t res_off = c->loc.stack_frame;
 
                         cur_idx_ref = sh_b->next;
                         for (size_t k = 0; k < num_indices && cur_idx_ref != AST_NULL; k++) {

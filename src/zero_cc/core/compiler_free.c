@@ -38,15 +38,15 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
     zero_cc_compiler_free_tokens(c);
 
     /* Local symbol table + hash tables (malloc'd by zero_cc_add_local) */
-    free(c->locals);
-    free(c->local_hash_buckets);
-    free(c->local_hash_next);
-    c->locals = NULL;
-    c->local_hash_buckets = NULL;
-    c->local_hash_next = NULL;
-    c->local_count = 0;
-    c->local_capacity = 0;
-    c->local_hash_bucket_count = 0;
+    free(c->loc.syms);
+    free(c->loc.hash_buckets);
+    free(c->loc.hash_next);
+    c->loc.syms = NULL;
+    c->loc.hash_buckets = NULL;
+    c->loc.hash_next = NULL;
+    c->loc.count = 0;
+    c->loc.capacity = 0;
+    c->loc.hash_bucket_count = 0;
 
     /* (struct member arrays are freed per-compile — see note above) */
 

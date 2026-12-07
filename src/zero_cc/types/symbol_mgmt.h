@@ -18,29 +18,29 @@ static inline uint32_t zero_cc_local_hash(const char *str) {
 
 /* Symbol & Scope Management: O(1) hashed lookup */
 /* Find a local by name, honoring the current block-scope bound
- * (c->local_lookup_bound): symbols at index >= bound were declared in a
+ * (c->loc.lookup_bound): symbols at index >= bound were declared in a
  * later sibling block and must not shadow this scope's references.
- * bound < 0 means unbounded (see local_lookup_bound in symbols.h). */
+ * bound < 0 means unbounded (see loc.lookup_bound in symbols.h). */
 static inline ZeroCCSym* zero_cc_find_local(ZeroCCCompiler *c, const char *name) {
-    if (!c || !name || !c->locals || c->local_count == 0) return NULL;
-    size_t bound = (c->local_lookup_bound >= 0) ? (size_t)c->local_lookup_bound : c->local_count;
-    if (bound > c->local_count) bound = c->local_count;
-    if (c->local_hash_buckets && c->local_hash_bucket_count > 0 && c->local_hash_next) {
+    if (!c || !name || !c->loc.syms || c->loc.count == 0) return NULL;
+    size_t bound = (c->loc.lookup_bound >= 0) ? (size_t)c->loc.lookup_bound : c->loc.count;
+    if (bound > c->loc.count) bound = c->loc.count;
+    if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0 && c->loc.hash_next) {
         uint32_t h = zero_cc_local_hash(name);
-        size_t b_idx = (size_t)(h & (c->local_hash_bucket_count - 1));
-        int32_t idx = c->local_hash_buckets[b_idx];
+        size_t b_idx = (size_t)(h & (c->loc.hash_bucket_count - 1));
+        int32_t idx = c->loc.hash_buckets[b_idx];
         while (idx >= 0) {
-            if ((size_t)idx < bound && !c->locals[idx].scope_ended &&
-                strcmp(c->locals[idx].name, name) == 0) {
-                return &c->locals[idx];
+            if ((size_t)idx < bound && !c->loc.syms[idx].scope_ended &&
+                strcmp(c->loc.syms[idx].name, name) == 0) {
+                return &c->loc.syms[idx];
             }
-            idx = c->local_hash_next[idx];
+            idx = c->loc.hash_next[idx];
         }
         return NULL;
     }
     for (size_t i = bound; i > 0; i--) {
-        if (!c->locals[i - 1].scope_ended && strcmp(c->locals[i - 1].name, name) == 0) {
-            return &c->locals[i - 1];
+        if (!c->loc.syms[i - 1].scope_ended && strcmp(c->loc.syms[i - 1].name, name) == 0) {
+            return &c->loc.syms[i - 1];
         }
     }
     return NULL;
@@ -61,44 +61,44 @@ static inline void zero_cc_local_hash_rehash(ZeroCCCompiler *c, size_t new_bucke
     if (!new_buckets) return;
     for (size_t b = 0; b < new_bucket_count; b++) new_buckets[b] = -1;
 
-    for (size_t i = 0; i < c->local_count; i++) {
-        uint32_t h = zero_cc_local_hash(c->locals[i].name);
+    for (size_t i = 0; i < c->loc.count; i++) {
+        uint32_t h = zero_cc_local_hash(c->loc.syms[i].name);
         size_t b_idx = (size_t)(h & (new_bucket_count - 1));
-        c->local_hash_next[i] = new_buckets[b_idx];
+        c->loc.hash_next[i] = new_buckets[b_idx];
         new_buckets[b_idx] = (int32_t)i;
     }
 
-    if (c->local_hash_buckets) free(c->local_hash_buckets);
-    c->local_hash_buckets = new_buckets;
-    c->local_hash_bucket_count = new_bucket_count;
+    if (c->loc.hash_buckets) free(c->loc.hash_buckets);
+    c->loc.hash_buckets = new_buckets;
+    c->loc.hash_bucket_count = new_bucket_count;
 }
 
 static inline ZeroCCSym* zero_cc_add_local(ZeroCCCompiler *c, const char *name, ZeroCCType type) {
-    if (!c->locals || c->local_count >= c->local_capacity) {
-        size_t new_cap = c->local_capacity ? c->local_capacity * 2 : 64;
-        ZeroCCSym *new_locals = (ZeroCCSym *)realloc(c->locals, new_cap * sizeof(ZeroCCSym));
+    if (!c->loc.syms || c->loc.count >= c->loc.capacity) {
+        size_t new_cap = c->loc.capacity ? c->loc.capacity * 2 : 64;
+        ZeroCCSym *new_locals = (ZeroCCSym *)realloc(c->loc.syms, new_cap * sizeof(ZeroCCSym));
         if (!new_locals) return NULL;
-        c->locals = new_locals;
+        c->loc.syms = new_locals;
 
-        int32_t *new_next = (int32_t *)realloc(c->local_hash_next, new_cap * sizeof(int32_t));
+        int32_t *new_next = (int32_t *)realloc(c->loc.hash_next, new_cap * sizeof(int32_t));
         if (!new_next) return NULL;
-        c->local_hash_next = new_next;
-        c->local_capacity = new_cap;
+        c->loc.hash_next = new_next;
+        c->loc.capacity = new_cap;
     }
 
     /* Initialize or grow hash bucket table if needed */
-    if (!c->local_hash_buckets || c->local_hash_bucket_count == 0) {
-        c->local_hash_bucket_count = 64;
-        c->local_hash_buckets = (int32_t *)malloc(c->local_hash_bucket_count * sizeof(int32_t));
-        if (c->local_hash_buckets) {
-            for (size_t b = 0; b < c->local_hash_bucket_count; b++) c->local_hash_buckets[b] = -1;
+    if (!c->loc.hash_buckets || c->loc.hash_bucket_count == 0) {
+        c->loc.hash_bucket_count = 64;
+        c->loc.hash_buckets = (int32_t *)malloc(c->loc.hash_bucket_count * sizeof(int32_t));
+        if (c->loc.hash_buckets) {
+            for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
         }
-    } else if (c->local_count >= (c->local_hash_bucket_count * 3) / 4) {
-        zero_cc_local_hash_rehash(c, c->local_hash_bucket_count * 2);
+    } else if (c->loc.count >= (c->loc.hash_bucket_count * 3) / 4) {
+        zero_cc_local_hash_rehash(c, c->loc.hash_bucket_count * 2);
     }
 
-    size_t new_idx = c->local_count++;
-    ZeroCCSym *sym = &c->locals[new_idx];
+    size_t new_idx = c->loc.count++;
+    ZeroCCSym *sym = &c->loc.syms[new_idx];
     /* Clear the whole slot: local_count is reset per function but the slot
      * array is persistent, so a fresh local can otherwise inherit stale
      * fields (e.g. is_static_local) from the previous function's local at
@@ -112,11 +112,11 @@ static inline ZeroCCSym* zero_cc_add_local(ZeroCCCompiler *c, const char *name, 
     }
 
     /* Link into hash table bucket */
-    if (c->local_hash_buckets && c->local_hash_next) {
+    if (c->loc.hash_buckets && c->loc.hash_next) {
         uint32_t h = zero_cc_local_hash(name);
-        size_t b_idx = (size_t)(h & (c->local_hash_bucket_count - 1));
-        c->local_hash_next[new_idx] = c->local_hash_buckets[b_idx];
-        c->local_hash_buckets[b_idx] = (int32_t)new_idx;
+        size_t b_idx = (size_t)(h & (c->loc.hash_bucket_count - 1));
+        c->loc.hash_next[new_idx] = c->loc.hash_buckets[b_idx];
+        c->loc.hash_buckets[b_idx] = (int32_t)new_idx;
     }
 
     size_t alignment = type.align ? type.align : 8;
@@ -144,15 +144,15 @@ static inline ZeroCCSym* zero_cc_add_local(ZeroCCCompiler *c, const char *name, 
     if (type.is_vla) alloc_sz = 24; /* [0..7]=data ptr, [8..15]=saved SP, [16..23]=inner runtime stride */
     bool add_rz = c->sanitize_address && (alloc_sz > 8 || type.tag == TYPE_ARRAY || type.tag == TYPE_STRUCT);
     if (add_rz) {
-        c->current_stack_frame += 16; /* left redzone */
-        c->current_stack_frame = (c->current_stack_frame + (int32_t)alignment - 1) & ~((int32_t)alignment - 1);
+        c->loc.stack_frame += 16; /* left redzone */
+        c->loc.stack_frame = (c->loc.stack_frame + (int32_t)alignment - 1) & ~((int32_t)alignment - 1);
     }
-    c->current_stack_frame += (int32_t)alloc_sz;
-    c->current_stack_frame = (c->current_stack_frame + (int32_t)alignment - 1) & ~((int32_t)alignment - 1);
-    sym->stack_offset = c->current_stack_frame;
+    c->loc.stack_frame += (int32_t)alloc_sz;
+    c->loc.stack_frame = (c->loc.stack_frame + (int32_t)alignment - 1) & ~((int32_t)alignment - 1);
+    sym->stack_offset = c->loc.stack_frame;
     if (add_rz) {
-        c->current_stack_frame += 16; /* right redzone */
-        c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+        c->loc.stack_frame += 16; /* right redzone */
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
     }
     sym->is_param = false;
     sym->param_reg_idx = -1;

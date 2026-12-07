@@ -262,9 +262,9 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 size_t cesz = cel ? type_size(cel) : 8;
                 bool is_target_fp = cel ? type_is_floating(cel) : true;
                 if (is_target_fp && cesz != 4 && cesz != 8) cesz = 8;
-                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame = (c->current_stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
-                int32_t coff = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
+                int32_t coff = c->loc.stack_frame;
                 int ca = zc_alloc_temp(c);
                 ir_emit_lea(c, ca, BE(c)->fp_reg, -coff);
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
@@ -332,8 +332,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (cast_ti && type_is_vector(cast_ti) && (!cst2 || !type_is_vector(cst2))) {
                 size_t vsz = type_size(cast_ti);
                 if (vsz > 0 && vsz <= 128) {
-                    c->current_stack_frame = (c->current_stack_frame + (int32_t)vsz + 7) & ~7;
-                    int32_t voff = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + (int32_t)vsz + 7) & ~7;
+                    int32_t voff = c->loc.stack_frame;
                     const TypeInfo *el2 = cast_ti->details.array.base;
                     bool efl = el2 && type_is_floating(el2);
                     if (efl && !c->expr.is_float) {
@@ -510,9 +510,9 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (cast_ti && type_size(cast_ti) == 4) {
                 /* Explicit cast to float: round double to single-precision float */
                 int addr = zc_alloc_temp(c);
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                int32_t off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t off = c->loc.stack_frame;
                 ir_emit_lea(c, addr, BE(c)->fp_reg, -off);
                 ir_emit_vstoress(c, addr, result);
                 int rounded = zc_alloc_temp(c);
@@ -638,8 +638,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (cst && type_is_vector(cst)) {
             size_t ctsz = type_size(cast_ti);
             if (ctsz >= 1 && ctsz <= 128) {
-                c->current_stack_frame = (c->current_stack_frame + (int32_t)ctsz + 7) & ~7;
-                int32_t vres_off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)ctsz + 7) & ~7;
+                int32_t vres_off = c->loc.stack_frame;
                 int saddr = result; /* source vector in address form */
                 for (size_t off = 0; off < ctsz; off += 8) {
                     size_t rem = ctsz - off;

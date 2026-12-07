@@ -461,9 +461,9 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
             if (base_ptr == TEMP_NONE) {
                 base_ptr = lower_expr(c, arena, base_ref);
                 if (!base_is_ptr && !ast_expr_is_struct_addr(c, arena, base_ref)) {
-                    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                    c->current_stack_frame += 16;
-                    int32_t spill_slot = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    c->loc.stack_frame += 16;
+                    int32_t spill_slot = c->loc.stack_frame;
                     ir_emit_store(c, base_ptr, BE(c)->fp_reg, -spill_slot);
                     ir_emit_store(c, VREG_2, BE(c)->fp_reg, -(spill_slot - 8));
                     int struct_addr = zc_alloc_temp(c);
@@ -474,9 +474,9 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
             int addr_temp = base_ptr;
             if (member_offset != 0) {
                 /* Spill base_ptr to stack to avoid clobbering in addition */
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                int32_t bptr_off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t bptr_off = c->loc.stack_frame;
                 ir_emit_store(c, base_ptr, BE(c)->fp_reg, -bptr_off);
                 int b_temp = zc_alloc_temp(c);
                 ir_emit_load(c, b_temp, BE(c)->fp_reg, -bptr_off);

@@ -154,8 +154,8 @@ void lower_stmt_do_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode
 void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
     c->lowering.vla.loop_depth++;
     if (!node) return;
-    int32_t saved_for_bound = c->local_lookup_bound;
-    if (node->aux.op != 0) c->local_lookup_bound = (int32_t)(node->aux.op - 1);
+    int32_t saved_for_bound = c->loc.lookup_bound;
+    if (node->aux.op != 0) c->loc.lookup_bound = (int32_t)(node->aux.op - 1);
     /* Init: `for (int i = 0, j = 5; ...)` chains its declarators through
      * ->next, so lower every declarator, not just the first. */
     for (ASTRef init_ref = node->left; init_ref != AST_NULL; ) {
@@ -187,7 +187,7 @@ void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
     ir_emit_jmp(c, loop_start);
     ir_emit_label(c, loop_exit);
     label_patcher_exit_loop(&c->label_patcher);
-    c->local_lookup_bound = saved_for_bound;
+    c->loc.lookup_bound = saved_for_bound;
     c->lowering.vla.loop_depth--;
 }
 

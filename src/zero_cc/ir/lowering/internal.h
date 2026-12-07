@@ -87,7 +87,7 @@ int zc_emit_int_to_double_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
 int zc_rodata_double_offset(ZeroCCCompiler *c, double val);
 
 /* Resolve a local variable's symbol using the index stashed at parse time
- * (node->aux.step = index into c->locals + 1, 0 = not stashed), falling
+ * (node->aux.step = index into c->loc.syms + 1, 0 = not stashed), falling
  * back to a by-name lookup.  The by-name table is latest-wins: with sibling
  * blocks reusing a name it resolves the shadowing symbol, which is wrong
  * for type-dependent initializers (aggregate/string initializers must see
@@ -96,7 +96,7 @@ static inline ZeroCCSym *lowering_local_sym(ZeroCCCompiler *c, const ZeroCCASTNo
                                             const char *name) {
     if (node && node->aux.step != 0) {
         size_t i = (size_t)(node->aux.step - 1);
-        if (i < c->local_count) return &c->locals[i];
+        if (i < c->loc.count) return &c->loc.syms[i];
     }
     return name ? zero_cc_find_local(c, name) : NULL;
 }
@@ -625,9 +625,9 @@ static inline void zc_store_low_bytes(ZeroCCCompiler *c, int val, int base_addr,
         else ir_emit_store_byte(c, val, base_addr);
         return;
     }
-    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-    c->current_stack_frame += 8;
-    int32_t scratch = c->current_stack_frame;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t scratch = c->loc.stack_frame;
     ir_emit_store(c, val, BE(c)->fp_reg, -scratch);
     int sa = c->next_temp_id++;
     ir_emit_lea(c, sa, BE(c)->fp_reg, -scratch);
@@ -874,7 +874,7 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
                                          -(int)c->lowering.sp_snap_off);
                         } else {
                             ir_emit_lea(c, val, BE(c)->fp_reg,
-                                        -(int)c->current_stack_frame);
+                                        -(int)c->loc.stack_frame);
                         }
                     }
                 }

@@ -672,7 +672,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         uint16_t inline_exit_label = c->ir_next_label++;
 
                         /* Save previous inlining context */
-                        int prev_bound = c->local_lookup_bound;
+                        int prev_bound = c->loc.lookup_bound;
                         int prev_depth = c->lowering.inlining.active_depth;
                         void *prev_perm_arena = c->lowering.inlining.perm_arena;
                         int prev_ret_temp = c->lowering.inlining.return_target_temp;
@@ -701,7 +701,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         }
 
                         /* Setup new inlining context */
-                        c->local_lookup_bound = 0;
+                        c->loc.lookup_bound = 0;
                         c->lowering.inlining.active_depth = prev_depth + 1;
                         c->lowering.inlining.perm_arena = callee_fn->perm_arena ? callee_fn->perm_arena : c->lto_perm_arena;
                         c->lowering.inlining.return_target_temp = inline_res_temp;
@@ -760,7 +760,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ir_emit_label(c, inline_exit_label);
 
                         /* Restore previous inlining context */
-                        c->local_lookup_bound = prev_bound;
+                        c->loc.lookup_bound = prev_bound;
                         c->lowering.inlining.active_depth = prev_depth;
                         c->lowering.inlining.perm_arena = prev_perm_arena;
                         c->lowering.inlining.return_target_temp = prev_ret_temp;
@@ -986,9 +986,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             int32_t indirect_callee_spill_off = 0;
             if (is_indirect_call) {
                 int callee_ptr_temp = lower_expr(c, arena, node->left);
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                indirect_callee_spill_off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                indirect_callee_spill_off = c->loc.stack_frame;
                 ir_emit_store(c, callee_ptr_temp, BE(c)->fp_reg, -indirect_callee_spill_off);
             }
 
@@ -1326,9 +1326,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
 
                     if (c->expr.is_float) {
-                        c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                        c->current_stack_frame += 8;
-                        int32_t f_slot = c->current_stack_frame;
+                        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                        c->loc.stack_frame += 8;
+                        int32_t f_slot = c->loc.stack_frame;
                         if ((abi_float_arg && !is_var_arg) || arg_is_f32_va) {
                             int sa = zc_alloc_temp(c);
                             ir_emit_lea(c, sa, BE(c)->fp_reg, -f_slot);
@@ -1380,15 +1380,15 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         }
 
                         if (is_struct && arg_struct_sz != 1 && arg_struct_sz != 2 && arg_struct_sz != 4 && arg_struct_sz != 8) {
-                            c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                            c->current_stack_frame += (int32_t)((arg_struct_sz + 7) & ~7);
-                            int32_t copy_buf_off = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                            c->loc.stack_frame += (int32_t)((arg_struct_sz + 7) & ~7);
+                            int32_t copy_buf_off = c->loc.stack_frame;
                             int buf_addr = zc_alloc_temp(c);
                             ir_emit_lea(c, buf_addr, BE(c)->fp_reg, -copy_buf_off);
                             zc_emit_mem_copy(c, src_addr != TEMP_NONE ? src_addr : temp, buf_addr, arg_struct_sz);
 
-                            c->current_stack_frame += 8;
-                            int32_t ptr_slot = c->current_stack_frame;
+                            c->loc.stack_frame += 8;
+                            int32_t ptr_slot = c->loc.stack_frame;
                             ir_emit_store(c, buf_addr, BE(c)->fp_reg, -ptr_slot);
                             if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                 int_spill_stack_pos[int_arg_idx] = spos;
@@ -1404,9 +1404,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 else if (arg_struct_sz == 4) ir_emit_load_32(c, pass_val, src_addr);
                                 else ir_emit_deref(c, pass_val, src_addr);
                             }
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            int32_t slot_off = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            int32_t slot_off = c->loc.stack_frame;
                             ir_emit_store(c, pass_val, BE(c)->fp_reg, -slot_off);
                             if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                 int_spill_stack_pos[int_arg_idx] = spos;
@@ -1530,9 +1530,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                  * imag from the high 32 of xmm0). */
                                 fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                 fp_stream++;
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                                 int sa = zc_alloc_temp(c);
                                 ir_emit_lea(c, sa, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
                                 ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)r_val); /* lo32 = real */
@@ -1550,9 +1550,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                     int hv = (half == 0) ? r_val : i_val;
                                     fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                     fp_stream++;
-                                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                    c->current_stack_frame += 8;
-                                    fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                    c->loc.stack_frame += 8;
+                                    fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                                     ir_emit_fstore(c, (uint32_t)hv, TEMP_NONE, -fp_spill_offsets[fp_arg_idx]);
                                     fp_arg_idx++;
                                 }
@@ -1569,9 +1569,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 if (csz <= 8) {
                                     int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                     gp_stream++;
-                                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                    c->current_stack_frame += 8;
-                                    int32_t slot = c->current_stack_frame;
+                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                    c->loc.stack_frame += 8;
+                                    int32_t slot = c->loc.stack_frame;
                                     ir_emit_store(c, r_val, BE(c)->fp_reg, -slot);
                                     if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                         int_spill_offsets[int_arg_idx] = slot;
@@ -1580,9 +1580,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 } else {
                                     int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                     gp_stream++;
-                                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                    c->current_stack_frame += 8;
-                                    int32_t slot0 = c->current_stack_frame;
+                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                    c->loc.stack_frame += 8;
+                                    int32_t slot0 = c->loc.stack_frame;
                                     ir_emit_store(c, r_val, BE(c)->fp_reg, -slot0);
                                     if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                         int_spill_offsets[int_arg_idx] = slot0;
@@ -1593,9 +1593,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                     ir_emit_mov_imm(c, val1, 0);
                                     int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                     gp_stream++;
-                                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                    c->current_stack_frame += 8;
-                                    int32_t slot1 = c->current_stack_frame;
+                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                    c->loc.stack_frame += 8;
+                                    int32_t slot1 = c->loc.stack_frame;
                                     ir_emit_store(c, val1, BE(c)->fp_reg, -slot1);
                                     if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                         int_spill_offsets[int_arg_idx] = slot1;
@@ -1609,9 +1609,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 else ir_emit_deref(c, val, temp);
                                 int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                 gp_stream++;
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int32_t slot = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int32_t slot = c->loc.stack_frame;
                                 ir_emit_store(c, val, BE(c)->fp_reg, -slot);
                                 if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                     int_spill_offsets[int_arg_idx] = slot;
@@ -1623,9 +1623,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 ir_emit_deref(c, val0, temp);
                                 int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                 gp_stream++;
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int32_t slot0 = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int32_t slot0 = c->loc.stack_frame;
                                 ir_emit_store(c, val0, BE(c)->fp_reg, -slot0);
                                 if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                     int_spill_offsets[int_arg_idx] = slot0;
@@ -1640,9 +1640,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 ir_emit_deref(c, val1, a2);
                                 int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                 gp_stream++;
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int32_t slot1 = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int32_t slot1 = c->loc.stack_frame;
                                 ir_emit_store(c, val1, BE(c)->fp_reg, -slot1);
                                 if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                     int_spill_offsets[int_arg_idx] = slot1;
@@ -1694,9 +1694,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int val = (unit == 0) ? obj_addr : size_t2;
                             int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                             gp_stream++;
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            int32_t slot = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            int32_t slot = c->loc.stack_frame;
                             ir_emit_store(c, val, BE(c)->fp_reg, -slot);
                             if (int_arg_idx < IR_CALL_MAX_ARGS) {
                                 int_spill_offsets[int_arg_idx] = slot;
@@ -1711,9 +1711,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
                 if (c->expr.is_float && zc_target_traits(c)->vararg_floats_in_gpr && is_var_arg) {
                     /* In RISC-V psABI and ARM AAPCS, variadic FP arguments are passed in integer registers/stack. */
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    int32_t slot = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t slot = c->loc.stack_frame;
                     ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -slot);
                     c->expr.is_float = 0;
 
@@ -1725,9 +1725,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 ir_emit_mov_imm(c, dummy, 0);
                                 int_spill_stack_pos[int_arg_idx] = 255;
                                 gp_stream++;
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                                 ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                                 int_arg_idx++;
                             }
@@ -1771,14 +1771,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * the two 8-byte chunks as int stack args for the call
                      * site to push.  Internal zerocc callees keep the existing
                      * XMM/double-model convention. */
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    int32_t double_slot = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t double_slot = c->loc.stack_frame;
                     ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -double_slot);
 
-                    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                    c->current_stack_frame += 16;
-                    int32_t arg_slot = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    c->loc.stack_frame += 16;
+                    int32_t arg_slot = c->loc.stack_frame;
                     /* Zero the full 16-byte slot first so the 6 padding
                      * bytes after the 10-byte 80-bit value are clean. */
                     int z8 = zc_alloc_temp(c);
@@ -1810,9 +1810,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * makes it count toward %al on variadic calls. */
                     fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                     fp_stream++;
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                     ir_emit_store(c, (uint32_t)temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
                     fp_arg_idx++;
                 } else if (arg_is_half_fp || arg_is_bf16_fp) {
@@ -1840,9 +1840,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                     fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                     fp_stream++;
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                     ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
                     fp_arg_idx++;
                 } else if (arg_is_f128 || arg_is_dec128) {
@@ -1856,9 +1856,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * at a 16-byte-aligned stack position.
                      * _Decimal128 arguments share this exact shape. */
                     if (fp_stream < fp_regs_avail) {
-                        c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                        c->current_stack_frame += 16;
-                        int32_t vslot = c->current_stack_frame;
+                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                        c->loc.stack_frame += 16;
+                        int32_t vslot = c->loc.stack_frame;
                         for (int vw = 0; vw < 2; vw++) {
                             int half = zc_alloc_temp(c);
                             if (vw == 0) {
@@ -1885,9 +1885,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             }
                             fp_spill_stack_pos[fp_arg_idx] = (uint8_t)(stack_arg_count++);
                             fp_stream++;
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                             int half = zc_alloc_temp(c);
                             if (chunk == 0) {
                                 ir_emit_deref(c, half, temp);
@@ -1914,9 +1914,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             fp_spill_stack_pos[fp_arg_idx] =
                                 (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                             fp_stream++;
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                             if (chunk == 0) {
                                 ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE,
                                                -fp_spill_offsets[fp_arg_idx]);
@@ -1945,9 +1945,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         fp_spill_stack_pos[fp_arg_idx] =
                             (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                         fp_stream++;
-                        c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                        c->current_stack_frame += 8;
-                        fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                        c->loc.stack_frame += 8;
+                        fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                         if ((abi_float_arg && !is_var_arg) || arg_is_f32_va) {
                             int sa = zc_alloc_temp(c);
                             ir_emit_lea(c, sa, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
@@ -2142,11 +2142,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     bool mem_arg_range_done = false;  /* range entry covers all chunks */
                     int mem_arg_chunk_src = TEMP_NONE; /* per-chunk source address (x86-64 mem arg) */
                     if (big_struct_ptr_conv || (big_mem_arg && emit_vl_shadow)) {
-                        c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
                         int32_t asz = emit_vl_shadow ? 208 : (int32_t)((arg_struct_sz + 7) & ~(size_t)7);
-                        c->current_stack_frame += asz;
+                        c->loc.stack_frame += asz;
                         int buf_t = zc_alloc_temp(c);
-                        ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->current_stack_frame);
+                        ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->loc.stack_frame);
                         if (emit_vl_shadow) {
                             /* The save region lives in the frame of the
                              * ORIGINAL variadic function (the va_list may
@@ -2313,12 +2313,12 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         /* x86-64 range: frame buffer + block copy now; the
                          * range entry (is_fp=4) is appended to the all_arg
                          * list after the sret region (below). */
-                        c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                        c->current_stack_frame += (int32_t)((arg_struct_sz + 7) & ~(size_t)7);
+                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                        c->loc.stack_frame += (int32_t)((arg_struct_sz + 7) & ~(size_t)7);
                         int buf_t = zc_alloc_temp(c);
-                        ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->current_stack_frame);
+                        ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->loc.stack_frame);
                         zc_emit_mem_copy(c, big_src_addr, buf_t, arg_struct_sz);
-                        mem_arg_range_off = c->current_stack_frame;
+                        mem_arg_range_off = c->loc.stack_frame;
                         mem_arg_range_pos = stack_arg_count;
                         mem_arg_range_count = big_mem_chunks;
                         stack_arg_count += big_mem_chunks;
@@ -2436,9 +2436,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                     /* Integer or struct argument: spill to stack slot(s) */
                     if (arg_is_vec_xmm) {
-                        c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                        c->current_stack_frame += (int32_t)arg_struct_sz;
-                        int32_t vslot = c->current_stack_frame;
+                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                        c->loc.stack_frame += (int32_t)arg_struct_sz;
+                        int32_t vslot = c->loc.stack_frame;
                         /* copy the vector into the frame slot, 8 bytes at a
                          * time (slot grows downward: word i is at -(vslot - 8*i)) */
                         for (int vw = 0; vw < (int)(arg_struct_sz / 8); vw++) {
@@ -2468,18 +2468,18 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                         gp_stream++;
                         if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                             ir_emit_store(c, temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                             int_arg_idx++;
                         }
                         int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                         gp_stream++;
                         if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                             ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                             int_arg_idx++;
                         }
@@ -2496,9 +2496,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 int_spill_stack_pos[int_arg_idx] = 255;
                                 gp_stream++;
                                 if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                    c->current_stack_frame += 8;
-                                    int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                    c->loc.stack_frame += 8;
+                                    int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                                     ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                                     int_arg_idx++;
                                 }
@@ -2509,18 +2509,18 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int_spill_stack_pos[int_arg_idx] = 255;
                             gp_stream++;
                             if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                                 ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                                 int_arg_idx++;
                             }
                             int_spill_stack_pos[int_arg_idx] = 255;
                             gp_stream++;
                             if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                                 ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                                 int_arg_idx++;
                             }
@@ -2530,17 +2530,17 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             if (stack_arg_count & 1) stack_arg_count++; /* 8-byte align */
                             int_spill_stack_pos[int_arg_idx] = (uint8_t)(stack_arg_count++);
                             if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                                 ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                                 int_arg_idx++;
                             }
                             int_spill_stack_pos[int_arg_idx] = (uint8_t)(stack_arg_count++);
                             if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                                 ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                                 int_arg_idx++;
                             }
@@ -2570,9 +2570,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                             gp_stream++;
                             if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                c->current_stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                                 ir_emit_store(c, temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                                 int_arg_idx++;
                             }
@@ -2581,9 +2581,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             ir_emit_vloadsd(c, (uint32_t)f0, (uint32_t)src_addr);
                             fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                             fp_stream++;
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                             ir_emit_fstore(c, (uint32_t)f0, TEMP_NONE, -fp_spill_offsets[fp_arg_idx]);
                             fp_arg_idx++;
                         }
@@ -2596,9 +2596,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                  : (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                         if (!big_mem_arg) gp_stream++;
                         if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                             ir_emit_store(c, temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                             int_arg_idx++;
                         }
@@ -2659,9 +2659,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                     ir_emit_vloadsd(c, (uint32_t)fch, (uint32_t)ch_addr);
                                     fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                                     fp_stream++;
-                                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                                    c->current_stack_frame += 8;
-                                    fp_spill_offsets[fp_arg_idx] = c->current_stack_frame;
+                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                    c->loc.stack_frame += 8;
+                                    fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
                                     ir_emit_fstore(c, (uint32_t)fch, TEMP_NONE, -fp_spill_offsets[fp_arg_idx]);
                                     fp_arg_idx++;
                                     continue;
@@ -2693,9 +2693,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             } else {
                                 ir_emit_mov_reg(c, ch_temp, VREG_2);
                             }
-                            c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                            c->current_stack_frame += 8;
-                            int_spill_offsets[int_arg_idx] = c->current_stack_frame;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
                             ir_emit_store(c, ch_temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
                             int_arg_idx++;
                         }
@@ -2718,10 +2718,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * - System V AMD64 (x86-64) & RISC-V LP64D: pass address as first integer argument (RDI / a0, is_fp = 0)
              * - AArch64 AAPCS64: pass address in x8 (Indirect Result Location Register, is_fp = 3), user args start at x0 */
             if (callee_uses_sret) {
-                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
                 int32_t sret_alloc_sz = (int32_t)((call_ret_type.size + 7) & ~((size_t)7));
-                c->current_stack_frame += sret_alloc_sz;
-                buf_stack_off = c->current_stack_frame;
+                c->loc.stack_frame += sret_alloc_sz;
+                buf_stack_off = c->loc.stack_frame;
 
                 sret_buf_temp = zc_alloc_temp(c);
                 ir_emit_lea(c, sret_buf_temp, BE(c)->fp_reg, -buf_stack_off);
@@ -2838,7 +2838,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                              * LEA -frame (wrong under OFP, but this path
                              * is unreachable when the reservation ran). */
                             ir_emit_lea(c, rsp_t, BE(c)->fp_reg,
-                                        -(int)c->current_stack_frame);
+                                        -(int)c->loc.stack_frame);
                         }
                     }
                     all_arg_temps[all_arg_count] = rbp_t;
@@ -2964,9 +2964,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 bool is_fp = (call_ret_type.base && (call_ret_type.base->tag == TYPE_FLOAT || call_ret_type.base->tag == TYPE_DOUBLE));
                 size_t cesz = (call_ret_type.base && call_ret_type.base->size > 0) ? call_ret_type.base->size : (is_fp ? 8 : 4);
                 size_t csz = call_ret_type.size ? call_ret_type.size : cesz * 2;
-                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame = (c->current_stack_frame + (int32_t)csz + 7) & ~7;
-                int32_t cres_off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)csz + 7) & ~7;
+                int32_t cres_off = c->loc.stack_frame;
                 int caddr = zc_alloc_temp(c);
                 ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
 
@@ -3045,9 +3045,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * Materialize them into an integer temp - the form the
                  * value model expects - via a memory round-trip (the
                  * same trick as the _Complex float return above). */
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                int32_t hres_off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t hres_off = c->loc.stack_frame;
                 int haddr = zc_alloc_temp(c);
                 ir_emit_lea(c, haddr, BE(c)->fp_reg, -hres_off);
                 ir_emit_vstoresd(c, (uint32_t)haddr, (uint32_t)VREG_F0);
@@ -3063,9 +3063,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 /* __bf16 return (FP-register ABI): the bfloat16 bits
                  * arrive in the low 16 bits of VREG_F0, exactly like
                  * _Float16 above. */
-                c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                c->current_stack_frame += 8;
-                int32_t hres_off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t hres_off = c->loc.stack_frame;
                 int haddr = zc_alloc_temp(c);
                 ir_emit_lea(c, haddr, BE(c)->fp_reg, -hres_off);
                 ir_emit_vstoresd(c, (uint32_t)haddr, (uint32_t)VREG_F0);
@@ -3082,9 +3082,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * xmm ABI): the whole 16-byte value arrives in xmm0
                  * alone (SSE+SSEUP). Materialize it into a 16-byte stack
                  * object and return its address, like vector returns. */
-                c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame += 16;
-                int32_t f128_off = c->current_stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame += 16;
+                int32_t f128_off = c->loc.stack_frame;
                 int f128_addr = zc_alloc_temp(c);
                 ir_emit_lea(c, f128_addr, BE(c)->fp_reg, -f128_off);
                 ir_emit_vstore(c, (uint32_t)f128_addr, (uint32_t)VREG_F0);
@@ -3103,9 +3103,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * arrives in xmm0 alone (SSE+SSEUP, like
                      * __float128). Materialize it into a stack object
                      * and return its address. */
-                    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                    c->current_stack_frame += 16;
-                    int32_t d128_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    c->loc.stack_frame += 16;
+                    int32_t d128_off = c->loc.stack_frame;
                     int d128_addr = zc_alloc_temp(c);
                     ir_emit_lea(c, d128_addr, BE(c)->fp_reg, -d128_off);
                     ir_emit_vstore(c, (uint32_t)d128_addr, (uint32_t)VREG_F0);
@@ -3117,9 +3117,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * low 32 bits of xmm0; capture it raw into an
                      * integer temp (the float path below would
                      * reinterpret it as a binary float). */
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    int32_t d32_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t d32_off = c->loc.stack_frame;
                     int d32_addr = zc_alloc_temp(c);
                     ir_emit_lea(c, d32_addr, BE(c)->fp_reg, -d32_off);
                     ir_emit_vstoresd(c, (uint32_t)d32_addr, (uint32_t)VREG_F0);
@@ -3146,9 +3146,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * external (host libm/libc) callee arrives in x87 ST0,
                      * not xmm0. Pop it as a 64-bit real into a frame slot
                      * and reload it as the model double. */
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += 8;
-                    int32_t ld_slot = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t ld_slot = c->loc.stack_frame;
                     ir_emit_fstp_m64real(c, -ld_slot);
                     ir_emit_fload(c, (uint32_t)fp_res, TEMP_NONE, -ld_slot);
                 } else if (call_ret_type.tag == TYPE_FLOAT) {
@@ -3175,13 +3175,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||
                  zero_cc_abi_vec512_in_zmm(c, &call_ret_type, callee_is_ms_abi))) {
                 size_t vsz = call_ret_type.size;
-                if (vsz > 16) c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                c->current_stack_frame = (c->current_stack_frame + (int32_t)vsz + 7) & ~7;
-                int32_t res_off = c->current_stack_frame;
+                if (vsz > 16) c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)vsz + 7) & ~7;
+                int32_t res_off = c->loc.stack_frame;
                 if (vsz == 32) {
                     /* SysV x86-64 + AVX: returned whole in YMM0 */
-                    c->current_stack_frame = (c->current_stack_frame + 31) & ~31;
-                    res_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 31) & ~31;
+                    res_off = c->loc.stack_frame;
                     int va = zc_alloc_temp(c);
                     ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
                     ir_emit(c, (Instr){.op = OP_V256_STORE, .temp_dest = TEMP_NONE,
@@ -3191,8 +3191,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 if (vsz == 64) {
                     /* SysV x86-64 + AVX-512F: returned whole in ZMM0 */
-                    c->current_stack_frame = (c->current_stack_frame + 63) & ~63;
-                    res_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 63) & ~63;
+                    res_off = c->loc.stack_frame;
                     int va = zc_alloc_temp(c);
                     ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
                     ir_emit(c, (Instr){.op = OP_V512_STORE, .temp_dest = TEMP_NONE,
@@ -3204,8 +3204,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* SysV x86-64: a 16-byte vector (__m128 & co) is
                      * returned whole in XMM0 (SSE class). */
-                    c->current_stack_frame = (c->current_stack_frame + 15) & ~15;
-                    res_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    res_off = c->loc.stack_frame;
                     int va = zc_alloc_temp(c);
                     ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
                     ir_emit_vstore(c, (uint32_t)va, (uint32_t)VREG_F0);
@@ -3255,9 +3255,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * every consumer (assign/arg/return/member) copies
                      * from memory. The pre-158 all-GPR-pair model broke
                      * gcc interop (test/abi_interop s03_struct16). */
-                    c->current_stack_frame = (c->current_stack_frame + 7) & ~7;
-                    c->current_stack_frame += (int32_t)((call_ret_type.size + 7) & ~(size_t)7);
-                    int32_t res_off = c->current_stack_frame;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += (int32_t)((call_ret_type.size + 7) & ~(size_t)7);
+                    int32_t res_off = c->loc.stack_frame;
                     int addr = zc_alloc_temp(c);
                     ir_emit_lea(c, addr, BE(c)->fp_reg, -res_off);
                     if (u0fp) {

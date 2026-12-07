@@ -458,7 +458,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         ZeroCCASTNode *bn = zero_cc_ast_get(arena, block_ref);
         bn->line = line;
         bn->col = col;
-        uint32_t locals_at_entry = (uint32_t)c->local_count;
+        uint32_t locals_at_entry = (uint32_t)c->loc.count;
 
         ASTRef head = AST_NULL;
         ASTRef tail = AST_NULL;
@@ -515,7 +515,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
              * and restores to (aux.alt - 1) on block exit so inner declarations
              * do not leak into following outer statements. */
             bn->aux.alt = locals_at_entry + 1;
-            bn->aux.step = (uint32_t)(c->local_count + 1);
+            bn->aux.step = (uint32_t)(c->loc.count + 1);
         }
         return block_ref;
     }
@@ -665,7 +665,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
          * 0 = no init declaration). */
         {
             ZeroCCASTNode *fn_now = zero_cc_ast_get(arena, for_ref);
-            if (fn_now) fn_now->aux.op = (uint32_t)(c->local_count + 1);
+            if (fn_now) fn_now->aux.op = (uint32_t)(c->loc.count + 1);
         }
 
         /* 2. Cond */

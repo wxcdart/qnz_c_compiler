@@ -2960,9 +2960,9 @@ bool zero_cc_static_local_register(ZeroCCCompiler *c, ZeroCCSym *sym) {
     for (size_t i = 0; i < alloc; i++) zero_cc_emit_u8(&c->data_section, 0);
     char mangled[48];
     if (c->tu_index > 0) {
-        snprintf(mangled, sizeof(mangled), "__sl_%d_%zu", c->tu_index, c->static_local_seq++);
+        snprintf(mangled, sizeof(mangled), "__sl_%d_%zu", c->tu_index, c->loc.static_seq++);
     } else {
-        snprintf(mangled, sizeof(mangled), "__sl_%zu", c->static_local_seq++);
+        snprintf(mangled, sizeof(mangled), "__sl_%zu", c->loc.static_seq++);
     }
     bool has_init = (c->token_pos < c->token_count &&
                      c->tokens[c->token_pos].type == TK_ASSIGN);
@@ -3464,8 +3464,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 char nm[128];
                 snprintf(nm, sizeof(nm), "%s", c->tokens[c->token_pos].str_val);
                 c->token_pos++;
-                for (size_t li = c->local_count; li > 0; li--) {
-                    ZeroCCSym *ls = &c->locals[li - 1];
+                for (size_t li = c->loc.count; li > 0; li--) {
+                    ZeroCCSym *ls = &c->loc.syms[li - 1];
                     if (strcmp(ls->name, nm) == 0 && ls->is_static_local) {
                         if (dr) {
                             dr->target_kind = 4;
