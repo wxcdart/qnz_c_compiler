@@ -1,0 +1,540 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/parser/vla_struct.h"
+#include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/semantic/diagnostics.h"
+#include "zero_cc/ir/lowering/assign/internal.h"
+
+/* Sprint 378/379: rv32 64-bit, VM struct and complex assignments, split out of lower_expr_assign. Returns true when it lowered the assignment. */
+
+bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res) {
+
+        /* Sprint 170 (rv32 i64): assignment to a 64-bit scalar lvalue (local,
+         * global, or element). Store the full 8 bytes as a (lo,hi) GPR64 pair.
+         * Compound ops (+= -= *= &= |= ^= <<= >>=) desugar to a 64-bit binop
+         * on the loaded LHS and the RHS; div/mod are Phase 3 (libgcc). */
+        if (zc_target_is_32bit(c) && left_node && node->right != AST_NULL) {
+            TypeInfo *lhs_ti64 = ast_node_get_typeinfo(c, left_node);
+            ZeroCCSym *lhs_sym64 = (left_node->tag == NODE_IDENT) ? zero_cc_find_local(c, left_node->s.str) : NULL;
+            ZeroCCGlobalVar *lhs_gv64 = (left_node->tag == NODE_IDENT && left_node->s.str) ? find_global_var(c, left_node->s.str) : NULL;
+            bool lhs_is64 = (lhs_ti64 && lhs_ti64->kind == TYPE_KIND_LONG && type_size(lhs_ti64) == 8) ||
+                            (lhs_sym64 && (lhs_sym64->type.tag == TYPE_INT64 || lhs_sym64->type.tag == TYPE_UINT64)) ||
+                            (lhs_gv64 && (lhs_gv64->type.tag == TYPE_INT64 || lhs_gv64->type.tag == TYPE_UINT64));
+            if (lhs_is64 && !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
+                bool unsigned_64 = lhs_ti64 ? type_is_unsigned(lhs_ti64) :
+                              (lhs_sym64 ? zero_cc_type_is_unsigned(&lhs_sym64->type) :
+                               (lhs_gv64 ? zero_cc_type_is_unsigned(&lhs_gv64->type) : false));
+                uint32_t cop = 0;
+                if (is_compound) {
+                    cop = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
+                          node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
+                          node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
+                          node->aux.op == TK_DIV_ASSIGN ? TK_SLASH :
+                          node->aux.op == TK_MOD_ASSIGN ? TK_PERCENT :
+                          node->aux.op == TK_AND_ASSIGN ? TK_AMP :
+                          node->aux.op == TK_OR_ASSIGN ? TK_PIPE :
+                          node->aux.op == TK_XOR_ASSIGN ? TK_CARET :
+                          node->aux.op == TK_SHL_ASSIGN ? TK_SHL :
+                          node->aux.op == TK_SHR_ASSIGN ? TK_SHR : 0;
+                }
+                bool shift64 = (cop == TK_SHL || cop == TK_SHR);
+                bool divrem64 = (cop == TK_SLASH || cop == TK_PERCENT);
+                bool supported64 = !is_compound || (cop == TK_PLUS || cop == TK_MINUS ||
+                                     cop == TK_STAR || cop == TK_AMP || cop == TK_PIPE ||
+                                     cop == TK_CARET || shift64 || divrem64);
+                if (supported64) {
+                    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int val;
+                        if (!is_compound) {
+                            val = zc_operand_to64(c, arena, node->right);
+                        } else {
+                            int lv = zc_operand_to64(c, arena, node->left);
+                            int rv;
+                            if (shift64) {
+                                /* shift count is 32-bit (trunc a 64-bit count) */
+                                rv = lower_expr(c, arena, node->right);
+                                if (c->last_expr_is_64) {
+                                    int t = zc_alloc_temp(c);
+                                    ir_emit_trunc64_32(c, t, rv);
+                                    rv = t;
+                                }
+                            } else {
+                                rv = zc_operand_to64(c, arena, node->right);
+                            }
+                            val = zc_alloc_temp(c);
+                            switch (cop) {
+                                case TK_PLUS:
+                                    ir_emit_add64(c, val, lv, rv);
+                                    zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)val, lv, rv, ZC_OVF_OP_ADD);
+                                    break;
+                                case TK_MINUS:
+                                    ir_emit_sub64(c, val, lv, rv);
+                                    zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)val, lv, rv, ZC_OVF_OP_SUB);
+                                    break;
+                                case TK_STAR:
+                                    ir_emit_mul64(c, val, lv, rv);
+                                    zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)val, lv, rv, ZC_OVF_OP_MUL);
+                                    break;
+                                case TK_SLASH: /* Sprint 173: signedness of the
+                                                * compound op = LHS signedness */
+                                    zc_maybe_emit_div_zero_trap(c, arena, node, (uint32_t)rv);
+                                    if (unsigned_64) ir_emit_udiv64(c, val, lv, rv);
+                                    else              ir_emit_div64(c, val, lv, rv);
+                                    break;
+                                case TK_PERCENT:
+                                    zc_maybe_emit_rem_zero_trap(c, arena, node, (uint32_t)rv);
+                                    if (unsigned_64) ir_emit_umod64(c, val, lv, rv);
+                                    else              ir_emit_mod64(c, val, lv, rv);
+                                    break;
+                                case TK_AMP:   ir_emit_and64(c, val, lv, rv); break;
+                                case TK_PIPE:  ir_emit_or64(c, val, lv, rv); break;
+                                case TK_CARET: ir_emit_xor64(c, val, lv, rv); break;
+                                case TK_SHL:
+                                    zc_maybe_emit_shift_count_trap(c, arena, node, (uint32_t)rv);
+                                    ir_emit_shl64(c, val, lv, rv);
+                                    break;
+                                default:       /* TK_SHR */
+                                    zc_maybe_emit_shift_count_trap(c, arena, node, (uint32_t)rv);
+                                    if (unsigned_64) ir_emit_shr64(c, val, lv, rv);
+                                    else              ir_emit_sar64(c, val, lv, rv);
+                                    break;
+                            }
+                        }
+                        ir_emit_store64(c, val, target, 0);
+                        c->last_expr_is_float = 0;
+                        c->last_expr_is_64 = 1;  /* the stored value is 64-bit */
+                        { *res = val; return true; }
+                    }
+                }
+            }
+        }
+
+        /* GNU variably-modified struct/union target: the object is
+         * runtime-sized (the static layout size is a 2-element
+         * placeholder), so the value copy must use the runtime size.
+         * Lower as a runtime-sized memcpy; the assignment's value is the
+         * source address (struct values are address-form). */
+        if (!is_compound && left_node && node->right != AST_NULL) {
+            ZeroCCSym *lhs_sym_v = (left_node->tag == NODE_IDENT)
+                ? zero_cc_find_local(c, left_node->s.str) : NULL;
+            TypeInfo *lhs_ti_v = ast_node_get_typeinfo(c, left_node);
+            const ZeroCCType *vla_v = NULL;
+            if (lhs_sym_v) {
+                vla_v = zc_find_vla_struct(&lhs_sym_v->type);
+            } else if (lhs_ti_v && (lhs_ti_v->kind == TYPE_KIND_STRUCT || lhs_ti_v->kind == TYPE_KIND_UNION) &&
+                       lhs_ti_v->details.record.is_vla_struct && lhs_ti_v->details.record.tag) {
+                ZeroCCType *reg = zero_cc_find_struct(c, lhs_ti_v->details.record.tag);
+                if (reg) vla_v = zc_find_vla_struct(reg);
+            }
+            if (vla_v && !vla_v->members && vla_v->struct_name[0]) {
+                ZeroCCType *reg = zero_cc_find_struct(c, vla_v->struct_name);
+                if (reg) vla_v = reg;
+            }
+            if (vla_v) {
+                int dst_v = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                int src_v = zero_cc_lower_lvalue_addr(c, arena, node->right);
+                if (src_v == TEMP_NONE) src_v = lower_expr(c, arena, node->right);
+                if (dst_v == TEMP_NONE) {
+                    diag_report_error_at_token(c, "cannot take address of assignment target for variable-length struct copy");
+                    { *res = TEMP_NONE; return true; }
+                }
+                int n_v = TEMP_NONE;
+                ASTRef sz_v = zc_vla_struct_size_ast(arena, (ZeroCCASTArena *)c->tu_ast_arena, vla_v, vla_v->struct_name);
+                if (sz_v != AST_NULL) n_v = lower_expr(c, arena, sz_v);
+                if (n_v == TEMP_NONE) {
+                    n_v = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, n_v, (int32_t)vla_v->size);
+                }
+                zero_cc_emit_vla_struct_copy(c, dst_v, src_v, n_v);
+                c->last_expr_is_float = 0;
+                { *res = src_v; return true; }
+            }
+        }
+
+        /* C99 complex compound assignment (x += y, x -= y, x *= y,
+         * x /= y): desugar to x = x OP y via a synthetic complex
+         * binop (the full binop path handles the part math, scalar
+         * operand conversion, and the __divdc3 delegation for double
+         * division), then store the two result halves into the LHS. */
+        if (is_compound) {
+            TypeInfo *lhs_ti_c = ast_node_get_typeinfo(c, left_node);
+            ZeroCCSym *cx_lsym_c = (left_node && left_node->tag == NODE_IDENT &&
+                                    zero_cc_find_local(c, left_node->s.str))
+                                       ? zero_cc_find_local(c, left_node->s.str) : NULL;
+            bool lhs_cx_c = (lhs_ti_c && lhs_ti_c->kind == TYPE_KIND_COMPLEX);
+            if (!lhs_cx_c && cx_lsym_c && zero_cc_type_is_complex(&cx_lsym_c->type)) {
+                lhs_cx_c = true;
+            }
+            uint32_t cop_c = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
+                             node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
+                             node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
+                             node->aux.op == TK_DIV_ASSIGN ? TK_SLASH : 0;
+            if (lhs_cx_c && cop_c != 0 && node->right != AST_NULL) {
+                const TypeInfo *el_ti_c = (lhs_ti_c && lhs_ti_c->kind == TYPE_KIND_COMPLEX) ? lhs_ti_c->details.array.base : NULL;
+                const ZeroCCType *el_zt_c = (cx_lsym_c && zero_cc_type_is_complex(&cx_lsym_c->type)) ? cx_lsym_c->type.base : NULL;
+                size_t esz_c = el_ti_c ? type_size(el_ti_c) : (el_zt_c ? el_zt_c->size : 8);
+                if (esz_c == 0) esz_c = 8;
+                bool is_fp_c = el_ti_c ? type_is_floating(el_ti_c) :
+                               (el_zt_c ? (el_zt_c->tag == TYPE_FLOAT || el_zt_c->tag == TYPE_DOUBLE) : true);
+                if (is_fp_c && esz_c != 4 && esz_c != 8) esz_c = 8;
+                int target_off = TEMP_NONE, target_addr = TEMP_NONE;
+                if (cx_lsym_c && left_node->tag == NODE_IDENT) {
+                    target_off = cx_lsym_c->stack_offset;
+                } else if (left_node->tag == NODE_UNOP &&
+                           (left_node->aux.op == '*' || left_node->aux.op == TK_STAR)) {
+                    target_addr = lower_expr(c, arena, left_node->left);
+                } else if (left_node->tag == NODE_MEMBER) {
+                    target_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                }
+                if (target_off != TEMP_NONE || target_addr != TEMP_NONE) {
+                    ASTRef syn_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
+                    ZeroCCASTNode *syn = zero_cc_ast_get(arena, syn_ref);
+                    syn->aux.op = cop_c;
+                    syn->line = node->line;
+                    syn->col = node->col;
+                    syn->left = node->left;
+                    syn->right = node->right;
+                    ast_node_set_typeinfo(c, syn, lhs_ti_c);
+                    int res_addr = lower_expr(c, arena, syn_ref);
+
+                    int rhc = zc_alloc_temp(c), lic = zc_alloc_temp(c);
+                    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)esz_c);
+                    int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, res_addr, o2);
+                    if (is_fp_c) {
+                        if (esz_c == 4) {
+                            ir_emit_vloadss(c, rhc, (uint32_t)res_addr);
+                            ir_emit_vloadss(c, lic, (uint32_t)a2);
+                        } else {
+                            ir_emit_vloadsd(c, rhc, (uint32_t)res_addr);
+                            ir_emit_vloadsd(c, lic, (uint32_t)a2);
+                        }
+                    } else {
+                        if (esz_c == 1) {
+                            ir_emit_load_byte(c, rhc, res_addr);
+                            ir_emit_load_byte(c, lic, a2);
+                        } else if (esz_c == 2) {
+                            ir_emit_load_16(c, rhc, res_addr);
+                            ir_emit_load_16(c, lic, a2);
+                        } else if (esz_c == 4) {
+                            ir_emit_load_32(c, rhc, res_addr);
+                            ir_emit_load_32(c, lic, a2);
+                        } else {
+                            ir_emit_deref(c, rhc, res_addr);
+                            ir_emit_deref(c, lic, a2);
+                        }
+                    }
+                    if (target_off != TEMP_NONE) {
+                        int sa = zc_alloc_temp(c);
+                        ir_emit_lea(c, sa, BE(c)->fp_reg, -target_off);
+                        target_addr = sa;
+                    }
+                    if (is_fp_c) {
+                        if (esz_c == 4) {
+                            ir_emit_vstoress(c, target_addr, (uint32_t)rhc);
+                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, 4);
+                            int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
+                            ir_emit_vstoress(c, sa3, (uint32_t)lic);
+                        } else {
+                            ir_emit_vstoresd(c, target_addr, (uint32_t)rhc);
+                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, 8);
+                            int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
+                            ir_emit_vstoresd(c, sa3, (uint32_t)lic);
+                        }
+                    } else {
+                        int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, (int)esz_c);
+                        int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
+                        if (esz_c == 1) {
+                            ir_emit_store_byte(c, rhc, target_addr);
+                            ir_emit_store_byte(c, lic, sa3);
+                        } else if (esz_c == 2) {
+                            ir_emit_store_16(c, rhc, target_addr);
+                            ir_emit_store_16(c, lic, sa3);
+                        } else if (esz_c == 4) {
+                            ir_emit_store_32(c, rhc, target_addr);
+                            ir_emit_store_32(c, lic, sa3);
+                        } else {
+                            ir_emit_store_64(c, rhc, target_addr);
+                            ir_emit_store_64(c, lic, sa3);
+                        }
+                    }
+                    c->last_expr_is_float = 0;
+                    int zt = zc_alloc_temp(c); ir_emit_mov_imm(c, zt, 0);
+                    { *res = zt; return true; }
+                }
+            }
+        }
+
+        /* C99 complex assignment:
+         *  - LHS complex local, RHS complex: copy the two halves
+         *  - LHS complex local, RHS scalar: real = rhs, imag = 0
+         *  - LHS scalar, RHS complex: lhs = real half of rhs
+         *  - LHS complex via *ptr: store the halves at the target
+         * Complex values are address-form (16 bytes, real first). */
+        if (!is_compound) {
+            TypeInfo *lhs_ti = ast_node_get_typeinfo(c, left_node);
+            TypeInfo *rhs_ti_a = ast_node_get_typeinfo(c,
+                (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL);
+            bool lhs_cx = (lhs_ti && lhs_ti->kind == TYPE_KIND_COMPLEX);
+            bool rhs_cx = (rhs_ti_a && rhs_ti_a->kind == TYPE_KIND_COMPLEX);
+            /* GNU part-extractor lvalue: `__real__ a = 9;` / `__imag__ a = 42;`
+             * (desugared to `__real__(a) = 9`). Store the RHS scalar into
+             * the corresponding half of the complex object. */
+            {
+                bool lhs_is_cxpart = false;
+                bool cxpart_imag = false;
+                ZeroCCASTNode *lcal = (left_node && left_node->tag == NODE_CALL)
+                                          ? zero_cc_ast_get(arena, left_node->left) : NULL;
+                if (lcal && lcal->tag == NODE_IDENT && lcal->s.str) {
+                    const char *cs = lcal->s.str;
+                    if (strcmp(cs, "__real") == 0 || strcmp(cs, "__real__") == 0) lhs_is_cxpart = true;
+                    else if (strcmp(cs, "__imag") == 0 || strcmp(cs, "__imag__") == 0) { lhs_is_cxpart = true; cxpart_imag = true; }
+                }
+                if (lhs_is_cxpart && node->right != AST_NULL) {
+                    ZeroCCASTNode *cxan = zero_cc_ast_get(arena, left_node->right);
+                    TypeInfo *cxati = cxan ? ast_node_get_typeinfo(c, cxan) : NULL;
+                    const TypeInfo *pel_ti = (cxati && cxati->kind == TYPE_KIND_COMPLEX) ? cxati->details.array.base : NULL;
+                    const ZeroCCType *pel_zt = NULL;
+                    if (!pel_ti && cxan && cxan->tag == NODE_IDENT) {
+                        ZeroCCSym *sym = zero_cc_find_local(c, cxan->s.str);
+                        if (sym && zero_cc_type_is_complex(&sym->type)) pel_zt = sym->type.base;
+                        else {
+                            ZeroCCGlobalVar *gv = find_global_var(c, cxan->s.str);
+                            if (gv && zero_cc_type_is_complex(&gv->type)) pel_zt = gv->type.base;
+                        }
+                    }
+                    if (cxati || pel_zt) {
+                        size_t pesz = pel_ti ? type_size(pel_ti) : (pel_zt ? pel_zt->size : 8);
+                        if (pesz == 0) pesz = 8;
+                        bool pel_is_fp = pel_ti ? type_is_floating(pel_ti) :
+                                         (pel_zt ? (pel_zt->tag == TYPE_FLOAT || pel_zt->tag == TYPE_DOUBLE) : true);
+                        if (pel_is_fp && pesz != 4 && pesz != 8) pesz = 8;
+                        int paddr = lower_expr(c, arena, left_node->right);
+                        if (cxpart_imag) {
+                            int po = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, po, (int)pesz);
+                            int pa = zc_alloc_temp(c);
+                            ir_emit_add(c, pa, paddr, po);
+                            paddr = pa;
+                        }
+                        int prv = lower_expr(c, arena, node->right);
+                        if (pel_is_fp) {
+                            if (c->last_expr_is_float) {
+                                if (pesz == 4) ir_emit_vstoress(c, (uint32_t)paddr, (uint32_t)prv);
+                                else ir_emit_vstoresd(c, (uint32_t)paddr, (uint32_t)prv);
+                                { *res = prv; return true; }
+                            } else {
+                                int pdv = zc_emit_int_to_double(c, prv, rhs_ti_a);
+                                if (pesz == 4) ir_emit_vstoress(c, (uint32_t)paddr, (uint32_t)pdv);
+                                else ir_emit_vstoresd(c, (uint32_t)paddr, (uint32_t)pdv);
+                                c->last_expr_is_float = 1;
+                                { *res = pdv; return true; }
+                            }
+                        } else {
+                            int piv = prv;
+                            if (c->last_expr_is_float) {
+                                piv = zc_alloc_temp(c);
+                                ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = piv,
+                                    .temp_src1 = prv, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                            }
+                            if (pesz == 1) ir_emit_store_byte(c, piv, paddr);
+                            else if (pesz == 2) ir_emit_store_16(c, piv, paddr);
+                            else if (pesz == 4) ir_emit_store_32(c, piv, paddr);
+                            else ir_emit_store_64(c, piv, paddr);
+                            c->last_expr_is_float = 0;
+                            { *res = piv; return true; }
+                        }
+                    }
+                }
+            }
+            ZeroCCSym *cx_lsym = (left_node && left_node->tag == NODE_IDENT &&
+                                  zero_cc_find_local(c, left_node->s.str))
+                                     ? zero_cc_find_local(c, left_node->s.str) : NULL;
+            const ZeroCCType *lhs_zt = cx_lsym ? &cx_lsym->type : NULL;
+            if (!lhs_zt && left_node && left_node->tag == NODE_IDENT) {
+                ZeroCCGlobalVar *gv = find_global_var(c, left_node->s.str);
+                if (gv && zero_cc_type_is_complex(&gv->type)) {
+                    lhs_zt = &gv->type;
+                    lhs_cx = true;
+                }
+            }
+            if (!lhs_ti && left_node && left_node->tag == NODE_INDEX) {
+                ZeroCCASTNode *an = zero_cc_ast_get(arena, left_node->left);
+                if (an && an->tag == NODE_IDENT) {
+                    ZeroCCSym *asym = zero_cc_find_local(c, an->s.str);
+                    if (asym && asym->type.base && zero_cc_type_is_complex(asym->type.base)) {
+                        lhs_zt = asym->type.base;
+                        lhs_cx = true;
+                    } else {
+                        ZeroCCGlobalVar *agv = find_global_var(c, an->s.str);
+                        if (agv && agv->type.base && zero_cc_type_is_complex(agv->type.base)) {
+                            lhs_zt = agv->type.base;
+                            lhs_cx = true;
+                        }
+                    }
+                }
+            }
+            if (!lhs_cx && !rhs_cx && cx_lsym && zero_cc_type_is_complex(&cx_lsym->type)) {
+                lhs_cx = true;
+            }
+            if (lhs_cx || rhs_cx) {
+                const TypeInfo *lhs_el = (lhs_cx && lhs_ti && lhs_ti->details.array.base) ? lhs_ti->details.array.base : NULL;
+                const TypeInfo *rhs_el = (rhs_cx && rhs_ti_a && rhs_ti_a->details.array.base) ? rhs_ti_a->details.array.base : NULL;
+                bool lhs_is_fp = lhs_el ? type_is_floating(lhs_el) :
+                                 (lhs_zt ? ((lhs_zt->base ? lhs_zt->base->tag : lhs_zt->tag) == TYPE_FLOAT ||
+                                            (lhs_zt->base ? lhs_zt->base->tag : lhs_zt->tag) == TYPE_DOUBLE) : true);
+                bool rhs_is_fp = rhs_el ? type_is_floating(rhs_el) : true;
+                size_t lhs_esz = lhs_el ? type_size(lhs_el) : (lhs_zt ? (lhs_zt->base ? lhs_zt->base->size : lhs_zt->size) : 8);
+                if (lhs_esz == 0) lhs_esz = 8;
+                if (lhs_is_fp && lhs_esz != 4 && lhs_esz != 8) lhs_esz = 8;
+                size_t rhs_esz = rhs_el ? type_size(rhs_el) : 8;
+                if (rhs_esz == 0) rhs_esz = 8;
+                if (rhs_is_fp && rhs_esz != 4 && rhs_esz != 8) rhs_esz = 8;
+
+                int target_off = TEMP_NONE; /* local slot offset if LHS ident */
+                int target_addr = TEMP_NONE;
+                if (cx_lsym && left_node->tag == NODE_IDENT) {
+                    target_off = cx_lsym->stack_offset;
+                } else if (left_node && left_node->tag == NODE_UNOP &&
+                           (left_node->aux.op == '*' || left_node->aux.op == TK_STAR)) {
+                    target_addr = lower_expr(c, arena, left_node->left);
+                } else {
+                    target_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target_addr == TEMP_NONE) {
+                        goto zc_complex_assign_generic;
+                    }
+                }
+
+                int rv = lower_expr(c, arena, node->right);
+                bool rv_is_float = c->last_expr_is_float;
+                int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
+                if (rhs_cx) {
+                    if (c->last_cx_valid && (size_t)c->last_cx_esz == rhs_esz) {
+                        rh = c->last_cx_rr;
+                        li = c->last_cx_ri;
+                        c->last_cx_valid = 0;
+                    } else if (rhs_is_fp) {
+                        if (rhs_esz == 4) { ir_emit_vloadss(c, rh, (uint32_t)rv); int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4); int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2); ir_emit_vloadss(c, li, (uint32_t)a2); }
+                        else { ir_emit_vloadsd(c, rh, (uint32_t)rv); int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 8); int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2); ir_emit_vloadsd(c, li, (uint32_t)a2); }
+                    } else {
+                        int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)rhs_esz);
+                        int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2);
+                        if (rhs_esz == 1) { ir_emit_load_byte(c, rh, rv); ir_emit_load_byte(c, li, a2); }
+                        else if (rhs_esz == 2) { ir_emit_load_16(c, rh, rv); ir_emit_load_16(c, li, a2); }
+                        else if (rhs_esz == 4) { ir_emit_load_32(c, rh, rv); ir_emit_load_32(c, li, a2); }
+                        else { ir_emit_deref(c, rh, rv); ir_emit_deref(c, li, a2); }
+                        if (rhs_el) { lower_extend_narrow(c, rh, rhs_el); lower_extend_narrow(c, li, rhs_el); }
+                        else if (rhs_esz < 8) { ir_emit_sext(c, rh, (int)rhs_esz); ir_emit_sext(c, li, (int)rhs_esz); }
+                    }
+                } else {
+                    if (lhs_is_fp) {
+                        if (rv_is_float) {
+                            ir_emit_fmov(c, rh, (uint32_t)rv);
+                        } else {
+                            rh = zc_emit_int_to_double(c, rv, rhs_ti_a);
+                        }
+                        ir_emit_fmov_imm(c, (uint32_t)li, (int64_t)zc_rodata_double_offset(c, 0.0));
+                    } else {
+                        if (rv_is_float) {
+                            rh = zc_alloc_temp(c);
+                            ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = rh,
+                                .temp_src1 = rv, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                        } else {
+                            rh = rv;
+                        }
+                        ir_emit_mov_imm(c, li, 0);
+                    }
+                }
+
+                /* Convert (rh, li) from (rhs_is_fp, rhs_esz) to (lhs_is_fp, lhs_esz) */
+                if (rhs_cx && rhs_is_fp && !lhs_is_fp) {
+                    int irh = zc_alloc_temp(c);
+                    ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = irh,
+                                       .temp_src1 = rh, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                    int ili = zc_alloc_temp(c);
+                    ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = ili,
+                                       .temp_src1 = li, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                    rh = irh;
+                    li = ili;
+                } else if (rhs_cx && !rhs_is_fp && lhs_is_fp) {
+                    int frh = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)frh, (uint32_t)rh);
+                    int fli = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)fli, (uint32_t)li);
+                    rh = frh;
+                    li = fli;
+                } else if (rhs_cx && !rhs_is_fp && !lhs_is_fp) {
+                    if (lhs_el) { lower_extend_narrow(c, rh, lhs_el); lower_extend_narrow(c, li, lhs_el); }
+                    else if (lhs_zt && lhs_zt->base) { lower_assign_conv_zt(c, rh, lhs_zt->base); lower_assign_conv_zt(c, li, lhs_zt->base); }
+                    else if (lhs_esz < 8) { ir_emit_sext(c, rh, (int)lhs_esz); ir_emit_sext(c, li, (int)lhs_esz); }
+                }
+                if (lhs_cx) {
+                    if (target_off != TEMP_NONE) {
+                        int sa = zc_alloc_temp(c);
+                        ir_emit_lea(c, sa, BE(c)->fp_reg, -target_off);
+                        target_addr = sa;
+                    }
+                    if (lhs_is_fp) {
+                        if (lhs_esz == 4) {
+                            ir_emit_vstoress(c, target_addr, (uint32_t)rh);
+                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, 4);
+                            int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
+                            ir_emit_vstoress(c, sa3, (uint32_t)li);
+                        } else {
+                            ir_emit_vstoresd(c, target_addr, (uint32_t)rh);
+                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, 8);
+                            int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
+                            ir_emit_vstoresd(c, sa3, (uint32_t)li);
+                        }
+                    } else {
+                        int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, (int)lhs_esz);
+                        int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
+                        if (lhs_esz == 1) {
+                            ir_emit_store_byte(c, rh, target_addr);
+                            ir_emit_store_byte(c, li, sa3);
+                        } else if (lhs_esz == 2) {
+                            ir_emit_store_16(c, rh, target_addr);
+                            ir_emit_store_16(c, li, sa3);
+                        } else if (lhs_esz == 4) {
+                            ir_emit_store_32(c, rh, target_addr);
+                            ir_emit_store_32(c, li, sa3);
+                        } else {
+                            ir_emit_store_64(c, rh, target_addr);
+                            ir_emit_store_64(c, li, sa3);
+                        }
+                    }
+                    c->last_expr_is_float = 0;
+                    { *res = target_addr; return true; }
+                } else {
+                    /* scalar LHS = complex RHS: real half */
+                    (void)li;
+                    if (lhs_ti && (lhs_ti->kind == TYPE_KIND_FLOAT || lhs_ti->kind == TYPE_KIND_DOUBLE)) {
+                        if (rhs_is_fp) {
+                            c->last_expr_is_float = 1;
+                            { *res = rh; return true; }
+                        } else {
+                            int fd = zc_alloc_temp(c);
+                            ir_emit_cvtsi2sd(c, (uint32_t)fd, (uint32_t)rh);
+                            c->last_expr_is_float = 1;
+                            { *res = fd; return true; }
+                        }
+                    }
+                    /* integral LHS */
+                    if (rhs_is_fp) {
+                        int zt2 = zc_alloc_temp(c);
+                        ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = zt2,
+                            .temp_src1 = rh, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                        c->last_expr_is_float = 0;
+                        { *res = zt2; return true; }
+                    } else {
+                        c->last_expr_is_float = 0;
+                        { *res = rh; return true; }
+                    }
+                }
+            }
+            zc_complex_assign_generic:
+        ;}
+    return false;
+}

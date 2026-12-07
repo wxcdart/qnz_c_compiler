@@ -103,9 +103,13 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/lowering/builtins/helpers.o \
 	src/zero_cc/ir/lowering/varargs.o \
 	src/zero_cc/ir/lowering/assign/assign.o \
-	src/zero_cc/ir/lowering/assign/g1.o \
-	src/zero_cc/ir/lowering/assign/g2.o \
-	src/zero_cc/ir/lowering/assign/g3.o \
+	src/zero_cc/ir/lowering/assign/wide_scalar.o \
+	src/zero_cc/ir/lowering/assign/i64_vm_complex.o \
+	src/zero_cc/ir/lowering/assign/deref_store.o \
+	src/zero_cc/ir/lowering/assign/ptr_scale.o \
+	src/zero_cc/ir/lowering/assign/member.o \
+	src/zero_cc/ir/lowering/assign/index.o \
+	src/zero_cc/ir/lowering/assign/ident.o \
 	src/zero_cc/ir/lowering/bitfield.o \
 	src/zero_cc/ir/lowering/binop.o \
 	src/zero_cc/ir/lowering/unop.o \

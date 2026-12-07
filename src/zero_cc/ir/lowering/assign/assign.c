@@ -314,16 +314,16 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         bool is_compound = (node->aux.op != TK_ASSIGN && node->aux.op != '=');
         ZeroCCASTNode *left_node = zero_cc_ast_get(arena, node->left);
         int guard_res = 0;
-        if (zc_assign_guard_g0(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
-        if (zc_assign_guard_g1(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
-        if (zc_assign_guard_g2(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
+        if (zc_assign_wide_scalar(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
+        if (zc_assign_i64_vm_complex(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
+        if (zc_assign_deref_store(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
         int right_temp = lower_expr(c, arena, node->right);
         int right_is_float = c->last_expr_is_float;
         int right_is_128 = c->last_expr_is_128; /* Sprint 113 wide bit-field RMW */
-        if (zc_assign_path_g0(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
-        if (zc_assign_path_g1(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
-        if (zc_assign_path_g2(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
-        if (zc_assign_path_g3(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
+        if (zc_assign_ptr_compound_scale(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
+        if (zc_assign_member_store(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
+        if (zc_assign_index_store(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
+        if (zc_assign_ident_store(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
         c->last_expr_is_float = 0;
         return right_temp;
 }

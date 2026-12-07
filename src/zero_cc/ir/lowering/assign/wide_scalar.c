@@ -1,0 +1,362 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/parser/vla_struct.h"
+#include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/semantic/diagnostics.h"
+#include "zero_cc/ir/lowering/assign/internal.h"
+
+/* Sprint 378/379: decimal, 128-bit and float128 assignments, split out of lower_expr_assign. Returns true when it lowered the assignment. */
+
+bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res) {
+        if (left_node && node->right != AST_NULL && !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
+            TypeInfo *half_ti = ast_node_get_typeinfo(c, left_node);
+            if (half_ti && half_ti->is_half && half_ti->kind == TYPE_KIND_SHORT) {
+                int hr = lower_half_assign(c, arena, node, is_compound);
+                if (hr != TEMP_NONE) { *res = hr; return true; }
+            }
+            if (half_ti && half_ti->is_bf16 && half_ti->kind == TYPE_KIND_SHORT) {
+                int hr = lower_bf16_assign(c, arena, node, is_compound);
+                if (hr != TEMP_NONE) { *res = hr; return true; }
+            }
+        }
+
+        /* C23 decimal assignment (x86-64): a decimal LHS stores the
+         * converted RHS in the width's value form (compound ops run as
+         * decimal helper binops); a decimal RHS with a scalar LHS
+         * converts out (compound ops run in decimal, per the usual
+         * arithmetic conversions, and convert the result back). */
+        if (zc_dec_active(c) && left_node && node->right != AST_NULL &&
+            !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
+            TypeInfo *lhs_ti_d = ast_node_get_typeinfo(c, left_node);
+            ZeroCCASTNode *rhs_nd = zero_cc_ast_get(arena, node->right);
+            TypeInfo *rhs_ti_d = rhs_nd ? ast_node_get_typeinfo(c, rhs_nd) : NULL;
+            int lhs_w = zc_dec_width_ti(lhs_ti_d);
+            if (!lhs_w && left_node->tag == NODE_IDENT) {
+                ZeroCCSym *ls = zero_cc_find_local(c, left_node->s.str);
+                ZeroCCGlobalVar *lg = left_node->s.str ? find_global_var(c, left_node->s.str) : NULL;
+                if (ls) lhs_w = zc_dec_width_zt(&ls->type);
+                else if (lg) lhs_w = zc_dec_width_zt(&lg->type);
+            }
+            int rhs_w = zc_dec_width_ti(rhs_ti_d);
+            uint32_t cop_d = 0;
+            if (is_compound) {
+                cop_d = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
+                        node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
+                        node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
+                        node->aux.op == TK_DIV_ASSIGN ? TK_SLASH : 0;
+            }
+            const char *opn_d = cop_d == TK_PLUS ? "add" : cop_d == TK_MINUS ? "sub" :
+                                cop_d == TK_STAR ? "mul" : "div";
+            if (lhs_w && (!is_compound || cop_d != 0)) {
+                int target = zero_cc_lower_lvalue_addr_sroa(c, arena, node->left);
+                if (target != TEMP_NONE) {
+                    int val;
+                    if (!is_compound) {
+                        val = zc_dec_lower_value(c, arena, node->right, lhs_w);
+                    } else if (lhs_w == 128) {
+                        int rv = zc_dec_lower_value(c, arena, node->right, lhs_w);
+                        val = zc_emit_dec_binop(c, lhs_w, opn_d, target, rv);
+                    } else {
+                        int cur = zc_alloc_temp(c);
+                        if (lhs_w == 32) ir_emit_load_32(c, (uint32_t)cur, (uint32_t)target);
+                        else ir_emit_vloadsd(c, (uint32_t)cur, (uint32_t)target);
+                        int rv = zc_dec_lower_value(c, arena, node->right, lhs_w);
+                        val = zc_emit_dec_binop(c, lhs_w, opn_d, cur, rv);
+                    }
+                    if (lhs_w == 32) ir_emit_store_32(c, (uint32_t)val, (uint32_t)target);
+                    else if (lhs_w == 64) ir_emit_vstoresd(c, (uint32_t)target, (uint32_t)val);
+                    else {
+                        int t128 = zc_alloc_temp(c);
+                        ir_emit_load128(c, (uint32_t)t128, (uint32_t)val);
+                        ir_emit_store128(c, (uint32_t)t128, (uint32_t)target);
+                        val = target;
+                    }
+                    c->last_expr_is_float = (lhs_w == 64);
+                    c->last_expr_is_128 = 0;
+                    { *res = val; return true; }
+                }
+            }
+            if (!lhs_w && rhs_w && lhs_ti_d &&
+                (lhs_ti_d->kind == TYPE_KIND_BOOL || lhs_ti_d->kind == TYPE_KIND_CHAR ||
+                 lhs_ti_d->kind == TYPE_KIND_SHORT || lhs_ti_d->kind == TYPE_KIND_INT ||
+                 lhs_ti_d->kind == TYPE_KIND_LONG || lhs_ti_d->kind == TYPE_KIND_ENUM ||
+                 lhs_ti_d->kind == TYPE_KIND_FLOAT || lhs_ti_d->kind == TYPE_KIND_DOUBLE) &&
+                (!is_compound || cop_d != 0)) {
+                int target = zero_cc_lower_lvalue_addr_sroa(c, arena, node->left);
+                if (target != TEMP_NONE) {
+                    int val;
+                    if (!is_compound) {
+                        int rv = lower_expr(c, arena, node->right);
+                        val = zc_dec_to_value_ti(c, rv, rhs_w, lhs_ti_d);
+                    } else {
+                        int cur = zc_alloc_temp(c);
+                        if (lhs_ti_d->kind == TYPE_KIND_FLOAT) {
+                            ir_emit_vloadss(c, (uint32_t)cur, (uint32_t)target);
+                            c->last_expr_is_float = 1;
+                        } else if (lhs_ti_d->kind == TYPE_KIND_DOUBLE) {
+                            ir_emit_vloadsd(c, (uint32_t)cur, (uint32_t)target);
+                            c->last_expr_is_float = 1;
+                        } else {
+                            size_t lsz = type_size(lhs_ti_d);
+                            if (lsz == 1) ir_emit_load_byte(c, (uint32_t)cur, (uint32_t)target);
+                            else if (lsz == 2) ir_emit_load_16(c, (uint32_t)cur, (uint32_t)target);
+                            else if (lsz == 4) ir_emit_load_32(c, (uint32_t)cur, (uint32_t)target);
+                            else ir_emit_deref(c, (uint32_t)cur, (uint32_t)target);
+                            lower_extend_narrow(c, cur, lhs_ti_d);
+                            c->last_expr_is_float = 0;
+                        }
+                        int dlhs = zc_dec_from_value(c, cur, lhs_ti_d, rhs_w);
+                        int drhs = zc_dec_lower_value(c, arena, node->right, rhs_w);
+                        int dres = zc_emit_dec_binop(c, rhs_w, opn_d, dlhs, drhs);
+                        val = zc_dec_to_value_ti(c, dres, rhs_w, lhs_ti_d);
+                    }
+                    if (lhs_ti_d->kind == TYPE_KIND_FLOAT) {
+                        ir_emit_vstoress(c, (uint32_t)target, (uint32_t)val);
+                    } else if (lhs_ti_d->kind == TYPE_KIND_DOUBLE) {
+                        ir_emit_vstoresd(c, (uint32_t)target, (uint32_t)val);
+                    } else {
+                        size_t lsz = type_size(lhs_ti_d);
+                        if (lsz == 1) ir_emit_store_byte(c, (uint32_t)val, (uint32_t)target);
+                        else if (lsz == 2) ir_emit_store_16(c, (uint32_t)val, (uint32_t)target);
+                        else if (lsz == 4) ir_emit_store_32(c, (uint32_t)val, (uint32_t)target);
+                        else ir_emit_store_64(c, (uint32_t)val, (uint32_t)target);
+                    }
+                    c->last_expr_is_128 = 0;
+                    { *res = val; return true; }
+                }
+            }
+        }
+
+        /* GNU __int128 (Sprint 109): assignment to a 128-bit scalar lvalue
+         * (local, global, or element). Store the full 16 bytes. Compound ops
+         * (+=, -=, *=, &=, |=, ^=) desugar to a 128-bit binop on the loaded
+         * LHS and the RHS. */
+        if (left_node && node->right != AST_NULL) {
+            TypeInfo *lhs_ti = ast_node_get_typeinfo(c, left_node);
+            ZeroCCSym *lhs_sym = (left_node->tag == NODE_IDENT) ? zero_cc_find_local(c, left_node->s.str) : NULL;
+            ZeroCCGlobalVar *lhs_gv = (left_node->tag == NODE_IDENT && left_node->s.str) ? find_global_var(c, left_node->s.str) : NULL;
+            bool lhs_is128 = (lhs_ti && lhs_ti->kind == TYPE_KIND_INT128 && type_size(lhs_ti) == 16) ||
+                             (lhs_sym && (lhs_sym->type.tag == TYPE_INT128 || lhs_sym->type.tag == TYPE_UINT128)) ||
+                             (lhs_gv && (lhs_gv->type.tag == TYPE_INT128 || lhs_gv->type.tag == TYPE_UINT128));
+            /* Bit-field members (Sprint 113): a 128-bit-typed field is a
+             * sub-unit value - the raw 16-byte store would skip the
+             * read-modify-write and clobber the field's neighbours. The
+             * member-assignment path below does the field RMW. */
+            if (lhs_is128 && left_node->flags & NODE_MEMBER_IS_BITFIELD) lhs_is128 = false;
+            if (lhs_is128) {
+                bool unsigned_ = lhs_ti ? type_is_unsigned(lhs_ti) :
+                              (lhs_sym ? zero_cc_type_is_unsigned(&lhs_sym->type) :
+                               (lhs_gv ? zero_cc_type_is_unsigned(&lhs_gv->type) : false));
+                /* Decide whether the 128-bit path can handle this assignment:
+                 * plain `=`, arithmetic/bitwise compounds (including
+                 * div/mod via zc_emit_128_divmod), and shift compounds. */
+                uint32_t cop = 0;
+                if (is_compound) {
+                    cop = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
+                          node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
+                          node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
+                          node->aux.op == TK_DIV_ASSIGN ? TK_SLASH :
+                          node->aux.op == TK_MOD_ASSIGN ? TK_PERCENT :
+                          node->aux.op == TK_AND_ASSIGN ? TK_AMP :
+                          node->aux.op == TK_OR_ASSIGN ? TK_PIPE :
+                          node->aux.op == TK_XOR_ASSIGN ? TK_CARET :
+                          node->aux.op == TK_SHL_ASSIGN ? TK_SHL :
+                          node->aux.op == TK_SHR_ASSIGN ? TK_SHR : 0;
+                }
+                bool shift_op = (cop == TK_SHL || cop == TK_SHR);
+                bool shift_const = !shift_op;
+                if (shift_op) {
+                    ZeroCCASTNode *rc = zero_cc_ast_get(arena, node->right);
+                    shift_const = (rc && rc->tag == NODE_INT);
+                }
+                bool supported = !is_compound || cop != 0;
+                if (supported) {
+                    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int val;
+                        int val_is128 = 0;
+                        if (!is_compound) {
+                            val = lower_expr(c, arena, node->right);
+                            val_is128 = c->last_expr_is_128;
+                        } else if (shift_op && shift_const) {
+                            int64_t N = zero_cc_ast_get(arena, node->right)->int_val;
+                            int lv = lower_expr(c, arena, node->left);
+                            int lv128 = c->last_expr_is_128;
+                            if (!lv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, lv); else ir_emit_sext64_128(c, d, lv); lv = d; }
+                            int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, lv);
+                            int s_hi = zc_alloc_temp(c); ir_emit_hi128(c, s_hi, lv);
+                            int dlo = zc_alloc_temp(c), dhi = zc_alloc_temp(c);
+                            if (N <= 0) { ir_emit_mov_reg(c, dlo, s_lo); ir_emit_mov_reg(c, dhi, s_hi); }
+                            else zc_emit_128_shift(c, dlo, dhi, s_lo, s_hi, N, cop, !unsigned_);
+                            val = zc_alloc_temp(c); ir_emit_mk128(c, val, dlo, dhi);
+                            val_is128 = 1;
+                        } else if (shift_op) {
+                            /* Variable-count compound shift. */
+                            int lv = lower_expr(c, arena, node->left);
+                            int lv128 = c->last_expr_is_128;
+                            int rv = lower_expr(c, arena, node->right);
+                            if (!lv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, lv); else ir_emit_sext64_128(c, d, lv); lv = d; }
+                            int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, lv);
+                            int s_hi = zc_alloc_temp(c); ir_emit_hi128(c, s_hi, lv);
+                            int dlo = zc_alloc_temp(c), dhi = zc_alloc_temp(c);
+                            zc_emit_128_shift_var(c, dlo, dhi, s_lo, s_hi, rv, cop, !unsigned_);
+                            val = zc_alloc_temp(c); ir_emit_mk128(c, val, dlo, dhi);
+                            val_is128 = 1;
+                        } else {
+                            int lv = lower_expr(c, arena, node->left);
+                            int lv128 = c->last_expr_is_128;
+                            int rv = lower_expr(c, arena, node->right);
+                            int rv128 = c->last_expr_is_128;
+                            if (!lv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, lv); else ir_emit_sext64_128(c, d, lv); lv = d; }
+                            if (!rv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, rv); else ir_emit_sext64_128(c, d, rv); rv = d; }
+                            if (cop == TK_SLASH || cop == TK_PERCENT) {
+                                val = zc_emit_128_divmod(c, lv, rv, cop, unsigned_);
+                            } else {
+                                val = zc_alloc_temp(c);
+                                switch (cop) {
+                                    case TK_PLUS:  ir_emit_add128(c, val, lv, rv); break;
+                                    case TK_MINUS: ir_emit_sub128(c, val, lv, rv); break;
+                                    case TK_STAR:  ir_emit_mul128(c, val, lv, rv); break;
+                                    case TK_AMP:   ir_emit_and128(c, val, lv, rv); break;
+                                    case TK_PIPE:  ir_emit_or128(c, val, lv, rv);  break;
+                                    case TK_CARET: ir_emit_xor128(c, val, lv, rv); break;
+                                }
+                            }
+                            val_is128 = 1;  /* 128-bit binop result is GPR128 */
+                        }
+                        if (!val_is128) {
+                            int d = zc_alloc_temp(c);
+                            if (unsigned_) ir_emit_zext64_128(c, d, val); else ir_emit_sext64_128(c, d, val);
+                            val = d;
+                        }
+                        ir_emit_store128(c, val, target);
+                        c->last_expr_is_float = 0;
+                        c->last_expr_is_128 = 1;  /* the stored value is 128-bit */
+                        { *res = val; return true; }
+                    }
+                }
+            }
+        }
+
+        /* __float128 assignment (quad model, x86-64): the value is an
+         * address-form 16-byte object; assignment is a 16-byte copy
+         * into the lvalue. Compound ops desugar to a helper-call binop
+         * on the current object and the converted RHS. */
+        if (zc_f128_active(c) && left_node && node->right != AST_NULL &&
+            !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
+            TypeInfo *lhs_ti_q = ast_node_get_typeinfo(c, left_node);
+            ZeroCCSym *lhs_sym_q = (left_node->tag == NODE_IDENT) ? zero_cc_find_local(c, left_node->s.str) : NULL;
+            ZeroCCGlobalVar *lhs_gv_q = (left_node->tag == NODE_IDENT && left_node->s.str) ? find_global_var(c, left_node->s.str) : NULL;
+            bool lhs_is_q = (lhs_ti_q && lhs_ti_q->is_float128) ||
+                            (lhs_sym_q && lhs_sym_q->type.is_float128) ||
+                            (lhs_gv_q && lhs_gv_q->type.is_float128);
+            if (lhs_is_q) {
+                uint32_t cop_q = 0;
+                if (is_compound) {
+                    cop_q = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
+                            node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
+                            node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
+                            node->aux.op == TK_DIV_ASSIGN ? TK_SLASH : 0;
+                }
+                if (!is_compound || cop_q != 0) {
+                    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int val_addr;
+                        if (!is_compound) {
+                            val_addr = zc_f128_lower_value(c, arena, node->right);
+                        } else {
+                            const char *fn = cop_q == TK_PLUS ? "__addtf3" :
+                                             cop_q == TK_MINUS ? "__subtf3" :
+                                             cop_q == TK_STAR ? "__multf3" : "__divtf3";
+                            int rv = zc_f128_lower_value(c, arena, node->right);
+                            val_addr = zc_emit_f128_binop(c, fn, target, rv);
+                        }
+                        int t128 = zc_alloc_temp(c);
+                        ir_emit_load128(c, t128, val_addr);
+                        ir_emit_store128(c, t128, target);
+                        c->last_expr_is_float = 0;
+                        c->last_expr_is_128 = 0;
+                        { *res = target; return true; }
+                    }
+                }
+            }
+        }
+
+        /* __float128 RHS with a non-quad scalar LHS (quad model,
+         * x86-64): the RHS is an address-form object; convert it to
+         * the LHS type's value form and store that (the generic paths
+         * would store the object's address). Compound ops run in quad
+         * - the usual arithmetic conversions promote the LHS - and
+         * convert the result back. */
+        if (zc_f128_active(c) && left_node && node->right != AST_NULL &&
+            !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
+            ZeroCCASTNode *rhs_nq = zero_cc_ast_get(arena, node->right);
+            TypeInfo *rhs_ti_q = rhs_nq ? ast_node_get_typeinfo(c, rhs_nq) : NULL;
+            TypeInfo *lhs_ti_s = ast_node_get_typeinfo(c, left_node);
+            bool lhs_scalar = lhs_ti_s && !lhs_ti_s->is_float128 &&
+                !lhs_ti_s->is_half && !lhs_ti_s->is_bf16 &&
+                (lhs_ti_s->kind == TYPE_KIND_BOOL || lhs_ti_s->kind == TYPE_KIND_CHAR ||
+                 lhs_ti_s->kind == TYPE_KIND_SHORT || lhs_ti_s->kind == TYPE_KIND_INT ||
+                 lhs_ti_s->kind == TYPE_KIND_LONG || lhs_ti_s->kind == TYPE_KIND_ENUM ||
+                 lhs_ti_s->kind == TYPE_KIND_FLOAT || lhs_ti_s->kind == TYPE_KIND_DOUBLE);
+            if (rhs_ti_q && rhs_ti_q->is_float128 && lhs_scalar) {
+                uint32_t cop_q = 0;
+                if (is_compound) {
+                    cop_q = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
+                            node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
+                            node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
+                            node->aux.op == TK_DIV_ASSIGN ? TK_SLASH : 0;
+                }
+                if (!is_compound || cop_q != 0) {
+                    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int val;
+                        if (!is_compound) {
+                            int obj = zc_f128_lower_value(c, arena, node->right);
+                            val = zc_f128_convert_from_ti(c, obj, lhs_ti_s);
+                        } else {
+                            const char *fn = cop_q == TK_PLUS ? "__addtf3" :
+                                             cop_q == TK_MINUS ? "__subtf3" :
+                                             cop_q == TK_STAR ? "__multf3" : "__divtf3";
+                            int cur = zc_alloc_temp(c);
+                            if (lhs_ti_s->kind == TYPE_KIND_FLOAT) {
+                                ir_emit_vloadss(c, (uint32_t)cur, (uint32_t)target);
+                                c->last_expr_is_float = 1;
+                            } else if (lhs_ti_s->kind == TYPE_KIND_DOUBLE) {
+                                ir_emit_vloadsd(c, (uint32_t)cur, (uint32_t)target);
+                                c->last_expr_is_float = 1;
+                            } else {
+                                size_t lsz = type_size(lhs_ti_s);
+                                if (lsz == 1) ir_emit_load_byte(c, (uint32_t)cur, (uint32_t)target);
+                                else if (lsz == 2) ir_emit_load_16(c, (uint32_t)cur, (uint32_t)target);
+                                else if (lsz == 4) ir_emit_load_32(c, (uint32_t)cur, (uint32_t)target);
+                                else ir_emit_deref(c, (uint32_t)cur, (uint32_t)target);
+                                lower_extend_narrow(c, cur, lhs_ti_s);
+                                c->last_expr_is_float = 0;
+                            }
+                            int qlhs = zc_f128_convert_temp(c, cur, lhs_ti_s);
+                            int qrhs = zc_f128_lower_value(c, arena, node->right);
+                            int qres = zc_emit_f128_binop(c, fn, qlhs, qrhs);
+                            val = zc_f128_convert_from_ti(c, qres, lhs_ti_s);
+                        }
+                        if (lhs_ti_s->kind == TYPE_KIND_FLOAT) {
+                            ir_emit_vstoress(c, (uint32_t)target, (uint32_t)val);
+                        } else if (lhs_ti_s->kind == TYPE_KIND_DOUBLE) {
+                            ir_emit_vstoresd(c, (uint32_t)target, (uint32_t)val);
+                        } else {
+                            size_t lsz = type_size(lhs_ti_s);
+                            if (lsz == 1) ir_emit_store_byte(c, (uint32_t)val, (uint32_t)target);
+                            else if (lsz == 2) ir_emit_store_16(c, (uint32_t)val, (uint32_t)target);
+                            else if (lsz == 4) ir_emit_store_32(c, (uint32_t)val, (uint32_t)target);
+                            else ir_emit_store_64(c, (uint32_t)val, (uint32_t)target);
+                        }
+                        c->last_expr_is_128 = 0;
+                        { *res = val; return true; }
+                    }
+                }
+            }
+        }
+    return false;
+}
