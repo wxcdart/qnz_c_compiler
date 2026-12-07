@@ -21,6 +21,7 @@
 #include <string.h>
 #include "zero_cc/core/core.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/types/vregs.h"
 
 #define MAX_FREE_CALLS 16

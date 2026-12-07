@@ -15,6 +15,7 @@
 #include "zero_cc/types/type_funcs.h"
 #include "zero_cc/parser/parser.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/ir/ir_emitter.h"
 #include "zero_cc/ir/ir_emit_ops.h"
 #include "zero_cc/isa/isa_backend.h"

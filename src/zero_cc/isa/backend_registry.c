@@ -10,6 +10,7 @@
 #include "zero_cc/isa/target_traits.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/ir/ir_emit_ops.h"
 
 static void generic_emit_variadic_setup(ZeroCCCompiler *c, int ap_addr, int32_t save_base,

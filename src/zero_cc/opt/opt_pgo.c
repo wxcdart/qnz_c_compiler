@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/ir/ir_emitter.h"
 #include "zero_cc/types/symbols.h"
 #include "zero_cc/types/vregs.h"

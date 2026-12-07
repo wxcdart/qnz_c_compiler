@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T03:12:53Z
+timestamp: 2026-12-07T03:22:20Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2296,3 +2296,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `isa-backends.md`
 - Sprint 369: split extension vtables out of isa_backend.h into isa_backend_<ext>.h
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 370: split ir_emit helpers out of ir.h into ir_emit_inline.h

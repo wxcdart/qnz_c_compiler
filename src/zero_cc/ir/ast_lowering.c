@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc/ir/ast_lowering_internal.h"
+#include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/opt/opt_pass.h"

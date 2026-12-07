@@ -1,6 +1,7 @@
 /* AST Lowering - Expression Lowering (AST to IR) */
 
 #include "zero_cc/ir/ast_lowering_internal.h"
+#include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
