@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T16:15:53Z
+timestamp: 2026-12-07T16:36:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2436,3 +2436,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `ir-and-regalloc.md`
 - Sprint 395: ZeroCCCompiler token and source position fields grouped into c->lex; output unchanged
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 396: lower_expr_call builtin alias block extracted into lower_call_builtin_alias; output unchanged

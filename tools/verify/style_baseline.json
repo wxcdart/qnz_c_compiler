@@ -8,7 +8,7 @@
   "src/zero_cc/ir/lowering/assign/assign.c": 329,
   "src/zero_cc/ir/lowering/binop.c": 2424,
   "src/zero_cc/ir/lowering/builtins/builtins.c": 367,
-  "src/zero_cc/ir/lowering/call.c": 3349,
+  "src/zero_cc/ir/lowering/call.c": 3356,
   "src/zero_cc/ir/lowering/core.c": 2191,
   "src/zero_cc/ir/lowering/expr.c": 1715,
   "src/zero_cc/ir/lowering/mc/mc.c": 821,

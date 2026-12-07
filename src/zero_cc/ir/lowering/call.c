@@ -147,6 +147,154 @@ again:
     goto again;
 }
 
+/* Sprint 396: resolve a __builtin_X call name to the library function it aliases
+ * (memcpy family, snprintf, FORTIFY _chk forms, general __builtin_X aliases).
+ * Returns the name to call; the input name when no alias applies. */
+static const char *lower_call_builtin_alias(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, const char *name) {
+    if (!(name && strncmp(name, "__builtin_", 10) == 0)) return name;
+    const char *base_fn = name + 10;
+    if (strcmp(base_fn, "memcpy") == 0 || strcmp(base_fn, "memset") == 0 ||
+        strcmp(base_fn, "memmove") == 0 || strcmp(base_fn, "memcmp") == 0 ||
+        strcmp(base_fn, "memchr") == 0 ||
+        strcmp(base_fn, "strlen") == 0 || strcmp(base_fn, "strcmp") == 0 ||
+        strcmp(base_fn, "strncmp") == 0 || strcmp(base_fn, "strcpy") == 0 ||
+        strcmp(base_fn, "strncpy") == 0 || strcmp(base_fn, "strcat") == 0 ||
+        strcmp(base_fn, "strchr") == 0 || strcmp(base_fn, "strrchr") == 0 ||
+        strcmp(base_fn, "strstr") == 0 || strcmp(base_fn, "strdup") == 0 ||
+        strcmp(base_fn, "strndup") == 0 || strcmp(base_fn, "abort") == 0 ||
+        strcmp(base_fn, "exit") == 0 || strcmp(base_fn, "malloc") == 0 ||
+        strcmp(base_fn, "calloc") == 0 || strcmp(base_fn, "realloc") == 0 ||
+        strcmp(base_fn, "free") == 0 || strcmp(base_fn, "printf") == 0 ||
+        strcmp(base_fn, "fprintf") == 0 || strcmp(base_fn, "sprintf") == 0 ||
+        strcmp(base_fn, "snprintf") == 0 || strcmp(base_fn, "puts") == 0 ||
+        strcmp(base_fn, "putchar") == 0 || strcmp(base_fn, "fputc") == 0 ||
+        strcmp(base_fn, "fputs") == 0 || strcmp(base_fn, "sqrt") == 0 ||
+        strcmp(base_fn, "sqrtf") == 0 || strcmp(base_fn, "sqrtl") == 0 ||
+        strcmp(base_fn, "fabsl") == 0 || strcmp(base_fn, "fabsf") == 0 ||
+        strcmp(base_fn, "fabs") == 0 || strcmp(base_fn, "fmax") == 0 ||
+        strcmp(base_fn, "fmaxf") == 0 || strcmp(base_fn, "fmaxl") == 0 ||
+        strcmp(base_fn, "fmin") == 0 || strcmp(base_fn, "fminf") == 0 ||
+        strcmp(base_fn, "fminl") == 0 || strcmp(base_fn, "floor") == 0 ||
+        strcmp(base_fn, "floorf") == 0 || strcmp(base_fn, "floorl") == 0 ||
+        strcmp(base_fn, "ceil") == 0 || strcmp(base_fn, "ceilf") == 0 ||
+        strcmp(base_fn, "ceill") == 0 || strcmp(base_fn, "round") == 0 ||
+        strcmp(base_fn, "roundf") == 0 || strcmp(base_fn, "roundl") == 0 ||
+        strcmp(base_fn, "trunc") == 0 || strcmp(base_fn, "truncf") == 0 ||
+        strcmp(base_fn, "truncl") == 0 || strcmp(base_fn, "fmod") == 0 ||
+        strcmp(base_fn, "fmodf") == 0 || strcmp(base_fn, "fmodl") == 0 ||
+        strcmp(base_fn, "pow") == 0 || strcmp(base_fn, "powf") == 0 ||
+        strcmp(base_fn, "powl") == 0 || strcmp(base_fn, "exp") == 0 ||
+        strcmp(base_fn, "expf") == 0 || strcmp(base_fn, "expl") == 0 ||
+        strcmp(base_fn, "log") == 0 || strcmp(base_fn, "logf") == 0 ||
+        strcmp(base_fn, "logl") == 0 || strcmp(base_fn, "log2") == 0 ||
+        strcmp(base_fn, "log2f") == 0 || strcmp(base_fn, "log2l") == 0 ||
+        strcmp(base_fn, "log10") == 0 || strcmp(base_fn, "log10f") == 0 ||
+        strcmp(base_fn, "log10l") == 0 || strcmp(base_fn, "sin") == 0 ||
+        strcmp(base_fn, "sinf") == 0 || strcmp(base_fn, "sinl") == 0 ||
+        strcmp(base_fn, "cos") == 0 || strcmp(base_fn, "cosf") == 0 ||
+        strcmp(base_fn, "cosl") == 0 || strcmp(base_fn, "tan") == 0 ||
+        strcmp(base_fn, "tanf") == 0 || strcmp(base_fn, "tanl") == 0 ||
+        strcmp(base_fn, "atan2") == 0 || strcmp(base_fn, "atan2f") == 0 ||
+        strcmp(base_fn, "atan2l") == 0) {
+        name = base_fn;
+    } else if (strcmp(base_fn, "__snprintf_chk") == 0) {
+        /* __builtin___snprintf_chk(s, n, flag, bos, fmt, ...):
+         * evaluate flag & bos for side effects, splice them out, and
+         * lower as snprintf(s, n, fmt, ...). */
+        name = "snprintf";
+        ASTRef a0 = node->right;
+        ZeroCCASTNode *n0 = (a0 != AST_NULL) ? zero_cc_ast_get(arena, a0) : NULL;
+        ASTRef a1 = n0 ? n0->next : AST_NULL;
+        ZeroCCASTNode *n1 = (a1 != AST_NULL) ? zero_cc_ast_get(arena, a1) : NULL;
+        ASTRef a2 = n1 ? n1->next : AST_NULL;
+        ZeroCCASTNode *n2 = (a2 != AST_NULL) ? zero_cc_ast_get(arena, a2) : NULL;
+        ASTRef a3 = n2 ? n2->next : AST_NULL;
+        ZeroCCASTNode *n3 = (a3 != AST_NULL) ? zero_cc_ast_get(arena, a3) : NULL;
+        if (n1 && n2 && n3) {
+            (void)lower_expr(c, arena, a2);
+            (void)lower_expr(c, arena, a3);
+            n1 = zero_cc_ast_get(arena, a1);
+            n3 = zero_cc_ast_get(arena, a3);
+            if (n1 && n3) n1->next = n3->next;
+        }
+    } else if (base_fn[0] == '_' && base_fn[1] == '_') {
+        /* FORTIFY-family __builtin___X_chk(args..., bos): when bos
+         * (the LAST argument of this fixed-arity family) folds to
+         * the constant -1, GCC rewrites the call to the plain
+         * X(args...) - no object-size checking is possible. The bos
+         * argument is the __builtin_object_size placeholder and is
+         * dropped unevaluated (GCC computes bos from the dst
+         * argument itself, so the placeholder's side effects do
+         * not run twice - c-torture execute/builtins *chk.c). When
+         * bos is a known size the chk call is kept. The printf
+         * family keeps its existing handling (the __snprintf_chk
+         * branch above; the rest via the general alias below). */
+        static const char *const chk_names[] = {
+            "__memcpy_chk", "__mempcpy_chk", "__memmove_chk",
+            "__memset_chk", "__strcpy_chk", "__stpcpy_chk",
+            "__strcat_chk", "__strncpy_chk", "__stpncpy_chk",
+            "__strncat_chk",
+        };
+        int chk_idx = -1;
+        for (size_t ci = 0; ci < sizeof(chk_names) / sizeof(chk_names[0]); ci++) {
+            if (strcmp(base_fn, chk_names[ci]) == 0) { chk_idx = (int)ci; break; }
+        }
+        if (chk_idx >= 0) {
+            char plain_name[128];
+            snprintf(plain_name, sizeof(plain_name), "%s", base_fn + 2);
+            plain_name[strlen(plain_name) - 4] = '\0'; /* strip _chk */
+            /* The plain name must be a known function (declared or
+             * defined); its function-table entry provides STABLE
+             * name storage - the call IR records the name pointer
+             * during lowering and only copies it into the reloc at
+             * codegen time, so a stack-local would dangle. */
+            ZeroCCFunction *plain_fn = zero_cc_find_function(c, plain_name);
+            ZeroCCASTNode *prev_n = NULL;
+            ASTRef last_ref = AST_NULL;
+            ASTRef a0 = node->right;
+            ZeroCCASTNode *n0 = (a0 != AST_NULL) ? zero_cc_ast_get(arena, a0) : NULL;
+            prev_n = n0;
+            ASTRef cur_ref = n0 ? n0->next : AST_NULL;
+            while (cur_ref != AST_NULL) {
+                ZeroCCASTNode *cur = zero_cc_ast_get(arena, cur_ref);
+                if (!cur) break;
+                if (cur->next == AST_NULL) { last_ref = cur_ref; break; }
+                prev_n = cur;
+                cur_ref = cur->next;
+            }
+            int64_t bos = -2;
+            if (last_ref != AST_NULL && prev_n &&
+                zc_ast_const_eval(c, arena, last_ref, &bos) &&
+                bos == -1 && plain_fn) {
+                prev_n->next = AST_NULL; /* drop the bos placeholder */
+                name = plain_fn->name;
+            } else if (zero_cc_find_function(c, base_fn)) {
+                name = base_fn;
+            } else {
+                name = chk_names[chk_idx];
+            }
+        } else {
+            if (zero_cc_find_function(c, base_fn)) {
+                name = base_fn;
+            }
+        }
+    } else {
+        /* General __builtin_X alias: when the base name X is a
+         * known function (declared or defined), the builtin alias
+         * calls X - GCC's behavior for the `__builtin_strpbrk` /
+         * `__builtin_strcspn` / ... alias family (c-torture
+         * execute/builtins).  Unknown base names keep the literal
+         * `__builtin_X` symbol (implicit-declaration path), except
+         * FORTIFY __X_chk aliases (__sprintf_chk, __vsprintf_chk)
+         * whose library target is always X even when undeclared. */
+        if (zero_cc_find_function(c, base_fn) ||
+            (strncmp(base_fn, "__", 2) == 0 && strstr(base_fn, "_chk") != NULL)) {
+            name = base_fn;
+        }
+    }
+    return name;
+}
+
 int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* Function call - handle float args directly in machine code, int args via IR.
          * The callee may be an identifier (direct call, or indirect through a
@@ -169,148 +317,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
         }
 
-        if (name && strncmp(name, "__builtin_", 10) == 0) {
-            const char *base_fn = name + 10;
-            if (strcmp(base_fn, "memcpy") == 0 || strcmp(base_fn, "memset") == 0 ||
-                strcmp(base_fn, "memmove") == 0 || strcmp(base_fn, "memcmp") == 0 ||
-                strcmp(base_fn, "memchr") == 0 ||
-                strcmp(base_fn, "strlen") == 0 || strcmp(base_fn, "strcmp") == 0 ||
-                strcmp(base_fn, "strncmp") == 0 || strcmp(base_fn, "strcpy") == 0 ||
-                strcmp(base_fn, "strncpy") == 0 || strcmp(base_fn, "strcat") == 0 ||
-                strcmp(base_fn, "strchr") == 0 || strcmp(base_fn, "strrchr") == 0 ||
-                strcmp(base_fn, "strstr") == 0 || strcmp(base_fn, "strdup") == 0 ||
-                strcmp(base_fn, "strndup") == 0 || strcmp(base_fn, "abort") == 0 ||
-                strcmp(base_fn, "exit") == 0 || strcmp(base_fn, "malloc") == 0 ||
-                strcmp(base_fn, "calloc") == 0 || strcmp(base_fn, "realloc") == 0 ||
-                strcmp(base_fn, "free") == 0 || strcmp(base_fn, "printf") == 0 ||
-                strcmp(base_fn, "fprintf") == 0 || strcmp(base_fn, "sprintf") == 0 ||
-                strcmp(base_fn, "snprintf") == 0 || strcmp(base_fn, "puts") == 0 ||
-                strcmp(base_fn, "putchar") == 0 || strcmp(base_fn, "fputc") == 0 ||
-                strcmp(base_fn, "fputs") == 0 || strcmp(base_fn, "sqrt") == 0 ||
-                strcmp(base_fn, "sqrtf") == 0 || strcmp(base_fn, "sqrtl") == 0 ||
-                strcmp(base_fn, "fabsl") == 0 || strcmp(base_fn, "fabsf") == 0 ||
-                strcmp(base_fn, "fabs") == 0 || strcmp(base_fn, "fmax") == 0 ||
-                strcmp(base_fn, "fmaxf") == 0 || strcmp(base_fn, "fmaxl") == 0 ||
-                strcmp(base_fn, "fmin") == 0 || strcmp(base_fn, "fminf") == 0 ||
-                strcmp(base_fn, "fminl") == 0 || strcmp(base_fn, "floor") == 0 ||
-                strcmp(base_fn, "floorf") == 0 || strcmp(base_fn, "floorl") == 0 ||
-                strcmp(base_fn, "ceil") == 0 || strcmp(base_fn, "ceilf") == 0 ||
-                strcmp(base_fn, "ceill") == 0 || strcmp(base_fn, "round") == 0 ||
-                strcmp(base_fn, "roundf") == 0 || strcmp(base_fn, "roundl") == 0 ||
-                strcmp(base_fn, "trunc") == 0 || strcmp(base_fn, "truncf") == 0 ||
-                strcmp(base_fn, "truncl") == 0 || strcmp(base_fn, "fmod") == 0 ||
-                strcmp(base_fn, "fmodf") == 0 || strcmp(base_fn, "fmodl") == 0 ||
-                strcmp(base_fn, "pow") == 0 || strcmp(base_fn, "powf") == 0 ||
-                strcmp(base_fn, "powl") == 0 || strcmp(base_fn, "exp") == 0 ||
-                strcmp(base_fn, "expf") == 0 || strcmp(base_fn, "expl") == 0 ||
-                strcmp(base_fn, "log") == 0 || strcmp(base_fn, "logf") == 0 ||
-                strcmp(base_fn, "logl") == 0 || strcmp(base_fn, "log2") == 0 ||
-                strcmp(base_fn, "log2f") == 0 || strcmp(base_fn, "log2l") == 0 ||
-                strcmp(base_fn, "log10") == 0 || strcmp(base_fn, "log10f") == 0 ||
-                strcmp(base_fn, "log10l") == 0 || strcmp(base_fn, "sin") == 0 ||
-                strcmp(base_fn, "sinf") == 0 || strcmp(base_fn, "sinl") == 0 ||
-                strcmp(base_fn, "cos") == 0 || strcmp(base_fn, "cosf") == 0 ||
-                strcmp(base_fn, "cosl") == 0 || strcmp(base_fn, "tan") == 0 ||
-                strcmp(base_fn, "tanf") == 0 || strcmp(base_fn, "tanl") == 0 ||
-                strcmp(base_fn, "atan2") == 0 || strcmp(base_fn, "atan2f") == 0 ||
-                strcmp(base_fn, "atan2l") == 0) {
-                name = base_fn;
-            } else if (strcmp(base_fn, "__snprintf_chk") == 0) {
-                /* __builtin___snprintf_chk(s, n, flag, bos, fmt, ...):
-                 * evaluate flag & bos for side effects, splice them out, and
-                 * lower as snprintf(s, n, fmt, ...). */
-                name = "snprintf";
-                ASTRef a0 = node->right;
-                ZeroCCASTNode *n0 = (a0 != AST_NULL) ? zero_cc_ast_get(arena, a0) : NULL;
-                ASTRef a1 = n0 ? n0->next : AST_NULL;
-                ZeroCCASTNode *n1 = (a1 != AST_NULL) ? zero_cc_ast_get(arena, a1) : NULL;
-                ASTRef a2 = n1 ? n1->next : AST_NULL;
-                ZeroCCASTNode *n2 = (a2 != AST_NULL) ? zero_cc_ast_get(arena, a2) : NULL;
-                ASTRef a3 = n2 ? n2->next : AST_NULL;
-                ZeroCCASTNode *n3 = (a3 != AST_NULL) ? zero_cc_ast_get(arena, a3) : NULL;
-                if (n1 && n2 && n3) {
-                    (void)lower_expr(c, arena, a2);
-                    (void)lower_expr(c, arena, a3);
-                    n1 = zero_cc_ast_get(arena, a1);
-                    n3 = zero_cc_ast_get(arena, a3);
-                    if (n1 && n3) n1->next = n3->next;
-                }
-            } else if (base_fn[0] == '_' && base_fn[1] == '_') {
-                /* FORTIFY-family __builtin___X_chk(args..., bos): when bos
-                 * (the LAST argument of this fixed-arity family) folds to
-                 * the constant -1, GCC rewrites the call to the plain
-                 * X(args...) - no object-size checking is possible. The bos
-                 * argument is the __builtin_object_size placeholder and is
-                 * dropped unevaluated (GCC computes bos from the dst
-                 * argument itself, so the placeholder's side effects do
-                 * not run twice - c-torture execute/builtins *chk.c). When
-                 * bos is a known size the chk call is kept. The printf
-                 * family keeps its existing handling (the __snprintf_chk
-                 * branch above; the rest via the general alias below). */
-                static const char *const chk_names[] = {
-                    "__memcpy_chk", "__mempcpy_chk", "__memmove_chk",
-                    "__memset_chk", "__strcpy_chk", "__stpcpy_chk",
-                    "__strcat_chk", "__strncpy_chk", "__stpncpy_chk",
-                    "__strncat_chk",
-                };
-                int chk_idx = -1;
-                for (size_t ci = 0; ci < sizeof(chk_names) / sizeof(chk_names[0]); ci++) {
-                    if (strcmp(base_fn, chk_names[ci]) == 0) { chk_idx = (int)ci; break; }
-                }
-                if (chk_idx >= 0) {
-                    char plain_name[128];
-                    snprintf(plain_name, sizeof(plain_name), "%s", base_fn + 2);
-                    plain_name[strlen(plain_name) - 4] = '\0'; /* strip _chk */
-                    /* The plain name must be a known function (declared or
-                     * defined); its function-table entry provides STABLE
-                     * name storage - the call IR records the name pointer
-                     * during lowering and only copies it into the reloc at
-                     * codegen time, so a stack-local would dangle. */
-                    ZeroCCFunction *plain_fn = zero_cc_find_function(c, plain_name);
-                    ZeroCCASTNode *prev_n = NULL;
-                    ASTRef last_ref = AST_NULL;
-                    ASTRef a0 = node->right;
-                    ZeroCCASTNode *n0 = (a0 != AST_NULL) ? zero_cc_ast_get(arena, a0) : NULL;
-                    prev_n = n0;
-                    ASTRef cur_ref = n0 ? n0->next : AST_NULL;
-                    while (cur_ref != AST_NULL) {
-                        ZeroCCASTNode *cur = zero_cc_ast_get(arena, cur_ref);
-                        if (!cur) break;
-                        if (cur->next == AST_NULL) { last_ref = cur_ref; break; }
-                        prev_n = cur;
-                        cur_ref = cur->next;
-                    }
-                    int64_t bos = -2;
-                    if (last_ref != AST_NULL && prev_n &&
-                        zc_ast_const_eval(c, arena, last_ref, &bos) &&
-                        bos == -1 && plain_fn) {
-                        prev_n->next = AST_NULL; /* drop the bos placeholder */
-                        name = plain_fn->name;
-                    } else if (zero_cc_find_function(c, base_fn)) {
-                        name = base_fn;
-                    } else {
-                        name = chk_names[chk_idx];
-                    }
-                } else {
-                    if (zero_cc_find_function(c, base_fn)) {
-                        name = base_fn;
-                    }
-                }
-            } else {
-                /* General __builtin_X alias: when the base name X is a
-                 * known function (declared or defined), the builtin alias
-                 * calls X - GCC's behavior for the `__builtin_strpbrk` /
-                 * `__builtin_strcspn` / ... alias family (c-torture
-                 * execute/builtins).  Unknown base names keep the literal
-                 * `__builtin_X` symbol (implicit-declaration path), except
-                 * FORTIFY __X_chk aliases (__sprintf_chk, __vsprintf_chk)
-                 * whose library target is always X even when undeclared. */
-                if (zero_cc_find_function(c, base_fn) ||
-                    (strncmp(base_fn, "__", 2) == 0 && strstr(base_fn, "_chk") != NULL)) {
-                    name = base_fn;
-                }
-            }
-        }
+        name = lower_call_builtin_alias(c, arena, node, name);
 
         /* Collect argument temps for both integer and FP args */
             ASTRef arg = node->right;
