@@ -35,6 +35,13 @@ typedef struct {
     int64_t init;
 } ZeroCCTLSVar;
 
+/* Sprint 382: JIT run settings, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCJitState {
+    int mode;                             /* 1 when compiling for --run JIT */
+    int argc;                             /* JIT main argc (if >0) */
+    char **argv;                          /* JIT main argv */
+} ZeroCCJitState;
+
 typedef struct ZeroCCCompiler {
     ZeroCCToken *tokens;
     size_t token_count;
@@ -275,7 +282,7 @@ typedef struct ZeroCCCompiler {
     /* Static TLS block (_Thread_local, x86-64).  AOT: .tdata (initialized)
      * followed by .tbss (uninitialized); finalized by the TLS backend after
      * all top-level declarations.  JIT: the block lives in the data section
-     * and TLS variables are ordinary globals (jit_mode = 1). */
+     * and TLS variables are ordinary globals (jit.mode = 1). */
     ZeroCCBuffer tls_data_section;        /* .tdata contents (AOT) */
     size_t tls_bss_size;                  /* .tbss size (AOT) */
     size_t tls_block_align;               /* .tdata/.tbss section alignment */
@@ -292,10 +299,8 @@ typedef struct ZeroCCCompiler {
     size_t tls_var_count;
     /* Backend pointers */
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
-    int jit_mode;                         /* 1 when compiling for --run JIT */
+    ZeroCCJitState jit;                   /* --run JIT settings (mode, argc, argv) */
     bool zerocc_rt_linked;                /* output link includes ZeroCC's runtime ABI */
-    int jit_argc;                         /* JIT main argc (if >0) */
-    char **jit_argv;                      /* JIT main argv */
     int had_error;
     /* Legacy display buffer. Sized to hold a formatted message plus the
      * "(near '<token>')" suffix that diag_report_error_at_token appends

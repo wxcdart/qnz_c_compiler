@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T11:16:36Z
+timestamp: 2026-12-07T11:29:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2383,3 +2383,12 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `ir-and-regalloc.md`
 - Sprint 381: lower_expr_body cases split into lowering/expr/ files
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 382: ZeroCCCompiler jit fields grouped into c->jit (mode, argc, argv)
+
+## 2026-12-07 — Updated `tls-static.md`
+- Sprint 382: ZeroCCCompiler jit fields grouped into c->jit (mode, argc, argv)
+
+## 2026-12-07 — Updated `build-and-verification.md`
+- Sprint 382: ZeroCCCompiler jit fields grouped into c->jit (mode, argc, argv)

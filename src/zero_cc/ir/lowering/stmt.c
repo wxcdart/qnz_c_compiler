@@ -2400,7 +2400,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         if (gsym && (gsym->type.tag == TYPE_STRUCT || gsym->type.tag == TYPE_UNION) &&
             gsym->type.size > 0) {
             int gaddr = zc_alloc_temp(c);
-            if (gsym->is_tls && !c->jit_mode) ir_emit_tls_lea(c, gaddr, gsym->name);
+            if (gsym->is_tls && !c->jit.mode) ir_emit_tls_lea(c, gaddr, gsym->name);
             else ir_emit_mov_global(c, gaddr, gsym->name);
             if (gsym->type.size <= 16) {
                 if (zc_target_traits(c)->struct_units_split_fp &&

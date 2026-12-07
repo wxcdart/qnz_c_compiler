@@ -1932,7 +1932,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             zero_cc_emit_u8(&c->text_section, 0x03); /* shrq $3, %r11 */
             zero_cc_emit_u8(&c->text_section, 0x49);
             zero_cc_emit_u8(&c->text_section, 0xBA);
-            if (c->jit_mode) {
+            if (c->jit.mode) {
                 extern uintptr_t __asan_shadow_offset;
                 uintptr_t s_off_addr = (uintptr_t)&__asan_shadow_offset;
                 zero_cc_emit_u64(&c->text_section, s_off_addr); /* movabsq $&s_off, %r10 */

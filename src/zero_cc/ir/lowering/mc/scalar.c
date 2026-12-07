@@ -250,7 +250,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     me_emit_u8(c, 0x49); me_emit_u8(c, 0xC1); me_emit_u8(c, 0xEB); me_emit_u8(c, 0x03);
                     /* movabsq $&__asan_shadow_offset, %r10 */
                     me_emit_u8(c, 0x49); me_emit_u8(c, 0xBA);
-                    if (c->jit_mode) {
+                    if (c->jit.mode) {
                         extern uintptr_t __asan_shadow_offset;
                         uintptr_t s_off_addr = (uintptr_t)&__asan_shadow_offset;
                         zero_cc_emit_u64(&c->text_section, s_off_addr);

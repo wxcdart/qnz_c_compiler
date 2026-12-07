@@ -156,7 +156,7 @@ void x86_emit_call(ZeroCCCompiler *c, const char *fn_name) {
      * time (is_abs_call reloc). Internal calls stay relative (near the call
      * site). AOT objects keep the relative call + R_X86_64_PLT32 (the host
      * linker uses the PLT for far targets). */
-    if (is_external && c->jit_mode) {
+    if (is_external && c->jit.mode) {
         me_emit_u8(c, 0x49);              /* REX.WR */
         me_emit_u8(c, 0xBB);              /* mov r11, imm64 */
         size_t patch_pos = me_get_offset(c);
@@ -210,7 +210,7 @@ void x86_emit_tail_jmp(ZeroCCCompiler *c, const char *fn_name) {
     ZeroCCFunction *fn = zero_cc_find_function_by_symbol(c, fn_name);
     bool is_external = (!fn || fn->is_prototype);
 
-    if (is_external && c->jit_mode) {
+    if (is_external && c->jit.mode) {
         me_emit_u8(c, 0x49);              /* REX.WR */
         me_emit_u8(c, 0xBB);              /* mov r11, imm64 */
         size_t patch_pos = me_get_offset(c);

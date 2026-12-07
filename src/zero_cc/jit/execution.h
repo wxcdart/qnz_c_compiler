@@ -310,8 +310,8 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
     } else {
         extern char **environ;
         int (*jit_main_args)(int, char **, char **) = (int (*)(int, char **, char **))((char*)mem + main_offset);
-        int argc = c->jit_argc > 0 ? c->jit_argc : 1;
-        char **argv = (c->jit_argc > 0 && c->jit_argv) ? c->jit_argv : default_argv;
+        int argc = c->jit.argc > 0 ? c->jit.argc : 1;
+        char **argv = (c->jit.argc > 0 && c->jit.argv) ? c->jit.argv : default_argv;
         result = jit_main_args(argc, argv, environ);
     }
     if (c->sanitize_address) {

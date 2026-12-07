@@ -437,7 +437,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
         opt_profile_reset();
     }
     /* JIT mode: TLS variables live in the data section (see tls_backend.c) */
-    comp->jit_mode = 1;
+    comp->jit.mode = 1;
 
     zero_cc_compile_c99(comp);
     if (comp->had_error) {
@@ -506,7 +506,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
 
     bool is_jit = (opts->run_mode || (!opts->output_file && !opts->emit_object &&
                                       !opts->emit_asm && !opts->emit_preproc));
-    comp->jit_mode = is_jit ? 1 : 0;
+    comp->jit.mode = is_jit ? 1 : 0;
     comp->lto_mode = true;
     comp->lto_phase = 1;
     comp->tu_index = tu_index;
@@ -576,8 +576,8 @@ static int compile_jit(CompileOptions *opts) {
         if (opts->profile_opts) {
             opt_profile_dump(stderr);
         }
-        base->jit_argc = opts->jit_argc;
-        base->jit_argv = opts->jit_argv;
+        base->jit.argc = opts->jit_argc;
+        base->jit.argv = opts->jit_argv;
         if (opts->profile_generate) {
             __zc_pgo_reset();
             if (opts->profile_generate_path) __zc_pgo_set_file(opts->profile_generate_path);
@@ -597,8 +597,8 @@ static int compile_jit(CompileOptions *opts) {
     if (!comp) {
         return 1;
     }
-    comp->jit_argc = opts->jit_argc;
-    comp->jit_argv = opts->jit_argv;
+    comp->jit.argc = opts->jit_argc;
+    comp->jit.argv = opts->jit_argv;
 
     if (opts->input_count > 1) {
         /* Multi-TU (T1): merge each remaining TU into the first one, then

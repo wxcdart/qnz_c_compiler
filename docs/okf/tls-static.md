@@ -4,7 +4,7 @@ title: Static TLS (_Thread_local) Support
 description: _Thread_local / __thread static variables: the ZeroCCTLSBackend (declare/finalize), OP_TLS_LEA lowering, the initial-exec x86-64 idiom (mov %fs:0 + lea $var@tpoff with R_X86_64_TPOFF32), .tdata/.tbss ELF sections and symbols, and the JIT data-section fallback.
 resource: backend/tls-static
 tags: [tls, thread-local, tdata, tbss, tpoff, x86-64, elf, jit, aot, abi]
-timestamp: 2026-12-07T10:30:38Z
+timestamp: 2026-12-07T11:29:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -47,13 +47,13 @@ rejected with a diagnostic).
   placeholder until finalize).
 - `finalize(c)` (called once at the end of the top-level loop in
   `zero_cc_compile_c99`) packs the block:
-  - **AOT** (`!c->jit_mode`): `.tdata` = initialized variables in declaration
+  - **AOT** (`!c->jit.mode`): `.tdata` = initialized variables in declaration
     order, each aligned to its type alignment; `.tbss` = uninitialized
     variables, aligned relative to the end of `.tdata`. Patches each
     `ZeroCCGlobalVar.data_offset` to its in-block offset, sets
     `c->tls_bss_size` / `c->tls_block_align`, and builds the packed `.tdata`
     image in `c->tls_data_section`.
-  - **JIT** (`c->jit_mode`, set by the driver before compilation): there is no
+  - **JIT** (`c->jit.mode`, set by the driver before compilation): there is no
     thread pointer to speak of, so each variable is appended to the ordinary
     data section (aligned, initial value or zeros written as raw bytes) and
     behaves like a plain global. Codegen therefore uses the normal
@@ -68,7 +68,7 @@ below is x86-64-only in practice.
   `dest = address of TLS variable name`. `imm64` carries the name string.
 - Expression lowering (`src/zero_cc/ir/lowering/expr.c`) routes every
   global address through `ir_emit_global_addr(c, temp, gv)`, which picks
-  `OP_TLS_LEA` when `gv->is_tls && !c->jit_mode` and `OP_MOV_GLOBAL`
+  `OP_TLS_LEA` when `gv->is_tls && !c->jit.mode` and `OP_MOV_GLOBAL`
   otherwise. Loads/stores of the value are the ordinary deref/width-aware
   load+store ops on the address, so narrow types (char/short) and floats work
   without TLS-specific codegen.

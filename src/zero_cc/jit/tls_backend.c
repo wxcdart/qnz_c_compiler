@@ -68,7 +68,7 @@ static int tls_declare(ZeroCCCompiler *c, const char *name,
         c->thread_local_count++;
     }
 
-    if (c->jit_mode) {
+    if (c->jit.mode) {
         /* TLS block == data section: append the variable (aligned),
          * write its initial value (or zero for tbss-style variables). */
         size_t off = (c->data_section.length + align - 1) & ~(align - 1);
@@ -93,7 +93,7 @@ static int tls_declare(ZeroCCCompiler *c, const char *name,
  * in-block offset and builds the .tdata contents. */
 static void tls_finalize(ZeroCCCompiler *c)
 {
-    if (c->jit_mode) return;
+    if (c->jit.mode) return;
 
     /* .tdata/.tbss section alignment: the largest variable alignment.
      * Keeping it small (never above 8) avoids inter-section padding in
