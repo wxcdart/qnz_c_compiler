@@ -806,6 +806,240 @@ static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
     *name_io = name;
 }
 
+/* Sprint 400: complex return: materialize the {real, imag} pair into an aligned stack object and hand back its address. Stores the result temp in *out_temp and returns true when the call returns a _Complex value. */
+static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, int *out_temp) {
+    /* C99 complex return: real in xmm0 (VREG_F0), imaginary in
+    * xmm1 (VREG_F1) for floating, or VREG_0 / (VREG_0, VREG_2) for integer.
+    * Materialize into an aligned stack object
+    * and hand back its ADDRESS (like vector returns). */
+    if (call_ret_type.is_complex) {
+        bool is_fp = (call_ret_type.base && (call_ret_type.base->tag == TYPE_FLOAT || call_ret_type.base->tag == TYPE_DOUBLE));
+        size_t cesz = (call_ret_type.base && call_ret_type.base->size > 0) ? call_ret_type.base->size : (is_fp ? 8 : 4);
+        size_t csz = call_ret_type.size ? call_ret_type.size : cesz * 2;
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        c->loc.stack_frame = (c->loc.stack_frame + (int32_t)csz + 7) & ~7;
+        int32_t cres_off = c->loc.stack_frame;
+        int caddr = zc_alloc_temp(c);
+        ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
+
+        if (is_fp) {
+            /* _Complex long double returns in x87 ST0:ST1 for
+             * external (host-compiled) callees (SysV AMD64 ABI),
+             * but in xmm0:xmm1 for internal zerocc callees
+             * (zerocc's own ABI). */
+            if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
+                /* ST0 (real) at [fp - cres_off], ST1 (imag) at
+                 * [fp - cres_off + 8] (8 bytes above real since the
+                 * frame grows downward). */
+                ir_emit_fstp_m64real(c, -cres_off);           /* real */
+                ir_emit_fstp_m64real(c, -(cres_off - 8));     /* imag */
+                c->expr.is_float = 0;
+                *out_temp = caddr;
+                return true;
+            }
+            if (call_ir_idx < ir_get_count(c)) {
+                /* Keep VREG_F0/VREG_F1 (xmm0/xmm1) live across the call */
+                Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
+                li->label_idx = 0x0100 | (csz & 0xFF);
+            }
+            if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
+                /* psABI: a _Complex float return arrives in ONE
+                 * register: real in the low 32 bits, imaginary in
+                 * the HIGH 32 bits. The 8-byte bit pattern matches
+                 * the {real, imag} object layout, so one 8-byte
+                 * store captures both halves. */
+                ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
+            } else if (cesz == 4) {
+                /* RV32: two registers, float in each low 32. */
+                ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);
+                int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);
+                int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
+                ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
+            } else {
+                ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
+                int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 8);
+                int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
+                ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)VREG_F1);
+            }
+        } else {
+            /* Integer complex return */
+            if (csz > 8) {
+                if (call_ir_idx < ir_get_count(c)) {
+                    Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
+                    li->label_idx = 0x0100 | (csz & 0xFF);
+                }
+                int t0 = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, t0, VREG_0);
+                ir_emit_store(c, t0, BE(c)->fp_reg, -cres_off);
+                int t1 = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, t1, VREG_2);
+                ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + 8);
+            } else {
+                int t0 = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, t0, VREG_0);
+                int a0 = zc_alloc_temp(c);
+                ir_emit_lea(c, a0, BE(c)->fp_reg, -cres_off);
+                if (csz == 1) ir_emit_store_byte(c, t0, a0);
+                else if (csz == 2) ir_emit_store_16(c, t0, a0);
+                else if (csz == 4) ir_emit_store_32(c, t0, a0);
+                else ir_emit_store_64(c, t0, a0);
+            }
+        }
+        c->expr.is_float = 0;
+        *out_temp = caddr;
+        return true;
+    }
+    return false;
+}
+
+/* Sprint 400: 9-16 byte struct return: SSE-class pairs are materialized into a stack object and returned by address, integer pairs stay in the register pair. Stores the result temp in *out_temp and returns true when it applies. */
+static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, int *out_temp) {
+    /* Check if function returns a 9-16 byte struct/union */
+    if (!callee_uses_sret && (call_ret_type.tag == TYPE_STRUCT || call_ret_type.tag == TYPE_UNION) &&
+        call_ret_type.size > 8 && call_ret_type.size <= 16) {
+        TypeInfo *ret_unit_ti = ast_node_get_typeinfo(c, node);
+        bool u0fp = zc_typeinfo_unit_is_fp(ret_unit_ti, 0);
+        bool u1fp = zc_typeinfo_unit_is_fp(ret_unit_ti, 1);
+        if (zc_target_traits(c)->struct_units_split_fp && (u0fp || u1fp)) {
+            /* Sprint 158 (x86-64): an SSE/SSEup 9-16B struct return
+             * arrives in the class register pair - SSE class
+             * (both units FP): XMM0+XMM1; SSEup: the single FP
+             * unit in XMM0 and the integral unit in RAX (System
+             * V: the integer half of a return is always RAX).
+             * Materialize into a stack object and hand back its
+             * ADDRESS (address form, like the >16B sret buffer -
+             * ast_expr_is_struct_addr recognizes the class) so
+             * every consumer (assign/arg/return/member) copies
+             * from memory. The pre-158 all-GPR-pair model broke
+             * gcc interop (test/abi_interop s03_struct16). */
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += (int32_t)((call_ret_type.size + 7) & ~(size_t)7);
+            int32_t res_off = c->loc.stack_frame;
+            int addr = zc_alloc_temp(c);
+            ir_emit_lea(c, addr, BE(c)->fp_reg, -res_off);
+            if (u0fp) {
+                ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)VREG_F0);
+            } else {
+                int t0 = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, t0, VREG_0);
+                ir_emit_store(c, t0, BE(c)->fp_reg, -res_off);
+            }
+            if (call_ret_type.size > 8) {
+                int a2 = zc_alloc_temp(c);
+                ir_emit_lea(c, a2, BE(c)->fp_reg, -res_off + 8);
+                if (u1fp) {
+                    /* SSE class: second unit in XMM1; SSEup:
+                     * the FP unit (whatever position) in XMM0. */
+                    ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)(u0fp ? VREG_F1 : VREG_F0));
+                } else {
+                    /* SSEup return: the integral unit arrives in
+                     * RAX (VREG_0) - System V return rule. */
+                    int t1 = zc_alloc_temp(c);
+                    ir_emit_mov_reg(c, t1, VREG_0);
+                    size_t rem = call_ret_type.size - 8;
+                    if (rem >= 8) {
+                        ir_emit_store(c, t1, BE(c)->fp_reg, -res_off + 8);
+                    } else {
+                        int da = zc_alloc_temp(c);
+                        ir_emit_lea(c, da, BE(c)->fp_reg, -res_off + 8);
+                        zc_store_low_bytes(c, t1, da, rem);
+                    }
+                }
+            }
+            *out_temp = addr;
+            return true;
+        }
+        /* Store struct return info in label_idx: high byte = 1, low byte = size */
+        if (call_ir_idx < ir_get_count(c)) {
+            Instr *last_instr = (Instr*)&ir_get_buffer(c)[call_ir_idx];
+            last_instr->label_idx = 0x0100 | (call_ret_type.size & 0xFF);
+        }
+        /* 9-16 byte struct return uses integer register pair */
+        *out_temp = VREG_0;
+        return true;
+    }
+    return false;
+}
+
+/* Sprint 400: vector return: materialize into an aligned stack temp and hand back its address. Stores the result temp in *out_temp and returns true when it applies. */
+static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, bool callee_is_ms_abi, int *out_temp) {
+    /* Vector return: materialize into an aligned stack temp
+    * object and hand back its ADDRESS (consumers - subscript,
+    * assignment, nested ops - load through it). 9-16B vectors
+    * arrive in the VREG_0/VREG_2 pair; <=8B in VREG_0 alone. */
+    if (!callee_uses_sret && call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
+        ((call_ret_type.size >= 1 && call_ret_type.size <= 16) ||
+         zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||
+         zero_cc_abi_vec512_in_zmm(c, &call_ret_type, callee_is_ms_abi))) {
+        size_t vsz = call_ret_type.size;
+        if (vsz > 16) c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        c->loc.stack_frame = (c->loc.stack_frame + (int32_t)vsz + 7) & ~7;
+        int32_t res_off = c->loc.stack_frame;
+        if (vsz == 32) {
+            /* SysV x86-64 + AVX: returned whole in YMM0 */
+            c->loc.stack_frame = (c->loc.stack_frame + 31) & ~31;
+            res_off = c->loc.stack_frame;
+            int va = zc_alloc_temp(c);
+            ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
+            ir_emit(c, (Instr){.op = OP_V256_STORE, .temp_dest = TEMP_NONE,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)VREG_F0,
+                               .flags_out = 0xFF, .flags_in = 0xFF});
+            *out_temp = va;
+            return true;
+        }
+        if (vsz == 64) {
+            /* SysV x86-64 + AVX-512F: returned whole in ZMM0 */
+            c->loc.stack_frame = (c->loc.stack_frame + 63) & ~63;
+            res_off = c->loc.stack_frame;
+            int va = zc_alloc_temp(c);
+            ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
+            ir_emit(c, (Instr){.op = OP_V512_STORE, .temp_dest = TEMP_NONE,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)VREG_F0,
+                               .flags_out = 0xFF, .flags_in = 0xFF});
+            *out_temp = va;
+            return true;
+        }
+        if (vsz == 16 && !callee_is_ms_abi &&
+            zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
+            /* SysV x86-64: a 16-byte vector (__m128 & co) is
+             * returned whole in XMM0 (SSE class). */
+            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+            res_off = c->loc.stack_frame;
+            int va = zc_alloc_temp(c);
+            ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
+            ir_emit_vstore(c, (uint32_t)va, (uint32_t)VREG_F0);
+            *out_temp = va;
+            return true;
+        }
+        if (vsz > 8) {
+            if (call_ir_idx < ir_get_count(c)) {
+                Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
+                li->label_idx = 0x0100 | (call_ret_type.size & 0xFF);
+            }
+            int t0 = zc_alloc_temp(c);
+            ir_emit_mov_reg(c, t0, VREG_0);
+            ir_emit_store(c, t0, BE(c)->fp_reg, -res_off);
+            int t1 = zc_alloc_temp(c);
+            ir_emit_mov_reg(c, t1, VREG_2);
+            ir_emit_store(c, t1, BE(c)->fp_reg, -res_off + 8);
+        } else {
+            int t0 = zc_alloc_temp(c);
+            ir_emit_mov_reg(c, t0, VREG_0);
+            int a0 = zc_alloc_temp(c);
+            ir_emit_lea(c, a0, BE(c)->fp_reg, -res_off);
+            if (vsz == 1) ir_emit_store_byte(c, t0, a0);
+            else if (vsz == 2) ir_emit_store_16(c, t0, a0);
+            else if (vsz == 4) ir_emit_store_32(c, t0, a0);
+            else ir_emit_store_64(c, t0, a0);
+        }
+        int addr = zc_alloc_temp(c);
+        ir_emit_lea(c, addr, BE(c)->fp_reg, -res_off);
+        *out_temp = addr;
+        return true;
+    }
+    return false;
+}
+
 int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* Function call - handle float args directly in machine code, int args via IR.
          * The callee may be an identifier (direct call, or indirect through a
@@ -2988,84 +3222,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
             }
 
-            /* C99 complex return: real in xmm0 (VREG_F0), imaginary in
-             * xmm1 (VREG_F1) for floating, or VREG_0 / (VREG_0, VREG_2) for integer.
-             * Materialize into an aligned stack object
-             * and hand back its ADDRESS (like vector returns). */
-            if (call_ret_type.is_complex) {
-                bool is_fp = (call_ret_type.base && (call_ret_type.base->tag == TYPE_FLOAT || call_ret_type.base->tag == TYPE_DOUBLE));
-                size_t cesz = (call_ret_type.base && call_ret_type.base->size > 0) ? call_ret_type.base->size : (is_fp ? 8 : 4);
-                size_t csz = call_ret_type.size ? call_ret_type.size : cesz * 2;
-                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)csz + 7) & ~7;
-                int32_t cres_off = c->loc.stack_frame;
-                int caddr = zc_alloc_temp(c);
-                ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
-
-                if (is_fp) {
-                    /* _Complex long double returns in x87 ST0:ST1 for
-                     * external (host-compiled) callees (SysV AMD64 ABI),
-                     * but in xmm0:xmm1 for internal zerocc callees
-                     * (zerocc's own ABI). */
-                    if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
-                        /* ST0 (real) at [fp - cres_off], ST1 (imag) at
-                         * [fp - cres_off + 8] (8 bytes above real since the
-                         * frame grows downward). */
-                        ir_emit_fstp_m64real(c, -cres_off);           /* real */
-                        ir_emit_fstp_m64real(c, -(cres_off - 8));     /* imag */
-                        c->expr.is_float = 0;
-                        return caddr;
-                    }
-                    if (call_ir_idx < ir_get_count(c)) {
-                        /* Keep VREG_F0/VREG_F1 (xmm0/xmm1) live across the call */
-                        Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                        li->label_idx = 0x0100 | (csz & 0xFF);
-                    }
-                    if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
-                        /* psABI: a _Complex float return arrives in ONE
-                         * register: real in the low 32 bits, imaginary in
-                         * the HIGH 32 bits. The 8-byte bit pattern matches
-                         * the {real, imag} object layout, so one 8-byte
-                         * store captures both halves. */
-                        ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
-                    } else if (cesz == 4) {
-                        /* RV32: two registers, float in each low 32. */
-                        ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);
-                        int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);
-                        int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                        ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
-                    } else {
-                        ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
-                        int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 8);
-                        int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                        ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)VREG_F1);
-                    }
-                } else {
-                    /* Integer complex return */
-                    if (csz > 8) {
-                        if (call_ir_idx < ir_get_count(c)) {
-                            Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                            li->label_idx = 0x0100 | (csz & 0xFF);
-                        }
-                        int t0 = zc_alloc_temp(c);
-                        ir_emit_mov_reg(c, t0, VREG_0);
-                        ir_emit_store(c, t0, BE(c)->fp_reg, -cres_off);
-                        int t1 = zc_alloc_temp(c);
-                        ir_emit_mov_reg(c, t1, VREG_2);
-                        ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + 8);
-                    } else {
-                        int t0 = zc_alloc_temp(c);
-                        ir_emit_mov_reg(c, t0, VREG_0);
-                        int a0 = zc_alloc_temp(c);
-                        ir_emit_lea(c, a0, BE(c)->fp_reg, -cres_off);
-                        if (csz == 1) ir_emit_store_byte(c, t0, a0);
-                        else if (csz == 2) ir_emit_store_16(c, t0, a0);
-                        else if (csz == 4) ir_emit_store_32(c, t0, a0);
-                        else ir_emit_store_64(c, t0, a0);
-                    }
-                }
-                c->expr.is_float = 0;
-                return caddr;
+            {
+                int ret_temp_rt = 0;
+                if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, callee_uses_x87_long_double_abi, &ret_temp_rt)) return ret_temp_rt;
             }
 
             if (call_ret_type.is_half && call_ret_type.size == 2 &&
@@ -3198,138 +3357,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             c->expr.is_float = 0;
 
-            /* Vector return: materialize into an aligned stack temp
-             * object and hand back its ADDRESS (consumers - subscript,
-             * assignment, nested ops - load through it). 9-16B vectors
-             * arrive in the VREG_0/VREG_2 pair; <=8B in VREG_0 alone. */
-            if (!callee_uses_sret && call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
-                ((call_ret_type.size >= 1 && call_ret_type.size <= 16) ||
-                 zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||
-                 zero_cc_abi_vec512_in_zmm(c, &call_ret_type, callee_is_ms_abi))) {
-                size_t vsz = call_ret_type.size;
-                if (vsz > 16) c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)vsz + 7) & ~7;
-                int32_t res_off = c->loc.stack_frame;
-                if (vsz == 32) {
-                    /* SysV x86-64 + AVX: returned whole in YMM0 */
-                    c->loc.stack_frame = (c->loc.stack_frame + 31) & ~31;
-                    res_off = c->loc.stack_frame;
-                    int va = zc_alloc_temp(c);
-                    ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
-                    ir_emit(c, (Instr){.op = OP_V256_STORE, .temp_dest = TEMP_NONE,
-                                       .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)VREG_F0,
-                                       .flags_out = 0xFF, .flags_in = 0xFF});
-                    return va;
-                }
-                if (vsz == 64) {
-                    /* SysV x86-64 + AVX-512F: returned whole in ZMM0 */
-                    c->loc.stack_frame = (c->loc.stack_frame + 63) & ~63;
-                    res_off = c->loc.stack_frame;
-                    int va = zc_alloc_temp(c);
-                    ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
-                    ir_emit(c, (Instr){.op = OP_V512_STORE, .temp_dest = TEMP_NONE,
-                                       .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)VREG_F0,
-                                       .flags_out = 0xFF, .flags_in = 0xFF});
-                    return va;
-                }
-                if (vsz == 16 && !callee_is_ms_abi &&
-                    zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
-                    /* SysV x86-64: a 16-byte vector (__m128 & co) is
-                     * returned whole in XMM0 (SSE class). */
-                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                    res_off = c->loc.stack_frame;
-                    int va = zc_alloc_temp(c);
-                    ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
-                    ir_emit_vstore(c, (uint32_t)va, (uint32_t)VREG_F0);
-                    return va;
-                }
-                if (vsz > 8) {
-                    if (call_ir_idx < ir_get_count(c)) {
-                        Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                        li->label_idx = 0x0100 | (call_ret_type.size & 0xFF);
-                    }
-                    int t0 = zc_alloc_temp(c);
-                    ir_emit_mov_reg(c, t0, VREG_0);
-                    ir_emit_store(c, t0, BE(c)->fp_reg, -res_off);
-                    int t1 = zc_alloc_temp(c);
-                    ir_emit_mov_reg(c, t1, VREG_2);
-                    ir_emit_store(c, t1, BE(c)->fp_reg, -res_off + 8);
-                } else {
-                    int t0 = zc_alloc_temp(c);
-                    ir_emit_mov_reg(c, t0, VREG_0);
-                    int a0 = zc_alloc_temp(c);
-                    ir_emit_lea(c, a0, BE(c)->fp_reg, -res_off);
-                    if (vsz == 1) ir_emit_store_byte(c, t0, a0);
-                    else if (vsz == 2) ir_emit_store_16(c, t0, a0);
-                    else if (vsz == 4) ir_emit_store_32(c, t0, a0);
-                    else ir_emit_store_64(c, t0, a0);
-                }
-                int addr = zc_alloc_temp(c);
-                ir_emit_lea(c, addr, BE(c)->fp_reg, -res_off);
-                return addr;
+            {
+                int ret_temp_rt = 0;
+                if (lower_call_vector_ret(c, call_ret_type, call_ir_idx, callee_uses_sret, callee_is_ms_abi, &ret_temp_rt)) return ret_temp_rt;
             }
 
-            /* Check if function returns a 9-16 byte struct/union */
-            if (!callee_uses_sret && (call_ret_type.tag == TYPE_STRUCT || call_ret_type.tag == TYPE_UNION) &&
-                call_ret_type.size > 8 && call_ret_type.size <= 16) {
-                TypeInfo *ret_unit_ti = ast_node_get_typeinfo(c, node);
-                bool u0fp = zc_typeinfo_unit_is_fp(ret_unit_ti, 0);
-                bool u1fp = zc_typeinfo_unit_is_fp(ret_unit_ti, 1);
-                if (zc_target_traits(c)->struct_units_split_fp && (u0fp || u1fp)) {
-                    /* Sprint 158 (x86-64): an SSE/SSEup 9-16B struct return
-                     * arrives in the class register pair - SSE class
-                     * (both units FP): XMM0+XMM1; SSEup: the single FP
-                     * unit in XMM0 and the integral unit in RAX (System
-                     * V: the integer half of a return is always RAX).
-                     * Materialize into a stack object and hand back its
-                     * ADDRESS (address form, like the >16B sret buffer -
-                     * ast_expr_is_struct_addr recognizes the class) so
-                     * every consumer (assign/arg/return/member) copies
-                     * from memory. The pre-158 all-GPR-pair model broke
-                     * gcc interop (test/abi_interop s03_struct16). */
-                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                    c->loc.stack_frame += (int32_t)((call_ret_type.size + 7) & ~(size_t)7);
-                    int32_t res_off = c->loc.stack_frame;
-                    int addr = zc_alloc_temp(c);
-                    ir_emit_lea(c, addr, BE(c)->fp_reg, -res_off);
-                    if (u0fp) {
-                        ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)VREG_F0);
-                    } else {
-                        int t0 = zc_alloc_temp(c);
-                        ir_emit_mov_reg(c, t0, VREG_0);
-                        ir_emit_store(c, t0, BE(c)->fp_reg, -res_off);
-                    }
-                    if (call_ret_type.size > 8) {
-                        int a2 = zc_alloc_temp(c);
-                        ir_emit_lea(c, a2, BE(c)->fp_reg, -res_off + 8);
-                        if (u1fp) {
-                            /* SSE class: second unit in XMM1; SSEup:
-                             * the FP unit (whatever position) in XMM0. */
-                            ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)(u0fp ? VREG_F1 : VREG_F0));
-                        } else {
-                            /* SSEup return: the integral unit arrives in
-                             * RAX (VREG_0) - System V return rule. */
-                            int t1 = zc_alloc_temp(c);
-                            ir_emit_mov_reg(c, t1, VREG_0);
-                            size_t rem = call_ret_type.size - 8;
-                            if (rem >= 8) {
-                                ir_emit_store(c, t1, BE(c)->fp_reg, -res_off + 8);
-                            } else {
-                                int da = zc_alloc_temp(c);
-                                ir_emit_lea(c, da, BE(c)->fp_reg, -res_off + 8);
-                                zc_store_low_bytes(c, t1, da, rem);
-                            }
-                        }
-                    }
-                    return addr;
-                }
-                /* Store struct return info in label_idx: high byte = 1, low byte = size */
-                if (call_ir_idx < ir_get_count(c)) {
-                    Instr *last_instr = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                    last_instr->label_idx = 0x0100 | (call_ret_type.size & 0xFF);
-                }
-                /* 9-16 byte struct return uses integer register pair */
-                return VREG_0;
+            {
+                int ret_temp_rt = 0;
+                if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, &ret_temp_rt)) return ret_temp_rt;
             }
 
             /* If function returns >16 byte struct, return pointer to allocated buffer */

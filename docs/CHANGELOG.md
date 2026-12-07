@@ -35,6 +35,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 376, 381: AST lowering moved to `src/zero_cc/ir/lowering/`, and `lower_expr_body` cases split into `lowering/expr/`.
 - Sprint 382 to 389, 391 to 395: the ZeroCCCompiler struct is split into 13 field groups: `c->jit`, `dwarf`, `asm_st`, `diag`, `pend`, `expr`, `loc`, `ir`, `opts`, `tgt`, `out`, `syms`, `lex`. Same machine code, with the corpus compare at 0 diffs.
 - Sprint 396 to 398: `lower_expr_call` split. `lower_call_builtin_alias`, `lower_call_try_inline` and `lower_call_specialize` are extracted (3,200 to 2,573 lines).
+- Sprint 400: the complex, vector and 9-16 byte struct return-shaping blocks of `lower_expr_call` are extracted into `lower_call_complex_ret`, `lower_call_vector_ret` and `lower_call_small_struct_ret`. Output unchanged (corpus compare 0 diffs).
 
 **Docs**
 - Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.
