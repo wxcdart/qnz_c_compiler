@@ -124,15 +124,15 @@ static CtfResult ctfe_eval_decl(ZeroCCCompiler *c, size_t *pos, size_t end) {
     r.kind = CTF_NORMAL;
     r.val = zc_cv_int(0);
 
-    while (*pos < end && (c->tokens[*pos].type == TK_CONSTEXPR ||
-                          c->tokens[*pos].type == TK_CONST ||
-                          c->tokens[*pos].type == TK_VOLATILE ||
-                          c->tokens[*pos].type == TK_RESTRICT)) {
+    while (*pos < end && (c->lex.tokens[*pos].type == TK_CONSTEXPR ||
+                          c->lex.tokens[*pos].type == TK_CONST ||
+                          c->lex.tokens[*pos].type == TK_VOLATILE ||
+                          c->lex.tokens[*pos].type == TK_RESTRICT)) {
         (*pos)++;
     }
     bool is_auto = false;
     ZeroCCType base_ty = zero_cc_type_int();
-    if (*pos < end && c->tokens[*pos].type == TK_AUTO) {
+    if (*pos < end && c->lex.tokens[*pos].type == TK_AUTO) {
         is_auto = true;
         (*pos)++;
     } else if (*pos < end && zero_cc_tok_is_type_start(c, *pos)) {
@@ -140,84 +140,84 @@ static CtfResult ctfe_eval_decl(ZeroCCCompiler *c, size_t *pos, size_t end) {
         /* Walk back over any trailing '*' consumed by parse_type_name_at_pos
          * so each comma-separated declarator parses its own pointer stars. */
         while (base_ty.tag == TYPE_PTR && base_ty.base &&
-               *pos > 0 && c->tokens[*pos - 1].type == TK_STAR) {
+               *pos > 0 && c->lex.tokens[*pos - 1].type == TK_STAR) {
             base_ty = *base_ty.base;
             (*pos)--;
         }
     } else {
-        while (*pos < end && c->tokens[*pos].type != TK_IDENT &&
-               c->tokens[*pos].type != TK_STAR &&
-               c->tokens[*pos].type != TK_SEMI) {
+        while (*pos < end && c->lex.tokens[*pos].type != TK_IDENT &&
+               c->lex.tokens[*pos].type != TK_STAR &&
+               c->lex.tokens[*pos].type != TK_SEMI) {
             (*pos)++;
         }
     }
 
-    while (*pos < end && c->tokens[*pos].type != TK_SEMI) {
+    while (*pos < end && c->lex.tokens[*pos].type != TK_SEMI) {
         ZeroCCType decl_ty = base_ty;
-        while (*pos < end && (c->tokens[*pos].type == TK_STAR ||
-                              c->tokens[*pos].type == TK_CONST ||
-                              c->tokens[*pos].type == TK_VOLATILE ||
-                              c->tokens[*pos].type == TK_RESTRICT)) {
-            if (c->tokens[*pos].type == TK_STAR) {
+        while (*pos < end && (c->lex.tokens[*pos].type == TK_STAR ||
+                              c->lex.tokens[*pos].type == TK_CONST ||
+                              c->lex.tokens[*pos].type == TK_VOLATILE ||
+                              c->lex.tokens[*pos].type == TK_RESTRICT)) {
+            if (c->lex.tokens[*pos].type == TK_STAR) {
                 decl_ty = zero_cc_type_ptr(&decl_ty);
             }
             (*pos)++;
         }
-        if (*pos >= end || c->tokens[*pos].type != TK_IDENT) {
-            while (*pos < end && c->tokens[*pos].type != TK_SEMI) (*pos)++;
+        if (*pos >= end || c->lex.tokens[*pos].type != TK_IDENT) {
+            while (*pos < end && c->lex.tokens[*pos].type != TK_SEMI) (*pos)++;
             break;
         }
-        const char *name = c->tokens[*pos].str_val;
+        const char *name = c->lex.tokens[*pos].str_val;
         (*pos)++;
 
         bool is_array = false;
         int64_t array_len = -1;
-        if (*pos < end && c->tokens[*pos].type == TK_LBRACKET) {
+        if (*pos < end && c->lex.tokens[*pos].type == TK_LBRACKET) {
             is_array = true;
             (*pos)++; /* consume '[' */
-            if (*pos < end && c->tokens[*pos].type != TK_RBRACKET) {
-                size_t saved = c->token_pos;
-                c->token_pos = *pos;
-                ZCConstVal dim_v = parse_conditional(c, &c->token_pos);
-                *pos = c->token_pos;
-                c->token_pos = saved;
+            if (*pos < end && c->lex.tokens[*pos].type != TK_RBRACKET) {
+                size_t saved = c->lex.token_pos;
+                c->lex.token_pos = *pos;
+                ZCConstVal dim_v = parse_conditional(c, &c->lex.token_pos);
+                *pos = c->lex.token_pos;
+                c->lex.token_pos = saved;
                 array_len = dim_v.i;
             }
-            if (*pos < end && c->tokens[*pos].type == TK_RBRACKET) (*pos)++;
+            if (*pos < end && c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
         }
 
         if (is_array) {
             uint32_t esz = (decl_ty.size > 0) ? (uint32_t)decl_ty.size : 4;
             uint8_t etag = (uint8_t)decl_ty.tag;
             uint8_t *buf = NULL;
-            if (*pos < end && c->tokens[*pos].type == TK_ASSIGN) {
+            if (*pos < end && c->lex.tokens[*pos].type == TK_ASSIGN) {
                 (*pos)++; /* consume '=' */
-                if (*pos < end && c->tokens[*pos].type == TK_STRING && esz == 1) {
-                    size_t saved = c->token_pos;
-                    c->token_pos = *pos;
-                    ZCConstVal sv = parse_primary(c, &c->token_pos);
-                    *pos = c->token_pos;
-                    c->token_pos = saved;
+                if (*pos < end && c->lex.tokens[*pos].type == TK_STRING && esz == 1) {
+                    size_t saved = c->lex.token_pos;
+                    c->lex.token_pos = *pos;
+                    ZCConstVal sv = parse_primary(c, &c->lex.token_pos);
+                    *pos = c->lex.token_pos;
+                    c->lex.token_pos = saved;
                     const char *str = sv.ptr ? (const char *)sv.ptr : "";
                     size_t slen = strlen(str) + 1;
                     size_t total_elems = (array_len > 0) ? (size_t)array_len : slen;
                     buf = (uint8_t *)calloc(total_elems > 0 ? total_elems : 1, 1);
                     size_t copy_n = (slen < total_elems) ? slen : total_elems;
                     memcpy(buf, str, copy_n);
-                } else if (*pos < end && c->tokens[*pos].type == TK_LBRACE) {
+                } else if (*pos < end && c->lex.tokens[*pos].type == TK_LBRACE) {
                     (*pos)++; /* consume '{' */
                     ZCConstVal elems[256];
                     size_t ecnt = 0;
-                    while (*pos < end && c->tokens[*pos].type != TK_RBRACE) {
-                        size_t saved = c->token_pos;
-                        c->token_pos = *pos;
-                        ZCConstVal ev = parse_conditional(c, &c->token_pos);
-                        *pos = c->token_pos;
-                        c->token_pos = saved;
+                    while (*pos < end && c->lex.tokens[*pos].type != TK_RBRACE) {
+                        size_t saved = c->lex.token_pos;
+                        c->lex.token_pos = *pos;
+                        ZCConstVal ev = parse_conditional(c, &c->lex.token_pos);
+                        *pos = c->lex.token_pos;
+                        c->lex.token_pos = saved;
                         if (ecnt < 256) elems[ecnt++] = ev;
-                        if (*pos < end && c->tokens[*pos].type == TK_COMMA) (*pos)++;
+                        if (*pos < end && c->lex.tokens[*pos].type == TK_COMMA) (*pos)++;
                     }
-                    if (*pos < end && c->tokens[*pos].type == TK_RBRACE) (*pos)++;
+                    if (*pos < end && c->lex.tokens[*pos].type == TK_RBRACE) (*pos)++;
                     size_t total_elems = (array_len > 0 && (size_t)array_len > ecnt)
                                          ? (size_t)array_len : (ecnt > 0 ? ecnt : 1);
                     buf = (uint8_t *)calloc(total_elems, esz);
@@ -239,20 +239,20 @@ static CtfResult ctfe_eval_decl(ZeroCCCompiler *c, size_t *pos, size_t end) {
                                               (decl_ty.base && decl_ty.base->size > 0) ? (uint32_t)decl_ty.base->size : 1,
                                               (decl_ty.base) ? (uint8_t)decl_ty.base->tag : TYPE_INT8)
                                   : zc_cv_int(0);
-            if (*pos < end && c->tokens[*pos].type == TK_ASSIGN) {
+            if (*pos < end && c->lex.tokens[*pos].type == TK_ASSIGN) {
                 (*pos)++; /* consume '=' */
-                bool braced = (*pos < end && c->tokens[*pos].type == TK_LBRACE);
+                bool braced = (*pos < end && c->lex.tokens[*pos].type == TK_LBRACE);
                 if (braced) (*pos)++;
-                if (!braced || (*pos < end && c->tokens[*pos].type != TK_RBRACE)) {
-                    size_t saved = c->token_pos;
-                    c->token_pos = *pos;
-                    init_val = parse_conditional(c, &c->token_pos);
-                    *pos = c->token_pos;
-                    c->token_pos = saved;
+                if (!braced || (*pos < end && c->lex.tokens[*pos].type != TK_RBRACE)) {
+                    size_t saved = c->lex.token_pos;
+                    c->lex.token_pos = *pos;
+                    init_val = parse_conditional(c, &c->lex.token_pos);
+                    *pos = c->lex.token_pos;
+                    c->lex.token_pos = saved;
                 }
                 if (braced) {
-                    if (*pos < end && c->tokens[*pos].type == TK_COMMA) (*pos)++;
-                    if (*pos < end && c->tokens[*pos].type == TK_RBRACE) (*pos)++;
+                    if (*pos < end && c->lex.tokens[*pos].type == TK_COMMA) (*pos)++;
+                    if (*pos < end && c->lex.tokens[*pos].type == TK_RBRACE) (*pos)++;
                 }
                 if (!is_auto) {
                     init_val = zc_cv_cast(init_val, decl_ty);
@@ -268,14 +268,14 @@ static CtfResult ctfe_eval_decl(ZeroCCCompiler *c, size_t *pos, size_t end) {
                                     (uint8_t)init_val.kind, esz, etag, NULL);
         }
 
-        if (*pos < end && c->tokens[*pos].type == TK_COMMA) {
+        if (*pos < end && c->lex.tokens[*pos].type == TK_COMMA) {
             (*pos)++;
             continue;
         }
         break;
     }
 
-    if (*pos < end && c->tokens[*pos].type == TK_SEMI) {
+    if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) {
         (*pos)++;
     }
     return r;
@@ -286,20 +286,20 @@ static CtfResult ctfe_eval_expr_stmt(ZeroCCCompiler *c, size_t *pos, size_t end)
     CtfResult r;
     r.kind = CTF_NORMAL;
     r.val = zc_cv_int(0);
-    if (*pos < end && c->tokens[*pos].type == TK_SEMI) {
+    if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) {
         (*pos)++;
         return r;
     }
-    size_t saved = c->token_pos;
-    c->token_pos = *pos;
-    (void)parse_conditional(c, &c->token_pos);
-    while (c->token_pos < end && c->tokens[c->token_pos].type == TK_COMMA) {
-        c->token_pos++;
-        (void)parse_conditional(c, &c->token_pos);
+    size_t saved = c->lex.token_pos;
+    c->lex.token_pos = *pos;
+    (void)parse_conditional(c, &c->lex.token_pos);
+    while (c->lex.token_pos < end && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+        c->lex.token_pos++;
+        (void)parse_conditional(c, &c->lex.token_pos);
     }
-    *pos = c->token_pos;
-    c->token_pos = saved;
-    if (*pos < end && c->tokens[*pos].type == TK_SEMI) (*pos)++;
+    *pos = c->lex.token_pos;
+    c->lex.token_pos = saved;
+    if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) (*pos)++;
     return r;
 }
 
@@ -312,14 +312,14 @@ static CtfResult ctfe_eval_block(ZeroCCCompiler *c, size_t *pos, size_t end) {
     (*pos)++; /* consume '{' */
     ctfe_push_scope(c);
 
-    while (*pos < end && c->tokens[*pos].type != TK_RBRACE) {
+    while (*pos < end && c->lex.tokens[*pos].type != TK_RBRACE) {
         size_t prev_pos = *pos;
         r = ctfe_eval_stmt(c, pos, end);
         if (r.kind != CTF_NORMAL) {
             int depth = 1;
             while (*pos < end && depth > 0) {
-                if (c->tokens[*pos].type == TK_LBRACE) depth++;
-                else if (c->tokens[*pos].type == TK_RBRACE) {
+                if (c->lex.tokens[*pos].type == TK_LBRACE) depth++;
+                else if (c->lex.tokens[*pos].type == TK_RBRACE) {
                     depth--;
                     if (depth == 0) break;
                 }
@@ -332,7 +332,7 @@ static CtfResult ctfe_eval_block(ZeroCCCompiler *c, size_t *pos, size_t end) {
 
     ctfe_pop_scope(c);
 
-    if (*pos < end && c->tokens[*pos].type == TK_RBRACE) (*pos)++; /* consume '}' */
+    if (*pos < end && c->lex.tokens[*pos].type == TK_RBRACE) (*pos)++; /* consume '}' */
     return r;
 }
 
@@ -343,86 +343,86 @@ static CtfResult ctfe_eval_if(ZeroCCCompiler *c, size_t *pos, size_t end) {
     r.val = zc_cv_int(0);
 
     (*pos)++; /* consume 'if' */
-    if (*pos < end && c->tokens[*pos].type == TK_LPAREN) (*pos)++;
-    size_t saved = c->token_pos;
-    c->token_pos = *pos;
-    ZCConstVal cond = parse_conditional(c, &c->token_pos);
-    *pos = c->token_pos;
-    c->token_pos = saved;
-    if (*pos < end && c->tokens[*pos].type == TK_RPAREN) (*pos)++;
+    if (*pos < end && c->lex.tokens[*pos].type == TK_LPAREN) (*pos)++;
+    size_t saved = c->lex.token_pos;
+    c->lex.token_pos = *pos;
+    ZCConstVal cond = parse_conditional(c, &c->lex.token_pos);
+    *pos = c->lex.token_pos;
+    c->lex.token_pos = saved;
+    if (*pos < end && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
 
     if (zc_cv_is_true(cond)) {
-        if (*pos < end && c->tokens[*pos].type == TK_LBRACE) {
+        if (*pos < end && c->lex.tokens[*pos].type == TK_LBRACE) {
             r = ctfe_eval_block(c, pos, end);
         } else {
             r = ctfe_eval_stmt(c, pos, end);
         }
-        if (r.kind == CTF_NORMAL && *pos < end && c->tokens[*pos].type == TK_ELSE) {
+        if (r.kind == CTF_NORMAL && *pos < end && c->lex.tokens[*pos].type == TK_ELSE) {
             (*pos)++; /* consume 'else' */
-            if (*pos < end && c->tokens[*pos].type == TK_LBRACE) {
+            if (*pos < end && c->lex.tokens[*pos].type == TK_LBRACE) {
                 int depth = 1;
                 (*pos)++;
                 while (*pos < end && depth > 0) {
-                    if (c->tokens[*pos].type == TK_LBRACE) depth++;
-                    else if (c->tokens[*pos].type == TK_RBRACE) depth--;
+                    if (c->lex.tokens[*pos].type == TK_LBRACE) depth++;
+                    else if (c->lex.tokens[*pos].type == TK_RBRACE) depth--;
                     (*pos)++;
                 }
             } else {
                 while (*pos < end &&
-                       c->tokens[*pos].type != TK_SEMI &&
-                       c->tokens[*pos].type != TK_RBRACE) {
-                    if (c->tokens[*pos].type == TK_LPAREN ||
-                        c->tokens[*pos].type == TK_LBRACE) {
+                       c->lex.tokens[*pos].type != TK_SEMI &&
+                       c->lex.tokens[*pos].type != TK_RBRACE) {
+                    if (c->lex.tokens[*pos].type == TK_LPAREN ||
+                        c->lex.tokens[*pos].type == TK_LBRACE) {
                         int depth = 1;
                         (*pos)++;
                         while (*pos < end && depth > 0) {
-                            if (c->tokens[*pos].type == TK_LPAREN ||
-                                c->tokens[*pos].type == TK_LBRACE) depth++;
-                            else if (c->tokens[*pos].type == TK_RPAREN ||
-                                     c->tokens[*pos].type == TK_RBRACE) depth--;
+                            if (c->lex.tokens[*pos].type == TK_LPAREN ||
+                                c->lex.tokens[*pos].type == TK_LBRACE) depth++;
+                            else if (c->lex.tokens[*pos].type == TK_RPAREN ||
+                                     c->lex.tokens[*pos].type == TK_RBRACE) depth--;
                             (*pos)++;
                         }
                     } else {
                         (*pos)++;
                     }
                 }
-                if (*pos < end && c->tokens[*pos].type == TK_SEMI) (*pos)++;
+                if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) (*pos)++;
             }
         }
     } else {
-        if (*pos < end && c->tokens[*pos].type == TK_LBRACE) {
+        if (*pos < end && c->lex.tokens[*pos].type == TK_LBRACE) {
             int depth = 1;
             (*pos)++;
             while (*pos < end && depth > 0) {
-                if (c->tokens[*pos].type == TK_LBRACE) depth++;
-                else if (c->tokens[*pos].type == TK_RBRACE) depth--;
+                if (c->lex.tokens[*pos].type == TK_LBRACE) depth++;
+                else if (c->lex.tokens[*pos].type == TK_RBRACE) depth--;
                 (*pos)++;
             }
         } else {
             while (*pos < end &&
-                   c->tokens[*pos].type != TK_SEMI &&
-                   c->tokens[*pos].type != TK_RBRACE &&
-                   c->tokens[*pos].type != TK_ELSE) {
-                if (c->tokens[*pos].type == TK_LPAREN ||
-                    c->tokens[*pos].type == TK_LBRACE) {
+                   c->lex.tokens[*pos].type != TK_SEMI &&
+                   c->lex.tokens[*pos].type != TK_RBRACE &&
+                   c->lex.tokens[*pos].type != TK_ELSE) {
+                if (c->lex.tokens[*pos].type == TK_LPAREN ||
+                    c->lex.tokens[*pos].type == TK_LBRACE) {
                     int depth = 1;
                     (*pos)++;
                     while (*pos < end && depth > 0) {
-                        if (c->tokens[*pos].type == TK_LPAREN ||
-                            c->tokens[*pos].type == TK_LBRACE) depth++;
-                        else if (c->tokens[*pos].type == TK_RPAREN ||
-                                 c->tokens[*pos].type == TK_RBRACE) depth--;
+                        if (c->lex.tokens[*pos].type == TK_LPAREN ||
+                            c->lex.tokens[*pos].type == TK_LBRACE) depth++;
+                        else if (c->lex.tokens[*pos].type == TK_RPAREN ||
+                                 c->lex.tokens[*pos].type == TK_RBRACE) depth--;
                         (*pos)++;
                     }
                 } else {
                     (*pos)++;
                 }
             }
-            if (*pos < end && c->tokens[*pos].type == TK_SEMI) (*pos)++;
+            if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) (*pos)++;
         }
-        if (*pos < end && c->tokens[*pos].type == TK_ELSE) {
+        if (*pos < end && c->lex.tokens[*pos].type == TK_ELSE) {
             (*pos)++; /* consume 'else' */
-            if (*pos < end && c->tokens[*pos].type == TK_LBRACE) {
+            if (*pos < end && c->lex.tokens[*pos].type == TK_LBRACE) {
                 r = ctfe_eval_block(c, pos, end);
             } else {
                 r = ctfe_eval_stmt(c, pos, end);
@@ -439,54 +439,54 @@ static CtfResult ctfe_eval_while(ZeroCCCompiler *c, size_t *pos, size_t end) {
     r.val = zc_cv_int(0);
 
     (*pos)++; /* consume 'while' */
-    if (*pos < end && c->tokens[*pos].type == TK_LPAREN) (*pos)++;
+    if (*pos < end && c->lex.tokens[*pos].type == TK_LPAREN) (*pos)++;
 
     int iterations = 0;
     const int max_iter = 100000;
 
     while (*pos < end) {
         size_t cond_start = *pos;
-        size_t saved = c->token_pos;
-        c->token_pos = *pos;
-        ZCConstVal cond = parse_conditional(c, &c->token_pos);
-        *pos = c->token_pos;
-        c->token_pos = saved;
-        if (*pos < end && c->tokens[*pos].type == TK_RPAREN) (*pos)++;
+        size_t saved = c->lex.token_pos;
+        c->lex.token_pos = *pos;
+        ZCConstVal cond = parse_conditional(c, &c->lex.token_pos);
+        *pos = c->lex.token_pos;
+        c->lex.token_pos = saved;
+        if (*pos < end && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
 
         if (!zc_cv_is_true(cond)) {
-            if (*pos < end && c->tokens[*pos].type == TK_LBRACE) {
+            if (*pos < end && c->lex.tokens[*pos].type == TK_LBRACE) {
                 int depth = 1;
                 (*pos)++;
                 while (*pos < end && depth > 0) {
-                    if (c->tokens[*pos].type == TK_LBRACE) depth++;
-                    else if (c->tokens[*pos].type == TK_RBRACE) depth--;
+                    if (c->lex.tokens[*pos].type == TK_LBRACE) depth++;
+                    else if (c->lex.tokens[*pos].type == TK_RBRACE) depth--;
                     (*pos)++;
                 }
             } else {
                 while (*pos < end &&
-                       c->tokens[*pos].type != TK_SEMI &&
-                       c->tokens[*pos].type != TK_RBRACE) {
-                    if (c->tokens[*pos].type == TK_LPAREN ||
-                        c->tokens[*pos].type == TK_LBRACE) {
+                       c->lex.tokens[*pos].type != TK_SEMI &&
+                       c->lex.tokens[*pos].type != TK_RBRACE) {
+                    if (c->lex.tokens[*pos].type == TK_LPAREN ||
+                        c->lex.tokens[*pos].type == TK_LBRACE) {
                         int depth = 1;
                         (*pos)++;
                         while (*pos < end && depth > 0) {
-                            if (c->tokens[*pos].type == TK_LPAREN ||
-                                c->tokens[*pos].type == TK_LBRACE) depth++;
-                            else if (c->tokens[*pos].type == TK_RPAREN ||
-                                     c->tokens[*pos].type == TK_RBRACE) depth--;
+                            if (c->lex.tokens[*pos].type == TK_LPAREN ||
+                                c->lex.tokens[*pos].type == TK_LBRACE) depth++;
+                            else if (c->lex.tokens[*pos].type == TK_RPAREN ||
+                                     c->lex.tokens[*pos].type == TK_RBRACE) depth--;
                             (*pos)++;
                         }
                     } else {
                         (*pos)++;
                     }
                 }
-                if (*pos < end && c->tokens[*pos].type == TK_SEMI) (*pos)++;
+                if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) (*pos)++;
             }
             break;
         }
 
-        if (*pos < end && c->tokens[*pos].type == TK_LBRACE) {
+        if (*pos < end && c->lex.tokens[*pos].type == TK_LBRACE) {
             r = ctfe_eval_block(c, pos, end);
         } else {
             r = ctfe_eval_stmt(c, pos, end);
@@ -506,34 +506,34 @@ static CtfResult ctfe_eval_while(ZeroCCCompiler *c, size_t *pos, size_t end) {
 
 /* Helper to advance past a for-loop body starting at `bstart`. */
 static size_t ctfe_skip_for_body(ZeroCCCompiler *c, size_t bstart, size_t end) {
-    if (bstart < end && c->tokens[bstart].type == TK_LBRACE) {
+    if (bstart < end && c->lex.tokens[bstart].type == TK_LBRACE) {
         int depth2 = 1;
         bstart++;
         while (bstart < end && depth2 > 0) {
-            if (c->tokens[bstart].type == TK_LBRACE) depth2++;
-            else if (c->tokens[bstart].type == TK_RBRACE) depth2--;
+            if (c->lex.tokens[bstart].type == TK_LBRACE) depth2++;
+            else if (c->lex.tokens[bstart].type == TK_RBRACE) depth2--;
             bstart++;
         }
     } else {
         while (bstart < end &&
-               c->tokens[bstart].type != TK_SEMI &&
-               c->tokens[bstart].type != TK_RBRACE) {
-            if (c->tokens[bstart].type == TK_LPAREN ||
-                c->tokens[bstart].type == TK_LBRACE) {
+               c->lex.tokens[bstart].type != TK_SEMI &&
+               c->lex.tokens[bstart].type != TK_RBRACE) {
+            if (c->lex.tokens[bstart].type == TK_LPAREN ||
+                c->lex.tokens[bstart].type == TK_LBRACE) {
                 int depth2 = 1;
                 bstart++;
                 while (bstart < end && depth2 > 0) {
-                    if (c->tokens[bstart].type == TK_LPAREN ||
-                        c->tokens[bstart].type == TK_LBRACE) depth2++;
-                    else if (c->tokens[bstart].type == TK_RPAREN ||
-                             c->tokens[bstart].type == TK_RBRACE) depth2--;
+                    if (c->lex.tokens[bstart].type == TK_LPAREN ||
+                        c->lex.tokens[bstart].type == TK_LBRACE) depth2++;
+                    else if (c->lex.tokens[bstart].type == TK_RPAREN ||
+                             c->lex.tokens[bstart].type == TK_RBRACE) depth2--;
                     bstart++;
                 }
             } else {
                 bstart++;
             }
         }
-        if (bstart < end && c->tokens[bstart].type == TK_SEMI) bstart++;
+        if (bstart < end && c->lex.tokens[bstart].type == TK_SEMI) bstart++;
     }
     return bstart;
 }
@@ -545,13 +545,13 @@ static CtfResult ctfe_eval_for(ZeroCCCompiler *c, size_t *pos, size_t end) {
     r.val = zc_cv_int(0);
 
     (*pos)++; /* consume 'for' */
-    if (*pos < end && c->tokens[*pos].type == TK_LPAREN) (*pos)++;
+    if (*pos < end && c->lex.tokens[*pos].type == TK_LPAREN) (*pos)++;
 
     ctfe_push_scope(c);
 
     /* Init (a declaration or expression). */
-    if (*pos < end && c->tokens[*pos].type != TK_SEMI) {
-        ZeroCCTokType it = c->tokens[*pos].type;
+    if (*pos < end && c->lex.tokens[*pos].type != TK_SEMI) {
+        ZeroCCTokType it = c->lex.tokens[*pos].type;
         if (zero_cc_tok_is_type_start(c, *pos) || it == TK_AUTO || it == TK_CONSTEXPR) {
             r = ctfe_eval_decl(c, pos, end);
         } else {
@@ -561,7 +561,7 @@ static CtfResult ctfe_eval_for(ZeroCCCompiler *c, size_t *pos, size_t end) {
             ctfe_pop_scope(c);
             return r;
         }
-    } else if (*pos < end && c->tokens[*pos].type == TK_SEMI) {
+    } else if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) {
         (*pos)++;
     }
 
@@ -570,7 +570,7 @@ static CtfResult ctfe_eval_for(ZeroCCCompiler *c, size_t *pos, size_t end) {
     size_t incr_start = cond_start;
     int depth = 0;
     for (size_t scan = cond_start; scan < end; scan++) {
-        ZeroCCTokType tt = c->tokens[scan].type;
+        ZeroCCTokType tt = c->lex.tokens[scan].type;
         if (tt == TK_LPAREN) depth++;
         else if (tt == TK_RPAREN) { if (depth > 0) depth--; }
         else if (tt == TK_SEMI && depth == 0) {
@@ -582,7 +582,7 @@ static CtfResult ctfe_eval_for(ZeroCCCompiler *c, size_t *pos, size_t end) {
     size_t body_pos = cond_start;
     depth = 0;
     while (body_pos < end) {
-        ZeroCCTokType tt = c->tokens[body_pos].type;
+        ZeroCCTokType tt = c->lex.tokens[body_pos].type;
         if (tt == TK_LPAREN) depth++;
         else if (tt == TK_RPAREN) {
             if (depth == 0) break;
@@ -596,13 +596,13 @@ static CtfResult ctfe_eval_for(ZeroCCCompiler *c, size_t *pos, size_t end) {
     const int max_iter = 100000;
 
     for (;;) {
-        if (cond_start < end && c->tokens[cond_start].type == TK_SEMI) {
+        if (cond_start < end && c->lex.tokens[cond_start].type == TK_SEMI) {
             /* Empty condition = true. */
         } else {
-            size_t saved = c->token_pos;
-            c->token_pos = cond_start;
-            ZCConstVal cond = parse_conditional(c, &c->token_pos);
-            c->token_pos = saved;
+            size_t saved = c->lex.token_pos;
+            c->lex.token_pos = cond_start;
+            ZCConstVal cond = parse_conditional(c, &c->lex.token_pos);
+            c->lex.token_pos = saved;
             if (!zc_cv_is_true(cond)) {
                 *pos = ctfe_skip_for_body(c, bstart, end);
                 break;
@@ -610,7 +610,7 @@ static CtfResult ctfe_eval_for(ZeroCCCompiler *c, size_t *pos, size_t end) {
         }
 
         size_t bp = bstart;
-        if (bstart < end && c->tokens[bstart].type == TK_LBRACE) {
+        if (bstart < end && c->lex.tokens[bstart].type == TK_LBRACE) {
             r = ctfe_eval_block(c, &bp, end);
         } else {
             r = ctfe_eval_stmt(c, &bp, end);
@@ -624,15 +624,15 @@ static CtfResult ctfe_eval_for(ZeroCCCompiler *c, size_t *pos, size_t end) {
         if (r.kind == CTF_CONTINUE) r.kind = CTF_NORMAL;
 
         if (incr_start < end && incr_start < body_pos &&
-            c->tokens[incr_start].type != TK_RPAREN) {
-            size_t saved = c->token_pos;
-            c->token_pos = incr_start;
-            (void)parse_conditional(c, &c->token_pos);
-            while (c->token_pos < body_pos && c->tokens[c->token_pos].type == TK_COMMA) {
-                c->token_pos++;
-                (void)parse_conditional(c, &c->token_pos);
+            c->lex.tokens[incr_start].type != TK_RPAREN) {
+            size_t saved = c->lex.token_pos;
+            c->lex.token_pos = incr_start;
+            (void)parse_conditional(c, &c->lex.token_pos);
+            while (c->lex.token_pos < body_pos && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                c->lex.token_pos++;
+                (void)parse_conditional(c, &c->lex.token_pos);
             }
-            c->token_pos = saved;
+            c->lex.token_pos = saved;
         }
 
         if (++iterations > max_iter) {
@@ -654,7 +654,7 @@ static CtfResult ctfe_eval_stmt(ZeroCCCompiler *c, size_t *pos, size_t end) {
 
     if (*pos >= end) return r;
 
-    ZeroCCTokType t = c->tokens[*pos].type;
+    ZeroCCTokType t = c->lex.tokens[*pos].type;
 
     if (t == TK_LBRACE) {
         return ctfe_eval_block(c, pos, end);
@@ -670,17 +670,17 @@ static CtfResult ctfe_eval_stmt(ZeroCCCompiler *c, size_t *pos, size_t end) {
     }
     if (t == TK_RETURN) {
         (*pos)++; /* consume 'return' */
-        if (*pos < end && c->tokens[*pos].type == TK_SEMI) {
+        if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) {
             (*pos)++;
             r.kind = CTF_RETURN;
             return r;
         }
-        size_t saved = c->token_pos;
-        c->token_pos = *pos;
-        r.val = parse_conditional(c, &c->token_pos);
-        *pos = c->token_pos;
-        c->token_pos = saved;
-        if (*pos < end && c->tokens[*pos].type == TK_SEMI) (*pos)++;
+        size_t saved = c->lex.token_pos;
+        c->lex.token_pos = *pos;
+        r.val = parse_conditional(c, &c->lex.token_pos);
+        *pos = c->lex.token_pos;
+        c->lex.token_pos = saved;
+        if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) (*pos)++;
         r.kind = CTF_RETURN;
         return r;
     }
@@ -691,13 +691,13 @@ static CtfResult ctfe_eval_stmt(ZeroCCCompiler *c, size_t *pos, size_t end) {
     }
     if (t == TK_BREAK) {
         (*pos)++;
-        if (*pos < end && c->tokens[*pos].type == TK_SEMI) (*pos)++;
+        if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) (*pos)++;
         r.kind = CTF_BREAK;
         return r;
     }
     if (t == TK_CONTINUE) {
         (*pos)++;
-        if (*pos < end && c->tokens[*pos].type == TK_SEMI) (*pos)++;
+        if (*pos < end && c->lex.tokens[*pos].type == TK_SEMI) (*pos)++;
         r.kind = CTF_CONTINUE;
         return r;
     }
@@ -712,12 +712,12 @@ static CtfResult ctfe_eval_stmt(ZeroCCCompiler *c, size_t *pos, size_t end) {
  * value of the return statement, or 0 if no return was reached. */
 ZCConstVal ctfe_eval_body(ZeroCCCompiler *c, size_t start, size_t end) {
     size_t pos = start;
-    if (pos < end && c->tokens[pos].type == TK_LBRACE) pos++;
+    if (pos < end && c->lex.tokens[pos].type == TK_LBRACE) pos++;
 
     ctfe_push_scope(c);
     ZCConstVal result = zc_cv_int(0);
     while (pos < end) {
-        if (c->tokens[pos].type == TK_RBRACE) {
+        if (c->lex.tokens[pos].type == TK_RBRACE) {
             pos++;
             break;
         }
@@ -741,22 +741,22 @@ ZCConstVal ctfe_eval_call(ZeroCCCompiler *c, ZeroCCFunction *fn, size_t *pos) {
 
     ZCConstVal arg_values[16];
     size_t arg_count = 0;
-    while (call_pos < c->token_count &&
-           c->tokens[call_pos].type != TK_RPAREN &&
+    while (call_pos < c->lex.token_count &&
+           c->lex.tokens[call_pos].type != TK_RPAREN &&
            arg_count < 16) {
-        size_t saved_pos = c->token_pos;
-        c->token_pos = call_pos;
-        ZCConstVal arg_val = parse_conditional(c, &c->token_pos);
-        call_pos = c->token_pos;
-        c->token_pos = saved_pos;
+        size_t saved_pos = c->lex.token_pos;
+        c->lex.token_pos = call_pos;
+        ZCConstVal arg_val = parse_conditional(c, &c->lex.token_pos);
+        call_pos = c->lex.token_pos;
+        c->lex.token_pos = saved_pos;
         arg_values[arg_count++] = arg_val;
-        if (call_pos < c->token_count &&
-            c->tokens[call_pos].type == TK_COMMA) {
+        if (call_pos < c->lex.token_count &&
+            c->lex.tokens[call_pos].type == TK_COMMA) {
             call_pos++; /* consume ',' */
         }
     }
-    if (call_pos < c->token_count &&
-        c->tokens[call_pos].type == TK_RPAREN) {
+    if (call_pos < c->lex.token_count &&
+        c->lex.tokens[call_pos].type == TK_RPAREN) {
         call_pos++;
     }
 
@@ -792,8 +792,8 @@ ZCConstVal ctfe_eval_call(ZeroCCCompiler *c, ZeroCCFunction *fn, size_t *pos) {
     c->ctfe_param_count = (fn->param_count < 16) ? fn->param_count : 16;
     c->ctfe_local_base = c->ctfe_local_count;
 
-    size_t saved_token_pos = c->token_pos;
-    c->token_pos = fn->constexpr_body_start;
+    size_t saved_token_pos = c->lex.token_pos;
+    c->lex.token_pos = fn->constexpr_body_start;
 
     ZCConstVal result = ctfe_eval_body(c, fn->constexpr_body_start,
                                        fn->constexpr_body_end);
@@ -809,7 +809,7 @@ ZCConstVal ctfe_eval_call(ZeroCCCompiler *c, ZeroCCFunction *fn, size_t *pos) {
     }
     c->ctfe_param_count = saved_param_count;
     c->ctfe_local_base = saved_local_base;
-    c->token_pos = saved_token_pos;
+    c->lex.token_pos = saved_token_pos;
 
     *pos = call_pos;
     return result;

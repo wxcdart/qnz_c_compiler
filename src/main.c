@@ -410,10 +410,10 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     if (opts->profile_use && opts->profile_use_path && !comp->opts.pgo_profile) {
         comp->opts.pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
     }
-    comp->source_filename = input;
+    comp->lex.source_filename = input;
     static char cwd_buf[1024];
     if (getcwd(cwd_buf, sizeof(cwd_buf))) {
-        comp->comp_dir = cwd_buf;
+        comp->lex.comp_dir = cwd_buf;
     }
 
     char *prep = preprocess_with_options(source, opts, input, opts->dep_target);
@@ -498,10 +498,10 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     if (opts->profile_use && opts->profile_use_path && !comp->opts.pgo_profile) {
         comp->opts.pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
     }
-    comp->source_filename = zero_cc_intern_string(comp, source_name ? source_name : "<lto>");
+    comp->lex.source_filename = zero_cc_intern_string(comp, source_name ? source_name : "<lto>");
     static char cwd_buf[1024];
     if (getcwd(cwd_buf, sizeof(cwd_buf))) {
-        comp->comp_dir = cwd_buf;
+        comp->lex.comp_dir = cwd_buf;
     }
 
     bool is_jit = (opts->run_mode || (!opts->output_file && !opts->emit_object &&
@@ -928,10 +928,10 @@ int compile_object_single(CompileOptions *opts, const char *input,
     if (opts->profile_use && opts->profile_use_path && !comp->opts.pgo_profile) {
         comp->opts.pgo_profile = zc_pgo_load_profile(opts->profile_use_path);
     }
-    comp->source_filename = input;
+    comp->lex.source_filename = input;
     static char cwd_buf[1024];
     if (getcwd(cwd_buf, sizeof(cwd_buf))) {
-        comp->comp_dir = cwd_buf;
+        comp->lex.comp_dir = cwd_buf;
     }
 
     /* Preprocess (with -I include dirs, -D defines, and -MMD/-MF/-MT) */

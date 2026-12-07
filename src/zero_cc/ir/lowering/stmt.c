@@ -2846,8 +2846,8 @@ void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
     if (!node) return;
     if (node->line > 0) {
-        c->current_line = node->line;
-        c->current_col = (uint16_t)node->col;
+        c->lex.current_line = node->line;
+        c->lex.current_col = (uint16_t)node->col;
     }
     switch (node->tag) {
         case NODE_BLOCK: {

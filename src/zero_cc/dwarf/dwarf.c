@@ -524,8 +524,8 @@ static void dwarf_generate_line_table(ZeroCCCompiler *c,
     zero_cc_buf_put_bytes(out, std_opcodes, sizeof(std_opcodes));
 
     /* Source file and directory resolution */
-    const char *src_file = c->source_filename ? c->source_filename : "source.c";
-    const char *comp_dir = c->comp_dir ? c->comp_dir : ".";
+    const char *src_file = c->lex.source_filename ? c->lex.source_filename : "source.c";
+    const char *comp_dir = c->lex.comp_dir ? c->lex.comp_dir : ".";
     const char *slash = strrchr(src_file, '/');
     char dir_buf[1024];
     const char *fname = src_file;
@@ -956,8 +956,8 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
 
     /* String offsets */
     uint32_t prod_off = dwarf_str_add(str_buf, "ZeroCC 0.1");
-    const char *src_file = c->source_filename ? c->source_filename : "source.c";
-    const char *comp_dir = c->comp_dir ? c->comp_dir : ".";
+    const char *src_file = c->lex.source_filename ? c->lex.source_filename : "source.c";
+    const char *comp_dir = c->lex.comp_dir ? c->lex.comp_dir : ".";
 
     uint32_t name_off = is_d5 ? dwarf_str_add(line_str_buf, src_file) : dwarf_str_add(str_buf, src_file);
     uint32_t dir_off = is_d5 ? dwarf_str_add(line_str_buf, comp_dir) : dwarf_str_add(str_buf, comp_dir);

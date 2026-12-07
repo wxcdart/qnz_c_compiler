@@ -28,7 +28,7 @@ int main(void) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     
-    printf("Token count: %zu\n", comp->token_count);
+    printf("Token count: %zu\n", comp->lex.token_count);
     
     zero_cc_compile_c99(comp);
     

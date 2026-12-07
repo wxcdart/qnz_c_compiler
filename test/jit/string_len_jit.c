@@ -26,9 +26,9 @@ int main(void) {
     fprintf(stderr, "DEBUG: before tokenize\n");
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
-    fprintf(stderr, "DEBUG: after tokenize, token_count=%zu\n", comp->token_count);
-    for (size_t i = 0; i < comp->token_count; i++) {
-        fprintf(stderr, "  token[%zu]: type=%d str='%s'\n", i, comp->tokens[i].type, comp->tokens[i].str_val);
+    fprintf(stderr, "DEBUG: after tokenize, token_count=%zu\n", comp->lex.token_count);
+    for (size_t i = 0; i < comp->lex.token_count; i++) {
+        fprintf(stderr, "  token[%zu]: type=%d str='%s'\n", i, comp->lex.tokens[i].type, comp->lex.tokens[i].str_val);
     }
     fprintf(stderr, "DEBUG: before compile\n");
     zero_cc_compile_c99(comp);

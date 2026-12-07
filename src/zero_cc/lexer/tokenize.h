@@ -27,31 +27,31 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
     zero_cc_lexer_init(&lx, src);
 
     size_t cap = 1024;
-    c->tokens = (ZeroCCToken *)malloc(cap * sizeof(ZeroCCToken));
-    if (!c->tokens) {
+    c->lex.tokens = (ZeroCCToken *)malloc(cap * sizeof(ZeroCCToken));
+    if (!c->lex.tokens) {
         const char *file = c->diag.buf.default_file ? c->diag.buf.default_file : "<stdin>";
         diag_report_error_file(&c->diag.buf, file, 0, 0, NULL, "Failed to allocate token buffer");
         return;
     }
-    c->token_count = 0;
-    c->token_pos = 0;
+    c->lex.token_count = 0;
+    c->lex.token_pos = 0;
 
     while (1) {
-        if (c->token_count + 1 >= cap) {
+        if (c->lex.token_count + 1 >= cap) {
             cap *= 2;
-            ZeroCCToken *new_tokens = (ZeroCCToken *)realloc(c->tokens, cap * sizeof(ZeroCCToken));
+            ZeroCCToken *new_tokens = (ZeroCCToken *)realloc(c->lex.tokens, cap * sizeof(ZeroCCToken));
             if (!new_tokens) {
                 const char *file = c->diag.buf.default_file ? c->diag.buf.default_file : "<stdin>";
                 diag_report_error_file(&c->diag.buf, file, 0, 0, NULL, "Failed to grow token buffer");
                 break;
             }
-            c->tokens = new_tokens;
+            c->lex.tokens = new_tokens;
         }
 
-        ZeroCCToken *tok = &c->tokens[c->token_count];
+        ZeroCCToken *tok = &c->lex.tokens[c->lex.token_count];
         int ret = zero_cc_lexer_next(&lx, tok);
         if (ret == 1) {
-            c->token_count++;
+            c->lex.token_count++;
             break;  /* EOF */
         }
         if (ret == -1) {      /* Error */
@@ -96,7 +96,7 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
                         cur_pack = 0; /* plain pack() / pack: reset */
                     }
                     if (changed && c->pack_ev_n < 256) {
-                        c->pack_ev_tok[c->pack_ev_n] = c->token_count;
+                        c->pack_ev_tok[c->pack_ev_n] = c->lex.token_count;
                         c->pack_ev_val[c->pack_ev_n++] = cur_pack;
                     }
                     lx.cur = eol; /* newline handled by the lexer */
@@ -112,7 +112,7 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
                 }
             }
         }
-        c->token_count++;
+        c->lex.token_count++;
         if (tok->type == TK_EOF) break;
     }
 
@@ -121,9 +121,9 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
      * behave as ordinary identifiers (e.g. `int false()` under -std=gnu17
      * in c-torture execute/loop-9.c). */
     if (c->opts.std_dialect != ZC_STD_C23 && c->opts.std_dialect != ZC_STD_GNU23) {
-        for (size_t ti = 0; ti < c->token_count; ti++) {
-            if (c->tokens[ti].type == TK_TRUE || c->tokens[ti].type == TK_FALSE) {
-                c->tokens[ti].type = TK_IDENT;
+        for (size_t ti = 0; ti < c->lex.token_count; ti++) {
+            if (c->lex.tokens[ti].type == TK_TRUE || c->lex.tokens[ti].type == TK_FALSE) {
+                c->lex.tokens[ti].type = TK_IDENT;
             }
         }
     }
@@ -140,15 +140,15 @@ static inline void zero_cc_token_free(ZeroCCToken *tok) {
 /* Free all compiler tokens */
 static inline void zero_cc_compiler_free_tokens(ZeroCCCompiler *c) {
     if (!c) return;
-    if (c->tokens) {
-        for (size_t i = 0; i < c->token_count; i++) {
-            zero_cc_token_free(&c->tokens[i]);
+    if (c->lex.tokens) {
+        for (size_t i = 0; i < c->lex.token_count; i++) {
+            zero_cc_token_free(&c->lex.tokens[i]);
         }
-        free(c->tokens);
-        c->tokens = NULL;
+        free(c->lex.tokens);
+        c->lex.tokens = NULL;
     }
-    c->token_count = 0;
-    c->token_pos = 0;
+    c->lex.token_count = 0;
+    c->lex.token_pos = 0;
 }
 
 #endif /* ZERO_CC_LEXER_TOKENIZE_H */

@@ -26,26 +26,26 @@
  * ranges, designator chains `.a.b = v`) at the same offsets.
  */
 
-/* Probe if c->token_pos starts a compound-literal pointer initializer:
+/* Probe if c->lex.token_pos starts a compound-literal pointer initializer:
  *   [ (cast) ]* & [ ( ) ]* (Type) { ... } [ .member | [idx] ]*
  * Returns true if matched. */
 bool zc_probe_clit_init(ZeroCCCompiler *c, size_t pos,
                                       size_t *out_clit_type_pos,
                                       size_t *out_brace_pos) {
     size_t p = pos;
-    while (p < c->token_count) {
-        if (c->tokens[p].type == TK_AMP) {
+    while (p < c->lex.token_count) {
+        if (c->lex.tokens[p].type == TK_AMP) {
             p++;
             continue;
         }
-        if (c->tokens[p].type == TK_LPAREN) {
-            if (p + 1 < c->token_count && zero_cc_tok_is_type_start(c, p + 1)) {
+        if (c->lex.tokens[p].type == TK_LPAREN) {
+            if (p + 1 < c->lex.token_count && zero_cc_tok_is_type_start(c, p + 1)) {
                 size_t q = p + 1;
                 size_t type_start = q;
                 (void)zero_cc_parse_type_name_at_pos(c, &q);
-                while (q < c->token_count && c->tokens[q].type == TK_STAR) q++;
-                if (q < c->token_count && c->tokens[q].type == TK_RPAREN) {
-                    if (q + 1 < c->token_count && c->tokens[q + 1].type == TK_LBRACE) {
+                while (q < c->lex.token_count && c->lex.tokens[q].type == TK_STAR) q++;
+                if (q < c->lex.token_count && c->lex.tokens[q].type == TK_RPAREN) {
+                    if (q + 1 < c->lex.token_count && c->lex.tokens[q + 1].type == TK_LBRACE) {
                         /* Found (Type) { */
                         if (out_clit_type_pos) *out_clit_type_pos = type_start;
                         if (out_brace_pos) *out_brace_pos = q + 1;
@@ -454,9 +454,9 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
  * On a designator error a diagnostic is emitted, *pos is left at the
  * failing token, and false is returned (the caller performs recovery).
  *
- * All token access goes through c->token_pos (constant-expression
+ * All token access goes through c->lex.token_pos (constant-expression
  * evaluation also consumes from there); the caller passes a pointer to
- * c->token_pos. */
+ * c->lex.token_pos. */
 bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                                       const ZeroCCType *obj_type, size_t base_off,
                                       ZcInitTarget *tgt, bool *has_desig,
@@ -480,36 +480,36 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
     *hi = 0;
     *step = 0;
 
-    if (c->token_pos + 1 < c->token_count &&
-        c->tokens[c->token_pos].type == TK_DOT &&
-        c->tokens[c->token_pos + 1].type == TK_IDENT) {
+    if (c->lex.token_pos + 1 < c->lex.token_count &&
+        c->lex.tokens[c->lex.token_pos].type == TK_DOT &&
+        c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) {
         *has_desig = true;
-    } else if (c->token_pos < c->token_count &&
-               c->tokens[c->token_pos].type == TK_LBRACKET) {
+    } else if (c->lex.token_pos < c->lex.token_count &&
+               c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
         *has_desig = true;
-    } else if (c->token_pos + 1 < c->token_count &&
-               c->tokens[c->token_pos].type == TK_IDENT &&
-               c->tokens[c->token_pos + 1].type == TK_COLON) {
+    } else if (c->lex.token_pos + 1 < c->lex.token_count &&
+               c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+               c->lex.tokens[c->lex.token_pos + 1].type == TK_COLON) {
         /* GNU member designator: `field: value` */
         *has_desig = true;
     } else {
-        *pos = c->token_pos;
+        *pos = c->lex.token_pos;
         return true;
     }
 
     bool desig_err = false;
     bool first_step = true;
     for (;;) {
-        if ((c->token_pos + 1 < c->token_count &&
-             c->tokens[c->token_pos].type == TK_DOT &&
-             c->tokens[c->token_pos + 1].type == TK_IDENT) ||
-            (c->token_pos + 1 < c->token_count &&
-             c->tokens[c->token_pos].type == TK_IDENT &&
-             c->tokens[c->token_pos + 1].type == TK_COLON)) {
+        if ((c->lex.token_pos + 1 < c->lex.token_count &&
+             c->lex.tokens[c->lex.token_pos].type == TK_DOT &&
+             c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) ||
+            (c->lex.token_pos + 1 < c->lex.token_count &&
+             c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+             c->lex.tokens[c->lex.token_pos + 1].type == TK_COLON)) {
             /* member designator (.field or field:) */
-            bool is_colon = (c->tokens[c->token_pos].type == TK_IDENT);
-            const char *name = is_colon ? c->tokens[c->token_pos].str_val : c->tokens[c->token_pos + 1].str_val;
-            c->token_pos += 2;
+            bool is_colon = (c->lex.tokens[c->lex.token_pos].type == TK_IDENT);
+            const char *name = is_colon ? c->lex.tokens[c->lex.token_pos].str_val : c->lex.tokens[c->lex.token_pos + 1].str_val;
+            c->lex.token_pos += 2;
             ZeroCCType *cur = &tgt->val_type;
             bool found = false;
             if (cur->tag == TYPE_STRUCT || cur->tag == TYPE_UNION) {
@@ -570,21 +570,21 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                 desig_err = true;
             }
             first_step = false;
-        } else if (c->token_pos < c->token_count &&
-                   c->tokens[c->token_pos].type == TK_LBRACKET) {
+        } else if (c->lex.token_pos < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
             /* element designator (or [N] member designation at struct level) */
-            c->token_pos++; /* [ */
+            c->lex.token_pos++; /* [ */
             int64_t dlo = zero_cc_eval_const_expr(c);
             int64_t dhi = dlo;
             bool d_range = false;
-            if (c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_ELLIPSIS) {
-                c->token_pos++;
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_ELLIPSIS) {
+                c->lex.token_pos++;
                 dhi = zero_cc_eval_const_expr(c);
                 d_range = true;
             }
-            if (c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
             if (dlo < 0 || dhi < dlo) {
                 diag_report_error_at_token(c,
                     "invalid range in designated initializer: %ld ... %ld",
@@ -680,8 +680,8 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
 
     if (desig_err) return false;
     /* Consume '=' after designators */
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_ASSIGN) c->token_pos++;
-    *pos = c->token_pos;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) c->lex.token_pos++;
+    *pos = c->lex.token_pos;
     return true;
 }
 
@@ -707,44 +707,44 @@ double zc_fp_negate(double v) {
 double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
     double v = 0.0;
     double sign = 1.0;
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_PLUS || c->tokens[c->token_pos].type == TK_MINUS)) {
-        if (c->tokens[c->token_pos].type == TK_MINUS) sign = -sign;
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_PLUS || c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+        if (c->lex.tokens[c->lex.token_pos].type == TK_MINUS) sign = -sign;
+        c->lex.token_pos++;
     }
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN) {
-        if (c->token_pos + 1 < c->token_count &&
-            zero_cc_tok_is_type_start(c, c->token_pos + 1)) {
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+        if (c->lex.token_pos + 1 < c->lex.token_count &&
+            zero_cc_tok_is_type_start(c, c->lex.token_pos + 1)) {
             /* Cast prefix: `(type) operand` - skip the cast type and
              * evaluate the operand (Sprint 68: pr83222 `1 + (double) a`). */
-            c->token_pos++;
-            zero_cc_parse_type_name_at_pos(c, &c->token_pos);
-            while (c->token_pos < c->token_count &&
-                   c->tokens[c->token_pos].type == TK_STAR) c->token_pos++;
-            if (c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+            c->lex.token_pos++;
+            zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+            while (c->lex.token_pos < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos].type == TK_STAR) c->lex.token_pos++;
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
             v = zc_eval_const_fp_additive(c);
         } else {
-            c->token_pos++;
+            c->lex.token_pos++;
             v = zc_eval_const_fp_additive(c);
-            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
         }
-    } else if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_FLOAT) {
-        v = c->tokens[c->token_pos].float_val;
-        c->token_pos++;
-    } else if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_NUM) {
-        v = (double)c->tokens[c->token_pos].num_val;
-        c->token_pos++;
-    } else if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_CHAR_LIT) {
-        v = (double)(int)c->tokens[c->token_pos].num_val;
-        c->token_pos++;
-    } else if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT) {
+    } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_FLOAT) {
+        v = c->lex.tokens[c->lex.token_pos].float_val;
+        c->lex.token_pos++;
+    } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_NUM) {
+        v = (double)c->lex.tokens[c->lex.token_pos].num_val;
+        c->lex.token_pos++;
+    } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_CHAR_LIT) {
+        v = (double)(int)c->lex.tokens[c->lex.token_pos].num_val;
+        c->lex.token_pos++;
+    } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
         /* FP special constants (Sprint 70, c-torture ieee/copysign1/2):
          * __builtin_inf() / __builtin_inff() -> +/-INFINITY, __builtin_nan(s)
          * / __builtin_nanf(s) -> quiet NaN. The string argument (when
          * present) is consumed and ignored; the call parens are optional
          * in the constant context. */
-        const char *nm = c->tokens[c->token_pos].str_val;
+        const char *nm = c->lex.tokens[c->lex.token_pos].str_val;
         if (strcmp(nm, "__builtin_inf") == 0 || strcmp(nm, "__builtin_inff") == 0 ||
             strcmp(nm, "__builtin_infl") == 0 ||
             strcmp(nm, "__builtin_nan") == 0 || strcmp(nm, "__builtin_nanf") == 0 ||
@@ -752,19 +752,19 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
             bool is_nan = (strcmp(nm, "__builtin_nan") == 0 ||
                            strcmp(nm, "__builtin_nanf") == 0 ||
                            strcmp(nm, "__builtin_nanl") == 0);
-            c->token_pos++;
-            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN) {
+            c->lex.token_pos++;
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                 int pd = 1;
-                c->token_pos++;
-                while (c->token_pos < c->token_count && pd > 0) {
-                    if (c->tokens[c->token_pos].type == TK_LPAREN) pd++;
-                    else if (c->tokens[c->token_pos].type == TK_RPAREN) pd--;
-                    c->token_pos++;
+                c->lex.token_pos++;
+                while (c->lex.token_pos < c->lex.token_count && pd > 0) {
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pd++;
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pd--;
+                    c->lex.token_pos++;
                 }
             }
             uint64_t fpbits = is_nan ? 0x7FF8000000000000ULL : 0x7FF0000000000000ULL;
             memcpy(&v, &fpbits, sizeof(v));
-        } else if (c->token_pos + 1 < c->token_count && c->tokens[c->token_pos + 1].type == TK_LPAREN) {
+        } else if (c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN) {
             ZeroCCFunction *fn = zero_cc_find_function(c, nm);
             if (fn && fn->is_constexpr) {
                 ZCConstVal cv = zero_cc_eval_const_expr_val(c);
@@ -776,9 +776,9 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
             bool g_is_f = false;
             int64_t g_i = 0;
             double g_d = 0.0;
-            if (zc_const_global_scalar(c, c->tokens[c->token_pos].str_val, &g_is_f, &g_i, &g_d)) {
+            if (zc_const_global_scalar(c, c->lex.tokens[c->lex.token_pos].str_val, &g_is_f, &g_i, &g_d)) {
                 v = g_is_f ? g_d : (double)g_i;
-                c->token_pos++;
+                c->lex.token_pos++;
             }
         }
     }
@@ -788,10 +788,10 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
 
 double zc_eval_const_fp_multiplicative(ZeroCCCompiler *c) {
     double v = zc_eval_const_fp_primary(c);
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_STAR || c->tokens[c->token_pos].type == TK_SLASH)) {
-        bool div = (c->tokens[c->token_pos].type == TK_SLASH);
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_STAR || c->lex.tokens[c->lex.token_pos].type == TK_SLASH)) {
+        bool div = (c->lex.tokens[c->lex.token_pos].type == TK_SLASH);
+        c->lex.token_pos++;
         double r = zc_eval_const_fp_primary(c);
         if (div) v = v / r; else v = v * r;
     }
@@ -799,10 +799,10 @@ double zc_eval_const_fp_multiplicative(ZeroCCCompiler *c) {
 }
 double zc_eval_const_fp_additive(ZeroCCCompiler *c) {
     double v = zc_eval_const_fp_multiplicative(c);
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_PLUS || c->tokens[c->token_pos].type == TK_MINUS)) {
-        bool sub = (c->tokens[c->token_pos].type == TK_MINUS);
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_PLUS || c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+        bool sub = (c->lex.tokens[c->lex.token_pos].type == TK_MINUS);
+        c->lex.token_pos++;
         double r = zc_eval_const_fp_multiplicative(c);
         if (sub) v = v - r; else v = v + r;
     }
@@ -1153,41 +1153,41 @@ static int zc_qv_builtin_const(const char *nm, zc_qval *v) {
 static int zc_eval_const_quad_additive(ZeroCCCompiler *c, zc_qval *out);
 
 static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     zc_qval v;
     memset(&v, 0, sizeof(v));
     int neg = 0;
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_PLUS || c->tokens[c->token_pos].type == TK_MINUS)) {
-        if (c->tokens[c->token_pos].type == TK_MINUS) neg = !neg;
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_PLUS || c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+        if (c->lex.tokens[c->lex.token_pos].type == TK_MINUS) neg = !neg;
+        c->lex.token_pos++;
     }
-    if (c->token_pos >= c->token_count) { c->token_pos = save; return 0; }
-    ZeroCCTokType tt = c->tokens[c->token_pos].type;
+    if (c->lex.token_pos >= c->lex.token_count) { c->lex.token_pos = save; return 0; }
+    ZeroCCTokType tt = c->lex.tokens[c->lex.token_pos].type;
     if (tt == TK_LPAREN) {
-        c->token_pos++;
-        if (c->token_pos < c->token_count &&
-            zero_cc_tok_is_type_start(c, c->token_pos)) {
+        c->lex.token_pos++;
+        if (c->lex.token_pos < c->lex.token_count &&
+            zero_cc_tok_is_type_start(c, c->lex.token_pos)) {
             /* Cast: convert the following unary expression. */
-            ZeroCCType ct = zero_cc_parse_type_name_at_pos(c, &c->token_pos);
+            ZeroCCType ct = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
             int ptr = 0;
-            while (c->token_pos < c->token_count &&
-                   c->tokens[c->token_pos].type == TK_STAR) { ptr = 1; c->token_pos++; }
-            if (ptr || c->token_pos >= c->token_count ||
-                c->tokens[c->token_pos].type != TK_RPAREN) { c->token_pos = save; return 0; }
-            c->token_pos++;
-            if (!zc_eval_const_quad_primary(c, &v)) { c->token_pos = save; return 0; }
-            if (!zc_qv_cast(&ct, &v)) { c->token_pos = save; return 0; }
+            while (c->lex.token_pos < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos].type == TK_STAR) { ptr = 1; c->lex.token_pos++; }
+            if (ptr || c->lex.token_pos >= c->lex.token_count ||
+                c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) { c->lex.token_pos = save; return 0; }
+            c->lex.token_pos++;
+            if (!zc_eval_const_quad_primary(c, &v)) { c->lex.token_pos = save; return 0; }
+            if (!zc_qv_cast(&ct, &v)) { c->lex.token_pos = save; return 0; }
         } else {
-            if (!zc_eval_const_quad_additive(c, &v)) { c->token_pos = save; return 0; }
-            if (c->token_pos >= c->token_count ||
-                c->tokens[c->token_pos].type != TK_RPAREN) { c->token_pos = save; return 0; }
-            c->token_pos++;
+            if (!zc_eval_const_quad_additive(c, &v)) { c->lex.token_pos = save; return 0; }
+            if (c->lex.token_pos >= c->lex.token_count ||
+                c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) { c->lex.token_pos = save; return 0; }
+            c->lex.token_pos++;
         }
     } else if (tt == TK_FLOAT) {
-        const ZeroCCToken *t = &c->tokens[c->token_pos];
+        const ZeroCCToken *t = &c->lex.tokens[c->lex.token_pos];
         uint8_t suf = t->int_suffix;
-        if (suf & 8) { c->token_pos = save; return 0; } /* imaginary */
+        if (suf & 8) { c->lex.token_pos = save; return 0; } /* imaginary */
         if (((suf & 32) && !(suf & 1)) || (suf & 128)) {
             v.kind = ZC_QV_QUAD; v.lo = t->quad_lo; v.hi = t->quad_hi;
         } else if ((suf & 1) && !(suf & 64)) {
@@ -1195,30 +1195,30 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
         } else {
             v.kind = ZC_QV_DOUBLE; v.d = t->float_val;
         }
-        c->token_pos++;
+        c->lex.token_pos++;
     } else if (tt == TK_NUM) {
-        const ZeroCCToken *t = &c->tokens[c->token_pos];
+        const ZeroCCToken *t = &c->lex.tokens[c->lex.token_pos];
         if ((t->int_suffix & 1) || (t->num_val < 0 && !(t->int_suffix & 6))) {
             v.kind = ZC_QV_UINT; v.u = (uint64_t)t->num_val;
         } else {
             v.kind = ZC_QV_INT; v.i = t->num_val;
         }
-        c->token_pos++;
+        c->lex.token_pos++;
     } else if (tt == TK_CHAR_LIT) {
-        v.kind = ZC_QV_INT; v.i = (int)c->tokens[c->token_pos].num_val;
-        c->token_pos++;
+        v.kind = ZC_QV_INT; v.i = (int)c->lex.tokens[c->lex.token_pos].num_val;
+        c->lex.token_pos++;
     } else if (tt == TK_IDENT) {
-        const char *nm = c->tokens[c->token_pos].str_val;
+        const char *nm = c->lex.tokens[c->lex.token_pos].str_val;
         if (zc_qv_builtin_const(nm, &v)) {
-            c->token_pos++;
-            if (c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_LPAREN) {
+            c->lex.token_pos++;
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                 int pd = 1;
-                c->token_pos++;
-                while (c->token_pos < c->token_count && pd > 0) {
-                    if (c->tokens[c->token_pos].type == TK_LPAREN) pd++;
-                    else if (c->tokens[c->token_pos].type == TK_RPAREN) pd--;
-                    c->token_pos++;
+                c->lex.token_pos++;
+                while (c->lex.token_pos < c->lex.token_count && pd > 0) {
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pd++;
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pd--;
+                    c->lex.token_pos++;
                 }
             }
         } else {
@@ -1231,13 +1231,13 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
                 v.lo = 0; v.hi = 0;
                 for (int i = 0; i < 8; i++) v.lo |= (uint64_t)p[i] << (8 * i);
                 for (int i = 0; i < 8; i++) v.hi |= (uint64_t)p[8 + i] << (8 * i);
-                c->token_pos++;
+                c->lex.token_pos++;
             } else {
                 bool g_is_f = false;
                 int64_t g_i = 0;
                 double g_d = 0.0;
                 if (!zc_const_global_scalar(c, nm, &g_is_f, &g_i, &g_d)) {
-                    c->token_pos = save; return 0;
+                    c->lex.token_pos = save; return 0;
                 }
                 if (g_is_f) {
                     if (gv && gv->type.tag == TYPE_FLOAT) {
@@ -1251,11 +1251,11 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
                 } else {
                     v.kind = ZC_QV_INT; v.i = g_i;
                 }
-                c->token_pos++;
+                c->lex.token_pos++;
             }
         }
     } else {
-        c->token_pos = save; return 0;
+        c->lex.token_pos = save; return 0;
     }
     if (neg) {
         switch (v.kind) {
@@ -1271,18 +1271,18 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
 }
 
 static int zc_eval_const_quad_multiplicative(ZeroCCCompiler *c, zc_qval *out) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     zc_qval v;
-    if (!zc_eval_const_quad_primary(c, &v)) { c->token_pos = save; return 0; }
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_STAR ||
-            c->tokens[c->token_pos].type == TK_SLASH ||
-            c->tokens[c->token_pos].type == TK_PERCENT)) {
-        ZeroCCTokType op = c->tokens[c->token_pos].type;
-        c->token_pos++;
+    if (!zc_eval_const_quad_primary(c, &v)) { c->lex.token_pos = save; return 0; }
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_STAR ||
+            c->lex.tokens[c->lex.token_pos].type == TK_SLASH ||
+            c->lex.tokens[c->lex.token_pos].type == TK_PERCENT)) {
+        ZeroCCTokType op = c->lex.tokens[c->lex.token_pos].type;
+        c->lex.token_pos++;
         zc_qval r;
         if (!zc_eval_const_quad_primary(c, &r) || !zc_qv_binop(op, &v, &r, &v)) {
-            c->token_pos = save; return 0;
+            c->lex.token_pos = save; return 0;
         }
     }
     *out = v;
@@ -1290,17 +1290,17 @@ static int zc_eval_const_quad_multiplicative(ZeroCCCompiler *c, zc_qval *out) {
 }
 
 static int zc_eval_const_quad_additive(ZeroCCCompiler *c, zc_qval *out) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     zc_qval v;
-    if (!zc_eval_const_quad_multiplicative(c, &v)) { c->token_pos = save; return 0; }
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_PLUS ||
-            c->tokens[c->token_pos].type == TK_MINUS)) {
-        ZeroCCTokType op = c->tokens[c->token_pos].type;
-        c->token_pos++;
+    if (!zc_eval_const_quad_multiplicative(c, &v)) { c->lex.token_pos = save; return 0; }
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
+            c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+        ZeroCCTokType op = c->lex.tokens[c->lex.token_pos].type;
+        c->lex.token_pos++;
         zc_qval r;
         if (!zc_eval_const_quad_multiplicative(c, &r) || !zc_qv_binop(op, &v, &r, &v)) {
-            c->token_pos = save; return 0;
+            c->lex.token_pos = save; return 0;
         }
     }
     *out = v;
@@ -1308,16 +1308,16 @@ static int zc_eval_const_quad_additive(ZeroCCCompiler *c, zc_qval *out) {
 }
 
 /* Evaluate the constant initializer expression starting at
- * c->token_pos with the typed quad folder above and return its
+ * c->lex.token_pos with the typed quad folder above and return its
  * exact binary128 pattern. On success the expression's tokens are
  * CONSUMED and 1 is returned; on failure token_pos is restored and
  * 0 is returned (the caller falls back to evaluating in double and
  * extending, which stays exact for the shapes the folder rejects,
  * e.g. constexpr calls and ternaries). */
 int zc_quad_const_bits(ZeroCCCompiler *c, uint64_t *lo_out, uint64_t *hi_out) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     zc_qval v;
-    if (!zc_eval_const_quad_additive(c, &v)) { c->token_pos = save; return 0; }
+    if (!zc_eval_const_quad_additive(c, &v)) { c->lex.token_pos = save; return 0; }
     zc_qv_to_quad(&v, lo_out, hi_out);
     return 1;
 }
@@ -1583,40 +1583,40 @@ static int zc_dv_builtin_const(const char *nm, zc_dval *v) {
 static int zc_eval_const_dec_additive(ZeroCCCompiler *c, zc_dval *out);
 
 static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     zc_dval v;
     memset(&v, 0, sizeof(v));
     int neg = 0;
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_PLUS || c->tokens[c->token_pos].type == TK_MINUS)) {
-        if (c->tokens[c->token_pos].type == TK_MINUS) neg = !neg;
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_PLUS || c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+        if (c->lex.tokens[c->lex.token_pos].type == TK_MINUS) neg = !neg;
+        c->lex.token_pos++;
     }
-    if (c->token_pos >= c->token_count) { c->token_pos = save; return 0; }
-    ZeroCCTokType tt = c->tokens[c->token_pos].type;
+    if (c->lex.token_pos >= c->lex.token_count) { c->lex.token_pos = save; return 0; }
+    ZeroCCTokType tt = c->lex.tokens[c->lex.token_pos].type;
     if (tt == TK_LPAREN) {
-        c->token_pos++;
-        if (c->token_pos < c->token_count &&
-            zero_cc_tok_is_type_start(c, c->token_pos)) {
-            ZeroCCType ct = zero_cc_parse_type_name_at_pos(c, &c->token_pos);
+        c->lex.token_pos++;
+        if (c->lex.token_pos < c->lex.token_count &&
+            zero_cc_tok_is_type_start(c, c->lex.token_pos)) {
+            ZeroCCType ct = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
             int ptr = 0;
-            while (c->token_pos < c->token_count &&
-                   c->tokens[c->token_pos].type == TK_STAR) { ptr = 1; c->token_pos++; }
-            if (ptr || c->token_pos >= c->token_count ||
-                c->tokens[c->token_pos].type != TK_RPAREN) { c->token_pos = save; return 0; }
-            c->token_pos++;
-            if (!zc_eval_const_dec_primary(c, &v)) { c->token_pos = save; return 0; }
-            if (!zc_dv_cast(&ct, &v)) { c->token_pos = save; return 0; }
+            while (c->lex.token_pos < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos].type == TK_STAR) { ptr = 1; c->lex.token_pos++; }
+            if (ptr || c->lex.token_pos >= c->lex.token_count ||
+                c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) { c->lex.token_pos = save; return 0; }
+            c->lex.token_pos++;
+            if (!zc_eval_const_dec_primary(c, &v)) { c->lex.token_pos = save; return 0; }
+            if (!zc_dv_cast(&ct, &v)) { c->lex.token_pos = save; return 0; }
         } else {
-            if (!zc_eval_const_dec_additive(c, &v)) { c->token_pos = save; return 0; }
-            if (c->token_pos >= c->token_count ||
-                c->tokens[c->token_pos].type != TK_RPAREN) { c->token_pos = save; return 0; }
-            c->token_pos++;
+            if (!zc_eval_const_dec_additive(c, &v)) { c->lex.token_pos = save; return 0; }
+            if (c->lex.token_pos >= c->lex.token_count ||
+                c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) { c->lex.token_pos = save; return 0; }
+            c->lex.token_pos++;
         }
     } else if (tt == TK_FLOAT) {
-        const ZeroCCToken *t = &c->tokens[c->token_pos];
+        const ZeroCCToken *t = &c->lex.tokens[c->lex.token_pos];
         uint8_t suf = t->int_suffix;
-        if (suf & 8) { c->token_pos = save; return 0; } /* imaginary */
+        if (suf & 8) { c->lex.token_pos = save; return 0; } /* imaginary */
         if (t->dec_width) {
             v.kind = ZC_DV_DEC;
             v.dec_width = t->dec_width;
@@ -1639,30 +1639,30 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
         } else {
             v.kind = ZC_DV_DOUBLE; v.d = t->float_val;
         }
-        c->token_pos++;
+        c->lex.token_pos++;
     } else if (tt == TK_NUM) {
-        const ZeroCCToken *t = &c->tokens[c->token_pos];
+        const ZeroCCToken *t = &c->lex.tokens[c->lex.token_pos];
         if ((t->int_suffix & 1) || (t->num_val < 0 && !(t->int_suffix & 6))) {
             v.kind = ZC_DV_UINT; v.u = (uint64_t)t->num_val;
         } else {
             v.kind = ZC_DV_INT; v.i = t->num_val;
         }
-        c->token_pos++;
+        c->lex.token_pos++;
     } else if (tt == TK_CHAR_LIT) {
-        v.kind = ZC_DV_INT; v.i = (int)c->tokens[c->token_pos].num_val;
-        c->token_pos++;
+        v.kind = ZC_DV_INT; v.i = (int)c->lex.tokens[c->lex.token_pos].num_val;
+        c->lex.token_pos++;
     } else if (tt == TK_IDENT) {
-        const char *nm = c->tokens[c->token_pos].str_val;
+        const char *nm = c->lex.tokens[c->lex.token_pos].str_val;
         if (zc_dv_builtin_const(nm, &v)) {
-            c->token_pos++;
-            if (c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_LPAREN) {
+            c->lex.token_pos++;
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                 int pd = 1;
-                c->token_pos++;
-                while (c->token_pos < c->token_count && pd > 0) {
-                    if (c->tokens[c->token_pos].type == TK_LPAREN) pd++;
-                    else if (c->tokens[c->token_pos].type == TK_RPAREN) pd--;
-                    c->token_pos++;
+                c->lex.token_pos++;
+                while (c->lex.token_pos < c->lex.token_count && pd > 0) {
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pd++;
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pd--;
+                    c->lex.token_pos++;
                 }
             }
         } else {
@@ -1684,7 +1684,7 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
                     bits.lo = lo; bits.hi = hi;
                     v.dec = zc_df_decode128(bits);
                 }
-                c->token_pos++;
+                c->lex.token_pos++;
             } else if (gv && gv->type.is_float128 && gv->size >= 16 &&
                        gv->data_offset + 16 <= c->out.data_section.length) {
                 const uint8_t *p = (const uint8_t *)c->out.data_section.data + gv->data_offset;
@@ -1694,13 +1694,13 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
                 v.kind = ZC_DV_DEC;
                 v.dec_width = 128;
                 v.dec = zc_df_from_binary128(&ZC_DF_FMT128, lo, hi);
-                c->token_pos++;
+                c->lex.token_pos++;
             } else {
                 bool g_is_f = false;
                 int64_t g_i = 0;
                 double g_d = 0.0;
                 if (!zc_const_global_scalar(c, nm, &g_is_f, &g_i, &g_d)) {
-                    c->token_pos = save; return 0;
+                    c->lex.token_pos = save; return 0;
                 }
                 if (g_is_f) {
                     if (gv && gv->type.tag == TYPE_FLOAT) {
@@ -1714,11 +1714,11 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
                 } else {
                     v.kind = ZC_DV_INT; v.i = g_i;
                 }
-                c->token_pos++;
+                c->lex.token_pos++;
             }
         }
     } else {
-        c->token_pos = save; return 0;
+        c->lex.token_pos = save; return 0;
     }
     if (neg) {
         switch (v.kind) {
@@ -1734,18 +1734,18 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
 }
 
 static int zc_eval_const_dec_multiplicative(ZeroCCCompiler *c, zc_dval *out) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     zc_dval v;
-    if (!zc_eval_const_dec_primary(c, &v)) { c->token_pos = save; return 0; }
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_STAR ||
-            c->tokens[c->token_pos].type == TK_SLASH ||
-            c->tokens[c->token_pos].type == TK_PERCENT)) {
-        ZeroCCTokType op = c->tokens[c->token_pos].type;
-        c->token_pos++;
+    if (!zc_eval_const_dec_primary(c, &v)) { c->lex.token_pos = save; return 0; }
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_STAR ||
+            c->lex.tokens[c->lex.token_pos].type == TK_SLASH ||
+            c->lex.tokens[c->lex.token_pos].type == TK_PERCENT)) {
+        ZeroCCTokType op = c->lex.tokens[c->lex.token_pos].type;
+        c->lex.token_pos++;
         zc_dval r;
         if (!zc_eval_const_dec_primary(c, &r) || !zc_dv_binop(op, &v, &r, &v)) {
-            c->token_pos = save; return 0;
+            c->lex.token_pos = save; return 0;
         }
     }
     *out = v;
@@ -1753,17 +1753,17 @@ static int zc_eval_const_dec_multiplicative(ZeroCCCompiler *c, zc_dval *out) {
 }
 
 static int zc_eval_const_dec_additive(ZeroCCCompiler *c, zc_dval *out) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     zc_dval v;
-    if (!zc_eval_const_dec_multiplicative(c, &v)) { c->token_pos = save; return 0; }
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_PLUS ||
-            c->tokens[c->token_pos].type == TK_MINUS)) {
-        ZeroCCTokType op = c->tokens[c->token_pos].type;
-        c->token_pos++;
+    if (!zc_eval_const_dec_multiplicative(c, &v)) { c->lex.token_pos = save; return 0; }
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
+            c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+        ZeroCCTokType op = c->lex.tokens[c->lex.token_pos].type;
+        c->lex.token_pos++;
         zc_dval r;
         if (!zc_eval_const_dec_multiplicative(c, &r) || !zc_dv_binop(op, &v, &r, &v)) {
-            c->token_pos = save; return 0;
+            c->lex.token_pos = save; return 0;
         }
     }
     *out = v;
@@ -1788,13 +1788,13 @@ void zc_dec_bits_from_double(int width, double dv, uint64_t *lo_out, uint64_t *h
     }
 }
 
-/* Evaluate the constant initializer expression at c->token_pos
+/* Evaluate the constant initializer expression at c->lex.token_pos
  * with the typed decimal folder and return the BID pattern for
  * the given width. Consume-on-success, like zc_quad_const_bits. */
 int zc_dec_const_bits(ZeroCCCompiler *c, int width, uint64_t *lo_out, uint64_t *hi_out) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     zc_dval v;
-    if (!zc_eval_const_dec_additive(c, &v)) { c->token_pos = save; return 0; }
+    if (!zc_eval_const_dec_additive(c, &v)) { c->lex.token_pos = save; return 0; }
     ZcDfVal dv;
     zc_dv_to_dec(&v, width, &dv);
     if (width == 32) {
@@ -1820,15 +1820,15 @@ int zc_dec_const_bits(ZeroCCCompiler *c, int width, uint64_t *lo_out, uint64_t *
  * and static local complex initializers. */
 int zc_eval_const_cx_primary(ZeroCCCompiler *c, double *re, double *im);
 int zc_eval_const_cx_multiplicative(ZeroCCCompiler *c, double *re, double *im) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     double v = 0.0, s = 0.0;
-    if (!zc_eval_const_cx_primary(c, &v, &s)) { c->token_pos = save; return 0; }
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_STAR || c->tokens[c->token_pos].type == TK_SLASH)) {
-        bool div = (c->tokens[c->token_pos].type == TK_SLASH);
-        c->token_pos++;
+    if (!zc_eval_const_cx_primary(c, &v, &s)) { c->lex.token_pos = save; return 0; }
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_STAR || c->lex.tokens[c->lex.token_pos].type == TK_SLASH)) {
+        bool div = (c->lex.tokens[c->lex.token_pos].type == TK_SLASH);
+        c->lex.token_pos++;
         double r = 0.0, t = 0.0;
-        if (!zc_eval_const_cx_primary(c, &r, &t)) { c->token_pos = save; return 0; }
+        if (!zc_eval_const_cx_primary(c, &r, &t)) { c->lex.token_pos = save; return 0; }
         if (div) {
             double d = r * r + t * t;
             double nr = (v * r + s * t) / d;
@@ -1844,70 +1844,70 @@ int zc_eval_const_cx_multiplicative(ZeroCCCompiler *c, double *re, double *im) {
     return 1;
 }
 int zc_eval_const_cx_additive(ZeroCCCompiler *c, double *re, double *im) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     double v = 0.0, s = 0.0;
-    if (!zc_eval_const_cx_multiplicative(c, &v, &s)) { c->token_pos = save; return 0; }
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_PLUS || c->tokens[c->token_pos].type == TK_MINUS)) {
-        bool sub = (c->tokens[c->token_pos].type == TK_MINUS);
-        c->token_pos++;
+    if (!zc_eval_const_cx_multiplicative(c, &v, &s)) { c->lex.token_pos = save; return 0; }
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_PLUS || c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+        bool sub = (c->lex.tokens[c->lex.token_pos].type == TK_MINUS);
+        c->lex.token_pos++;
         double r = 0.0, t = 0.0;
-        if (!zc_eval_const_cx_multiplicative(c, &r, &t)) { c->token_pos = save; return 0; }
+        if (!zc_eval_const_cx_multiplicative(c, &r, &t)) { c->lex.token_pos = save; return 0; }
         if (sub) { v -= r; s -= t; } else { v += r; s += t; }
     }
     *re = v; *im = s;
     return 1;
 }
 int zc_eval_const_cx_primary(ZeroCCCompiler *c, double *re, double *im) {
-    size_t save = c->token_pos;
+    size_t save = c->lex.token_pos;
     double v = 0.0, s = 0.0;
     bool ok = true;
     double sign = 1.0;
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_PLUS || c->tokens[c->token_pos].type == TK_MINUS)) {
-        if (c->tokens[c->token_pos].type == TK_MINUS) sign = -sign;
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_PLUS || c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+        if (c->lex.tokens[c->lex.token_pos].type == TK_MINUS) sign = -sign;
+        c->lex.token_pos++;
     }
-    if (c->token_pos >= c->token_count) ok = false;
-    else if (c->tokens[c->token_pos].type == TK_LPAREN) {
-        c->token_pos++;
-        if (c->token_pos < c->token_count &&
-            zero_cc_tok_is_type_start(c, c->token_pos)) {
+    if (c->lex.token_pos >= c->lex.token_count) ok = false;
+    else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+        c->lex.token_pos++;
+        if (c->lex.token_pos < c->lex.token_count &&
+            zero_cc_tok_is_type_start(c, c->lex.token_pos)) {
             /* Cast prefix: skip the cast type, evaluate the operand. */
-            zero_cc_parse_type_name_at_pos(c, &c->token_pos);
-            while (c->token_pos < c->token_count &&
-                   c->tokens[c->token_pos].type == TK_STAR) c->token_pos++;
-            if (c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+            zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+            while (c->lex.token_pos < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos].type == TK_STAR) c->lex.token_pos++;
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
             ok = zc_eval_const_cx_additive(c, &v, &s);
         } else {
             ok = zc_eval_const_cx_additive(c, &v, &s);
-            if (c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
             else ok = false;
         }
-    } else if (c->tokens[c->token_pos].type == TK_FLOAT) {
-        v = c->tokens[c->token_pos].float_val;
+    } else if (c->lex.tokens[c->lex.token_pos].type == TK_FLOAT) {
+        v = c->lex.tokens[c->lex.token_pos].float_val;
         s = 0.0;
-        if ((c->tokens[c->token_pos].int_suffix & 8) != 0) { s = v; v = 0.0; }
-        c->token_pos++;
-    } else if (c->tokens[c->token_pos].type == TK_NUM) {
-        v = (double)c->tokens[c->token_pos].num_val;
+        if ((c->lex.tokens[c->lex.token_pos].int_suffix & 8) != 0) { s = v; v = 0.0; }
+        c->lex.token_pos++;
+    } else if (c->lex.tokens[c->lex.token_pos].type == TK_NUM) {
+        v = (double)c->lex.tokens[c->lex.token_pos].num_val;
         s = 0.0;
-        if ((c->tokens[c->token_pos].int_suffix & 8) != 0) { s = v; v = 0.0; }
-        c->token_pos++;
-    } else if (c->tokens[c->token_pos].type == TK_CHAR_LIT) {
-        v = (double)(int)c->tokens[c->token_pos].num_val;
+        if ((c->lex.tokens[c->lex.token_pos].int_suffix & 8) != 0) { s = v; v = 0.0; }
+        c->lex.token_pos++;
+    } else if (c->lex.tokens[c->lex.token_pos].type == TK_CHAR_LIT) {
+        v = (double)(int)c->lex.tokens[c->lex.token_pos].num_val;
         s = 0.0;
-        c->token_pos++;
-    } else if (c->tokens[c->token_pos].type == TK_IDENT) {
+        c->lex.token_pos++;
+    } else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
         bool g_is_f = false;
         int64_t g_i = 0;
         double g_d = 0.0;
-        if (zc_const_global_scalar(c, c->tokens[c->token_pos].str_val, &g_is_f, &g_i, &g_d)) {
+        if (zc_const_global_scalar(c, c->lex.tokens[c->lex.token_pos].str_val, &g_is_f, &g_i, &g_d)) {
             v = g_is_f ? g_d : (double)g_i;
             s = 0.0;
-            c->token_pos++;
+            c->lex.token_pos++;
         } else {
             ok = false;
         }
@@ -1915,7 +1915,7 @@ int zc_eval_const_cx_primary(ZeroCCCompiler *c, double *re, double *im) {
         ok = false;
     }
     if (!ok) {
-        c->token_pos = save;
+        c->lex.token_pos = save;
         return 0;
     }
     if (sign < 0.0) { v = zc_fp_negate(v); s = zc_fp_negate(s); }
@@ -1945,47 +1945,47 @@ size_t zc_measure_fam_init_bytes(ZeroCCCompiler *c, const ZeroCCType *st) {
         }
     }
     if (fam_esz == 0) return 0;
-    if (c->token_pos >= c->token_count || c->tokens[c->token_pos].type != TK_LBRACE) return 0;
-    size_t pos = c->token_pos + 1; /* past '{' */
+    if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_LBRACE) return 0;
+    size_t pos = c->lex.token_pos + 1; /* past '{' */
     size_t last_start = pos;
     int depth = 0;
-    while (pos < c->token_count) {
-        int tt = c->tokens[pos].type;
+    while (pos < c->lex.token_count) {
+        int tt = c->lex.tokens[pos].type;
         if (tt == TK_LBRACE) { depth++; pos++; }
         else if (tt == TK_RBRACE) { if (depth == 0) break; depth--; pos++; }
         else if (tt == TK_COMMA && depth == 0) { last_start = pos + 1; pos++; }
         else pos++;
     }
     size_t bytes = 0;
-    if (last_start < c->token_count) {
+    if (last_start < c->lex.token_count) {
         size_t p = last_start;
         /* Skip designator if present: `.fam = ...` or `fam: ...` */
-        if (p < c->token_count && c->tokens[p].type == TK_DOT) {
+        if (p < c->lex.token_count && c->lex.tokens[p].type == TK_DOT) {
             p++;
-            if (p < c->token_count && c->tokens[p].type == TK_IDENT) {
-                if (fam_name && strcmp(c->tokens[p].str_val, fam_name) != 0) {
+            if (p < c->lex.token_count && c->lex.tokens[p].type == TK_IDENT) {
+                if (fam_name && strcmp(c->lex.tokens[p].str_val, fam_name) != 0) {
                     return 0;
                 }
                 p++;
             }
-            if (p < c->token_count && (c->tokens[p].type == TK_ASSIGN || c->tokens[p].type == TK_COLON)) p++;
-        } else if (p + 1 < c->token_count && c->tokens[p].type == TK_IDENT && c->tokens[p + 1].type == TK_COLON) {
-            if (fam_name && strcmp(c->tokens[p].str_val, fam_name) != 0) {
+            if (p < c->lex.token_count && (c->lex.tokens[p].type == TK_ASSIGN || c->lex.tokens[p].type == TK_COLON)) p++;
+        } else if (p + 1 < c->lex.token_count && c->lex.tokens[p].type == TK_IDENT && c->lex.tokens[p + 1].type == TK_COLON) {
+            if (fam_name && strcmp(c->lex.tokens[p].str_val, fam_name) != 0) {
                 return 0;
             }
             p += 2;
         }
-        if (p < c->token_count) {
-            int tt = c->tokens[p].type;
+        if (p < c->lex.token_count) {
+            int tt = c->lex.tokens[p].type;
             if (tt == TK_STRING) {
-                bytes = zero_cc_token_str_len(&c->tokens[p]) + 1;
+                bytes = zero_cc_token_str_len(&c->lex.tokens[p]) + 1;
             } else if (tt == TK_LBRACE) {
                 size_t lp = p + 1;
                 int d = 0;
                 size_t count = 0;
                 bool any = false;
-                while (lp < c->token_count) {
-                    int t2 = c->tokens[lp].type;
+                while (lp < c->lex.token_count) {
+                    int t2 = c->lex.tokens[lp].type;
                     if (t2 == TK_LBRACE) d++;
                     else if (t2 == TK_RBRACE) { if (d == 0) break; d--; }
                     else if (d == 0) {
@@ -2006,7 +2006,7 @@ size_t zc_measure_fam_init_bytes(ZeroCCCompiler *c, const ZeroCCType *st) {
 
 /* Sprint 44: recursive aggregate-initializer writer for global/static
  * initializers (C99 6.7.8/6.7.9).  Fills buf[buf_off .. buf_off+obj_type.size)
- * from the brace list at c->token_pos (pointing at the opening '{').
+ * from the brace list at c->lex.token_pos (pointing at the opening '{').
  *
  * Nested sub-aggregate designators (`.m = { .f = v }`), element designators
  * (`.m[i]`, `[i..j]` ranges), designator chains (`.a.b = v`) and elided
@@ -2019,22 +2019,22 @@ size_t zc_measure_fam_init_bytes(ZeroCCCompiler *c, const ZeroCCType *st) {
  * no such member or it is not initialized); the object's allocation must
  * already include it. */
 bool zc_probe_cast_amp(ZeroCCCompiler *c) {
-    size_t cast_probe = c->token_pos;
-    while (cast_probe < c->token_count && c->tokens[cast_probe].type == TK_LPAREN &&
+    size_t cast_probe = c->lex.token_pos;
+    while (cast_probe < c->lex.token_count && c->lex.tokens[cast_probe].type == TK_LPAREN &&
            zero_cc_tok_is_type_start(c, cast_probe + 1)) {
         size_t tp = cast_probe + 1;
         (void)zero_cc_parse_type_name_at_pos(c, &tp);
-        while (tp < c->token_count && c->tokens[tp].type == TK_STAR) tp++;
-        if (tp < c->token_count && c->tokens[tp].type == TK_RPAREN) {
+        while (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_STAR) tp++;
+        if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_RPAREN) {
             cast_probe = tp + 1;
         } else {
             break;
         }
     }
-    return (cast_probe < c->token_count &&
-            (c->tokens[cast_probe].type == TK_AMP ||
-             (c->tokens[cast_probe].type == TK_LOGAND && cast_probe + 1 < c->token_count &&
-              c->tokens[cast_probe + 1].type == TK_IDENT)));
+    return (cast_probe < c->lex.token_count &&
+            (c->lex.tokens[cast_probe].type == TK_AMP ||
+             (c->lex.tokens[cast_probe].type == TK_LOGAND && cast_probe + 1 < c->lex.token_count &&
+              c->lex.tokens[cast_probe + 1].type == TK_IDENT)));
 }
 
 /* Probe `( <pointer type> ) "string"` - a cast of a string literal to a
@@ -2042,21 +2042,21 @@ bool zc_probe_cast_amp(ZeroCCCompiler *c) {
  * On success *out_close receives the index of the closing ')' and the
  * string token follows it. */
 static bool zc_probe_cast_str_elem(ZeroCCCompiler *c, size_t start, size_t *out_close) {
-    if (start >= c->token_count || c->tokens[start].type != TK_LPAREN) return false;
-    if (start + 1 >= c->token_count || !zero_cc_tok_is_type_start(c, start + 1)) return false;
+    if (start >= c->lex.token_count || c->lex.tokens[start].type != TK_LPAREN) return false;
+    if (start + 1 >= c->lex.token_count || !zero_cc_tok_is_type_start(c, start + 1)) return false;
     size_t p = start + 1;
     ZeroCCType ct = zero_cc_parse_type_name_at_pos(c, &p);
-    while (p < c->token_count && c->tokens[p].type == TK_STAR) {
+    while (p < c->lex.token_count && c->lex.tokens[p].type == TK_STAR) {
         ct = zero_cc_type_ptr(&ct);
         p++;
     }
     if (ct.tag != TYPE_PTR) return false; /* only pointer casts */
-    if (p + 1 >= c->token_count) return false;
-    if (c->tokens[p].type != TK_RPAREN || c->tokens[p + 1].type != TK_STRING) return false;
+    if (p + 1 >= c->lex.token_count) return false;
+    if (c->lex.tokens[p].type != TK_RPAREN || c->lex.tokens[p + 1].type != TK_STRING) return false;
     /* Reject `cast("s") + N` here - the plain string branch handles the
      * offset form, and the cast+offset shape needs its own reloc offset. */
-    if (p + 2 < c->token_count &&
-        (c->tokens[p + 2].type == TK_PLUS || c->tokens[p + 2].type == TK_MINUS)) return false;
+    if (p + 2 < c->lex.token_count &&
+        (c->lex.tokens[p + 2].type == TK_PLUS || c->lex.tokens[p + 2].type == TK_MINUS)) return false;
     *out_close = p;
     return true;
 }
@@ -2066,20 +2066,20 @@ static bool zc_probe_cast_str_elem(ZeroCCCompiler *c, size_t start, size_t *out_
  * `{ "getcwd", (sqlite3_syscall_ptr)getcwd, 0 }`).  On success *out_close
  * receives the index of the closing ')' and *out_fn the function name. */
 static bool zc_probe_cast_fn_elem(ZeroCCCompiler *c, size_t start, size_t *out_close, char *out_fn, size_t fn_cap) {
-    if (start >= c->token_count || c->tokens[start].type != TK_LPAREN) return false;
-    if (start + 1 >= c->token_count || !zero_cc_tok_is_type_start(c, start + 1)) return false;
+    if (start >= c->lex.token_count || c->lex.tokens[start].type != TK_LPAREN) return false;
+    if (start + 1 >= c->lex.token_count || !zero_cc_tok_is_type_start(c, start + 1)) return false;
     size_t p = start + 1;
     (void)zero_cc_parse_type_name_at_pos(c, &p);
-    while (p < c->token_count && c->tokens[p].type == TK_STAR) p++;
-    if (p >= c->token_count || c->tokens[p].type != TK_RPAREN) return false;
+    while (p < c->lex.token_count && c->lex.tokens[p].type == TK_STAR) p++;
+    if (p >= c->lex.token_count || c->lex.tokens[p].type != TK_RPAREN) return false;
     p++;
-    if (p >= c->token_count || c->tokens[p].type != TK_IDENT) return false;
-    if (!zero_cc_find_function(c, c->tokens[p].str_val)) return false;
+    if (p >= c->lex.token_count || c->lex.tokens[p].type != TK_IDENT) return false;
+    if (!zero_cc_find_function(c, c->lex.tokens[p].str_val)) return false;
     *out_close = p - 1;
     if (out_fn && fn_cap > 0) {
-        size_t n = strlen(c->tokens[p].str_val);
+        size_t n = strlen(c->lex.tokens[p].str_val);
         if (n >= fn_cap) n = fn_cap - 1;
-        memcpy(out_fn, c->tokens[p].str_val, n);
+        memcpy(out_fn, c->lex.tokens[p].str_val, n);
         out_fn[n] = '\0';
     }
     return true;
@@ -2089,9 +2089,9 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                                                   uint8_t *buf, size_t buf_off, size_t buf_cap,
                                                   size_t data_patch_off, size_t *cursor,
                                                   size_t fam_bytes) {
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACE) c->token_pos++;
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RBRACE) {
-        size_t iter_start = c->token_pos;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) c->lex.token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
+        size_t iter_start = c->lex.token_pos;
         size_t cast_str_close = 0;
         char fn_probe_name[128];
         bool has_desig = false;
@@ -2101,41 +2101,41 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
         size_t clit_t_pos = 0, clit_b_pos = 0;
         ZcInitTarget tgt;
         memset(&tgt, 0, sizeof(tgt));
-        if (!zc_init_parse_designators(c, &c->token_pos, &obj_type, buf_off, &tgt,
+        if (!zc_init_parse_designators(c, &c->lex.token_pos, &obj_type, buf_off, &tgt,
                                        &has_desig, &is_range, &desig_lo, &desig_hi, &step)) {
             int depth = 0;
-            while (c->token_pos < c->token_count) {
-                if (c->tokens[c->token_pos].type == TK_LBRACE) depth++;
-                else if (c->tokens[c->token_pos].type == TK_RBRACE) {
+            while (c->lex.token_pos < c->lex.token_count) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) depth++;
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
                     if (depth == 0) break;
                     depth--;
                 }
-                c->token_pos++;
+                c->lex.token_pos++;
             }
             break;
         }
         if (!has_desig) {
             size_t cur = cursor ? *cursor : 0;
             if (!zc_init_resolve_positional(&obj_type, &cur, buf_off, fam_bytes, &tgt,
-                                            c->tokens, c->token_pos, c->token_count)) {
+                                            c->lex.tokens, c->lex.token_pos, c->lex.token_count)) {
                 /* Excess elements: warn, stop (the rest stays zero). */
                 diag_report_warning_at_token(c, "excess elements in aggregate initializer");
                 int depth = 0;
-                while (c->token_pos < c->token_count) {
-                    if (c->tokens[c->token_pos].type == TK_LBRACE) depth++;
-                    else if (c->tokens[c->token_pos].type == TK_RBRACE) {
+                while (c->lex.token_pos < c->lex.token_count) {
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) depth++;
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
                         if (depth == 0) break;
                         depth--;
                     }
-                    c->token_pos++;
+                    c->lex.token_pos++;
                 }
                 break;
             }
             if (cursor) *cursor = cur;
         }
 
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_LBRACE && tgt.val_type.is_complex) {
-            size_t save_pos = c->token_pos;
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_LBRACE && tgt.val_type.is_complex) {
+            size_t save_pos = c->lex.token_pos;
             double cre = 0.0, cim = 0.0;
             if (zero_cc_eval_const_expr_complex(c, &cre, &cim)) {
                 size_t half = tgt.val_type.size / 2;
@@ -2168,22 +2168,22 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     }
                 }
                 if (cursor) *cursor += tgt.advance;
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
-                    c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                    c->lex.token_pos++;
                 }
                 continue;
             }
-            c->token_pos = save_pos;
+            c->lex.token_pos = save_pos;
         }
 
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACE) {
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
             /* Sub-aggregate value; transparent only for POSITIONAL scalar
              * targets (grouping braces, C99 6.7.9).  Designated scalar
              * targets (`.arr[i] = { v }`) take the sub-list path so that
              * ranges re-apply the value per element. */
             bool transparent = tgt.is_scalar && !has_desig;
             ZeroCCType sub_type = transparent ? obj_type : tgt.val_type;
-            size_t sub_start = c->token_pos;
+            size_t sub_start = c->lex.token_pos;
             size_t sub_cursor = 0;
             zero_cc_emit_brace_init_global(c, sub_type, buf,
                                            transparent ? buf_off : tgt.abs_off,
@@ -2201,7 +2201,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             }
             if (is_range && !transparent) {
                 for (int64_t k = desig_lo + 1; k <= desig_hi; k++) {
-                    c->token_pos = sub_start;
+                    c->lex.token_pos = sub_start;
                     sub_cursor = 0;
                     zero_cc_emit_brace_init_global(c, sub_type, buf,
                                                    tgt.abs_off + (size_t)(k - desig_lo) * step,
@@ -2209,15 +2209,15 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                                                    fam_bytes);
                 }
             }
-        } else if (c->token_pos < c->token_count &&
-                   c->tokens[c->token_pos].type == TK_STRING &&
-                   !(c->token_pos + 2 < c->token_count &&
-                     c->tokens[c->token_pos + 1].type == TK_PLUS &&
-                     c->tokens[c->token_pos + 2].type == TK_NUM)) {
+        } else if (c->lex.token_pos < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos].type == TK_STRING &&
+                   !(c->lex.token_pos + 2 < c->lex.token_count &&
+                     c->lex.tokens[c->lex.token_pos + 1].type == TK_PLUS &&
+                     c->lex.tokens[c->lex.token_pos + 2].type == TK_NUM)) {
             if (tgt.arr_ctx_size > 0) {
                 /* String into a char / wchar_t array: copy (NUL-terminated when it
                  * fits), starting at the value target. */
-                const ZeroCCToken *stk = &c->tokens[c->token_pos];
+                const ZeroCCToken *stk = &c->lex.tokens[c->lex.token_pos];
                 const char *sv = stk->allocated_str ? stk->allocated_str : stk->str_val;
                 size_t sl = zero_cc_token_str_len(stk);
                 size_t term_sz = stk->is_wide ? 4 : 1;
@@ -2230,7 +2230,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 for (size_t bi = 0; bi < copy; bi++) {
                     if (base + bi < buf_cap) buf[base + bi] = (bi < sl) ? (uint8_t)sv[bi] : 0;
                 }
-                c->token_pos++;
+                c->lex.token_pos++;
                 if (cursor) {
                     /* A string fully consumes an aggregate char-array
                      * target (row / member) and a char-array member; into
@@ -2252,11 +2252,11 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         obj_type.base && obj_type.base->tag == TYPE_PTR)) {
                 /* Pointer element: string literal -> rodata address patched
                  * by a data reloc (the slot stays zero until patched). */
-                const char *sv = c->tokens[c->token_pos].allocated_str ?
-                    c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val;
+                const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
+                    c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
                 size_t ro_off = c->out.rodata_section.length;
-                zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1);
-                c->token_pos++;
+                zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1);
+                c->lex.token_pos++;
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                     ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                     dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2274,7 +2274,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     }
                 }
             } else {
-                c->token_pos++;
+                c->lex.token_pos++;
                 if (cursor) {
                     if (has_desig) {
                         size_t nc = tgt.leaf_idx + 1;
@@ -2284,12 +2284,12 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     }
                 }
             }
-        } else if (c->token_pos + 2 < c->token_count &&
-               c->tokens[c->token_pos + 1].type == TK_PLUS &&
-               ((c->tokens[c->token_pos].type == TK_STRING &&
-                 c->tokens[c->token_pos + 2].type == TK_NUM) ||
-                (c->tokens[c->token_pos].type == TK_NUM &&
-                 c->tokens[c->token_pos + 2].type == TK_STRING)) &&
+        } else if (c->lex.token_pos + 2 < c->lex.token_count &&
+               c->lex.tokens[c->lex.token_pos + 1].type == TK_PLUS &&
+               ((c->lex.tokens[c->lex.token_pos].type == TK_STRING &&
+                 c->lex.tokens[c->lex.token_pos + 2].type == TK_NUM) ||
+                (c->lex.tokens[c->lex.token_pos].type == TK_NUM &&
+                 c->lex.tokens[c->lex.token_pos + 2].type == TK_STRING)) &&
                (tgt.val_type.tag == TYPE_PTR ||
                 (tgt.is_scalar && tgt.val_type.tag == TYPE_INT64 &&
                  obj_type.tag == TYPE_ARRAY &&
@@ -2298,14 +2298,14 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
          * ("foo" + 1, c-torture pr53084): the string's rodata address
          * is only known at emit time, so emit it as a data reloc with
          * target_data_offset carrying the offset. */
-        size_t str_idx = (c->tokens[c->token_pos].type == TK_STRING) ?
-            c->token_pos : c->token_pos + 2;
-        int64_t off = c->tokens[c->token_pos + ((str_idx == c->token_pos) ? 2 : 0)].num_val;
-        const char *sv = c->tokens[str_idx].allocated_str ?
-            c->tokens[str_idx].allocated_str : c->tokens[str_idx].str_val;
+        size_t str_idx = (c->lex.tokens[c->lex.token_pos].type == TK_STRING) ?
+            c->lex.token_pos : c->lex.token_pos + 2;
+        int64_t off = c->lex.tokens[c->lex.token_pos + ((str_idx == c->lex.token_pos) ? 2 : 0)].num_val;
+        const char *sv = c->lex.tokens[str_idx].allocated_str ?
+            c->lex.tokens[str_idx].allocated_str : c->lex.tokens[str_idx].str_val;
         size_t ro_off = c->out.rodata_section.length;
-        zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->tokens[str_idx]) + 1);
-        c->token_pos += 3; /* N + "str" | "str" + N */
+        zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->lex.tokens[str_idx]) + 1);
+        c->lex.token_pos += 3; /* N + "str" | "str" + N */
         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
             ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
             dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2322,28 +2322,28 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 *cursor += tgt.advance;
             }
         }
-        } else if ((c->tokens[c->token_pos].type == TK_AMP ||
-                    (c->tokens[c->token_pos].type == TK_LOGAND && c->token_pos + 1 < c->token_count && c->tokens[c->token_pos + 1].type == TK_IDENT) ||
-                   (c->tokens[c->token_pos].type == TK_LPAREN && zc_probe_cast_amp(c))) &&
-                   !zc_probe_clit_init(c, c->token_pos, NULL, NULL)) {
-            while (c->tokens[c->token_pos].type == TK_LPAREN) {
-                c->token_pos++;
-                (void)zero_cc_parse_type_name_at_pos(c, &c->token_pos);
-                while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_STAR) c->token_pos++;
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+        } else if ((c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
+                    (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND && c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) ||
+                   (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN && zc_probe_cast_amp(c))) &&
+                   !zc_probe_clit_init(c, c->lex.token_pos, NULL, NULL)) {
+            while (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                c->lex.token_pos++;
+                (void)zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+                while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) c->lex.token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
             }
-            if (c->tokens[c->token_pos].type == TK_LOGAND &&
-                c->token_pos + 1 < c->token_count &&
-                c->tokens[c->token_pos + 1].type == TK_IDENT) {
-                const char *lbl_name = c->tokens[c->token_pos + 1].str_val;
-                c->token_pos += 2; /* consume '&&' and ident */
+            if (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND &&
+                c->lex.token_pos + 1 < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) {
+                const char *lbl_name = c->lex.tokens[c->lex.token_pos + 1].str_val;
+                c->lex.token_pos += 2; /* consume '&&' and ident */
                 const char *lbl_name2 = NULL;
-                if (c->token_pos + 2 < c->token_count &&
-                    c->tokens[c->token_pos].type == TK_MINUS &&
-                    c->tokens[c->token_pos + 1].type == TK_LOGAND &&
-                    c->tokens[c->token_pos + 2].type == TK_IDENT) {
-                    lbl_name2 = c->tokens[c->token_pos + 2].str_val;
-                    c->token_pos += 3; /* consume '-', '&&', and ident */
+                if (c->lex.token_pos + 2 < c->lex.token_count &&
+                    c->lex.tokens[c->lex.token_pos].type == TK_MINUS &&
+                    c->lex.tokens[c->lex.token_pos + 1].type == TK_LOGAND &&
+                    c->lex.tokens[c->lex.token_pos + 2].type == TK_IDENT) {
+                    lbl_name2 = c->lex.tokens[c->lex.token_pos + 2].str_val;
+                    c->lex.token_pos += 3; /* consume '-', '&&', and ident */
                 }
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                     ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
@@ -2369,32 +2369,32 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     }
                 }
             } else {
-            size_t ap = c->token_pos + 1; /* past '&' */
+            size_t ap = c->lex.token_pos + 1; /* past '&' */
             int pdepth = 0;
-            while (ap < c->token_count && c->tokens[ap].type == TK_LPAREN) {
+            while (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_LPAREN) {
                 pdepth++;
                 ap++;
             }
-            if (ap < c->token_count && c->tokens[ap].type == TK_STRING) {
-                const char *sv = c->tokens[ap].allocated_str ?
-                    c->tokens[ap].allocated_str : c->tokens[ap].str_val;
+            if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_STRING) {
+                const char *sv = c->lex.tokens[ap].allocated_str ?
+                    c->lex.tokens[ap].allocated_str : c->lex.tokens[ap].str_val;
                 size_t ro_off = c->out.rodata_section.length;
-                zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->tokens[ap]) + 1);
+                zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->lex.tokens[ap]) + 1);
                 ap++;
                 size_t addoff = 0;
-                if (ap < c->token_count && c->tokens[ap].type == TK_LBRACKET) {
+                if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_LBRACKET) {
                     ap++;
-                    c->token_pos = ap;
+                    c->lex.token_pos = ap;
                     int64_t n = zero_cc_eval_const_expr(c);
-                    ap = c->token_pos;
-                    if (ap < c->token_count && c->tokens[ap].type == TK_RBRACKET) ap++;
+                    ap = c->lex.token_pos;
+                    if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RBRACKET) ap++;
                     if (n > 0) addoff = (size_t)n;
                 }
-                while (pdepth > 0 && ap < c->token_count && c->tokens[ap].type == TK_RPAREN) {
+                while (pdepth > 0 && ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RPAREN) {
                     pdepth--;
                     ap++;
                 }
-                c->token_pos = ap;
+                c->lex.token_pos = ap;
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                     ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                     dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2411,19 +2411,19 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         *cursor += tgt.advance;
                     }
                 }
-            } else if (ap < c->token_count && c->tokens[ap].type == TK_IDENT) {
+            } else if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_IDENT) {
                 char refn[128];
-                snprintf(refn, sizeof(refn), "%s", c->tokens[ap].str_val);
+                snprintf(refn, sizeof(refn), "%s", c->lex.tokens[ap].str_val);
                 ZeroCCGlobalVar *rgv = find_global_var(c, refn);
                 ZeroCCFunction *rfn = rgv ? NULL : zero_cc_find_function(c, refn);
                 ap++; /* past the ident */
                 size_t addoff = 0;
                 ZeroCCType cur_t = rgv ? rgv->type : (rfn ? rfn->return_type : zero_cc_type_char());
-                while (ap < c->token_count && (c->tokens[ap].type == TK_DOT || c->tokens[ap].type == TK_LBRACKET)) {
-                    if (c->tokens[ap].type == TK_DOT) {
+                while (ap < c->lex.token_count && (c->lex.tokens[ap].type == TK_DOT || c->lex.tokens[ap].type == TK_LBRACKET)) {
+                    if (c->lex.tokens[ap].type == TK_DOT) {
                         ap++; /* past '.' */
-                        if (ap < c->token_count && c->tokens[ap].type == TK_IDENT) {
-                            const char *mn = c->tokens[ap].str_val;
+                        if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_IDENT) {
+                            const char *mn = c->lex.tokens[ap].str_val;
                             ap++;
                             if (cur_t.tag == TYPE_STRUCT || cur_t.tag == TYPE_UNION) {
                                 for (size_t mi = 0; mi < cur_t.member_count; mi++) {
@@ -2435,23 +2435,23 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                                 }
                             }
                         }
-                    } else if (c->tokens[ap].type == TK_LBRACKET) {
+                    } else if (c->lex.tokens[ap].type == TK_LBRACKET) {
                         int64_t resz = (cur_t.tag == TYPE_ARRAY && cur_t.base && cur_t.base->size > 0) ?
                             (int64_t)cur_t.base->size : (int64_t)(cur_t.size > 0 ? cur_t.size : 1);
                         ap++; /* past '[' */
-                        c->token_pos = ap;
+                        c->lex.token_pos = ap;
                         int64_t n = zero_cc_eval_const_expr(c);
-                        ap = c->token_pos;
-                        if (ap < c->token_count && c->tokens[ap].type == TK_RBRACKET) ap++;
+                        ap = c->lex.token_pos;
+                        if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RBRACKET) ap++;
                         addoff += (size_t)(n * (resz > 0 ? resz : 1));
                         if (cur_t.base) cur_t = *cur_t.base;
                     }
                 }
-                while (pdepth > 0 && ap < c->token_count && c->tokens[ap].type == TK_RPAREN) {
+                while (pdepth > 0 && ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RPAREN) {
                     pdepth--;
                     ap++;
                 }
-                c->token_pos = ap;
+                c->lex.token_pos = ap;
                 if (rgv) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                         ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
@@ -2483,27 +2483,27 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     }
                 }
             } else {
-                c->token_pos = ap;
+                c->lex.token_pos = ap;
             }
             }
-        } else if (c->token_pos < c->token_count &&
-                   c->tokens[c->token_pos].type == TK_IDENT &&
-                   find_global_var(c, c->tokens[c->token_pos].str_val) &&
+        } else if (c->lex.token_pos < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                   find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val) &&
                    (tgt.val_type.tag == TYPE_PTR || tgt.scalar_sz == 8 ||
-                    find_global_var(c, c->tokens[c->token_pos].str_val)->type.tag == TYPE_ARRAY)) {
+                    find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val)->type.tag == TYPE_ARRAY)) {
             /* Global array or variable decay to pointer in aggregate initializer (C99 6.3.2.1p3) */
             char refn[128];
-            snprintf(refn, sizeof(refn), "%s", c->tokens[c->token_pos].str_val);
+            snprintf(refn, sizeof(refn), "%s", c->lex.tokens[c->lex.token_pos].str_val);
             ZeroCCGlobalVar *rgv = find_global_var(c, refn);
-            c->token_pos++;
+            c->lex.token_pos++;
             size_t addoff = 0;
-            if (rgv && c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACKET) {
+            if (rgv && c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                 ZeroCCType rtt = rgv->type;
                 int64_t resz = (rtt.tag == TYPE_ARRAY && rtt.base && rtt.base->size > 0) ?
                     (int64_t)rtt.base->size : (int64_t)(rtt.size > 0 ? rtt.size : 8);
-                c->token_pos++; /* past '[' */
+                c->lex.token_pos++; /* past '[' */
                 int64_t n = zero_cc_eval_const_expr(c);
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                 if (n > 0) addoff = (size_t)(n * resz);
             }
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
@@ -2526,18 +2526,18 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     *cursor += tgt.advance;
                 }
             }
-        } else if (c->token_pos < c->token_count &&
-                   c->tokens[c->token_pos].type == TK_IDENT &&
-                   zero_cc_find_function(c, c->tokens[c->token_pos].str_val)) {
+        } else if (c->lex.token_pos < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                   zero_cc_find_function(c, c->lex.tokens[c->lex.token_pos].str_val)) {
             /* Function name as a pointer member initializer (C99 6.7.9: a
              * function designator decays to a pointer).  Emit a kind-3
              * data reloc against the function symbol (c-torture
              * execute/ieee/fp-cmp-5/8: `static struct { int (*pos)(...); }
              * t[] = { { f, g }, ... };`). */
             char fnm[128];
-            snprintf(fnm, sizeof(fnm), "%s", c->tokens[c->token_pos].str_val);
+            snprintf(fnm, sizeof(fnm), "%s", c->lex.tokens[c->lex.token_pos].str_val);
             ZeroCCFunction *rfn = zero_cc_find_function(c, fnm);
-            c->token_pos++;
+            c->lex.token_pos++;
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                 ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                 dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2555,11 +2555,11 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     *cursor += tgt.advance;
                 }
             }
-        } else if (zc_probe_clit_init(c, c->token_pos, &clit_t_pos, &clit_b_pos)) {
+        } else if (zc_probe_clit_init(c, c->lex.token_pos, &clit_t_pos, &clit_b_pos)) {
             /* Compound literal in aggregate initializer (c-torture compile/init-1, compile/pr64067) */
             size_t tp = clit_t_pos;
             ZeroCCType clit_type = zero_cc_parse_type_name_at_pos(c, &tp);
-            while (tp < c->token_count && c->tokens[tp].type == TK_STAR) {
+            while (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_STAR) {
                 clit_type = zero_cc_type_ptr(&clit_type);
                 tp++;
             }
@@ -2574,7 +2574,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             size_t anon_offset = c->out.data_section.length;
             for (size_t p = 0; p < clit_sz; p++) zero_cc_emit_u8(&c->out.data_section, 0);
 
-            c->token_pos = clit_b_pos; /* at '{' */
+            c->lex.token_pos = clit_b_pos; /* at '{' */
             uint8_t *abuf = calloc(clit_sz > 0 ? clit_sz : 1, 1);
             size_t clit_cursor = 0;
             zero_cc_emit_brace_init_global(c, clit_type, abuf, 0, clit_sz, anon_offset, &clit_cursor, 0);
@@ -2584,14 +2584,14 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
 
             size_t extra_offset = 0;
             ZeroCCType cur_t = clit_type;
-            while (c->token_pos < c->token_count) {
-                if (c->tokens[c->token_pos].type == TK_DOT || c->tokens[c->token_pos].type == TK_ARROW) {
-                    bool is_arrow = (c->tokens[c->token_pos].type == TK_ARROW);
-                    c->token_pos++;
+            while (c->lex.token_pos < c->lex.token_count) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_DOT || c->lex.tokens[c->lex.token_pos].type == TK_ARROW) {
+                    bool is_arrow = (c->lex.tokens[c->lex.token_pos].type == TK_ARROW);
+                    c->lex.token_pos++;
                     if (is_arrow && cur_t.tag == TYPE_PTR && cur_t.base) cur_t = *cur_t.base;
-                    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT) {
-                        const char *mn = c->tokens[c->token_pos].str_val;
-                        c->token_pos++;
+                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                        const char *mn = c->lex.tokens[c->lex.token_pos].str_val;
+                        c->lex.token_pos++;
                         bool mfound = false;
                         if (cur_t.tag == TYPE_STRUCT || cur_t.tag == TYPE_UNION) {
                             for (size_t mi = 0; mi < cur_t.member_count; mi++) {
@@ -2608,15 +2608,15 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     } else {
                         break;
                     }
-                } else if (c->tokens[c->token_pos].type == TK_LBRACKET) {
-                    c->token_pos++;
+                } else if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+                    c->lex.token_pos++;
                     int64_t idx = zero_cc_eval_const_expr(c);
-                    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
+                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                     size_t elsz = (cur_t.base && cur_t.base->size > 0) ? cur_t.base->size : 4;
                     extra_offset += (size_t)idx * elsz;
                     if (cur_t.base) cur_t = *cur_t.base;
-                } else if (c->tokens[c->token_pos].type == TK_RPAREN) {
-                    c->token_pos++;
+                } else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
+                    c->lex.token_pos++;
                 } else {
                     break;
                 }
@@ -2642,8 +2642,8 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     *cursor += tgt.advance;
                 }
             }
-        } else if (c->tokens[c->token_pos].type == TK_LPAREN &&
-                   zc_probe_cast_fn_elem(c, c->token_pos, &cast_str_close, fn_probe_name, sizeof(fn_probe_name))) {
+        } else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                   zc_probe_cast_fn_elem(c, c->lex.token_pos, &cast_str_close, fn_probe_name, sizeof(fn_probe_name))) {
             /* Cast of a function designator to a pointer member:
              * `{ ..., (T)fn, ... }` - the designator decays to its address
              * exactly like the bare-name case above; the cast prefix is
@@ -2651,16 +2651,16 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
              * Without this branch the element fell into the scalar-constant
              * path, which silently stored 0 - every aSyscall pCurrent was
              * NULL and the first VFS syscall jumped to 0. */
-            while (c->tokens[c->token_pos].type == TK_LPAREN) {
-                c->token_pos++;
-                (void)zero_cc_parse_type_name_at_pos(c, &c->token_pos);
-                while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_STAR) c->token_pos++;
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+            while (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                c->lex.token_pos++;
+                (void)zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+                while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) c->lex.token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
             }
             char fnm[128];
-            snprintf(fnm, sizeof(fnm), "%s", c->tokens[c->token_pos].str_val);
+            snprintf(fnm, sizeof(fnm), "%s", c->lex.tokens[c->lex.token_pos].str_val);
             ZeroCCFunction *rfn = zero_cc_find_function(c, fnm);
-            c->token_pos++;
+            c->lex.token_pos++;
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                 ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                 dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2678,17 +2678,17 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     *cursor += tgt.advance;
                 }
             }
-        } else if (c->tokens[c->token_pos].type == TK_LPAREN &&
-                   zc_probe_cast_str_elem(c, c->token_pos, &cast_str_close)) {
+        } else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                   zc_probe_cast_str_elem(c, c->lex.token_pos, &cast_str_close)) {
             /* Cast of a string literal to a pointer in a static aggregate
              * initializer: `static unsigned char * const a[] = { (u8 *)" " };
              * (sqlite3.c concatFunc). Same emission as the plain string
              * element - rodata copy + data reloc for the pointer slot. */
-            const ZeroCCToken *str_t = &c->tokens[cast_str_close + 1];
+            const ZeroCCToken *str_t = &c->lex.tokens[cast_str_close + 1];
             const char *sv = str_t->allocated_str ? str_t->allocated_str : str_t->str_val;
             size_t ro_off = c->out.rodata_section.length;
             zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(str_t) + 1);
-            c->token_pos = cast_str_close + 2; /* past ')' + string */
+            c->lex.token_pos = cast_str_close + 2; /* past ')' + string */
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                 ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                 dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2707,7 +2707,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             }
         } else {
             /* Scalar constant value (int/char/float/enum/sizeof). */
-            bool is_f = (c->tokens[c->token_pos].type == TK_FLOAT ||
+            bool is_f = (c->lex.tokens[c->lex.token_pos].type == TK_FLOAT ||
                          (tgt.val_type.tag == TYPE_FLOAT || tgt.val_type.tag == TYPE_DOUBLE) ||
                          (tgt.val_type.is_half && tgt.val_type.size == 2) ||
                          (tgt.val_type.is_bf16 && tgt.val_type.size == 2));
@@ -2881,35 +2881,35 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 }
             }
         }
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
-            c->token_pos++;
-        } else if (c->token_pos == iter_start ||
-                   (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RBRACE)) {
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+            c->lex.token_pos++;
+        } else if (c->lex.token_pos == iter_start ||
+                   (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE)) {
             diag_report_error_at_token(c, "unexpected token in brace initializer");
             int depth = 0;
-            while (c->token_pos < c->token_count) {
-                if (c->tokens[c->token_pos].type == TK_LBRACE) depth++;
-                else if (c->tokens[c->token_pos].type == TK_RBRACE) {
+            while (c->lex.token_pos < c->lex.token_count) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) depth++;
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
                     if (depth == 0) break;
                     depth--;
                 }
-                c->token_pos++;
+                c->lex.token_pos++;
             }
             break;
         }
     }
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACE) c->token_pos++;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
 }
 
 int64_t zc_designator_max_index(ZeroCCCompiler *c, size_t brace_pos) {
-    if (!c || brace_pos >= c->token_count ||
-        c->tokens[brace_pos].type != TK_LBRACE) return -1;
+    if (!c || brace_pos >= c->lex.token_count ||
+        c->lex.tokens[brace_pos].type != TK_LBRACE) return -1;
     int64_t max_idx = -1;
     size_t q = brace_pos + 1; /* first token after '{' */
     int depth = 1;
     bool at_element_start = true;
-    while (q < c->token_count && depth > 0) {
-        ZeroCCTokType qt = c->tokens[q].type;
+    while (q < c->lex.token_count && depth > 0) {
+        ZeroCCTokType qt = c->lex.tokens[q].type;
         if (qt == TK_LBRACE) { depth++; at_element_start = false; q++; continue; }
         if (qt == TK_RBRACE) {
             depth--;
@@ -2924,23 +2924,23 @@ int64_t zc_designator_max_index(ZeroCCCompiler *c, size_t brace_pos) {
             /* Top-level index designator `[N]` or `[lo ... hi]`. The index is
              * a constant expression; evaluate it with a save/restore so this
              * stays a pure probe (zero_cc_eval_const_expr advances
-             * c->token_pos and can stop early on a non-constant index, in
+             * c->lex.token_pos and can stop early on a non-constant index, in
              * which case we bail with the current max). */
-            size_t save = c->token_pos;
+            size_t save = c->lex.token_pos;
             q++; /* [ */
-            c->token_pos = q;
+            c->lex.token_pos = q;
             int64_t dlo = zero_cc_eval_const_expr(c);
             int64_t dhi = dlo;
-            q = c->token_pos; /* token after the index expr (']' or '...') */
-            if (q < c->token_count && c->tokens[q].type == TK_ELLIPSIS) {
-                c->token_pos = q + 1;
+            q = c->lex.token_pos; /* token after the index expr (']' or '...') */
+            if (q < c->lex.token_count && c->lex.tokens[q].type == TK_ELLIPSIS) {
+                c->lex.token_pos = q + 1;
                 dhi = zero_cc_eval_const_expr(c);
-                q = c->token_pos; /* token after the hi expr (']') */
+                q = c->lex.token_pos; /* token after the hi expr (']') */
             }
-            c->token_pos = save;
-            if (dlo < 0 || dhi < dlo) { c->token_pos = save; q = save; break; }
+            c->lex.token_pos = save;
+            if (dlo < 0 || dhi < dlo) { c->lex.token_pos = save; q = save; break; }
             if (dhi > max_idx) max_idx = dhi;
-            if (q < c->token_count && c->tokens[q].type == TK_RBRACKET) q++;
+            if (q < c->lex.token_count && c->lex.tokens[q].type == TK_RBRACKET) q++;
             at_element_start = false; /* '=' (or a nested '{') follows */
             continue;
         }
@@ -2964,8 +2964,8 @@ bool zero_cc_static_local_register(ZeroCCCompiler *c, ZeroCCSym *sym) {
     } else {
         snprintf(mangled, sizeof(mangled), "__sl_%zu", c->loc.static_seq++);
     }
-    bool has_init = (c->token_pos < c->token_count &&
-                     c->tokens[c->token_pos].type == TK_ASSIGN);
+    bool has_init = (c->lex.token_pos < c->lex.token_count &&
+                     c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN);
     if (add_global_var(c, mangled, t, off, alloc, true, has_init) < 0) {
         diag_report_error_at_token(c, "out of memory registering static local '%s'", sym->name);
         return false;
@@ -2977,10 +2977,10 @@ bool zero_cc_static_local_register(ZeroCCCompiler *c, ZeroCCSym *sym) {
 }
 
 static bool zc_static_array_has_addr_elem(ZeroCCCompiler *c) {
-    size_t q = c->token_pos + 1;
+    size_t q = c->lex.token_pos + 1;
     int depth = 0;
-    while (q < c->token_count) {
-        ZeroCCTokType tt = c->tokens[q].type;
+    while (q < c->lex.token_count) {
+        ZeroCCTokType tt = c->lex.tokens[q].type;
         if (tt == TK_LBRACE) { depth++; q++; continue; }
         if (tt == TK_RBRACE) {
             if (depth == 0) return false;
@@ -2995,7 +2995,7 @@ static bool zc_static_array_has_addr_elem(ZeroCCCompiler *c) {
 }
 
 bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACE &&
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE &&
         (sym->type.tag == TYPE_ARRAY || sym->type.tag == TYPE_STRUCT ||
          sym->type.tag == TYPE_UNION) &&
         !(sym->type.tag == TYPE_ARRAY && zc_static_array_has_addr_elem(c))) {
@@ -3007,23 +3007,23 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                                        0, &cursor, 0);
         return true;
     }
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACE &&
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE &&
         sym->type.tag != TYPE_ARRAY && sym->type.tag != TYPE_STRUCT &&
         sym->type.tag != TYPE_UNION) {
-        c->token_pos++; /* consume '{' */
+        c->lex.token_pos++; /* consume '{' */
         int64_t val = zero_cc_eval_const_expr(c);
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACE) {
-            c->token_pos++;
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
+            c->lex.token_pos++;
         }
         size_t sz = sym->type.size ? sym->type.size : 4;
         uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
         memcpy(dst, &val, sz <= 8 ? sz : 8);
         return true;
     }
-    if (c->token_pos + 1 < c->token_count &&
-        c->tokens[c->token_pos].type == TK_LBRACE &&
-        c->tokens[c->token_pos + 1].type == TK_RBRACE) {
-        c->token_pos += 2;
+    if (c->lex.token_pos + 1 < c->lex.token_count &&
+        c->lex.tokens[c->lex.token_pos].type == TK_LBRACE &&
+        c->lex.tokens[c->lex.token_pos + 1].type == TK_RBRACE) {
+        c->lex.token_pos += 2;
         size_t total = (sym->type.size > 0) ? sym->type.size : 8;
         size_t cap_end = sym->static_data_offset + total;
         if (c->out.data_section.length < cap_end) {
@@ -3039,12 +3039,12 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     bool is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE ||
                      (sym->type.is_half && sym->type.size == 2) ||
                      (sym->type.is_bf16 && sym->type.size == 2));
-    if (c->token_pos < c->token_count &&
-        (c->tokens[c->token_pos].type == TK_MINUS || c->tokens[c->token_pos].type == TK_PLUS)) {
-        bool neg = (c->tokens[c->token_pos].type == TK_MINUS);
-        c->token_pos++;
-        if (c->token_pos >= c->token_count) return false;
-        ZeroCCTokType t2 = c->tokens[c->token_pos].type;
+    if (c->lex.token_pos < c->lex.token_count &&
+        (c->lex.tokens[c->lex.token_pos].type == TK_MINUS || c->lex.tokens[c->lex.token_pos].type == TK_PLUS)) {
+        bool neg = (c->lex.tokens[c->lex.token_pos].type == TK_MINUS);
+        c->lex.token_pos++;
+        if (c->lex.token_pos >= c->lex.token_count) return false;
+        ZeroCCTokType t2 = c->lex.tokens[c->lex.token_pos].type;
         if (is_float) {
             if (t2 != TK_FLOAT && t2 != TK_NUM) return false;
             if (sym->type.is_decimal && c->tgt.isa == ISA_X86_64) {
@@ -3055,9 +3055,9 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                  * decimal constant folder, re-entering at the sign
                  * token. */
                 int dw = sym->type.size == 16 ? 128 : sym->type.size == 8 ? 64 : 32;
-                ZeroCCTokType after_lit = (c->token_pos + 1 < c->token_count)
-                    ? c->tokens[c->token_pos + 1].type : TK_EOF;
-                const ZeroCCToken *lt = &c->tokens[c->token_pos];
+                ZeroCCTokType after_lit = (c->lex.token_pos + 1 < c->lex.token_count)
+                    ? c->lex.tokens[c->lex.token_pos + 1].type : TK_EOF;
+                const ZeroCCToken *lt = &c->lex.tokens[c->lex.token_pos];
                 uint64_t dlo = 0, dhi = 0;
                 if (lt->type == TK_FLOAT && lt->dec_width == dw &&
                     after_lit != TK_PLUS && after_lit != TK_MINUS &&
@@ -3065,17 +3065,17 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     after_lit != TK_PERCENT) {
                     dlo = lt->dec_lo;
                     dhi = lt->dec_hi;
-                    c->token_pos++;
+                    c->lex.token_pos++;
                     if (neg) {
                         if (dw == 32) dlo ^= 1ULL << 31;
                         else if (dw == 64) dlo ^= 1ULL << 63;
                         else dhi ^= 1ULL << 63;
                     }
                 } else {
-                    size_t expr_start = c->token_pos - 1; /* the sign token */
-                    c->token_pos = expr_start;
+                    size_t expr_start = c->lex.token_pos - 1; /* the sign token */
+                    c->lex.token_pos = expr_start;
                     if (!zc_dec_const_bits(c, dw, &dlo, &dhi)) {
-                        c->token_pos = expr_start;
+                        c->lex.token_pos = expr_start;
                         return false;
                     }
                 }
@@ -3093,9 +3093,9 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                  * sign was consumed above and arrives as `neg`); an
                  * arithmetic expression goes to the constant folder,
                  * re-entering at the sign token. */
-                ZeroCCTokType after_lit = (c->token_pos + 1 < c->token_count)
-                    ? c->tokens[c->token_pos + 1].type : TK_EOF;
-                const ZeroCCToken *lt = &c->tokens[c->token_pos];
+                ZeroCCTokType after_lit = (c->lex.token_pos + 1 < c->lex.token_count)
+                    ? c->lex.tokens[c->lex.token_pos + 1].type : TK_EOF;
+                const ZeroCCToken *lt = &c->lex.tokens[c->lex.token_pos];
                 int unsigned_lit = (lt->type == TK_NUM) &&
                     ((lt->int_suffix & 1) || (lt->num_val < 0 && !(lt->int_suffix & 6)));
                 uint64_t qlo = 0, qhi = 0;
@@ -3103,15 +3103,15 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     after_lit == TK_PLUS || after_lit == TK_MINUS ||
                     after_lit == TK_STAR || after_lit == TK_SLASH ||
                     after_lit == TK_PERCENT) {
-                    size_t expr_start = c->token_pos - 1; /* the sign token */
-                    c->token_pos = expr_start;
+                    size_t expr_start = c->lex.token_pos - 1; /* the sign token */
+                    c->lex.token_pos = expr_start;
                     if (!zc_quad_const_bits(c, &qlo, &qhi)) {
-                        c->token_pos = expr_start;
+                        c->lex.token_pos = expr_start;
                         return false;
                     }
                 } else {
-                    if (!zc_quad_bits_from_token(&c->tokens[c->token_pos], &qlo, &qhi)) return false;
-                    c->token_pos++;
+                    if (!zc_quad_bits_from_token(&c->lex.tokens[c->lex.token_pos], &qlo, &qhi)) return false;
+                    c->lex.token_pos++;
                     if (neg) qhi ^= 1ULL << 63;
                 }
                 uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
@@ -3120,8 +3120,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 return true;
             }
             double dv = is_float && t2 == TK_FLOAT ?
-                (double)c->tokens[c->token_pos].float_val : (double)c->tokens[c->token_pos].num_val;
-            c->token_pos++;
+                (double)c->lex.tokens[c->lex.token_pos].float_val : (double)c->lex.tokens[c->lex.token_pos].num_val;
+            c->lex.token_pos++;
             if (neg) dv = -dv;
             uint64_t bits;
             size_t width;
@@ -3145,8 +3145,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             return true;
         } else {
             if (t2 != TK_NUM && t2 != TK_CHAR_LIT) return false;
-            int64_t iv = (int64_t)c->tokens[c->token_pos].num_val;
-            c->token_pos++;
+            int64_t iv = (int64_t)c->lex.tokens[c->lex.token_pos].num_val;
+            c->lex.token_pos++;
             if (neg) iv = -iv;
             uint64_t bits = (uint64_t)iv;
             size_t width = (sym->type.size >= 8) ? 8 : ((size_t)sym->type.size > 0 ? (size_t)sym->type.size : 8);
@@ -3155,16 +3155,16 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             return true;
         }
     }
-    if (c->token_pos >= c->token_count) return false;
-    ZeroCCTokType t = c->tokens[c->token_pos].type;
+    if (c->lex.token_pos >= c->lex.token_count) return false;
+    ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
     if (t == TK_STRING && sym->type.tag == TYPE_ARRAY && sym->type.base &&
         ((sym->type.base->tag == TYPE_INT8 || sym->type.base->tag == TYPE_UINT8) ||
-         ((sym->type.base->tag == TYPE_INT32 || sym->type.base->tag == TYPE_UINT32) && c->tokens[c->token_pos].is_wide))) {
-        bool is_wide = c->tokens[c->token_pos].is_wide;
+         ((sym->type.base->tag == TYPE_INT32 || sym->type.base->tag == TYPE_UINT32) && c->lex.tokens[c->lex.token_pos].is_wide))) {
+        bool is_wide = c->lex.tokens[c->lex.token_pos].is_wide;
         size_t term_sz = is_wide ? 4 : 1;
-        c->token_pos++;
-        const char *s = c->tokens[c->token_pos - 1].allocated_str ? c->tokens[c->token_pos - 1].allocated_str : c->tokens[c->token_pos - 1].str_val;
-        size_t len = zero_cc_token_str_len(&c->tokens[c->token_pos - 1]) + term_sz;
+        c->lex.token_pos++;
+        const char *s = c->lex.tokens[c->lex.token_pos - 1].allocated_str ? c->lex.tokens[c->lex.token_pos - 1].allocated_str : c->lex.tokens[c->lex.token_pos - 1].str_val;
+        size_t len = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos - 1]) + term_sz;
         size_t esz = (sym->type.base->size > 0) ? sym->type.base->size : 1;
         size_t capacity = (sym->type.array_len > 0) ? sym->type.array_len * esz : len;
         if (len > capacity) {
@@ -3191,7 +3191,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         return true;
     }
     if (t == TK_LBRACE && sym->type.tag == TYPE_ARRAY) {
-        c->token_pos++; /* { */
+        c->lex.token_pos++; /* { */
         ZeroCCType *eb = sym->type.base;
         size_t elem_sz = (eb && eb->size > 0) ? eb->size : 1;
         bool elem_is_ptr  = (eb && eb->tag == TYPE_PTR);
@@ -3207,24 +3207,24 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             memset(c->out.data_section.data + c->out.data_section.length, 0, grow);
         }
         uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
-        while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RBRACE) {
-            if (c->tokens[c->token_pos].type == TK_LBRACE) {
-                c->token_pos++;
+        while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+                c->lex.token_pos++;
                 continue;
             }
-            if (c->tokens[c->token_pos].type == TK_STRING) {
-                bool is_wide_str = c->tokens[c->token_pos].is_wide;
-                const char *sv = c->tokens[c->token_pos].allocated_str ?
-                    c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val;
-                size_t slen = zero_cc_token_str_len(&c->tokens[c->token_pos]) + (is_wide_str ? 4 : 1);
-                c->token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
+                bool is_wide_str = c->lex.tokens[c->lex.token_pos].is_wide;
+                const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
+                    c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
+                size_t slen = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + (is_wide_str ? 4 : 1);
+                c->lex.token_pos++;
                 int64_t str_off = 0;
-                if (c->token_pos + 1 < c->token_count &&
-                    (c->tokens[c->token_pos].type == TK_PLUS || c->tokens[c->token_pos].type == TK_MINUS) &&
-                    c->tokens[c->token_pos + 1].type == TK_NUM) {
-                    str_off = c->tokens[c->token_pos + 1].num_val;
-                    if (c->tokens[c->token_pos].type == TK_MINUS) str_off = -str_off;
-                    c->token_pos += 2;
+                if (c->lex.token_pos + 1 < c->lex.token_count &&
+                    (c->lex.tokens[c->lex.token_pos].type == TK_PLUS || c->lex.tokens[c->lex.token_pos].type == TK_MINUS) &&
+                    c->lex.tokens[c->lex.token_pos + 1].type == TK_NUM) {
+                    str_off = c->lex.tokens[c->lex.token_pos + 1].num_val;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_MINUS) str_off = -str_off;
+                    c->lex.token_pos += 2;
                 }
                 if (elem_is_ptr) {
                     size_t ro_off = c->out.rodata_section.length;
@@ -3245,32 +3245,32 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 } else {
                     return false;
                 }
-                if (c->token_pos < c->token_count &&
-                    c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count &&
+                    c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
                 continue;
             }
-            if (c->tokens[c->token_pos].type == TK_AMP &&
-                c->token_pos + 1 < c->token_count &&
-                c->tokens[c->token_pos + 1].type == TK_IDENT) {
-                size_t apos = c->token_pos;
-                c->token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_AMP &&
+                c->lex.token_pos + 1 < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) {
+                size_t apos = c->lex.token_pos;
+                c->lex.token_pos++;
                 char anm[128];
-                snprintf(anm, sizeof(anm), "%s", c->tokens[c->token_pos].str_val);
-                c->token_pos++;
+                snprintf(anm, sizeof(anm), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                c->lex.token_pos++;
                 ZeroCCGlobalVar *agv = find_global_var(c, anm);
                 if (agv) {
                     size_t moff = 0;
                     ZeroCCType cur = agv->type;
                     bool chain_ok = true;
-                    while (c->token_pos < c->token_count &&
-                           c->tokens[c->token_pos].type == TK_DOT) {
-                        c->token_pos++;
-                        if (c->token_pos >= c->token_count ||
-                            c->tokens[c->token_pos].type != TK_IDENT) {
+                    while (c->lex.token_pos < c->lex.token_count &&
+                           c->lex.tokens[c->lex.token_pos].type == TK_DOT) {
+                        c->lex.token_pos++;
+                        if (c->lex.token_pos >= c->lex.token_count ||
+                            c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
                             chain_ok = false; break;
                         }
-                        const char *mnm = c->tokens[c->token_pos].str_val;
-                        c->token_pos++;
+                        const char *mnm = c->lex.tokens[c->lex.token_pos].str_val;
+                        c->lex.token_pos++;
                         if (cur.tag != TYPE_STRUCT && cur.tag != TYPE_UNION) {
                             chain_ok = false; break;
                         }
@@ -3291,27 +3291,27 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                         }
                         if (!mfound) { chain_ok = false; break; }
                     }
-                    while (chain_ok && c->token_pos < c->token_count &&
-                           c->tokens[c->token_pos].type == TK_LBRACKET) {
-                        c->token_pos++;
+                    while (chain_ok && c->lex.token_pos < c->lex.token_count &&
+                           c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+                        c->lex.token_pos++;
                         if (cur.tag != TYPE_ARRAY || !cur.base) {
                             chain_ok = false; break;
                         }
-                        size_t dstart = c->token_pos;
+                        size_t dstart = c->lex.token_pos;
                         int64_t aidx = zero_cc_eval_const_expr(c);
-                        if (c->token_pos == dstart ||
-                            c->token_pos >= c->token_count ||
-                            c->tokens[c->token_pos].type != TK_RBRACKET) {
+                        if (c->lex.token_pos == dstart ||
+                            c->lex.token_pos >= c->lex.token_count ||
+                            c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) {
                             chain_ok = false; break;
                         }
-                        c->token_pos++;
+                        c->lex.token_pos++;
                         moff += (size_t)aidx * (cur.base->size > 0 ? cur.base->size : 1);
                         cur = *cur.base;
                     }
                     if (chain_ok &&
-                        (c->token_pos >= c->token_count ||
-                         c->tokens[c->token_pos].type == TK_COMMA ||
-                         c->tokens[c->token_pos].type == TK_RBRACE)) {
+                        (c->lex.token_pos >= c->lex.token_count ||
+                         c->lex.tokens[c->lex.token_pos].type == TK_COMMA ||
+                         c->lex.tokens[c->lex.token_pos].type == TK_RBRACE)) {
                         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                             ZeroCCDataReloc *adr = &c->out.data_relocs[c->out.data_reloc_count];
                             memset(adr, 0, sizeof(*adr));
@@ -3322,27 +3322,27 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                             c->out.data_reloc_count++;
                         }
                         off += 8;
-                        if (c->token_pos < c->token_count &&
-                            c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++;
+                        if (c->lex.token_pos < c->lex.token_count &&
+                            c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
                         continue;
                     }
                 }
-                c->token_pos = apos;
+                c->lex.token_pos = apos;
             }
-            size_t start = c->token_pos;
+            size_t start = c->lex.token_pos;
             int64_t iv = zero_cc_eval_const_expr(c);
-            if (c->token_pos == start) return false;
-            ZeroCCTokType after = (c->token_pos < c->token_count) ? c->tokens[c->token_pos].type : TK_EOF;
+            if (c->lex.token_pos == start) return false;
+            ZeroCCTokType after = (c->lex.token_pos < c->lex.token_count) ? c->lex.tokens[c->lex.token_pos].type : TK_EOF;
             if (after != TK_COMMA && after != TK_RBRACE) return false;
             uint64_t bits = (uint64_t)iv;
             size_t w = (elem_sz < 8) ? elem_sz : 8;
             if (total > 0 && off + w > total) w = (total > off) ? (total - off) : 0;
             for (size_t i = 0; i < w; i++) dst[off + i] = (uint8_t)(bits >> (8 * i));
             off += w;
-            if (c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++;
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
         }
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACE) c->token_pos++;
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
         if (sym->type.array_len == 0 && off > 0) {
             sym->type.array_len = (elem_sz > 0) ? (off / elem_sz) : off;
             if (eb && eb->size > 0) sym->type.size = off;
@@ -3373,18 +3373,18 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         return true;
     }
     if (sym->type.tag == TYPE_PTR) {
-        size_t save = c->token_pos;
+        size_t save = c->lex.token_pos;
         bool ok = false;
-        if (c->token_pos < c->token_count &&
-            (c->tokens[c->token_pos].type == TK_NUM ||
-             c->tokens[c->token_pos].type == TK_MINUS ||
-             c->tokens[c->token_pos].type == TK_PLUS ||
-             c->tokens[c->token_pos].type == TK_LPAREN)) {
-            size_t start = c->token_pos;
+        if (c->lex.token_pos < c->lex.token_count &&
+            (c->lex.tokens[c->lex.token_pos].type == TK_NUM ||
+             c->lex.tokens[c->lex.token_pos].type == TK_MINUS ||
+             c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
+             c->lex.tokens[c->lex.token_pos].type == TK_LPAREN)) {
+            size_t start = c->lex.token_pos;
             int64_t pv = zero_cc_eval_const_expr(c);
-            if (c->token_pos != start) {
-                ZeroCCTokType after = (c->token_pos < c->token_count) ?
-                    c->tokens[c->token_pos].type : TK_EOF;
+            if (c->lex.token_pos != start) {
+                ZeroCCTokType after = (c->lex.token_pos < c->lex.token_count) ?
+                    c->lex.tokens[c->lex.token_pos].type : TK_EOF;
                 if (after == TK_SEMI) {
                     uint64_t bits = (uint64_t)pv;
                     size_t cap_end = sym->static_data_offset + 8;
@@ -3397,13 +3397,13 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     return true;
                 }
             }
-            c->token_pos = start;
+            c->lex.token_pos = start;
         }
-        if (c->token_pos < c->token_count &&
-            (c->tokens[c->token_pos].type == TK_AMP ||
-             c->tokens[c->token_pos].type == TK_LOGAND ||
-             c->tokens[c->token_pos].type == TK_IDENT ||
-             c->tokens[c->token_pos].type == TK_STRING)) {
+        if (c->lex.token_pos < c->lex.token_count &&
+            (c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
+             c->lex.tokens[c->lex.token_pos].type == TK_LOGAND ||
+             c->lex.tokens[c->lex.token_pos].type == TK_IDENT ||
+             c->lex.tokens[c->lex.token_pos].type == TK_STRING)) {
             ZeroCCDataReloc *dr = NULL;
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                 dr = &c->out.data_relocs[c->out.data_reloc_count];
@@ -3419,12 +3419,12 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 c->out.data_section.length = cap_end;
             }
             if (dr) dr->data_patch_offset = sym->static_data_offset;
-            if (c->tokens[c->token_pos].type == TK_LOGAND &&
-                c->token_pos + 1 < c->token_count &&
-                c->tokens[c->token_pos + 1].type == TK_IDENT) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND &&
+                c->lex.token_pos + 1 < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) {
                 snprintf(dr->target_extern_name, sizeof(dr->target_extern_name),
-                         "%s", c->tokens[c->token_pos + 1].str_val);
-                c->token_pos += 2;
+                         "%s", c->lex.tokens[c->lex.token_pos + 1].str_val);
+                c->lex.token_pos += 2;
                 if (dr) {
                     dr->target_kind = 5;
                     dr->target_data_offset = 0;
@@ -3432,13 +3432,13 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                         (int)(c->syms.function_count - 1) : 0;
                 }
                 ok = true;
-            } else if (c->tokens[c->token_pos].type == TK_AMP) {
-                c->token_pos++;
-                if (c->token_pos < c->token_count &&
-                    c->tokens[c->token_pos].type == TK_IDENT) {
+            } else if (c->lex.tokens[c->lex.token_pos].type == TK_AMP) {
+                c->lex.token_pos++;
+                if (c->lex.token_pos < c->lex.token_count &&
+                    c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
                     char nm[128];
-                    snprintf(nm, sizeof(nm), "%s", c->tokens[c->token_pos].str_val);
-                    c->token_pos++;
+                    snprintf(nm, sizeof(nm), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                    c->lex.token_pos++;
                     ZeroCCGlobalVar *gv = find_global_var(c, nm);
                     if (gv) {
                         if (dr) {
@@ -3448,11 +3448,11 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                         ok = true;
                     }
                 }
-            } else if (c->tokens[c->token_pos].type == TK_STRING) {
-                const char *sv = c->tokens[c->token_pos].allocated_str ?
-                    c->tokens[c->token_pos].allocated_str : c->tokens[c->token_pos].str_val;
-                size_t slen = zero_cc_token_str_len(&c->tokens[c->token_pos]) + 1;
-                c->token_pos++;
+            } else if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
+                const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
+                    c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
+                size_t slen = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1;
+                c->lex.token_pos++;
                 size_t ro_off = c->out.rodata_section.length;
                 zero_cc_buf_put_bytes(&c->out.rodata_section, sv, slen);
                 if (dr) {
@@ -3462,8 +3462,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 ok = true;
             } else {
                 char nm[128];
-                snprintf(nm, sizeof(nm), "%s", c->tokens[c->token_pos].str_val);
-                c->token_pos++;
+                snprintf(nm, sizeof(nm), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                c->lex.token_pos++;
                 for (size_t li = c->loc.count; li > 0; li--) {
                     ZeroCCSym *ls = &c->loc.syms[li - 1];
                     if (strcmp(ls->name, nm) == 0 && ls->is_static_local) {
@@ -3505,11 +3505,11 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 return true;
             }
         }
-        c->token_pos = save;
+        c->lex.token_pos = save;
         return false;
     }
     if (is_float) {
-        size_t start = c->token_pos;
+        size_t start = c->lex.token_pos;
         if (sym->type.is_decimal && c->tgt.isa == ISA_X86_64) {
             /* C23 decimal static local: exact BID pattern from the
              * typed decimal constant folder (literals and arithmetic
@@ -3519,8 +3519,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             uint64_t dlo = 0, dhi = 0;
             int dr = zc_dec_const_bits(c, dw, &dlo, &dhi);
             if (dr > 0) {
-                ZeroCCTokType after = (c->token_pos < c->token_count) ? c->tokens[c->token_pos].type : TK_EOF;
-                if (c->token_pos == start || after != TK_SEMI) { c->token_pos = start; return false; }
+                ZeroCCTokType after = (c->lex.token_pos < c->lex.token_count) ? c->lex.tokens[c->lex.token_pos].type : TK_EOF;
+                if (c->lex.token_pos == start || after != TK_SEMI) { c->lex.token_pos = start; return false; }
                 uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
                 size_t nb = dw == 32 ? 4 : dw == 64 ? 8 : 16;
                 size_t cap_end = sym->static_data_offset + nb;
@@ -3543,8 +3543,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             uint64_t qlo = 0, qhi = 0;
             int qr = zc_quad_const_bits(c, &qlo, &qhi);
             if (qr > 0) {
-                ZeroCCTokType after = (c->token_pos < c->token_count) ? c->tokens[c->token_pos].type : TK_EOF;
-                if (c->token_pos == start || after != TK_SEMI) { c->token_pos = start; return false; }
+                ZeroCCTokType after = (c->lex.token_pos < c->lex.token_count) ? c->lex.tokens[c->lex.token_pos].type : TK_EOF;
+                if (c->lex.token_pos == start || after != TK_SEMI) { c->lex.token_pos = start; return false; }
                 uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
                 size_t cap_end = sym->static_data_offset + 16;
                 if (c->out.data_section.length < cap_end) {
@@ -3557,9 +3557,9 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             }
         }
         double dv = zero_cc_eval_const_expr_float(c);
-        if (c->token_pos != start) {
-            ZeroCCTokType after = (c->token_pos < c->token_count) ? c->tokens[c->token_pos].type : TK_EOF;
-            if (after != TK_SEMI) { c->token_pos = start; return false; }
+        if (c->lex.token_pos != start) {
+            ZeroCCTokType after = (c->lex.token_pos < c->lex.token_count) ? c->lex.tokens[c->lex.token_pos].type : TK_EOF;
+            if (after != TK_SEMI) { c->lex.token_pos = start; return false; }
             uint64_t bits;
             size_t width;
             if (sym->type.is_half && sym->type.size == 2) {
@@ -3589,10 +3589,10 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         return false;
     }
     if (!is_float) {
-        size_t start = c->token_pos;
+        size_t start = c->lex.token_pos;
         int64_t iv = zero_cc_eval_const_expr(c);
-        if (c->token_pos != start) {
-            ZeroCCTokType after = (c->token_pos < c->token_count) ? c->tokens[c->token_pos].type : TK_EOF;
+        if (c->lex.token_pos != start) {
+            ZeroCCTokType after = (c->lex.token_pos < c->lex.token_count) ? c->lex.tokens[c->lex.token_pos].type : TK_EOF;
             if (after != TK_SEMI) return false;
             uint64_t bits = (uint64_t)iv;
             size_t width = (sym->type.size >= 8) ? 8 : ((size_t)sym->type.size > 0 ? (size_t)sym->type.size : 8);
@@ -3603,8 +3603,8 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         return false;
     }
     if (t != TK_NUM && t != TK_CHAR_LIT) return false;
-    int64_t iv = (int64_t)c->tokens[c->token_pos].num_val;
-    c->token_pos++;
+    int64_t iv = (int64_t)c->lex.tokens[c->lex.token_pos].num_val;
+    c->lex.token_pos++;
     uint64_t bits = (uint64_t)iv;
     size_t width = (sym->type.size >= 8) ? 8 : ((size_t)sym->type.size > 0 ? (size_t)sym->type.size : 8);
     uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;

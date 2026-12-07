@@ -58,14 +58,14 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena);
 ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                         ZeroCCType lit_type, size_t base_off,
                                         size_t *leaf_cursor, size_t *out_elem_count) {
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACE) {
-        c->token_pos++; /* consume '{' */
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+        c->lex.token_pos++; /* consume '{' */
     }
     ASTRef head_expr = AST_NULL;
     ASTRef last_expr = AST_NULL;
     size_t elem_count = 0;
 
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RBRACE) {
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
         /* ---- designators: .field(.field2)*([i]) / [i..j] (shared engine) ---- */
         bool has_desig = false;
         bool is_range = false;
@@ -73,7 +73,7 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         size_t step = 0;
         ZcInitTarget tgt;
         memset(&tgt, 0, sizeof(tgt));
-        bool desig_err = !zc_init_parse_designators(c, &c->token_pos, &lit_type, base_off,
+        bool desig_err = !zc_init_parse_designators(c, &c->lex.token_pos, &lit_type, base_off,
                                                     &tgt, &has_desig, &is_range,
                                                     &desig_lo, &desig_hi, &step);
 
@@ -81,7 +81,7 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (!has_desig) {
             size_t cur = leaf_cursor ? *leaf_cursor : 0;
             if (!zc_init_resolve_positional(&lit_type, &cur, base_off, 0, &tgt,
-                                            c->tokens, c->token_pos, c->token_count)) {
+                                            c->lex.tokens, c->lex.token_pos, c->lex.token_count)) {
                 /* Excess elements (C99 6.7.9): warn and ignore the rest. */
                 diag_report_warning_at_token(c, "excess elements in aggregate initializer");
                 desig_err = true;
@@ -90,19 +90,19 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (desig_err) {
             /* Skip to the closing brace to keep recovery simple. */
             int depth = 0;
-            while (c->token_pos < c->token_count) {
-                if (c->tokens[c->token_pos].type == TK_LBRACE) depth++;
-                else if (c->tokens[c->token_pos].type == TK_RBRACE) {
+            while (c->lex.token_pos < c->lex.token_count) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) depth++;
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
                     if (depth == 0) break;
                     depth--;
                 }
-                c->token_pos++;
+                c->lex.token_pos++;
             }
             break;
         }
 
-        bool value_is_brace = (c->token_pos < c->token_count &&
-                               c->tokens[c->token_pos].type == TK_LBRACE);
+        bool value_is_brace = (c->lex.token_pos < c->lex.token_count &&
+                               c->lex.tokens[c->lex.token_pos].type == TK_LBRACE);
         /* Transparent grouping braces: a POSITIONAL scalar target with
          * braces does not introduce a new aggregate level (C99 6.7.9:
          * `int a[3] = {{1}, 2, {3}}`).  Designated scalar targets
@@ -115,7 +115,7 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             size_t *sub_cursor_ptr = transparent ? leaf_cursor : &sub_cursor;
             ZeroCCType sub_type = transparent ? lit_type : tgt.val_type;
             size_t sub_base = transparent ? base_off : tgt.abs_off;
-            size_t tok_start = c->token_pos;
+            size_t tok_start = c->lex.token_pos;
             size_t sub_count = 0;
             ASTRef sub_head = parse_brace_init_list_ast(c, arena, sub_type, sub_base,
                                                         sub_cursor_ptr, &sub_count);
@@ -147,7 +147,7 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
              * brace tokens for each element of the range (C99 6.7.9). */
             if (is_range && !transparent) {
                 for (int64_t k = desig_lo + 1; k <= desig_hi; k++) {
-                    c->token_pos = tok_start;
+                    c->lex.token_pos = tok_start;
                     sub_cursor = 0;
                     sub_count = 0;
                     ASTRef again = parse_brace_init_list_ast(c, arena, sub_type,
@@ -173,19 +173,19 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         } else {
             /* ---- scalar value: string literal or expression ---- */
             bool stamped_any = false;
-            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_STRING &&
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STRING &&
                 tgt.arr_ctx_size > 0) {
                 /* String literal filling a char / wchar_t array (C11 6.7.9p13):
                  * one stamped node per character/wchar_t (NUL included when it
                  * fits), starting at the value target. */
-                const ZeroCCToken *stk = &c->tokens[c->token_pos];
+                const ZeroCCToken *stk = &c->lex.tokens[c->lex.token_pos];
                 const char *sv = stk->allocated_str ? stk->allocated_str : stk->str_val;
                 size_t sl = zero_cc_token_str_len(stk); /* may contain embedded NULs */
                 size_t off_in_ctx = (tgt.abs_off >= tgt.arr_ctx_off) ?
                     (tgt.abs_off - tgt.arr_ctx_off) : 0;
                 size_t cap = (off_in_ctx < tgt.arr_ctx_size) ?
                     (tgt.arr_ctx_size - off_in_ctx) : 0;
-                c->token_pos++;
+                c->lex.token_pos++;
                 if (stk->is_wide) {
                     size_t copy_bytes = (sl + 4 <= cap) ? (sl + 4) : cap;
                     size_t copy_words = copy_bytes / 4;
@@ -337,27 +337,27 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             }
         }
 
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
-            c->token_pos++;
-        } else if (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RBRACE) {
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+            c->lex.token_pos++;
+        } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
             /* Safety: if an element was not followed by ',' or '}' (e.g. GNU
              * `field: val` syntax or stray token), report an error and skip to
              * the closing brace instead of looping forever. */
             diag_report_error_at_token(c, "unexpected token in brace initializer");
             int depth = 0;
-            while (c->token_pos < c->token_count) {
-                if (c->tokens[c->token_pos].type == TK_LBRACE) depth++;
-                else if (c->tokens[c->token_pos].type == TK_RBRACE) {
+            while (c->lex.token_pos < c->lex.token_count) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) depth++;
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
                     if (depth == 0) break;
                     depth--;
                 }
-                c->token_pos++;
+                c->lex.token_pos++;
             }
             break;
         }
     }
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACE) {
-        c->token_pos++;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
+        c->lex.token_pos++;
     }
     if (out_elem_count) *out_elem_count = elem_count;
     return head_expr;
@@ -384,12 +384,12 @@ static inline ASTRef zc_offsetof_binop(ZeroCCASTArena *arena, ASTRef left, ASTRe
 }
 
 static ASTRef parse_builtin_offsetof_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN) {
-        c->token_pos++;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+        c->lex.token_pos++;
     }
-    ZeroCCType ty = zero_cc_parse_type_name_at_pos(c, &c->token_pos);
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
-        c->token_pos++;
+    ZeroCCType ty = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+        c->lex.token_pos++;
     }
 
     ASTRef offset_expr = zero_cc_ast_alloc_node(arena, NODE_INT);
@@ -397,13 +397,13 @@ static ASTRef parse_builtin_offsetof_ast(ZeroCCCompiler *c, ZeroCCASTArena *aren
 
     ZeroCCType cur_ty = ty;
 
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RPAREN) {
-        if (c->tokens[c->token_pos].type == TK_DOT) {
-            c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) {
+        if (c->lex.tokens[c->lex.token_pos].type == TK_DOT) {
+            c->lex.token_pos++;
         }
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT) {
-            const char *mname = c->tokens[c->token_pos].str_val;
-            c->token_pos++;
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+            const char *mname = c->lex.tokens[c->lex.token_pos].str_val;
+            c->lex.token_pos++;
             bool found = false;
             if (cur_ty.tag == TYPE_STRUCT || cur_ty.tag == TYPE_UNION) {
                 for (size_t m = 0; m < cur_ty.member_count; m++) {
@@ -436,11 +436,11 @@ static ASTRef parse_builtin_offsetof_ast(ZeroCCCompiler *c, ZeroCCASTArena *aren
                 }
             }
             if (!found) break;
-        } else if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACKET) {
-            c->token_pos++; /* consume '[' */
+        } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+            c->lex.token_pos++; /* consume '[' */
             ASTRef idx_ast = parse_assignment_ast(c, arena);
-            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACKET) {
-                c->token_pos++; /* consume ']' */
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) {
+                c->lex.token_pos++; /* consume ']' */
             }
             ASTRef stride_ast = AST_NULL;
             if (cur_ty.base && cur_ty.base->is_vla && cur_ty.base->vla_dim != 0) {
@@ -463,30 +463,30 @@ static ASTRef parse_builtin_offsetof_ast(ZeroCCCompiler *c, ZeroCCASTArena *aren
         }
     }
 
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) {
-        c->token_pos++;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
+        c->lex.token_pos++;
     }
     return offset_expr;
 }
 
 /* Primary Expressions: literals, identifiers, parenthesized expressions */
 ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
-    if (c->token_pos >= c->token_count) return AST_NULL;
-    ZeroCCToken *tok = &c->tokens[c->token_pos];
+    if (c->lex.token_pos >= c->lex.token_count) return AST_NULL;
+    ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos];
 
     /* GNU `__extension__` (a marker for diagnostics of non-ISO syntax):
      * a no-op prefix in expression position - consume and re-dispatch
      * (e.g. `(T) (__extension__ 1.0iF)`, c-torture compile/pr54559). */
     if (tok->type == TK_IDENT &&
         strcmp(tok->str_val, "__extension__") == 0) {
-        c->token_pos++;
+        c->lex.token_pos++;
         return parse_primary_ast(c, arena);
     }
 
     /* Switch for simple primary tokens */
     switch (tok->type) {
         case TK_NUM: {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->line = (uint32_t)tok->line;
@@ -503,7 +503,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 
         case TK_CHAR_LIT: {
             /* Character constant: type int in C, value from the lexer */
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->line = (uint32_t)tok->line;
@@ -513,7 +513,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         }
 
         case TK_FLOAT: {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_FLOAT);
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->line = (uint32_t)tok->line;
@@ -587,7 +587,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 
         case TK_STRING: {
             bool is_wide = tok->is_wide;
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_STRING);
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->line = (uint32_t)tok->line;
@@ -603,7 +603,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         }
 
         case TK_NULLPTR: {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_NULLPTR);
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->line = (uint32_t)tok->line;
@@ -617,9 +617,9 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
              * named true/false (C: they are identifiers unless <stdbool.h>
              * is included - c-torture execute/loop-9).  Emit an identifier
              * so the postfix call handling wraps it in NODE_CALL. */
-            if (c->token_pos + 1 < c->token_count &&
-                c->tokens[c->token_pos + 1].type == TK_LPAREN) {
-                c->token_pos++;
+            if (c->lex.token_pos + 1 < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN) {
+                c->lex.token_pos++;
                 ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_IDENT);
                 ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
                 n->s.str = zero_cc_intern_string(c, tok->str_val);
@@ -627,7 +627,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 n->col = (uint32_t)tok->col;
                 return ref;
             }
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_BOOL);
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->line = (uint32_t)tok->line;
@@ -637,7 +637,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         }
 
         case TK_IDENT: {
-            c->token_pos++;
+            c->lex.token_pos++;
             /* Check for __builtin_offsetof(type, member) */
             if (strcmp(tok->str_val, "__builtin_offsetof") == 0) {
                 return parse_builtin_offsetof_ast(c, arena);
@@ -645,11 +645,11 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 
             /* Check for __builtin_types_compatible_p(type1, type2) */
             if (strcmp(tok->str_val, "__builtin_types_compatible_p") == 0) {
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN) c->token_pos++;
-                ZeroCCType t1 = zero_cc_parse_type_name_at_pos(c, &c->token_pos);
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++;
-                ZeroCCType t2 = zero_cc_parse_type_name_at_pos(c, &c->token_pos);
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) c->lex.token_pos++;
+                ZeroCCType t1 = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
+                ZeroCCType t2 = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
                 bool compat = zero_cc_types_compatible_builtin(t1, t2);
                 ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
                 ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
@@ -666,11 +666,11 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
              * (stops at the top-level comma), then the destination type name,
              * and lower as a cast - same-size vectors reinterpret bit-for-bit. */
             if (strcmp(tok->str_val, "__builtin_convertvector") == 0) {
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) c->lex.token_pos++;
                 ASTRef src_ref = parse_assignment_ast(c, arena);
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
                 ZeroCCType cv_dt = zero_cc_parse_type_name(c);
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
                 ASTRef cv_ref = zero_cc_ast_alloc_node(arena, NODE_CAST);
                 ZeroCCASTNode *cv_n = zero_cc_ast_get(arena, cv_ref);
                 cv_n->line = (uint32_t)tok->line;
@@ -685,8 +685,8 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 
             /* Check for __builtin_va_arg(ap, type) - special variadic argument extraction */
             if (strcmp(tok->str_val, "__builtin_va_arg") == 0) {
-                c->token_pos++; /* skip __builtin_va_arg */
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN) c->token_pos++; /* skip '(' */
+                c->lex.token_pos++; /* skip __builtin_va_arg */
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) c->lex.token_pos++; /* skip '(' */
 
                 ASTRef va_arg_ref = zero_cc_ast_alloc_node(arena, NODE_VA_ARG);
                 ZeroCCASTNode *va_arg_node = zero_cc_ast_get(arena, va_arg_ref);
@@ -696,7 +696,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 va_arg_node = zero_cc_ast_get(arena, va_arg_ref);
                 va_arg_node->left = ap_ref;
 
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++; /* skip ',' */
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++; /* skip ',' */
 
                 /* Parse the type (e.g., int, double, char*, StructName) */
                 ZeroCCType va_t = zero_cc_parse_type_name(c);
@@ -710,14 +710,14 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     }
                 }
 
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++; /* skip ')' */
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++; /* skip ')' */
                 return va_arg_ref;
             }
 
             /* Check for __builtin_va_start(ap, last) - special variadic start initialization */
             if (strcmp(tok->str_val, "__builtin_va_start") == 0) {
-                c->token_pos++; /* skip __builtin_va_start */
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN) c->token_pos++; /* skip '(' */
+                c->lex.token_pos++; /* skip __builtin_va_start */
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) c->lex.token_pos++; /* skip '(' */
 
                 ASTRef va_start_ref = zero_cc_ast_alloc_node(arena, NODE_VA_START);
                 ZeroCCASTNode *va_start_node = zero_cc_ast_get(arena, va_start_ref);
@@ -725,15 +725,15 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 /* Parse the va_list argument (ap) */
                 va_start_node->left = parse_assignment_ast(c, arena);
 
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
-                    c->token_pos++; /* skip ',' */
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                    c->lex.token_pos++; /* skip ',' */
                     /* Parse the last fixed argument */
                     va_start_node->right = parse_assignment_ast(c, arena);
                 } else {
                     va_start_node->right = AST_NULL;
                 }
 
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++; /* skip ')' */
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++; /* skip ')' */
 
                 return va_start_ref;
             }
@@ -772,10 +772,10 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     /* C11 _Generic compile-time selection */
     if (tok->type == TK_GENERIC) {
         size_t sel_pos = 0, end_pos = 0;
-        if (zero_cc_generic_select_span(c, &c->token_pos, &sel_pos, &end_pos)) {
-            c->token_pos = sel_pos;
+        if (zero_cc_generic_select_span(c, &c->lex.token_pos, &sel_pos, &end_pos)) {
+            c->lex.token_pos = sel_pos;
             ASTRef selected_expr = parse_assignment_ast(c, arena);
-            c->token_pos = end_pos;
+            c->lex.token_pos = end_pos;
             return selected_expr;
         }
         return AST_NULL;
@@ -783,14 +783,14 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 
     /* Parenthesized expressions, statement expressions, and casts */
     if (tok->type == TK_LPAREN) {
-        if (c->token_pos + 1 < c->token_count && c->tokens[c->token_pos + 1].type == TK_LBRACE) {
+        if (c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_LBRACE) {
             /* GNU Statement Expression: ({ ... }) */
             uint32_t line = (uint32_t)tok->line;
             uint32_t col = (uint32_t)tok->col;
-            c->token_pos++; /* consume '('; next token is '{' */
+            c->lex.token_pos++; /* consume '('; next token is '{' */
             ASTRef block_ref = zero_cc_parse_stmt_ast(c, arena, c->sem_ctx);
-            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) {
-                c->token_pos++; /* consume ')' */
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
+                c->lex.token_pos++; /* consume ')' */
             } else {
                 diag_report_error_at_token(c, "expected ')' after statement expression");
             }
@@ -803,37 +803,37 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             }
             return se_ref;
         }
-        size_t cast_start = c->token_pos;
-        int cast_type_at = (c->token_pos + 1 < c->token_count) ? (int)(c->token_pos + 1) : -1;
-        if (cast_type_at >= 0 && c->tokens[cast_type_at].type == TK_IDENT &&
-            strcmp(c->tokens[cast_type_at].str_val, "__zc_vector_size__") == 0) {
+        size_t cast_start = c->lex.token_pos;
+        int cast_type_at = (c->lex.token_pos + 1 < c->lex.token_count) ? (int)(c->lex.token_pos + 1) : -1;
+        if (cast_type_at >= 0 && c->lex.tokens[cast_type_at].type == TK_IDENT &&
+            strcmp(c->lex.tokens[cast_type_at].str_val, "__zc_vector_size__") == 0) {
             /* ( __zc_vector_size__(N) type ){...} - vector marker cast: skip
              * the marker's balanced paren group, then check the specifier. */
             int mp = 0;
             cast_type_at++;
-            if (cast_type_at >= (int)c->token_count || c->tokens[cast_type_at].type != TK_LPAREN) {
+            if (cast_type_at >= (int)c->lex.token_count || c->lex.tokens[cast_type_at].type != TK_LPAREN) {
                 cast_type_at = -1;
             } else {
-                while (cast_type_at < (int)c->token_count) {
-                    if (c->tokens[cast_type_at].type == TK_LPAREN) mp++;
-                    else if (c->tokens[cast_type_at].type == TK_RPAREN) { mp--; if (mp == 0) break; }
+                while (cast_type_at < (int)c->lex.token_count) {
+                    if (c->lex.tokens[cast_type_at].type == TK_LPAREN) mp++;
+                    else if (c->lex.tokens[cast_type_at].type == TK_RPAREN) { mp--; if (mp == 0) break; }
                     cast_type_at++;
                 }
-                if (cast_type_at >= (int)c->token_count) cast_type_at = -1;
+                if (cast_type_at >= (int)c->lex.token_count) cast_type_at = -1;
                 else cast_type_at++;  /* token after the marker's ')' */
             }
-            while (cast_type_at >= 0 && cast_type_at < (int)c->token_count &&
-                   c->tokens[cast_type_at].type == TK_STAR) cast_type_at++;
+            while (cast_type_at >= 0 && cast_type_at < (int)c->lex.token_count &&
+                   c->lex.tokens[cast_type_at].type == TK_STAR) cast_type_at++;
         }
-        if (cast_type_at >= 0 && cast_type_at < (int)c->token_count &&
-            is_type_specifier_at(c, cast_type_at, c->tokens[cast_type_at].type)) {
+        if (cast_type_at >= 0 && cast_type_at < (int)c->lex.token_count &&
+            is_type_specifier_at(c, cast_type_at, c->lex.tokens[cast_type_at].type)) {
             size_t type_pos = cast_start + 1;
             ZeroCCType lit_type = zero_cc_parse_type_name_at_pos(c, &type_pos);
-            if (type_pos < c->token_count && c->tokens[type_pos].type == TK_RPAREN) {
+            if (type_pos < c->lex.token_count && c->lex.tokens[type_pos].type == TK_RPAREN) {
                 size_t after_rparen = type_pos + 1;
-                if (after_rparen < c->token_count && c->tokens[after_rparen].type == TK_LBRACE) {
+                if (after_rparen < c->lex.token_count && c->lex.tokens[after_rparen].type == TK_LBRACE) {
                     /* Compound literal: (type){ ... } */
-                    c->token_pos = after_rparen; /* at '{' */
+                    c->lex.token_pos = after_rparen; /* at '{' */
                     size_t elem_count = 0;
                     size_t cl_top_cursor = 0;
                     ASTRef head_expr = parse_brace_init_list_ast(c, arena, lit_type, 0,
@@ -860,10 +860,10 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                         sym->static_addr_taken = true;
                         zero_cc_static_local_register(c, sym);
                         if (lit_type.is_constexpr) sym->is_const = true;
-                        size_t cur = c->token_pos;
-                        c->token_pos = after_rparen;
+                        size_t cur = c->lex.token_pos;
+                        c->lex.token_pos = after_rparen;
                         zero_cc_static_local_patch_init(c, sym);
-                        c->token_pos = cur;
+                        c->lex.token_pos = cur;
                     }
 
                     ASTRef comp_ref = zero_cc_ast_alloc_node(arena, NODE_COMPOUND_LIT);
@@ -881,7 +881,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     return comp_ref;
                 }
                 /* It's a cast: create NODE_CAST with the expression */
-                c->token_pos = after_rparen;
+                c->lex.token_pos = after_rparen;
                 ASTRef cast_ref = zero_cc_ast_alloc_node(arena, NODE_CAST);
                 ZeroCCASTNode *cast_node = zero_cc_ast_get(arena, cast_ref);
                 if (c->sem_ctx && c->sem_ctx->perm_arena) {
@@ -895,33 +895,33 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 cast_node->left = parse_unary_ast(c, arena);
                 return cast_ref;
             }
-            c->token_pos = cast_start;
+            c->lex.token_pos = cast_start;
         }
         if (c->expr.depth >= 150) {
             diag_report_error_at_token(c, "expression nesting depth exceeds parser limit");
             c->diag.had_error = 1;
-            c->token_pos++;
+            c->lex.token_pos++;
             return AST_NULL;
         }
 
-        c->token_pos++;
+        c->lex.token_pos++;
         c->expr.depth++;
         /* C99 6.5.9: a parenthesized expression must contain an expression.
          * `()` is not a valid expression — GCC: "expected expression before
          * ')' token". Rejecting it at the parse level (Sprint 151 side
          * finding: an empty () used to lower to an undefined-value temp,
          * which made differential tests non-deterministic at -O0). */
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) {
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
             diag_report_error_at_token(c, "expected expression before ')' token");
             c->diag.had_error = 1;
             c->expr.depth--;
-            c->token_pos++; /* consume ')' */
+            c->lex.token_pos++; /* consume ')' */
             return AST_NULL;
         }
         ASTRef inner = parse_expr_ast_internal(c, arena);
         c->expr.depth--;
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) {
-            c->token_pos++;
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
+            c->lex.token_pos++;
         }
         return inner;
     }
@@ -934,16 +934,16 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef expr = parse_primary_ast(c, arena);
     if (expr == AST_NULL) return AST_NULL;
 
-    while (c->token_pos < c->token_count) {
-        ZeroCCTokType t = c->tokens[c->token_pos].type;
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
 
         /* Function Call: expr(arg1, arg2, ...) */
         if (t == TK_LPAREN) {
             /* Record the call position (the '(' token) so call-site
              * diagnostics (e.g. argument-count errors) carry file:line:col. */
-            uint32_t call_line = (uint32_t)c->tokens[c->token_pos].line;
-            uint32_t call_col = (uint32_t)c->tokens[c->token_pos].col;
-            c->token_pos++;
+            uint32_t call_line = (uint32_t)c->lex.tokens[c->lex.token_pos].line;
+            uint32_t call_col = (uint32_t)c->lex.tokens[c->lex.token_pos].col;
+            c->lex.token_pos++;
             ASTRef call_ref = zero_cc_ast_alloc_node(arena, NODE_CALL);
             ZeroCCASTNode *call_node = zero_cc_ast_get(arena, call_ref);
             call_node->line = call_line;
@@ -951,24 +951,24 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             call_node->left = expr;
 
             ASTRef last_arg = AST_NULL;
-            while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RPAREN) {
-                size_t arg_start = c->token_pos;
+            while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) {
+                size_t arg_start = c->lex.token_pos;
                 ASTRef arg = parse_assignment_ast(c, arena);
-                if (arg == AST_NULL && c->token_pos == arg_start) {
+                if (arg == AST_NULL && c->lex.token_pos == arg_start) {
                     /* No progress: the argument list is malformed (e.g. a
                      * dangling postfix operator).  Report and synchronize
                      * to the matching ')' instead of spinning forever. */
                     diag_report_error_at_token(c, "expected expression in argument list");
                     c->diag.had_error = 1;
                     int paren_depth = 0;
-                    while (c->token_pos < c->token_count) {
-                        ZeroCCTokType st = c->tokens[c->token_pos].type;
+                    while (c->lex.token_pos < c->lex.token_count) {
+                        ZeroCCTokType st = c->lex.tokens[c->lex.token_pos].type;
                         if (st == TK_LPAREN) paren_depth++;
                         else if (st == TK_RPAREN) {
-                            if (paren_depth == 0) { c->token_pos++; break; }
+                            if (paren_depth == 0) { c->lex.token_pos++; break; }
                             paren_depth--;
                         }
-                        c->token_pos++;
+                        c->lex.token_pos++;
                     }
                     break;
                 }
@@ -981,18 +981,18 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     }
                     last_arg = arg;
                 }
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
             }
-            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
             expr = call_ref;
             continue;
         }
 
         /* Array Indexing: expr[index] */
         if (t == TK_LBRACKET) {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef idx = parse_expr_ast_internal(c, arena);
-            if (c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
             ASTRef idx_ref = zero_cc_ast_alloc_node(arena, NODE_INDEX);
             ZeroCCASTNode *in = zero_cc_ast_get(arena, idx_ref);
             in->left = expr;
@@ -1004,17 +1004,17 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         /* Member Access: expr.mem or expr->mem */
         if (t == TK_DOT || t == TK_ARROW) {
             bool is_arrow = (t == TK_ARROW);
-            c->token_pos++;
-            if (c->tokens[c->token_pos].type == TK_IDENT) {
+            c->lex.token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
                 ASTRef mem_ref = zero_cc_ast_alloc_node(arena, NODE_MEMBER);
                 ZeroCCASTNode *mn = zero_cc_ast_get(arena, mem_ref);
-                mn->line = (uint32_t)c->tokens[c->token_pos].line;
-                mn->col = (uint32_t)c->tokens[c->token_pos].col;
+                mn->line = (uint32_t)c->lex.tokens[c->lex.token_pos].line;
+                mn->col = (uint32_t)c->lex.tokens[c->lex.token_pos].col;
                 mn->left = expr;
                 mn->flags = is_arrow ? 1 : 0;
-                mn->s.str = zero_cc_intern_string(c, c->tokens[c->token_pos].str_val);
+                mn->s.str = zero_cc_intern_string(c, c->lex.tokens[c->lex.token_pos].str_val);
                 mn->s_len = strlen(mn->s.str);
-                c->token_pos++;
+                c->lex.token_pos++;
                 expr = mem_ref;
                 continue;
             }
@@ -1022,7 +1022,7 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 
         /* Postfix Increment / Decrement: expr++, expr-- */
         if (t == TK_INC || t == TK_DEC) {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef un_ref = zero_cc_ast_alloc_node(arena, NODE_UNOP);
             ZeroCCASTNode *un = zero_cc_ast_get(arena, un_ref);
             un->left = expr;
@@ -1039,18 +1039,18 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 
 /* Unary Expressions: +a, -a, !a, ~a, *a, &a, ++a, --a */
 ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
-    if (c->token_pos >= c->token_count) return AST_NULL;
-    ZeroCCTokType t = c->tokens[c->token_pos].type;
+    if (c->lex.token_pos >= c->lex.token_count) return AST_NULL;
+    ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
 
     /* GNU complex part extractors without parentheses: `__real__ a[i]`,
      * `__imag x`.  The identifier is immediately followed by a primary
      * expression start; desugar to `__real(expr)` so the rest of the
      * pipeline (semantics + lowering) sees a plain call. */
-    if (t == TK_IDENT && c->token_pos + 1 < c->token_count) {
-        const char *pn = c->tokens[c->token_pos].str_val;
+    if (t == TK_IDENT && c->lex.token_pos + 1 < c->lex.token_count) {
+        const char *pn = c->lex.tokens[c->lex.token_pos].str_val;
         if ((strcmp(pn, "__real__") == 0 || strcmp(pn, "__real") == 0 ||
              strcmp(pn, "__imag__") == 0 || strcmp(pn, "__imag") == 0)) {
-            ZeroCCTokType nt = c->tokens[c->token_pos + 1].type;
+            ZeroCCTokType nt = c->lex.tokens[c->lex.token_pos + 1].type;
             bool starts_operand = (nt == TK_IDENT || nt == TK_LPAREN ||
                                    nt == TK_LBRACKET || nt == TK_INT ||
                                    nt == TK_FLOAT || nt == TK_CHAR ||
@@ -1059,9 +1059,9 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                                    nt == TK_MINUS || nt == TK_PLUS ||
                                    nt == TK_SIZEOF);
             if (starts_operand) {
-                size_t call_line = c->tokens[c->token_pos].line;
-                size_t call_col = c->tokens[c->token_pos].col;
-                c->token_pos++;
+                size_t call_line = c->lex.tokens[c->lex.token_pos].line;
+                size_t call_col = c->lex.tokens[c->lex.token_pos].col;
+                c->lex.token_pos++;
                 /* Operand is a UNARY-level expression: `__real__ b != 2.0`
                  * must desugar to `(__real__ b) != 2.0`, not
                  * `__real__(b != 2.0)`.  parse_unary_ast also picks up
@@ -1091,10 +1091,10 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     /* Switch for unary operators */
     switch (t) {
         case TK_SIZEOF: {
-            size_t pos = c->token_pos;
+            size_t pos = c->lex.token_pos;
             pos++; /* consume TK_SIZEOF */
             bool has_paren = false;
-            if (pos < c->token_count && c->tokens[pos].type == TK_LPAREN) {
+            if (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_LPAREN) {
                 has_paren = true;
                 pos++;
             }
@@ -1113,8 +1113,8 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                      * evaluated at entry; VLA local: allocation size written
                      * at the declaration). Emit slot / stripped-const-dims
                      * as a runtime expression. */
-                    if (has_paren && pos < c->token_count && c->tokens[pos].type == TK_RPAREN) pos++;
-                    c->token_pos = pos;
+                    if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
+                    c->lex.token_pos = pos;
                     ASTRef slot_ref = zero_cc_ast_alloc_node(arena, NODE_VLA_SLOT);
                     ZeroCCASTNode *slotn = zero_cc_ast_get(arena, slot_ref);
                     slotn->int_val = (int64_t)vla_local;
@@ -1132,8 +1132,8 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     return slot_ref;
                 }
                 if (id_sz > 0) {
-                    if (has_paren && pos < c->token_count && c->tokens[pos].type == TK_RPAREN) pos++;
-                    c->token_pos = pos;
+                    if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
+                    c->lex.token_pos = pos;
                     ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
                     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
                     n->int_val = (int64_t)id_sz;
@@ -1144,7 +1144,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             /* `sizeof (a, b)` - comma operator inside the parens: the
              * operand's type is that of the LAST expression (C99 6.5.17). */
             if (has_paren) {
-                while (pos < c->token_count && c->tokens[pos].type == TK_COMMA) {
+                while (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_COMMA) {
                     pos++;
                     ty = zero_cc_type_of_equality(c, &pos);
                 }
@@ -1155,17 +1155,17 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             bool sz_paren_done = false;
             {
                 size_t probe = pos;
-                if (has_paren && probe < c->token_count &&
-                    c->tokens[probe].type == TK_RPAREN) {
+                if (has_paren && probe < c->lex.token_count &&
+                    c->lex.tokens[probe].type == TK_RPAREN) {
                     probe++;
                 }
-                while (probe < c->token_count && c->tokens[probe].type == TK_STAR) probe++;
-                if (probe < c->token_count && c->tokens[probe].type == TK_LBRACE) {
+                while (probe < c->lex.token_count && c->lex.tokens[probe].type == TK_STAR) probe++;
+                if (probe < c->lex.token_count && c->lex.tokens[probe].type == TK_LBRACE) {
                     pos = probe;
                     int bd = 0;
-                    while (pos < c->token_count) {
-                        if (c->tokens[pos].type == TK_LBRACE) bd++;
-                        else if (c->tokens[pos].type == TK_RBRACE) {
+                    while (pos < c->lex.token_count) {
+                        if (c->lex.tokens[pos].type == TK_LBRACE) bd++;
+                        else if (c->lex.tokens[pos].type == TK_RBRACE) {
                             bd--;
                             if (bd == 0) { pos++; break; }
                         }
@@ -1174,8 +1174,8 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     sz_paren_done = has_paren;
                 }
             }
-            if (has_paren && !sz_paren_done && pos < c->token_count && c->tokens[pos].type == TK_RPAREN) pos++;
-            c->token_pos = pos;
+            if (has_paren && !sz_paren_done && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
+            c->lex.token_pos = pos;
             size_t sz = ty.size;
 
             /* VLA typedef operand (`sizeof T` with `typedef double T[n];`):
@@ -1211,10 +1211,10 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             return ref;
         }
         case TK_ALIGNOF: {
-            size_t pos = c->token_pos;
+            size_t pos = c->lex.token_pos;
             pos++; /* consume TK_ALIGNOF */
             bool has_paren = false;
-            if (pos < c->token_count && c->tokens[pos].type == TK_LPAREN) {
+            if (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_LPAREN) {
                 has_paren = true;
                 pos++;
             }
@@ -1224,8 +1224,8 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             } else {
                 size_t id_al = zero_cc_sizeof_ident_align(c, &pos);
                 if (id_al > 0) {
-                    if (has_paren && pos < c->token_count && c->tokens[pos].type == TK_RPAREN) pos++;
-                    c->token_pos = pos;
+                    if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
+                    c->lex.token_pos = pos;
                     ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
                     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
                     n->int_val = (int64_t)id_al;
@@ -1233,8 +1233,8 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 }
                 ty = zero_cc_type_of_equality(c, &pos);
             }
-            if (has_paren && pos < c->token_count && c->tokens[pos].type == TK_RPAREN) pos++;
-            c->token_pos = pos;
+            if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
+            c->lex.token_pos = pos;
             size_t align = ty.align ? ty.align : 1;
 
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
@@ -1244,11 +1244,11 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         }
         case TK_LOGAND: {
             /* GNU address of label extension: &&label */
-            if (c->token_pos + 1 < c->token_count && c->tokens[c->token_pos + 1].type == TK_IDENT) {
-                uint32_t line = (uint32_t)c->tokens[c->token_pos].line;
-                uint32_t col = (uint32_t)c->tokens[c->token_pos].col;
-                const char *lbl_str = c->tokens[c->token_pos + 1].str_val;
-                c->token_pos += 2; /* consume '&&' and ident */
+            if (c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) {
+                uint32_t line = (uint32_t)c->lex.tokens[c->lex.token_pos].line;
+                uint32_t col = (uint32_t)c->lex.tokens[c->lex.token_pos].col;
+                const char *lbl_str = c->lex.tokens[c->lex.token_pos + 1].str_val;
+                c->lex.token_pos += 2; /* consume '&&' and ident */
                 ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_LABEL_ADDR);
                 ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
                 node->line = line;
@@ -1267,7 +1267,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         case TK_AMP:
         case TK_INC:
         case TK_DEC: {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef operand = parse_unary_ast(c, arena);
             ASTRef un_ref = zero_cc_ast_alloc_node(arena, NODE_UNOP);
             ZeroCCASTNode *un = zero_cc_ast_get(arena, un_ref);
@@ -1286,10 +1286,10 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Multiplicative Expressions: *, /, % */
 ASTRef parse_multiplicative_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_unary_ast(c, arena);
-    while (c->token_pos < c->token_count) {
-        ZeroCCTokType t = c->tokens[c->token_pos].type;
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
         if (t == TK_STAR || t == TK_SLASH || t == TK_PERCENT) {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef right = parse_unary_ast(c, arena);
             ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
             ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1307,10 +1307,10 @@ ASTRef parse_multiplicative_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Additive Expressions: +, - */
 ASTRef parse_additive_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_multiplicative_ast(c, arena);
-    while (c->token_pos < c->token_count) {
-        ZeroCCTokType t = c->tokens[c->token_pos].type;
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
         if (t == TK_PLUS || t == TK_MINUS) {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef right = parse_multiplicative_ast(c, arena);
             ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
             ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1328,10 +1328,10 @@ ASTRef parse_additive_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Shift Expressions: <<, >> */
 ASTRef parse_shift_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_additive_ast(c, arena);
-    while (c->token_pos < c->token_count) {
-        ZeroCCTokType t = c->tokens[c->token_pos].type;
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
         if (t == TK_SHL || t == TK_SHR) {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef right = parse_additive_ast(c, arena);
             ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
             ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1349,10 +1349,10 @@ ASTRef parse_shift_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Relational Expressions: <, >, <=, >= */
 ASTRef parse_relational_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_shift_ast(c, arena);
-    while (c->token_pos < c->token_count) {
-        ZeroCCTokType t = c->tokens[c->token_pos].type;
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
         if (t == TK_LT || t == TK_GT || t == TK_LE || t == TK_GE) {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef right = parse_shift_ast(c, arena);
             ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
             ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1370,10 +1370,10 @@ ASTRef parse_relational_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Equality Expressions: ==, != */
 ASTRef parse_equality_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_relational_ast(c, arena);
-    while (c->token_pos < c->token_count) {
-        ZeroCCTokType t = c->tokens[c->token_pos].type;
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
         if (t == TK_EQ || t == TK_NE) {
-            c->token_pos++;
+            c->lex.token_pos++;
             ASTRef right = parse_relational_ast(c, arena);
             ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
             ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1391,8 +1391,8 @@ ASTRef parse_equality_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Bitwise AND: & */
 ASTRef parse_bit_and_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_equality_ast(c, arena);
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_AMP) {
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_AMP) {
+        c->lex.token_pos++;
         ASTRef right = parse_equality_ast(c, arena);
         ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
         ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1407,8 +1407,8 @@ ASTRef parse_bit_and_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Bitwise XOR: ^ */
 ASTRef parse_bit_xor_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_bit_and_ast(c, arena);
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_CARET) {
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_CARET) {
+        c->lex.token_pos++;
         ASTRef right = parse_bit_and_ast(c, arena);
         ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
         ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1423,8 +1423,8 @@ ASTRef parse_bit_xor_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Bitwise OR: | */
 ASTRef parse_bit_or_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_bit_xor_ast(c, arena);
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_PIPE) {
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_PIPE) {
+        c->lex.token_pos++;
         ASTRef right = parse_bit_xor_ast(c, arena);
         ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
         ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1439,8 +1439,8 @@ ASTRef parse_bit_or_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Logical AND: && */
 ASTRef parse_logical_and_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_bit_or_ast(c, arena);
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LOGAND) {
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LOGAND) {
+        c->lex.token_pos++;
         ASTRef right = parse_bit_or_ast(c, arena);
         ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
         ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1455,8 +1455,8 @@ ASTRef parse_logical_and_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Logical OR: || */
 ASTRef parse_logical_or_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_logical_and_ast(c, arena);
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LOGOR) {
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LOGOR) {
+        c->lex.token_pos++;
         ASTRef right = parse_logical_and_ast(c, arena);
         ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
         ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1471,10 +1471,10 @@ ASTRef parse_logical_or_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Ternary Expression: cond ? then_expr : else_expr */
 ASTRef parse_ternary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef cond = parse_logical_or_ast(c, arena);
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_QUESTION) {
-        c->token_pos++;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_QUESTION) {
+        c->lex.token_pos++;
         ASTRef then_expr = parse_expr_ast_internal(c, arena);
-        if (c->tokens[c->token_pos].type == TK_COLON) c->token_pos++;
+        if (c->lex.tokens[c->lex.token_pos].type == TK_COLON) c->lex.token_pos++;
         ASTRef else_expr = parse_ternary_ast(c, arena);
 
         ASTRef tern_ref = zero_cc_ast_alloc_node(arena, NODE_TERNARY);
@@ -1490,11 +1490,11 @@ ASTRef parse_ternary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Assignment Expression: lhs op= rhs (right-associative) */
 ASTRef parse_assignment_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_ternary_ast(c, arena);
-    if (c->token_pos < c->token_count && is_assign_op(c->tokens[c->token_pos].type)) {
-        ZeroCCTokType op = c->tokens[c->token_pos].type;
-        uint32_t op_line = c->tokens[c->token_pos].line;
-        uint32_t op_col = c->tokens[c->token_pos].col;
-        c->token_pos++;
+    if (c->lex.token_pos < c->lex.token_count && is_assign_op(c->lex.tokens[c->lex.token_pos].type)) {
+        ZeroCCTokType op = c->lex.tokens[c->lex.token_pos].type;
+        uint32_t op_line = c->lex.tokens[c->lex.token_pos].line;
+        uint32_t op_col = c->lex.tokens[c->lex.token_pos].col;
+        c->lex.token_pos++;
         ASTRef right = parse_assignment_ast(c, arena);
         ASTRef assign_ref = zero_cc_ast_alloc_node(arena, NODE_ASSIGN);
         ZeroCCASTNode *an = zero_cc_ast_get(arena, assign_ref);
@@ -1514,8 +1514,8 @@ ASTRef parse_assignment_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 /* Comma Expression: lhs, rhs (lowest precedence, left-associative) */
 ASTRef parse_expr_ast_internal(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef left = parse_assignment_ast(c, arena);
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
-        c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+        c->lex.token_pos++;
         ASTRef right = parse_assignment_ast(c, arena);
         ASTRef bin_ref = zero_cc_ast_alloc_node(arena, NODE_COMMA);
         ZeroCCASTNode *bn = zero_cc_ast_get(arena, bin_ref);
@@ -1542,16 +1542,16 @@ void skip_c23_attributes_at(ZeroCCCompiler *c, size_t *pos) {
      * array subscripts like a[b[i]]). A statement/declaration that begins with
      * two consecutive '[' tokens is a C23 attribute; skip it to the matching
      * ']]' (two consecutive ']'). */
-    while (*pos + 1 < c->token_count &&
-           c->tokens[*pos].type == TK_LBRACKET &&
-           c->tokens[*pos + 1].type == TK_LBRACKET) {
+    while (*pos + 1 < c->lex.token_count &&
+           c->lex.tokens[*pos].type == TK_LBRACKET &&
+           c->lex.tokens[*pos + 1].type == TK_LBRACKET) {
         *pos += 2;
         int depth = 1;
-        while (*pos + 1 < c->token_count && depth > 0) {
-            if (c->tokens[*pos].type == TK_LBRACKET &&
-                c->tokens[*pos + 1].type == TK_LBRACKET) { depth++; *pos += 2; }
-            else if (c->tokens[*pos].type == TK_RBRACKET &&
-                     c->tokens[*pos + 1].type == TK_RBRACKET) { depth--; *pos += 2; }
+        while (*pos + 1 < c->lex.token_count && depth > 0) {
+            if (c->lex.tokens[*pos].type == TK_LBRACKET &&
+                c->lex.tokens[*pos + 1].type == TK_LBRACKET) { depth++; *pos += 2; }
+            else if (c->lex.tokens[*pos].type == TK_RBRACKET &&
+                     c->lex.tokens[*pos + 1].type == TK_RBRACKET) { depth--; *pos += 2; }
             else { (*pos)++; }
         }
     }
@@ -1559,7 +1559,7 @@ void skip_c23_attributes_at(ZeroCCCompiler *c, size_t *pos) {
 
 void skip_c23_attributes(ZeroCCCompiler *c) {
     if (!c) return;
-    skip_c23_attributes_at(c, &c->token_pos);
+    skip_c23_attributes_at(c, &c->lex.token_pos);
 }
 
 bool is_type_specifier_at(ZeroCCCompiler *c, size_t pos, ZeroCCTokType t) {
@@ -1572,9 +1572,9 @@ bool is_type_specifier_at(ZeroCCCompiler *c, size_t pos, ZeroCCTokType t) {
         t == TK_TYPEOF || t == TK_TYPEOF_UNQUAL) {
         return true;
     }
-    if (t == TK_IDENT && pos < c->token_count) {
-        const char *tname = c->tokens[pos].allocated_str ?
-                            c->tokens[pos].allocated_str : c->tokens[pos].str_val;
+    if (t == TK_IDENT && pos < c->lex.token_count) {
+        const char *tname = c->lex.tokens[pos].allocated_str ?
+                            c->lex.tokens[pos].allocated_str : c->lex.tokens[pos].str_val;
         if (zero_cc_find_typedef(c, tname) != NULL) {
             return true;
         }
@@ -1604,5 +1604,5 @@ bool is_type_specifier_at(ZeroCCCompiler *c, size_t pos, ZeroCCTokType t) {
 }
 
 bool is_type_specifier(ZeroCCCompiler *c, ZeroCCTokType t) {
-    return is_type_specifier_at(c, c->token_pos, t);
+    return is_type_specifier_at(c, c->lex.token_pos, t);
 }

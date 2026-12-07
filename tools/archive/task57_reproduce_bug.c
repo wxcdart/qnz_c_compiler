@@ -14,7 +14,7 @@ static int run_snippet(const char *src) {
     zero_cc_buf_free(&comp->out.text_section);
     zero_cc_buf_free(&comp->out.rodata_section);
     zero_cc_buf_free(&comp->out.data_section);
-    free(comp->tokens);
+    free(comp->lex.tokens);
     free(comp);
     return ret;
 }

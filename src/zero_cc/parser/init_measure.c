@@ -32,30 +32,30 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                                             size_t brace_pos, size_t *out_count) {
     size_t count = 0, total = 0;
     if (out_count) *out_count = 0;
-    if (!elem || brace_pos >= c->token_count) return 0;
+    if (!elem || brace_pos >= c->lex.token_count) return 0;
     size_t elem_sz = (elem->size > 0) ? elem->size : 1;
     bool elem_is_ptr  = (elem->tag == TYPE_PTR);
     bool elem_is_char = (elem->tag == TYPE_INT8 || elem->tag == TYPE_UINT8);
-    ZeroCCTokType first = c->tokens[brace_pos].type;
+    ZeroCCTokType first = c->lex.tokens[brace_pos].type;
     if (first == TK_STRING) {
-        if (c->tokens[brace_pos].is_wide) {
+        if (c->lex.tokens[brace_pos].is_wide) {
             if (elem_sz != 4) return 0;
-            return zero_cc_token_str_len(&c->tokens[brace_pos]) + 4;
+            return zero_cc_token_str_len(&c->lex.tokens[brace_pos]) + 4;
         }
         if (!elem_is_char) return 0;
-        return zero_cc_token_str_len(&c->tokens[brace_pos]) + 1;
+        return zero_cc_token_str_len(&c->lex.tokens[brace_pos]) + 1;
     }
     if (first != TK_LBRACE) return 0;
     size_t q = brace_pos + 1; /* first token after '{' */
-    while (q < c->token_count) {
-        ZeroCCTokType tt = c->tokens[q].type;
+    while (q < c->lex.token_count) {
+        ZeroCCTokType tt = c->lex.tokens[q].type;
         if (tt == TK_COMMA) { q++; continue; }          /* top-level separator */
         if (tt == TK_RBRACE) { q++; break; }            /* the array's '}' */
         if (tt == TK_LBRACE) {                          /* nested grouping brace */
             int d2 = 1; q++;
-            while (q < c->token_count && d2 > 0) {
-                if (c->tokens[q].type == TK_LBRACE) d2++;
-                else if (c->tokens[q].type == TK_RBRACE) d2--;
+            while (q < c->lex.token_count && d2 > 0) {
+                if (c->lex.tokens[q].type == TK_LBRACE) d2++;
+                else if (c->lex.tokens[q].type == TK_RBRACE) d2--;
                 q++;
             }
             count++;
@@ -69,14 +69,14 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
         /* A top-level element. */
         count++;
         if (tt == TK_STRING) {
-            bool is_wide_str = c->tokens[q].is_wide;
+            bool is_wide_str = c->lex.tokens[q].is_wide;
             bool elem_is_wide = (elem->tag == TYPE_INT32 || elem->tag == TYPE_UINT32);
             if (elem_is_ptr) {
                 total += 8;
             } else if (elem_is_char && !is_wide_str) {
-                total += zero_cc_token_str_len(&c->tokens[q]) + 1;
+                total += zero_cc_token_str_len(&c->lex.tokens[q]) + 1;
             } else if (elem_is_wide && is_wide_str) {
-                total += zero_cc_token_str_len(&c->tokens[q]) + 4;
+                total += zero_cc_token_str_len(&c->lex.tokens[q]) + 4;
             } else {
                 total += (elem_sz < 8) ? elem_sz : 8;
             }
@@ -91,8 +91,8 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
             /* Skip the constant-expression tokens up to a top-level ',' or '}'. */
             int paren = 0, brace = 0;
             for (;;) {
-                if (q >= c->token_count) break;
-                ZeroCCTokType ct = c->tokens[q].type;
+                if (q >= c->lex.token_count) break;
+                ZeroCCTokType ct = c->lex.tokens[q].type;
                 if (ct == TK_LPAREN) { paren++; q++; continue; }
                 if (ct == TK_RPAREN) { if (paren > 0) paren--; q++; continue; }
                 /* A compound literal `(T){...}` carries its own braces and

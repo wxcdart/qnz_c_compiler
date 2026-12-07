@@ -163,8 +163,8 @@ void ir_emit(ZeroCCCompiler *c, Instr instr) {
     }
 
     if (instr.line == 0) {
-        instr.line = c->current_line;
-        instr.col = c->current_col;
+        instr.line = c->lex.current_line;
+        instr.col = c->lex.current_col;
     }
 
     /* restrict alias-group tagging: loads/stores inherit the group of their

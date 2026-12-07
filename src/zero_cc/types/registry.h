@@ -142,14 +142,14 @@ static inline ZeroCCType* zero_cc_find_typedef(ZeroCCCompiler *c, const char *al
  * requires the real type to be named).  Used so a plain `_Complex x;` does
  * not swallow `x` as the (defaulted-int) inner type. */
 static inline bool zero_cc_token_is_complex_inner_base(ZeroCCCompiler *c, size_t pos) {
-    if (!c || pos >= c->token_count) return false;
-    ZeroCCTokType t = c->tokens[pos].type;
+    if (!c || pos >= c->lex.token_count) return false;
+    ZeroCCTokType t = c->lex.tokens[pos].type;
     if (t == TK_INT || t == TK_CHAR || t == TK_SHORT || t == TK_LONG ||
         t == TK_FLOAT_KW || t == TK_DOUBLE_KW || t == TK_SIGNED ||
         t == TK_UNSIGNED || t == TK_BOOL_KW || t == TK_VOID ||
         t == TK_ENUM || t == TK_STRUCT || t == TK_UNION)
         return true;
-    if (t == TK_IDENT && zero_cc_find_typedef(c, c->tokens[pos].str_val))
+    if (t == TK_IDENT && zero_cc_find_typedef(c, c->lex.tokens[pos].str_val))
         return true;
     return false;
 }

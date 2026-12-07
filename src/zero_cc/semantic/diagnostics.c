@@ -308,11 +308,11 @@ void diag_report_error_at_token(ZeroCCCompiler *c, const char *fmt, ...) {
     if (!c || !fmt) return;
     uint32_t line = 0, col = 0;
     const char *file = "<stdin>";
-    if (c->token_pos < c->token_count) {
-        line = c->tokens[c->token_pos].line;
-        col = c->tokens[c->token_pos].col;
-        if (c->tokens[c->token_pos].filename) {
-            file = c->tokens[c->token_pos].filename;
+    if (c->lex.token_pos < c->lex.token_count) {
+        line = c->lex.tokens[c->lex.token_pos].line;
+        col = c->lex.tokens[c->lex.token_pos].col;
+        if (c->lex.tokens[c->lex.token_pos].filename) {
+            file = c->lex.tokens[c->lex.token_pos].filename;
         }
     }
     va_list ap;
@@ -323,8 +323,8 @@ void diag_report_error_at_token(ZeroCCCompiler *c, const char *fmt, ...) {
     va_end(ap);
     /* Append the offending token's text when available - file-scope and
      * declaration errors are much easier to triage with it. */
-    if (c->token_pos < c->token_count) {
-        const ZeroCCToken *tk = &c->tokens[c->token_pos];
+    if (c->lex.token_pos < c->lex.token_count) {
+        const ZeroCCToken *tk = &c->lex.tokens[c->lex.token_pos];
         const char *ttext = (tk->type == TK_IDENT || tk->type == TK_NUM ||
                              tk->type == TK_STRING) ?
             (tk->allocated_str ? tk->allocated_str : tk->str_val) : NULL;
@@ -348,11 +348,11 @@ void diag_report_warning_at_token(ZeroCCCompiler *c, const char *fmt, ...) {
     if (!c || !fmt) return;
     uint32_t line = 0, col = 0;
     const char *file = "<stdin>";
-    if (c->token_pos < c->token_count) {
-        line = c->tokens[c->token_pos].line;
-        col = c->tokens[c->token_pos].col;
-        if (c->tokens[c->token_pos].filename) {
-            file = c->tokens[c->token_pos].filename;
+    if (c->lex.token_pos < c->lex.token_count) {
+        line = c->lex.tokens[c->lex.token_pos].line;
+        col = c->lex.tokens[c->lex.token_pos].col;
+        if (c->lex.tokens[c->lex.token_pos].filename) {
+            file = c->lex.tokens[c->lex.token_pos].filename;
         }
     }
     va_list ap;
@@ -388,11 +388,11 @@ void diag_report_warning_named(ZeroCCCompiler *c, uint32_t line, uint32_t col,
 
     uint32_t ln = line, cl = col;
     const char *file = "<stdin>";
-    if (c->token_pos < c->token_count) {
-        ln = c->tokens[c->token_pos].line;
-        cl = c->tokens[c->token_pos].col;
-        if (c->tokens[c->token_pos].filename) {
-            file = c->tokens[c->token_pos].filename;
+    if (c->lex.token_pos < c->lex.token_count) {
+        ln = c->lex.tokens[c->lex.token_pos].line;
+        cl = c->lex.tokens[c->lex.token_pos].col;
+        if (c->lex.tokens[c->lex.token_pos].filename) {
+            file = c->lex.tokens[c->lex.token_pos].filename;
         }
     }
     va_list ap;
@@ -411,11 +411,11 @@ void diag_report_warning_at_token_named(ZeroCCCompiler *c, const char *warn_name
 
     uint32_t line = 0, col = 0;
     const char *file = "<stdin>";
-    if (c->token_pos < c->token_count) {
-        line = c->tokens[c->token_pos].line;
-        col = c->tokens[c->token_pos].col;
-        if (c->tokens[c->token_pos].filename) {
-            file = c->tokens[c->token_pos].filename;
+    if (c->lex.token_pos < c->lex.token_count) {
+        line = c->lex.tokens[c->lex.token_pos].line;
+        col = c->lex.tokens[c->lex.token_pos].col;
+        if (c->lex.tokens[c->lex.token_pos].filename) {
+            file = c->lex.tokens[c->lex.token_pos].filename;
         }
     }
     va_list ap;

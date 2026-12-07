@@ -100,7 +100,7 @@ static void zero_cc_member_wrap_ptr_levels(ZeroCCStructMember *m, int extra) {
     }
 }
 
-/* Parse an abstract parameter list `( ... )` (the token at c->token_pos is
+/* Parse an abstract parameter list `( ... )` (the token at c->lex.token_pos is
  * the opening '(') into a POOL-resident ZeroCCType array in fn_params form
  * (the same representation the declarator stack stores on function types).
  * Each parameter is an abstract declarator: its type via
@@ -122,27 +122,27 @@ static void zc_parse_member_fn_params(ZeroCCCompiler *c, ZeroCCType **out_params
     *out_params = NULL;
     *out_count = 0;
     *out_variadic = false;
-    if (c->token_pos >= c->token_count || c->tokens[c->token_pos].type != TK_LPAREN) return;
-    c->token_pos++; /* ( */
+    if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_LPAREN) return;
+    c->lex.token_pos++; /* ( */
     ZeroCCType *tmp = NULL;
     size_t cap = 0, n = 0;
-    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RPAREN) {
-        if (n > 0 && c->tokens[c->token_pos].type == TK_COMMA) c->token_pos++;
-        if (c->token_pos >= c->token_count) break;
-        if (c->tokens[c->token_pos].type == TK_ELLIPSIS) {
-            c->token_pos++;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) {
+        if (n > 0 && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
+        if (c->lex.token_pos >= c->lex.token_count) break;
+        if (c->lex.tokens[c->lex.token_pos].type == TK_ELLIPSIS) {
+            c->lex.token_pos++;
             *out_variadic = true;
             break;
         }
-        if (c->tokens[c->token_pos].type == TK_VOID &&
-            c->token_pos + 1 < c->token_count && c->tokens[c->token_pos + 1].type == TK_RPAREN) {
-            c->token_pos++; /* `void` alone = no parameters */
+        if (c->lex.tokens[c->lex.token_pos].type == TK_VOID &&
+            c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_RPAREN) {
+            c->lex.token_pos++; /* `void` alone = no parameters */
             break;
         }
-        size_t p = c->token_pos;
+        size_t p = c->lex.token_pos;
         ZeroCCType pt = zero_cc_parse_type_name_at_pos(c, &p);
-        if (p == c->token_pos) p++; /* error recovery: never spin */
-        c->token_pos = p;
+        if (p == c->lex.token_pos) p++; /* error recovery: never spin */
+        c->lex.token_pos = p;
         if (n >= cap) {
             cap = cap ? cap * 2 : 8;
             ZeroCCType *nt = (ZeroCCType *)realloc(tmp, cap * sizeof(ZeroCCType));
@@ -151,27 +151,27 @@ static void zc_parse_member_fn_params(ZeroCCCompiler *c, ZeroCCType **out_params
         }
         tmp[n++] = pt;
         /* Optional parameter name + declarator suffix (`x`, `x[4]`, `(args)`). */
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT) c->token_pos++;
-        while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACKET) {
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) c->lex.token_pos++;
+        while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
             int d = 1;
-            c->token_pos++;
-            while (c->token_pos < c->token_count && d > 0) {
-                if (c->tokens[c->token_pos].type == TK_LBRACKET) d++;
-                else if (c->tokens[c->token_pos].type == TK_RBRACKET) d--;
-                c->token_pos++;
+            c->lex.token_pos++;
+            while (c->lex.token_pos < c->lex.token_count && d > 0) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) d++;
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) d--;
+                c->lex.token_pos++;
             }
         }
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LPAREN) {
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
             int d = 1;
-            c->token_pos++;
-            while (c->token_pos < c->token_count && d > 0) {
-                if (c->tokens[c->token_pos].type == TK_LPAREN) d++;
-                else if (c->tokens[c->token_pos].type == TK_RPAREN) d--;
-                c->token_pos++;
+            c->lex.token_pos++;
+            while (c->lex.token_pos < c->lex.token_count && d > 0) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) d++;
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) d--;
+                c->lex.token_pos++;
             }
         }
     }
-    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
     if (n > 0) {
         *out_params = (ZeroCCType *)zero_cc_type_pool_alloc_fn_params(n);
         if (*out_params) memcpy(*out_params, tmp, n * sizeof(ZeroCCType));
@@ -256,13 +256,13 @@ static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m
 
 bool zero_cc_consume_packed_attr_at(ZeroCCCompiler *c, size_t *pos) {
     size_t start = *pos;
-    while (*pos < c->token_count && c->tokens[*pos].type == TK_IDENT &&
-           strcmp(c->tokens[*pos].str_val, "__zc_packed__") == 0) (*pos)++;
+    while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_IDENT &&
+           strcmp(c->lex.tokens[*pos].str_val, "__zc_packed__") == 0) (*pos)++;
     return *pos != start;
 }
 
 bool zero_cc_consume_packed_attr(ZeroCCCompiler *c) {
-    return zero_cc_consume_packed_attr_at(c, &c->token_pos);
+    return zero_cc_consume_packed_attr_at(c, &c->lex.token_pos);
 }
 
 ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
@@ -277,7 +277,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     int orig_pack = c->default_pack;
     /* Resolve #pragma pack in effect at this token position */
     c->default_pack = 0;
-    for (size_t pi = 0; pi < c->pack_ev_n && c->pack_ev_tok[pi] <= c->token_pos; pi++)
+    for (size_t pi = 0; pi < c->pack_ev_n && c->pack_ev_tok[pi] <= c->lex.token_pos; pi++)
         c->default_pack = c->pack_ev_val[pi];
     if (is_packed) c->default_pack = 1;
     size_t current_offset = 0;
@@ -288,26 +288,26 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     size_t bitfield_bit_offset = 0;
     bool in_bitfield = false;
 
-    if (c->tokens[c->token_pos].type == TK_LBRACE) {
-        c->token_pos++;
+    if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+        c->lex.token_pos++;
     }
 
-    while (c->tokens[c->token_pos].type != TK_RBRACE && c->tokens[c->token_pos].type != TK_EOF) {
+    while (c->lex.tokens[c->lex.token_pos].type != TK_RBRACE && c->lex.tokens[c->lex.token_pos].type != TK_EOF) {
         skip_c23_attributes(c);
-        size_t iter_start = c->token_pos;
+        size_t iter_start = c->lex.token_pos;
         size_t member_align = 0;
-        if (c->tokens[c->token_pos].type == TK_ALIGNAS) {
-            c->token_pos++;
-            if (c->tokens[c->token_pos].type == TK_LPAREN) {
-                c->token_pos++;
+        if (c->lex.tokens[c->lex.token_pos].type == TK_ALIGNAS) {
+            c->lex.token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                c->lex.token_pos++;
                 int64_t align_val = zero_cc_eval_const_expr(c);
                 if (align_val > 0) member_align = (size_t)align_val;
-                if (c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
             }
         }
         {
             size_t probe = 0;
-            while (zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) {
+            while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
                 if (probe > member_align) member_align = probe;
             }
         }
@@ -315,47 +315,47 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
          * - probe the preprocessor marker before the element type. */
         size_t member_vec_size = 0;
         {
-            size_t save = c->token_pos;
+            size_t save = c->lex.token_pos;
             size_t probe = 0;
-            if (zero_cc_parse_vector_attr(c, &c->token_pos, &probe)) {
-                ZeroCCTokType nt = c->token_pos < c->token_count ? c->tokens[c->token_pos].type : TK_EOF;
+            if (zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe)) {
+                ZeroCCTokType nt = c->lex.token_pos < c->lex.token_count ? c->lex.tokens[c->lex.token_pos].type : TK_EOF;
                 if (nt == TK_INT || nt == TK_CHAR || nt == TK_SHORT || nt == TK_LONG ||
                     nt == TK_SIGNED || nt == TK_UNSIGNED || nt == TK_FLOAT_KW ||
                     nt == TK_DOUBLE_KW || nt == TK_BOOL_KW) {
                     member_vec_size = probe;
                 } else {
-                    c->token_pos = save;
+                    c->lex.token_pos = save;
                 }
             }
         }
-        ZeroCCTokType mt = c->tokens[c->token_pos].type;
+        ZeroCCTokType mt = c->lex.tokens[c->lex.token_pos].type;
         if (mt == TK_STATIC_ASSERT) {
-            c->token_pos++;
-            if (c->tokens[c->token_pos].type != TK_LPAREN) {
+            c->lex.token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type != TK_LPAREN) {
                 diag_report_error_at_token(c, "Expected '(' after _Static_assert");
                 return st;
             }
-            c->token_pos++;
+            c->lex.token_pos++;
             int64_t val = zero_cc_eval_const_expr(c);
-            if (c->tokens[c->token_pos].type == TK_COMMA) {
-                c->token_pos++;
-                if (c->tokens[c->token_pos].type == TK_STRING) c->token_pos++;
-                if (c->tokens[c->token_pos].type != TK_RPAREN) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                c->lex.token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) c->lex.token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) {
                     diag_report_error_at_token(c, "Expected ')' after message");
                     return st;
                 }
-                c->token_pos++;
-            } else if (c->tokens[c->token_pos].type == TK_RPAREN) {
-                c->token_pos++;
+                c->lex.token_pos++;
+            } else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
+                c->lex.token_pos++;
             } else {
                 diag_report_error_at_token(c, "Expected ')' or ',' after constant expression");
                 return st;
             }
-            if (c->tokens[c->token_pos].type != TK_SEMI) {
+            if (c->lex.tokens[c->lex.token_pos].type != TK_SEMI) {
                 diag_report_error_at_token(c, "Expected ';' after _Static_assert");
                 return st;
             }
-            c->token_pos++;
+            c->lex.token_pos++;
             if (val == 0) {
                 diag_report_error_at_token(c, "Static assertion failed");
                 return st;
@@ -367,38 +367,38 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
          * qualifiers may precede the keyword (`const struct S *p;`): probe
          * past them so the branch fires, then consume them here. */
         {
-            size_t st_probe = c->token_pos;
+            size_t st_probe = c->lex.token_pos;
             bool st_lead_const = false;
             bool st_lead_volatile = false;
-            while (st_probe < c->token_count &&
-                   (c->tokens[st_probe].type == TK_CONST ||
-                    c->tokens[st_probe].type == TK_VOLATILE ||
-                    c->tokens[st_probe].type == TK_RESTRICT)) st_probe++;
-            mt = (st_probe != c->token_pos && st_probe < c->token_count &&
-                  (c->tokens[st_probe].type == TK_STRUCT ||
-                   c->tokens[st_probe].type == TK_UNION ||
-                   c->tokens[st_probe].type == TK_ENUM)) ?
-                 c->tokens[st_probe].type : mt;
+            while (st_probe < c->lex.token_count &&
+                   (c->lex.tokens[st_probe].type == TK_CONST ||
+                    c->lex.tokens[st_probe].type == TK_VOLATILE ||
+                    c->lex.tokens[st_probe].type == TK_RESTRICT)) st_probe++;
+            mt = (st_probe != c->lex.token_pos && st_probe < c->lex.token_count &&
+                  (c->lex.tokens[st_probe].type == TK_STRUCT ||
+                   c->lex.tokens[st_probe].type == TK_UNION ||
+                   c->lex.tokens[st_probe].type == TK_ENUM)) ?
+                 c->lex.tokens[st_probe].type : mt;
             if (mt == TK_STRUCT || mt == TK_UNION || mt == TK_ENUM) {
             bool is_enum = (mt == TK_ENUM);
             bool inner_is_union = (mt == TK_UNION);
             /* Consume the leading qualifiers probed above (they precede
              * the struct keyword when present). */
-            while (c->token_pos < c->token_count &&
-                   (c->tokens[c->token_pos].type == TK_CONST ||
-                    c->tokens[c->token_pos].type == TK_VOLATILE ||
-                    c->tokens[c->token_pos].type == TK_RESTRICT)) {
-                if (c->tokens[c->token_pos].type == TK_CONST) st_lead_const = true;
-                if (c->tokens[c->token_pos].type == TK_VOLATILE) st_lead_volatile = true;
-                c->token_pos++;
+            while (c->lex.token_pos < c->lex.token_count &&
+                   (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                    c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                    c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) st_lead_const = true;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) st_lead_volatile = true;
+                c->lex.token_pos++;
             }
-            c->token_pos++;
+            c->lex.token_pos++;
             bool nested_packed = zero_cc_consume_packed_attr(c);
             char inner_tag[128] = "";
-            if (c->tokens[c->token_pos].type == TK_IDENT &&
-                strcmp(c->tokens[c->token_pos].str_val, "__zc_packed__") != 0) {
-                snprintf(inner_tag, sizeof(inner_tag), "%s", c->tokens[c->token_pos].str_val);
-                c->token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_packed__") != 0) {
+                snprintf(inner_tag, sizeof(inner_tag), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                c->lex.token_pos++;
             }
             nested_packed |= zero_cc_consume_packed_attr(c);
             ZeroCCType inner_type;
@@ -414,9 +414,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             ZCEnumUnderlying und;
             memset(&und, 0, sizeof(und));
             if (is_enum) und = zero_cc_parse_enum_underlying(c);
-            if (c->tokens[c->token_pos].type == TK_LBRACE) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
                 if (is_enum) {
-                    c->token_pos++;
+                    c->lex.token_pos++;
                     zc_enum_apply_underlying(&inner_type, &und);
                     zero_cc_parse_enum_members(c, &und);
                     if (inner_tag[0] != '\0') {
@@ -432,7 +432,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         snprintf(inner_type.struct_name, sizeof(inner_type.struct_name), "%s", inner_tag);
                         zero_cc_register_struct(c, inner_tag, inner_type);
                         zero_cc_note_members_array(c, inner_type.members);
-                    } else if (c->tokens[c->token_pos].type != TK_SEMI) {
+                    } else if (c->lex.tokens[c->lex.token_pos].type != TK_SEMI) {
                         snprintf(inner_type.struct_name, sizeof(inner_type.struct_name),
                                  "__anon_%s_%zu", inner_is_union ? "union" : "struct",
                                  c->anon_struct_seq++);
@@ -450,9 +450,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
             }
 
-            if (c->tokens[c->token_pos].type == TK_SEMI) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) {
                 /* Anonymous struct or union member */
-                c->token_pos++;
+                c->lex.token_pos++;
                 if (in_bitfield) {
                     current_offset = bitfield_storage_offset + bitfield_storage_size;
                     in_bitfield = false;
@@ -496,17 +496,17 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             /* Named struct/union member */
             {
                 size_t probe = 0;
-                while (zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) {
+                while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
                     if (probe > member_align) member_align = probe;
                 }
                 zero_cc_skip_mode_attr(c);
             }
             bool is_ptr = false;
             int ptr_depth = 0;
-            while (c->tokens[c->token_pos].type == TK_STAR) {
+            while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                 is_ptr = true;
                 ptr_depth++;
-                c->token_pos++;
+                c->lex.token_pos++;
             }
             /* Sprint 72: function-pointer member with a struct/union/enum
              * return type (`struct B *(*chunkfun)(void *, long);`) - the
@@ -520,26 +520,26 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             ZeroCCType *dcl_fnp = NULL;
             size_t dcl_fnp_count = 0;
             bool dcl_fnp_variadic = false;
-            if (c->tokens[c->token_pos].type == TK_LPAREN &&
-                c->token_pos + 1 < c->token_count &&
-                c->tokens[c->token_pos + 1].type == TK_STAR) {
-                c->token_pos++; /* ( */
-                c->token_pos++; /* * */
+            if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                c->lex.token_pos + 1 < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) {
+                c->lex.token_pos++; /* ( */
+                c->lex.token_pos++; /* * */
                 dcl_is_fnptr = true;
                 is_ptr = true;
-                if (c->tokens[c->token_pos].type == TK_IDENT) {
-                    snprintf(mname, sizeof(mname), "%s", c->tokens[c->token_pos].str_val);
-                    c->token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                    snprintf(mname, sizeof(mname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                    c->lex.token_pos++;
                 }
-                if (c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
                 /* Parse the pointee's parameter list so the fnptr member
                  * carries its prototype (see zc_parse_member_fn_params). */
-                if (c->tokens[c->token_pos].type == TK_LPAREN) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                     zc_parse_member_fn_params(c, &dcl_fnp, &dcl_fnp_count, &dcl_fnp_variadic);
                 }
-            } else if (c->tokens[c->token_pos].type == TK_IDENT) {
-                snprintf(mname, sizeof(mname), "%s", c->tokens[c->token_pos].str_val);
-                c->token_pos++;
+            } else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                snprintf(mname, sizeof(mname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                c->lex.token_pos++;
                 skip_c23_attributes(c);
             }
             size_t elem_count = 1;
@@ -555,21 +555,21 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             int member_vla_count = 0;
             /* Multi-dimensional arrays: T a[d1][d2]... (C99 6.7.2.1).
              * Dimensions are constant expressions (6.7.2.1p3). */
-            while (c->tokens[c->token_pos].type == TK_LBRACKET) {
+            while (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                 is_array = true;
-                c->token_pos++;
+                c->lex.token_pos++;
                 size_t dim = 1;
-                if (c->tokens[c->token_pos].type == TK_RBRACKET) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) {
                     is_flexible = true;
                     dim = 0;
-                } else if (zc_typedef_dim_is_const(c, c->token_pos)) {
+                } else if (zc_typedef_dim_is_const(c, c->lex.token_pos)) {
                     int64_t cd = zero_cc_eval_const_expr(c);
                     if (cd >= 0) { dim = (size_t)cd; if (cd == 0) is_flexible = true; }
                 } else if (is_union) {
                     diag_report_error_at_token(c,
                         "union member with variably-modified type is not supported");
                     member_vla_count = 2; /* suppress later handling */
-                    c->token_pos++;
+                    c->lex.token_pos++;
                     dim = 1;
                 } else {
                     member_vla = true;
@@ -582,7 +582,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             "multiple variable dimensions in a struct member are not supported");
                     dim = 2; /* GCC placeholder for the static layout */
                 }
-                if (c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                 if (is_flexible) break;
                 elem_count *= dim;
                 if (ndims < 8) dims[ndims++] = dim;
@@ -590,9 +590,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
 
             bool is_bitfield = false;
             uint8_t bit_width = 0;
-            if (c->tokens[c->token_pos].type == TK_COLON) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_COLON) {
                 is_bitfield = true;
-                c->token_pos++;
+                c->lex.token_pos++;
                 int64_t bw = zero_cc_eval_const_expr(c);
                 bit_width = (bw > 0) ? (uint8_t)bw : 0;
             }
@@ -600,7 +600,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * `short s __attribute__((aligned(2), packed));` */
             {
                 size_t probe = 0;
-                while (zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) {
+                while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
                     if (probe > member_align) member_align = probe;
                 }
                 zero_cc_skip_mode_attr(c);
@@ -847,43 +847,43 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     }
                 }
             }
-            if (c->tokens[c->token_pos].type == TK_SEMI) {
-                c->token_pos++;
-            } else if (c->tokens[c->token_pos].type == TK_COMMA) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) {
+                c->lex.token_pos++;
+            } else if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
                 /* Sprint 72: comma declarators of struct/union/enum
                  * members (`struct s5 x, y;`, `struct qhdr *link, *rlink;`;
                  * c-torture 20011229-1, 920428-2).  Each declarator keeps
                  * the member's base type; its own star run decides
                  * pointer-ness (C99 6.7.5). */
-                while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
-                    c->token_pos++;
+                while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                    c->lex.token_pos++;
                     int cptr = 0;
-                    while (c->token_pos < c->token_count &&
-                           (c->tokens[c->token_pos].type == TK_STAR ||
-                            c->tokens[c->token_pos].type == TK_CONST ||
-                            c->tokens[c->token_pos].type == TK_VOLATILE)) {
-                        if (c->tokens[c->token_pos].type == TK_STAR) cptr++;
-                        c->token_pos++;
+                    while (c->lex.token_pos < c->lex.token_count &&
+                           (c->lex.tokens[c->lex.token_pos].type == TK_STAR ||
+                            c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                            c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE)) {
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_STAR) cptr++;
+                        c->lex.token_pos++;
                     }
-                    if (c->token_pos >= c->token_count ||
-                        c->tokens[c->token_pos].type != TK_IDENT) {
-                        while (c->token_pos < c->token_count &&
-                               c->tokens[c->token_pos].type != TK_SEMI) c->token_pos++;
-                        if (c->token_pos < c->token_count) c->token_pos++;
+                    if (c->lex.token_pos >= c->lex.token_count ||
+                        c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
+                        while (c->lex.token_pos < c->lex.token_count &&
+                               c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
+                        if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++;
                         break;
                     }
                     char cname[128];
-                    snprintf(cname, sizeof(cname), "%s", c->tokens[c->token_pos].str_val);
-                    c->token_pos++;
+                    snprintf(cname, sizeof(cname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                    c->lex.token_pos++;
                     /* Array suffixes on the comma declarator: take the
                      * first declarator's dimensions (the common case is
                      * no arrays at all). */
-                    while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LBRACKET) {
-                        c->token_pos++;
-                        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RBRACKET) {
-                            while (c->token_pos < c->token_count && c->tokens[c->token_pos].type != TK_RBRACKET) c->token_pos++;
+                    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+                        c->lex.token_pos++;
+                        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) {
+                            while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) c->lex.token_pos++;
                         }
-                        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
+                        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                     }
                     bool c_ptr = (cptr > 0) || dcl_is_fnptr;
                     size_t c_align = c_ptr ? 8 : effective_align;
@@ -920,7 +920,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                 }
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_SEMI) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
             }
             continue;
             }
@@ -929,25 +929,25 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
         bool member_is_const = false;
         bool member_is_volatile = false;
         bool member_is_atomic = false;
-        while (c->tokens[c->token_pos].type == TK_CONST ||
-               c->tokens[c->token_pos].type == TK_VOLATILE ||
-               c->tokens[c->token_pos].type == TK_RESTRICT) {
-            if (c->tokens[c->token_pos].type == TK_CONST) member_is_const = true;
-            if (c->tokens[c->token_pos].type == TK_VOLATILE) member_is_volatile = true;
-            c->token_pos++;
+        while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+               c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+               c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) member_is_const = true;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) member_is_volatile = true;
+            c->lex.token_pos++;
         }
         /* C99 6.7.2.3 prefix complex member: `_Complex double a;` /
          * `__complex__ float f;` - the specifier only counts when a type
          * follows (an identifier member merely named `_Complex` is valid). */
         bool member_is_complex = false;
-        if (c->tokens[c->token_pos].type == TK_IDENT &&
-            c->token_pos + 1 < c->token_count &&
-            zero_cc_tok_is_complex_spec(c->tokens[c->token_pos].str_val) &&
-            zero_cc_tok_is_type_start(c, c->token_pos + 1)) {
-            c->token_pos++;
+        if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+            c->lex.token_pos + 1 < c->lex.token_count &&
+            zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val) &&
+            zero_cc_tok_is_type_start(c, c->lex.token_pos + 1)) {
+            c->lex.token_pos++;
             member_is_complex = true;
         }
-        mt = c->tokens[c->token_pos].type;
+        mt = c->lex.tokens[c->lex.token_pos].type;
 
         if (mt == TK_IDENT || mt == TK_INT || mt == TK_CHAR || mt == TK_VOID ||
             mt == TK_FLOAT_KW || mt == TK_DOUBLE_KW || mt == TK_BOOL_KW ||
@@ -967,7 +967,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             int member_int128_kind = 0; /* zc_name_int128_kind(): 1 signed, 2 __uint128_t */
             char type_ident[128] = "";
             if (mt == TK_IDENT) {
-                snprintf(type_ident, sizeof(type_ident), "%s", c->tokens[c->token_pos].str_val);
+                snprintf(type_ident, sizeof(type_ident), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                 /* GNU __float128 member (Sprint 112). */
                 if (strcmp(type_ident, "__float128") == 0) member_is_float128 = true;
                 /* A typedef of __float128 (`typedef __float128 q_t; q_t v;`)
@@ -1004,51 +1004,51 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             }
             if (mt == TK_ATOMIC) {
                 member_is_atomic = true;
-                c->token_pos++;
-                if (c->tokens[c->token_pos].type == TK_LPAREN) {
-                    c->token_pos++;
-                    if (c->tokens[c->token_pos].type == TK_INT) { mt = TK_INT; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_CHAR) { mt = TK_CHAR; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_VOID) { mt = TK_VOID; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_FLOAT_KW) { mt = TK_FLOAT_KW; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_DOUBLE_KW) { mt = TK_DOUBLE_KW; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_BOOL_KW) { mt = TK_BOOL_KW; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_SHORT) { mt = TK_SHORT; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_LONG) { mt = TK_LONG; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_SIGNED) { mt = TK_SIGNED; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_UNSIGNED) { mt = TK_UNSIGNED; is_unsigned = true; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_IDENT) {
-                        snprintf(type_ident, sizeof(type_ident), "%s", c->tokens[c->token_pos].str_val);
-                        mt = TK_IDENT; c->token_pos++;
+                c->lex.token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                    c->lex.token_pos++;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_INT) { mt = TK_INT; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_CHAR) { mt = TK_CHAR; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_VOID) { mt = TK_VOID; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_FLOAT_KW) { mt = TK_FLOAT_KW; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_DOUBLE_KW) { mt = TK_DOUBLE_KW; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_BOOL_KW) { mt = TK_BOOL_KW; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_SHORT) { mt = TK_SHORT; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_LONG) { mt = TK_LONG; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_SIGNED) { mt = TK_SIGNED; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED) { mt = TK_UNSIGNED; is_unsigned = true; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                        snprintf(type_ident, sizeof(type_ident), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                        mt = TK_IDENT; c->lex.token_pos++;
                     }
                     else { mt = TK_INT; }
-                    if (c->tokens[c->token_pos].type == TK_RPAREN) c->token_pos++;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
                 } else {
-                    if (c->tokens[c->token_pos].type == TK_INT) { mt = TK_INT; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_CHAR) { mt = TK_CHAR; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_VOID) { mt = TK_VOID; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_FLOAT_KW) { mt = TK_FLOAT_KW; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_DOUBLE_KW) { mt = TK_DOUBLE_KW; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_BOOL_KW) { mt = TK_BOOL_KW; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_SHORT) { mt = TK_SHORT; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_LONG) { mt = TK_LONG; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_SIGNED) { mt = TK_SIGNED; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_UNSIGNED) { mt = TK_UNSIGNED; is_unsigned = true; c->token_pos++; }
-                    else if (c->tokens[c->token_pos].type == TK_IDENT) {
-                        snprintf(type_ident, sizeof(type_ident), "%s", c->tokens[c->token_pos].str_val);
-                        mt = TK_IDENT; c->token_pos++;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_INT) { mt = TK_INT; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_CHAR) { mt = TK_CHAR; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_VOID) { mt = TK_VOID; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_FLOAT_KW) { mt = TK_FLOAT_KW; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_DOUBLE_KW) { mt = TK_DOUBLE_KW; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_BOOL_KW) { mt = TK_BOOL_KW; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_SHORT) { mt = TK_SHORT; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_LONG) { mt = TK_LONG; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_SIGNED) { mt = TK_SIGNED; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED) { mt = TK_UNSIGNED; is_unsigned = true; c->lex.token_pos++; }
+                    else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                        snprintf(type_ident, sizeof(type_ident), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                        mt = TK_IDENT; c->lex.token_pos++;
                     }
                     else { mt = TK_INT; }
                 }
             }
-            c->token_pos++;
+            c->lex.token_pos++;
             /* C99 6.7.2.3 suffix complex member: `double _Complex a;` /
              * `float __complex__ f;` - the specifier directly follows the
              * base type name. */
-            if (!member_is_complex && c->token_pos < c->token_count &&
-                c->tokens[c->token_pos].type == TK_IDENT &&
-                zero_cc_tok_is_complex_spec(c->tokens[c->token_pos].str_val)) {
-                c->token_pos++;
+            if (!member_is_complex && c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val)) {
+                c->lex.token_pos++;
                 member_is_complex = true;
             }
             ZeroCCType typeof_type;
@@ -1057,15 +1057,15 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             if (mt == TK_TYPEOF || mt == TK_TYPEOF_UNQUAL) {
                 is_typeof = true;
                 bool unqual = (mt == TK_TYPEOF_UNQUAL);
-                if (c->tokens[c->token_pos].type == TK_LPAREN) {
-                    c->token_pos++;
-                    if (zero_cc_tok_is_type_start(c, c->token_pos)) {
-                        typeof_type = zero_cc_parse_type_name_at_pos(c, &c->token_pos);
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                    c->lex.token_pos++;
+                    if (zero_cc_tok_is_type_start(c, c->lex.token_pos)) {
+                        typeof_type = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
                     } else {
-                        typeof_type = zero_cc_type_of_equality(c, &c->token_pos);
+                        typeof_type = zero_cc_type_of_equality(c, &c->lex.token_pos);
                     }
-                    if (c->tokens[c->token_pos].type == TK_RPAREN) {
-                        c->token_pos++;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
+                        c->lex.token_pos++;
                     }
                 }
                 if (unqual) {
@@ -1077,69 +1077,69 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             }
             if (mt == TK_UNSIGNED || mt == TK_SIGNED) {
                 is_unsigned = (mt == TK_UNSIGNED);
-                if (c->tokens[c->token_pos].type == TK_INT) { mt = TK_INT; c->token_pos++; }
-                else if (c->tokens[c->token_pos].type == TK_CHAR) { mt = TK_CHAR; c->token_pos++; }
-                else if (c->tokens[c->token_pos].type == TK_SHORT) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_INT) { mt = TK_INT; c->lex.token_pos++; }
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_CHAR) { mt = TK_CHAR; c->lex.token_pos++; }
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_SHORT) {
                     mt = TK_SHORT;
-                    c->token_pos++;
-                    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_INT) c->token_pos++;
+                    c->lex.token_pos++;
+                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_INT) c->lex.token_pos++;
                 }
-                else if (c->tokens[c->token_pos].type == TK_LONG) {
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_LONG) {
                     mt = TK_LONG;
-                    c->token_pos++;
-                    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LONG) {
-                        c->token_pos++;
+                    c->lex.token_pos++;
+                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LONG) {
+                        c->lex.token_pos++;
                         member_is_long_long = true;
                     }
-                    if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_INT) c->token_pos++;
+                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_INT) c->lex.token_pos++;
                 }
-                else if (c->tokens[c->token_pos].type == TK_IDENT &&
-                         zc_name_int128_kind(c->tokens[c->token_pos].str_val)) {
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                         zc_name_int128_kind(c->lex.tokens[c->lex.token_pos].str_val)) {
                     /* `unsigned __int128` / `signed __int128` member. */
-                    snprintf(type_ident, sizeof(type_ident), "%s", c->tokens[c->token_pos].str_val);
-                    member_int128_kind = zc_name_int128_kind(c->tokens[c->token_pos].str_val);
+                    snprintf(type_ident, sizeof(type_ident), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                    member_int128_kind = zc_name_int128_kind(c->lex.tokens[c->lex.token_pos].str_val);
                     if (member_int128_kind == 2) is_unsigned = true;
                     mt = TK_IDENT;
-                    c->token_pos++;
+                    c->lex.token_pos++;
                 }
                 else { mt = TK_INT; }
             } else if (mt == TK_LONG) {
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_LONG) {
-                    c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LONG) {
+                    c->lex.token_pos++;
                     member_is_long_long = true;
                 }
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_DOUBLE_KW) {
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_DOUBLE_KW) {
                     /* `long double` member: 16-byte object, value in low 8B
                      * (c-torture execute/ieee/copysign1/2). */
                     member_is_long_double = true;
-                    c->token_pos++;
+                    c->lex.token_pos++;
                 }
-                if (c->token_pos < c->token_count && (c->tokens[c->token_pos].type == TK_UNSIGNED || c->tokens[c->token_pos].type == TK_SIGNED)) {
-                    is_unsigned = (c->tokens[c->token_pos].type == TK_UNSIGNED);
-                    c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED || c->lex.tokens[c->lex.token_pos].type == TK_SIGNED)) {
+                    is_unsigned = (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED);
+                    c->lex.token_pos++;
                 }
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_INT) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_INT) c->lex.token_pos++;
             } else if (mt == TK_SHORT) {
-                if (c->token_pos < c->token_count && (c->tokens[c->token_pos].type == TK_UNSIGNED || c->tokens[c->token_pos].type == TK_SIGNED)) {
-                    is_unsigned = (c->tokens[c->token_pos].type == TK_UNSIGNED);
-                    c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED || c->lex.tokens[c->lex.token_pos].type == TK_SIGNED)) {
+                    is_unsigned = (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED);
+                    c->lex.token_pos++;
                 }
-                if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_INT) c->token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_INT) c->lex.token_pos++;
             }
-            while (c->tokens[c->token_pos].type == TK_CONST ||
-                   c->tokens[c->token_pos].type == TK_VOLATILE ||
-                   c->tokens[c->token_pos].type == TK_RESTRICT ||
-                   c->tokens[c->token_pos].type == TK_ATOMIC) {
-                if (c->tokens[c->token_pos].type == TK_CONST) member_is_const = true;
-                if (c->tokens[c->token_pos].type == TK_VOLATILE) member_is_volatile = true;
-                if (c->tokens[c->token_pos].type == TK_ATOMIC) member_is_atomic = true;
-                c->token_pos++;
+            while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                   c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                   c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
+                   c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) member_is_const = true;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) member_is_volatile = true;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) member_is_atomic = true;
+                c->lex.token_pos++;
             }
             /* GNU aligned(N) after the base type: `int __attribute__((aligned(8))) a;`
              * (preprocessor marker __zc_aligned__(N); c-torture execute/pr23467). */
             {
                 size_t probe = 0;
-                while (zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) {
+                while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
                     if (probe > member_align) member_align = probe;
                 }
                 zero_cc_skip_mode_attr(c);
@@ -1148,16 +1148,16 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             int ptr_depth = 0;
             bool member_ptr_is_const = false;
             bool member_ptr_is_volatile = false;
-            while (c->tokens[c->token_pos].type == TK_STAR) {
+            while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                 is_ptr = true;
                 ptr_depth++;
-                c->token_pos++;
-                while (c->tokens[c->token_pos].type == TK_CONST ||
-                       c->tokens[c->token_pos].type == TK_VOLATILE ||
-                       c->tokens[c->token_pos].type == TK_RESTRICT) {
-                    if (c->tokens[c->token_pos].type == TK_CONST) member_ptr_is_const = true;
-                    if (c->tokens[c->token_pos].type == TK_VOLATILE) member_ptr_is_volatile = true;
-                    c->token_pos++;
+                c->lex.token_pos++;
+                while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                       c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                       c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) {
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) member_ptr_is_const = true;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) member_ptr_is_volatile = true;
+                    c->lex.token_pos++;
                 }
             }
             size_t base_align = 8, base_size = 8;
@@ -1234,22 +1234,22 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             ZeroCCType *level_fnp[9] = {0};
             size_t level_fnp_n[9] = {0};
             bool level_fnp_var[9] = {0};
-            if (c->tokens[c->token_pos].type == TK_LPAREN &&
-                c->token_pos + 1 < c->token_count &&
-                c->tokens[c->token_pos + 1].type == TK_STAR) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                c->lex.token_pos + 1 < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) {
                 member_is_func_ptr = true;
-                c->token_pos++; /* ( */
+                c->lex.token_pos++; /* ( */
                 int group_depth = 1;
                 int list_depth = 0;
                 int list_pos[9] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
-                while (group_depth > 0 && c->token_pos < c->token_count) {
-                    ZeroCCTokType t = c->tokens[c->token_pos].type;
+                while (group_depth > 0 && c->lex.token_pos < c->lex.token_count) {
+                    ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
                     if (t == TK_STAR && list_depth == 0) {
                         if (star_count < 8) star_group_depth[star_count] = group_depth;
                         star_count++;
                     }
                     if (t == TK_IDENT && mname[0] == '\0') {
-                        snprintf(mname, sizeof(mname), "%s", c->tokens[c->token_pos].str_val);
+                        snprintf(mname, sizeof(mname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                     }
                     if (t == TK_CONST) member_ptr_is_const = true;
                     if (t == TK_VOLATILE) member_ptr_is_volatile = true;
@@ -1257,23 +1257,23 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         /* `(*` opens a nested fnptr group; a bare `(` is a
                          * pointee's parameter list (stars inside it are
                          * parameter pointers, not fnptr levels). */
-                        bool is_group = (c->token_pos + 1 < c->token_count &&
-                                         c->tokens[c->token_pos + 1].type == TK_STAR);
+                        bool is_group = (c->lex.token_pos + 1 < c->lex.token_count &&
+                                         c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR);
                         if (is_group) {
                             group_depth++;
                         } else {
                             list_depth++;
                             if (list_depth == 1 && group_depth < 9) {
-                                list_pos[group_depth] = (int)c->token_pos;
+                                list_pos[group_depth] = (int)c->lex.token_pos;
                             }
                         }
                     } else if (t == TK_RPAREN) {
                         if (list_depth > 0) list_depth--;
                         else group_depth--;
                     }
-                    if (group_depth > 0) c->token_pos++;
+                    if (group_depth > 0) c->lex.token_pos++;
                 }
-                c->token_pos++; /* outer ) */
+                c->lex.token_pos++; /* outer ) */
                 member_fnptr_levels = star_count > 0 ? star_count : 1;
                 /* Pointee's parameter list: PARSE it (abstract declarators)
                  * so the fnptr member carries its prototype - a struct
@@ -1281,7 +1281,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                  * compound literals) rebuilds the field's function type
                  * from m->base->fn_params. (previously skipped - member
                  * fnptrs had no recorded params). */
-                if (c->tokens[c->token_pos].type == TK_LPAREN) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                     zc_parse_member_fn_params(c, &member_fnp, &member_fnp_count,
                                               &member_fnp_variadic);
                 }
@@ -1291,11 +1291,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                  * by the group at depth G). */
                 for (int G = 2; G < 9; G++) {
                     if (list_pos[G] >= 0) {
-                        size_t save = c->token_pos;
-                        c->token_pos = (size_t)list_pos[G];
+                        size_t save = c->lex.token_pos;
+                        c->lex.token_pos = (size_t)list_pos[G];
                         zc_parse_member_fn_params(c, &level_fnp[G], &level_fnp_n[G],
                                                   &level_fnp_var[G]);
-                        c->token_pos = save;
+                        c->lex.token_pos = save;
                     }
                 }
                 is_ptr = true;
@@ -1304,9 +1304,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 effective_align = member_align > base_align ? member_align : base_align;
                 if (c->default_pack > 0 && effective_align > (size_t)c->default_pack) effective_align = (size_t)c->default_pack;
                 if (effective_align > st.align) st.align = effective_align;
-            } else if (c->tokens[c->token_pos].type == TK_IDENT) {
-                snprintf(mname, sizeof(mname), "%s", c->tokens[c->token_pos].str_val);
-                c->token_pos++;
+            } else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                snprintf(mname, sizeof(mname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                c->lex.token_pos++;
                 skip_c23_attributes(c);
             }
 
@@ -1324,22 +1324,22 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             /* Multi-dimensional arrays: T a[d1][d2]... (C99 6.7.2.1).
              * Dimensions are constant expressions (6.7.2.1p3):
              * `char buf[72*1024*1024];` is evaluated, not a bare NUM. */
-            while (c->tokens[c->token_pos].type == TK_LBRACKET) {
+            while (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                 is_array = true;
-                c->token_pos++;
+                c->lex.token_pos++;
                 size_t dim = 1;
-                if (c->tokens[c->token_pos].type == TK_RBRACKET) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) {
                     /* Flexible array member: empty brackets [] (C99 6.7.2.1p18) */
                     is_flexible = true;
                     dim = 0;
-                } else if (zc_typedef_dim_is_const(c, c->token_pos)) {
+                } else if (zc_typedef_dim_is_const(c, c->lex.token_pos)) {
                     int64_t cd = zero_cc_eval_const_expr(c);
                     if (cd >= 0) { dim = (size_t)cd; if (cd == 0) is_flexible = true; }
                 } else if (is_union) {
                     diag_report_error_at_token(c,
                         "union member with variably-modified type is not supported");
                     member_vla_count = 2; /* suppress later handling */
-                    c->token_pos++;
+                    c->lex.token_pos++;
                     dim = 1;
                 } else {
                     member_vla = true;
@@ -1352,7 +1352,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             "multiple variable dimensions in a struct member are not supported");
                     dim = 2; /* GCC placeholder for the static layout */
                 }
-                if (c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                 if (is_flexible) break;
                 elem_count *= dim;
                 if (ndims < 8) dims[ndims++] = dim;
@@ -1360,9 +1360,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
 
             bool is_bitfield = false;
             uint8_t bit_width = 0;
-            if (c->tokens[c->token_pos].type == TK_COLON) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_COLON) {
                 is_bitfield = true;
-                c->token_pos++;
+                c->lex.token_pos++;
                 int64_t bw = zero_cc_eval_const_expr(c);
                 bit_width = (bw > 0) ? (uint8_t)bw : 0;
             }
@@ -1370,7 +1370,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * `short s __attribute__((aligned(2), packed));` */
             {
                 size_t probe = 0;
-                while (zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) {
+                while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
                     if (probe > member_align) member_align = probe;
                 }
                 zero_cc_skip_mode_attr(c);
@@ -1822,22 +1822,22 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     }
                 }
             }
-            while (c->tokens[c->token_pos].type == TK_COMMA) {
-                c->token_pos++;
+            while (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                c->lex.token_pos++;
                 bool c_is_ptr = false;
                 int c_ptr_depth = 0;
                 bool c_member_ptr_is_const = false;
                 bool c_member_ptr_is_volatile = false;
-                while (c->tokens[c->token_pos].type == TK_STAR) {
+                while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                     c_is_ptr = true;
                     c_ptr_depth++;
-                    c->token_pos++;
-                    while (c->tokens[c->token_pos].type == TK_CONST ||
-                           c->tokens[c->token_pos].type == TK_VOLATILE ||
-                           c->tokens[c->token_pos].type == TK_RESTRICT) {
-                        if (c->tokens[c->token_pos].type == TK_CONST) c_member_ptr_is_const = true;
-                        if (c->tokens[c->token_pos].type == TK_VOLATILE) c_member_ptr_is_volatile = true;
-                        c->token_pos++;
+                    c->lex.token_pos++;
+                    while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                           c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                           c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) {
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) c_member_ptr_is_const = true;
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) c_member_ptr_is_volatile = true;
+                        c->lex.token_pos++;
                     }
                 }
                 int ptr_sz = zc_target_ptr_size(c);
@@ -1848,9 +1848,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 if (c_effective_align > st.align) st.align = c_effective_align;
 
                 char c_mname[128] = "";
-                if (c->tokens[c->token_pos].type == TK_IDENT) {
-                    snprintf(c_mname, sizeof(c_mname), "%s", c->tokens[c->token_pos].str_val);
-                    c->token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                    snprintf(c_mname, sizeof(c_mname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                    c->lex.token_pos++;
                 }
 
                 size_t c_elem_count = 1;
@@ -1865,21 +1865,21 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 /* Multi-dimensional arrays: T a[d1][d2]... (C99 6.7.2.1).
                  * Dimensions are constant expressions (C99 6.7.2.1p3):
                  * `char buf[72*1024*1024];` - evaluated, not just a NUM. */
-                while (c->tokens[c->token_pos].type == TK_LBRACKET) {
+                while (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                     c_is_array = true;
-                    c->token_pos++;
+                    c->lex.token_pos++;
                     size_t dim = 1;
-                    if (c->tokens[c->token_pos].type == TK_RBRACKET) {
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) {
                         c_is_flexible = true;
                         dim = 0;
-                    } else if (zc_typedef_dim_is_const(c, c->token_pos)) {
+                    } else if (zc_typedef_dim_is_const(c, c->lex.token_pos)) {
                         int64_t cd = zero_cc_eval_const_expr(c);
                         if (cd >= 0) { dim = (size_t)cd; if (cd == 0) c_is_flexible = true; }
                     } else if (is_union) {
                         diag_report_error_at_token(c,
                             "union member with variably-modified type is not supported");
                         c_member_vla_count = 2; /* suppress later handling */
-                        c->token_pos++;
+                        c->lex.token_pos++;
                         dim = 1;
                     } else {
                         c_member_vla = true;
@@ -1892,7 +1892,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                                 "multiple variable dimensions in a struct member are not supported");
                         dim = 2; /* GCC placeholder for the static layout */
                     }
-                    if (c->tokens[c->token_pos].type == TK_RBRACKET) c->token_pos++;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                     if (c_is_flexible) break;
                     c_elem_count *= dim;
                     if (c_ndims < 8) c_dims[c_ndims++] = dim;
@@ -1900,9 +1900,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
 
                 bool c_is_bitfield = false;
                 uint8_t c_bit_width = 0;
-                if (c->tokens[c->token_pos].type == TK_COLON) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_COLON) {
                     c_is_bitfield = true;
-                    c->token_pos++;
+                    c->lex.token_pos++;
                     int64_t bw = zero_cc_eval_const_expr(c);
                     c_bit_width = (bw > 0) ? (uint8_t)bw : 0;
                 }
@@ -1910,7 +1910,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                  * `short s __attribute__((aligned(2), packed));` */
                 {
                     size_t probe = 0;
-                    while (zero_cc_parse_aligned_attr(c, &c->token_pos, &probe)) {
+                    while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
                         if (probe > member_align) member_align = probe;
                     }
                 }
@@ -2238,10 +2238,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
             }
         }
-        if (c->tokens[c->token_pos].type == TK_SEMI) c->token_pos++;
-        if (c->token_pos == iter_start) {
+        if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+        if (c->lex.token_pos == iter_start) {
             diag_report_error_at_token(c, "unexpected token in struct/union definition");
-            c->token_pos++;
+            c->lex.token_pos++;
         }
     }
     if (in_bitfield) {
@@ -2269,7 +2269,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                            : ((current_offset + st.align - 1) & ~(st.align - 1));
     }
     if (st.align == 0) st.align = 1;
-    if (c->tokens[c->token_pos].type == TK_RBRACE) c->token_pos++;
+    if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
     is_packed |= zero_cc_consume_packed_attr(c);
     if (is_packed) {
         st.align = 1;

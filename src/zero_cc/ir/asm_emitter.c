@@ -63,8 +63,8 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
             fprintf(out, "\t.section\t.text.%s,\"ax\",@progbits\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         }
         if (c->dwarf.enabled) {
-            if (func_idx == 0 && c->source_filename) {
-                fprintf(out, "\t.file 1 \"%s\"\n", c->source_filename);
+            if (func_idx == 0 && c->lex.source_filename) {
+                fprintf(out, "\t.file 1 \"%s\"\n", c->lex.source_filename);
             }
             if (c->syms.functions[func_idx].line > 0) {
                 fprintf(out, "\t.loc 1 %u %u\n", (unsigned)c->syms.functions[func_idx].line, (unsigned)c->syms.functions[func_idx].col);

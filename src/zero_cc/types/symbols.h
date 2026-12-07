@@ -384,10 +384,19 @@ typedef struct ZeroCCSymbolState {
     uint32_t *g_name_hash_sig;
 } ZeroCCSymbolState;
 
-typedef struct ZeroCCCompiler {
+/* Sprint 395: token stream and source position, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCLexState {
     ZeroCCToken *tokens;
     size_t token_count;
     size_t token_pos;
+    uint32_t current_line;                 /* Current source line during lowering */
+    uint16_t current_col;                  /* Current source column during lowering */
+    const char *source_filename;           /* Source filename */
+    const char *comp_dir;                  /* Current compilation directory */
+} ZeroCCLexState;
+
+typedef struct ZeroCCCompiler {
+    ZeroCCLexState lex;
     ZeroCCExprState expr;                  /* state carried between lower_expr and its consumers */
 
     bool is_win64_abi;
@@ -477,10 +486,6 @@ typedef struct ZeroCCCompiler {
 
     ZeroCCOptionsState opts;               /* compile options: dump flags, section flags, -O, dialect, sanitizers, PGO */
     ZeroCCDwarfState dwarf;                /* DWARF debug info state (-g) */
-    const char *source_filename;           /* Source filename */
-    const char *comp_dir;                  /* Current compilation directory */
-    uint32_t current_line;                 /* Current source line during lowering */
-    uint16_t current_col;                  /* Current source column during lowering */
     ZeroCCAsmState asm_st;                 /* assembly output and inline-asm state */
 
 
@@ -580,7 +585,7 @@ static inline void zero_cc_reloc_overflow_note(ZeroCCCompiler *c) {
 typedef struct ZeroCCStrChunk ZeroCCStrChunk;
 
 /* Chunked stable string pool. AST nodes store pointers into these chunks
- * (zero-copy into the token buffer is unsafe: c->tokens is realloc'd when
+ * (zero-copy into the token buffer is unsafe: c->lex.tokens is realloc'd when
  * it outgrows its capacity, dangling every previously captured str_val). */
 struct ZeroCCStrChunk {
     char *data;

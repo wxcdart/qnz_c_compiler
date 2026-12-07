@@ -13,25 +13,25 @@ void skip_c23_attributes_at(ZeroCCCompiler *c, size_t *pos);
 
 /* Typedef Enum Definition */
 static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
-    c->token_pos++; /* consume TK_TYPEDEF */
-    while (c->token_pos < c->token_count &&
-           (c->tokens[c->token_pos].type == TK_CONST ||
-            c->tokens[c->token_pos].type == TK_VOLATILE ||
-            c->tokens[c->token_pos].type == TK_RESTRICT)) {
-        c->token_pos++;
+    c->lex.token_pos++; /* consume TK_TYPEDEF */
+    while (c->lex.token_pos < c->lex.token_count &&
+           (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+            c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+            c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
+        c->lex.token_pos++;
     }
-    if (c->tokens[c->token_pos].type == TK_ENUM) {
-        c->token_pos++;
+    if (c->lex.tokens[c->lex.token_pos].type == TK_ENUM) {
+        c->lex.token_pos++;
         char en_name[128] = "";
-        if (c->tokens[c->token_pos].type == TK_IDENT) {
-            snprintf(en_name, sizeof(en_name), "%s", c->tokens[c->token_pos].str_val);
-            c->token_pos++;
+        if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+            snprintf(en_name, sizeof(en_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+            c->lex.token_pos++;
         }
         /* C23: `typedef enum e : <type> { ... }` / `typedef enum : <type> {...}` */
         ZCEnumUnderlying und = zero_cc_parse_enum_underlying(c);
         skip_c23_attributes(c);
-        if (c->tokens[c->token_pos].type == TK_LBRACE) {
-            c->token_pos++;
+        if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+            c->lex.token_pos++;
             ZeroCCType *existing = (en_name[0] != '\0') ? zero_cc_find_enum(c, en_name) : NULL;
             if (existing && existing->is_fixed_enum && und.size == 0) {
                 diag_report_error_at_token(c, "enum declared with but defined without fixed underlying type");
@@ -59,14 +59,14 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
              * was stripped, so skipping preserves the old behavior). */
             zero_cc_skip_mode_attr(c);
             skip_c23_attributes(c);
-            if (c->tokens[c->token_pos].type == TK_IDENT) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
                 char alias[128];
-                snprintf(alias, sizeof(alias), "%s", c->tokens[c->token_pos].str_val);
-                c->token_pos++;
+                snprintf(alias, sizeof(alias), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                c->lex.token_pos++;
                 zero_cc_register_typedef(c, alias, et);
             }
             skip_c23_attributes(c);
-            if (c->tokens[c->token_pos].type == TK_SEMI) c->token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
             return;
         } else if (en_name[0] != '\0') {
             ZeroCCType *existing = zero_cc_find_enum(c, en_name);
@@ -84,36 +84,36 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
             zero_cc_register_enum(c, en_name, et);
             zero_cc_skip_mode_attr(c);
             skip_c23_attributes(c);
-            if (c->tokens[c->token_pos].type == TK_IDENT) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
                 char alias[128];
-                snprintf(alias, sizeof(alias), "%s", c->tokens[c->token_pos].str_val);
-                c->token_pos++;
+                snprintf(alias, sizeof(alias), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                c->lex.token_pos++;
                 zero_cc_register_typedef(c, alias, et);
             }
             skip_c23_attributes(c);
-            if (c->tokens[c->token_pos].type == TK_SEMI) c->token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
             return;
         }
     }
     skip_c23_attributes(c);
-    if (c->tokens[c->token_pos].type == TK_SEMI) c->token_pos++;
+    if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
 }
 
 /* Standalone Enum Declaration */
 static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
-    c->token_pos++; /* consume TK_ENUM */
+    c->lex.token_pos++; /* consume TK_ENUM */
     skip_c23_attributes(c);
     char en_name[128] = "";
-    if (c->tokens[c->token_pos].type == TK_IDENT) {
-        snprintf(en_name, sizeof(en_name), "%s", c->tokens[c->token_pos].str_val);
-        c->token_pos++;
+    if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+        snprintf(en_name, sizeof(en_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+        c->lex.token_pos++;
     }
     skip_c23_attributes(c);
     /* C23: `enum e : <type> { ... }` / `enum e : <type> x;` */
     ZCEnumUnderlying und = zero_cc_parse_enum_underlying(c);
     skip_c23_attributes(c);
-    if (c->tokens[c->token_pos].type == TK_LBRACE) {
-        c->token_pos++;
+    if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+        c->lex.token_pos++;
         ZeroCCType *existing = (en_name[0] != '\0') ? zero_cc_find_enum(c, en_name) : NULL;
         if (existing && existing->is_fixed_enum && und.size == 0) {
             diag_report_error_at_token(c, "enum declared with but defined without fixed underlying type");
@@ -138,14 +138,14 @@ static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
         }
         /* After enum body, handle variable declarators (not typedef - typedef
          * case is handled by zero_cc_stmt_typedef_enum). */
-        while (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_IDENT) {
+        while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
             char var_name[128];
-            snprintf(var_name, sizeof(var_name), "%s", c->tokens[c->token_pos].str_val);
-            c->token_pos++;
+            snprintf(var_name, sizeof(var_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+            c->lex.token_pos++;
             bool has_init = false;
             int64_t init_val = 0;
-            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_ASSIGN) {
-                c->token_pos++;
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {
+                c->lex.token_pos++;
                 init_val = zero_cc_eval_const_expr(c);
                 has_init = true;
             }
@@ -158,14 +158,14 @@ static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
             if (add_global_var(c, var_name, et, var_offset, et.size, false, has_init) < 0) {
                 diag_report_error_at_token(c, "out of memory registering global variable");
             }
-            if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_COMMA) {
-                c->token_pos++;
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                c->lex.token_pos++;
             } else {
                 break;
             }
         }
         skip_c23_attributes(c);
-        if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_SEMI) c->token_pos++;
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
         return;
     } else if (en_name[0] != '\0') {
         /* C23 redeclaration: `enum e : <type> x;` */
@@ -186,7 +186,7 @@ static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
         }
     }
     skip_c23_attributes(c);
-    if (c->tokens[c->token_pos].type == TK_SEMI) c->token_pos++;
+    if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
 }
 
 

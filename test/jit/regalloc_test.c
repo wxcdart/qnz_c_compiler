@@ -16,7 +16,7 @@ static int run_snippet(const char *src) {
     zero_cc_compile_c99(comp);
     if (comp->diag.had_error) {
         fprintf(stderr, "Compile error: %s\n", comp->diag.error_msg);
-        free(comp->tokens);
+        free(comp->lex.tokens);
         free(comp);
         return -1;
     }
