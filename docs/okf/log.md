@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T00:53:47Z
+timestamp: 2026-12-07T03:07:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2290,3 +2290,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `ir-and-regalloc.md`
 - Sprint 367: split SVE/RVV/k-mask builtin lowering out of ast_lowering_builtins.c
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 368: split lower_expr_builtin into group functions across ast_lowering_builtins_g1..g3.c
