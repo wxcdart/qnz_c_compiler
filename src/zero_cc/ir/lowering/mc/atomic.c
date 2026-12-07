@@ -91,8 +91,8 @@ int zc_mc_emit_atomic(ZeroCCCompiler *c, MCEmitCtx *m) {
                  * temp_dest = arg_count, first two in temp_src1/src2, the
                  * rest in OP_CALL_ARG pseudo-instructions. */
                 if (!BE(c)->core.emit_syscall) {
-                    c->had_error = true;
-                    snprintf(c->error_msg, sizeof(c->error_msg),
+                    c->diag.had_error = true;
+                    snprintf(c->diag.error_msg, sizeof(c->diag.error_msg),
                              "__zerocc_syscall is not supported on this target");
                     break;
                 }
@@ -119,8 +119,8 @@ int zc_mc_emit_atomic(ZeroCCCompiler *c, MCEmitCtx *m) {
 
             case OP_CLONE: {
                 if (!BE(c)->core.emit_clone) {
-                    c->had_error = true;
-                    snprintf(c->error_msg, sizeof(c->error_msg),
+                    c->diag.had_error = true;
+                    snprintf(c->diag.error_msg, sizeof(c->diag.error_msg),
                              "__zerocc_clone is not supported on this target");
                     break;
                 }

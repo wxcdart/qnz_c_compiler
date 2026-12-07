@@ -44,13 +44,13 @@ static void run_test(const char *src, bool expect_error, const char *expected_ms
     fclose(err_file);
 
     if (expect_error) {
-        assert(comp->had_error && "Expected an error but none occurred");
+        assert(comp->diag.had_error && "Expected an error but none occurred");
         if (expected_msg != NULL) {
             assert(diag_buf != NULL && "No diagnostics output captured");
             assert(strstr(diag_buf, expected_msg) && "Diagnostic message not found");
         }
     } else {
-        assert(!comp->had_error && "Expected no errors but some were reported");
+        assert(!comp->diag.had_error && "Expected no errors but some were reported");
     }
 
     // Cleanup

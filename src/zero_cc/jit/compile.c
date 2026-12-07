@@ -1674,8 +1674,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 }
             }
         } else {
-            c->had_error = 1;
-            /* Errors are recorded in ctx->diags and merged into c->diag_buf at TU end */
+            c->diag.had_error = 1;
+            /* Errors are recorded in ctx->diags and merged into c->diag.buf at TU end */
             if (dim_arena) {
                 zero_cc_ast_arena_free(dim_arena);
                 free(dim_arena);
@@ -1718,7 +1718,7 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
             if (!nl || !nn) {
                 if (nl) c->locals = nl;
                 if (nn) c->local_hash_next = nn;
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             c->locals = nl;
@@ -2145,7 +2145,7 @@ void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena 
     }
     int off = c->tls_backend ? c->tls_backend->declare(c, var_name, &vtype, init_val, has_init) : -1;
     if (off < 0) {
-        c->had_error = 1;
+        c->diag.had_error = 1;
         return;
     }
     if (add_global_var(c, var_name, vtype, (size_t)off, vsz, is_static, has_init) < 0) {

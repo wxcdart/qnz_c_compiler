@@ -42,6 +42,24 @@ typedef struct ZeroCCJitState {
     char **argv;                          /* JIT main argv */
 } ZeroCCJitState;
 
+/* Sprint 385: diagnostics state, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCDiagState {
+    int had_error;
+    /* Legacy display buffer. Sized to hold a formatted message plus the
+     * "(near '<token>')" suffix that diag_report_error_at_token appends
+     * (see full_buf in diagnostics.c, 320B). */
+    char error_msg[512];
+    /* Rich diagnostics system */
+    DiagBuf buf;
+    Arena *arena;
+    /* GCC diagnostic pragma state (from preprocessor) */
+    struct {
+        bool warning_as_error;
+        char *disabled_warnings[64];
+        int disabled_warning_count;
+    } pragma;
+} ZeroCCDiagState;
+
 /* Sprint 384: assembly output and inline-asm state, grouped out of ZeroCCCompiler. */
 typedef struct ZeroCCAsmState {
     bool emit;                             /* Emit assembly (-S flag) */
@@ -340,16 +358,9 @@ typedef struct ZeroCCCompiler {
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     ZeroCCJitState jit;                   /* --run JIT settings (mode, argc, argv) */
     bool zerocc_rt_linked;                /* output link includes ZeroCC's runtime ABI */
-    int had_error;
-    /* Legacy display buffer. Sized to hold a formatted message plus the
-     * "(near '<token>')" suffix that diag_report_error_at_token appends
-     * (see full_buf in diagnostics.c, 320B). */
-    char error_msg[512];
     int expr_depth;                       /* Expression parser recursion depth counter */
 
-    /* Rich diagnostics system */
-    DiagBuf diag_buf;
-    Arena *diag_arena;
+    ZeroCCDiagState diag;                 /* error flag, messages and pragma state */
 
     /* Pragma pack alignment (0 = default) */
     int default_pack;
@@ -363,13 +374,6 @@ typedef struct ZeroCCCompiler {
     size_t pack_ev_tok[256];
     int pack_ev_val[256];
     size_t pack_ev_n;
-
-    /* GCC diagnostic pragma state (from preprocessor) */
-    struct {
-        bool warning_as_error;
-        char *disabled_warnings[64];
-        int disabled_warning_count;
-    } diag_pragma_state;
 
     /* Debug flags */
     bool dump_ir;  /* Dump IR after lowering */
@@ -522,8 +526,8 @@ typedef struct ZeroCCCompiler {
 static inline void zero_cc_reloc_overflow_note(ZeroCCCompiler *c) {
     if (c->reloc_overflow_reported) return;
     c->reloc_overflow_reported = 1;
-    c->had_error = 1;
-    snprintf(c->error_msg, sizeof(c->error_msg),
+    c->diag.had_error = 1;
+    snprintf(c->diag.error_msg, sizeof(c->diag.error_msg),
              "too many relocations in this translation unit (limit %d); "
              "split the file into smaller units", (int)ZERO_CC_MAX_RELOCS);
 }

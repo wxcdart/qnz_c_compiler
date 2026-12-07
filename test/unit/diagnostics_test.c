@@ -24,8 +24,8 @@ int main(void) {
     zero_cc_tokenize_c99(prep, c);
     free(prep);
     zero_cc_compile_c99(c);
-    printf("had_error: %d (expected 1)\n", c->had_error);
-    assert(c->had_error && "Expected had_error to be set");
+    printf("had_error: %d (expected 1)\n", c->diag.had_error);
+    assert(c->diag.had_error && "Expected had_error to be set");
     zero_cc_compiler_free(c);
     
     /* Test 2: Static assertion failure */
@@ -36,8 +36,8 @@ int main(void) {
     zero_cc_tokenize_c99(prep, c);
     free(prep);
     zero_cc_compile_c99(c);
-    printf("had_error: %d (expected 1)\n", c->had_error);
-    assert(c->had_error && "Expected had_error to be set");
+    printf("had_error: %d (expected 1)\n", c->diag.had_error);
+    assert(c->diag.had_error && "Expected had_error to be set");
     zero_cc_compiler_free(c);
     
     printf("\nAll diagnostics tests completed.\n");

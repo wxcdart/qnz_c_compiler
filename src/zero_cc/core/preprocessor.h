@@ -18,7 +18,7 @@ extern struct {
 } zero_cc_global_diag_state;
 
 /* Forward declaration: this header's functions take `ZeroCCCompiler *`
- * (member access like c->diag_buf) but are typically included before
+ * (member access like c->diag.buf) but are typically included before
  * zero_cc/types/symbols.h defines the struct.  The forward typedef makes
  * the parameter type a pointer-to-incomplete-struct instead of an
  * unknown-identifier fallback; semantic analysis resolves members against

@@ -440,8 +440,8 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->jit.mode = 1;
 
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "Compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "Compile error: %s\n", comp->diag.error_msg);
         zero_cc_compiler_free(comp);
         return NULL;
     }
@@ -520,8 +520,8 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     }
 
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "Compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "Compile error: %s\n", comp->diag.error_msg);
         zero_cc_compiler_free(comp);
         return NULL;
     }
@@ -997,8 +997,8 @@ int compile_object_single(CompileOptions *opts, const char *input,
 
     /* Compile */
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "Compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "Compile error: %s\n", comp->diag.error_msg);
         free(lto_prep_copy);
         zero_cc_compiler_free(comp);
         return 1;

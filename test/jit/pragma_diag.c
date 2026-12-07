@@ -75,7 +75,7 @@ int main(void) {
             "#pragma GCC diagnostic warning \"-Wshadow\"\n"
             "#pragma GCC diagnostic error \"-Werror\"\n", NULL, 0);
         CHECK(!diag_is_warning_disabled(c, "shadow"), "warning re-enables");
-        CHECK(c->diag_pragma_state.warning_as_error, "error -Werror sets flag");
+        CHECK(c->diag.pragma.warning_as_error, "error -Werror sets flag");
         zero_cc_compiler_free(c);
     }
 
@@ -83,7 +83,7 @@ int main(void) {
     {
         ZeroCCCompiler *c = prep_tok("int y;\n", NULL, 0);
         CHECK(!diag_is_warning_disabled(c, "shadow"), "fresh TU has no disabled warnings");
-        CHECK(!c->diag_pragma_state.warning_as_error, "fresh TU has no -Werror");
+        CHECK(!c->diag.pragma.warning_as_error, "fresh TU has no -Werror");
         zero_cc_compiler_free(c);
     }
 

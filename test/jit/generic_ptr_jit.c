@@ -14,8 +14,8 @@ int main(void) {
     zero_cc_tokenize_c99(prep1, comp1);
     free(prep1);
     zero_cc_compile_c99(comp1);
-    if (comp1->had_error) {
-        fprintf(stderr, "Compile error test1: %s\n", comp1->error_msg);
+    if (comp1->diag.had_error) {
+        fprintf(stderr, "Compile error test1: %s\n", comp1->diag.error_msg);
         return 1;
     }
     int result1 = zero_cc_execute_jit(comp1, NULL);
@@ -34,8 +34,8 @@ int main(void) {
     zero_cc_tokenize_c99(prep2, comp2);
     free(prep2);
     zero_cc_compile_c99(comp2);
-    if (comp2->had_error) {
-        fprintf(stderr, "Compile error test2: %s\n", comp2->error_msg);
+    if (comp2->diag.had_error) {
+        fprintf(stderr, "Compile error test2: %s\n", comp2->diag.error_msg);
         return 1;
     }
     int result2 = zero_cc_execute_jit(comp2, NULL);
@@ -54,8 +54,8 @@ int main(void) {
     zero_cc_tokenize_c99(prep3, comp3);
     free(prep3);
     zero_cc_compile_c99(comp3);
-    if (comp3->had_error) {
-        fprintf(stderr, "Compile error test3: %s\n", comp3->error_msg);
+    if (comp3->diag.had_error) {
+        fprintf(stderr, "Compile error test3: %s\n", comp3->diag.error_msg);
         return 1;
     }
     int result3 = zero_cc_execute_jit(comp3, NULL);

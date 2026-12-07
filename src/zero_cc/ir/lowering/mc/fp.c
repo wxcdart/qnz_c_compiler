@@ -26,7 +26,7 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
                 if (instr->imm == 1) {   /* double -> _Float16 bits */
                     if (c->asm_st.emit && BE(c)->core.emit_fp_cvtd2h_asm) BE(c)->core.emit_fp_cvtd2h_asm(c, phys_dst, phys_src1, c->asm_st.out);
                     else if (!c->asm_st.emit && BE(c)->core.emit_fp_cvtd2h) BE(c)->core.emit_fp_cvtd2h(c, phys_dst, phys_src1);
-                    else { c->had_error = true; snprintf(c->error_msg, sizeof(c->error_msg), "_Float16 is not supported on this target"); }
+                    else { c->diag.had_error = true; snprintf(c->diag.error_msg, sizeof(c->diag.error_msg), "_Float16 is not supported on this target"); }
                     break;
                 }
                 if (BE(c)->core.emit_fp_cvtsi) {
@@ -38,7 +38,7 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
                 if (instr->imm == 1) {   /* _Float16 bits -> double */
                     if (c->asm_st.emit && BE(c)->core.emit_fp_cvth2d_asm) BE(c)->core.emit_fp_cvth2d_asm(c, phys_dst, phys_src1, c->asm_st.out);
                     else if (!c->asm_st.emit && BE(c)->core.emit_fp_cvth2d) BE(c)->core.emit_fp_cvth2d(c, phys_dst, phys_src1);
-                    else { c->had_error = true; snprintf(c->error_msg, sizeof(c->error_msg), "_Float16 is not supported on this target"); }
+                    else { c->diag.had_error = true; snprintf(c->diag.error_msg, sizeof(c->diag.error_msg), "_Float16 is not supported on this target"); }
                     break;
                 }
                 if (BE(c)->core.emit_fp_cvtsf) {

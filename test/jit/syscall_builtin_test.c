@@ -22,8 +22,8 @@ static int compile_and_run(const char *src, char *err, size_t errsz) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        snprintf(err, errsz, "%s", comp->error_msg);
+    if (comp->diag.had_error) {
+        snprintf(err, errsz, "%s", comp->diag.error_msg);
         zero_cc_compiler_free(comp);
         return -2;
     }

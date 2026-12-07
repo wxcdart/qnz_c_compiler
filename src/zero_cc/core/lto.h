@@ -1418,10 +1418,10 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
         if ((fn->lto_defer || fn->is_clone) && !fn->lto_lowered && !fn->lto_eliminated) {
             size_t reloc_before = tu->reloc_count;
             zero_cc_lower_deferred_fn(tu, fn);
-            if (tu->had_error) {
+            if (tu->diag.had_error) {
                 lto->had_error = true;
-                if (tu->error_msg[0]) {
-                    snprintf(lto->error_msg, sizeof(lto->error_msg), "%s", tu->error_msg);
+                if (tu->diag.error_msg[0]) {
+                    snprintf(lto->error_msg, sizeof(lto->error_msg), "%s", tu->diag.error_msg);
                 }
                 break;
             }

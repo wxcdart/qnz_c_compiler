@@ -491,14 +491,14 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     if (!c->asm_st.emit && !BE(c)->core.emit_inline_asm_mc) {
         diag_report_error_at_token(c,
             "inline asm machine-code emission is not supported on this target");
-        c->had_error = 1;
+        c->diag.had_error = 1;
         return;
     }
     if (BE(c)->isa != ISA_X86_64 && BE(c)->isa != ISA_AARCH64 &&
         BE(c)->isa != ISA_RISCV64 && BE(c)->isa != ISA_RISCV32) {
         diag_report_error_at_token(c,
             "inline asm is not supported on this target architecture");
-        c->had_error = 1;
+        c->diag.had_error = 1;
         return;
     }
     if (!as->template_str) return;
@@ -538,12 +538,12 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         if (pool < 0) {
             diag_report_error_at_token(c,
                 "inline asm clobber register not recognized for target architecture");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
         if (pool == BE(c)->sp_reg || pool == BE(c)->fp_reg) {
             diag_report_error_at_token(c, "inline asm cannot clobber stack pointer or frame pointer");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
         aa.clobber_mask |= (1u << pool);
@@ -567,27 +567,27 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         else if (cs[0] == '+') off = 1;
         else {
             diag_report_error_at_token(c, "asm output operand requires '=' or '+' prefix");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
         if (cs[off] == '&') off++;
         char body = cs[off];
         if (cs[off + 1] != '\0' && body != 'r' && body != 'm') {
             diag_report_error_at_token(c, "asm constraint not supported in Phase 1 (r/m/a/b/c/d/S/D)");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
         int ok = 1;
         if (body == 'r') {
             if (!zc_asm_expr_is_lvalue(zero_cc_ast_get(arena, as->out_exprs[i]))) {
                 diag_report_error_at_token(c, "asm r output operand must be an lvalue");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             int w = zc_asm_r_operand_width(c, zero_cc_ast_get(arena, as->out_exprs[i]), &ok);
             if (!ok) {
                 diag_report_error_at_token(c, "asm r operand must be an integer or pointer scalar");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             out_width[i] = w;
@@ -595,7 +595,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         } else if (body == 'm') {
             if (!zc_asm_expr_is_lvalue(zero_cc_ast_get(arena, as->out_exprs[i]))) {
                 diag_report_error_at_token(c, "asm m operand must be directly addressable (an lvalue)");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             out_width[i] = 0;
@@ -603,18 +603,18 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         } else {
             int pool;
             if (!zc_asm_fixed_letter_ok(c, body, &pool)) {
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             if (!zc_asm_expr_is_lvalue(zero_cc_ast_get(arena, as->out_exprs[i]))) {
                 diag_report_error_at_token(c, "asm r output operand must be an lvalue");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             int w = zc_asm_r_operand_width(c, zero_cc_ast_get(arena, as->out_exprs[i]), &ok);
             if (!ok) {
                 diag_report_error_at_token(c, "asm r operand must be an integer or pointer scalar");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             out_width[i] = w;
@@ -632,7 +632,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 (out_kind[in_digit[i]] != ZC_ASM_OP_OUT_R &&
                  out_kind[in_digit[i]] != ZC_ASM_OP_INOUT_R)) {
                 diag_report_error_at_token(c, "asm matching-digit input requires an r output");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             in_kind[i] = ZC_ASM_OP_IN_R;
@@ -641,12 +641,12 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         }
         if (body == '&') {
             diag_report_error_at_token(c, "asm earlyclobber '&' operand not supported in Phase 1");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
         if (cs[1] != '\0' && body != 'r' && body != 'm' && body != 'i' && body != 'n') {
             diag_report_error_at_token(c, "asm constraint not supported in Phase 1 (r/m/a/b/c/d/S/D/0-7/i/n)");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
         int ok = 1;
@@ -654,7 +654,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             int w = zc_asm_r_operand_width(c, zero_cc_ast_get(arena, as->in_exprs[i]), &ok);
             if (!ok) {
                 diag_report_error_at_token(c, "asm r operand must be an integer or pointer scalar");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             in_width[i] = w;
@@ -662,7 +662,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         } else if (body == 'm') {
             if (!zc_asm_expr_is_lvalue(zero_cc_ast_get(arena, as->in_exprs[i]))) {
                 diag_report_error_at_token(c, "asm m operand must be directly addressable (an lvalue)");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             in_width[i] = 0;
@@ -670,13 +670,13 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         } else {
             int pool;
             if (!zc_asm_fixed_letter_ok(c, body, &pool)) {
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             int w = zc_asm_r_operand_width(c, zero_cc_ast_get(arena, as->in_exprs[i]), &ok);
             if (!ok) {
                 diag_report_error_at_token(c, "asm r operand must be an integer or pointer scalar");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
             in_width[i] = w;
@@ -751,7 +751,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     for (int i = 0; i < as->out_count; i++) {
         if (aa.op_count >= 16) {
             diag_report_error_at_token(c, "too many asm operands (max 16)");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
         IRAsmOperand *op = &aa.ops[aa.op_count++];
@@ -768,7 +768,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     for (int i = 0; i < as->in_count; i++) {
         if (aa.op_count >= 16) {
             diag_report_error_at_token(c, "too many asm operands (max 16)");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
         IRAsmOperand *op = &aa.ops[aa.op_count++];
@@ -790,7 +790,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 int n = tp[2] - '0';
                 if (n >= aa.op_count + aa.goto_label_count && n >= aa.goto_label_count) {
                     diag_report_error_at_token(c, "asm template references an out-of-range label operand");
-                    c->had_error = 1;
+                    c->diag.had_error = 1;
                     return;
                 }
                 tp += 2;
@@ -799,7 +799,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 const char *close_b = strchr(tp + 3, ']');
                 if (!close_b) {
                     diag_report_error_at_token(c, "asm template has unclosed '%l['");
-                    c->had_error = 1;
+                    c->diag.had_error = 1;
                     return;
                 }
                 char lname[64];
@@ -816,7 +816,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 }
                 if (!found) {
                     diag_report_error_at_token(c, "asm template references an unknown label operand '%s'", lname);
-                    c->had_error = 1;
+                    c->diag.had_error = 1;
                     return;
                 }
                 tp = close_b;
@@ -830,7 +830,7 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         }
         if (tp[1] - '0' >= aa.op_count + inout_cnt + aa.goto_label_count) {
             diag_report_error_at_token(c, "asm template references an out-of-range operand");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return;
         }
     }

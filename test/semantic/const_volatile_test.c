@@ -12,7 +12,7 @@ static int run_snippet(const char *src) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     zero_cc_compile_c99(comp);
-    assert(!comp->had_error && "Compilation failed unexpectedly");
+    assert(!comp->diag.had_error && "Compilation failed unexpectedly");
     int ret = zero_cc_execute_jit(comp, NULL);
     zero_cc_compiler_free(comp);
     return ret;
@@ -51,12 +51,12 @@ static void run_error_test(const char *src, const char *expected_msg) {
     }
     fclose(err_file);
 
-    assert(comp->had_error && "Expected error but compilation succeeded");
+    assert(comp->diag.had_error && "Expected error but compilation succeeded");
     if (expected_msg) {
         bool found = false;
         if (diag_buf && strstr(diag_buf, expected_msg)) {
             found = true;
-        } else if (comp->error_msg[0] && strstr(comp->error_msg, expected_msg)) {
+        } else if (comp->diag.error_msg[0] && strstr(comp->diag.error_msg, expected_msg)) {
             found = true;
         }
         assert(found && "Expected diagnostic message not found in output");

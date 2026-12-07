@@ -14,8 +14,8 @@ static int run_snippet(const char *src) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "Compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "Compile error: %s\n", comp->diag.error_msg);
         free(comp->tokens);
         free(comp);
         return -1;
@@ -209,7 +209,7 @@ int main(void) {
         zero_cc_compile_c99(comp);
         fclose(comp->asm_st.out);
         comp->asm_st.out = NULL;
-        assert(asm_text != NULL && asm_len > 0 && !comp->had_error);
+        assert(asm_text != NULL && asm_len > 0 && !comp->diag.had_error);
         free(asm_text);
         zero_cc_compiler_free(comp);
     }

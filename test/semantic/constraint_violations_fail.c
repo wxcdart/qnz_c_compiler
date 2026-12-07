@@ -28,12 +28,12 @@ static int run_case(const char *src, int expect_error) {
     zero_cc_compile_c99(comp);
 
     int rc;
-    if (expect_error && !comp->had_error) {
+    if (expect_error && !comp->diag.had_error) {
         fprintf(stderr, "FAIL: expected a compile error but compilation succeeded\n");
         fprintf(stderr, "      source: %s\n", src);
         rc = 1;
-    } else if (!expect_error && comp->had_error) {
-        fprintf(stderr, "FAIL: unexpected compile error: %s\n", comp->error_msg);
+    } else if (!expect_error && comp->diag.had_error) {
+        fprintf(stderr, "FAIL: unexpected compile error: %s\n", comp->diag.error_msg);
         fprintf(stderr, "      source: %s\n", src);
         rc = 1;
     } else {

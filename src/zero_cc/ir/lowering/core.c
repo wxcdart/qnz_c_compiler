@@ -1431,7 +1431,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (c->regalloc.asm_pressure_fail) {
         diag_report_error_at_token(c,
             "inline asm: register pressure - cannot keep an asm operand in a register");
-        c->had_error = 1;
+        c->diag.had_error = 1;
     }
 
     /* Sprint 135: clobbered registers. An interval live across an OP_ASM
@@ -1504,7 +1504,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         if (asm_clobber_lost) {
             diag_report_error_at_token(c,
                 "inline asm: clobbers a register holding the pending return value or an asm operand");
-            c->had_error = 1;
+            c->diag.had_error = 1;
         }
     }
 

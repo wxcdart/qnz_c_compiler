@@ -46,8 +46,8 @@ int main(void) {
     free(prep);
     zero_cc_compile_c99(comp);
 
-    if (comp->had_error) {
-        fprintf(stderr, "Compilation error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "Compilation error: %s\n", comp->diag.error_msg);
         return 1;
     }
 

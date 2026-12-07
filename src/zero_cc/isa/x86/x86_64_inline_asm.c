@@ -823,7 +823,7 @@ static void x86_emit_inline_asm_mc(ZeroCCCompiler *c, size_t idx) {
     char expanded[4096];
     if (x86_interpolate_template(c, idx, expanded, sizeof(expanded)) != 0) {
         diag_report_error_at_token(c, "inline asm template too long or malformed");
-        c->had_error = 1;
+        c->diag.had_error = 1;
         return;
     }
 
@@ -839,7 +839,7 @@ static void x86_emit_inline_asm_mc(ZeroCCCompiler *c, size_t idx) {
         if (*line) {
             if (x86_assemble_single_stmt(c, line) != 0) {
                 diag_report_error_at_token(c, "integrated inline assembler: unsupported instruction '%s'", line);
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 return;
             }
         }

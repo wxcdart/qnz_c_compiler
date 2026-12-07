@@ -14,8 +14,8 @@ static int run_snippet(const char *src) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "Compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "Compile error: %s\n", comp->diag.error_msg);
                zero_cc_compiler_free(comp);
         return -1;
     }
@@ -148,8 +148,8 @@ int main(void) {
         zero_cc_tokenize_c99(prep, comp);
         free(prep);
         zero_cc_compile_c99(comp);
-        assert(comp->had_error != 0);
-        assert(strstr(comp->error_msg, "overflow") != NULL);
+        assert(comp->diag.had_error != 0);
+        assert(strstr(comp->diag.error_msg, "overflow") != NULL);
                zero_cc_compiler_free(comp);
     }
 

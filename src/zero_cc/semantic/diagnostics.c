@@ -245,25 +245,25 @@ void diag_print(const DiagBuf *buf) {
 void diag_sync_compiler(ZeroCCCompiler *c) {
     if (!c) return;
     /* If had_error was already set by legacy code, preserve it */
-    bool legacy_had_error = c->had_error;
-    c->had_error = diag_has_errors(&c->diag_buf) || legacy_had_error;
-    if (c->had_error) {
+    bool legacy_had_error = c->diag.had_error;
+    c->diag.had_error = diag_has_errors(&c->diag.buf) || legacy_had_error;
+    if (c->diag.had_error) {
         /* Copy first error message to error_msg for backward compat */
-        for (size_t i = 0; i < c->diag_buf.count; ++i) {
-            if (c->diag_buf.entries[i].severity == DIAG_ERROR) {
-                const char *msg = c->diag_buf.entries[i].msg;
+        for (size_t i = 0; i < c->diag.buf.count; ++i) {
+            if (c->diag.buf.entries[i].severity == DIAG_ERROR) {
+                const char *msg = c->diag.buf.entries[i].msg;
                 if (msg) {
-                    snprintf(c->error_msg, sizeof(c->error_msg), "%s", msg);
+                    snprintf(c->diag.error_msg, sizeof(c->diag.error_msg), "%s", msg);
                     break;
                 }
             }
         }
         /* If no diagnostics but legacy error, keep existing error_msg */
-        if (legacy_had_error && c->diag_buf.count == 0) {
+        if (legacy_had_error && c->diag.buf.count == 0) {
             /* error_msg already set by legacy code */
         }
     } else {
-        c->error_msg[0] = '\0';
+        c->diag.error_msg[0] = '\0';
     }
 }
 
@@ -331,16 +331,16 @@ void diag_report_error_at_token(ZeroCCCompiler *c, const char *fmt, ...) {
         if (ttext && ttext[0]) {
             char full_buf[320];
             snprintf(full_buf, sizeof(full_buf), "%s (near '%.24s')", tmp_buf, ttext);
-            diag_report_error_file(&c->diag_buf, file, line, col, NULL, "%s", full_buf);
-            c->had_error = 1;
-            snprintf(c->error_msg, sizeof(c->error_msg), "%s", full_buf);
+            diag_report_error_file(&c->diag.buf, file, line, col, NULL, "%s", full_buf);
+            c->diag.had_error = 1;
+            snprintf(c->diag.error_msg, sizeof(c->diag.error_msg), "%s", full_buf);
             return;
         }
     }
-    diag_report_error_file(&c->diag_buf, file, line, col, NULL, "%s", tmp_buf);
+    diag_report_error_file(&c->diag.buf, file, line, col, NULL, "%s", tmp_buf);
     /* Also set legacy fields for backward compat */
-    c->had_error = 1;
-    snprintf(c->error_msg, sizeof(c->error_msg), "%s", tmp_buf);
+    c->diag.had_error = 1;
+    snprintf(c->diag.error_msg, sizeof(c->diag.error_msg), "%s", tmp_buf);
 }
 
 /** Report a warning diagnostic at the compiler's current token position. */
@@ -363,16 +363,16 @@ void diag_report_warning_at_token(ZeroCCCompiler *c, const char *fmt, ...) {
     char tmp_buf[256];
     vsnprintf(tmp_buf, sizeof(tmp_buf), fmt, ap);
     va_end(ap);
-    diag_report_warning_file(&c->diag_buf, file, line, col, NULL, "%s", tmp_buf);
+    diag_report_warning_file(&c->diag.buf, file, line, col, NULL, "%s", tmp_buf);
 }
 
 /** Check if a warning is disabled by #pragma GCC diagnostic. */
 bool diag_is_warning_disabled(const ZeroCCCompiler *c, const char *warn_name) {
     if (!c || !warn_name) return false;
     if (strncmp(warn_name, "-W", 2) == 0) warn_name += 2;
-    for (int i = 0; i < c->diag_pragma_state.disabled_warning_count && i < 64; i++) {
-        if (c->diag_pragma_state.disabled_warnings[i] &&
-            strcmp(c->diag_pragma_state.disabled_warnings[i], warn_name) == 0) {
+    for (int i = 0; i < c->diag.pragma.disabled_warning_count && i < 64; i++) {
+        if (c->diag.pragma.disabled_warnings[i] &&
+            strcmp(c->diag.pragma.disabled_warnings[i], warn_name) == 0) {
             return true;
         }
     }
@@ -400,7 +400,7 @@ void diag_report_warning_named(ZeroCCCompiler *c, uint32_t line, uint32_t col,
     char tmp_buf[256];
     vsnprintf(tmp_buf, sizeof(tmp_buf), fmt, ap);
     va_end(ap);
-    diag_report_warning_file(&c->diag_buf, file, ln, cl, macro_ctx, "%s", tmp_buf);
+    diag_report_warning_file(&c->diag.buf, file, ln, cl, macro_ctx, "%s", tmp_buf);
 }
 
 /** Report a warning diagnostic at the compiler's current token position with warning name. */
@@ -423,7 +423,7 @@ void diag_report_warning_at_token_named(ZeroCCCompiler *c, const char *warn_name
     char tmp_buf[256];
     vsnprintf(tmp_buf, sizeof(tmp_buf), fmt, ap);
     va_end(ap);
-    diag_report_warning_file(&c->diag_buf, file, line, col, NULL, "%s", tmp_buf);
+    diag_report_warning_file(&c->diag.buf, file, line, col, NULL, "%s", tmp_buf);
 }
 
 /* ---------------- "did you mean" support ---------------- */

@@ -25,15 +25,15 @@ static int run_case(const char *src, ExpectKind expect, const char *expect_subst
     zero_cc_compile_c99(comp);
 
     int rc = 0;
-    if (expect == WANT_ERROR && !comp->had_error) {
+    if (expect == WANT_ERROR && !comp->diag.had_error) {
         fprintf(stderr, "FAIL: expected error for: %s\n", src);
         rc = 1;
-    } else if (expect == WANT_OK && comp->had_error) {
-        fprintf(stderr, "FAIL: unexpected error '%s' for: %s\n", comp->error_msg, src);
+    } else if (expect == WANT_OK && comp->diag.had_error) {
+        fprintf(stderr, "FAIL: unexpected error '%s' for: %s\n", comp->diag.error_msg, src);
         rc = 1;
-    } else if (expect_substr && strstr(comp->error_msg, expect_substr) == NULL) {
+    } else if (expect_substr && strstr(comp->diag.error_msg, expect_substr) == NULL) {
         fprintf(stderr, "FAIL: error '%s' missing expected text '%s'\n",
-                comp->error_msg, expect_substr);
+                comp->diag.error_msg, expect_substr);
         rc = 1;
     }
 
@@ -56,15 +56,15 @@ static int run_case_absent(const char *src, ExpectKind expect, const char *absen
     zero_cc_compile_c99(comp);
 
     int rc = 0;
-    if (expect == WANT_ERROR && !comp->had_error) {
+    if (expect == WANT_ERROR && !comp->diag.had_error) {
         fprintf(stderr, "FAIL: expected error for: %s\n", src);
         rc = 1;
-    } else if (expect == WANT_OK && comp->had_error) {
-        fprintf(stderr, "FAIL: unexpected error '%s' for: %s\n", comp->error_msg, src);
+    } else if (expect == WANT_OK && comp->diag.had_error) {
+        fprintf(stderr, "FAIL: unexpected error '%s' for: %s\n", comp->diag.error_msg, src);
         rc = 1;
-    } else if (comp->had_error && strstr(comp->error_msg, absent_substr) != NULL) {
+    } else if (comp->diag.had_error && strstr(comp->diag.error_msg, absent_substr) != NULL) {
         fprintf(stderr, "FAIL: error '%s' must not contain '%s'\n",
-                comp->error_msg, absent_substr);
+                comp->diag.error_msg, absent_substr);
         rc = 1;
     }
 

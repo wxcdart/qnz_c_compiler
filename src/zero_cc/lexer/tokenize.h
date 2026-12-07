@@ -16,10 +16,10 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
     int pack_stack[32]; int pack_depth = 0; int cur_pack = 0;
 
     /* Initialize diagnostic pragma state from preprocessor */
-    c->diag_pragma_state.warning_as_error = zero_cc_global_diag_state.warning_as_error;
-    c->diag_pragma_state.disabled_warning_count = zero_cc_global_diag_state.disabled_warning_count;
+    c->diag.pragma.warning_as_error = zero_cc_global_diag_state.warning_as_error;
+    c->diag.pragma.disabled_warning_count = zero_cc_global_diag_state.disabled_warning_count;
     for (int i = 0; i < zero_cc_global_diag_state.disabled_warning_count && i < 64; i++) {
-        c->diag_pragma_state.disabled_warnings[i] = zero_cc_global_diag_state.disabled_warnings[i];
+        c->diag.pragma.disabled_warnings[i] = zero_cc_global_diag_state.disabled_warnings[i];
         zero_cc_global_diag_state.disabled_warnings[i] = NULL; /* Transfer ownership */
     }
 
@@ -29,8 +29,8 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
     size_t cap = 1024;
     c->tokens = (ZeroCCToken *)malloc(cap * sizeof(ZeroCCToken));
     if (!c->tokens) {
-        const char *file = c->diag_buf.default_file ? c->diag_buf.default_file : "<stdin>";
-        diag_report_error_file(&c->diag_buf, file, 0, 0, NULL, "Failed to allocate token buffer");
+        const char *file = c->diag.buf.default_file ? c->diag.buf.default_file : "<stdin>";
+        diag_report_error_file(&c->diag.buf, file, 0, 0, NULL, "Failed to allocate token buffer");
         return;
     }
     c->token_count = 0;
@@ -41,8 +41,8 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
             cap *= 2;
             ZeroCCToken *new_tokens = (ZeroCCToken *)realloc(c->tokens, cap * sizeof(ZeroCCToken));
             if (!new_tokens) {
-                const char *file = c->diag_buf.default_file ? c->diag_buf.default_file : "<stdin>";
-                diag_report_error_file(&c->diag_buf, file, 0, 0, NULL, "Failed to grow token buffer");
+                const char *file = c->diag.buf.default_file ? c->diag.buf.default_file : "<stdin>";
+                diag_report_error_file(&c->diag.buf, file, 0, 0, NULL, "Failed to grow token buffer");
                 break;
             }
             c->tokens = new_tokens;
@@ -55,17 +55,17 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
             break;  /* EOF */
         }
         if (ret == -1) {      /* Error */
-            c->had_error = 1;
+            c->diag.had_error = 1;
             if (lx.err_msg[0]) {
-                snprintf(c->error_msg, sizeof(c->error_msg), "%s", lx.err_msg);
+                snprintf(c->diag.error_msg, sizeof(c->diag.error_msg), "%s", lx.err_msg);
             } else {
-                snprintf(c->error_msg, sizeof(c->error_msg), "Lexer error at line %zu, col %zu", lx.line, lx.col);
+                snprintf(c->diag.error_msg, sizeof(c->diag.error_msg), "Lexer error at line %zu, col %zu", lx.line, lx.col);
             }
-            const char *file = c->diag_buf.default_file ? c->diag_buf.default_file : "<stdin>";
-            if (c->diag_buf.tmp_arena) {
-                diag_report_error_file(&c->diag_buf, file, (uint32_t)lx.line, (uint32_t)lx.col, NULL, "%s", c->error_msg);
+            const char *file = c->diag.buf.default_file ? c->diag.buf.default_file : "<stdin>";
+            if (c->diag.buf.tmp_arena) {
+                diag_report_error_file(&c->diag.buf, file, (uint32_t)lx.line, (uint32_t)lx.col, NULL, "%s", c->diag.error_msg);
             } else {
-                fprintf(stderr, "%s:%zu:%zu: error: %s\n", file, lx.line, lx.col, c->error_msg);
+                fprintf(stderr, "%s:%zu:%zu: error: %s\n", file, lx.line, lx.col, c->diag.error_msg);
             }
             break;
         }

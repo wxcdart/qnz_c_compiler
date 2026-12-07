@@ -195,7 +195,7 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
             size_t reloc_before = c->reloc_count;
             size_t ir_before = c->ir_arena.count;
             zero_cc_lower_deferred_fn(c, fn);
-            if (c->had_error) break;
+            if (c->diag.had_error) break;
 
             for (size_t ri = reloc_before; ri < c->reloc_count; ri++) {
                 zero_cc_ipo_mark_sym(&ctx, c->relocs[ri].target_symbol);
@@ -330,9 +330,9 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
         diag_set_file(&shared_diags, c->tokens[0].filename);
     }
     /* Initialize compiler's diagnostic buffer */
-    diag_init(&c->diag_buf, tmp);
+    diag_init(&c->diag.buf, tmp);
     if (c->tokens && c->token_count > 0 && c->tokens[0].filename) {
-        diag_set_file(&c->diag_buf, c->tokens[0].filename);
+        diag_set_file(&c->diag.buf, c->tokens[0].filename);
     }
     SemContext shared_ctx;
     if (!sem_context_init(&shared_ctx, perm, tmp, &shared_diags, NULL, c)) {
@@ -349,7 +349,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
      * error budget is spent, so a broken file reports all its faults in one
      * pass.  had_error stays set, so rc/error_msg behavior is unchanged. */
     while (c->tokens[c->token_pos].type != TK_EOF &&
-           c->diag_buf.error_count < c->diag_buf.error_budget &&
+           c->diag.buf.error_count < c->diag.buf.error_budget &&
            shared_diags.error_count < shared_diags.error_budget) {
         /* Hang guard: if the previous iteration consumed no tokens (a
          * handler that gave up without erroring, e.g. on truncated or
@@ -592,7 +592,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
 
             if (is_typedef) {
                 diag_report_error_at_token(c, "'constexpr' requires an initialized data declaration");
-                c->had_error = 1;
+                c->diag.had_error = 1;
                 size_t p = c->token_pos;
                 int paren = 0, brace = 0;
                 bool done = false;
@@ -2806,11 +2806,11 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     }
     // End of compilation
     /* Merge semantic diagnostics into compiler buffer */
-    diag_merge(&c->diag_buf, &shared_diags);
+    diag_merge(&c->diag.buf, &shared_diags);
     /* Sync diagnostics to compiler for backward compatibility */
     diag_sync_compiler(c);
     /* Print diagnostics to stderr */
-    diag_print_stderr(&c->diag_buf);
+    diag_print_stderr(&c->diag.buf);
 
     sem_context_destroy(&shared_ctx);
     arena_destroy(tmp);

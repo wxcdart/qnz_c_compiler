@@ -899,7 +899,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         }
         if (c->expr_depth >= 150) {
             diag_report_error_at_token(c, "expression nesting depth exceeds parser limit");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             c->token_pos++;
             return AST_NULL;
         }
@@ -913,7 +913,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
          * which made differential tests non-deterministic at -O0). */
         if (c->token_pos < c->token_count && c->tokens[c->token_pos].type == TK_RPAREN) {
             diag_report_error_at_token(c, "expected expression before ')' token");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             c->expr_depth--;
             c->token_pos++; /* consume ')' */
             return AST_NULL;
@@ -959,7 +959,7 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                      * dangling postfix operator).  Report and synchronize
                      * to the matching ')' instead of spinning forever. */
                     diag_report_error_at_token(c, "expected expression in argument list");
-                    c->had_error = 1;
+                    c->diag.had_error = 1;
                     int paren_depth = 0;
                     while (c->token_pos < c->token_count) {
                         ZeroCCTokType st = c->tokens[c->token_pos].type;

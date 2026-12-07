@@ -20,8 +20,8 @@ int test_arithmetic_and_return(void) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "Arithmetic test compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "Arithmetic test compile error: %s\n", comp->diag.error_msg);
         cleanup_comp(comp);
         return 0;
     }
@@ -52,8 +52,8 @@ int test_if_else(void) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "If-else test compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "If-else test compile error: %s\n", comp->diag.error_msg);
         return 0;
     }
     int res = zero_cc_execute_jit(comp, NULL);
@@ -81,8 +81,8 @@ int test_while_loop(void) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "While loop test compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "While loop test compile error: %s\n", comp->diag.error_msg);
         cleanup_comp(comp);
         return 0;
     }
@@ -110,8 +110,8 @@ int test_early_return(void) {
     zero_cc_tokenize_c99(prep, comp);
     free(prep);
     zero_cc_compile_c99(comp);
-    if (comp->had_error) {
-        fprintf(stderr, "Early return test compile error: %s\n", comp->error_msg);
+    if (comp->diag.had_error) {
+        fprintf(stderr, "Early return test compile error: %s\n", comp->diag.error_msg);
         cleanup_comp(comp);
         return 0;
     }

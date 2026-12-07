@@ -214,16 +214,16 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
 
     /* diag_buf.entries pointed at the per-compile tmp arena, destroyed
      * inside zero_cc_compile_c99 — clear, never free. */
-    c->diag_buf.entries = NULL;
-    c->diag_buf.count = 0;
-    c->diag_buf.capacity = 0;
+    c->diag.buf.entries = NULL;
+    c->diag.buf.count = 0;
+    c->diag.buf.capacity = 0;
     c->sem_ctx = NULL; /* stack-lifetime, destroyed per compile */
-    for (int i = 0; i < c->diag_pragma_state.disabled_warning_count && i < 64; i++) {
-        free(c->diag_pragma_state.disabled_warnings[i]); /* ownership was
+    for (int i = 0; i < c->diag.pragma.disabled_warning_count && i < 64; i++) {
+        free(c->diag.pragma.disabled_warnings[i]); /* ownership was
             * transferred from the global at tokenize time */
-        c->diag_pragma_state.disabled_warnings[i] = NULL;
+        c->diag.pragma.disabled_warnings[i] = NULL;
     }
-    c->diag_pragma_state.disabled_warning_count = 0;
+    c->diag.pragma.disabled_warning_count = 0;
 
     /* DWARF line entries */
     if (c->dwarf.lines) {

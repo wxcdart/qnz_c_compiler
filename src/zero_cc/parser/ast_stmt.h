@@ -314,7 +314,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             free(asm_tpl);
             diag_report_error_at_token(c,
                 "GNU asm statement: operand list not understood");
-            c->had_error = 1;
+            c->diag.had_error = 1;
             return head_stmt;
         }
         if (asm_nonempty || asm_goto) {
@@ -330,7 +330,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                 if (!ns) {
                     free(asm_tpl);
                     diag_report_error_at_token(c, "internal: out of memory for asm statement");
-                    c->had_error = 1;
+                    c->diag.had_error = 1;
                     return head_stmt;
                 }
                 c->asm_st.stmts = ns;
