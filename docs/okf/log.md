@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T13:08:54Z
+timestamp: 2026-12-07T13:11:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2419,3 +2419,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `ir-and-regalloc.md`
 - Sprint 389: ZeroCCCompiler IR fields grouped into c->ir; output unchanged
+## 2026-12-07 — Updated `build-and-verification.md`
+- Sprint 390: avx512 gate reference build drops -mavx512fp16/bf16 when host lacks them (Zen 4 SIGILL on vmovw)

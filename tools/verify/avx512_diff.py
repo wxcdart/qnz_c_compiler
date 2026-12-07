@@ -214,7 +214,18 @@ def main():
                         print(f"  FAIL {tag}: host link failed: {lk.stderr[:200]}")
                         fails += 1
                         continue
-                    run(["gcc-15", "-O2", *GCC_FLAGS, "-static", str(t), "-o", str(ref)])
+                    # The reference is built only with the ISA extensions the host
+                    # has. With -mavx512fp16 on a host without it (AMD Zen 4 has
+                    # AVX512-BF16 but no FP16), GCC may use FP16 instructions even
+                    # in a BF16-only test, and the reference dies with SIGILL
+                    # (rc -4) while the zerocc binary runs fine.
+                    ref_flags = [f for f in GCC_FLAGS
+                                 if (fp16 or f != "-mavx512fp16") and (bf16 or f != "-mavx512bf16")]
+                    rc_ref = run(["gcc-15", "-O2", *ref_flags, "-static", str(t), "-o", str(ref)])
+                    if rc_ref.returncode:
+                        print(f"  FAIL {tag}: gcc reference build failed: {rc_ref.stderr[:200]}")
+                        fails += 1
+                        continue
                     ra, rb = run([str(exe)]), run([str(ref)])
                     if (ra.returncode, ra.stdout) != (rb.returncode, rb.stdout):
                         print(f"  FAIL {tag}: exec diff rc {ra.returncode} vs {rb.returncode}")
