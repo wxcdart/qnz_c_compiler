@@ -979,7 +979,7 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
         ZeroCCCompiler *tu = lto->tus[t];
         ac.dirty_gv[t] = (uint8_t *)calloc(tu->global_var_count + 1, 1);
         ac.addr_taken_fn[t] = (uint8_t *)calloc(tu->function_count + 1, 1);
-        if (tu->file_scope_asm_count > 0) tu_has_opaque[t] = true;
+        if (tu->asm_st.file_scope_count > 0) tu_has_opaque[t] = true;
         for (size_t fi = 0; fi < tu->function_count; fi++) {
             ZeroCCFunction *fn = &tu->functions[fi];
             if (!fn->is_prototype && !fn->is_external && !fn->is_object && !fn->lto_defer) {
@@ -1380,7 +1380,7 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
         dc.live_gv_cap[t] = init_gv_cap;
 
         /* Non-deferred functions (e.g. GNU nested functions) already lowered in Phase 1. */
-        bool has_opaque = (tu->file_scope_asm_count > 0);
+        bool has_opaque = (tu->asm_st.file_scope_count > 0);
         for (size_t fi = 0; fi < tu->function_count; fi++) {
             ZeroCCFunction *fn = &tu->functions[fi];
             if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) continue;
@@ -1428,7 +1428,7 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
             for (size_t ri = reloc_before; ri < tu->reloc_count; ri++) {
                 zc_lto_demand_mark_sym(&dc, it.tu_idx, tu->relocs[ri].target_symbol);
             }
-            if (tu->emit_asm && tu->ir_arena.buffer) {
+            if (tu->asm_st.emit && tu->ir_arena.buffer) {
                 for (size_t ii = 0; ii < tu->ir_arena.count; ii++) {
                     const Instr *in = &tu->ir_arena.buffer[ii];
                     if ((in->op == OP_CALL || in->op == OP_MOV_GLOBAL || in->op == OP_TLS_LEA) &&

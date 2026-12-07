@@ -587,12 +587,12 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
          * references them at the OP_ASM site); a fixed-register constraint
          * (a/b/c/d/S/D) pre-colors the interval like an ABI parameter slot.
          * Registers the template clobbers are forbidden for the operand. */
-        if (c && c->asm_operand_count > 0 && int_idx >= 0) {
-            for (size_t k = 0; k < c->asm_operand_count; k++) {
-                if (c->asm_operand_temps[k] != (int)temp_id) continue;
+        if (c && c->asm_st.operand_count > 0 && int_idx >= 0) {
+            for (size_t k = 0; k < c->asm_st.operand_count; k++) {
+                if (c->asm_st.operand_temps[k] != (int)temp_id) continue;
                 regalloc_set_no_spill(ra, int_idx);
-                if (c->asm_fixed_regs && c->asm_fixed_regs[k] >= 0) {
-                    regalloc_set_fixed_reg(ra, int_idx, c->asm_fixed_regs[k]);
+                if (c->asm_st.fixed_regs && c->asm_st.fixed_regs[k] >= 0) {
+                    regalloc_set_fixed_reg(ra, int_idx, c->asm_st.fixed_regs[k]);
                 }
                 /* Sprint 154: the payload is in-stream - find this
                  * operand's OP_ASM anchor(s) and forbid their clobbered

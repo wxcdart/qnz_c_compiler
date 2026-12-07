@@ -4,7 +4,7 @@
  * REQUIRES:   a throwaway live-range analysis of the churned IR; temps are
  *             recycled only within the same register class and type tag.
  * PRESERVES:  Instr fields (including OP_ASM_ARG operand temps),
- *             c->asm_operand_temps and the type-tag table are rewritten, and
+ *             c->asm_st.operand_temps and the type-tag table are rewritten, and
  *             c->next_temp_id is reset to the compact top (new ids stay under
  *             65536). Pairwise disjointness of extended ranges per new id is
  *             checked before the rewrite.
@@ -53,7 +53,7 @@
  * value and writes the new one - distinct home registers).
  *
  * After the rewrite (Instr fields - including the in-stream OP_ASM_ARG
- * operand temps, Sprint 154 - and c->asm_operand_temps, type-tag table),
+ * operand temps, Sprint 154 - and c->asm_st.operand_temps, type-tag table),
  * c->next_temp_id is reset to the top of the compact space so
  * optimizer-phase allocations stay inside the <=65,534 budget.
  *
@@ -326,8 +326,8 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
             }
         }
     }
-    for (size_t a = 0; a < c->asm_operand_count; a++) {
-        int t = c->asm_operand_temps[a];
+    for (size_t a = 0; a < c->asm_st.operand_count; a++) {
+        int t = c->asm_st.operand_temps[a];
         if (t >= 0 && zc_temp_is_user((uint32_t)t)) {
             if ((uint32_t)t >= max_id || !new_id[(uint32_t)t]) {
                 diag_report_error_at_token(c,
@@ -335,7 +335,7 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
                     "function '%s' - refusing to emit", t, fn);
                 goto fail;
             }
-            c->asm_operand_temps[a] = (int)new_id[(uint32_t)t];
+            c->asm_st.operand_temps[a] = (int)new_id[(uint32_t)t];
         }
     }
 

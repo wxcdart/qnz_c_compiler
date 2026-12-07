@@ -52,7 +52,7 @@ static void x86asm_emit_san_report_block(ZeroCCCompiler *c, const char *reg,
 
 /* Emit function label (.globl and func:) */
 void emit_function_label_asm(ZeroCCCompiler *c) {
-    FILE *out = c->asm_out ? c->asm_out : stdout;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     size_t func_idx = c->lowering.current_func_idx;
 
     /* Emit .globl and label (skip .globl for static functions) */
@@ -87,7 +87,7 @@ void emit_prologue_asm(ZeroCCCompiler *c, size_t frame_size) {
         BE(c)->core.emit_prologue_asm(c, frame_size);
     }
     if (c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_init_asm) {
-        FILE *out = c->asm_out ? c->asm_out : stdout;
+        FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
         BE(c)->core.emit_stack_guard_init_asm(c, c->lowering.canary_stack_off, out);
     }
 }
@@ -387,7 +387,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             const char *reg = BE(c)->core.get_hw_reg_name(phys_src1);
             int size = (int)instr->imm;
             int is_write = (int)instr->imm64;
-            uint32_t check_id = c->asm_san_check_seq++;
+            uint32_t check_id = c->asm_st.san_check_seq++;
             if (c->isa == ISA_X86_64) {
                 fprintf(out, "\t# AddressSanitizer memory access check\n");
                 fprintf(out, "\tmovq\t%%%s, %%r11\n", reg);
@@ -965,7 +965,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (BE(c)->core.emit_call_asm) {
                 c->lowering.current_call_is_sibling = ((instr->alias_group & ZC_CALL_FLAG_SIBLING) != 0);
                 c->lowering.current_call_is_ms_abi = ((instr->alias_group & ZC_CALL_FLAG_MS_ABI) != 0);
-                c->asm_call_seq++;  /* index into the lowering ir_ctx call tables */
+                c->asm_st.call_seq++;  /* index into the lowering ir_ctx call tables */
                 BE(c)->core.emit_call_asm(c, func_name, n, unpacked_temps, unpacked_is_fp, unpacked_stack_pos, out);
                 c->lowering.current_call_is_sibling = false;
                 c->lowering.current_call_is_ms_abi = false;
@@ -2509,7 +2509,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
 /* Emit a single IR instruction as assembly */
 void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, size_t func_idx) {
-    FILE *out = c->asm_out ? c->asm_out : stdout;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
 
     /* Skip DEAD, NOP, and in-stream argument/label payload pseudo-instructions */
     if (instr->op == OP_DEAD || instr->op == OP_NOP ||
@@ -3087,7 +3087,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
 /* Emit all IR instructions as assembly */
 void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     c->regalloc.spill_base_offset = spill_base_offset;
-    c->asm_call_seq = 0;  /* per-function OP_CALL sequence (ir_ctx tables) */
+    c->asm_st.call_seq = 0;  /* per-function OP_CALL sequence (ir_ctx tables) */
 
     /* Get IR from buffer */
     const Instr *instrs = ir_get_buffer(c);
@@ -3098,7 +3098,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     /* Emit all IR instructions */
     for (size_t i = 0; i < count; i++) {
         if (c->dwarf.enabled && instrs[i].line > 0) {
-            FILE *out = c->asm_out ? c->asm_out : stdout;
+            FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
             fprintf(out, "\t.loc 1 %u %u\n", (unsigned)instrs[i].line, (unsigned)instrs[i].col);
         }
         asm_emit_instruction(c, &instrs[i], i, func_idx);
@@ -3106,10 +3106,10 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
 
     /* Emit epilogue */
     if (c->sanitize_address && c->current_stack_frame > 0) {
-        FILE *out = c->asm_out ? c->asm_out : stdout;
+        FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
         size_t fsize = (size_t)c->current_stack_frame;
         size_t shadow_bytes = (fsize + 7) / 8;
-        uint32_t unp_id = c->asm_san_check_seq++;
+        uint32_t unp_id = c->asm_st.san_check_seq++;
         if (c->isa == ISA_X86_64) {
             fprintf(out, "\t# AddressSanitizer unpoison stack frame\n");
             fprintf(out, "\tmovq\t%%rbp, %%r11\n");
@@ -3151,7 +3151,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
         }
     }
     if (c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_check_asm) {
-        FILE *out = c->asm_out ? c->asm_out : stdout;
+        FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
         BE(c)->core.emit_stack_guard_check_asm(c, c->lowering.canary_stack_off, out);
     }
     if (BE(c)->core.emit_epilogue_asm) {

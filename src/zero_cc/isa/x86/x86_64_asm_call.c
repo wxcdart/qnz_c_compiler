@@ -62,7 +62,7 @@ void x86_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *arg_temps
 
 /* CALL - Full x86-64 ABI compliance */
 void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, int *arg_temps, int *is_fp, int *stack_pos, FILE *out) {
-    if (c->asm_call_seq > 0 && zc_call_wants_vzeroupper(c, c->asm_call_seq - 1))
+    if (c->asm_st.call_seq > 0 && zc_call_wants_vzeroupper(c, c->asm_st.call_seq - 1))
         fprintf(out, "\tvzeroupper\n");
     /* x86-64 System V ABI argument registers */
     static const char *int_arg_regs[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
@@ -187,8 +187,8 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
      * entries (frame load + push per chunk). */
     int range_count = 0, range_pos = 0;
     int32_t range_off = 0;
-    if (c->asm_call_seq > 0) {
-        int cidx = c->asm_call_seq - 1;
+    if (c->asm_st.call_seq > 0) {
+        int cidx = c->asm_st.call_seq - 1;
         if (cidx < ZC_MAX_TRACKED_CALLS && cidx < c->lowering.ir_ctx.call_count) {
             range_count = c->lowering.ir_ctx.call_range_counts[cidx];
             range_pos = c->lowering.ir_ctx.call_range_pos[cidx];
@@ -358,9 +358,9 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
         /* 3. Vector args (SysV: whole __m128 in one XMM register): the
          * lowering recorded the 16-byte frame slot in the call side table;
          * the 8-byte scalar move above only set the low half. */
-        if (c->asm_call_seq > 0 && c->asm_call_seq - 1 < ZC_MAX_TRACKED_CALLS &&
-            c->asm_call_seq - 1 < c->lowering.ir_ctx.call_count && BE(c)->simd128->emit_vload_asm) {
-            int vcidx = c->asm_call_seq - 1;
+        if (c->asm_st.call_seq > 0 && c->asm_st.call_seq - 1 < ZC_MAX_TRACKED_CALLS &&
+            c->asm_st.call_seq - 1 < c->lowering.ir_ctx.call_count && BE(c)->simd128->emit_vload_asm) {
+            int vcidx = c->asm_st.call_seq - 1;
             int vcnt = c->lowering.ir_ctx.call_fp_spill_counts[vcidx];
             for (int f = 0; f < vcnt && f < 8; f++) {
                 int32_t raw = c->lowering.ir_ctx.call_fp_spills[vcidx][f];

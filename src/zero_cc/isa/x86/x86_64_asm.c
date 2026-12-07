@@ -71,7 +71,7 @@ const char *x86_get_zmm_reg_name(int vec_reg_idx) {
 /* Prologue: push rbp, mov rbp, rsp, sub rsp, save callee-saved */
 static void x86_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     if (c->lowering.is_frameless) return;
-    FILE *out = c->asm_out;
+    FILE *out = c->asm_st.out;
 
     if (c->lowering.omit_frame_pointer) {
         /* Option 4: no frame pointer. X = frame_delta + 8 (see the MC
@@ -185,7 +185,7 @@ static void x86_emit_stack_guard_check_asm(ZeroCCCompiler *c, int32_t slot_off, 
 
 /* Epilogue: restore callee-saved, leave, ret */
 static void x86_emit_epilogue_asm(ZeroCCCompiler *c) {
-    FILE *out = c->asm_out;
+    FILE *out = c->asm_st.out;
     /* vzeroupper would clear the upper lanes of a YMM/ZMM return value
      * (SysV: __m256 returns in ymm0, __m512 in zmm0), so skip it then. */
     bool wide_ret = false;

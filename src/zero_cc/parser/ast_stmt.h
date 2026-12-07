@@ -324,19 +324,19 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             /* Non-empty GNU template / asm goto (Sprint 135/137): record the
              * payload and emit a NODE_ASM for the lowering to turn into an
              * OP_ASM. */
-            if (c->asm_stmt_count >= c->asm_stmt_cap) {
-                size_t ncap = c->asm_stmt_cap ? c->asm_stmt_cap * 2 : 8;
-                ZeroCCAsmStmt *ns = realloc(c->asm_stmts, ncap * sizeof(ZeroCCAsmStmt));
+            if (c->asm_st.stmt_count >= c->asm_st.stmt_cap) {
+                size_t ncap = c->asm_st.stmt_cap ? c->asm_st.stmt_cap * 2 : 8;
+                ZeroCCAsmStmt *ns = realloc(c->asm_st.stmts, ncap * sizeof(ZeroCCAsmStmt));
                 if (!ns) {
                     free(asm_tpl);
                     diag_report_error_at_token(c, "internal: out of memory for asm statement");
                     c->had_error = 1;
                     return head_stmt;
                 }
-                c->asm_stmts = ns;
-                c->asm_stmt_cap = ncap;
+                c->asm_st.stmts = ns;
+                c->asm_st.stmt_cap = ncap;
             }
-            ZeroCCAsmStmt *as = &c->asm_stmts[c->asm_stmt_count];
+            ZeroCCAsmStmt *as = &c->asm_st.stmts[c->asm_st.stmt_count];
             memset(as, 0, sizeof(*as));
             as->template_str = asm_tpl;  /* take ownership of the malloc'd buffer */
             for (int i = 0; i < out_count && i < ZC_ASM_MAX_OPS; i++) {
@@ -369,9 +369,9 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             if (an) {
                 an->line = line;
                 an->col = col;
-                an->int_val = (int64_t)c->asm_stmt_count;
+                an->int_val = (int64_t)c->asm_st.stmt_count;
             }
-            c->asm_stmt_count++;
+            c->asm_st.stmt_count++;
             return a_ref;
         }
         if (asm_tpl) free(asm_tpl);  /* empty template: barrier path, no payload */

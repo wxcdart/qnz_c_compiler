@@ -971,13 +971,13 @@ int compile_object_single(CompileOptions *opts, const char *input,
 
     /* Enable assembly emission if requested */
     if (opts->emit_asm) {
-        comp->emit_asm = 1;
+        comp->asm_st.emit = 1;
         /* Open output file for assembly (source.c -> source.s) */
         static char out_buf[512];
         const char *out_path = derive_default_output(input, output, ".s",
                                                      out_buf, sizeof(out_buf));
-        comp->asm_out = fopen(out_path, "w");
-        if (!comp->asm_out) {
+        comp->asm_st.out = fopen(out_path, "w");
+        if (!comp->asm_st.out) {
             perror("fopen");
             free(lto_prep_copy);
             zero_cc_compiler_free(comp);
@@ -985,9 +985,9 @@ int compile_object_single(CompileOptions *opts, const char *input,
         }
         if (comp->isa == ISA_AARCH32) {
             if (comp->is_thumb) {
-                fprintf(comp->asm_out, "\t.syntax\tunified\n\t.thumb\n");
+                fprintf(comp->asm_st.out, "\t.syntax\tunified\n\t.thumb\n");
             } else {
-                fprintf(comp->asm_out, "\t.arch\tarmv7ve\n\t.fpu\tvfpv3-d16\n");
+                fprintf(comp->asm_st.out, "\t.arch\tarmv7ve\n\t.fpu\tvfpv3-d16\n");
             }
         }
         if (opts->verbose) {

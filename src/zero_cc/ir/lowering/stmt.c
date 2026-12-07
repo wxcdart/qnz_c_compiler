@@ -465,19 +465,19 @@ static bool zc_asm_expr_is_lvalue(const ZeroCCASTNode *node) {
 /* Record an asm operand temp (no_spill) with optional fixed-register
  * pre-coloring for the current function. */
 static void zc_asm_record_operand_temp(ZeroCCCompiler *c, int temp, int fixed_reg) {
-    if (c->asm_operand_count >= c->asm_operand_cap) {
-        size_t ncap = c->asm_operand_cap ? c->asm_operand_cap * 2 : 16;
-        int *nt = realloc(c->asm_operand_temps, ncap * sizeof(int));
+    if (c->asm_st.operand_count >= c->asm_st.operand_cap) {
+        size_t ncap = c->asm_st.operand_cap ? c->asm_st.operand_cap * 2 : 16;
+        int *nt = realloc(c->asm_st.operand_temps, ncap * sizeof(int));
         if (!nt) return;
-        int *nr = realloc(c->asm_fixed_regs, ncap * sizeof(int));
+        int *nr = realloc(c->asm_st.fixed_regs, ncap * sizeof(int));
         if (!nr) { free(nt); return; }
-        c->asm_operand_temps = nt;
-        c->asm_fixed_regs = nr;
-        c->asm_operand_cap = ncap;
+        c->asm_st.operand_temps = nt;
+        c->asm_st.fixed_regs = nr;
+        c->asm_st.operand_cap = ncap;
     }
-    c->asm_operand_temps[c->asm_operand_count] = temp;
-    c->asm_fixed_regs[c->asm_operand_count] = fixed_reg;
-    c->asm_operand_count++;
+    c->asm_st.operand_temps[c->asm_st.operand_count] = temp;
+    c->asm_st.fixed_regs[c->asm_st.operand_count] = fixed_reg;
+    c->asm_st.operand_count++;
 }
 
 /* GNU inline asm (Sprint 135, Phase 1: x86-64 AOT text path).
@@ -485,10 +485,10 @@ static void zc_asm_record_operand_temp(ZeroCCCompiler *c, int temp, int fixed_re
  * x86 fixed-register letters a/b/c/d/S/D. Clobbers: "memory", "cc" and
  * GPR names. Everything else is a clean reject with a clean diagnostic. */
 static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
-    if (node->int_val < 0 || (size_t)node->int_val >= c->asm_stmt_count) return;
-    ZeroCCAsmStmt *as = &c->asm_stmts[node->int_val];
+    if (node->int_val < 0 || (size_t)node->int_val >= c->asm_st.stmt_count) return;
+    ZeroCCAsmStmt *as = &c->asm_st.stmts[node->int_val];
 
-    if (!c->emit_asm && !BE(c)->core.emit_inline_asm_mc) {
+    if (!c->asm_st.emit && !BE(c)->core.emit_inline_asm_mc) {
         diag_report_error_at_token(c,
             "inline asm machine-code emission is not supported on this target");
         c->had_error = 1;

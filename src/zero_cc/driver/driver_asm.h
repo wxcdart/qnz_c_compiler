@@ -10,20 +10,20 @@
 #include "zero_cc/types/global_vars.h"
 
 static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
-    if (!comp->asm_out) return;
+    if (!comp->asm_st.out) return;
 
     /* Emit .rodata if present */
     if (comp->rodata_section.length > 0) {
-        fprintf(comp->asm_out, "\t.section\t.rodata\n");
+        fprintf(comp->asm_st.out, "\t.section\t.rodata\n");
         if (comp->isa == ISA_AARCH64) {
-            fprintf(comp->asm_out, "\t.align\t3\n");
+            fprintf(comp->asm_st.out, "\t.align\t3\n");
         } else {
-            fprintf(comp->asm_out, "\t.p2align\t3\n");
+            fprintf(comp->asm_st.out, "\t.p2align\t3\n");
         }
-        fprintf(comp->asm_out, ".Lrodata:\n");
+        fprintf(comp->asm_st.out, ".Lrodata:\n");
         const uint8_t *ro = (const uint8_t *)comp->rodata_section.data;
         for (size_t i = 0; i < comp->rodata_section.length; i++) {
-            fprintf(comp->asm_out, "\t.byte\t0x%02x\n", ro[i]);
+            fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", ro[i]);
         }
     }
 
@@ -37,8 +37,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
         }
     }
     if (has_data || comp->data_section.length > 0) {
-        fprintf(comp->asm_out, "\t.section\t.data\n");
-        fprintf(comp->asm_out, ".Lzc_data_start:\n");
+        fprintf(comp->asm_st.out, "\t.section\t.data\n");
+        fprintf(comp->asm_st.out, ".Lzc_data_start:\n");
         const uint8_t *data_buf = (const uint8_t *)comp->data_section.data;
         size_t data_len = comp->data_section.length;
         size_t cur_offset = 0;
@@ -60,7 +60,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             if (gv->data_offset > cur_offset && cur_offset < data_len) {
                 size_t pad = (gv->data_offset <= data_len) ? (gv->data_offset - cur_offset) : (data_len - cur_offset);
                 for (size_t b = 0; b < pad; b++) {
-                    fprintf(comp->asm_out, "\t.byte\t0x%02x\n", data_buf[cur_offset + b]);
+                    fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", data_buf[cur_offset + b]);
                 }
                 cur_offset += pad;
             }
@@ -70,27 +70,27 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             if (comp->isa == ISA_AARCH64) {
                 int p2 = 0;
                 while ((1ULL << p2) < align) p2++;
-                fprintf(comp->asm_out, "\t.align\t%d\n", p2);
+                fprintf(comp->asm_st.out, "\t.align\t%d\n", p2);
             } else {
                 int p2 = 0;
                 while ((1ULL << p2) < align) p2++;
-                fprintf(comp->asm_out, "\t.p2align\t%d\n", p2);
+                fprintf(comp->asm_st.out, "\t.p2align\t%d\n", p2);
             }
 
             /* Visibility / symbol label */
             if (gv->section[0]) {
-                fprintf(comp->asm_out, "\t.section\t%s,\"aw\",@progbits\n", gv->section);
+                fprintf(comp->asm_st.out, "\t.section\t%s,\"aw\",@progbits\n", gv->section);
             } else if (comp->data_sections) {
                 if (gv->type.is_const) {
-                    fprintf(comp->asm_out, "\t.section\t.rodata.%s,\"a\",@progbits\n", gv->name);
+                    fprintf(comp->asm_st.out, "\t.section\t.rodata.%s,\"a\",@progbits\n", gv->name);
                 } else {
-                    fprintf(comp->asm_out, "\t.section\t.data.%s,\"aw\",@progbits\n", gv->name);
+                    fprintf(comp->asm_st.out, "\t.section\t.data.%s,\"aw\",@progbits\n", gv->name);
                 }
             }
             if (!gv->is_static) {
-                fprintf(comp->asm_out, "\t.globl\t%s\n", gv->name);
+                fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
             }
-            fprintf(comp->asm_out, "%s:\n", gv->name);
+            fprintf(comp->asm_st.out, "%s:\n", gv->name);
 
             /* Emit bytes / relocations */
             size_t var_end = gv->data_offset + gv->size;
@@ -109,7 +109,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                 size_t rel_sz = (matching_reloc && matching_reloc->target_kind == 6 && matching_reloc->rodata_offset == 4) ? 4 : 8;
                 if (matching_reloc && byte_pos + rel_sz <= var_end) {
                     if (matching_reloc->target_kind == 0) {
-                        fprintf(comp->asm_out, "\t.quad\t.Lrodata+%zu\n",
+                        fprintf(comp->asm_st.out, "\t.quad\t.Lrodata+%zu\n",
                                 matching_reloc->rodata_offset + matching_reloc->target_data_offset);
                     } else if (matching_reloc->target_kind == 1 &&
                                matching_reloc->target_global_idx >= 0 &&
@@ -124,45 +124,45 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                                        matching_reloc->target_data_offset -
                                        comp->global_vars[matching_reloc->target_global_idx].data_offset;
                         if (extra > 0)
-                            fprintf(comp->asm_out, "\t.quad\t%s+%zu\n", tgt_name, extra);
+                            fprintf(comp->asm_st.out, "\t.quad\t%s+%zu\n", tgt_name, extra);
                         else
-                            fprintf(comp->asm_out, "\t.quad\t%s\n", tgt_name);
+                            fprintf(comp->asm_st.out, "\t.quad\t%s\n", tgt_name);
                     } else if (matching_reloc->target_kind == 2 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* External symbol (undefined in this TU). */
-                        fprintf(comp->asm_out, "\t.quad\t%s\n",
+                        fprintf(comp->asm_st.out, "\t.quad\t%s\n",
                                 matching_reloc->target_extern_name);
                     } else if (matching_reloc->target_kind == 3 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* Function symbol - a function pointer initializer
                          * (`int (*fp)(void) = foo;` / `{&f}`) needs a
                          * reloc against the function, not a literal 0. */
-                        fprintf(comp->asm_out, "\t.quad\t%s\n",
+                        fprintf(comp->asm_st.out, "\t.quad\t%s\n",
                                 matching_reloc->target_extern_name);
                     } else if (matching_reloc->target_kind == 5 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* Code label symbol (&&label) */
-                        fprintf(comp->asm_out, "\t.quad\t%s\n",
+                        fprintf(comp->asm_st.out, "\t.quad\t%s\n",
                                 matching_reloc->target_extern_name);
                     } else if (matching_reloc->target_kind == 6 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* Code label difference (.L1 - .L2) */
                         if (rel_sz == 4) {
-                            fprintf(comp->asm_out, "\t.long\t%s\n",
+                            fprintf(comp->asm_st.out, "\t.long\t%s\n",
                                     matching_reloc->target_extern_name);
                         } else {
-                            fprintf(comp->asm_out, "\t.quad\t%s\n",
+                            fprintf(comp->asm_st.out, "\t.quad\t%s\n",
                                     matching_reloc->target_extern_name);
                         }
                     } else {
-                        fprintf(comp->asm_out, "\t.quad\t0\n");
+                        fprintf(comp->asm_st.out, "\t.quad\t0\n");
                     }
                     byte_pos += rel_sz;
                 } else if (byte_pos < data_len) {
-                    fprintf(comp->asm_out, "\t.byte\t0x%02x\n", data_buf[byte_pos]);
+                    fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", data_buf[byte_pos]);
                     byte_pos++;
                 } else {
-                    fprintf(comp->asm_out, "\t.byte\t0x00\n");
+                    fprintf(comp->asm_st.out, "\t.byte\t0x00\n");
                     byte_pos++;
                 }
             }
@@ -183,12 +183,12 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                     }
                 }
                 if (mr4 && b + 8 <= data_len) {
-                    fprintf(comp->asm_out, "\t.quad\t.Lzc_data_start+%zu\n",
+                    fprintf(comp->asm_st.out, "\t.quad\t.Lzc_data_start+%zu\n",
                             mr4->target_data_offset);
                     b += 7;
                     continue;
                 }
-                fprintf(comp->asm_out, "\t.byte\t0x%02x\n", data_buf[b]);
+                fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", data_buf[b]);
             }
         }
     }
@@ -204,9 +204,9 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
     }
     if (has_bss) {
         if (comp->isa == ISA_AARCH64) {
-            fprintf(comp->asm_out, "\t.section\t.bss,\"aw\",@nobits\n");
+            fprintf(comp->asm_st.out, "\t.section\t.bss,\"aw\",@nobits\n");
         } else {
-            fprintf(comp->asm_out, "\t.section\t.bss\n");
+            fprintf(comp->asm_st.out, "\t.section\t.bss\n");
         }
         for (size_t i = 0; i < comp->global_var_count; i++) {
             ZeroCCGlobalVar *gv = &comp->global_vars[i];
@@ -216,22 +216,22 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             if (comp->isa == ISA_AARCH64) {
                 int p2 = 0;
                 while ((1ULL << p2) < align) p2++;
-                fprintf(comp->asm_out, "\t.align\t%d\n", p2);
+                fprintf(comp->asm_st.out, "\t.align\t%d\n", p2);
             } else {
                 int p2 = 0;
                 while ((1ULL << p2) < align) p2++;
-                fprintf(comp->asm_out, "\t.p2align\t%d\n", p2);
+                fprintf(comp->asm_st.out, "\t.p2align\t%d\n", p2);
             }
             if (gv->section[0]) {
-                fprintf(comp->asm_out, "\t.section\t%s,\"aw\",@nobits\n", gv->section);
+                fprintf(comp->asm_st.out, "\t.section\t%s,\"aw\",@nobits\n", gv->section);
             } else if (comp->data_sections) {
-                fprintf(comp->asm_out, "\t.section\t.bss.%s,\"aw\",@nobits\n", gv->name);
+                fprintf(comp->asm_st.out, "\t.section\t.bss.%s,\"aw\",@nobits\n", gv->name);
             }
             if (!gv->is_static) {
-                fprintf(comp->asm_out, "\t.globl\t%s\n", gv->name);
+                fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
             }
-            fprintf(comp->asm_out, "%s:\n", gv->name);
-            fprintf(comp->asm_out, "\t.zero\t%zu\n", gv->size + (comp->sanitize_address ? 32 : 0));
+            fprintf(comp->asm_st.out, "%s:\n", gv->name);
+            fprintf(comp->asm_st.out, "\t.zero\t%zu\n", gv->size + (comp->sanitize_address ? 32 : 0));
         }
     }
 
@@ -243,59 +243,59 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
         const uint8_t *tdata = (const uint8_t *)comp->tls_data_section.data;
         size_t tdata_len = comp->tls_data_section.length;
         size_t emitted = 0;
-        fprintf(comp->asm_out, "\t.section\t.tdata,\"awT\",@progbits\n");
+        fprintf(comp->asm_st.out, "\t.section\t.tdata,\"awT\",@progbits\n");
         for (size_t i = 0; i < comp->global_var_count; i++) {
             ZeroCCGlobalVar *gv = &comp->global_vars[i];
             if (!gv->is_tls || !gv->name[0]) continue;
             if (gv->data_offset >= tdata_len) continue;
             if (gv->data_offset > emitted) {
                 for (size_t b = emitted; b < gv->data_offset && b < tdata_len; b++) {
-                    fprintf(comp->asm_out, "\t.byte\t0x%02x\n", tdata[b]);
+                    fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", tdata[b]);
                 }
                 emitted = gv->data_offset;
             }
             size_t talign = gv->type.align ? gv->type.align : 8;
             int tp2 = 0;
             while ((1u << tp2) < talign) tp2++;
-            fprintf(comp->asm_out, "\t.p2align\t%d\n", tp2);
+            fprintf(comp->asm_st.out, "\t.p2align\t%d\n", tp2);
             if (!gv->is_static) {
-                fprintf(comp->asm_out, "\t.globl\t%s\n", gv->name);
+                fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
             }
-            fprintf(comp->asm_out, "%s:\n", gv->name);
+            fprintf(comp->asm_st.out, "%s:\n", gv->name);
             for (size_t b = 0; b < gv->size && emitted + b < tdata_len; b++) {
-                fprintf(comp->asm_out, "\t.byte\t0x%02x\n", tdata[emitted + b]);
+                fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", tdata[emitted + b]);
             }
             emitted += gv->size;
         }
         if (comp->tls_bss_size > 0) {
             size_t tbss_off = 0;
-            fprintf(comp->asm_out, "\t.section\t.tbss,\"aw\",@nobits\n");
+            fprintf(comp->asm_st.out, "\t.section\t.tbss,\"aw\",@nobits\n");
             for (size_t i = 0; i < comp->global_var_count; i++) {
                 ZeroCCGlobalVar *gv = &comp->global_vars[i];
                 if (!gv->is_tls || !gv->name[0]) continue;
                 if (gv->data_offset < tdata_len) continue;
                 size_t boff = gv->data_offset - tdata_len;
                 if (boff > tbss_off) {
-                    fprintf(comp->asm_out, "\t.space\t%zu\n", boff - tbss_off);
+                    fprintf(comp->asm_st.out, "\t.space\t%zu\n", boff - tbss_off);
                     tbss_off = boff;
                 }
                 size_t talign = gv->type.align ? gv->type.align : 8;
                 int tp2 = 0;
                 while ((1u << tp2) < talign) tp2++;
-                fprintf(comp->asm_out, "\t.p2align\t%d\n", tp2);
+                fprintf(comp->asm_st.out, "\t.p2align\t%d\n", tp2);
                 if (!gv->is_static) {
-                    fprintf(comp->asm_out, "\t.globl\t%s\n", gv->name);
+                    fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
                 }
-                fprintf(comp->asm_out, "%s:\n", gv->name);
-                fprintf(comp->asm_out, "\t.space\t%zu\n", gv->size);
+                fprintf(comp->asm_st.out, "%s:\n", gv->name);
+                fprintf(comp->asm_st.out, "\t.space\t%zu\n", gv->size);
                 tbss_off += gv->size;
             }
         }
     }
 
-    fprintf(comp->asm_out, "\t.text\n");
-    fclose(comp->asm_out);
-    comp->asm_out = NULL;
+    fprintf(comp->asm_st.out, "\t.text\n");
+    fclose(comp->asm_st.out);
+    comp->asm_st.out = NULL;
 }
 
 #endif /* ZERO_CC_DRIVER_DRIVER_ASM_H */

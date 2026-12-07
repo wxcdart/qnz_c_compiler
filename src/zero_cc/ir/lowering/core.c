@@ -208,8 +208,8 @@ static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
             break;
         case NODE_ASM: {
             /* Sprint 135: operand expressions live in the asm payload */
-            if (n->int_val >= 0 && (size_t)n->int_val < c->asm_stmt_count) {
-                ZeroCCAsmStmt *as = &c->asm_stmts[n->int_val];
+            if (n->int_val >= 0 && (size_t)n->int_val < c->asm_st.stmt_count) {
+                ZeroCCAsmStmt *as = &c->asm_st.stmts[n->int_val];
                 for (int i = 0; i < as->out_count; i++) {
                     zc_prescan_visit(c, arena, as->out_exprs[i]);
                 }
@@ -409,7 +409,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     c->lowering.vla.vla_count = 0;
 
     /* Sprint 135: per-function inline-asm operand temp lists */
-    c->asm_operand_count = 0;
+    c->asm_st.operand_count = 0;
     c->lowering.vla.block_depth = 0;
     c->lowering.vla.loop_depth = 0;
 
@@ -1817,7 +1817,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     /* Emit machine code or assembly from IR with allocated registers */
-    if (c->emit_asm) {
+    if (c->asm_st.emit) {
         /* For assembly: emit function label, then prologue, then IR (param saves in IR) */
         emit_function_label_asm(c);
         emit_prologue_asm(c, alloc_frame_size);
@@ -1850,9 +1850,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         /* AddressSanitizer: unpoison stack frame before leave */
         size_t fsize = alloc_frame_size;
         size_t shadow_bytes = (fsize + 7) / 8;
-        if (c->emit_asm) {
-            FILE *out = c->asm_out ? c->asm_out : stdout;
-            uint32_t seq = c->asm_san_check_seq++;
+        if (c->asm_st.emit) {
+            FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
+            uint32_t seq = c->asm_st.san_check_seq++;
             if (c->isa == ISA_X86_64) {
                 fprintf(out, "\t# AddressSanitizer: unpoison stack frame\n");
                 fprintf(out, "\tmovq\t%%rbp, %%r11\n");
@@ -2088,7 +2088,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             zero_cc_emit_u32(&c->text_section, 0xE8BD0003u);
         }
     }
-    if (!c->emit_asm && c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_check) {
+    if (!c->asm_st.emit && c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_check) {
         BE(c)->core.emit_stack_guard_check(c, c->lowering.canary_stack_off);
     }
     BE(c)->core.emit_leave(c);

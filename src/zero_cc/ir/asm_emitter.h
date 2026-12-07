@@ -42,7 +42,7 @@ void emit_function_label_asm(ZeroCCCompiler *c);
  *   spill_base_offset - Base offset for spilled temporaries (may be unused)
  *
  * Output:
- *   Assembly is written to c->asm_out if set, otherwise to stdout.
+ *   Assembly is written to c->asm_st.out if set, otherwise to stdout.
  */
 void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset);
 
@@ -58,7 +58,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset);
  *   frame_size   - Total 16-byte aligned stack frame size
  *
  * Output:
- *   Assembly is written to c->asm_out if set, otherwise to stdout.
+ *   Assembly is written to c->asm_st.out if set, otherwise to stdout.
  */
 void emit_prologue_asm(ZeroCCCompiler *c, size_t frame_size);
 

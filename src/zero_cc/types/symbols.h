@@ -42,6 +42,35 @@ typedef struct ZeroCCJitState {
     char **argv;                          /* JIT main argv */
 } ZeroCCJitState;
 
+/* Sprint 384: assembly output and inline-asm state, grouped out of ZeroCCCompiler. */
+typedef struct ZeroCCAsmState {
+    bool emit;                             /* Emit assembly (-S flag) */
+    FILE *out;                             /* Assembly output file (NULL = stdout) */
+    /* AOT text path: OP_CALL sequence counter for the current function's
+     * emit pass - indexes the lowering ir_ctx per-call tables
+     * (call_fp_spills / call_range_*) that the call emitters read. */
+    int call_seq;
+    uint32_t san_check_seq;
+    /* GNU __asm__ statement payloads (Sprint 135): the parser appends one
+     * ZeroCCAsmStmt per non-empty template; NODE_ASM.int_val indexes this
+     * array. Freed with the compiler. */
+    ZeroCCAsmStmt *stmts;
+    size_t stmt_count;
+    size_t stmt_cap;
+    /* File-scope inline asm templates (Sprint 138, Phase 4) */
+    char **file_scope;
+    size_t file_scope_count;
+    size_t file_scope_cap;
+    /* Inline-asm operand temps for the function being lowered (Sprint 135).
+     * Parallel lists, reset per function: operand temps are marked no_spill
+     * in LRA (the template references them at the OP_ASM site), and a fixed
+     * constraint (a/b/c/d/S/D) pre-colors them to the pool index. */
+    int *operand_temps;
+    int *fixed_regs;
+    size_t operand_count;
+    size_t operand_cap;
+} ZeroCCAsmState;
+
 /* Sprint 383: DWARF debug info state, grouped out of ZeroCCCompiler. */
 typedef struct ZeroCCDwarfState {
     int enabled;                           /* 1 = emit DWARF debug info (-g) */
@@ -345,8 +374,6 @@ typedef struct ZeroCCCompiler {
     /* Debug flags */
     bool dump_ir;  /* Dump IR after lowering */
     bool dump_cfg; /* Dump CFG after lowering (-dump-cfg) */
-    bool emit_asm; /* Emit assembly (-S flag) */
-    FILE *asm_out; /* Assembly output file (NULL = stdout) */
     ZeroCCDwarfState dwarf;                /* DWARF debug info state (-g) */
     int function_sections;                 /* -ffunction-sections: emit each function in .text.<name> */
     int data_sections;                     /* -fdata-sections: emit each global var in .data/.bss/.rodata.<name> */
@@ -365,11 +392,7 @@ typedef struct ZeroCCCompiler {
     const char *comp_dir;                  /* Current compilation directory */
     uint32_t current_line;                 /* Current source line during lowering */
     uint16_t current_col;                  /* Current source column during lowering */
-    /* AOT text path: OP_CALL sequence counter for the current function's
-     * emit pass - indexes the lowering ir_ctx per-call tables
-     * (call_fp_spills / call_range_*) that the call emitters read. */
-    int asm_call_seq;
-    uint32_t asm_san_check_seq;
+    ZeroCCAsmState asm_st;                 /* assembly output and inline-asm state */
 
     /* CFG layer cache (Sprint 35 Phase 2): lazily built view over the IR,
      * invalidated whenever cfg_version is bumped (ir_reset, optimizer
@@ -415,13 +438,6 @@ typedef struct ZeroCCCompiler {
     /* IR arena - dynamic instruction buffer */
     IRArena ir_arena;              /* IR instruction arena */
 
-    /* GNU __asm__ statement payloads (Sprint 135): the parser appends one
-     * ZeroCCAsmStmt per non-empty template; NODE_ASM.int_val indexes this
-     * array. Freed with the compiler. */
-    ZeroCCAsmStmt *asm_stmts;
-    size_t asm_stmt_count;
-    size_t asm_stmt_cap;
-
     /* binary128 literal patterns (x86-64 quad model): the parser
      * interns the correctly-rounded 128-bit pattern of each Q- or
      * f128/f64x-suffixed float literal (the lexer's double is not
@@ -430,20 +446,6 @@ typedef struct ZeroCCCompiler {
     uint64_t (*quad_consts)[2];
     size_t quad_const_count;
     size_t quad_const_cap;
-
-    /* File-scope inline asm templates (Sprint 138, Phase 4) */
-    char **file_scope_asm;
-    size_t file_scope_asm_count;
-    size_t file_scope_asm_cap;
-
-    /* Inline-asm operand temps for the function being lowered (Sprint 135).
-     * Parallel lists, reset per function: operand temps are marked no_spill
-     * in LRA (the template references them at the OP_ASM site), and a fixed
-     * constraint (a/b/c/d/S/D) pre-colors them to the pool index. */
-    int *asm_operand_temps;
-    int *asm_fixed_regs;
-    size_t asm_operand_count;
-    size_t asm_operand_cap;
 
     /* Translation-unit level AST arena for inlinable functions */
     void *tu_ast_arena;

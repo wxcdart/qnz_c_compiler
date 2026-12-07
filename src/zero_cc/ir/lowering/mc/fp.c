@@ -24,8 +24,8 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
 
             case OP_CVTTSD2SI:
                 if (instr->imm == 1) {   /* double -> _Float16 bits */
-                    if (c->emit_asm && BE(c)->core.emit_fp_cvtd2h_asm) BE(c)->core.emit_fp_cvtd2h_asm(c, phys_dst, phys_src1, c->asm_out);
-                    else if (!c->emit_asm && BE(c)->core.emit_fp_cvtd2h) BE(c)->core.emit_fp_cvtd2h(c, phys_dst, phys_src1);
+                    if (c->asm_st.emit && BE(c)->core.emit_fp_cvtd2h_asm) BE(c)->core.emit_fp_cvtd2h_asm(c, phys_dst, phys_src1, c->asm_st.out);
+                    else if (!c->asm_st.emit && BE(c)->core.emit_fp_cvtd2h) BE(c)->core.emit_fp_cvtd2h(c, phys_dst, phys_src1);
                     else { c->had_error = true; snprintf(c->error_msg, sizeof(c->error_msg), "_Float16 is not supported on this target"); }
                     break;
                 }
@@ -36,8 +36,8 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
 
             case OP_CVTSI2SD:
                 if (instr->imm == 1) {   /* _Float16 bits -> double */
-                    if (c->emit_asm && BE(c)->core.emit_fp_cvth2d_asm) BE(c)->core.emit_fp_cvth2d_asm(c, phys_dst, phys_src1, c->asm_out);
-                    else if (!c->emit_asm && BE(c)->core.emit_fp_cvth2d) BE(c)->core.emit_fp_cvth2d(c, phys_dst, phys_src1);
+                    if (c->asm_st.emit && BE(c)->core.emit_fp_cvth2d_asm) BE(c)->core.emit_fp_cvth2d_asm(c, phys_dst, phys_src1, c->asm_st.out);
+                    else if (!c->asm_st.emit && BE(c)->core.emit_fp_cvth2d) BE(c)->core.emit_fp_cvth2d(c, phys_dst, phys_src1);
                     else { c->had_error = true; snprintf(c->error_msg, sizeof(c->error_msg), "_Float16 is not supported on this target"); }
                     break;
                 }
@@ -125,37 +125,37 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_VCVT_SI2SS:
-                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_vcvt_si2ss_asm)) {
-                    BE(c)->rvv->emit_vcvt_si2ss_asm(c, phys_dst, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsi2ss)) {
+                if (c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_vcvt_si2ss_asm)) {
+                    BE(c)->rvv->emit_vcvt_si2ss_asm(c, phys_dst, phys_src1, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsi2ss)) {
                     BE(c)->simd128->emit_cvtsi2ss(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_VCVT_SS2SI:
-                if (c->emit_asm && (BE(c)->rvv && BE(c)->rvv->emit_vcvt_ss2si_asm)) {
-                    BE(c)->rvv->emit_vcvt_ss2si_asm(c, phys_dst, phys_src1, c->asm_out);
+                if (c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_vcvt_ss2si_asm)) {
+                    BE(c)->rvv->emit_vcvt_ss2si_asm(c, phys_dst, phys_src1, c->asm_st.out);
                 }
                 break;
 
             case OP_CVTSS2SD:
-                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtss2sd_asm)) {
-                    BE(c)->simd128->emit_cvtss2sd_asm(c, phys_dst, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtss2sd)) {
+                if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_cvtss2sd_asm)) {
+                    BE(c)->simd128->emit_cvtss2sd_asm(c, phys_dst, phys_src1, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_cvtss2sd)) {
                     BE(c)->simd128->emit_cvtss2sd(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_CVTSD2SS:
-                if (c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsd2ss_asm)) {
-                    BE(c)->simd128->emit_cvtsd2ss_asm(c, phys_dst, phys_src1, c->asm_out);
-                } else if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsd2ss)) {
+                if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsd2ss_asm)) {
+                    BE(c)->simd128->emit_cvtsd2ss_asm(c, phys_dst, phys_src1, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_cvtsd2ss)) {
                     BE(c)->simd128->emit_cvtsd2ss(c, phys_dst, phys_src1);
                 }
                 break;
 
             case OP_CVTTSD2SS:
-                if (!c->emit_asm && (BE(c)->simd128 && BE(c)->simd128->emit_cvttsd2ss)) {
+                if (!c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_cvttsd2ss)) {
                     BE(c)->simd128->emit_cvttsd2ss(c, phys_dst, phys_src1);
                 }
                 break;

@@ -26,7 +26,7 @@ bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, int cidx) {
 
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                   int32_t spill_base_offset, int *call_idx) {
-    if (!c->emit_asm && (BE(c)->simd256 && BE(c)->simd256->emit_v256_zeroupper) && zc_call_wants_vzeroupper(c, *call_idx))
+    if (!c->asm_st.emit && (BE(c)->simd256 && BE(c)->simd256->emit_v256_zeroupper) && zc_call_wants_vzeroupper(c, *call_idx))
         BE(c)->simd256->emit_v256_zeroupper(c);
     /* Extract function name from imm64 (stored as pointer during lowering) */
     const char *fn_name = (const char *)(intptr_t)instr->imm64;

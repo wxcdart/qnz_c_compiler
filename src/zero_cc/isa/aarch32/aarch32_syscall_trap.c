@@ -186,7 +186,7 @@ void aarch32_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, 
     }
 }
 void aarch32_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b, int width, int op, FILE *out) {
-    uint32_t check_id = c->asm_san_check_seq++;
+    uint32_t check_id = c->asm_st.san_check_seq++;
     if (op == ZC_OVF_OP_ADD || op == ZC_OVF_OP_SUB) {
         fprintf(out, "\teor\tr12, %s, %s\n", aarch32_get_hw_reg_name(res), aarch32_get_hw_reg_name(a));
         fprintf(out, "\teor\tr9, %s, %s\n", aarch32_get_hw_reg_name(res), aarch32_get_hw_reg_name(b));
@@ -279,7 +279,7 @@ void aarch32_emit_asan_check(ZeroCCCompiler *c, int phys, int size, int is_write
 
 void aarch32_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out) {
     const char *reg = aarch32_get_hw_reg_name(phys);
-    uint32_t check_id = c->asm_san_check_seq++;
+    uint32_t check_id = c->asm_st.san_check_seq++;
     fprintf(out, "\t@ AddressSanitizer memory access check\n");
     fprintf(out, "\tlsr\tr12, %s, #3\n", reg);
     fprintf(out, "\tmovw\tr9, #:lower16:__asan_shadow_offset\n");

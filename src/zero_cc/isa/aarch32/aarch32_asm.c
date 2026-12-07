@@ -9,7 +9,7 @@ static void aarch32_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t
 static void aarch32_emit_lea_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 
 static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
-    FILE *out = c->asm_out ? c->asm_out : stdout;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
                              ? &c->functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
@@ -81,7 +81,7 @@ static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     }
 }
 static void aarch32_emit_epilogue_asm(ZeroCCCompiler *c) {
-    FILE *out = c->asm_out ? c->asm_out : stdout;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
                              ? &c->functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;

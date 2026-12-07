@@ -145,7 +145,7 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
         return;
     }
 
-    bool has_opaque = (c->file_scope_asm_count > 0);
+    bool has_opaque = (c->asm_st.file_scope_count > 0);
 
     /* 1. Seed root functions */
     for (size_t fi = 0; fi < c->function_count; fi++) {
@@ -695,19 +695,19 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         c->token_pos++;
                     }
                     if (asm_buf) {
-                        /* Record in c->file_scope_asm */
-                        if (c->file_scope_asm_count >= c->file_scope_asm_cap) {
-                            size_t ncap = c->file_scope_asm_cap ? c->file_scope_asm_cap * 2 : 8;
-                            c->file_scope_asm = (char **)realloc(c->file_scope_asm, ncap * sizeof(char *));
-                            c->file_scope_asm_cap = ncap;
+                        /* Record in c->asm_st.file_scope */
+                        if (c->asm_st.file_scope_count >= c->asm_st.file_scope_cap) {
+                            size_t ncap = c->asm_st.file_scope_cap ? c->asm_st.file_scope_cap * 2 : 8;
+                            c->asm_st.file_scope = (char **)realloc(c->asm_st.file_scope, ncap * sizeof(char *));
+                            c->asm_st.file_scope_cap = ncap;
                         }
-                        c->file_scope_asm[c->file_scope_asm_count++] = asm_buf;
+                        c->asm_st.file_scope[c->asm_st.file_scope_count++] = asm_buf;
                         /* Emit to .s if open */
-                        if (c->asm_out) {
-                            fprintf(c->asm_out, "#APP\n\t%s\n#NO_APP\n", asm_buf);
-                        } else if (!c->emit_asm && BE(c)->core.emit_filescope_asm_mc) {
+                        if (c->asm_st.out) {
+                            fprintf(c->asm_st.out, "#APP\n\t%s\n#NO_APP\n", asm_buf);
+                        } else if (!c->asm_st.emit && BE(c)->core.emit_filescope_asm_mc) {
                             BE(c)->core.emit_filescope_asm_mc(c, asm_buf);
-                        } else if (!c->emit_asm) {
+                        } else if (!c->asm_st.emit) {
                             fprintf(stderr, "zerocc: warning: file-scope asm() is not supported by the raw binary emitter for this target; use -S with a system assembler\n");
                         }
                     }

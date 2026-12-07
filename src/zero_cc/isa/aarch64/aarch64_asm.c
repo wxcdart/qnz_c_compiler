@@ -50,7 +50,7 @@ static void aarch64_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t
 static void aarch64_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 static void aarch64_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     if (c->lowering.is_frameless) return;
-    FILE *out = c->asm_out ? c->asm_out : stdout;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
 
     size_t aligned_sz = (stack_size + 15) & ~((size_t)15);
 
@@ -188,7 +188,7 @@ static void aarch64_emit_stack_guard_check_asm(ZeroCCCompiler *c, int32_t slot_o
 
 /* Epilogue: restore callee-saved, mov sp, x29, ldp x29, x30, [sp], #16, ret */
 static void aarch64_emit_epilogue_asm(ZeroCCCompiler *c) {
-    FILE *out = c->asm_out ? c->asm_out : stdout;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     if (c->lowering.is_frameless) {
         fprintf(out, "\tret\n");
         return;

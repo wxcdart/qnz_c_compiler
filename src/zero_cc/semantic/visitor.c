@@ -878,8 +878,8 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
              * then inputs - source order) so their types are available to
              * the lowering's constraint/width checks. */
             if (ctx->compiler && node->int_val >= 0 &&
-                (size_t)node->int_val < ctx->compiler->asm_stmt_count) {
-                ZeroCCAsmStmt *as = &ctx->compiler->asm_stmts[node->int_val];
+                (size_t)node->int_val < ctx->compiler->asm_st.stmt_count) {
+                ZeroCCAsmStmt *as = &ctx->compiler->asm_st.stmts[node->int_val];
                 for (int i = 0; i < as->out_count; i++) {
                     (void)sem_analyze_ref(ctx, as->out_exprs[i]);
                 }

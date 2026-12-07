@@ -69,10 +69,10 @@ typedef enum {
     NODE_RETURN,      /* left = expr (optional) */
     NODE_DECL,        /* var / func declaration: left = init, str_val = name */
     /* GNU inline asm statement (Sprint 135): int_val = index into
-     * c->asm_stmts (the ZeroCCAsmStmt payload: template, operands with
+     * c->asm_st.stmts (the ZeroCCAsmStmt payload: template, operands with
      * constraints, clobbers, volatile flag). Empty templates never reach
      * the AST (they lower to C-level assignments / barriers at parse time). */
-    NODE_ASM,         /* int_val = c->asm_stmts index */
+    NODE_ASM,         /* int_val = c->asm_st.stmts index */
     /* Flags for NODE_DECL: */
 #define NODE_DECL_FUNC_PROTO  (1u << 0)  /* function prototype (no body, has param list) */
 #define NODE_FLAG_FUNC_PROTO  NODE_DECL_FUNC_PROTO /* alias for backwards-compat */
@@ -153,7 +153,7 @@ typedef struct ZeroCCASTNode {
 } ZeroCCASTNode;
 
 /* GNU __asm__ payload (Sprint 135). One per non-empty-template asm statement;
- * referenced by NODE_ASM.int_val (index into c->asm_stmts). The parser fills
+ * referenced by NODE_ASM.int_val (index into c->asm_st.stmts). The parser fills
  * this in; the lowering (lowering/stmt.c) consumes it and builds OP_ASM.
  * Constraint strings are the unquoted literal text ("=r", "0", "m", ...);
  * clobber_names hold bare clobber tokens ("memory", "cc", "rcx", ...). */

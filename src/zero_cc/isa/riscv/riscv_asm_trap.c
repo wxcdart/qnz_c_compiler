@@ -236,7 +236,7 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b,
 
 void riscv64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out) {
     const char *reg = BE(c)->core.get_hw_reg_name(phys);
-    uint32_t check_id = c->asm_san_check_seq++;
+    uint32_t check_id = c->asm_st.san_check_seq++;
     fprintf(out, "\t# AddressSanitizer memory access check\n");
     fprintf(out, "\tsrli\tt3, %s, 3\n", reg);
     fprintf(out, "\tla\tt4, __asan_shadow_offset\n");

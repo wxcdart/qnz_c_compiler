@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T11:36:25Z
+timestamp: 2026-12-07T11:43:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2395,3 +2395,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `ir-and-regalloc.md`
 - Sprint 383: ZeroCCCompiler dwarf fields grouped into c->dwarf (enabled, version, lines, line_count, line_capacity, pending_prologue_end); output unchanged
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 384: ZeroCCCompiler asm fields grouped into c->asm_st (emit, out, call_seq, san_check_seq, stmts, file_scope, operand lists); output unchanged
+
+## 2026-12-07 — Updated `inline-assembly-roadmap.md`
+- Sprint 384: c->file_scope_asm is now c->asm_st.file_scope

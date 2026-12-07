@@ -4,7 +4,7 @@ title: Integrated Inline Assembly Roadmap
 description: Architectural roadmap and design for Clang-style integrated inline assembly in ZeroCC across AOT and JIT modes.
 resource: backend/inline-asm
 tags: [inline-asm, roadmap, jit, aot, register-allocation, isa, assembly]
-timestamp: 2026-12-07T10:30:38Z
+timestamp: 2026-12-07T11:43:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -146,7 +146,7 @@ flowchart TD
 
 1. **File-Scope Inline Assembly (`__asm__("...")`)**:
    - Top-level `__asm__ [volatile] ("template"*) ;` parsed at translation unit scope.
-   - Stored in `c->file_scope_asm` and managed via `zero_cc_compiler_free`.
+   - Stored in `c->asm_st.file_scope` and managed via `zero_cc_compiler_free`.
    - AOT mode: emitted directly into `.s` assembly stream wrapped in `#APP` / `#NO_APP`.
    - JIT & raw AOT mode: backend hook `.emit_filescope_asm_mc` (`x86_emit_filescope_asm_mc`) assembles directives and instructions into `c->text_section`, skips `.globl`, `.text`, `.type` directives, extracts labels, and registers global functions in `c->functions` with appropriate text offsets so caller expressions can resolve and call them.
    - Updated prototype resolution in `compile_unit.c` so forward prototypes (`int fn();`) correctly update existing function entries registered by file-scope assembly without overwriting text offsets.

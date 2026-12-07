@@ -54,31 +54,31 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
     ir_arena_free(&c->ir_arena);
 
     /* GNU __asm__ payloads (Sprint 135) */
-    for (size_t i = 0; i < c->asm_stmt_count; i++) {
-        free((void *)c->asm_stmts[i].template_str);
+    for (size_t i = 0; i < c->asm_st.stmt_count; i++) {
+        free((void *)c->asm_st.stmts[i].template_str);
     }
-    free(c->asm_stmts);
-    c->asm_stmts = NULL;
-    c->asm_stmt_count = 0;
-    c->asm_stmt_cap = 0;
+    free(c->asm_st.stmts);
+    c->asm_st.stmts = NULL;
+    c->asm_st.stmt_count = 0;
+    c->asm_st.stmt_cap = 0;
 
     /* File-scope inline asm (Sprint 138, Phase 4) */
-    if (c->file_scope_asm) {
-        for (size_t i = 0; i < c->file_scope_asm_count; i++) {
-            free(c->file_scope_asm[i]);
+    if (c->asm_st.file_scope) {
+        for (size_t i = 0; i < c->asm_st.file_scope_count; i++) {
+            free(c->asm_st.file_scope[i]);
         }
-        free(c->file_scope_asm);
-        c->file_scope_asm = NULL;
-        c->file_scope_asm_count = 0;
-        c->file_scope_asm_cap = 0;
+        free(c->asm_st.file_scope);
+        c->asm_st.file_scope = NULL;
+        c->asm_st.file_scope_count = 0;
+        c->asm_st.file_scope_cap = 0;
     }
 
-    free(c->asm_operand_temps);
-    free(c->asm_fixed_regs);
-    c->asm_operand_temps = NULL;
-    c->asm_fixed_regs = NULL;
-    c->asm_operand_count = 0;
-    c->asm_operand_cap = 0;
+    free(c->asm_st.operand_temps);
+    free(c->asm_st.fixed_regs);
+    c->asm_st.operand_temps = NULL;
+    c->asm_st.fixed_regs = NULL;
+    c->asm_st.operand_count = 0;
+    c->asm_st.operand_cap = 0;
 
     /* Per-temp type-tag table (Sprint 118: lazy 64 KiB, indexed by temp id) */
     free(c->temp_type_tags);

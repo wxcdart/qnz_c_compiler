@@ -269,7 +269,7 @@ void aarch64_emit_clone_asm(ZeroCCCompiler *c, int arg_count, const int *arg_tem
 
 void aarch64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out) {
     const char *reg = BE(c)->core.get_hw_reg_name(phys);
-    uint32_t check_id = c->asm_san_check_seq++;
+    uint32_t check_id = c->asm_st.san_check_seq++;
     fprintf(out, "\t# AddressSanitizer memory access check\n");
     fprintf(out, "\tlsr\tx16, %s, #3\n", reg);
     fprintf(out, "\tadrp\tx17, __asan_shadow_offset\n");

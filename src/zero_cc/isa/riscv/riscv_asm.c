@@ -52,7 +52,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     bool is_isr = cur_fn && cur_fn->is_interrupt;
 
     if (c->lowering.is_frameless && !is_isr) return;
-    FILE *out = c->asm_out ? c->asm_out : stdout;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
 
     if (is_isr) {
         const char *st_op = zc_target_is_32bit(c) ? "sw" : "sd";
@@ -255,7 +255,7 @@ static void riscv_emit_return_asm(ZeroCCCompiler *c, ZeroCCFunction *cur_fn, FIL
 
 /* Epilogue: restore callee-saved, restore ra/s0, deallocate frame, ret */
 static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
-    FILE *out = c->asm_out ? c->asm_out : stdout;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     ZeroCCFunction *cur_fn = (c->function_count > 0 && c->lowering.current_func_idx < c->function_count)
                              ? &c->functions[c->lowering.current_func_idx] : NULL;
     if (c->lowering.is_frameless) {

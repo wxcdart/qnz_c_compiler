@@ -18,7 +18,7 @@
  *
  * All temp-keyed structures are remapped: the Instr temp fields (which
  * include the in-stream OP_ASM_ARG operand temps, Sprint 154),
- * c->asm_operand_temps, and the advisory per-temp type-tag
+ * c->asm_st.operand_temps, and the advisory per-temp type-tag
  * table (conflicting owners of a recycled id -> ZC_TAG_NONE, which every
  * tag consumer treats as "unknown" and falls back conservatively).
  */
