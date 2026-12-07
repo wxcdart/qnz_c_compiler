@@ -11,7 +11,8 @@
 # See docs/INCREMENTAL_BUILD_NOTES.md for details.
 
 CC ?= gcc
-CFLAGS ?= -std=gnu17 -Wall -Wextra -Isrc -Iinclude -fcommon -g -MMD -MP
+# Sprint 404: no -g by default. The static test binaries carried ~9 GB of DWARF; the symbol table (which the JIT reads via dlsym) is unaffected. To debug, add -g through the CFLAGS environment variable.
+CFLAGS ?= -std=gnu17 -Wall -Wextra -Isrc -Iinclude -fcommon -MMD -MP
 LDFLAGS ?=
 
 BUILD_DIR ?= build

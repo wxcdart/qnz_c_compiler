@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-07T13:11:11Z
+timestamp: 2026-12-07T23:10:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -646,3 +646,4 @@ This keeps paths correct regardless of nesting depth or future moves to the
 - Sprint 363: `tools/verify/avx512_diff.py` prints `host CPU: <model name> | avx512 flags: ...` as the first line of the gate. The AVX-512 gate went red again on CI for Sprint 358 (b2e5d924): `avx512_bf16vl_test.c` at -O0..-O3, rc 0 vs -4, while the gate had chosen hardware exec. The job log named no CPU, so the runner type could not be identified. No gate logic change. The dev host (Intel Xeon with avx512_bf16 and avx512_fp16) passes the same test, 4/4.
 - Sprint 390: the real cause of the recurring CI red on `avx512_bf16vl_test.c` (rc 0 vs -4), found by disassembly: the -4 was the GCC reference binary, not the zerocc one. `GCC_FLAGS` carried `-mavx512fp16`, so GCC emitted `vmovw` (an AVX512-FP16 instruction) in the BF16-only test, and the AMD Zen 4 runner (has AVX512-BF16, no FP16) raised SIGILL. `avx512_diff.py` now drops `-mavx512fp16` / `-mavx512bf16` from the reference build when the host lacks that feature, and reports a failed reference build as FAIL. The reference output is byte-identical without the flag; the zerocc binary has no FP16 instructions in that test.
 - **Undeclared Intel intrinsics are an error (Sprint 340)**: a call to an undeclared name starting with `_mm_`, `_mm256_` or `_mm512_` no longer falls back to a gnu89 implicit `int f()` declaration (which linked against a nonexistent function or read garbage). `sem_implicit_fn_decl` in `semantic/visitor.c` now reports `call to undeclared intrinsic '<name>' (not provided by the bundled intrinsics headers)`. Other implicit declarations keep the gnu89 warning. Covered by diag battery case `test/diag/18_undeclared_intrinsic.c`. A probe of 97 common AVX-512 integer intrinsics found 35 that the bundled headers did not define, which this change turns from silent miscalls into compile errors until they are added.
+- Sprint 404: the default CFLAGS no longer include -g. Static test binaries drop from about 23 MB to 12 MB (build/test 9.7 GB to 5.2 GB); the symtab used by the JIT dlsym path stays. Add -g via the CFLAGS environment variable to debug.
