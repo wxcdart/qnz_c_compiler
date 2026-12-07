@@ -4,7 +4,7 @@ title: Multi-Translation-Unit Driver (T1) & JIT Image Merge
 description: How zerocc compiles multiple .c inputs - per-TU compile, the multi-TU JIT image merge (zero_cc_tu_merge), the global-registry snapshot discipline, and the extern-object store/load paths that make cross-TU globals work.
 resource: driver/multi-tu
 tags: [driver, multi-tu, jit, merge, relocations, globals, linker]
-timestamp: 2026-12-01T01:45:14Z
+timestamp: 2026-12-07T03:34:10Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -154,3 +154,4 @@ With `-flto`, compilation uses a two-phase pipeline (`src/zero_cc/core/lto.h`) a
 - The AOT `-o` path links through the **system** linker by default; the own
   linker (T2, `--zerocc-link`, see `own-linker.md`) is now available for
   x86-64.
+- Sprint 371: the JIT `atexit` handler table (`zero_cc_jit_atexit`, `zero_cc_jit_atexit_run`) has one definition in `src/zero_cc/jit/jit_atexit.c`. It used to be `static` state in `symbol_mgmt.h`, so each including translation unit had its own copy and registration and the run at exit only agreed when both happened in one unit. Behavior is unchanged (handlers run last-registered first, table of 64).

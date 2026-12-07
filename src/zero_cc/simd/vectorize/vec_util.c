@@ -453,10 +453,8 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
  * True when `t` at consumer index `pos` is a pure element-wise arithmetic
  * chain (ADD/SUB/MUL/FADD/FSUB/FMUL/FDIV) built only from loop array loads.
  */
-bool g_chain_saw_neg; /* set when a chain contains an OP_NEG (needs the zero vector) */
-bool g_allow_const_splat; /* x86-64: loop-invariant constants in a chain are splatted */
 bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
-                               const uint8_t *skip_mask, uint32_t t, int depth) {
+                               const uint8_t *skip_mask, uint32_t t, int depth, VecChainCtx *vc) {
     if (depth > 24 || t == TEMP_NONE) return false;
 
     int def_idx = -1;
@@ -468,7 +466,7 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
              d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32) &&
             (d->temp_src1 == t || d->temp_dest == t)) {
             if (d->temp_src1 != TEMP_NONE && d->temp_dest != d->temp_src1) {
-                return value_is_vec_chain(c, start, k, skip_mask, d->temp_src1, depth + 1);
+                return value_is_vec_chain(c, start, k, skip_mask, d->temp_src1, depth + 1, vc);
             }
             continue;
         }
@@ -483,22 +481,22 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
         return true;
     }
     if (d->op == OP_MOV_REG || d->op == OP_CVTSS2SD || d->op == OP_CVTSD2SS) {
-        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
+        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc);
     }
     if (d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
         d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32) {
-        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
+        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc);
     }
 
     /* Integer negate (`-x`, 32-bit scalar op, also covers narrower
      * elements held sign-extended): vectorized as 0 - x. */
     if (d->op == OP_NEG && d->width == 4) {
-        g_chain_saw_neg = true;
-        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1);
+        vc->saw_neg = true;
+        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc);
     }
 
     /* A constant defined in the body is a loop-invariant splat operand. */
-    if (g_allow_const_splat && (d->op == OP_MOV_IMM || d->op == OP_FMOV_IMM)) {
+    if (vc->allow_const_splat && (d->op == OP_MOV_IMM || d->op == OP_FMOV_IMM)) {
         if (d->op == OP_FMOV_IMM) return true;
         int64_t v = d->imm64 ? d->imm64 : d->imm;
         return v >= INT32_MIN && v <= INT32_MAX;
@@ -510,8 +508,8 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
                   d->op == OP_FDIV);
     if (!arith) return false;
 
-    return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1) &&
-           value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src2, depth + 1);
+    return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc) &&
+           value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src2, depth + 1, vc);
 }
 
 bool trace_temp_to_slot_load(ZeroCCCompiler *c, int start, int pos,

@@ -26,10 +26,8 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             ? collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, pre_defs) : 0;
         if (c->isa != ISA_X86_64) {
             /* constants are only splatted on x86-64: check there are none */
-            bool saved = g_allow_const_splat; g_allow_const_splat = true;
             int dummy[VEC_MAX_SPLATS];
             pre_n = collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, dummy);
-            g_allow_const_splat = saved;
         }
         if (pre_n != 0 && (pre_n < 0 || vinfo->is_scalable ||
                            c->isa != ISA_X86_64 || vinfo->has_cond_select)) {

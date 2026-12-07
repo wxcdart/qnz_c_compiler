@@ -206,13 +206,12 @@ int get_vec_op(int scalar_op, bool is_double, bool is_int32, bool is_int16, bool
 int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
                               int start, int end, int *defs) {
     int n = 0;
-    bool saved = g_allow_const_splat;
-    g_allow_const_splat = true;
+    VecChainCtx vc = { false, true };
     int result = 0;
     int span = end - start + 1;
-    if (span <= 0) { g_allow_const_splat = saved; return 0; }
+    if (span <= 0) return 0;
     uint8_t *sk = (uint8_t *)calloc((size_t)span, 1);
-    if (!sk) { g_allow_const_splat = saved; return -1; }
+    if (!sk) return -1;
     mark_snan_fixup_ranges(c, start, end, sk);
     for (int i = start; i <= end && result == 0; i++) {
         if (sk[i - start]) continue;
@@ -236,8 +235,8 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
         if (!is_const[0] && !is_const[1]) continue;
         /* Only arithmetic whose operands are all vector-chain values counts (this
          * excludes address math on the induction variable). */
-        if (!value_is_vec_chain(c, start, i, sk, srcs[0], 0) ||
-            !value_is_vec_chain(c, start, i, sk, srcs[1], 0)) continue;
+        if (!value_is_vec_chain(c, start, i, sk, srcs[0], 0, &vc) ||
+            !value_is_vec_chain(c, start, i, sk, srcs[1], 0, &vc)) continue;
         for (int q = 0; q < 2; q++) {
             if (!is_const[q]) continue;
             const Instr *d = ir_get(c, cdef[q]);
@@ -258,7 +257,6 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
         }
     }
     free(sk);
-    g_allow_const_splat = saved;
     return result < 0 ? -1 : n;
 }
 

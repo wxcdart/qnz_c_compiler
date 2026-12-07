@@ -174,6 +174,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/isa/riscv/riscv_asm_i64.o \
 	src/zero_cc/isa/riscv/riscv_asm_trap.o \
 	src/zero_cc/jit/elf_writer.o \
+	src/zero_cc/jit/jit_atexit.o \
 	src/zero_cc/jit/compile_unit.o \
 	src/zero_cc/jit/compile.o \
 	src/zero_cc/linker/elf_reader.o \

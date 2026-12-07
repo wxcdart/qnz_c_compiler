@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T03:22:20Z
+timestamp: 2026-12-07T03:34:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2299,3 +2299,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `ir-and-regalloc.md`
 - Sprint 370: split ir_emit helpers out of ir.h into ir_emit_inline.h
+
+## 2026-12-07 — Updated `optimization-passes.md`
+- Sprint 371: vectorizer chain flags become a VecChainCtx parameter
+
+## 2026-12-07 — Updated `multi-tu.md`
+- Sprint 371: JIT atexit table moved to a single definition in jit_atexit.c

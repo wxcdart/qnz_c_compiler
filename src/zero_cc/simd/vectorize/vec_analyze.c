@@ -172,7 +172,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     if (state->loop_count >= state->capacity) return;
     ZeroCCCompiler *c = state->comp;
 
-    g_allow_const_splat = false;
+    VecChainCtx vc = { false, false };
     VectorizationInfo *vinfo = &state->loops[state->loop_count];
     vinfo->is_vectorizable = false;
     vinfo->body_start_idx = loop->header_idx;
@@ -761,7 +761,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     bool has_indexed_store = false;
     unsigned gather_cls = 0, store_cls = 0;  /* TBAA class bitmasks of gathers / stores */
     bool chains_ok = true;
-    g_chain_saw_neg = false;
+    vc.saw_neg = false;
     bool all_aligned = true;
     bool any_aligned_checked = false;
 
@@ -791,7 +791,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             int bt2 = -1, it2 = -1, sc2 = 0;  /* unmapped idx temp would degrade to contiguous access: refuse instead */
             get_indexed_info(c, start, end, i, skip_mask, addr, loop_var, counter_slot, &bt2, &it2, &sc2);
             if (scale <= 0 || (scale % elem_size) != 0 || it2 < 0 || it2 >= 65536 ||
-                !value_is_vec_chain(c, start, i, skip_mask, (uint32_t)it2, 0)) { strides_ok = false; continue; }
+                !value_is_vec_chain(c, start, i, skip_mask, (uint32_t)it2, 0, &vc)) { strides_ok = false; continue; }
             vinfo->has_indexed_access = true;
             if (is_store || is_storef) has_indexed_store = true;
             if (is_load) gather_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
@@ -810,9 +810,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             all_aligned = false;
         }
         if (!vinfo->is_reduction && (is_store || is_storef)) {
-            g_allow_const_splat = (c->isa == ISA_X86_64) && diamond_count == 0;
-            bool chain_ok_here = value_is_vec_chain(c, start, i, skip_mask, val, 0);
-            g_allow_const_splat = false;
+            vc.allow_const_splat = (c->isa == ISA_X86_64) && diamond_count == 0;
+            bool chain_ok_here = value_is_vec_chain(c, start, i, skip_mask, val, 0, &vc);
+            vc.allow_const_splat = false;
             if (!chain_ok_here) chains_ok = false;
         }
     }
@@ -828,7 +828,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             if (arm_val[ai] < 0 || arm_pos[ai] < 0) continue; /* single-arm: else is the old value */
             int64_t cv = 0; int dk = -1;
             if (resolve_const_at(c, arm_pos[ai], (uint32_t)arm_val[ai], &cv, &dk) && cv == 0) continue;
-            if (!value_is_vec_chain(c, start, arm_pos[ai], skip_mask, (uint32_t)arm_val[ai], 0)) {
+            if (!value_is_vec_chain(c, start, arm_pos[ai], skip_mask, (uint32_t)arm_val[ai], 0, &vc)) {
                 chains_ok = false;
                 break;
             }
@@ -842,13 +842,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             int64_t cv = 0; int dk = -1;
             if (cops[oi] == TEMP_NONE) { chains_ok = false; break; }
             if (resolve_const_at(c, diamonds[dd].cmp_idx, cops[oi], &cv, &dk) && cv == 0) continue;
-            if (!value_is_vec_chain(c, start, diamonds[dd].cmp_idx, skip_mask, cops[oi], 0)) {
+            if (!value_is_vec_chain(c, start, diamonds[dd].cmp_idx, skip_mask, cops[oi], 0, &vc)) {
                 chains_ok = false;
                 break;
             }
         }
     }
-    if (g_chain_saw_neg && diamond_count == 0) chains_ok = false;
+    if (vc.saw_neg && diamond_count == 0) chains_ok = false;
 
     if (vec_gather_aliases_store(gather_cls, store_cls)) strides_ok = false;  /* see vec_alias.c */
     if (skip_mask != skip_buf) free(skip_mask);

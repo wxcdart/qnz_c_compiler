@@ -110,10 +110,13 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
                               const uint8_t *skip_mask, uint32_t t,
                               int loop_var, int32_t counter_slot, int depth,
                               int *scale_out, int32_t *out_base, bool *have_base);
-extern bool g_chain_saw_neg;
-extern bool g_allow_const_splat;
+/* Per-analysis state for value_is_vec_chain (was two file-scope globals). */
+typedef struct {
+    bool saw_neg;           /* set when a chain contains an OP_NEG (needs the zero vector) */
+    bool allow_const_splat; /* x86-64: loop-invariant constants in a chain are splatted */
+} VecChainCtx;
 bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
-                               const uint8_t *skip_mask, uint32_t t, int depth);
+                               const uint8_t *skip_mask, uint32_t t, int depth, VecChainCtx *vc);
 bool trace_temp_to_slot_load(ZeroCCCompiler *c, int start, int pos,
                                     const uint8_t *skip_mask, uint32_t t,
                                     int32_t counter_slot);
