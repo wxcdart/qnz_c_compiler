@@ -2,7 +2,7 @@
  * and per-family handlers (SOLID refactor, 2026-12-02).
  *
  * The monolithic zc_lower_simd_builtin() dispatcher in
- * ast_lowering_builtins.c was split into per-family translation units
+ * lowering/builtins/builtins.c was split into per-family translation units
  * (ast_lowering_simd_avx512vl.c / _avx512.c / _generic.c) behind the
  * g_simd_builtin_handlers registration table; the zc_simd_* helper
  * library they share lives in ast_lowering_simd_common.c.  A new
@@ -11,7 +11,7 @@
 #ifndef ZERO_CC_IR_AST_LOWERING_SIMD_H
 #define ZERO_CC_IR_AST_LOWERING_SIMD_H
 
-#include "zero_cc/ir/ast_lowering_internal.h"
+#include "zero_cc/ir/lowering/internal.h"
 
 /* Shared SIMD lowering helpers (ast_lowering_simd_common.c). */
 int zc_simd_alloc_res128(ZeroCCCompiler *c, int32_t *off_out);

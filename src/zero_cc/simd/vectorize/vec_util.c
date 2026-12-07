@@ -103,7 +103,7 @@ bool resolve_const(ZeroCCCompiler *c, int from_idx, uint32_t temp, int64_t *out)
 
 /*
  * Recognize compiler-generated float sNaN fixup diamonds emitted by
- * ir_emit_vloadss / ir_emit_vstoress (ast_lowering_builtin_helpers.c):
+ * ir_emit_vloadss / ir_emit_vstoress (lowering/builtins/helpers.c):
  * packed OP_VLOAD / OP_VSTORE + OP_VADDPS operate directly on 32-bit IEEE-754
  * floats without double widening, so the scalar sNaN bit-fixup sequences are
  * unnecessary when vectorized and must be ignored during analysis / NOP'd

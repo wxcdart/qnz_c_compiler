@@ -9,7 +9,7 @@
  * in the real function's argument slots.
  *
  * The unit model below MUST match the prologue's param-save stream
- * (ast_lowering.c) and the caller-side marshalling (ast_lowering_call.c):
+ * (lowering/core.c) and the caller-side marshalling (lowering/call.c):
  *   - float/double          : 1 FP unit (complex: 2 consecutive FP units)
  *   - struct/union > 16B    : 1 GPR unit (hidden pointer convention)
  *   - struct/union 9..16B   : 2 GPR units (8-byte chunks)
@@ -17,7 +17,7 @@
  *   - everything else       : 1 GPR unit
  *
  * The >16B hidden-pointer rule (zerocc's own convention, see
- * ast_lowering_call.c "big_struct_ptr_conv") is what the real nested
+ * lowering/call.c "big_struct_ptr_conv") is what the real nested
  * function's prologue expects for its struct captures/params, so the
  * stub must use it too - a 17..32B struct capture is copied into the
  * stub's frame and its address is passed.

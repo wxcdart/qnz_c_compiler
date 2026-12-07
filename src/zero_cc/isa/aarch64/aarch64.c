@@ -115,7 +115,7 @@ static void aarch64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
     if (c->lowering.omit_frame_pointer) {
         /* Option 4: no frame pointer. Only the return address is saved
          * (16 bytes to keep SP 16-byte aligned); slots are addressed from
-         * SP with a delta of `aligned` (see ast_lowering.c). */
+         * SP with a delta of `aligned` (see lowering/core.c). */
         arm64_emit_u32(c, 0xF81F0FFEu);  /* str x30, [sp, #-16]! */
         if (stack_size > 0) {
             if (stack_size <= 4095) {

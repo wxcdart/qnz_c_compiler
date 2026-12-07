@@ -314,7 +314,7 @@ static inline bool zero_cc_no_builtin(const ZeroCCCompiler *c, const char *name)
  * scoped and may share source names in different enclosing functions, so
  * they are emitted under a unique fn->nested_sym_name; call sites lower
  * the mangled name into the IR (see zero_cc_resolve_callee in
- * ast_lowering_call.c) and the emitters must map it back to the function
+ * lowering/call.c) and the emitters must map it back to the function
  * to classify the call as internal (direct offset) rather than external
  * (dlsym/PLT). */
 /* GNU `__asm("sym")` label on a function declarator: apply it to every

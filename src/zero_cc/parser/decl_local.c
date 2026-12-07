@@ -838,7 +838,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                              * execute/20061220-1.c). Emit each under a unique
                              * symbol name; call sites resolve the right one
                              * via the enclosing chain (see
-                             * zero_cc_resolve_callee in ast_lowering_call.c). */
+                             * zero_cc_resolve_callee in lowering/call.c). */
                             char nf_nm_tmp[128];
                             snprintf(nf_nm_tmp, sizeof(nf_nm_tmp), "%s", nf->name);
                             snprintf(nf->nested_sym_name, sizeof(nf->nested_sym_name),

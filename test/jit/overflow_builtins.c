@@ -1,6 +1,6 @@
 /* Sprint 159: __builtin_{mul,add,sub}_overflow{,_p} semantics.
  *
- * The lowering (src/zero_cc/ir/ast_lowering_builtins.c) implements the
+ * The lowering (src/zero_cc/ir/lowering/builtins/builtins.c) implements the
  * GCC model calibrated against gcc-15 on the c-torture corpus
  * (pr71554, pr30314, pr91450-1, pr105777, pr91635):
  *

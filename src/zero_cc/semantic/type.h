@@ -175,7 +175,7 @@ TypeInfo *type_vector_cmp_result(Arena *perm, const TypeInfo *vec);
 
 /* Return type of a `__builtin_<name>` that the lowering lowers to a direct
  * call of the libc function `<name>` (mirrors the __builtin_ mapping in
- * ir/ast_lowering_expr.c).  Without the real signature the generic
+ * ir/lowering/expr.c).  Without the real signature the generic
  * implicit-declaration rule would type these as returning `int`, and the
  * lowering would then sign-extend the call result to 32 bits - corrupting
  * pointer returns (e.g. `__builtin_malloc` on a 48-bit JIT heap).

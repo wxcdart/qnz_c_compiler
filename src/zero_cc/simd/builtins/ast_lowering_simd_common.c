@@ -1,5 +1,5 @@
 /* Shared helpers for the SIMD vendor-intrinsic lowering handlers
- * (split out of ast_lowering_builtins.c, 2026-12-02).  Bodies are
+ * (split out of lowering/builtins/builtins.c, 2026-12-02).  Bodies are
  * verbatim moves; only the `static` storage class was dropped. */
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/isa/isa_backend_avx512.h"
@@ -14,8 +14,8 @@ void zc_simd_builtin_args(ZeroCCASTArena *arena, ZeroCCASTNode *node, ASTRef out
     }
 }
 
-/* Builtin emit helpers (bitops/overflow/atomics/const_eval/objsize) -> ast_lowering_builtin_helpers.c,
- * va_start/va_arg -> ast_lowering_varargs.c (Sprint 114). */
+/* Builtin emit helpers (bitops/overflow/atomics/const_eval/objsize) -> lowering/builtins/helpers.c,
+ * va_start/va_arg -> lowering/varargs.c (Sprint 114). */
 
 /* Allocate a 16-byte aligned stack slot for a 128-bit SIMD vector result
  * and emit LEA into a fresh address temp. */

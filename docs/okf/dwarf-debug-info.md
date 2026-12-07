@@ -4,7 +4,7 @@ title: DWARF 4 & 5 Debug Information Architecture (-g, -gdwarf-5)
 description: DWARF 4 and DWARF 5 debug information generation in ZeroCC, mapping machine code to source line/column and emitting function, variable, and type DIEs for GDB and LLDB.
 resource: architecture/dwarf
 tags: [dwarf, debug, elf, gdb, lldb, dwarf5]
-timestamp: 2026-12-05T17:15:36Z
+timestamp: 2026-12-07T10:30:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,8 +17,8 @@ ZeroCC implements standard **DWARF 4** (default with `-g`) and **DWARF 5** (enab
 ## 1. Line Number Program (`.debug_line` & `.debug_line_str`)
 
 The line table tracks machine code offsets throughout AST lowering and machine code emission:
-- **Source tracking**: The AST lowering pass (`ast_lowering_stmt.c`, `ast_lowering_expr.c`) propagates line and column numbers from AST nodes onto each generated `Instr`.
-- **Address-line mapping**: Machine code emission (`ast_lowering_mc.c`) calls `zero_cc_dwarf_add_line()` whenever machine code offset advances to record `(offset, line, col, is_stmt)`.
+- **Source tracking**: The AST lowering pass (`lowering/stmt.c`, `lowering/expr.c`) propagates line and column numbers from AST nodes onto each generated `Instr`.
+- **Address-line mapping**: Machine code emission (`lowering/mc/mc.c`) calls `zero_cc_dwarf_add_line()` whenever machine code offset advances to record `(offset, line, col, is_stmt)`.
 - **Directory and file tables**:
   - In **DWARF 4**: Directory and file tables are null-terminated strings and uleb128 tuples.
   - In **DWARF 5**: Directory and file tables are format-described arrays of `(content_type, form)` pairs (`DW_LNCT_path` via `DW_FORM_line_strp` pointing to `.debug_line_str`, and `DW_LNCT_directory_index` via `DW_FORM_udata`). Entry 0 is reserved for the compilation directory and primary source file respectively.

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-07T10:20:39Z
+timestamp: 2026-12-07T10:30:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2317,3 +2317,54 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-07 — Updated `isa-backends.md`
 - Sprint 375: zero-init stack_pos_list in the AArch32/AArch64/RISC-V text call emitters (deterministic -S output)
+
+## 2026-12-07 — Updated `ir-and-regalloc.md`
+- Sprint 376: move ir/ast_lowering*.c into ir/lowering/ (assign/, builtins/, mc/), prefix dropped; no code change
+
+## 2026-12-07 — Updated `abi-sysv-x86_64.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `architecture-pipeline.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `c-torture-gate.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `dwarf-debug-info.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `frontend-and-types.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `global-data-relocs.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `inline-assembly-roadmap.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `isa-backends.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `multi-tu.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `optimization-passes.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `perf-measurements.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `rv32-i64-roadmap.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `sanitizer-roadmap.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `scalar-float-x86.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `target-abstraction-roadmap.md`
+- Sprint 376: lowering source paths updated to ir/lowering/
+
+## 2026-12-07 — Updated `tls-static.md`
+- Sprint 376: lowering source paths updated to ir/lowering/

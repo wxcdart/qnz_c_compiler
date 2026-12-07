@@ -66,7 +66,7 @@ before swapping RSP/RBP**, restore RSP/RBP before touching memory, and set
    (emit an infinite loop after a noreturn call; set `c->lowering` flags to
    force a frame pointer and disable mem2reg so automatics stay in stack
    slots). Remember `c->lowering` is reset per function in
-   `ast_lowering.c`, so per-function flags do not leak.
+   `lowering/core.c`, so per-function flags do not leak.
 
 ## Step 2 — AOT path
 
@@ -79,7 +79,7 @@ before swapping RSP/RBP**, restore RSP/RBP before touching memory, and set
    `call 0 <link_error>` and the executable jumps to NULL.
    Fix: in the lowering that emits the call, register the runtime function the
    same way implicit-declaration registration does
-   (`src/zero_cc/ir/ast_lowering_call.c` pattern):
+   (`src/zero_cc/ir/lowering/call.c` pattern):
    ```c
    if (c->function_count < ZERO_CC_MAX_FUNCTIONS && !zero_cc_find_function(c, name)) {
        ZeroCCFunction *fn = &c->functions[c->function_count++];

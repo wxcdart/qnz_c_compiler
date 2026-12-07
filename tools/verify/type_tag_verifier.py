@@ -63,7 +63,7 @@ the backend's type conventions against the frontend's tags:
 A tagged temp whose tag disagrees with the op that produced it is a
 violation; an UNtagged temp (the frontend attached no TypeInfo to the
 node) is counted in the coverage stats, not failed - the C-side
-per-expression flag check (lower_expr in ast_lowering_expr.c) plus this
+per-expression flag check (lower_expr in lowering/expr.c) plus this
 gate together bound the coverage.
 
 Usage:

@@ -78,7 +78,7 @@ static inline ZeroCCType zero_cc_type_double(void) {
 /* C99/GNU __builtin_va_list: the 40-byte va_list object (5 x 8-byte
  * pointers: +0 gp, +8 gp_end, +16 fp, +24 fp_end, +32 ovf). va_start /
  * va_arg access it by fixed offset (see lower_expr_va_start in
- * ast_lowering_builtins.c), so the type only needs the correct size/align
+ * lowering/builtins/builtins.c), so the type only needs the correct size/align
  * to allocate the object; its members are never accessed from C. This makes
  * `typedef __builtin_va_list va_list;` (c-torture 20041214-1) resolve to the
  * 40-byte object instead of a small integer. */
@@ -338,7 +338,7 @@ static inline ZeroCCType zero_cc_type_ptr(ZeroCCType *base) {
  * element type and `array_len` holding the lane count (N / elem_size).
  * The type behaves like an opaque N-byte object for layout, but lowering
  * intercepts arithmetic, comparison, casts, and subscripting (see
- * semantic/promote.c and ir/ast_lowering_expr.c) so it keeps vector
+ * semantic/promote.c and ir/lowering/expr.c) so it keeps vector
  * semantics instead of decaying to a pointer like a plain array. */
 static inline bool zero_cc_type_is_vector(const ZeroCCType *t) {
     return t && t->tag == TYPE_USER_0;
@@ -650,7 +650,7 @@ static inline bool zero_cc_type_equal(const ZeroCCType *a, const ZeroCCType *b) 
 
 /* ---------------------------------------------------------------------------
  * Aggregate scalar-leaf walking (shared by the brace-initializer parser in
- * parser/ast_expr.h and the compound-literal lowering in ir/ast_lowering_expr.c).
+ * parser/ast_expr.h and the compound-literal lowering in ir/lowering/expr.c).
  * A "scalar leaf" is the smallest initializable unit in C layout order: a
  * scalar member, one element of an array member, or (recursively) the leaves
  * of a nested struct/union member.  Padding is not a leaf.

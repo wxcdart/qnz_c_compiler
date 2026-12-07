@@ -4,7 +4,7 @@ title: RV32 64-bit Integer (long long) Support Roadmap
 description: Four-phase architectural roadmap for 64-bit integer arithmetic, ABI calling conventions, libgcc div/rem, and sanitizer integration on 32-bit RISC-V (rv32).
 resource: backend/rv32-i64-roadmap
 tags: [riscv32, rv32, i64, long-long, gpr-pair, abi, roadmap, sanitizer]
-timestamp: 2026-11-27T16:58:58Z
+timestamp: 2026-12-07T10:30:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -15,7 +15,7 @@ status: active
 > **Status (Sprint 170 - 174):** **ALL PHASES (1, 2, 3, and 4) are COMPLETE**.
 > - **Phase 1 (Core 64-bit Arithmetic)**: **COMPLETE** (Sprint 170/171). Core `OP_*64` opcodes, frontend expression/decl/assign/unop/cast lowering, raw binary and `-S` assembly emitters, borrow condition fix in SUB64, and comprehensive test suite (`test/jit/rv32_i64.c`) verified in both raw and text paths under `qemu-riscv32-static`.
 > - **Phase 2 (64-bit ABI & I/O Calling Conventions)**: **COMPLETE** (Sprint 172). RISC-V ILP32 psABI even-odd pair passing (`a0:a1`..`a6:a7`), 8-byte stack alignment, `(a0, a1)` returns via `OP_MK64`/`OP_HI64`, callee scalar reception, variadic `printf %lld`, and strict ILP32 `long` (32-bit) vs `long long` (64-bit) scoping. Verified via `test/jit/rv32_abi.c` across all `-O0..-O3` levels in raw and `-S` paths under `qemu-riscv32-static`.
-> - **Phase 3 (64-bit Div/Rem via libgcc)**: **COMPLETE** (Sprint 173). 64-bit division/remainder (`/`, `%`, `/=`, `%=`) dispatching `OP_DIV64`, `OP_MOD64`, `OP_UDIV64`, `OP_UMOD64` to `__divdi3`, `__moddi3`, `__udivdi3`, `__umoddi3` runtime helpers in libgcc. Root-caused and resolved GPR64 stack spill slot positive/negative displacement offset bug in `ast_lowering_mc.c` and `asm_emitter.c` (`-off + 4` vs `-off - 4`) and GPR64 thief handover in `regalloc.h`. Verified in both raw and asm paths under `qemu-riscv32-static`.
+> - **Phase 3 (64-bit Div/Rem via libgcc)**: **COMPLETE** (Sprint 173). 64-bit division/remainder (`/`, `%`, `/=`, `%=`) dispatching `OP_DIV64`, `OP_MOD64`, `OP_UDIV64`, `OP_UMOD64` to `__divdi3`, `__moddi3`, `__udivdi3`, `__umoddi3` runtime helpers in libgcc. Root-caused and resolved GPR64 stack spill slot positive/negative displacement offset bug in `lowering/mc/mc.c` and `asm_emitter.c` (`-off + 4` vs `-off - 4`) and GPR64 thief handover in `regalloc.h`. Verified in both raw and asm paths under `qemu-riscv32-static`.
 > - **Phase 4 (Sanitizer Width-8 Checks)**: **COMPLETE** (Sprint 174). Lifted the rv32 width-8 `OP_OVF_TRAP` skip in `zero_san`, enabling signed integer overflow (`ADD64`, `SUB64`, `MUL64`), div-by-zero, rem-by-zero, and shift bounds checks on 64-bit integers with pair register allocation and spill reloading in both raw and text assembly emitters. Fully integrated into `tools/verify/san_sweep.py` (`san_trap_cross_wide.c` on `riscv32`).
 
 ---
@@ -101,7 +101,7 @@ According to the RISC-V ILP32 psABI:
    - Lowering preserves 64-bit argument tags so callers forward both halves into aligned register pairs or 8-byte stack slots.
 5. **ILP32 Data Model Alignment (`long` vs `long long`)**:
    - On 32-bit RISC-V (ILP32), `long` and `unsigned long` are 32 bits (4 bytes), while `long long` and `unsigned long long` are 64 bits (8 bytes).
-   - Scoped type resolution in `registry.h`, `type_info.h`, `type_parser.h`, `definitions.h`, `decl_local.c`, `decl_struct.c`, `zero_cc_declarator_stack.h`, and `ast_lowering_binop.c` to ensure single `long` maps to `TYPE_INT32`/`TYPE_UINT32` on RV32, preventing ABI parameter misalignment with libc `printf("%ld", ...)` or `long` parameters.
+   - Scoped type resolution in `registry.h`, `type_info.h`, `type_parser.h`, `definitions.h`, `decl_local.c`, `decl_struct.c`, `zero_cc_declarator_stack.h`, and `lowering/binop.c` to ensure single `long` maps to `TYPE_INT32`/`TYPE_UINT32` on RV32, preventing ABI parameter misalignment with libc `printf("%ld", ...)` or `long` parameters.
 6. **ASM Emitter Multiplier Fix**:
    - `riscv_emit_mul64_asm` in `src/zero_cc/isa/riscv/riscv_asm.c` was corrected to emit `mulhu` (unsigned high multiply) rather than `mulh` for `P0.hi = alo * blo`, matching the raw emitter in `riscv64.c`.
 
@@ -131,12 +131,12 @@ Because RV32 has no native 64-bit hardware divide instructions (the `M` extensio
   - `main.c`: own-linker driver automatically extracts the RV32 libgcc shim (`libgcc.a`) from the musl cross-toolchain prefix on `--target riscv32`.
 - **Regalloc & Spill Slot Displacement Bugfixes (Crucial)**:
   1. **Linear Scan Steal Handover (`regalloc.h`)**: Fixed register steal handover for `REG_CLASS_GPR64` intervals: previously only `REG_CLASS_GPR128` transferred `assigned_reg_hi`, leaving a spilled `GPR64` thief with `assigned_reg_hi = -1`.
-  2. **GPR64 Frame Spill Slot Addressing (`ast_lowering_mc.c`, `asm_emitter.c`)**:
+  2. **GPR64 Frame Spill Slot Addressing (`lowering/mc/mc.c`, `asm_emitter.c`)**:
      - `off = spill_base_offset + (spill_slot + 1) * 8` defines the bottom of the slot in frame space (`-off`).
      - Previously, the high half was addressed at `zero_cc_frame_disp(c, -off - 4)`, which subtracted 4 from the bottom of the slot, placing the high half 4 bytes below the allocated stack frame (`-4(sp)`).
      - When `__udivdi3` was called, its own prologue clobbered `-4(sp)`, corrupting any spilled 64-bit value's high half across the division call.
      - Corrected to `zero_cc_frame_disp(c, -off + 4)` across all reload and store paths.
-  3. **64-bit Shift Count Spill (`ast_lowering_mc.c`, `asm_emitter.c`)**:
+  3. **64-bit Shift Count Spill (`lowering/mc/mc.c`, `asm_emitter.c`)**:
      - For 64-bit shifts (`OP_SHL64`, `OP_SHR64`, `OP_SAR64`), `src2` is a 32-bit shift count. Prevented `phys_src2 = g64_s2lo` from overwriting the reloaded scalar shift count.
 
 ### Phase 3 Verification
@@ -151,8 +151,8 @@ Phase 4 folds RV32 64-bit integer operations into the compiler's target-side und
 
 ### Scope of Instrumentation & Implementation Details
 1. **Lifting the Bypass**:
-   - Removed the `c->isa == ISA_RISCV32 && w == 8` bypass from `zc_emit_ovf_trap` in `ast_lowering_binop.c`.
-   - Wired 64-bit overflow and UB checks into `zc_lower_binop64` and 64-bit compound assignment lowering in `ast_lowering_assign.c` for `+`, `-`, `*`, `/`, `%`, `<<`, `>>`.
+   - Removed the `c->isa == ISA_RISCV32 && w == 8` bypass from `zc_emit_ovf_trap` in `lowering/binop.c`.
+   - Wired 64-bit overflow and UB checks into `zc_lower_binop64` and 64-bit compound assignment lowering in `lowering/assign/assign.c` for `+`, `-`, `*`, `/`, `%`, `<<`, `>>`.
 2. **Backend Architecture (`emit_ovf_trap64`)**:
    - Added `emit_ovf_trap64` and `emit_ovf_trap64_asm` to `ZeroCCISABackend` (`(c, rlo, rhi, alo, ahi, blo, bhi, width, op)`).
    - Implemented `riscv32_emit_ovf_trap64` in `riscv64.c` (raw MC) and `riscv32_emit_ovf_trap64_asm` in `riscv_asm.c` (text assembly).
@@ -167,7 +167,7 @@ Phase 4 folds RV32 64-bit integer operations into the compiler's target-side und
    - **SHIFT_COUNT**: Shift count is a 32-bit scalar operand ($0 \le count < 64$). Checked via `li t5, 64; bge rlo, zero, L1; unimp; L1: blt rlo, t5, L2; unimp; L2:`.
 4. **IR Liveness & Register Allocation Preservation**:
    - In `live_range.h`, updated `build_live_intervals` so `OP_OVF_TRAP` records its operands (`temp_dest`, `temp_src1`, `temp_src2`) as USES (`is_def = false`), ensuring physical registers remain live and un-clobbered across the check without redefining intervals.
-   - In `ast_lowering_mc.c` and `asm_emitter.c`, handled spill reloading for `OP_OVF_TRAP`: loads `dhi` into `t0` for arithmetic ops, `(dlo, dhi)` into `(t1, t3)` for div/rem zero ops, and `dlo` into `t0` for shift bounds.
+   - In `lowering/mc/mc.c` and `asm_emitter.c`, handled spill reloading for `OP_OVF_TRAP`: loads `dhi` into `t0` for arithmetic ops, `(dlo, dhi)` into `(t1, t3)` for div/rem zero ops, and `dlo` into `t0` for shift bounds.
 5. **Verification**:
    - Extended `tools/verify/san_sweep.py` cross-trap runner: added `"riscv32"` to `CROSS_WIDE_ISAS`.
    - Fixed runner loop in `san_sweep.py` to test both `raw` and `asm` paths.
@@ -195,7 +195,7 @@ Sprint 262 completed full variadic function calling convention support for RV32 
    - Dedicated `riscv32_emit_variadic_setup` in `backend_registry.c` storing 32-bit offsets and pointers with `ir_emit_store_32`.
 2. **Even-Odd Register Alignment for 64-bit Arguments**:
    - In accordance with the RISC-V ILP32 psABI, 8-byte types (`long long`, `double`) must be aligned to even register pairs (`a0:a1`, `a2:a3`, etc.) and 8-byte-aligned stack slots.
-   - `ast_lowering_varargs.c` (`lower_expr_va_start` and `lower_expr_va_arg`) aligns `gp_idx` and stack offsets when consuming 64-bit values on 32-bit architectures.
+   - `lowering/varargs.c` (`lower_expr_va_start` and `lower_expr_va_arg`) aligns `gp_idx` and stack offsets when consuming 64-bit values on 32-bit architectures.
 3. **Type System & Freestanding Runtime**:
    - `VA_LIST_LAYOUT_RV32` added to `target_traits.h` with size 20 and alignment 4 in `type_funcs.h`.
    - Corrected 8-bit/16-bit sign-extension shifts in `riscv_asm.c` (24 and 16 bits instead of buggy 31 and 30 bits).

@@ -4,7 +4,7 @@ title: Static TLS (_Thread_local) Support
 description: _Thread_local / __thread static variables: the ZeroCCTLSBackend (declare/finalize), OP_TLS_LEA lowering, the initial-exec x86-64 idiom (mov %fs:0 + lea $var@tpoff with R_X86_64_TPOFF32), .tdata/.tbss ELF sections and symbols, and the JIT data-section fallback.
 resource: backend/tls-static
 tags: [tls, thread-local, tdata, tbss, tpoff, x86-64, elf, jit, aot, abi]
-timestamp: 2026-10-24T21:17:08Z
+timestamp: 2026-12-07T10:30:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -66,7 +66,7 @@ below is x86-64-only in practice.
 
 - `ir_emit_tls_lea(dest, name)` (in `src/zero_cc/ir/ir.h`) emits
   `dest = address of TLS variable name`. `imm64` carries the name string.
-- Expression lowering (`src/zero_cc/ir/ast_lowering_expr.c`) routes every
+- Expression lowering (`src/zero_cc/ir/lowering/expr.c`) routes every
   global address through `ir_emit_global_addr(c, temp, gv)`, which picks
   `OP_TLS_LEA` when `gv->is_tls && !c->jit_mode` and `OP_MOV_GLOBAL`
   otherwise. Loads/stores of the value are the ordinary deref/width-aware
@@ -83,7 +83,7 @@ movq  %fs:0, dst          # thread pointer
 leaq  $var@tpoff(dst), dst   # R_X86_64_TPOFF32 over the 32-bit disp
 ```
 
-- Machine-code path: `case OP_TLS_LEA` in `src/zero_cc/ir/ast_lowering_mc.c`
+- Machine-code path: `case OP_TLS_LEA` in `src/zero_cc/ir/lowering/mc/mc.c`
   emits `64 48 8B 04 25 00 00 00 00` then `48|R 8D (0x80 | (d<<3) | d)`
   (+ SIB `0x24` when `d == 4`, i.e. `%rsp`) `disp32`, and records a
   `ZeroCCReloc` with `is_tls = true` over the `disp32`.

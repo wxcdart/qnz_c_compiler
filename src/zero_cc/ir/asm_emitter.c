@@ -513,7 +513,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
 
         /* Logical NOT: test src,src + setcc EQ + movzbq - mirrors the MC
-         * emitter (OP_LNOT in ast_lowering_mc.c). */
+         * emitter (OP_LNOT in lowering/mc/mc.c). */
         case OP_LNOT: {
             const char *r = BE(c)->core.get_hw_reg_name(phys_src1);
             fprintf(out, "\ttestq\t%%%s,%%%s\n", r, r);
@@ -532,7 +532,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_ZEXT16:
         case OP_ZEXT32: {
             /* Width from the opcode (same mapping as the MC path in
-             * ast_lowering_mc.c - the opcodes are consecutive, not
+             * lowering/mc/mc.c - the opcodes are consecutive, not
              * interleaved, so no /2). */
             int width = (instr->op == OP_SEXT16 || instr->op == OP_ZEXT16) ? 2
                          : (instr->op == OP_SEXT32 || instr->op == OP_ZEXT32) ? 4 : 1;
@@ -592,7 +592,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             /* Sprint 99: a nonlocal-goto landing point in a frame-pointer-
              * omitted function re-establishes the entry-time FP register;
              * the label must point AT the restore (record first, emit
-             * second). MC counterpart in ast_lowering_mc.c. */
+             * second). MC counterpart in lowering/mc/mc.c. */
             bool nl_landing = false;
             if (c->lowering.omit_frame_pointer && c->lowering.fp_snap_off > 0 &&
                 BE(c)->core.emit_load_asm) {
@@ -2551,7 +2551,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     int spill_src2 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src2);
     int spill_dst  = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_dest);
 
-    /* --- 128-bit (GPR128) spill handling (mirrors ast_lowering_mc.c) ---
+    /* --- 128-bit (GPR128) spill handling (mirrors lowering/mc/mc.c) ---
      * A spilled REG_CLASS_GPR128 temp must reload BOTH halves (slot and
      * slot+8) into a reserved (lo,hi) scratch pair, and a spilled dst must
      * store BOTH halves back. The scratch pairs are reserved (excluded from
@@ -2575,7 +2575,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
      * allocated class: temp IDs are reused and the live-range class array is
      * last-write-wins, so a 64-bit operand (MK128 halves, cast sources, shift
      * counts, memory base pointers) can wear a stale REG_CLASS_GPR128.
-     * Mirrors ast_lowering_mc.c. (Sprint 109.) */
+     * Mirrors lowering/mc/mc.c. (Sprint 109.) */
     bool d_is_128 = op128 && !
         (instr->op == OP_LO128 || instr->op == OP_HI128 || instr->op == OP_TRUNC128_64);
     bool s1_is_128 = instr->op == OP_ADD128 || instr->op == OP_SUB128 ||
@@ -2607,7 +2607,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     int g128_s1lo = phys_src1, g128_s1hi = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_src1);
     int g128_s2lo = phys_src2, g128_s2hi = regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_src2);
     /* MUL128 with the dst AND both sources spilled: compute directly between
-     * the spill slots (mirrors ast_lowering_mc.c). The register-form emit
+     * the spill slots (mirrors lowering/mc/mc.c). The register-form emit
      * writes d partway through the sequence, so d may not alias a source,
      * and on a single-scratch-pair ISA no pair remains for the third value. */
     if (instr->op == OP_MUL128 && d128_sp && s128_sp && s228_sp &&
@@ -2623,7 +2623,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     }
     /* The 5 two-step 128-bit emits are NOT d==b alias-safe. When BOTH the
      * dst and src2 are spilled on a 1-scratch-pair ISA, compute directly
-     * between frame slots (mirrors ast_lowering_mc.c). */
+     * between frame slots (mirrors lowering/mc/mc.c). */
     if ((instr->op == OP_ADD128 || instr->op == OP_SUB128 ||
          instr->op == OP_AND128 || instr->op == OP_OR128 ||
          instr->op == OP_XOR128) &&
@@ -2644,7 +2644,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     /* STORE128 with both the 128-bit value and the 64-bit base spilled:
      * the generic base reload targets scratch_reg2, which on x86-64 (r11)
      * and RISC-V (t1) aliases a half of the GPR128 pair the value reloads
-     * into. Stream instead (mirrors ast_lowering_mc.c, Sprint 109). */
+     * into. Stream instead (mirrors lowering/mc/mc.c, Sprint 109). */
     if (instr->op == OP_STORE128 && s128_sp && spill_src2 >= 0) {
         int32_t off_v = spill_base_offset + (spill_src1 + 1) * 8;
         int32_t off_b = spill_base_offset + (spill_src2 + 1) * 8;
@@ -2674,7 +2674,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         return;
     }
     /* MUL128 with a MIX of spilled/register operands on a 1-scratch-pair
-     * ISA (Sprint 109, mirrors ast_lowering_mc.c): the pair logic below
+     * ISA (Sprint 109, mirrors lowering/mc/mc.c): the pair logic below
      * cannot express these. Each operand keeps its natural home. */
     if (instr->op == OP_MUL128 && g128_np <= 1 &&
         (d128_sp || s128_sp || s228_sp) &&
@@ -2724,7 +2724,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
          * pair. If src1 is also spilled it owns pair0, so relocate src1
          * into the dst's register pair (d==a IS safe: the initial mov is
          * skipped and every source read precedes the destination write).
-         * (Mirrors ast_lowering_mc.c, Sprint 109.) */
+         * (Mirrors lowering/mc/mc.c, Sprint 109.) */
         int32_t off = spill_base_offset + (spill_src2 + 1) * 8;
         if (spill_src1 < 0) {
             if (BE(c)->core.emit_load_asm) {
@@ -2748,7 +2748,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
     } else if (s228_sp && !d128_sp && pair_s1 < 0 && spill_src1 < 0 && g128_np > 0) {
         /* 1-pair ISA fallback for the remaining ops (MUL128, CMP128):
          * reload src2 into pair0; safe when src1 is fully register-resident.
-         * (Mirrors ast_lowering_mc.c.) */
+         * (Mirrors lowering/mc/mc.c.) */
         int32_t off = spill_base_offset + (spill_src2 + 1) * 8;
         if (BE(c)->core.emit_load_asm) {
             BE(c)->core.emit_load_asm(c, BE(c)->g128_scratch_lo[0], zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);

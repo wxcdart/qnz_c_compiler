@@ -1,5 +1,5 @@
 /* AVX-512 512-bit forms: hardware-only ops, integer SIMD, masked binary ops, conflict/expand/compress, gather/scatter, broadcast, rounding control, embedded-broadcast arithmetic, masked loads/stores/blends and vector comparisons producing masks.
- * Split out of ast_lowering_builtins.c (2026-12-02); the lowering
+ * Split out of lowering/builtins/builtins.c (2026-12-02); the lowering
  * blocks below are verbatim moves inside this handler wrapper. */
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 

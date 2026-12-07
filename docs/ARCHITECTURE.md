@@ -23,7 +23,7 @@ ISA, selected by the output mode. They implement the same IR operations.
 | :--- | :--- |
 | `lexer/`, `core/` | tokens, preprocessor, pragma state, compiler state |
 | `parser/`, `semantic/`, `types/` | AST, declarations and initializers, type checking, type info |
-| `ir/` | `ir.h` opcodes and `Instr`, AST lowering (`ast_lowering_*.c`), machine-code driver (`ast_lowering_mc.c`), asm driver (`asm_emitter.c`) |
+| `ir/` | `ir.h` opcodes and `Instr`, AST lowering (`lowering/**/*.c`), machine-code driver (`lowering/mc/mc.c`), asm driver (`asm_emitter.c`) |
 | `opt/` | one file per optimizer pass, plus `cfg.c`, `opt_pass.c` (driver) |
 | `isa/` | per-ISA backends: `x86_64*.c`, `aarch64*.c`, `aarch32*.c`, `riscv64.c`, `riscv32.c`, `riscv_asm.c`, vtable in `isa_backend.h`, registry in `backend_registry.c`; `*_asm.c` are the text emitters |
 | `jit/` | JIT driver, compile units, ELF object writer, PGO runtime |
@@ -111,7 +111,7 @@ text-asm emitters. Capability differences are expressed by NULL groups.
 
 Scalar float arithmetic is evaluated in the double-width model and rounded to
 single precision for float-typed results and literals
-(`lower_round_float_result`, `ir/ast_lowering_internal.h`). Open sites are
+(`lower_round_float_result`, `ir/lowering/internal.h`). Open sites are
 listed in the refactor plan; centralizing them is stage B2.
 
 ## 8. Gate map

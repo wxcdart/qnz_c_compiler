@@ -154,7 +154,7 @@ typedef struct ZeroCCASTNode {
 
 /* GNU __asm__ payload (Sprint 135). One per non-empty-template asm statement;
  * referenced by NODE_ASM.int_val (index into c->asm_stmts). The parser fills
- * this in; the lowering (ast_lowering_stmt.c) consumes it and builds OP_ASM.
+ * this in; the lowering (lowering/stmt.c) consumes it and builds OP_ASM.
  * Constraint strings are the unquoted literal text ("=r", "0", "m", ...);
  * clobber_names hold bare clobber tokens ("memory", "cc", "rcx", ...). */
 #define ZC_ASM_MAX_OPS      8

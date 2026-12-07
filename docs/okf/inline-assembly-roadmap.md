@@ -4,7 +4,7 @@ title: Integrated Inline Assembly Roadmap
 description: Architectural roadmap and design for Clang-style integrated inline assembly in ZeroCC across AOT and JIT modes.
 resource: backend/inline-asm
 tags: [inline-asm, roadmap, jit, aot, register-allocation, isa, assembly]
-timestamp: 2026-12-06T11:51:11Z
+timestamp: 2026-12-07T10:30:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -113,7 +113,7 @@ flowchart TD
    - Parses operands: registers (`%rax`, `%eax`, `%ax`, `%al`, `%spl`, `%r8`–`%r15`), immediate values (`$imm`), and memory expressions (`disp(%base, %index, scale)` and `(%reg)`).
    - Template interpolation handles digit binding, operand width specifiers (`%qN`, `%lN`, `%wN`, `%bN`, `%aN`), and `%%` escapes into expanded AT&T assembly statements.
 2. **Machine Code Emission**:
-   - In `ast_lowering_mc.c`, intercepted `OP_ASM` delegates to backend vtable hook `.emit_inline_asm_mc` (`x86_emit_inline_asm_mc`).
+   - In `lowering/mc/mc.c`, intercepted `OP_ASM` delegates to backend vtable hook `.emit_inline_asm_mc` (`x86_emit_inline_asm_mc`).
    - Digit-bound inputs (`"0"(x)`) are pre-materialized into the shared register before statement execution using width-appropriate register moves (`movq`, `movl`, `movw`, `movb`).
    - Multiple statements separated by `;` or `\n` are parsed and encoded sequentially directly into `c->text_section`.
 3. **Supported Instruction Subset**:
@@ -133,7 +133,7 @@ flowchart TD
    - Set `has_memory = 1` for all `asm goto` blocks (full optimizer barrier preventing unsafe code motion).
    - Connect inline asm blocks to the Control Flow Graph (`src/zero_cc/opt/cfg.c`), splitting basic blocks at `OP_ASM` (making the subsequent instruction a block leader) and creating outgoing CFG edges from the asm block to each target label block as well as the fallthrough successor block.
    - Interpolate label operands `%l0`..`%lN` and symbolic `%l[name]` in both AOT (`x86_64_asm.c`) and JIT/MC (`x86_64_inline_asm.c`) paths into target assembly labels (`.L<func_idx>_<ir_label>`).
-   - Integrated assembler branch resolution: in `ast_lowering_mc.c` and `x86_64_inline_asm.c`, conditional jumps (`je`, `jne`, `jl`, `jle`, `jg`, `jge`, `jb`, `jae`, `jbe`, `ja`, etc.) and unconditional jumps (`jmp`) targeting `ASM_OP_LABEL` record forward patch sites or resolve backward branch displacements via `zc_mc_record_or_patch_label`.
+   - Integrated assembler branch resolution: in `lowering/mc/mc.c` and `x86_64_inline_asm.c`, conditional jumps (`je`, `jne`, `jl`, `jle`, `jg`, `jge`, `jb`, `jae`, `jbe`, `ja`, etc.) and unconditional jumps (`jmp`) targeting `ASM_OP_LABEL` record forward patch sites or resolve backward branch displacements via `zc_mc_record_or_patch_label`.
 2. **Dialect Alternatives (`{att | intel}`)**:
    - Added pre-filtering dialect extractors `x86_filter_dialect` and `x86_mc_filter_dialect` that evaluate `{att_syntax | intel_syntax}` alternative blocks inside template strings, selecting the default AT&T dialect prior to operand interpolation.
 3. **Verification**:

@@ -26,7 +26,7 @@
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emit_inline.h"
-#include "zero_cc/ir/ast_lowering_internal.h"
+#include "zero_cc/ir/lowering/internal.h"
 
 /* =========================================================================
  * Sprint 232: Loop Idiom Recognition & Memcpy/Memset Synthesis (Tier 4, Item #20)

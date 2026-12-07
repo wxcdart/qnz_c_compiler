@@ -266,7 +266,7 @@ typedef struct {
      * object, and every access (value AND address) must target it, so the
      * prologue/epilogue mirror is skipped and accesses go to the data
      * section directly. Set by a pre-scan before lowering (see
-     * zero_cc_prescan_static_addr_taken in ast_lowering.c). */
+     * zero_cc_prescan_static_addr_taken in lowering/core.c). */
     bool static_addr_taken;
     bool addr_taken;                      /* Local variable address is taken in function body */
     /* SROA (Sprint 231): Scalar Replacement of Aggregates for non-escaping structs */

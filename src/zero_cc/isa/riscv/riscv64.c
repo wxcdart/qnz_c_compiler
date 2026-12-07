@@ -36,7 +36,7 @@ static void riscv64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
         /* C11 _Alignas(N) realign mode: save the ra/s0 pair (16 bytes),
          * point s0 at the pre-realign base, realign SP to N, then allocate
          * the N-rounded frame below SP'. `andi`'s 12-bit immediate caps N
-         * at 4096 (checked in ast_lowering.c). Slots are [SP' - k] via
+         * at 4096 (checked in lowering/core.c). Slots are [SP' - k] via
          * frame_delta = frame; the epilogue is the plain FP-mode leave
          * (sp restored from the s0 value). */
         int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;  /* sw (32-bit) vs sd (64-bit) */
@@ -67,7 +67,7 @@ static void riscv64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
     size_t total = aligned + 16;
 
     if (c->lowering.omit_frame_pointer) {
-        /* Option 4: no frame pointer (s0). The decision in ast_lowering.c
+        /* Option 4: no frame pointer (s0). The decision in lowering/core.c
          * guarantees total <= 2047 so a single addi suffices. The 8 bytes
          * that would hold s0 are left unused, keeping slot geometry
          * identical to the FP layout (delta = aligned). */
@@ -111,7 +111,7 @@ static void riscv64_emit_leave(ZeroCCCompiler *c) {
     if (!c->lowering.is_frameless) {
         if (c->lowering.omit_frame_pointer && c->lowering.frame_align <= 16) {
             /* Option 4: no s0. aligned = frame_delta (decision in
-             * ast_lowering.c guarantees aligned+16 <= 2047). */
+             * lowering/core.c guarantees aligned+16 <= 2047). */
             int aligned = (int)c->lowering.frame_delta;
             int f3 = (c->isa == ISA_RISCV32) ? 2 : 3;  /* lw (32-bit) vs ld (64-bit) */
             riscv_emit_u32(c, rv64_I(RV64_RA, RV64_SP, f3, (int16_t)(aligned + 8), 0x03));  /* l ra, aligned+8(sp) */

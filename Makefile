@@ -79,37 +79,37 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/parser/ast_expr.o \
 	src/zero_cc/common/arena.o \
 	src/zero_cc/ir/ir.o \
-	src/zero_cc/ir/ast_lowering.o \
-	src/zero_cc/ir/ast_lowering_stmt.o \
-	src/zero_cc/ir/ast_lowering_ctrl.o \
-	src/zero_cc/ir/ast_lowering_expr.o \
-	src/zero_cc/ir/ast_lowering_lvalue.o \
-	src/zero_cc/ir/ast_lowering_call.o \
-	src/zero_cc/ir/ast_lowering_builtins.o \
-	src/zero_cc/ir/ast_lowering_builtins_g1.o \
-	src/zero_cc/ir/ast_lowering_builtins_g2.o \
-	src/zero_cc/ir/ast_lowering_builtins_g3.o \
-	src/zero_cc/ir/ast_lowering_sve.o \
-	src/zero_cc/ir/ast_lowering_rvv.o \
+	src/zero_cc/ir/lowering/core.o \
+	src/zero_cc/ir/lowering/stmt.o \
+	src/zero_cc/ir/lowering/ctrl.o \
+	src/zero_cc/ir/lowering/expr.o \
+	src/zero_cc/ir/lowering/lvalue.o \
+	src/zero_cc/ir/lowering/call.o \
+	src/zero_cc/ir/lowering/builtins/builtins.o \
+	src/zero_cc/ir/lowering/builtins/g1.o \
+	src/zero_cc/ir/lowering/builtins/g2.o \
+	src/zero_cc/ir/lowering/builtins/g3.o \
+	src/zero_cc/ir/lowering/builtins/sve.o \
+	src/zero_cc/ir/lowering/builtins/rvv.o \
 	src/zero_cc/simd/builtins/ast_lowering_simd_common.o \
 	src/zero_cc/simd/builtins/ast_lowering_simd_avx512vl.o \
 	src/zero_cc/simd/builtins/ast_lowering_simd_avx512.o \
 	src/zero_cc/simd/builtins/ast_lowering_simd_generic.o \
-	src/zero_cc/ir/ast_lowering_builtin_helpers.o \
-	src/zero_cc/ir/ast_lowering_varargs.o \
-	src/zero_cc/ir/ast_lowering_assign.o \
-	src/zero_cc/ir/ast_lowering_assign_g1.o \
-	src/zero_cc/ir/ast_lowering_assign_g2.o \
-	src/zero_cc/ir/ast_lowering_assign_g3.o \
-	src/zero_cc/ir/ast_lowering_bitfield.o \
-	src/zero_cc/ir/ast_lowering_binop.o \
-	src/zero_cc/ir/ast_lowering_unop.o \
-	src/zero_cc/ir/ast_lowering_cast.o \
-	src/zero_cc/ir/ast_lowering_mc.o \
-	src/zero_cc/ir/ast_lowering_mc_ops1.o \
-	src/zero_cc/ir/ast_lowering_mc_ops2.o \
-	src/zero_cc/ir/ast_lowering_mc_ops3.o \
-	src/zero_cc/ir/ast_lowering_mc_call.o \
+	src/zero_cc/ir/lowering/builtins/helpers.o \
+	src/zero_cc/ir/lowering/varargs.o \
+	src/zero_cc/ir/lowering/assign/assign.o \
+	src/zero_cc/ir/lowering/assign/g1.o \
+	src/zero_cc/ir/lowering/assign/g2.o \
+	src/zero_cc/ir/lowering/assign/g3.o \
+	src/zero_cc/ir/lowering/bitfield.o \
+	src/zero_cc/ir/lowering/binop.o \
+	src/zero_cc/ir/lowering/unop.o \
+	src/zero_cc/ir/lowering/cast.o \
+	src/zero_cc/ir/lowering/mc/mc.o \
+	src/zero_cc/ir/lowering/mc/ops1.o \
+	src/zero_cc/ir/lowering/mc/ops2.o \
+	src/zero_cc/ir/lowering/mc/ops3.o \
+	src/zero_cc/ir/lowering/mc/call.o \
 	src/zero_cc/ir/asm_emitter.o \
 	src/zero_cc/ir/ir_verify.o \
 	src/zero_cc/dwarf/dwarf.o \
@@ -259,6 +259,7 @@ musl: $(ZC_CC)
 PARSER_HEADERS = src/zero_cc/parser/parser.h src/zero_cc/types/types.h \
 	$(wildcard src/zero_cc/parser/*.h) \
 	$(wildcard src/zero_cc/ir/*.h) \
+	$(wildcard src/zero_cc/ir/lowering/*.h src/zero_cc/ir/lowering/*/*.h) \
 	$(wildcard src/zero_cc/opt/*.h) \
 	$(wildcard src/zero_cc/simd/*/*.h) \
 	$(wildcard src/zero_cc/types/*.h) \

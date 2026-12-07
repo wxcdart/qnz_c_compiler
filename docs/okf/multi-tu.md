@@ -4,7 +4,7 @@ title: Multi-Translation-Unit Driver (T1) & JIT Image Merge
 description: How zerocc compiles multiple .c inputs - per-TU compile, the multi-TU JIT image merge (zero_cc_tu_merge), the global-registry snapshot discipline, and the extern-object store/load paths that make cross-TU globals work.
 resource: driver/multi-tu
 tags: [driver, multi-tu, jit, merge, relocations, globals, linker]
-timestamp: 2026-12-07T03:34:10Z
+timestamp: 2026-12-07T10:30:38Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -101,7 +101,7 @@ An `extern int counter;` declaration is registered in the **function table**
 with `is_external=true` (no separate global-var table entry in that TU). The
 lowering must therefore handle extern objects on both sides:
 
-- **Load** (`NODE_IDENT`, `ast_lowering_expr.c`): function-table fallback —
+- **Load** (`NODE_IDENT`, `lowering/expr.c`): function-table fallback —
   `OP_MOV_GLOBAL` (address patched at run/link time) + deref; FP externs
   (`float`/`double`) must take the `vloadss`/`vloadsd` path, not the integer
   deref (raw IEEE-754 bits).

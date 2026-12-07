@@ -126,7 +126,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     }
 
     if (c->lowering.omit_frame_pointer) {
-        /* Option 4: no frame pointer (s0). The decision in ast_lowering.c
+        /* Option 4: no frame pointer (s0). The decision in lowering/core.c
          * guarantees total_alloc <= 2047. The s0 slot is left unused, so
          * slot geometry (and the delta) match the FP layout. */
         const char *s = (c->isa == ISA_RISCV32) ? "sw" : "sd";

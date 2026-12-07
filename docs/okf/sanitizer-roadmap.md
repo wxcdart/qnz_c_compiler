@@ -4,7 +4,7 @@ title: Target-Side Sanitizer (zero_san) Design & Roadmap
 description: Analysis and phased roadmap for the implemented target-side safety-check feature (zero_san) — v1 codegen-first signed-integer-overflow checks (`OP_OVF_TRAP`, both x86-64 emitters) SHIPPED in Sprint 116; cross-ISA extension shipped Sprints 163/166/174; div/zero/rem/zero/shift-count traps shipped Sprint 166; `-fsanitize-trap` reporting shipped Sprint 167; `-fsanitize=leak` freestanding atexit report shipped Sprint 169; full UBSan (null/vla-bound/ptr-overflow/bool) shipped across all 5 ISAs in Sprint 266; Target-Side AddressSanitizer (ASan) shipped across all 5 ISAs in Sprints 256/268/271. Bounds checking and LSan-grade reachability remain scoped out.
 resource: sanitizer/roadmap
 tags: [sanitizer, zero_san, codegen, ubsan, overflow, bounds, asan, lsan, leak, roadmap, design, safety]
-timestamp: 2026-11-28T03:40:56Z
+timestamp: 2026-12-07T10:30:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -23,14 +23,14 @@ status: active
 - **Flag:** `-fsanitize=undefined` (GCC-compatible name; parsed in `driver_opts.h`, propagated to
   `ZeroCCCompiler.sanitize_overflow` in both the JIT and AOT paths of `main.c`). Only the
   signed-integer-overflow check is implemented under it (GCC's full UBSan is not claimed).
-- **Emission:** `ast_lowering_binop.c` (`zc_maybe_emit_ovf_trap`), immediately after
+- **Emission:** `lowering/binop.c` (`zc_maybe_emit_ovf_trap`), immediately after
   `ir_emit_add/sub/mul` for `TK_PLUS`/`TK_MINUS`/`TK_STAR`, x86-64 only (lowering guard +
   defensive guard in the shared raw-emitter loop + AOT-asm skip). **Check width = the usual-
   arithmetic-conversion result width** (wider operand wins; equal widths require both signed):
   `int + long` checks 64-bit, not 32-bit — checking at the narrower operand's width false-traps
   on valid code (caught in review before it shipped). Pointers/arrays excluded; widths the
   register model can't express (bit-fields, sub-byte, `__int128`) are skipped, not mis-checked.
-- **Trap:** `ud2` (SIGILL), fully inline in **both** emitters — `ast_lowering_mc.c` (raw bytes,
+- **Trap:** `ud2` (SIGILL), fully inline in **both** emitters — `lowering/mc/mc.c` (raw bytes,
   `jno +2; ud2` for width 8 via the CPU OF flag; sign-extension round-trip via scratch regs for
   width 4) and `asm_emitter.c` (text asm with self-contained `.Lovf_N` labels). This resolved
   §7 open decision 1 in a third way: no `__zerocsan_trap` builtin and no `zero_san.a` — the trap
@@ -78,16 +78,16 @@ binary form would:
 
 - **Shared width rule, one source of truth:** the UAC check-width logic is factored out of
   `zc_maybe_emit_ovf_trap` into `zc_ovf_uac_width(lw,lu,rw,ru)` (+ `zc_emit_ovf_trap`,
-  `zc_node_is_pointer`) in `ast_lowering_binop.c`. Three entry points now call it:
+  `zc_node_is_pointer`) in `lowering/binop.c`. Three entry points now call it:
   - `zc_maybe_emit_ovf_trap(c,arena,node,res)` — a **binary op OR a compound assignment**
     (both carry the lvalue in `node->left` and the RHS in `node->right`, so the UAC is
     identical). The compound form is emitted at every integer `+= -= *=` lowering site
-    (`ast_lowering_assign.c`: plain local, global, pointer-deref, member — via
+    (`lowering/assign/assign.c`: plain local, global, pointer-deref, member — via
     `member_apply_compound`, which now takes the `node` — and array-element).
   - `zc_maybe_emit_ovf_trap_incdec(c,arena,node,res)` — the **`++`/`--`** form; the op is
     `lvalue + 1` (or `- 1`), the literal `1` is a signed `int`, so the check width is the
     lvalue's *promoted* width when it is signed. Emitted at every integer inc/dec site
-    (`ast_lowering_unop.c`: local, global, and the non-ident lvalue path — array element,
+    (`lowering/unop.c`: local, global, and the non-ident lvalue path — array element,
     `*p`, `s.f`, `p->f`).
 - **What is deliberately NOT checked (consistent with Sprint 116):** unsigned lvalues
   (defined wrap); **pointer** `++`/`--` and pointer compound (no signed-overflow semantics);
@@ -110,8 +110,8 @@ binary form would:
 ### 4c. Sprint 163 — cross-ISA `OP_OVF_TRAP` (aarch64, riscv64, riscv32) — AS BUILT
 
 Today the check is x86-64 only: the lowering guard (`c->isa != ISA_X86_64` at the two
-`ast_lowering_binop.c` entry points) is the single gate, `OP_OVF_TRAP` is lowered only by the x86
-MC emitter (`ast_lowering_mc.c`, CPU OF flag) and the AOT asm emitter (`asm_emitter.c`), and
+`lowering/binop.c` entry points) is the single gate, `OP_OVF_TRAP` is lowered only by the x86
+MC emitter (`lowering/mc/mc.c`, CPU OF flag) and the AOT asm emitter (`asm_emitter.c`), and
 `san_ok_cross_smoke.c` only proves valid code does not false-trap elsewhere. Original plan (branch
 `sprint-163-san-cross-isa`; as-built notes follow it):
 
@@ -138,7 +138,7 @@ MC emitter (`ast_lowering_mc.c`, CPU OF flag) and the AOT asm emitter (`asm_emit
   x86 form; non-x86 ISAs carry both operand temps plus `imm = ZC_OVF_OP_{ADD,SUB,MUL}`
   (`isa_backend.h`) in `OP_OVF_TRAP`. All compound-assign (24) and inc/dec (3) sites pass operands.
   New vtable hooks `emit_ovf_trap` / `emit_ovf_trap_asm` (NULL on x86-64, which stays inline in the
-  shared emitters); `ast_lowering_mc.c` / `asm_emitter.c` dispatch to them for non-x86.
+  shared emitters); `lowering/mc/mc.c` / `asm_emitter.c` dispatch to them for non-x86.
 - **aarch64** (`aarch64.c`, `aarch64_asm.c`): width 4 = `sxtw`/`cmp`/`b.eq`/`brk #0`; width-8 add/sub =
   `eor/eor/and/asr/cbz/brk` (register-based `cbz` rather than flag-based `b.pl` — found empirically
   under qemu); width-8 mul = `smulh`/`asr`/`cmp`/`b.eq`. Self-contained `.Lovf_N` labels via
@@ -181,7 +181,7 @@ The v1 check covered signed `+ - *` (incl. compound/inc-dec) only. This follow-o
 **division/remainder by zero** and **out-of-range shift counts** (C 6.5.8p5: count < 0 or ≥ the
 shifted operand's bit width). Op codes `ZC_OVF_OP_{DIV_ZERO,REM_ZERO,SHIFT_COUNT}` = 3/4/5 in
 `isa_backend.h`; lowering entry points `zc_maybe_emit_{div_zero,rem_zero,shift_count}_trap` in
-`ast_lowering_binop.c` (same UAC width rule — signed only, widths 4/8 only; unsigned div/mod/shift
+`lowering/binop.c` (same UAC width rule — signed only, widths 4/8 only; unsigned div/mod/shift
 are defined and unchecked, as with unsigned arithmetic).
 
 **Pre-op placement (the load-bearing decision).** The check is emitted **before** the guarded op
@@ -197,7 +197,7 @@ guarded op immediately after the trap, so the divisor/count is still in its regi
 register is reused, so the check read a stale value).
 
 **Per-ISA emission (skip-when-ok, each guard = one branch + one trap):**
-- **x86-64** (`asm_emitter.c` + `ast_lowering_mc.c`): div/rem = `test %r,%r; jnz skip; ud2`;
+- **x86-64** (`asm_emitter.c` + `lowering/mc/mc.c`): div/rem = `test %r,%r; jnz skip; ud2`;
   shift = `cmp $0,%r; jge L; ud2; L: cmp $W,%r; jl L2; ud2; L2:` where **W = width*8 bits**
   (4/8-byte width → bound 32/64, *not* 4/8). The MC path encodes the compares as `0x83` (imm8),
   never `0x81` (imm32) — `0x81` with one immediate byte eats three instruction bytes.
@@ -311,7 +311,7 @@ paths get it for free (labels span the block).
 **Frameless-function fix (found by the first test run).** A frameless/red-zone function with a
 report call violates the call ABI: at the call site RSP is entry-RSP (8 mod 16), so
 `call`-ing into a glibc function that stores 16-aligned (`movaps` against `rbp-0x80`)
-**segfaults** — and the callee would clobber the red-zone locals. Fix in `ast_lowering.c`:
+**segfaults** — and the callee would clobber the red-zone locals. Fix in `lowering/core.c`:
 the leaf scan now treats `OP_OVF_TRAP && c->sanitize_report` as a call (`is_leaf = false`),
 which disables frameless/red-zone emission and gives the function a real (possibly 8-byte)
 frame with 16-byte call alignment on every ISA. The no-report flag and flag-OFF builds are
@@ -437,7 +437,7 @@ With Phase 1 (pair arithmetic), Phase 2 (ABI calling conventions), and Phase 3 (
 Sprint 174 implements Phase 4 of [rv32-i64-roadmap.md](./rv32-i64-roadmap.md): enabling width-8
 `-fsanitize=undefined` / `OP_OVF_TRAP` on `--target riscv32`.
 
-- **Bypass removed:** `c->isa == ISA_RISCV32 && w == 8` in `ast_lowering_binop.c` is removed.
+- **Bypass removed:** `c->isa == ISA_RISCV32 && w == 8` in `lowering/binop.c` is removed.
   Width-8 signed operations (`+`, `-`, `*`), compound assignments (`+=`, `-=`, `*=`, `/=`, `%=`, `<<=`, `>>=`),
   64-bit division/modulo by zero, and 64-bit shift bounds are now instrumented.
 - **Backend interface:** `ZeroCCISABackend` extended with `emit_ovf_trap64` and `emit_ovf_trap64_asm` taking
@@ -466,15 +466,15 @@ Sprint 256 implements target-side AddressSanitizer (`-fsanitize=address`) for x8
   - Pre-allocated 512 MB shadow memory mapping covering user addresses.
   - Runtime shims: `__asan_init()`, `__asan_poison_stack_var(addr, size, redzone_size)`, `__asan_unpoison_stack_frame(addr, total_size)`, `__asan_report_error(addr, size, is_write, ip)`, `__asan_check_memory_access(addr, size, is_write)`.
   - Host runtime twin for JIT (`zero_rt/jit/asan_host.c`) and freestanding/AOT twin (`zero_rt/core/asan.c`).
-- **IR & Codegen Instrumentation (`ast_lowering_mc.c`, `asm_emitter.c`, `ast_lowering.c`)**:
+- **IR & Codegen Instrumentation (`lowering/mc/mc.c`, `asm_emitter.c`, `lowering/core.c`)**:
   - New opcode `OP_ASAN_CHECK` (`src/zero_cc/ir/ir.h`, `ir.c`) emitted for array indexing, pointer dereferences, and stores.
   - Optimizer preservation: classified as having side-effects in `opt_dce.c`, `opt_adce.c`, `opt_loop_delete.c`, `opt_loop.c`, and `opt_loop_unroll.c` to prevent check elimination at `-O2`/`-O3`.
-  - Machine code lowering (`ast_lowering_mc.c`):
+  - Machine code lowering (`lowering/mc/mc.c`):
     - Dedicated scratch register model using only `%r10` and `%r11` (preserves all caller-saved registers during loop execution).
     - Checks `addr >> 3 + shadow_offset`; if non-zero, checks sub-byte remainder `(addr & 7) + size > shadow_byte`.
     - Supports JIT direct host pointers and AOT relocations (`R_X86_64_64` against `__asan_shadow_offset`).
     - Fatal path emits call to `__asan_report_error` followed by `ud2` / `_exit(1)`.
-  - Stack redzone layout & unpoisoning (`ast_lowering.c`):
+  - Stack redzone layout & unpoisoning (`lowering/core.c`):
     - Enforces frame pointer allocation (`omit_wanted = false`).
     - Padds stack buffers/arrays/structs with 32-byte redzones.
     - Emits `__asan_poison_stack_var` at function entry.
@@ -568,7 +568,7 @@ GCC keeps UBSan's `alignment` check *opt-in*). Alignment is dropped from v1.
   by `asm_emitter.c`). The earlier "one shared lowering covers both" assumption was **wrong**;
   these are two paths that can drift.
 - **Trap:** a zerocc builtin `__zerocsan_trap` (print + abort).
-- **Reuses** the `zc_ovf_*` primitives already proven by `__builtin_{add,sub,mul}_overflow` in [`src/zero_cc/ir/ast_lowering_builtins.c`](../../src/zero_cc/ir/ast_lowering_builtins.c).
+- **Reuses** the `zc_ovf_*` primitives already proven by `__builtin_{add,sub,mul}_overflow` in [`src/zero_cc/ir/lowering/builtins/builtins.c`](../../src/zero_cc/ir/lowering/builtins/builtins.c).
 - **Flag:** opt-in (`-fsanitize=undefined` for GCC parity, or `-fsafety-checks`); **not**
   default-on for users.
 - **Report:** op-level only (no file:line — ZeroCC emits **no DWARF** today).
@@ -630,7 +630,7 @@ prerequisites that were tracked before it shipped are now **complete**:
 2. ✅ **Header-monolith modularization (Completed in Sprints 76–83):** `preprocessor.h`
    (`preprocessor.c` + `virtual_headers.h`), `definitions.h` (`decl_struct.c`, `decl_local.h`,
    `type_parser.h`), `compile_unit.h` (`compile_unit.c`), and
-   `ast_lowering_expr.c` (`ast_lowering_{expr,call,builtins,assign,binop}.c`) are now split
+   `lowering/expr.c` (`lowering/{expr,call,builtins/builtins,assign/assign,binop}.c`) are now split
    into dedicated translation units (see [Architecture](./architecture-pipeline.md)).
 3. ✅ **`SKIP-TARGET:int128`:** effectively closed — the cross-ISA `__int128` gate
    (`make test-isa128`) is green (144/144); residual c-torture `SKIP-TARGET` entries are
@@ -663,7 +663,7 @@ higher-value miscompile oracle than target-side sanitizers) but is no longer a h
 
 Sprint 268 brings full Target-Side ASan (`-fsanitize=address`) support to AArch64 and RISC-V 64:
 - **`OP_ASAN_CHECK` Raw & ASM Emitters**: Implemented in `aarch64.c`, `aarch64_asm.c`, `riscv64.c`, `riscv_asm.c`. Computes shadow address `(addr >> 3) + __asan_shadow_offset`, checks poisoned byte, and reports stack/global buffer overflows.
-- **Stack Redzone Unpoisoning on Exit**: Implemented multi-ISA epilogue unpoisoning loops in `ast_lowering.c` and `asm_emitter.c` for x86-64, AArch64, and RISC-V 64 with zero-shadow check guard (`cbz x17` on AArch64, `beqz t4` on RISC-V 64, `testq %r10, %r10` on x86-64) to safely skip non-poisoned functions.
+- **Stack Redzone Unpoisoning on Exit**: Implemented multi-ISA epilogue unpoisoning loops in `lowering/core.c` and `asm_emitter.c` for x86-64, AArch64, and RISC-V 64 with zero-shadow check guard (`cbz x17` on AArch64, `beqz t4` on RISC-V 64, `testq %r10, %r10` on x86-64) to safely skip non-poisoned functions.
 - **Early `__asan_init` Entry Hook**: Emits `ir_emit_call(c, "__asan_init")` at `main` entry so shadow mapping is initialized deterministically before any stack unpoisoning occurs.
 - **Verified**: Fully verified under QEMU on stack overflow (`asan_overflow.c`), global overflow (`asan_global_overflow.c`), and clean execution (`san_ok_no_overflow.c`). Passed full `san_sweep.py` battery (786 ok, 0 FAIL).
 
@@ -671,7 +671,7 @@ Sprint 268 brings full Target-Side ASan (`-fsanitize=address`) support to AArch6
 
 Sprint 271 completes the 5-ISA target ASan matrix by adding AArch32 raw and assembly emitters:
 - **AArch32 `OP_ASAN_CHECK` Emitter**: Implemented raw binary machine code and text assembly emission in `src/zero_cc/isa/aarch32.c`. Computes shadow byte address `(addr >> 3) + __asan_shadow_offset`, loads shadow byte, and checks poisoned state `(addr & 7) >= val`.
-- **AArch32 Epilogue Unpoisoning Loop**: Implemented stack frame unpoisoning epilogue loops in AArch32 with zero-shadow check guards in `ast_lowering.c` and `asm_emitter.c`.
+- **AArch32 Epilogue Unpoisoning Loop**: Implemented stack frame unpoisoning epilogue loops in AArch32 with zero-shadow check guards in `lowering/core.c` and `asm_emitter.c`.
 - **Runtime Normalization**: Normalized `zeroc_rt_mmap` signatures across 32-bit and 64-bit architectures in `zero_rt/rt_os.h`, `zero_rt/linux/os.c`, `zero_rt/baremetal/os.c`.
 - **Verified**: Full 5-ISA ASan matrix (x86-64, AArch64, AArch32, RISC-V 64, RISC-V 32) passes 38/38 in `tools/verify/asan_tests.py`.
 

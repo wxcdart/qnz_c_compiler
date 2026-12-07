@@ -5,9 +5,9 @@
 `src/zero_cc/ir/` implements the middle-end Intermediate Representation (IR), AST-to-IR lowering, linear-scan register allocation, and dual-path code emission (in-memory JIT / ELF binary emission and GNU Assembler `.s` text emission):
 
 - **IR Representation & Arenas**: [`ir.h`](./ir.h), [`ir.c`](./ir.c), [`ir_arena.h`](./ir_arena.h), [`ir_emitter.h`](./ir_emitter.h), [`ir_emit_ops.h`](./ir_emit_ops.h)
-- **AST-to-IR Lowering**: [`ast_lowering.c`](./ast_lowering.c), [`ast_lowering_stmt.c`](./ast_lowering_stmt.c), [`ast_lowering_expr.c`](./ast_lowering_expr.c), [`abi_classify.h`](./abi_classify.h)
+- **AST-to-IR Lowering**: [`lowering/core.c`](./lowering/core.c), [`lowering/stmt.c`](./lowering/stmt.c), [`lowering/expr.c`](./lowering/expr.c), [`abi_classify.h`](./abi_classify.h)
 - **Live-Range Analysis & Linear-Scan Register Allocation**: [`live_range.h`](./live_range.h), [`regalloc.h`](./regalloc.h)
-- **Code Emission (JIT/ELF Binary & AOT Assembly)**: [`ast_lowering_mc.c`](./ast_lowering_mc.c), [`asm_emitter.c`](./asm_emitter.c), [`machine_emitter.h`](./machine_emitter.h), [`label_patcher.h`](./label_patcher.h)
+- **Code Emission (JIT/ELF Binary & AOT Assembly)**: [`lowering/mc/mc.c`](./lowering/mc/mc.c), [`asm_emitter.c`](./asm_emitter.c), [`machine_emitter.h`](./machine_emitter.h), [`label_patcher.h`](./label_patcher.h)
 
 > **Subsystem Boundaries**:
 > - Frontend AST construction lives in [`src/zero_cc/parser/`](../parser/).
@@ -23,7 +23,7 @@
 Both code generation paths consume the same optimized, register-allocated IR buffer:
 
 ```
-AST (parser/) ──► Semantic Analysis (semantic/) ──► AST Lowering (ir/ast_lowering*.c)
+AST (parser/) ──► Semantic Analysis (semantic/) ──► AST Lowering (ir/lowering/)
                                                             │
                                                             ▼
                                                    IR Buffer (ir/ir.c)
@@ -36,7 +36,7 @@ AST (parser/) ──► Semantic Analysis (semantic/) ──► AST Lowering (ir
                                                             │
                                            ┌────────────────┴────────────────┐
                                            ▼                                 ▼
-                                  ir/asm_emitter.c                ir/ast_lowering_mc.c
+                                  ir/asm_emitter.c                ir/lowering/mc/mc.c
                                   GAS Assembly (.s)            Direct Machine Code (.text)
                                            │                                 │
                                            ▼                                 ├──► JIT Execution (--run)
@@ -52,20 +52,20 @@ AST (parser/) ──► Semantic Analysis (semantic/) ──► AST Lowering (ir
 | [`ir_emitter.h`](./ir_emitter.h) / [`ir_emit_ops.h`](./ir_emit_ops.h) | Typed helper functions (`ir_emit_*`) for appending instructions to the active `IRArena` |
 | [`lowering_state.h`](./lowering_state.h) | Per-function lowering context (`ZeroCCLoweringState`: VLA state, loop label stacks, alias groups) |
 | [`abi_classify.h`](./abi_classify.h) | System V AMD64 / AAPCS64 / LP64D struct eightbyte classification and `sret` helpers |
-| [`ast_lowering.c`](./ast_lowering.c) | Per-function pipeline coordinator (`lower_function`, `zero_cc_lower_ast`) |
-| [`ast_lowering_stmt.c`](./ast_lowering_stmt.c) | Statement lowering (`if`/`else`, `while`, `for`, `do`/`while`, `switch`, `goto`, `return`, local `NODE_DECL`, VLAs) |
-| [`ast_lowering_expr.c`](./ast_lowering_expr.c) | Expression lowering (arithmetic, pointer/array indexing, structs, compound literals, `va_arg`, `NODE_CALL`, atomics) |
-| [`ast_lowering_internal.h`](./ast_lowering_internal.h) / [`ast_lowering_ir.h`](./ast_lowering_ir.h) | Shared declarations across lowering translation units |
+| [`lowering/core.c`](./lowering/core.c) | Per-function pipeline coordinator (`lower_function`, `zero_cc_lower_ast`) |
+| [`lowering/stmt.c`](./lowering/stmt.c) | Statement lowering (`if`/`else`, `while`, `for`, `do`/`while`, `switch`, `goto`, `return`, local `NODE_DECL`, VLAs) |
+| [`lowering/expr.c`](./lowering/expr.c) | Expression lowering (arithmetic, pointer/array indexing, structs, compound literals, `va_arg`, `NODE_CALL`, atomics) |
+| [`lowering/internal.h`](./lowering/internal.h) / [`lowering/ir_demo.h`](./lowering/ir_demo.h) | Shared declarations across lowering translation units |
 | [`live_range.h`](./live_range.h) | Liveness analysis, call-spanning (`spans_call`) detection, and loop backedge live-range extension |
 | [`regalloc.h`](./regalloc.h) | Linear-scan register allocator (`RegAllocator`) with callee-saved enforcement and stack spill slot assignment |
-| [`ast_lowering_mc.c`](./ast_lowering_mc.c) | IR → binary machine code emitter (`emit_ir_to_mc`) with unified scratch-register spill reload/store |
+| [`lowering/mc/mc.c`](./lowering/mc/mc.c) | IR → binary machine code emitter (`emit_ir_to_mc`) with unified scratch-register spill reload/store |
 | [`asm_emitter.h`](./asm_emitter.h) / [`asm_emitter.c`](./asm_emitter.c) | IR → GAS text assembly emitter (`emit_ir_to_asm`) with unified scratch-register spill reload/store |
 | [`machine_emitter.h`](./machine_emitter.h) | Low-level byte buffer emission helpers (`me_emit_u8`, `me_emit_u32`, `me_emit_u64`) |
 | [`label_patcher.h`](./label_patcher.h) | Two-pass forward/backward branch target offset patching for binary codegen |
 
 ### Build Pattern
 
-Each `.c` file in `src/zero_cc/ir/` (`ir.c`, `ast_lowering.c`, `ast_lowering_stmt.c`, `ast_lowering_expr.c`, `ast_lowering_mc.c`, `asm_emitter.c`) is compiled as a standalone `.o` translation unit in [`Makefile`](../../../Makefile) with `-MMD -MP` header dependency tracking.
+Each `.c` file in `src/zero_cc/ir/` (`ir.c`, `lowering/core.c`, `lowering/stmt.c`, `lowering/expr.c`, `lowering/mc/mc.c`, `asm_emitter.c`) is compiled as a standalone `.o` translation unit in [`Makefile`](../../../Makefile) with `-MMD -MP` header dependency tracking.
 
 ---
 
@@ -79,7 +79,7 @@ Each `.c` file in `src/zero_cc/ir/` (`ir.c`, `ast_lowering.c`, `ast_lowering_stm
   - Function prologues and epilogues symmetrically emit `OP_CALLEE_SAVE_STORES` and `OP_CALLEE_SAVE_LOADS` (`-8(%rbp)`..`-40(%rbp)`).
 - **Unified Stack Spill / Reload**:
   - When register pressure exceeds available GPRs (or callee-saved GPRs across a call), `regalloc_allocate()` assigns a stack spill slot at `-(spill_base_offset + spill_slot * 8)`.
-  - Both [`ast_lowering_mc.c`](./ast_lowering_mc.c) and [`asm_emitter.c`](./asm_emitter.c) transparently reload spilled source operands into `scratch_reg1` / `scratch_reg2` before instruction execution (including spilled `OP_CALL` arguments and indirect callee pointers) and store spilled destinations afterward.
+  - Both [`lowering/mc/mc.c`](./lowering/mc/mc.c) and [`asm_emitter.c`](./asm_emitter.c) transparently reload spilled source operands into `scratch_reg1` / `scratch_reg2` before instruction execution (including spilled `OP_CALL` arguments and indirect callee pointers) and store spilled destinations afterward.
 
 ---
 

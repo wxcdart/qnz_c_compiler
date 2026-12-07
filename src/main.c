@@ -892,7 +892,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
 
-    /* Store optimization level in compiler for use by ast_lowering */
+    /* Store optimization level in compiler for use by AST lowering */
     comp->opt_level = (OptLevel)opts->opt_level;
     comp->omit_frame_pointer = opts->omit_frame_pointer;
     comp->no_builtin_all = opts->no_builtin_all != 0;
@@ -1949,7 +1949,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
 
     /* Write ELF file or emit assembly */
     if (opts->emit_asm) {
-        /* Assembly emission is handled in ast_lowering.c; emit .rodata and .data */
+        /* Assembly emission is handled in lowering/core.c; emit .rodata and .data */
         emit_asm_data_sections(comp);
         if (opts->verbose) {
             printf("Assembly emission complete\n");

@@ -22,7 +22,7 @@
 #include "zero_cc/opt/opt_loop.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/ir/ir.h"
-#include "zero_cc/ir/ast_lowering_internal.h"
+#include "zero_cc/ir/lowering/internal.h"
 
 /* =========================================================================
  * Sprint 235: Loop Induction Variable Strength Reduction (Tier 4, Item #18)

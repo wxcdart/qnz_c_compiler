@@ -100,7 +100,7 @@ root-relative like everything else.
 | Structs / typedefs | `ZeroCC<PascalCase>` | `ZeroCCPreprocessor`, `ZeroCCIncludeDirs` |
 | Macros / constants | `ZERO_CC_*` / module `SCREAMING_SNAKE` | `ZERO_CC_MAX_RELOCS`, `VREG_0`, `OP_MUL` |
 | Enum tags | module `SCREAMING_SNAKE` or `ZeroCC<Pascal>` | `TYPE_INT32`, `ZeroCCISA` |
-| Files | `snake_case.c` / `snake_case.h` | `ast_lowering_expr.c` |
+| Files | `snake_case.c` / `snake_case.h` | `lowering/expr.c` |
 | Header guards | `#pragma once` or `ZERO_CC_<PATH>_H` (either accepted; every `.h` must have one) | `ZERO_CC_CORE_PREPROCESSOR_H` |
 
 Prefix discipline: a top-level non-`static` function is *module API* and
@@ -181,7 +181,7 @@ the prefix presence.
 - The scalar FP model holds values as doubles. A float-typed arithmetic
   result and a float literal are rounded to single precision where they are
   produced, by one helper (stage B2 centralizes this; until then
-  `lower_round_float_result` in `ast_lowering_internal.h` covers binary
+  `lower_round_float_result` in `lowering/internal.h` covers binary
   expressions). A pass may never change rounding or evaluation width.
 - Float tests use exactly representable values or compare against gcc.
 
