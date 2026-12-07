@@ -11,7 +11,7 @@
   "src/zero_cc/ir/lowering/call.c": 3349,
   "src/zero_cc/ir/lowering/core.c": 2191,
   "src/zero_cc/ir/lowering/expr.c": 4037,
-  "src/zero_cc/ir/lowering/mc/mc.c": 820,
+  "src/zero_cc/ir/lowering/mc/mc.c": 821,
   "src/zero_cc/ir/lowering/stmt.c": 2963,
   "src/zero_cc/isa/aarch32.c": 1171,
   "src/zero_cc/isa/aarch64/aarch64.c": 1466,

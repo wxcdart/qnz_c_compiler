@@ -106,9 +106,18 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/lowering/unop.o \
 	src/zero_cc/ir/lowering/cast.o \
 	src/zero_cc/ir/lowering/mc/mc.o \
-	src/zero_cc/ir/lowering/mc/ops1.o \
-	src/zero_cc/ir/lowering/mc/ops2.o \
-	src/zero_cc/ir/lowering/mc/ops3.o \
+	src/zero_cc/ir/lowering/mc/scalar.o \
+	src/zero_cc/ir/lowering/mc/wide.o \
+	src/zero_cc/ir/lowering/mc/atomic.o \
+	src/zero_cc/ir/lowering/mc/fp.o \
+	src/zero_cc/ir/lowering/mc/sse.o \
+	src/zero_cc/ir/lowering/mc/avx2.o \
+	src/zero_cc/ir/lowering/mc/avx512.o \
+	src/zero_cc/ir/lowering/mc/mask.o \
+	src/zero_cc/ir/lowering/mc/v128.o \
+	src/zero_cc/ir/lowering/mc/sve.o \
+	src/zero_cc/ir/lowering/mc/rvv.o \
+	src/zero_cc/ir/lowering/mc/control.o \
 	src/zero_cc/ir/lowering/mc/call.o \
 	src/zero_cc/ir/asm_emitter.o \
 	src/zero_cc/ir/ir_verify.o \

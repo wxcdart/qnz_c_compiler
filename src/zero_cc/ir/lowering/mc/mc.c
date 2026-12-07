@@ -704,15 +704,18 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             .i = i,
             .spill_base_offset = spill_base_offset,
         };
-        (void)(mc_emit_chunk0(c, &m) ||
-            mc_emit_chunk1(c, &m) ||
-            mc_emit_chunk2(c, &m) ||
-            mc_emit_chunk3(c, &m) ||
-            mc_emit_chunk4(c, &m) ||
-            mc_emit_chunk5(c, &m) ||
-            mc_emit_chunk6(c, &m) ||
-            mc_emit_chunk7(c, &m) ||
-            mc_emit_chunk8(c, &m));
+        (void)(zc_mc_emit_scalar(c, &m) ||
+            zc_mc_emit_wide(c, &m) ||
+            zc_mc_emit_atomic(c, &m) ||
+            zc_mc_emit_fp(c, &m) ||
+            zc_mc_emit_sse(c, &m) ||
+            zc_mc_emit_avx2(c, &m) ||
+            zc_mc_emit_avx512(c, &m) ||
+            zc_mc_emit_mask(c, &m) ||
+            zc_mc_emit_v128(c, &m) ||
+            zc_mc_emit_sve(c, &m) ||
+            zc_mc_emit_rvv(c, &m) ||
+            zc_mc_emit_control(c, &m));
         call_idx = m.call_idx;
         phys_dst = m.phys_dst;
         phys_src1 = m.phys_src1;

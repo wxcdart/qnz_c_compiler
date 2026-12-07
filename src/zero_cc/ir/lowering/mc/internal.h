@@ -3,8 +3,8 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 
-/* Sprint 372: loop-local state of emit_ir_to_machine_code, shared with the
-   per-opcode-group emit functions in lowering/mc/ops*.c. */
+/* Sprint 372/377: loop-local state of emit_ir_to_machine_code, shared with the
+   per-opcode-group emit functions in the lowering/mc family files. */
 typedef struct MCEmitCtx {
     const Instr *instrs;
     size_t count;
@@ -30,15 +30,18 @@ typedef struct MCEmitCtx {
     int32_t spill_base_offset;
 } MCEmitCtx;
 
-int mc_emit_chunk0(ZeroCCCompiler *c, MCEmitCtx *m);
-int mc_emit_chunk1(ZeroCCCompiler *c, MCEmitCtx *m);
-int mc_emit_chunk2(ZeroCCCompiler *c, MCEmitCtx *m);
-int mc_emit_chunk3(ZeroCCCompiler *c, MCEmitCtx *m);
-int mc_emit_chunk4(ZeroCCCompiler *c, MCEmitCtx *m);
-int mc_emit_chunk5(ZeroCCCompiler *c, MCEmitCtx *m);
-int mc_emit_chunk6(ZeroCCCompiler *c, MCEmitCtx *m);
-int mc_emit_chunk7(ZeroCCCompiler *c, MCEmitCtx *m);
-int mc_emit_chunk8(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_wide(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_atomic(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_sse(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_avx2(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_avx512(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_mask(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_v128(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_sve(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_rvv(ZeroCCCompiler *c, MCEmitCtx *m);
+int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m);
 
 void x86mc_emit_san_check_branch(ZeroCCCompiler *c, uint8_t jcc, int phys, int width, int op);
 
