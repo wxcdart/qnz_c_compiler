@@ -2,6 +2,43 @@
 
 ## [Unreleased]
 
+### Sprints 292 to 398 (catch-up entry, written 2026-12-07)
+
+This changelog had no entries for the commits after 6bff1beb. This section summarizes them by sprint, from the commit subjects. Sprint 290 and 291 have no commit of their own. From Sprint 399 on, every behavior-affecting sprint adds its entry here in the same commit.
+
+**Fixes (behavior changes)**
+- Sprint 292: decimal tests are excluded from host-gcc test binaries. Sprint 293: three initializer and parser regressions from Sprint 241 (0dfd409d) repaired. Sprint 295: braced member values are treated as whole-member initializers.
+- Sprint 297: structs with bit-fields are excluded from SROA. Sprint 300: tail-call optimization is refused when a local's address was taken. Sprint 307: sibling tail calls are refused from functions that call `alloca`.
+- Sprint 301: LICM store hoisting stays on loop-only paths. Sprint 304: loop-idiom memcpy keeps to same-width copies. Sprint 305: unswitch and peel guard conditions are recomputed. Sprint 308: nonlocal-goto target labels stay reachable in SCCP.
+- Sprint 302: ternary nodes get the C99 6.5.15 common type. Sprint 303: `__int128` converts to `_Float16`/`__bf16` through the 128-bit helper in explicit casts. Sprint 306: FP return values are converted in inlined integer functions. Sprint 310: const-eval no longer mis-collapses `((a)+(b))` as a pure paren run.
+- Sprint 309: DWARF recursion stops on self-referential anonymous members. Sprint 335: no LTO/IPCP clone for functions with GNU asm (an `asm goto` -S -O2 crash). Sprint 328: `-flto` user label names stay in the perm arena.
+- Sprint 319: SVE auto-vectorizer constant-trip sum reductions no longer miscompile. Sprint 320: SVE short-trip cost model and int8/int16 element size fixed. Sprint 316: SVE integer compare encodings fixed for all element sizes. Sprint 342: the auto-vectorizer refuses conditional select over 8/16-bit elements.
+- Sprint 340: an undeclared `_mm*_` intrinsic call is now an error, not a gnu89 implicit declaration.
+- Sprint 353 to 356: RV32 aggregate ABI (structs and vectors over 8 bytes by pointer and sret, 4-byte word copies); aarch32 vector sret, struct-init word copy, nested-function stack captures, and by-value structs over 8 bytes by hidden pointer; ilp32 64-bit initializer leaves and aggregate zero-fill.
+- Sprint 375: `stack_pos_list` is zero-initialized in the aarch32, aarch64 and riscv call emitters.
+- Also unnumbered: SLP keeps scalar producers when packing would orphan an outside reader; virtual `signal.h` defines `SIGBUS` (7); the vectorizer guards a latent indexed-access degrade; whole-repo review fixes to the vectorizer, parser, float lowering, verifier and gates.
+
+**Features and intrinsics**
+- Sprint 312 to 315, 317: SVE work. IR verifier checks SVE operand roles, aarch64 SVE emitters honor pd/pg predicate registers, the pass pipeline resolves per opt level and ISA, SVE predicates have a spill model so several can be live, and `svand_b_z`, `svorr_b_z`, `sveor_b_z`, `svnot_b_z` are added. Sprint 318 adds a QEMU corpus for the scalable vectorizer path.
+- Sprint 341: 75 missing AVX-512 integer intrinsics added as portable C. Sprint 345: the missing AVX512-BF16 intrinsics (128/256-bit, `cvtpbh_ps`, scalar). Sprint 346 and 347: opcode registration completeness (name table rows, checker, exhaustive classifier switches).
+
+**Gates and CI**
+- Sprint 298, 299: CI links emitter_diff text side statically and opt-sweep AOT with system gcc. Sprint 296: unaligned `__m256h` load in `avx512_fp16_cvt_test` fixed. Sprint 311, 349, 350: AVX-512 tests, BF16 tests and `avx512_diff.py` BF16 execution are skipped on hosts without the feature. Also unnumbered: CI IR verifier scan gate, DFP-capable host gcc for `soft_decimal.c`.
+- Sprint 343: AVX-512 intrinsic fuzzer (`tools/fuzz/avx512_fuzz.py`). Sprint 344: AVX-512 tests run under Intel SDE (icl, zen4, spr profiles). Sprint 363: the AVX-512 gate prints the host CPU model and avx512 flags.
+- Sprint 390: the AVX-512 gate's GCC reference build drops the FP16/BF16 flags the host lacks. On a Zen 4 runner (BF16, no FP16) the reference died with SIGILL on `vmovw`, which made `bf16vl` fail in CI. Fix is in `tools/verify/avx512_diff.py`. Not yet seen on a Zen 4 runner.
+
+**Refactors and moves (no output change, checked byte-identical against the Sprint 375 build)**
+- Sprint 324: musl-cross riscv32 machine-generated outputs untracked. Sprint 326, 327: AST sibling lists iterated in the clone, parser and LTO walkers. Sprint 325: link pipeline split out of `main.c` into `driver/link_pipeline.c`.
+- Sprint 321, 336, 339: x86, AArch64 and RISC-V backends moved to `src/zero_cc/isa/{x86,aarch64,riscv}/`. Sprint 380: aarch32 moved to `isa/aarch32/`.
+- Sprint 322, 323, 330 to 334, 337, 338, 348, 352, 357 to 362, 364 to 366: large x86-64, AArch64, RISC-V and aarch32 emitter files split by family (AVX-512, vector, int128, inline asm, FP, ALU, control, syscall, trampolines). Sprint 332: auto-vectorizer split into `vec_util`, `vec_analyze`, `vec_ops`, `vec_transform`.
+- Sprint 367, 368, 373, 374, 378, 379: SVE/RVV/k-mask builtin lowering, `lower_expr_builtin`, and `lower_expr_assign` split into group and path functions, named by what they do. Sprint 372, 377: machine-code emit switch split into chunks and regrouped by opcode family. Sprint 369, 370: extension vtables and `ir_emit` helpers split out of `isa_backend.h` and `ir.h`. Sprint 371: two hidden globals removed.
+- Sprint 376, 381: AST lowering moved to `src/zero_cc/ir/lowering/`, and `lower_expr_body` cases split into `lowering/expr/`.
+- Sprint 382 to 389, 391 to 395: the ZeroCCCompiler struct is split into 13 field groups: `c->jit`, `dwarf`, `asm_st`, `diag`, `pend`, `expr`, `loc`, `ir`, `opts`, `tgt`, `out`, `syms`, `lex`. Same machine code, with the corpus compare at 0 diffs.
+- Sprint 396 to 398: `lower_expr_call` split. `lower_call_builtin_alias`, `lower_call_try_inline` and `lower_call_specialize` are extracted (3,200 to 2,573 lines).
+
+**Docs**
+- Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.
+
 - Added an opt-in IR verifier (`-fverify-ir` or `ZC_VERIFY_IR=1`; `ir_verify.c`): after lowering and after each optimizer pass it checks label targets, label uniqueness, temps read but never written and temp id range, and exits 70 on a finding. `make test-verify-ir` scans `test/jit` at -O0/-O2/-O3 and expects zero findings.
 - Fixed two IR defects the verifier found: SVE integer-compare lowering emitted `SEXT32` with `temp_src2` left at 0 (a phantom read of t0), and `slp_vectorize` left scalar `FSTORE`s reading temps whose producers it had removed.
 - Fixed implicit integer to float/double conversions (initializers, assignments, `d + u64`, call arguments, returns, `?:`): an unsigned 64-bit value with the high bit set now converts as unsigned, 64-bit sources converted to `float` round once, and `1.0f * long` no longer converts only the low 32 bits. Explicit casts round once as well (`(float)(u)int64`, `(float)5UL`).
