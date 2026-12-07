@@ -36,6 +36,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 382 to 389, 391 to 395: the ZeroCCCompiler struct is split into 13 field groups: `c->jit`, `dwarf`, `asm_st`, `diag`, `pend`, `expr`, `loc`, `ir`, `opts`, `tgt`, `out`, `syms`, `lex`. Same machine code, with the corpus compare at 0 diffs.
 - Sprint 396 to 398: `lower_expr_call` split. `lower_call_builtin_alias`, `lower_call_try_inline` and `lower_call_specialize` are extracted (3,200 to 2,573 lines).
 - Sprint 400: the complex, vector and 9-16 byte struct return-shaping blocks of `lower_expr_call` are extracted into `lower_call_complex_ret`, `lower_call_vector_ret` and `lower_call_small_struct_ret`. Output unchanged (corpus compare 0 diffs).
+- Sprint 401: first cut of the `lower_expr_call` argument loop. The Microsoft x64 slot placement, C99 complex argument and GNU variably-modified struct argument blocks are extracted into `lower_call_arg_ms_abi`, `lower_call_arg_complex` and `lower_call_arg_vla_struct`, which return true when they consumed the argument. Output unchanged (corpus compare 0 diffs).
 
 **Docs**
 - Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.

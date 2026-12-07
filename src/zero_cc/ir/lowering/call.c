@@ -1040,6 +1040,392 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
     return false;
 }
 
+/* Sprint 401: GNU variably-modified struct argument: two GPR units (address, runtime size). Returns true when the argument was handled and the loop advances. */
+static bool lower_call_arg_vla_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg, ZeroCCASTNode *arg_node, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count, int temp) {
+    const ZeroCCType *arg_vla = NULL;
+    if (arg_node && arg_node->tag == NODE_IDENT) {
+        ZeroCCSym *as = zero_cc_find_local(c, arg_node->s.str);
+        if (as) arg_vla = zc_find_vla_struct(&as->type);
+        else {
+            ZeroCCGlobalVar *agv = find_global_var(c, arg_node->s.str);
+            if (agv) arg_vla = zc_find_vla_struct(&agv->type);
+        }
+    } else if (arg_node) {
+        TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
+        if (ati && (ati->kind == TYPE_KIND_STRUCT || ati->kind == TYPE_KIND_UNION) &&
+            ati->details.record.is_vla_struct && ati->details.record.tag) {
+            ZeroCCType *reg = zero_cc_find_struct(c, ati->details.record.tag);
+            if (reg) arg_vla = zc_find_vla_struct(reg);
+        }
+    }
+    if (arg_vla) {
+        if (!arg_vla->members && arg_vla->struct_name[0]) {
+            ZeroCCType *reg = zero_cc_find_struct(c, arg_vla->struct_name);
+            if (reg) arg_vla = reg;
+        }
+        int obj_addr = zero_cc_lower_lvalue_addr(c, arena, arg);
+        if (obj_addr == TEMP_NONE) obj_addr = temp;
+        ASTRef sz_ast = zc_vla_struct_size_ast(arena, (ZeroCCASTArena *)c->tu_ast_arena, arg_vla, arg_vla->struct_name);
+        int size_t2 = (sz_ast != AST_NULL) ? lower_expr(c, arena, sz_ast) : (int)TEMP_NONE;
+        if (size_t2 == TEMP_NONE) {
+            size_t2 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, size_t2, (int32_t)arg_vla->size);
+        }
+        for (int unit = 0; unit < 2; unit++) {
+            int val = (unit == 0) ? obj_addr : size_t2;
+            int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+            (*gp_stream)++;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int32_t slot = c->loc.stack_frame;
+            ir_emit_store(c, val, BE(c)->fp_reg, -slot);
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                int_spill_offsets[(*int_arg_idx)] = slot;
+                (*int_arg_idx)++;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+/* Sprint 401: C99 complex argument: loads the real and imaginary halves and spills them to the FP or GPR argument streams. Returns true when the argument was handled and the loop advances. */
+static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, ZeroCCFunction **callee_fn, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int param_idx, int *stack_arg_count, int *temp) {
+    bool param_is_cx = ((*callee_fn) && (param_idx - 1) < (int)(*callee_fn)->param_count &&
+                        zero_cc_type_is_complex(&(*callee_fn)->param_types[param_idx - 1]));
+    ZeroCCASTNode *cx_an = arg_node;
+    TypeInfo *cx_ati = cx_an ? ast_node_get_typeinfo(c, cx_an) : NULL;
+    bool arg_is_cx = (cx_ati && cx_ati->kind == TYPE_KIND_COMPLEX);
+    if (!arg_is_cx && arg_node && arg_node->tag == NODE_IDENT) {
+        ZeroCCSym *as = zero_cc_find_local(c, arg_node->s.str);
+        if (as && zero_cc_type_is_complex(&as->type)) arg_is_cx = true;
+        else {
+            ZeroCCGlobalVar *ag = find_global_var(c, arg_node->s.str);
+            if (ag && zero_cc_type_is_complex(&ag->type)) arg_is_cx = true;
+        }
+    }
+    /* Real-part extraction (C99 6.3.1.7) applies only when
+     * the declaration actually names a non-complex parameter
+     * at this position - a no-prototype / old-style decl
+     * (`void f();`) says nothing about the parameter, and
+     * default argument promotions keep _Complex T complex,
+     * so the complex value must be marshalled as complex
+     * (c-torture execute/20010605-2). */
+    bool param_declared = (*callee_fn) && (param_idx - 1) < (int)(*callee_fn)->param_count;
+    if (param_declared && !param_is_cx && arg_is_cx) {
+        /* C99 6.3.1.7: complex to scalar conversion extracts the real part */
+        bool el_is_fp = cx_ati->details.array.base && type_is_floating(cx_ati->details.array.base);
+        size_t el_sz = cx_ati->details.array.base ? type_size(cx_ati->details.array.base) : 8;
+        int real_val = zc_alloc_temp(c);
+        if (el_is_fp) {
+            if (el_sz == 4) ir_emit_vloadss(c, (uint32_t)real_val, (uint32_t)(*temp));
+            else ir_emit_vloadsd(c, (uint32_t)real_val, (uint32_t)(*temp));
+            c->expr.is_float = 1;
+        } else {
+            if (el_sz == 1) ir_emit_load_byte(c, real_val, (*temp));
+            else if (el_sz == 2) ir_emit_load_16(c, real_val, (*temp));
+            else if (el_sz == 4) ir_emit_load_32(c, real_val, (*temp));
+            else ir_emit_deref(c, real_val, (*temp));
+            c->expr.is_float = 0;
+        }
+        (*temp) = real_val;
+    } else if (param_is_cx || arg_is_cx) {
+        /* Sprint 115m: the callee's DECLARED parameter type
+         * is the ABI truth for the marshalled width - an
+         * external callee (glibc csinf) and a zerocc callee
+         * both expect the parameter's element width in the
+         * low half of each FP register. The argument's own
+         * element type is the fallback for no-prototype
+         * calls. (Before this, the argument's element won,
+         * so `float _Complex` args were always marshalled as
+         * 4-byte floats even when the callee declared
+         * `double _Complex` - and vice versa.) */
+        size_t cesz = 8;
+        if (param_is_cx && (*callee_fn)->param_types[param_idx - 1].base &&
+            (*callee_fn)->param_types[param_idx - 1].base->size > 0) {
+            cesz = (*callee_fn)->param_types[param_idx - 1].base->size;
+        } else if (cx_ati && cx_ati->details.array.base) {
+            cesz = type_size(cx_ati->details.array.base);
+        }
+        /* Reading the halves out of the argument object must
+         * use the argument's own element width (a float
+         * complex object is 8 bytes even when the callee
+         * declared double complex - no OOB read). */
+        size_t read_esz = cesz;
+        if (arg_is_cx && cx_ati && cx_ati->details.array.base)
+            read_esz = type_size(cx_ati->details.array.base);
+        bool el_is_fp = (param_is_cx && (*callee_fn)->param_types[param_idx - 1].base) ?
+                        ((*callee_fn)->param_types[param_idx - 1].base->tag == TYPE_FLOAT ||
+                         (*callee_fn)->param_types[param_idx - 1].base->tag == TYPE_DOUBLE) :
+                        ((cx_ati && cx_ati->details.array.base) ? type_is_floating(cx_ati->details.array.base) : true);
+        if (el_is_fp && cesz != 4 && cesz != 8) cesz = 8;
+        if (!el_is_fp && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
+        size_t csz = cesz * 2;
+        if (el_is_fp) {
+            int r_val = TEMP_NONE, i_val = TEMP_NONE;
+            if (!arg_is_cx) {
+                r_val = (*temp);
+                if (!c->expr.is_float) {
+                    int f = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)f, (uint32_t)(*temp));
+                    r_val = f;
+                }
+                i_val = zc_alloc_temp(c);
+                ir_emit_fmov_imm(c, (uint32_t)i_val, (int64_t)zc_rodata_double_offset(c, 0.0));
+            } else {
+                /* Read both halves out of the argument object
+                 * (read_esz = the argument's own element
+                 * width; no OOB read on mixed-width calls). */
+                r_val = zc_alloc_temp(c);
+                if (read_esz == 4) ir_emit_vloadss(c, (uint32_t)r_val, (uint32_t)(*temp));
+                else ir_emit_vloadsd(c, (uint32_t)r_val, (uint32_t)(*temp));
+                int o2 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, o2, (int)read_esz);
+                int la = zc_alloc_temp(c);
+                ir_emit_add(c, la, (*temp), o2);
+                i_val = zc_alloc_temp(c);
+                if (read_esz == 4) ir_emit_vloadss(c, (uint32_t)i_val, (uint32_t)la);
+                else ir_emit_vloadsd(c, (uint32_t)i_val, (uint32_t)la);
+            }
+            if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
+                /* psABI: _Complex float travels in ONE FP
+                 * slot - the register's low 32 bits hold the
+                 * real half and the HIGH 32 bits the
+                 * imaginary half (an 8-byte bit pattern that
+                 * matches the {real, imag} object layout).
+                 * The preamble's 8-byte load puts the whole
+                 * pattern in one XMM (glibc csinf reads the
+                 * imag from the high 32 of xmm0). */
+                fp_spill_stack_pos[(*fp_arg_idx)] = ((*fp_stream) < fp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                (*fp_stream)++;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                fp_spill_offsets[(*fp_arg_idx)] = c->loc.stack_frame;
+                int sa = zc_alloc_temp(c);
+                ir_emit_lea(c, sa, BE(c)->fp_reg, -fp_spill_offsets[(*fp_arg_idx)]);
+                ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)r_val); /* lo32 = real */
+                int o4 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, o4, 4);
+                int sa2 = zc_alloc_temp(c);
+                ir_emit_add(c, sa2, sa, o4);
+                ir_emit_vstoress(c, (uint32_t)sa2, (uint32_t)i_val); /* hi32 = imag */
+                (*fp_arg_idx)++;
+            } else {
+                /* _Complex double (and RV32 _Complex float,
+                 * which the psABI passes in TWO registers):
+                 * one 8-byte slot per half, model doubles. */
+                for (int half = 0; half < 2; half++) {
+                    int hv = (half == 0) ? r_val : i_val;
+                    fp_spill_stack_pos[(*fp_arg_idx)] = ((*fp_stream) < fp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                    (*fp_stream)++;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    fp_spill_offsets[(*fp_arg_idx)] = c->loc.stack_frame;
+                    ir_emit_fstore(c, (uint32_t)hv, TEMP_NONE, -fp_spill_offsets[(*fp_arg_idx)]);
+                    (*fp_arg_idx)++;
+                }
+            }
+        } else {
+            /* Integer complex argument in GPR(s) */
+            if (!arg_is_cx) {
+                int r_val = (*temp);
+                if (c->expr.is_float) {
+                    r_val = zc_alloc_temp(c);
+                    ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = r_val,
+                                       .temp_src1 = (*temp), .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                }
+                if (csz <= 8) {
+                    int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                    (*gp_stream)++;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t slot = c->loc.stack_frame;
+                    ir_emit_store(c, r_val, BE(c)->fp_reg, -slot);
+                    if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                        int_spill_offsets[(*int_arg_idx)] = slot;
+                        (*int_arg_idx)++;
+                    }
+                } else {
+                    int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                    (*gp_stream)++;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t slot0 = c->loc.stack_frame;
+                    ir_emit_store(c, r_val, BE(c)->fp_reg, -slot0);
+                    if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                        int_spill_offsets[(*int_arg_idx)] = slot0;
+                        (*int_arg_idx)++;
+                    }
+
+                    int val1 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, val1, 0);
+                    int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                    (*gp_stream)++;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t slot1 = c->loc.stack_frame;
+                    ir_emit_store(c, val1, BE(c)->fp_reg, -slot1);
+                    if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                        int_spill_offsets[(*int_arg_idx)] = slot1;
+                        (*int_arg_idx)++;
+                    }
+                }
+            } else if (csz <= 8) {
+                int val = zc_alloc_temp(c);
+                if (csz == 2) ir_emit_load_16(c, val, (*temp));
+                else if (csz == 4) ir_emit_load_32(c, val, (*temp));
+                else ir_emit_deref(c, val, (*temp));
+                int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                (*gp_stream)++;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t slot = c->loc.stack_frame;
+                ir_emit_store(c, val, BE(c)->fp_reg, -slot);
+                if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                    int_spill_offsets[(*int_arg_idx)] = slot;
+                    (*int_arg_idx)++;
+                }
+            } else {
+                /* 16B integer complex: 2 GPRs (real then imag) */
+                int val0 = zc_alloc_temp(c);
+                ir_emit_deref(c, val0, (*temp));
+                int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                (*gp_stream)++;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t slot0 = c->loc.stack_frame;
+                ir_emit_store(c, val0, BE(c)->fp_reg, -slot0);
+                if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                    int_spill_offsets[(*int_arg_idx)] = slot0;
+                    (*int_arg_idx)++;
+                }
+
+                int o2 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, o2, (int)cesz);
+                int a2 = zc_alloc_temp(c);
+                ir_emit_add(c, a2, (*temp), o2);
+                int val1 = zc_alloc_temp(c);
+                ir_emit_deref(c, val1, a2);
+                int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                (*gp_stream)++;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t slot1 = c->loc.stack_frame;
+                ir_emit_store(c, val1, BE(c)->fp_reg, -slot1);
+                if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                    int_spill_offsets[(*int_arg_idx)] = slot1;
+                    (*int_arg_idx)++;
+                }
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+/* Sprint 401: Microsoft x64 argument placement: assigns the argument its fixed slot (register for the first four, stack after) and spills it. Returns true when the argument was handled and the loop advances. */
+static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, bool abi_float_arg, bool arg_is_f32_va, ZeroCCASTNode *arg_node, int *fp_arg_idx, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, bool is_callee_variadic, int *ms_slot, int named_params, int param_idx, int *stack_arg_count, int temp) {
+    int slot = (*ms_slot)++;
+    bool is_var_arg = is_callee_variadic && (param_idx > named_params);
+    uint8_t spos = (slot < 4) ? (uint8_t)(240 + slot) : (uint8_t)(slot - 4);
+    if (slot >= 4 && (slot - 4 + 1 > (*stack_arg_count))) {
+        (*stack_arg_count) = slot - 4 + 1;
+    }
+
+    if (c->expr.is_float) {
+        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+        c->loc.stack_frame += 8;
+        int32_t f_slot = c->loc.stack_frame;
+        if ((abi_float_arg && !is_var_arg) || arg_is_f32_va) {
+            int sa = zc_alloc_temp(c);
+            ir_emit_lea(c, sa, BE(c)->fp_reg, -f_slot);
+            ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)temp);
+        } else {
+            ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -f_slot);
+        }
+        if ((*fp_arg_idx) < IR_CALL_MAX_ARGS) {
+            fp_spill_stack_pos[(*fp_arg_idx)] = spos;
+            fp_spill_offsets[(*fp_arg_idx)] = f_slot;
+            (*fp_arg_idx)++;
+        }
+        if (is_var_arg && slot < 4) {
+            int int_val = zc_alloc_temp(c);
+            ir_emit_load(c, int_val, BE(c)->fp_reg, -f_slot);
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                int_spill_stack_pos[(*int_arg_idx)] = spos;
+                int_spill_offsets[(*int_arg_idx)] = f_slot;
+                (*int_arg_idx)++;
+            }
+        }
+    } else {
+        size_t arg_struct_sz = 0;
+        bool is_struct = false;
+        int src_addr = TEMP_NONE;
+        if (arg_node && arg_node->tag == NODE_IDENT) {
+            ZeroCCSym *asym = zero_cc_find_local(c, arg_node->s.str);
+            if (asym && (asym->type.tag == TYPE_STRUCT || asym->type.tag == TYPE_UNION)) {
+                arg_struct_sz = asym->type.size;
+                is_struct = true;
+                src_addr = zc_alloc_temp(c);
+                ir_emit_lea(c, src_addr, BE(c)->fp_reg, -asym->stack_offset);
+            } else if (!asym) {
+                ZeroCCGlobalVar *gv = find_global_var(c, arg_node->s.str);
+                if (gv && (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION)) {
+                    arg_struct_sz = gv->type.size;
+                    is_struct = true;
+                    src_addr = zc_alloc_temp(c);
+                    ir_emit_global_addr(c, src_addr, gv);
+                }
+            }
+        } else if (arg_node) {
+            TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
+            if (ati && (ati->kind == TYPE_KIND_STRUCT || ati->kind == TYPE_KIND_UNION)) {
+                arg_struct_sz = type_size(ati);
+                is_struct = true;
+                src_addr = temp;
+            }
+        }
+
+        if (is_struct && arg_struct_sz != 1 && arg_struct_sz != 2 && arg_struct_sz != 4 && arg_struct_sz != 8) {
+            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+            c->loc.stack_frame += (int32_t)((arg_struct_sz + 7) & ~7);
+            int32_t copy_buf_off = c->loc.stack_frame;
+            int buf_addr = zc_alloc_temp(c);
+            ir_emit_lea(c, buf_addr, BE(c)->fp_reg, -copy_buf_off);
+            zc_emit_mem_copy(c, src_addr != TEMP_NONE ? src_addr : temp, buf_addr, arg_struct_sz);
+
+            c->loc.stack_frame += 8;
+            int32_t ptr_slot = c->loc.stack_frame;
+            ir_emit_store(c, buf_addr, BE(c)->fp_reg, -ptr_slot);
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                int_spill_stack_pos[(*int_arg_idx)] = spos;
+                int_spill_offsets[(*int_arg_idx)] = ptr_slot;
+                (*int_arg_idx)++;
+            }
+        } else {
+            int pass_val = temp;
+            if (is_struct && src_addr != TEMP_NONE) {
+                pass_val = zc_alloc_temp(c);
+                if (arg_struct_sz == 1) ir_emit_load_byte(c, pass_val, src_addr);
+                else if (arg_struct_sz == 2) ir_emit_load_16(c, pass_val, src_addr);
+                else if (arg_struct_sz == 4) ir_emit_load_32(c, pass_val, src_addr);
+                else ir_emit_deref(c, pass_val, src_addr);
+            }
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            int32_t slot_off = c->loc.stack_frame;
+            ir_emit_store(c, pass_val, BE(c)->fp_reg, -slot_off);
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                int_spill_stack_pos[(*int_arg_idx)] = spos;
+                int_spill_offsets[(*int_arg_idx)] = slot_off;
+                (*int_arg_idx)++;
+            }
+        }
+    }
+    return true;
+    return false;
+}
+
 int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* Function call - handle float args directly in machine code, int args via IR.
          * The callee may be an identifier (direct call, or indirect through a
@@ -1584,338 +1970,17 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 param_idx++;
                 if (callee_is_ms_abi) {
-                    int slot = ms_slot++;
-                    bool is_var_arg = is_callee_variadic && (param_idx > named_params);
-                    uint8_t spos = (slot < 4) ? (uint8_t)(240 + slot) : (uint8_t)(slot - 4);
-                    if (slot >= 4 && (slot - 4 + 1 > stack_arg_count)) {
-                        stack_arg_count = slot - 4 + 1;
+                    if (lower_call_arg_ms_abi(c, abi_float_arg, arg_is_f32_va, arg_node, &fp_arg_idx, fp_spill_offsets, fp_spill_stack_pos, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_callee_variadic, &ms_slot, named_params, param_idx, &stack_arg_count, temp)) {
+                        arg = arg_node ? arg_node->next : AST_NULL;
+                        continue;
                     }
-
-                    if (c->expr.is_float) {
-                        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                        c->loc.stack_frame += 8;
-                        int32_t f_slot = c->loc.stack_frame;
-                        if ((abi_float_arg && !is_var_arg) || arg_is_f32_va) {
-                            int sa = zc_alloc_temp(c);
-                            ir_emit_lea(c, sa, BE(c)->fp_reg, -f_slot);
-                            ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)temp);
-                        } else {
-                            ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -f_slot);
-                        }
-                        if (fp_arg_idx < IR_CALL_MAX_ARGS) {
-                            fp_spill_stack_pos[fp_arg_idx] = spos;
-                            fp_spill_offsets[fp_arg_idx] = f_slot;
-                            fp_arg_idx++;
-                        }
-                        if (is_var_arg && slot < 4) {
-                            int int_val = zc_alloc_temp(c);
-                            ir_emit_load(c, int_val, BE(c)->fp_reg, -f_slot);
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                int_spill_stack_pos[int_arg_idx] = spos;
-                                int_spill_offsets[int_arg_idx] = f_slot;
-                                int_arg_idx++;
-                            }
-                        }
-                    } else {
-                        size_t arg_struct_sz = 0;
-                        bool is_struct = false;
-                        int src_addr = TEMP_NONE;
-                        if (arg_node && arg_node->tag == NODE_IDENT) {
-                            ZeroCCSym *asym = zero_cc_find_local(c, arg_node->s.str);
-                            if (asym && (asym->type.tag == TYPE_STRUCT || asym->type.tag == TYPE_UNION)) {
-                                arg_struct_sz = asym->type.size;
-                                is_struct = true;
-                                src_addr = zc_alloc_temp(c);
-                                ir_emit_lea(c, src_addr, BE(c)->fp_reg, -asym->stack_offset);
-                            } else if (!asym) {
-                                ZeroCCGlobalVar *gv = find_global_var(c, arg_node->s.str);
-                                if (gv && (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION)) {
-                                    arg_struct_sz = gv->type.size;
-                                    is_struct = true;
-                                    src_addr = zc_alloc_temp(c);
-                                    ir_emit_global_addr(c, src_addr, gv);
-                                }
-                            }
-                        } else if (arg_node) {
-                            TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
-                            if (ati && (ati->kind == TYPE_KIND_STRUCT || ati->kind == TYPE_KIND_UNION)) {
-                                arg_struct_sz = type_size(ati);
-                                is_struct = true;
-                                src_addr = temp;
-                            }
-                        }
-
-                        if (is_struct && arg_struct_sz != 1 && arg_struct_sz != 2 && arg_struct_sz != 4 && arg_struct_sz != 8) {
-                            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                            c->loc.stack_frame += (int32_t)((arg_struct_sz + 7) & ~7);
-                            int32_t copy_buf_off = c->loc.stack_frame;
-                            int buf_addr = zc_alloc_temp(c);
-                            ir_emit_lea(c, buf_addr, BE(c)->fp_reg, -copy_buf_off);
-                            zc_emit_mem_copy(c, src_addr != TEMP_NONE ? src_addr : temp, buf_addr, arg_struct_sz);
-
-                            c->loc.stack_frame += 8;
-                            int32_t ptr_slot = c->loc.stack_frame;
-                            ir_emit_store(c, buf_addr, BE(c)->fp_reg, -ptr_slot);
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                int_spill_stack_pos[int_arg_idx] = spos;
-                                int_spill_offsets[int_arg_idx] = ptr_slot;
-                                int_arg_idx++;
-                            }
-                        } else {
-                            int pass_val = temp;
-                            if (is_struct && src_addr != TEMP_NONE) {
-                                pass_val = zc_alloc_temp(c);
-                                if (arg_struct_sz == 1) ir_emit_load_byte(c, pass_val, src_addr);
-                                else if (arg_struct_sz == 2) ir_emit_load_16(c, pass_val, src_addr);
-                                else if (arg_struct_sz == 4) ir_emit_load_32(c, pass_val, src_addr);
-                                else ir_emit_deref(c, pass_val, src_addr);
-                            }
-                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                            c->loc.stack_frame += 8;
-                            int32_t slot_off = c->loc.stack_frame;
-                            ir_emit_store(c, pass_val, BE(c)->fp_reg, -slot_off);
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                int_spill_stack_pos[int_arg_idx] = spos;
-                                int_spill_offsets[int_arg_idx] = slot_off;
-                                int_arg_idx++;
-                            }
-                        }
-                    }
-                    arg = arg_node ? arg_node->next : AST_NULL;
-                    continue;
                 }
                 /* C99 complex argument: passed in TWO consecutive FP
                  * registers (real, then imaginary) for floating, or in GPR(s)
                  * for integer complex. The argument expression lowered to the
                  * ADDRESS of the complex object; load the halves and spill them. */
                 {
-                    bool param_is_cx = (callee_fn && (param_idx - 1) < (int)callee_fn->param_count &&
-                                        zero_cc_type_is_complex(&callee_fn->param_types[param_idx - 1]));
-                    ZeroCCASTNode *cx_an = arg_node;
-                    TypeInfo *cx_ati = cx_an ? ast_node_get_typeinfo(c, cx_an) : NULL;
-                    bool arg_is_cx = (cx_ati && cx_ati->kind == TYPE_KIND_COMPLEX);
-                    if (!arg_is_cx && arg_node && arg_node->tag == NODE_IDENT) {
-                        ZeroCCSym *as = zero_cc_find_local(c, arg_node->s.str);
-                        if (as && zero_cc_type_is_complex(&as->type)) arg_is_cx = true;
-                        else {
-                            ZeroCCGlobalVar *ag = find_global_var(c, arg_node->s.str);
-                            if (ag && zero_cc_type_is_complex(&ag->type)) arg_is_cx = true;
-                        }
-                    }
-                    /* Real-part extraction (C99 6.3.1.7) applies only when
-                     * the declaration actually names a non-complex parameter
-                     * at this position - a no-prototype / old-style decl
-                     * (`void f();`) says nothing about the parameter, and
-                     * default argument promotions keep _Complex T complex,
-                     * so the complex value must be marshalled as complex
-                     * (c-torture execute/20010605-2). */
-                    bool param_declared = callee_fn && (param_idx - 1) < (int)callee_fn->param_count;
-                    if (param_declared && !param_is_cx && arg_is_cx) {
-                        /* C99 6.3.1.7: complex to scalar conversion extracts the real part */
-                        bool el_is_fp = cx_ati->details.array.base && type_is_floating(cx_ati->details.array.base);
-                        size_t el_sz = cx_ati->details.array.base ? type_size(cx_ati->details.array.base) : 8;
-                        int real_val = zc_alloc_temp(c);
-                        if (el_is_fp) {
-                            if (el_sz == 4) ir_emit_vloadss(c, (uint32_t)real_val, (uint32_t)temp);
-                            else ir_emit_vloadsd(c, (uint32_t)real_val, (uint32_t)temp);
-                            c->expr.is_float = 1;
-                        } else {
-                            if (el_sz == 1) ir_emit_load_byte(c, real_val, temp);
-                            else if (el_sz == 2) ir_emit_load_16(c, real_val, temp);
-                            else if (el_sz == 4) ir_emit_load_32(c, real_val, temp);
-                            else ir_emit_deref(c, real_val, temp);
-                            c->expr.is_float = 0;
-                        }
-                        temp = real_val;
-                    } else if (param_is_cx || arg_is_cx) {
-                        /* Sprint 115m: the callee's DECLARED parameter type
-                         * is the ABI truth for the marshalled width - an
-                         * external callee (glibc csinf) and a zerocc callee
-                         * both expect the parameter's element width in the
-                         * low half of each FP register. The argument's own
-                         * element type is the fallback for no-prototype
-                         * calls. (Before this, the argument's element won,
-                         * so `float _Complex` args were always marshalled as
-                         * 4-byte floats even when the callee declared
-                         * `double _Complex` - and vice versa.) */
-                        size_t cesz = 8;
-                        if (param_is_cx && callee_fn->param_types[param_idx - 1].base &&
-                            callee_fn->param_types[param_idx - 1].base->size > 0) {
-                            cesz = callee_fn->param_types[param_idx - 1].base->size;
-                        } else if (cx_ati && cx_ati->details.array.base) {
-                            cesz = type_size(cx_ati->details.array.base);
-                        }
-                        /* Reading the halves out of the argument object must
-                         * use the argument's own element width (a float
-                         * complex object is 8 bytes even when the callee
-                         * declared double complex - no OOB read). */
-                        size_t read_esz = cesz;
-                        if (arg_is_cx && cx_ati && cx_ati->details.array.base)
-                            read_esz = type_size(cx_ati->details.array.base);
-                        bool el_is_fp = (param_is_cx && callee_fn->param_types[param_idx - 1].base) ?
-                                        (callee_fn->param_types[param_idx - 1].base->tag == TYPE_FLOAT ||
-                                         callee_fn->param_types[param_idx - 1].base->tag == TYPE_DOUBLE) :
-                                        ((cx_ati && cx_ati->details.array.base) ? type_is_floating(cx_ati->details.array.base) : true);
-                        if (el_is_fp && cesz != 4 && cesz != 8) cesz = 8;
-                        if (!el_is_fp && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
-                        size_t csz = cesz * 2;
-                        if (el_is_fp) {
-                            int r_val = TEMP_NONE, i_val = TEMP_NONE;
-                            if (!arg_is_cx) {
-                                r_val = temp;
-                                if (!c->expr.is_float) {
-                                    int f = zc_alloc_temp(c);
-                                    ir_emit_cvtsi2sd(c, (uint32_t)f, (uint32_t)temp);
-                                    r_val = f;
-                                }
-                                i_val = zc_alloc_temp(c);
-                                ir_emit_fmov_imm(c, (uint32_t)i_val, (int64_t)zc_rodata_double_offset(c, 0.0));
-                            } else {
-                                /* Read both halves out of the argument object
-                                 * (read_esz = the argument's own element
-                                 * width; no OOB read on mixed-width calls). */
-                                r_val = zc_alloc_temp(c);
-                                if (read_esz == 4) ir_emit_vloadss(c, (uint32_t)r_val, (uint32_t)temp);
-                                else ir_emit_vloadsd(c, (uint32_t)r_val, (uint32_t)temp);
-                                int o2 = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, o2, (int)read_esz);
-                                int la = zc_alloc_temp(c);
-                                ir_emit_add(c, la, temp, o2);
-                                i_val = zc_alloc_temp(c);
-                                if (read_esz == 4) ir_emit_vloadss(c, (uint32_t)i_val, (uint32_t)la);
-                                else ir_emit_vloadsd(c, (uint32_t)i_val, (uint32_t)la);
-                            }
-                            if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
-                                /* psABI: _Complex float travels in ONE FP
-                                 * slot - the register's low 32 bits hold the
-                                 * real half and the HIGH 32 bits the
-                                 * imaginary half (an 8-byte bit pattern that
-                                 * matches the {real, imag} object layout).
-                                 * The preamble's 8-byte load puts the whole
-                                 * pattern in one XMM (glibc csinf reads the
-                                 * imag from the high 32 of xmm0). */
-                                fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                fp_stream++;
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
-                                int sa = zc_alloc_temp(c);
-                                ir_emit_lea(c, sa, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
-                                ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)r_val); /* lo32 = real */
-                                int o4 = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, o4, 4);
-                                int sa2 = zc_alloc_temp(c);
-                                ir_emit_add(c, sa2, sa, o4);
-                                ir_emit_vstoress(c, (uint32_t)sa2, (uint32_t)i_val); /* hi32 = imag */
-                                fp_arg_idx++;
-                            } else {
-                                /* _Complex double (and RV32 _Complex float,
-                                 * which the psABI passes in TWO registers):
-                                 * one 8-byte slot per half, model doubles. */
-                                for (int half = 0; half < 2; half++) {
-                                    int hv = (half == 0) ? r_val : i_val;
-                                    fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                    fp_stream++;
-                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                    c->loc.stack_frame += 8;
-                                    fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
-                                    ir_emit_fstore(c, (uint32_t)hv, TEMP_NONE, -fp_spill_offsets[fp_arg_idx]);
-                                    fp_arg_idx++;
-                                }
-                            }
-                        } else {
-                            /* Integer complex argument in GPR(s) */
-                            if (!arg_is_cx) {
-                                int r_val = temp;
-                                if (c->expr.is_float) {
-                                    r_val = zc_alloc_temp(c);
-                                    ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = r_val,
-                                                       .temp_src1 = temp, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
-                                }
-                                if (csz <= 8) {
-                                    int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                    gp_stream++;
-                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                    c->loc.stack_frame += 8;
-                                    int32_t slot = c->loc.stack_frame;
-                                    ir_emit_store(c, r_val, BE(c)->fp_reg, -slot);
-                                    if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                        int_spill_offsets[int_arg_idx] = slot;
-                                        int_arg_idx++;
-                                    }
-                                } else {
-                                    int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                    gp_stream++;
-                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                    c->loc.stack_frame += 8;
-                                    int32_t slot0 = c->loc.stack_frame;
-                                    ir_emit_store(c, r_val, BE(c)->fp_reg, -slot0);
-                                    if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                        int_spill_offsets[int_arg_idx] = slot0;
-                                        int_arg_idx++;
-                                    }
-
-                                    int val1 = zc_alloc_temp(c);
-                                    ir_emit_mov_imm(c, val1, 0);
-                                    int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                    gp_stream++;
-                                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                    c->loc.stack_frame += 8;
-                                    int32_t slot1 = c->loc.stack_frame;
-                                    ir_emit_store(c, val1, BE(c)->fp_reg, -slot1);
-                                    if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                        int_spill_offsets[int_arg_idx] = slot1;
-                                        int_arg_idx++;
-                                    }
-                                }
-                            } else if (csz <= 8) {
-                                int val = zc_alloc_temp(c);
-                                if (csz == 2) ir_emit_load_16(c, val, temp);
-                                else if (csz == 4) ir_emit_load_32(c, val, temp);
-                                else ir_emit_deref(c, val, temp);
-                                int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                gp_stream++;
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int32_t slot = c->loc.stack_frame;
-                                ir_emit_store(c, val, BE(c)->fp_reg, -slot);
-                                if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                    int_spill_offsets[int_arg_idx] = slot;
-                                    int_arg_idx++;
-                                }
-                            } else {
-                                /* 16B integer complex: 2 GPRs (real then imag) */
-                                int val0 = zc_alloc_temp(c);
-                                ir_emit_deref(c, val0, temp);
-                                int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                gp_stream++;
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int32_t slot0 = c->loc.stack_frame;
-                                ir_emit_store(c, val0, BE(c)->fp_reg, -slot0);
-                                if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                    int_spill_offsets[int_arg_idx] = slot0;
-                                    int_arg_idx++;
-                                }
-
-                                int o2 = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, o2, (int)cesz);
-                                int a2 = zc_alloc_temp(c);
-                                ir_emit_add(c, a2, temp, o2);
-                                int val1 = zc_alloc_temp(c);
-                                ir_emit_deref(c, val1, a2);
-                                int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                                gp_stream++;
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int32_t slot1 = c->loc.stack_frame;
-                                ir_emit_store(c, val1, BE(c)->fp_reg, -slot1);
-                                if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                    int_spill_offsets[int_arg_idx] = slot1;
-                                    int_arg_idx++;
-                                }
-                            }
-                        }
+                    if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, &stack_arg_count, &temp)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }
@@ -1927,48 +1992,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * chunk / hidden-pointer branches, which key off the
                  * STATIC (placeholder) size. */
                 {
-                    const ZeroCCType *arg_vla = NULL;
-                    if (arg_node && arg_node->tag == NODE_IDENT) {
-                        ZeroCCSym *as = zero_cc_find_local(c, arg_node->s.str);
-                        if (as) arg_vla = zc_find_vla_struct(&as->type);
-                        else {
-                            ZeroCCGlobalVar *agv = find_global_var(c, arg_node->s.str);
-                            if (agv) arg_vla = zc_find_vla_struct(&agv->type);
-                        }
-                    } else if (arg_node) {
-                        TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
-                        if (ati && (ati->kind == TYPE_KIND_STRUCT || ati->kind == TYPE_KIND_UNION) &&
-                            ati->details.record.is_vla_struct && ati->details.record.tag) {
-                            ZeroCCType *reg = zero_cc_find_struct(c, ati->details.record.tag);
-                            if (reg) arg_vla = zc_find_vla_struct(reg);
-                        }
-                    }
-                    if (arg_vla) {
-                        if (!arg_vla->members && arg_vla->struct_name[0]) {
-                            ZeroCCType *reg = zero_cc_find_struct(c, arg_vla->struct_name);
-                            if (reg) arg_vla = reg;
-                        }
-                        int obj_addr = zero_cc_lower_lvalue_addr(c, arena, arg);
-                        if (obj_addr == TEMP_NONE) obj_addr = temp;
-                        ASTRef sz_ast = zc_vla_struct_size_ast(arena, (ZeroCCASTArena *)c->tu_ast_arena, arg_vla, arg_vla->struct_name);
-                        int size_t2 = (sz_ast != AST_NULL) ? lower_expr(c, arena, sz_ast) : (int)TEMP_NONE;
-                        if (size_t2 == TEMP_NONE) {
-                            size_t2 = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, size_t2, (int32_t)arg_vla->size);
-                        }
-                        for (int unit = 0; unit < 2; unit++) {
-                            int val = (unit == 0) ? obj_addr : size_t2;
-                            int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                            gp_stream++;
-                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                            c->loc.stack_frame += 8;
-                            int32_t slot = c->loc.stack_frame;
-                            ir_emit_store(c, val, BE(c)->fp_reg, -slot);
-                            if (int_arg_idx < IR_CALL_MAX_ARGS) {
-                                int_spill_offsets[int_arg_idx] = slot;
-                                int_arg_idx++;
-                            }
-                        }
+                    if (lower_call_arg_vla_struct(c, arena, arg, arg_node, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, &stack_arg_count, temp)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }
