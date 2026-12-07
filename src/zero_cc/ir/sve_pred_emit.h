@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/isa_backend_sve.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/sve_hadd_emit.h"
 

@@ -10,6 +10,10 @@
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/asm_emitter.h"
+#include "zero_cc/isa/isa_backend_int128.h"
+#include "zero_cc/isa/isa_backend_rvv.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
+#include "zero_cc/isa/isa_backend_sve.h"
 
 /* Hardware register names for AArch64 (indexed by hardware number) */
 static const char *aarch64_hw_reg_names[] = {

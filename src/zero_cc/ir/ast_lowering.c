@@ -22,6 +22,7 @@
 #include "zero_cc/dwarf/dwarf.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
 
 /* =========================================================================
  * Main Entry Point

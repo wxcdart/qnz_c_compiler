@@ -45,6 +45,7 @@
  */
 
 #include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
 
 /**
  * Get vector width for target ISA

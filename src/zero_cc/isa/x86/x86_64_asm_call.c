@@ -9,6 +9,9 @@
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/isa/x86/x86_64_asm_internal.h"
+#include "zero_cc/isa/isa_backend_avx512.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
+#include "zero_cc/isa/isa_backend_simd256.h"
 bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, int cidx);
 
 /* OS syscall (GAS text form). See x86_emit_syscall in x86_64.c for the

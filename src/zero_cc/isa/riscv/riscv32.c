@@ -14,6 +14,9 @@
  * ========================================================================= */
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
+#include "zero_cc/isa/isa_backend_int128.h"
+#include "zero_cc/isa/isa_backend_rvv.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
 
 /* Shared 64-bit immediate loader (also used by the RV32 prologue for
  * large frames); defined in riscv64.c. */

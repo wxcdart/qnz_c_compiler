@@ -5,6 +5,9 @@
 
 #include "zero_cc/ir/ast_lowering_internal.h"
 #include "zero_cc/ir/machine_emitter.h"
+#include "zero_cc/isa/isa_backend_avx512.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
+#include "zero_cc/isa/isa_backend_simd256.h"
 
 /* x86: should a vzeroupper precede call number cidx of this function? Yes when
  * the function wrote YMM/ZMM state and the call passes no YMM/ZMM argument

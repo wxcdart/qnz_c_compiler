@@ -14,6 +14,12 @@
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/sve_pred_emit.h"
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/isa_backend_sve.h"
+#include "zero_cc/isa/isa_backend_simd256.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
+#include "zero_cc/isa/isa_backend_rvv.h"
+#include "zero_cc/isa/isa_backend_int128.h"
+#include "zero_cc/isa/isa_backend_avx512.h"
 
 /* Get physical register for a temporary */
 static inline int asm_get_phys_reg(RegAllocator *ra, int temp) {

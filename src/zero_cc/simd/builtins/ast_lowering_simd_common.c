@@ -2,6 +2,9 @@
  * (split out of ast_lowering_builtins.c, 2026-12-02).  Bodies are
  * verbatim moves; only the `static` storage class was dropped. */
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
+#include "zero_cc/isa/isa_backend_avx512.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
+#include "zero_cc/isa/isa_backend_simd256.h"
 
 void zc_simd_builtin_args(ZeroCCASTArena *arena, ZeroCCASTNode *node, ASTRef out[5]) {
     out[0] = node->right;

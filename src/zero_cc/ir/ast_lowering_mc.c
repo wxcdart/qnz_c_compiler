@@ -5,6 +5,12 @@
 #include "zero_cc/ir/sve_pred_emit.h"
 #include "zero_cc/dwarf/dwarf.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
+#include "zero_cc/isa/isa_backend_avx512.h"
+#include "zero_cc/isa/isa_backend_int128.h"
+#include "zero_cc/isa/isa_backend_rvv.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
+#include "zero_cc/isa/isa_backend_simd256.h"
+#include "zero_cc/isa/isa_backend_sve.h"
 
 /* Emit function prologue directly (without IR instruction) */
 void emit_prologue_mc(ZeroCCCompiler *c, size_t frame_size) {

@@ -471,6 +471,8 @@ static int x86_get_fp_reg(int vreg) {
 }
 
 #include "zero_cc/isa/x86/x86_64_inline_asm.c"  /* Phase 2: integrated inline assembler */
+#include "zero_cc/isa/isa_backend_avx512.h"
+#include "zero_cc/isa/isa_backend_simd256.h"
 
 /* simd128 capability group for x86_64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */
 static ZeroCCBackendSIMD128 x86_64_simd128 = {

@@ -12,6 +12,9 @@
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/isa/x86/x86_64_asm_internal.h"
+#include "zero_cc/isa/isa_backend_int128.h"
+#include "zero_cc/isa/isa_backend_rvv.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
 
 /* Hardware register names for x86-64 (indexed by hardware number) */
 static const char *x86_hw_reg_names[] = {

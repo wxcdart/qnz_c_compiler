@@ -8,6 +8,7 @@
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/isa_backend_sve.h"
 
 static inline bool zc_sve_hadd_emit(ZeroCCCompiler *c, const Instr *in, int dst, int src, FILE *asm_out) {
     const ZeroCCBackendSVE *s = BE(c)->sve;

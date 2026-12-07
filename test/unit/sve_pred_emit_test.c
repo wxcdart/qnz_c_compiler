@@ -12,6 +12,7 @@
 #include "zero_cc.h"
 #include "zero_cc/core/buffers.h"
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/isa_backend_sve.h"
 
 static int failures = 0;
 

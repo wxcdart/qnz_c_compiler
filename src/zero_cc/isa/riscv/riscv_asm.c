@@ -11,6 +11,9 @@
 #include "zero_cc/isa/riscv/riscv_internal.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
+#include "zero_cc/isa/isa_backend_int128.h"
+#include "zero_cc/isa/isa_backend_rvv.h"
+#include "zero_cc/isa/isa_backend_simd128.h"
 
 /* Hardware register names for RISC-V (indexed by hardware number) */
 static const char *riscv_hw_reg_names[] = {
