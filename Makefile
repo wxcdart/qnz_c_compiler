@@ -103,6 +103,9 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/ast_lowering_unop.o \
 	src/zero_cc/ir/ast_lowering_cast.o \
 	src/zero_cc/ir/ast_lowering_mc.o \
+	src/zero_cc/ir/ast_lowering_mc_ops1.o \
+	src/zero_cc/ir/ast_lowering_mc_ops2.o \
+	src/zero_cc/ir/ast_lowering_mc_ops3.o \
 	src/zero_cc/ir/ast_lowering_mc_call.o \
 	src/zero_cc/ir/asm_emitter.o \
 	src/zero_cc/ir/ir_verify.o \
