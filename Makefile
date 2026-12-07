@@ -98,6 +98,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/ast_lowering_builtin_helpers.o \
 	src/zero_cc/ir/ast_lowering_varargs.o \
 	src/zero_cc/ir/ast_lowering_assign.o \
+	src/zero_cc/ir/ast_lowering_assign_g1.o \
 	src/zero_cc/ir/ast_lowering_bitfield.o \
 	src/zero_cc/ir/ast_lowering_binop.o \
 	src/zero_cc/ir/ast_lowering_unop.o \
