@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-08T03:39:14Z
+timestamp: 2026-12-08T03:43:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -380,6 +380,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 396: `lower_expr_call` split, step 1: the `__builtin_X` name-alias resolution (memcpy family, snprintf, FORTIFY `_chk` forms, general `__builtin_X` aliases) moved out of `lower_expr_call` into `lower_call_builtin_alias` in `ir/lowering/call.c`. It takes the call name and returns the name to call, and has no other side effects. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 397: `lower_expr_call` split, step 2: the small-function inlining block (inline-candidate check, argument evaluation, body expansion, inlined-return handling) moved out of `lower_expr_call` into `lower_call_try_inline` in `ir/lowering/call.c`. It returns false when the call is not inlined and otherwise stores the result temp through an out parameter; its single `return` became `*out_temp = ...; return true;`. `lower_expr_call` shrinks by about 340 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 398: `lower_expr_call` split, step 3: the inter-procedural constant propagation and function-cloning block (`can_specialize`, constant-argument detection, clone lookup or creation, external prototype registration) moved out of `lower_expr_call` into `lower_call_specialize` in `ir/lowering/call.c`. It reads and may retarget `callee_fn` and `name`, so both go in and out by pointer. It has no return, so the call site is one line. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
+- Sprint 418: Torture baseline: pr36339, pr42614 and pr87053 re-recorded as MISCOMPILE (they fail on the Sprint 375 build too); no other entry changed.
 - Sprint 417: Verifier: ZC_V_WIDTH_RANGE (arithmetic width in 0,1,2,4,9,10,12; AOT/HOSTED only) and warn_unreachable_blocks (counted, not an error). A per-temp class rule and a PARAM-in-prologue rule are not valid on the corpus.
 - Sprint 416: Refactor: file-scope extern handling lives in zc_file_scope_extern (compile_unit.c); behavior unchanged.
 - Sprint 415: verifier V6: a 60-case negative suite (`test/unit/ir_verify_negative_test.c`: 54 programs the verifier must reject with a named check, 6 it must accept), a mutation fuzz (`tools/verify/ir_verify_fuzz.sh`, host gcc with ASan and UBSan; 200000 inputs, no crash, sanitizer report or nondeterminism) and a corpus gate job (`make test-verify-ir-corpus`: c-torture compile and execute at -O2, AOT_FULL mode, no findings; run against the Sprint 411 build it fails on pr30984, pr46107 and 20041214-1). Test and tooling only, no compiler change.

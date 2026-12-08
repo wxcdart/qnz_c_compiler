@@ -53,6 +53,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 415: verifier V6: a 60-case negative suite (`test/unit/ir_verify_negative_test.c`: 54 programs the verifier must reject with a named check, 6 it must accept), a mutation fuzz (`tools/verify/ir_verify_fuzz.sh`, host gcc with ASan and UBSan; 200000 inputs, no crash, sanitizer report or nondeterminism) and a corpus gate job (`make test-verify-ir-corpus`: c-torture compile and execute at -O2, AOT_FULL mode, no findings; run against the Sprint 411 build it fails on pr30984, pr46107 and 20041214-1). Test and tooling only, no compiler change.
 - Sprint 416: split the file-scope extern handling out of zero_cc_compile_c99 into zc_file_scope_extern (pure refactor, byte-identical output)
 - Sprint 417: verifier V3b: width-encoding check on arithmetic ops (ZC_V_WIDTH_RANGE) and an unreachable-block warning count; class, PARAM-placement and RET-class rules measured and dropped
+- Sprint 418: torture baseline re-recorded for pr36339, pr42614, pr87053 (MISCOMPILE, also failing on the Sprint 375 build); no other entry changed
 
 **Docs**
 - Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.
