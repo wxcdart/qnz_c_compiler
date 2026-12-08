@@ -377,6 +377,7 @@ typedef struct {
     int64_t init_val;
     bool has_const_init;
     int cmp_idx;
+    int bound_def_idx;   /* MOV_IMM in the header that defines bound_temp, or -1 */
 } PeelPlan;
 
 /* Scan for a peelable loop candidate */
@@ -447,6 +448,20 @@ static bool find_peel_candidate(ZeroCCCompiler *c, int start, int end, PeelPlan 
     Instr *cmp_ins = ir_get(c, cmp_idx);
     uint32_t bound_temp = (cmp_ins->temp_src1 == var_temp) ? cmp_ins->temp_src2 : cmp_ins->temp_src1;
     plan->cmp_idx = cmp_idx;
+
+    /* A bound defined inside the header (`MOV_IMM r, 19` between the label and
+     * the CMP) does not exist yet where the peeled guard runs, so the guard
+     * read an undefined temp (Sprint 422).  Replay a MOV_IMM def in the guard;
+     * any other header def (a load, arithmetic) makes the loop not peelable. */
+    plan->bound_def_idx = -1;
+    for (int i = cmp_idx - 1; i > start; i--) {
+        Instr *di = ir_get(c, i);
+        if (di && di->op != OP_NOP && di->temp_dest == bound_temp) {
+            if (di->op != OP_MOV_IMM) return false;
+            plan->bound_def_idx = i;
+            break;
+        }
+    }
 
     /* Find initial value of induction variable before loop */
     int64_t init_val = 0;
@@ -525,6 +540,8 @@ static bool peel_loop(ZeroCCCompiler *c, const PeelPlan *plan) {
         .imm = (int16_t)plan->init_val, .imm64 = plan->init_val, .label_idx = 0
     };
     ir_arena_emit(&new_arena, mov_init);
+
+    if (plan->bound_def_idx >= 0) ir_arena_emit(&new_arena, *ir_get(c, plan->bound_def_idx));
 
     Instr cmp_guard = {
         .op = OP_CMP, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)t_init,
