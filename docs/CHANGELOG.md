@@ -65,6 +65,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 427: 32-bit integer _Complex params keep every word (caller and callee), in registers and on the stack.
 - Sprint 428: 32-bit decl-init from call/deref/global and global struct return copy whole words.
 - Sprint 429: aarch32 64-bit stack params read at the right caller offset.
+- Sprint 430: .gitignore ignores a stray root file named -.
 
 **Docs**
 - Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.

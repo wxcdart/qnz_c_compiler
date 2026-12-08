@@ -32,3 +32,5 @@ perf.data.old
 third_party/vendor/musl-cross/*
 !third_party/vendor/musl-cross/riscv32/
 .vscode/
+# stray output file named "-" from tools that write to stdout by name
+/-
