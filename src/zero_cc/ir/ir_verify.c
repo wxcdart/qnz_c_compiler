@@ -169,6 +169,45 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
         }
     }
 
+    /* Call argument stream (not in INTERNAL mode): OP_CALL carries the count
+     * in temp_dest, args 0/1 in src1/src2, and exactly count-2 OP_CALL_ARG
+     * instructions follow it. Every OP_CALL_ARG belongs to such a call (or to the
+     * SYSCALL / CLONE builtins, which use the same stream). */
+    if (opts->mode != ZC_VMODE_INTERNAL) {
+        size_t owner_end = 0;   /* index one past the last arg slot of the last call */
+        for (size_t i = 0; i < n; i++) {
+            const Instr *in = &buf[i];
+            if (in->op == OP_CALL_ARG) {
+                if (i >= owner_end)
+                    REPORT(i, ZC_V_CALL_ARG_ORPHAN, ZC_VSLOT_NONE, "CALL_ARG is not owned by a preceding CALL");
+                continue;
+            }
+            if (in->op == OP_SYSCALL || in->op == OP_CLONE) {
+                /* Same stream, built by the builtin lowering: only ownership is checked. */
+                size_t g = 0;
+                while (i + 1 + g < n && buf[i + 1 + g].op == OP_CALL_ARG) g++;
+                owner_end = i + 1 + g;
+                continue;
+            }
+            if (in->op != OP_CALL) continue;
+            uint32_t cnt = in->temp_dest == TEMP_NONE ? 0 : in->temp_dest;
+            if (cnt > IR_CALL_MAX_ARGS) {
+                REPORT(i, ZC_V_CALL_ARGS, ZC_VSLOT_DEST, "CALL: argument count %u exceeds the limit", (unsigned)cnt);
+                continue;
+            }
+            if ((cnt > 0) != (in->temp_src1 != TEMP_NONE))
+                REPORT(i, ZC_V_CALL_ARGS, ZC_VSLOT_SRC1, "CALL: src1 %s for %u arguments", cnt ? "missing" : "set", (unsigned)cnt);
+            if ((cnt > 1) != (in->temp_src2 != TEMP_NONE))
+                REPORT(i, ZC_V_CALL_ARGS, ZC_VSLOT_SRC2, "CALL: src2 %s for %u arguments", cnt > 1 ? "missing" : "set", (unsigned)cnt);
+            size_t want = cnt > 2 ? cnt - 2 : 0, got = 0;
+            while (i + 1 + got < n && buf[i + 1 + got].op == OP_CALL_ARG) got++;
+            if (got != want)
+                REPORT(i, ZC_V_CALL_ARGS, ZC_VSLOT_DEST, "CALL: %u arguments need %u CALL_ARG instructions, found %u",
+                       (unsigned)cnt, (unsigned)want, (unsigned)got);
+            owner_end = i + 1 + (got < want ? got : want);
+        }
+    }
+
     /* Pass 1: duplicate labels, block leaders. */
     leader[0] = 1;
     for (size_t i = 0; i < n; i++) {

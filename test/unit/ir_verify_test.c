@@ -291,6 +291,16 @@ int main(void) {
         bad[0].op = 60000;
         r = zc_ir_verify(bad, 1, &aot, &l);
         vcheck("shape: opcode id beyond OP__COUNT", r == 1 && l.items[0].check_id == ZC_V_OP_RANGE && l.items[0].opcode_name == NULL);
+        Instr c3[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_CALL, 3, 20, 20, 0) };
+        r = zc_ir_verify(c3, 2, &aot, &l);
+        vcheck("call: 3 args with no CALL_ARG fails", r == 1 && l.items[0].check_id == ZC_V_CALL_ARGS && l.items[0].instr_index == 1);
+        Instr c3ok[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_CALL, 3, 20, 20, 0),
+                         mk(OP_CALL_ARG, TEMP_NONE, 20, TEMP_NONE, 0) };
+        vcheck("call: 3 args with one CALL_ARG passes", zc_ir_verify(c3ok, 3, &aot, &l) == 0);
+        Instr orph[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_CALL_ARG, TEMP_NONE, 20, TEMP_NONE, 0) };
+        r = zc_ir_verify(orph, 2, &aot, &l);
+        vcheck("call: orphan CALL_ARG fails", r == 1 && l.items[0].check_id == ZC_V_CALL_ARG_ORPHAN && l.items[0].instr_index == 1);
+        vcheck("call: orphan CALL_ARG passes in INTERNAL", zc_ir_verify(orph, 2, &in, &l) == 0);
         Instr movreg[] = { mk(OP_MOV_REG, 20, TEMP_NONE, TEMP_NONE, 0) };
         vcheck("shape: MOV_REG without src1 is allowed (pr68249)", zc_ir_verify(movreg, 1, &aot, &l) == 0);
         Instr okc[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, 20, 0) };
