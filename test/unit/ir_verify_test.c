@@ -209,7 +209,7 @@ int main(void) {
     /* zc_ir_verify (Sprint 406): records instead of printing or exiting. */
     {
         ZcIrDiag items[8];
-        ZcIrDiagList l = { items, 8, 0, 0, 0, 0 };
+        ZcIrDiagList l = { items, 8, 0, 0, 0, 0, 0, 0 };
         ZcIrVerifyOpts o = { NTEMPS, ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
         Instr clean[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, 20, 0) };
         vcheck("zc_ir_verify clean returns 0", zc_ir_verify(clean, 2, &o, &l) == 0 && l.count == 0 && l.total_errors == 0);
@@ -248,7 +248,7 @@ int main(void) {
         r = zc_ir_verify(many, 10, &o, &l);
         vcheck("max_errors caps storage, not the count", r == 1 && l.count == 3 && l.total_errors == 10);
         o.max_errors = 0;
-        ZcIrDiagList small = { items, 2, 0, 0, 0, 0 };
+        ZcIrDiagList small = { items, 2, 0, 0, 0, 0, 0, 0 };
         r = zc_ir_verify(many, 10, &o, &small);
         vcheck("list capacity caps storage", r == 1 && small.count == 2 && small.total_errors == 10);
 
@@ -273,7 +273,7 @@ int main(void) {
      * INTERNAL does not. */
     {
         ZcIrDiag items[8];
-        ZcIrDiagList l = { items, 8, 0, 0, 0, 0 };
+        ZcIrDiagList l = { items, 8, 0, 0, 0, 0, 0, 0 };
         ZcIrVerifyOpts in = { NTEMPS, ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
         ZcIrVerifyOpts aot = { NTEMPS, ZC_VMODE_AOT_FULL, 0, 0, 0, 0 };
         ZcIrVerifyOpts hv1 = { NTEMPS, ZC_VMODE_HOSTED_V1, 0, 0, 0, 0 };
@@ -322,7 +322,7 @@ int main(void) {
      * address is taken, not every label. */
     {
         ZcIrDiag items[8];
-        ZcIrDiagList l = { items, 8, 0, 0, 0, 0 };
+        ZcIrDiagList l = { items, 8, 0, 0, 0, 0, 0, 0 };
         static uint8_t marks[65536];
         ZcIrVerifyOpts all = { NTEMPS, ZC_VMODE_AOT_FULL, 0, 0, 0, 0, NULL };
         ZcIrVerifyOpts at = { NTEMPS, ZC_VMODE_AOT_FULL, 0, 0, 0, 0, marks };

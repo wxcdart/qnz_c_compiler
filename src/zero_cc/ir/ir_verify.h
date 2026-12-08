@@ -52,7 +52,8 @@ typedef enum {
     ZC_V_CALL_ARGS,           /* OP_CALL argument count disagrees with its operands or OP_CALL_ARG stream (not INTERNAL mode) */
     ZC_V_CALL_ARG_ORPHAN,     /* OP_CALL_ARG not owned by a preceding OP_CALL (not INTERNAL mode) */
     ZC_V_OP_NOT_IN_MODE,      /* opcode is outside the HOSTED_V1 subset (HOSTED_V1 mode only) */
-    ZC_V_FALLS_OFF_END        /* control can run past the last instruction (HOSTED_V1 mode only) */
+    ZC_V_FALLS_OFF_END,       /* control can run past the last instruction (HOSTED_V1 mode only) */
+    ZC_V_WIDTH_RANGE         /* arithmetic op carries a width outside 0,1,2,4,9,10,12 (not INTERNAL mode) */
 } ZcIrCheck;
 
 typedef enum { ZC_VSLOT_NONE = 0, ZC_VSLOT_DEST, ZC_VSLOT_SRC1, ZC_VSLOT_SRC2 } ZcIrSlot;
@@ -92,6 +93,9 @@ typedef struct {
     size_t total_errors;       /* all errors found, stored or not */
     int flow_note;             /* flow analysis fell back to whole-function */
     size_t flow_note_after;    /* stored records that precede the note */
+    size_t warn_unreachable_blocks; /* warning, not an error: reachable-from-entry analysis found
+                                     * blocks with real instructions that no path reaches */
+    size_t warn_unreachable_first;  /* instruction index of the first such block */
 } ZcIrDiagList;
 
 int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDiagList *out);

@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
             o.addr_taken = marks;
         }
         size_t cap = 1 + pick(8);
-        ZcIrDiagList l = { items, cap, 0, 0, 0, 0 };
+        ZcIrDiagList l = { items, cap, 0, 0, 0, 0, 0, 0 };
         int rc = zc_ir_verify(buf, (size_t)n, &o, &l);
         ZcIrDiag items2[8];
         ZcIrDiagList l2 = { items2, cap, 0, 0, 0, 0 };

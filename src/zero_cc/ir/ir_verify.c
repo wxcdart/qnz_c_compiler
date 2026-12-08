@@ -82,6 +82,15 @@ static int sve_role(uint16_t op, int *pred_def, int *pred_use) {
 
 /* Record one error in the caller-owned list.  Always counted; stored while
  * there is room (max_store). */
+static int width_is_arith(uint16_t op) {
+    switch (op) {
+        case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD: case OP_AND: case OP_OR:
+        case OP_XOR: case OP_SHL: case OP_SHR: case OP_SAR: case OP_NEG: case OP_NOT: return 1;
+        default: return 0;
+    }
+}
+static int width_ok(uint8_t w) { return w == 0 || w == 1 || w == 2 || w == 4 || w == 9 || w == 10 || w == 12; }
+
 static void diag_add(ZcIrDiagList *l, size_t max_store, const Instr *buf, size_t i,
                      ZcIrCheck chk, ZcIrSlot slot, const char *fmt, ...) {
     l->total_errors++;
@@ -116,6 +125,7 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
     if (!out_list) return -1;
     out_list->count = out_list->total_errors = out_list->flow_note_after = 0;
     out_list->flow_note = 0;
+    out_list->warn_unreachable_blocks = out_list->warn_unreachable_first = 0;
     if (!buf || n == 0 || !opts) return 0;
     const size_t ntemps = opts->next_temp_id > 0 ? (size_t)opts->next_temp_id : 0;
     const size_t max_labels = opts->max_labels ? opts->max_labels : 65536;
@@ -172,6 +182,11 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
                     REPORT(i, ZC_V_OPERAND_UNEXPECTED, (ZcIrSlot)(k + 1), "%s: %s operand must be TEMP_NONE",
                            ir_opcode_name((Opcode)in->op), slot_name[k]);
             }
+            /* Sprint 417 (V3b): width encoding of arithmetic results. A per-temp register
+             * class rule was tried and dropped: -O0 lowering reuses a temp id across classes. */
+            if (width_is_arith(in->op) && !width_ok(in->width))
+                REPORT(i, ZC_V_WIDTH_RANGE, ZC_VSLOT_NONE, "%s: width %u is not 0, 1, 2, 4, 9, 10 or 12",
+                       ir_opcode_name((Opcode)in->op), (unsigned)in->width);
         }
     }
 
@@ -349,6 +364,17 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
             if (!reach[succ[s]]) { reach[succ[s]] = 1; queue[qt++] = succ[s]; }
     }
     free(queue); queue = NULL;
+
+    /* Unreachable code is a warning (counted, never an error). Blocks holding
+     * only labels, NOP or DEAD are not counted. */
+    for (int b = 0; b < nblocks; b++) {
+        if (reach[b]) continue;
+        for (size_t i = blk_start[b]; i <= blk_end[b]; i++) {
+            if (buf[i].op == OP_DEAD || buf[i].op == OP_NOP || buf[i].op == OP_LABEL) continue;
+            if (!out_list->warn_unreachable_blocks++) out_list->warn_unreachable_first = i;
+            break;
+        }
+    }
 
     /* Fall off the end (HOSTED_V1 only): the last block, when reachable, must
      * finish with RET or an unconditional jump. Trailing DEAD/NOP are skipped.
@@ -544,7 +570,7 @@ done:
 int ir_verify_instrs_marked(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage, const uint8_t *addr_taken) {
     if (!buf || n == 0) return 0;
     ZcIrDiag items[VERIFY_MAX_REPORTS];
-    ZcIrDiagList list = { items, VERIFY_MAX_REPORTS, 0, 0, 0, 0 };
+    ZcIrDiagList list = { items, VERIFY_MAX_REPORTS, 0, 0, 0, 0, 0, 0 };
     /* ZC_VERIFY_IR_MODE=aot or =hosted selects AOT_FULL or HOSTED_V1 for -fverify-ir (an
      * opt-in used by the held-out corpus gate); unset keeps today's rules. */
     const char *m = getenv("ZC_VERIFY_IR_MODE");

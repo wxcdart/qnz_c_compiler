@@ -34,6 +34,7 @@ static Instr mk(uint16_t op, uint32_t d, uint32_t s1, uint32_t s2, uint16_t lbl)
 #define JEL(l)    mk(OP_JE, T, 20, T, l)   /* the branch reads t20 */
 #define IMM(d)    mk(OP_MOV_IMM, d, T, T, 0)
 #define ADD(d,a,b) mk(OP_ADD, d, a, b, 0)
+static Instr addw(uint32_t d, uint32_t a, uint32_t b, uint8_t w) { Instr in = mk(OP_ADD, d, a, b, 0); in.width = w; return in; }
 #define RET()     mk(OP_RET, T, T, T, 0)
 
 #define INT ZC_VMODE_INTERNAL
@@ -103,6 +104,13 @@ int main(void) {
     { "falls off the end after trailing DEAD", HOS, 2, { IMM(20), mk(OP_DEAD, T, T, T, 0) }, 1, ZC_V_FALLS_OFF_END },
     { "falls off the end after trailing NOP", HOS, 2, { IMM(20), mk(OP_NOP, T, T, T, 0) }, 1, ZC_V_FALLS_OFF_END },
     { "falls off the end after an ADD", HOS, 2, { IMM(20), ADD(21, 20, 20) }, 1, ZC_V_FALLS_OFF_END },
+    /* width encoding of arithmetic results (Sprint 417) */
+    { "ADD width 3", AOT, 2, { IMM(20), addw(21, 20, 20, 3) }, 1, ZC_V_WIDTH_RANGE },
+    { "ADD width 8 (plain 8 is not an encoding)", AOT, 2, { IMM(20), addw(21, 20, 20, 8) }, 1, ZC_V_WIDTH_RANGE },
+    { "ADD width 255", HOS, 3, { IMM(20), addw(21, 20, 20, 255), RET() }, 1, ZC_V_WIDTH_RANGE },
+    { "ok: ADD width 4", AOT, 3, { IMM(20), addw(21, 20, 20, 4), RET() }, 0, ZC_V_NONE },
+    { "ok: ADD width 12", AOT, 3, { IMM(20), addw(21, 20, 20, 12), RET() }, 0, ZC_V_NONE },
+    { "ok: ADD width 3 in INTERNAL mode is not checked", INT, 2, { IMM(20), addw(21, 20, 20, 3) }, 0, ZC_V_NONE },
     /* limits */
     { "more instructions than max_instrs", INT, 4, { IMM(20), IMM(21), IMM(22), IMM(23) }, -1, ZC_V_LIMIT, 3 },
     { "a temp above max_temps", INT, 2, { IMM(20), ADD(21, 20, 20) }, -1, ZC_V_LIMIT, 0, 10 },
@@ -119,7 +127,7 @@ int main(void) {
     for (int i = 0; i < n; i++) {
         const Case *c = &cases[i];
         ZcIrDiag items[16];
-        ZcIrDiagList l = { items, 16, 0, 0, 0, 0 };
+        ZcIrDiagList l = { items, 16, 0, 0, 0, 0, 0, 0 };
         ZcIrVerifyOpts o = { NT, c->mode, c->max_instrs, c->max_temps, c->max_labels, 0, NULL };
         int rc = zc_ir_verify(c->in, (size_t)c->n, &o, &l);
         int ok = rc == c->want_rc && (rc == 0 ? l.count == 0 : (l.count >= 1 && l.items[0].check_id == c->want));
@@ -128,6 +136,26 @@ int main(void) {
             printf("  FAIL %2d %s: rc %d (want %d), first check %d (want %d), records %zu\n", i + 1, c->name,
                    rc, c->want_rc, l.count ? (int)l.items[0].check_id : -1, (int)c->want, l.count);
         }
+    }
+    /* unreachable code is a counted warning, never an error */
+    {
+        Instr u[4] = { IMM(20), RET(), IMM(21), RET() };
+        ZcIrDiag items[4];
+        ZcIrDiagList l = { items, 4, 0, 0, 0, 0, 0, 0 };
+        ZcIrVerifyOpts o = { NT, AOT, 0, 0, 0, 0, NULL };
+        int rc = zc_ir_verify(u, 4, &o, &l);
+        if (rc != 0 || l.warn_unreachable_blocks != 1 || l.warn_unreachable_first != 2) {
+            failures++;
+            printf("  FAIL unreachable warning: rc %d blocks %zu first %zu\n", rc, l.warn_unreachable_blocks, l.warn_unreachable_first);
+        }
+        Instr r[3] = { IMM(20), LAB(5), RET() };
+        ZcIrDiagList l2 = { items, 4, 0, 0, 0, 0, 0, 0 };
+        rc = zc_ir_verify(r, 3, &o, &l2);
+        if (rc != 0 || l2.warn_unreachable_blocks != 0) {
+            failures++;
+            printf("  FAIL reachable program warned: rc %d blocks %zu\n", rc, l2.warn_unreachable_blocks);
+        }
+        n += 2;
     }
     printf("IR verifier negative suite: %d cases, %d failed\n", n, failures);
     return failures ? 1 : 0;
