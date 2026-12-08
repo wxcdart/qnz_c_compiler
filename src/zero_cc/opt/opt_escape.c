@@ -131,8 +131,22 @@ static bool escape_try_promote_malloc(ZeroCCCompiler *c, int call_idx) {
         }
     }
 
-    /* Dead allocation: malloc called but return value never captured */
+    /* Dead allocation: malloc called but return value never captured.  The
+     * result is only dead when VREG_0 is overwritten before anything reads it
+     * and no control transfer comes first: `return malloc(n);` leaves the
+     * pointer in VREG_0 for the caller (Sprint 421, pr42614). */
     if (ptr_dest_temp < 0) {
+        bool result_dead = false;
+        for (int j = call_idx + 1; j < count; j++) {
+            Instr *ji = ir_get(c, j);
+            if (!ji || ji->op == OP_DEAD || ji->op == OP_NOP) continue;
+            if ((int)ji->temp_src1 == VREG_0 || (int)ji->temp_src2 == VREG_0) break;
+            if (ji->op == OP_CALL || ji->op == OP_CALL_INDIRECT) { result_dead = true; break; }
+            if ((int)ji->temp_dest == VREG_0 && ji->op != OP_CALL_ARG) { result_dead = true; break; }
+            if (ji->op == OP_LABEL || ir_op_has_flags((Opcode)ji->op, IR_OPF_JMP | IR_OPF_CBRANCH | IR_OPF_RET) ||
+                ji->op == OP_JMP_INDIRECT) break;
+        }
+        if (!result_dead) return false;
         ir_remove_call_side_entry(c, call_idx);
         call_ins->op = OP_NOP;
         call_ins->temp_dest = TEMP_NONE;

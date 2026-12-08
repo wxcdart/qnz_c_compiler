@@ -68,6 +68,12 @@ void test_escaping_call(void) {
     free(p);
 }
 
+/* 7. `return malloc(n)` leaves the pointer in the return register with no
+ * MOV after the call: it must not look like a dead allocation (pr42614). */
+__attribute__((noinline)) char *test_return_malloc_direct(void) {
+    return malloc(16);
+}
+
 int main(void) {
     /* Test 1 */
     int sum = test_basic_promotion();
@@ -102,6 +108,13 @@ int main(void) {
 
     /* Test 6 */
     test_escaping_call();
+
+    /* Test 7 */
+    char *rm = test_return_malloc_direct();
+    assert(rm != NULL);
+    rm[0] = 'x'; rm[15] = 'y';
+    assert(rm[0] == 'x' && rm[15] == 'y');
+    free(rm);
 
     printf("All Escape Analysis & Heap-to-Stack Promotion tests PASSED\n");
     return 0;

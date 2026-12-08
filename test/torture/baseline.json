@@ -35143,18 +35143,18 @@
       "note": ""
     },
     "execute/pr42614.c": {
-      "class": "MISCOMPILE",
+      "class": "PASS",
       "configs": {
         "O0-aot": "OK",
         "O0-jit": "OK",
         "O1-aot": "OK",
         "O1-jit": "OK",
-        "O2-aot": "MISCOMPILE",
-        "O2-jit": "MISCOMPILE",
-        "O3-aot": "MISCOMPILE",
-        "O3-jit": "MISCOMPILE"
+        "O2-aot": "OK",
+        "O2-jit": "OK",
+        "O3-aot": "OK",
+        "O3-jit": "OK"
       },
-      "note": "ref(rc=0 out='') O2 got rc=-11 out='' | cfgs: O2-aot,O2-jit,O3-aot,O3-jit"
+      "note": ""
     },
     "execute/pr42691.c": {
       "class": "PASS",
@@ -42141,9 +42141,8 @@
   },
   "totals": {
     "EXPECTED-REJECT": 4,
-    "MISCOMPILE": 1,
     "NO-REF": 1,
-    "PASS": 3812,
+    "PASS": 3813,
     "REF-BUG": 11,
     "SKIP-BOGUS": 1,
     "SKIP-PTR": 1,

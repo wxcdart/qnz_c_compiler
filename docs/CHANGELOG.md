@@ -56,6 +56,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 418: torture baseline re-recorded for pr36339, pr42614, pr87053 (MISCOMPILE, also failing on the Sprint 375 build); no other entry changed
 - Sprint 419: fix braced initializer of an anonymous struct/union member (pr87053): the brace group now initializes the whole anonymous group instead of its first member
 - Sprint 420: refuse sibling and self tail calls in functions with a local array (pr36339: a decayed array pointer outlived the torn-down frame)
+- Sprint 421: escape pass no longer deletes a malloc whose result is returned directly in the return register (pr42614)
 
 **Docs**
 - Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.
