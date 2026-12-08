@@ -9,6 +9,13 @@ switch:
   * no case for a name that is not an enumerator, no duplicate case
   * no `default:` (so -Wswitch flags a new opcode that has no row)
   * OP__COUNT is the last enumerator
+Stage 3 (Sprint 407): ir_opcode_sig.h has exactly one signature row per opcode
+(`case OP_X: return (ZcOpSig){...};`, no default, eight fields), and the rows
+agree with ir_opcode_class.h and the review rules:
+  * an opcode flagged IR_OPF_JMP or IR_OPF_CBRANCH (except the indirect and
+    label-address jumps) has a label slot of REQ or OPT
+  * an UNREVIEWED row sets no mode bit beyond ZC_SIG_MODES_INTERNAL, in
+    particular it is not accepted in HOSTED_V1
 Stage 2 (Sprint 405, name freeze): tools/verify/opcode_names_baseline.txt lists every
 opcode name, sorted, one per line, and only grows. The text IR format is
 name-based, so a name that was ever in the baseline must stay in the enum:
@@ -21,6 +28,49 @@ import re, sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
+
+def sig_problems(real, ir_h):
+    """Stage 3: ir_opcode_sig.h rows, one per opcode, consistent with the flags."""
+    out = []
+    sig_path = ir_h.with_name("ir_opcode_sig.h")
+    if not sig_path.exists():
+        return ["ir_opcode_sig.h is missing"]
+    st = re.sub(r"/\*.*?\*/", "", sig_path.read_text(), flags=re.S)
+    f = re.search(r"static inline ZcOpSig ir_opcode_sig\(Opcode op\) \{(.*?)\n\}\n", st, re.S)
+    if not f:
+        return ["cannot find ir_opcode_sig"]
+    fn = f.group(1)
+    if re.search(r"\bdefault\s*:", fn):
+        out.append("ir_opcode_sig has a default: (hides missing rows from -Wswitch)")
+    rows = re.findall(r"case (OP_[A-Z0-9_]+): return \(ZcOpSig\)\{([^}]*)\};", fn)
+    seen = {}
+    fields = {}
+    for c, body in rows:
+        seen[c] = seen.get(c, 0) + 1
+        fields[c] = [x.strip() for x in body.split(",")]
+        if len(fields[c]) != 8:
+            out.append("sig row %s has %d fields, want 8" % (c, len(fields[c])))
+    for c, k in seen.items():
+        if k > 1: out.append("duplicate sig row %s" % c)
+        if c not in real: out.append("sig row for non-opcode %s" % c)
+    for e in real:
+        if e not in seen: out.append("opcode %s has no signature row" % e)
+    cls = ir_h.with_name("ir_opcode_class.h")
+    jumps = set()
+    if cls.exists():
+        ct = re.sub(r"/\*.*?\*/", "", cls.read_text(), flags=re.S)
+        for cases, flag in re.findall(r"((?:case OP_[A-Z0-9_]+:\s*)+)return (IR_OPF_[A-Z_]+);", ct):
+            if flag in ("IR_OPF_JMP", "IR_OPF_CBRANCH"):
+                jumps |= set(re.findall(r"case (OP_[A-Z0-9_]+):", cases))
+        jumps -= {"OP_JMP_INDIRECT", "OP_JMP_LABEL"}
+    for j in sorted(jumps):
+        r = fields.get(j)
+        if r and len(r) == 8 and r[3] not in ("ZC_SIG_REQ", "ZC_SIG_OPT"):
+            out.append("jump %s has label slot %s, want REQ or OPT" % (j, r[3]))
+    for c, r in fields.items():
+        if len(r) == 8 and r[6] == "ZC_SIG_UNREVIEWED" and r[7] != "ZC_SIG_MODES_INTERNAL":
+            out.append("unreviewed row %s sets modes %s, want only ZC_SIG_MODES_INTERNAL" % (c, r[7]))
+    return out
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -55,6 +105,7 @@ def main():
         if e not in seen: problems.append("opcode %s has no name row" % e)
     if re.search(r"\bdefault\s*:", fn):
         problems.append("ir_opcode_name has a default: (hides missing rows from -Wswitch)")
+    problems += sig_problems(real, path)
     base_path = REPO / "tools/verify/opcode_names_baseline.txt"
     names = sorted(e[3:] for e in real)
     if "--update-baseline" in sys.argv:
@@ -78,7 +129,7 @@ def main():
         print("opcode_table_check: %d problem(s)" % len(problems))
         for p in problems: print("  " + p)
         return 1
-    print("opcode_table_check: %d opcodes, all have one name row, all in the frozen name baseline" % len(real))
+    print("opcode_table_check: %d opcodes, all have one name row, all in the frozen name baseline, all have a signature row" % len(real))
     return 0
 
 if __name__ == "__main__":

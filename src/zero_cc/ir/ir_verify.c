@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_opcode_sig.h"
 #include "zero_cc/ir/ir_verify.h"
 #include "zero_cc/types/symbols.h"
 #include "zero_cc/types/vregs.h"

@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-08T00:33:48Z
+timestamp: 2026-12-08T01:04:02Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -380,6 +380,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 396: `lower_expr_call` split, step 1: the `__builtin_X` name-alias resolution (memcpy family, snprintf, FORTIFY `_chk` forms, general `__builtin_X` aliases) moved out of `lower_expr_call` into `lower_call_builtin_alias` in `ir/lowering/call.c`. It takes the call name and returns the name to call, and has no other side effects. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 397: `lower_expr_call` split, step 2: the small-function inlining block (inline-candidate check, argument evaluation, body expansion, inlined-return handling) moved out of `lower_expr_call` into `lower_call_try_inline` in `ir/lowering/call.c`. It returns false when the call is not inlined and otherwise stores the result temp through an out parameter; its single `return` became `*out_temp = ...; return true;`. `lower_expr_call` shrinks by about 340 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 398: `lower_expr_call` split, step 3: the inter-procedural constant propagation and function-cloning block (`can_specialize`, constant-argument detection, clone lookup or creation, external prototype registration) moved out of `lower_expr_call` into `lower_call_specialize` in `ir/lowering/call.c`. It reads and may retarget `callee_fn` and `name`, so both go in and out by pointer. It has no return, so the call site is one line. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
+- Sprint 407: Verifier V2: ir_opcode_sig.h, one signature row per opcode (507), drafted from corpus usage (tools/verify/opcode_usage.txt via gen_opcode_sig.py): 129 seen, 378 UNSEEN and UNREVIEWED, none accepted in HOSTED_V1 yet. opcode_table_check.py requires a row per opcode, a label slot on jumps and no hosted bit on unreviewed rows. Not used by the verifier until V3.
 - Sprint 406: Error-returning IR verifier, V1: zc_ir_verify(buf, n, opts, list) never prints, exits or aborts and reports into a caller-owned ZcIrDiag array (check_id, instruction index, opcode name, operand slot); returns 0, 1 or -1 (out of memory or limit). ir_verify_instrs and ir_verify are wrappers with the same output and exit(70). Hosted modes are reserved for later sprints.
 - Sprint 405: Opcode names are frozen: tools/verify/opcode_names_baseline.txt (507 names, append-only) and opcode_table_check.py fail on a removed or renamed opcode or an opcode missing from the baseline; --update-baseline appends. The planned text IR is name-based.
 - Sprint 403: lower_call_arg_by_value split again: lower_call_arg_big_struct_ptr (big-struct pointer conversion and shadow copy) and lower_call_arg_struct_tail (register chunks of structs over 8 bytes). Output unchanged.
