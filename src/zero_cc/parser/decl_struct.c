@@ -476,6 +476,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         ZeroCCStructMember *m = &st.members[st.member_count++];
                         *m = inner_type.members[i];
                         m->offset += anon_offset;
+                        if (i == 0 && m->anon_len == 0 && !is_enum) {
+                            m->anon_len = (uint16_t)(inner_type.member_count > 65535 ? 65535 : inner_type.member_count);
+                            m->anon_union = inner_is_union;
+                        }
                     }
                 }
                 /* The flattened anonymous struct's own members array is

@@ -76,6 +76,12 @@ typedef struct ZeroCCStructMember {
      * size in bytes for the storage byte-swap. */
     bool sso_be;
     uint8_t sso_unit;
+    /* Anonymous struct/union members are flattened into the parent. On the
+     * first member of such a group, anon_len is the group's member count and
+     * anon_union says whether it was a union (Sprint 419): a braced initializer
+     * at that member initializes the whole group (C11 6.7.9). */
+    uint16_t anon_len;
+    bool anon_union;
 } ZeroCCStructMember;
 
 typedef struct ZeroCCType {

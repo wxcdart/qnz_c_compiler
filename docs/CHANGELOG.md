@@ -54,6 +54,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 416: split the file-scope extern handling out of zero_cc_compile_c99 into zc_file_scope_extern (pure refactor, byte-identical output)
 - Sprint 417: verifier V3b: width-encoding check on arithmetic ops (ZC_V_WIDTH_RANGE) and an unreachable-block warning count; class, PARAM-placement and RET-class rules measured and dropped
 - Sprint 418: torture baseline re-recorded for pr36339, pr42614, pr87053 (MISCOMPILE, also failing on the Sprint 375 build); no other entry changed
+- Sprint 419: fix braced initializer of an anonymous struct/union member (pr87053): the brace group now initializes the whole anonymous group instead of its first member
 
 **Docs**
 - Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.

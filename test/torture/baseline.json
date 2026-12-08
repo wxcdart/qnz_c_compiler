@@ -29681,14 +29681,14 @@
     "execute/ieee/float16-builtin-issignaling-1.c": {
       "class": "PASS",
       "configs": {
-        "jit-O0": "OK",
-        "jit-O1": "OK",
-        "jit-O2": "OK",
-        "jit-O3": "OK",
         "aot-O0": "OK",
         "aot-O1": "OK",
         "aot-O2": "OK",
-        "aot-O3": "OK"
+        "aot-O3": "OK",
+        "jit-O0": "OK",
+        "jit-O1": "OK",
+        "jit-O2": "OK",
+        "jit-O3": "OK"
       }
     },
     "execute/ieee/float32-builtin-issignaling-1.c": {
@@ -39586,18 +39586,18 @@
       "note": ""
     },
     "execute/pr87053.c": {
-      "class": "MISCOMPILE",
+      "class": "PASS",
       "configs": {
-        "O0-aot": "MISCOMPILE",
-        "O0-jit": "MISCOMPILE",
-        "O1-aot": "MISCOMPILE",
-        "O1-jit": "MISCOMPILE",
-        "O2-aot": "MISCOMPILE",
-        "O2-jit": "MISCOMPILE",
-        "O3-aot": "MISCOMPILE",
-        "O3-jit": "MISCOMPILE"
+        "O0-aot": "OK",
+        "O0-jit": "OK",
+        "O1-aot": "OK",
+        "O1-jit": "OK",
+        "O2-aot": "OK",
+        "O2-jit": "OK",
+        "O3-aot": "OK",
+        "O3-jit": "OK"
       },
-      "note": "ref(rc=0 out='') O0 got rc=-6 out='' | cfgs: O0-aot,O0-jit,O1-aot,O1-jit,O2-aot,O2-jit,O3-aot,O3-jit"
+      "note": ""
     },
     "execute/pr87290.c": {
       "class": "PASS",
@@ -42141,9 +42141,9 @@
   },
   "totals": {
     "EXPECTED-REJECT": 4,
-    "MISCOMPILE": 3,
+    "MISCOMPILE": 2,
     "NO-REF": 1,
-    "PASS": 3810,
+    "PASS": 3811,
     "REF-BUG": 11,
     "SKIP-BOGUS": 1,
     "SKIP-PTR": 1,

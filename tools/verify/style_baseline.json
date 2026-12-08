@@ -28,8 +28,8 @@
   "src/zero_cc/parser/ast_expr.c": 1608,
   "src/zero_cc/parser/const_eval.c": 2251,
   "src/zero_cc/parser/decl_local.c": 1913,
-  "src/zero_cc/parser/decl_struct.c": 2280,
-  "src/zero_cc/parser/init_common.c": 3613,
+  "src/zero_cc/parser/decl_struct.c": 2284,
+  "src/zero_cc/parser/init_common.c": 3639,
   "src/zero_cc/parser/type_parser.h": 1927,
   "src/zero_cc/parser/zero_cc_declarator_stack.h": 1676
  },
