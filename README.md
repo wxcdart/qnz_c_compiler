@@ -234,7 +234,7 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | GCC 15 | Mandatory c-torture + C23 differential reference | **Differential (required)** |
 | GCC 14 / 13 | Multi-version baseline probes | **Differential** |
 | QEMU user static + cross gcc (aarch64/riscv64) | Cross-ISA execution & reference | **Cross-ISA** |
-| Static musl cross-wrappers (`tools/setup_musl_cross.sh`) | Raw-emitter differential gate | **Cross-ISA** |
+| Static musl cross-wrappers (`tools/toolchain/setup_musl_cross.sh`) | Raw-emitter differential gate | **Cross-ISA** |
 | tmux | Supervises long gates (`make test-torture`) | **Recommended** |
 
 ```bash
@@ -245,7 +245,7 @@ sudo apt install -y build-essential python3 python3-pip git tmux gdb valgrind
 sudo apt install -y gcc-15
 
 # Cross toolchains + QEMU for ISA gates
-sudo apt install -y qemu-user-static gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu
+sudo apt install -y qemu-user-static gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf
 
 # Static musl cross-wrappers for raw-emitter differential verification
 tools/toolchain/setup_musl_cross.sh --arch aarch64 --ccbin aarch64-linux-gnu-gcc

@@ -82,7 +82,7 @@ install_cross_toolchains() {
             else
                 sudo apt update && sudo apt install -y \
                     gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu \
-                    qemu-user-static
+                    gcc-riscv64-unknown-elf qemu-user-static
             fi
             ;;
         fedora)
@@ -191,10 +191,10 @@ EOF
 # --- Build musl cross-wrappers ---
 build_musl_wrappers() {
     echo "Building static musl cross-wrappers..."
-    bash tools/setup_musl_cross.sh --arch x86_64 --ccbin gcc-15 --host x86_64-linux-musl
-    bash tools/setup_musl_cross.sh --arch aarch64 --ccbin aarch64-linux-gnu-gcc
-    bash tools/setup_musl_cross.sh --arch riscv64 --ccbin riscv64-linux-gnu-gcc
-    bash tools/setup_musl_cross.sh --arch riscv32 --ccbin riscv64-linux-gnu-gcc \
+    bash tools/toolchain/setup_musl_cross.sh --arch x86_64 --ccbin gcc-15 --host x86_64-linux-musl
+    bash tools/toolchain/setup_musl_cross.sh --arch aarch64 --ccbin aarch64-linux-gnu-gcc
+    bash tools/toolchain/setup_musl_cross.sh --arch riscv64 --ccbin riscv64-linux-gnu-gcc
+    bash tools/toolchain/setup_musl_cross.sh --arch riscv32 --ccbin riscv64-linux-gnu-gcc \
         --extra "-march=rv32gc -mabi=ilp32" --host riscv32-linux-musl
 }
 

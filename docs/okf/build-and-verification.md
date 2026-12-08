@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-07T23:10:37Z
+timestamp: 2026-12-08T19:09:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -75,7 +75,7 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 | **Dialect Conformance** | `gcc-15` (15.0+), `gcc-14` / `gcc-13` | Differential verification across dialects (`-std=gnu23`, `c23`, `c11`, `c99`, `gnu89`) via `make test-c23` (`tools/c23/test_c23.py`) and diagnostic tests (`tools/verify/diag_battery.py`). Overridable via `C23_GCC`. |
 | **Cross-ISA Emulation** | `qemu-user-static` (8.0+), `aarch64-linux-gnu-gcc`, `riscv64-linux-gnu-gcc` | User-mode emulation under Linux for cross-ISA verification (`make test-isa128`). |
 | **AVX-512 EVEX Gate** | `make test-avx512` (`tools/verify/avx512_diff.py`) | Diffs raw EVEX object (`zerocc -c`) vs GNU-as `-S` objdump across 24 AVX-512/FP16 tests × 4 `-O` levels (96/96 runs, 183 distinct EVEX/mask mnemonics; hardware exec skipped when host lacks AVX-512F). |
-| **Static Musl Reference** | `musl-gcc-<arch>` (in `~/.local/bin`, via `tools/setup_musl_cross.sh`) | Fully static reference binary generation for raw emitter differential testing (`make test-isa-qemu`); the x86_64 wrapper wraps `gcc-15` (Sprint 142), the cross wrappers wrap the installed cross gcc. |
+| **Static Musl Reference** | `musl-gcc-<arch>` (in `~/.local/bin`, via `tools/toolchain/setup_musl_cross.sh`) | Fully static reference binary generation for raw emitter differential testing (`make test-isa-qemu`); the x86_64 wrapper wraps `gcc-15` (Sprint 142), the cross wrappers wrap the installed cross gcc (riscv32 uses `rv32imac/ilp32/libgcc.a` from `gcc-riscv64-unknown-elf`). |
 | **Workflow / Supervision** | `tmux` | Detaching and supervising long-running gates (such as `make test-torture`) without agent/shell command timeout. |
 | **Inspection & Profiling** | `gdb` (15+), `valgrind`, `perf` | JIT machine-code disassembly, stack-frame inspection, and `--profile-opts` pass timing. |
 
@@ -434,7 +434,7 @@ Prebuilt static musl cross toolchains from https://musl.cc (`{x86_64,aarch64,ris
 `test/isa_qemu/` and each ISA it: builds a static executable via zerocc's **raw
 binary path** (`ZC_RAW_AOT=1` forces raw for cross-targets; x86-64 is raw by
 default), builds a reference with a **static-musl** cross toolchain
-(`musl-gcc-<arch>`, from `tools/setup_musl_cross.sh`), runs **both** under the
+(`musl-gcc-<arch>`, from `tools/toolchain/setup_musl_cross.sh`), runs **both** under the
 matching `qemu-*-static`, and diffs stdout + exit code.
 
 **Dependency (required, preflighted):** `qemu-user-static`
@@ -443,7 +443,8 @@ matching `qemu-*-static`, and diffs stdout + exit code.
 (`musl-gcc-<arch>`) installed by `tools/toolchain/setup_musl_cross.sh` (which builds static
 musl with the system cross gcc — `aarch64-linux-gnu-gcc`, `arm-linux-gnueabihf-gcc`,
 `riscv64-linux-gnu-gcc`, host **`gcc-15`** for x86_64 (Sprint 142 — uniform with the
-c-torture/C23 gates; rebuild with `--ccbin gcc-15`) — and, for riscv32, a small rv32 libgcc shim).
+c-torture/C23 gates; rebuild with `--ccbin gcc-15`) — and, for riscv32, upstream `rv32imac/ilp32/libgcc.a` from `gcc-riscv64-unknown-elf`).
+(Note: GCC's RISC-V backend targets both RV32 and RV64 from a single binary via `-march=rv32gc -mabi=ilp32`; Ubuntu's `gcc-riscv64-linux-gnu` is built without multilib and lacks an RV32 `libgcc.a`, whereas `gcc-riscv64-unknown-elf` ships full RV32+RV64 multilibs whose OS-independent arithmetic/soft-fp `libgcc.a` links cleanly with Linux musl RV32 objects.)
 Since Sprint 157 the script's defaults are machine-relative: the per-arch prefix
 lands in the in-tree `third_party/vendor/musl-cross/<arch>/` (rebuild in place) and
 the wrapper in `$HOME/.local/bin`; the **riscv32 musl tree is committed** (4 MB, gitignored

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-08T18:32:26Z
+timestamp: 2026-12-08T19:09:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2544,3 +2544,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-08 — Updated `ir-and-regalloc.md`
 - Sprint 433: move call_fp_spills and call_range_* side tables into in-stream OP_CALL_FPSLOT/OP_CALL_RANGE
+
+## 2026-12-08 — Updated `build-and-verification.md`
+- Sprint 434: document gcc-riscv64-unknown-elf rv32 libgcc.a in setup and verification docs
