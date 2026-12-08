@@ -1525,12 +1525,17 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             if (!is_inplace_brace_init) {
                                 int num_chunks = (sym->type.size + 7) / 8;
                                 if (src_sym && zero_cc_type_is_struct_or_union(&src_sym->type)) {
+                                    /* Sprint 424: ir_emit_load/store move one pointer-sized word,
+                                     * so chunk by 4 bytes on 32-bit targets (8-byte chunks left
+                                     * every odd word unwritten on riscv32/aarch32). */
+                                    const size_t csz = zc_target_is_32bit(c) ? 4 : 8;
+                                    num_chunks = (int)((sym->type.size + csz - 1) / csz);
                                     for (int i = 0; i < num_chunks; i++) {
-                                        size_t rem = sym->type.size - (size_t)(i * 8);
-                                        if (rem >= 8) {
+                                        size_t rem = sym->type.size - (size_t)i * csz;
+                                        if (rem >= csz) {
                                             int chunk_temp = zc_alloc_temp(c);
-                                            ir_emit_load(c, chunk_temp, BE(c)->fp_reg, -(src_sym->stack_offset - i * 8));
-                                            ir_emit_store(c, chunk_temp, BE(c)->fp_reg, -(sym->stack_offset - i * 8));
+                                            ir_emit_load(c, chunk_temp, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
+                                            ir_emit_store(c, chunk_temp, BE(c)->fp_reg, -(sym->stack_offset - (int)(i * csz)));
                                         } else {
                                             /* Tail chunk (rem 1..7): copy exactly
                                              * rem bytes - a fixed 8-byte chunk
@@ -1538,9 +1543,9 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                              * the destination slot (c-torture
                                              * execute/va-arg-22). */
                                             int tail_a = zc_alloc_temp(c);
-                                            ir_emit_lea(c, tail_a, BE(c)->fp_reg, -(src_sym->stack_offset - i * 8));
+                                            ir_emit_lea(c, tail_a, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
                                             int dst_a = zc_alloc_temp(c);
-                                            ir_emit_lea(c, dst_a, BE(c)->fp_reg, -(sym->stack_offset - i * 8));
+                                            ir_emit_lea(c, dst_a, BE(c)->fp_reg, -(sym->stack_offset - (int)(i * csz)));
                                             for (size_t b = 0; b < rem; b++) {
                                                 int bv = zc_alloc_temp(c);
                                                 int sa = tail_a, da = dst_a;

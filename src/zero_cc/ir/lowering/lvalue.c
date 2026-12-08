@@ -549,7 +549,10 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
 void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                       int dst_addr, size_t struct_sz,
                                       ASTRef rhs_ref, int rhs_temp) {
-    int num_chunks = (int)((struct_sz + 7) / 8);
+    /* Sprint 424: chunk by the target word (4 bytes on 32-bit) - the pointer-sized
+     * load/store of an 8-byte chunk dropped every odd word on riscv32/aarch32. */
+    const size_t csz = zc_target_is_32bit(c) ? 4 : 8;
+    int num_chunks = (int)((struct_sz + csz - 1) / csz);
     ZeroCCASTNode *rnode = zero_cc_ast_get(arena, rhs_ref);
     ZeroCCSym *src_sym = (rnode && rnode->tag == NODE_IDENT) ? zero_cc_find_local(c, rnode->s.str) : NULL;
     bool rhs_is_struct_addr = ast_expr_is_struct_addr(c, arena, rhs_ref);
@@ -587,28 +590,28 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
 
     for (int i = 0; i < num_chunks; i++) {
-        size_t rem = struct_sz - (size_t)(i * 8);
+        size_t rem = struct_sz - (size_t)i * csz;
         int ch_val = zc_alloc_temp(c);
         int cur_dst = dst_addr;
         if (i > 0) {
             int off_t = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, off_t, i * 8);
+            ir_emit_mov_imm(c, off_t, (int)(i * csz));
             cur_dst = zc_alloc_temp(c);
             ir_emit_add(c, cur_dst, dst_addr, off_t);
         }
         if (src_sym && (src_sym->type.tag == TYPE_STRUCT || src_sym->type.tag == TYPE_UNION)) {
-            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - i * 8));
+            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
         } else if (src_is_vec) {
-            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - i * 8));
+            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
         } else if (rhs_is_struct_addr || rhs_is_vec_addr) {
             int cur_src = rhs_temp;
             if (i > 0) {
                 int off_t = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, off_t, i * 8);
+                ir_emit_mov_imm(c, off_t, (int)(i * csz));
                 cur_src = zc_alloc_temp(c);
                 ir_emit_add(c, cur_src, rhs_temp, off_t);
             }
-            if (rem >= 8) ir_emit_deref(c, ch_val, cur_src);
+            if (rem >= csz) ir_emit_deref(c, ch_val, cur_src);
             else if (rem >= 4) ir_emit_load_32(c, ch_val, cur_src);
             else if (rem >= 2) ir_emit_load_16(c, ch_val, cur_src);
             else ir_emit_load_byte(c, ch_val, cur_src);
@@ -620,15 +623,15 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             ir_emit_mov_reg(c, ch2, reg2);
             ch_val = ch2;
         }
-        if (rem >= 8) {
-            ir_emit_store_64(c, ch_val, cur_dst);
+        if (rem >= csz) {
+            if (csz == 4) ir_emit_store_32(c, ch_val, cur_dst); else ir_emit_store_64(c, ch_val, cur_dst);
         } else if (rem == 4 || rem == 2 || rem == 1) {
             if (rem == 4) ir_emit_store_32(c, ch_val, cur_dst);
             else if (rem == 2) ir_emit_store_16(c, ch_val, cur_dst);
             else ir_emit_store_byte(c, ch_val, cur_dst);
         } else if ((src_sym && (src_sym->type.tag == TYPE_STRUCT || src_sym->type.tag == TYPE_UNION)) || src_is_vec) {
             int tail_a = zc_alloc_temp(c);
-            ir_emit_lea(c, tail_a, BE(c)->fp_reg, -(src_sym->stack_offset - i * 8));
+            ir_emit_lea(c, tail_a, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
             for (size_t b = 0; b < rem; b++) {
                 int sv = zc_alloc_temp(c);
                 int sa = tail_a;
@@ -650,7 +653,7 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             for (size_t b = 0; b < rem; b++) {
                 int sv = zc_alloc_temp(c);
                 int sa = rhs_temp;
-                size_t soff = (size_t)(i * 8 + b);
+                size_t soff = (size_t)((int)(i * csz) + b);
                 if (soff) {
                     int t = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, t, (int)soff);

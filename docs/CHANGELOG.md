@@ -59,6 +59,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 421: escape pass no longer deletes a malloc whose result is returned directly in the return register (pr42614)
 - Sprint 422: loop_peel replays a header-defined loop bound in its guard (five c-torture -O3 verifier findings gone); verify_ir_corpus.sh accepts OPT=-O3
 - Sprint 423: global-declaration block of zero_cc_compile_c99 moved into zc_file_scope_global_decl (pure refactor, output identical)
+- Sprint 424: >16-byte struct decl-init and assignment copy 4-byte words on riscv32/aarch32 (odd words were dropped); removed the stray file named '-' that Sprint 420 committed by mistake
 
 **Docs**
 - Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.
