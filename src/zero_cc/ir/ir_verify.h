@@ -28,7 +28,64 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 int ir_verify_enabled(void);
 int ir_verify(ZeroCCCompiler *c, const char *stage);
 
-/* Testable core: verify an explicit instruction buffer.  Returns the number
+/* Error-returning verifier (Sprint 406, V1 of the hosted-verifier plan).
+ * zc_ir_verify never prints, never exits or aborts, and keeps no global state,
+ * so a host process can call it on untrusted IR.  It returns 0 when clean,
+ * 1 when it found errors, and -1 on an internal failure (out of memory or a
+ * limit in ZcIrVerifyOpts): then out holds one record with check_id
+ * ZC_V_OOM or ZC_V_LIMIT.  Diagnostics go into a caller-owned array. */
+typedef enum {
+    ZC_V_NONE = 0,
+    ZC_V_OOM,                 /* allocation failed (internal failure, -1) */
+    ZC_V_LIMIT,               /* max_instrs or max_temps exceeded (-1) */
+    ZC_V_LABEL_DUP,           /* label defined twice */
+    ZC_V_LABEL_UNDEFINED,     /* jump or branch to a label that does not exist */
+    ZC_V_LABEL_RANGE,         /* label index at or beyond max_labels */
+    ZC_V_TEMP_BEYOND,         /* temp id at or beyond next_temp_id */
+    ZC_V_TEMP_READ_BEFORE_WRITE, /* read, written on some but not every path */
+    ZC_V_TEMP_NEVER_WRITTEN,  /* read, never written */
+    ZC_V_SVE_MUST_DEFINE,     /* SVE op must define temp_dest */
+    ZC_V_SVE_NO_DEST          /* SVE op defines no temp but temp_dest is set */
+} ZcIrCheck;
+
+typedef enum { ZC_VSLOT_NONE = 0, ZC_VSLOT_DEST, ZC_VSLOT_SRC1, ZC_VSLOT_SRC2 } ZcIrSlot;
+
+/* Only ZC_VMODE_INTERNAL (today's rules) is implemented in V1; the other
+ * modes are reserved for the hosted-subset sprints and behave the same. */
+typedef enum { ZC_VMODE_INTERNAL = 0, ZC_VMODE_AOT_FULL, ZC_VMODE_HOSTED_V1 } ZcIrMode;
+
+typedef struct {
+    uint32_t next_temp_id;
+    ZcIrMode mode;
+    size_t max_instrs;   /* 0 = no limit */
+    size_t max_temps;    /* 0 = no limit */
+    size_t max_labels;   /* 0 = 65536 (the label_idx range) */
+    size_t max_errors;   /* records stored; 0 = the capacity of the list */
+} ZcIrVerifyOpts;
+
+typedef struct {
+    size_t instr_index;
+    uint16_t opcode_id;
+    const char *opcode_name;   /* static string from ir_opcode_name, or NULL */
+    ZcIrCheck check_id;
+    ZcIrSlot slot;
+    uint32_t line;             /* Instr.line */
+    char message[160];
+} ZcIrDiag;
+
+typedef struct {
+    ZcIrDiag *items;           /* caller-owned array */
+    size_t cap;                /* capacity of items */
+    size_t count;              /* records stored */
+    size_t total_errors;       /* all errors found, stored or not */
+    int flow_note;             /* flow analysis fell back to whole-function */
+    size_t flow_note_after;    /* stored records that precede the note */
+} ZcIrDiagList;
+
+int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDiagList *out);
+
+/* Testable core: verify an explicit instruction buffer (a wrapper over
+ * zc_ir_verify in INTERNAL mode that keeps the printing and exit behavior).  Returns the number
  * of problems found (0 = clean), printing one line per problem (capped at
  * VERIFY_MAX_REPORTS) to stderr.  Aborts with exit status 70 on OOM. */
 int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage);

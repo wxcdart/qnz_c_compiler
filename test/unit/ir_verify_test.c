@@ -9,6 +9,11 @@
 
 static int failures = 0;
 
+static void vcheck(const char *name, int ok) {
+    if (!ok) { printf("  FAIL %s\n", name); failures++; }
+    else printf("  ok %s\n", name);
+}
+
 static Instr mk(uint16_t op, uint32_t d, uint32_t s1, uint32_t s2, uint16_t lbl) {
     Instr in;
     memset(&in, 0, sizeof in);
@@ -199,6 +204,69 @@ int main(void) {
     {
         Instr b[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_SVE_LD1, TEMP_NONE, 20, TEMP_NONE, 0) };
         check("SVE LD1 without a temp_dest", b, 2, 1);
+    }
+
+    /* zc_ir_verify (Sprint 406): records instead of printing or exiting. */
+    {
+        ZcIrDiag items[8];
+        ZcIrDiagList l = { items, 8, 0, 0, 0, 0 };
+        ZcIrVerifyOpts o = { NTEMPS, ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
+        Instr clean[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, 20, 0) };
+        vcheck("zc_ir_verify clean returns 0", zc_ir_verify(clean, 2, &o, &l) == 0 && l.count == 0 && l.total_errors == 0);
+
+        Instr undef[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_JMP, TEMP_NONE, TEMP_NONE, TEMP_NONE, 9) };
+        undef[1].line = 42;
+        int r = zc_ir_verify(undef, 2, &o, &l);
+        vcheck("undefined label: rc 1, one record", r == 1 && l.count == 1 && l.total_errors == 1);
+        vcheck("undefined label: check_id", l.items[0].check_id == ZC_V_LABEL_UNDEFINED);
+        vcheck("undefined label: index, opcode, line", l.items[0].instr_index == 1 && l.items[0].opcode_id == OP_JMP &&
+               l.items[0].opcode_name && strcmp(l.items[0].opcode_name, "JMP") == 0 && l.items[0].line == 42);
+        vcheck("undefined label: message", strstr(l.items[0].message, "undefined label L9") != NULL);
+
+        Instr dup[] = { mk(OP_LABEL, TEMP_NONE, TEMP_NONE, TEMP_NONE, 3), mk(OP_LABEL, TEMP_NONE, TEMP_NONE, TEMP_NONE, 3) };
+        r = zc_ir_verify(dup, 2, &o, &l);
+        vcheck("duplicate label: check_id and index", r == 1 && l.items[0].check_id == ZC_V_LABEL_DUP && l.items[0].instr_index == 1);
+
+        Instr nw[] = { mk(OP_ADD, 21, 30, 31, 0) };
+        r = zc_ir_verify(nw, 1, &o, &l);
+        vcheck("never written: two records, slots src1 and src2", r == 1 && l.count == 2 &&
+               l.items[0].check_id == ZC_V_TEMP_NEVER_WRITTEN && l.items[0].slot == ZC_VSLOT_SRC1 &&
+               l.items[1].check_id == ZC_V_TEMP_NEVER_WRITTEN && l.items[1].slot == ZC_VSLOT_SRC2);
+
+        Instr bey[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_MOV, NTEMPS + 5, 20, TEMP_NONE, 0) };
+        r = zc_ir_verify(bey, 2, &o, &l);
+        vcheck("temp beyond next_temp_id: dest slot", r == 1 && l.items[0].check_id == ZC_V_TEMP_BEYOND && l.items[0].slot == ZC_VSLOT_DEST);
+
+        Instr sve[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_SVE_LD1, TEMP_NONE, 20, TEMP_NONE, 0) };
+        r = zc_ir_verify(sve, 2, &o, &l);
+        vcheck("SVE must define: check_id", r == 1 && l.items[0].check_id == ZC_V_SVE_MUST_DEFINE);
+
+        /* Many errors: total counts all, storage stops at max_errors. */
+        Instr many[10];
+        for (int i = 0; i < 10; i++) many[i] = mk(OP_ADD, 21, 30 + i, TEMP_NONE, 0);
+        o.max_errors = 3;
+        r = zc_ir_verify(many, 10, &o, &l);
+        vcheck("max_errors caps storage, not the count", r == 1 && l.count == 3 && l.total_errors == 10);
+        o.max_errors = 0;
+        ZcIrDiagList small = { items, 2, 0, 0, 0, 0 };
+        r = zc_ir_verify(many, 10, &o, &small);
+        vcheck("list capacity caps storage", r == 1 && small.count == 2 && small.total_errors == 10);
+
+        /* Limits are internal failures (-1) with one record, not errors. */
+        o.max_instrs = 5;
+        r = zc_ir_verify(many, 10, &o, &l);
+        vcheck("max_instrs: rc -1, ZC_V_LIMIT", r == -1 && l.count == 1 && l.items[0].check_id == ZC_V_LIMIT);
+        o.max_instrs = 0; o.max_temps = 10;
+        r = zc_ir_verify(clean, 2, &o, &l);
+        vcheck("max_temps: rc -1, ZC_V_LIMIT", r == -1 && l.items[0].check_id == ZC_V_LIMIT);
+        o.max_temps = 0; o.max_labels = 4;
+        Instr lr[] = { mk(OP_LABEL, TEMP_NONE, TEMP_NONE, TEMP_NONE, 7) };
+        r = zc_ir_verify(lr, 1, &o, &l);
+        vcheck("max_labels: label beyond limit", r == 1 && l.items[0].check_id == ZC_V_LABEL_RANGE);
+
+        /* The wrapper agrees with the core on the count. */
+        o.max_labels = 0;
+        vcheck("wrapper count equals core total", (size_t)ir_verify_instrs(many, 10, NTEMPS, "test") == 10);
     }
 
     if (failures) {

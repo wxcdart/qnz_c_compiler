@@ -1,5 +1,6 @@
 /* IR verifier (-fverify-ir).  See ir_verify.h. */
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,25 +79,68 @@ static int sve_role(uint16_t op, int *pred_def, int *pred_use) {
     }
 }
 
-int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage) {
-    if (!buf || n == 0) return 0;
-    const size_t ntemps = next_temp_id > 0 ? (size_t)next_temp_id : 0;
+/* Record one error in the caller-owned list.  Always counted; stored while
+ * there is room (max_store). */
+static void diag_add(ZcIrDiagList *l, size_t max_store, const Instr *buf, size_t i,
+                     ZcIrCheck chk, ZcIrSlot slot, const char *fmt, ...) {
+    l->total_errors++;
+    if (l->count >= max_store) return;
+    ZcIrDiag *d = &l->items[l->count++];
+    d->instr_index = i;
+    d->opcode_id = buf[i].op;
+    d->opcode_name = buf[i].op < OP__COUNT ? ir_opcode_name((Opcode)buf[i].op) : NULL;
+    d->check_id = chk;
+    d->slot = slot;
+    d->line = buf[i].line;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(d->message, sizeof d->message, fmt, ap);
+    va_end(ap);
+}
+
+/* Internal failure: one record in slot 0 (the list always holds at least one
+ * record in this case, so out of memory cannot lose the report). */
+static void diag_resource(ZcIrDiagList *l, ZcIrCheck chk, const char *msg) {
+    l->total_errors = 1;
+    l->count = 0;
+    if (l->cap == 0) return;
+    ZcIrDiag *d = &l->items[0];
+    memset(d, 0, sizeof *d);
+    d->check_id = chk;
+    snprintf(d->message, sizeof d->message, "%s", msg);
+    l->count = 1;
+}
+
+int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDiagList *out_list) {
+    if (!out_list) return -1;
+    out_list->count = out_list->total_errors = out_list->flow_note_after = 0;
+    out_list->flow_note = 0;
+    if (!buf || n == 0 || !opts) return 0;
+    const size_t ntemps = opts->next_temp_id > 0 ? (size_t)opts->next_temp_id : 0;
+    const size_t max_labels = opts->max_labels ? opts->max_labels : 65536;
+    const size_t max_store = (opts->max_errors && opts->max_errors < out_list->cap) ? opts->max_errors : out_list->cap;
+
+    if ((opts->max_instrs && n > opts->max_instrs) || (opts->max_temps && ntemps > opts->max_temps)) {
+        diag_resource(out_list, ZC_V_LIMIT, "resource limit: function exceeds max_instrs or max_temps");
+        return -1;
+    }
 
     int bad = 0;
-#define REPORT(i, ...) do { \
-        if (bad < VERIFY_MAX_REPORTS) { \
-            fprintf(stderr, "ir-verify[%s]: instr %zu (line %u): ", stage, (size_t)(i), buf[i].line); \
-            fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } \
+#define REPORT(i, CHK, SLOT, ...) do { \
+        diag_add(out_list, max_store, buf, (size_t)(i), (CHK), (SLOT), __VA_ARGS__); \
         bad++; } while (0)
 
-    unsigned char *label_seen = calloc(65536, 1);
-    int *label_block = malloc(65536 * sizeof(int));
-    unsigned char *leader = calloc(n, 1);
-    int *block_of = malloc(n * sizeof(int));
-    if (!label_seen || !label_block || !leader || !block_of) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
-    }
+    unsigned char *label_seen = NULL, *leader = NULL, *reach = NULL;
+    int *label_block = NULL, *block_of = NULL, *label_blocks = NULL, *succ = NULL, *queue = NULL, *pred = NULL;
+    size_t *blk_start = NULL, *blk_end = NULL, *succ_off = NULL, *pred_off = NULL, *pred_fill = NULL;
+    uint64_t *defs = NULL, *out = NULL, *anydef = NULL, *local = NULL;
+    int rc = 0;
+
+    label_seen = calloc(65536, 1);
+    label_block = malloc(65536 * sizeof(int));
+    leader = calloc(n, 1);
+    block_of = malloc(n * sizeof(int));
+    if (!label_seen || !label_block || !leader || !block_of) goto oom;
     for (size_t i = 0; i < 65536; i++) label_block[i] = -1;
 
     /* Pass 1: duplicate labels, block leaders. */
@@ -105,14 +149,16 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
         int pd, pu, r = sve_role(buf[i].op, &pd, &pu);
         if (r < 0) continue;
         int has = buf[i].temp_dest != TEMP_NONE;
-        if (r && !has) REPORT(i, "%s: SVE op must define temp_dest", ir_opcode_name((Opcode)buf[i].op));
-        if (!r && has) REPORT(i, "%s: SVE op defines no temp but temp_dest is set", ir_opcode_name((Opcode)buf[i].op));
+        if (r && !has) REPORT(i, ZC_V_SVE_MUST_DEFINE, ZC_VSLOT_DEST, "%s: SVE op must define temp_dest", ir_opcode_name((Opcode)buf[i].op));
+        if (!r && has) REPORT(i, ZC_V_SVE_NO_DEST, ZC_VSLOT_DEST, "%s: SVE op defines no temp but temp_dest is set", ir_opcode_name((Opcode)buf[i].op));
     }
     for (size_t i = 0; i < n; i++) {
         const Instr *in = &buf[i];
         if (in->op == OP_DEAD) continue;
         if (in->op == OP_LABEL) {
-            if (label_seen[in->label_idx]) REPORT(i, "label L%u defined twice", in->label_idx);
+            if (in->label_idx >= max_labels)
+                REPORT(i, ZC_V_LABEL_RANGE, ZC_VSLOT_NONE, "label L%u is at or beyond max_labels %zu", in->label_idx, max_labels);
+            if (label_seen[in->label_idx]) REPORT(i, ZC_V_LABEL_DUP, ZC_VSLOT_NONE, "label L%u defined twice", in->label_idx);
             label_seen[in->label_idx] = 1;
             leader[i] = 1;
         }
@@ -127,14 +173,11 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
         if (leader[i]) nblocks++;
         block_of[i] = nblocks - 1;
     }
-    free(leader);
+    free(leader); leader = NULL;
 
-    size_t *blk_start = malloc((size_t)nblocks * sizeof(size_t));
-    size_t *blk_end = malloc((size_t)nblocks * sizeof(size_t));
-    if (!blk_start || !blk_end) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
-    }
+    blk_start = malloc((size_t)nblocks * sizeof(size_t));
+    blk_end = malloc((size_t)nblocks * sizeof(size_t));
+    if (!blk_start || !blk_end) goto oom;
     for (size_t i = 0; i < n; i++) {
         if (i == 0 || block_of[i] != block_of[i - 1]) blk_start[block_of[i]] = i;
         blk_end[block_of[i]] = i;
@@ -147,20 +190,14 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
     int n_label_blocks = 0;
     for (size_t i = 0; i < n; i++)
         if (buf[i].op == OP_LABEL) n_label_blocks++;
-    int *label_blocks = malloc((size_t)(n_label_blocks ? n_label_blocks : 1) * sizeof(int));
-    if (!label_blocks) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
-    }
+    label_blocks = malloc((size_t)(n_label_blocks ? n_label_blocks : 1) * sizeof(int));
+    if (!label_blocks) goto oom;
     n_label_blocks = 0;
     for (size_t i = 0; i < n; i++)
         if (buf[i].op == OP_LABEL) label_blocks[n_label_blocks++] = block_of[i];
 
-    size_t *succ_off = calloc((size_t)nblocks + 1, sizeof(size_t));
-    if (!succ_off) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
-    }
+    succ_off = calloc((size_t)nblocks + 1, sizeof(size_t));
+    if (!succ_off) goto oom;
     for (int b = 0; b < nblocks; b++) {
         const Instr *e = &buf[blk_end[b]];
         size_t cnt = 0;
@@ -187,11 +224,8 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
         }
         succ_off[b + 1] = succ_off[b] + cnt;
     }
-    int *succ = malloc((succ_off[nblocks] ? succ_off[nblocks] : 1) * sizeof(int));
-    if (!succ) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
-    }
+    succ = malloc((succ_off[nblocks] ? succ_off[nblocks] : 1) * sizeof(int));
+    if (!succ) goto oom;
     for (int b = 0; b < nblocks; b++) {
         const Instr *e = &buf[blk_end[b]];
         size_t at = succ_off[b];
@@ -221,12 +255,9 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
 
     /* Reachability from the entry block; unreachable code is not checked for
      * definedness (it cannot execute) and does not constrain reachable code. */
-    unsigned char *reach = calloc((size_t)nblocks, 1);
-    int *queue = malloc((size_t)nblocks * sizeof(int));
-    if (!reach || !queue) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
-    }
+    reach = calloc((size_t)nblocks, 1);
+    queue = malloc((size_t)nblocks * sizeof(int));
+    if (!reach || !queue) goto oom;
     size_t qh = 0, qt = 0;
     reach[0] = 1; queue[qt++] = 0;
     while (qh < qt) {
@@ -234,39 +265,32 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
         for (size_t s = succ_off[b]; s < succ_off[b + 1]; s++)
             if (!reach[succ[s]]) { reach[succ[s]] = 1; queue[qt++] = succ[s]; }
     }
-    free(queue);
+    free(queue); queue = NULL;
 
     /* Predecessor lists (reachable endpoints only). */
-    size_t *pred_off = calloc((size_t)nblocks + 1, sizeof(size_t));
-    if (!pred_off) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
-    }
+    pred_off = calloc((size_t)nblocks + 1, sizeof(size_t));
+    if (!pred_off) goto oom;
     for (int b = 0; b < nblocks; b++) {
         if (!reach[b]) continue;
         for (size_t s = succ_off[b]; s < succ_off[b + 1]; s++)
             if (reach[succ[s]]) pred_off[succ[s] + 1]++;
     }
     for (int b = 0; b < nblocks; b++) pred_off[b + 1] += pred_off[b];
-    int *pred = malloc((pred_off[nblocks] ? pred_off[nblocks] : 1) * sizeof(int));
-    size_t *pred_fill = calloc((size_t)nblocks, sizeof(size_t));
-    if (!pred || !pred_fill) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
-    }
+    pred = malloc((pred_off[nblocks] ? pred_off[nblocks] : 1) * sizeof(int));
+    pred_fill = calloc((size_t)nblocks, sizeof(size_t));
+    if (!pred || !pred_fill) goto oom;
     for (int b = 0; b < nblocks; b++) {
         if (!reach[b]) continue;
         for (size_t s = succ_off[b]; s < succ_off[b + 1]; s++)
             if (reach[succ[s]]) pred[pred_off[succ[s]] + pred_fill[succ[s]]++] = b;
     }
-    free(pred_fill);
+    free(pred_fill); pred_fill = NULL;
 
     /* Definite-assignment analysis: OUT[b] = defs[b] u intersection of
      * OUT[pred]; a read of a temp not in the reaching set is reported. */
     const size_t nwords = (ntemps + 63) / 64;
     const int flow_ok = nwords > 0 &&
         (size_t)nblocks * nwords * 2 * sizeof(uint64_t) <= VERIFY_FLOW_MAX_BYTES;
-    uint64_t *defs = NULL, *out = NULL, *anydef = NULL, *local = NULL;
     if (flow_ok) {
         defs = calloc((size_t)nblocks * nwords, sizeof(uint64_t));
         out = malloc((size_t)nblocks * nwords * sizeof(uint64_t));
@@ -277,13 +301,11 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
         if (out) memset(out, 0xFF, (size_t)nblocks * nwords * sizeof(uint64_t));
     }
     anydef = calloc(nwords ? nwords : 1, sizeof(uint64_t));
-    if ((flow_ok && (!defs || !out || !local)) || !anydef) {
-        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
-        exit(70);
+    if ((flow_ok && (!defs || !out || !local)) || !anydef) goto oom;
+    if (!flow_ok && nwords > 0) {
+        out_list->flow_note = 1;
+        out_list->flow_note_after = out_list->count;
     }
-    if (!flow_ok && nwords > 0)
-        fprintf(stderr, "ir-verify-note[%s]: function too large for flow analysis; "
-                "definedness check is whole-function only\n", stage);
 
     for (int b = 0; b < nblocks; b++) {
         if (!reach[b]) continue;
@@ -347,20 +369,20 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
             const Instr *in = &buf[i];
             if (in->op == OP_DEAD || in->op == OP_NOP) continue;
             if (op_targets_label(in->op) && !label_seen[in->label_idx])
-                REPORT(i, "%s targets undefined label L%u", ir_opcode_name((Opcode)in->op), in->label_idx);
+                REPORT(i, ZC_V_LABEL_UNDEFINED, ZC_VSLOT_NONE, "%s targets undefined label L%u", ir_opcode_name((Opcode)in->op), in->label_idx);
             if (in->op == OP_ASM_ARG) {
                 /* kind-carrying payload: temp_src1 semantics depend on kind */
                 uint32_t t = in->temp_src1;
                 if (zc_temp_is_user(t)) {
                     if (t >= ntemps)
-                        REPORT(i, "ASM_ARG: temp t%u is beyond next_temp_id %zu", t, ntemps);
+                        REPORT(i, ZC_V_TEMP_BEYOND, ZC_VSLOT_SRC1, "ASM_ARG: temp t%u is beyond next_temp_id %zu", t, ntemps);
                     else if (asm_arg_uses(in->cond) && flow_ok && !bit_get(local, t)) {
                         if (bit_get(anydef, t))
-                            REPORT(i, "ASM_ARG: temp t%u is read before being written on every path", t);
+                            REPORT(i, ZC_V_TEMP_READ_BEFORE_WRITE, ZC_VSLOT_SRC1, "ASM_ARG: temp t%u is read before being written on every path", t);
                         else
-                            REPORT(i, "ASM_ARG: temp t%u is read but never written", t);
+                            REPORT(i, ZC_V_TEMP_NEVER_WRITTEN, ZC_VSLOT_SRC1, "ASM_ARG: temp t%u is read but never written", t);
                     } else if (asm_arg_uses(in->cond) && !flow_ok && !bit_get(anydef, t)) {
-                        REPORT(i, "ASM_ARG: temp t%u is read but never written", t);
+                        REPORT(i, ZC_V_TEMP_NEVER_WRITTEN, ZC_VSLOT_SRC1, "ASM_ARG: temp t%u is read but never written", t);
                     }
                     if (asm_arg_defines(in->cond) && t < ntemps && flow_ok) bit_set(local, t);
                 }
@@ -370,24 +392,29 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
             for (int k = 0; k < 2 && !is_self_zero(in->op, in); k++) {
                 uint32_t t = srcs[k];
                 if (!zc_temp_is_user(t)) continue;
-                if (t >= ntemps) { REPORT(i, "%s: temp t%u is beyond next_temp_id %zu", ir_opcode_name((Opcode)in->op), t, ntemps); continue; }
+                if (t >= ntemps) { REPORT(i, ZC_V_TEMP_BEYOND, k ? ZC_VSLOT_SRC2 : ZC_VSLOT_SRC1, "%s: temp t%u is beyond next_temp_id %zu", ir_opcode_name((Opcode)in->op), t, ntemps); continue; }
                 if (flow_ok) {
                     if (!bit_get(local, t)) {
                         if (bit_get(anydef, t))
-                            REPORT(i, "%s: temp t%u is read before being written on every path", ir_opcode_name((Opcode)in->op), t);
+                            REPORT(i, ZC_V_TEMP_READ_BEFORE_WRITE, k ? ZC_VSLOT_SRC2 : ZC_VSLOT_SRC1, "%s: temp t%u is read before being written on every path", ir_opcode_name((Opcode)in->op), t);
                         else
-                            REPORT(i, "%s: temp t%u is read but never written", ir_opcode_name((Opcode)in->op), t);
+                            REPORT(i, ZC_V_TEMP_NEVER_WRITTEN, k ? ZC_VSLOT_SRC2 : ZC_VSLOT_SRC1, "%s: temp t%u is read but never written", ir_opcode_name((Opcode)in->op), t);
                     }
                 } else if (!bit_get(anydef, t)) {
-                    REPORT(i, "%s: temp t%u is read but never written", ir_opcode_name((Opcode)in->op), t);
+                    REPORT(i, ZC_V_TEMP_NEVER_WRITTEN, k ? ZC_VSLOT_SRC2 : ZC_VSLOT_SRC1, "%s: temp t%u is read but never written", ir_opcode_name((Opcode)in->op), t);
                 }
             }
             uint32_t t = in->temp_dest;
             if (!zc_temp_is_user(t) || dest_is_arg_count(in->op)) continue;
-            if (t >= ntemps) { REPORT(i, "%s: temp t%u is beyond next_temp_id %zu", ir_opcode_name((Opcode)in->op), t, ntemps); continue; }
+            if (t >= ntemps) { REPORT(i, ZC_V_TEMP_BEYOND, ZC_VSLOT_DEST, "%s: temp t%u is beyond next_temp_id %zu", ir_opcode_name((Opcode)in->op), t, ntemps); continue; }
             if (flow_ok) bit_set(local, t);
         }
     }
+    goto done;
+oom:
+    diag_resource(out_list, ZC_V_OOM, "out of memory; cannot verify");
+    rc = -1;
+done:
 #undef REPORT
     free(label_seen);
     free(label_block);
@@ -404,7 +431,33 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
     free(out);
     free(anydef);
     free(local);
-    return bad;
+    free(queue);
+    free(pred_fill);
+    free(leader);
+    if (rc < 0) return rc;
+    return bad ? 1 : 0;
+}
+
+/* Today's behavior, unchanged: print up to VERIFY_MAX_REPORTS lines to stderr,
+ * exit(70) on out of memory, return the number of problems. */
+int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage) {
+    if (!buf || n == 0) return 0;
+    ZcIrDiag items[VERIFY_MAX_REPORTS];
+    ZcIrDiagList list = { items, VERIFY_MAX_REPORTS, 0, 0, 0, 0 };
+    ZcIrVerifyOpts opts = { next_temp_id, ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
+    if (zc_ir_verify(buf, n, &opts, &list) < 0) {
+        fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
+        exit(70);
+    }
+    for (size_t k = 0; k <= list.count; k++) {
+        if (list.flow_note && list.flow_note_after == k)
+            fprintf(stderr, "ir-verify-note[%s]: function too large for flow analysis; "
+                    "definedness check is whole-function only\n", stage);
+        if (k < list.count)
+            fprintf(stderr, "ir-verify[%s]: instr %zu (line %u): %s\n", stage,
+                    items[k].instr_index, items[k].line, items[k].message);
+    }
+    return (int)list.total_errors;
 }
 
 int ir_verify(ZeroCCCompiler *c, const char *stage) {
