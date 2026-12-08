@@ -2176,15 +2176,25 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_vloadsd(c, (uint32_t)VREG_F1, (uint32_t)a2);
                 }
             } else {
-                if (ret_csz <= 8) {
+                if (ret_csz <= 8 && !(ret_csz == 8 && zc_target_is_32bit(c))) {
                     if (ret_csz == 1 || ret_csz == 2) ir_emit_load_16(c, VREG_0, caddr);
                     else if (ret_csz == 4) ir_emit_load_32(c, VREG_0, caddr);
                     else ir_emit_deref(c, VREG_0, caddr);
                 } else {
-                    ir_emit_deref(c, VREG_0, caddr);
-                    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 8);
+                    /* Sprint 425: 8-byte integer complex on 32-bit returns both
+                     * 4-byte halves in the register pair (second word at +4). */
+                    /* Both halves are loaded into temps first: loading VREG_0 and
+                     * then computing the second address let the allocator hand
+                     * that temp the register VREG_0 already held (riscv64
+                     * returned the stack address as the real part). */
+                    int w0 = zc_alloc_temp(c);
+                    ir_emit_deref(c, w0, caddr);
+                    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, ret_csz > 8 ? 8 : 4);
                     int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                    ir_emit_deref(c, VREG_2, a2);
+                    int w1 = zc_alloc_temp(c);
+                    ir_emit_deref(c, w1, a2);
+                    ir_emit_mov_reg(c, VREG_0, w0);
+                    ir_emit_mov_reg(c, VREG_2, w1);
                 }
             }
             c->expr.is_float = 0;

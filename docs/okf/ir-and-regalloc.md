@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-08T12:00:28Z
+timestamp: 2026-12-08T12:05:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -380,6 +380,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 396: `lower_expr_call` split, step 1: the `__builtin_X` name-alias resolution (memcpy family, snprintf, FORTIFY `_chk` forms, general `__builtin_X` aliases) moved out of `lower_expr_call` into `lower_call_builtin_alias` in `ir/lowering/call.c`. It takes the call name and returns the name to call, and has no other side effects. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 397: `lower_expr_call` split, step 2: the small-function inlining block (inline-candidate check, argument evaluation, body expansion, inlined-return handling) moved out of `lower_expr_call` into `lower_call_try_inline` in `ir/lowering/call.c`. It returns false when the call is not inlined and otherwise stores the result temp through an out parameter; its single `return` became `*out_temp = ...; return true;`. `lower_expr_call` shrinks by about 340 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 398: `lower_expr_call` split, step 3: the inter-procedural constant propagation and function-cloning block (`can_specialize`, constant-argument detection, clone lookup or creation, external prototype registration) moved out of `lower_expr_call` into `lower_call_specialize` in `ir/lowering/call.c`. It reads and may retarget `callee_fn` and `name`, so both go in and out by pointer. It has no return, so the call site is one line. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
+- Sprint 426: integer _Complex returns of 8 bytes use the a0/a1 pair on riscv32/aarch32 (the imaginary half was dropped), and the return path loads both halves into temps before moving to VREG_0/VREG_2 (riscv64 returned a stack address for the real part)
 - Sprint 425: SemContext.ancestor_label_count is initialised in sem_context_init (the compile-unit SemContext is a stack local, so goto/&&label checks read garbage under some stack layouts; CI-only segfault in semantic/constraint_violations_fail)
 - Sprint 424: Struct copies over 16 bytes (decl-init from a local, assignment) chunk by the target word: 4 bytes on 32-bit, so riscv32/aarch32 no longer drop every odd word; isa_qemu test 19_struct_copy_words
 - Sprint 423: File-scope global-variable declaration handling moved out of zero_cc_compile_c99 into zc_file_scope_global_decl (pure move, corpus output identical)

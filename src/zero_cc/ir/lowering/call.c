@@ -863,7 +863,12 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
             }
         } else {
             /* Integer complex return */
-            if (csz > 8) {
+            /* Sprint 425: an 8-byte integer complex on a 32-bit target (_Complex
+             * long, two 4-byte halves) returns in the register pair like a
+             * 16-byte one on 64-bit; the single-register path lost the imaginary
+             * half. The second word sits at +4 there, +8 on 64-bit. */
+            if (csz > 8 || (csz == 8 && zc_target_is_32bit(c))) {
+                const int pair_off = (csz > 8) ? 8 : 4;
                 if (call_ir_idx < ir_get_count(c)) {
                     Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
                     li->label_idx = 0x0100 | (csz & 0xFF);
@@ -873,7 +878,7 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
                 ir_emit_store(c, t0, BE(c)->fp_reg, -cres_off);
                 int t1 = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, t1, VREG_2);
-                ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + 8);
+                ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + pair_off);
             } else {
                 int t0 = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, t0, VREG_0);
