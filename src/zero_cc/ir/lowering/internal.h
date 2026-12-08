@@ -101,6 +101,28 @@ static inline ZeroCCSym *lowering_local_sym(ZeroCCCompiler *c, const ZeroCCASTNo
     return name ? zero_cc_find_local(c, name) : NULL;
 }
 
+static inline bool zc_type_contains_array_depth(ZeroCCCompiler *c, const ZeroCCType *t, int depth) {
+    if (!t || depth > 32) return false;
+    if (t->tag == TYPE_ARRAY) return true;
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        const ZeroCCType *st = (!t->members && c && t->struct_name[0])
+            ? zero_cc_find_struct(c, t->struct_name) : t;
+        if (!st || !st->members) return false;
+        for (size_t i = 0; i < st->member_count; i++) {
+            const ZeroCCStructMember *m = &st->members[i];
+            if (m->tag == TYPE_ARRAY) return true;
+            if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base) {
+                if (zc_type_contains_array_depth(c, m->base, depth + 1)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+static inline bool zc_type_contains_array(ZeroCCCompiler *c, const ZeroCCType *t) {
+    return zc_type_contains_array_depth(c, t, 0);
+}
+
 /* Emit function prologue directly (without IR instruction) */
 void emit_prologue_mc(ZeroCCCompiler *c, size_t frame_size);
 void emit_return_jumps(ZeroCCCompiler *c);

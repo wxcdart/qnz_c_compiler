@@ -93,22 +93,6 @@ static void zc_prescan_mark_addr_of(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     }
 }
 
-static bool zc_type_contains_array(const ZeroCCType *t) {
-    if (!t) return false;
-    if (t->tag == TYPE_ARRAY) return true;
-    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
-        if (!t->members) return false;
-        for (size_t i = 0; i < t->member_count; i++) {
-            const ZeroCCStructMember *m = &t->members[i];
-            if (m->tag == TYPE_ARRAY) return true;
-            if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base) {
-                if (zc_type_contains_array(m->base)) return true;
-            }
-        }
-    }
-    return false;
-}
-
 /* Recursively visit every expression/statement sub-node of `ref`, marking
  * statics whose address is taken via `&`. */
 static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
@@ -494,7 +478,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
             }
             if (c->opts.stack_protector == 3) {
-                if (zc_type_contains_array(&s->type)) {
+                if (zc_type_contains_array(c, &s->type)) {
                     needs_protect = true;
                     break;
                 }

@@ -176,21 +176,28 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
             }
             zc_init_member_leaf_count(m, &leaves_m);
             /* Anonymous struct/union group (flattened into this type): a braced
-             * initializer at its first member initializes the whole group. */
-            if (m->anon_len > 0 && mi + m->anon_len <= t->member_count && *cursor == member_start &&
+             * initializer at its first member initializes the outermost
+             * unentered group. */
+            uint8_t entered = (mi == 0) ? t->anon_entered : 0;
+            uint8_t avail = (m->anon_depth > entered) ? (uint8_t)(m->anon_depth - entered) : 0;
+            if (avail > 0 && *cursor == member_start &&
                 tok && tok_pos < tok_count && tok[tok_pos].type == TK_LBRACE) {
-                size_t group_leaves = 0;
-                for (size_t gi = 0; gi < m->anon_len; gi++) {
-                    size_t lc;
-                    zc_init_member_leaf_count(&t->members[mi + gi], &lc);
-                    group_leaves += lc;
-                }
-                ZeroCCType gv = *t;
-                {
-                    gv.tag = m->anon_union ? TYPE_UNION : TYPE_STRUCT;
+                uint8_t g = (uint8_t)(avail - 1);
+                uint16_t glen = m->anon_lens[g];
+                bool gunion = ((m->anon_union_mask >> g) & 1u) != 0;
+                if (glen > 0 && mi + glen <= t->member_count) {
+                    size_t group_leaves = 0;
+                    for (size_t gi = 0; gi < glen; gi++) {
+                        size_t lc;
+                        zc_init_member_leaf_count(&t->members[mi + gi], &lc);
+                        group_leaves += lc;
+                    }
+                    ZeroCCType gv = *t;
+                    gv.tag = gunion ? TYPE_UNION : TYPE_STRUCT;
                     gv.members = t->members + mi;
-                    gv.member_count = m->anon_len;
+                    gv.member_count = glen;
                     gv.members_cap = 0;
+                    gv.anon_entered = (uint8_t)(entered + 1);
                     out->in_member = true;
                     out->abs_off = base_off;
                     out->val_type = gv;

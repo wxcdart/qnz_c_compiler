@@ -77,11 +77,15 @@ typedef struct ZeroCCStructMember {
     bool sso_be;
     uint8_t sso_unit;
     /* Anonymous struct/union members are flattened into the parent. On the
-     * first member of such a group, anon_len is the group's member count and
-     * anon_union says whether it was a union (Sprint 419): a braced initializer
-     * at that member initializes the whole group (C11 6.7.9). */
-    uint16_t anon_len;
-    bool anon_union;
+     * first member of such a group, anon_lens[0..anon_depth-1] records the
+     * member counts of nested anonymous groups (innermost at 0, outermost at
+     * anon_depth - 1) and anon_union_mask bit k marks whether group k is a
+     * union: a braced initializer at that member initializes the outermost
+     * unentered group (C11 6.7.9). */
+#define ZERO_CC_MAX_ANON_DEPTH 8
+    uint8_t anon_depth;
+    uint8_t anon_union_mask;
+    uint16_t anon_lens[ZERO_CC_MAX_ANON_DEPTH];
 } ZeroCCStructMember;
 
 typedef struct ZeroCCType {
@@ -150,6 +154,7 @@ typedef struct ZeroCCType {
      * chunk then converts it. */
     bool is_func;
     bool is_fixed_enum; /* C23 fixed underlying type specified */
+    uint8_t anon_entered; /* Number of outermost anonymous groups at members[0] already entered */
 
     /* Declared prototype of a function (type) / function pointer (type
      * held in the pointer's `base`): the pointee's parameter types, so
