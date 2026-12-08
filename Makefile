@@ -503,6 +503,14 @@ test-verify-ir: $(ZC_BIN)
 	@python3 tools/verify/verify_ir_scan.py
 .PHONY: test-verify-ir
 
+# Verifier V6 (Sprint 415): the c-torture corpus must verify clean in AOT_FULL mode,
+# and the mutation fuzz must find no crash or sanitizer report (host gcc, ASan+UBSan).
+test-verify-ir-corpus: $(ZC_BIN)
+	@sh tools/verify/verify_ir_corpus.sh
+test-verify-ir-fuzz:
+	@sh tools/verify/ir_verify_fuzz.sh
+.PHONY: test-verify-ir-corpus test-verify-ir-fuzz
+
 test-emitter-diff: $(ZC_BIN)
 	@python3 tools/verify/emitter_diff.py
 .PHONY: test-emitter-diff
