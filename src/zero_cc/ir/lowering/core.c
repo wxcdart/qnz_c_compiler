@@ -355,6 +355,29 @@ static bool zero_cc_any_byref_capture(const ZeroCCCompiler *c, const ZeroCCFunct
     return false;
 }
 
+/* Single canonical reset owner for all paired [FUNC] state on ZeroCCCompiler. */
+static void zc_reset_func_state(ZeroCCCompiler *c, size_t current_fn_idx) {
+    memset(&c->lowering, 0, sizeof(c->lowering));
+    c->lowering.current_func_idx = current_fn_idx;
+    memset(&c->label_patcher, 0, sizeof(c->label_patcher));
+    c->loc.lookup_bound = -1;
+    c->asm_st.operand_count = 0;
+    c->expr.is_float = 0;
+    c->expr.is_128 = 0;
+    c->expr.is_64 = 0;
+    c->expr.cx_valid = 0;
+    c->expr.half_bits_temp = TEMP_NONE;
+    c->expr.half_value_temp = TEMP_NONE;
+    regalloc_init(&c->regalloc);
+    regalloc_set_isa(&c->regalloc, c->tgt.isa);
+    c->ir.next_temp_id = VREG_USER_START;
+    c->ir.next_label = 0;
+    c->opts.pgo_block_seq = 0;
+    c->opts.pgo_fn_name_rodata_offset = (size_t)-1;
+    label_patcher_init(&c->label_patcher);
+    ir_reset(c);
+}
+
 void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     /* The function being lowered is the most recently registered one at
      * entry (unless the caller pinned it explicitly via
@@ -377,29 +400,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     ZeroCCFunction *lowering_fn = (c->syms.function_count > 0)
         ? &c->syms.functions[current_fn_idx] : NULL;
 
-    /* Initialize lowering state */
-    memset(&c->lowering, 0, sizeof(c->lowering));
-    c->lowering.current_func_idx = current_fn_idx;
-    memset(&c->label_patcher, 0, sizeof(c->label_patcher));
-    ir_emitter_init(&c->lowering.ir_ctx);
+    /* Reset all paired [FUNC] state in one place */
+    zc_reset_func_state(c, current_fn_idx);
 
-
-
-    /* Block scope starts unbounded at the function top level (-1 = unbounded) */
-    c->loc.lookup_bound = -1;
-
-    /* Initialize VLA state */
-    c->lowering.vla.has_runtime_vla = false;
-    c->lowering.vla.vla_count = 0;
-
-    /* Sprint 135: per-function inline-asm operand temp lists */
-    c->asm_st.operand_count = 0;
-    c->lowering.vla.block_depth = 0;
-    c->lowering.vla.loop_depth = 0;
-
-    /* Reset register allocator for this function */
-    regalloc_init(&c->regalloc);
-    regalloc_set_isa(&c->regalloc, c->tgt.isa);  /* Set target ISA and reserved registers */
     const ISACallingConvention *orig_conv = BE(c) ? BE(c)->conv : NULL;
     bool is_ms_fn = (c->tgt.isa == ISA_X86_64) && lowering_fn && (lowering_fn->is_ms_abi || c->is_win64_abi);
     if (is_ms_fn) {
@@ -407,17 +410,6 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         c->regalloc.custom_callee_saved_gpr_mask = (1u << 3) | (1u << 6) | (1u << 7) |
                                                    (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15);
     }
-    c->ir.next_temp_id = VREG_USER_START;
-    c->ir.next_label = 0;
-    c->opts.pgo_block_seq = 0;
-    c->opts.pgo_fn_name_rodata_offset = (size_t)-1;
-
-    /* Reset label patcher state */
-    label_patcher_init(&c->label_patcher);
-
-    /* Reset IR buffer */
-    ir_reset(c);
-
     /* Prescan AST for address-taken variables (both static locals and automatic locals) */
     zero_cc_prescan_static_addr_taken(c, arena, root);
 

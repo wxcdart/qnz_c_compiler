@@ -11,7 +11,7 @@
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/parser.h"
-#include "zero_cc/jit/type_info.h"
+#include "zero_cc/types/type_info.h"
 #include "zero_cc/semantic/decl.h"
 /* BEFORE definitions.h: pulls in init_common.h (zero_cc_eval_const_expr_float,
  * zc_measure_fam_init_bytes, zero_cc_emit_brace_init_global) and ast_expr.h's

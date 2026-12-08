@@ -4,7 +4,7 @@
 #include <string.h>
 #include "zero_cc/semantic/stmt.h"
 #include "zero_cc/types/token.h"
-#include "zero_cc/jit/type_info.h"
+#include "zero_cc/types/type_info.h"
 
 /* Token type constants for binary operators */
 #define TOK_SHL         TK_SHL

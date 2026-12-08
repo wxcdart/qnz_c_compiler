@@ -317,9 +317,10 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         if (zc_assign_wide_scalar(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
         if (zc_assign_i64_vm_complex(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
         if (zc_assign_deref_store(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
-        int right_temp = lower_expr(c, arena, node->right);
-        int right_is_float = c->expr.is_float;
-        int right_is_128 = c->expr.is_128; /* Sprint 113 wide bit-field RMW */
+        ZcExprVal rval = lower_expr_val(c, arena, node->right);
+        int right_temp = rval.temp;
+        int right_is_float = rval.is_float;
+        int right_is_128 = rval.is_128; /* Sprint 113 wide bit-field RMW */
         if (zc_assign_ptr_compound_scale(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
         if (zc_assign_member_store(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
         if (zc_assign_index_store(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;

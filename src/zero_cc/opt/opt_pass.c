@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "zero_cc/common/arena.h"
 #include "zero_cc/opt/opt_constant_fold.h"
 #include "zero_cc/opt/opt_peephole.h"
 #include "zero_cc/opt/opt_dce.h"
@@ -52,31 +53,31 @@
 
 static OptLevel g_opt_level = OPT_LEVEL_NONE;
 
-static void opt_pass_constant_fold(ZeroCCCompiler *c);
-static void opt_pass_peephole(ZeroCCCompiler *c);
-static void opt_pass_flag_dce(ZeroCCCompiler *c);
-static void opt_pass_dce(ZeroCCCompiler *c);
-static void opt_pass_mem2reg(ZeroCCCompiler *c);
-static void opt_pass_dse(ZeroCCCompiler *c);
-static void opt_pass_escape(ZeroCCCompiler *c);
-static void opt_pass_copy_prop(ZeroCCCompiler *c);
-static void opt_pass_cse(ZeroCCCompiler *c);
-static void opt_pass_gvn(ZeroCCCompiler *c);
-static void opt_pass_adce(ZeroCCCompiler *c);
-static void opt_pass_sccp(ZeroCCCompiler *c);
-static void opt_pass_licm(ZeroCCCompiler *c);
-static void opt_pass_loop_unswitch(ZeroCCCompiler *c);
-static void opt_pass_loop_idiom(ZeroCCCompiler *c);
-static void opt_pass_loop_delete(ZeroCCCompiler *c);
-static void opt_pass_branchless(ZeroCCCompiler *c);
-static void opt_pass_strength_reduction(ZeroCCCompiler *c);
-static void opt_pass_branch_simplify(ZeroCCCompiler *c);
-static void opt_pass_loop_peel(ZeroCCCompiler *c);
-static void opt_pass_loop_fusion(ZeroCCCompiler *c);
-static void opt_pass_loop_collapse(ZeroCCCompiler *c);
-static void opt_pass_loop_unroll(ZeroCCCompiler *c);
-static void opt_pass_auto_vectorize(ZeroCCCompiler *c);
-static void opt_pass_slp_vectorize(ZeroCCCompiler *c);
+static void opt_pass_constant_fold(OptContext *ctx);
+static void opt_pass_peephole(OptContext *ctx);
+static void opt_pass_flag_dce(OptContext *ctx);
+static void opt_pass_dce(OptContext *ctx);
+static void opt_pass_mem2reg(OptContext *ctx);
+static void opt_pass_dse(OptContext *ctx);
+static void opt_pass_escape(OptContext *ctx);
+static void opt_pass_copy_prop(OptContext *ctx);
+static void opt_pass_cse(OptContext *ctx);
+static void opt_pass_gvn(OptContext *ctx);
+static void opt_pass_adce(OptContext *ctx);
+static void opt_pass_sccp(OptContext *ctx);
+static void opt_pass_licm(OptContext *ctx);
+static void opt_pass_loop_unswitch(OptContext *ctx);
+static void opt_pass_loop_idiom(OptContext *ctx);
+static void opt_pass_loop_delete(OptContext *ctx);
+static void opt_pass_branchless(OptContext *ctx);
+static void opt_pass_strength_reduction(OptContext *ctx);
+static void opt_pass_branch_simplify(OptContext *ctx);
+static void opt_pass_loop_peel(OptContext *ctx);
+static void opt_pass_loop_fusion(OptContext *ctx);
+static void opt_pass_loop_collapse(OptContext *ctx);
+static void opt_pass_loop_unroll(OptContext *ctx);
+static void opt_pass_auto_vectorize(OptContext *ctx);
+static void opt_pass_slp_vectorize(OptContext *ctx);
 
 // Enable passes: constant folding -> flag DCE -> DCE -> mem2reg -> CSE -> GVN -> LICM -> strength reduction -> branch simplify -> loop unroll -> auto-vectorize -> slp-vectorize
 // Note: mem2reg now enabled with safe VLA handling
@@ -149,12 +150,13 @@ void opt_pipeline_build(OptLevel level, int isa, OptPipeline *out) {
 }
 
 void opt_init(OptLevel level) { g_opt_level = level; }
-void opt_run_passes(ZeroCCCompiler *c) {
+void opt_run_passes_ctx(OptContext *ctx) {
+    ZeroCCCompiler *c = ctx->c;
     int changed = 1;
     int iteration = 0;
     const int max_iterations = 10;
     OptPipeline pipe;
-    opt_pipeline_build(g_opt_level, c->tgt.isa_backend ? (int)c->tgt.isa_backend->isa : 0, &pipe);
+    opt_pipeline_build(ctx->level, ctx->target_isa, &pipe);
 
     if (ir_verify_enabled()) ir_verify(c, "lowering");
     /* Profile: record initial instruction count */
@@ -172,12 +174,13 @@ void opt_run_passes(ZeroCCCompiler *c) {
             const size_t i = pipe.index[k];
             if (opt_pass_skipped(pass->name)) continue;
 
+            if (ctx->scratch) arena_reset((Arena *)ctx->scratch);
             int before_count = (int)ir_get_count(c);
             /* Per-pass wall time (Sprint 35 Phase 4): only when profiling
              * is enabled (--profile-opts). */
             struct timespec t0, t1;
             if (opt_profile_is_enabled()) clock_gettime(CLOCK_MONOTONIC, &t0);
-            pass->run(c);
+            pass->run(ctx);
             if (opt_profile_is_enabled()) {
                 clock_gettime(CLOCK_MONOTONIC, &t1);
                 opt_profile_time_pass(i, pass->name,
@@ -201,38 +204,54 @@ void opt_run_passes(ZeroCCCompiler *c) {
     /* Profile: record final instruction count */
     opt_profile_set_instructions_after((size_t)ir_get_count(c));
 }
+
+void opt_run_passes(ZeroCCCompiler *c) {
+    Arena *scratch = arena_create(64 * 1024);
+    OptContext ctx = {
+        .c = c,
+        .arena = &c->ir.arena,
+        .cfg = &c->ir.cfg,
+        .next_temp_id = &c->ir.next_temp_id,
+        .next_label = &c->ir.next_label,
+        .level = g_opt_level,
+        .target_isa = c->tgt.isa_backend ? (int)c->tgt.isa_backend->isa : 0,
+        .scratch = scratch
+    };
+    opt_run_passes_ctx(&ctx);
+    if (scratch) arena_destroy(scratch);
+}
 void opt_shutdown(void) { g_opt_level = OPT_LEVEL_NONE; }
 OptLevel opt_get_level(void) { return g_opt_level; }
 int opt_is_enabled(OptLevel required_level) { return g_opt_level >= required_level; }
 
-static void opt_pass_constant_fold(ZeroCCCompiler *c) { opt_fold_constants(c); }
-static void opt_pass_peephole(ZeroCCCompiler *c) { opt_peephole_simplify(c); }
-static void opt_pass_flag_dce(ZeroCCCompiler *c) { opt_flag_dce(c); }
-static void opt_pass_dce(ZeroCCCompiler *c) { opt_eliminate_dead_code(c); }
-static void opt_pass_copy_prop(ZeroCCCompiler *c) { opt_copy_propagate(c); }
-static void opt_pass_mem2reg(ZeroCCCompiler *c) {
-    opt_promote_mem2reg(c);
-    opt_promote_mem2reg_join(c);
+static void opt_pass_constant_fold(OptContext *ctx) { opt_fold_constants(ctx->c); }
+static void opt_pass_peephole(OptContext *ctx) { opt_peephole_simplify(ctx->c); }
+static void opt_pass_flag_dce(OptContext *ctx) { opt_flag_dce(ctx->c); }
+static void opt_pass_dce(OptContext *ctx) { opt_eliminate_dead_code(ctx->c); }
+static void opt_pass_copy_prop(OptContext *ctx) { opt_copy_propagate(ctx->c); }
+static void opt_pass_mem2reg(OptContext *ctx) {
+    opt_promote_mem2reg(ctx->c);
+    opt_promote_mem2reg_join(ctx->c);
 }
-static void opt_pass_dse(ZeroCCCompiler *c) { opt_dse(c); }
-static void opt_pass_escape(ZeroCCCompiler *c) { opt_escape(c); }
-static void opt_pass_cse(ZeroCCCompiler *c) { opt_eliminate_cse(c); }
-static void opt_pass_gvn(ZeroCCCompiler *c) { opt_eliminate_gvn(c); }
-static void opt_pass_adce(ZeroCCCompiler *c) { opt_adce(c); }
-static void opt_pass_sccp(ZeroCCCompiler *c) { opt_sccp(c); }
-static void opt_pass_licm(ZeroCCCompiler *c) { opt_licm(c); }
-static void opt_pass_loop_unswitch(ZeroCCCompiler *c) { opt_loop_unswitch(c); }
-static void opt_pass_loop_idiom(ZeroCCCompiler *c) { opt_loop_idiom(c); }
-static void opt_pass_loop_delete(ZeroCCCompiler *c) { opt_loop_delete(c); }
-static void opt_pass_branchless(ZeroCCCompiler *c) { opt_branchless_select(c); }
-static void opt_pass_strength_reduction(ZeroCCCompiler *c) {
-    opt_strength_reduction(c);
-    opt_ivsr(c);
+static void opt_pass_dse(OptContext *ctx) { opt_dse(ctx->c); }
+static void opt_pass_escape(OptContext *ctx) { opt_escape(ctx->c); }
+static void opt_pass_cse(OptContext *ctx) { opt_eliminate_cse(ctx->c); }
+static void opt_pass_gvn(OptContext *ctx) { opt_eliminate_gvn(ctx->c); }
+static void opt_pass_adce(OptContext *ctx) { opt_adce(ctx->c); }
+static void opt_pass_sccp(OptContext *ctx) { opt_sccp(ctx->c); }
+static void opt_pass_licm(OptContext *ctx) { opt_licm(ctx->c); }
+static void opt_pass_loop_unswitch(OptContext *ctx) { opt_loop_unswitch(ctx->c); }
+static void opt_pass_loop_idiom(OptContext *ctx) { opt_loop_idiom(ctx->c); }
+static void opt_pass_loop_delete(OptContext *ctx) { opt_loop_delete(ctx->c); }
+static void opt_pass_branchless(OptContext *ctx) { opt_branchless_select(ctx->c); }
+static void opt_pass_strength_reduction(OptContext *ctx) {
+    opt_strength_reduction(ctx->c);
+    opt_ivsr(ctx->c);
 }
-static void opt_pass_branch_simplify(ZeroCCCompiler *c) { opt_branch_simplify(c); }
-static void opt_pass_loop_peel(ZeroCCCompiler *c) { opt_loop_peel(c); }
-static void opt_pass_loop_fusion(ZeroCCCompiler *c) { opt_loop_fusion(c); }
-static void opt_pass_loop_collapse(ZeroCCCompiler *c) { opt_loop_collapse(c); }
-static void opt_pass_loop_unroll(ZeroCCCompiler *c) { opt_loop_unroll(c); }
-static void opt_pass_auto_vectorize(ZeroCCCompiler *c) { opt_auto_vectorize(c); }
-static void opt_pass_slp_vectorize(ZeroCCCompiler *c) { opt_slp_vectorize(c); }
+static void opt_pass_branch_simplify(OptContext *ctx) { opt_branch_simplify(ctx->c); }
+static void opt_pass_loop_peel(OptContext *ctx) { opt_loop_peel(ctx->c); }
+static void opt_pass_loop_fusion(OptContext *ctx) { opt_loop_fusion(ctx->c); }
+static void opt_pass_loop_collapse(OptContext *ctx) { opt_loop_collapse(ctx->c); }
+static void opt_pass_loop_unroll(OptContext *ctx) { opt_loop_unroll(ctx->c); }
+static void opt_pass_auto_vectorize(OptContext *ctx) { opt_auto_vectorize(ctx->c); }
+static void opt_pass_slp_vectorize(OptContext *ctx) { opt_slp_vectorize(ctx->c); }

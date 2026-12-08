@@ -289,4 +289,55 @@ void x86_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out);
 void x86_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *arg_temps, FILE *out);
 void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, int *arg_temps, int *is_fp, int *stack_pos, FILE *out);
 
+/* register-name helpers (x86_64_asm.c) */
+const char *x86_reg16_name(int r);
+
+/* ALU text-asm twins (x86_64_alu.c) */
+void x86_emit_div_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_mod_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_and_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_or_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_xor_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_shl_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out);
+void x86_emit_shr_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out);
+void x86_emit_sar_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out);
+void x86_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int width, int sign, FILE *out);
+void x86_emit_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out);
+void x86_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out);
+void x86_emit_neg_asm(ZeroCCCompiler *c, int dst, int src, FILE *out);
+void x86_emit_add_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out);
+void x86_emit_sub_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out);
+void x86_emit_inc_asm(ZeroCCCompiler *c, int dst, FILE *out);
+void x86_emit_dec_asm(ZeroCCCompiler *c, int dst, FILE *out);
+void x86_emit_not_asm(ZeroCCCompiler *c, int dst, int src, FILE *out);
+
+/* Control text-asm twins (x86_64_ctl.c) */
+void x86_emit_jmp_asm(ZeroCCCompiler *c, const char *label, FILE *out);
+void x86_emit_jeq_asm(ZeroCCCompiler *c, const char *label, FILE *out);
+void x86_emit_jne_asm(ZeroCCCompiler *c, const char *label, FILE *out);
+void x86_emit_jlt_asm(ZeroCCCompiler *c, const char *label, FILE *out);
+void x86_emit_jle_asm(ZeroCCCompiler *c, const char *label, FILE *out);
+void x86_emit_jgt_asm(ZeroCCCompiler *c, const char *label, FILE *out);
+void x86_emit_jge_asm(ZeroCCCompiler *c, const char *label, FILE *out);
+void x86_emit_stack_guard_init_asm(ZeroCCCompiler *c, int32_t slot_off, FILE *out);
+void x86_emit_stack_guard_check_asm(ZeroCCCompiler *c, int32_t slot_off, FILE *out);
+void x86_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FILE *out);
+void x86_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, FILE *out);
+void x86_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out);
+void x86_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, int32_t base_offset, FILE *out);
+
+/* FP / SSE load-store text-asm twins (x86_64_fp.c) */
+void x86_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
+void x86_emit_vstore_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
+void x86_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
+void x86_emit_store_fp_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
+void x86_emit_fp_add_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_fp_sub_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_fp_mul_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_fp_div_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
+void x86_emit_fp_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out);
+void x86_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out);
+void x86_emit_fp_cvtsf_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out);
+void x86_emit_fp_mov_asm(ZeroCCCompiler *c, int dst, int src, FILE *out);
+
 #endif

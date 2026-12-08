@@ -1,9 +1,11 @@
-/* x86-64 raw jump, call, stack-guard, param-save and variadic emitters, split out of x86_64.c */
+/* x86-64 jump, call, stack-guard, param-save and variadic emitters (MC + text-asm twins) */
+#include <stdio.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/x86/x86_64_internal.h"
+#include "zero_cc/isa/x86/x86_64_asm_internal.h"
 #include "zero_cc/ir/abi_classify.h"
 
 size_t x86_emit_jmp(ZeroCCCompiler *c, const char *label) {
@@ -22,6 +24,11 @@ size_t x86_emit_jmp(ZeroCCCompiler *c, const char *label) {
     return patch_pos;
 }
 
+/* JMP */
+void x86_emit_jmp_asm(ZeroCCCompiler *, const char *label, FILE *out) {
+    fprintf(out, "\tjmp\t%s\n", label);
+}
+
 size_t x86_emit_jeq(ZeroCCCompiler *c, const char *label) {
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x84);
@@ -36,6 +43,11 @@ size_t x86_emit_jeq(ZeroCCCompiler *c, const char *label) {
         }
     }
     return patch_pos;
+}
+
+/* JEQ */
+void x86_emit_jeq_asm(ZeroCCCompiler *, const char *label, FILE *out) {
+    fprintf(out, "\tje\t%s\n", label);
 }
 
 size_t x86_emit_jne(ZeroCCCompiler *c, const char *label) {
@@ -54,6 +66,11 @@ size_t x86_emit_jne(ZeroCCCompiler *c, const char *label) {
     return patch_pos;
 }
 
+/* JNE */
+void x86_emit_jne_asm(ZeroCCCompiler *, const char *label, FILE *out) {
+    fprintf(out, "\tjne\t%s\n", label);
+}
+
 size_t x86_emit_jlt(ZeroCCCompiler *c, const char *label) {
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x8C);
@@ -68,6 +85,11 @@ size_t x86_emit_jlt(ZeroCCCompiler *c, const char *label) {
         }
     }
     return patch_pos;
+}
+
+/* JLT */
+void x86_emit_jlt_asm(ZeroCCCompiler *, const char *label, FILE *out) {
+    fprintf(out, "\tjl\t%s\n", label);
 }
 
 size_t x86_emit_jle(ZeroCCCompiler *c, const char *label) {
@@ -86,6 +108,11 @@ size_t x86_emit_jle(ZeroCCCompiler *c, const char *label) {
     return patch_pos;
 }
 
+/* JLE */
+void x86_emit_jle_asm(ZeroCCCompiler *, const char *label, FILE *out) {
+    fprintf(out, "\tjle\t%s\n", label);
+}
+
 size_t x86_emit_jgt(ZeroCCCompiler *c, const char *label) {
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x8F);
@@ -102,6 +129,11 @@ size_t x86_emit_jgt(ZeroCCCompiler *c, const char *label) {
     return patch_pos;
 }
 
+/* JGT */
+void x86_emit_jgt_asm(ZeroCCCompiler *, const char *label, FILE *out) {
+    fprintf(out, "\tjg\t%s\n", label);
+}
+
 size_t x86_emit_jge(ZeroCCCompiler *c, const char *label) {
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x8D);
@@ -116,6 +148,11 @@ size_t x86_emit_jge(ZeroCCCompiler *c, const char *label) {
         }
     }
     return patch_pos;
+}
+
+/* JGE */
+void x86_emit_jge_asm(ZeroCCCompiler *, const char *label, FILE *out) {
+    fprintf(out, "\tjge\t%s\n", label);
 }
 
 /* Conditional jump with explicit condition code */
@@ -263,6 +300,14 @@ void x86_emit_stack_guard_init(ZeroCCCompiler *c, int32_t slot_off) {
     me_emit_bytes(c, xor_r11, sizeof(xor_r11));
 }
 
+void x86_emit_stack_guard_init_asm(ZeroCCCompiler *c, int32_t slot_off, FILE *out) {
+    const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+    int32_t disp = zero_cc_frame_disp(c, -slot_off);
+    fprintf(out, "\tmovq\t%%fs:40, %%r11\n");
+    fprintf(out, "\tmovq\t%%r11, %d(%%%s)\n", (int)disp, base_name);
+    fprintf(out, "\txorq\t%%r11, %%r11\n");
+}
+
 void x86_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) {
     int base_reg = zero_cc_frame_base_reg(c);
     int32_t disp = zero_cc_frame_disp(c, -slot_off);
@@ -278,6 +323,17 @@ void x86_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) {
     size_t end_pos = me_get_offset(c);
     int8_t disp8 = (int8_t)(end_pos - (patch_jump + 1));
     c->out.text_section.data[patch_jump] = (uint8_t)disp8;
+}
+
+void x86_emit_stack_guard_check_asm(ZeroCCCompiler *c, int32_t slot_off, FILE *out) {
+    const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+    int32_t disp = zero_cc_frame_disp(c, -slot_off);
+    size_t fn_idx = c->lowering.current_func_idx;
+    fprintf(out, "\tmovq\t%d(%%%s), %%r11\n", (int)disp, base_name);
+    fprintf(out, "\tsubq\t%%fs:40, %%r11\n");
+    fprintf(out, "\tje\t.LSP_ok_%zu\n", fn_idx);
+    fprintf(out, "\tcall\t__stack_chk_fail\n");
+    fprintf(out, ".LSP_ok_%zu:\n", fn_idx);
 }
 
 /* call [reg] - call through register */
@@ -328,12 +384,43 @@ void x86_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg) {
     x86_mov_rr(c, dst_reg, X86_RSP);
 }
 
+/* VLA_ALLOC */
+void x86_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FILE *out) {
+    static int vla_lbl_seq = 0;
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *size_name = BE(c)->core.get_hw_reg_name(size);
+    int32_t sp_disp = c->lowering.vla.cur_sp_slot_disp;
+    if (sp_disp != 0) {
+        int seq = ++vla_lbl_seq;
+        fprintf(out, "\tcmpq\t$0,%d(%%rbp)\n", (int)sp_disp);
+        fprintf(out, "\tjne\t.Lvla_rst_%d\n", seq);
+        fprintf(out, "\tmovq\t%%rsp,%d(%%rbp)\n", (int)sp_disp);
+        fprintf(out, "\tjmp\t.Lvla_alc_%d\n", seq);
+        fprintf(out, ".Lvla_rst_%d:\n", seq);
+        fprintf(out, "\tmovq\t%d(%%rbp),%%rsp\n", (int)sp_disp);
+        fprintf(out, ".Lvla_alc_%d:\n", seq);
+    }
+    fprintf(out, "\tsubq\t%%%s,%%rsp\n", size_name);
+    fprintf(out, "\tmovq\t%%rsp,%%%s\n", dst_name);
+}
+
 /* Parameter spilling: integer register to stack */
 void x86_emit_param_save_int(ZeroCCCompiler *c, int reg_idx, int32_t offset) {
     /* mov base,disp <- reg; base = FP (or SP with delta, Option 4) */
     if (reg_idx >= 0 && reg_idx < BE(c)->conv->int_arg_reg_count) {
         int reg = BE(c)->conv->int_arg_regs[reg_idx];
         x86_rm(c, 0x89, reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -offset));
+    }
+}
+
+/* PARAM_SAVE_INT: save incoming integer parameter to -offset(%%rbp) (or SP+delta) */
+void x86_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, FILE *out) {
+    if (reg_idx >= 0 && reg_idx < BE(c)->conv->int_arg_reg_count) {
+        int reg = BE(c)->conv->int_arg_regs[reg_idx];
+        const char *reg_name = BE(c)->core.get_hw_reg_name(reg);
+        const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+        fprintf(out, "\tmovq\t%%%s,%d(%%%s)\n", reg_name,
+                (int)zero_cc_frame_disp(c, -offset), base_name);
     }
 }
 
@@ -377,6 +464,31 @@ void x86_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t offset, int 
     }
 }
 
+/* PARAM_SAVE_FP: save incoming FP parameter d0..d7 to -offset(%rbp) (or SP+delta) */
+void x86_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out) {
+    if (reg_idx >= 0 && reg_idx < 8) {
+        const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+        int32_t disp = zero_cc_frame_disp(c, -offset);
+        if (is_single == 5) {
+            /* _Float16 parameter (gcc xmm ABI): low 16 bits of the XMM
+             * register (the binary16 pattern) into the 2-byte slot. */
+            fprintf(out, "\tpextrw\t$0,%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else if (is_single == 4) {
+            fprintf(out, "\tvmovups\t%%zmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else if (is_single == 3) {
+            fprintf(out, "\tvmovups\t%%ymm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else if (is_single == 2) {
+            fprintf(out, "\tmovups\t%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else if (is_single) {
+            /* Sprint 115m: raw low-32 store - the incoming register's low
+             * 32 bits ARE the ABI float pattern (no cvtsd2ss narrow). */
+            fprintf(out, "\tmovss\t%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        } else {
+            fprintf(out, "\tmovsd\t%%xmm%d,%d(%%%s)\n", reg_idx, (int)disp, base_name);
+        }
+    }
+}
+
 /* Variadic spill: spill remaining integer registers for va_start */
 void x86_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_offset) {
     (void)param_count;
@@ -410,6 +522,42 @@ void x86_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_of
          * fp_end - 16*(8-i), fp_end = -(base_offset + (gp_regs+fp_regs)*8). */
         for (int i = 0; i < fp_regs; i++) {
             x86_emit_vstore(c, i, base, zero_cc_frame_disp(c, -(base_offset + (gp_regs + fp_regs) * 8 + 16 * (8 - i))));
+        }
+    }
+}
+
+/* VARIADIC_SPILL: spill remaining integer registers for va_start */
+void x86_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, int32_t base_offset, FILE *out) {
+    (void)param_count;
+    if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
+        c->syms.functions[c->lowering.current_func_idx].is_ms_abi) {
+        static const char *ms_regs[4] = {"rcx", "rdx", "r8", "r9"};
+        for (int i = 0; i < 4; i++) {
+            fprintf(out, "\tmovq\t%%%s, %d(%%rbp)\n", ms_regs[i], 16 + i * 8);
+        }
+        return;
+    }
+    /* Mirror x86_emit_variadic_spill (MC path): spill ALL arg registers into
+     * the 16-slot save area - integer regs first, then FP regs (lower 64
+     * bits via movsd). va_start points the streams just past the named
+     * params' slots, so the spill is unconditional. */
+    static const char *arg_regs[6] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
+    const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+    int base = zero_cc_frame_base_reg(c);
+    int gp_regs = BE(c)->conv->int_arg_reg_count;
+    int fp_regs = BE(c)->conv->fp_arg_reg_count;
+    for (int i = 0; i < gp_regs; i++) {
+        fprintf(out, "\tmovq\t%%%s,%d(%%%s)\n", arg_regs[i],
+                (int)zero_cc_frame_disp(c, -(base_offset + (int32_t)i * 8)), base_name);
+    }
+    for (int i = 0; i < fp_regs; i++) {
+        if (BE(c)->core.emit_store_fp_asm) {
+            BE(c)->core.emit_store_fp_asm(c, i, base, zero_cc_frame_disp(c, -(base_offset + (int32_t)(gp_regs + i) * 8)), out);
+        }
+    }
+    if (!c->is_win64_abi && fp_regs == 8) {
+        for (int i = 0; i < fp_regs; i++) {
+            x86_emit_vstore_asm(c, i, base, zero_cc_frame_disp(c, -(base_offset + (gp_regs + fp_regs) * 8 + 16 * (8 - i))), out);
         }
     }
 }

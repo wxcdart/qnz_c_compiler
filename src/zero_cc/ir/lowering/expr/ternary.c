@@ -219,11 +219,12 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
             if (type_is_struct_or_union(rti)) is_struct_tern = true;
         }
 
+        ZcExprVal tv = {0};
         int then_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->right) : (int)TEMP_NONE;
-        if (then_temp == TEMP_NONE) then_temp = lower_expr(c, arena, node->right);
-        int then_fp = is_struct_tern ? 0 : c->expr.is_float;
-        int then_64 = (zc_target_is_32bit(c) && c->expr.is_64);
-        int then_128 = is_struct_tern ? 0 : c->expr.is_128;
+        if (then_temp == TEMP_NONE) { tv = lower_expr_val(c, arena, node->right); then_temp = tv.temp; }
+        int then_fp = is_struct_tern ? 0 : tv.is_float;
+        int then_64 = (zc_target_is_32bit(c) && tv.is_64);
+        int then_128 = is_struct_tern ? 0 : tv.is_128;
         /* __int128 ternary: an arm that is a GPR128 value must move
          * into the result with a 128-bit move (the plain mov_reg
          * below copied only the low half) and the result must carry
@@ -259,11 +260,12 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
         ir_emit_jmp(c, end_label);
 
         ir_emit_label(c, else_label);
+        ZcExprVal ev = {0};
         int else_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->aux.alt) : (int)TEMP_NONE;
-        if (else_temp == TEMP_NONE) else_temp = lower_expr(c, arena, node->aux.alt);
-        int else_fp = is_struct_tern ? 0 : c->expr.is_float;
-        int else_64 = (zc_target_is_32bit(c) && c->expr.is_64);
-        int else_128 = is_struct_tern ? 0 : c->expr.is_128;
+        if (else_temp == TEMP_NONE) { ev = lower_expr_val(c, arena, node->aux.alt); else_temp = ev.temp; }
+        int else_fp = is_struct_tern ? 0 : ev.is_float;
+        int else_64 = (zc_target_is_32bit(c) && ev.is_64);
+        int else_128 = is_struct_tern ? 0 : ev.is_128;
         int fp_result = is_struct_tern ? 0 : (then_fp || else_fp || else_may_be_fp);
         int is_64_result = (then_64 || else_64);
         int is_128_result = !tern_fp && (tern_is_128 || else_128);

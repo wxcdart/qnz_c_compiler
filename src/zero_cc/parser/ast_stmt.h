@@ -11,7 +11,7 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/parser.h"
-#include "zero_cc/jit/type_info.h"
+#include "zero_cc/types/type_info.h"
 #include "zero_cc/semantic/decl.h"
 #include "zero_cc/parser/definitions.h"
 #include "zero_cc/parser/init_common.h"

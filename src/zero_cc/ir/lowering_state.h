@@ -13,28 +13,12 @@
 #include <string.h>
 
 /* Forward declarations */
-typedef struct {
-    int temp_id;
-    size_t live_start;
-    size_t live_end;
-    int reg_class;
-    int assigned_reg;
-    int spill_slot;
-} TempVar;
-
-/* IR Emitter Context - holds state for IR emission (Task 62: simplified) */
-/* call_fp_spills entries: frame offset in bits 0-23, vector width code in
- * bits 24+ (0 = scalar float/double, 1 = 16-byte vector in an XMM register). */
+/* Call FP/vector spill slot encoding: frame offset in bits 0-23, vector
+ * width code in bits 24+ (0 = scalar float/double). */
 #define ZC_FPSLOT_OFF_MASK 0xFFFFFF
 #define ZC_FPSLOT_V128 1
 #define ZC_FPSLOT_V256 2
 #define ZC_FPSLOT_V512 3
-
-typedef struct {
-    TempVar temp_vars[256];
-    size_t temp_var_count;
-    int next_temp_id;
-} IREmitterContext;
 
 /* VLA State - Hybrid VLA enforcement (single-scope, no nested, no loops) */
 typedef struct {
@@ -48,7 +32,6 @@ typedef struct {
 /* Lowering State - Encapsulated per-compiler-instance state for Task 61/62 */
 typedef struct {
     size_t current_func_idx;           /* Index of function currently being lowered */
-    IREmitterContext ir_ctx;           /* IR emission state (call tracking) */
     uint16_t epilogue_label;           /* Synthetic epilogue label for returns */
     uint16_t tail_call_entry_label;     /* Entry label for tail call recursion (Sprint 229) */
     bool current_call_is_sibling;      /* True when current OP_CALL is a sibling tail call (Sprint 234) */

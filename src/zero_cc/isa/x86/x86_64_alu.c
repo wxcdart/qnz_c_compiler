@@ -1,9 +1,11 @@
-/* x86-64 raw integer ALU, shift, extend and setcc emitters, split out of x86_64.c */
+/* x86-64 integer ALU, shift, extend and setcc emitters (MC + text-asm twins) */
+#include <stdio.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/x86/x86_64_internal.h"
+#include "zero_cc/isa/x86/x86_64_asm_internal.h"
 #include "zero_cc/ir/abi_classify.h"
 
 void x86_emit_idiv(ZeroCCCompiler *c, int src) {
@@ -53,20 +55,106 @@ void x86_emit_div(ZeroCCCompiler *c, int dst, int src1, int src2) {
     x86_divmod(c, dst, src1, src2, 0);
 }
 
+/* DIV: x86-64 uses rax:rdx for division */
+void x86_emit_div_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+
+    if (src2 == 0 || src2 == 2) {
+        fprintf(out, "\tmovq\t%%%s,%%r11\n", src2_name);
+        src2_name = "r11";
+    }
+    if (src1 != 0) {  /* RAX */
+        fprintf(out, "\tmovq\t%%%s,%%rax\n", src1_name);
+    }
+    if (c->lowering.div_is_unsigned) {
+        fprintf(out, "\txorl\t%%edx, %%edx\n");
+        fprintf(out, "\tdivq\t%%%s\n", src2_name);
+    } else {
+        fprintf(out, "\tcqo\n");
+        fprintf(out, "\tidivq\t%%%s\n", src2_name);
+    }
+    if (dst != 0) {
+        fprintf(out, "\tmovq\t%%rax,%%%s\n", dst_name);
+    }
+}
+
 void x86_emit_mod(ZeroCCCompiler *c, int dst, int src1, int src2) {
     x86_divmod(c, dst, src1, src2, 1);
+}
+
+/* MOD: x86-64 uses rax:rdx for division, remainder is in rdx */
+void x86_emit_mod_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+
+    if (src2 == 0 || src2 == 2) {
+        fprintf(out, "\tmovq\t%%%s,%%r11\n", src2_name);
+        src2_name = "r11";
+    }
+    if (src1 != 0) {  /* RAX */
+        fprintf(out, "\tmovq\t%%%s,%%rax\n", src1_name);
+    }
+    if (c->lowering.div_is_unsigned) {
+        fprintf(out, "\txorl\t%%edx, %%edx\n");
+        fprintf(out, "\tdivq\t%%%s\n", src2_name);
+    } else {
+        fprintf(out, "\tcqo\n");
+        fprintf(out, "\tidivq\t%%%s\n", src2_name);
+    }
+    if (dst != 2) {  /* RDX */
+        fprintf(out, "\tmovq\t%%rdx,%%%s\n", dst_name);
+    }
 }
 
 void x86_emit_and(ZeroCCCompiler *c, int dst, int src1, int src2) {
     x86_alu3_comm(c, 0x21, dst, src1, src2);
 }
 
+/* AND */
+void x86_emit_and_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+
+    if (dst != src1) {
+        fprintf(out, "\tmovq\t%%%s,%%%s\n", src1_name, dst_name);
+    }
+    fprintf(out, "\tandq\t%%%s,%%%s\n", src2_name, dst_name);
+}
+
 void x86_emit_or(ZeroCCCompiler *c, int dst, int src1, int src2) {
     x86_alu3_comm(c, 0x09, dst, src1, src2);
 }
 
+/* OR */
+void x86_emit_or_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+
+    if (dst != src1) {
+        fprintf(out, "\tmovq\t%%%s,%%%s\n", src1_name, dst_name);
+    }
+    fprintf(out, "\torq\t%%%s,%%%s\n", src2_name, dst_name);
+}
+
 void x86_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2) {
     x86_alu3_comm(c, 0x31, dst, src1, src2);
+}
+
+/* XOR */
+void x86_emit_xor_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+
+    if (dst != src1) {
+        fprintf(out, "\tmovq\t%%%s,%%%s\n", src1_name, dst_name);
+    }
+    fprintf(out, "\txorq\t%%%s,%%%s\n", src2_name, dst_name);
 }
 
 /* Register-register shift shared by shl/shr/sar: <op> dst_reg, cl.
@@ -150,9 +238,37 @@ void x86_emit_shl(ZeroCCCompiler *c, int dst_reg, int src1, int src2) {
     x86_emit_shift(c, dst_reg, src1, src2, 4);
 }
 
+/* SHL */
+void x86_emit_shl_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
+
+    /* Handle RCX conflict (shift uses CL) */
+    if (dst == 4) {  /* RCX */
+        fprintf(out, "\tmovq\t%%%s,%%r10\n", src_name);
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
+        fprintf(out, "\tshlq\t%%cl,%%r10\n");
+        fprintf(out, "\tmovq\t%%r10,%%%s\n", dst_name);
+    } else {
+        if (dst != src) {
+            fprintf(out, "\tmovq\t%%%s,%%%s\n", src_name, dst_name);
+        }
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
+        fprintf(out, "\tshlq\t%%cl,%%%s\n", dst_name);
+    }
+}
+
 void x86_emit_cmp(ZeroCCCompiler *c, int src1, int src2) {
     /* cmp src1, src2  (flags from src1 - src2) */
     x86_alu(c, 0x39, src1, src2);
+}
+
+/* CMP */
+void x86_emit_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out) {
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+    fprintf(out, "\tcmpq\t%%%s,%%%s\n", src2_name, src1_name);
 }
 
 void x86_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
@@ -198,11 +314,59 @@ void x86_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
     }
 }
 
+/* COND_SET: setcc into the low byte of the destination register itself,
+ * then zero-extend. Using a fixed scratch (e.g. %al) corrupts any live
+ * value held in the scratch register (e.g. a LICM-hoisted operand in RAX). */
+void x86_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *dst8_name = x86_reg8_name(dst);
+    const char *cc[] = {"l", "le", "g", "ge", "e", "ne", "b", "be", "a", "ae"};
+    if (cond == 10) { /* CC_FP_EQ: sete dst8; jnp 1f; movb $0, dst8; 1: movzbq */
+        uint32_t lbl = c->ir.ovf_label++;
+        fprintf(out, "\tsete\t%%%s\n", dst8_name);
+        fprintf(out, "\tjnp\t.Lfp_eq_%u\n", lbl);
+        fprintf(out, "\tmovb\t$0, %%%s\n", dst8_name);
+        fprintf(out, ".Lfp_eq_%u:\n", lbl);
+        fprintf(out, "\tmovzbq\t%%%s,%%%s\n", dst8_name, dst_name);
+        return;
+    }
+    if (cond == 11) { /* CC_FP_NE: setne dst8; jnp 1f; movb $1, dst8; 1: movzbq */
+        uint32_t lbl = c->ir.ovf_label++;
+        fprintf(out, "\tsetne\t%%%s\n", dst8_name);
+        fprintf(out, "\tjnp\t.Lfp_ne_%u\n", lbl);
+        fprintf(out, "\tmovb\t$1, %%%s\n", dst8_name);
+        fprintf(out, ".Lfp_ne_%u:\n", lbl);
+        fprintf(out, "\tmovzbq\t%%%s,%%%s\n", dst8_name, dst_name);
+        return;
+    }
+    if (cond == 12) { /* CC_FP_UNORD: setp dst8; movzbq */
+        fprintf(out, "\tsetp\t%%%s\n", dst8_name);
+        fprintf(out, "\tmovzbq\t%%%s,%%%s\n", dst8_name, dst_name);
+        return;
+    }
+    if (cond == 13) { /* CC_FP_ORD: setnp dst8; movzbq */
+        fprintf(out, "\tsetnp\t%%%s\n", dst8_name);
+        fprintf(out, "\tmovzbq\t%%%s,%%%s\n", dst8_name, dst_name);
+        return;
+    }
+    if (cond < 0 || cond > 9) return;
+    fprintf(out, "\tset%s\t%%%s\n", cc[cond], dst8_name);
+    fprintf(out, "\tmovzbq\t%%%s,%%%s\n", dst8_name, dst_name);
+}
+
 void x86_emit_neg(ZeroCCCompiler *c, int dst, int src) {
     x86_mov_rr(c, dst, src);
     x86_rex(c, 1, 0, 0, (dst >> 3) & 1);
     me_emit_u8(c, 0xF7);                /* neg r/m64 (F7 /3) */
     x86_modrm(c, 3, 3, dst);
+}
+
+/* NEG */
+void x86_emit_neg_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    fprintf(out, "\tmovq\t%%%s,%%%s\n", src_name, dst_name);
+    fprintf(out, "\tnegq\t%%%s\n", dst_name);
 }
 
 /* In-place width extension (dst == src expected). Verified encodings:
@@ -296,6 +460,46 @@ void x86_emit_extend(ZeroCCCompiler *c, int dst, int src, int width, int sign) {
     x86_modrm(c, 3, dst, dst);
 }
 
+/* Width extension. src is the value register, dst the destination;
+ * they coincide only for in-place extensions. */
+void x86_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int width, int sign, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    if (width >= 8 || width == 0) {
+        /* Not a narrow extension (width 0 = "no mark" per the Instr.width
+         * encoding; 8+ = zero-extend flag): at most a move is needed. */
+        if (dst != src)
+            fprintf(out, "\tmovq\t%%%s,%%%s\n", BE(c)->core.get_hw_reg_name(src), dst_name);
+        return;
+    }
+    if (width == 4) {
+        if (sign) fprintf(out, "\tmovslq\t%%%s,%%%s\n", x86_reg32_name(src), dst_name);
+        else fprintf(out, "\tmovl\t%%%s,%%%s\n", x86_reg32_name(src), x86_reg32_name(dst));
+        return;
+    }
+    if (width == 1) {
+        if (sign) {
+            fprintf(out, "\tmovsbl\t%%%s,%%%s\n", x86_reg8_name(src), x86_reg32_name(dst));
+            fprintf(out, "\tmovslq\t%%%s,%%%s\n", x86_reg32_name(dst), dst_name);
+        } else {
+            /* No 64-bit-destination form of movzbl is accepted by GAS; use a
+             * 32-bit destination (which zeroes the upper half). */
+            fprintf(out, "\tmovzbl\t%%%s,%%%s\n", x86_reg8_name(src), x86_reg32_name(dst));
+            fprintf(out, "\tmovl\t%%%s,%%%s\n", x86_reg32_name(dst), x86_reg32_name(dst));
+        }
+        return;
+    }
+    /* width 2 */
+    if (!sign) {
+        /* No 64-bit-destination form exists for movzwl; use two 32-bit ops
+         * (the 32-bit write clears the upper half). */
+        fprintf(out, "\tmovzwl\t%%%s,%%%s\n", x86_reg16_name(src), x86_reg32_name(dst));
+        fprintf(out, "\tmovl\t%%%s,%%%s\n", x86_reg32_name(dst), x86_reg32_name(dst));
+        return;
+    }
+    fprintf(out, "\tmovswl\t%%%s,%%%s\n", x86_reg16_name(src), x86_reg32_name(dst));
+    fprintf(out, "\tmovslq\t%%%s,%%%s\n", x86_reg32_name(dst), dst_name);
+}
+
 /* add dst_reg, imm */
 void x86_emit_add_imm(ZeroCCCompiler *c, int dst_reg, int16_t imm) {
     x86_rex(c, 1, 0, 0, (dst_reg >> 3) & 1);
@@ -308,6 +512,12 @@ void x86_emit_add_imm(ZeroCCCompiler *c, int dst_reg, int16_t imm) {
         x86_modrm(c, 3, 0, dst_reg & 7);
         me_emit_u32(c, (uint32_t)(int32_t)imm);
     }
+}
+
+/* ADD_IMM: addq $imm, dst (Sprint 40: was missing from -S) */
+void x86_emit_add_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    fprintf(out, "\taddq\t$%ld,%%%s\n", (long)imm, dst_name);
 }
 
 /* sub dst_reg, imm */
@@ -324,11 +534,23 @@ void x86_emit_sub_imm(ZeroCCCompiler *c, int dst_reg, int16_t imm) {
     }
 }
 
+/* SUB_IMM: subq $imm, dst */
+void x86_emit_sub_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    fprintf(out, "\tsubq\t$%ld,%%%s\n", (long)imm, dst_name);
+}
+
 /* inc dst_reg */
 void x86_emit_inc(ZeroCCCompiler *c, int dst_reg) {
     x86_rex(c, 1, 0, 0, (dst_reg >> 3) & 1);
     me_emit_u8(c, 0xff);
     x86_modrm(c, 3, 0, dst_reg & 7);
+}
+
+/* INC: incq dst */
+void x86_emit_inc_asm(ZeroCCCompiler *c, int dst, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    fprintf(out, "\tincq\t%%%s\n", dst_name);
 }
 
 /* dec dst_reg */
@@ -338,14 +560,60 @@ void x86_emit_dec(ZeroCCCompiler *c, int dst_reg) {
     x86_modrm(c, 3, 1, dst_reg & 7);
 }
 
+/* DEC: decq dst */
+void x86_emit_dec_asm(ZeroCCCompiler *c, int dst, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    fprintf(out, "\tdecq\t%%%s\n", dst_name);
+}
+
 /* sar dst_reg, cl (arithmetic shift right) */
 void x86_emit_sar(ZeroCCCompiler *c, int dst_reg, int src1, int src2) {
     x86_emit_shift(c, dst_reg, src1, src2, 7);
 }
 
+/* SAR */
+void x86_emit_sar_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
+
+    if (dst == 4) {  /* RCX */
+        fprintf(out, "\tmovq\t%%%s,%%r10\n", src_name);
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
+        fprintf(out, "\tsarq\t%%cl,%%r10\n");
+        fprintf(out, "\tmovq\t%%r10,%%%s\n", dst_name);
+    } else {
+        if (dst != src) {
+            fprintf(out, "\tmovq\t%%%s,%%%s\n", src_name, dst_name);
+        }
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
+        fprintf(out, "\tsarq\t%%cl,%%%s\n", dst_name);
+    }
+}
+
 /* shr dst_reg, cl (dst = src1 >> src2) */
 void x86_emit_shr(ZeroCCCompiler *c, int dst_reg, int src1, int src2) {
     x86_emit_shift(c, dst_reg, src1, src2, 5);
+}
+
+/* SHR */
+void x86_emit_shr_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src_name = BE(c)->core.get_hw_reg_name(src);
+    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
+
+    if (dst == 4) {  /* RCX */
+        fprintf(out, "\tmovq\t%%%s,%%r10\n", src_name);
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
+        fprintf(out, "\tshrq\t%%cl,%%r10\n");
+        fprintf(out, "\tmovq\t%%r10,%%%s\n", dst_name);
+    } else {
+        if (dst != src) {
+            fprintf(out, "\tmovq\t%%%s,%%%s\n", src_name, dst_name);
+        }
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
+        fprintf(out, "\tshrq\t%%cl,%%%s\n", dst_name);
+    }
 }
 
 /* Generic condition code setting into dst_reg (zero-extended to 64-bit) */
@@ -400,6 +668,17 @@ void x86_emit_not(ZeroCCCompiler *c, int dst_reg, int src_reg) {
     x86_rex(c, 1, 0, 0, (dst_reg >> 3) & 1);
     me_emit_u8(c, 0xf7);
     x86_modrm(c, 3, 2, dst_reg & 7);
+}
+
+/* NOT: not dst (in-place bitwise NOT; copy src first when distinct,
+ * mirroring the MC emitter) */
+void x86_emit_not_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    if (dst != src) {
+        const char *src_name = BE(c)->core.get_hw_reg_name(src);
+        fprintf(out, "\tmovq\t%%%s,%%%s\n", src_name, dst_name);
+    }
+    fprintf(out, "\tnotq\t%%%s\n", dst_name);
 }
 
 /* lnot: !src_reg */

@@ -13,7 +13,7 @@
 #include "zero_cc/parser/parser.h"
 #include "zero_cc/parser/ast_expr.h"
 #include "zero_cc/parser/ast_arena.h"
-#include "zero_cc/jit/type_info.h"
+#include "zero_cc/types/type_info.h"
 #include "zero_cc/semantic/visitor.h"
 #include "zero_cc/semantic/decl.h"
 

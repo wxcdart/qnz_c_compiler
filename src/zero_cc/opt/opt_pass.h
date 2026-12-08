@@ -17,12 +17,23 @@ typedef enum {
     OPT_LEVEL_O3 = 3,      // -O3: + LICM, strength reduction
 } OptLevel;
 
+typedef struct OptContext {
+    ZeroCCCompiler *c;        /* transitional compiler handle for passes reading tables */
+    void *arena;              /* IRArena * (&c->ir.arena) */
+    void *cfg;                /* ZeroCCCFG * (&c->ir.cfg) */
+    int *next_temp_id;        /* &c->ir.next_temp_id */
+    uint16_t *next_label;     /* &c->ir.next_label */
+    OptLevel level;
+    int target_isa;
+    void *scratch;            /* pipeline-owned Arena * reset between passes */
+} OptContext;
+
 /**
  * Optimization pass descriptor
  */
 typedef struct OptPass {
     const char *name;
-    void (*run)(ZeroCCCompiler *c);
+    void (*run)(OptContext *ctx);
     int enabled_by_default;
     int priority;  // Lower = run first
     OptLevel min_level;  // Minimum optimization level required
@@ -54,6 +65,7 @@ void opt_init(OptLevel level);
 /**
  * Run all enabled optimization passes
  */
+void opt_run_passes_ctx(OptContext *ctx);
 void opt_run_passes(ZeroCCCompiler *c);
 
 /**

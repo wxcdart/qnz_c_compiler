@@ -1,9 +1,11 @@
-/* x86-64 raw scalar FP and SSE load/store emitters, split out of x86_64.c */
+/* x86-64 scalar FP and SSE load/store emitters (MC + text-asm twins) */
+#include <stdio.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/x86/x86_64_internal.h"
+#include "zero_cc/isa/x86/x86_64_asm_internal.h"
 #include "zero_cc/ir/abi_classify.h"
 
 /* Vector operations for JIT binary emission (SSE2) */
@@ -22,6 +24,12 @@ void x86_emit_vload(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
     else if (mod == 2) me_emit_u32(c, (uint32_t)offset);
 }
 
+/* Vector load (128-bit unaligned) - movups */
+void x86_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    fprintf(out, "\tmovups\t%d(%%%s),%%%s\n", offset, BE(c)->core.get_hw_reg_name(base), dst_name);
+}
+
 void x86_emit_vstore(ZeroCCCompiler *c, int src, int base, int32_t offset) {
     /* movups [base + offset], xmm_src - unaligned move */
     x86_rex(c, 0, (src >> 3) & 1, 0, (base >> 3) & 1);
@@ -35,6 +43,12 @@ void x86_emit_vstore(ZeroCCCompiler *c, int src, int base, int32_t offset) {
     if ((base & 7) == X86_RSP) me_emit_u8(c, 0x24);
     if (mod == 1) me_emit_u8(c, (uint8_t)(int8_t)offset);
     else if (mod == 2) me_emit_u32(c, (uint32_t)offset);
+}
+
+/* Vector store (128-bit unaligned) - movups */
+void x86_emit_vstore_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    fprintf(out, "\tmovups\t%%%s,%d(%%%s)\n", src_name, offset, BE(c)->core.get_hw_reg_name(base));
 }
 
 /* Scalar 4-byte float load: movss xmm, [base + offset] - F3 0F 10 /r,
@@ -183,6 +197,13 @@ void x86_emit_load_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offs
     me_emit_u32(c, (uint32_t)offset);
 }
 
+/* FP LOAD: movsd offset(%base), %xmm */
+void x86_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
+    const char *dst_name = BE(c)->regs->fp_regs[dst];
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    fprintf(out, "\tmovsd\t%d(%%%s),%%%s\n", offset, base_name, dst_name);
+}
+
 void x86_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset) {
     /* movsd [base + offset], xmm */
     me_emit_u8(c, 0xF2);
@@ -192,6 +213,13 @@ void x86_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t off
     x86_modrm(c, 2, src_reg & 7, base_reg & 7);
     if ((base_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
     me_emit_u32(c, (uint32_t)offset);
+}
+
+/* FP STORE: movsd %xmm, offset(%base) */
+void x86_emit_store_fp_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
+    const char *src_name = BE(c)->regs->fp_regs[src];
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    fprintf(out, "\tmovsd\t%%%s,%d(%%%s)\n", src_name, offset, base_name);
 }
 
 void x86_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset) {
@@ -234,6 +262,23 @@ void x86_emit_fp_add(ZeroCCCompiler *c, int dst, int src1, int src2) {
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
+/* FP ADD - x86's addsd is 2-operand (dst <- dst + src2); materialize src1
+ * into dst first, with alias handling (dst may equal src1 or src2). */
+void x86_emit_fp_add_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->regs->fp_regs[dst];
+    const char *src1_name = BE(c)->regs->fp_regs[src1];
+    const char *src2_name = BE(c)->regs->fp_regs[src2];
+    if (dst == src1) {
+        fprintf(out, "\taddsd\t%%%s,%%%s\n", src2_name, dst_name);
+    } else if (dst == src2) {
+        /* commutative: dst = src2 + src1 in place */
+        fprintf(out, "\taddsd\t%%%s,%%%s\n", src1_name, dst_name);
+    } else {
+        fprintf(out, "\tmovsd\t%%%s,%%%s\n", src1_name, dst_name);
+        fprintf(out, "\taddsd\t%%%s,%%%s\n", src2_name, dst_name);
+    }
+}
+
 void x86_emit_fp_sub(ZeroCCCompiler *c, int dst, int src1, int src2) {
     if (dst == src2 && dst != src1) {
         /* Non-commutative: moving src1 to dst would overwrite src2. Use a
@@ -251,6 +296,25 @@ void x86_emit_fp_sub(ZeroCCCompiler *c, int dst, int src1, int src2) {
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x5C);  /* subsd */
     x86_modrm(c, 3, dst & 7, src2 & 7);
+}
+
+/* FP SUB - non-commutative; when dst aliases src2, stage src1 through the
+ * FP scratch (xmm15, outside the allocatable pool). */
+void x86_emit_fp_sub_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->regs->fp_regs[dst];
+    const char *src1_name = BE(c)->regs->fp_regs[src1];
+    const char *src2_name = BE(c)->regs->fp_regs[src2];
+    const char *scratch = BE(c)->regs->fp_regs[15];
+    if (dst == src1) {
+        fprintf(out, "\tsubsd\t%%%s,%%%s\n", src2_name, dst_name);
+    } else if (dst == src2) {
+        fprintf(out, "\tmovsd\t%%%s,%%%s\n", src1_name, scratch);
+        fprintf(out, "\tsubsd\t%%%s,%%%s\n", dst_name, scratch);
+        fprintf(out, "\tmovsd\t%%%s,%%%s\n", scratch, dst_name);
+    } else {
+        fprintf(out, "\tmovsd\t%%%s,%%%s\n", src1_name, dst_name);
+        fprintf(out, "\tsubsd\t%%%s,%%%s\n", src2_name, dst_name);
+    }
 }
 
 void x86_emit_fp_mul(ZeroCCCompiler *c, int dst, int src1, int src2) {
@@ -273,6 +337,21 @@ void x86_emit_fp_mul(ZeroCCCompiler *c, int dst, int src1, int src2) {
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
+/* FP MUL (commutative, same pattern as ADD) */
+void x86_emit_fp_mul_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->regs->fp_regs[dst];
+    const char *src1_name = BE(c)->regs->fp_regs[src1];
+    const char *src2_name = BE(c)->regs->fp_regs[src2];
+    if (dst == src1) {
+        fprintf(out, "\tmulsd\t%%%s,%%%s\n", src2_name, dst_name);
+    } else if (dst == src2) {
+        fprintf(out, "\tmulsd\t%%%s,%%%s\n", src1_name, dst_name);
+    } else {
+        fprintf(out, "\tmovsd\t%%%s,%%%s\n", src1_name, dst_name);
+        fprintf(out, "\tmulsd\t%%%s,%%%s\n", src2_name, dst_name);
+    }
+}
+
 void x86_emit_fp_div(ZeroCCCompiler *c, int dst, int src1, int src2) {
     if (dst == src2 && dst != src1) {
         /* Non-commutative: moving src1 to dst would overwrite src2. Use a
@@ -290,6 +369,24 @@ void x86_emit_fp_div(ZeroCCCompiler *c, int dst, int src1, int src2) {
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x5E);  /* divsd */
     x86_modrm(c, 3, dst & 7, src2 & 7);
+}
+
+/* FP DIV (non-commutative, same pattern as SUB) */
+void x86_emit_fp_div_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
+    const char *dst_name = BE(c)->regs->fp_regs[dst];
+    const char *src1_name = BE(c)->regs->fp_regs[src1];
+    const char *src2_name = BE(c)->regs->fp_regs[src2];
+    const char *scratch = BE(c)->regs->fp_regs[15];
+    if (dst == src1) {
+        fprintf(out, "\tdivsd\t%%%s,%%%s\n", src2_name, dst_name);
+    } else if (dst == src2) {
+        fprintf(out, "\tmovsd\t%%%s,%%%s\n", src1_name, scratch);
+        fprintf(out, "\tdivsd\t%%%s,%%%s\n", dst_name, scratch);
+        fprintf(out, "\tmovsd\t%%%s,%%%s\n", scratch, dst_name);
+    } else {
+        fprintf(out, "\tmovsd\t%%%s,%%%s\n", src1_name, dst_name);
+        fprintf(out, "\tdivsd\t%%%s,%%%s\n", src2_name, dst_name);
+    }
 }
 
 void x86_emit_fp_neg(ZeroCCCompiler *c, int dst, int src) {
@@ -334,6 +431,14 @@ void x86_emit_fp_cmp(ZeroCCCompiler *c, int src1, int src2) {
     x86_modrm(c, 3, src1 & 7, src2 & 7);
 }
 
+/* FP compare: ucomisd src1, src2 (reg=src1, rm=src2 - matches the MC
+ * emitter's operand order). The following OP_COND_SET reuses the standard
+ * setcc path; ucomisd sets the same flags as cmp for ordered values. */
+void x86_emit_fp_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out) {
+    fprintf(out, "\tucomisd\t%%%s,%%%s\n",
+            BE(c)->regs->fp_regs[src2], BE(c)->regs->fp_regs[src1]);
+}
+
 void x86_emit_fp_cvtsi(ZeroCCCompiler *c, int int_dst, int fp_src) {
     /* cvttsd2si reg, xmm: F2 REX.W 0F 2C /r */
     me_emit_u8(c, 0xF2);
@@ -341,6 +446,13 @@ void x86_emit_fp_cvtsi(ZeroCCCompiler *c, int int_dst, int fp_src) {
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x2C);
     x86_modrm(c, 3, int_dst & 7, fp_src & 7);
+}
+
+/* FP CVTSI: cvttsd2si %xmm, %reg (double -> int, truncate) */
+void x86_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out) {
+    const char *dst_name = BE(c)->core.get_hw_reg_name(int_dst);
+    const char *src_name = BE(c)->regs->fp_regs[fp_src];
+    fprintf(out, "\tcvttsd2si\t%%%s,%%%s\n", src_name, dst_name);
 }
 
 void x86_emit_fp_cvtsf(ZeroCCCompiler *c, int fp_dst, int int_src) {
@@ -352,6 +464,13 @@ void x86_emit_fp_cvtsf(ZeroCCCompiler *c, int fp_dst, int int_src) {
     x86_modrm(c, 3, fp_dst & 7, int_src & 7);
 }
 
+/* FP CVTSF: cvtsi2sd %reg, %xmm (int -> double) */
+void x86_emit_fp_cvtsf_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out) {
+    const char *dst_name = BE(c)->regs->fp_regs[fp_dst];
+    const char *src_name = BE(c)->core.get_hw_reg_name(int_src);
+    fprintf(out, "\tcvtsi2sd\t%%%s,%%%s\n", src_name, dst_name);
+}
+
 void x86_emit_fp_mov(ZeroCCCompiler *c, int dst, int src) {
     if (dst == src) return;
     me_emit_u8(c, 0xF2);
@@ -359,6 +478,13 @@ void x86_emit_fp_mov(ZeroCCCompiler *c, int dst, int src) {
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x10);  /* movsd */
     x86_modrm(c, 3, dst & 7, src & 7);
+}
+
+/* FP MOV */
+void x86_emit_fp_mov_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *dst_name = BE(c)->regs->fp_regs[dst];
+    const char *src_name = BE(c)->regs->fp_regs[src];
+    fprintf(out, "\tmovsd\t%%%s,%%%s\n", src_name, dst_name);
 }
 
 /* cvtss2sd xmm, xmm: F3 0F 5A /r (dest <- (double)src, low single).

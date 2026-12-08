@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 438: colocate x86-64 ALU (`x86_64_alu.c`), control (`x86_64_ctl.c`), and scalar FP/SSE (`x86_64_fp.c`) text-asm twins next to their MC emitters (pure move/colocation, byte-identical output; `x86_64_asm.c` shrunk from 1161 to 613 lines and removed from `style_baseline.json`); fix `OptContext.next_temp_id` type (`int *`) and `opt_pass.c` include order.
+- Sprint 437: narrow `OptPass.run` to `OptContext*` with pipeline-owned scratch arena (`opt_run_passes_ctx`), annotate `[TU]`/`[DECL]`/`[FUNC]`/`[EMIT]` lifetimes on `ZeroCCCompiler`, and consolidate per-function resets into `zc_reset_func_state`.
+- Sprint 436: migrate `is_64` and `is_128` consumers (`binop.c`, `expr/ternary.c`, `assign/wide_scalar.c`, `assign/assign.c`) to `ZcExprVal` / `lower_expr_val`, delete dead `IREmitterContext` / `ir_ctx`, and move `jit/type_info.h` to `types/type_info.h`.
 - Sprint 435: give `Instr.label_idx` a single CFG-label meaning (`call_fp_regs`/`call_ret_size` on `OP_CALL`, `imm64` for `OP_ASM_ARG.fixed_reg`), and introduce `ZcExprVal` / `lower_expr_val` migrating `cx_*` and `half_*_temp` consumers off `c->expr.*`.
 - Sprint 434: switch rv32 `musl-gcc-riscv32` reference `libgcc.a` to upstream `rv32imac/ilp32/libgcc.a` from `gcc-riscv64-unknown-elf` (fixing the 4 SIGTRAPs on `printf("%f")` in `make test-isa-qemu`, now 115/115) and update developer setup scripts and docs.
 - Sprint 433: move per-call side tables (`call_fp_spills`, `call_range_*`, `call_seq`) into the IR stream via `OP_CALL_FPSLOT` / `OP_CALL_RANGE`, eliminating `ZC_MAX_TRACKED_CALLS`, `ir_note_helper_call`, `ir_remove_call_side_entry`, and `idiom_insert_call_side_entry`.

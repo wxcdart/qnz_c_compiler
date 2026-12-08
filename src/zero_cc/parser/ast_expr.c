@@ -13,7 +13,7 @@
 #include "zero_cc/parser/const_eval.h"
 #include "zero_cc/parser/init_common.h"
 #include "zero_cc/parser/vla_struct.h"
-#include "zero_cc/jit/type_info.h"
+#include "zero_cc/types/type_info.h"
 
 #include "zero_cc/parser/ast_expr.h"
 

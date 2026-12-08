@@ -394,39 +394,30 @@ typedef struct ZeroCCLexState {
 } ZeroCCLexState;
 
 typedef struct ZeroCCCompiler {
-    ZeroCCLexState lex;
-    ZeroCCExprState expr;                  /* state carried between lower_expr and its consumers */
+    /* State group lifetimes:
+     *   [TU]   lives for the whole translation unit
+     *   [DECL] reset per top-level/local declaration
+     *   [FUNC] reset per function in zc_reset_func_state() (lowering/core.c)
+     *   [EMIT] reset per function emission pass
+     */
+    ZeroCCLexState lex;                    /* [TU] token stream & source pos */
+    ZeroCCExprState expr;                  /* [FUNC] expr-lowering channel */
 
-    bool is_win64_abi;
+    bool is_win64_abi;                     /* [TU] */
 
-    bool emit_seh;
-    ZeroCCPendingAttrs pend;               /* attributes seen, applied to the next declaration */
+    bool emit_seh;                         /* [TU] */
+    ZeroCCPendingAttrs pend;               /* [DECL] attributes for next decl */
 
-    ZeroCCLocalsState loc;                 /* local symbol table, scope bound and frame offsets */
-    int tu_index;                         /* Translation unit index in multi-TU builds (default 0) */
-    size_t anon_struct_seq;               /* unique name counter for anonymous struct/union definitions */
+    ZeroCCLocalsState loc;                 /* [FUNC] local symbols & frame */
+    int tu_index;                          /* [TU] multi-TU index (default 0) */
+    size_t anon_struct_seq;                /* [TU] unique anon struct counter */
     ZeroCCType (*parse_struct_body)(struct ZeroCCCompiler *c, bool is_union);
-    ZeroCCSymbolState syms;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    ZeroCCSymbolState syms;                /* [TU] globals, structs, fns */
 
     /* Register allocator state */
-    RegAllocator regalloc;                /* Linear-scan register allocator */
-    ZeroCCIrState ir;                     /* IR arena, temp and label counters, type tags, CFG cache */
-    SemContext *sem_ctx;                  /* Semantic context for type info */
+    RegAllocator regalloc;                 /* [FUNC] linear-scan allocator */
+    ZeroCCIrState ir;                      /* [FUNC] IR arena, temps, labels, CFG */
+    SemContext *sem_ctx;                   /* [TU] semantic context */
 
     /* Label resolution for jump patching */
     struct {
@@ -455,9 +446,9 @@ typedef struct ZeroCCCompiler {
     } nl_goto_relocs[64];
     size_t nl_goto_reloc_count;
 
-    ZeroCCTargetState tgt;
+    ZeroCCTargetState tgt;                 /* [TU] target ISA & ABI */
 
-    ZeroCCOutputState out;
+    ZeroCCOutputState out;                 /* [TU] ELF/PE/Mach-O output */
     // Thread‑local (static alias) storage – per compiler instance
     struct {
         char name[128];

@@ -572,8 +572,9 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     bool unsigned_ = common ? type_is_unsigned(common) : false;
 
     if (shift) {
-        int l = lower_expr(c, arena, node->left);
-        int l_is128 = c->expr.is_128;
+        ZcExprVal lv = lower_expr_val(c, arena, node->left);
+        int l = lv.temp;
+        int l_is128 = lv.is_128;
         if (!l_is128) {
             int d = zc_alloc_temp(c);
             if (unsigned_) ir_emit_zext64_128(c, d, l); else ir_emit_sext64_128(c, d, l);
@@ -604,10 +605,12 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
 
     /* arithmetic & comparison: widen both operands to GPR128 */
-    int l = lower_expr(c, arena, node->left);
-    int l_is128 = c->expr.is_128;
-    int r = lower_expr(c, arena, node->right);
-    int r_is128 = c->expr.is_128;
+    ZcExprVal lv = lower_expr_val(c, arena, node->left);
+    int l = lv.temp;
+    int l_is128 = lv.is_128;
+    ZcExprVal rv = lower_expr_val(c, arena, node->right);
+    int r = rv.temp;
+    int r_is128 = rv.is_128;
     if (!l_is128) { int d = zc_alloc_temp(c); if (cl_ti ? type_is_unsigned(cl_ti) : unsigned_) ir_emit_zext64_128(c, d, l); else ir_emit_sext64_128(c, d, l); l = d; }
     if (!r_is128) { int d = zc_alloc_temp(c); if (cr_ti ? type_is_unsigned(cr_ti) : unsigned_) ir_emit_zext64_128(c, d, r); else ir_emit_sext64_128(c, d, r); r = d; }
 
@@ -2002,8 +2005,9 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             int result_temp = zc_alloc_temp(c);
             uint16_t rhs_label = c->ir.next_label++;
             uint16_t end_label = c->ir.next_label++;
-            int lc = lower_expr(c, arena, node->left);
-            if (c->expr.is_float) {
+            ZcExprVal lcv = lower_expr_val(c, arena, node->left);
+            int lc = lcv.temp;
+            if (lcv.is_float) {
                 int zero_f = zc_alloc_temp(c);
                 ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
                 int cmp_i = zc_alloc_temp(c);
@@ -2011,7 +2015,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 ir_emit_cond_set(c, cmp_i, CC_NE);
                 lc = cmp_i;
                 c->expr.is_float = 0;
-            } else if (zc_target_is_32bit(c) && c->expr.is_64) {
+            } else if (zc_target_is_32bit(c) && lcv.is_64) {
                 int zero64 = zc_alloc_temp(c);
                 ir_emit_mov64_imm(c, zero64, 0);
                 ir_emit_cmp64(c, lc, zero64);
@@ -2019,7 +2023,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 ir_emit_cond_set(c, cmp_i, CC_NE);
                 lc = cmp_i;
                 c->expr.is_64 = 0;
-            } else if (c->expr.is_128) {
+            } else if (lcv.is_128) {
                 /* A bare __int128 condition: the value is nonzero iff
                  * either half is nonzero. Reduce to lo|hi (a plain
                  * 64-bit temp) so the branch below tests both halves,
@@ -2038,21 +2042,22 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 ir_emit_jne(c, (uint32_t)lc, end_label);
             }
             ir_emit_label(c, rhs_label);
-            int rc = lower_expr(c, arena, node->right);
+            ZcExprVal rcv = lower_expr_val(c, arena, node->right);
+            int rc = rcv.temp;
             int rt = zc_alloc_temp(c);
-            if (c->expr.is_float) {
+            if (rcv.is_float) {
                 int zero_f = zc_alloc_temp(c);
                 ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
                 ir_emit_cmp(c, rc, zero_f);
                 ir_emit_cond_set(c, rt, CC_NE);
                 c->expr.is_float = 0;
-            } else if (zc_target_is_32bit(c) && c->expr.is_64) {
+            } else if (zc_target_is_32bit(c) && rcv.is_64) {
                 int zero64 = zc_alloc_temp(c);
                 ir_emit_mov64_imm(c, zero64, 0);
                 ir_emit_cmp64(c, rc, zero64);
                 ir_emit_cond_set(c, rt, CC_NE);
                 c->expr.is_64 = 0;
-            } else if (c->expr.is_128) {
+            } else if (rcv.is_128) {
                 /* Bare __int128 condition: reduce to lo|hi first (see
                  * the left-operand case above). */
                 int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, rc);

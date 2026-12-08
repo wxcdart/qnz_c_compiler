@@ -6,7 +6,7 @@
 #include "zero_cc/semantic/decl.h"
 #include "zero_cc/semantic/expr.h"
 #include "zero_cc/types/types.h"
-#include "zero_cc/jit/type_info.h"
+#include "zero_cc/types/type_info.h"
 
 bool sem_context_init(SemContext *ctx, Arena *perm, Arena *tmp, DiagBuf *diags, ZeroCCASTArena *ast_arena, struct ZeroCCCompiler *compiler) {
     if (!ctx || !perm || !tmp || !diags) return false;

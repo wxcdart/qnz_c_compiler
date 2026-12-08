@@ -10,7 +10,7 @@
 #include "zero_cc/isa/isa_backend.h"
 
 static int failures = 0;
-static void nop(ZeroCCCompiler *c) { (void)c; }
+static void nop(OptContext *ctx) { (void)ctx; }
 
 static void expect(const char *what, const OptPipeline *p, const char *const *want, size_t n) {
     int ok = p->count == n;

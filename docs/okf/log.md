@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-08T19:26:09Z
+timestamp: 2026-12-08T20:29:35Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2550,3 +2550,12 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-08 — Updated `ir-and-regalloc.md`
 - Sprint 435: single meaning for label_idx (call_fp_regs/call_ret_size, OP_ASM_ARG imm64) and ZcExprVal/lower_expr_val for cx_* and half_*
+
+## 2026-12-08 — Updated `ir-and-regalloc.md`
+- Sprint 436: migrate is_64/is_128 consumers to ZcExprVal, delete dead IREmitterContext, move type_info.h to types/
+
+## 2026-12-08 — Updated `optimization-passes.md`
+- Sprint 437: OptContext* pass interface with pipeline-owned scratch arena and zc_reset_func_state
+
+## 2026-12-08 — Updated `isa-backends.md`
+- Sprint 438: colocate x86-64 ALU, control, and scalar FP text-asm twins with their MC emitters
