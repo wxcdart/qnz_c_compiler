@@ -1316,7 +1316,8 @@ test-avx512-sde: $(ZC_BIN)
 	@python3 tools/verify/avx512_sde.py --level $(or $(SDE_LEVEL),2)
 
 # Opcode registration completeness, stage 1 (Sprint 346): every Opcode has one
-# name row in ir_opcode_name(), no default:, OP__COUNT last.
+# name row in ir_opcode_name(), no default:, OP__COUNT last. Stage 2 (Sprint 405):
+# tools/verify/opcode_names_baseline.txt freezes the names; removal or rename fails.
 test-opcode-table:
 	@python3 tools/verify/opcode_table_check.py
 

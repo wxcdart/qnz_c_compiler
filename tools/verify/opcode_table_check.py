@@ -9,6 +9,12 @@ switch:
   * no case for a name that is not an enumerator, no duplicate case
   * no `default:` (so -Wswitch flags a new opcode that has no row)
   * OP__COUNT is the last enumerator
+Stage 2 (Sprint 405, name freeze): tools/verify/opcode_names_baseline.txt lists every
+opcode name, sorted, one per line, and only grows. The text IR format is
+name-based, so a name that was ever in the baseline must stay in the enum:
+  * a baseline name missing from the enum is a removal or rename: error
+  * an enum name missing from the baseline is a new opcode: error until
+    `--update-baseline` appends it (additions only, never edits or deletes)
 Exit 1 with the list of problems. Usage: python3 tools/verify/opcode_table_check.py [ir.h] (ir_opcode_names.h is read from the same directory)
 """
 import re, sys
@@ -17,7 +23,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent.parent
 
 def main():
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "src/zero_cc/ir/ir.h"
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    path = Path(args[0]) if args else REPO / "src/zero_cc/ir/ir.h"
     text = path.read_text()
     names_path = path.with_name("ir_opcode_names.h")
     names_text = names_path.read_text() if names_path.exists() else text
@@ -48,11 +55,30 @@ def main():
         if e not in seen: problems.append("opcode %s has no name row" % e)
     if re.search(r"\bdefault\s*:", fn):
         problems.append("ir_opcode_name has a default: (hides missing rows from -Wswitch)")
+    base_path = REPO / "tools/verify/opcode_names_baseline.txt"
+    names = sorted(e[3:] for e in real)
+    if "--update-baseline" in sys.argv:
+        old = base_path.read_text().split() if base_path.exists() else []
+        gone = [n for n in old if n not in names]
+        if gone:
+            print("opcode_table_check: refusing to update, removed or renamed: " + ", ".join(gone)); return 1
+        base_path.write_text("\n".join(sorted(set(old) | set(names))) + "\n")
+        print("opcode_table_check: baseline now has %d names" % len(set(old) | set(names))); return 0
+    if base_path.exists():
+        base = base_path.read_text().split()
+        for n in base:
+            if n not in names:
+                problems.append("baseline name %s is gone from the enum (removed or renamed; the text IR format is name-based)" % n)
+        for n in names:
+            if n not in base:
+                problems.append("opcode %s is not in opcode_names_baseline.txt (run: python3 tools/verify/opcode_table_check.py --update-baseline)" % n)
+    else:
+        problems.append("tools/verify/opcode_names_baseline.txt is missing")
     if problems:
         print("opcode_table_check: %d problem(s)" % len(problems))
         for p in problems: print("  " + p)
         return 1
-    print("opcode_table_check: %d opcodes, all have one name row" % len(real))
+    print("opcode_table_check: %d opcodes, all have one name row, all in the frozen name baseline" % len(real))
     return 0
 
 if __name__ == "__main__":
