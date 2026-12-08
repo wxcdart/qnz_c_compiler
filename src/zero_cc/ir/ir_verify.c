@@ -132,6 +132,7 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
         bad++; } while (0)
 
     unsigned char *label_seen = NULL, *leader = NULL, *reach = NULL;
+    uint8_t *taken = NULL;
     int *label_block = NULL, *block_of = NULL, *label_blocks = NULL, *succ = NULL, *queue = NULL, *pred = NULL;
     size_t *blk_start = NULL, *blk_end = NULL, *succ_off = NULL, *pred_off = NULL, *pred_fill = NULL;
     uint64_t *defs = NULL, *out = NULL, *anydef = NULL, *local = NULL;
@@ -257,14 +258,26 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
             label_block[buf[i].label_idx] = block_of[i];
 
     /* Successor edges (CSR).  An indirect jump may target any label. */
+    /* Sprint 413: with opts->addr_taken set, an indirect jump reaches only
+     * labels whose address is taken: the targets of OP_LEA_LABEL plus the
+     * labels the caller marks (static label tables).  NULL keeps every label. */
+    if (opts->addr_taken) {
+        taken = calloc(65536, 1);
+        if (!taken) goto oom;
+        for (size_t i = 0; i < n; i++)
+            if (buf[i].op == OP_LEA_LABEL) taken[buf[i].label_idx] = 1;
+    }
+#define ZV_IS_TARGET(i) (buf[i].op == OP_LABEL && (!taken || taken[buf[i].label_idx] || opts->addr_taken[buf[i].label_idx]))
     int n_label_blocks = 0;
     for (size_t i = 0; i < n; i++)
-        if (buf[i].op == OP_LABEL) n_label_blocks++;
+        if (ZV_IS_TARGET(i)) n_label_blocks++;
     label_blocks = malloc((size_t)(n_label_blocks ? n_label_blocks : 1) * sizeof(int));
     if (!label_blocks) goto oom;
     n_label_blocks = 0;
     for (size_t i = 0; i < n; i++)
-        if (buf[i].op == OP_LABEL) label_blocks[n_label_blocks++] = block_of[i];
+        if (ZV_IS_TARGET(i)) label_blocks[n_label_blocks++] = block_of[i];
+    free(taken); taken = NULL;
+#undef ZV_IS_TARGET
 
     succ_off = calloc((size_t)nblocks + 1, sizeof(size_t));
     if (!succ_off) goto oom;
@@ -503,6 +516,7 @@ oom:
     rc = -1;
 done:
 #undef REPORT
+    free(taken);
     free(label_seen);
     free(label_block);
     free(block_of);
@@ -527,14 +541,14 @@ done:
 
 /* Today's behavior, unchanged: print up to VERIFY_MAX_REPORTS lines to stderr,
  * exit(70) on out of memory, return the number of problems. */
-int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage) {
+int ir_verify_instrs_marked(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage, const uint8_t *addr_taken) {
     if (!buf || n == 0) return 0;
     ZcIrDiag items[VERIFY_MAX_REPORTS];
     ZcIrDiagList list = { items, VERIFY_MAX_REPORTS, 0, 0, 0, 0 };
     /* ZC_VERIFY_IR_MODE=aot or =hosted selects AOT_FULL or HOSTED_V1 for -fverify-ir (an
      * opt-in used by the held-out corpus gate); unset keeps today's rules. */
     const char *m = getenv("ZC_VERIFY_IR_MODE");
-    ZcIrVerifyOpts opts = { next_temp_id, (m && strcmp(m, "hosted") == 0) ? ZC_VMODE_HOSTED_V1 : (m && strcmp(m, "aot") == 0) ? ZC_VMODE_AOT_FULL : ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
+    ZcIrVerifyOpts opts = { next_temp_id, (m && strcmp(m, "hosted") == 0) ? ZC_VMODE_HOSTED_V1 : (m && strcmp(m, "aot") == 0) ? ZC_VMODE_AOT_FULL : ZC_VMODE_INTERNAL, 0, 0, 0, 0, addr_taken };
     if (zc_ir_verify(buf, n, &opts, &list) < 0) {
         fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
         exit(70);
@@ -550,12 +564,36 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
     return (int)list.total_errors;
 }
 
+int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage) {
+    return ir_verify_instrs_marked(buf, n, next_temp_id, stage, NULL);
+}
+
 int ir_verify(ZeroCCCompiler *c, const char *stage) {
     const Instr *buf = ir_get_buffer(c);
     size_t n = ir_get_count(c);
     if (!buf || n == 0) return 0;
     uint32_t ntemps = c->ir.next_temp_id > 0 ? (uint32_t)c->ir.next_temp_id : 0;
-    int bad = ir_verify_instrs(buf, n, ntemps, stage);
+    /* Labels whose address a static table holds (kind 5: &&l, kind 6: &&l1 - &&l2)
+     * are indirect-jump targets that no OP_LEA_LABEL shows.  Names are matched
+     * against this function's user labels; the relocs are still unresolved here. */
+    uint8_t *taken = calloc(65536, 1);
+    if (taken) {
+        for (size_t r = 0; r < c->out.data_reloc_count; r++) {
+            const ZeroCCDataReloc *dr = &c->out.data_relocs[r];
+            if (dr->target_kind != 5 && dr->target_kind != 6) continue;
+            for (int u = 0; u < c->label_patcher.user_label_count; u++) {
+                const char *nm = c->label_patcher.user_labels[u].name;
+                size_t len = strlen(nm);
+                const char *e = dr->target_extern_name;
+                if (dr->target_kind == 5 ? strcmp(e, nm) == 0
+                                         : (strncmp(e, nm, len) == 0 && (e[len] == ' ' || e[len] == 0)) ||
+                                           (strlen(e) > len + 3 && strcmp(e + strlen(e) - len, nm) == 0))
+                    taken[c->label_patcher.user_labels[u].ir_label] = 1;
+            }
+        }
+    }
+    int bad = ir_verify_instrs_marked(buf, n, ntemps, stage, taken);
+    free(taken);
     if (bad) {
         fprintf(stderr, "ir-verify[%s]: %d problem(s)\n", stage, bad);
         if (getenv("ZC_VERIFY_IR_DUMP")) ir_dump(c, stderr);

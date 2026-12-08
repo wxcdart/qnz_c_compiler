@@ -70,6 +70,9 @@ typedef struct {
     size_t max_temps;    /* 0 = no limit */
     size_t max_labels;   /* 0 = 65536 (the label_idx range) */
     size_t max_errors;   /* records stored; 0 = the capacity of the list */
+    const uint8_t *addr_taken; /* NULL: an indirect jump reaches every label. Else a 65536-entry
+                                * table by label_idx: labels marked non-zero, plus the targets
+                                * of OP_LEA_LABEL, are the only indirect-jump targets. */
 } ZcIrVerifyOpts;
 
 typedef struct {
@@ -98,5 +101,6 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
  * of problems found (0 = clean), printing one line per problem (capped at
  * VERIFY_MAX_REPORTS) to stderr.  Aborts with exit status 70 on OOM. */
 int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage);
+int ir_verify_instrs_marked(const Instr *buf, size_t n, uint32_t next_temp_id, const char *stage, const uint8_t *addr_taken);
 
 #endif

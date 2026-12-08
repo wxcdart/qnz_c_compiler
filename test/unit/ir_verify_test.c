@@ -318,6 +318,29 @@ int main(void) {
         vcheck("shape: well-formed code passes in AOT_FULL", zc_ir_verify(okc, 2, &aot, &l) == 0);
     }
 
+    /* Address-taken labels (Sprint 413): an indirect jump reaches only labels whose
+     * address is taken, not every label. */
+    {
+        ZcIrDiag items[8];
+        ZcIrDiagList l = { items, 8, 0, 0, 0, 0 };
+        static uint8_t marks[65536];
+        ZcIrVerifyOpts all = { NTEMPS, ZC_VMODE_AOT_FULL, 0, 0, 0, 0, NULL };
+        ZcIrVerifyOpts at = { NTEMPS, ZC_VMODE_AOT_FULL, 0, 0, 0, 0, marks };
+        Instr ai[] = {
+            mk(OP_LEA_LABEL, 20, TEMP_NONE, TEMP_NONE, 1), mk(OP_JMP_INDIRECT, TEMP_NONE, 20, TEMP_NONE, 0),
+            mk(OP_LABEL, TEMP_NONE, TEMP_NONE, TEMP_NONE, 1), mk(OP_MOV_IMM, 21, TEMP_NONE, TEMP_NONE, 0),
+            mk(OP_LABEL, TEMP_NONE, TEMP_NONE, TEMP_NONE, 2), mk(OP_ADD, 22, 21, 21, 0),
+            mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0),
+        };
+        int r = zc_ir_verify(ai, 7, &all, &l);
+        vcheck("indirect jump: no table, every label is a target (L2 entered with t21 unset)",
+               r == 1 && l.items[0].check_id == ZC_V_TEMP_READ_BEFORE_WRITE);
+        vcheck("indirect jump: only the LEA_LABEL target is entered, so L2 is clean", zc_ir_verify(ai, 7, &at, &l) == 0);
+        marks[2] = 1;
+        r = zc_ir_verify(ai, 7, &at, &l);
+        vcheck("indirect jump: a marked label (static table) is a target again", r == 1 && l.items[0].check_id == ZC_V_TEMP_READ_BEFORE_WRITE);
+    }
+
     if (failures) {
         printf("IR verifier tests FAILED: %d\n", failures);
         return 1;
