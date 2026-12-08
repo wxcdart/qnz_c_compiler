@@ -138,6 +138,7 @@ static void detect_loops(ZeroCCCompiler *c, LoopAnalysisState *state) {
          * makes hoisting unsafe (instructions hoisted before h would be
          * bypassed on side-entry paths). */
         bool entry_clean = true;
+        int outside_entries = 0;
         for (int b = h; b <= u && entry_clean; b++) {
             for (int p = 0; p < cfg->blocks[b].pred_count; p++) {
                 int P = cfg->blocks[b].preds[p];
@@ -146,8 +147,22 @@ static void detect_loops(ZeroCCCompiler *c, LoopAnalysisState *state) {
                     entry_clean = false;
                     break;
                 }
+                /* Header entered from outside (Sprint 412, c-torture
+                 * pr30984): hoisted code is emitted just before the header
+                 * label, so it only runs on the straight-line path from the
+                 * block right above. Any other outside entry (a jump to the
+                 * header, or a second outside predecessor) bypasses it. */
+                outside_entries++;
+                if (P != h - 1) { entry_clean = false; break; }
+                size_t pend = cfg->blocks[P].end - 1;
+                Instr *pl = ir_get(c, pend);
+                if (!pl || pl->op == OP_JMP || pl->op == OP_JMP_INDIRECT || pl->op == OP_RET) {
+                    entry_clean = false;
+                    break;
+                }
             }
         }
+        if (outside_entries > 1) entry_clean = false;
         if (!entry_clean) continue;
 
         LoopInfo *loop = &state->loops[state->loop_count];
