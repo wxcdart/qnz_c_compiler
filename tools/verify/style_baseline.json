@@ -21,7 +21,7 @@
   "src/zero_cc/isa/x86/x86_64.c": 1203,
   "src/zero_cc/isa/x86/x86_64_asm.c": 1161,
   "src/zero_cc/jit/compile.c": 2166,
-  "src/zero_cc/jit/compile_unit.c": 2828,
+  "src/zero_cc/jit/compile_unit.c": 2838,
   "src/zero_cc/linker/linker.c": 2830,
   "src/zero_cc/linker/macho_writer.c": 2207,
   "src/zero_cc/linker/pe_writer.c": 2258,

@@ -261,6 +261,238 @@ static inline size_t zero_cc_find_decl_header_end(const ZeroCCCompiler *c, size_
 }
 
 /* Master Translation Unit Compiler */
+/* File-scope `extern` declaration (Sprint 416, split out of zero_cc_compile_c99).
+ * Returns true when the declaration was handled and the caller moves on to
+ * the next top-level item; false when it must fall through to the normal
+ * top-level path (an initialized `extern int t = 0;`, or an extern function,
+ * for which the position is reset to just after `extern`). */
+static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
+        /* Probe ahead: if there is an '=' before ';', this is an initialized
+         * definition (C99 6.9.2p2: "extern int t = 0;"), not an external
+         * declaration. Let the global variable parser handle it. */
+        size_t probe_eq = c->lex.token_pos + 1;
+        int p_paren = 0, p_brace = 0;
+        bool has_assign = false;
+        while (probe_eq < c->lex.token_count && (c->lex.tokens[probe_eq].type != TK_SEMI || p_paren > 0 || p_brace > 0)) {
+            if (c->lex.tokens[probe_eq].type == TK_LPAREN) p_paren++;
+            else if (c->lex.tokens[probe_eq].type == TK_RPAREN) { if (p_paren > 0) p_paren--; }
+            else if (c->lex.tokens[probe_eq].type == TK_LBRACE) p_brace++;
+            else if (c->lex.tokens[probe_eq].type == TK_RBRACE) { if (p_brace > 0) p_brace--; }
+            else if (c->lex.tokens[probe_eq].type == TK_ASSIGN && p_paren == 0 && p_brace == 0) {
+                has_assign = true;
+                break;
+            }
+            probe_eq++;
+        }
+        if (!has_assign) {
+        c->lex.token_pos++; /* skip extern */
+        if (c->lex.token_pos < c->lex.token_count &&
+            c->lex.tokens[c->lex.token_pos].type == TK_THREAD_LOCAL) {
+            c->lex.token_pos++; /* skip _Thread_local / __thread */
+        }
+        size_t after_extern = c->lex.token_pos;
+        /* Sprint 72: a specifier run may follow `extern` (C99 6.7.1):
+         * `extern inline int f(void);`, `extern __inline__ u32 f(int)
+         * { ... }`, `extern const int x;`.  Skip the run so the type
+         * name is found.  If the declaration turns out to be a function
+         * (identifier + parens after the type), the position resets to
+         * after_extern and the normal top-level path handles it (that
+         * path skips the same specifier run, and the function parser
+         * re-skips static/inline/_Noreturn itself). */
+        {
+            size_t probe = after_extern;
+            for (int k = 0; k < 8 && probe < c->lex.token_count; k++) {
+                ZeroCCTokType pk = c->lex.tokens[probe].type;
+                if (pk == TK_INLINE || pk == TK_STATIC || pk == TK_CONST ||
+                    pk == TK_VOLATILE || pk == TK_NORETURN || pk == TK_THREAD_LOCAL) probe++;
+                else break;
+            }
+            c->lex.token_pos = probe;
+        }
+        /* Anonymous struct/union extern: `extern struct { ... } name;` */
+        bool ext_is_union = (c->lex.tokens[c->lex.token_pos].type == TK_UNION);
+        /* Parse type and identifier */
+        ZeroCCType ext_type = zero_cc_parse_type_name(c);
+        if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+            /* Consume the body so the member layout is known; the
+             * declarator name follows the closing brace. */
+            ext_type = zero_cc_parse_struct_body(c, ext_is_union);
+        }
+        /* Trailing qualifiers between the type name and the declarator:
+         * `extern int const x;` (C99 6.7.1 - specifier order is free). */
+        while (c->lex.token_pos < c->lex.token_count &&
+               (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
+                c->lex.tokens[c->lex.token_pos].type == TK_INLINE ||
+                c->lex.tokens[c->lex.token_pos].type == TK_NORETURN)) c->lex.token_pos++;
+        /* C89 parenthesized declarator: `extern int (f) (int);` */
+        zc_unparen_declarator(c);
+        ZeroCCType base_ext_type = (ext_type.tag == TYPE_PTR && ext_type.base) ? *ext_type.base : ext_type;
+        if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT && c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN) {
+            /* Extern function declaration/prototype: let function parser handle it */
+            c->lex.token_pos = after_extern;
+        } else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                   c->lex.token_pos + 1 < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) {
+            /* Sprint 72: function-pointer variable
+             * (`extern int (*gp)(const char*);`) or array of function
+             * pointers (`extern void (*f[])(void);`).  Parse the
+             * declarator; a true function declarator
+             * (`extern void (*g(void))(void);`) resets for the function
+             * parser, otherwise the name is registered as an extern
+             * OBJECT with the declarator-applied type (no storage). */
+            ZeroCCASTArena darena;
+            ZeroCCDeclarator d;
+            zero_cc_ast_arena_init(&darena, 256);
+            if (!zero_cc_parse_declarator(c, &darena, shared_ctx_p, &d, false) || !d.name ||
+                zero_cc_declarator_is_function(&d)) {
+                zero_cc_ast_arena_free(&darena);
+                c->lex.token_pos = after_extern;
+            } else {
+                ZeroCCType dt = zero_cc_declarator_apply(&d, ext_type);
+                char ext_name[128];
+                snprintf(ext_name, sizeof(ext_name), "%s", d.name);
+                if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                    ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
+                    fn->text_offset = 0; /* External, no code */
+                    snprintf(fn->name, sizeof(fn->name), "%s", ext_name);
+                    fn->return_type = dt;
+                    fn->is_external = true;
+                    fn->is_prototype = true;
+                    fn->is_object = true; /* extern variable, not a function */
+                    fn->is_dllimport = (c->pend.dllimport != 0);
+                    fn->is_dllexport = (c->pend.dllexport != 0);
+                }
+                zero_cc_ast_arena_free(&darena);
+                /* Comma declarators share the applied type. */
+                while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                    c->lex.token_pos++;
+                    while (c->lex.token_pos < c->lex.token_count &&
+                           (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                            c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                            c->lex.tokens[c->lex.token_pos].type == TK_STAR)) c->lex.token_pos++;
+                    if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
+                        while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
+                        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+                        break;
+                    }
+                    char ext_name2[128];
+                    snprintf(ext_name2, sizeof(ext_name2), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                    c->lex.token_pos++;
+                    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
+                        fn->text_offset = 0;
+                        snprintf(fn->name, sizeof(fn->name), "%s", ext_name2);
+                        fn->return_type = dt;
+                        fn->is_external = true;
+                        fn->is_prototype = true;
+                        fn->is_object = true;
+                    }
+                }
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+                return true;
+            }
+        } else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+            ZeroCCType cur_ext_type = ext_type;
+            while (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                char ext_name[128];
+                snprintf(ext_name, sizeof(ext_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                c->lex.token_pos++;
+                /* Array suffixes: extern arrays need no storage, only the
+                 * declaration (`extern char foo[], bar[];`,
+                 * `extern struct S x[];`, `extern short d[64][64];`).
+                 * The declared type must keep its array-ness (C99 6.7.9):
+                 * `extern unsigned long aa[];` declares an (incomplete)
+                 * ARRAY, not a pointer - otherwise `*aa` later lowers to
+                 * a double load (c-torture execute/20000403-1). */
+                int64_t ext_dims[8];
+                int ext_dim_count = 0;
+                while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+                    c->lex.token_pos++;
+                    int64_t ed = 0;
+                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) {
+                        ed = zero_cc_eval_const_expr(c);
+                    }
+                    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) c->lex.token_pos++;
+                    if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++; /* skip ']' */
+                    if (ext_dim_count < 8) ext_dims[ext_dim_count++] = ed;
+                }
+                ZeroCCType ext_decl_type = cur_ext_type;
+                for (int d = ext_dim_count - 1; d >= 0; d--) {
+                    ext_decl_type = zero_cc_type_array(&ext_decl_type, ext_dims[d] > 0 ? ext_dims[d] : 1);
+                }
+                /* Register as external symbol (no code generation, just declaration) */
+                if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                    ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
+                    fn->text_offset = 0; /* External, no code */
+                    snprintf(fn->name, sizeof(fn->name), "%s", ext_name);
+                    fn->return_type = ext_decl_type;
+                    fn->is_external = true;
+                    fn->is_prototype = true;
+                    fn->is_object = true; /* extern variable, not a function */
+                    fn->is_dllimport = (c->pend.dllimport != 0);
+                    fn->is_dllexport = (c->pend.dllexport != 0);
+                }
+                /* GNU alias: `extern int b __attribute__((alias("a")));`
+                 * - b is a synonym for a's storage.  Register a shadow
+                 * entry in the global table (no storage of its own) so
+                 * the lowering's find_global_var resolves b -> a and
+                 * emits the target's symbol (c-torture alias-3/4). */
+                const char *alias_tgt = NULL;
+                while (zero_cc_parse_alias_attr(c, &c->lex.token_pos, &alias_tgt)) {
+                    size_t avsz = ext_decl_type.size > 0 ? ext_decl_type.size : 8;
+                    int gi = add_global_var(c, ext_name, ext_decl_type, 0, avsz, false, false);
+                    if (gi >= 0) {
+                        ZeroCCGlobalVar *agv = &c->syms.global_vars[gi];
+                        snprintf(agv->alias_target, sizeof(agv->alias_target), "%s", alias_tgt);
+                        ZeroCCGlobalVar *tg = find_global_var(c, alias_tgt);
+                        if (tg) agv->data_offset = tg->data_offset;
+                    }
+                }
+                /* GNU asm label after an extern variable declarator:
+                 * `extern const T *name __asm__("prefix" "name");`
+                 * - consume it so the stream ends on the comma/semicolon
+                 * (c-torture compile/20031112-1: the unconsumed label
+                 * used to re-enter the top-level dispatch as a bogus
+                 * `__asm__(...)` function). */
+                {
+                    char ext_asm_label[128];
+                    (void)zero_cc_parse_asm_label(c, ext_asm_label,
+                                                  sizeof(ext_asm_label));
+                }
+                if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                    c->lex.token_pos++;
+                    int ptr_d = 0;
+                    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
+                        ptr_d++;
+                        c->lex.token_pos++;
+                        while (c->lex.token_pos < c->lex.token_count &&
+                               (c->lex.tokens[c->lex.token_pos].type == TK_CONST || c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE)) {
+                            c->lex.token_pos++;
+                        }
+                    }
+                    cur_ext_type = base_ext_type;
+                    for (int pd = 0; pd < ptr_d; pd++) {
+                        cur_ext_type = zero_cc_type_ptr(&cur_ext_type);
+                    }
+                } else {
+                    break;
+                }
+            }
+            if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+            return true;
+        } else {
+            /* Syntax error: report error and skip until semicolon */
+            diag_report_error_at_token(c, "expected identifier in extern declaration");
+            while (c->lex.tokens[c->lex.token_pos].type != TK_EOF && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+            return true;
+        }
+        }
+    return false;
+}
+
 void zero_cc_compile_c99(ZeroCCCompiler *c) {
     if (!c->lto_mode) {
         zero_cc_type_pool_free();
@@ -718,229 +950,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
 
         /* Extern symbol declarations */
         if (c->lex.tokens[c->lex.token_pos].type == TK_EXTERN) {
-            /* Probe ahead: if there is an '=' before ';', this is an initialized
-             * definition (C99 6.9.2p2: "extern int t = 0;"), not an external
-             * declaration. Let the global variable parser handle it. */
-            size_t probe_eq = c->lex.token_pos + 1;
-            int p_paren = 0, p_brace = 0;
-            bool has_assign = false;
-            while (probe_eq < c->lex.token_count && (c->lex.tokens[probe_eq].type != TK_SEMI || p_paren > 0 || p_brace > 0)) {
-                if (c->lex.tokens[probe_eq].type == TK_LPAREN) p_paren++;
-                else if (c->lex.tokens[probe_eq].type == TK_RPAREN) { if (p_paren > 0) p_paren--; }
-                else if (c->lex.tokens[probe_eq].type == TK_LBRACE) p_brace++;
-                else if (c->lex.tokens[probe_eq].type == TK_RBRACE) { if (p_brace > 0) p_brace--; }
-                else if (c->lex.tokens[probe_eq].type == TK_ASSIGN && p_paren == 0 && p_brace == 0) {
-                    has_assign = true;
-                    break;
-                }
-                probe_eq++;
-            }
-            if (!has_assign) {
-            c->lex.token_pos++; /* skip extern */
-            if (c->lex.token_pos < c->lex.token_count &&
-                c->lex.tokens[c->lex.token_pos].type == TK_THREAD_LOCAL) {
-                c->lex.token_pos++; /* skip _Thread_local / __thread */
-            }
-            size_t after_extern = c->lex.token_pos;
-            /* Sprint 72: a specifier run may follow `extern` (C99 6.7.1):
-             * `extern inline int f(void);`, `extern __inline__ u32 f(int)
-             * { ... }`, `extern const int x;`.  Skip the run so the type
-             * name is found.  If the declaration turns out to be a function
-             * (identifier + parens after the type), the position resets to
-             * after_extern and the normal top-level path handles it (that
-             * path skips the same specifier run, and the function parser
-             * re-skips static/inline/_Noreturn itself). */
-            {
-                size_t probe = after_extern;
-                for (int k = 0; k < 8 && probe < c->lex.token_count; k++) {
-                    ZeroCCTokType pk = c->lex.tokens[probe].type;
-                    if (pk == TK_INLINE || pk == TK_STATIC || pk == TK_CONST ||
-                        pk == TK_VOLATILE || pk == TK_NORETURN || pk == TK_THREAD_LOCAL) probe++;
-                    else break;
-                }
-                c->lex.token_pos = probe;
-            }
-            /* Anonymous struct/union extern: `extern struct { ... } name;` */
-            bool ext_is_union = (c->lex.tokens[c->lex.token_pos].type == TK_UNION);
-            /* Parse type and identifier */
-            ZeroCCType ext_type = zero_cc_parse_type_name(c);
-            if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
-                /* Consume the body so the member layout is known; the
-                 * declarator name follows the closing brace. */
-                ext_type = zero_cc_parse_struct_body(c, ext_is_union);
-            }
-            /* Trailing qualifiers between the type name and the declarator:
-             * `extern int const x;` (C99 6.7.1 - specifier order is free). */
-            while (c->lex.token_pos < c->lex.token_count &&
-                   (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
-                    c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-                    c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
-                    c->lex.tokens[c->lex.token_pos].type == TK_INLINE ||
-                    c->lex.tokens[c->lex.token_pos].type == TK_NORETURN)) c->lex.token_pos++;
-            /* C89 parenthesized declarator: `extern int (f) (int);` */
-            zc_unparen_declarator(c);
-            ZeroCCType base_ext_type = (ext_type.tag == TYPE_PTR && ext_type.base) ? *ext_type.base : ext_type;
-            if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT && c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN) {
-                /* Extern function declaration/prototype: let function parser handle it */
-                c->lex.token_pos = after_extern;
-            } else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
-                       c->lex.token_pos + 1 < c->lex.token_count &&
-                       c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) {
-                /* Sprint 72: function-pointer variable
-                 * (`extern int (*gp)(const char*);`) or array of function
-                 * pointers (`extern void (*f[])(void);`).  Parse the
-                 * declarator; a true function declarator
-                 * (`extern void (*g(void))(void);`) resets for the function
-                 * parser, otherwise the name is registered as an extern
-                 * OBJECT with the declarator-applied type (no storage). */
-                ZeroCCASTArena darena;
-                ZeroCCDeclarator d;
-                zero_cc_ast_arena_init(&darena, 256);
-                if (!zero_cc_parse_declarator(c, &darena, &shared_ctx, &d, false) || !d.name ||
-                    zero_cc_declarator_is_function(&d)) {
-                    zero_cc_ast_arena_free(&darena);
-                    c->lex.token_pos = after_extern;
-                } else {
-                    ZeroCCType dt = zero_cc_declarator_apply(&d, ext_type);
-                    char ext_name[128];
-                    snprintf(ext_name, sizeof(ext_name), "%s", d.name);
-                    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
-                        fn->text_offset = 0; /* External, no code */
-                        snprintf(fn->name, sizeof(fn->name), "%s", ext_name);
-                        fn->return_type = dt;
-                        fn->is_external = true;
-                        fn->is_prototype = true;
-                        fn->is_object = true; /* extern variable, not a function */
-                        fn->is_dllimport = (c->pend.dllimport != 0);
-                        fn->is_dllexport = (c->pend.dllexport != 0);
-                    }
-                    zero_cc_ast_arena_free(&darena);
-                    /* Comma declarators share the applied type. */
-                    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
-                        c->lex.token_pos++;
-                        while (c->lex.token_pos < c->lex.token_count &&
-                               (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
-                                c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-                                c->lex.tokens[c->lex.token_pos].type == TK_STAR)) c->lex.token_pos++;
-                        if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
-                            while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
-                            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-                            break;
-                        }
-                        char ext_name2[128];
-                        snprintf(ext_name2, sizeof(ext_name2), "%s", c->lex.tokens[c->lex.token_pos].str_val);
-                        c->lex.token_pos++;
-                        if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
-                            ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
-                            fn->text_offset = 0;
-                            snprintf(fn->name, sizeof(fn->name), "%s", ext_name2);
-                            fn->return_type = dt;
-                            fn->is_external = true;
-                            fn->is_prototype = true;
-                            fn->is_object = true;
-                        }
-                    }
-                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-                    continue;
-                }
-            } else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-                ZeroCCType cur_ext_type = ext_type;
-                while (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-                    char ext_name[128];
-                    snprintf(ext_name, sizeof(ext_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
-                    c->lex.token_pos++;
-                    /* Array suffixes: extern arrays need no storage, only the
-                     * declaration (`extern char foo[], bar[];`,
-                     * `extern struct S x[];`, `extern short d[64][64];`).
-                     * The declared type must keep its array-ness (C99 6.7.9):
-                     * `extern unsigned long aa[];` declares an (incomplete)
-                     * ARRAY, not a pointer - otherwise `*aa` later lowers to
-                     * a double load (c-torture execute/20000403-1). */
-                    int64_t ext_dims[8];
-                    int ext_dim_count = 0;
-                    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
-                        c->lex.token_pos++;
-                        int64_t ed = 0;
-                        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) {
-                            ed = zero_cc_eval_const_expr(c);
-                        }
-                        while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) c->lex.token_pos++;
-                        if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++; /* skip ']' */
-                        if (ext_dim_count < 8) ext_dims[ext_dim_count++] = ed;
-                    }
-                    ZeroCCType ext_decl_type = cur_ext_type;
-                    for (int d = ext_dim_count - 1; d >= 0; d--) {
-                        ext_decl_type = zero_cc_type_array(&ext_decl_type, ext_dims[d] > 0 ? ext_dims[d] : 1);
-                    }
-                    /* Register as external symbol (no code generation, just declaration) */
-                    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
-                        fn->text_offset = 0; /* External, no code */
-                        snprintf(fn->name, sizeof(fn->name), "%s", ext_name);
-                        fn->return_type = ext_decl_type;
-                        fn->is_external = true;
-                        fn->is_prototype = true;
-                        fn->is_object = true; /* extern variable, not a function */
-                        fn->is_dllimport = (c->pend.dllimport != 0);
-                        fn->is_dllexport = (c->pend.dllexport != 0);
-                    }
-                    /* GNU alias: `extern int b __attribute__((alias("a")));`
-                     * - b is a synonym for a's storage.  Register a shadow
-                     * entry in the global table (no storage of its own) so
-                     * the lowering's find_global_var resolves b -> a and
-                     * emits the target's symbol (c-torture alias-3/4). */
-                    const char *alias_tgt = NULL;
-                    while (zero_cc_parse_alias_attr(c, &c->lex.token_pos, &alias_tgt)) {
-                        size_t avsz = ext_decl_type.size > 0 ? ext_decl_type.size : 8;
-                        int gi = add_global_var(c, ext_name, ext_decl_type, 0, avsz, false, false);
-                        if (gi >= 0) {
-                            ZeroCCGlobalVar *agv = &c->syms.global_vars[gi];
-                            snprintf(agv->alias_target, sizeof(agv->alias_target), "%s", alias_tgt);
-                            ZeroCCGlobalVar *tg = find_global_var(c, alias_tgt);
-                            if (tg) agv->data_offset = tg->data_offset;
-                        }
-                    }
-                    /* GNU asm label after an extern variable declarator:
-                     * `extern const T *name __asm__("prefix" "name");`
-                     * - consume it so the stream ends on the comma/semicolon
-                     * (c-torture compile/20031112-1: the unconsumed label
-                     * used to re-enter the top-level dispatch as a bogus
-                     * `__asm__(...)` function). */
-                    {
-                        char ext_asm_label[128];
-                        (void)zero_cc_parse_asm_label(c, ext_asm_label,
-                                                      sizeof(ext_asm_label));
-                    }
-                    if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
-                        c->lex.token_pos++;
-                        int ptr_d = 0;
-                        while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
-                            ptr_d++;
-                            c->lex.token_pos++;
-                            while (c->lex.token_pos < c->lex.token_count &&
-                                   (c->lex.tokens[c->lex.token_pos].type == TK_CONST || c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE)) {
-                                c->lex.token_pos++;
-                            }
-                        }
-                        cur_ext_type = base_ext_type;
-                        for (int pd = 0; pd < ptr_d; pd++) {
-                            cur_ext_type = zero_cc_type_ptr(&cur_ext_type);
-                        }
-                    } else {
-                        break;
-                    }
-                }
-                if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-                continue;
-            } else {
-                /* Syntax error: report error and skip until semicolon */
-                diag_report_error_at_token(c, "expected identifier in extern declaration");
-                while (c->lex.tokens[c->lex.token_pos].type != TK_EOF && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
-                if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-                continue;
-            }
-            }
+            if (zc_file_scope_extern(c, &shared_ctx)) continue;
         }
 
         /* C89-style implicit-int function definition: an unknown identifier
