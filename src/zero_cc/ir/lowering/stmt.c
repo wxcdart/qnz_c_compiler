@@ -1573,8 +1573,11 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                     int32_t buf_ptr_off = c->loc.stack_frame;
                                     ir_emit_store(c, result_temp, BE(c)->fp_reg, -buf_ptr_off);
 
+                                    /* Sprint 428: chunk by the target word (8-byte chunks left odd words unwritten on 32-bit). */
+                                    const size_t wcsz = zc_target_is_32bit(c) ? 4 : 8;
+                                    num_chunks = (int)((sym->type.size + wcsz - 1) / wcsz);
                                     for (int i = 0; i < num_chunks; i++) {
-                                        size_t rem = sym->type.size - (size_t)(i * 8);
+                                        size_t rem = sym->type.size - (size_t)i * wcsz;
                                         int chunk_temp = zc_alloc_temp(c);
                                         int addr_temp;
                                         if (i == 0) {
@@ -1584,12 +1587,12 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                             int base_temp = zc_alloc_temp(c);
                                             ir_emit_load(c, base_temp, BE(c)->fp_reg, -buf_ptr_off);
                                             int off_temp = zc_alloc_temp(c);
-                                            ir_emit_mov_imm(c, off_temp, i * 8);
+                                            ir_emit_mov_imm(c, off_temp, (int)(i * wcsz));
                                             addr_temp = zc_alloc_temp(c);
                                             ir_emit_add(c, addr_temp, base_temp, off_temp);
                                         }
-                                        int32_t dst_off = -(sym->stack_offset - i * 8);
-                                        if (rem >= 8) {
+                                        int32_t dst_off = -(sym->stack_offset - (int)(i * wcsz));
+                                        if (rem >= wcsz) {
                                             ir_emit_deref(c, chunk_temp, addr_temp);
                                             ir_emit_store(c, chunk_temp, BE(c)->fp_reg, dst_off);
                                         } else if (rem == 4) {
@@ -2469,6 +2472,34 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             ZeroCCFunction *gf = zero_cc_get_current_fn(c);
             int32_t gs_off = gf ? gf->sret_stack_offset : 0;
             int g_chunks = (int)((gsym->type.size + 7) / 8);
+            if (zc_target_is_32bit(c)) {
+                /* Sprint 428: 32-bit targets copy 4-byte words, then the tail bytes
+                 * (8-byte chunks over-ran and left odd words unwritten). */
+                for (size_t o = 0; o < gsym->type.size; ) {
+                    size_t step = (gsym->type.size - o >= 4) ? 4 : 1;
+                    int s_base = gaddr;
+                    if (o > 0) {
+                        int s_off = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, s_off, (int)o);
+                        s_base = zc_alloc_temp(c);
+                        ir_emit_add(c, s_base, gaddr, s_off);
+                    }
+                    int d_base = zc_alloc_temp(c);
+                    ir_emit_load(c, d_base, BE(c)->fp_reg, -gs_off);
+                    int d_addr = d_base;
+                    if (o > 0) {
+                        int d_off = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, d_off, (int)o);
+                        d_addr = zc_alloc_temp(c);
+                        ir_emit_add(c, d_addr, d_base, d_off);
+                    }
+                    int gchunk = zc_alloc_temp(c);
+                    if (step == 4) { ir_emit_load_32(c, gchunk, s_base); ir_emit_store_32(c, gchunk, d_addr); }
+                    else { ir_emit_load_byte(c, gchunk, s_base); ir_emit_store_byte(c, gchunk, d_addr); }
+                    o += step;
+                }
+                g_chunks = 0;
+            }
             for (int i = 0; i < g_chunks; i++) {
                 int s_base = gaddr;
                 if (i > 0) {
