@@ -965,8 +965,11 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (BE(c)->core.emit_call_asm) {
                 c->lowering.current_call_is_sibling = ((instr->alias_group & ZC_CALL_FLAG_SIBLING) != 0);
                 c->lowering.current_call_is_ms_abi = ((instr->alias_group & ZC_CALL_FLAG_MS_ABI) != 0);
-                c->asm_st.call_seq++;  /* index into the lowering ir_ctx call tables */
+                IRCallMeta meta;
+                ir_call_meta_collect(c, idx, &meta);
+                c->asm_st.cur_call_meta = &meta;
                 BE(c)->core.emit_call_asm(c, func_name, n, unpacked_temps, unpacked_is_fp, unpacked_stack_pos, out);
+                c->asm_st.cur_call_meta = NULL;
                 c->lowering.current_call_is_sibling = false;
                 c->lowering.current_call_is_ms_abi = false;
             }
@@ -2513,7 +2516,8 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
 
     /* Skip DEAD, NOP, and in-stream argument/label payload pseudo-instructions */
     if (instr->op == OP_DEAD || instr->op == OP_NOP ||
-        instr->op == OP_CALL_ARG || instr->op == OP_ASM_ARG ||
+        instr->op == OP_CALL_ARG || instr->op == OP_CALL_FPSLOT ||
+        instr->op == OP_CALL_RANGE || instr->op == OP_ASM_ARG ||
         instr->op == OP_ASM_LABEL) {
         return;
     }
@@ -3087,7 +3091,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
 /* Emit all IR instructions as assembly */
 void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     c->regalloc.spill_base_offset = spill_base_offset;
-    c->asm_st.call_seq = 0;  /* per-function OP_CALL sequence (ir_ctx tables) */
+    c->asm_st.cur_call_meta = NULL;
 
     /* Get IR from buffer */
     const Instr *instrs = ir_get_buffer(c);

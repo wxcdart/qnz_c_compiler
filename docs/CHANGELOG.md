@@ -64,6 +64,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 426: 32-bit _Complex long returns keep the imaginary half; riscv64 pair return no longer clobbers the real part. Params on 32-bit still open.
 - Sprint 427: 32-bit integer _Complex params keep every word (caller and callee), in registers and on the stack.
 - Sprint 432: fix tail-call struct-member-array decay (`zc_type_contains_array` in `zc_try_lower_tail_call`) and nested anonymous-group braced initializers (`anon_depth`/`anon_lens`/`anon_entered`).
+- Sprint 433: move per-call side tables (`call_fp_spills`, `call_range_*`, `call_seq`) into the IR stream via `OP_CALL_FPSLOT` / `OP_CALL_RANGE`, eliminating `ZC_MAX_TRACKED_CALLS`, `ir_note_helper_call`, `ir_remove_call_side_entry`, and `idiom_insert_call_side_entry`.
 - Sprint 428: 32-bit decl-init from call/deref/global and global struct return copy whole words.
 - Sprint 429: aarch32 64-bit stack params read at the right caller offset.
 - Sprint 430: .gitignore ignores a stray root file named -.

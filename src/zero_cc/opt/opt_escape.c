@@ -147,11 +147,18 @@ static bool escape_try_promote_malloc(ZeroCCCompiler *c, int call_idx) {
                 ji->op == OP_JMP_INDIRECT) break;
         }
         if (!result_dead) return false;
-        ir_remove_call_side_entry(c, call_idx);
         call_ins->op = OP_NOP;
         call_ins->temp_dest = TEMP_NONE;
         call_ins->temp_src1 = TEMP_NONE;
         call_ins->temp_src2 = TEMP_NONE;
+        for (int k = call_idx + 1; k < count; k++) {
+            Instr *ki = ir_get(c, k);
+            if (!ki || (ki->op != OP_CALL_ARG && ki->op != OP_CALL_FPSLOT && ki->op != OP_CALL_RANGE)) break;
+            ki->op = OP_NOP;
+            ki->temp_dest = TEMP_NONE;
+            ki->temp_src1 = TEMP_NONE;
+            ki->temp_src2 = TEMP_NONE;
+        }
         return true;
     }
 
@@ -273,11 +280,18 @@ static bool escape_try_promote_malloc(ZeroCCCompiler *c, int call_idx) {
     int32_t slot = c->loc.stack_frame;
 
     /* Replace malloc call with OP_NOP */
-    ir_remove_call_side_entry(c, call_idx);
     call_ins->op = OP_NOP;
     call_ins->temp_dest = TEMP_NONE;
     call_ins->temp_src1 = TEMP_NONE;
     call_ins->temp_src2 = TEMP_NONE;
+    for (int k = call_idx + 1; k < count; k++) {
+        Instr *ki = ir_get(c, k);
+        if (!ki || (ki->op != OP_CALL_ARG && ki->op != OP_CALL_FPSLOT && ki->op != OP_CALL_RANGE)) break;
+        ki->op = OP_NOP;
+        ki->temp_dest = TEMP_NONE;
+        ki->temp_src1 = TEMP_NONE;
+        ki->temp_src2 = TEMP_NONE;
+    }
 
     /* Replace MOV_REG r_dest, VREG_0 with OP_LEA r_dest, [rbp - slot] */
     if (mov_dest_idx >= 0) {
@@ -295,11 +309,18 @@ static bool escape_try_promote_malloc(ZeroCCCompiler *c, int call_idx) {
     for (int f = 0; f < free_call_count; f++) {
         int f_idx = free_calls[f];
         Instr *fi = ir_get(c, f_idx);
-        ir_remove_call_side_entry(c, f_idx);
         fi->op = OP_NOP;
         fi->temp_dest = TEMP_NONE;
         fi->temp_src1 = TEMP_NONE;
         fi->temp_src2 = TEMP_NONE;
+        for (int k = f_idx + 1; k < count; k++) {
+            Instr *ki = ir_get(c, k);
+            if (!ki || (ki->op != OP_CALL_ARG && ki->op != OP_CALL_FPSLOT && ki->op != OP_CALL_RANGE)) break;
+            ki->op = OP_NOP;
+            ki->temp_dest = TEMP_NONE;
+            ki->temp_src1 = TEMP_NONE;
+            ki->temp_src2 = TEMP_NONE;
+        }
         if (f_idx > 0) {
             Instr *prev = ir_get(c, f_idx - 1);
             if (prev && (prev->op == OP_MOV_REG || prev->op == OP_MOV)) {

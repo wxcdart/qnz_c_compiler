@@ -35,7 +35,7 @@ static bool cfg_is_terminal(int op) {
         case OP_STACK_ALIGN: case OP_CVTTSD2SI: case OP_CVTSI2SD: case OP_LOAD_16: case OP_LOAD_32: case OP_STORE_BYTE:
         case OP_STORE_16: case OP_STORE_32: case OP_STORE_64: case OP_VLA_ALLOC: case OP_CALLEE_SAVE_STORES: case OP_CALLEE_SAVE_LOADS:
         case OP_ATOMIC_XADD: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL: case OP_ATOMIC_XCHG: case OP_MFENCE: case OP_TRAP:
-        case OP_SEMIHOSTING: case OP_SYSCALL: case OP_CLONE: case OP_CALL_ARG: case OP_VADDSS: case OP_VSUBSS:
+        case OP_SEMIHOSTING: case OP_SYSCALL: case OP_CLONE: case OP_CALL_ARG: case OP_CALL_FPSLOT: case OP_CALL_RANGE: case OP_VADDSS: case OP_VSUBSS:
         case OP_VMULSS: case OP_VDIVSS: case OP_VADDSD: case OP_VSUBSD: case OP_VMULSD: case OP_VDIVSD:
         case OP_VMOV: case OP_VMOVSS: case OP_VMOVSD: case OP_VLOAD: case OP_VSTORE: case OP_VLOADSS:
         case OP_VLOADSD: case OP_VSTORESS: case OP_VSTORESD: case OP_VCVT_SI2SS: case OP_VCVT_SS2SI: case OP_VCVT_SI2SD:
@@ -135,7 +135,7 @@ static bool cfg_is_branch(int op) {
         case OP_LOAD_16: case OP_LOAD_32: case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64:
         case OP_VLA_ALLOC: case OP_CALLEE_SAVE_STORES: case OP_CALLEE_SAVE_LOADS: case OP_ATOMIC_XADD: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:
         case OP_ATOMIC_XCHG: case OP_MFENCE: case OP_TRAP: case OP_SEMIHOSTING: case OP_SYSCALL: case OP_CLONE:
-        case OP_CALL_ARG: case OP_VADDSS: case OP_VSUBSS: case OP_VMULSS: case OP_VDIVSS: case OP_VADDSD:
+        case OP_CALL_ARG: case OP_CALL_FPSLOT: case OP_CALL_RANGE: case OP_VADDSS: case OP_VSUBSS: case OP_VMULSS: case OP_VDIVSS: case OP_VADDSD:
         case OP_VSUBSD: case OP_VMULSD: case OP_VDIVSD: case OP_VMOV: case OP_VMOVSS: case OP_VMOVSD:
         case OP_VLOAD: case OP_VSTORE: case OP_VLOADSS: case OP_VLOADSD: case OP_VSTORESS: case OP_VSTORESD:
         case OP_VCVT_SI2SS: case OP_VCVT_SS2SI: case OP_VCVT_SI2SD: case OP_VCVT_SD2SI: case OP_VCMPSS: case OP_VCMPSD:

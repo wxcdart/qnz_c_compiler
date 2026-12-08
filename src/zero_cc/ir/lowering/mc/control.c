@@ -67,7 +67,7 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
             }
 
             case OP_CALL:
-                emit_mc_call(c, i, instr, spill_base_offset, &call_idx);
+                emit_mc_call(c, i, instr, spill_base_offset);
                 break;
 
             case OP_NOT:

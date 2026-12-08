@@ -1837,8 +1837,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             bool unnamed_wide_vec = arg_struct_sz >= 32 && is_callee_variadic &&
                                     (param_idx > named_params);
             bool reg_path = width_in_reg && !unnamed_wide_vec &&
-                            (*fp_stream) < fp_regs_avail && (*fp_arg_idx) < 16 &&
-                            c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS;
+                            (*fp_stream) < fp_regs_avail && (*fp_arg_idx) < 16;
             /* Only widths the enabled ISAs hold in one register
              * take this path: an un-enabled width (e.g. __m512
              * under `#pragma GCC target` without -mavx512f)
@@ -2021,8 +2020,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                          (arg_struct_sz == 64 && c->tgt.has_avx512f)) && !callee_is_ms_abi &&
         zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
         !(arg_struct_sz >= 32 && is_callee_variadic && param_idx > named_params) &&
-        (*fp_stream) < fp_regs_avail && (*fp_arg_idx) < 16 &&
-        c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
+        (*fp_stream) < fp_regs_avail && (*fp_arg_idx) < 16) {
         TypeInfo *vti_a = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
         bool is_vec_a = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
                          zero_cc_type_is_vector(&arg_struct_sym->type)) ||
@@ -3288,18 +3286,15 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
             }
 
-            /* Record float spill offsets for this call (INCLUDING the
-             * stack-passed FP args, index >= fp_arg_reg_count - the call
-             * site pushes them from these slots). */
-            if (c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
-                int cidx = c->lowering.ir_ctx.call_count++;
-                c->lowering.ir_ctx.call_fp_spill_counts[cidx] = fp_arg_idx;
-                c->lowering.ir_ctx.call_range_counts[cidx] = mem_arg_range_pending ? mem_arg_range_count : 0;
-                c->lowering.ir_ctx.call_range_offs[cidx] = mem_arg_range_pending ? mem_arg_range_off : 0;
-                c->lowering.ir_ctx.call_range_pos[cidx] = mem_arg_range_pending ? mem_arg_range_pos : 0;
-                for (int f = 0; f < fp_arg_idx && f < 16; f++) {
-                    c->lowering.ir_ctx.call_fp_spills[cidx][f] = fp_spill_offsets[f];
-                }
+            /* Record float spill offsets and range memory-arg metadata in-stream
+             * via OP_CALL_FPSLOT / OP_CALL_RANGE after OP_CALL + OP_CALL_ARG. */
+            for (int f = 0; f < fp_arg_idx && f < 16; f++) {
+                ir_emit_call_fpslot(c, (uint8_t)((fp_spill_offsets[f] >> 24) & 0xFF),
+                                    fp_spill_offsets[f] & ZC_FPSLOT_OFF_MASK);
+            }
+            if (mem_arg_range_pending && mem_arg_range_count > 0) {
+                ir_emit_call_range(c, (uint8_t)mem_arg_range_pos,
+                                   (int16_t)mem_arg_range_count, mem_arg_range_off);
             }
 
             {

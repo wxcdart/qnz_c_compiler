@@ -510,6 +510,8 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_CALLEE_SAVE_STORES: return "CALLEE_SAVE_STORES";
         case OP_CALLEE_SAVE_LOADS: return "CALLEE_SAVE_LOADS";
         case OP_CALL_ARG: return "CALL_ARG";
+        case OP_CALL_FPSLOT: return "CALL_FPSLOT";
+        case OP_CALL_RANGE: return "CALL_RANGE";
         case OP_TLS_LEA: return "TLS_LEA";
         case OP__COUNT: break;
     }

@@ -44,7 +44,7 @@ static inline bool ir_opcode_is_float(Opcode op) {
         case OP_DEREF: case OP_LOAD_BYTE: case OP_CMP_ZERO: case OP_STACK_ALIGN: case OP_LOAD_16: case OP_LOAD_32:
         case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64: case OP_VLA_ALLOC: case OP_CALLEE_SAVE_STORES:
         case OP_CALLEE_SAVE_LOADS: case OP_ATOMIC_XADD: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL: case OP_ATOMIC_XCHG: case OP_MFENCE:
-        case OP_TRAP: case OP_SEMIHOSTING: case OP_SYSCALL: case OP_CLONE: case OP_CALL_ARG: case OP_VMOV:
+        case OP_TRAP: case OP_SEMIHOSTING: case OP_SYSCALL: case OP_CLONE: case OP_CALL_ARG: case OP_CALL_FPSLOT: case OP_CALL_RANGE: case OP_VMOV:
         case OP_VLOAD: case OP_VSTORE: case OP_VAND: case OP_VOR: case OP_VXOR: case OP_VSHUF:
         case OP_VANDN: case OP_VORPS: case OP_VSUBPS: case OP_VMULPS: case OP_VADDPS: case OP_VDIVPS:
         case OP_VSUBPD: case OP_VMULPD: case OP_VADDPD: case OP_VDIVPD: case OP_VMOVAPS: case OP_VMOVAPD:
@@ -281,7 +281,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_LOAD_16: case OP_LOAD_32: case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64:
         case OP_VLA_ALLOC: case OP_CALLEE_SAVE_STORES: case OP_CALLEE_SAVE_LOADS: case OP_ATOMIC_XADD: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:
         case OP_ATOMIC_XCHG: case OP_MFENCE: case OP_TRAP: case OP_SEMIHOSTING: case OP_SYSCALL: case OP_CLONE:
-        case OP_CALL_ARG: case OP_VADDSS: case OP_VSUBSS: case OP_VMULSS: case OP_VDIVSS: case OP_VADDSD:
+        case OP_CALL_ARG: case OP_CALL_FPSLOT: case OP_CALL_RANGE: case OP_VADDSS: case OP_VSUBSS: case OP_VMULSS: case OP_VDIVSS: case OP_VADDSD:
         case OP_VSUBSD: case OP_VMULSD: case OP_VDIVSD: case OP_VMOVSS: case OP_VMOVSD: case OP_VLOADSS:
         case OP_VLOADSD: case OP_VSTORESS: case OP_VSTORESD: case OP_VCVT_SI2SS: case OP_VCVT_SS2SI: case OP_VCVT_SI2SD:
         case OP_VCVT_SD2SI: case OP_VCMPSS: case OP_VCMPSD: case OP_KMOVW_TO_K1: case OP_KMOVW_FROM_K1: case OP_KMOVW_TO_K:
@@ -379,7 +379,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_LOAD_16: case OP_LOAD_32: case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64:
         case OP_VLA_ALLOC: case OP_CALLEE_SAVE_STORES: case OP_CALLEE_SAVE_LOADS: case OP_ATOMIC_XADD: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:
         case OP_ATOMIC_XCHG: case OP_MFENCE: case OP_TRAP: case OP_SEMIHOSTING: case OP_SYSCALL: case OP_CLONE:
-        case OP_CALL_ARG: case OP_VADDSS: case OP_VSUBSS: case OP_VMULSS: case OP_VDIVSS: case OP_VADDSD:
+        case OP_CALL_ARG: case OP_CALL_FPSLOT: case OP_CALL_RANGE: case OP_VADDSS: case OP_VSUBSS: case OP_VMULSS: case OP_VDIVSS: case OP_VADDSD:
         case OP_VSUBSD: case OP_VMULSD: case OP_VDIVSD: case OP_VMOV: case OP_VMOVSS: case OP_VMOVSD:
         case OP_VLOAD: case OP_VSTORE: case OP_VLOADSS: case OP_VLOADSD: case OP_VSTORESS: case OP_VSTORESD:
         case OP_VCVT_SI2SS: case OP_VCVT_SS2SI: case OP_VCVT_SI2SD: case OP_VCVT_SD2SI: case OP_VCMPSS: case OP_VCMPSD:
@@ -508,7 +508,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_CALL: case OP_CALL_INDIRECT: case OP_SYSCALL: case OP_CLONE:
             return IR_OPF_CALL;
-        case OP_CALL_ARG: return IR_OPF_CALL_ARG;
+        case OP_CALL_ARG: case OP_CALL_FPSLOT: case OP_CALL_RANGE: return IR_OPF_CALL_ARG;
 
         case OP_ATOMIC_XADD: case OP_ATOMIC_OR: case OP_ATOMIC_AND:
         case OP_ATOMIC_XOR: case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:

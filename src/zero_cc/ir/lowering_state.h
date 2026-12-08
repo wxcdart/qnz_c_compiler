@@ -29,25 +29,11 @@ typedef struct {
 #define ZC_FPSLOT_V128 1
 #define ZC_FPSLOT_V256 2
 #define ZC_FPSLOT_V512 3
-/* Per-function cap on calls tracked in the call side tables below. */
-#define ZC_MAX_TRACKED_CALLS 2048
 
 typedef struct {
     TempVar temp_vars[256];
     size_t temp_var_count;
     int next_temp_id;
-
-    /* Float argument spill offsets per call index (indices beyond the FP
-     * register count are the stack-passed FP args, pushed by the call site) */
-    int32_t call_fp_spills[ZC_MAX_TRACKED_CALLS][16];
-    int call_fp_spill_counts[ZC_MAX_TRACKED_CALLS];
-    /* Sprint 158 x86-64: per-call range memory-arg (is_fp=4, a >16B
-     * struct arg larger than the inline chunk cap): first caller-stack
-     * slot, 8-byte chunk count, and the source frame-buffer offset. */
-    int call_range_counts[ZC_MAX_TRACKED_CALLS];
-    int32_t call_range_offs[ZC_MAX_TRACKED_CALLS];
-    int call_range_pos[ZC_MAX_TRACKED_CALLS];
-    int call_count;
 } IREmitterContext;
 
 /* VLA State - Hybrid VLA enforcement (single-scope, no nested, no loops) */

@@ -37,7 +37,7 @@ int assign_emit_128_divmod(ZeroCCCompiler *c, int a, int b,
         zfn->is_variadic = false;
     }
     ir_emit_call(c, fn);
-    ir_note_helper_call(c);
+
     int at[4] = {alo, ahi, blo, bhi};
     if (ir_get_count(c) > 0) {
         Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
@@ -79,7 +79,7 @@ int assign_emit_128_var_shift(ZeroCCCompiler *c, int a, int cnt,
         zfn->is_variadic = false;
     }
     ir_emit_call(c, fn);
-    ir_note_helper_call(c);
+
     int at[3] = {alo, ahi, cnt};
     if (ir_get_count(c) > 0) {
         Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];

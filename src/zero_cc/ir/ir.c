@@ -785,6 +785,10 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
                            break;
             case OP_CALL_ARG: fprintf(f, "CALL_ARG r%u (is_fp=%u, stack_pos=%u)", instr->temp_src1, instr->cond, instr->width);
                               break;
+            case OP_CALL_FPSLOT: fprintf(f, "CALL_FPSLOT kind=%u off=%lld", instr->cond, (long long)instr->imm64);
+                                 break;
+            case OP_CALL_RANGE: fprintf(f, "CALL_RANGE pos=%u count=%d off=%lld", instr->width, (int)instr->imm, (long long)instr->imm64);
+                                break;
             case OP_STORE_BYTE: fprintf(f, "STORE_BYTE [fp%+d], r%u", (int)instr->imm, instr->temp_src1);
                                 break;
             case OP_STORE_16: fprintf(f, "STORE_16 [fp%+d], r%u", (int)instr->imm, instr->temp_src1);
@@ -822,6 +826,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
          * raw. OP_OVF_TRAP reuses the field as CHECK metadata. Ops that
          * reuse .width for call/asm payload metadata are excluded. */
         if (instr->width != 0 && instr->op != OP_CALL && instr->op != OP_CALL_ARG &&
+            instr->op != OP_CALL_FPSLOT && instr->op != OP_CALL_RANGE &&
             instr->op != OP_ASM && instr->op != OP_ASM_ARG) {
             fprintf(f, " [w=%u]", instr->width);
         }
@@ -854,32 +859,32 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
     }
 }
 
-void ir_note_helper_call(ZeroCCCompiler *c) {
-    IREmitterContext *ctx = &c->lowering.ir_ctx;
-    if (ctx->call_count >= ZC_MAX_TRACKED_CALLS) return;
-    int cidx = ctx->call_count++;
-    memset(ctx->call_fp_spills[cidx], 0, sizeof ctx->call_fp_spills[cidx]);
-    ctx->call_fp_spill_counts[cidx] = 0;
-    ctx->call_range_counts[cidx] = 0;
-    ctx->call_range_offs[cidx] = 0;
-    ctx->call_range_pos[cidx] = 0;
-}
-
-void ir_remove_call_side_entry(ZeroCCCompiler *c, int ri) {
-    IREmitterContext *ctx = &c->lowering.ir_ctx;
-    int ordinal = 0;
-    int n = (int)ir_get_count(c);
-    for (int i = 0; i < ri && i < n; i++) {
-        const Instr *in = ir_get(c, i);
-        if (in && in->op == OP_CALL) ordinal++;
+void ir_call_meta_collect(const ZeroCCCompiler *c, size_t call_idx, IRCallMeta *out) {
+    memset(out, 0, sizeof(*out));
+    if (!c) return;
+    const Instr *buf = ir_get_buffer(c);
+    if (!buf) return;
+    size_t n = ir_get_count(c);
+    size_t k = call_idx + 1;
+    while (k < n && buf[k].op == OP_CALL_ARG) {
+        k++;
     }
-    if (ordinal >= ctx->call_count) return;
-    for (int k = ordinal; k + 1 < ctx->call_count; k++) {
-        memcpy(ctx->call_fp_spills[k], ctx->call_fp_spills[k + 1], sizeof ctx->call_fp_spills[k]);
-        ctx->call_fp_spill_counts[k] = ctx->call_fp_spill_counts[k + 1];
-        ctx->call_range_counts[k] = ctx->call_range_counts[k + 1];
-        ctx->call_range_offs[k] = ctx->call_range_offs[k + 1];
-        ctx->call_range_pos[k] = ctx->call_range_pos[k + 1];
+    while (k < n) {
+        const Instr *in = &buf[k];
+        if (in->op == OP_CALL_FPSLOT) {
+            if (out->fp_count < 16) {
+                out->fp_offsets[out->fp_count] = (int32_t)in->imm64;
+                out->fp_kinds[out->fp_count] = in->cond;
+                out->fp_count++;
+            }
+            k++;
+        } else if (in->op == OP_CALL_RANGE) {
+            out->range_pos = (int)in->width;
+            out->range_count = (int)in->imm;
+            out->range_off = (int32_t)in->imm64;
+            k++;
+        } else {
+            break;
+        }
     }
-    ctx->call_count--;
 }

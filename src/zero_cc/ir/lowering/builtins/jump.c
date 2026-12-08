@@ -163,12 +163,9 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     ir_emit_call_arg(c, (uint32_t)all_arg_temps[a], all_arg_is_fp[a], all_arg_stack_pos[a]);
                 }
             }
-            if (c->lowering.ir_ctx.call_count < ZC_MAX_TRACKED_CALLS) {
-                int cidx = c->lowering.ir_ctx.call_count++;
-                c->lowering.ir_ctx.call_fp_spill_counts[cidx] = fp_arg_idx;
-                for (int f = 0; f < fp_arg_idx && f < 16; f++) {
-                    c->lowering.ir_ctx.call_fp_spills[cidx][f] = fp_spill_offsets[f];
-                }
+            for (int f = 0; f < fp_arg_idx && f < 16; f++) {
+                ir_emit_call_fpslot(c, (uint8_t)((fp_spill_offsets[f] >> 24) & 0xFF),
+                                    fp_spill_offsets[f] & ZC_FPSLOT_OFF_MASK);
             }
             /* Result: mirror the direct-call path's materialization. */
             ZeroCCType call_ret = apply_ret;

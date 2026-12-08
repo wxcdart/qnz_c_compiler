@@ -431,7 +431,7 @@ bool opt_sccp(ZeroCCCompiler *c) {
                 Instr *ins = ir_get(c, i);
                 if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
                 if (ins->op == OP_LABEL) continue;
-                if (ins->op == OP_CALL) ir_remove_call_side_entry(c, (int)i);
+
                 ins->op = OP_NOP;
                 ins->temp_dest = TEMP_NONE;
                 ins->temp_src1 = TEMP_NONE;

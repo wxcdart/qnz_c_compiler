@@ -657,7 +657,8 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
          * OP_SYSCALL/OP_CLONE; they are skipped here and handled when that
          * call instruction is processed. OP_ASM_ARG/OP_ASM_LABEL are the
          * same for OP_ASM (Sprint 154). */
-        if (instr->op == OP_CALL_ARG || instr->op == OP_ASM_ARG ||
+        if (instr->op == OP_CALL_ARG || instr->op == OP_CALL_FPSLOT ||
+            instr->op == OP_CALL_RANGE || instr->op == OP_ASM_ARG ||
             instr->op == OP_ASM_LABEL) {
             continue;
         }

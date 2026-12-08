@@ -9,24 +9,23 @@
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/isa/isa_backend_simd256.h"
 
-/* x86: should a vzeroupper precede call number cidx of this function? Yes when
- * the function wrote YMM/ZMM state and the call passes no YMM/ZMM argument
- * (vzeroupper would destroy it). Needs the call side table, so calls beyond
- * its cap are left alone (always safe). */
-bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, int cidx) {
-    if (!c->lowering.fn_dirty_upper) return false;
-    if (cidx < 0 || cidx >= ZC_MAX_TRACKED_CALLS || cidx >= c->lowering.ir_ctx.call_count) return false;
-    int n = c->lowering.ir_ctx.call_fp_spill_counts[cidx];
-    for (int f = 0; f < n && f < 16; f++) {
-        int kind = c->lowering.ir_ctx.call_fp_spills[cidx][f] >> 24;
+/* x86: should a vzeroupper precede this call? Yes when the function wrote
+ * YMM/ZMM state and the call passes no YMM/ZMM argument (vzeroupper would
+ * destroy it). */
+bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, const IRCallMeta *meta) {
+    if (!c->lowering.fn_dirty_upper || !meta) return false;
+    for (int f = 0; f < meta->fp_count && f < 16; f++) {
+        int kind = meta->fp_kinds[f];
         if (kind == ZC_FPSLOT_V256 || kind == ZC_FPSLOT_V512) return false;
     }
     return true;
 }
 
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
-                  int32_t spill_base_offset, int *call_idx) {
-    if (!c->asm_st.emit && (BE(c)->simd256 && BE(c)->simd256->emit_v256_zeroupper) && zc_call_wants_vzeroupper(c, *call_idx))
+                  int32_t spill_base_offset) {
+    IRCallMeta meta;
+    ir_call_meta_collect(c, i, &meta);
+    if (!c->asm_st.emit && (BE(c)->simd256 && BE(c)->simd256->emit_v256_zeroupper) && zc_call_wants_vzeroupper(c, &meta))
         BE(c)->simd256->emit_v256_zeroupper(c);
     /* Extract function name from imm64 (stored as pointer during lowering) */
     const char *fn_name = (const char *)(intptr_t)instr->imm64;
@@ -132,22 +131,21 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
      * bytes (mispassing every float arg on 7+ int args). The
      * -S path (x86_emit_call_asm & co) emits FP args first for
      * the same reason. */
-    int cidx = *call_idx;
-    bool have_fp_table = (cidx < c->lowering.ir_ctx.call_count);
+    bool have_fp_table = (meta.fp_count > 0);
     if (have_fp_table && !is_ms_call) {
-        int fp_count = c->lowering.ir_ctx.call_fp_spill_counts[cidx];
+        int fp_count = meta.fp_count;
         int fp_reg_cap = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
         for (int f = 0; f < fp_count && f < fp_reg_cap; f++) {
-            int32_t spill_raw = c->lowering.ir_ctx.call_fp_spills[cidx][f];
-            int32_t spill_off = spill_raw & ZC_FPSLOT_OFF_MASK;
+            int32_t spill_off = meta.fp_offsets[f];
+            uint8_t vkind = meta.fp_kinds[f];
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);
             if (fp_arg_reg < 0) fp_arg_reg = f;
             /* Load FP arg from stack slot into FP register */
-            if ((spill_raw >> 24) == ZC_FPSLOT_V512 && (BE(c)->avx512 && BE(c)->avx512->emit_v512_load)) {
+            if (vkind == ZC_FPSLOT_V512 && (BE(c)->avx512 && BE(c)->avx512->emit_v512_load)) {
                 BE(c)->avx512->emit_v512_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
-            } else if ((spill_raw >> 24) == ZC_FPSLOT_V256 && (BE(c)->simd256 && BE(c)->simd256->emit_v256_load)) {
+            } else if (vkind == ZC_FPSLOT_V256 && (BE(c)->simd256 && BE(c)->simd256->emit_v256_load)) {
                 BE(c)->simd256->emit_v256_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
-            } else if ((spill_raw >> 24) == ZC_FPSLOT_V128 && (BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
+            } else if (vkind == ZC_FPSLOT_V128 && (BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
                 BE(c)->simd128->emit_vload(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             } else if (BE(c)->core.emit_load_fp) {
                 BE(c)->core.emit_load_fp(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
@@ -214,7 +212,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             }
         }
     }
-    (*call_idx)++;
+
 
     /* Stack args: everything the lowering marked stack_pos < 255
      * (integer args beyond the GP registers, FP args beyond the
@@ -237,16 +235,9 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
      * is loaded from the frame buffer at -range_off. The span
      * can far exceed the per-slot tables, so it is handled in
      * the push loop without a table entry. */
-    /* NOTE: *call_idx was already incremented above (before the
-     * stack-arg section) - this call's ir_ctx slot is
-     * *call_idx - 1. */
-    int range_cidx = *call_idx - 1;
-    int range_count = (range_cidx >= 0 && range_cidx < c->lowering.ir_ctx.call_count)
-                      ? c->lowering.ir_ctx.call_range_counts[range_cidx] : 0;
-    int range_pos = (range_cidx >= 0 && range_cidx < c->lowering.ir_ctx.call_count)
-                    ? c->lowering.ir_ctx.call_range_pos[range_cidx] : 0;
-    int32_t range_off = (range_cidx >= 0 && range_cidx < c->lowering.ir_ctx.call_count)
-                        ? c->lowering.ir_ctx.call_range_offs[range_cidx] : 0;
+    int range_count = meta.range_count;
+    int range_pos = meta.range_pos;
+    int32_t range_off = meta.range_off;
     if (total_arg_count > 0) {
         n_stack = 0;
         int fp_seen = 0;
@@ -323,7 +314,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                  * arg's reload temp). */
                 if (have_fp_table) {
                     int f = stack_meta_fp[pos];
-                    int32_t fslot = c->lowering.ir_ctx.call_fp_spills[cidx][f] & ZC_FPSLOT_OFF_MASK;
+                    int32_t fslot = meta.fp_offsets[f];
                     if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -fslot, extra_sp));
                     r = BE(c)->scratch_reg1;
                 } else {

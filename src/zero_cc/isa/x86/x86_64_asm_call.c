@@ -12,7 +12,7 @@
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/isa/isa_backend_simd256.h"
-bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, int cidx);
+bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, const IRCallMeta *meta);
 
 /* OS syscall (GAS text form). See x86_emit_syscall in x86_64.c for the
  * SysV register mapping (eax=number, rdi/rsi/rdx/r10/r8/r9=args 1-6) and
@@ -62,7 +62,7 @@ void x86_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *arg_temps
 
 /* CALL - Full x86-64 ABI compliance */
 void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, int *arg_temps, int *is_fp, int *stack_pos, FILE *out) {
-    if (c->asm_st.call_seq > 0 && zc_call_wants_vzeroupper(c, c->asm_st.call_seq - 1))
+    if (zc_call_wants_vzeroupper(c, (const IRCallMeta *)c->asm_st.cur_call_meta))
         fprintf(out, "\tvzeroupper\n");
     /* x86-64 System V ABI argument registers */
     static const char *int_arg_regs[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
@@ -187,12 +187,12 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
      * entries (frame load + push per chunk). */
     int range_count = 0, range_pos = 0;
     int32_t range_off = 0;
-    if (c->asm_st.call_seq > 0) {
-        int cidx = c->asm_st.call_seq - 1;
-        if (cidx < ZC_MAX_TRACKED_CALLS && cidx < c->lowering.ir_ctx.call_count) {
-            range_count = c->lowering.ir_ctx.call_range_counts[cidx];
-            range_pos = c->lowering.ir_ctx.call_range_pos[cidx];
-            range_off = c->lowering.ir_ctx.call_range_offs[cidx];
+    {
+        const IRCallMeta *meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
+        if (meta) {
+            range_count = meta->range_count;
+            range_pos = meta->range_pos;
+            range_off = meta->range_off;
         }
     }
     if (range_count > 0 && range_pos + range_count > n_stack)
@@ -356,32 +356,33 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
             }
         }
         /* 3. Vector args (SysV: whole __m128 in one XMM register): the
-         * lowering recorded the 16-byte frame slot in the call side table;
+         * lowering recorded the 16-byte frame slot in OP_CALL_FPSLOT;
          * the 8-byte scalar move above only set the low half. */
-        if (c->asm_st.call_seq > 0 && c->asm_st.call_seq - 1 < ZC_MAX_TRACKED_CALLS &&
-            c->asm_st.call_seq - 1 < c->lowering.ir_ctx.call_count && BE(c)->simd128->emit_vload_asm) {
-            int vcidx = c->asm_st.call_seq - 1;
-            int vcnt = c->lowering.ir_ctx.call_fp_spill_counts[vcidx];
-            for (int f = 0; f < vcnt && f < 8; f++) {
-                int32_t raw = c->lowering.ir_ctx.call_fp_spills[vcidx][f];
-                int vkind = raw >> 24;
-                if (vkind != ZC_FPSLOT_V128 && vkind != ZC_FPSLOT_V256 && vkind != ZC_FPSLOT_V512) continue;
-                int vreg = backend_get_fp_arg_reg(BE(c), f);
-                if (vreg < 0) vreg = f;
-                if (vkind == ZC_FPSLOT_V512) {
-                    if (BE(c)->avx512->emit_v512_load_asm)
-                        BE(c)->avx512->emit_v512_load_asm(c, vreg, zero_cc_frame_base_reg(c),
-                                                  zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
-                    continue;
+        {
+            const IRCallMeta *meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
+            if (meta && BE(c)->simd128->emit_vload_asm) {
+                int vcnt = meta->fp_count;
+                for (int f = 0; f < vcnt && f < 8; f++) {
+                    int32_t off = meta->fp_offsets[f];
+                    int vkind = meta->fp_kinds[f];
+                    if (vkind != ZC_FPSLOT_V128 && vkind != ZC_FPSLOT_V256 && vkind != ZC_FPSLOT_V512) continue;
+                    int vreg = backend_get_fp_arg_reg(BE(c), f);
+                    if (vreg < 0) vreg = f;
+                    if (vkind == ZC_FPSLOT_V512) {
+                        if (BE(c)->avx512->emit_v512_load_asm)
+                            BE(c)->avx512->emit_v512_load_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                                      zero_cc_frame_disp_at(c, -off, extra_sp), out);
+                        continue;
+                    }
+                    if (vkind == ZC_FPSLOT_V256) {
+                        if (BE(c)->simd256->emit_v256_load_asm)
+                            BE(c)->simd256->emit_v256_load_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                                      zero_cc_frame_disp_at(c, -off, extra_sp), out);
+                        continue;
+                    }
+                    BE(c)->simd128->emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
+                                          zero_cc_frame_disp_at(c, -off, extra_sp), out);
                 }
-                if (vkind == ZC_FPSLOT_V256) {
-                    if (BE(c)->simd256->emit_v256_load_asm)
-                        BE(c)->simd256->emit_v256_load_asm(c, vreg, zero_cc_frame_base_reg(c),
-                                                  zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
-                    continue;
-                }
-                BE(c)->simd128->emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
-                                      zero_cc_frame_disp_at(c, -(raw & ZC_FPSLOT_OFF_MASK), extra_sp), out);
             }
         }
     }

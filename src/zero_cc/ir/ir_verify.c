@@ -199,9 +199,9 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
         size_t owner_end = 0;   /* index one past the last arg slot of the last call */
         for (size_t i = 0; i < n; i++) {
             const Instr *in = &buf[i];
-            if (in->op == OP_CALL_ARG) {
+            if (in->op == OP_CALL_ARG || in->op == OP_CALL_FPSLOT || in->op == OP_CALL_RANGE) {
                 if (i >= owner_end)
-                    REPORT(i, ZC_V_CALL_ARG_ORPHAN, ZC_VSLOT_NONE, "CALL_ARG is not owned by a preceding CALL");
+                    REPORT(i, ZC_V_CALL_ARG_ORPHAN, ZC_VSLOT_NONE, "%s is not owned by a preceding CALL", ir_opcode_name((Opcode)in->op));
                 continue;
             }
             if (in->op == OP_SYSCALL || in->op == OP_CLONE) {
@@ -226,7 +226,10 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
             if (got != want)
                 REPORT(i, ZC_V_CALL_ARGS, ZC_VSLOT_DEST, "CALL: %u arguments need %u CALL_ARG instructions, found %u",
                        (unsigned)cnt, (unsigned)want, (unsigned)got);
-            owner_end = i + 1 + (got < want ? got : want);
+            size_t meta_end = i + 1 + (got < want ? got : want);
+            while (meta_end < n && (buf[meta_end].op == OP_CALL_FPSLOT || buf[meta_end].op == OP_CALL_RANGE))
+                meta_end++;
+            owner_end = meta_end;
         }
     }
 

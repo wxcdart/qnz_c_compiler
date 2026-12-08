@@ -158,7 +158,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
     for (size_t i = 0; i < count; i++) {
         const Instr *instr = &instrs[i];
         if (instr->op == OP_DEAD || instr->op == OP_NOP ||
-            instr->op == OP_CALL_ARG || instr->op == OP_ASM_ARG ||
+            instr->op == OP_CALL_ARG || instr->op == OP_CALL_FPSLOT ||
+            instr->op == OP_CALL_RANGE || instr->op == OP_ASM_ARG ||
             instr->op == OP_ASM_LABEL) {
             continue;
         }

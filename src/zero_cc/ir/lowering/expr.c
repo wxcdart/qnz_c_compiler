@@ -287,15 +287,7 @@ static void zc_register_half_helper(ZeroCCCompiler *c, const char *fn) {
 /* Note a helper OP_CALL whose single argument is an FP value spilled
  * to `slot` (the __divdc3 side-table shape). */
 static void zc_note_fp_arg_helper_call(ZeroCCCompiler *c, int32_t slot) {
-    IREmitterContext *ctx = &c->lowering.ir_ctx;
-    if (ctx->call_count >= ZC_MAX_TRACKED_CALLS) return;
-    int cidx = ctx->call_count++;
-    memset(ctx->call_fp_spills[cidx], 0, sizeof ctx->call_fp_spills[cidx]);
-    ctx->call_fp_spills[cidx][0] = slot;
-    ctx->call_fp_spill_counts[cidx] = 1;
-    ctx->call_range_counts[cidx] = 0;
-    ctx->call_range_offs[cidx] = 0;
-    ctx->call_range_pos[cidx] = 0;
+    ir_emit_call_fpslot(c, (uint8_t)((slot >> 24) & 0xFF), slot & ZC_FPSLOT_OFF_MASK);
 }
 
 /* sNaN preservation at the _Float16 boundary, mirroring the float
@@ -596,15 +588,9 @@ static void zc_f128_spill_quads(ZeroCCCompiler *c, const int *addrs, int nq,
 }
 
 static void zc_f128_note_call(ZeroCCCompiler *c, const int32_t *slots, int nfp) {
-    IREmitterContext *ctx = &c->lowering.ir_ctx;
-    if (ctx->call_count >= ZC_MAX_TRACKED_CALLS) return;
-    int cidx = ctx->call_count++;
-    memset(ctx->call_fp_spills[cidx], 0, sizeof ctx->call_fp_spills[cidx]);
-    for (int h = 0; h < nfp && h < 16; h++) ctx->call_fp_spills[cidx][h] = slots[h];
-    ctx->call_fp_spill_counts[cidx] = nfp;
-    ctx->call_range_counts[cidx] = 0;
-    ctx->call_range_offs[cidx] = 0;
-    ctx->call_range_pos[cidx] = 0;
+    for (int h = 0; h < nfp && h < 16; h++) {
+        ir_emit_call_fpslot(c, (uint8_t)((slots[h] >> 24) & 0xFF), slots[h] & ZC_FPSLOT_OFF_MASK);
+    }
 }
 
 /* Patch the just-emitted OP_CALL (counted args already in place). */
@@ -812,7 +798,7 @@ int zc_emit_f128_from_int(ZeroCCCompiler *c, int int_temp, const TypeInfo *src_t
     zc_register_half_helper(c, fn);
     ir_emit_call(c, fn);
     zc_f128_patch_call(c, 1, arg, TEMP_NONE, 0, 0);
-    ir_note_helper_call(c);
+
     return zc_f128_collect_result(c);
 }
 
@@ -1179,7 +1165,7 @@ static int zc_emit_dec_from_int(ZeroCCCompiler *c, int int_temp,
     zc_register_half_helper(c, ifn);
     ir_emit_call(c, ifn);
     zc_f128_patch_call(c, 1, arg, TEMP_NONE, 0, 0);
-    ir_note_helper_call(c);
+
     return zc_dec_collect(c, width);
 }
 

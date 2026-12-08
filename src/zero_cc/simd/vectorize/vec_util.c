@@ -37,7 +37,7 @@ bool instr_writes_temp(const Instr *ins, uint32_t t) {
     if (!ins || t == TEMP_NONE) return false;
     if (ins->op == OP_NOP || ins->op == OP_DEAD ||
         ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
-        ins->op == OP_CALL_ARG || ins->op == OP_SYSCALL ||
+        ins->op == OP_CALL_ARG || ins->op == OP_CALL_FPSLOT || ins->op == OP_CALL_RANGE || ins->op == OP_SYSCALL ||
         ins->op == OP_CLONE || ins->op == OP_ASM ||
         ins->op == OP_ASM_ARG || ins->op == OP_ASM_LABEL ||
         ins->op == OP_OVF_TRAP) {

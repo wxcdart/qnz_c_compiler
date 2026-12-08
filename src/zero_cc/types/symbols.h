@@ -102,10 +102,8 @@ typedef struct ZeroCCDiagState {
 typedef struct ZeroCCAsmState {
     bool emit;                             /* Emit assembly (-S flag) */
     FILE *out;                             /* Assembly output file (NULL = stdout) */
-    /* AOT text path: OP_CALL sequence counter for the current function's
-     * emit pass - indexes the lowering ir_ctx per-call tables
-     * (call_fp_spills / call_range_*) that the call emitters read. */
-    int call_seq;
+    /* Current OP_CALL metadata (IRCallMeta *) during -S emission. */
+    const void *cur_call_meta;
     uint32_t san_check_seq;
     /* GNU __asm__ statement payloads (Sprint 135): the parser appends one
      * ZeroCCAsmStmt per non-empty template; NODE_ASM.int_val indexes this

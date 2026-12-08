@@ -115,6 +115,19 @@ const IRAsmArgs *ir_asm_args_collect(const ZeroCCCompiler *c,
                                      size_t instr_index,
                                      IRAsmArgs *out);
 
+/* Per-call metadata collected from OP_CALL_FPSLOT and OP_CALL_RANGE
+ * pseudo-instructions following OP_CALL (and its OP_CALL_ARG run). */
+typedef struct {
+    int32_t fp_offsets[16];
+    uint8_t fp_kinds[16];
+    int fp_count;
+    int range_count;
+    int32_t range_off;
+    int range_pos;
+} IRCallMeta;
+
+void ir_call_meta_collect(const ZeroCCCompiler *c, size_t call_idx, IRCallMeta *out);
+
 /* Opcode definitions - 51 opcodes */
 typedef enum {
     /* Data Movement (10) */
@@ -773,6 +786,8 @@ typedef enum {
     OP_FLD_M64REAL,    /* fld m64real [fp + offset]: load 64-bit double as 80-bit */
     OP_FSTP_M64REAL,   /* fstp m64real [fp + offset]: store ST0 as 64-bit double */
     OP_FSTP_M80REAL,   /* fstp m80real [fp + offset]: store ST0 as 80-bit extended */
+    OP_CALL_FPSLOT,    /* Call FP/vector arg spill slot: cond = kind (0=scalar, ZC_FPSLOT_V128/V256/V512), imm64 = positive frame offset */
+    OP_CALL_RANGE,     /* Call range memory arg: width = range_pos, imm = range_count, imm64 = range_off */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -1002,7 +1017,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_CVTSI2SD: case OP_LOAD_16: case OP_LOAD_32: case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32:
         case OP_STORE_64: case OP_VLA_ALLOC: case OP_CALLEE_SAVE_STORES: case OP_CALLEE_SAVE_LOADS: case OP_ATOMIC_XADD: case OP_ATOMIC_CMPXCHG:
         case OP_ATOMIC_CMPXCHG_BOOL: case OP_ATOMIC_XCHG: case OP_MFENCE: case OP_TRAP: case OP_SEMIHOSTING: case OP_SYSCALL:
-        case OP_CLONE: case OP_CALL_ARG: case OP_VADDSS: case OP_VSUBSS: case OP_VMULSS: case OP_VDIVSS:
+        case OP_CLONE: case OP_CALL_ARG: case OP_CALL_FPSLOT: case OP_CALL_RANGE: case OP_VADDSS: case OP_VSUBSS: case OP_VMULSS: case OP_VDIVSS:
         case OP_VADDSD: case OP_VSUBSD: case OP_VMULSD: case OP_VDIVSD: case OP_VMOV: case OP_VMOVSS:
         case OP_VMOVSD: case OP_VLOAD: case OP_VSTORE: case OP_VLOADSS: case OP_VLOADSD: case OP_VSTORESS:
         case OP_VSTORESD: case OP_VCVT_SI2SS: case OP_VCVT_SS2SI: case OP_VCVT_SI2SD: case OP_VCVT_SD2SI: case OP_VCMPSS:
@@ -1108,7 +1123,7 @@ static inline int zc_mark_extend(const Instr *instr, int *w_out, int *sign_out) 
     if (instr->width == 0) return 0;
     if (instr->op == OP_OVF_TRAP || instr->op == OP_ASAN_CHECK || instr->op == OP_CALL ||
         instr->op == OP_SYSCALL || instr->op == OP_CLONE ||
-        instr->op == OP_CALL_ARG || instr->op == OP_ASM ||
+        instr->op == OP_CALL_ARG || instr->op == OP_CALL_FPSLOT || instr->op == OP_CALL_RANGE || instr->op == OP_ASM ||
         instr->op == OP_ASM_ARG || instr->op == OP_ASM_LABEL) {
         return 0;
     }

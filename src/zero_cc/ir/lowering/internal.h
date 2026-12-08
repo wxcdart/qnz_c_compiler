@@ -1118,7 +1118,7 @@ void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *cx_node,
 bool zc_fp_special_suffix(const char *sfx);
 
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
-                  int32_t spill_base_offset, int *call_idx);
+                  int32_t spill_base_offset);
 
 void lower_stmt_if(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 void lower_stmt_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);

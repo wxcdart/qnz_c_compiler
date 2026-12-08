@@ -685,7 +685,7 @@ void zero_cc_emit_vla_struct_copy(ZeroCCCompiler *c, int dst_addr, int src_addr,
     }
     int arg_temps[3] = { dst_addr, src_addr, size_temp };
     ir_emit_call(c, "memcpy");
-    ir_note_helper_call(c);
+
     if (ir_get_count(c) > 0) {
         Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
         li->temp_dest = 3;
@@ -722,7 +722,7 @@ void zc_register_rt_helper(ZeroCCCompiler *c, const char *fn) {
 void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]) {
     zc_register_rt_helper(c, fn);
     ir_emit_call(c, fn);
-    ir_note_helper_call(c);
+
     if (ir_get_count(c) > 0) {
         Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
         li->temp_dest = 4;

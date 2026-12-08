@@ -114,5 +114,5 @@ void zc_pgo_emit_hit(ZeroCCCompiler *c, const char *fn_name, uint32_t block_id) 
         last->cond = 0;
         last->width = 0;
     }
-    ir_note_helper_call(c);
+
 }
