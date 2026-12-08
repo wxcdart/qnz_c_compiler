@@ -62,6 +62,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 424: >16-byte struct decl-init and assignment copy 4-byte words on riscv32/aarch32 (odd words were dropped); removed the stray file named '-' that Sprint 420 committed by mistake
 - Sprint 425: sem_context_init zeroes ancestor_label_count; fixes the CI-only crash in semantic/constraint_violations_fail (uninitialised read exposed by Sprint 423 stack layout).
 - Sprint 426: 32-bit _Complex long returns keep the imaginary half; riscv64 pair return no longer clobbers the real part. Params on 32-bit still open.
+- Sprint 427: 32-bit integer _Complex params keep every word (caller and callee), in registers and on the stack.
 
 **Docs**
 - Sprint 294: OKF catch-up for landed commits. Sprint 329: README, development plan and `zero-rt.md` refreshed for Sprints 312 to 328. Also unnumbered: SIMD source paths and style doc updated.

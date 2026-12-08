@@ -1094,6 +1094,20 @@ static bool lower_call_arg_vla_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, 
     return false;
 }
 
+/* Sprint 427: one 4-byte word of an integer _Complex argument on a 32-bit target: spill it to its own GPR/stack slot. */
+static void lower_call_cx_word_slot(ZeroCCCompiler *c, int val, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count) {
+    int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+    (*gp_stream)++;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_store(c, val, BE(c)->fp_reg, -slot);
+    if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+        int_spill_offsets[(*int_arg_idx)] = slot;
+        (*int_arg_idx)++;
+    }
+}
+
 /* Sprint 401: C99 complex argument: loads the real and imaginary halves and spills them to the FP or GPR argument streams. Returns true when the argument was handled and the loop advances. */
 static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, ZeroCCFunction **callee_fn, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int param_idx, int *stack_arg_count, int *temp) {
     bool param_is_cx = ((*callee_fn) && (param_idx - 1) < (int)(*callee_fn)->param_count &&
@@ -1239,7 +1253,15 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = r_val,
                                        .temp_src1 = (*temp), .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
                 }
-                if (csz <= 8) {
+                if (zc_target_is_32bit(c) && csz > 4) {
+                    /* 32-bit: the real part in word 0, every other word zero. */
+                    lower_call_cx_word_slot(c, r_val, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                    for (size_t w = 1; w < csz / 4; w++) {
+                        int z0 = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, z0, 0);
+                        lower_call_cx_word_slot(c, z0, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                    }
+                } else if (csz <= 8) {
                     int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
                     (*gp_stream)++;
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
@@ -1274,6 +1296,20 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                         int_spill_offsets[(*int_arg_idx)] = slot1;
                         (*int_arg_idx)++;
                     }
+                }
+            } else if (zc_target_is_32bit(c) && csz > 4) {
+                /* 32-bit: every 4-byte word of the object is its own register or stack word. */
+                for (size_t w = 0; w < csz / 4; w++) {
+                    int wa = (*temp);
+                    if (w > 0) {
+                        int wo = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, wo, (int)(4 * w));
+                        wa = zc_alloc_temp(c);
+                        ir_emit_add(c, wa, (*temp), wo);
+                    }
+                    int wv = zc_alloc_temp(c);
+                    ir_emit_load_32(c, wv, wa);
+                    lower_call_cx_word_slot(c, wv, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
                 }
             } else if (csz <= 8) {
                 int val = zc_alloc_temp(c);

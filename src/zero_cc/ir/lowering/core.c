@@ -994,14 +994,18 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 /* Integer complex parameter:
                  * <= 8 bytes (_Complex char/short/int) fits in 1 GPR.
                  * > 8 bytes (_Complex long, 16B) consumes 2 consecutive GPRs (real then imag). */
-                int num_chunks = (int)((sym->type.size + 7) / 8);
+                /* 32-bit targets: every 4-byte word is its own register or
+                 * stack word (real half first), 4-byte stack stride. */
+                bool cx32 = zc_target_is_32bit(c) && sym->type.size > 4;
+                int cx_chunk = cx32 ? 4 : 8;
+                int num_chunks = (int)((sym->type.size + (size_t)cx_chunk - 1) / (size_t)cx_chunk);
                 for (int ch = 0; ch < num_chunks; ch++) {
-                    int32_t chunk_off = sym->stack_offset - ch * 8;
+                    int32_t chunk_off = sym->stack_offset - ch * cx_chunk;
                     if (int_idx < BE(c)->conv->int_arg_reg_count) {
                         ir_emit_param_save_int(c, int_idx, chunk_off);
                         int_idx++;
                     } else {
-                        int32_t caller_off = 16 + 8 * stack_idx;
+                        int32_t caller_off = cx32 ? zc_target_caller_arg_offset(c) + zc_target_slot_size(c) * stack_idx : 16 + 8 * stack_idx;
                         ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -chunk_off);
                         stack_idx++;
