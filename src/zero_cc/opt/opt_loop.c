@@ -138,7 +138,9 @@ static void detect_loops(ZeroCCCompiler *c, LoopAnalysisState *state) {
          * makes hoisting unsafe (instructions hoisted before h would be
          * bypassed on side-entry paths). */
         bool entry_clean = true;
-        int outside_entries = 0;
+        bool side = false;
+        Instr *hl = ir_get(c, cfg->blocks[h].start);
+        int hdr_label = (hl && hl->op == OP_LABEL) ? (int)hl->label_idx : -1;
         for (int b = h; b <= u && entry_clean; b++) {
             for (int p = 0; p < cfg->blocks[b].pred_count; p++) {
                 int P = cfg->blocks[b].preds[p];
@@ -147,25 +149,40 @@ static void detect_loops(ZeroCCCompiler *c, LoopAnalysisState *state) {
                     entry_clean = false;
                     break;
                 }
-                /* Header entered from outside (Sprint 412, c-torture
-                 * pr30984): hoisted code is emitted just before the header
-                 * label, so it only runs on the straight-line path from the
-                 * block right above. Any other outside entry (a jump to the
-                 * header, or a second outside predecessor) bypasses it. */
-                outside_entries++;
-                if (P != h - 1) { entry_clean = false; break; }
-                size_t pend = cfg->blocks[P].end - 1;
-                Instr *pl = ir_get(c, pend);
-                if (!pl || pl->op == OP_JMP || pl->op == OP_JMP_INDIRECT || pl->op == OP_RET) {
-                    entry_clean = false;
-                    break;
+                /* Header entered from outside. Hoisted code is emitted just
+                 * before the header label, so it runs on the straight-line
+                 * entry from the block above. A jump to the header from
+                 * outside the loop (Sprint 412, c-torture pr30984) skips it:
+                 * Sprint 414 keeps the hoist and gives such jumps a
+                 * preheader label in front of the hoisted code (side). Any
+                 * other kind of outside edge is refused. */
+                Instr *pl = ir_get(c, cfg->blocks[P].end - 1);
+                if (!pl) { entry_clean = false; break; }
+                bool jumps_to_h = hdr_label >= 0 && pl->label_idx == (uint16_t)hdr_label &&
+                                  (pl->op == OP_JMP || ir_op_has_flags((Opcode)pl->op, IR_OPF_CBRANCH));
+                bool falls_in = P == h - 1 && pl->op != OP_JMP && pl->op != OP_JMP_INDIRECT && pl->op != OP_RET;
+                if (!jumps_to_h && !falls_in) { entry_clean = false; break; }
+                if (jumps_to_h) side = true;
+            }
+        }
+        if (entry_clean && side) {
+            /* Only plain jumps may name the header label. Anything else that
+             * carries it (address of label, asm goto, a user label that a
+             * static table or nonlocal goto can name) cannot be retargeted. */
+            for (int u2 = 0; u2 < c->label_patcher.user_label_count; u2++)
+                if (c->label_patcher.user_labels[u2].ir_label == hdr_label) { entry_clean = false; break; }
+            for (size_t j = 0; entry_clean && j < (size_t)ir_get_count(c); j++) {
+                Instr *x = ir_get(c, j);
+                if (!x || x->op == OP_LABEL || x->op == OP_JMP || ir_op_has_flags((Opcode)x->op, IR_OPF_CBRANCH)) continue;
+                if (x->op == OP_LEA_LABEL || x->op == OP_ASM_LABEL || x->op == OP_JMP_LABEL) {
+                    if ((int)x->label_idx == hdr_label) entry_clean = false;
                 }
             }
         }
-        if (outside_entries > 1) entry_clean = false;
         if (!entry_clean) continue;
 
         LoopInfo *loop = &state->loops[state->loop_count];
+        loop->side_entry = side;
         loop->header_idx = (int)cfg->blocks[h].start;
         loop->exit_idx = (int)cfg->blocks[u].end - 1;
         loop->preheader_idx = -1;
@@ -493,8 +510,43 @@ void opt_licm(ZeroCCCompiler *c) {
     /* =========================================================================
      * PASS 2: Two-Pass Rebuild into new IRArena
      * ========================================================================= */
+    /* Sprint 414: a header that outside jumps enter gets a preheader label in
+     * front of its hoisted code; those jumps are retargeted to it. */
+    int *pre_label = malloc(ir_count * sizeof(int));
+    if (!pre_label) {
+        free(global_hoist);
+        loop_analysis_free(&state);
+        return;
+    }
+    for (int i = 0; i < ir_count; i++) pre_label[i] = -1;
+    for (int l = 0; l < state.loop_count; l++) {
+        LoopInfo *lp = &state.loops[l];
+        if (!lp->side_entry || pre_label[lp->header_idx] >= 0) continue;
+        bool any = false;
+        int last = lp->exit_idx;
+        for (int l2 = 0; l2 < state.loop_count; l2++) {
+            LoopInfo *q = &state.loops[l2];
+            if (q->header_idx != lp->header_idx) continue;
+            if (q->exit_idx > last) last = q->exit_idx;
+            for (int b = 0; b < q->body_count; b++)
+                if (q->is_invariant[q->body_indices[b]]) any = true;
+        }
+        Instr *hl2 = ir_get(c, lp->header_idx);
+        if (!any || !hl2 || hl2->op != OP_LABEL || (int)c->ir.next_label >= 60000) continue;
+        int pre = (int)c->ir.next_label++;
+        uint16_t old = hl2->label_idx;
+        for (int j = 0; j < ir_count; j++) {
+            if (j >= lp->header_idx && j <= last) continue;
+            Instr *x = ir_get(c, j);
+            if (x && x->label_idx == old && (x->op == OP_JMP || ir_op_has_flags((Opcode)x->op, IR_OPF_CBRANCH)))
+                x->label_idx = (uint16_t)pre;
+        }
+        pre_label[lp->header_idx] = pre;
+    }
+
     IRArena new_arena;
-    if (!ir_arena_init(&new_arena, ir_count + total_hoisted + 16)) {
+    if (!ir_arena_init(&new_arena, ir_count + total_hoisted + state.loop_count + 16)) {
+        free(pre_label);
         free(global_hoist);
         loop_analysis_free(&state);
         return;
@@ -504,6 +556,7 @@ void opt_licm(ZeroCCCompiler *c) {
     int *old_to_new = malloc(ir_count * sizeof(int));
     if (!old_to_new) {
         ir_arena_free(&new_arena);
+        free(pre_label);
         free(global_hoist);
         loop_analysis_free(&state);
         return;
@@ -520,6 +573,12 @@ void opt_licm(ZeroCCCompiler *c) {
      * hoisted, leaving r51 undefined). */
     bool *emitted_at_header = calloc(ir_count, sizeof(bool));
     for (int i = 0; i < ir_count; i++) {
+        if (pre_label[i] >= 0) {
+            Instr lab = { .op = OP_LABEL, .temp_dest = TEMP_NONE, .temp_src1 = TEMP_NONE,
+                          .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF,
+                          .label_idx = (uint16_t)pre_label[i] };
+            ir_arena_emit(&new_arena, lab);
+        }
         /* Emit all invariant instructions belonging to any loop whose
          * header is at i, deduplicated across loops. */
         for (int l = 0; l < state.loop_count; l++) {
@@ -575,6 +634,7 @@ void opt_licm(ZeroCCCompiler *c) {
     }
 
     free(old_to_new);
+    free(pre_label);
     free(emitted_at_header);
     free(global_hoist);
     loop_analysis_free(&state);

@@ -28,6 +28,7 @@ typedef struct {
     int body_count;
     int capacity;
     bool *is_invariant;  /* Per-instruction invariant flags */
+    bool side_entry;     /* Header also entered by an outside jump (Sprint 414): hoisted code needs a preheader label */
 } LoopInfo;
 
 /**
