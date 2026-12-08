@@ -806,6 +806,28 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
                 }
             }
         }
+        /* Exit placement, second half (Sprint 411, c-torture execute/pr42833):
+         * the commit store runs every time control reaches the exit label.
+         * Refuse an exit label that sits before the loop (a branch back to an
+         * outer loop header: the first trip through that label arrives from
+         * code that never loaded the accumulator), and a forward exit label
+         * that code outside the loop can fall into. */
+        for (int e = 0; e < exit_count && safe; e++) {
+            int pos = exit_positions[e];
+            if (pos < start) { safe = false; break; }
+            if (pos > end + 1) {
+                int k = pos - 1;
+                while (k > end) {
+                    Instr *ki = ir_get(c, (size_t)k);
+                    if (!ki || (ki->op != OP_LABEL && ki->op != OP_NOP && ki->op != OP_DEAD)) break;
+                    k--;
+                }
+                if (k > end) {
+                    Instr *ki = ir_get(c, (size_t)k);
+                    if (!ki || (ki->op != OP_JMP && ki->op != OP_RET && ki->op != OP_JMP_INDIRECT)) safe = false;
+                }
+            }
+        }
         if (!safe) continue;
 
         /* Allocate dedicated fresh temporary for accum_temp to avoid collision */
