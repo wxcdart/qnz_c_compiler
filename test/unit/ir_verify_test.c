@@ -269,6 +269,34 @@ int main(void) {
         vcheck("wrapper count equals core total", (size_t)ir_verify_instrs(many, 10, NTEMPS, "test") == 10);
     }
 
+    /* Operand shape (Sprint 408): AOT_FULL checks the signature table,
+     * INTERNAL does not. */
+    {
+        ZcIrDiag items[8];
+        ZcIrDiagList l = { items, 8, 0, 0, 0, 0 };
+        ZcIrVerifyOpts in = { NTEMPS, ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
+        ZcIrVerifyOpts aot = { NTEMPS, ZC_VMODE_AOT_FULL, 0, 0, 0, 0 };
+        Instr miss[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, TEMP_NONE, 0) };
+        vcheck("shape: ADD without src2 passes in INTERNAL", zc_ir_verify(miss, 2, &in, &l) == 0);
+        int r = zc_ir_verify(miss, 2, &aot, &l);
+        vcheck("shape: ADD without src2 fails in AOT_FULL", r == 1 && l.count == 1 &&
+               l.items[0].check_id == ZC_V_OPERAND_MISSING && l.items[0].slot == ZC_VSLOT_SRC2 &&
+               l.items[0].instr_index == 1 && strcmp(l.items[0].opcode_name, "ADD") == 0);
+        Instr extra[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, 20, 0),
+                          mk(OP_NEG, 22, 20, 20, 0) };
+        r = zc_ir_verify(extra, 3, &aot, &l);
+        vcheck("shape: NEG with a src2 fails in AOT_FULL", r == 1 && l.items[0].check_id == ZC_V_OPERAND_UNEXPECTED &&
+               l.items[0].slot == ZC_VSLOT_SRC2 && l.items[0].instr_index == 2);
+        Instr bad[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0) };
+        bad[0].op = 60000;
+        r = zc_ir_verify(bad, 1, &aot, &l);
+        vcheck("shape: opcode id beyond OP__COUNT", r == 1 && l.items[0].check_id == ZC_V_OP_RANGE && l.items[0].opcode_name == NULL);
+        Instr movreg[] = { mk(OP_MOV_REG, 20, TEMP_NONE, TEMP_NONE, 0) };
+        vcheck("shape: MOV_REG without src1 is allowed (pr68249)", zc_ir_verify(movreg, 1, &aot, &l) == 0);
+        Instr okc[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, 20, 0) };
+        vcheck("shape: well-formed code passes in AOT_FULL", zc_ir_verify(okc, 2, &aot, &l) == 0);
+    }
+
     if (failures) {
         printf("IR verifier tests FAILED: %d\n", failures);
         return 1;

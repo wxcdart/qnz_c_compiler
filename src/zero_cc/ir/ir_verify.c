@@ -144,6 +144,31 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
     if (!label_seen || !label_block || !leader || !block_of) goto oom;
     for (size_t i = 0; i < 65536; i++) label_block[i] = -1;
 
+    /* Operand shape against the signature table (not in INTERNAL mode). Rows
+     * with UNSEEN slots carry no rule. */
+    if (opts->mode != ZC_VMODE_INTERNAL) {
+        static const char *const slot_name[3] = { "dest", "src1", "src2" };
+        for (size_t i = 0; i < n; i++) {
+            const Instr *in = &buf[i];
+            if (in->op == OP_DEAD || in->op == OP_NOP) continue;
+            if (in->op >= OP__COUNT) {
+                REPORT(i, ZC_V_OP_RANGE, ZC_VSLOT_NONE, "opcode id %u is at or beyond OP__COUNT", (unsigned)in->op);
+                continue;
+            }
+            const ZcOpSig sg = ir_opcode_sig((Opcode)in->op);
+            const uint8_t rule[3] = { sg.dest, sg.src1, sg.src2 };
+            const uint32_t val[3] = { in->temp_dest, in->temp_src1, in->temp_src2 };
+            for (int k = 0; k < 3; k++) {
+                if (rule[k] == ZC_SIG_REQ && val[k] == TEMP_NONE)
+                    REPORT(i, ZC_V_OPERAND_MISSING, (ZcIrSlot)(k + 1), "%s: required %s operand is missing",
+                           ir_opcode_name((Opcode)in->op), slot_name[k]);
+                else if (rule[k] == ZC_SIG_NONE && val[k] != TEMP_NONE)
+                    REPORT(i, ZC_V_OPERAND_UNEXPECTED, (ZcIrSlot)(k + 1), "%s: %s operand must be TEMP_NONE",
+                           ir_opcode_name((Opcode)in->op), slot_name[k]);
+            }
+        }
+    }
+
     /* Pass 1: duplicate labels, block leaders. */
     leader[0] = 1;
     for (size_t i = 0; i < n; i++) {
@@ -445,7 +470,10 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
     if (!buf || n == 0) return 0;
     ZcIrDiag items[VERIFY_MAX_REPORTS];
     ZcIrDiagList list = { items, VERIFY_MAX_REPORTS, 0, 0, 0, 0 };
-    ZcIrVerifyOpts opts = { next_temp_id, ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
+    /* ZC_VERIFY_IR_MODE=aot adds the operand-shape checks to -fverify-ir (an
+     * opt-in used by the held-out corpus gate); unset keeps today's rules. */
+    const char *m = getenv("ZC_VERIFY_IR_MODE");
+    ZcIrVerifyOpts opts = { next_temp_id, (m && strcmp(m, "aot") == 0) ? ZC_VMODE_AOT_FULL : ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
     if (zc_ir_verify(buf, n, &opts, &list) < 0) {
         fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
         exit(70);

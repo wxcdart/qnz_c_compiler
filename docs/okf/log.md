@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-08T01:04:02Z
+timestamp: 2026-12-08T01:21:56Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2469,3 +2469,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-08 — Updated `ir-and-regalloc.md`
 - Sprint 407: opcode signature table (V2)
+
+## 2026-12-08 — Updated `ir-and-regalloc.md`
+- Sprint 408: verifier V3, operand shape checks in AOT_FULL/HOSTED_V1

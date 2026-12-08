@@ -45,13 +45,18 @@ typedef enum {
     ZC_V_TEMP_READ_BEFORE_WRITE, /* read, written on some but not every path */
     ZC_V_TEMP_NEVER_WRITTEN,  /* read, never written */
     ZC_V_SVE_MUST_DEFINE,     /* SVE op must define temp_dest */
-    ZC_V_SVE_NO_DEST          /* SVE op defines no temp but temp_dest is set */
+    ZC_V_SVE_NO_DEST,         /* SVE op defines no temp but temp_dest is set */
+    ZC_V_OP_RANGE,            /* opcode id at or beyond OP__COUNT (not INTERNAL mode) */
+    ZC_V_OPERAND_MISSING,     /* signature requires this operand, it is TEMP_NONE (not INTERNAL mode) */
+    ZC_V_OPERAND_UNEXPECTED   /* signature says this operand must be TEMP_NONE, it is set (not INTERNAL mode) */
 } ZcIrCheck;
 
 typedef enum { ZC_VSLOT_NONE = 0, ZC_VSLOT_DEST, ZC_VSLOT_SRC1, ZC_VSLOT_SRC2 } ZcIrSlot;
 
-/* Only ZC_VMODE_INTERNAL (today's rules) is implemented in V1; the other
- * modes are reserved for the hosted-subset sprints and behave the same. */
+/* INTERNAL keeps today's relaxed rules (what -fverify-ir runs). AOT_FULL and
+ * HOSTED_V1 also check operand shape against ir_opcode_sig.h (Sprint 408): an
+ * opcode below OP__COUNT, REQ operands present, NONE operands TEMP_NONE. The
+ * HOSTED_V1 opcode subset itself arrives with the scalar-core sprint. */
 typedef enum { ZC_VMODE_INTERNAL = 0, ZC_VMODE_AOT_FULL, ZC_VMODE_HOSTED_V1 } ZcIrMode;
 
 typedef struct {
