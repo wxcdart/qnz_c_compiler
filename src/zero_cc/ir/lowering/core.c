@@ -793,8 +793,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 } else {
                     int_idx = BE(c)->conv->int_arg_reg_count;
                     if (stack_idx & 1) stack_idx++; /* 8-byte aligned on stack */
-                    int32_t caller_off_lo = 16 + 4 * stack_idx;
-                    int32_t caller_off_hi = 16 + 4 * (stack_idx + 1);
+                    int32_t caller_off_lo = zc_target_caller_arg_offset(c) + 4 * stack_idx;
+                    int32_t caller_off_hi = zc_target_caller_arg_offset(c) + 4 * (stack_idx + 1);
                     ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off_lo);
                     ir_emit_store(c, VREG_0, BE(c)->fp_reg, -sym->stack_offset);
                     ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off_hi);
