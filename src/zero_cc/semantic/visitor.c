@@ -20,6 +20,7 @@ bool sem_context_init(SemContext *ctx, Arena *perm, Arena *tmp, DiagBuf *diags, 
     ctx->ast_arena = ast_arena;
     ctx->compiler = compiler;
     ctx->label_count = 0;
+    ctx->ancestor_label_count = 0; /* callers keep SemContext on the stack: was read uninitialised */
     ctx->label_cap = 0;
     ctx->labels = NULL;
 
