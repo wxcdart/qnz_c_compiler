@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-08T14:34:34Z
+timestamp: 2026-12-08T18:01:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2535,3 +2535,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-08 — Updated `ir-and-regalloc.md`
 - Sprint 429: aarch32 long long stack params use the caller arg offset.
+
+## 2026-12-08 — Updated `ir-and-regalloc.md`
+- Sprint 431: silent-degradation hardening for the verifier and ZC_OPT_SKIP.

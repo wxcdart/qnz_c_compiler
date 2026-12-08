@@ -86,6 +86,11 @@ static void opt_pass_slp_vectorize(ZeroCCCompiler *c);
 static int opt_pass_skipped(const char *name) {
     const char *env = getenv("ZC_OPT_SKIP");
     if (!env || !*env) return 0;
+    static int warned;
+    if (!warned) {
+        warned = 1;
+        fprintf(stderr, "zerocc: warning: ZC_OPT_SKIP=%s is set; named optimization passes are disabled\n", env);
+    }
     size_t n = strlen(name);
     for (const char *p = env; *p;) {
         const char *e = strchr(p, ',');

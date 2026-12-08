@@ -126,7 +126,8 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
     out_list->count = out_list->total_errors = out_list->flow_note_after = 0;
     out_list->flow_note = 0;
     out_list->warn_unreachable_blocks = out_list->warn_unreachable_first = 0;
-    if (!buf || n == 0 || !opts) return 0;
+    if (!opts) return -1; /* a missing options block must not pass silently as clean */
+    if (!buf || n == 0) return 0;
     const size_t ntemps = opts->next_temp_id > 0 ? (size_t)opts->next_temp_id : 0;
     const size_t max_labels = opts->max_labels ? opts->max_labels : 65536;
     const size_t max_store = (opts->max_errors && opts->max_errors < out_list->cap) ? opts->max_errors : out_list->cap;

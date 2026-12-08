@@ -28,6 +28,7 @@ def main():
 
     bad = 0
     n = 0
+    notes = 0
     for f in sorted(glob.glob(args.glob)):
         for opt in ("-O0", "-O2", "-O3"):
             n += 1
@@ -38,6 +39,7 @@ def main():
                 print(f"{f} {opt}: TIMEOUT after 60s; compile was never verified")
                 bad += 1
                 continue
+            notes += sum(1 for l in r.stderr.splitlines() if l.startswith("ir-verify-note["))
             findings = 0
             for line in r.stderr.splitlines():
                 if not line.startswith("ir-verify[") or "problem(s)" in line:
@@ -55,7 +57,7 @@ def main():
                     continue
                 print(f"{f} {opt}: compile failed (exit {r.returncode}) without an ir-verify finding: {tail}")
                 bad += 1
-    print(f"verify-ir scan: {n} compiles, {bad} unexpected findings")
+    print(f"verify-ir scan: {n} compiles, {bad} unexpected findings, {notes} flow-analysis fallback notes")
     return 1 if bad else 0
 
 sys.exit(main())

@@ -212,6 +212,7 @@ int main(void) {
         ZcIrDiagList l = { items, 8, 0, 0, 0, 0, 0, 0 };
         ZcIrVerifyOpts o = { NTEMPS, ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
         Instr clean[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, 20, 0) };
+        vcheck("zc_ir_verify rejects NULL options", zc_ir_verify(clean, 2, NULL, &l) < 0);
         vcheck("zc_ir_verify clean returns 0", zc_ir_verify(clean, 2, &o, &l) == 0 && l.count == 0 && l.total_errors == 0);
 
         Instr undef[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_JMP, TEMP_NONE, TEMP_NONE, TEMP_NONE, 9) };
