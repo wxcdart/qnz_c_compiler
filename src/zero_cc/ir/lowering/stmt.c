@@ -130,6 +130,11 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
      * frame down. Reject both (20000412-2, 20000706-4/-5). */
     for (size_t i = 0; i < c->loc.count; i++)
         if (c->loc.syms[i].addr_taken) return false;
+    /* A local array decays to a pointer without `&` (`u *hp = heap;`), so
+     * addr_taken stays clear while the pointer can still reach the callee:
+     * the frame is gone by then (Sprint 420, pr36339). */
+    for (size_t i = 0; i < c->loc.count; i++)
+        if (c->loc.syms[i].type.tag == TYPE_ARRAY) return false;
 
     /* Callee check */
     ZeroCCASTNode *callee = zero_cc_ast_get(arena, call_node->left);
