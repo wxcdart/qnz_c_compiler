@@ -276,6 +276,7 @@ int main(void) {
         ZcIrDiagList l = { items, 8, 0, 0, 0, 0 };
         ZcIrVerifyOpts in = { NTEMPS, ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
         ZcIrVerifyOpts aot = { NTEMPS, ZC_VMODE_AOT_FULL, 0, 0, 0, 0 };
+        ZcIrVerifyOpts hv1 = { NTEMPS, ZC_VMODE_HOSTED_V1, 0, 0, 0, 0 };
         Instr miss[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, TEMP_NONE, 0) };
         vcheck("shape: ADD without src2 passes in INTERNAL", zc_ir_verify(miss, 2, &in, &l) == 0);
         int r = zc_ir_verify(miss, 2, &aot, &l);
@@ -301,6 +302,16 @@ int main(void) {
         r = zc_ir_verify(orph, 2, &aot, &l);
         vcheck("call: orphan CALL_ARG fails", r == 1 && l.items[0].check_id == ZC_V_CALL_ARG_ORPHAN && l.items[0].instr_index == 1);
         vcheck("call: orphan CALL_ARG passes in INTERNAL", zc_ir_verify(orph, 2, &in, &l) == 0);
+        Instr pu[] = { mk(OP_PUSH, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0), mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0) };
+        vcheck("hosted: PUSH is allowed in AOT_FULL", zc_ir_verify(pu, 2, &aot, &l) == 0);
+        r = zc_ir_verify(pu, 2, &hv1, &l);
+        vcheck("hosted: PUSH is outside the HOSTED_V1 subset", r == 1 && l.items[0].check_id == ZC_V_OP_NOT_IN_MODE && l.items[0].instr_index == 0);
+        Instr fo[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0) };
+        r = zc_ir_verify(fo, 1, &hv1, &l);
+        vcheck("hosted: falling off the end fails", r == 1 && l.items[0].check_id == ZC_V_FALLS_OFF_END);
+        vcheck("hosted: falling off the end passes in AOT_FULL", zc_ir_verify(fo, 1, &aot, &l) == 0);
+        Instr fo2[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0) };
+        vcheck("hosted: MOV_IMM then RET passes", zc_ir_verify(fo2, 2, &hv1, &l) == 0);
         Instr movreg[] = { mk(OP_MOV_REG, 20, TEMP_NONE, TEMP_NONE, 0) };
         vcheck("shape: MOV_REG without src1 is allowed (pr68249)", zc_ir_verify(movreg, 1, &aot, &l) == 0);
         Instr okc[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, 20, 0) };

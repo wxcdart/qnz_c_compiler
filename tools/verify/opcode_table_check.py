@@ -67,6 +67,14 @@ def sig_problems(real, ir_h):
         r = fields.get(j)
         if r and len(r) == 8 and r[3] not in ("ZC_SIG_REQ", "ZC_SIG_OPT"):
             out.append("jump %s has label slot %s, want REQ or OPT" % (j, r[3]))
+    hl = ir_h.parent.parent.parent.parent / "tools/verify/hosted_v1_ops.txt"
+    if hl.exists():
+        want = {"OP_" + l.strip() for l in hl.read_text().splitlines() if l.strip() and not l.startswith("#")}
+        have = {c for c, r in fields.items() if len(r) == 8 and "ZC_SIG_MODE_HOSTED_V1" in r[7]}
+        for c in sorted(want - have): out.append("%s is in hosted_v1_ops.txt but its row has no HOSTED_V1 bit" % c)
+        for c in sorted(have - want): out.append("%s has the HOSTED_V1 bit but is not in hosted_v1_ops.txt" % c)
+    else:
+        out.append("tools/verify/hosted_v1_ops.txt is missing")
     for c, r in fields.items():
         if len(r) == 8 and r[6] == "ZC_SIG_UNREVIEWED" and r[7] != "ZC_SIG_MODES_INTERNAL":
             out.append("unreviewed row %s sets modes %s, want only ZC_SIG_MODES_INTERNAL" % (c, r[7]))

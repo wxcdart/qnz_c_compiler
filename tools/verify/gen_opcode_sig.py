@@ -7,7 +7,8 @@ that evidence into one signature row per opcode:
   slot rules  NONE (never set when seen), REQ (always set), OPT (both), UNSEEN
               (label and imm are never NONE: 0 is a legal value)
   review      CORPUS (seen 3+ times), DRAFT (seen 1-2 times), UNREVIEWED (never seen)
-  modes       INTERNAL and AOT_FULL for every opcode; HOSTED_V1 for none yet
+  modes       INTERNAL and AOT_FULL for every opcode. WARNING: since Sprint 408 the table has hand edits
+              and since Sprint 410 HOSTED_V1 bits (tools/verify/hosted_v1_ops.txt); do not rerun this script over it.
               (the frozen scalar core is chosen in a later sprint)
 This is the first-draft generator: once rows are edited by hand, do not rerun it
 (it would overwrite them). tools/verify/opcode_table_check.py checks

@@ -50,7 +50,9 @@ typedef enum {
     ZC_V_OPERAND_MISSING,     /* signature requires this operand, it is TEMP_NONE (not INTERNAL mode) */
     ZC_V_OPERAND_UNEXPECTED,  /* signature says this operand must be TEMP_NONE, it is set (not INTERNAL mode) */
     ZC_V_CALL_ARGS,           /* OP_CALL argument count disagrees with its operands or OP_CALL_ARG stream (not INTERNAL mode) */
-    ZC_V_CALL_ARG_ORPHAN      /* OP_CALL_ARG not owned by a preceding OP_CALL (not INTERNAL mode) */
+    ZC_V_CALL_ARG_ORPHAN,     /* OP_CALL_ARG not owned by a preceding OP_CALL (not INTERNAL mode) */
+    ZC_V_OP_NOT_IN_MODE,      /* opcode is outside the HOSTED_V1 subset (HOSTED_V1 mode only) */
+    ZC_V_FALLS_OFF_END        /* control can run past the last instruction (HOSTED_V1 mode only) */
 } ZcIrCheck;
 
 typedef enum { ZC_VSLOT_NONE = 0, ZC_VSLOT_DEST, ZC_VSLOT_SRC1, ZC_VSLOT_SRC2 } ZcIrSlot;

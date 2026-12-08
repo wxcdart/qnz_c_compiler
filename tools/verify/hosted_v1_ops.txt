@@ -1,0 +1,74 @@
+# HOSTED_V1 opcode subset: the scalar core (Sprint 410). One name per line.
+# Integer and scalar float and double work (VLOADSS etc. are the scalar FP load/store forms), plain control flow, calls, parameters.
+# Not in the set: vectors, 128-bit ops, atomics, VLA, setjmp/longjmp, indirect jumps,
+# inline asm, x87, TLS, and the backend-inserted frame ops (PROLOGUE, EPILOGUE, CALLEE_SAVE_*).
+# Every name here must have a signature row reviewed at CORPUS level or better
+# (checked by opcode_table_check.py). Hand-picked from tools/verify/opcode_usage.txt.
+NOP
+MOV_IMM
+MOV_MEM
+MOV
+MOV_REG
+LEA
+LEA_RIP
+MOV_GLOBAL
+ADD_IMM
+SUB_IMM
+ADD
+SUB
+MUL
+DIV
+MOD
+NEG
+AND
+OR
+XOR
+NOT
+SHL
+SHR
+SAR
+CMP
+CMP_ZERO
+COND_SET
+SEXT8
+SEXT16
+SEXT32
+ZEXT8
+ZEXT16
+ZEXT32
+DEREF
+LOAD_BYTE
+LOAD_16
+LOAD_32
+STORE_BYTE
+STORE_16
+STORE_32
+STORE_64
+LABEL
+JMP
+JE
+JNE
+CALL
+CALL_ARG
+RET
+DEAD
+PARAM_SAVE_INT
+PARAM_SAVE_FP
+PARAM_LOAD
+FMOV_IMM
+FMOV
+FLOAD
+FSTORE
+FADD
+FSUB
+FMUL
+FDIV
+CVTTSD2SI
+CVTSI2SD
+VLOADSS
+VLOADSD
+VSTORESS
+VSTORESD
+CVTSS2SD
+CVTSD2SS
+CVTTSD2SS

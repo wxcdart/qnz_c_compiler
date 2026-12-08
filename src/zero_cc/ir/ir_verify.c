@@ -156,6 +156,11 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
                 continue;
             }
             const ZcOpSig sg = ir_opcode_sig((Opcode)in->op);
+            if (opts->mode == ZC_VMODE_HOSTED_V1 && !(sg.modes & ZC_SIG_MODE_HOSTED_V1)) {
+                REPORT(i, ZC_V_OP_NOT_IN_MODE, ZC_VSLOT_NONE, "%s: opcode is not in the HOSTED_V1 subset",
+                       ir_opcode_name((Opcode)in->op));
+                continue;
+            }
             const uint8_t rule[3] = { sg.dest, sg.src1, sg.src2 };
             const uint32_t val[3] = { in->temp_dest, in->temp_src1, in->temp_src2 };
             for (int k = 0; k < 3; k++) {
@@ -331,6 +336,23 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
             if (!reach[succ[s]]) { reach[succ[s]] = 1; queue[qt++] = succ[s]; }
     }
     free(queue); queue = NULL;
+
+    /* Fall off the end (HOSTED_V1 only): the last block, when reachable, must
+     * finish with RET or an unconditional jump. Trailing DEAD/NOP are skipped.
+     * AOT_FULL and INTERNAL allow it: today's lowering ends every function
+     * with its exit label and leaves the epilogue to the backend. */
+    if (opts->mode == ZC_VMODE_HOSTED_V1 && nblocks > 0 && reach[nblocks - 1]) {
+        size_t e = blk_end[nblocks - 1];
+        while (e > blk_start[nblocks - 1] && (buf[e].op == OP_DEAD || buf[e].op == OP_NOP)) e--;
+        const Instr *le = &buf[e];
+        int ends = le->op == OP_JMP_INDIRECT ||
+                   (le->op < OP__COUNT && ir_op_has_flags((Opcode)le->op, IR_OPF_RET)) ||
+                   (le->op < OP__COUNT && ir_op_has_flags((Opcode)le->op, IR_OPF_JMP) &&
+                    !ir_op_has_flags((Opcode)le->op, IR_OPF_CBRANCH));
+        if (!ends)
+            REPORT(e, ZC_V_FALLS_OFF_END, ZC_VSLOT_NONE, "control can run past the last instruction (%s)",
+                   le->op < OP__COUNT ? ir_opcode_name((Opcode)le->op) : "?");
+    }
 
     /* Predecessor lists (reachable endpoints only). */
     pred_off = calloc((size_t)nblocks + 1, sizeof(size_t));
@@ -509,10 +531,10 @@ int ir_verify_instrs(const Instr *buf, size_t n, uint32_t next_temp_id, const ch
     if (!buf || n == 0) return 0;
     ZcIrDiag items[VERIFY_MAX_REPORTS];
     ZcIrDiagList list = { items, VERIFY_MAX_REPORTS, 0, 0, 0, 0 };
-    /* ZC_VERIFY_IR_MODE=aot adds the operand-shape checks to -fverify-ir (an
+    /* ZC_VERIFY_IR_MODE=aot or =hosted selects AOT_FULL or HOSTED_V1 for -fverify-ir (an
      * opt-in used by the held-out corpus gate); unset keeps today's rules. */
     const char *m = getenv("ZC_VERIFY_IR_MODE");
-    ZcIrVerifyOpts opts = { next_temp_id, (m && strcmp(m, "aot") == 0) ? ZC_VMODE_AOT_FULL : ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
+    ZcIrVerifyOpts opts = { next_temp_id, (m && strcmp(m, "hosted") == 0) ? ZC_VMODE_HOSTED_V1 : (m && strcmp(m, "aot") == 0) ? ZC_VMODE_AOT_FULL : ZC_VMODE_INTERNAL, 0, 0, 0, 0 };
     if (zc_ir_verify(buf, n, &opts, &list) < 0) {
         fprintf(stderr, "ir-verify[%s]: out of memory; cannot verify\n", stage);
         exit(70);
