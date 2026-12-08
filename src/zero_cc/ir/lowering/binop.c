@@ -1396,7 +1396,8 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                     last_instr->imm = IR_CALL_ARG01_REG;
                                     last_instr->cond = 1;
                                     last_instr->width = 1;
-                                    last_instr->label_idx = 4;
+                                    last_instr->call_fp_regs = 4;
+                                    last_instr->call_ret_size = 16;
                                     ir_emit_call_arg(c, (uint32_t)div_args[2], 1, 255);
                                     ir_emit_call_arg(c, (uint32_t)div_args[3], 1, 255);
                                     for (int h = 0; h < 4; h++) {
@@ -1406,10 +1407,6 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
                                 c->loc.stack_frame += 16;
                                 int32_t dres_off = c->loc.stack_frame;
-                                if (ir_get_count(c) > 0) {
-                                    Instr *li = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
-                                    li->label_idx = 0x0100 | (16 & 0xFF);
-                                }
                                 int daddr = zc_alloc_temp(c);
                                 ir_emit_lea(c, daddr, BE(c)->fp_reg, -dres_off);
                                 ir_emit_vstoresd(c, (uint32_t)daddr, (uint32_t)VREG_F0);

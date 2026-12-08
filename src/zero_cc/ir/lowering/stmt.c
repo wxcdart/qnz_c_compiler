@@ -865,10 +865,8 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                            .flags_out = 0xFF, .flags_in = 0xFF,
                            .width = opn->width,
                            .imm = opn->digit,
-                           .label_idx = (uint16_t)(opn->fixed_reg < 0
-                                                     ? 0
-                                                     : (unsigned)(opn->fixed_reg + 1)),
-                           .imm64 = 0});
+                           .label_idx = 0,
+                           .imm64 = (int64_t)opn->fixed_reg});
     }
     for (int g = 0; g < aa.goto_label_count; g++) {
         ir_emit(c, (Instr){.op = OP_ASM_LABEL,
@@ -1793,8 +1791,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
     /* If currently expanding an inlined function call, redirect return to the target temp and jump to exit label */
     if (c->lowering.inlining.active_depth > 0) {
         if (node && node->left != AST_NULL) {
-            c->expr.half_value_temp = TEMP_NONE;
-            int res = lower_expr(c, arena, node->left);
+            ZcExprVal rv = lower_expr_val(c, arena, node->left);
+            int res = rv.temp;
             if (zc_f128_active(c) && res != TEMP_NONE &&
                 !c->lowering.inlining.return_type.is_float128) {
                 /* Quad source, non-quad inlined return type: convert
@@ -1823,11 +1821,11 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
             }
             if (c->lowering.inlining.return_type.is_half && c->lowering.inlining.return_type.size == 2 && res != TEMP_NONE) {
-                if (c->expr.is_float && c->expr.half_value_temp == res &&
-                    c->expr.half_bits_temp != TEMP_NONE) {
+                if (rv.is_float && rv.half_value_temp == res &&
+                    rv.half_bits_temp != TEMP_NONE) {
                     /* Just-widened half: reuse the bits (see the
                      * non-inlined return path). */
-                    res = c->expr.half_bits_temp;
+                    res = rv.half_bits_temp;
                 } else {
                     if (!c->expr.is_float) {
                         int hf = zc_alloc_temp(c);
@@ -1841,9 +1839,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 c->expr.is_float = 0;
             }
             if (c->lowering.inlining.return_type.is_bf16 && c->lowering.inlining.return_type.size == 2 && res != TEMP_NONE) {
-                if (c->expr.is_float && c->expr.half_value_temp == res &&
-                    c->expr.half_bits_temp != TEMP_NONE) {
-                    res = c->expr.half_bits_temp;
+                if (rv.is_float && rv.half_value_temp == res &&
+                    rv.half_bits_temp != TEMP_NONE) {
+                    res = rv.half_bits_temp;
                 } else {
                     if (!c->expr.is_float) {
                         int hf = zc_alloc_temp(c);
@@ -1962,18 +1960,18 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             /* _Float16 return: the binary16 bits travel in VREG_0 (rax)
              * on the internal convention, or in the low 16 bits of
              * xmm0 (VREG_F0) under the x86-64 System V gcc ABI. */
-            c->expr.half_value_temp = TEMP_NONE;
-            int res = lower_expr(c, arena, node->left);
+            ZcExprVal rv = lower_expr_val(c, arena, node->left);
+            int res = rv.temp;
             if (res != TEMP_NONE) {
                 int hb = TEMP_NONE;
-                if (c->expr.is_float && c->expr.half_value_temp == res &&
-                    c->expr.half_bits_temp != TEMP_NONE) {
+                if (rv.is_float && rv.half_value_temp == res &&
+                    rv.half_bits_temp != TEMP_NONE) {
                     /* The value is a just-widened half (object load or
                      * call result): narrowing it back is the identity,
                      * so reuse the recorded bits instead of calling the
                      * cvtd2h helper - which is what makes the helper's
                      * own definition in zero_rt recurse. */
-                    hb = c->expr.half_bits_temp;
+                    hb = rv.half_bits_temp;
                 }
                 if (hb == TEMP_NONE) {
                     if (!c->expr.is_float) {
@@ -2007,16 +2005,16 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         if (cur_fn2 && cur_fn2->return_type.is_bf16 && cur_fn2->return_type.size == 2) {
             /* __bf16 return: same travel as _Float16 (bits in rax on the
              * internal convention, low 16 bits of xmm0 under the FP ABI). */
-            c->expr.half_value_temp = TEMP_NONE;
-            int res = lower_expr(c, arena, node->left);
+            ZcExprVal rv = lower_expr_val(c, arena, node->left);
+            int res = rv.temp;
             if (res != TEMP_NONE) {
                 int hb = TEMP_NONE;
-                if (c->expr.is_float && c->expr.half_value_temp == res &&
-                    c->expr.half_bits_temp != TEMP_NONE) {
+                if (rv.is_float && rv.half_value_temp == res &&
+                    rv.half_bits_temp != TEMP_NONE) {
                     /* Just-widened bf16: narrowing back is the identity
                      * (also keeps __truncdfbf2's own definition from
                      * recursing through this path). */
-                    hb = c->expr.half_bits_temp;
+                    hb = rv.half_bits_temp;
                 }
                 if (hb == TEMP_NONE) {
                     if (!c->expr.is_float) {

@@ -66,6 +66,7 @@ This changelog had no entries for the commits after 6bff1beb. This section summa
 - Sprint 432: fix tail-call struct-member-array decay (`zc_type_contains_array` in `zc_try_lower_tail_call`) and nested anonymous-group braced initializers (`anon_depth`/`anon_lens`/`anon_entered`).
 - Sprint 433: move per-call side tables (`call_fp_spills`, `call_range_*`, `call_seq`) into the IR stream via `OP_CALL_FPSLOT` / `OP_CALL_RANGE`, eliminating `ZC_MAX_TRACKED_CALLS`, `ir_note_helper_call`, `ir_remove_call_side_entry`, and `idiom_insert_call_side_entry`.
 - Sprint 434: switch rv32 `musl-gcc-riscv32` reference `libgcc.a` to upstream `rv32imac/ilp32/libgcc.a` from `gcc-riscv64-unknown-elf` (fixing the 4 SIGTRAPs on `printf("%f")` in `make test-isa-qemu`, now 115/115) and update developer setup scripts and docs.
+- Sprint 435: give `Instr.label_idx` a single CFG-label meaning (`call_fp_regs`/`call_ret_size` on `OP_CALL`, `imm64` for `OP_ASM_ARG.fixed_reg`), and introduce `ZcExprVal` / `lower_expr_val` migrating `cx_*` and `half_*_temp` consumers off `c->expr.*`.
 - Sprint 428: 32-bit decl-init from call/deref/global and global struct return copy whole words.
 - Sprint 429: aarch32 64-bit stack params read at the right caller offset.
 - Sprint 430: .gitignore ignores a stray root file named -.

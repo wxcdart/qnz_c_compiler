@@ -115,11 +115,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
         }
     }
 
-    /* Extract fp_reg_idx (number of float args) from label_idx */
-    int fp_reg_idx = (int)(instr->label_idx & 0xFF);
-    if ((instr->label_idx & 0xFF00) == 0x0100) {
-        fp_reg_idx = 0;
-    }
+    /* Extract fp_reg_idx (number of float args) from call_fp_regs */
+    int fp_reg_idx = (int)instr->call_fp_regs;
 
     /* Load float arguments from their spill slots into the FP
      * argument registers of the target ABI (xmm0..7 / d0..7 /
@@ -518,8 +515,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     }
 
     /* Handle struct return (9-16 bytes) unpacking */
-    if ((instr->label_idx & 0xFF00) == 0x0100) {
-        int struct_size = instr->label_idx & 0xFF;
+    if (instr->call_ret_size > 0) {
+        int struct_size = (int)instr->call_ret_size;
         if (struct_size > 8 && struct_size <= 16) {
             /* Physical rdx contains upper 8 bytes */
             /* This is handled by caller store logic */

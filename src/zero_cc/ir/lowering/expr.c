@@ -380,7 +380,7 @@ void zc_emit_cvtd2h(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
         li->imm = 255;              /* arg0 travels via the spill slot */
         li->cond = 1;               /* arg0 is FP */
         li->width = 0;
-        li->label_idx = 1;          /* FP register-arg count (%al) */
+        li->call_fp_regs = 1;          /* FP register-arg count (%al) */
     }
     zc_note_fp_arg_helper_call(c, slot);
     /* The result is an HFmode value in the FP return register (libgcc
@@ -419,7 +419,7 @@ void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
         li->imm = 255;              /* arg0 travels via the spill slot */
         li->cond = 1;               /* arg0 is FP */
         li->width = 0;
-        li->label_idx = 1;          /* FP register-arg count (%al) */
+        li->call_fp_regs = 1;          /* FP register-arg count (%al) */
     }
     zc_note_fp_arg_helper_call(c, slot);
     ir_emit_fmov(c, dst, VREG_F0);
@@ -489,7 +489,7 @@ void zc_emit_cvtd2bf(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
         li->imm = 255;              /* arg0 travels via the spill slot */
         li->cond = 1;               /* arg0 is FP */
         li->width = 0;
-        li->label_idx = 1;          /* FP register-arg count (%al) */
+        li->call_fp_regs = 1;          /* FP register-arg count (%al) */
     }
     zc_note_fp_arg_helper_call(c, slot);
     /* BFmode result in the FP return register: materialize the bits
@@ -604,7 +604,7 @@ static void zc_f128_patch_call(ZeroCCCompiler *c, int nargs, int arg0, int arg1,
     ci->imm = IR_CALL_ARG01_REG;
     ci->cond = is_fp ? 1 : 0;
     ci->width = is_fp ? 1 : 0;
-    ci->label_idx = (uint16_t)fp_count;
+    ci->call_fp_regs = (uint8_t)fp_count;
 }
 
 /* Materialize a quad call result (the whole value in VREG_F0) into a
@@ -1697,5 +1697,26 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             return TEMP_NONE;
 
     }
+}
+
+ZcExprVal lower_expr_val(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+    c->expr.half_bits_temp = TEMP_NONE;
+    c->expr.half_value_temp = TEMP_NONE;
+    c->expr.cx_valid = 0;
+    int t = lower_expr(c, arena, ref);
+    ZcExprVal v = {
+        .temp = t,
+        .is_float = (uint8_t)c->expr.is_float,
+        .is_128 = (uint8_t)c->expr.is_128,
+        .is_64 = (uint8_t)c->expr.is_64,
+        .cx_valid = (uint8_t)c->expr.cx_valid,
+        .cx_rr = c->expr.cx_rr,
+        .cx_ri = c->expr.cx_ri,
+        .cx_esz = c->expr.cx_esz,
+        .half_bits_temp = c->expr.half_bits_temp,
+        .half_value_temp = c->expr.half_value_temp
+    };
+    c->expr.cx_valid = 0;
+    return v;
 }
 

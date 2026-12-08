@@ -142,8 +142,7 @@ const IRAsmArgs *ir_asm_args_collect(const ZeroCCCompiler *c,
         out->ops[o].kind = arg->cond;
         out->ops[o].width = arg->width;
         out->ops[o].digit = arg->imm;
-        out->ops[o].fixed_reg = (arg->label_idx != 0)
-            ? (int16_t)((int)arg->label_idx - 1) : -1;
+        out->ops[o].fixed_reg = (int16_t)arg->imm64;
     }
     for (int g = 0; g < out->goto_label_count; g++) {
         if (k >= c->ir.arena.count) break;

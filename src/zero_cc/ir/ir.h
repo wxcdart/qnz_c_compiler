@@ -828,6 +828,8 @@ typedef struct __attribute__((packed)) {
     uint8_t  flags_in;    /* Flags input register (REG_FLAGS or 0xFF) */
     uint8_t  alias_group; /* Alias group for restrict pointer tracking (0 = unconstrained) */
     uint8_t  width;       /* C99 result width: 0=none, 1/2/4=sign-extend, 8+1/2/4=zero-extend */
+    uint8_t  call_fp_regs;   /* OP_CALL: FP register arg count for %al (0..8) */
+    uint8_t  call_ret_size;  /* OP_CALL: 9-16B struct/complex return size (0 = scalar) */
     int16_t  imm;         /* Immediate value (-32768 to 32767) */
     int64_t  imm64;       /* 64-bit immediate value */
     uint16_t label_idx;   /* Label index for jumps (0-65535) */

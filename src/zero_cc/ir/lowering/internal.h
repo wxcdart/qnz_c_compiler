@@ -123,6 +123,22 @@ static inline bool zc_type_contains_array(ZeroCCCompiler *c, const ZeroCCType *t
     return zc_type_contains_array_depth(c, t, 0);
 }
 
+/* Explicit expression-lowering result value (replaces c->expr.* side-channel). */
+typedef struct {
+    int temp;
+    uint8_t is_float;
+    uint8_t is_128;
+    uint8_t is_64;
+    uint8_t cx_valid;
+    int cx_rr;
+    int cx_ri;
+    int cx_esz;
+    int half_bits_temp;
+    int half_value_temp;
+} ZcExprVal;
+
+ZcExprVal lower_expr_val(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
+
 /* Emit function prologue directly (without IR instruction) */
 void emit_prologue_mc(ZeroCCCompiler *c, size_t frame_size);
 void emit_return_jumps(ZeroCCCompiler *c);

@@ -158,7 +158,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                                  | (int32_t)(all_arg_count > 1 ? all_arg_stack_pos[1] << 8 : 0);
                 last_instr->cond = (uint8_t)(all_arg_count > 0 ? all_arg_is_fp[0] : 0);
                 last_instr->width = (uint8_t)(all_arg_count > 1 ? all_arg_is_fp[1] : 0);
-                last_instr->label_idx = (uint16_t)(fp_arg_idx < fp_regs_avail ? fp_arg_idx : fp_regs_avail);
+                last_instr->call_fp_regs = (uint8_t)(fp_arg_idx < fp_regs_avail ? fp_arg_idx : fp_regs_avail);
                 for (int a = 2; a < all_arg_count; a++) {
                     ir_emit_call_arg(c, (uint32_t)all_arg_temps[a], all_arg_is_fp[a], all_arg_stack_pos[a]);
                 }

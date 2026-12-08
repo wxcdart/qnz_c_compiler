@@ -840,7 +840,7 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
             if (call_ir_idx < ir_get_count(c)) {
                 /* Keep VREG_F0/VREG_F1 (xmm0/xmm1) live across the call */
                 Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                li->label_idx = 0x0100 | (csz & 0xFF);
+                li->call_ret_size = (uint8_t)(csz & 0xFF);
             }
             if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
                 /* psABI: a _Complex float return arrives in ONE
@@ -871,7 +871,7 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
                 const int pair_off = (csz > 8) ? 8 : 4;
                 if (call_ir_idx < ir_get_count(c)) {
                     Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                    li->label_idx = 0x0100 | (csz & 0xFF);
+                    li->call_ret_size = (uint8_t)(csz & 0xFF);
                 }
                 int t0 = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, t0, VREG_0);
@@ -957,7 +957,7 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
         /* Store struct return info in label_idx: high byte = 1, low byte = size */
         if (call_ir_idx < ir_get_count(c)) {
             Instr *last_instr = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-            last_instr->label_idx = 0x0100 | (call_ret_type.size & 0xFF);
+            last_instr->call_ret_size = (uint8_t)(call_ret_type.size & 0xFF);
         }
         /* 9-16 byte struct return uses integer register pair */
         *out_temp = VREG_0;
@@ -1019,7 +1019,7 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
         if (vsz > 8) {
             if (call_ir_idx < ir_get_count(c)) {
                 Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                li->label_idx = 0x0100 | (call_ret_type.size & 0xFF);
+                li->call_ret_size = (uint8_t)(call_ret_type.size & 0xFF);
             }
             int t0 = zc_alloc_temp(c);
             ir_emit_mov_reg(c, t0, VREG_0);
@@ -3279,7 +3279,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * callee spill only covers the register slots) in label_idx
                  * before emitting OP_CALL_ARG (which may reallocate the arena
                  * and shift ir_get_count(c) - 1). */
-                last_instr->label_idx = (uint16_t)(fp_arg_idx < fp_regs_avail ? fp_arg_idx : fp_regs_avail);
+                last_instr->call_fp_regs = (uint8_t)(fp_arg_idx < fp_regs_avail ? fp_arg_idx : fp_regs_avail);
                 /* Emit OP_CALL_ARG for each argument beyond the first two. */
                 for (int a = 2; a < all_arg_count; a++) {
                     ir_emit_call_arg(c, (uint32_t)all_arg_temps[a], all_arg_is_fp[a], all_arg_stack_pos[a]);
