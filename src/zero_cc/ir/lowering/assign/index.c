@@ -156,7 +156,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
                         case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
                         case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, right_temp); break;
-                        case TK_SHR_ASSIGN: ir_emit_shr(c, op_res, curr_val, right_temp); break;
+                        case TK_SHR_ASSIGN: lower_emit_shr_assign(c, arena, node->left, op_res, curr_val, right_temp); break;
                         default: ir_emit_mov_reg(c, op_res, right_temp); break;
                     }
                     right_temp = op_res;

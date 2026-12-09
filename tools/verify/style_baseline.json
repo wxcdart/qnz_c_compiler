@@ -5,7 +5,7 @@
   "src/zero_cc/core/virtual_headers.h": 2883,
   "src/zero_cc/ir/asm_emitter.c": 3164,
   "src/zero_cc/ir/ir.h": 1730,
-  "src/zero_cc/ir/lowering/assign/assign.c": 330,
+  "src/zero_cc/ir/lowering/assign/assign.c": 339,
   "src/zero_cc/ir/lowering/binop.c": 2424,
   "src/zero_cc/ir/lowering/builtins/builtins.c": 367,
   "src/zero_cc/ir/lowering/call.c": 3511,

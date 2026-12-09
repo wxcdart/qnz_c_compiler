@@ -1004,6 +1004,19 @@ int lower_member_chain_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
 int zero_cc_expr_int_info(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int *is_unsigned);
 bool zero_cc_binop_is_unsigned(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef left_ref, ASTRef right_ref);
 
+static inline void lower_emit_shr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                         ASTRef lhs_ref, int dst, int lhs, int rhs) {
+    int lu = 0;
+    int lw = zero_cc_expr_int_info(c, arena, lhs_ref, &lu);
+    if (!lu) {
+        if (lw == 1 || lw == 2 || lw == 4) ir_emit_sext(c, lhs, lw);
+        ir_emit_sar(c, dst, lhs, rhs);
+    } else {
+        if (lw == 1 || lw == 2 || lw == 4) ir_emit_zext(c, lhs, lw);
+        ir_emit_shr(c, dst, lhs, rhs);
+    }
+}
+
 int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 /* SROA-aware variant: a member of a non-escaping local struct
  * resolves to the member's SROA slot address. */

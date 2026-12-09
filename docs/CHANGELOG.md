@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 447: fix signed compound right-shift (`>>=`) and vector-lane `>>` lowering (`lower_emit_shr_assign` in `internal.h`, all 11 `TK_SHR_ASSIGN` sites in `assign/`, and vector `TK_SHR` in `binop.c`) to emit `ir_emit_sar` (with narrow sign-extension) for signed operands instead of `ir_emit_shr`; add `test/jit/signed_shr_assign.c` and resolve `x86_shift_rcx_alias.c` `REF-DIFF`.
 - Sprint 446: fix `x86_emit_shl_asm`/`shr`/`sar` (`x86_64_alu.c`) checking `dst == 4` instead of `dst == 1` for `RCX` and handling `src1`/`src2`/`dst` aliasing via shared `x86_emit_shift_asm` mirroring `x86_emit_shift`; add regression test `test/jit/x86_shift_rcx_alias.c`.
 - Sprint 445: long double comma declarators (long double a, b[3], *p;) keep the 16-byte type instead of falling to plain double (sizeof and stride were 8); aarch32 raw encoder had VCVT.F32.F64 and VCVT.F64.F32 opcodes swapped so float narrowing/widening produced 0 (printf of (double)(float)7.5); 32-bit sNaN fixup in vstoress/vloadss now tests the double high word; test 28_ld_declarators_float_cast on 5 ISAs
 - Sprint 444: aarch32 long double is the 8-byte, 8-aligned IEEE double (AAPCS), the same type as double: zc_long_double_is_double() in symbols.h gates the type parser, local/param/member declarators and __SIZEOF_LONG_DOUBLE__; riscv32 and 64-bit targets keep 16 bytes (checked against gcc); test 27_long_double_size on 5 ISAs

@@ -1952,7 +1952,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             case TK_PIPE: ir_emit_or(c, ov, lv, rv); break;
                             case TK_CARET: ir_emit_xor(c, ov, lv, rv); break;
                             case TK_SHL:  ir_emit_shl(c, ov, lv, rv); break;
-                            case TK_SHR:  ir_emit_shr(c, ov, lv, rv); break;
+                            case TK_SHR: if (elem_unsigned) ir_emit_shr(c, ov, lv, rv); else ir_emit_sar(c, ov, lv, rv); break;
                             default: ir_emit_mov_reg(c, ov, lv); break;
                         }
                     }

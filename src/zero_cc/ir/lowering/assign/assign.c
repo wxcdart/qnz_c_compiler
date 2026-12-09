@@ -92,7 +92,7 @@ void zc_emit_vector_compound_inplace(ZeroCCCompiler *c, int base_t, size_t vsize
             case TK_OR_ASSIGN:  ir_emit_or(c, ov, lv, rv); break;
             case TK_XOR_ASSIGN: ir_emit_xor(c, ov, lv, rv); break;
             case TK_SHL_ASSIGN: ir_emit_shl(c, ov, lv, rv); break;
-            case TK_SHR_ASSIGN: ir_emit_shr(c, ov, lv, rv); break;
+            case TK_SHR_ASSIGN: if (el_uns) ir_emit_shr(c, ov, lv, rv); else ir_emit_sar(c, ov, lv, rv); break;
             default: ir_emit_mov_reg(c, ov, lv); break;
         }
         if (esz == 1) ir_emit_store_byte(c, ov, la);
@@ -173,7 +173,16 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, *right_temp); break;
             case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, *right_temp); break;
             case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, *right_temp); break;
-            case TK_SHR_ASSIGN: ir_emit_shr(c, op_res, curr_val, *right_temp); break;
+            case TK_SHR_ASSIGN:
+                if (node) {
+                    lower_emit_shr_assign(c, arena, node->left, op_res, curr_val, *right_temp);
+                } else if (member_ti && type_is_unsigned(member_ti)) {
+                    ir_emit_shr(c, op_res, curr_val, *right_temp);
+                } else {
+                    lower_extend_narrow(c, curr_val, member_ti);
+                    ir_emit_sar(c, op_res, curr_val, *right_temp);
+                }
+                break;
             default: ir_emit_mov_reg(c, op_res, *right_temp); break;
         }
         *right_temp = op_res;

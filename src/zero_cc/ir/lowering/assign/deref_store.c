@@ -108,6 +108,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 size_t elsz = lt ? type_size(lt) : 1;
                 size_t lanes = p_size / (elsz ? elsz : 1);
                 bool lt_float = lt && type_is_floating(lt);
+                bool lt_uns = lt && type_is_unsigned(lt);
                 ZeroCCASTNode *rhs_node_c = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
                 TypeInfo *rhs_ti_c = rhs_node_c ? ast_node_get_typeinfo(c, rhs_node_c) : NULL;
                 bool rhs_is_scalar_c = !(rhs_ti_c && type_is_vector(rhs_ti_c));
@@ -175,7 +176,15 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         case TK_OR_ASSIGN:  ir_emit_or(c, res, cur, rvl); break;
                         case TK_XOR_ASSIGN: ir_emit_xor(c, res, cur, rvl); break;
                         case TK_SHL_ASSIGN: ir_emit_shl(c, res, cur, rvl); break;
-                        case TK_SHR_ASSIGN: ir_emit_shr(c, res, cur, rvl); break;
+                        case TK_SHR_ASSIGN:
+                            if (lt_uns) {
+                                if (elsz < 8) ir_emit_zext(c, cur, (int)elsz);
+                                ir_emit_shr(c, res, cur, rvl);
+                            } else {
+                                if (elsz < 8) ir_emit_sext(c, cur, (int)elsz);
+                                ir_emit_sar(c, res, cur, rvl);
+                            }
+                            break;
                         default: res = rvl; break;
                     }
                     if (elsz == 1) ir_emit_store_byte(c, res, laddr);
@@ -246,7 +255,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
                         case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
                         case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, right_temp); break;
-                        case TK_SHR_ASSIGN: ir_emit_shr(c, op_res, curr_val, right_temp); break;
+                        case TK_SHR_ASSIGN: lower_emit_shr_assign(c, arena, node->left, op_res, curr_val, right_temp); break;
                         default: op_res = right_temp; break;
                     }
                     final_val = op_res;

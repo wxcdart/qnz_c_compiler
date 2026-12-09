@@ -89,6 +89,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         else if (m_size == 2) ir_emit_load_16(c, curr_val, addr);
                         else if (m_size == 4) ir_emit_load_32(c, curr_val, addr);
                         else ir_emit_deref(c, curr_val, addr);
+                        lower_extend_narrow(c, curr_val, member_ti);
                         int op_res = zc_alloc_temp(c);
                         switch (node->aux.op) {
                             case TK_ADD_ASSIGN: ir_emit_add(c, op_res, curr_val, right_temp); zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)op_res, curr_val, right_temp, ZC_OVF_OP_ADD); break;
@@ -100,7 +101,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                             case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
                             case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
                             case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, right_temp); break;
-                            case TK_SHR_ASSIGN: ir_emit_shr(c, op_res, curr_val, right_temp); break;
+                            case TK_SHR_ASSIGN: lower_emit_shr_assign(c, arena, node->left, op_res, curr_val, right_temp); break;
                             default: ir_emit_mov_reg(c, op_res, right_temp); break;
                         }
                         right_temp = op_res;
@@ -350,6 +351,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                                 c->expr.is_float = 1;
                             } else {
                                 ir_emit_load(c, curr_val, BE(c)->fp_reg, slot_off);
+                                lower_extend_narrow(c, curr_val, mc_ti);
                                 int op_res = zc_alloc_temp(c);
                                 switch (node->aux.op) {
                                     case TK_ADD_ASSIGN: ir_emit_add(c, op_res, curr_val, right_temp); break;
@@ -361,7 +363,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                                     case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
                                     case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
                                     case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, right_temp); break;
-                                    case TK_SHR_ASSIGN: ir_emit_shr(c, op_res, curr_val, right_temp); break;
+                                    case TK_SHR_ASSIGN: lower_emit_shr_assign(c, arena, node->left, op_res, curr_val, right_temp); break;
                                     default: ir_emit_mov_reg(c, op_res, right_temp); break;
                                 }
                                 right_temp = op_res;
