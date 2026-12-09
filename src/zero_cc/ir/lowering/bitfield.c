@@ -97,15 +97,321 @@ int assign_emit_128_var_shift(ZeroCCCompiler *c, int a, int cnt,
     return res;
 }
 
+/* Sprint 450: a 64-bit container on a 32-bit target lives in a GPR64
+ * (lo,hi) pair temp and every RMW step must use the *64 op family;
+ * the plain ops touch only the low word there.  On 64-bit targets the
+ * plain ops are already 64-bit and OP_LOAD64/OP_STORE64 have no
+ * emitter, so the container loads/stores with deref/store_64.  The
+ * `wide` flag selects the domain. */
+static void bf_mov_imm(ZeroCCCompiler *c, int d, int64_t imm, bool wide) {
+    if (wide) ir_emit_mov64_imm(c, d, imm); else ir_emit_mov_imm(c, d, imm);
+}
+static void bf_and(ZeroCCCompiler *c, int d, int a, int b, bool wide) {
+    if (wide) ir_emit_and64(c, d, a, b); else ir_emit_and(c, d, a, b);
+}
+static void bf_or(ZeroCCCompiler *c, int d, int a, int b, bool wide) {
+    if (wide) ir_emit_or64(c, d, a, b); else ir_emit_or(c, d, a, b);
+}
+static void bf_xor(ZeroCCCompiler *c, int d, int a, int b, bool wide) {
+    if (wide) ir_emit_xor64(c, d, a, b); else ir_emit_xor(c, d, a, b);
+}
+static void bf_sub(ZeroCCCompiler *c, int d, int a, int b, bool wide) {
+    if (wide) ir_emit_sub64(c, d, a, b); else ir_emit_sub(c, d, a, b);
+}
+static void bf_shl(ZeroCCCompiler *c, int d, int a, int b, bool wide) {
+    if (wide) ir_emit_shl64(c, d, a, b); else ir_emit_shl(c, d, a, b);
+}
+static void bf_shr(ZeroCCCompiler *c, int d, int a, int b, bool wide, bool arith) {
+    if (wide) { if (arith) ir_emit_sar64(c, d, a, b); else ir_emit_shr64(c, d, a, b); }
+    else if (arith) ir_emit_sar(c, d, a, b);
+    else ir_emit_shr(c, d, a, b);
+}
+
+
+static int bf_compound_op(ZeroCCCompiler *c, uint32_t op, int curr_val,
+                          int right_temp, bool wide, bool is_signed) {
+    int op_res = zc_alloc_temp(c);
+    if (wide) {
+        switch (op) {
+            case TK_ADD_ASSIGN: ir_emit_add64(c, op_res, curr_val, right_temp); break;
+            case TK_SUB_ASSIGN: ir_emit_sub64(c, op_res, curr_val, right_temp); break;
+            case TK_MUL_ASSIGN: ir_emit_mul64(c, op_res, curr_val, right_temp); break;
+            case TK_DIV_ASSIGN:
+                if (is_signed) ir_emit_div64(c, op_res, curr_val, right_temp);
+                else ir_emit_udiv64(c, op_res, curr_val, right_temp);
+                break;
+            case TK_MOD_ASSIGN:
+                if (is_signed) ir_emit_mod64(c, op_res, curr_val, right_temp);
+                else ir_emit_umod64(c, op_res, curr_val, right_temp);
+                break;
+            case TK_AND_ASSIGN: ir_emit_and64(c, op_res, curr_val, right_temp); break;
+            case TK_OR_ASSIGN:  ir_emit_or64(c, op_res, curr_val, right_temp); break;
+            case TK_XOR_ASSIGN: ir_emit_xor64(c, op_res, curr_val, right_temp); break;
+            case TK_SHL_ASSIGN: ir_emit_shl64(c, op_res, curr_val, right_temp); break;
+            case TK_SHR_ASSIGN:
+                if (is_signed) ir_emit_sar64(c, op_res, curr_val, right_temp);
+                else ir_emit_shr64(c, op_res, curr_val, right_temp);
+                break;
+            default: ir_emit_mov64(c, op_res, right_temp); break;
+        }
+    } else {
+        switch (op) {
+            case TK_ADD_ASSIGN: ir_emit_add(c, op_res, curr_val, right_temp); break;
+            case TK_SUB_ASSIGN: ir_emit_sub(c, op_res, curr_val, right_temp); break;
+            case TK_MUL_ASSIGN: ir_emit_mul(c, op_res, curr_val, right_temp); break;
+            case TK_DIV_ASSIGN: ir_emit_div(c, op_res, curr_val, right_temp); break;
+            case TK_MOD_ASSIGN: ir_emit_mod(c, op_res, curr_val, right_temp); break;
+            case TK_AND_ASSIGN: ir_emit_and(c, op_res, curr_val, right_temp); break;
+            case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
+            case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
+            case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, right_temp); break;
+            case TK_SHR_ASSIGN:
+                if (is_signed) ir_emit_sar(c, op_res, curr_val, right_temp);
+                else ir_emit_shr(c, op_res, curr_val, right_temp);
+                break;
+            default: ir_emit_mov_reg(c, op_res, right_temp); break;
+        }
+    }
+    return op_res;
+}
+
+/* Sprint 450: byte-window access for a field of at most 64 bits that
+ * crosses a 64-bit boundary within its container (packed layout:
+ * `struct __attribute__((packed)) { unsigned a:30;
+ * unsigned long long c:40; }` puts c at bits 30..69).  The 128-bit
+ * RMW path cannot serve this on 32-bit targets (no load128/store128
+ * emitter, and the 128-bit shift helpers are not in zero_rt there),
+ * and it touches bytes outside the object everywhere.  Touching only
+ * the field's own bytes is exact on every target.  `wide` selects
+ * the GPR64-pair domain on 32-bit targets. */
+static int bf_byte_addr(ZeroCCCompiler *c, int addr_temp, int byte_off) {
+    if (byte_off == 0) return addr_temp;
+    int off = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off, byte_off);
+    int a = zc_alloc_temp(c);
+    ir_emit_add(c, a, addr_temp, off);
+    return a;
+}
+
+int zc_bf_load_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
+                     int bit_width, bool wide) {
+    int first = bit_offset / 8;
+    int last = (bit_offset + bit_width - 1) / 8;
+    if (wide) {
+        /* Accumulate the two 32-bit halves with plain ops and mk64
+         * once: a chain of GPR64-pair temps (mul64/or64 per byte)
+         * misallocated under register pressure on riscv32. */
+        int acc_lo = zc_alloc_temp(c); ir_emit_mov_imm(c, acc_lo, 0);
+        int acc_hi = zc_alloc_temp(c); ir_emit_mov_imm(c, acc_hi, 0);
+        for (int i = first; i <= last; i++) {
+            int byte_t = zc_alloc_temp(c);
+            ir_emit_load_byte(c, byte_t, bf_byte_addr(c, addr_temp, i));
+            int m = zc_alloc_temp(c); ir_emit_mov_imm(c, m, 0xFF);
+            int b = zc_alloc_temp(c); ir_emit_and(c, b, byte_t, m);
+            int shift = i * 8 - bit_offset;
+            if (shift >= 32) {
+                int amt = zc_alloc_temp(c); ir_emit_mov_imm(c, amt, shift - 32);
+                int t = zc_alloc_temp(c); ir_emit_shl(c, t, b, amt);
+                int n = zc_alloc_temp(c); ir_emit_or(c, n, acc_hi, t); acc_hi = n;
+            } else if (shift > 0) {
+                int amt = zc_alloc_temp(c); ir_emit_mov_imm(c, amt, shift);
+                int t = zc_alloc_temp(c); ir_emit_shl(c, t, b, amt);
+                int n = zc_alloc_temp(c); ir_emit_or(c, n, acc_lo, t); acc_lo = n;
+                if (shift > 24) {
+                    int amt2 = zc_alloc_temp(c); ir_emit_mov_imm(c, amt2, 32 - shift);
+                    int t2 = zc_alloc_temp(c); ir_emit_shr(c, t2, b, amt2);
+                    int n2 = zc_alloc_temp(c); ir_emit_or(c, n2, acc_hi, t2); acc_hi = n2;
+                }
+            } else if (shift < 0) {
+                int amt = zc_alloc_temp(c); ir_emit_mov_imm(c, amt, -shift);
+                int t = zc_alloc_temp(c); ir_emit_shr(c, t, b, amt);
+                int n = zc_alloc_temp(c); ir_emit_or(c, n, acc_lo, t); acc_lo = n;
+            } else {
+                int n = zc_alloc_temp(c); ir_emit_or(c, n, acc_lo, b); acc_lo = n;
+            }
+        }
+        uint64_t val_mask = (bit_width >= 64) ? ~0ULL : ((1ULL << bit_width) - 1);
+        int ml = zc_alloc_temp(c); ir_emit_mov_imm(c, ml, (int64_t)(uint32_t)val_mask);
+        int lo = zc_alloc_temp(c); ir_emit_and(c, lo, acc_lo, ml);
+        int mh = zc_alloc_temp(c); ir_emit_mov_imm(c, mh, (int64_t)(uint32_t)(val_mask >> 32));
+        int hi = zc_alloc_temp(c); ir_emit_and(c, hi, acc_hi, mh);
+        int res = zc_alloc_temp(c); ir_emit_mk64(c, res, lo, hi);
+        return res;
+    }
+    int acc = zc_alloc_temp(c);
+    bf_mov_imm(c, acc, 0, wide);
+    for (int i = first; i <= last; i++) {
+        int byte_t = zc_alloc_temp(c);
+        ir_emit_load_byte(c, byte_t, bf_byte_addr(c, addr_temp, i));
+        /* load_byte sign-extends on RISC-V (lb); the byte's bits are
+         * unsigned here. */
+        int m = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, m, 0xFF);
+        int contrib = zc_alloc_temp(c);
+        ir_emit_and(c, contrib, byte_t, m);
+        int shift = i * 8 - bit_offset;
+        if (shift > 0) {
+            /* Multiply rather than shift: the byte temp is narrow,
+             * and a plain shift of it is a word shift on RISC-V
+             * (sllw), losing bits at shift >= 32. */
+            int amt = zc_alloc_temp(c);
+            bf_mov_imm(c, amt, (int64_t)(1ULL << shift), wide);
+            int shifted = zc_alloc_temp(c);
+            ir_emit_mul(c, shifted, contrib, amt);
+            contrib = shifted;
+        } else if (shift < 0) {
+            int amt = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, amt, -shift);
+            int shifted = zc_alloc_temp(c);
+            bf_shr(c, shifted, contrib, amt, wide, false);
+            contrib = shifted;
+        }
+        int next = zc_alloc_temp(c);
+        bf_or(c, next, acc, contrib, wide);
+        acc = next;
+    }
+    uint64_t val_mask = (bit_width >= 64) ? ~0ULL : ((1ULL << bit_width) - 1);
+    int mask_t = zc_alloc_temp(c);
+    bf_mov_imm(c, mask_t, (int64_t)val_mask, wide);
+    int masked = zc_alloc_temp(c);
+    bf_and(c, masked, acc, mask_t, wide);
+    return masked;
+}
+
+void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
+                       int bit_width, int masked_val, bool wide) {
+    int first = bit_offset / 8;
+    int last = (bit_offset + bit_width - 1) / 8;
+    int val_lo = masked_val, val_hi = TEMP_NONE;
+    if (wide) {
+        val_lo = zc_alloc_temp(c); ir_emit_trunc64_32(c, val_lo, masked_val);
+        val_hi = zc_alloc_temp(c); ir_emit_hi64(c, val_hi, masked_val);
+    }
+    for (int i = first; i <= last; i++) {
+        int lo = i * 8 > bit_offset ? i * 8 : bit_offset;
+        int hi = (i + 1) * 8 < bit_offset + bit_width ? (i + 1) * 8
+                                                      : bit_offset + bit_width;
+        unsigned byte_mask = 0;
+        for (int b = lo; b < hi; b++) byte_mask |= 1u << (b - i * 8);
+        int a = bf_byte_addr(c, addr_temp, i);
+        int cur = zc_alloc_temp(c);
+        ir_emit_load_byte(c, cur, a);
+        int cmask = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, cmask, (int32_t)(~byte_mask & 0xFFu));
+        int cleared = zc_alloc_temp(c);
+        ir_emit_and(c, cleared, cur, cmask);
+        int shift = i * 8 - bit_offset;
+        int bits;
+        if (wide) {
+            /* Extract this byte from the lo/hi halves with plain ops. */
+            if (shift >= 32) {
+                int amt = zc_alloc_temp(c); ir_emit_mov_imm(c, amt, shift - 32);
+                bits = zc_alloc_temp(c); ir_emit_shr(c, bits, val_hi, amt);
+            } else if (shift > 0) {
+                int amt = zc_alloc_temp(c); ir_emit_mov_imm(c, amt, shift);
+                int t = zc_alloc_temp(c); ir_emit_shr(c, t, val_lo, amt);
+                if (shift > 24) {
+                    int amt2 = zc_alloc_temp(c); ir_emit_mov_imm(c, amt2, 32 - shift);
+                    int t2 = zc_alloc_temp(c); ir_emit_shl(c, t2, val_hi, amt2);
+                    bits = zc_alloc_temp(c); ir_emit_or(c, bits, t, t2);
+                } else bits = t;
+            } else if (shift < 0) {
+                int amt = zc_alloc_temp(c); ir_emit_mov_imm(c, amt, -shift);
+                bits = zc_alloc_temp(c); ir_emit_shl(c, bits, val_lo, amt);
+            } else bits = val_lo;
+        } else {
+            bits = masked_val;
+            if (shift != 0) {
+                int amt = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, amt, shift > 0 ? shift : -shift);
+                int shifted = zc_alloc_temp(c);
+                if (shift > 0) bf_shr(c, shifted, bits, amt, wide, false);
+                else bf_shl(c, shifted, bits, amt, wide);
+                bits = shifted;
+            }
+        }
+        int bmask = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, bmask, (int32_t)byte_mask);
+        int masked_bits = zc_alloc_temp(c);
+        ir_emit_and(c, masked_bits, bits, bmask);
+        int combined = zc_alloc_temp(c);
+        ir_emit_or(c, combined, cleared, masked_bits);
+        ir_emit_store_byte(c, combined, a);
+    }
+}
+
 int assign_member_bitfield(ZeroCCCompiler *c,
                            ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
-                           int addr_temp, int right_temp, bool right_is_128) {
+                           int addr_temp, int right_temp, bool right_is_128,
+                           bool right_is_64, bool right_unsigned) {
     uint8_t bit_offset = (uint8_t)(left_node->aux.step & 0xFF);
     uint8_t bit_width = (uint8_t)((left_node->aux.step >> 8) & 0xFF);
     bool is_signed = ((left_node->aux.step >> 16) & 1) != 0;
     bool sso_be = ((left_node->aux.step >> 17) & 1) != 0;
     int sso_unit = (int)((left_node->aux.step >> 18) & 0xF);
     if (sso_unit) sso_unit = 1 << sso_unit; /* log2 code -> bytes (2/4/8/16) */
+
+    if ((int)bit_offset + (int)bit_width > 64 && bit_width <= 64 && !sso_be) {
+        /* Packed straddle across the 64-bit boundary: byte-window RMW
+         * (see zc_bf_load_bytes).  The value domain is 64-bit. */
+        bool wide = zc_target_is_32bit(c);
+        bool is_compound = (assign_node->aux.op != TK_ASSIGN && assign_node->aux.op != '=');
+        bool compound_shift = is_compound &&
+            (assign_node->aux.op == TK_SHL_ASSIGN || assign_node->aux.op == TK_SHR_ASSIGN);
+        if (wide && compound_shift && right_is_64) {
+            int t = zc_alloc_temp(c);
+            ir_emit_trunc64_32(c, t, right_temp);
+            right_temp = t;
+        } else if (wide && !compound_shift && !right_is_64) {
+            int t = zc_alloc_temp(c);
+            if (right_unsigned) ir_emit_zext32_64(c, t, right_temp);
+            else ir_emit_sext32_64(c, t, right_temp);
+            right_temp = t;
+        }
+        if (is_compound) {
+            int curr_val = zc_bf_load_bytes(c, addr_temp, bit_offset, bit_width, wide);
+            if (is_signed && bit_width < 64) {
+                int64_t sign_bit = (int64_t)(1ULL << (bit_width - 1));
+                int s_temp = zc_alloc_temp(c);
+                bf_mov_imm(c, s_temp, sign_bit, wide);
+                int x_temp = zc_alloc_temp(c);
+                bf_xor(c, x_temp, curr_val, s_temp, wide);
+                int e_temp = zc_alloc_temp(c);
+                bf_sub(c, e_temp, x_temp, s_temp, wide);
+                curr_val = e_temp;
+            }
+            right_temp = bf_compound_op(c, assign_node->aux.op, curr_val,
+                                        right_temp, wide, is_signed);
+        }
+        uint64_t val_mask = (bit_width >= 64) ? ~0ULL : ((1ULL << bit_width) - 1);
+        int val_mask_temp = zc_alloc_temp(c);
+        bf_mov_imm(c, val_mask_temp, (int64_t)val_mask, wide);
+        int masked_val = zc_alloc_temp(c);
+        bf_and(c, masked_val, right_temp, val_mask_temp, wide);
+        int field_val = masked_val;
+        if (is_signed && bit_width > 0 && bit_width < 64) {
+            int64_t sb = (int64_t)(1ULL << (bit_width - 1));
+            int sft = zc_alloc_temp(c);
+            bf_mov_imm(c, sft, sb, wide);
+            int xft = zc_alloc_temp(c);
+            bf_xor(c, xft, field_val, sft, wide);
+            int eft = zc_alloc_temp(c);
+            bf_sub(c, eft, xft, sft, wide);
+            field_val = eft;
+        }
+        zc_bf_store_bytes(c, addr_temp, bit_offset, bit_width, masked_val, wide);
+        c->expr.is_float = 0;
+        c->expr.is_128 = 0;
+        if (wide && bit_width <= 32) {
+            int t = zc_alloc_temp(c);
+            ir_emit_trunc64_32(c, t, field_val);
+            field_val = t;
+            c->expr.is_64 = 0;
+        } else {
+            c->expr.is_64 = wide ? 1 : 0;
+        }
+        return field_val;
+    }
 
     if ((int)bit_offset + (int)bit_width > 64) {
         /* Sprint 113: 16-byte allocation unit - the field value does not
@@ -237,12 +543,44 @@ int assign_member_bitfield(ZeroCCCompiler *c,
     uint64_t val_mask = (bit_width >= 64) ? ~0ULL : ((1ULL << bit_width) - 1);
     TypeInfo *ti = ast_node_get_typeinfo(c, left_node);
     size_t m_size = ti ? type_size(ti) : 4;
-    bool is_64 = (m_size > 4 || (bit_offset + bit_width > 32));
+    /* Access width: the declared type's size, widened when a packed
+     * field crosses its declared boundary (boff + bw beyond it). */
+    size_t access_sz = m_size;
+    size_t need_sz = ((size_t)bit_offset + bit_width + 7) / 8;
+    while (access_sz < need_sz && access_sz < 8) access_sz *= 2;
+    if (access_sz > 4) access_sz = 8;
+    else if (access_sz > 2) access_sz = 4;
+    else if (access_sz > 1) access_sz = 2;
+    else access_sz = 1;
+    bool is_64 = access_sz > 4;
+    bool wide = is_64 && zc_target_is_32bit(c);
+    bool is_compound = (assign_node->aux.op != TK_ASSIGN && assign_node->aux.op != '=');
+    bool compound_shift = is_compound &&
+        (assign_node->aux.op == TK_SHL_ASSIGN || assign_node->aux.op == TK_SHR_ASSIGN);
 
-    /* 1. Load current storage unit */
+    /* Widen the RHS into the container domain on 32-bit targets: a
+     * 32-bit RHS sign/zero-extends by its own signedness (converting
+     * -1 to a 40-bit unsigned field sets all 40 bits; converting
+     * 0xFFFFFFFFu to a signed 40-bit field does not).  A shift count
+     * stays 32-bit. */
+    if (wide && compound_shift && right_is_64) {
+        int t = zc_alloc_temp(c);
+        ir_emit_trunc64_32(c, t, right_temp);
+        right_temp = t;
+    } else if (wide && !compound_shift && !right_is_64) {
+        int t = zc_alloc_temp(c);
+        if (right_unsigned) ir_emit_zext32_64(c, t, right_temp);
+        else ir_emit_sext32_64(c, t, right_temp);
+        right_temp = t;
+    }
+
+    /* 1. Load current storage unit. */
     int curr_temp = zc_alloc_temp(c);
-    if (is_64) ir_emit_deref(c, curr_temp, addr_temp);
-    else ir_emit_load_32(c, curr_temp, addr_temp);
+    if (wide) ir_emit_load64(c, curr_temp, addr_temp, 0);
+    else if (access_sz == 1) ir_emit_load_byte(c, curr_temp, addr_temp);
+    else if (access_sz == 2) ir_emit_load_16(c, curr_temp, addr_temp);
+    else if (access_sz == 4) ir_emit_load_32(c, curr_temp, addr_temp);
+    else ir_emit_deref(c, curr_temp, addr_temp);
 
     /* scalar_storage_order("big-endian"): convert the stored unit bytes
      * into the value domain before any bit manipulation. */
@@ -250,75 +588,61 @@ int assign_member_bitfield(ZeroCCCompiler *c,
         curr_temp = zc_emit_unit_bswap(c, curr_temp, sso_unit);
     }
 
-    bool is_compound = (assign_node->aux.op != TK_ASSIGN && assign_node->aux.op != '=');
     if (is_compound) {
         int curr_val = curr_temp;
         if (bit_offset > 0) {
             int shift_amt = zc_alloc_temp(c);
             ir_emit_mov_imm(c, shift_amt, (int32_t)bit_offset);
             int shifted = zc_alloc_temp(c);
-            ir_emit_shr(c, shifted, curr_val, shift_amt);
+            bf_shr(c, shifted, curr_val, shift_amt, wide, false);
             curr_val = shifted;
         }
         int mask_t = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, mask_t, (int32_t)val_mask);
+        bf_mov_imm(c, mask_t, (int64_t)val_mask, wide);
         int masked = zc_alloc_temp(c);
-        ir_emit_and(c, masked, curr_val, mask_t);
+        bf_and(c, masked, curr_val, mask_t, wide);
         curr_val = masked;
-        if (is_signed && bit_width < 32) {
-            int32_t sign_bit = (int32_t)(1ULL << (bit_width - 1));
+        if (is_signed && bit_width < 64) {
+            int64_t sign_bit = (int64_t)(1ULL << (bit_width - 1));
             int s_temp = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, s_temp, sign_bit);
+            bf_mov_imm(c, s_temp, sign_bit, wide);
             int x_temp = zc_alloc_temp(c);
-            ir_emit_xor(c, x_temp, curr_val, s_temp);
+            bf_xor(c, x_temp, curr_val, s_temp, wide);
             int e_temp = zc_alloc_temp(c);
-            ir_emit_sub(c, e_temp, x_temp, s_temp);
+            bf_sub(c, e_temp, x_temp, s_temp, wide);
             curr_val = e_temp;
         }
-        int op_res = zc_alloc_temp(c);
-        switch (assign_node->aux.op) {
-            case TK_ADD_ASSIGN: ir_emit_add(c, op_res, curr_val, right_temp); break;
-            case TK_SUB_ASSIGN: ir_emit_sub(c, op_res, curr_val, right_temp); break;
-            case TK_MUL_ASSIGN: ir_emit_mul(c, op_res, curr_val, right_temp); break;
-            case TK_DIV_ASSIGN: ir_emit_div(c, op_res, curr_val, right_temp); break;
-            case TK_MOD_ASSIGN: ir_emit_mod(c, op_res, curr_val, right_temp); break;
-            case TK_AND_ASSIGN: ir_emit_and(c, op_res, curr_val, right_temp); break;
-            case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
-            case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
-            case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, right_temp); break;
-            case TK_SHR_ASSIGN: ir_emit_shr(c, op_res, curr_val, right_temp); break;
-            default: ir_emit_mov_reg(c, op_res, right_temp); break;
-        }
-        right_temp = op_res;
+        right_temp = bf_compound_op(c, assign_node->aux.op, curr_val,
+                                    right_temp, wide, is_signed);
     }
 
     /* 2. Clear target bits */
     uint64_t field_mask = (bit_width >= 64) ? ~0ULL : (val_mask << bit_offset);
     uint64_t clear_mask = ~field_mask;
     int clear_mask_temp = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, clear_mask_temp, (int64_t)clear_mask);
+    bf_mov_imm(c, clear_mask_temp, (int64_t)clear_mask, wide);
     int cleared_temp = zc_alloc_temp(c);
-    ir_emit_and(c, cleared_temp, curr_temp, clear_mask_temp);
+    bf_and(c, cleared_temp, curr_temp, clear_mask_temp, wide);
 
     /* 3. Mask incoming value to bit_width */
     int val_mask_temp = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, val_mask_temp, (int64_t)val_mask);
+    bf_mov_imm(c, val_mask_temp, (int64_t)val_mask, wide);
     int masked_val = zc_alloc_temp(c);
-    ir_emit_and(c, masked_val, right_temp, val_mask_temp);
+    bf_and(c, masked_val, right_temp, val_mask_temp, wide);
 
     /* Value of the assignment expression: the RHS converted to the
      * bit-field type (C99 6.5.16.1) - masked to the field width and
      * sign-extended for signed fields (c-torture execute/921016-1:
      * `(l.m = 1081)` on a signed 11-bit field is -967, not 1081). */
     int field_val = masked_val;
-    if (is_signed && bit_width > 0 && bit_width < 32) {
-        int32_t sb = (int32_t)(1ULL << (bit_width - 1));
+    if (is_signed && bit_width > 0 && bit_width < 64) {
+        int64_t sb = (int64_t)(1ULL << (bit_width - 1));
         int sft = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, sft, sb);
+        bf_mov_imm(c, sft, sb, wide);
         int xft = zc_alloc_temp(c);
-        ir_emit_xor(c, xft, field_val, sft);
+        bf_xor(c, xft, field_val, sft, wide);
         int eft = zc_alloc_temp(c);
-        ir_emit_sub(c, eft, xft, sft);
+        bf_sub(c, eft, xft, sft, wide);
         field_val = eft;
     }
 
@@ -327,20 +651,34 @@ int assign_member_bitfield(ZeroCCCompiler *c,
         int shl_amt = zc_alloc_temp(c);
         ir_emit_mov_imm(c, shl_amt, (int32_t)bit_offset);
         int shifted_val = zc_alloc_temp(c);
-        ir_emit_shl(c, shifted_val, masked_val, shl_amt);
+        bf_shl(c, shifted_val, masked_val, shl_amt, wide);
         masked_val = shifted_val;
     }
 
     /* 5. Combine and store (back to the storage domain for SSO-BE
      * units before the write). */
     int combined_temp = zc_alloc_temp(c);
-    ir_emit_or(c, combined_temp, cleared_temp, masked_val);
+    bf_or(c, combined_temp, cleared_temp, masked_val, wide);
     if (sso_be) {
         combined_temp = zc_emit_unit_bswap(c, combined_temp, sso_unit);
     }
-    if (is_64) ir_emit_store_64(c, combined_temp, addr_temp);
-    else ir_emit_store_32(c, combined_temp, addr_temp);
+    if (wide) ir_emit_store64(c, combined_temp, addr_temp, 0);
+    else if (access_sz == 1) ir_emit_store_byte(c, combined_temp, addr_temp);
+    else if (access_sz == 2) ir_emit_store_16(c, combined_temp, addr_temp);
+    else if (access_sz == 4) ir_emit_store_32(c, combined_temp, addr_temp);
+    else ir_emit_store_64(c, combined_temp, addr_temp);
 
     c->expr.is_float = 0;
+    c->expr.is_128 = 0;
+    if (wide && bit_width <= 32) {
+        /* Narrow field in a wide container: the value promotes to
+         * int, so hand back a plain 32-bit temp. */
+        int t = zc_alloc_temp(c);
+        ir_emit_trunc64_32(c, t, field_val);
+        field_val = t;
+        c->expr.is_64 = 0;
+    } else {
+        c->expr.is_64 = wide ? 1 : 0;
+    }
     return field_val;
 }

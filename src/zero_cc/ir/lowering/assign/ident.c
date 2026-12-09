@@ -327,6 +327,8 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         } else {
                             ZeroCCASTNode *rn32 = (zc_target_is_32bit(c) && !is_compound && node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
                             ZeroCCSym *rs32 = (rn32 && rn32->tag == NODE_IDENT) ? zero_cc_find_local(c, rn32->s.str) : NULL;
+                            if (!rs32 && rn32 && rn32->tag == NODE_COMPOUND_LIT)
+                                rs32 = lowering_local_sym(c, rn32, rn32->s.str);
                             if (rs32 && !rs32->is_promoted && !sym->is_promoted && !zc_sym_uses_data_section(sym) &&
                                 (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
                                 (rs32->type.tag == TYPE_STRUCT || rs32->type.tag == TYPE_UNION) &&

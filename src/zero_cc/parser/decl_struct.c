@@ -265,6 +265,86 @@ bool zero_cc_consume_packed_attr(ZeroCCCompiler *c) {
     return zero_cc_consume_packed_attr_at(c, &c->lex.token_pos);
 }
 
+/* Sprint 450: GCC bit-field layout.  Fields pack at the next free bit;
+ * a field whose declared type is wider than its predecessors does NOT
+ * start a new aligned allocation unit (`struct { unsigned a:3;
+ * unsigned long long c:40; }` is 8 bytes with c at bit 8).  The one
+ * placement constraint is the straddle rule: a field may not cross a
+ * boundary of its declared type's size, so a field that would straddle
+ * moves to the next such boundary.  Under __attribute__((packed)) or
+ * any #pragma pack in effect the straddle rule is dropped and fields
+ * pack bit-by-bit.  A zero-width field aligns the bit position to its
+ * declared type's boundary in all modes.  An explicit aligned(N)
+ * larger than the declared type aligns the field's container.
+ *
+ * The member records the container start (bit position rounded down
+ * to the declared type's size) as its byte offset and the position
+ * within the container as bit_offset, so bit_offset + bit_width never
+ * exceeds the declared type's width outside packed layout. */
+static void zc_bitfield_place(size_t *bit_pos, size_t type_size,
+                              unsigned bit_width, bool packed_layout,
+                              size_t member_align,
+                              size_t *out_offset, uint8_t *out_bit_offset) {
+    size_t unit_bits = type_size * 8;
+    if (member_align > type_size && member_align > 0)
+        *bit_pos = (*bit_pos + member_align * 8 - 1) & ~(member_align * 8 - 1);
+    if (bit_width == 0) {
+        if (unit_bits > 0)
+            *bit_pos = (*bit_pos + unit_bits - 1) & ~(unit_bits - 1);
+        *out_offset = *bit_pos / 8;
+        *out_bit_offset = 0;
+        return;
+    }
+    if (!packed_layout && unit_bits > 0 &&
+        (*bit_pos % unit_bits) + bit_width > unit_bits)
+        *bit_pos = (*bit_pos + unit_bits - 1) & ~(unit_bits - 1);
+    size_t container = unit_bits ? (*bit_pos - (*bit_pos % unit_bits)) : *bit_pos;
+    *out_offset = container / 8;
+    *out_bit_offset = (uint8_t)(*bit_pos - container);
+    *bit_pos += bit_width;
+}
+
+/* Sprint 450: __attribute__((packed)) after the closing brace is only
+ * known once the body has been laid out with natural rules, so the
+ * member offsets are recomputed with packed rules (bit-fields pack
+ * bit-by-bit, other members at the next byte).  Anonymous groups move
+ * as an opaque block (their inner layout is not redone) and unnamed
+ * zero-width fields, which leave no member record, cannot be
+ * replayed.  Returns the end bit position. */
+static size_t zc_relayout_packed(ZeroCCType *st) {
+    size_t bit_pos = 0;
+    for (size_t i = 0; i < st->member_count; i++) {
+        ZeroCCStructMember *m = &st->members[i];
+        if (m->anon_depth > 0 && m->anon_lens[m->anon_depth - 1] > 1) {
+            size_t glen = m->anon_lens[m->anon_depth - 1];
+            if (i + glen > st->member_count) glen = st->member_count - i;
+            size_t span = 0;
+            for (size_t k = 0; k < glen; k++) {
+                size_t end = st->members[i + k].offset + st->members[i + k].size;
+                if (end > span) span = end;
+            }
+            size_t new_off = (bit_pos + 7) / 8;
+            size_t delta = new_off - m->offset;
+            for (size_t k = 0; k < glen; k++) st->members[i + k].offset += delta;
+            bit_pos = (new_off + (span - m->offset + delta)) * 8;
+            i += glen - 1;
+            continue;
+        }
+        if (m->is_bitfield) {
+            size_t off;
+            uint8_t boff;
+            zc_bitfield_place(&bit_pos, m->size, m->bit_width, true, 0,
+                              &off, &boff);
+            m->offset = off;
+            m->bit_offset = boff;
+        } else {
+            m->offset = (bit_pos + 7) / 8;
+            bit_pos = (m->offset + m->size) * 8;
+        }
+    }
+    return bit_pos;
+}
+
 ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     ZeroCCType st; memset(&st, 0, sizeof(st));
     st.tag = is_union ? TYPE_UNION : TYPE_STRUCT;
@@ -283,10 +363,22 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     size_t current_offset = 0;
     size_t max_size = 0;
     st.align = 1;
-    size_t bitfield_storage_offset = 0;
-    size_t bitfield_storage_size = 0;
-    size_t bitfield_bit_offset = 0;
+    /* Sprint 450: bit-field layout tracks the absolute bit position of
+     * the next free bit.  Invariant: current_offset is always
+     * ceil(bf_bit_pos / 8) after a bit-field, and bf_bit_pos is
+     * current_offset * 8 after any non-bit-field member, so the two
+     * never disagree about where the next member starts. */
+    size_t bf_bit_pos = 0;
     bool in_bitfield = false;
+    /* Packed attribute / #pragma pack in effect: bit-fields pack
+     * bit-by-bit without the straddle rule (GCC). */
+    bool packed_layout = is_packed || c->default_pack > 0;
+    /* Alignment contributed by unnamed bit-fields: ignored by the
+     * x86-64/RISC-V ABIs, counted by AAPCS/AAPCS64.  Named members
+     * contribute through their stored m->align (see the st.align
+     * recompute at the end of the body). */
+    size_t bf_unnamed_align = 1;
+    size_t anon_align_max = 1;
 
     if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
         c->lex.token_pos++;
@@ -454,12 +546,12 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 /* Anonymous struct or union member */
                 c->lex.token_pos++;
                 if (in_bitfield) {
-                    current_offset = bitfield_storage_offset + bitfield_storage_size;
                     in_bitfield = false;
                 }
                 size_t anon_align = inner_type.align > 0 ? inner_type.align : 1;
                 if (member_align > anon_align) anon_align = member_align;
                 if (anon_align > st.align) st.align = anon_align;
+                if (anon_align > anon_align_max) anon_align_max = anon_align;
 
                 size_t anon_offset = 0;
                 if (is_union) {
@@ -468,6 +560,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 } else {
                     anon_offset = (current_offset + anon_align - 1) & ~(anon_align - 1);
                     current_offset = anon_offset + inner_type.size;
+                    bf_bit_pos = current_offset * 8;
                 }
 
                 /* Flatten inner members into current struct/union */
@@ -612,7 +705,6 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             }
 
             if (in_bitfield && !is_bitfield) {
-                current_offset = bitfield_storage_offset + bitfield_storage_size;
                 in_bitfield = false;
             }
 
@@ -708,62 +800,32 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (m->size > max_size) max_size = m->size;
                 }
             } else if (is_bitfield) {
-                if (bit_width == 0) {
-                    if (in_bitfield) {
-                        current_offset = bitfield_storage_offset + bitfield_storage_size;
-                        in_bitfield = false;
-                    }
-                    current_offset = (current_offset + effective_align - 1) & ~(effective_align - 1);
-                } else if (in_bitfield && base_size <= bitfield_storage_size &&
-                           (bitfield_bit_offset + bit_width <= bitfield_storage_size * 8)) {
-                    size_t m_offset = bitfield_storage_offset;
-                    uint8_t m_bit_off = (uint8_t)bitfield_bit_offset;
-                    bitfield_bit_offset += bit_width;
-                    if (mname[0] != '\0' && struct_member_room(c, &st)) {
-                        ZeroCCStructMember *m = &st.members[st.member_count++];
-                        snprintf(m->name, sizeof(m->name), "%s", mname);
-                        m->offset = m_offset;
-                        /* A narrower base type packs into the remaining bits of
-                         * the wider allocation unit (GCC layout): the member's
-                         * size is the UNIT size so bit-field load/store and
-                         * leaf resolution operate on the whole unit. */
-                        m->size = bitfield_storage_size;
-                        m->align = effective_align;
-                        m->is_flexible = false;
-                        m->is_bitfield = true;
-                        m->bit_offset = m_bit_off;
-                        m->bit_width = bit_width;
-                        bool t_signed = !is_enum && (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
-                                                     inner_type.tag != TYPE_UINT16 && inner_type.tag != TYPE_UINT32 &&
-                                                     inner_type.tag != TYPE_UINT64);
-                        m->is_signed = t_signed;
-                        m->tag = (inner_type.tag == TYPE_BOOL) ? TYPE_BOOL : (t_signed ? TYPE_INT32 : TYPE_UINT32);
-                    }
-                } else {
-                    if (in_bitfield) {
-                        current_offset = bitfield_storage_offset + bitfield_storage_size;
-                    }
-                    current_offset = (current_offset + effective_align - 1) & ~(effective_align - 1);
-                    bitfield_storage_offset = current_offset;
-                    bitfield_storage_size = base_size;
-                    bitfield_bit_offset = bit_width;
-                    in_bitfield = true;
-                    if (mname[0] != '\0' && struct_member_room(c, &st)) {
-                        ZeroCCStructMember *m = &st.members[st.member_count++];
-                        snprintf(m->name, sizeof(m->name), "%s", mname);
-                        m->offset = bitfield_storage_offset;
-                        m->size = base_size;
-                        m->align = effective_align;
-                        m->is_flexible = false;
-                        m->is_bitfield = true;
-                        m->bit_offset = 0;
-                        m->bit_width = bit_width;
-                        bool t_signed = !is_enum && (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
-                                                     inner_type.tag != TYPE_UINT16 && inner_type.tag != TYPE_UINT32 &&
-                                                     inner_type.tag != TYPE_UINT64);
-                        m->is_signed = t_signed;
-                        m->tag = (inner_type.tag == TYPE_BOOL) ? TYPE_BOOL : (t_signed ? TYPE_INT32 : TYPE_UINT32);
-                    }
+                size_t m_offset;
+                uint8_t m_bit_off;
+                zc_bitfield_place(&bf_bit_pos, base_size, bit_width,
+                                  packed_layout, member_align,
+                                  &m_offset, &m_bit_off);
+                in_bitfield = bit_width > 0;
+                current_offset = (bf_bit_pos + 7) / 8;
+                if (mname[0] == '\0' &&
+                    (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_AARCH64) &&
+                    (member_align > base_align ? member_align : base_align) > bf_unnamed_align)
+                    bf_unnamed_align = member_align > base_align ? member_align : base_align;
+                if (bit_width > 0 && mname[0] != '\0' && struct_member_room(c, &st)) {
+                    ZeroCCStructMember *m = &st.members[st.member_count++];
+                    snprintf(m->name, sizeof(m->name), "%s", mname);
+                    m->offset = m_offset;
+                    m->size = base_size;
+                    m->align = effective_align;
+                    m->is_flexible = false;
+                    m->is_bitfield = true;
+                    m->bit_offset = m_bit_off;
+                    m->bit_width = bit_width;
+                    bool t_signed = !is_enum && (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
+                                                 inner_type.tag != TYPE_UINT16 && inner_type.tag != TYPE_UINT32 &&
+                                                 inner_type.tag != TYPE_UINT64);
+                    m->is_signed = t_signed;
+                    m->tag = (inner_type.tag == TYPE_BOOL) ? TYPE_BOOL : (t_signed ? TYPE_INT32 : TYPE_UINT32);
                 }
             } else {
                 /* Align offset based on effective_align (already pack-capped) */
@@ -849,6 +911,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                          * the static layout (GCC); the runtime size is
                          * re-computed from the real dimension. */
                         current_offset += m->size + (member_vla ? 2 * m->vla_elem_size : 0);
+                        bf_bit_pos = current_offset * 8;
                     }
                 }
             }
@@ -871,15 +934,18 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         c->lex.token_pos++;
                     }
                     if (c->lex.token_pos >= c->lex.token_count ||
-                        c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
+                        (c->lex.tokens[c->lex.token_pos].type != TK_IDENT &&
+                         c->lex.tokens[c->lex.token_pos].type != TK_COLON)) {
                         while (c->lex.token_pos < c->lex.token_count &&
                                c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
                         if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++;
                         break;
                     }
-                    char cname[128];
-                    snprintf(cname, sizeof(cname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
-                    c->lex.token_pos++;
+                    char cname[128] = "";
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                        snprintf(cname, sizeof(cname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                        c->lex.token_pos++;
+                    }
                     /* Array suffixes on the comma declarator: take the
                      * first declarator's dimensions (the common case is
                      * no arrays at all). */
@@ -890,11 +956,51 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                     }
+                    /* Sprint 450: comma-declarator bit-field
+                     * (`enum E e:2, f:3;`) - previously the width was
+                     * never parsed and the declaration errored. */
+                    bool c_is_bf = false;
+                    uint8_t c_bw = 0;
+                    if (c->lex.token_pos < c->lex.token_count &&
+                        c->lex.tokens[c->lex.token_pos].type == TK_COLON) {
+                        c_is_bf = true;
+                        c->lex.token_pos++;
+                        int64_t bw = zero_cc_eval_const_expr(c);
+                        c_bw = (bw > 0) ? (uint8_t)bw : 0;
+                    }
                     bool c_ptr = (cptr > 0) || dcl_is_fnptr;
                     size_t c_align = c_ptr ? 8 : effective_align;
                     size_t c_size = c_ptr ? 8 : base_size;
                     if (!c_ptr && is_array) c_size *= elem_count;
-                    if (is_union) {
+                    if (c_is_bf && !c_ptr && !is_union) {
+                        size_t m_offset;
+                        uint8_t m_bit_off;
+                        zc_bitfield_place(&bf_bit_pos, base_size, c_bw,
+                                          packed_layout, member_align,
+                                          &m_offset, &m_bit_off);
+                        in_bitfield = c_bw > 0;
+                        current_offset = (bf_bit_pos + 7) / 8;
+                        if (cname[0] == '\0' &&
+                            (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_AARCH64) &&
+                            (member_align > base_align ? member_align : base_align) > bf_unnamed_align)
+                            bf_unnamed_align = member_align > base_align ? member_align : base_align;
+                        if (c_bw > 0 && cname[0] != '\0' && struct_member_room(c, &st)) {
+                            ZeroCCStructMember *m = &st.members[st.member_count++];
+                            snprintf(m->name, sizeof(m->name), "%s", cname);
+                            m->offset = m_offset;
+                            m->size = base_size;
+                            m->align = effective_align;
+                            m->is_flexible = false;
+                            m->is_bitfield = true;
+                            m->bit_offset = m_bit_off;
+                            m->bit_width = c_bw;
+                            bool t_signed = !is_enum && (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
+                                                         inner_type.tag != TYPE_UINT16 && inner_type.tag != TYPE_UINT32 &&
+                                                         inner_type.tag != TYPE_UINT64);
+                            m->is_signed = t_signed;
+                            m->tag = (inner_type.tag == TYPE_BOOL) ? TYPE_BOOL : (t_signed ? TYPE_INT32 : TYPE_UINT32);
+                        }
+                    } else if (is_union) {
                         if (struct_member_room(c, &st)) {
                             ZeroCCStructMember *m = &st.members[st.member_count++];
                             snprintf(m->name, sizeof(m->name), "%s", cname);
@@ -922,6 +1028,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->base = zero_cc_type_alloc_base(&inner_type);
                             if (!c_ptr && is_array) m->tag = TYPE_ARRAY;
                             current_offset += c_size;
+                            bf_bit_pos = current_offset * 8;
                         }
                     }
                 }
@@ -1380,6 +1487,14 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
                 zero_cc_skip_mode_attr(c);
             }
+            /* Sprint 450: trailing aligned(N) is parsed after
+             * effective_align was computed from the base type, so
+             * recompute it (and the struct alignment) here - otherwise
+             * `unsigned a:3 __attribute__((aligned(8)))` neither
+             * aligned the container nor raised the struct alignment. */
+            effective_align = member_align > base_align ? member_align : base_align;
+            if (c->default_pack > 0 && effective_align > (size_t)c->default_pack) effective_align = (size_t)c->default_pack;
+            if (effective_align > st.align) st.align = effective_align;
 
             if (is_union) {
                 if (struct_member_room(c, &st) && mname[0] != '\0') {
@@ -1566,80 +1681,41 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
             } else {
                 if (is_bitfield) {
-                    if (bit_width == 0) {
-                        /* Zero-width bit-field: force alignment to next storage boundary */
-                        if (in_bitfield) {
-                            current_offset = bitfield_storage_offset + bitfield_storage_size;
-                            in_bitfield = false;
-                        }
-                        current_offset = (current_offset + effective_align - 1) & ~(effective_align - 1);
-                    } else {
-                        if (in_bitfield && base_size <= bitfield_storage_size &&
-                            (bitfield_bit_offset + bit_width <= bitfield_storage_size * 8)) {
-                            /* Fits in current storage unit (a narrower base
-                             * type packs into the wider unit - GCC layout); the
-                             * member size is the unit size. */
-                            size_t m_offset = bitfield_storage_offset;
-                            uint8_t m_bit_off = (uint8_t)bitfield_bit_offset;
-                            bitfield_bit_offset += bit_width;
-                            if (mname[0] != '\0' && struct_member_room(c, &st)) {
-                                ZeroCCStructMember *m = &st.members[st.member_count++];
-                                snprintf(m->name, sizeof(m->name), "%s", mname);
-                                m->offset = m_offset;
-                                m->size = bitfield_storage_size;
-                                m->align = effective_align;
-                                m->is_flexible = false;
-                                m->is_bitfield = true;
-                                m->bit_offset = m_bit_off;
-                                m->bit_width = bit_width;
-                                m->is_signed = !is_unsigned;
-                                m->is_const = is_ptr ? member_ptr_is_const : member_is_const;
-                                m->is_volatile = is_ptr ? member_ptr_is_volatile : member_is_volatile;
-                                m->is_atomic = member_is_atomic;
-                                if (is_typeof) {
-                                    m->tag = typeof_type.tag;
-                                    if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
-                                } else {
-                                    zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
-                                }
-                            }
+                    size_t m_offset;
+                    uint8_t m_bit_off;
+                    zc_bitfield_place(&bf_bit_pos, base_size, bit_width,
+                                      packed_layout, member_align,
+                                      &m_offset, &m_bit_off);
+                    in_bitfield = bit_width > 0;
+                    current_offset = (bf_bit_pos + 7) / 8;
+                    if (mname[0] == '\0' &&
+                        (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_AARCH64) &&
+                        (member_align > base_align ? member_align : base_align) > bf_unnamed_align)
+                        bf_unnamed_align = member_align > base_align ? member_align : base_align;
+                    if (bit_width > 0 && mname[0] != '\0' && struct_member_room(c, &st)) {
+                        ZeroCCStructMember *m = &st.members[st.member_count++];
+                        snprintf(m->name, sizeof(m->name), "%s", mname);
+                        m->offset = m_offset;
+                        m->size = base_size;
+                        m->align = effective_align;
+                        m->is_flexible = false;
+                        m->is_bitfield = true;
+                        m->bit_offset = m_bit_off;
+                        m->bit_width = bit_width;
+                        m->is_signed = !is_unsigned;
+                        m->is_const = is_ptr ? member_ptr_is_const : member_is_const;
+                        m->is_volatile = is_ptr ? member_ptr_is_volatile : member_is_volatile;
+                        m->is_atomic = member_is_atomic;
+                        if (is_typeof) {
+                            m->tag = typeof_type.tag;
+                            if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
                         } else {
-                            /* Allocate new storage unit */
-                            if (in_bitfield) {
-                                current_offset = bitfield_storage_offset + bitfield_storage_size;
-                            }
-                            current_offset = (current_offset + effective_align - 1) & ~(effective_align - 1);
-                            bitfield_storage_offset = current_offset;
-                            bitfield_storage_size = base_size;
-                            bitfield_bit_offset = bit_width;
-                            in_bitfield = true;
-                            if (mname[0] != '\0' && struct_member_room(c, &st)) {
-                                ZeroCCStructMember *m = &st.members[st.member_count++];
-                                snprintf(m->name, sizeof(m->name), "%s", mname);
-                                m->offset = bitfield_storage_offset;
-                                m->size = base_size;
-                                m->align = effective_align;
-                                m->is_flexible = false;
-                                m->is_bitfield = true;
-                                m->bit_offset = 0;
-                                m->bit_width = bit_width;
-                                m->is_signed = !is_unsigned;
-                                m->is_const = is_ptr ? member_ptr_is_const : member_is_const;
-                                m->is_volatile = is_ptr ? member_ptr_is_volatile : member_is_volatile;
-                                m->is_atomic = member_is_atomic;
-                                if (is_typeof) {
-                                    m->tag = typeof_type.tag;
-                                    if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
-                                } else {
-                                    zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
-                                }
-                            }
+                            zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
                         }
                     }
                 } else {
                     /* Regular member */
                     if (in_bitfield) {
-                        current_offset = bitfield_storage_offset + bitfield_storage_size;
                         in_bitfield = false;
                     }
                     current_offset = (current_offset + effective_align - 1) & ~(effective_align - 1);
@@ -1823,6 +1899,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                         if (!is_flexible) {
                             current_offset += m->size + (member_vla ? 2 * m->vla_elem_size : 0);
+                            bf_bit_pos = current_offset * 8;
                         }
                     }
                 }
@@ -1919,6 +1996,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (probe > member_align) member_align = probe;
                     }
                 }
+                c_effective_align = member_align > c_base_align ? member_align : c_base_align;
+                if (c->default_pack > 0 && c_effective_align > (size_t)c->default_pack) c_effective_align = (size_t)c->default_pack;
+                if (c_effective_align > st.align) st.align = c_effective_align;
 
                 if (is_union) {
                     if (struct_member_room(c, &st) && c_mname[0] != '\0') {
@@ -2054,54 +2134,34 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (m->size > max_size) max_size = m->size;
                     }
                 } else if (c_is_bitfield) {
-                    if (c_bit_width == 0) {
-                        if (in_bitfield) {
-                            current_offset = bitfield_storage_offset + bitfield_storage_size;
-                            in_bitfield = false;
-                        }
-                        current_offset = (current_offset + c_effective_align - 1) & ~(c_effective_align - 1);
-                    } else if (in_bitfield && c_base_size <= bitfield_storage_size &&
-                               (bitfield_bit_offset + c_bit_width <= bitfield_storage_size * 8)) {
-                        size_t m_offset = bitfield_storage_offset;
-                        uint8_t m_bit_off = (uint8_t)bitfield_bit_offset;
-                        bitfield_bit_offset += c_bit_width;
-                        if (c_mname[0] != '\0' && struct_member_room(c, &st)) {
-                            ZeroCCStructMember *m = &st.members[st.member_count++];
-                            snprintf(m->name, sizeof(m->name), "%s", c_mname);
-                            m->offset = m_offset;
-                            m->size = bitfield_storage_size;
-                            m->align = c_effective_align;
-                            m->is_flexible = false;
-                            m->is_bitfield = true;
-                            m->bit_offset = m_bit_off;
-                            m->bit_width = c_bit_width;
-                            zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
-                        }
-                    } else {
-                        if (in_bitfield) {
-                            current_offset = bitfield_storage_offset + bitfield_storage_size;
-                        }
-                        current_offset = (current_offset + c_effective_align - 1) & ~(c_effective_align - 1);
-                        bitfield_storage_offset = current_offset;
-                        bitfield_storage_size = c_base_size;
-                        bitfield_bit_offset = c_bit_width;
-                        in_bitfield = true;
-                        if (c_mname[0] != '\0' && struct_member_room(c, &st)) {
-                            ZeroCCStructMember *m = &st.members[st.member_count++];
-                            snprintf(m->name, sizeof(m->name), "%s", c_mname);
-                            m->offset = bitfield_storage_offset;
-                            m->size = c_base_size;
-                            m->align = c_effective_align;
-                            m->is_flexible = false;
-                            m->is_bitfield = true;
-                            m->bit_offset = 0;
-                            m->bit_width = c_bit_width;
-                            zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
-                        }
+                    size_t m_offset;
+                    uint8_t m_bit_off;
+                    zc_bitfield_place(&bf_bit_pos, c_base_size, c_bit_width,
+                                      packed_layout, member_align,
+                                      &m_offset, &m_bit_off);
+                    in_bitfield = c_bit_width > 0;
+                    current_offset = (bf_bit_pos + 7) / 8;
+                    if (c_mname[0] == '\0' &&
+                        (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_AARCH64) &&
+                        (member_align > c_base_align ? member_align : c_base_align) > bf_unnamed_align)
+                        bf_unnamed_align = member_align > c_base_align ? member_align : c_base_align;
+                    if (c_bit_width > 0 && c_mname[0] != '\0' && struct_member_room(c, &st)) {
+                        ZeroCCStructMember *m = &st.members[st.member_count++];
+                        snprintf(m->name, sizeof(m->name), "%s", c_mname);
+                        m->offset = m_offset;
+                        m->size = c_base_size;
+                        m->align = c_effective_align;
+                        m->is_flexible = false;
+                        m->is_bitfield = true;
+                        m->bit_offset = m_bit_off;
+                        m->bit_width = c_bit_width;
+                        m->is_const = c_is_ptr ? c_member_ptr_is_const : member_is_const;
+                        m->is_volatile = c_is_ptr ? c_member_ptr_is_volatile : member_is_volatile;
+                        m->is_atomic = member_is_atomic;
+                        zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
                     }
                 } else {
                     if (in_bitfield) {
-                        current_offset = bitfield_storage_offset + bitfield_storage_size;
                         in_bitfield = false;
                     }
                     current_offset = (current_offset + c_effective_align - 1) & ~(c_effective_align - 1);
@@ -2238,6 +2298,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                         if (!c_is_flexible) {
                             current_offset += m->size + (c_member_vla ? 2 * m->vla_elem_size : 0);
+                            bf_bit_pos = current_offset * 8;
                         }
                     }
                 }
@@ -2250,8 +2311,20 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
         }
     }
     if (in_bitfield) {
-        current_offset = bitfield_storage_offset + bitfield_storage_size;
         in_bitfield = false;
+    }
+    /* Sprint 450: struct alignment is the max of the stored members'
+     * alignments, anonymous-member alignment, and (ARM only) unnamed
+     * bit-field alignment.  Recomputing here, rather than trusting the
+     * running st.align, keeps an unnamed/zero-width bit-field from
+     * raising the alignment on x86-64/RISC-V, where GCC ignores it. */
+    {
+        size_t final_align = anon_align_max;
+        if (bf_unnamed_align > final_align) final_align = bf_unnamed_align;
+        for (size_t mi = 0; mi < st.member_count; mi++)
+            if (st.members[mi].align > final_align)
+                final_align = st.members[mi].align;
+        st.align = final_align;
     }
     if (is_union) {
         st.size = (max_size + st.align - 1) & ~(st.align - 1);
@@ -2275,10 +2348,20 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     }
     if (st.align == 0) st.align = 1;
     if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
-    is_packed |= zero_cc_consume_packed_attr(c);
+    bool trailing_packed = zero_cc_consume_packed_attr(c);
+    if (trailing_packed && !is_packed && !packed_layout && !is_union) {
+        /* Packed only became known after the body: redo the layout
+         * with packed rules. */
+        size_t end_bits = zc_relayout_packed(&st);
+        current_offset = (end_bits + 7) / 8;
+    }
+    is_packed |= trailing_packed;
     if (is_packed) {
-        st.align = 1;
-        st.size = is_union ? max_size : current_offset;
+        /* AAPCS/AAPCS64 still count unnamed bit-field alignment in a
+         * packed struct; everywhere else the alignment is 1. */
+        st.align = bf_unnamed_align;
+        size_t raw = is_union ? max_size : current_offset;
+        st.size = (raw + st.align - 1) & ~(st.align - 1);
     }
     c->default_pack = orig_pack;
     return st;

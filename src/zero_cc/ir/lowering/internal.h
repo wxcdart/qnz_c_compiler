@@ -1154,9 +1154,14 @@ int assign_emit_128_divmod(ZeroCCCompiler *c, int a, int b,
                            bool is_div, bool is_unsigned);
 int assign_emit_128_var_shift(ZeroCCCompiler *c, int a, int cnt,
                               bool is_shl, bool is_unsigned);
+int zc_bf_load_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
+                     int bit_width, bool wide);
+void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
+                       int bit_width, int masked_val, bool wide);
 int assign_member_bitfield(ZeroCCCompiler *c,
                            ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
-                           int addr_temp, int right_temp, bool right_is_128);
+                           int addr_temp, int right_temp, bool right_is_128,
+                           bool right_is_64, bool right_unsigned);
 
 /* Builtin emit helpers (Sprint 114: moved to lowering/builtins/helpers.c). */
 int zc_bitop_width(ZeroCCCompiler *c, const char *name);

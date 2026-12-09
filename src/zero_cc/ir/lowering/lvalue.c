@@ -555,6 +555,12 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     int num_chunks = (int)((struct_sz + csz - 1) / csz);
     ZeroCCASTNode *rnode = zero_cc_ast_get(arena, rhs_ref);
     ZeroCCSym *src_sym = (rnode && rnode->tag == NODE_IDENT) ? zero_cc_find_local(c, rnode->s.str) : NULL;
+    /* Sprint 450: a compound-literal RHS lives in its own frame slot;
+     * copying chunk-wise from the slot is exact on 32-bit targets,
+     * where the value-form temp holds only the first word (and the
+     * VREG_2 second chunk does not exist). */
+    if (!src_sym && rnode && rnode->tag == NODE_COMPOUND_LIT)
+        src_sym = lowering_local_sym(c, rnode, rnode->s.str);
     bool rhs_is_struct_addr = ast_expr_is_struct_addr(c, arena, rhs_ref);
     bool rhs_is_vec_addr = ast_expr_is_vector_addr(c, arena, rhs_ref);
     bool src_is_vec = src_sym && src_sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&src_sym->type);

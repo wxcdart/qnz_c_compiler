@@ -1783,6 +1783,11 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             } else {
                                 ZeroCCASTNode *lnode = zero_cc_ast_get(arena, node->left);
                                 ZeroCCSym *src_sym = (lnode && lnode->tag == NODE_IDENT) ? zero_cc_find_local(c, lnode->s.str) : NULL;
+                                /* Sprint 450: compound-literal source lives
+                                 * in its own slot; copy from there on
+                                 * 32-bit targets (value temp = one word). */
+                                if (!src_sym && lnode && lnode->tag == NODE_COMPOUND_LIT)
+                                    src_sym = lowering_local_sym(c, lnode, lnode->s.str);
                                 if (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128) {
                                     /* GNU __int128 (Sprint 109): store the full 16 bytes.
                                      * Widen a non-128-bit initializer (e.g. a literal)

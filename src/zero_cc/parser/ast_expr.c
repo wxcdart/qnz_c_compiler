@@ -298,6 +298,15 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                     if (sz > 8) sz = 8;
                     if (sz == 0) sz = 4;
+                    /* Sprint 450: the stamped access width must cover
+                     * the whole field within its container - a packed
+                     * field can cross its declared type's boundary
+                     * (boff + bw beyond sz * 8), and the RMW load/store
+                     * would truncate it. */
+                    if (is_bf) {
+                        size_t need = ((size_t)boff + bw + 7) / 8;
+                        while (sz < need && sz < 8) sz *= 2;
+                    }
                     /* Sprint 113: wide bit-field (boff + bw > 64, 16-byte
                      * unit) - the narrow BF stamp's 6-bit boff/bw fields
                      * cannot encode it; use the wide stamp (size code 4).

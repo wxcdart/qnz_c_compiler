@@ -308,9 +308,13 @@ void aarch32_emit_not64(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi) {
 
 /* 64-bit NEG (two's complement) */
 void aarch32_emit_neg64(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi) {
-    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_RSB) | ARM_S_BIT |
+    /* Sprint 450: the immediate operand needs ARM_DP_I_IMM - without
+     * it these encoded RSB/RSC against register r0, so aarch32 64-bit
+     * negation (e.g. assigning a negative literal to a signed wide
+     * bit-field) produced garbage in both words. */
+    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_RSB) | ARM_S_BIT |
                    ARM_RD(dlo) | ARM_RN(slo) | 0);  /* RSBS dlo, slo, #0 */
-    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_RSC) |
+    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_RSC) |
                    ARM_RD(dhi) | ARM_RN(shi) | 0);  /* RSC dhi, shi, #0 */
 }
 

@@ -2784,6 +2784,13 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     }
                 }
             }
+            /* Sprint 450: a packed field can cross its declared
+             * type's boundary; the read-modify-write width must cover
+             * boff + bw or the field's top bits are dropped. */
+            if (is_bf) {
+                size_t need = ((size_t)boff + bw + 7) / 8;
+                while (w < need && w < 8) w *= 2;
+            }
             size_t wv = (w < 8) ? w : 8; /* value width actually written */
             if (is_f && tgt.val_type.is_decimal && c->tgt.isa == ISA_X86_64 && tgt.is_scalar) {
                 /* C23 decimal leaf: the full BID pattern from the
@@ -2879,7 +2886,21 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 }
                 for (int64_t k = 0; k <= (is_range ? (desig_hi - desig_lo) : 0); k++) {
                     size_t eo = off + (size_t)k * step;
-                    if (is_bf) {
+                    if (is_bf && (int)boff + bw > 64 && bw <= 64 && !bf_sso) {
+                        /* Sprint 450: packed straddle across the
+                         * 64-bit boundary - write the field's bits
+                         * byte by byte; a 64-bit cur word drops the
+                         * top bits. */
+                        uint64_t vmask = (bw >= 64) ? ~0ULL : ((1ULL << bw) - 1);
+                        uint64_t bits = ((uint64_t)iv) & vmask;
+                        for (int b = 0; b < bw; b++) {
+                            size_t byte_i = eo + (boff + b) / 8;
+                            if (byte_i >= buf_cap) break;
+                            unsigned bit = 1u << ((boff + b) % 8);
+                            if ((bits >> b) & 1ULL) buf[byte_i] |= (uint8_t)bit;
+                            else buf[byte_i] &= (uint8_t)~bit;
+                        }
+                    } else if (is_bf) {
                         uint64_t cur = 0;
                         for (size_t i = 0; i < w && i < 8 && eo + i < buf_cap; i++) {
                             cur |= ((uint64_t)buf[eo + i]) << (8 * i);

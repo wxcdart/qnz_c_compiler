@@ -124,6 +124,29 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     }
                     int addr_temp = zc_alloc_temp(c);
                     ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    if (bw <= 64 && !bf_sso) {
+                        /* Sprint 450: packed straddle across the
+                         * 64-bit boundary - byte-window store (the
+                         * 128-bit RMW has no 32-bit emitter). */
+                        bool bf_wide = zc_target_is_32bit(c);
+                        int v = val_temp;
+                        if (bf_wide && !c->expr.is_64) {
+                            int t = zc_alloc_temp(c);
+                            if (bf_signed) ir_emit_sext32_64(c, t, v);
+                            else ir_emit_zext32_64(c, t, v);
+                            v = t;
+                        }
+                        uint64_t vmask = (bw >= 64) ? ~0ULL : ((1ULL << bw) - 1);
+                        int vm_t = zc_alloc_temp(c);
+                        if (bf_wide) ir_emit_mov64_imm(c, vm_t, (int64_t)vmask);
+                        else ir_emit_mov_imm(c, vm_t, (int64_t)vmask);
+                        int masked = zc_alloc_temp(c);
+                        if (bf_wide) ir_emit_and64(c, masked, v, vm_t);
+                        else ir_emit_and(c, masked, v, vm_t);
+                        zc_bf_store_bytes(c, addr_temp, boff, bw, masked, bf_wide);
+                        cur_ref = elem_node->next;
+                        continue;
+                    }
                     int unit = zc_alloc_temp(c);
                     ir_emit_load128(c, unit, addr_temp);
                     if (bf_sso) unit = zc_emit_unit_bswap128(c, unit);
@@ -191,33 +214,50 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     }
                     uint64_t vmask = (bw >= 64) ? ~0ULL : ((1ULL << bw) - 1);
                     uint64_t fmask = (bw >= 64) ? ~0ULL : (vmask << boff);
+                    /* Sprint 450: an 8-byte container on a 32-bit
+                     * target is a GPR64 pair (load64/store64 + *64
+                     * ops); on 64-bit targets deref/store_64 + plain
+                     * ops (OP_LOAD64 has no 64-bit emitter). */
+                    bool bf_wide = abs_sz > 4 && zc_target_is_32bit(c);
+                    if (bf_wide && !c->expr.is_64) {
+                        int t = zc_alloc_temp(c);
+                        ir_emit_sext32_64(c, t, val_temp);
+                        val_temp = t;
+                    }
                     int addr_temp = zc_alloc_temp(c);
                     ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
                     int cur_temp = zc_alloc_temp(c);
                     if (abs_sz == 1) ir_emit_load_byte(c, cur_temp, addr_temp);
                     else if (abs_sz == 2) ir_emit_load_16(c, cur_temp, addr_temp);
                     else if (abs_sz == 4) ir_emit_load_32(c, cur_temp, addr_temp);
+                    else if (bf_wide) ir_emit_load64(c, cur_temp, addr_temp, 0);
                     else ir_emit_deref(c, cur_temp, addr_temp);
                     if (bf_sso) {
                         cur_temp = zc_emit_unit_bswap(c, cur_temp, (int)abs_sz);
                     }
                     int cmask_temp = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, cmask_temp, (int64_t)(~fmask));
+                    if (bf_wide) ir_emit_mov64_imm(c, cmask_temp, (int64_t)(~fmask));
+                    else ir_emit_mov_imm(c, cmask_temp, (int64_t)(~fmask));
                     int cleared_temp = zc_alloc_temp(c);
-                    ir_emit_and(c, cleared_temp, cur_temp, cmask_temp);
+                    if (bf_wide) ir_emit_and64(c, cleared_temp, cur_temp, cmask_temp);
+                    else ir_emit_and(c, cleared_temp, cur_temp, cmask_temp);
                     int vmask_temp = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, vmask_temp, (int64_t)vmask);
+                    if (bf_wide) ir_emit_mov64_imm(c, vmask_temp, (int64_t)vmask);
+                    else ir_emit_mov_imm(c, vmask_temp, (int64_t)vmask);
                     int mval_temp = zc_alloc_temp(c);
-                    ir_emit_and(c, mval_temp, val_temp, vmask_temp);
+                    if (bf_wide) ir_emit_and64(c, mval_temp, val_temp, vmask_temp);
+                    else ir_emit_and(c, mval_temp, val_temp, vmask_temp);
                     if (boff > 0) {
                         int sh_temp = zc_alloc_temp(c);
                         ir_emit_mov_imm(c, sh_temp, (int32_t)boff);
                         int shval_temp = zc_alloc_temp(c);
-                        ir_emit_shl(c, shval_temp, mval_temp, sh_temp);
+                        if (bf_wide) ir_emit_shl64(c, shval_temp, mval_temp, sh_temp);
+                        else ir_emit_shl(c, shval_temp, mval_temp, sh_temp);
                         mval_temp = shval_temp;
                     }
                     int new_temp = zc_alloc_temp(c);
-                    ir_emit_or(c, new_temp, cleared_temp, mval_temp);
+                    if (bf_wide) ir_emit_or64(c, new_temp, cleared_temp, mval_temp);
+                    else ir_emit_or(c, new_temp, cleared_temp, mval_temp);
                     if (bf_sso) {
                         new_temp = zc_emit_unit_bswap(c, new_temp, (int)abs_sz);
                     }
@@ -226,7 +266,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     if (abs_sz == 1) ir_emit_store_byte(c, new_temp, saddr_temp);
                     else if (abs_sz == 2) ir_emit_store_16(c, new_temp, saddr_temp);
                     else if (abs_sz == 4) ir_emit_store_32(c, new_temp, saddr_temp);
-                    else ir_emit_store(c, new_temp, BE(c)->fp_reg, abs_store_off);
+                    else if (bf_wide) ir_emit_store64(c, new_temp, saddr_temp, 0);
+                    else ir_emit_store_64(c, new_temp, saddr_temp);
                     cur_ref = elem_node->next;
                     continue;
                 }
@@ -565,7 +606,17 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             c->expr.is_float = 0;
             return ptr_temp;
         } else if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
-            if (sym->type.size <= 8) {
+            if (sym->type.size > (size_t)zc_target_ret_struct_max_regs_size(c)) {
+                /* Sprint 450: above the register-return limit the
+                 * compound literal is address-form (matching
+                 * ast_expr_is_struct_addr); returning the first word
+                 * as a value made consumers dereference it as an
+                 * address on aarch32/riscv32. */
+                int ptr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
+                c->expr.is_float = 0;
+                return ptr_temp;
+            } else if (sym->type.size <= 8) {
                 int val_temp = zc_alloc_temp(c);
                 ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
                 c->expr.is_float = 0;
