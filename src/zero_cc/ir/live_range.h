@@ -679,6 +679,19 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
             live_range_record_call(lra, i);
         }
 
+        if (c && c->tgt.isa == ISA_AARCH32 &&
+            (instr->op == OP_SHL64 || instr->op == OP_SHR64 ||
+             instr->op == OP_SAR64)) {
+            /* Sprint 448: the aarch32 backend lowers 64-bit shifts to a
+             * zc_shl64/zc_shr64/zc_sar64 helper call returning the pair in
+             * r0:r1, clobbering every caller-saved register. Without this
+             * barrier the lvalue address temp of `w |= w << 8` could sit
+             * in r1 across the call and the store through the clobbered
+             * address faulted (zero_rt memset, n >= 8). Other targets
+             * emit shifts inline, so the barrier is aarch32-only. */
+            live_range_record_call(lra, i);
+        }
+
         if (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) {
             live_range_record_call(lra, i);
             int arg_count = (int)instr->temp_dest;

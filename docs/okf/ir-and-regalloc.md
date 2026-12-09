@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-09T01:51:01Z
+timestamp: 2026-12-09T03:33:16Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -230,6 +230,7 @@ All 9–16 byte value passing (struct returns, compound literal evaluation, by-v
   - `%r10` (`10`) and `%r11` (`11`): **Allocatable** general temps (present in `gpr_registers[]`); used as `scratch_reg1`/`scratch_reg2` by the emitters for spill reload/stores and indirect `call *%r11`, but not reserved from the allocator.
 - **Call-Spanning Intervals (`spans_call`) & Stack Spilling**:
   - GPR virtual registers whose live intervals cross an `OP_CALL` or `OP_CALL_INDIRECT` instruction (`spans_call = 1`) are restricted exclusively to callee-saved GPRs (`%rbx`, `%r12`–`%r15` on x86-64; `x19`–`x28` on AArch64; `s1`, `s2`–`s11` on RISC-V).
+  - **Backend helper calls are call positions too**: an opcode a backend lowers to a helper call must be recorded with `live_range_record_call` in `live_range_scan_ir`, or temps live across it can land in caller-saved registers the helper clobbers. Recorded: `OP_DIV64`/`OP_MOD64`/`OP_UDIV64`/`OP_UMOD64` (rv32 libgcc `__*di3`, aarch32 `zc_*div64`, Sprint 173) and, on aarch32 only, `OP_SHL64`/`OP_SHR64`/`OP_SAR64` (`zc_shl64`/`zc_shr64`/`zc_sar64`, pair result in `r0:r1`, Sprint 448 — the missing barrier let the lvalue address of `w |= w << 8` sit in `r1` and segfaulted zero_rt `memset` for `n >= 8`). 128-bit helpers are explicit `OP_CALL`s from lowering and need no entry. Any future backend-emitted call (not an `OP_CALL` in the IR) must add its opcode here.
   - **FP/SIMD (C8)**: there are no callee-saved FP registers on any supported ABI, so a `REG_CLASS_XMM` interval with `spans_call = 1` is **always spilled** (`alloc_reg` returns -1) - it can never keep a value across a call in a register. An FP interval spanning a call may also **never steal** a register from an active interval (both spill-selection loops skip such candidates), because every XMM is caller-saved.
   - When all candidate registers are occupied, `alloc_reg()` returns `-1` and `regalloc_allocate()` evicts or spills the interval to `[frame_base - (spill_base_offset + spill_slot * 8)]` (`c->regalloc.spill_base_offset`) rather than falling back to a caller-saved register.
   - **No stealing from already-spilled intervals**: the steal branch copies the stolen interval's `assigned_reg`; once an interval is spilled that field is `-1`, and handing `-1` to the current interval creates a *dangling temp* (no register, no spill slot) that silently reads the fallback register. Both selection loops therefore skip `is_spilled` active intervals, and a `-1` steal falls back to spilling the current interval.
