@@ -447,7 +447,11 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     (cast_src->flags & 0x1) && (cast_src->flags & 0x6)) {
                     src_u64 = true;
                 }
-                if (src_u64) {
+                if (zc_target_is_32bit(c)) {
+                    /* One signed word per cvtsi2sd: wide and unsigned sources
+                     * are composed in wide32.c. */
+                    result = zc_emit_int_to_double_node(c, arena, node->left, result, false);
+                } else if (src_u64) {
                     /* Standard uint64 -> double IEEE-754 conversion:
                      * If high bit is not set (result >= 0), cvtsi2sd directly.
                      * If high bit is set (< 0), compute ((result >> 1) | (result & 1)) * 2.0
@@ -525,7 +529,7 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         if (c->expr.is_float) {
             bool is_u64 = cast_ti && type_size(cast_ti) == 8 &&
                           (cast_ti->modifiers & TYPE_MOD_UNSIGNED) != 0;
-            if (is_u64) {
+            if (is_u64 && !zc_target_is_32bit(c)) {
                 double two63 = 9223372036854775808.0;
                 size_t ro63 = c->out.rodata_section.length;
                 zero_cc_buf_put_bytes(&c->out.rodata_section, &two63, sizeof(double));
@@ -613,7 +617,16 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                 }
             }
-            ir_emit_cvttsd2si(c, (uint32_t)int_res_temp, (uint32_t)result);
+            if (zc_target_is_32bit(c) && cast_ti && type_size(cast_ti) == 8) {
+                return zc_wide32_fp_to_i64(c, result);
+            }
+            if (zc_target_is_32bit(c) && cast_ti && type_size(cast_ti) == 4 &&
+                (cast_ti->modifiers & TYPE_MOD_UNSIGNED) != 0) {
+                int u32 = zc_wide32_fp_to_u32(c, result);
+                ir_emit_mov_reg(c, int_res_temp, u32);
+            } else {
+                ir_emit_cvttsd2si(c, (uint32_t)int_res_temp, (uint32_t)result);
+            }
             c->expr.is_float = 0;
             /* cvttsd2si yields a 64-bit int; extend to the cast target
              * width when it is a narrow int ((int)d, (short)d). */

@@ -113,12 +113,13 @@ void aarch32_emit_fp_cvtss2sd(ZeroCCCompiler *c, int dst, int src) {
 
 /* VFP Signed Int to Single: VMOV + VCVT.F32.S32 */
 void aarch32_emit_fp_cvtsi2ss(ZeroCCCompiler *c, int dst, int src) {
-    /* vmov s0, Rm */
-    arm32_emit_u32(c, 0xEE000A10u | ((src & 0xF) << 12));
-    /* vcvt.f32.s32 s<2*dst>, s0 */
+    /* vmov s28, Rm (s28 = low half of d14, a reserved FP scratch: never s0,
+     * which aliases allocatable d0) */
+    arm32_emit_u32(c, 0xEE000A10u | (14u << 16) | ((src & 0xF) << 12));
+    /* vcvt.f32.s32 s<2*dst>, s28 */
     int s_dst = dst * 2;
     int D = s_dst & 1, Vd = (s_dst >> 1) & 0xF;
-    arm32_emit_u32(c, 0xEEB80AC0u | (D << 22) | (Vd << 12));
+    arm32_emit_u32(c, 0xEEB80AC0u | (D << 22) | (Vd << 12) | 14u);
 }
 
 /* VFP Load Double from rodata: LDR dD, =address (via literal pool) */
@@ -193,15 +194,17 @@ void aarch32_emit_fp_cmp(ZeroCCCompiler *c, int src1, int src2) {
 /* VFP FTOSIZS: ftosizs Rd, dN (double -> signed int, truncate) */
 void aarch32_emit_fp_cvtsi(ZeroCCCompiler *c, int int_dst, int fp_src) {
     int M = (fp_src >> 4) & 1, Vm = fp_src & 0xF;
-    arm32_emit_u32(c, 0xEEBD0BC0u | (M << 5) | Vm);
-    arm32_emit_u32(c, 0xEE100A10u | ((int_dst & 0xF) << 12));
+    /* vcvt.s32.f64 s28, dM ; vmov Rd, s28 (s28 = reserved scratch d14 low) */
+    arm32_emit_u32(c, 0xEEBD0BC0u | (14u << 12) | (M << 5) | Vm);
+    arm32_emit_u32(c, 0xEE100A10u | (14u << 16) | ((int_dst & 0xF) << 12));
 }
 
 /* VFP SITOS: sitos dD, Rm (signed int -> double) */
 void aarch32_emit_fp_cvtsf(ZeroCCCompiler *c, int fp_dst, int int_src) {
-    arm32_emit_u32(c, 0xEE000A10u | ((int_src & 0xF) << 12));
+    /* vmov s28, Rm ; vcvt.f64.s32 dD, s28 (s28 = reserved scratch d14 low) */
+    arm32_emit_u32(c, 0xEE000A10u | (14u << 16) | ((int_src & 0xF) << 12));
     int D = (fp_dst >> 4) & 1, Vd = fp_dst & 0xF;
-    arm32_emit_u32(c, 0xEEB80BC0u | (D << 22) | (Vd << 12));
+    arm32_emit_u32(c, 0xEEB80BC0u | (D << 22) | (Vd << 12) | 14u);
 }
 
 /* VFP FCPYD: fcpyd dD, dN (move) */

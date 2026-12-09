@@ -67,6 +67,10 @@ int zc_emit_int_to_double(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_t
  * first pre-rounded (see lower_int64_jam_for_float) to avoid double rounding. */
 int zc_emit_int_to_fp(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32);
 int lower_int64_jam_for_float(ZeroCCCompiler *c, int v);
+/* 32-bit targets (wide32.c): int <-> fp conversions beyond one signed word. */
+int zc_wide32_int_to_fp(ZeroCCCompiler *c, int src, const TypeInfo *src_ti);
+int zc_wide32_fp_to_u32(ZeroCCCompiler *c, int d);
+int zc_wide32_fp_to_i64(ZeroCCCompiler *c, int d);
 /* __int128 (GPR128 temp) -> float/double, correctly rounded (zero_rt helper). */
 void zc_register_rt_helper(ZeroCCCompiler *c, const char *fn);
 void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]);

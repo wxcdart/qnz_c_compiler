@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 456: 64-bit and unsigned int to/from float conversions on riscv32/aarch32 (new lowering/wide32.c); aarch32 vcvt no longer clobbers d0
 - Sprint 455: fix unary minus on double/float (was a no-op on riscv32 and aarch32)
 - Sprint 454: fix -O0 compile hang on packed VLA structs (label walk followed a foreign-arena ref); unbreaks the CI IR verifier scan
 - Sprint 453: new tools/verify/ilp32_fuzz.py, a seeded differential fuzzer (mixed-type expressions, long call signatures, varargs, bit-field and by-value structs) against musl-gcc under qemu for aarch32, riscv32 and the 64-bit ISAs. Tool only, no compiler change.

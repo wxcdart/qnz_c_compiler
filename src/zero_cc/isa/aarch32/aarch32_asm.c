@@ -756,17 +756,17 @@ static void aarch32_emit_fp_mov_asm(ZeroCCCompiler *c, int dst, int src, FILE *o
 }
 static void aarch32_emit_fp_cvtsf_asm(ZeroCCCompiler *c, int fp_dst, int int_src, FILE *out) {
     (void)c;
-    /* Match the MC emitter: vmov s0, rN; vcvt.f64.s32 dD, s0.
+    /* Match the MC emitter: vmov s28, rN; vcvt.f64.s32 dD, s28 (s28 = reserved scratch d14 low).
      * (Was the legacy FPA mnemonic "sitos", which VFP assemblers reject.) */
-    fprintf(out, "\tvmov\ts0, %s\n", aarch32_get_hw_reg_name(int_src));
-    fprintf(out, "\tvcvt.f64.s32\td%d, s0\n", fp_dst);
+    fprintf(out, "\tvmov\ts28, %s\n", aarch32_get_hw_reg_name(int_src));
+    fprintf(out, "\tvcvt.f64.s32\td%d, s28\n", fp_dst);
 }
 static void aarch32_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src, FILE *out) {
     (void)c;
-    /* Match the MC emitter: vcvt.s32.f64 s0, dN (round toward zero);
-     * vmov rD, s0. (Was the legacy FPA mnemonic "ftosizs".) */
-    fprintf(out, "\tvcvt.s32.f64\ts0, d%d\n", fp_src);
-    fprintf(out, "\tvmov\t%s, s0\n", aarch32_get_hw_reg_name(int_dst));
+    /* Match the MC emitter: vcvt.s32.f64 s28, dN (round toward zero);
+     * vmov rD, s28. (Was the legacy FPA mnemonic "ftosizs".) */
+    fprintf(out, "\tvcvt.s32.f64\ts28, d%d\n", fp_src);
+    fprintf(out, "\tvmov\t%s, s28\n", aarch32_get_hw_reg_name(int_dst));
 }
 static void aarch32_emit_cvtss2sd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
     (void)c;

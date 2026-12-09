@@ -53,6 +53,7 @@ int zc_emit_int_to_fp(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, b
 }
 
 static int zc_emit_int_to_fp_raw(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32) {
+    if (zc_target_is_32bit(c)) return zc_wide32_int_to_fp(c, src_temp, src_ti);
     bool u64 = src_ti && type_size(src_ti) == 8 &&
                ((src_ti->kind == TYPE_KIND_LONG && (src_ti->modifiers & TYPE_MOD_UNSIGNED) != 0) ||
                 src_ti->kind == TYPE_KIND_POINTER ||
