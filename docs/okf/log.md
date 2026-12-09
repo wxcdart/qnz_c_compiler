@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-09T12:18:06Z
+timestamp: 2026-12-09T13:40:19Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2598,3 +2598,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-09 — Updated `ir-and-regalloc.md`
 - Sprint 453: add the ILP32 differential fuzzer (tools/verify/ilp32_fuzz.py)
+
+## 2026-12-09 — Updated `ir-and-regalloc.md`
+- Sprint 454: fix label-collector walk into VLA dim slot (CI IR verifier timeout)

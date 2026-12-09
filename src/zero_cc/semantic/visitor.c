@@ -152,8 +152,16 @@ static void sem_collect_labels_impl(SemContext *ctx, ASTRef ref, int depth) {
          * tag they alias s.str / int_val in the payload union — following
          * them walks garbage thin-pointers (the label/goto name length ends
          * up in aux.step). */
-        if (n->left != AST_NULL) sem_collect_labels_impl(ctx, n->left, depth + 1);
-        if (n->right != AST_NULL) sem_collect_labels_impl(ctx, n->right, depth + 1);
+        /* NODE_VLA_DIM_SLOT.left is a TU-arena dim-expression ref (see
+         * parser/vla_struct.h), not a node of this arena: following it
+         * walked an unrelated chain, and where that chain looped back
+         * the walk branched exponentially up to the depth guard (a
+         * packed VLA struct made the -O0 compile of
+         * test/jit/vla_struct_members.c run for minutes). */
+        if (n->tag != NODE_VLA_DIM_SLOT) {
+            if (n->left != AST_NULL) sem_collect_labels_impl(ctx, n->left, depth + 1);
+            if (n->right != AST_NULL) sem_collect_labels_impl(ctx, n->right, depth + 1);
+        }
         if (n->tag == NODE_FOR) {
             if (n->aux.step != AST_NULL) sem_collect_labels_impl(ctx, n->aux.step, depth + 1);
             if (n->aux.alt != AST_NULL) sem_collect_labels_impl(ctx, n->aux.alt, depth + 1);

@@ -103,7 +103,7 @@ static inline size_t zero_cc_ast_node_count_impl(ZeroCCASTArena *arena, ASTRef r
         ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
         if (!n) break;
         total += 1;
-        total += n->left != AST_NULL ? zero_cc_ast_node_count_impl(arena, n->left, depth + 1) : 0;
+        total += (n->left != AST_NULL && n->tag != NODE_VLA_DIM_SLOT) ? zero_cc_ast_node_count_impl(arena, n->left, depth + 1) : 0;
         total += n->right != AST_NULL ? zero_cc_ast_node_count_impl(arena, n->right, depth + 1) : 0;
         if (n->tag == NODE_IF || n->tag == NODE_TERNARY) {
             if (n->aux.alt != AST_NULL) total += zero_cc_ast_node_count_impl(arena, n->aux.alt, depth + 1);
@@ -137,7 +137,7 @@ static inline ASTRef zero_cc_ast_clone_node(ZeroCCASTArena *src_arena, ASTRef sr
     *dst_n = src_copy;
 
     /* Recursively clone children (re-fetching dst_n in case dst_arena reallocs) */
-    if (src_copy.left != AST_NULL) {
+    if (src_copy.left != AST_NULL && src_copy.tag != NODE_VLA_DIM_SLOT) { /* VLA dim slot: left is a TU-arena ref, kept verbatim */
         ASTRef cl = zero_cc_ast_clone_impl(src_arena, src_copy.left, dst_arena, depth + 1);
         dst_n = zero_cc_ast_get(dst_arena, dst_ref);
         if (dst_n) dst_n->left = cl;
@@ -216,7 +216,7 @@ next_sibling:
         }
     }
 
-    if (n->left != AST_NULL && zero_cc_ast_has_call_impl(arena, n->left, target_name, depth + 1)) return true;
+    if ((n->left != AST_NULL && n->tag != NODE_VLA_DIM_SLOT) && zero_cc_ast_has_call_impl(arena, n->left, target_name, depth + 1)) return true;
     if (n->right != AST_NULL && zero_cc_ast_has_call_impl(arena, n->right, target_name, depth + 1)) return true;
     if (n->tag == NODE_IF || n->tag == NODE_TERNARY) {
         if (n->aux.alt != AST_NULL && zero_cc_ast_has_call_impl(arena, n->aux.alt, target_name, depth + 1)) return true;
@@ -241,6 +241,8 @@ bool zero_cc_ast_has_call(ZeroCCASTArena *arena, ASTRef root, const char *target
  * mirroring zero_cc_ast_has_call_impl.
  */
 
+/* NODE_VLA_DIM_SLOT.left is a TU-arena dim-expression ref (parser/vla_struct.h), not a node of
+ * this arena: every walker in this file skips it (following it loops and branches to the depth cap). */
 static inline bool zero_cc_ast_walk(ZeroCCASTArena *arena, ASTRef ref, int depth,
                                     bool (*pred)(ZeroCCASTNode *, size_t), size_t ctx) {
     (void)depth;
@@ -249,7 +251,7 @@ next_sibling:
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
     if (pred(n, ctx)) return true;
-    if (n->left != AST_NULL && zero_cc_ast_walk(arena, n->left, depth + 1, pred, ctx)) return true;
+    if ((n->left != AST_NULL && n->tag != NODE_VLA_DIM_SLOT) && zero_cc_ast_walk(arena, n->left, depth + 1, pred, ctx)) return true;
     if (n->right != AST_NULL && zero_cc_ast_walk(arena, n->right, depth + 1, pred, ctx)) return true;
     if (n->tag == NODE_IF || n->tag == NODE_TERNARY) {
         if (n->aux.alt != AST_NULL && zero_cc_ast_walk(arena, n->aux.alt, depth + 1, pred, ctx)) return true;
@@ -314,7 +316,7 @@ next_sibling:
             }
         }
     }
-    if (n->left != AST_NULL && zero_cc_ast_addr_of_param_impl(arena, n->left, depth + 1, param_names, param_count)) return true;
+    if ((n->left != AST_NULL && n->tag != NODE_VLA_DIM_SLOT) && zero_cc_ast_addr_of_param_impl(arena, n->left, depth + 1, param_names, param_count)) return true;
     if (n->right != AST_NULL && zero_cc_ast_addr_of_param_impl(arena, n->right, depth + 1, param_names, param_count)) return true;
     if (n->tag == NODE_IF || n->tag == NODE_TERNARY) {
         if (n->aux.alt != AST_NULL && zero_cc_ast_addr_of_param_impl(arena, n->aux.alt, depth + 1, param_names, param_count)) return true;
@@ -370,7 +372,7 @@ next_sibling:
             }
         }
     }
-    if (n->left != AST_NULL && zero_cc_ast_member_on_param_impl(arena, n->left, depth + 1, param_names, param_count)) return true;
+    if ((n->left != AST_NULL && n->tag != NODE_VLA_DIM_SLOT) && zero_cc_ast_member_on_param_impl(arena, n->left, depth + 1, param_names, param_count)) return true;
     if (n->right != AST_NULL && zero_cc_ast_member_on_param_impl(arena, n->right, depth + 1, param_names, param_count)) return true;
     if (n->tag == NODE_IF || n->tag == NODE_TERNARY) {
         if (n->aux.alt != AST_NULL && zero_cc_ast_member_on_param_impl(arena, n->aux.alt, depth + 1, param_names, param_count)) return true;
@@ -413,7 +415,7 @@ next_sibling:
             }
         }
     }
-    if (n->left != AST_NULL && zero_cc_ast_assigns_to_param_impl(arena, n->left, depth + 1, param_names, param_count)) return true;
+    if ((n->left != AST_NULL && n->tag != NODE_VLA_DIM_SLOT) && zero_cc_ast_assigns_to_param_impl(arena, n->left, depth + 1, param_names, param_count)) return true;
     if (n->right != AST_NULL && zero_cc_ast_assigns_to_param_impl(arena, n->right, depth + 1, param_names, param_count)) return true;
     if (n->tag == NODE_IF || n->tag == NODE_TERNARY) {
         if (n->aux.alt != AST_NULL && zero_cc_ast_assigns_to_param_impl(arena, n->aux.alt, depth + 1, param_names, param_count)) return true;
