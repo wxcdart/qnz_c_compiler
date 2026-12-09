@@ -143,6 +143,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/dwarf/dwarf.o \
 	src/zero_cc/opt/opt_pass.o \
 	src/zero_cc/opt/opt_constant_fold.o \
+	src/zero_cc/opt/opt_pair64.o \
 	src/zero_cc/opt/opt_peephole.o \
 	src/zero_cc/opt/opt_dce.o \
 	src/zero_cc/opt/opt_dse.o \

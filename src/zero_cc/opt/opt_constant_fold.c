@@ -18,6 +18,7 @@
 #include <string.h>
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emitter.h"
+#include "zero_cc/opt/opt_pair64.h"
 
 /**
  * Constant value storage (64-bit: C long / long long constants must fold
@@ -111,6 +112,7 @@ void opt_fold_constants(ZeroCCCompiler *c) {
     (void)c;
 
     clear_constants();
+    opt_fold_pair64(c);
 
     int count = (int)ir_get_count(c);
 

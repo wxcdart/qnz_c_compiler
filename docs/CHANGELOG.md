@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 463: optimizer folds constant 64-bit pair ops and drops identities on 32-bit targets (opt_pair64.c); smaller aarch32 and riscv32 code, no new IR ops
 - Sprint 462: add the 32-bit call ABI layer (abi32.c), no callers yet, with a host-side layout test
 - Sprint 461: on aarch32 and riscv32, float +/- long long was lowered as a 64-bit integer add and lost the float operand
 - Sprint 460: ~ on unsigned char/short skipped integer promotion (~(unsigned char)1 gave 254 instead of -2) on every target
