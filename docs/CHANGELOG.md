@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 457: freestanding printf read plain %u/%x/%o as 64-bit on aarch64/riscv64 (printf of -3 gave 18446744073709551613); fixes the 450 bit-field test mismatch
 - Sprint 456: 64-bit and unsigned int to/from float conversions on riscv32/aarch32 (new lowering/wide32.c); aarch32 vcvt no longer clobbers d0
 - Sprint 455: fix unary minus on double/float (was a no-op on riscv32 and aarch32)
 - Sprint 454: fix -O0 compile hang on packed VLA structs (label walk followed a foreign-arena ref); unbreaks the CI IR verifier scan

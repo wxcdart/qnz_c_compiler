@@ -288,7 +288,11 @@ static int vsnprintf_core(char *out, size_t outcap, const char *fmt, va_list ap)
                 }
             }
             /* length modifiers */
-            int is_64 = (sizeof(long) == 8);
+            /* Plain %d/%u/%x/%o take an int: only l/ll/j/z/t widen. (is_64
+             * used to start at sizeof(long) == 8, so on LP64 a plain %u
+             * read a 64-bit value and printed a sign-extended int as
+             * 18446744073709551613.) */
+            int is_64 = 0;
             if (*fmt == 'l' && *(fmt + 1) == 'l') {
                 is_64 = 1;
                 fmt += 2;
@@ -296,7 +300,10 @@ static int vsnprintf_core(char *out, size_t outcap, const char *fmt, va_list ap)
                 is_64 = 1;
                 fmt++;
             }
-            while (*fmt == 'l' || *fmt == 'h' || *fmt == 'z' || *fmt == 't') fmt++;
+            while (*fmt == 'l' || *fmt == 'h' || *fmt == 'z' || *fmt == 't') {
+                if (*fmt == 'l' || *fmt == 'z' || *fmt == 't') is_64 = (sizeof(long) == 8) ? 1 : is_64;
+                fmt++;
+            }
 
             switch (*fmt) {
             case 'd':
