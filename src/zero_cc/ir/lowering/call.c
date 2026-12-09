@@ -3060,6 +3060,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE,
                                            -fp_spill_offsets[fp_arg_idx]);
                         }
+                        if (c->tgt.isa == ISA_AARCH32 && fp_stream <= fp_regs_avail && !is_var_arg) {
+                            bool f32 = (abi_float_arg && !is_var_arg) || arg_is_f32_va;
+                            fp_spill_offsets[fp_arg_idx] |= (f32 ? ZC_FPSLOT_F32 : ZC_FPSLOT_F64) << 24;
+                        }
                         fp_arg_idx++;
                     }
                 } else {
@@ -3308,6 +3312,21 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             /* Record float spill offsets and range memory-arg metadata in-stream
              * via OP_CALL_FPSLOT / OP_CALL_RANGE after OP_CALL + OP_CALL_ARG. */
+            if (c->tgt.isa == ISA_AARCH32) {
+                /* The AAPCS-VFP placement applies only when every FP slot is a
+                 * plain float/double; any other FP slot (complex part, struct
+                 * member, half) keeps the legacy placement for the whole call,
+                 * as the callee decides the same way (lowering/core.c). */
+                bool all_scalar = fp_arg_idx > 0;
+                for (int f = 0; f < fp_arg_idx && f < 16; f++) {
+                    int k = (fp_spill_offsets[f] >> 24) & 0xFF;
+                    if (k != ZC_FPSLOT_F32 && k != ZC_FPSLOT_F64) all_scalar = false;
+                }
+                if (!all_scalar) {
+                    for (int f = 0; f < fp_arg_idx && f < 16; f++)
+                        fp_spill_offsets[f] &= ZC_FPSLOT_OFF_MASK;
+                }
+            }
             for (int f = 0; f < fp_arg_idx && f < 16; f++) {
                 ir_emit_call_fpslot(c, (uint8_t)((fp_spill_offsets[f] >> 24) & 0xFF),
                                     fp_spill_offsets[f] & ZC_FPSLOT_OFF_MASK);

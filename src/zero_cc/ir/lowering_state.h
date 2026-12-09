@@ -19,6 +19,11 @@
 #define ZC_FPSLOT_V128 1
 #define ZC_FPSLOT_V256 2
 #define ZC_FPSLOT_V512 3
+/* aarch32 hard-float only: a scalar float / double argument slot, so the call
+ * emitter can place it by the AAPCS-VFP rules (abi32_assign). 0 stays the
+ * legacy one-d-register-per-argument placement. */
+#define ZC_FPSLOT_F32 4
+#define ZC_FPSLOT_F64 5
 
 /* VLA State - Hybrid VLA enforcement (single-scope, no nested, no loops) */
 typedef struct {

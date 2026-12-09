@@ -525,7 +525,7 @@ void aarch32_emit_lea(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
         return;
     }
     if (c->tgt.is_thumb) {
-        int scratch = (base != 12) ? 12 : 9;
+        int scratch = (dst != base) ? dst : ((base != 12) ? 12 : 9); /* the result register holds the offset, so ip stays free */
         aarch32_emit_mov_imm(c, scratch, offset);
         thumb_emit_u32(c, (uint16_t)(0xEB00 | (base & 0xF)), (uint16_t)(((dst & 0xF) << 8) | (scratch & 0xF)));
         return;
@@ -538,7 +538,7 @@ void aarch32_emit_lea(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
                        ARM_OPCODE(is_add ? ARM_OP_ADD : ARM_OP_SUB) |
                        ARM_RN(base) | ARM_RD(dst) | enc);
     } else {
-        int scratch = (base != 12) ? 12 : 9;
+        int scratch = (dst != base) ? dst : ((base != 12) ? 12 : 9); /* the result register holds the offset, so ip stays free */
         aarch32_emit_mov_imm(c, scratch, offset);
         arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_ADD) |
                        ARM_RD(dst) | ARM_RN(base) | ARM_RM(scratch));
@@ -885,8 +885,8 @@ static void aarch32_emit_param_save_int(ZeroCCCompiler *c, int reg_idx, int32_t 
     aarch32_emit_store(c, reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -offset));
 }
 static void aarch32_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single) {
-    if (reg_idx < 0 || reg_idx >= 8) return;
-    int reg = aarch32_fp_arg_regs[reg_idx];
+    if (reg_idx < 0 || reg_idx >= (is_single == 6 ? 16 : 8)) return;
+    int reg = aarch32_fp_arg_regs[is_single == 6 ? 0 : reg_idx];
     int base = zero_cc_frame_base_reg(c);
     int32_t disp = zero_cc_frame_disp(c, -offset);
     if (is_single == 5) {
@@ -911,6 +911,20 @@ static void aarch32_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t o
             arm32_emit_u32(c, 0xE1C000B0u | (1u << 23) | ((uint32_t)(addr & 0xF) << 16) |
                               ((uint32_t)(ip & 0xF) << 12));
         }
+        return;
+    }
+    if (is_single == 6) {
+        /* AAPCS-VFP single float in s<reg_idx> (back-filled): VSTR s<n>, the
+         * low 4 bytes of the parameter slot, where the float is read from. */
+        int s_reg = reg_idx;
+        int Ds = s_reg & 1, Vs = (s_reg >> 1) & 0xF;
+        int b = base, o = disp;
+        if (!((o >= 0 && o <= 1020 && (o & 3) == 0) || (o < 0 && o >= -1020 && ((-o) & 3) == 0))) {
+            aarch32_emit_lea(c, 14, base, disp);
+            b = 14; o = 0;
+        }
+        uint32_t up = o >= 0 ? 0xED800A00u : 0xED000A00u;
+        arm32_emit_u32(c, up | ((uint32_t)Ds << 22) | ((uint32_t)(b & 0xF) << 16) | ((uint32_t)Vs << 12) | (uint32_t)((o >= 0 ? o : -o) / 4));
         return;
     }
     aarch32_emit_store_fp(c, reg, base, disp);

@@ -716,7 +716,7 @@ static void aarch32_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32
     if (offset >= -1020 && offset <= 1020 && (offset & 3) == 0) {
         fprintf(out, "\tfldd\td%d, [%s, #%d]\n", dst, aarch32_get_hw_reg_name(base), offset);
     } else {
-        int scratch = (base != 12) ? 12 : 9;
+        int scratch = 14;
         aarch32_emit_lea_asm(c, scratch, base, offset, out);
         fprintf(out, "\tfldd\td%d, [%s, #0]\n", dst, aarch32_get_hw_reg_name(scratch));
     }
@@ -725,7 +725,7 @@ static void aarch32_emit_store_fp_asm(ZeroCCCompiler *c, int src, int base, int3
     if (offset >= -1020 && offset <= 1020 && (offset & 3) == 0) {
         fprintf(out, "\tfstd\td%d, [%s, #%d]\n", src, aarch32_get_hw_reg_name(base), offset);
     } else {
-        int scratch = (base != 12) ? 12 : 9;
+        int scratch = 14;
         aarch32_emit_lea_asm(c, scratch, base, offset, out);
         fprintf(out, "\tfstd\td%d, [%s, #0]\n", src, aarch32_get_hw_reg_name(scratch));
     }
@@ -785,6 +785,18 @@ static void aarch32_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int3
     aarch32_emit_store_asm(c, reg_idx, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -offset), out);
 }
 static void aarch32_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out) {
+    if (is_single == 6 && reg_idx >= 0 && reg_idx < 16) {
+        /* AAPCS-VFP single float in s<reg_idx>: store the low 4 bytes of the slot. */
+        const char *bn = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+        int32_t d = zero_cc_frame_disp(c, -offset);
+        if (d >= -1020 && d <= 1020 && (d & 3) == 0) {
+            fprintf(out, "\tfsts\ts%d, [%s, #%d]\n", reg_idx, bn, (int)d);
+        } else {
+            fprintf(out, "\tadd\tr9, %s, #%d\n", bn, (int)d);
+            fprintf(out, "\tfsts\ts%d, [r9]\n", reg_idx);
+        }
+        return;
+    }
     if (reg_idx >= 0 && reg_idx < 8) {
         if (is_single == 5) {
             /* _Float16 parameter: vmov the low S register (the bits

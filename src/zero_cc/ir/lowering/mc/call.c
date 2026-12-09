@@ -4,6 +4,7 @@
  */
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
@@ -132,11 +133,37 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     if (have_fp_table && !is_ms_call) {
         int fp_count = meta.fp_count;
         int fp_reg_cap = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
+        /* aarch32 hard-float: place plain float/double arguments by the
+         * AAPCS-VFP rules (a float back-fills a free s register). The loader
+         * gets the d register, or 64 + the s register for a single. */
+        int vfp_place[16];
+        bool vfp_by_abi = false;
+        if (c->tgt.isa == ISA_AARCH32 && fp_count <= 8 && meta.fp_kinds[0] >= ZC_FPSLOT_F32) {
+            Abi32Arg aa[16];
+            Abi32Assign as;
+            vfp_by_abi = true;
+            for (int f = 0; f < fp_count; f++) {
+                aa[f] = (Abi32Arg){ meta.fp_kinds[f] == ZC_FPSLOT_F32 ? ABI32_FP32 : ABI32_FP64, 0, 0 };
+                if (meta.fp_kinds[f] < ZC_FPSLOT_F32) vfp_by_abi = false;
+            }
+            if (vfp_by_abi && abi32_assign(ABI32_ISA_AARCH32, aa, fp_count, 0, 0, &as) == 0) {
+                for (int f = 0; f < fp_count; f++) {
+                    if (as.locs[f].kind == ABI32_LOC_VFP_S) vfp_place[f] = 64 + as.locs[f].first;
+                    else if (as.locs[f].kind == ABI32_LOC_VFP_D) vfp_place[f] = as.locs[f].first;
+                    else vfp_place[f] = -1;
+                }
+            } else vfp_by_abi = false;
+        }
         for (int f = 0; f < fp_count && f < fp_reg_cap; f++) {
             int32_t spill_off = meta.fp_offsets[f];
             uint8_t vkind = meta.fp_kinds[f];
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);
             if (fp_arg_reg < 0) fp_arg_reg = f;
+            if (vfp_by_abi) {
+                if (vfp_place[f] < 0) continue;
+                fp_arg_reg = vfp_place[f];
+                vkind = 0;
+            }
             /* Load FP arg from stack slot into FP register */
             if (vkind == ZC_FPSLOT_V512 && (BE(c)->avx512 && BE(c)->avx512->emit_v512_load)) {
                 BE(c)->avx512->emit_v512_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));

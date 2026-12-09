@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-09T22:29:40Z
+timestamp: 2026-12-09T22:56:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2628,3 +2628,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-09 — Updated `ir-and-regalloc.md`
 - Sprint 463: optimizer folds and simplifies 64-bit pair ops (opt_pair64.c)
+
+## 2026-12-09 — Updated `ir-and-regalloc.md`
+- Sprint 464: aarch32 AAPCS-VFP float placement via abi32; FP far-offset scratch fix

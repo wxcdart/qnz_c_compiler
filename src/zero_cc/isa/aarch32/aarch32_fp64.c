@@ -8,6 +8,23 @@
 
 /* VFP Load Double: VLDR dD, [Rn, #offset] */
 void aarch32_emit_load_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset) {
+    if (dst_reg >= 64) {
+        /* 64 + n: VLDR s<n>, the low 4 bytes of the slot (AAPCS-VFP single
+         * argument register, see ir/lowering/mc/call.c). */
+        int s_reg = dst_reg - 64;
+        int Ds = s_reg & 1;
+        int Vs = (s_reg >> 1) & 0xF;
+        int base = base_reg, off = offset;
+        if (!((off >= 0 && off <= 1020 && (off & 3) == 0) || (off < 0 && off >= -1020 && ((-off) & 3) == 0))) {
+            int scratch = 14; /* lr: r12 and r9 may hold the other operand of the op */
+            aarch32_emit_lea(c, scratch, base_reg, offset);
+            base = scratch; off = 0;
+        }
+        uint32_t up = off >= 0 ? 0xED900A00u : 0xED100A00u;
+        int imm8 = (off >= 0 ? off : -off) / 4;
+        arm32_emit_u32(c, up | (Ds << 22) | ((base & 0xF) << 16) | (Vs << 12) | imm8);
+        return;
+    }
     int D = (dst_reg >> 4) & 1;
     int Vd = dst_reg & 0xF;
     if (offset >= 0 && offset <= 1020 && (offset & 3) == 0) {
@@ -17,7 +34,7 @@ void aarch32_emit_load_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t 
         int imm8 = (-offset) / 4;
         arm32_emit_u32(c, 0xED100B00u | (D << 22) | ((base_reg & 0xF) << 16) | (Vd << 12) | imm8);
     } else {
-        int scratch = (base_reg != 12) ? 12 : 9;
+        int scratch = 14; /* lr: r12 and r9 may hold the other operand of the op */
         aarch32_emit_lea(c, scratch, base_reg, offset);
         arm32_emit_u32(c, 0xED900B00u | (D << 22) | ((scratch & 0xF) << 16) | (Vd << 12) | 0);
     }
@@ -34,7 +51,7 @@ void aarch32_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t
         int imm8 = (-offset) / 4;
         arm32_emit_u32(c, 0xED000B00u | (D << 22) | ((base_reg & 0xF) << 16) | (Vd << 12) | imm8);
     } else {
-        int scratch = (base_reg != 12) ? 12 : 9;
+        int scratch = 14; /* lr: r12 and r9 may hold the other operand of the op */
         aarch32_emit_lea(c, scratch, base_reg, offset);
         arm32_emit_u32(c, 0xED800B00u | (D << 22) | ((scratch & 0xF) << 16) | (Vd << 12) | 0);
     }
@@ -52,7 +69,7 @@ void aarch32_emit_load_single_fp_raw(ZeroCCCompiler *c, int dst_reg, int base_re
         int imm8 = (-offset) / 4;
         arm32_emit_u32(c, 0xED100A00u | (D << 22) | ((base_reg & 0xF) << 16) | (Vd << 12) | imm8);
     } else {
-        int scratch = (base_reg != 12) ? 12 : 9;
+        int scratch = 14; /* lr: r12 and r9 may hold the other operand of the op */
         aarch32_emit_lea(c, scratch, base_reg, offset);
         arm32_emit_u32(c, 0xED900A00u | (D << 22) | ((scratch & 0xF) << 16) | (Vd << 12) | 0);
     }
@@ -79,7 +96,7 @@ void aarch32_emit_store_single_fp_raw(ZeroCCCompiler *c, int src_reg, int base_r
         int imm8 = (-offset) / 4;
         arm32_emit_u32(c, 0xED000A00u | (D << 22) | ((base_reg & 0xF) << 16) | (Vd << 12) | imm8);
     } else {
-        int scratch = (base_reg != 12) ? 12 : 9;
+        int scratch = 14; /* lr: r12 and r9 may hold the other operand of the op */
         aarch32_emit_lea(c, scratch, base_reg, offset);
         arm32_emit_u32(c, 0xED800A00u | (D << 22) | ((scratch & 0xF) << 16) | (Vd << 12) | 0);
     }

@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/ir/asm_emitter.h"
@@ -655,6 +656,40 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int xmm_idx = 0;
         int int_idx = 0;
         int stack_idx = 0;
+        /* aarch32 hard-float: the k-th plain float/double parameter lives where
+         * the AAPCS-VFP rules put it (a float back-fills a free s register),
+         * from abi32_assign, the same layer the call emitter uses. Any other
+         * FP-consuming parameter keeps the legacy placement for the function. */
+        int a32_vfp[8];
+        bool a32_vfp_on = false;
+        if (c->tgt.isa == ISA_AARCH32) {
+            Abi32Arg aa[8];
+            int nfp = 0;
+            bool plain = true;
+            for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
+                ZeroCCSym *ps = &c->loc.syms[p];
+                if (!ps->is_param) continue;
+                bool cb = (p < fn->nested_captured_count && fn->nested_capture_byref && fn->nested_capture_byref[p]);
+                if (cb) continue;
+                if (zero_cc_type_is_complex(&ps->type) || zero_cc_type_is_vector(&ps->type) ||
+                    ps->type.is_float128 || zc_half_fp_abi(c, &ps->type) || zc_bf16_fp_abi(c, &ps->type)) {
+                    plain = false; break;
+                }
+                if (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) {
+                    if (nfp >= 8) { plain = false; break; }
+                    aa[nfp++] = (Abi32Arg){ ps->type.tag == TYPE_FLOAT ? ABI32_FP32 : ABI32_FP64, 0, 0 };
+                }
+            }
+            if (plain && nfp > 0) {
+                Abi32Assign as;
+                if (abi32_assign(ABI32_ISA_AARCH32, aa, nfp, 0, 0, &as) == 0) {
+                    a32_vfp_on = true;
+                    for (int k = 0; k < nfp; k++)
+                        a32_vfp[k] = as.locs[k].kind == ABI32_LOC_VFP_S ? 64 + as.locs[k].first
+                                   : as.locs[k].kind == ABI32_LOC_VFP_D ? as.locs[k].first : -1;
+                }
+            }
+        }
 
         /* Struct returns that use hidden sret pointer:
          * - System V AMD64 ABI (x86-64): RDI (param_idx=0), real params start at RSI (int_idx=1)
@@ -1083,6 +1118,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 stack_idx += 2;
                 xmm_idx += 2;
+            } else if (is_fp && a32_vfp_on && xmm_idx < 8 && a32_vfp[xmm_idx] >= 0) {
+                int pl = a32_vfp[xmm_idx];
+                if (pl >= 64) ir_emit_param_save_fp(c, pl - 64, sym->stack_offset, 6);
+                else ir_emit_param_save_fp(c, pl, sym->stack_offset, 0);
+                xmm_idx++;
             } else if (is_fp && xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, sym->type.tag == TYPE_FLOAT ? 1 : 0);
                 xmm_idx++;
