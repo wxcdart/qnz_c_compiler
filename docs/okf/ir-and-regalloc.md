@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-09T15:51:39Z
+timestamp: 2026-12-09T22:10:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -381,6 +381,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 396: `lower_expr_call` split, step 1: the `__builtin_X` name-alias resolution (memcpy family, snprintf, FORTIFY `_chk` forms, general `__builtin_X` aliases) moved out of `lower_expr_call` into `lower_call_builtin_alias` in `ir/lowering/call.c`. It takes the call name and returns the name to call, and has no other side effects. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 397: `lower_expr_call` split, step 2: the small-function inlining block (inline-candidate check, argument evaluation, body expansion, inlined-return handling) moved out of `lower_expr_call` into `lower_call_try_inline` in `ir/lowering/call.c`. It returns false when the call is not inlined and otherwise stores the result temp through an out parameter; its single `return` became `*out_temp = ...; return true;`. `lower_expr_call` shrinks by about 340 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 398: `lower_expr_call` split, step 3: the inter-procedural constant propagation and function-cloning block (`can_specialize`, constant-argument detection, clone lookup or creation, external prototype registration) moved out of `lower_expr_call` into `lower_call_specialize` in `ir/lowering/call.c`. It reads and may retarget `callee_fn` and `name`, so both go in and out by pointer. It has no return, so the call site is one line. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
+- Sprint 462: 32-bit call ABI layer (ir/lowering/abi32.c, abi32.h): pure abi32_assign and abi32_ret give each argument and the return value a core register, VFP register, stack offset or register-stack split for AAPCS32 (VFP args, float back-fill, even core pairs) and riscv32 ilp32 (no even rule, long long splits a7 and the stack). No callers yet; test/unit/abi32_layout_test.c checks the layouts
 - Sprint 461: 32-bit targets: zc_lower_binop64 returns TEMP_NONE when either operand is float-typed (variable or expression), so float + long long converts the integer instead of adding 64-bit integers with the float read as 0
 - Sprint 460: unary ~ on unsigned char/short: the result width mark is the promoted int (signed 4), so ~(unsigned char)1 is -2, not 254 (all ISAs)
 - Sprint 459: double negate scratch slot (unop.c) is allocated past callee_save_frame_reserve; on aarch32 it used fp-8, the save slot of r4/r5, so a callee negating a double constant clobbered the caller's registers

@@ -1,0 +1,84 @@
+/* 32-bit call ABI layer: where each argument and the return value live.
+ *
+ * Pure functions of a signature. No compiler state, no emission. The caller,
+ * the callee parameter save, va_arg and inlined-call mapping are meant to ask
+ * this layer for a position and never compute one themselves, so they agree by
+ * construction. Targets: AAPCS32 with VFP arguments (aarch32 hard-float) and
+ * the RISC-V ilp32 soft-float convention (riscv32).
+ *
+ * Sprint 462 adds the layer with no callers; later sprints move each consumer. */
+#ifndef ZC_ABI32_H
+#define ZC_ABI32_H
+
+#include <stdint.h>
+
+#define ABI32_MAX_ARGS 64
+
+typedef enum {
+    ABI32_ISA_AARCH32 = 0,
+    ABI32_ISA_RISCV32 = 1
+} Abi32Isa;
+
+/* What the argument is, as the ABI sees it. */
+typedef enum {
+    ABI32_INT32 = 0,   /* char, short, int, pointer: one 4-byte word        */
+    ABI32_INT64,       /* long long: two words, 8-byte aligned on the stack   */
+    ABI32_FP32,        /* float                                              */
+    ABI32_FP64,        /* double                                             */
+    ABI32_WORDS        /* aggregate by value, size in words, align 4 or 8    */
+} Abi32Class;
+
+typedef struct {
+    Abi32Class cls;
+    uint32_t   size;   /* bytes; used for ABI32_WORDS, ignored otherwise     */
+    uint32_t   align;  /* bytes, 4 or 8; used for ABI32_WORDS                */
+} Abi32Arg;
+
+/* Where it went. */
+typedef enum {
+    ABI32_LOC_CORE = 0,   /* core registers: first = index, nregs = count    */
+    ABI32_LOC_VFP_S,      /* single VFP register s<first> (aarch32)          */
+    ABI32_LOC_VFP_D,      /* double VFP register d<first> (aarch32)          */
+    ABI32_LOC_STACK,      /* caller stack at byte offset 'offset'            */
+    ABI32_LOC_SPLIT       /* nregs core registers from 'first', then the rest
+                             on the stack from 'offset' (aggregates only)    */
+} Abi32LocKind;
+
+typedef struct {
+    Abi32LocKind kind;
+    int          first;   /* register index                                  */
+    int          nregs;   /* core registers used                             */
+    uint32_t     offset;  /* stack byte offset from the first stack argument */
+} Abi32Loc;
+
+typedef struct {
+    Abi32Loc locs[ABI32_MAX_ARGS];
+    uint32_t stack_bytes; /* total outgoing stack argument bytes, 8-aligned  */
+    int      ncore_used;  /* core argument registers consumed                */
+} Abi32Assign;
+
+/* Assign every argument. 'variadic' makes floating arguments travel as core
+ * integers (FP32 as one word, FP64 as an INT64), as both ABIs require for the
+ * variable part of a call; pass it per call, for all arguments, on aarch32.
+ * 'sret' reserves the first core register for the hidden result pointer.
+ * Returns 0, or -1 when n exceeds ABI32_MAX_ARGS. */
+int abi32_assign(Abi32Isa isa, const Abi32Arg *args, int n, int variadic,
+                 int sret, Abi32Assign *out);
+
+typedef enum {
+    ABI32_RET_VOID = 0,
+    ABI32_RET_CORE,       /* r0 or a0, 1 or 2 words (r1 or a1 for the high)  */
+    ABI32_RET_VFP,        /* s0 or d0 (aarch32 float or double)              */
+    ABI32_RET_SRET        /* hidden pointer in the first core register       */
+} Abi32RetKind;
+
+typedef struct {
+    Abi32RetKind kind;
+    int          nwords;  /* core words for ABI32_RET_CORE                   */
+} Abi32Ret;
+
+/* Where the return value lives. aggregate_bytes is for ABI32_WORDS (a struct
+ * above 8 bytes goes through the hidden pointer, the project rule). */
+Abi32Ret abi32_ret(Abi32Isa isa, Abi32Class cls, uint32_t aggregate_bytes);
+
+#endif

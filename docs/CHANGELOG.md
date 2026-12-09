@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 462: add the 32-bit call ABI layer (abi32.c), no callers yet, with a host-side layout test
 - Sprint 461: on aarch32 and riscv32, float +/- long long was lowered as a 64-bit integer add and lost the float operand
 - Sprint 460: ~ on unsigned char/short skipped integer promotion (~(unsigned char)1 gave 254 instead of -2) on every target
 - Sprint 459: aarch32 callee with a negative double constant clobbered the caller's r4/r5 (negate scratch slot overlapped the callee-save area)
