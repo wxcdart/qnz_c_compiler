@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-09T00:09:01Z
+timestamp: 2026-12-09T00:30:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -380,6 +380,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 396: `lower_expr_call` split, step 1: the `__builtin_X` name-alias resolution (memcpy family, snprintf, FORTIFY `_chk` forms, general `__builtin_X` aliases) moved out of `lower_expr_call` into `lower_call_builtin_alias` in `ir/lowering/call.c`. It takes the call name and returns the name to call, and has no other side effects. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 397: `lower_expr_call` split, step 2: the small-function inlining block (inline-candidate check, argument evaluation, body expansion, inlined-return handling) moved out of `lower_expr_call` into `lower_call_try_inline` in `ir/lowering/call.c`. It returns false when the call is not inlined and otherwise stores the result temp through an out parameter; its single `return` became `*out_temp = ...; return true;`. `lower_expr_call` shrinks by about 340 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 398: `lower_expr_call` split, step 3: the inter-procedural constant propagation and function-cloning block (`can_specialize`, constant-argument detection, clone lookup or creation, external prototype registration) moved out of `lower_expr_call` into `lower_call_specialize` in `ir/lowering/call.c`. It reads and may retarget `callee_fn` and `name`, so both go in and out by pointer. It has no return, so the call site is one line. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
+- Sprint 441: 5-8B structs on 32-bit (riscv32, aarch32) copied or returned only one word: return g/*p/local, init and assign from a local or *p, and assignment to a global now move both words; deref of a struct wider than one word yields its address (zc_struct_value_max); aarch32 return of a global no longer takes the register-pair path for sret-sized structs. By-value parameters of 5-8B structs are still wrong (covered by the matrix once fixed). Test 25_struct8_copy_ret.c.
 - Sprint 440: returning a 12-16B struct from a global or *p (aarch64, riscv64) lost the low half because the pinned return register was loaded before the high-half address temp; one helper (zc_emit_ret_regs_from) loads both halves into temps and writes VREG_0/VREG_2 last, and handles the SSE/INTEGER mixed case. test/isa_qemu/24_struct_copy_matrix.c adds a struct copy and return matrix (64-bit all shapes, 32-bit S3 only until 441+).
 - Sprint 439: _Complex long long (16B integer complex) is rejected on 32-bit targets with a clear error (locals, params, globals, returns); 64-bit targets unchanged.
 - Sprint 431: Verifier rejects NULL options (-1), ZC_OPT_SKIP prints a warning, both verify gates count ir-verify-note fallbacks (0 today).

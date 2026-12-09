@@ -543,6 +543,10 @@ int zc_dec_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int
 /* Check if an AST reference evaluates to a struct/union in memory (an address temp) */
 void zc_copy_object_words32(ZeroCCCompiler *c, int src, int32_t stack_offset, size_t sz);
 
+/* Largest struct that fits one value temp: a pointer-sized word. Bigger
+ * structs travel as an address (Sprint 441: 5-8B structs on 32-bit). */
+static inline size_t zc_struct_value_max(ZeroCCCompiler *c) { return zc_target_is_32bit(c) ? 4 : 8; }
+
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (ref == AST_NULL) return false;
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
@@ -590,13 +594,13 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
         /* A multi-chunk struct deref (p_size > 8) yields the ADDRESS (see
          * lower_expr_unop), so consumers read chunks from ptr + i*8. */
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti) && type_size(ti) > 8) return true;
+        if (type_is_struct_or_union(ti) && type_size(ti) > zc_struct_value_max(c)) return true;
         ZeroCCASTNode *in = zero_cc_ast_get(arena, node->left);
         if (in && in->tag == NODE_IDENT) {
             ZeroCCSym *sym = zero_cc_find_local(c, in->s.str);
-            if (sym && sym->type.base && zero_cc_type_is_struct_or_union(sym->type.base) && sym->type.base->size > 8) return true;
+            if (sym && sym->type.base && zero_cc_type_is_struct_or_union(sym->type.base) && sym->type.base->size > zc_struct_value_max(c)) return true;
             ZeroCCGlobalVar *gv = find_global_var(c, in->s.str);
-            if (gv && gv->type.base && zero_cc_type_is_struct_or_union(gv->type.base) && gv->type.base->size > 8) return true;
+            if (gv && gv->type.base && zero_cc_type_is_struct_or_union(gv->type.base) && gv->type.base->size > zc_struct_value_max(c)) return true;
         }
     } else if (node->tag == NODE_INDEX) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
@@ -625,7 +629,7 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
          * zero_cc_emit_struct_copy_to_addr used to leave the value temp
          * undefined for these). */
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti) && type_size(ti) > 8) return true;
+        if (type_is_struct_or_union(ti) && type_size(ti) > zc_struct_value_max(c)) return true;
     } else if (node->tag == NODE_TERNARY) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
         if (type_is_struct_or_union(ti)) return true;

@@ -1008,7 +1008,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * that loaded only chunk 0 and took chunk 1 from a stale VREG_2
                  * stored the destination offset as the pointer member (sqlite
                  * shell PerStreamTags). */
-                if (is_struct && p_size > 8) {
+                if (is_struct && p_size > (zc_target_is_32bit(c) ? 4 : 8)) {
                     c->expr.is_float = 0;
                     return operand_temp;
                 }

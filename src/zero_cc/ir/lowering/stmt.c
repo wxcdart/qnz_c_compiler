@@ -47,6 +47,24 @@ static void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t, int ad
         }
         return;
     }
+    if (zc_target_is_32bit(c)) {
+        /* ILP32: a 5-8B struct returns in (a0,a1)/(r0,r1), one word each;
+         * deref moves one word, so load the second word at +4. */
+        int l0 = zc_alloc_temp(c);
+        ir_emit_deref(c, l0, addr);
+        int l1 = -1;
+        if (size > 4) {
+            int o4 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o4, 4);
+            int p4 = zc_alloc_temp(c);
+            ir_emit_add(c, p4, addr, o4);
+            l1 = zc_alloc_temp(c);
+            ir_emit_deref(c, l1, p4);
+        }
+        ir_emit_mov_reg(c, VREG_0, l0);
+        if (l1 >= 0) ir_emit_mov_reg(c, VREG_2, l1);
+        return;
+    }
     int w0 = zc_alloc_temp(c);
     ir_emit_deref(c, w0, addr);
     int w1 = -1;
@@ -1796,6 +1814,15 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                         ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - ch * 8));
                                         ir_emit_store(c, ch_val, BE(c)->fp_reg, -(sym->stack_offset - ch * 8));
                                     }
+                                } else if (zc_target_is_32bit(c) && src_sym && !src_sym->is_promoted && !sym->is_promoted &&
+                                           (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
+                                           (src_sym->type.tag == TYPE_STRUCT || src_sym->type.tag == TYPE_UNION) &&
+                                           sym->type.size > 4 && sym->type.size <= 8) {
+                                    /* Sprint 441: 5-8B struct copy on 32-bit: a value temp holds
+                                     * one word, so copy both words from the source slot. */
+                                    int sa = zc_alloc_temp(c);
+                                    ir_emit_lea(c, sa, BE(c)->fp_reg, -src_sym->stack_offset);
+                                    zc_copy_object_words32(c, sa, sym->stack_offset, sym->type.size);
                                 } else {
                                     ir_emit_store(c, result_temp, BE(c)->fp_reg, -sym->stack_offset);
                                     if (zc_target_is_32bit(c) && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) && sym->type.size > 4 && sym->type.size <= 8) {
@@ -2463,7 +2490,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             int gaddr = zc_alloc_temp(c);
             if (gsym->is_tls && !c->jit.mode) ir_emit_tls_lea(c, gaddr, gsym->name);
             else ir_emit_mov_global(c, gaddr, gsym->name);
-            if (gsym->type.size <= 16) {
+            if (gsym->type.size <= 16 && !zero_cc_abi_type_uses_sret(c, &gsym->type)) {
                 zc_emit_ret_regs_from(c, &gsym->type, gaddr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
@@ -2772,7 +2799,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     return;
                 }
                 if (ast_expr_is_struct_addr(c, arena, node->left)) {
-                    if (fn_ret_s.size <= 8) {
+                    if (fn_ret_s.size <= (zc_target_is_32bit(c) ? 4 : 8)) {
                         ir_emit_deref(c, VREG_0, result_temp);
                     } else if (fn_ret_s.size <= 16) {
                         zc_emit_ret_regs_from(c, &fn_ret_s, result_temp);

@@ -279,7 +279,11 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         bool rhs_is_struct_addr = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
                                                   !is_compound && ast_expr_is_struct_addr(c, arena, node->right);
                         if (rhs_is_struct_addr) {
-                            if (sym->type.size <= 8) {
+                            if (zc_target_is_32bit(c) && sym->type.size > 4 && !sym->is_promoted &&
+                                !zc_sym_uses_data_section(sym)) {
+                                /* Sprint 441: word-wise copy; deref moves one word on 32-bit. */
+                                zc_copy_object_words32(c, right_temp, sym->stack_offset, sym->type.size);
+                            } else if (sym->type.size <= 8) {
                                 int val_temp = zc_alloc_temp(c);
                                 if (sym->type.size == 1) ir_emit_load_byte(c, val_temp, right_temp);
                                 else if (sym->type.size == 2) ir_emit_load_16(c, val_temp, right_temp);
@@ -321,6 +325,18 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                                 }
                             }
                         } else {
+                            ZeroCCASTNode *rn32 = (zc_target_is_32bit(c) && !is_compound && node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
+                            ZeroCCSym *rs32 = (rn32 && rn32->tag == NODE_IDENT) ? zero_cc_find_local(c, rn32->s.str) : NULL;
+                            if (rs32 && !rs32->is_promoted && !sym->is_promoted && !zc_sym_uses_data_section(sym) &&
+                                (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
+                                (rs32->type.tag == TYPE_STRUCT || rs32->type.tag == TYPE_UNION) &&
+                                sym->type.size > 4 && sym->type.size <= 8) {
+                                /* Sprint 441: local = local, 5-8B struct on 32-bit: both words. */
+                                int sa = zc_alloc_temp(c);
+                                ir_emit_lea(c, sa, BE(c)->fp_reg, -rs32->stack_offset);
+                                zc_copy_object_words32(c, sa, sym->stack_offset, sym->type.size);
+                                { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                            }
                             lower_assign_conv_zt(c, right_temp, &sym->type);
                             zc_sym_store(c, sym, 0, right_temp);  /* Sprint 72 */
                             if (!is_compound) {
@@ -505,6 +521,35 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 bool rhs_is_vec_addr = gv->type.tag == TYPE_USER_0 &&
                                        zero_cc_type_is_vector(&gv->type) &&
                                        !is_compound && ast_expr_is_vector_addr(c, arena, node->right);
+                if (zc_target_is_32bit(c) && !is_compound &&
+                    (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION) && gv_sz > 4 && gv_sz <= 8) {
+                    /* Sprint 441: 5-8B struct global store on 32-bit: a value temp holds
+                     * one word, so move both words (source address, local slot, or
+                     * the (a0,a1) call result pair). */
+                    ZeroCCASTNode *gn = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
+                    ZeroCCSym *gls = (gn && gn->tag == NODE_IDENT) ? zero_cc_find_local(c, gn->s.str) : NULL;
+                    int sw0 = zc_alloc_temp(c), sw1 = zc_alloc_temp(c);
+                    if (rhs_is_struct_addr || (gls && !gls->is_promoted)) {
+                        int sa = final_val;
+                        if (!rhs_is_struct_addr) { sa = zc_alloc_temp(c); ir_emit_lea(c, sa, BE(c)->fp_reg, -gls->stack_offset); }
+                        ir_emit_load_32(c, sw0, sa);
+                        int o4 = zc_alloc_temp(c); ir_emit_mov_imm(c, o4, 4);
+                        int sa4 = zc_alloc_temp(c); ir_emit_add(c, sa4, sa, o4);
+                        ir_emit_load_32(c, sw1, sa4);
+                    } else {
+                        ir_emit_mov_reg(c, sw0, final_val);
+                        ir_emit_mov_reg(c, sw1, VREG_2);
+                    }
+                    ir_emit_store_32(c, sw0, gaddr_temp);
+                    int d4 = zc_alloc_temp(c); ir_emit_mov_imm(c, d4, 4);
+                    int ga4 = zc_alloc_temp(c); ir_emit_add(c, ga4, gaddr_temp, d4);
+                    if (gv_sz == 8) ir_emit_store_32(c, sw1, ga4);
+                    else if (gv_sz == 6) ir_emit_store_16(c, sw1, ga4);
+                    else if (gv_sz == 5) ir_emit_store_byte(c, sw1, ga4);
+                    else ir_emit_store_32(c, sw1, ga4);
+                    c->expr.is_float = 0;
+                    { *res = final_val; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                }
                 if (rhs_is_struct_addr || rhs_is_vec_addr) {
                     int val_temp = zc_alloc_temp(c);
                     if (gv_sz == 1) ir_emit_load_byte(c, val_temp, final_val);
