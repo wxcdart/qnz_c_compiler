@@ -371,43 +371,103 @@ static inline ZeroCCType zero_cc_get_current_fn_ret_type(ZeroCCCompiler *c) {
  * structs stay GPR (the pre-Sprint-158 behavior); all-FP structs move
  * to the XMM pair (pre-158 they wrongly rode GPR chunks, which gcc
  * interop exposed in test/abi_interop/s03_struct16).  Unions merge:
- * any FP member overlapping the unit makes it SSE. */
-static inline bool zc_struct_unit_is_fp(const ZeroCCType *t, int u) {
-    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION)) return false;
-    if (!t->members) return false;
-    size_t lo = (size_t)u * 8;
-    size_t hi = lo + 8;
-    for (size_t m = 0; m < t->member_count; m++) {
-        const ZeroCCStructMember *mm = &t->members[m];
-        if (mm->is_bitfield || mm->size == 0) continue;
-        size_t mlo = mm->offset;
-        size_t mhi = mm->offset + mm->size;
-        if (mlo >= hi || mhi <= lo) continue;  /* no overlap with this unit */
-        ZeroTypeTag mt = mm->tag;
-        if (mt == TYPE_FLOAT || mt == TYPE_DOUBLE) return true;
-        if (mm->base && (mm->base->tag == TYPE_FLOAT || mm->base->tag == TYPE_DOUBLE))
-            return true;
+ * any FP member overlapping the unit makes it SSE.
+ *
+ * Sprint 449: the walk recurses through array, _Complex and nested
+ * struct/union members, and the TypeInfo twin below must agree with
+ * it exactly - caller-side marshalling classifies with TypeInfo while
+ * callee-side parameter saves and returns classify with ZeroCCType.
+ * The TypeInfo walk used to recognise only scalar float/double
+ * fields, so struct { float f[3]; } travelled in GPRs from the caller
+ * but was read from XMM registers by the callee (and vice versa for
+ * returns).  Pointer members are never unwrapped: struct { float *p;
+ * ... } is INTEGER in that unit however FP the pointee is. */
+static inline bool zc_zt_unit_is_fp(const ZeroCCType *t, size_t off,
+                                    size_t lo, size_t hi, int depth) {
+    if (!t || depth > 16 || t->size == 0) return false;
+    if (off >= hi || off + t->size <= lo) return false;
+    if (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) return true;
+    if (t->is_complex && t->base)
+        return t->base->tag == TYPE_FLOAT || t->base->tag == TYPE_DOUBLE;
+    if (t->tag == TYPE_ARRAY && t->base && t->base->size > 0) {
+        size_t esz = t->base->size;
+        size_t count = t->array_len ? t->array_len : t->size / esz;
+        size_t first = (lo > off) ? (lo - off) / esz : 0;
+        for (size_t i = first; i < count && off + i * esz < hi; i++)
+            if (zc_zt_unit_is_fp(t->base, off + i * esz, lo, hi, depth + 1))
+                return true;
+        return false;
+    }
+    if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->members) {
+        for (size_t m = 0; m < t->member_count; m++) {
+            const ZeroCCStructMember *mm = &t->members[m];
+            if (mm->is_bitfield || mm->size == 0) continue;
+            size_t mlo = off + mm->offset;
+            if (mlo >= hi || mlo + mm->size <= lo) continue;
+            if (mm->tag == TYPE_FLOAT || mm->tag == TYPE_DOUBLE) return true;
+            if (!mm->base) continue;
+            if (mm->is_complex) {
+                if (mm->base->tag == TYPE_FLOAT || mm->base->tag == TYPE_DOUBLE)
+                    return true;
+            } else if (mm->tag == TYPE_ARRAY && mm->base->size > 0) {
+                size_t esz = mm->base->size;
+                size_t count = mm->size / esz;
+                size_t first = (lo > mlo) ? (lo - mlo) / esz : 0;
+                for (size_t i = first; i < count && mlo + i * esz < hi; i++)
+                    if (zc_zt_unit_is_fp(mm->base, mlo + i * esz, lo, hi, depth + 1))
+                        return true;
+            } else if (mm->tag == TYPE_STRUCT || mm->tag == TYPE_UNION) {
+                if (zc_zt_unit_is_fp(mm->base, mlo, lo, hi, depth + 1))
+                    return true;
+            }
+        }
     }
     return false;
 }
 
-/* Same classification for the semantic TypeInfo (fields with offsets and
- * member TypeInfo*s) - the form the call/return lowering usually holds. */
-static inline bool zc_typeinfo_unit_is_fp(const TypeInfo *t, int u) {
-    if (!t || (t->kind != TYPE_KIND_STRUCT && t->kind != TYPE_KIND_UNION)) return false;
-    if (!t->details.record.fields) return false;
+static inline bool zc_struct_unit_is_fp(const ZeroCCType *t, int u) {
+    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION)) return false;
     size_t lo = (size_t)u * 8;
-    size_t hi = lo + 8;
-    for (size_t m = 0; m < t->details.record.field_count; m++) {
-        const struct StructField *mm = &t->details.record.fields[m];
-        if (mm->is_bitfield || !mm->type) continue;
-        size_t mlo = mm->offset;
-        size_t mhi = mm->offset + type_size(mm->type);
-        if (mlo >= hi || mhi <= lo) continue;
-        if (mm->type->kind == TYPE_KIND_FLOAT || mm->type->kind == TYPE_KIND_DOUBLE)
-            return true;
+    return zc_zt_unit_is_fp(t, 0, lo, lo + 8, 0);
+}
+
+/* Same classification for the semantic TypeInfo (fields with offsets and
+ * member TypeInfo*s) - the form the call/return lowering usually holds.
+ * Must agree with zc_zt_unit_is_fp on every shape (Sprint 449). */
+static inline bool zc_ti_unit_is_fp(const TypeInfo *t, size_t off,
+                                    size_t lo, size_t hi, int depth) {
+    if (!t || depth > 16) return false;
+    size_t sz = type_size(t);
+    if (sz == 0 || off >= hi || off + sz <= lo) return false;
+    if (t->kind == TYPE_KIND_FLOAT || t->kind == TYPE_KIND_DOUBLE) return true;
+    if ((t->kind == TYPE_KIND_ARRAY || t->kind == TYPE_KIND_COMPLEX) &&
+        t->details.array.base) {
+        const TypeInfo *base = t->details.array.base;
+        size_t esz = type_size(base);
+        if (esz == 0) return false;
+        size_t count = t->details.array.count ? t->details.array.count : sz / esz;
+        size_t first = (lo > off) ? (lo - off) / esz : 0;
+        for (size_t i = first; i < count && off + i * esz < hi; i++)
+            if (zc_ti_unit_is_fp(base, off + i * esz, lo, hi, depth + 1))
+                return true;
+        return false;
+    }
+    if ((t->kind == TYPE_KIND_STRUCT || t->kind == TYPE_KIND_UNION) &&
+        t->details.record.fields) {
+        for (size_t m = 0; m < t->details.record.field_count; m++) {
+            const struct StructField *mm = &t->details.record.fields[m];
+            if (mm->is_bitfield || !mm->type) continue;
+            if (zc_ti_unit_is_fp(mm->type, off + mm->offset, lo, hi, depth + 1))
+                return true;
+        }
     }
     return false;
+}
+
+static inline bool zc_typeinfo_unit_is_fp(const TypeInfo *t, int u) {
+    if (!t || (t->kind != TYPE_KIND_STRUCT && t->kind != TYPE_KIND_UNION)) return false;
+    size_t lo = (size_t)u * 8;
+    return zc_ti_unit_is_fp(t, 0, lo, lo + 8, 0);
 }
 
 /* Decoupled ABI query: check if an 8B unit of a struct/union is an FP/SSE class unit */
