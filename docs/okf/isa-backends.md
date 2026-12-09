@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-08T20:29:35Z
+timestamp: 2026-12-09T04:42:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -428,6 +428,7 @@ ZeroCC includes an ARMv7-A backend (`src/zero_cc/isa/aarch32/aarch32.c`) targeti
   - Standardized 20-byte `va_list` layout matching the 5-element 32-bit pointer stream (`gp`, `gp_end`, `fp`, `fp_end`, `ovf`).
   - Pointer arguments in `va_arg` correctly evaluate as 4-byte scalar quantities instead of 8-byte quantities.
   - AAPCS32 even-register-pair alignment: in `lowering/varargs.c`, 8-byte variadic arguments (`double`, `long long`) check current register offset `(gp_val - gp_start) & 4` and advance to the next even register pair `(r0:r1, r2:r3)` before loading.
+  - Struct/union `va_arg` (Sprint 451): aggregates follow the caller's convention, not the scalar paths — 5-8B arrives as two unaligned word slots and is materialized into a stack object (address-form), anything larger arrives by hidden pointer and `va_arg` yields that pointer; `va_start` counts named aggregate params the same way (two word slots for 5-8B, one hidden-pointer slot above the 8-byte reference threshold).
   - `zero_rt/core/stdio.c` (`vsnprintf_core`): length-modifier-aware unpacking (`is_64` for `ll` and `j`), popping 64 bits (`long long`) for `%lld/%llu/%llx` on 32-bit targets where `sizeof(long) == 4`.
 - **ELF32 Relocatable Object & Linker Support**:
   - Direct ELF32 object generation (`EM_ARM`, machine code 40) via `elf_writer` with `e_flags = ZC_EF_ARM_EABI_VER5` (`0x05000000u`).

@@ -55,10 +55,19 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                  * consumes an SSE register slot under the x86-64 gcc
                  * ABI, so the FP stream starts past it - matching the
                  * prologue's param-save loop.) */
-                /* >16B struct/union params take ONE hidden-pointer slot
-                 * (psABI), not one slot per 8-byte chunk. */
-                bool phidden = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) && ps->type.size > 16;
+                /* Aggregates above the reference threshold take ONE
+                 * hidden-pointer slot (psABI; 9-16B on the 32-bit
+                 * targets, >16B elsewhere), not one slot per chunk. */
+                bool phidden = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
+                               ps->type.size > zero_cc_abi_agg_ref_threshold(c, false);
                 bool pmulti = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) && ps->type.size > 8 && !phidden;
+                /* Sprint 451: a 5-8B struct/union param on a 32-bit
+                 * target is two word slots with no even-pair alignment
+                 * (mirrors the caller and the prologue param-save loop;
+                 * the 8-byte scalar alignment below does not apply). */
+                bool pword2 = zc_target_traits(c)->is_32bit &&
+                              (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
+                              ps->type.size > 4 && ps->type.size <= 8;
                 if (phidden) {
                     if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                         /* Sprint 158 (System V): a >16B named struct
@@ -82,6 +91,10 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                         bool unit_fp = zc_abi_struct_unit_is_fp(c, &ps->type, ch);
                         if (unit_fp) { if (fp_idx < fp_regs) fp_idx++; else stack_named++; }
                         else { if (gp_idx < gp_regs) gp_idx++; else stack_named++; }
+                    }
+                } else if (pword2) {
+                    for (int w = 0; w < 2; w++) {
+                        if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
                 } else if (pfp) {
                     if (fp_idx < fp_regs) fp_idx++; else stack_named++;
@@ -108,6 +121,39 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
 
         c->expr.is_float = 0;
         return VREG_0;
+}
+
+/* Sprint 451: read one 4-byte word slot from a 32-bit va_list stream
+ * (register save area first, then the shared overflow area),
+ * advancing the stream past it. */
+static void zc_va32_read_word(ZeroCCCompiler *c, int addr_gp, int addr_gp_end,
+                              int addr_ovf, int dst) {
+    uint16_t ovf_label = c->ir.next_label++;
+    uint16_t end_label = c->ir.next_label++;
+    int gp_val = zc_alloc_temp(c);
+    ir_emit_deref(c, gp_val, addr_gp);
+    int gp_end_val = zc_alloc_temp(c);
+    ir_emit_deref(c, gp_end_val, addr_gp_end);
+    int step4 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, step4, 4);
+    int gp_next = zc_alloc_temp(c);
+    ir_emit_add(c, gp_next, gp_val, step4);
+    int cond = zc_alloc_temp(c);
+    ir_emit_cmp(c, gp_next, gp_end_val);
+    ir_emit_cond_set(c, cond, CC_LE);
+    ir_emit_je(c, cond, ovf_label);
+    ir_emit_deref(c, dst, gp_val);
+    ir_emit_store_32(c, gp_next, addr_gp);
+    ir_emit_jmp(c, end_label);
+    ir_emit_label(c, ovf_label);
+    ir_emit_store_32(c, gp_end_val, addr_gp);
+    int ovf_val = zc_alloc_temp(c);
+    ir_emit_deref(c, ovf_val, addr_ovf);
+    ir_emit_deref(c, dst, ovf_val);
+    int ovf_next = zc_alloc_temp(c);
+    ir_emit_add(c, ovf_next, ovf_val, step4);
+    ir_emit_store_32(c, ovf_next, addr_ovf);
+    ir_emit_label(c, end_label);
 }
 
 int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
@@ -312,8 +358,13 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
             int result_temp = zc_alloc_temp(c);
             int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+            /* 8-byte scalars only: an 8-byte struct/union is two
+             * unaligned word slots, handled by the aggregate path
+             * below (Sprint 451). */
             bool is_8byte = (is_fp && t_t->kind == TYPE_KIND_DOUBLE) ||
-                            (t_t && type_size(t_t) == 8);
+                            (t_t && type_size(t_t) == 8 &&
+                             t_t->kind != TYPE_KIND_STRUCT &&
+                             t_t->kind != TYPE_KIND_UNION);
             if (ap_addr != TEMP_NONE) {
                 int off_gp_end = 4;
                 int off_ovf = 16;
@@ -334,7 +385,43 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
 
                 int gp_save_bytes = (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) ? 32 : 16;
 
-                if (is_8byte) {
+                /* Sprint 451: struct/union va_arg. The caller passes
+                 * 5-8B aggregates as two word slots (no even-pair
+                 * alignment - that rule is for 8-byte scalars) and
+                 * anything larger by hidden pointer (the 8-byte
+                 * aggregate reference threshold). Neither shape is
+                 * the 8-byte scalar path below: an 8-byte struct
+                 * there was read from the wrong slot into a register
+                 * pair the consumer never reads, and other sizes
+                 * fell into the 4-byte path, leaving the rest of the
+                 * argument in the stream. Deliver both shapes in
+                 * address form (see ast_expr_is_struct_addr): the
+                 * hidden pointer directly, or a materialized stack
+                 * object for the two-word case (the words may
+                 * straddle the register/stack boundary). */
+                size_t struct_sz = (t_t && (t_t->kind == TYPE_KIND_STRUCT ||
+                                            t_t->kind == TYPE_KIND_UNION))
+                                       ? type_size(t_t) : 0;
+                if (struct_sz > 8) {
+                    zc_va32_read_word(c, addr_gp, addr_gp_end, addr_ovf, result_temp);
+                } else if (struct_sz > 4) {
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t obj_off = c->loc.stack_frame;
+                    ir_emit_lea(c, result_temp, BE(c)->fp_reg, -obj_off);
+                    for (int w = 0; w < 2; w++) {
+                        int word = zc_alloc_temp(c);
+                        zc_va32_read_word(c, addr_gp, addr_gp_end, addr_ovf, word);
+                        int dst = result_temp;
+                        if (w > 0) {
+                            int o4 = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, o4, 4);
+                            dst = zc_alloc_temp(c);
+                            ir_emit_add(c, dst, result_temp, o4);
+                        }
+                        ir_emit_store_32(c, word, dst);
+                    }
+                } else if (is_8byte) {
                     /* Double or 64-bit int: 8-byte aligned, 8 bytes size.
                      * In AAPCS32/ILP32, an 8-byte argument in registers must begin in an even-numbered
                      * register pair. The register save area runs from (gp_end_val - gp_save_bytes) to

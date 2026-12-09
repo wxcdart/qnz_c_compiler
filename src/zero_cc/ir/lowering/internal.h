@@ -705,9 +705,15 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
         return ast_expr_is_struct_addr(c, arena, node->right);
     } else if (node->tag == NODE_VA_ARG) {
         /* va_arg(ap, struct S) with sizeof(S) > 16 yields the hidden
-         * pointer to the caller's variadic copy (SysV ABI) - an address. */
+         * pointer to the caller's variadic copy (SysV ABI) - an address.
+         * Sprint 451: on the 32-bit targets every aggregate over one
+         * word is address-form - 9-16B arrives by hidden pointer and
+         * 5-8B is materialized into a stack object by the va_arg
+         * lowering. */
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti) && type_size(ti) > 16) return true;
+        if (type_is_struct_or_union(ti) &&
+            (type_size(ti) > 16 || (zc_target_is_32bit(c) && type_size(ti) > 4)))
+            return true;
     }
     return false;
 }
