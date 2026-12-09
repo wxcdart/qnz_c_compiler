@@ -442,6 +442,7 @@ static void aarch64_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int wid
 static void aarch64_emit_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out) {
     const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
     const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+    aarch64_last_cmp_fp = 0;
     fprintf(out, "\tcmp\t%s, %s\n", src1_name, src2_name);
 }
 
@@ -451,8 +452,9 @@ static void aarch64_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE
     /* For FP (cond 6-9), use IEEE-correct FP condition codes:
      * mi (N=1), ls (C=0|Z=1), gt (Z=0&N=V), ge (N=V)
      * 10=eq, 11=ne, 12=vs (unord), 13=vc (ord) */
-    const char *cc[] = {"lt", "le", "gt", "ge", "eq", "ne", "mi", "ls", "gt", "ge", "eq", "ne", "vs", "vc"};
+    const char *cc[] = {"lt", "le", "gt", "ge", "eq", "ne", "mi", "ls", "gt", "ge", "eq", "ne", "vs", "vc", "lo", "ls", "hi", "hs"};
     if (cond < 0 || cond > 13) return;
+    if (cond >= 6 && cond <= 9 && !aarch64_last_cmp_fp) cond += 8;
     fprintf(out, "\tcset\t%s, %s\n", dst_name, cc[cond]);
 }
 
@@ -690,6 +692,7 @@ static void aarch64_emit_fp_div_asm(ZeroCCCompiler *c, int dst, int src1, int sr
 /* FP compare: fcmp dN, dM - sets NZCV like a subtract so the standard
  * cset-based OP_COND_SET path works unchanged. */
 static void aarch64_emit_fp_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out) {
+    aarch64_last_cmp_fp = 1;
     fprintf(out, "\tfcmp\td%s, d%s\n",
             BE(c)->regs->fp_regs[src1] + 1, BE(c)->regs->fp_regs[src2] + 1);
 }
@@ -948,12 +951,14 @@ static void aarch64_emit_store_sized_asm(ZeroCCCompiler *c, int phys_val, int ph
 
 static void aarch64_emit_test_zero_asm(ZeroCCCompiler *c, int phys_reg, FILE *out) {
     const char *name = BE(c)->core.get_hw_reg_name(phys_reg);
+    aarch64_last_cmp_fp = 0;
     fprintf(out, "\tcmp\t%s, #0\n", name);
 }
 
 static void aarch64_emit_cmp_regs_asm(ZeroCCCompiler *c, int phys_reg1, int phys_reg2, FILE *out) {
     const char *r1 = BE(c)->core.get_hw_reg_name(phys_reg1);
     const char *r2 = BE(c)->core.get_hw_reg_name(phys_reg2);
+    aarch64_last_cmp_fp = 0;
     fprintf(out, "\tcmp\t%s, %s\n", r1, r2);
 }
 

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 458: aarch64 unsigned 64-bit compares (a<b, a>=b, pointers) used signed condition codes and failed with the top bit set; also fixed printf of doubles >= 1e9 on aarch64
 - Sprint 457: freestanding printf read plain %u/%x/%o as 64-bit on aarch64/riscv64 (printf of -3 gave 18446744073709551613); fixes the 450 bit-field test mismatch
 - Sprint 456: 64-bit and unsigned int to/from float conversions on riscv32/aarch32 (new lowering/wide32.c); aarch32 vcvt no longer clobbers d0
 - Sprint 455: fix unary minus on double/float (was a no-op on riscv32 and aarch32)

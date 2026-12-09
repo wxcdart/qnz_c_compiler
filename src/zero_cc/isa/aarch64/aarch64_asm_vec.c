@@ -319,6 +319,7 @@ void aarch64_emit_vcmpss_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int
     (void)dst; (void)pred;
     const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
     const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    aarch64_last_cmp_fp = 1;
     fprintf(out, "\tfcmp\ts%s, s%s\n", src1_name + 1, src2_name + 1);
 }
 
@@ -327,6 +328,7 @@ void aarch64_emit_vcmpsd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int
     (void)dst; (void)pred;
     const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
     const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
+    aarch64_last_cmp_fp = 1;
     fprintf(out, "\tfcmp\td%s, d%s\n", src1_name + 1, src2_name + 1);
 }
 

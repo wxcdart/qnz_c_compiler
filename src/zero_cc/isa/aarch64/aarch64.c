@@ -260,7 +260,10 @@ static void aarch64_emit_shl(ZeroCCCompiler *c, int dst, int src1, int src2) {
     arm64_emit_u32(c, 0x9AC02000 | ((src2 & 0x1F) << 16) | ((src1 & 0x1F) << 5) | (dst & 0x1F));
 }
 
+int aarch64_last_cmp_fp;
+
 static void aarch64_emit_cmp(ZeroCCCompiler *c, int src1, int src2) {
+    aarch64_last_cmp_fp = 0;
     /* cmp src1, src2 */
     arm64_emit_u32(c, 0xEB00001F | (src2 << 16) | (src1 << 5));
 }
@@ -393,6 +396,7 @@ static void aarch64_emit_lea_rip(ZeroCCCompiler *c, int dst, size_t offset) {
 
 /* cmp_zero src - compare with zero */
 static void aarch64_emit_cmp_zero(ZeroCCCompiler *c, int src) {
+    aarch64_last_cmp_fp = 0;
     /* cmp src, xzr */
     arm64_emit_u32(c, 0xEB00001F | (31 << 16) | (src << 5));
 }
@@ -461,6 +465,11 @@ static void aarch64_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
         0x9A9F07E0,  /* CC_FP_NE: cset Xd, ne (CSINC Xd, XZR, XZR, eq) */
         0x9A9F77E0,  /* CC_FP_UNORD: cset Xd, vs (CSINC Xd, XZR, XZR, vc) */
         0x9A9F67E0,  /* CC_FP_ORD: cset Xd, vc (CSINC Xd, XZR, XZR, vs) */
+        /* [14..17] after an integer cmp, CC_FLT_LT..GE are unsigned: lo, ls, hi, hs */
+        0x9A9F27E0,  /* cset Xd, lo (CSINC Xd, XZR, XZR, hs) */
+        0x9A9F87E0,  /* cset Xd, ls (CSINC Xd, XZR, XZR, hi) */
+        0x9A9F97E0,  /* cset Xd, hi (CSINC Xd, XZR, XZR, ls) */
+        0x9A9F37E0,  /* cset Xd, hs (CSINC Xd, XZR, XZR, lo) */
     };
 
     if (cond < 0 || cond > 13) {
@@ -468,6 +477,7 @@ static void aarch64_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
         abort();
     }
 
+    if (cond >= 6 && cond <= 9 && !aarch64_last_cmp_fp) cond += 8;
     arm64_emit_u32(c, cset_encodings[cond] | (dst & 0x1F));
 }
 

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-09T14:23:18Z
+timestamp: 2026-12-09T14:52:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2610,3 +2610,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-09 — Updated `ir-and-regalloc.md`
 - Sprint 457: fix plain %u width in freestanding printf on LP64
+
+## 2026-12-09 — Updated `ir-and-regalloc.md`
+- Sprint 458: aarch64 unsigned 64-bit compares used signed condition codes (fixes printf %f of doubles >= 2^32 via ryu)

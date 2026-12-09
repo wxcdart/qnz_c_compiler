@@ -181,6 +181,7 @@ void aarch64_emit_fp_cvtsi2ss(ZeroCCCompiler *c, int fp_dst, int int_src) {
 }
 
 void aarch64_emit_fp_cmp(ZeroCCCompiler *c, int src1, int src2) {
+    aarch64_last_cmp_fp = 1;
     /* fcmpe dN, dM - scalar double-precision (signaling NaN compare)
      * fcmpe raises Invalid Operation for QNaN, setting V=1 on unordered.
      * This enables IEEE-correct condition codes (mi/ls/gt/ge) for FP.

@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-09T14:23:18Z
+timestamp: 2026-12-09T14:52:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -381,6 +381,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 396: `lower_expr_call` split, step 1: the `__builtin_X` name-alias resolution (memcpy family, snprintf, FORTIFY `_chk` forms, general `__builtin_X` aliases) moved out of `lower_expr_call` into `lower_call_builtin_alias` in `ir/lowering/call.c`. It takes the call name and returns the name to call, and has no other side effects. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 397: `lower_expr_call` split, step 2: the small-function inlining block (inline-candidate check, argument evaluation, body expansion, inlined-return handling) moved out of `lower_expr_call` into `lower_call_try_inline` in `ir/lowering/call.c`. It returns false when the call is not inlined and otherwise stores the result temp through an out parameter; its single `return` became `*out_temp = ...; return true;`. `lower_expr_call` shrinks by about 340 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 398: `lower_expr_call` split, step 3: the inter-procedural constant propagation and function-cloning block (`can_specialize`, constant-argument detection, clone lookup or creation, external prototype registration) moved out of `lower_expr_call` into `lower_call_specialize` in `ir/lowering/call.c`. It reads and may retarget `callee_fn` and `name`, so both go in and out by pointer. It has no return, so the call site is one line. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
+- Sprint 458: aarch64 cset after an integer cmp: CC_FLT_LT/LE/GT/GE (the unsigned codes the lowering emits) map to lo/ls/hi/hs; after fcmp they stay mi/ls/gt/ge (aarch64_last_cmp_fp). Unsigned 64-bit compares with the top bit set were signed before
 - Sprint 457: freestanding printf (zero_rt/core/stdio.c): plain %u/%x/%o/%d read an int; only l/ll/j/z/t widen (is_64 used to start at sizeof(long)==8, so LP64 printed sign-extended ints as 64-bit)
 - Sprint 456: 64-bit and unsigned-32 int<->float/double conversions on 32-bit targets are composed from word ops (ir/lowering/wide32.c); aarch32 vcvt/vmov use reserved scratch s28 (d14) instead of s0, which aliased allocatable d0
 - Sprint 455: unary minus on double/float flips the sign bit in the HIGH word (slot+4) on 32-bit targets; it was a no-op on riscv32/aarch32

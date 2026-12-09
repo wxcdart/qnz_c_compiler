@@ -221,4 +221,12 @@ void aarch64_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out);
 void aarch64asm_emit_san_report_block(ZeroCCCompiler *c, int res, int width, int op, FILE *out);
 const char *aarch64_asm_operand_reg_name(int phys_reg, int width);
 
+/* Sprint 458: set by every FP compare (fcmp/fcmpe), cleared by every integer
+ * compare. CC_FLT_LT..GE (6..9) are x86's CF/ZF-only (setb/setbe/seta/setae)
+ * codes: the lowering emits them for UNSIGNED integer compares and for FP
+ * compares. After fcmp they mean mi/ls/gt/ge; after an integer cmp they mean
+ * lo/ls/hi/hs (they used to map to mi/ls/gt/ge there too, which is wrong for
+ * unsigned 64-bit values with the top bit set). */
+extern int aarch64_last_cmp_fp;
+
 #endif
