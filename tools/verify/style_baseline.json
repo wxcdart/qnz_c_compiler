@@ -6,7 +6,7 @@
   "src/zero_cc/ir/asm_emitter.c": 3164,
   "src/zero_cc/ir/ir.h": 1730,
   "src/zero_cc/ir/lowering/assign/assign.c": 341,
-  "src/zero_cc/ir/lowering/binop.c": 2424,
+  "src/zero_cc/ir/lowering/binop.c": 2427,
   "src/zero_cc/ir/lowering/builtins/builtins.c": 367,
   "src/zero_cc/ir/lowering/call.c": 3511,
   "src/zero_cc/ir/lowering/core.c": 2195,

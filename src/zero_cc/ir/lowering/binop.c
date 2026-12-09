@@ -775,6 +775,12 @@ int zc_lower_binop64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
     ZeroCCASTNode *rn = zero_cc_ast_get(arena, node->right);
     if (ln && (ln->tag == NODE_FLOAT)) return TEMP_NONE;
     if (rn && (rn->tag == NODE_FLOAT)) return TEMP_NONE;
+    {   /* A float-typed operand (variable or expression) makes this a
+         * floating-point op: the long long side is converted, not added. */
+        TypeInfo *lti = ln ? ast_node_get_typeinfo(c, ln) : NULL;
+        TypeInfo *rti = rn ? ast_node_get_typeinfo(c, rn) : NULL;
+        if ((lti && type_is_floating(lti)) || (rti && type_is_floating(rti))) return TEMP_NONE;
+    }
 
     int l, r;
     if (is_shift) {
