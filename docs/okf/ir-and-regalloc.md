@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-08T19:38:19Z
+timestamp: 2026-12-09T00:04:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -380,6 +380,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 396: `lower_expr_call` split, step 1: the `__builtin_X` name-alias resolution (memcpy family, snprintf, FORTIFY `_chk` forms, general `__builtin_X` aliases) moved out of `lower_expr_call` into `lower_call_builtin_alias` in `ir/lowering/call.c`. It takes the call name and returns the name to call, and has no other side effects. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 397: `lower_expr_call` split, step 2: the small-function inlining block (inline-candidate check, argument evaluation, body expansion, inlined-return handling) moved out of `lower_expr_call` into `lower_call_try_inline` in `ir/lowering/call.c`. It returns false when the call is not inlined and otherwise stores the result temp through an out parameter; its single `return` became `*out_temp = ...; return true;`. `lower_expr_call` shrinks by about 340 lines. Output is byte-identical to the Sprint 375 build.
 - Sprint 398: `lower_expr_call` split, step 3: the inter-procedural constant propagation and function-cloning block (`can_specialize`, constant-argument detection, clone lookup or creation, external prototype registration) moved out of `lower_expr_call` into `lower_call_specialize` in `ir/lowering/call.c`. It reads and may retarget `callee_fn` and `name`, so both go in and out by pointer. It has no return, so the call site is one line. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
+- Sprint 439: _Complex long long (16B integer complex) is rejected on 32-bit targets with a clear error (locals, params, globals, returns); 64-bit targets unchanged.
 - Sprint 431: Verifier rejects NULL options (-1), ZC_OPT_SKIP prints a warning, both verify gates count ir-verify-note fallbacks (0 today).
 - Sprint 429: aarch32 64-bit scalar stack params read from the target caller offset (8), not the literal 16.
 - Sprint 428: 32-bit struct copies from a non-local source (call result, dereferenced pointer, global) and the return of a global struct over 16 bytes copy 4-byte words (8-byte chunks left odd words unwritten on riscv32/aarch32)

@@ -138,6 +138,12 @@ def main():
         check("s-multi", ok, f"rc={rc} err={err!r} ls={os.listdir(tmp)!r}")
 
         # -- error cases ---------------------------------------------------------
+        # Sprint 432: _Complex long long is rejected on 32-bit targets, accepted on 64-bit.
+        for tgt, bad in (("riscv32", True), ("aarch32", True), ("riscv64", False), ("aarch64", False)):
+            rc, out, err = run_zerocc(["--target", tgt, "-c", "-o", os.path.join(tmp, "cx.o"), src("complex_ll32.c")])
+            msg = "_Complex long long is not supported on 32-bit targets" in err
+            check("complex-ll-" + tgt, (rc != 0 and msg) if bad else (rc == 0 and not msg),
+                  f"rc={rc} err={err[:120]}")
         rc, out, err = run_zerocc(
             [src("dup_a.c"), src("dup_b.c"), "--run"])
         check("dup-def", rc != 0 and "multiple definition" in err,

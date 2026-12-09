@@ -97,6 +97,7 @@ static inline ZeroCCSym* zero_cc_add_local(ZeroCCCompiler *c, const char *name, 
         zero_cc_local_hash_rehash(c, c->loc.hash_bucket_count * 2);
     }
 
+    zc_reject_complex_ll32(c, &type);
     size_t new_idx = c->loc.count++;
     ZeroCCSym *sym = &c->loc.syms[new_idx];
     /* Clear the whole slot: local_count is reset per function but the slot

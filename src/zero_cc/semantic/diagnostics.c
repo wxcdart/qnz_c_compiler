@@ -4,6 +4,7 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include "zero_cc/types/symbols.h"
+#include "zero_cc/types/type_funcs.h"
 
 /** Initialise a DiagBuf to use the supplied temporary arena. */
 void diag_init(DiagBuf *buf, Arena *tmp) {
@@ -479,4 +480,15 @@ const char *diag_best_match(const char *name, size_t name_len,
     }
     if (best <= (int)max_dist && second > best) return winner;
     return NULL;
+}
+
+/* Sprint 432: _Complex long long (16B integer complex) is not lowered on the
+ * 32-bit targets; reject it instead of miscompiling. */
+bool zc_reject_complex_ll32(ZeroCCCompiler *c, const ZeroCCType *t) {
+    if (!c || !t || !t->is_complex || !t->base || t->base->size != 8) return false;
+    if (zero_cc_type_is_floating(t->base) || t->base->is_float128 || t->base->is_long_double) return false;
+    if (!zc_target_is_32bit(c)) return false;
+    diag_report_error_at_token(c, "_Complex long long is not supported on 32-bit targets");
+    c->diag.had_error = 1;
+    return true;
 }

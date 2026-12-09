@@ -210,6 +210,7 @@ static inline ZeroCCGlobalVar *zero_cc_find_global_var(const ZeroCCCompiler *c, 
 }
 
 static inline int zero_cc_add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType type, size_t offset, size_t size, bool is_static, bool has_init) {
+    zc_reject_complex_ll32(c, &type);
     return add_global_var(c, name, type, offset, size, is_static, has_init);
 }
 

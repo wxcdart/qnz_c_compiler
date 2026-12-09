@@ -719,6 +719,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 }
 
                 ZeroCCType ret_type = zero_cc_declarator_apply_return(&decl, base_ret);
+                zc_reject_complex_ll32(c, &ret_type);
                 /* C99 6.7.5.3: a function cannot return a function type
                  * (e.g. `func f(void);` with `typedef int func(void);`). */
                 if (ret_type.is_func) {

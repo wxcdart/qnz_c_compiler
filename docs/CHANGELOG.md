@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 439: reject _Complex long long on 32-bit targets with a clear error.
 - Sprint 438: colocate x86-64 ALU (`x86_64_alu.c`), control (`x86_64_ctl.c`), and scalar FP/SSE (`x86_64_fp.c`) text-asm twins next to their MC emitters (pure move/colocation, byte-identical output; `x86_64_asm.c` shrunk from 1161 to 613 lines and removed from `style_baseline.json`); fix `OptContext.next_temp_id` type (`int *`) and `opt_pass.c` include order.
 - Sprint 437: narrow `OptPass.run` to `OptContext*` with pipeline-owned scratch arena (`opt_run_passes_ctx`), annotate `[TU]`/`[DECL]`/`[FUNC]`/`[EMIT]` lifetimes on `ZeroCCCompiler`, and consolidate per-function resets into `zc_reset_func_state`.
 - Sprint 436: migrate `is_64` and `is_128` consumers (`binop.c`, `expr/ternary.c`, `assign/wide_scalar.c`, `assign/assign.c`) to `ZcExprVal` / `lower_expr_val`, delete dead `IREmitterContext` / `ir_ctx`, and move `jit/type_info.h` to `types/type_info.h`.

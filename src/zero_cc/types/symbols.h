@@ -611,6 +611,11 @@ static inline bool zc_target_is_32bit(const ZeroCCCompiler *c) {
     return zc_target_traits(c)->is_32bit;
 }
 
+/* Sprint 432: reject a 16-byte integer _Complex (_Complex long long) on the
+ * 32-bit targets with a clear error (implemented in semantic/diagnostics.c).
+ * Returns true when the type was rejected. */
+extern bool zc_reject_complex_ll32(ZeroCCCompiler *c, const ZeroCCType *t);
+
 static inline int zc_target_ptr_size(const ZeroCCCompiler *c) {
     return (int)zc_target_traits(c)->ptr_size;
 }
