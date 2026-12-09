@@ -233,6 +233,59 @@ void x86_emit_shift(ZeroCCCompiler *c, int dst_reg, int src1, int src2, int reg_
     x86_modrm(c, 3, reg_field, dst_reg & 7); /* <op> dst_reg, cl */
 }
 
+/* Text-asm twin of x86_emit_shift: aliasing-safe shift with RCX (phys reg 1). */
+static void x86_emit_shift_asm(ZeroCCCompiler *c, int dst_reg, int src1, int src2,
+                               const char *mnem, FILE *out) {
+    if (dst_reg == 1) {
+        if (src1 == 1) {
+            if (src2 == 1) {
+                fprintf(out, "\t%s\t%%cl,%%rcx\n", mnem);
+                return;
+            }
+            int temp_reg = (src2 == 10) ? 11 : 10;
+            const char *temp_name = BE(c)->core.get_hw_reg_name(temp_reg);
+            const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+            fprintf(out, "\tmovq\t%%rcx,%%%s\n", temp_name);
+            fprintf(out, "\tmovq\t%%%s,%%rcx\n", src2_name);
+            fprintf(out, "\t%s\t%%cl,%%%s\n", mnem, temp_name);
+            fprintf(out, "\tmovq\t%%%s,%%rcx\n", temp_name);
+            return;
+        }
+        const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+        if (src2 != 1) {
+            fprintf(out, "\tmovq\t%%%s,%%rcx\n", BE(c)->core.get_hw_reg_name(src2));
+        }
+        fprintf(out, "\t%s\t%%cl,%%%s\n", mnem, src1_name);
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", src1_name);
+        return;
+    }
+
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst_reg);
+    if (src1 == 1) {
+        if (src2 == 1) {
+            fprintf(out, "\tmovq\t%%rcx,%%%s\n", dst_name);
+            fprintf(out, "\t%s\t%%cl,%%%s\n", mnem, dst_name);
+            return;
+        }
+        int temp_reg = (src2 == 10) ? 11 : 10;
+        const char *temp_name = BE(c)->core.get_hw_reg_name(temp_reg);
+        const char *src2_name = BE(c)->core.get_hw_reg_name(src2);
+        fprintf(out, "\tmovq\t%%rcx,%%%s\n", temp_name);
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", src2_name);
+        fprintf(out, "\tmovq\t%%%s,%%%s\n", temp_name, dst_name);
+        fprintf(out, "\t%s\t%%cl,%%%s\n", mnem, dst_name);
+        return;
+    }
+
+    if (src2 != 1) {
+        fprintf(out, "\tmovq\t%%%s,%%rcx\n", BE(c)->core.get_hw_reg_name(src2));
+    }
+    if (dst_reg != src1) {
+        fprintf(out, "\tmovq\t%%%s,%%%s\n", BE(c)->core.get_hw_reg_name(src1), dst_name);
+    }
+    fprintf(out, "\t%s\t%%cl,%%%s\n", mnem, dst_name);
+}
+
 /* shl dst_reg, cl (dst = src1 << src2) */
 void x86_emit_shl(ZeroCCCompiler *c, int dst_reg, int src1, int src2) {
     x86_emit_shift(c, dst_reg, src1, src2, 4);
@@ -240,23 +293,7 @@ void x86_emit_shl(ZeroCCCompiler *c, int dst_reg, int src1, int src2) {
 
 /* SHL */
 void x86_emit_shl_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
-    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
-    const char *src_name = BE(c)->core.get_hw_reg_name(src);
-    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
-
-    /* Handle RCX conflict (shift uses CL) */
-    if (dst == 4) {  /* RCX */
-        fprintf(out, "\tmovq\t%%%s,%%r10\n", src_name);
-        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
-        fprintf(out, "\tshlq\t%%cl,%%r10\n");
-        fprintf(out, "\tmovq\t%%r10,%%%s\n", dst_name);
-    } else {
-        if (dst != src) {
-            fprintf(out, "\tmovq\t%%%s,%%%s\n", src_name, dst_name);
-        }
-        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
-        fprintf(out, "\tshlq\t%%cl,%%%s\n", dst_name);
-    }
+    x86_emit_shift_asm(c, dst, src, shift, "shlq", out);
 }
 
 void x86_emit_cmp(ZeroCCCompiler *c, int src1, int src2) {
@@ -573,22 +610,7 @@ void x86_emit_sar(ZeroCCCompiler *c, int dst_reg, int src1, int src2) {
 
 /* SAR */
 void x86_emit_sar_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
-    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
-    const char *src_name = BE(c)->core.get_hw_reg_name(src);
-    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
-
-    if (dst == 4) {  /* RCX */
-        fprintf(out, "\tmovq\t%%%s,%%r10\n", src_name);
-        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
-        fprintf(out, "\tsarq\t%%cl,%%r10\n");
-        fprintf(out, "\tmovq\t%%r10,%%%s\n", dst_name);
-    } else {
-        if (dst != src) {
-            fprintf(out, "\tmovq\t%%%s,%%%s\n", src_name, dst_name);
-        }
-        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
-        fprintf(out, "\tsarq\t%%cl,%%%s\n", dst_name);
-    }
+    x86_emit_shift_asm(c, dst, src, shift, "sarq", out);
 }
 
 /* shr dst_reg, cl (dst = src1 >> src2) */
@@ -598,22 +620,7 @@ void x86_emit_shr(ZeroCCCompiler *c, int dst_reg, int src1, int src2) {
 
 /* SHR */
 void x86_emit_shr_asm(ZeroCCCompiler *c, int dst, int src, int shift, FILE *out) {
-    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
-    const char *src_name = BE(c)->core.get_hw_reg_name(src);
-    const char *shift_name = BE(c)->core.get_hw_reg_name(shift);
-
-    if (dst == 4) {  /* RCX */
-        fprintf(out, "\tmovq\t%%%s,%%r10\n", src_name);
-        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
-        fprintf(out, "\tshrq\t%%cl,%%r10\n");
-        fprintf(out, "\tmovq\t%%r10,%%%s\n", dst_name);
-    } else {
-        if (dst != src) {
-            fprintf(out, "\tmovq\t%%%s,%%%s\n", src_name, dst_name);
-        }
-        fprintf(out, "\tmovq\t%%%s,%%rcx\n", shift_name);
-        fprintf(out, "\tshrq\t%%cl,%%%s\n", dst_name);
-    }
+    x86_emit_shift_asm(c, dst, src, shift, "shrq", out);
 }
 
 /* Generic condition code setting into dst_reg (zero-extended to 64-bit) */
