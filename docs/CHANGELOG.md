@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 460: ~ on unsigned char/short skipped integer promotion (~(unsigned char)1 gave 254 instead of -2) on every target
 - Sprint 459: aarch32 callee with a negative double constant clobbered the caller's r4/r5 (negate scratch slot overlapped the callee-save area)
 - Sprint 458: aarch64 unsigned 64-bit compares (a<b, a>=b, pointers) used signed condition codes and failed with the top bit set; also fixed printf of doubles >= 1e9 on aarch64
 - Sprint 457: freestanding printf read plain %u/%x/%o as 64-bit on aarch64/riscv64 (printf of -3 gave 18446744073709551613); fixes the 450 bit-field test mismatch

@@ -1323,8 +1323,11 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             TypeInfo *u_ti = ast_node_get_typeinfo(c, node);
             if (u_ti) {
                 size_t wsz = type_size(u_ti);
-                if (wsz == 1 || wsz == 2 || wsz == 4) {
-                    bool wu = (u_ti->modifiers & TYPE_MOD_UNSIGNED) != 0;
+                bool wu = (u_ti->modifiers & TYPE_MOD_UNSIGNED) != 0;
+                /* Integer promotion: ~ on a char/short operand yields a
+                 * signed int, so ~(unsigned char)1 is -2, not 254. */
+                if (wsz == 1 || wsz == 2) { wsz = 4; wu = false; }
+                if (wsz == 4) {
                     ir_mark_last_width(c, wu ? (uint8_t)(8 + wsz) : (uint8_t)wsz);
                 }
             }
