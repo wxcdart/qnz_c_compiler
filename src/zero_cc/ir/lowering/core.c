@@ -829,7 +829,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     ir_emit_param_save_int(c, int_idx, pt_off);
                     int_idx++;
                 } else {
-                    int32_t caller_off = 16 + 8 * stack_idx;
+                    /* Sprint 442: 32-bit targets use their own caller offset and 4-byte slots. */
+                    int32_t caller_off = zc_target_is_32bit(c) ? zc_target_caller_arg_offset(c) + zc_target_slot_size(c) * stack_idx : 16 + 8 * stack_idx;
                     ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                     ir_emit_store(c, VREG_0, BE(c)->fp_reg, -pt_off);
                     stack_idx++;
@@ -966,7 +967,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         xmm_idx++;
                     }
                 }
-            } else if (!is_fp && zero_cc_type_is_complex(&sym->type)) {
+            } else if (!is_fp && (zero_cc_type_is_complex(&sym->type) ||
+                                   (zc_target_is_32bit(c) && zero_cc_type_is_struct_or_union(&sym->type) &&
+                                    sym->type.size > 4 && sym->type.size <= 8))) {
                 /* Integer complex parameter:
                  * <= 8 bytes (_Complex char/short/int) fits in 1 GPR.
                  * > 8 bytes (_Complex long, 16B) consumes 2 consecutive GPRs (real then imag). */

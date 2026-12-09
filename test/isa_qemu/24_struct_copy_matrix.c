@@ -29,9 +29,6 @@ static void pr_SD(const char *t, const SD *v) { unsigned long long b; __builtin_
 #define PR_S40(t, v) dump(t, v, 40)
 
 #define SHAPES(X) X(S3) X(S8) X(S12) X(S16) X(S17) X(S20) X(S24) X(SD) X(S40)
-/* 32-bit targets: only S3 is enabled until the word-sized struct copy and
- * return paths are fixed for 8B and larger shapes (Sprint 441+). */
-#define SHAPES32(X) X(S3)
 
 static unsigned char seed = 1;
 static void fill(void *p, unsigned n) {
@@ -87,12 +84,6 @@ static void dump(const char *tag, const void *p, unsigned n) {
 SHAPES(DEFINE)
 #define RUN(T) run_##T();
 int main(void) {
-    /* Runtime check: zerocc predefines __SIZEOF_POINTER__ as 8 on the 32-bit
-     * targets, so the preprocessor cannot select the shape set. */
-    if (sizeof(void *) == 8) {
-        SHAPES(RUN)
-    } else {
-        SHAPES32(RUN)
-    }
+    SHAPES(RUN)
     return 0;
 }

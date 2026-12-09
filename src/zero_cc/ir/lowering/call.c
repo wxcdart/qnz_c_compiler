@@ -1648,6 +1648,25 @@ static void lower_call_arg_struct_tail(ZeroCCCompiler *c, bool arg_is_struct_u, 
      * slots would leave the callee (glibc) cleaning up a
      * different span than the caller pushed - RSP
      * corruption, segfault (c-torture vprintf-1 & co). */
+    if (zc_target_is_32bit(c) && arg_struct_sz <= 8) {
+        /* Sprint 442: a 5-8B struct on a 32-bit target is two words; the first
+         * word went out as the first slot, the second is its own register or
+         * stack word (like the 32-bit integer complex). */
+        int w1 = zc_alloc_temp(c);
+        if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
+            ir_emit_load(c, w1, BE(c)->fp_reg, -(arg_struct_sym->stack_offset - 4));
+        } else if (is_mem_struct) {
+            int o4 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o4, 4);
+            int a4 = zc_alloc_temp(c);
+            ir_emit_add(c, a4, mem_struct_addr, o4);
+            ir_emit_load_32(c, w1, a4);
+        } else {
+            ir_emit_mov_reg(c, w1, VREG_2);
+        }
+        lower_call_cx_word_slot(c, w1, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+        return;
+    }
     int num_chunks = (big_mem_arg) ? big_mem_chunks
                                    : (int)((arg_struct_sz + 7) / 8);
     for (int ch = 1; ch < num_chunks && (*int_arg_idx) < IR_CALL_MAX_ARGS; ch++) {
@@ -2215,7 +2234,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
      *    order (System V) and reads from mem_arg_chunk_src;
      *    other ISAs keep the hidden-pointer convention
      *    (big_struct_ptr_conv above), so no extra chunks. */
-    if (arg_struct_sz > 8 && !big_struct_ptr_conv && !mem_arg_range_done && !arg_is_vec_xmm) {
+    if ((arg_struct_sz > 8 || (zc_target_is_32bit(c) && arg_is_struct_u && arg_struct_sz > 4)) &&
+        !big_struct_ptr_conv && !mem_arg_range_done && !arg_is_vec_xmm) {
         lower_call_arg_struct_tail(c, arg_is_struct_u, arg_node, arg_struct_sym, arg_struct_sz, big_mem_arg, big_mem_chunks, fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, fp_stream, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_mem_struct, mem_arg_chunk_src, mem_struct_addr, stack_arg_count);
     }
 }

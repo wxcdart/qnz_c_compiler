@@ -279,6 +279,10 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                  * pointer value. */
                 zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
                 c->expr.is_float = 0;
+            } else if (!is_compound && zc_struct32_multiword(c, target_ti, p_size)) {
+                /* Sprint 442: 5-8B struct store on 32-bit moves both words. */
+                zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
+                c->expr.is_float = 0;
             } else if (p_size <= 8) {
                 if (p_size == 1) ir_emit_store_byte(c, final_val, ptr_temp);
                 else if (p_size == 2) ir_emit_store_16(c, final_val, ptr_temp);

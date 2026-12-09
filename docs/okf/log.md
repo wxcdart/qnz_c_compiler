@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-09T00:30:38Z
+timestamp: 2026-12-09T01:27:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2568,3 +2568,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-09 — Updated `ir-and-regalloc.md`
 - Sprint 441: 32-bit 5-8B struct copy and return
+
+## 2026-12-09 — Updated `ir-and-regalloc.md`
+- Sprint 442: 32-bit struct params, deref/member stores; full matrix

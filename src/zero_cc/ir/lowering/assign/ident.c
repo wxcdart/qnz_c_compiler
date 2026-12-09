@@ -330,7 +330,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             if (rs32 && !rs32->is_promoted && !sym->is_promoted && !zc_sym_uses_data_section(sym) &&
                                 (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
                                 (rs32->type.tag == TYPE_STRUCT || rs32->type.tag == TYPE_UNION) &&
-                                sym->type.size > 4 && sym->type.size <= 8) {
+                                sym->type.size > 4) {
                                 /* Sprint 441: local = local, 5-8B struct on 32-bit: both words. */
                                 int sa = zc_alloc_temp(c);
                                 ir_emit_lea(c, sa, BE(c)->fp_reg, -rs32->stack_offset);

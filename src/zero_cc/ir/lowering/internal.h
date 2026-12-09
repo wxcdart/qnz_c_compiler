@@ -547,6 +547,12 @@ void zc_copy_object_words32(ZeroCCCompiler *c, int src, int32_t stack_offset, si
  * structs travel as an address (Sprint 441: 5-8B structs on 32-bit). */
 static inline size_t zc_struct_value_max(ZeroCCCompiler *c) { return zc_target_is_32bit(c) ? 4 : 8; }
 
+/* A 5-8B struct/union on a 32-bit target spans two words (Sprint 441). */
+static inline bool zc_struct32_multiword(ZeroCCCompiler *c, const TypeInfo *ti, size_t sz) {
+    return zc_target_is_32bit(c) && ti && sz > 4 && sz <= 8 &&
+           (ti->kind == TYPE_KIND_STRUCT || ti->kind == TYPE_KIND_UNION);
+}
+
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (ref == AST_NULL) return false;
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);

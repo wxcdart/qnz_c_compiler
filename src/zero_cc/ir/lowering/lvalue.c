@@ -565,7 +565,7 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             (c_ti->kind == TYPE_KIND_STRUCT || c_ti->kind == TYPE_KIND_UNION);
         bool sse_class_ret = (zc_target_traits(c)->struct_units_split_fp &&
             (zc_typeinfo_unit_is_fp(c_ti, 0) || zc_typeinfo_unit_is_fp(c_ti, 1)));
-        if (struct_ret_call && struct_sz > 8 && struct_sz <= 16 && !src_sym &&
+        if (struct_ret_call && struct_sz > 8 && struct_sz <= 16 && !src_sym && !zc_target_is_32bit(c) &&
             !sse_class_ret) {
             int pair0 = zc_alloc_temp(c);
             ir_emit_mov_reg(c, pair0, VREG_0);

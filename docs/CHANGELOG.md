@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 442: fix by-value 5-8B struct params, *p and member stores, 9-16B local copies and the stack-arg offset of by-reference struct params on riscv32 and aarch32; the struct copy matrix passes every shape on all 5 ISAs.
 - Sprint 441: fix 5-8B struct copy, assignment and return on riscv32 and aarch32 (second word was dropped); add 25_struct8_copy_ret test.
 - Sprint 440: fix returning a 12-16B struct from a global or *p on aarch64 and riscv64 (garbage low half); add the struct copy and return matrix test.
 - Sprint 439: reject _Complex long long on 32-bit targets with a clear error.

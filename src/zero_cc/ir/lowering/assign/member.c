@@ -111,7 +111,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                       ast_expr_is_struct_addr(c, arena, node->right)) ||
                      (type_is_vector(member_ti) &&
                       ast_expr_is_vector_addr(c, arena, node->right))));
-                if ((m_size > 8 || m_rhs_struct_addr) && !is_compound) {
+                if ((m_size > 8 || m_rhs_struct_addr || zc_struct32_multiword(c, member_ti, m_size)) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, addr, m_size, node->right, right_temp);
                     c->expr.is_float = 0;
                     { *res = (m_size > 8) ? addr : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
@@ -191,7 +191,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                           ast_expr_is_struct_addr(c, arena, node->right)) ||
                          (type_is_vector(member_ti) &&
                           ast_expr_is_vector_addr(c, arena, node->right))));
-                    if ((m_size > 8 || m_rhs_struct_addr) && !is_compound) {
+                    if ((m_size > 8 || m_rhs_struct_addr || zc_struct32_multiword(c, member_ti, m_size)) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
                         c->expr.is_float = 0;
                         { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
@@ -282,7 +282,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                           ast_expr_is_struct_addr(c, arena, node->right)) ||
                          (type_is_vector(gm_ti) &&
                           ast_expr_is_vector_addr(c, arena, node->right))));
-                    if ((gm_size > 8 || gm_rhs_struct_addr) && !is_compound) {
+                    if ((gm_size > 8 || gm_rhs_struct_addr || zc_struct32_multiword(c, gm_ti, gm_size)) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, gen_addr, gm_size, node->right, right_temp);
                         c->expr.is_float = 0;
                         { *res = (gm_size > 8) ? gen_addr : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
@@ -429,7 +429,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                           ast_expr_is_struct_addr(c, arena, node->right)) ||
                          (type_is_vector(member_ti) &&
                           ast_expr_is_vector_addr(c, arena, node->right))));
-                    if ((m_size > 8 || m_rhs_struct_addr) && !is_compound) {
+                    if ((m_size > 8 || m_rhs_struct_addr || zc_struct32_multiword(c, member_ti, m_size)) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
                         c->expr.is_float = 0;
                         { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
@@ -537,7 +537,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                       ast_expr_is_struct_addr(c, arena, node->right)) ||
                      (type_is_vector(member_ti) &&
                       ast_expr_is_vector_addr(c, arena, node->right))));
-                if ((m_size > 8 || m_rhs_struct_addr) && !is_compound) {
+                if ((m_size > 8 || m_rhs_struct_addr || zc_struct32_multiword(c, member_ti, m_size)) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
                     c->expr.is_float = 0;
                     { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }

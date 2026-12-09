@@ -1817,7 +1817,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 } else if (zc_target_is_32bit(c) && src_sym && !src_sym->is_promoted && !sym->is_promoted &&
                                            (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
                                            (src_sym->type.tag == TYPE_STRUCT || src_sym->type.tag == TYPE_UNION) &&
-                                           sym->type.size > 4 && sym->type.size <= 8) {
+                                           sym->type.size > 4) {
                                     /* Sprint 441: 5-8B struct copy on 32-bit: a value temp holds
                                      * one word, so copy both words from the source slot. */
                                     int sa = zc_alloc_temp(c);
