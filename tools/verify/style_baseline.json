@@ -1,6 +1,6 @@
 {
  "max_lines": {
-  "src/main.c": 2249,
+  "src/main.c": 2252,
   "src/zero_cc/core/preprocessor.c": 2328,
   "src/zero_cc/core/virtual_headers.h": 2883,
   "src/zero_cc/ir/asm_emitter.c": 3164,

@@ -132,6 +132,9 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.undef[defines.count++] = 0;
     } else if (target_isa == ISA_AARCH32) {
         add_ilp32_defines(&defines);
+        defines.defs[defines.count].name = strdup("__SIZEOF_LONG_DOUBLE__");
+        defines.defs[defines.count].value = strdup("8");
+        defines.undef[defines.count++] = 0;
         defines.defs[defines.count].name = strdup("__x86_64__");
         defines.defs[defines.count].value = NULL;
         defines.undef[defines.count++] = 1;

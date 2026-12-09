@@ -385,7 +385,7 @@ static inline void zero_cc_parse_param_list(
                  * marker), matching the legacy prototype parser. */
                 param_type_tok = TK_DOUBLE_KW;
                 c->lex.token_pos++;
-                param_is_long_double = true;
+                param_is_long_double = !zc_long_double_is_double(c);
             } else {
                 if (c->lex.token_pos < c->lex.token_count && (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED || c->lex.tokens[c->lex.token_pos].type == TK_SIGNED)) {
                     param_is_unsigned = (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED);
@@ -495,7 +495,7 @@ static inline void zero_cc_parse_param_list(
         }
         param_base.is_const = param_is_const;
         param_base.is_volatile = param_is_volatile;
-        param_base.is_long_double = param_is_long_double;
+        param_base.is_long_double = param_is_long_double && !zc_long_double_is_double(c);
         /* C99 long double: 16-byte object, 16-byte aligned (x86-64 SysV).
          * The base was resolved through the 64-bit double value model
          * (8/8); widen the object size to match zero_cc_type_long_double()
@@ -504,7 +504,7 @@ static inline void zero_cc_parse_param_list(
          * layout / ABI marshalling keys off the registered size.  A wrong
          * 8/8 size shifted local slots and let a spill clobber a by-value
          * struct parameter (c-torture execute/20030914-1). */
-        if (param_is_long_double) {
+        if (param_is_long_double && !zc_long_double_is_double(c)) {
             param_base.size = 16;
             param_base.align = 16;
         }

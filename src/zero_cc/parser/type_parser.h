@@ -886,8 +886,8 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
     } else if (has_float32) {
         res = zero_cc_type_float32();
     } else if (has_double || has_float) {
-        if (has_double) res = has_long ? zero_cc_type_long_double() : zero_cc_type_double();
-        else res = has_long ? zero_cc_type_long_double() : zero_cc_type_float();
+        if (has_double) res = (has_long && !zc_long_double_is_double(c)) ? zero_cc_type_long_double() : zero_cc_type_double();
+        else res = has_long ? (zc_long_double_is_double(c) ? zero_cc_type_double() : zero_cc_type_long_double()) : zero_cc_type_float();
     } else if (has_char) {
         res = is_unsigned ? zero_cc_type_uint8() : zero_cc_type_char();
     } else if (has_short) {
@@ -1391,7 +1391,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
             if (*pos < c->lex.token_count &&
                 (c->lex.tokens[*pos].type == TK_DOUBLE_KW || c->lex.tokens[*pos].type == TK_FLOAT_KW)) {
                 (*pos)++;
-                ty = zero_cc_type_long_double();
+                ty = zc_long_double_is_double(c) ? zero_cc_type_double() : zero_cc_type_long_double();
             } else {
                 if (n_long == 1 && zc_target_is_32bit(c)) {
                     ty = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();

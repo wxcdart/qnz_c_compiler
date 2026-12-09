@@ -1172,7 +1172,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             } else if (mt == TK_CHAR || mt == TK_BOOL_KW) { base_align = 1; base_size = 1; }
             else if (mt == TK_SHORT) { base_align = 2; base_size = 2; }
             else if (mt == TK_INT || mt == TK_FLOAT_KW) { base_align = 4; base_size = 4; }
-            else if (member_is_long_double) { base_align = 16; base_size = 16; }
+            else if (member_is_long_double) { base_align = zc_long_double_is_double(c) ? 8 : 16; base_size = base_align; }
             else if (mt == TK_LONG) {
                 if (member_is_long_long || !zc_target_is_32bit(c)) {
                     base_align = 8; base_size = 8;

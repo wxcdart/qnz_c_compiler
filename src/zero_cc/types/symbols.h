@@ -616,6 +616,13 @@ static inline bool zc_target_is_32bit(const ZeroCCCompiler *c) {
  * Returns true when the type was rejected. */
 extern bool zc_reject_complex_ll32(ZeroCCCompiler *c, const ZeroCCType *t);
 
+/* Sprint 444: AAPCS (32-bit Arm) maps long double to IEEE double: an 8-byte,
+ * 8-aligned object that is the same type as double.  Every other target keeps
+ * the 16-byte object. */
+static inline bool zc_long_double_is_double(const ZeroCCCompiler *c) {
+    return c && c->tgt.isa == ISA_AARCH32;
+}
+
 static inline int zc_target_ptr_size(const ZeroCCCompiler *c) {
     return (int)zc_target_traits(c)->ptr_size;
 }

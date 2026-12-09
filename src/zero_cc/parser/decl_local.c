@@ -485,7 +485,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                  * and full-size memcmps). */
                 type_start_pos = c->lex.token_pos;
                 type_tok = TK_DOUBLE_KW;
-                decl_is_long_double = true;
+                decl_is_long_double = !zc_long_double_is_double(c);
                 c->lex.token_pos++;
             }
             if (c->lex.token_pos < c->lex.token_count && (c->lex.tokens[c->lex.token_pos].type == TK_UNSIGNED || c->lex.tokens[c->lex.token_pos].type == TK_SIGNED)) {
@@ -698,7 +698,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 if (decl_is_long_long) {
                     base_ret = zero_cc_type_int64();
                 }
-                if (decl_is_long_double && base_ret.tag == TYPE_DOUBLE) {
+                if (decl_is_long_double && base_ret.tag == TYPE_DOUBLE && !zc_long_double_is_double(c)) {
                     base_ret = zero_cc_type_long_double();
                 }
                 if (suffix_complex && !zero_cc_type_is_complex(&base_ret)) {
@@ -1388,7 +1388,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 if (decl_is_long_long) {
                     base_decl = zero_cc_type_int64();
                 }
-                if (decl_is_long_double && base_decl.tag == TYPE_DOUBLE) {
+                if (decl_is_long_double && base_decl.tag == TYPE_DOUBLE && !zc_long_double_is_double(c)) {
                     base_decl = zero_cc_type_long_double();
                 }
                 if (suffix_complex && !zero_cc_type_is_complex(&base_decl)) {
