@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 443: riscv32/aarch32 predefines (__SIZEOF_POINTER__/LONG/SIZE_T/PTRDIFF_T, __LONG_MAX__, __SIZE_MAX__, INT*_FAST*, intmax types) were LP64; add_ilp32_defines in main.c fixes them, and the virtual limits.h/stdint.h now derive LONG_MAX, SIZE_MAX, INTPTR, PTRDIFF from those macros (plus intmax_t); test 26_type_size_macros on 5 ISAs
 - Sprint 442: fix by-value 5-8B struct params, *p and member stores, 9-16B local copies and the stack-arg offset of by-reference struct params on riscv32 and aarch32; the struct copy matrix passes every shape on all 5 ISAs.
 - Sprint 441: fix 5-8B struct copy, assignment and return on riscv32 and aarch32 (second word was dropped); add 25_struct8_copy_ret test.
 - Sprint 440: fix returning a 12-16B struct from a global or *p on aarch64 and riscv64 (garbage low half); add the struct copy and return matrix test.

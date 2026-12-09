@@ -47,6 +47,32 @@ void __zc_pgo_dump(void);
 #include "zero_cc/driver/link_pipeline.h"
 #include "zero_cc/dwarf/dwarf.h"
 
+
+/* Sprint 443: the preprocessor's built-in limits and type names are LP64.
+ * 32-bit targets (ILP32) override them so __SIZEOF_POINTER__, __LONG_MAX__,
+ * SIZE_MAX, intptr/size types and friends match the real type sizes. */
+static void add_ilp32_defines(ZeroCCDefines *d) {
+    static const char *const kv[][2] = {
+        {"__LONG_MAX__", "2147483647L"}, {"__LONG_MIN__", "(-2147483647L-1)"}, {"__LONG_WIDTH__", "32"},
+        {"LONG_MAX", "2147483647L"}, {"LONG_MIN", "(-2147483647L-1)"}, {"LONG_WIDTH", "32"},
+        {"__SIZE_MAX__", "4294967295U"}, {"__PTRDIFF_MAX__", "2147483647"}, {"__INTPTR_MAX__", "2147483647"},
+        {"__UINTPTR_MAX__", "4294967295U"}, {"__SIZEOF_LONG__", "4"}, {"__SIZEOF_POINTER__", "4"},
+        {"__SIZEOF_SIZE_T__", "4"}, {"__SIZEOF_PTRDIFF_T__", "4"},
+        {"__INTPTR_TYPE__", "int"}, {"__UINTPTR_TYPE__", "unsigned int"},
+        {"__INT_FAST8_TYPE__", "signed char"}, {"__INT_FAST16_TYPE__", "int"}, {"__INT_FAST32_TYPE__", "int"},
+        {"__UINT_FAST8_TYPE__", "unsigned char"}, {"__UINT_FAST16_TYPE__", "unsigned int"}, {"__UINT_FAST32_TYPE__", "unsigned int"},
+        {"__INT64_TYPE__", "long long int"}, {"__UINT64_TYPE__", "long long unsigned int"},
+        {"__INT_LEAST64_TYPE__", "long long int"}, {"__UINT_LEAST64_TYPE__", "long long unsigned int"},
+        {"__INT_FAST64_TYPE__", "long long int"}, {"__UINT_FAST64_TYPE__", "long long unsigned int"},
+        {"__INTMAX_TYPE__", "long long int"}, {"__UINTMAX_TYPE__", "long long unsigned int"},
+        {"__INTMAX_MAX__", "9223372036854775807LL"}, {"__UINTMAX_MAX__", "18446744073709551615ULL"},
+    };
+    for (size_t k = 0; k < sizeof(kv) / sizeof(kv[0]); k++) {
+        d->defs[d->count].name = strdup(kv[k][0]);
+        d->defs[d->count].value = strdup(kv[k][1]);
+        d->undef[d->count++] = 0;
+    }
+}
 static void zero_cc_init_compiler_with_target(ZeroCCCompiler *comp, ZeroCCISA target_isa);
 
 
@@ -105,6 +131,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
     } else if (target_isa == ISA_AARCH32) {
+        add_ilp32_defines(&defines);
         defines.defs[defines.count].name = strdup("__x86_64__");
         defines.defs[defines.count].value = NULL;
         defines.undef[defines.count++] = 1;
@@ -145,6 +172,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
     } else if (target_isa == ISA_RISCV32) {
+        add_ilp32_defines(&defines);
         defines.defs[defines.count].name = strdup("__x86_64__");
         defines.defs[defines.count].value = NULL;
         defines.undef[defines.count++] = 1;
