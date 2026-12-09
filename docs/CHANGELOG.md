@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 455: fix unary minus on double/float (was a no-op on riscv32 and aarch32)
 - Sprint 454: fix -O0 compile hang on packed VLA structs (label walk followed a foreign-arena ref); unbreaks the CI IR verifier scan
 - Sprint 453: new tools/verify/ilp32_fuzz.py, a seeded differential fuzzer (mixed-type expressions, long call signatures, varargs, bit-field and by-value structs) against musl-gcc under qemu for aarch32, riscv32 and the 64-bit ISAs. Tool only, no compiler change.
 - Sprint 452: plain `char` signedness is now per-ABI — unsigned on aarch64/aarch32/riscv64/riscv32 (AAPCS/AAPCS64/RISC-V psABI), signed on x86-64 SysV; it was signed everywhere, so `char c = (char)200; c > 0` gave 0 instead of 1 on the unsigned-char targets. `TargetTraits.plain_char_unsigned`/`wchar_unsigned` drive `zero_cc_type_plain_char(c)` (tag carries signedness, `is_plain_char` flag keeps plain char distinct from signed/unsigned char for `_Generic`/compatibility; semantic mirror `TYPE_MOD_PLAIN_CHAR`), threaded through locals/params/members/bit-fields/typedefs/globals/string literals/enum underlying type; explicit `signed char`/`unsigned char` unaffected. Predefines follow: `__CHAR_UNSIGNED__`/`__CHAR_MIN__`/`__CHAR_MAX__` and virtual limits.h `CHAR_MIN`/`CHAR_MAX` on unsigned-char targets; `wchar_t` is `unsigned int` on aarch64/aarch32 (`__WCHAR_TYPE__`/`__WCHAR_MIN__`/`__WCHAR_MAX__`), `int` on x86-64/RISC-V; DWARF `char` encoding follows the ABI and `signed char` gets its own base type; test 32_plain_char_signedness

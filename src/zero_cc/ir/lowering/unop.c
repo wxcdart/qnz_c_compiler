@@ -1088,13 +1088,18 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     c->loc.stack_frame += 8;
                     int32_t slot = c->loc.stack_frame;
                     ir_emit_fstore(c, (uint32_t)operand_temp, TEMP_NONE, -slot);
+                    /* A 32-bit target loads one 4-byte word, so the sign bit
+                     * (bit 63) lives in the HIGH word at slot+4 (little
+                     * endian): flip bit 31 there. */
+                    bool w32 = zc_target_is_32bit(c);
+                    int32_t sign_off = w32 ? -slot + 4 : -slot;
                     int int_temp = zc_alloc_temp(c);
-                    ir_emit_load(c, int_temp, BE(c)->fp_reg, -slot);
+                    ir_emit_load(c, int_temp, BE(c)->fp_reg, sign_off);
                     int sign_mask = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, sign_mask, (int64_t)0x8000000000000000ULL);
+                    ir_emit_mov_imm(c, sign_mask, w32 ? (int64_t)0x80000000LL : (int64_t)0x8000000000000000ULL);
                     int flipped = zc_alloc_temp(c);
                     ir_emit_xor(c, flipped, int_temp, sign_mask);
-                    ir_emit_store(c, flipped, BE(c)->fp_reg, -slot);
+                    ir_emit_store(c, flipped, BE(c)->fp_reg, sign_off);
                     ir_emit_fload(c, (uint32_t)result_temp, TEMP_NONE, -slot);
                     c->expr.is_float = 1;
                     return result_temp;
