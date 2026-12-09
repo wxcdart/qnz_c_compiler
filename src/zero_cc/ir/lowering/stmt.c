@@ -23,6 +23,45 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/label_patcher.h"
 
+/* Sprint 440: load a <=16B struct from `addr` into the return registers.
+ * Mixed-class structs (x86-64 SSE/INTEGER) use the FP register for the FP
+ * eightbyte. Integer halves go through temps and the pinned registers are
+ * written last: loading VREG_0 first let the allocator hand that register to
+ * the high-half offset temp, which clobbered the low half on AArch64 and
+ * riscv64. */
+static void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t, int addr) {
+    size_t size = t->size;
+    if (zc_target_traits(c)->struct_units_split_fp &&
+        (zc_struct_unit_is_fp(t, 0) || zc_struct_unit_is_fp(t, 1))) {
+        bool u0fp = zc_struct_unit_is_fp(t, 0);
+        bool u1fp = zc_struct_unit_is_fp(t, 1);
+        if (u0fp) ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)addr);
+        else ir_emit_deref(c, VREG_0, addr);
+        if (size > 8) {
+            int off = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, off, 8);
+            int a2 = zc_alloc_temp(c);
+            ir_emit_add(c, a2, addr, off);
+            if (u1fp) ir_emit_vloadsd(c, (uint32_t)(u0fp ? VREG_F1 : VREG_F0), (uint32_t)a2);
+            else ir_emit_deref(c, VREG_0, a2); /* SSEup return: integral unit in RAX */
+        }
+        return;
+    }
+    int w0 = zc_alloc_temp(c);
+    ir_emit_deref(c, w0, addr);
+    int w1 = -1;
+    if (size > 8) {
+        int off = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, off, 8);
+        int a2 = zc_alloc_temp(c);
+        ir_emit_add(c, a2, addr, off);
+        w1 = zc_alloc_temp(c);
+        ir_emit_deref(c, w1, a2);
+    }
+    ir_emit_mov_reg(c, VREG_0, w0);
+    if (w1 >= 0) ir_emit_mov_reg(c, VREG_2, w1);
+}
+
 void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
@@ -2425,45 +2464,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             if (gsym->is_tls && !c->jit.mode) ir_emit_tls_lea(c, gaddr, gsym->name);
             else ir_emit_mov_global(c, gaddr, gsym->name);
             if (gsym->type.size <= 16) {
-                if (zc_target_traits(c)->struct_units_split_fp &&
-                    (zc_struct_unit_is_fp(&gsym->type, 0) || zc_struct_unit_is_fp(&gsym->type, 1))) {
-                    /* Sprint 158: class-merged 9-16B global struct return
-                     * (SSE/SSEup) - same register mapping as the local
-                     * path above. */
-                    bool u0fp = zc_struct_unit_is_fp(&gsym->type, 0);
-                    bool u1fp = zc_struct_unit_is_fp(&gsym->type, 1);
-                    if (u0fp) {
-                        ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)gaddr);
-                    } else {
-                        ir_emit_deref(c, VREG_0, gaddr);
-                    }
-                    if (gsym->type.size > 8) {
-                        if (u1fp) {
-                            int off_t = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, off_t, 8);
-                            int a2 = zc_alloc_temp(c);
-                            ir_emit_add(c, a2, gaddr, off_t);
-                            ir_emit_vloadsd(c, (uint32_t)(u0fp ? VREG_F1 : VREG_F0), (uint32_t)a2);
-                        } else {
-                            int off_t = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, off_t, 8);
-                            int a2 = zc_alloc_temp(c);
-                            ir_emit_add(c, a2, gaddr, off_t);
-                            /* SSEup return: integral unit in RAX (VREG_0). */
-                            ir_emit_deref(c, VREG_0, a2);
-                        }
-                    }
-                    ir_emit_jmp(c, c->lowering.epilogue_label);
-                    return;
-                }
-                ir_emit_deref(c, VREG_0, gaddr);
-                if (gsym->type.size > 8) {
-                    int off_t = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, off_t, 8);
-                    int a2 = zc_alloc_temp(c);
-                    ir_emit_add(c, a2, gaddr, off_t);
-                    ir_emit_deref(c, VREG_2, a2);
-                }
+                zc_emit_ret_regs_from(c, &gsym->type, gaddr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
             }
@@ -2766,14 +2767,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                      * only loads the first 8 bytes into result_temp; load
                      * the full ABI pair straight from the pointee. */
                     int ptr_t = lower_expr(c, arena, ret_expr->left);
-                    ir_emit_deref(c, VREG_0, ptr_t);
-                    int roff = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, roff, 8);
-                    int ra2 = zc_alloc_temp(c);
-                    ir_emit_add(c, ra2, ptr_t, roff);
-                    int rch2 = zc_alloc_temp(c);
-                    ir_emit_deref(c, rch2, ra2);
-                    ir_emit_mov_reg(c, VREG_2, rch2);
+                    zc_emit_ret_regs_from(c, &fn_ret_s, ptr_t);
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
                 }
@@ -2781,14 +2775,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     if (fn_ret_s.size <= 8) {
                         ir_emit_deref(c, VREG_0, result_temp);
                     } else if (fn_ret_s.size <= 16) {
-                        ir_emit_deref(c, VREG_0, result_temp);
-                        int roff = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, roff, 8);
-                        int ra2 = zc_alloc_temp(c);
-                        ir_emit_add(c, ra2, result_temp, roff);
-                        int rch2 = zc_alloc_temp(c);
-                        ir_emit_deref(c, rch2, ra2);
-                        ir_emit_mov_reg(c, VREG_2, rch2);
+                        zc_emit_ret_regs_from(c, &fn_ret_s, result_temp);
                     }
                 } else if (result_temp != VREG_0) {
                     ir_emit_mov_reg(c, VREG_0, result_temp);

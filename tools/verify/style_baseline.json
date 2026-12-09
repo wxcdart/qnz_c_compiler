@@ -12,7 +12,7 @@
   "src/zero_cc/ir/lowering/core.c": 2195,
   "src/zero_cc/ir/lowering/expr.c": 1721,
   "src/zero_cc/ir/lowering/mc/mc.c": 822,
-  "src/zero_cc/ir/lowering/stmt.c": 3015,
+  "src/zero_cc/ir/lowering/stmt.c": 3001,
   "src/zero_cc/isa/aarch32/aarch32.c": 1171,
   "src/zero_cc/isa/aarch64/aarch64.c": 1466,
   "src/zero_cc/isa/aarch64/aarch64_asm.c": 1118,
