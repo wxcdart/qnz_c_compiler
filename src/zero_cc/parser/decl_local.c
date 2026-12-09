@@ -1692,6 +1692,11 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     if (decl_is_long_long) {
                         next_base = zero_cc_type_int64();
                     }
+                    /* Sprint 445: `long double a, b[3], *p;` - every comma
+                     * declarator is long double, not a plain 8-byte double. */
+                    if (decl_is_long_double && next_base.tag == TYPE_DOUBLE && !zc_long_double_is_double(c)) {
+                        next_base = zero_cc_type_long_double();
+                    }
                     /* C99 6.7.2.3 suffix complex applies to every
                      * comma declarator: `double _Complex a, b;`. */
                     if (suffix_complex && !zero_cc_type_is_complex(&next_base)) {

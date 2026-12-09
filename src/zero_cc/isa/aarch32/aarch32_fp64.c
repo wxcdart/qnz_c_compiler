@@ -64,7 +64,7 @@ void aarch32_emit_load_single_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, i
     int s_reg = dst_reg * 2;
     int D = (dst_reg >> 4) & 1, Vd = dst_reg & 0xF;
     int M = s_reg & 1, Vm = (s_reg >> 1) & 0xF;
-    arm32_emit_u32(c, 0xEEB70BC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
+    arm32_emit_u32(c, 0xEEB70AC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
 }
 
 /* VFP Store Single: VSTR.32 s(2*src_reg), [Rn, #offset] */
@@ -91,7 +91,7 @@ void aarch32_emit_store_single_fp(ZeroCCCompiler *c, int src_reg, int base_reg, 
     int s_dst = tmp_d * 2;
     int D = s_dst & 1, Vd = (s_dst >> 1) & 0xF;
     int M = (src_reg >> 4) & 1, Vm = src_reg & 0xF;
-    arm32_emit_u32(c, 0xEEB70AC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
+    arm32_emit_u32(c, 0xEEB70BC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
     aarch32_emit_store_single_fp_raw(c, tmp_d, base_reg, offset);
 }
 
@@ -100,7 +100,7 @@ void aarch32_emit_fp_cvttsd2ss(ZeroCCCompiler *c, int dst, int src) {
     int s_dst = dst * 2;
     int D = s_dst & 1, Vd = (s_dst >> 1) & 0xF;
     int M = (src >> 4) & 1, Vm = src & 0xF;
-    arm32_emit_u32(c, 0xEEB70AC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
+    arm32_emit_u32(c, 0xEEB70BC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
 }
 
 /* VFP In-register Widen Single to Double: VCVT.F64.F32 */
@@ -108,7 +108,7 @@ void aarch32_emit_fp_cvtss2sd(ZeroCCCompiler *c, int dst, int src) {
     int s_src = src * 2;
     int D = (dst >> 4) & 1, Vd = dst & 0xF;
     int M = s_src & 1, Vm = (s_src >> 1) & 0xF;
-    arm32_emit_u32(c, 0xEEB70BC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
+    arm32_emit_u32(c, 0xEEB70AC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
 }
 
 /* VFP Signed Int to Single: VMOV + VCVT.F32.S32 */

@@ -432,14 +432,33 @@ void ir_emit_vstoress(ZeroCCCompiler *c, uint32_t temp_addr, uint32_t temp_src) 
     ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot);
     int t_f = zc_alloc_temp(c);
     ir_emit_load_32(c, (uint32_t)t_f, temp_addr);
-    int nan1 = zc_fp_bitflag_eq(c, t_bits, 0x7FF, 52, 0x7FF, CC_EQ);
-    int m = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m, (int64_t)0x000FFFFFFFFFFFFFULL);
-    int t_man = zc_alloc_temp(c);
-    ir_emit_and(c, t_man, t_bits, m);
-    int nan2 = zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE);
-    int sn = zc_ovf_and(c, nan1, nan2);
-    sn = zc_ovf_and(c, sn, zc_fp_bitflag_eq(c, t_bits, 1, 51, 0, CC_EQ));
+    int sn;
+    if (zc_target_is_32bit(c)) {
+        /* Sprint 445: a 32-bit temp holds one word, so test the double's
+         * high word (little endian, +4) and OR in the low word for the
+         * mantissa; the 64-bit shifts below read only the low word and
+         * flagged ordinary doubles as sNaN. */
+        int t_hi = zc_alloc_temp(c);
+        ir_emit_load(c, t_hi, BE(c)->fp_reg, -slot + 4);
+        int h1 = zc_fp_bitflag_eq(c, t_hi, 0x7FF, 20, 0x7FF, CC_EQ);
+        int mh = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, mh, 0x000FFFFF);
+        int t_mh = zc_alloc_temp(c);
+        ir_emit_and(c, t_mh, t_hi, mh);
+        int t_mn = zc_alloc_temp(c);
+        ir_emit_or(c, t_mn, t_mh, t_bits);
+        sn = zc_ovf_and(c, h1, zc_ovf_cmp_set_imm(c, t_mn, 0, CC_NE));
+        sn = zc_ovf_and(c, sn, zc_fp_bitflag_eq(c, t_hi, 1, 19, 0, CC_EQ));
+    } else {
+        int nan1 = zc_fp_bitflag_eq(c, t_bits, 0x7FF, 52, 0x7FF, CC_EQ);
+        int m = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, m, (int64_t)0x000FFFFFFFFFFFFFULL);
+        int t_man = zc_alloc_temp(c);
+        ir_emit_and(c, t_man, t_bits, m);
+        int nan2 = zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE);
+        sn = zc_ovf_and(c, nan1, nan2);
+        sn = zc_ovf_and(c, sn, zc_fp_bitflag_eq(c, t_bits, 1, 51, 0, CC_EQ));
+    }
     int lab_skip = c->ir.next_label++;
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
     int t_f2 = zc_alloc_temp(c);
@@ -489,9 +508,17 @@ void ir_emit_vloadss(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr) 
     ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot);
     int t_fixed = zc_alloc_temp(c);
     int m3 = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m3, (int64_t)0xFFF7FFFFFFFFFFFFLL);
-    ir_emit_and(c, t_fixed, t_bits, m3);
-    ir_emit_store(c, t_fixed, BE(c)->fp_reg, -slot);
+    if (zc_target_is_32bit(c)) {
+        /* Sprint 445: clear bit 51 = bit 19 of the high word (+4). */
+        ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot + 4);
+        ir_emit_mov_imm(c, m3, (int64_t)(int32_t)0xFFF7FFFF);
+        ir_emit_and(c, t_fixed, t_bits, m3);
+        ir_emit_store(c, t_fixed, BE(c)->fp_reg, -slot + 4);
+    } else {
+        ir_emit_mov_imm(c, m3, (int64_t)0xFFF7FFFFFFFFFFFFLL);
+        ir_emit_and(c, t_fixed, t_bits, m3);
+        ir_emit_store(c, t_fixed, BE(c)->fp_reg, -slot);
+    }
     ir_emit_fload(c, temp_dest, TEMP_NONE, -slot);
     ir_emit_label(c, (uint16_t)lab_skip);
 }
