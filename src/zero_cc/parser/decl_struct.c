@@ -209,8 +209,14 @@ static void zero_cc_member_make_ptr_array(ZeroCCStructMember *m) {
 }
 
 static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m,
-                                               ZeroCCTokType mt, const char *type_ident, bool is_unsigned) {
-    if (mt == TK_CHAR || mt == TK_BOOL_KW) {
+                                               ZeroCCTokType mt, const char *type_ident,
+                                               bool is_unsigned, bool is_signed_kw) {
+    if (mt == TK_CHAR && !is_unsigned && !is_signed_kw) {
+        /* Plain char bit-field: signedness is the target ABI's. */
+        m->tag = zc_plain_char_unsigned(c) ? TYPE_UINT8 : TYPE_INT8;
+        m->is_signed = !zc_plain_char_unsigned(c);
+        m->is_plain_char = true;
+    } else if (mt == TK_CHAR || mt == TK_BOOL_KW) {
         m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
         m->is_signed = !is_unsigned;
     } else if (mt == TK_SHORT) {
@@ -1153,6 +1159,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     else { mt = TK_INT; }
                 }
             }
+            bool member_signed_kw = (mt == TK_SIGNED);
             c->lex.token_pos++;
             /* C99 6.7.2.3 suffix complex member: `double _Complex a;` /
              * `float __complex__ f;` - the specifier directly follows the
@@ -1514,10 +1521,15 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     m->is_complex = member_cx_scalar;
                     m->is_func_ptr = member_is_func_ptr;
                     if (is_bitfield) {
-                        zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
+                        zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned, member_signed_kw);
                     } else if (is_typeof) {
                         m->tag = typeof_type.tag;
                         if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
+                    }
+                    else if (mt == TK_CHAR && !is_unsigned && !member_signed_kw) {
+                        m->tag = zc_plain_char_unsigned(c) ? TYPE_UINT8 : TYPE_INT8;
+                        m->is_signed = !zc_plain_char_unsigned(c);
+                        m->is_plain_char = true;
                     }
                     else if (mt == TK_CHAR || mt == TK_BOOL_KW) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
                     else if (mt == TK_SHORT) m->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;
@@ -1710,7 +1722,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = typeof_type.tag;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
                         } else {
-                            zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
+                            zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned, member_signed_kw);
                         }
                     }
                 } else {
@@ -1743,6 +1755,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (is_typeof) {
                             m->tag = typeof_type.tag;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
+                        }
+                        else if (mt == TK_CHAR && !is_unsigned && !member_signed_kw) {
+                            m->tag = zc_plain_char_unsigned(c) ? TYPE_UINT8 : TYPE_INT8;
+                            m->is_signed = !zc_plain_char_unsigned(c);
+                            m->is_plain_char = true;
                         }
                         else if (mt == TK_CHAR || mt == TK_BOOL_KW) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
                         else if (mt == TK_SHORT) m->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;
@@ -2021,6 +2038,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = typeof_type.tag;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
                         }
+                        else if (mt == TK_CHAR && !is_unsigned && !member_signed_kw) {
+                            m->tag = zc_plain_char_unsigned(c) ? TYPE_UINT8 : TYPE_INT8;
+                            m->is_signed = !zc_plain_char_unsigned(c);
+                            m->is_plain_char = true;
+                        }
                         else if (mt == TK_CHAR || mt == TK_BOOL_KW) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
                         else if (mt == TK_SHORT) m->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;
                         else if (mt == TK_FLOAT_KW) m->tag = TYPE_FLOAT;
@@ -2158,7 +2180,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_const = c_is_ptr ? c_member_ptr_is_const : member_is_const;
                         m->is_volatile = c_is_ptr ? c_member_ptr_is_volatile : member_is_volatile;
                         m->is_atomic = member_is_atomic;
-                        zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned);
+                        zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned, member_signed_kw);
                     }
                 } else {
                     if (in_bitfield) {
@@ -2189,6 +2211,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (is_typeof) {
                             m->tag = typeof_type.tag;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
+                        }
+                        else if (mt == TK_CHAR && !is_unsigned && !member_signed_kw) {
+                            m->tag = zc_plain_char_unsigned(c) ? TYPE_UINT8 : TYPE_INT8;
+                            m->is_signed = !zc_plain_char_unsigned(c);
+                            m->is_plain_char = true;
                         }
                         else if (mt == TK_CHAR || mt == TK_BOOL_KW) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
                         else if (mt == TK_SHORT) m->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;

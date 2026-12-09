@@ -337,11 +337,13 @@ static inline void zero_cc_parse_param_list(
             }
         }
         bool param_is_unsigned = false;
+        bool param_is_signed = false;
         bool param_is_long_double = false;
         bool param_is_long_long = false;
         int param_int128_kind = 0; /* zc_name_int128_kind(): 1 signed, 2 __uint128_t */
         if (param_type_tok == TK_UNSIGNED || param_type_tok == TK_SIGNED) {
             param_is_unsigned = (param_type_tok == TK_UNSIGNED);
+            param_is_signed = (param_type_tok == TK_SIGNED);
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                 zc_name_int128_kind(c->lex.tokens[c->lex.token_pos].str_val) != 0) {
                 /* GNU `unsigned __int128` / `signed __int128` /
@@ -481,7 +483,12 @@ static inline void zero_cc_parse_param_list(
             c->lex.token_pos++;
             param_base = zero_cc_type_complex(&param_base);
         }
+        if (param_is_signed && param_base.is_plain_char) {
+            param_base.tag = TYPE_INT8;
+            param_base.is_plain_char = false;
+        }
         if (param_is_unsigned) {
+            param_base.is_plain_char = false;
             if (param_base.tag == TYPE_INT8) param_base.tag = TYPE_UINT8;
             else if (param_base.tag == TYPE_INT16) param_base.tag = TYPE_UINT16;
             else if (param_base.tag == TYPE_INT32) param_base.tag = TYPE_UINT32;
@@ -1485,7 +1492,7 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
         } else if (found) {
             c->lex.token_pos++;
         }
-        bool p_has_unsigned = (t0 == TK_UNSIGNED), p_has_char = (t0 == TK_CHAR),
+        bool p_has_unsigned = (t0 == TK_UNSIGNED), p_has_signed = (t0 == TK_SIGNED), p_has_char = (t0 == TK_CHAR),
              p_has_short = (t0 == TK_SHORT), p_has_float = (t0 == TK_FLOAT_KW),
              p_has_double = (t0 == TK_DOUBLE_KW), p_has_void = (t0 == TK_VOID);
         int p_longs = (t0 == TK_LONG) ? 1 : 0;
@@ -1501,6 +1508,7 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
                     c->lex.tokens[c->lex.token_pos].type == TK_CHAR)) {
                 switch (c->lex.tokens[c->lex.token_pos].type) {
                     case TK_UNSIGNED: p_has_unsigned = true; break;
+                    case TK_SIGNED: p_has_signed = true; break;
                     case TK_CHAR: p_has_char = true; break;
                     case TK_SHORT: p_has_short = true; break;
                     case TK_LONG: p_longs++; break;
@@ -1527,7 +1535,7 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
         } else if (p_has_double) {
             pt = zero_cc_type_double();
         } else if (p_has_char) {
-            pt = zero_cc_type_char();
+            pt = p_has_signed ? zero_cc_type_schar() : zero_cc_type_plain_char(c);
         } else if (p_has_short) {
             pt = zero_cc_type_int16();
         } else if (p_longs > 0) {
@@ -1540,6 +1548,7 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
             pt = zero_cc_type_int();
         }
         if (p_has_unsigned) {
+            pt.is_plain_char = false;
             if (pt.tag == TYPE_INT8) pt.tag = TYPE_UINT8;
             else if (pt.tag == TYPE_INT16) pt.tag = TYPE_UINT16;
             else if (pt.tag == TYPE_INT32) pt.tag = TYPE_UINT32;

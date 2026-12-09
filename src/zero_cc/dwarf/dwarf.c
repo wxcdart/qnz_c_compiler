@@ -695,7 +695,7 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                                    uint32_t void_ptr_ref,
                                    DwarfTypeMap *type_map) {
     if (type.is_long_double || type.is_float128) {
-        return base_refs[13];
+        return base_refs[14];
     }
 
     if (type.tag == TYPE_PTR) {
@@ -868,17 +868,17 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
     switch (type.tag) {
         case TYPE_INT32:   return base_refs[0];  /* int */
         case TYPE_UINT32:  return base_refs[1];  /* unsigned int */
-        case TYPE_INT8:    return base_refs[2];  /* char */
-        case TYPE_UINT8:   return base_refs[3];  /* unsigned char */
-        case TYPE_INT16:   return base_refs[4];  /* short */
-        case TYPE_UINT16:  return base_refs[5];  /* unsigned short */
-        case TYPE_INT64:   return base_refs[6];  /* long */
-        case TYPE_UINT64:  return base_refs[7];  /* unsigned long */
-        case TYPE_FLOAT:   return base_refs[8];  /* float */
-        case TYPE_DOUBLE:  return base_refs[9];  /* double */
-        case TYPE_BOOL:    return base_refs[10]; /* bool */
-        case TYPE_INT128:  return base_refs[11]; /* __int128 */
-        case TYPE_UINT128: return base_refs[12]; /* unsigned __int128 */
+        case TYPE_INT8:    return type.is_plain_char ? base_refs[2] : base_refs[4];
+        case TYPE_UINT8:   return type.is_plain_char ? base_refs[2] : base_refs[3];
+        case TYPE_INT16:   return base_refs[5];  /* short */
+        case TYPE_UINT16:  return base_refs[6];  /* unsigned short */
+        case TYPE_INT64:   return base_refs[7];  /* long */
+        case TYPE_UINT64:  return base_refs[8];  /* unsigned long */
+        case TYPE_FLOAT:   return base_refs[9];  /* float */
+        case TYPE_DOUBLE:  return base_refs[10]; /* double */
+        case TYPE_BOOL:    return base_refs[11]; /* bool */
+        case TYPE_INT128:  return base_refs[12]; /* __int128 */
+        case TYPE_UINT128: return base_refs[13]; /* unsigned __int128 */
         default:           return base_refs[0];  /* default to int */
     }
 }
@@ -994,7 +994,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
     }
 
     /* Base types */
-    enum { NUM_BASE = 14 };
+    enum { NUM_BASE = 15 };
     uint32_t base_refs[NUM_BASE];
 
     struct {
@@ -1004,8 +1004,9 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
     } base_defs[NUM_BASE] = {
         { "int", 4, DW_ATE_signed },
         { "unsigned int", 4, DW_ATE_unsigned },
-        { "char", 1, DW_ATE_signed_char },
+        { "char", 1, DW_ATE_signed_char }, /* encoding fixed up per-ABI below */
         { "unsigned char", 1, DW_ATE_unsigned_char },
+        { "signed char", 1, DW_ATE_signed_char },
         { "short", 2, DW_ATE_signed },
         { "unsigned short", 2, DW_ATE_unsigned },
         { "long int", 8, DW_ATE_signed },
@@ -1018,6 +1019,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
         { "long double", 16, DW_ATE_float }
     };
 
+    if (zc_plain_char_unsigned(c)) base_defs[2].encoding = DW_ATE_unsigned_char;
     for (int b = 0; b < NUM_BASE; b++) {
         base_refs[b] = (uint32_t)info->length;
         dwarf_emit_uleb128(info, ABBREV_BASE_TYPE);

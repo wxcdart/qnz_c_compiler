@@ -711,7 +711,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         ttype = zero_cc_type_complex(&inner);
     }
     else if (t == TK_INT) { c->lex.token_pos++; ttype = zero_cc_type_int(); }  /* signedness applied below */
-    else if (t == TK_CHAR) { c->lex.token_pos++; ttype = zero_cc_type_char(); }
+    else if (t == TK_CHAR) { c->lex.token_pos++; ttype = zero_cc_type_plain_char(c); }
     else if (t == TK_VOID) { ttype = zero_cc_type_void(); c->lex.token_pos++; }
     else if (t == TK_FLOAT_KW) { ttype = zero_cc_type_float(); c->lex.token_pos++; }
     else if (t == TK_DOUBLE_KW) { ttype = zero_cc_type_double(); c->lex.token_pos++; }
@@ -831,12 +831,17 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
             ttype = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
         }
     } else if (is_unsigned) {
+        ttype.is_plain_char = false;
         if (ttype.tag == TYPE_INT8) ttype.tag = TYPE_UINT8;
         else if (ttype.tag == TYPE_INT16) ttype.tag = TYPE_UINT16;
         else if (ttype.tag == TYPE_INT32) ttype.tag = TYPE_UINT32;
         else if (ttype.tag == TYPE_INT64) ttype.tag = TYPE_UINT64;
     }
-    (void)is_signed;
+    if (is_signed && t == TK_CHAR) {
+        /* Explicit `signed char` is not plain char on unsigned-char ABIs. */
+        ttype.tag = TYPE_INT8;
+        ttype.is_plain_char = false;
+    }
     if (is_atomic) ttype.is_atomic = true;
     if (lead_mode_bytes > 0) {
         ttype = zero_cc_type_apply_mode(ttype, lead_mode_bytes);

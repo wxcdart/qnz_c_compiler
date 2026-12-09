@@ -623,6 +623,21 @@ static inline bool zc_long_double_is_double(const ZeroCCCompiler *c) {
     return c && c->tgt.isa == ISA_AARCH32;
 }
 
+/* Sprint 452: plain-char signedness is per-ABI (unsigned on
+ * AAPCS/AAPCS64/RISC-V, signed on x86-64 SysV). */
+static inline bool zc_plain_char_unsigned(const ZeroCCCompiler *c) {
+    return zc_target_traits(c)->plain_char_unsigned;
+}
+static inline ZeroCCType zero_cc_type_plain_char(const ZeroCCCompiler *c) {
+    ZeroCCType t;
+    memset(&t, 0, sizeof(t));
+    t.tag = zc_plain_char_unsigned(c) ? TYPE_UINT8 : TYPE_INT8;
+    t.size = 1;
+    t.align = 1;
+    t.is_plain_char = true;
+    return t;
+}
+
 static inline int zc_target_ptr_size(const ZeroCCCompiler *c) {
     return (int)zc_target_traits(c)->ptr_size;
 }

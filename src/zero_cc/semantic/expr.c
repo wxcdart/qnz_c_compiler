@@ -167,7 +167,7 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
         }
         case NODE_STRING: {
             TypeInfo *elem_t = (node->flags & NODE_FLAG_WIDE) ?
-                type_int(ctx->perm_arena) : type_char(ctx->perm_arena);
+                type_int(ctx->perm_arena) : type_plain_char(ctx->perm_arena, zc_plain_char_unsigned(ctx->compiler));
             res = type_pointer_to(ctx->perm_arena, elem_t);
             break;
         }
@@ -206,7 +206,7 @@ TypeInfo *expr_handle_identifier(SemContext *ctx, ZeroCCASTNode *node) {
             /* __func__ / __PRETTY_FUNCTION__ / __FUNCTION__ are implicitly
              * declared as static const char[] (pointer to the function-
              * name string). */
-            TypeInfo *res = type_pointer_to(ctx->perm_arena, type_char(ctx->perm_arena));
+            TypeInfo *res = type_pointer_to(ctx->perm_arena, type_plain_char(ctx->perm_arena, zc_plain_char_unsigned(ctx->compiler)));
             expr_node_set_type(ctx, node, res);
             return res;
         }
@@ -732,7 +732,7 @@ TypeInfo *expr_handle_va_arg(SemContext *ctx, ZeroCCASTNode *node) {
     if (!target_t) {
         switch (node->aux.extra) {
             case 1: target_t = type_int(ctx->perm_arena); break;    /* int */
-            case 2: target_t = type_char(ctx->perm_arena); break;   /* char */
+            case 2: target_t = type_plain_char(ctx->perm_arena, zc_plain_char_unsigned(ctx->compiler)); break;   /* char */
             case 3: target_t = type_double(ctx->perm_arena); break; /* double */
             case 4: target_t = type_float(ctx->perm_arena); break;  /* float */
             default: target_t = type_int(ctx->perm_arena); break;   /* default to int */

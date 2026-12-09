@@ -112,8 +112,10 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
     switch (t.tag) {
         case TYPE_VOID: ti = type_void(perm); break;
         case TYPE_BOOL: ti = type_bool(perm); break;
-        case TYPE_INT8: ti = type_char(perm); break;
-        case TYPE_UINT8: ti = type_uchar(perm); break;
+        case TYPE_INT8: ti = t.is_plain_char ? type_char(perm) : type_schar(perm); break;
+        case TYPE_UINT8:
+            ti = t.is_plain_char ? type_plain_char(perm, true) : type_uchar(perm);
+            break;
         case TYPE_INT16: ti = type_short(perm); break;
         case TYPE_UINT16: ti = type_ushort(perm); if (t.is_half) ti->is_half = true; if (t.is_bf16) ti->is_bf16 = true; break;
         case TYPE_INT32: ti = type_int(perm); break;
@@ -297,6 +299,7 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
                     mt.is_half = t.members[i].is_half;
                     mt.is_bf16 = t.members[i].is_bf16;
                     mt.is_decimal = t.members[i].is_decimal;
+                    mt.is_plain_char = t.members[i].is_plain_char;
                     mt.is_float32 = t.members[i].is_float32;
                     /* Complex scalar member (`_Complex double a;`): the
                      * member stores the doubled size but no base pointer;
@@ -378,7 +381,14 @@ static inline ZeroCCType typeinfo_to_zero_cc_type(const TypeInfo *ti) {
     switch (ti->kind) {
         case TYPE_KIND_VOID:    t = zero_cc_type_void(); break;
         case TYPE_KIND_BOOL:    t = zero_cc_type_bool(); break;
-        case TYPE_KIND_CHAR:    t = is_u ? zero_cc_type_uint8()  : zero_cc_type_char(); break;
+        case TYPE_KIND_CHAR:
+            if (ti->modifiers & TYPE_MOD_PLAIN_CHAR) {
+                t = zero_cc_type_char();
+                if (is_u) t.tag = TYPE_UINT8;
+            } else {
+                t = is_u ? zero_cc_type_uint8() : zero_cc_type_schar();
+            }
+            break;
         case TYPE_KIND_SHORT:   t = ti->is_bf16 ? zero_cc_type_bf16() : (ti->is_half ? zero_cc_type_half() : (is_u ? zero_cc_type_uint16() : zero_cc_type_int16())); break;
         case TYPE_KIND_INT:     t = is_u ? zero_cc_type_uint32() : zero_cc_type_int(); break;
         case TYPE_KIND_LONG:    t = is_u ? zero_cc_type_uint64() : zero_cc_type_int64(); break;
@@ -577,7 +587,8 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
 
 /* Canonical base type resolver for declarations, parameters, and return types */
 static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokType type_tok, const char *type_name) {
-    if (type_tok == TK_CHAR || type_tok == TK_BOOL_KW) return zero_cc_type_char();
+    if (type_tok == TK_CHAR) return zero_cc_type_plain_char(c);
+    if (type_tok == TK_BOOL_KW) return zero_cc_type_char();
     if (type_tok == TK_SHORT) return zero_cc_type_int16();
     if (type_tok == TK_INT) return zero_cc_type_int();
     if (type_tok == TK_LONG) return zc_target_is_32bit(c) ? zero_cc_type_int() : zero_cc_type_int64();

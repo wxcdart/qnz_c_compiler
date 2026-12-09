@@ -21,7 +21,16 @@ TypeInfo *type_bool(Arena *perm) {
 }
 
 TypeInfo *type_char(Arena *perm) {
+    return make_basic(perm, TYPE_KIND_CHAR, TYPE_MOD_PLAIN_CHAR);
+}
+
+TypeInfo *type_schar(Arena *perm) {
     return make_basic(perm, TYPE_KIND_CHAR, TYPE_MOD_NONE);
+}
+
+TypeInfo *type_plain_char(Arena *perm, bool is_unsigned) {
+    return make_basic(perm, TYPE_KIND_CHAR,
+                      TYPE_MOD_PLAIN_CHAR | (is_unsigned ? TYPE_MOD_UNSIGNED : TYPE_MOD_NONE));
 }
 
 TypeInfo *type_short(Arena *perm) {
@@ -127,7 +136,7 @@ TypeInfo *type_vector_cmp_result(Arena *perm, const TypeInfo *vec) {
     /* Matching signed integer element of the same width (float -> int,
      * double -> long on LP64). */
     TypeInfo *iel;
-    if (esz == 1) iel = type_char(perm);
+    if (esz == 1) iel = type_schar(perm);
     else if (esz == 2) iel = type_short(perm);
     else if (esz == 4) iel = type_int(perm);
     else iel = type_long(perm);
@@ -221,6 +230,9 @@ bool type_equal(const TypeInfo *a, const TypeInfo *b) {
     if (a->kind != b->kind) return false;
     /* Basic unsigned vs signed check */
     if ((a->modifiers & TYPE_MOD_UNSIGNED) != (b->modifiers & TYPE_MOD_UNSIGNED)) {
+        return false;
+    }
+    if ((a->modifiers & TYPE_MOD_PLAIN_CHAR) != (b->modifiers & TYPE_MOD_PLAIN_CHAR)) {
         return false;
     }
 

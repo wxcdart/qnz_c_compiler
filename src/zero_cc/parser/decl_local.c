@@ -354,6 +354,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
         size_t type_start_pos = c->lex.token_pos;
         ZeroCCTokType type_tok = t;
         bool decl_is_unsigned = false;
+        bool decl_is_signed = false;
         bool decl_is_long_double = false;
         bool decl_is_long_long = false;
         bool suffix_complex = false;
@@ -443,6 +444,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
          * signedness tag (e.g. `unsigned char` -> TYPE_INT8). */
         if (type_tok == TK_UNSIGNED || type_tok == TK_SIGNED) {
             decl_is_unsigned = (type_tok == TK_UNSIGNED);
+            decl_is_signed = (type_tok == TK_SIGNED);
             if (c->lex.token_pos < c->lex.token_count &&
                 (c->lex.tokens[c->lex.token_pos].type == TK_INT ||
                  c->lex.tokens[c->lex.token_pos].type == TK_CHAR ||
@@ -704,7 +706,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 if (suffix_complex && !zero_cc_type_is_complex(&base_ret)) {
                     base_ret = zero_cc_type_complex(&base_ret);
                 }
+                if (decl_is_signed && base_ret.is_plain_char) {
+                    base_ret.tag = TYPE_INT8;
+                    base_ret.is_plain_char = false;
+                }
                 if (decl_is_unsigned) {
+                    base_ret.is_plain_char = false;
                     if (base_ret.tag == TYPE_INT8) base_ret.tag = TYPE_UINT8;
                     else if (base_ret.tag == TYPE_INT16) base_ret.tag = TYPE_UINT16;
                     else if (base_ret.tag == TYPE_INT32) base_ret.tag = TYPE_UINT32;
@@ -1394,7 +1401,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 if (suffix_complex && !zero_cc_type_is_complex(&base_decl)) {
                     base_decl = zero_cc_type_complex(&base_decl);
                 }
+                if (decl_is_signed && base_decl.is_plain_char) {
+                    base_decl.tag = TYPE_INT8;
+                    base_decl.is_plain_char = false;
+                }
                 if (decl_is_unsigned) {
+                    base_decl.is_plain_char = false;
                     if (base_decl.tag == TYPE_INT8) base_decl.tag = TYPE_UINT8;
                     else if (base_decl.tag == TYPE_INT16) base_decl.tag = TYPE_UINT16;
                     else if (base_decl.tag == TYPE_INT32) base_decl.tag = TYPE_UINT32;
@@ -1702,7 +1714,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     if (suffix_complex && !zero_cc_type_is_complex(&next_base)) {
                         next_base = zero_cc_type_complex(&next_base);
                     }
+                    if (decl_is_signed && next_base.is_plain_char) {
+                        next_base.tag = TYPE_INT8;
+                        next_base.is_plain_char = false;
+                    }
                     if (decl_is_unsigned) {
+                        next_base.is_plain_char = false;
                         if (next_base.tag == TYPE_INT8) next_base.tag = TYPE_UINT8;
                         else if (next_base.tag == TYPE_INT16) next_base.tag = TYPE_UINT16;
                         else if (next_base.tag == TYPE_INT32) next_base.tag = TYPE_UINT32;

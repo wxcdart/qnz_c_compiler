@@ -472,6 +472,7 @@ static inline int zero_cc_types_compatible_inner(ZeroCCType a, ZeroCCType b) {
         a.is_float128 != b.is_float128 || a.is_half != b.is_half || a.is_bf16 != b.is_bf16 || a.is_decimal != b.is_decimal || a.is_func_ptr != b.is_func_ptr) {
         return 0;
     }
+    if (a.is_plain_char != b.is_plain_char) return 0;
     if (a.tag != b.tag) return 0;
     switch (a.tag) {
         case TYPE_VOID:

@@ -336,7 +336,7 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
         }
         case NODE_STRING: {
             TypeInfo *char_t = (node->flags & NODE_FLAG_WIDE) ?
-                type_int(ctx->perm_arena) : type_char(ctx->perm_arena);
+                type_int(ctx->perm_arena) : type_plain_char(ctx->perm_arena, zc_plain_char_unsigned(ctx->compiler));
             res = type_pointer_to(ctx->perm_arena, char_t);
             break;
         }
@@ -361,7 +361,7 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     /* __func__ / __PRETTY_FUNCTION__ / __FUNCTION__ are
                      * implicitly declared as char[] (pointer to the
                      * function-name string) */
-                    res = type_pointer_to(ctx->perm_arena, type_char(ctx->perm_arena));
+                    res = type_pointer_to(ctx->perm_arena, type_plain_char(ctx->perm_arena, zc_plain_char_unsigned(ctx->compiler)));
                 } else if (strncmp(ident_name, "__builtin_", 10) == 0 ||
                            strncmp(ident_name, "__sync_", 7) == 0 ||
                            strncmp(ident_name, "__atomic_", 9) == 0 ||

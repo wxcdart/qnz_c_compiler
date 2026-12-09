@@ -49,7 +49,8 @@ enum TypeModifier {
     TYPE_MOD_CONST    = 1 << 1,
     TYPE_MOD_VOLATILE = 1 << 2,
     TYPE_MOD_RESTRICT = 1 << 3,
-    TYPE_MOD_ATOMIC   = 1 << 4
+    TYPE_MOD_ATOMIC   = 1 << 4,
+    TYPE_MOD_PLAIN_CHAR = 1 << 5  /* plain `char`, distinct from signed/unsigned char */
 };
 
 struct TypeInfo {
@@ -125,7 +126,9 @@ static inline TypeInfo *type_new(Arena *perm) {
 /* Canonical primitive type accessors/constructors */
 TypeInfo *type_void(Arena *perm);
 TypeInfo *type_bool(Arena *perm);
-TypeInfo *type_char(Arena *perm);
+TypeInfo *type_char(Arena *perm);  /* plain char, signed representation */
+TypeInfo *type_schar(Arena *perm);
+TypeInfo *type_plain_char(Arena *perm, bool is_unsigned);
 TypeInfo *type_short(Arena *perm);
 TypeInfo *type_int(Arena *perm);
 TypeInfo *type_long(Arena *perm);

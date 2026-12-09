@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-09T04:42:32Z
+timestamp: 2026-12-09T11:47:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2592,3 +2592,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-09 — Updated `isa-backends.md`
 - Sprint 451: 32-bit struct/union va_arg reads two word slots (5-8B, materialized) or the hidden pointer (>8B); va_start aggregate accounting matches
+
+## 2026-12-09 — Updated `frontend-and-types.md`
+- Sprint 452: plain char/wchar_t signedness per-ABI

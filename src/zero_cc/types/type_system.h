@@ -48,6 +48,7 @@ typedef struct ZeroCCStructMember {
     uint8_t bit_offset;/* Bit offset within storage unit (0..63) */
     uint8_t bit_width; /* Bit-field width in bits (1..64) */
     bool is_signed;    /* Signed vs unsigned bit-field */
+    bool is_plain_char; /* Member declared plain `char` (distinct from signed/unsigned char) */
     bool is_const;
     bool is_volatile;
     bool is_atomic;
@@ -154,6 +155,11 @@ typedef struct ZeroCCType {
      * chunk then converts it. */
     bool is_func;
     bool is_fixed_enum; /* C23 fixed underlying type specified */
+    /* Plain `char` (C99 6.2.5): a distinct type from signed/unsigned char
+     * whose signedness is the target ABI's (tag carries it: TYPE_INT8 on
+     * x86-64, TYPE_UINT8 on ARM/RISC-V). The flag preserves distinctness
+     * for _Generic / type compatibility. */
+    bool is_plain_char;
     uint8_t anon_entered; /* Number of outermost anonymous groups at members[0] already entered */
 
     /* Declared prototype of a function (type) / function pointer (type

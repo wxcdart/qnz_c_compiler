@@ -87,6 +87,7 @@ ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m) {
         t.base = m->base;
         t.is_float128 = m->is_float128;
         t.is_decimal = m->is_decimal;
+        t.is_plain_char = m->is_plain_char;
     }
     return t;
 }
@@ -2451,7 +2452,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 ZeroCCFunction *rfn = rgv ? NULL : zero_cc_find_function(c, refn);
                 ap++; /* past the ident */
                 size_t addoff = 0;
-                ZeroCCType cur_t = rgv ? rgv->type : (rfn ? rfn->return_type : zero_cc_type_char());
+                ZeroCCType cur_t = rgv ? rgv->type : (rfn ? rfn->return_type : zero_cc_type_plain_char(c));
                 while (ap < c->lex.token_count && (c->lex.tokens[ap].type == TK_DOT || c->lex.tokens[ap].type == TK_LBRACKET)) {
                     if (c->lex.tokens[ap].type == TK_DOT) {
                         ap++; /* past '.' */

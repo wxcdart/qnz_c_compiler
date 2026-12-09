@@ -1,8 +1,8 @@
 {
  "max_lines": {
-  "src/main.c": 2252,
+  "src/main.c": 2282,
   "src/zero_cc/core/preprocessor.c": 2328,
-  "src/zero_cc/core/virtual_headers.h": 2883,
+  "src/zero_cc/core/virtual_headers.h": 2887,
   "src/zero_cc/ir/asm_emitter.c": 3164,
   "src/zero_cc/ir/ir.h": 1730,
   "src/zero_cc/ir/lowering/assign/assign.c": 341,
@@ -26,11 +26,11 @@
   "src/zero_cc/linker/pe_writer.c": 2258,
   "src/zero_cc/parser/ast_expr.c": 1617,
   "src/zero_cc/parser/const_eval.c": 2251,
-  "src/zero_cc/parser/decl_local.c": 1919,
-  "src/zero_cc/parser/decl_struct.c": 2368,
-  "src/zero_cc/parser/init_common.c": 3667,
-  "src/zero_cc/parser/type_parser.h": 1927,
-  "src/zero_cc/parser/zero_cc_declarator_stack.h": 1676
+  "src/zero_cc/parser/decl_local.c": 1936,
+  "src/zero_cc/parser/decl_struct.c": 2395,
+  "src/zero_cc/parser/init_common.c": 3668,
+  "src/zero_cc/parser/type_parser.h": 1930,
+  "src/zero_cc/parser/zero_cc_declarator_stack.h": 1685
  },
  "pass_header_missing": []
 }

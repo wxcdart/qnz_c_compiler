@@ -267,8 +267,8 @@ static inline ZeroCCCompiler *zero_cc_init_standard_types(ZeroCCCompiler *c) {
     zero_cc_register_typedef(c, "void", zero_cc_type_void());
     zero_cc_register_typedef(c, "bool", zero_cc_type_bool());
     zero_cc_register_typedef(c, "_Bool", zero_cc_type_bool());
-    zero_cc_register_typedef(c, "char", zero_cc_type_char());
-    zero_cc_register_typedef(c, "int8_t", zero_cc_type_char());
+    zero_cc_register_typedef(c, "char", zero_cc_type_plain_char(c));
+    zero_cc_register_typedef(c, "int8_t", zero_cc_type_schar());
     zero_cc_register_typedef(c, "uint8_t", zero_cc_type_uint8());
     zero_cc_register_typedef(c, "unsigned char", zero_cc_type_uint8());
     zero_cc_register_typedef(c, "short", zero_cc_type_int16());

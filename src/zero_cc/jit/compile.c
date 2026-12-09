@@ -468,7 +468,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         }
     } else if (c->lex.tokens[c->lex.token_pos].type == TK_CHAR ||
                c->lex.tokens[c->lex.token_pos].type == TK_BOOL_KW) {
-        fn_ret_type = zero_cc_type_char();
+        fn_ret_type = zero_cc_type_plain_char(c);
         c->lex.token_pos++;
     } else if (c->lex.tokens[c->lex.token_pos].type == TK_FLOAT_KW ||
                c->lex.tokens[c->lex.token_pos].type == TK_DOUBLE_KW ||

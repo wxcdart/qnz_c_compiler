@@ -33,7 +33,7 @@ static inline ZeroCCType zero_cc_type_apply_mode(ZeroCCType ty, size_t mode_byte
                   ty.tag == TYPE_INT32 || ty.tag == TYPE_INT64;
     if (!is_int) return ty;
     switch (mode_bytes) {
-        case 1:  return uns ? zero_cc_type_uint8()  : zero_cc_type_char();
+        case 1:  return uns ? zero_cc_type_uint8()  : zero_cc_type_schar();
         case 2:  return uns ? zero_cc_type_uint16() : zero_cc_type_int16();
         case 4:  return uns ? zero_cc_type_uint32() : zero_cc_type_int();
         case 8:  return uns ? zero_cc_type_uint64() : zero_cc_type_int64();
@@ -156,7 +156,8 @@ static inline ZCEnumUnderlying zero_cc_parse_enum_underlying(ZeroCCCompiler *c) 
     if (is_bool) {
         u.size = 1; u.is_bool = true; return u;
     }
-    u.is_unsigned = (signedness == -1);
+    u.is_unsigned = (signedness == -1) ||
+                    (is_char && signedness == 0 && zc_plain_char_unsigned(c));
     /* Width: long [long] > char > short > int (bare signed/unsigned = int). */
     if (long_count >= 1) u.size = 8;
     else if (is_char) u.size = 1;
@@ -458,7 +459,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             ty = zero_cc_type_array(&elem, (ssize_t)num_elems);
         } else {
             size_t len = slen + 1;
-            ZeroCCType elem = zero_cc_type_char();
+            ZeroCCType elem = zero_cc_type_plain_char(c);
             ty = zero_cc_type_array(&elem, (ssize_t)len);
         }
         /* Postfix subscripts on a string literal (`""[__x]` - the glibc
@@ -491,7 +492,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         return zero_cc_type_int();
     }
     if (t == TK_INT) { (*pos)++; return zero_cc_type_int(); }
-    if (t == TK_CHAR) { (*pos)++; return zero_cc_type_char(); }
+    if (t == TK_CHAR) { (*pos)++; return zero_cc_type_plain_char(c); }
     if (t == TK_VOID) { (*pos)++; return zero_cc_type_void(); }
     if (t == TK_FLOAT_KW) { (*pos)++; return zero_cc_type_float(); }
     if (t == TK_DOUBLE_KW) { (*pos)++; return zero_cc_type_double(); }
@@ -889,7 +890,9 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
         if (has_double) res = (has_long && !zc_long_double_is_double(c)) ? zero_cc_type_long_double() : zero_cc_type_double();
         else res = has_long ? (zc_long_double_is_double(c) ? zero_cc_type_double() : zero_cc_type_long_double()) : zero_cc_type_float();
     } else if (has_char) {
-        res = is_unsigned ? zero_cc_type_uint8() : zero_cc_type_char();
+        res = is_unsigned ? zero_cc_type_uint8()
+            : (n_signed > 0) ? zero_cc_type_schar()
+            : zero_cc_type_plain_char(c);
     } else if (has_short) {
         res = is_unsigned ? zero_cc_type_uint16() : zero_cc_type_int16();
     } else if (has_long) {
@@ -1382,7 +1385,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
             (*pos)++;
             if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_INT) (*pos)++;
         } else if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_CHAR) {
-            ty = is_unsigned ? zero_cc_type_uint8() : zero_cc_type_char();
+            ty = is_unsigned ? zero_cc_type_uint8() : zero_cc_type_schar();
             (*pos)++;
         } else if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LONG) {
             (*pos)++;
@@ -1690,7 +1693,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
             ty = zero_cc_type_int();
             c->lex.token_pos++;
         } else if (strcmp(name, "char") == 0) {
-            ty = zero_cc_type_char();
+            ty = zero_cc_type_plain_char(c);
             c->lex.token_pos++;
         } else if (strcmp(name, "long") == 0) {
             // check if next is also long

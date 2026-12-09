@@ -197,6 +197,36 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.undef[defines.count++] = 0;
     }
 
+    /* Sprint 452: plain-char / wchar_t signedness is per-ABI. Plain char
+     * is unsigned on AAPCS/AAPCS64/RISC-V (signed on x86-64 SysV);
+     * wchar_t is unsigned int on AAPCS/AAPCS64 (int on x86-64/RISC-V).
+     * The virtual limits.h keys CHAR_MIN/CHAR_MAX off __CHAR_UNSIGNED__,
+     * and the wchar_t typedefs expand __WCHAR_TYPE__. */
+    if (target_isa != ISA_X86_64) {
+        static const char *const kv[][2] = {
+            {"__CHAR_UNSIGNED__", "1"},
+            {"__CHAR_MIN__", "0"},
+            {"__CHAR_MAX__", "255"},
+        };
+        for (size_t k = 0; k < sizeof(kv) / sizeof(kv[0]); k++) {
+            defines.defs[defines.count].name = strdup(kv[k][0]);
+            defines.defs[defines.count].value = strdup(kv[k][1]);
+            defines.undef[defines.count++] = 0;
+        }
+    }
+    if (target_isa == ISA_AARCH64 || target_isa == ISA_AARCH32) {
+        static const char *const kv[][2] = {
+            {"__WCHAR_TYPE__", "unsigned int"},
+            {"__WCHAR_MIN__", "0U"},
+            {"__WCHAR_MAX__", "0xffffffffU"},
+        };
+        for (size_t k = 0; k < sizeof(kv) / sizeof(kv[0]); k++) {
+            defines.defs[defines.count].name = strdup(kv[k][0]);
+            defines.defs[defines.count].value = strdup(kv[k][1]);
+            defines.undef[defines.count++] = 0;
+        }
+    }
+
     if (opts->baremetal) {
         defines.defs[defines.count].name = strdup("__linux__");
         defines.defs[defines.count].value = NULL;

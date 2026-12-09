@@ -2008,7 +2008,7 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
             }
             if (gv && gv->type.tag == TYPE_PTR && gv->size == 8 &&
                 gv->data_offset + 8 <= c->out.data_section.length) {
-                ZeroCCType et = gv->type.base ? *gv->type.base : zero_cc_type_char();
+                ZeroCCType et = gv->type.base ? *gv->type.base : zero_cc_type_plain_char(c);
                 uint32_t esz = (et.size > 0) ? (uint32_t)et.size : 1;
                 uint8_t *target = NULL;
                 for (size_t ri = 0; ri < c->out.data_reloc_count; ri++) {

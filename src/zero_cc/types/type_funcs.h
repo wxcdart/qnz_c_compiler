@@ -12,7 +12,15 @@ static inline ZeroCCType zero_cc_type_bool(void) {
     t.tag = TYPE_BOOL; t.size = 1; t.align = 1;
     return t;
 }
+/* Plain `char` in its signed representation (x86-64 SysV). On targets
+ * whose ABI makes plain char unsigned, creation sites use
+ * zero_cc_type_plain_char(c) (types/symbols.h), which flips the tag. */
 static inline ZeroCCType zero_cc_type_char(void) {
+    ZeroCCType t; memset(&t, 0, sizeof(t));
+    t.tag = TYPE_INT8; t.size = 1; t.align = 1; t.is_plain_char = true;
+    return t;
+}
+static inline ZeroCCType zero_cc_type_schar(void) {
     ZeroCCType t; memset(&t, 0, sizeof(t));
     t.tag = TYPE_INT8; t.size = 1; t.align = 1;
     return t;
