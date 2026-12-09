@@ -1084,6 +1084,11 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     /* IEEE 754 float negation: flip the sign bit (bit 63).
                      * (0.0 - x) does not preserve -0.0 because 0.0 - 0.0 = +0.0
                      * per IEEE 754 §6.3. */
+                    /* Stay past the callee-save area: on aarch32 the first
+                     * 8-byte slot at fp-8 is where r4/r5 are saved, so the
+                     * sign-flip scratch clobbered the caller's r4/r5. */
+                    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+                        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     int32_t slot = c->loc.stack_frame;
