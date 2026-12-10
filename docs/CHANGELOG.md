@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 481: fix `__real__`/`__imag__` and the matching builtin reads of signed integer complex parts: the sign extension passed a bit count where a byte width was expected, so every part of a `_Complex int` or `_Complex short` was sign-extended from its low byte (300 read back as 44).
 - Sprint 480: add complex unary minus: the semantic pass accepts a complex operand and lowering negates both parts (float sign bits flipped, so -0.0 is kept), where it used to crash the compiled program; ILP32 eight-byte integer parts are rejected with a diagnostic.
 - Sprint 479: preserve the address form of dereferenced complex values and copy both words of each wide integer complex component on ILP32.
 - Sprint 478: load both words when GNU complex-part extractors read an eight-byte integer component on ILP32.

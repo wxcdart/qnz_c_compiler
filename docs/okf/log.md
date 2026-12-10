@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T17:05:00Z
+timestamp: 2026-12-10T17:15:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2682,3 +2682,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 480 (complex unary minus)
 - [Frontend and Types](./frontend-and-types.md): unary minus on complex values negates both parts instead of crashing; wide ILP32 integer parts are rejected.
+
+## 2026-12-10: Sprint 481 (signed integer complex part reads)
+- [Frontend and Types](./frontend-and-types.md): part reads sign-extend from the part width; `ir_emit_sext` takes bytes.

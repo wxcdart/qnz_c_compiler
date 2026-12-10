@@ -301,13 +301,13 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             (el_zt ? zero_cc_type_is_unsigned(el_zt) : false);
                 if (esz == 1) {
                     ir_emit_load_byte(c, res, la);
-                    if (!is_u) ir_emit_sext(c, res, 8);
+                    if (!is_u) ir_emit_sext(c, res, 1);
                 } else if (esz == 2) {
                     ir_emit_load_16(c, res, la);
-                    if (!is_u) ir_emit_sext(c, res, 16);
+                    if (!is_u) ir_emit_sext(c, res, 2);
                 } else if (esz == 4) {
                     ir_emit_load_32(c, res, la);
-                    if (!is_u) ir_emit_sext(c, res, 32);
+                    if (!is_u) ir_emit_sext(c, res, 4);
                 } else if (zc_target_is_32bit(c)) {
                     /* A native dereference reads only the low word on ILP32. */
                     ir_emit_load64(c, res, la, 0);

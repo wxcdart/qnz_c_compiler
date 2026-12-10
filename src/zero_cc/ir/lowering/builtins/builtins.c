@@ -231,9 +231,9 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         else if (esz == 4) ir_emit_load_32(c, res, base);
                         else ir_emit_deref(c, res, base);
                         if (!is_elem_u) {
-                            if (esz == 1) ir_emit_sext(c, res, 8);
-                            else if (esz == 2) ir_emit_sext(c, res, 16);
-                            else if (esz == 4) ir_emit_sext(c, res, 32);
+                            if (esz == 1) ir_emit_sext(c, res, 1);
+                            else if (esz == 2) ir_emit_sext(c, res, 2);
+                            else if (esz == 4) ir_emit_sext(c, res, 4);
                         }
                         c->expr.is_float = 0;
                     }
