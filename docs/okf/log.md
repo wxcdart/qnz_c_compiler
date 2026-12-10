@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T14:33:55Z
+timestamp: 2026-12-10T15:20:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2664,3 +2664,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10 — Updated `frontend-and-types.md`
 - Sprint 473: 471's latent OP_LNOT riscv32 backend bug is now fixed (pointer to isa-backends)
+
+## 2026-12-10: Sprint 475 (`vc4.c` integer complex call results)
+- [Frontend and Types](./frontend-and-types.md): record LP64 64-bit integer complex arithmetic and return component conversions, differential regression, and remaining cases.

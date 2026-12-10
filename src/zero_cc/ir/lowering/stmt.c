@@ -2180,12 +2180,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             size_t ret_csz = cur_fn2->return_type.size ? cur_fn2->return_type.size : ret_esz * 2;
 
             int caddr = TEMP_NONE;
+            TypeInfo *r_ti = ast_node_get_typeinfo(c, ret_expr);
+            const TypeInfo *src_elem = r_ti && r_ti->kind == TYPE_KIND_COMPLEX
+                                       ? r_ti->details.array.base : NULL;
             if (sym && zero_cc_type_is_complex(&sym->type)) {
-                caddr = zc_alloc_temp(c);
-                ir_emit_lea(c, caddr, BE(c)->fp_reg, -sym->stack_offset);
+                caddr = zc_sym_addr(c, sym, 0);
             } else {
                 int cval = lower_expr(c, arena, node->left);
-                TypeInfo *r_ti = ast_node_get_typeinfo(c, ret_expr);
                 bool rhs_is_cx = (r_ti && r_ti->kind == TYPE_KIND_COMPLEX);
                 if (!rhs_is_cx && ret_expr && ret_expr->tag == NODE_IDENT) {
                     ZeroCCGlobalVar *gv = find_global_var(c, ret_expr->s.str);
@@ -2237,6 +2238,39 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 caddr = cval;
             }
 
+            /* Convert the components before the ABI loads. A narrower source
+             * places its imaginary component at its own element width, not
+             * at the destination width. */
+            size_t src_esz = type_size(src_elem);
+            if (!zc_target_is_32bit(c) && !ret_cx_is_fp && type_is_integer(src_elem) && src_esz != ret_esz &&
+                (src_esz == 1 || src_esz == 2 || src_esz == 4 || src_esz == 8)) {
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame += 16;
+                int dst = zc_alloc_temp(c);
+                ir_emit_lea(c, dst, BE(c)->fp_reg, -c->loc.stack_frame);
+                for (int part = 0; part < 2; ++part) {
+                    int sa = caddr, da = dst;
+                    if (part) {
+                        int so = zc_alloc_temp(c), doff = zc_alloc_temp(c);
+                        sa = zc_alloc_temp(c); da = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, so, (int)src_esz);
+                        ir_emit_add(c, sa, caddr, so);
+                        ir_emit_mov_imm(c, doff, (int)ret_esz);
+                        ir_emit_add(c, da, dst, doff);
+                    }
+                    int word = zc_alloc_temp(c);
+                    if (src_esz == 1) ir_emit_load_byte(c, word, sa);
+                    else if (src_esz == 2) ir_emit_load_16(c, word, sa);
+                    else if (src_esz == 4) ir_emit_load_32(c, word, sa);
+                    else ir_emit_deref(c, word, sa);
+                    lower_extend_narrow(c, word, src_elem);
+                    if (ret_esz == 1) ir_emit_store_byte(c, word, da);
+                    else if (ret_esz == 2) ir_emit_store_16(c, word, da);
+                    else if (ret_esz == 4) ir_emit_store_32(c, word, da);
+                    else ir_emit_store_64(c, word, da);
+                }
+                caddr = dst;
+            }
             if (ret_cx_is_fp) {
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)ret_esz);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);

@@ -456,7 +456,13 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     if (is_comparison) {
                         res = type_int(ctx->perm_arena);
                     } else {
-                        res = (lt->kind == TYPE_KIND_COMPLEX) ? (TypeInfo *)lt : (TypeInfo *)rt;
+                        const TypeInfo *le = lt->kind == TYPE_KIND_COMPLEX ? lt->details.array.base : lt;
+                        const TypeInfo *re = rt->kind == TYPE_KIND_COMPLEX ? rt->details.array.base : rt;
+                        if (type_get_target_ptr_size() == 8 && type_is_integer(le) && type_is_integer(re) &&
+                            (type_size(le) == 8 || type_size(re) == 8)) {
+                            res = promote_binary(op, lt, rt, ctx->perm_arena, NULL);
+                        }
+                        if (!res) res = (lt->kind == TYPE_KIND_COMPLEX) ? lt : rt;
                     }
                 } else if (type_is_vector(lt) || type_is_vector(rt)) {
                     const TypeInfo *vec = type_is_vector(lt) ? lt : rt;

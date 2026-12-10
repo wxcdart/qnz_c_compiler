@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 475: on 64-bit targets, widen mixed-width integer complex arithmetic for 64-bit scalar operands and convert mismatched integer complex returns component by component. Fixes the ordinary call-result initialization and assignment in `vc4.c`.
 - Sprint 473: fix asm_emitter OP_LNOT printing x86 testq text for every target and leaving riscv cond-set state stale (bogus sub); it now mirrors the OP_CMP_ZERO + COND_SET(CC_EQ) idiom. Latent (no frontend path emits OP_LNOT today); found by the 466 guard audit
 - Sprint 472: va_arg(ap, _Complex T) on all five ISAs (caller/callee convention fixes on the 32-bit targets, which have no FP stream) + fix zero_rt %g stale-byte emission (sink_emit read a non-NUL-terminated buffer past the formatted length; cross-target-only corruption)
 - Sprint 471: fix _Bool miscompiles: the parser typed _Bool as char so 0/1 normalization never applied; _Bool is now TYPE_BOOL end to end with normalization at every conversion and byte-wide rvalue loads for narrow-stored objects

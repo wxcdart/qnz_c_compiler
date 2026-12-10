@@ -553,6 +553,12 @@ TypeInfo *promote_binary(uint32_t op, const TypeInfo *l, const TypeInfo *r, Aren
                 } else if ((l_base && type_is_floating(l_base) && type_size(l_base) == 4) ||
                            (r_base && type_is_floating(r_base) && type_size(r_base) == 4)) {
                     base = type_float(perm);
+                } else if (type_get_target_ptr_size() == 8 &&
+                           type_is_integer(l_base) && type_is_integer(r_base) &&
+                           (type_size(l_base) == 8 || type_size(r_base) == 8)) {
+                    /* A 64-bit integer operand needs 64-bit components on
+                     * LP64. ILP32 still needs pair arithmetic and a wide ABI. */
+                    base = type_common_arithmetic_type(perm, l_base, r_base);
                 } else {
                     const TypeInfo *cx = lp_cx ? lp : rp;
                     base = (TypeInfo *)cx->details.array.base;
