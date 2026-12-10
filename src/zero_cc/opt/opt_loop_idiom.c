@@ -1,52 +1,16 @@
 /* PASS: loop_idiom   FILE: src/zero_cc/opt/opt_loop_idiom.c
- * Turns a countable loop that fills or copies an array into a memset or
- * memcpy call. Runs at -O2. See the Sprint 232 note below for the shapes.
- * REQUIRES:   a natural loop found by loop_detect; a header test (JE/JNE) to
- *             an exit label; exactly one store in the body (memset) or one
- *             load plus one store (memcpy), with affine addresses of matching
- *             element size.
- * PRESERVES:  the header test stays, so zero-trip and negative-trip loops skip
- *             the call; the counter is set to the bound on exit; the new call
- *             is registered in the lowering call table. One loop is rewritten
- *             per call.
- * REFUSES:    functions with setjmp; code inside memset, memcpy or memmove
- *             (avoids recursion); loops with a call, indirect call, syscall,
- *             clone, asm or setjmp; loops with a conditional or indirect
- *             branch in the body (guarded store); loops whose header holds a
- *             CALL, SYSCALL or RET.
- * ASSUMES:    src and dst of a memcpy do not overlap in a way that changes the
- *             result of a forward element-by-element copy.
- * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ * On x86-64, replace a proven large constant-trip fill or copy with
+ * an inline string operation. Keep any live final counter value.
+ * Restrict the matcher to direct access to fixed internal-linkage arrays;
+ * unknown aliasing, qualified access and noncanonical loops are left alone.
  */
 #include "zero_cc/opt/opt_loop_idiom.h"
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/opt/opt_loop.h"
-#include "zero_cc/opt/opt_profile.h"
-#include "zero_cc/opt/cfg.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/ir/lowering/internal.h"
-
-/* =========================================================================
- * Sprint 232: Loop Idiom Recognition & Memcpy/Memset Synthesis (Tier 4, Item #20)
- *
- * Detects countable scalar loops that initialize or copy memory:
- *   1. Memset idiom:
- *      for (int i = 0; i < n; i++) dst[i] = 0;  (or constant val)
- *      -> Lowered to memset(dst, val, n * elem_size)
- *
- *   2. Memcpy idiom:
- *      for (int i = 0; i < n; i++) dst[i] = src[i];
- *      -> Lowered to memcpy(dst, src, n * elem_size)
- *
- * Safety model:
- *  - Guard against transforming memset/memcpy themselves (infinite recursion).
- *  - Loop header test (counter < bound -> JE L_exit) is retained so 0-trip
- *    and negative-trip loops safely bypass the synthesized call.
- *  - Destination and source addresses must be affine with matching element size.
- *  - Counter variable is committed to bound value upon loop exit.
- * ========================================================================= */
 
 typedef enum {
     IDIOM_NONE = 0,
@@ -58,21 +22,14 @@ typedef struct {
     int H;                  /* Header index */
     int E;                  /* Backedge index */
     int bh_end;             /* Header test terminal (JE/JNE) index */
-    int exit_label;         /* Exit label */
     IdiomKind kind;         /* IDIOM_MEMSET or IDIOM_MEMCPY */
     int elem_size;          /* 1, 2, 4, or 8 bytes */
-    int dest_base_temp;     /* Destination base pointer temp */
     int dest_base_def;      /* In-loop definition index of dest_base (-1 if pre-loop) */
-    int src_base_temp;      /* Source base pointer temp (for memcpy) */
     int src_base_def;       /* In-loop definition index of src_base (-1 if pre-loop) */
-    int val_temp;           /* Value temp (for memset) */
     int64_t val_const;      /* Constant value (if constant) */
-    bool val_is_const;
-    int bound_temp;         /* Bound temp (TEMP_NONE if constant) */
     int64_t bound_const;    /* Constant bound value */
-    bool bound_is_const;
-    int64_t counter_slot;   /* Counter stack slot (0x7FFFFFFF if promoted vreg) */
-    int counter_temp;       /* Counter virtual register */
+    uint32_t counter_temp;  /* Promoted signed int loop counter */
+    bool counter_live;
 } IdiomPlan;
 
 /* Helper: trace temp definition backward within a range */
@@ -86,631 +43,372 @@ static int idiom_find_def(ZeroCCCompiler *c, int start, int end, uint32_t temp) 
     return -1;
 }
 
-/* True when the counter update at upd_idx adds the constant 1. A memset or
- * memcpy rewrite assumes a stride of one element; a loop such as j += i must
- * stay a loop. The stored or added value is traced through in-place
- * sign/zero extensions and copies. */
-static bool idiom_step_is_one(ZeroCCCompiler *c, int lo, int upd_idx) {
-    Instr *u = ir_get(c, upd_idx);
-    if (!u) return false;
-    int def = upd_idx;
-    uint32_t t;
-    if (u->op == OP_MOV_MEM) {
-        t = u->temp_src1;
-        def = idiom_find_def(c, lo, upd_idx - 1, t);
-    } else {
-        t = u->temp_dest;
+/* Trace a value at its use, not just by temp id: the pipeline recycles
+ * temps even within a basic block. Only these conversions preserve a
+ * signed int counter over the proven nonnegative iteration range. */
+static uint32_t idiom_trace(ZeroCCCompiler *c, int lo, int *pos, uint32_t t, bool sext) {
+    while (*pos > lo && t != TEMP_NONE) {
+        int d = idiom_find_def(c, lo, *pos - 1, t);
+        if (d < 0) break;
+        Instr *x = ir_get(c, d);
+        if (x->op != OP_MOV_REG && !(sext && x->op == OP_SEXT32)) break;
+        t = x->temp_src1;
+        *pos = d;
     }
-    for (int hops = 0; hops < 4 && def >= 0; hops++) {
-        Instr *d = ir_get(c, def);
-        if (!d) return false;
-        if (d->op == OP_SEXT32 || d->op == OP_ZEXT32 || d->op == OP_MOV_REG) {
-            uint32_t src = d->op == OP_MOV_REG ? d->temp_src1 : (d->temp_src1 != TEMP_NONE ? d->temp_src1 : d->temp_dest);
-            def = idiom_find_def(c, lo, def - 1, src);
-            continue;
-        }
-        if (d->op != OP_ADD) return false;
-        for (int k = 0; k < 2; k++) {
-            uint32_t o = k ? d->temp_src2 : d->temp_src1;
-            int od = idiom_find_def(c, lo, def - 1, o);
-            Instr *oi = od >= 0 ? ir_get(c, od) : NULL;
-            if (oi && oi->op == OP_MOV_IMM && oi->imm64 == 1) return true;
-        }
-        return false;
-    }
-    (void)t;
-    return false;
+    return t;
 }
 
-/* Helper: check if a temp is invariant across a loop span */
-static bool idiom_temp_is_invariant(ZeroCCCompiler *c, int H, int E, uint32_t temp) {
-    if (temp == TEMP_NONE) return false;
-    for (int i = H; i <= E; i++) {
-        Instr *ins = ir_get(c, i);
-        if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
-        if (ins->temp_dest == temp) return false;
+static bool idiom_const(ZeroCCCompiler *c, int lo, int pos, uint32_t t, int64_t *value) {
+    t = idiom_trace(c, lo, &pos, t, true);
+    int d = idiom_find_def(c, lo, pos - 1, t);
+    if (d < 0 || ir_get(c, d)->op != OP_MOV_IMM || ir_get(c, d)->width) return false;
+    *value = ir_get(c, d)->imm64;
+    return *value >= INT32_MIN && *value <= INT32_MAX;
+}
+
+static bool idiom_counter_ref(ZeroCCCompiler *c, int h, int pos, uint32_t t, uint32_t counter) {
+    return idiom_trace(c, h, &pos, t, true) == counter &&
+           idiom_find_def(c, h, pos - 1, counter) < 0;
+}
+
+/* Restrict the first revived matcher to known arrays, with no alias,
+ * linkage interposition, named section or qualified elements. An arbitrary
+ * pointer (even one with a different temp id) cannot prove non-overlap. */
+static ZeroCCGlobalVar *idiom_array(ZeroCCCompiler *c, int def, int width) {
+    if (def < 0) return NULL;
+    const Instr *x = ir_get(c, def);
+    if (x->op != OP_MOV_GLOBAL) return NULL;
+    ZeroCCGlobalVar *gv = find_global_var(c, (const char *)(intptr_t)x->imm64);
+    if (!gv || !gv->is_static || gv->is_weak || gv->is_tls || gv->alias_target[0] ||
+        gv->section[0] || gv->type.tag != TYPE_ARRAY || !gv->type.base ||
+        (gv->type.is_const || gv->type.is_volatile || gv->type.is_atomic) ||
+        (gv->type.base->is_volatile || gv->type.base->is_atomic) ||
+        !zero_cc_type_is_integer(gv->type.base) || gv->type.base->tag == TYPE_BOOL ||
+        gv->type.base->size != (size_t)width) return NULL;
+    return gv;
+}
+
+static int idiom_base(ZeroCCCompiler *c, int h, int pos, uint32_t t, uint32_t counter, int width) {
+    t = idiom_trace(c, h, &pos, t, false);
+    int a = idiom_find_def(c, h, pos - 1, t);
+    if (a < 0 || ir_get(c, a)->op != OP_ADD || ir_get(c, a)->width) return -1;
+    Instr *sum = ir_get(c, a);
+    for (int swap = 0; swap < 2; ++swap) {
+        uint32_t base = swap ? sum->temp_src2 : sum->temp_src1;
+        uint32_t index = swap ? sum->temp_src1 : sum->temp_src2;
+        int base_use = a, index_use = a;
+        base = idiom_trace(c, h, &base_use, base, false);
+        int bdef = idiom_find_def(c, h, base_use - 1, base);
+        if (!idiom_array(c, bdef, width)) continue;
+        if (width != 1) {
+            index = idiom_trace(c, h, &index_use, index, false);
+            int shift = idiom_find_def(c, h, index_use - 1, index);
+            if (shift < 0) continue;
+            Instr *sh = ir_get(c, shift);
+            int64_t k;
+            if (sh->op != OP_SHL || sh->width || !idiom_const(c, h, shift, sh->temp_src2, &k) ||
+                k != (width == 2 ? 1 : width == 4 ? 2 : 3)) continue;
+            index = sh->temp_src1;
+            index_use = shift;
+        }
+        if (idiom_counter_ref(c, h, index_use, index, counter)) return bdef;
+    }
+    return -1;
+}
+
+static bool idiom_branch_or_label(const Instr *x) {
+    return ir_op_has_flags(x->op, IR_OPF_JMP | IR_OPF_CBRANCH | IR_OPF_RET | IR_OPF_LABEL);
+}
+
+static int idiom_preheader_start(ZeroCCCompiler *c, int h) {
+    int lo = h - 1;
+    while (lo >= 0 && !idiom_branch_or_label(ir_get(c, lo))) --lo;
+    return lo + 1;
+}
+
+static bool idiom_init(ZeroCCCompiler *c, int h, uint32_t counter) {
+    int lo = idiom_preheader_start(c, h);
+    int64_t value;
+    return idiom_const(c, lo, h, counter, &value) && value == 0;
+}
+
+static int idiom_previous(ZeroCCCompiler *c, int p) {
+    while (--p >= 0 && (ir_get(c, p)->op == OP_NOP || ir_get(c, p)->op == OP_DEAD)) {}
+    return p;
+}
+
+/* Require a signed int counter compared with a positive constant. */
+static bool idiom_header(ZeroCCCompiler *c, IdiomPlan *p) {
+    int h = p->H, branch = h + 1;
+    for (; branch < p->E; ++branch) {
+        Opcode op = ir_get(c, branch)->op;
+        if (op == OP_JE) break;
+        if (op != OP_NOP && op != OP_DEAD && op != OP_MOV_REG && op != OP_MOV &&
+            op != OP_MOV_IMM && op != OP_SEXT32 && op != OP_CMP && op != OP_COND_SET) return false;
+    }
+    if (branch >= p->E) return false;
+    int cs = idiom_previous(c, branch), cmp = idiom_previous(c, cs);
+    if (cmp <= h) return false;
+    Instr *b = ir_get(c, branch), *s = ir_get(c, cs), *m = ir_get(c, cmp);
+    if (s->op != OP_COND_SET || s->cond != CC_LT || m->op != OP_CMP || m->cond ||
+        b->temp_src1 != s->temp_dest)
+        return false;
+    p->bh_end = branch;
+    int exit = p->E + 1;
+    while (exit < (int)ir_get_count(c) && (ir_get(c, exit)->op == OP_DEAD || ir_get(c, exit)->op == OP_NOP)) ++exit;
+    if (exit == (int)ir_get_count(c) || ir_get(c, exit)->op != OP_LABEL || ir_get(c, exit)->label_idx != b->label_idx)
+        return false;
+    int idx = idiom_find_def(c, h, cmp - 1, m->temp_src1);
+    if (idx < 0 || ir_get(c, idx)->op != OP_SEXT32) return false;
+    int use = cmp;
+    p->counter_temp = idiom_trace(c, h, &use, m->temp_src1, true);
+    if (!zc_temp_is_user(p->counter_temp) ||
+        idiom_find_def(c, h, cmp - 1, p->counter_temp) >= 0 || !idiom_init(c, h, p->counter_temp)) return false;
+    if (m->temp_src2 == m->temp_src1 || m->temp_src2 == s->temp_dest) return false;
+    int lo = idiom_preheader_start(c, h), bound_use = cmp;
+    uint32_t bound_temp = m->temp_src2;
+    for (;;) {
+        int d = idiom_find_def(c, lo, bound_use - 1, bound_temp);
+        if (d < 0) return false;
+        /* A preheader value must survive the backedge until its first use.
+         * This also applies to each root of a copy or extension chain. */
+        if (d < h && idiom_find_def(c, h, p->E - 1, bound_temp) >= 0) return false;
+        Instr *x = ir_get(c, d);
+        if (x->op == OP_MOV_IMM && !x->width) {
+            p->bound_const = x->imm64;
+            break;
+        }
+        if (x->op != OP_MOV_REG && x->op != OP_SEXT32) return false;
+        bound_use = d;
+        bound_temp = x->temp_src1;
+    }
+    if (p->bound_const <= 0 || p->bound_const > INT32_MAX) return false;
+    /* Every header instruction must be pure so we can drop the test. */
+    for (int i = h + 1; i < cmp; ++i) {
+        Instr *x = ir_get(c, i);
+        if (x->op == OP_MOV || x->op == OP_CMP || x->op == OP_COND_SET) return false;
     }
     return true;
 }
 
-/* Helper: extract base pointer and scale from an address temporary */
-static bool idiom_analyze_addr(ZeroCCCompiler *c, int H, int pos, int addr_temp,
-                               int counter_temp, int64_t counter_slot,
-                               int *out_base_temp, int *out_base_def, int *out_elem_size) {
-    if (addr_temp == TEMP_NONE || pos <= H) return false;
-
-    int def = idiom_find_def(c, H, pos - 1, (uint32_t)addr_temp);
-    if (def < 0) return false;
-    Instr *ins = ir_get(c, def);
-    if (!ins) return false;
-
-    if (ins->op == OP_ADD) {
-        uint32_t op1 = ins->temp_src1;
-        uint32_t op2 = ins->temp_src2;
-
-        /* One operand should be the base pointer, the other the offset */
-        for (int pass = 0; pass < 2; pass++) {
-            uint32_t cand_base = (pass == 0) ? op1 : op2;
-            uint32_t cand_off = (pass == 0) ? op2 : op1;
-
-            /* Check if cand_base is invariant */
-            bool base_ok = false;
-            int base_def = idiom_find_def(c, H, def - 1, cand_base);
-            if (base_def < 0) {
-                base_ok = idiom_temp_is_invariant(c, H, pos, cand_base);
-            } else {
-                Instr *bi = ir_get(c, base_def);
-                if (bi && (bi->op == OP_MOV || bi->op == OP_LEA || bi->op == OP_LEA_RIP || bi->op == OP_MOV_GLOBAL)) {
-                    base_ok = true;
-                }
-            }
-            if (!base_ok) continue;
-
-            /* Check if cand_off matches counter (with optional SHL) */
-            int elem_size = 1;
-            uint32_t off_var = cand_off;
-            int curr_pos = def;
-            bool matches_counter = false;
-
-            while (curr_pos > H) {
-                if (counter_temp >= 0 && (int)off_var == counter_temp) {
-                    matches_counter = true;
-                    break;
-                }
-                int off_def = idiom_find_def(c, H, curr_pos - 1, off_var);
-                if (off_def < 0) break;
-                Instr *oi = ir_get(c, off_def);
-                if (!oi) break;
-                if (oi->op == OP_MOV && counter_slot != 0x7FFFFFFF &&
-                    (oi->imm64 == counter_slot || oi->imm == (int16_t)counter_slot)) {
-                    matches_counter = true;
-                    break;
-                }
-                if (oi->op == OP_SHL) {
-                    int sh_def = (oi->temp_src2 != TEMP_NONE) ? idiom_find_def(c, H, off_def - 1, oi->temp_src2) : -1;
-                    Instr *sh_val = (sh_def >= 0) ? ir_get(c, sh_def) : NULL;
-                    int64_t sh = -1;
-                    if (sh_val && sh_val->op == OP_MOV_IMM) sh = sh_val->imm64;
-                    if (sh == 1) elem_size = 2;
-                    else if (sh == 2) elem_size = 4;
-                    else if (sh == 3) elem_size = 8;
-                    else break;
-                    off_var = oi->temp_src1;
-                    curr_pos = off_def;
-                } else if (oi->op == OP_SEXT32 || oi->op == OP_ZEXT32 || oi->op == OP_MOV_REG) {
-                    off_var = oi->temp_src1;
-                    curr_pos = off_def;
-                } else {
-                    break;
-                }
-            }
-
-            if (matches_counter) {
-                *out_base_temp = (int)cand_base;
-                *out_base_def = base_def;
-                *out_elem_size = elem_size;
-                return true;
-            }
-        }
+static bool idiom_step(ZeroCCCompiler *c, const IdiomPlan *p, int store) {
+    int last = idiom_previous(c, p->E);
+    if (last <= store) return false;
+    Instr *tail = ir_get(c, last);
+    if (tail->op != OP_MOV_REG || tail->temp_dest != (uint32_t)p->counter_temp) return false;
+    int use = last;
+    uint32_t step = idiom_trace(c, p->bh_end + 1, &use, tail->temp_src1, true);
+    int i = idiom_find_def(c, p->bh_end + 1, use - 1, step);
+    if (i <= store || ir_get(c, i)->op != OP_ADD || ir_get(c, i)->width) return false;
+    Instr *add = ir_get(c, i);
+    for (int swap = 0; swap < 2; ++swap) {
+        uint32_t ctr = swap ? add->temp_src2 : add->temp_src1;
+        uint32_t inc = swap ? add->temp_src1 : add->temp_src2;
+        int64_t one;
+        if (!idiom_counter_ref(c, p->H, i, ctr, p->counter_temp)) continue;
+        int use = i, lo = idiom_preheader_start(c, p->H);
+        uint32_t root = idiom_trace(c, lo, &use, inc, true);
+        int d = idiom_find_def(c, lo, use - 1, root);
+        if (d < p->H && (use != i || idiom_find_def(c, p->H, p->E - 1, inc) >= 0)) continue;
+        if (idiom_const(c, lo, i, inc, &one) && one == 1) return true;
     }
-
     return false;
 }
 
-/* Helper: determine if two base pointers are distinct objects */
-static bool idiom_bases_are_distinct(ZeroCCCompiler *c, int src_base, int src_base_def,
-                                     int dest_base, int dest_base_def) {
-    if (src_base_def >= 0 && dest_base_def >= 0 && src_base_def != dest_base_def) {
-        Instr *bsrc = ir_get(c, src_base_def);
-        Instr *bdst = ir_get(c, dest_base_def);
-        if (bsrc && bdst) {
-            if (bsrc->op == OP_MOV && bdst->op == OP_MOV) {
-                return (bsrc->imm64 != bdst->imm64);
+/* All iteration-carried values must be redefined before use in the next
+ * iteration, except the proven counter. IR IDs are recycled: a new write
+ * kills the old value on a straight-line path, not after a branch. */
+static bool idiom_used_before_def(ZeroCCCompiler *c, uint32_t t, int start, int end,
+                                  bool straight) {
+    for (int i = start; i < end; ++i) {
+        Instr *x = ir_get(c, i);
+        if (x->op == OP_NOP || x->op == OP_DEAD) continue;
+        if (x->temp_src1 == t || x->temp_src2 == t) return true;
+        if (!straight && idiom_branch_or_label(x)) {
+            /* Once control flow diverges there is no single killing def. */
+            for (int j = i + 1; j < end; ++j) {
+                Instr *y = ir_get(c, j);
+                if (y->op != OP_DEAD && y->op != OP_NOP && (y->temp_src1 == t || y->temp_src2 == t))
+                    return true;
             }
-            if (bsrc->op == OP_LEA && bdst->op == OP_LEA) {
-                return (bsrc->imm64 != bdst->imm64);
-            }
-            return (bsrc->op != bdst->op);
-        }
-    }
-    return (src_base != dest_base);
-}
-
-/* Analyze a loop candidate for memset or memcpy idioms */
-static bool idiom_analyze_loop(ZeroCCCompiler *c, LoopInfo *loop, IdiomPlan *plan) {
-    int H = loop->header_idx;
-    int E = loop->exit_idx;
-    int count = (int)ir_get_count(c);
-    if (H < 0 || E < 0 || E >= count || E <= H) return false;
-
-    memset(plan, 0, sizeof(*plan));
-    plan->H = H;
-    plan->E = E;
-    plan->counter_slot = 0x7FFFFFFF;
-    plan->counter_temp = -1;
-    plan->bound_temp = TEMP_NONE;
-    plan->dest_base_def = -1;
-    plan->src_base_def = -1;
-
-    /* Do not optimize memset/memcpy themselves */
-    ZeroCCFunction *cur_fn = zero_cc_get_current_fn(c);
-    if (cur_fn && (strcmp(cur_fn->name, "memset") == 0 ||
-                   strcmp(cur_fn->name, "memcpy") == 0 ||
-                   strcmp(cur_fn->name, "memmove") == 0)) {
-        return false;
-    }
-
-    /* Step 1: Find header branch terminal (JE/JNE) */
-    int bh_end = -1;
-    for (int i = H + 1; i <= E; i++) {
-        Instr *ins = ir_get(c, i);
-        if (!ins) continue;
-        if (ins->op == OP_JE || ins->op == OP_JNE) {
-            bh_end = i;
-            plan->exit_label = (int)ins->label_idx;
-            break;
-        }
-        if (ins->op == OP_CALL || ins->op == OP_SYSCALL || ins->op == OP_RET) return false;
-    }
-    if (bh_end < 0) return false;
-    plan->bh_end = bh_end;
-
-    /* Step 2: Find comparison (CMP) and condition (COND_SET) */
-    int cmp_idx = -1;
-    int cs_idx = -1;
-    for (int i = bh_end - 1; i > H; i--) {
-        Instr *ins = ir_get(c, i);
-        if (!ins) continue;
-        if (ins->op == OP_COND_SET && cs_idx < 0) cs_idx = i;
-        if (ins->op == OP_CMP && cmp_idx < 0) { cmp_idx = i; break; }
-    }
-    if (cmp_idx < 0 || cs_idx < 0) return false;
-
-    Instr *cm = ir_get(c, cmp_idx);
-    Instr *cs = ir_get(c, cs_idx);
-    if (!cm || !cs) return false;
-
-    /* Identify counter and bound from CMP operands */
-    uint32_t op1 = cm->temp_src1;
-    uint32_t op2 = cm->temp_src2;
-
-    /* Find counter update in backedge block */
-    int64_t counter_slot = 0x7FFFFFFF;
-    int counter_temp = -1;
-    for (int i = E - 1; i > bh_end; i--) {
-        Instr *ins = ir_get(c, i);
-        if (!ins) continue;
-        if (ins->op == OP_MOV_MEM) {
-            counter_slot = ins->imm64 ? ins->imm64 : ins->imm;
-            break;
-        }
-        if (ins->op == OP_ADD && (int)ins->temp_dest == (int)op1) {
-            counter_temp = (int)ins->temp_dest;
-            break;
-        }
-    }
-    plan->counter_slot = counter_slot;
-    plan->counter_temp = counter_temp;
-    if (counter_slot != 0x7FFFFFFF || counter_temp >= 0) {
-        int upd = -1;
-        for (int i = E - 1; i > bh_end; i--) {
-            Instr *ins = ir_get(c, i);
-            if (!ins) continue;
-            if (ins->op == OP_MOV_MEM || (ins->op == OP_ADD && (int)ins->temp_dest == counter_temp)) { upd = i; break; }
-        }
-        if (upd < 0 || !idiom_step_is_one(c, bh_end + 1, upd)) return false;
-    }
-
-    /* Check whether op1 or op2 traces to counter */
-    bool op1_is_counter = false;
-    if (counter_temp >= 0 && (int)op1 == counter_temp) {
-        op1_is_counter = true;
-    } else if (counter_slot != 0x7FFFFFFF) {
-        /* Trace op1 backward to see if it loaded from counter_slot */
-        int cur = cmp_idx;
-        uint32_t trace_v = op1;
-        while (cur > H) {
-            int d = idiom_find_def(c, H, cur - 1, trace_v);
-            if (d < 0) break;
-            Instr *di = ir_get(c, d);
-            if (!di) break;
-            if (di->op == OP_MOV && (di->imm64 == counter_slot || di->imm == (int16_t)counter_slot)) {
-                op1_is_counter = true;
-                break;
-            }
-            if (di->op == OP_SEXT32 || di->op == OP_ZEXT32 || di->op == OP_MOV_REG) {
-                trace_v = di->temp_src1;
-                cur = d;
-            } else {
-                break;
-            }
-        }
-    }
-    if (!op1_is_counter && counter_temp < 0 && counter_slot == 0x7FFFFFFF) {
-        /* Default: in a canonical loop (i < bound), op1 is counter */
-        op1_is_counter = true;
-    }
-
-    /* Bound detection */
-    uint32_t bound_op = op1_is_counter ? op2 : op1;
-    int bound_def = idiom_find_def(c, 0, cmp_idx - 1, bound_op);
-    if (bound_def >= 0) {
-        Instr *bi = ir_get(c, bound_def);
-        if (bi && bi->op == OP_MOV_IMM) {
-            plan->bound_is_const = true;
-            plan->bound_const = bi->imm64;
-        } else {
-            plan->bound_temp = (int)bound_op;
-        }
-    } else {
-        plan->bound_temp = (int)bound_op;
-    }
-
-    /* Step 3: Scan loop body for single store (memset) or load + store (memcpy) */
-    int store_idx = -1;
-    int load_idx = -1;
-    int store_count = 0;
-    int load_count = 0;
-
-    for (int i = bh_end + 1; i < E; i++) {
-        Instr *ins = ir_get(c, i);
-        if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
-
-        if (ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
-            ins->op == OP_SYSCALL || ins->op == OP_CLONE ||
-            ins->op == OP_ASM || ins->op == OP_SETJMP) {
             return false;
         }
-
-        /* A conditional branch in the body means the store (or load) is
-         * guarded: `for (...) if (c) a[i] = 0;` is not a memset/memcpy. */
-        if (ins->op == OP_JE || ins->op == OP_JNE || ins->op == OP_JL ||
-            ins->op == OP_JLE || ins->op == OP_JG || ins->op == OP_JCOND ||
-            ins->op == OP_JMP_INDIRECT) {
-            return false;
-        }
-
-        bool is_store = (ins->op == OP_STORE_BYTE || ins->op == OP_STORE_16 ||
-                         ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
-                         ins->op == OP_STORE64 || ins->op == OP_FSTORE ||
-                         ins->op == OP_VSTORESS || ins->op == OP_VSTORESD);
-
-        bool is_load = (ins->op == OP_LOAD_BYTE || ins->op == OP_LOAD_16 ||
-                        ins->op == OP_LOAD_32 || ins->op == OP_LOAD64 ||
-                        ins->op == OP_FLOAD || ins->op == OP_VLOADSS ||
-                        ins->op == OP_VLOADSD ||
-                        /* a second, differently encoded read (d[i >> 3]) means the body
-                         * is a computation, not a plain copy */
-                        ins->op == OP_DEREF);
-
-        if (is_store) {
-            store_idx = i;
-            store_count++;
-        }
-        if (is_load) {
-            load_idx = i;
-            load_count++;
-        }
+        if (x->temp_dest == t && !ir_op_has_flags(x->op, IR_OPF_CALL)) return false;
     }
-
-    if (store_count != 1) return false;
-
-    Instr *st = ir_get(c, store_idx);
-    bool is_int_store = (st->op == OP_STORE_BYTE || st->op == OP_STORE_16 ||
-                         st->op == OP_STORE_32 || st->op == OP_STORE_64 ||
-                         st->op == OP_STORE64);
-    uint32_t dest_addr = is_int_store ? st->temp_src2 : st->temp_src1;
-    uint32_t val_stored = is_int_store ? st->temp_src1 : st->temp_src2;
-
-    int dest_base = -1;
-    int dest_base_def = -1;
-    int dest_elem_size = 1;
-    if (st->op == OP_STORE_16) dest_elem_size = 2;
-    else if (st->op == OP_STORE_32 || st->op == OP_VSTORESS) dest_elem_size = 4;
-    else if (st->op == OP_STORE_64 || st->op == OP_STORE64 || st->op == OP_FSTORE || st->op == OP_VSTORESD) dest_elem_size = 8;
-
-    int analyzed_size = 1;
-    if (!idiom_analyze_addr(c, H, store_idx, (int)dest_addr, counter_temp, counter_slot,
-                            &dest_base, &dest_base_def, &analyzed_size)) {
-        return false;
-    }
-    if (analyzed_size > dest_elem_size) dest_elem_size = analyzed_size;
-    plan->elem_size = dest_elem_size;
-    plan->dest_base_temp = dest_base;
-    plan->dest_base_def = dest_base_def;
-
-    /* Check for Memcpy idiom */
-    if (load_count == 1 && load_idx >= 0) {
-        Instr *ld = ir_get(c, load_idx);
-        bool val_matches = false;
-        if (ld) {
-            uint32_t v_curr = val_stored;
-            if (v_curr == (uint32_t)ld->temp_dest) {
-                val_matches = true;
-            } else {
-                while (v_curr != TEMP_NONE && v_curr != (uint32_t)ld->temp_dest) {
-                    int v_def = idiom_find_def(c, H, store_idx - 1, v_curr);
-                    if (v_def < 0 || v_def <= load_idx) break;
-                    Instr *vi = ir_get(c, v_def);
-                    if (!vi) break;
-                    if (vi->op == OP_SEXT8 || vi->op == OP_SEXT16 || vi->op == OP_SEXT32 ||
-                        vi->op == OP_ZEXT8 || vi->op == OP_ZEXT16 || vi->op == OP_ZEXT32 ||
-                        vi->op == OP_MOV_REG) {
-                        v_curr = vi->temp_src1;
-                        if (v_curr == (uint32_t)ld->temp_dest) {
-                            val_matches = true;
-                            break;
-                        }
-                    } else {
-                        break;
-                    }
-                }
-            }
-        }
-        if (val_matches) {
-            /* Temps are reused (not SSA): the stored temp only holds the loaded value if
-             * nothing between the load and the store overwrote it with something else
-             * (other than an extension/copy of itself). */
-            for (int i = load_idx + 1; i < store_idx; i++) {
-                Instr *mi = ir_get(c, i);
-                if (!mi || mi->op == OP_DEAD || mi->op == OP_NOP) continue;
-                if (mi->temp_dest != (uint32_t)ld->temp_dest) continue;
-                bool self_ext = (mi->op == OP_SEXT8 || mi->op == OP_SEXT16 || mi->op == OP_SEXT32 ||
-                                 mi->op == OP_ZEXT8 || mi->op == OP_ZEXT16 || mi->op == OP_ZEXT32 ||
-                                 mi->op == OP_MOV_REG) && mi->temp_src1 == (uint32_t)ld->temp_dest;
-                if (!self_ext) { val_matches = false; break; }
-            }
-        }
-        if (val_matches) {
-            /* The load must read elements of the same width the store
-             * writes: a widening or narrowing copy (e.g. `short d[N];
-             * char s[N]; d[i] = s[i];`) is per-element conversion, not a
-             * byte copy, and memcpy would pack the source bytes
-             * contiguously and over-read (c-torture pr51933). */
-            int ld_elem_size = 1;
-            if (ld->op == OP_LOAD_16) ld_elem_size = 2;
-            else if (ld->op == OP_LOAD_32 || ld->op == OP_VLOADSS) ld_elem_size = 4;
-            else if (ld->op == OP_LOAD64 || ld->op == OP_FLOAD || ld->op == OP_VLOADSD) ld_elem_size = 8;
-            if (ld_elem_size != dest_elem_size) return false;
-            int src_base = -1;
-            int src_base_def = -1;
-            int src_elem_size = 1;
-            if (!idiom_analyze_addr(c, H, load_idx, (int)ld->temp_src1, counter_temp, counter_slot,
-                                    &src_base, &src_base_def, &src_elem_size)) {
-                return false;
-            }
-            if (idiom_bases_are_distinct(c, src_base, src_base_def, dest_base, dest_base_def)) {
-                plan->kind = IDIOM_MEMCPY;
-                plan->src_base_temp = src_base;
-                plan->src_base_def = src_base_def;
-                return true;
-            }
-        }
-    }
-
-    /* Check for Memset idiom */
-    if (load_count == 0) {
-        int val_def = idiom_find_def(c, 0, store_idx - 1, val_stored);
-        if (plan->elem_size == 1) {
-            if (val_def >= 0) {
-                Instr *vi = ir_get(c, val_def);
-                if (vi && vi->op == OP_MOV_IMM) {
-                    plan->kind = IDIOM_MEMSET;
-                    plan->val_is_const = true;
-                    plan->val_const = vi->imm64;
-                    plan->val_temp = (int)val_stored;
-                    return true;
-                }
-            }
-            if (idiom_temp_is_invariant(c, H, E, val_stored)) {
-                plan->kind = IDIOM_MEMSET;
-                plan->val_is_const = false;
-                plan->val_temp = (int)val_stored;
-                return true;
-            }
-        } else {
-            /* Multi-byte elements (int, double, etc.) can only use memset if filling with 0 */
-            if (val_def >= 0) {
-                Instr *vi = ir_get(c, val_def);
-                if (vi && vi->op == OP_MOV_IMM && vi->imm64 == 0) {
-                    plan->kind = IDIOM_MEMSET;
-                    plan->val_is_const = true;
-                    plan->val_const = 0;
-                    plan->val_temp = (int)val_stored;
-                    return true;
-                }
-            }
-        }
-    }
-
     return false;
 }
 
-/* Ensure helper functions are registered in the compiler symbol table */
-static void idiom_ensure_fn_declared(ZeroCCCompiler *c, const char *name) {
-    if (!zero_cc_find_function(c, name) && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
-        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
-        memset(fn, 0, sizeof(*fn));
-        snprintf(fn->name, sizeof(fn->name), "%s", name);
-        fn->is_prototype = true;
-        fn->is_external = true;
+static bool idiom_check_live(ZeroCCCompiler *c, IdiomPlan *p) {
+    int end = (int)ir_get_count(c);
+    int exit_body = p->E + 1;
+    while (exit_body < end && (ir_get(c, exit_body)->op == OP_LABEL ||
+           ir_get(c, exit_body)->op == OP_NOP || ir_get(c, exit_body)->op == OP_DEAD)) ++exit_body;
+    p->counter_live = idiom_used_before_def(c, p->counter_temp, exit_body, end, false);
+    for (int i = p->H + 1; i < p->E; ++i) {
+        Instr *x = ir_get(c, i);
+        uint32_t t = x->temp_dest;
+        if (x->op == OP_NOP || x->op == OP_DEAD || t == TEMP_NONE || t == p->counter_temp) continue;
+        /* Keep no loop-carried temp or live-out except the proven counter. */
+        if (i > p->bh_end && idiom_used_before_def(c, t, p->H + 1, i, true)) return false;
+        if (idiom_used_before_def(c, t, exit_body, end, false)) return false;
     }
+    return true;
 }
 
-
-static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *plan) {
-    int count = (int)ir_get_count(c);
-    int E = plan->E;
-    int bh_end = plan->bh_end;
-
-    idiom_ensure_fn_declared(c, (plan->kind == IDIOM_MEMCPY) ? "memcpy" : "memset");
-
-    IRArena new_arena;
-    ir_arena_init(&new_arena, (size_t)(count + 32));
-
-    /* Pass 1: Copy instructions up to and including the loop test (bh_end) */
-    for (int i = 0; i <= bh_end; i++) {
-        ir_arena_emit(&new_arena, *ir_get(c, i));
+/* IR loads/stores are not yet reliably marked volatile, including casts
+ * of an ordinary array to volatile element pointers. Fail closed when the
+ * preprocessed source is unavailable or contains such a qualifier. Only
+ * scan after a rare loop candidate passes the cheaper checks. */
+static bool idiom_unqualified_source(const ZeroCCCompiler *c) {
+    if (c->lto_mode || !c->lex.tokens || !c->lex.token_count) return false;
+    for (size_t i = 0; i < c->lex.token_count; ++i) {
+        const ZeroCCToken *t = &c->lex.tokens[i];
+        if (t->type == TK_VOLATILE || t->type == TK_ATOMIC ||
+            (t->type == TK_IDENT && strcmp(t->str_val, "__volatile") == 0)) return false;
     }
+    return true;
+}
 
-    /* Pass 2: In the then-block, emit base pointer loads if they were defined in-loop */
-    int dest_base_for_call = plan->dest_base_temp;
-    if (plan->dest_base_def >= 0) {
-        Instr *bdef = ir_get(c, plan->dest_base_def);
-        int dest_arg = zc_alloc_temp(c);
-        zc_temp_tag_set(c, dest_arg, ZC_TAG_PTR);
-        Instr new_ins = *bdef;
-        new_ins.temp_dest = dest_arg;
-        ir_arena_emit(&new_arena, new_ins);
-        dest_base_for_call = dest_arg;
+static bool idiom_analyze_loop(ZeroCCCompiler *c, const LoopInfo *loop, IdiomPlan *p) {
+    *p = (IdiomPlan){.H = loop->header_idx, .E = loop->exit_idx};
+    if (loop->side_entry || p->H < 0 || p->E <= p->H || p->E - p->H > 64 ||
+        p->E >= (int)ir_get_count(c)) return false;
+    Instr *header = ir_get(c, p->H), *back = ir_get(c, p->E);
+    if (header->op != OP_LABEL || back->op != OP_JMP || back->label_idx != header->label_idx ||
+        !idiom_header(c, p)) return false;
+    /* Physical-register definitions and masked/offset memory accesses are
+     * not part of the scalar loop shape. */
+    int load = -1, store = -1, load_width = 0;
+    for (int i = p->bh_end + 1; i < p->E; ++i) {
+        Instr *x = ir_get(c, i);
+        if (x->op == OP_NOP || x->op == OP_DEAD) continue;
+        if (x->temp_dest != TEMP_NONE && !zc_temp_is_user(x->temp_dest)) return false;
+        if (x->temp_dest == p->counter_temp && i != idiom_previous(c, p->E)) return false;
+        switch (x->op) {
+            case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64:
+                if (store >= 0 || x->imm64 || x->imm) return false;
+                store = i;
+                p->elem_size = x->op == OP_STORE_BYTE ? 1 : x->op == OP_STORE_16 ? 2 : x->op == OP_STORE_32 ? 4 : 8;
+                break;
+            case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32: case OP_DEREF:
+                if (load >= 0 || store >= 0 || x->imm64 || x->imm) return false;
+                load = i;
+                load_width = x->op == OP_LOAD_BYTE ? 1 : x->op == OP_LOAD_16 ? 2 : x->op == OP_LOAD_32 ? 4 : 8;
+                break;
+            case OP_MOV_IMM: case OP_MOV_REG: case OP_MOV_GLOBAL: case OP_ADD: case OP_SHL:
+            case OP_SEXT8: case OP_SEXT16: case OP_SEXT32: case OP_ZEXT8: case OP_ZEXT16: case OP_ZEXT32:
+            case OP_LABEL:
+                break;
+            default: return false;
+        }
     }
-
-    int src_base_for_call = plan->src_base_temp;
-    if (plan->kind == IDIOM_MEMCPY && plan->src_base_def >= 0) {
-        Instr *sdef = ir_get(c, plan->src_base_def);
-        int src_arg = zc_alloc_temp(c);
-        zc_temp_tag_set(c, src_arg, ZC_TAG_PTR);
-        Instr new_s_ins = *sdef;
-        new_s_ins.temp_dest = src_arg;
-        ir_arena_emit(&new_arena, new_s_ins);
-        src_base_for_call = src_arg;
+    if (store < 0 || !idiom_step(c, p, store) || !idiom_check_live(c, p)) return false;
+    Instr *s = ir_get(c, store);
+    p->dest_base_def = idiom_base(c, p->H, store, s->temp_src2, p->counter_temp, p->elem_size);
+    if (p->dest_base_def < 0) return false;
+    ZeroCCGlobalVar *dst = idiom_array(c, p->dest_base_def, p->elem_size);
+    /* Skip small loops and do not widen the known address footprint. */
+    uint64_t bytes = (uint64_t)p->bound_const * p->elem_size;
+    if (bytes < 128 || bytes > dst->size) return false;
+    if (dst->type.is_const || dst->type.base->is_const) return false;
+    if (load >= 0) {
+        Instr *l = ir_get(c, load);
+        int use = store;
+        uint32_t t = s->temp_src1;
+        for (;;) {
+            int d = idiom_find_def(c, p->bh_end + 1, use - 1, t);
+            if (d == load) break;
+            if (d < load) return false;
+            Instr *x = ir_get(c, d);
+            if (x->op != OP_MOV_REG && x->op != OP_SEXT32 && x->op != OP_ZEXT32 &&
+                !(load_width <= 2 && (x->op == OP_SEXT16 || x->op == OP_ZEXT16)) &&
+                !(load_width == 1 && (x->op == OP_SEXT8 || x->op == OP_ZEXT8))) return false;
+            if (load_width == 8 && x->op != OP_MOV_REG) return false;
+            use = d;
+            t = x->temp_src1;
+        }
+        if (load_width != p->elem_size) return false;
+        p->src_base_def = idiom_base(c, p->H, load, l->temp_src1, p->counter_temp, p->elem_size);
+        if (p->src_base_def < 0) return false;
+        ZeroCCGlobalVar *src = idiom_array(c, p->src_base_def, p->elem_size);
+        if (!src || src == dst || bytes > src->size) return false;
+        p->kind = IDIOM_MEMCPY;
+        return true;
     }
+    if (!idiom_const(c, p->H, store, s->temp_src1, &p->val_const) ||
+        (p->elem_size != 1 && p->val_const != 0)) return false;
+    p->kind = IDIOM_MEMSET;
+    return true;
+}
 
-    int bytes_temp = zc_alloc_temp(c);
-    zc_temp_tag_set(c, bytes_temp, ZC_TAG_INT(ZC_TAGW_8));
+/* Reuse the fixed-register inline asm path so both emitters and the
+ * allocator see the same read/write registers and full memory barrier. */
+static void idiom_fixed_arg(ZeroCCCompiler *c, IRArena *ir, int temp, int reg,
+                            bool writes, int width) {
+    size_t slot = c->asm_st.operand_count++;
+    c->asm_st.operand_temps[slot] = temp;
+    c->asm_st.fixed_regs[slot] = reg;
+    ir_arena_emit(ir, (Instr){.op = OP_ASM_ARG, .temp_dest = TEMP_NONE,
+        .temp_src1 = temp, .temp_src2 = TEMP_NONE, .imm = -1, .imm64 = reg,
+        .cond = writes ? ZC_ASM_OP_INOUT_R : ZC_ASM_OP_IN_R, .width = width,
+        .flags_out = 0xFF, .flags_in = 0xFF});
+}
 
-    if (plan->bound_is_const) {
-        int64_t total_bytes = plan->bound_const * plan->elem_size;
-        ir_arena_emit(&new_arena, (Instr){
-            .op = OP_MOV_IMM, .temp_dest = bytes_temp,
-            .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-            .flags_out = 0xFF, .flags_in = 0xFF,
-            .imm = (int16_t)total_bytes, .imm64 = total_bytes
-        });
+static void idiom_imm(IRArena *ir, int temp, int64_t n) {
+    ir_arena_emit(ir, (Instr){.op = OP_MOV_IMM, .temp_dest = temp,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .imm = (int16_t)n,
+        .imm64 = n, .flags_out = 0xFF, .flags_in = 0xFF});
+}
+
+static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *p) {
+    if (c->asm_st.operand_count + 3 > c->asm_st.operand_cap) {
+        if (c->asm_st.operand_count) return false;
+        int *temps = malloc(16 * sizeof(int)), *regs = malloc(16 * sizeof(int));
+        if (!temps || !regs) { free(temps); free(regs); return false; }
+        free(c->asm_st.operand_temps);
+        free(c->asm_st.fixed_regs);
+        c->asm_st.operand_temps = temps;
+        c->asm_st.fixed_regs = regs;
+        c->asm_st.operand_cap = 16;
+    }
+    size_t count = ir_get_count(c);
+    IRArena ir;
+    ir_arena_init(&ir, count + 8);
+    for (int i = 0; i <= p->H; ++i) ir_arena_emit(&ir, *ir_get(c, i));
+    bool copy = p->kind == IDIOM_MEMCPY;
+    int dst = zc_alloc_temp(c), src_or_val = zc_alloc_temp(c), n = zc_alloc_temp(c);
+    zc_temp_tag_set(c, dst, ZC_TAG_PTR);
+    zc_temp_tag_set(c, src_or_val, copy ? ZC_TAG_PTR : ZC_TAG_INT(ZC_TAGW_4));
+    zc_temp_tag_set(c, n, ZC_TAG_INT(ZC_TAGW_8));
+    Instr base = *ir_get(c, p->dest_base_def);
+    base.temp_dest = dst;
+    ir_arena_emit(&ir, base);
+    if (copy) {
+        base = *ir_get(c, p->src_base_def);
+        base.temp_dest = src_or_val;
+        ir_arena_emit(&ir, base);
     } else {
-        if (plan->elem_size == 1) {
-            bytes_temp = plan->bound_temp;
-        } else {
-            int shift = (plan->elem_size == 8) ? 3 : (plan->elem_size == 4) ? 2 : 1;
-            int sh_temp = zc_alloc_temp(c);
-            zc_temp_tag_set(c, sh_temp, ZC_TAG_INT(ZC_TAGW_4));
-            ir_arena_emit(&new_arena, (Instr){
-                .op = OP_MOV_IMM, .temp_dest = sh_temp,
-                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                .flags_out = 0xFF, .flags_in = 0xFF,
-                .imm = (int16_t)shift, .imm64 = shift
-            });
-            ir_arena_emit(&new_arena, (Instr){
-                .op = OP_SHL, .temp_dest = bytes_temp,
-                .temp_src1 = plan->bound_temp, .temp_src2 = sh_temp,
-                .flags_out = 0xFF, .flags_in = 0xFF
-            });
-        }
+        idiom_imm(&ir, src_or_val, (uint8_t)p->val_const);
     }
-
-    if (plan->kind == IDIOM_MEMSET) {
-        int val_arg = plan->val_temp;
-        if (plan->val_is_const) {
-            val_arg = zc_alloc_temp(c);
-            zc_temp_tag_set(c, val_arg, ZC_TAG_INT(ZC_TAGW_4));
-            ir_arena_emit(&new_arena, (Instr){
-                .op = OP_MOV_IMM, .temp_dest = val_arg,
-                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                .flags_out = 0xFF, .flags_in = 0xFF,
-                .imm = (int16_t)plan->val_const, .imm64 = plan->val_const
-            });
-        }
-
-        /* OP_CALL for memset(dest, val, bytes) */
-        ir_arena_emit(&new_arena, (Instr){
-            .op = OP_CALL, .temp_dest = 3,
-            .temp_src1 = dest_base_for_call, .temp_src2 = val_arg,
-            .imm = IR_CALL_ARG01_REG, .imm64 = (int64_t)(intptr_t)"memset",
-            .flags_out = 0xFF, .flags_in = 0xFF
-        });
-        ir_arena_emit(&new_arena, (Instr){
-            .op = OP_CALL_ARG, .temp_dest = TEMP_NONE,
-            .temp_src1 = bytes_temp, .temp_src2 = TEMP_NONE,
-            .cond = 0, .width = 255, .imm = 255,
-            .flags_out = 0xFF, .flags_in = 0xFF
-        });
-    } else if (plan->kind == IDIOM_MEMCPY) {
-        /* OP_CALL for memcpy(dest, src, bytes) */
-        ir_arena_emit(&new_arena, (Instr){
-            .op = OP_CALL, .temp_dest = 3,
-            .temp_src1 = dest_base_for_call, .temp_src2 = src_base_for_call,
-            .imm = IR_CALL_ARG01_REG, .imm64 = (int64_t)(intptr_t)"memcpy",
-            .flags_out = 0xFF, .flags_in = 0xFF
-        });
-        ir_arena_emit(&new_arena, (Instr){
-            .op = OP_CALL_ARG, .temp_dest = TEMP_NONE,
-            .temp_src1 = bytes_temp, .temp_src2 = TEMP_NONE,
-            .cond = 0, .width = 255, .imm = 255,
-            .flags_out = 0xFF, .flags_in = 0xFF
-        });
-    }
-
-    /* Update counter slot upon completion */
-    if (plan->counter_slot != 0x7FFFFFFF) {
-        int fin_temp = plan->bound_temp;
-        if (plan->bound_is_const) {
-            fin_temp = zc_alloc_temp(c);
-            zc_temp_tag_set(c, fin_temp, ZC_TAG_INT(ZC_TAGW_4));
-            ir_arena_emit(&new_arena, (Instr){
-                .op = OP_MOV_IMM, .temp_dest = fin_temp,
-                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                .flags_out = 0xFF, .flags_in = 0xFF,
-                .imm = (int16_t)plan->bound_const, .imm64 = plan->bound_const
-            });
-        }
-        ir_arena_emit(&new_arena, (Instr){
-            .op = OP_MOV_MEM, .temp_dest = TEMP_NONE,
-            .temp_src1 = fin_temp, .temp_src2 = TEMP_NONE,
-            .imm = (int16_t)plan->counter_slot, .imm64 = plan->counter_slot,
-            .flags_out = 0xFF, .flags_in = 0xFF
-        });
-    }
-
-    /* Jump directly to exit label, bypassing the loop body and backedge */
-    ir_arena_emit(&new_arena, (Instr){
-        .op = OP_JMP, .temp_dest = TEMP_NONE,
-        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-        .label_idx = (uint32_t)plan->exit_label,
-        .flags_out = 0xFF, .flags_in = 0xFF
-    });
-
-    /* Copy instructions after loop backedge E */
-    for (int i = E + 1; i < count; i++) {
-        ir_arena_emit(&new_arena, *ir_get(c, i));
-    }
-
+    idiom_imm(&ir, n, p->bound_const * p->elem_size);
+    ir_arena_emit(&ir, (Instr){.op = OP_ASM, .temp_dest = 3,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .cond = 1,
+        .imm64 = (int64_t)(intptr_t)(copy ? "cld; rep movsb" : "cld; rep stosb"),
+        .flags_out = 0xFF, .flags_in = 0xFF});
+    idiom_fixed_arg(c, &ir, dst, 7, true, 64);       /* rdi */
+    idiom_fixed_arg(c, &ir, n, 1, true, 64);         /* rcx */
+    idiom_fixed_arg(c, &ir, src_or_val, copy ? 6 : 0, copy, copy ? 64 : 32);
+    if (p->counter_live) idiom_imm(&ir, p->counter_temp, p->bound_const);
+    for (size_t i = p->E + 1; i < count; ++i) ir_arena_emit(&ir, *ir_get(c, i));
     ir_arena_free(&c->ir.arena);
-    c->ir.arena = new_arena;
+    c->ir.arena = ir;
     return true;
 }
 
 void opt_loop_idiom(ZeroCCCompiler *c) {
-    if (!c || c->lowering.has_setjmp) return;
+    if (!c || c->tgt.isa != ISA_X86_64 || c->is_win64_abi || c->lowering.has_setjmp || c->label_patcher.user_label_count ||
+        c->opts.no_builtin_all || c->opts.sanitize_address || c->opts.sanitize_overflow ||
+        c->opts.sanitize_null || c->opts.sanitize_ptr_overflow || c->opts.profile_generate) return;
 
     LoopAnalysisState state;
     loop_analysis_init(&state);
@@ -722,8 +420,19 @@ void opt_loop_idiom(ZeroCCCompiler *c) {
     }
 
     for (int l = 0; l < state.loop_count; l++) {
+        const LoopInfo *loop = &state.loops[l];
+        bool nested = false;
+        /* The post-loop linear liveness scan is not a proof for outer
+         * backedges. Leave nested loops in their original form. */
+        for (int o = 0; o < state.loop_count; ++o) {
+            const LoopInfo *outer = &state.loops[o];
+            if (o != l && outer->header_idx <= loop->header_idx && outer->exit_idx >= loop->exit_idx)
+                nested = true;
+        }
+        if (nested) continue;
         IdiomPlan plan;
-        if (idiom_analyze_loop(c, &state.loops[l], &plan)) {
+        if (idiom_analyze_loop(c, loop, &plan)) {
+            if (!idiom_unqualified_source(c)) break;
             if (idiom_apply_plan(c, &plan)) {
                 loop_analysis_free(&state);
                 return;

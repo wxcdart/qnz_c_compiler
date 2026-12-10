@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 474: re-enable proven large fixed-trip loop fills and copies on x86-64 SysV via inline string instructions, without libc calls. Other targets, dynamic bounds and unproven aliasing are unchanged from the Sprint 486 safe baseline.
 - Sprint 486: disable legacy loop-to-libc synthesis. Its alias check could turn a defined forward loop over overlapping pointers into `memcpy`, producing the wrong result. Keep the scalar loop pending a proven replacement.
 - Sprint 485: the unevaluated type walker recognizes GNU complex-part operators in `sizeof` and `__alignof__`, returning the part type without evaluating the operand.
 - Sprint 484: zero-extend byte and halfword loads in the raw RISC-V emitter, so unsigned narrow complex parts no longer read as negative. Explicit sign extensions still handle signed parts.

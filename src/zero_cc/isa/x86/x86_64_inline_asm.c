@@ -358,6 +358,12 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
     stmt = asm_skip_ws(stmt);
     if (!*stmt || *stmt == '#' || (stmt[0] == '/' && stmt[1] == '/')) return 0;
 
+    if (strcmp(stmt, "rep movsb") == 0 || strcmp(stmt, "rep stosb") == 0) {
+        me_emit_u8(c, 0xF3);
+        me_emit_u8(c, stmt[4] == 'm' ? 0xA4 : 0xAA);
+        return 0;
+    }
+
     int is_lock = 0;
     if (strncmp(stmt, "lock", 4) == 0 && (stmt[4] == ' ' || stmt[4] == '\t')) {
         is_lock = 1;

@@ -722,6 +722,25 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    # The positive loops must actually lower inline at -O2/-O3. The other
+    # targets and the dynamic/scatter/overlap cases must remain scalar.
+    with tempfile.TemporaryDirectory(prefix="zc_loop_idiom_") as tmp:
+        source = Path(ROOT) / "test" / "isa_qemu" / "62_loop_idiom_proof.c"
+        assembly = os.path.join(tmp, "loops.s")
+        ok = True
+        for target in ("x86-64", "aarch64", "aarch32", "riscv64", "riscv32"):
+            for level in ("-O2", "-O3"):
+                rc, _, _ = run_zerocc(["--target", target, level, "-S", str(source), "-o", assembly])
+                if rc != 0:
+                    ok = False
+                    break
+                with open(assembly) as f:
+                    text = f.read()
+                expected = 1 if target == "x86-64" else 0
+                ok &= text.count("rep stosb") == expected and text.count("rep movsb") == expected
+                ok &= all(name not in text for name in ("memcpy", "memset"))
+        check("loop_idiom_inline_shape", ok, "missing inline loop idiom or unexpected helper call")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

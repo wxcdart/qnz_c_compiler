@@ -2700,3 +2700,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 486 (unsafe legacy loop idioms)
 - Updated [optimization-passes.md](./optimization-passes.md): disable unsafe loop-to-libc synthesis and verify that an overlapping forward copy stays scalar.
+
+## 2026-12-10: Sprint 474 (proven x86-64 loop idioms)
+- Updated [optimization-passes.md](./optimization-passes.md): restore only proven fixed-trip fill and copy idioms on x86-64 SysV after Sprint 486 disabled the unsafe legacy pass.
