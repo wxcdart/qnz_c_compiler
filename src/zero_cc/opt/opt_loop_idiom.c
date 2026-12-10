@@ -86,6 +86,42 @@ static int idiom_find_def(ZeroCCCompiler *c, int start, int end, uint32_t temp) 
     return -1;
 }
 
+/* True when the counter update at upd_idx adds the constant 1. A memset or
+ * memcpy rewrite assumes a stride of one element; a loop such as j += i must
+ * stay a loop. The stored or added value is traced through in-place
+ * sign/zero extensions and copies. */
+static bool idiom_step_is_one(ZeroCCCompiler *c, int lo, int upd_idx) {
+    Instr *u = ir_get(c, upd_idx);
+    if (!u) return false;
+    int def = upd_idx;
+    uint32_t t;
+    if (u->op == OP_MOV_MEM) {
+        t = u->temp_src1;
+        def = idiom_find_def(c, lo, upd_idx - 1, t);
+    } else {
+        t = u->temp_dest;
+    }
+    for (int hops = 0; hops < 4 && def >= 0; hops++) {
+        Instr *d = ir_get(c, def);
+        if (!d) return false;
+        if (d->op == OP_SEXT32 || d->op == OP_ZEXT32 || d->op == OP_MOV_REG) {
+            uint32_t src = d->op == OP_MOV_REG ? d->temp_src1 : (d->temp_src1 != TEMP_NONE ? d->temp_src1 : d->temp_dest);
+            def = idiom_find_def(c, lo, def - 1, src);
+            continue;
+        }
+        if (d->op != OP_ADD) return false;
+        for (int k = 0; k < 2; k++) {
+            uint32_t o = k ? d->temp_src2 : d->temp_src1;
+            int od = idiom_find_def(c, lo, def - 1, o);
+            Instr *oi = od >= 0 ? ir_get(c, od) : NULL;
+            if (oi && oi->op == OP_MOV_IMM && oi->imm64 == 1) return true;
+        }
+        return false;
+    }
+    (void)t;
+    return false;
+}
+
 /* Helper: check if a temp is invariant across a loop span */
 static bool idiom_temp_is_invariant(ZeroCCCompiler *c, int H, int E, uint32_t temp) {
     if (temp == TEMP_NONE) return false;
@@ -275,6 +311,15 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, LoopInfo *loop, IdiomPlan *pla
     }
     plan->counter_slot = counter_slot;
     plan->counter_temp = counter_temp;
+    if (counter_slot != 0x7FFFFFFF || counter_temp >= 0) {
+        int upd = -1;
+        for (int i = E - 1; i > bh_end; i--) {
+            Instr *ins = ir_get(c, i);
+            if (!ins) continue;
+            if (ins->op == OP_MOV_MEM || (ins->op == OP_ADD && (int)ins->temp_dest == counter_temp)) { upd = i; break; }
+        }
+        if (upd < 0 || !idiom_step_is_one(c, bh_end + 1, upd)) return false;
+    }
 
     /* Check whether op1 or op2 traces to counter */
     bool op1_is_counter = false;
