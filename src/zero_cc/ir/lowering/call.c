@@ -1111,8 +1111,45 @@ static void lower_call_cx_word_slot(ZeroCCCompiler *c, int val, int gp_regs_avai
     }
 }
 
+/* Sprint 472: place an 8-byte spill slot as an even-aligned GP
+ * register pair (or 8-byte-aligned stack slot) - the AAPCS32/ILP32
+ * convention for a variadic 8-byte argument on a 32-bit target.
+ * Mirrors the scalar double var-arg path below. */
+static void lower_call_arg32_va_pair(ZeroCCCompiler *c, int32_t slot, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count) {
+    if ((*gp_stream) < gp_regs_avail && ((*gp_stream) & 1)) {
+        int dummy = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, dummy, 0);
+        int_spill_stack_pos[(*int_arg_idx)] = 255;
+        (*gp_stream)++;
+        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+        c->loc.stack_frame += 8;
+        int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+        ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+        (*int_arg_idx)++;
+    }
+    if ((*gp_stream) + 1 < gp_regs_avail) {
+        int_spill_stack_pos[(*int_arg_idx)] = 255;
+        int_spill_offsets[(*int_arg_idx)] = slot;
+        (*gp_stream)++;
+        (*int_arg_idx)++;
+        int_spill_stack_pos[(*int_arg_idx)] = 255;
+        int_spill_offsets[(*int_arg_idx)] = slot - 4;
+        (*gp_stream)++;
+        (*int_arg_idx)++;
+    } else {
+        (*gp_stream) = gp_regs_avail;
+        if ((*stack_arg_count) & 1) (*stack_arg_count)++;
+        int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
+        int_spill_offsets[(*int_arg_idx)] = slot;
+        (*int_arg_idx)++;
+        int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
+        int_spill_offsets[(*int_arg_idx)] = slot - 4;
+        (*int_arg_idx)++;
+    }
+}
+
 /* Sprint 401: C99 complex argument: loads the real and imaginary halves and spills them to the FP or GPR argument streams. Returns true when the argument was handled and the loop advances. */
-static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, ZeroCCFunction **callee_fn, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int param_idx, int *stack_arg_count, int *temp) {
+static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, ZeroCCFunction **callee_fn, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int param_idx, bool is_var_arg, int *stack_arg_count, int *temp) {
     bool param_is_cx = ((*callee_fn) && (param_idx - 1) < (int)(*callee_fn)->param_count &&
                         zero_cc_type_is_complex(&(*callee_fn)->param_types[param_idx - 1]));
     ZeroCCASTNode *cx_an = arg_node;
@@ -1209,7 +1246,35 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 if (read_esz == 4) ir_emit_vloadss(c, (uint32_t)i_val, (uint32_t)la);
                 else ir_emit_vloadsd(c, (uint32_t)i_val, (uint32_t)la);
             }
-            if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
+            if (is_var_arg && zc_target_is_32bit(c) &&
+                zc_target_traits(c)->vararg_floats_in_gpr) {
+                /* Sprint 472: variadic floating complex on AAPCS32/
+                 * ILP32 - the callee's 32-bit va_list has no FP
+                 * stream, so the halves travel in the GP stream.
+                 * _Complex float: one 4-byte word per half (float
+                 * bits, like the psABI composite rule). _Complex
+                 * double: one even-aligned register pair per half,
+                 * like a scalar double var arg. */
+                for (int half = 0; half < 2; half++) {
+                    int hv = (half == 0) ? r_val : i_val;
+                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                    c->loc.stack_frame += 8;
+                    int32_t slot = c->loc.stack_frame;
+                    if (cesz == 4) {
+                        int sa = zc_alloc_temp(c);
+                        ir_emit_lea(c, sa, BE(c)->fp_reg, -slot);
+                        ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)hv);
+                        int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+                        (*gp_stream)++;
+                        int_spill_offsets[(*int_arg_idx)] = slot;
+                        (*int_arg_idx)++;
+                    } else {
+                        ir_emit_fstore(c, (uint32_t)hv, TEMP_NONE, -slot);
+                        lower_call_arg32_va_pair(c, slot, gp_regs_avail, gp_stream, int_arg_idx,
+                                                 int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                    }
+                }
+            } else if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
                 /* psABI: _Complex float travels in ONE FP
                  * slot - the register's low 32 bits hold the
                  * real half and the HIGH 32 bits the
@@ -2800,7 +2865,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * for integer complex. The argument expression lowered to the
                  * ADDRESS of the complex object; load the halves and spill them. */
                 {
-                    if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, &stack_arg_count, &temp)) {
+                    bool arg_is_var_arg = is_callee_variadic && (param_idx > named_params);
+                    if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg, &stack_arg_count, &temp)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }
@@ -2817,7 +2883,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         continue;
                     }
                 }
-                bool is_var_arg = is_callee_variadic && (param_idx > named_params);
+                bool is_var_arg = is_callee_variadic && (param_idx > named_params); /* same value lower_call_arg_complex saw */
 
                 if (c->expr.is_float && zc_target_traits(c)->vararg_floats_in_gpr && is_var_arg) {
                     /* In RISC-V psABI and ARM AAPCS, variadic FP arguments are passed in integer registers/stack. */

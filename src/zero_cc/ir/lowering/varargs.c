@@ -156,6 +156,116 @@ static void zc_va32_read_word(ZeroCCCompiler *c, int addr_gp, int addr_gp_end,
     ir_emit_label(c, end_label);
 }
 
+/* Sprint 472: resolve the address of the next 8-byte unit in a 32-bit
+ * va_list GP stream (register save area first, then the shared
+ * overflow area) with the AAPCS32/ILP32 even-register-pair alignment
+ * rule, advancing the stream past it. Mirrors the scalar 8-byte path
+ * below (Sprint 451). Delivers the unit's ADDRESS in `addr_out` so the
+ * caller can pick its own loads (32-bit pair temps do not survive an
+ * ir_emit_store_64 round-trip). */
+static void zc_va32_unit8_addr(ZeroCCCompiler *c, int addr_gp, int addr_gp_end,
+                               int addr_ovf, int gp_save_bytes, int addr_out) {
+    uint16_t ovf_label = c->ir.next_label++;
+    uint16_t end_label = c->ir.next_label++;
+    int gp_val = zc_alloc_temp(c);
+    ir_emit_deref(c, gp_val, addr_gp);
+    int gp_end_val = zc_alloc_temp(c);
+    ir_emit_deref(c, gp_end_val, addr_gp_end);
+    int t_sz = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, t_sz, gp_save_bytes);
+    int gp_start = zc_alloc_temp(c);
+    ir_emit_sub(c, gp_start, gp_end_val, t_sz);
+    int reg_off = zc_alloc_temp(c);
+    ir_emit_sub(c, reg_off, gp_val, gp_start);
+    int t4_val = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, t4_val, 4);
+    int is_odd = zc_alloc_temp(c);
+    ir_emit_and(c, is_odd, reg_off, t4_val);
+    int gp_aligned = zc_alloc_temp(c);
+    ir_emit_add(c, gp_aligned, gp_val, is_odd);
+    int step8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, step8, 8);
+    int gp_next = zc_alloc_temp(c);
+    ir_emit_add(c, gp_next, gp_aligned, step8);
+    int cond = zc_alloc_temp(c);
+    ir_emit_cmp(c, gp_next, gp_end_val);
+    ir_emit_cond_set(c, cond, CC_LE);
+    ir_emit_je(c, cond, ovf_label);
+    int z0a = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, z0a, 0);
+    ir_emit_add(c, addr_out, gp_aligned, z0a);
+    ir_emit_store_32(c, gp_next, addr_gp);
+    ir_emit_jmp(c, end_label);
+    ir_emit_label(c, ovf_label);
+    ir_emit_store_32(c, gp_end_val, addr_gp);
+    int ovf_val = zc_alloc_temp(c);
+    ir_emit_deref(c, ovf_val, addr_ovf);
+    int ot7 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, ot7, 7);
+    int ot_add = zc_alloc_temp(c);
+    ir_emit_add(c, ot_add, ovf_val, ot7);
+    int ot_mask = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, ot_mask, -8);
+    int ovf_aligned = zc_alloc_temp(c);
+    ir_emit_and(c, ovf_aligned, ot_add, ot_mask);
+    int z0b = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, z0b, 0);
+    ir_emit_add(c, addr_out, ovf_aligned, z0b);
+    int ostep8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, ostep8, 8);
+    int new_ovf = zc_alloc_temp(c);
+    ir_emit_add(c, new_ovf, ovf_aligned, ostep8);
+    ir_emit_store_32(c, new_ovf, addr_ovf);
+    ir_emit_label(c, end_label);
+}
+
+/* Sprint 472: read one 8-byte unit of a va_list stream (fp=true -> the
+ * FP save slots at ap+16/+24, else the GP slots at ap+0/+8) into `dst`,
+ * with the shared overflow pointer (ap+32) as fallback when the stream
+ * is exhausted. Mirrors the scalar path's stream-advance convention:
+ * save slots extend downward, so the stream pointer decreases by 8 per
+ * unit while the overflow pointer increases. */
+static void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst) {
+    int off_pf = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off_pf, fp ? 16 : 0);
+    int addr_ptr_field = zc_alloc_temp(c);
+    ir_emit_add(c, addr_ptr_field, ap_addr, off_pf);
+    int off_ef = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off_ef, fp ? 24 : 8);
+    int addr_end_field = zc_alloc_temp(c);
+    ir_emit_add(c, addr_end_field, ap_addr, off_ef);
+    int off_ovf = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off_ovf, 32);
+    int addr_ovf_field = zc_alloc_temp(c);
+    ir_emit_add(c, addr_ovf_field, ap_addr, off_ovf);
+    int hp = zc_alloc_temp(c);
+    ir_emit_deref(c, hp, addr_ptr_field);
+    int he = zc_alloc_temp(c);
+    ir_emit_deref(c, he, addr_end_field);
+    int hd = zc_alloc_temp(c);
+    ir_emit_sub(c, hd, hp, he);
+    uint16_t ov_lbl = c->ir.next_label++;
+    uint16_t ok_lbl = c->ir.next_label++;
+    ir_emit_je(c, (uint32_t)hd, ov_lbl);
+    ir_emit_deref(c, dst, hp);
+    int hn8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, hn8, -8);
+    int hp2 = zc_alloc_temp(c);
+    ir_emit_add(c, hp2, hp, hn8);
+    ir_emit_store_64(c, hp2, addr_ptr_field);
+    ir_emit_jmp(c, ok_lbl);
+    ir_emit_label(c, ov_lbl);
+    int ho = zc_alloc_temp(c);
+    ir_emit_deref(c, ho, addr_ovf_field);
+    ir_emit_deref(c, dst, ho);
+    int ho8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, ho8, 8);
+    int ho2 = zc_alloc_temp(c);
+    ir_emit_add(c, ho2, ho, ho8);
+    ir_emit_store_64(c, ho2, addr_ovf_field);
+    ir_emit_label(c, ok_lbl);
+}
+
 int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* va_arg(ap, type) - extract the next variadic argument.
          * Integer/pointer targets read the GP stream (va_list +0/+8),
@@ -227,6 +337,141 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 }
                 c->expr.is_float = 0;
                 return result_v;
+            }
+        }
+
+        /* Sprint 472: va_arg(ap, _Complex T). The caller marshals the
+         * halves into the argument streams (call.c, Sprint 401): a
+         * floating complex goes to the FP stream (double complex: two
+         * 8-byte slots, one per half; float complex on a single-FP-reg
+         * target: one slot holding the {real, imag} pattern), an integer
+         * complex to the GP stream (one slot up to 8 bytes total, two
+         * past that). A complex rvalue is address-form, so materialize
+         * the halves into a 16-byte stack object and return its
+         * address. */
+        if (t_t && t_t->kind == TYPE_KIND_COMPLEX) {
+            TypeInfo *el = t_t->details.array.base;
+            size_t el_sz = el ? type_size(el) : 8;
+            bool el_fp = el ? type_is_floating(el) : true;
+            if (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_ARM32 ||
+                zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
+                /* Sprint 472: 32-bit va_list - 4-byte fields (+0 gp,
+                 * +4 gp_end, +16 ovf), no FP stream: variadic values
+                 * travel in the GP stream (AAPCS32/ILP32). Floating
+                 * halves are marshalled as 8-byte model doubles in
+                 * even-aligned register pairs (the scalar double var-arg
+                 * convention, matching the caller); integer complex is
+                 * csz/4 plain words. Materialize the halves into a
+                 * 16-byte stack object and return its address. */
+                size_t csz32 = el_sz * 2;
+                bool ok32 = el_fp ? (el_sz == 4 || el_sz == 8)
+                                  : (csz32 == 2 || csz32 == 4 || csz32 == 8 || csz32 == 16);
+                if (ok32) {
+                    int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (ap_addr != TEMP_NONE) {
+                        int addr_gp_end = zc_alloc_temp(c);
+                        int t4 = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, t4, 4);
+                        ir_emit_add(c, addr_gp_end, ap_addr, t4);
+                        int addr_ovf = zc_alloc_temp(c);
+                        int t16 = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, t16, 16);
+                        ir_emit_add(c, addr_ovf, ap_addr, t16);
+                        int gp_save_bytes =
+                            (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) ? 32 : 16;
+                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                        c->loc.stack_frame += 16;
+                        int obj = zc_alloc_temp(c);
+                        ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
+                        if (el_fp) {
+                            for (int half = 0; half < 2; half++) {
+                                if (el_sz == 4) {
+                                    /* _Complex float: one 4-byte word
+                                     * per half (float bits) in the GP
+                                     * stream - plain words, no pair
+                                     * alignment. The 8-byte unit the
+                                     * stream advanced past above is
+                                     * unused in this shape. */
+                                    int word = zc_alloc_temp(c);
+                                    zc_va32_read_word(c, ap_addr, addr_gp_end, addr_ovf, word);
+                                    int o4 = zc_alloc_temp(c);
+                                    ir_emit_mov_imm(c, o4, half * 4);
+                                    int dst4 = zc_alloc_temp(c);
+                                    ir_emit_add(c, dst4, obj, o4);
+                                    ir_emit_store_32(c, word, dst4);
+                                } else {
+                                    int uaddr = zc_alloc_temp(c);
+                                    zc_va32_unit8_addr(c, ap_addr, addr_gp_end, addr_ovf,
+                                                       gp_save_bytes, uaddr);
+                                    for (int w = 0; w < 2; w++) {
+                                        int o4 = zc_alloc_temp(c);
+                                        ir_emit_mov_imm(c, o4, w * 4);
+                                        int wa = zc_alloc_temp(c);
+                                        ir_emit_add(c, wa, uaddr, o4);
+                                        int wv = zc_alloc_temp(c);
+                                        ir_emit_load_32(c, (uint32_t)wv, (uint32_t)wa);
+                                        int od = zc_alloc_temp(c);
+                                        ir_emit_mov_imm(c, od, half * 8 + w * 4);
+                                        int dstw = zc_alloc_temp(c);
+                                        ir_emit_add(c, dstw, obj, od);
+                                        ir_emit_store_32(c, wv, dstw);
+                                    }
+                                }
+                            }
+                        } else {
+                            size_t nwords = (csz32 + 3) / 4;
+                            for (size_t w = 0; w < 4; w++) {
+                                int word = zc_alloc_temp(c);
+                                if (w < nwords)
+                                    zc_va32_read_word(c, ap_addr, addr_gp_end, addr_ovf, word);
+                                else
+                                    ir_emit_mov_imm(c, word, 0);
+                                int o4 = zc_alloc_temp(c);
+                                ir_emit_mov_imm(c, o4, (int)(4 * w));
+                                int dstw = zc_alloc_temp(c);
+                                ir_emit_add(c, dstw, obj, o4);
+                                ir_emit_store_32(c, word, dstw);
+                            }
+                        }
+                        c->expr.is_float = 0;
+                        return obj;
+                    }
+                }
+            }
+            bool one_slot = el_fp && el_sz == 4 && zc_target_complex_float_in_single_fp_reg(c);
+            size_t csz = el_sz * 2;
+            if (!c->is_win64_abi && (el_fp || el_sz == 1 || el_sz == 2 || el_sz == 4 || el_sz == 8) &&
+                (one_slot || csz == 2 || csz == 4 || csz == 8 || csz == 16)) {
+                int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                if (ap_addr != TEMP_NONE) {
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    c->loc.stack_frame += 16;
+                    int obj = zc_alloc_temp(c);
+                    ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
+                    int rv = zc_alloc_temp(c);
+                    if (one_slot) {
+                        /* One FP slot already holds {real, imag} as an
+                         * 8-byte pattern in object layout. */
+                        zc_va_read_unit(c, ap_addr, true, rv);
+                        ir_emit_store_64(c, rv, obj);
+                    } else {
+                        int iv = zc_alloc_temp(c);
+                        zc_va_read_unit(c, ap_addr, el_fp, rv);
+                        if (csz > 8) {
+                            zc_va_read_unit(c, ap_addr, el_fp, iv);
+                        } else {
+                            ir_emit_mov_imm(c, iv, 0);
+                        }
+                        ir_emit_store_64(c, rv, obj);
+                        int o8 = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, o8, 8);
+                        int obj2 = zc_alloc_temp(c);
+                        ir_emit_add(c, obj2, obj, o8);
+                        ir_emit_store_64(c, iv, obj2);
+                    }
+                    c->expr.is_float = 0;
+                    return obj;
+                }
             }
         }
 

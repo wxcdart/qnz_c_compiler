@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T11:29:44Z
+timestamp: 2026-12-10T13:18:43Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2652,3 +2652,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10 — Updated `frontend-and-types.md`
 - Sprint 471: _Bool is TYPE_BOOL end to end; 0/1 normalization at every conversion; byte-wide _Bool rvalue loads
+
+## 2026-12-10 — Updated `frontend-and-types.md`
+- Sprint 472: va_arg(ap, _Complex T) on all five ISAs; 32-bit targets marshal variadic floating halves through the GP stream (words / even-aligned pairs), never the absent FP stream
+
+## 2026-12-10 — Updated `zero-rt.md`
+- Sprint 472: %g stale-byte fix - sink_emit fast path emitted a non-NUL-terminated RtSink buffer with sink_puts; now bounded to core_len (cross-target-only corruption)

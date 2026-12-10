@@ -68,7 +68,13 @@ static void sink_puts(RtSink *s, const char *str) {
 static void sink_emit(RtSink *s, const char *core, size_t core_len,
                       int width, int left, char pad) {
     if ((int)core_len >= width) {
-        sink_puts(s, core);
+        /* Emit exactly core_len bytes, not up to a NUL: callers may hand
+         * us a non-terminated buffer (the %g path fills a local RtSink
+         * whose sink_put never NUL-terminates; reading to NUL leaks stale
+         * bytes from the previous conversion's buffer - "20" printed as
+         * "205" after "2.5"). */
+        size_t i;
+        for (i = 0; i < core_len; i++) sink_put(s, core[i]);
         return;
     }
     int padn = width - (int)core_len;

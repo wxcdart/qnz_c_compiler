@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 472: va_arg(ap, _Complex T) on all five ISAs (caller/callee convention fixes on the 32-bit targets, which have no FP stream) + fix zero_rt %g stale-byte emission (sink_emit read a non-NUL-terminated buffer past the formatted length; cross-target-only corruption)
 - Sprint 471: fix _Bool miscompiles: the parser typed _Bool as char so 0/1 normalization never applied; _Bool is now TYPE_BOOL end to end with normalization at every conversion and byte-wide rvalue loads for narrow-stored objects
 - Sprint 470: fix wrong code from 468: the promote_locals forwarding sweep deleted a load copy when its 128-instruction window expired, leaving uses past the window reading an undefined temp
 - Sprint 469: fix -O3 SVE/RVV/AVX vectorization loss from 468: promote_locals runs after the vectorizers at -O3 (CI fix)
