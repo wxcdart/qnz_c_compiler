@@ -34,10 +34,7 @@ double zc_fp_negate(double v);
 double zc_eval_const_fp_multiplicative(ZeroCCCompiler *c);
 double zc_eval_const_fp_additive(ZeroCCCompiler *c);
 double zero_cc_eval_const_expr_float(ZeroCCCompiler *c);
-int zc_eval_const_cx_multiplicative(ZeroCCCompiler *c, double *re, double *im);
-int zc_eval_const_cx_additive(ZeroCCCompiler *c, double *re, double *im);
-int zc_eval_const_cx_primary(ZeroCCCompiler *c, double *re, double *im);
-int zero_cc_eval_const_expr_complex(ZeroCCCompiler *c, double *re, double *im);
+bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *dst);
 /* C99 6.7.8p12 / C23 6.7.10: for an UNSIZED array whose initializer is a
  * brace list, a top-level `[N]` designator forces the inferred bound to at
  * least N+1 (element counting alone under-infers `int a[] = {[3]=7}`).

@@ -1220,36 +1220,16 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         c->lex.token_pos = clit_brace_pos;
                         it = TK_LBRACE;
                     }
-                    /* C99 6.7.2.3 complex scalar initializer:
-                     * `__complex__ double ag = 1.0 + 1.0i;` -
-                     * evaluate the constant expression as (re, im)
-                     * and emit the two halves (real first).  Must
-                     * precede the scalar float/integer branches,
-                     * which would mis-evaluate the `1.0i` operand. */
-                    if (gtype.is_complex && it != TK_LBRACE && it != TK_AMP) {
-                        double cre = 0.0, cim = 0.0;
-                        if (zero_cc_eval_const_expr_complex(c, &cre, &cim)) {
-                            uint64_t rbits, ibits;
-                            memcpy(&rbits, &cre, sizeof(rbits));
-                            memcpy(&ibits, &cim, sizeof(ibits));
-                            size_t half = 8;
-                            if (gtype.base && gtype.base->size == 4) {
-                                float fr = (float)cre, fi = (float)cim;
-                                memcpy(&rbits, &fr, 4);
-                                memcpy(&ibits, &fi, 4);
-                                half = 4;
-                            }
-                            zero_cc_emit_scalar_bytes(&c->out.data_section, half, rbits);
-                            zero_cc_emit_scalar_bytes(&c->out.data_section, half, ibits);
-                            for (size_t i = 2 * half; i < size; i++) {
-                                zero_cc_emit_u8(&c->out.data_section, 0);
-                            }
-                        } else {
-                            for (size_t i = 0; i < size; i++) {
-                                zero_cc_emit_u8(&c->out.data_section, 0);
-                            }
+                    if (gtype.is_complex && dim_count == 0) {
+                        uint8_t bits[16] = {0};
+                        if (!zc_encode_complex_init(c, &gtype, bits)) {
+                            diag_report_error_at_token(c, "invalid constant complex initializer");
+                            while (c->lex.token_pos < c->lex.token_count &&
+                                   c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
                         }
-                        has_initializer = true;
+                        for (size_t i = 0; i < size; i++) {
+                            zero_cc_emit_u8(&c->out.data_section, i < sizeof(bits) ? bits[i] : 0);
+                        }
                         goto zc_ptr_init_done;
                     }
                     /* Sprint 65: cast-prefixed pointer initializer

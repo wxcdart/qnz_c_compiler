@@ -1585,8 +1585,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                          * on every call (the original bug). */
                         if (!zero_cc_static_local_patch_init(c, sym)) {
                             diag_report_error_at_token(c,
-                                "static local '%s' initializer must be a constant literal "
-                                "(complex initializers not yet supported)", vname);
+                                "static local '%s' initializer must be a constant expression", vname);
                             while (c->lex.token_pos < c->lex.token_count &&
                                    c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
                         }
@@ -1836,8 +1835,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                              * arrives via the prologue mirror load). */
                             if (!zero_cc_static_local_patch_init(c, next_sym)) {
                                 diag_report_error_at_token(c,
-                                    "static local '%s' initializer must be a constant literal "
-                                    "(complex initializers not yet supported)", next_vname);
+                                    "static local '%s' initializer must be a constant expression", next_vname);
                                 while (c->lex.token_pos < c->lex.token_count &&
                                        c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
                             }

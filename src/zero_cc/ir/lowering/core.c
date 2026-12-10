@@ -40,12 +40,12 @@
  * epilogue label, and natural fallthrough reaches it) copies
  * slot -> data. All access sites remain frame-relative, and the value
  * persists across calls. Frame slots are aligned to >=8 bytes, and the
- * data allocation is rounded up to 8, so 8-byte chunks (with a possibly
- * smaller final chunk) never spill into a neighbouring object.
+ * data allocation is rounded up to 8, so native word chunks never spill
+ * into a neighbouring object.
  *
  * The global's base address is loaded ONCE per direction and each chunk
  * adds its own offset: a K-byte static costs 1 relocation instead of
- * K/8. c-torture execute/memclr.c (2048 statics x 88 B) hit the 32k text
+ * K/word_size. c-torture execute/memclr.c (2048 statics x 88 B) hit the 32k text
  * reloc cap with the per-chunk version - the overflow was a SILENT drop
  * (unpatched imm64 = 0 -> load from address 64 -> segfault).
  * ========================================================================= */
@@ -256,13 +256,17 @@ static void zero_cc_prescan_static_addr_taken(ZeroCCCompiler *c, ZeroCCASTArena 
     zc_prescan_visit(c, arena, body);
 }
 
+/* Copy native words: an ILP32 dereference loads four bytes.
+ * Keep the existing input and output instruction order on LP64. */
 /* data -> stack slot (prologue) */
 static void static_local_mirror_in(ZeroCCCompiler *c, ZeroCCSym *ss) {
     size_t sz = ss->type.size ? (size_t)ss->type.size : 8;
-    size_t alloc_sz = (sz + 7) & ~(size_t)7;  /* mirror copies in 8-byte chunks */
+    size_t alloc_sz = (sz + 7) & ~(size_t)7;
+    bool ilp32 = zc_target_is_32bit(c);
+    size_t step = ilp32 ? 4 : 8;
     int base = zc_alloc_temp(c);
     ir_emit_mov_global(c, (uint32_t)base, ss->static_global_name);
-    for (size_t off = 0; off < alloc_sz; off += 8) {
+    for (size_t off = 0; off < alloc_sz; off += step) {
         int addr = base;
         if (off != 0) {
             int o = zc_alloc_temp(c);
@@ -274,7 +278,8 @@ static void static_local_mirror_in(ZeroCCCompiler *c, ZeroCCSym *ss) {
         ir_emit_deref(c, val, addr);
         int sa = zc_alloc_temp(c);
         ir_emit_lea(c, sa, BE(c)->fp_reg, (int32_t)off - ss->stack_offset);
-        ir_emit_store_64(c, (uint32_t)val, (uint32_t)sa);
+        if (ilp32) ir_emit_store_32(c, (uint32_t)val, (uint32_t)sa);
+        else ir_emit_store_64(c, (uint32_t)val, (uint32_t)sa);
     }
 }
 
@@ -283,10 +288,12 @@ static void static_local_mirror_in(ZeroCCCompiler *c, ZeroCCSym *ss) {
  * save/restore through the frame - see zero_cc_lower_ast(). */
 static void static_local_mirror_out(ZeroCCCompiler *c, ZeroCCSym *ss) {
     size_t sz = ss->type.size ? (size_t)ss->type.size : 8;
-    size_t alloc_sz = (sz + 7) & ~(size_t)7;  /* mirror copies in 8-byte chunks */
+    size_t alloc_sz = (sz + 7) & ~(size_t)7;
+    bool ilp32 = zc_target_is_32bit(c);
+    size_t step = ilp32 ? 4 : 8;
     int base = zc_alloc_temp(c);
     ir_emit_mov_global(c, (uint32_t)base, ss->static_global_name);
-    for (size_t off = 0; off < alloc_sz; off += 8) {
+    for (size_t off = 0; off < alloc_sz; off += step) {
         int sa = zc_alloc_temp(c);
         ir_emit_lea(c, sa, BE(c)->fp_reg, (int32_t)off - ss->stack_offset);
         int val = zc_alloc_temp(c);
@@ -298,7 +305,8 @@ static void static_local_mirror_out(ZeroCCCompiler *c, ZeroCCSym *ss) {
             addr = zc_alloc_temp(c);
             ir_emit_add(c, (uint32_t)addr, (uint32_t)base, (uint32_t)o);
         }
-        ir_emit_store_64(c, (uint32_t)val, (uint32_t)addr);
+        if (ilp32) ir_emit_store_32(c, (uint32_t)val, (uint32_t)addr);
+        else ir_emit_store_64(c, (uint32_t)val, (uint32_t)addr);
     }
 }
 

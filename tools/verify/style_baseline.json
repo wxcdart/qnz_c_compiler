@@ -9,7 +9,7 @@
   "src/zero_cc/ir/lowering/binop.c": 2427,
   "src/zero_cc/ir/lowering/builtins/builtins.c": 367,
   "src/zero_cc/ir/lowering/call.c": 3602,
-  "src/zero_cc/ir/lowering/core.c": 2214,
+  "src/zero_cc/ir/lowering/core.c": 2222,
   "src/zero_cc/ir/lowering/expr.c": 1721,
   "src/zero_cc/ir/lowering/mc/mc.c": 822,
   "src/zero_cc/ir/lowering/stmt.c": 3079,
@@ -28,7 +28,7 @@
   "src/zero_cc/parser/const_eval.c": 2251,
   "src/zero_cc/parser/decl_local.c": 1936,
   "src/zero_cc/parser/decl_struct.c": 2403,
-  "src/zero_cc/parser/init_common.c": 3668,
+  "src/zero_cc/parser/init_common.c": 3750,
   "src/zero_cc/parser/type_parser.h": 1930,
   "src/zero_cc/parser/zero_cc_declarator_stack.h": 1685
  },
