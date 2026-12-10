@@ -2694,3 +2694,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 484 (RISC-V narrow-load zero extension)
 - Updated [isa-backends.md](./isa-backends.md) for raw byte/halfword load encodings and the signed/unsigned regression.
+
+## 2026-12-10: Sprint 485 (unevaluated complex parts)
+- Updated [frontend-and-types.md](./frontend-and-types.md) for GNU complex part operators in the type-only expression walker.

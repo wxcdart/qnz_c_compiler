@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 485: the unevaluated type walker recognizes GNU complex-part operators in `sizeof` and `__alignof__`, returning the part type without evaluating the operand.
 - Sprint 484: zero-extend byte and halfword loads in the raw RISC-V emitter, so unsigned narrow complex parts no longer read as negative. Explicit sign extensions still handle signed parts.
 - Sprint 483: route global complex compound assignments through complex arithmetic and update both parts. A used assignment result is the updated complex value. Reject wide-integer complex compound arithmetic on ILP32 instead of silently miscompiling it.
 - Sprint 482: test both complex parts in ternaries, conditions and short-circuit logical operators. Logical operators return `int`, and integer parts are tested at their own width rather than read as float bit patterns. Reject unsupported ILP32 wide-integer complex arithmetic, comparisons, conjugation and truth tests instead of dropping high words.

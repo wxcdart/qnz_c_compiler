@@ -669,3 +669,5 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 - See [Compilation Pipeline & Two-Pass Architecture](./architecture-pipeline.md)
 - See [System V AMD64 ABI & Struct Calling Conventions](./abi-sysv-x86_64.md)
 
+
+- Sprint 485: the token-based unevaluated-expression walker (`zero_cc_type_of_unary`) consumes GNU `__real__` and `__imag__` at unary precedence and returns the complex component type. This handles `sizeof` and `__alignof__` without lowering the operand or executing its side effects, including when the operand contains a function call or subscript. Tests: `test/isa_qemu/60_complex_part_sizeof.c`.

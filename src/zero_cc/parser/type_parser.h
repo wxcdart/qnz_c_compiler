@@ -359,19 +359,19 @@ static inline ZeroCCType zero_cc_type_of_multiplicative(ZeroCCCompiler *c, size_
 static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
 {
     ZeroCCTokType t = c->lex.tokens[*pos].type;
-    if (t == TK_INC || t == TK_DEC) {
-        (*pos)++;
-        return zero_cc_type_of_unary(c, pos);
+    /* GNU part operators bind at unary precedence without evaluation here. */
+    if (t == TK_IDENT) {
+        const char *name = c->lex.tokens[*pos].str_val;
+        if (strcmp(name, "__real__") == 0 || strcmp(name, "__real") == 0 ||
+            strcmp(name, "__imag__") == 0 || strcmp(name, "__imag") == 0) {
+            (*pos)++;
+            ZeroCCType operand = zero_cc_type_of_unary(c, pos);
+            if (operand.is_complex && operand.base) return *operand.base;
+            diag_report_error_at_token(c, "'%s' applied to a non-complex value", name);
+            return zero_cc_type_int();
+        }
     }
-    if (t == TK_PLUS) {
-        (*pos)++;
-        return zero_cc_type_of_unary(c, pos);
-    }
-    if (t == TK_MINUS) {
-        (*pos)++;
-        return zero_cc_type_of_unary(c, pos);
-    }
-    if (t == TK_TILDE) {
+    if (t == TK_INC || t == TK_DEC || t == TK_PLUS || t == TK_MINUS || t == TK_TILDE) {
         (*pos)++;
         return zero_cc_type_of_unary(c, pos);
     }
