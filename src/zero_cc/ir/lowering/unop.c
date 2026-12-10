@@ -1085,6 +1085,67 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 break;
             }
             case TK_MINUS:  /* Negation */
+                {
+                    /* Sprint 480: complex negation. The operand is address-form;
+                     * copy it to a fresh temp object and negate each part:
+                     * float parts flip the sign bit (keeps -0.0), integer
+                     * parts use neg. */
+                    TypeInfo *cn_ti = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, node->left));
+                    const ZeroCCType *cn_zt = NULL;
+                    ZeroCCASTNode *cn_node = zero_cc_ast_get(arena, node->left);
+                    if (cn_node && cn_node->tag == NODE_IDENT) {
+                        ZeroCCSym *sym = zero_cc_find_local(c, cn_node->s.str);
+                        if (sym && zero_cc_type_is_complex(&sym->type)) cn_zt = &sym->type;
+                        else {
+                            ZeroCCGlobalVar *gv = find_global_var(c, cn_node->s.str);
+                            if (gv && zero_cc_type_is_complex(&gv->type)) cn_zt = &gv->type;
+                        }
+                    }
+                    if ((cn_ti && cn_ti->kind == TYPE_KIND_COMPLEX) || (cn_zt && cn_zt->is_complex)) {
+                        const TypeInfo *cel = (cn_ti && cn_ti->kind == TYPE_KIND_COMPLEX) ? cn_ti->details.array.base : NULL;
+                        size_t cesz = cel ? type_size(cel) : (cn_zt && cn_zt->base ? cn_zt->base->size : 8);
+                        if (cesz == 0) cesz = 8;
+                        bool cflt = cel ? type_is_floating(cel) :
+                                    (cn_zt && cn_zt->base ? (cn_zt->base->tag == TYPE_FLOAT || cn_zt->base->tag == TYPE_DOUBLE) : true);
+                        if (cflt && cesz != 4 && cesz != 8) cesz = 8;
+                        if (!cflt && zc_reject_wide_complex_op32(c, cflt, cesz)) { c->expr.is_float = 0; return operand_temp; }
+                        size_t csz = cesz * 2;
+                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                        c->loc.stack_frame += (int32_t)csz;
+                        int32_t res_off = c->loc.stack_frame;
+                        int res_addr = zc_alloc_temp(c);
+                        ir_emit_lea(c, res_addr, BE(c)->fp_reg, -res_off);
+                        for (int part = 0; part < 2; part++) {
+                            int po = zc_alloc_temp(c); ir_emit_mov_imm(c, po, (int)(cesz * (size_t)part));
+                            int src_p = zc_alloc_temp(c); ir_emit_add(c, src_p, operand_temp, po);
+                            int dst_p = zc_alloc_temp(c); ir_emit_add(c, dst_p, res_addr, po);
+                            if (cflt) {
+                                /* copy 32-bit words, flipping the top bit of the last */
+                                size_t words = cesz / 4;
+                                for (size_t w = 0; w < words; w++) {
+                                    int wo = zc_alloc_temp(c); ir_emit_mov_imm(c, wo, (int)(w * 4));
+                                    int sa = zc_alloc_temp(c); ir_emit_add(c, sa, src_p, wo);
+                                    int da = zc_alloc_temp(c); ir_emit_add(c, da, dst_p, wo);
+                                    int v = zc_alloc_temp(c); ir_emit_load_32(c, v, sa);
+                                    if (w + 1 == words) {
+                                        int m = zc_alloc_temp(c); ir_emit_mov_imm(c, m, (int64_t)0x80000000LL);
+                                        int x = zc_alloc_temp(c); ir_emit_xor(c, x, v, m);
+                                        v = x;
+                                    }
+                                    ir_emit_store_32(c, v, da);
+                                }
+                            } else {
+                                int v = zc_alloc_temp(c), nv = zc_alloc_temp(c);
+                                if (cesz == 1) { ir_emit_load_byte(c, v, src_p); ir_emit_neg(c, nv, v); ir_emit_store_byte(c, nv, dst_p); }
+                                else if (cesz == 2) { ir_emit_load_16(c, v, src_p); ir_emit_neg(c, nv, v); ir_emit_store_16(c, nv, dst_p); }
+                                else if (cesz == 4) { ir_emit_load_32(c, v, src_p); ir_emit_neg(c, nv, v); ir_emit_store_32(c, nv, dst_p); }
+                                else { ir_emit_deref(c, v, src_p); ir_emit_neg(c, nv, v); ir_emit_store_64(c, nv, dst_p); }
+                            }
+                        }
+                        c->expr.is_float = 0;
+                        return res_addr;
+                    }
+                }
                 if (c->expr.is_float) {
                     /* IEEE 754 float negation: flip the sign bit (bit 63).
                      * (0.0 - x) does not preserve -0.0 because 0.0 - 0.0 = +0.0

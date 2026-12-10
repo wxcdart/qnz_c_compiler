@@ -492,3 +492,14 @@ bool zc_reject_complex_ll32(ZeroCCCompiler *c, const ZeroCCType *t) {
     c->diag.had_error = 1;
     return true;
 }
+
+/* Sprint 480: 16-byte integer complex values exist on the 32-bit targets only
+ * as file-scope objects that are copied or read by part. Arithmetic on them
+ * loads each component into one 32-bit temp and silently drops the high words,
+ * so reject it. */
+bool zc_reject_wide_complex_op32(ZeroCCCompiler *c, bool elem_is_fp, size_t elem_size) {
+    if (!c || elem_is_fp || elem_size != 8 || !zc_target_is_32bit(c)) return false;
+    diag_report_error_at_token(c, "arithmetic, comparison and truth tests on _Complex long long are not supported on 32-bit targets");
+    c->diag.had_error = 1;
+    return true;
+}

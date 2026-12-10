@@ -316,6 +316,8 @@ TypeInfo *expr_handle_unary(SemContext *ctx, ZeroCCASTNode *node) {
              * (element-wise; the result keeps the vector type). */
             if (type_is_vector(op_type)) {
                 res = (TypeInfo *)op_type;
+            } else if (op_type && op_type->kind == TYPE_KIND_COMPLEX) {
+                res = (TypeInfo *)op_type; /* Sprint 480: complex negate/plus keep the type */
             } else if (type_is_arithmetic(op_type)) {
                 res = type_promote(ctx->perm_arena, op_type);
             } else {
