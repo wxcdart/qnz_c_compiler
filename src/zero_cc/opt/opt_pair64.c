@@ -206,6 +206,8 @@ void opt_fold_pair64(ZeroCCCompiler *c) {
             if ((c2 && b == 0) || (c1 && a == 0)) { make_imm(in, 0); rewrote_identity = true; }
             else if (c2 && b == 1) { make_mov(in, s1); rewrote_identity = true; }
             else if (c1 && a == 1) { make_mov(in, s2); rewrote_identity = true; }
+            else if (!trap_next && c2 && b == 2) { in->op = OP_ADD64; in->temp_src2 = s1; }
+            else if (!trap_next && c1 && a == 2) { in->op = OP_ADD64; in->temp_src1 = s2; }
             break;
         case OP_DIV64: case OP_UDIV64:
             if (c2 && b == 1) { make_mov(in, s1); rewrote_identity = true; }
