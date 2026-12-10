@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T17:26:00Z
+timestamp: 2026-12-10T17:36:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2688,3 +2688,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 482 (complex truth tests)
 - Updated [frontend-and-types.md](./frontend-and-types.md) for width-correct truth tests, `int` logical results, short-circuit lowering and the ILP32 wide-integer diagnostic.
+
+## 2026-12-10: Sprint 483 (global complex compound assignment)
+- Updated [frontend-and-types.md](./frontend-and-types.md) for updates to both parts, the address-form result, and the ILP32 diagnostic.

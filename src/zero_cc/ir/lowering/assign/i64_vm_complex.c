@@ -163,27 +163,35 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
          * division), then store the two result halves into the LHS. */
         if (is_compound) {
             TypeInfo *lhs_ti_c = ast_node_get_typeinfo(c, left_node);
-            ZeroCCSym *cx_lsym_c = (left_node && left_node->tag == NODE_IDENT &&
-                                    zero_cc_find_local(c, left_node->s.str))
-                                       ? zero_cc_find_local(c, left_node->s.str) : NULL;
-            bool lhs_cx_c = (lhs_ti_c && lhs_ti_c->kind == TYPE_KIND_COMPLEX);
-            if (!lhs_cx_c && cx_lsym_c && zero_cc_type_is_complex(&cx_lsym_c->type)) {
-                lhs_cx_c = true;
-            }
+            bool lhs_ident = left_node && left_node->tag == NODE_IDENT;
+            ZeroCCSym *cx_lsym_c = lhs_ident ? zero_cc_find_local(c, left_node->s.str) : NULL;
+            ZeroCCGlobalVar *cx_gv = lhs_ident && (!cx_lsym_c || cx_lsym_c->is_extern)
+                ? find_global_var(c, left_node->s.str) : NULL;
+            const ZeroCCType *lhs_zt_c = cx_gv ? &cx_gv->type : cx_lsym_c ? &cx_lsym_c->type : NULL;
+            bool lhs_cx_c = (lhs_ti_c && lhs_ti_c->kind == TYPE_KIND_COMPLEX) ||
+                            (lhs_zt_c && zero_cc_type_is_complex(lhs_zt_c));
             uint32_t cop_c = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
                              node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
                              node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
                              node->aux.op == TK_DIV_ASSIGN ? TK_SLASH : 0;
             if (lhs_cx_c && cop_c != 0 && node->right != AST_NULL) {
                 const TypeInfo *el_ti_c = (lhs_ti_c && lhs_ti_c->kind == TYPE_KIND_COMPLEX) ? lhs_ti_c->details.array.base : NULL;
-                const ZeroCCType *el_zt_c = (cx_lsym_c && zero_cc_type_is_complex(&cx_lsym_c->type)) ? cx_lsym_c->type.base : NULL;
+                const ZeroCCType *el_zt_c = lhs_zt_c && zero_cc_type_is_complex(lhs_zt_c) ? lhs_zt_c->base : NULL;
                 size_t esz_c = el_ti_c ? type_size(el_ti_c) : (el_zt_c ? el_zt_c->size : 8);
                 if (esz_c == 0) esz_c = 8;
                 bool is_fp_c = el_ti_c ? type_is_floating(el_ti_c) :
                                (el_zt_c ? (el_zt_c->tag == TYPE_FLOAT || el_zt_c->tag == TYPE_DOUBLE) : true);
                 if (is_fp_c && esz_c != 4 && esz_c != 8) esz_c = 8;
                 int target_off = TEMP_NONE, target_addr = TEMP_NONE;
-                if (cx_lsym_c && left_node->tag == NODE_IDENT) {
+                if (zc_reject_wide_complex_op32(c, is_fp_c, esz_c)) {
+                    c->expr.is_float = 0;
+                    *res = TEMP_NONE;
+                    return true;
+                }
+                if (cx_gv) {
+                    target_addr = zc_alloc_temp(c);
+                    ir_emit_global_addr(c, target_addr, cx_gv);
+                } else if (cx_lsym_c && lhs_ident) {
                     target_off = cx_lsym_c->stack_offset;
                 } else if (left_node->tag == NODE_UNOP &&
                            (left_node->aux.op == '*' || left_node->aux.op == TK_STAR)) {
@@ -263,8 +271,9 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         }
                     }
                     c->expr.is_float = 0;
-                    int zt = zc_alloc_temp(c); ir_emit_mov_imm(c, zt, 0);
-                    { *res = zt; return true; }
+                    c->expr.is_64 = 0;
+                    *res = target_addr;
+                    return true;
                 }
             }
         }

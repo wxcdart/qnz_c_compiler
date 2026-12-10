@@ -144,6 +144,18 @@ def main():
             msg = "_Complex long long is not supported on 32-bit targets" in err
             check("complex-ll-" + tgt, (rc != 0 and msg) if bad else (rc == 0 and not msg),
                   f"rc={rc} err={err[:120]}")
+        for tgt in ("riscv32", "aarch32", "riscv64", "aarch64"):
+            rc, _, err = run_zerocc(["--target", tgt, "-c", "-o", os.path.join(tmp, "cx.o"),
+                                     src("complex_wide_compound.c")])
+            bad = tgt in ("riscv32", "aarch32")
+            msg = "arithmetic, comparison and truth tests on _Complex long long" in err
+            check("complex-wide-compound-" + tgt, (rc != 0 and msg) if bad else (rc == 0 and not msg),
+                  f"rc={rc} err={err[:180]}")
+        wide_exe = os.path.join(tmp, "wide_compound")
+        rc, _, err = run_zerocc([src("complex_wide_compound.c"), "-o", wide_exe])
+        rr = run_exe(wide_exe) if rc == 0 else None
+        check("complex-wide-compound-value", rr is not None and rr.returncode == 0 and
+              rr.stdout == "4294967297 109\n", f"rc={rc} err={err[:180]}")
         rc, out, err = run_zerocc(
             [src("dup_a.c"), src("dup_b.c"), "--run"])
         check("dup-def", rc != 0 and "multiple definition" in err,

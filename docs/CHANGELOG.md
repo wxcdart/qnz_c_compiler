@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 483: route global complex compound assignments through complex arithmetic and update both parts. A used assignment result is the updated complex value. Reject wide-integer complex compound arithmetic on ILP32 instead of silently miscompiling it.
 - Sprint 482: test both complex parts in ternaries, conditions and short-circuit logical operators. Logical operators return `int`, and integer parts are tested at their own width rather than read as float bit patterns. Reject unsupported ILP32 wide-integer complex arithmetic, comparisons, conjugation and truth tests instead of dropping high words.
 - Sprint 481: fix `__real__`/`__imag__` and the matching builtin reads of signed integer complex parts: the sign extension passed a bit count where a byte width was expected, so every part of a `_Complex int` or `_Complex short` was sign-extended from its low byte (300 read back as 44).
 - Sprint 480: add complex unary minus: the semantic pass accepts a complex operand and lowering negates both parts (float sign bits flipped, so -0.0 is kept), where it used to crash the compiled program; ILP32 eight-byte integer parts are rejected with a diagnostic.
