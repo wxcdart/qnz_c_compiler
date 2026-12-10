@@ -335,7 +335,9 @@ bool opt_promote_locals(ZeroCCCompiler *c) {
          * leave those loads as copies. */
         if (slots[sk].n_load > 64) continue;
         bool blocked = false;
-        for (size_t j = i + 1; j < count && j - i <= 128; j++) {
+        bool redefined = false;
+        size_t j;
+        for (j = i + 1; j < count && j - i <= 128; j++) {
             Instr *u = ir_get(c, j);
             if (!u) continue;
             if (u->op == OP_LABEL || ir_op_has_flags(u->op, IR_OPF_ASM) ||
@@ -343,9 +345,15 @@ bool opt_promote_locals(ZeroCCCompiler *c) {
             if (u->op == OP_MOV_REG && u->temp_dest == t) { blocked = true; break; } /* store to the slot */
             if (u->temp_src1 == dst) u->temp_src1 = t;
             if (u->temp_src2 == dst) u->temp_src2 = t;
-            if (u->temp_dest == dst) break; /* dst redefined: it is dead after this */
+            if (u->temp_dest == dst) { redefined = true; break; } /* dst redefined: it is dead after this */
         }
-        if (!blocked) ins->op = OP_NOP;
+        /* Delete the copy only with proof that dst is dead: it was
+         * redefined inside the window, or the sweep reached end-of-IR
+         * with every use substituted. Window expiry alone proves
+         * nothing - a use beyond i+128 would keep reading a temp whose
+         * only definition was just deleted (H1; the 128 bound is a
+         * performance cutoff, never a correctness condition). */
+        if (!blocked && (redefined || j >= count)) ins->op = OP_NOP;
     }
     free(slots);
     c->ir.cfg_version++;
