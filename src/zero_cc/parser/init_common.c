@@ -1952,8 +1952,7 @@ static bool zc_cx_const_unary(ZeroCCCompiler *c, ZcConstComplex *v) {
     *v = (ZcConstComplex){.elem = zero_cc_type_int()};
     zc_qval value = {0};
     if (t->type == TK_NUM) {
-        size_t pos = c->lex.token_pos;
-        v->elem = zero_cc_type_of_primary(c, &pos);
+        v->elem = zc_type_integer_literal(c, t->int_suffix, t->num_val);
         value.kind = zero_cc_type_is_unsigned(&v->elem) ? ZC_QV_UINT : ZC_QV_INT;
         value.u = (uint64_t)t->num_val;
         value.i = t->num_val;

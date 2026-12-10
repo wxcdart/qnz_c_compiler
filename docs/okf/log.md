@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T15:27:00Z
+timestamp: 2026-12-10T15:57:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2670,3 +2670,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 476 (static complex initializers)
 - [Frontend and Types](./frontend-and-types.md): typed static complex data encoding across file scope, block scope and aggregates; ILP32 static mirrors copy native words in both directions.
+
+## 2026-12-10: Sprint 477 (`sizeof` of complex expressions)
+- [Frontend and Types](./frontend-and-types.md): unevaluated imaginary literals and complex arithmetic keep their component widths, and identifier fast paths no longer stop early inside parentheses.

@@ -25,11 +25,11 @@
   "src/zero_cc/linker/macho_writer.c": 2207,
   "src/zero_cc/linker/pe_writer.c": 2258,
   "src/zero_cc/parser/ast_expr.c": 1617,
-  "src/zero_cc/parser/const_eval.c": 2251,
+  "src/zero_cc/parser/const_eval.c": 2256,
   "src/zero_cc/parser/decl_local.c": 1936,
   "src/zero_cc/parser/decl_struct.c": 2403,
   "src/zero_cc/parser/init_common.c": 3750,
-  "src/zero_cc/parser/type_parser.h": 1930,
+  "src/zero_cc/parser/type_parser.h": 1961,
   "src/zero_cc/parser/zero_cc_declarator_stack.h": 1685
  },
  "pass_header_missing": []

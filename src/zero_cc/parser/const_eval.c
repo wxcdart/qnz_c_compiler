@@ -755,7 +755,7 @@ bool zero_cc_tok_is_type_start(ZeroCCCompiler *c, size_t pos) {
  * dimensions stripped by [..] suffixes in *out_vla_strip (the remaining
  * VLA size lives in the runtime slot, loaded via NODE_VLA_SLOT). Pass
  * NULL/NULL for *out* in constant-expression contexts. */
-size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos,
+size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
                                                int *out_vla_local, unsigned *out_vla_strip) {
     if (c->lex.tokens[*pos].type != TK_IDENT) return 0;
     const char *name = c->lex.tokens[*pos].str_val;
@@ -842,6 +842,9 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos,
      * zero_cc_type_of_equality. */
     if (cur < c->lex.token_count) {
         ZeroCCTokType after = c->lex.tokens[cur].type;
+        /* An identifier is not the whole parenthesized operand if a
+         * binary or comma operator follows it. Let the type walker parse it. */
+        if (has_paren && after != TK_RPAREN) return 0;
         if (after == TK_DOT || after == TK_ARROW || after == TK_LPAREN ||
             after == TK_INC || after == TK_DEC) {
             return 0;
@@ -856,7 +859,7 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos,
     return ty.size;
 }
 
-size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos) {
+size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos, bool has_paren) {
     if (c->lex.tokens[*pos].type != TK_IDENT) return 0;
     const char *name = c->lex.tokens[*pos].str_val;
     ZeroCCType ty;
@@ -919,6 +922,7 @@ size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos) {
     }
     if (cur < c->lex.token_count) {
         ZeroCCTokType after = c->lex.tokens[cur].type;
+        if (has_paren && after != TK_RPAREN) return 0;
         if (after == TK_DOT || after == TK_ARROW || after == TK_LPAREN ||
             after == TK_INC || after == TK_DEC) {
             return 0;
@@ -942,7 +946,7 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)
     if (zero_cc_tok_is_type_start(c, *pos)) {
         ty = zero_cc_parse_type_name_at_pos(c, pos);
     } else {
-        size_t id_sz = zero_cc_sizeof_ident_size(c, pos, NULL, NULL);
+        size_t id_sz = zero_cc_sizeof_ident_size(c, pos, has_paren, NULL, NULL);
         if (id_sz == SIZE_MAX) {
             /* Runtime VLA size in a constant-expression context: invalid C
              * (the dimension is not a constant); report 0 and move on. */
@@ -953,7 +957,7 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)
             if (has_paren && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
             return (int64_t)id_sz;
         }
-        ty = zero_cc_type_of_equality(c, pos);
+        ty = has_paren ? zero_cc_type_of_equality(c, pos) : zero_cc_type_of_unary(c, pos);
     }
     /* `sizeof (a, b)` - comma operator inside the parens: the operand's
      * type is that of the LAST expression (C99 6.5.17). */
@@ -1003,12 +1007,12 @@ int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos)
     if (zero_cc_tok_is_type_start(c, *pos)) {
         ty = zero_cc_parse_type_name_at_pos(c, pos);
     } else {
-        size_t id_al = zero_cc_sizeof_ident_align(c, pos);
+        size_t id_al = zero_cc_sizeof_ident_align(c, pos, has_paren);
         if (id_al > 0) {
             if (has_paren && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
             return (int64_t)id_al;
         }
-        ty = zero_cc_type_of_equality(c, pos);
+        ty = has_paren ? zero_cc_type_of_equality(c, pos) : zero_cc_type_of_unary(c, pos);
     }
     if (has_paren && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
     return ty.align ? ty.align : 1;

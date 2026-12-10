@@ -301,6 +301,20 @@ static inline ZeroCCType zero_cc_type_of_relational(ZeroCCCompiler *c, size_t *p
     return left;
 }
 
+/* The unevaluated-expression walker needs the complex domain and
+ * component width, even though it never emits complex arithmetic. */
+static inline ZeroCCType zc_type_complex_arithmetic(ZeroCCType a, ZeroCCType b) {
+    const ZeroCCType *l = a.is_complex ? a.base : &a;
+    const ZeroCCType *r = b.is_complex ? b.base : &b;
+    if (!zero_cc_type_is_arithmetic(l) || !zero_cc_type_is_arithmetic(r)) return zero_cc_type_int();
+    ZeroCCType elem;
+    if (l->tag == TYPE_DOUBLE || r->tag == TYPE_DOUBLE) elem = zero_cc_type_double();
+    else if (l->tag == TYPE_FLOAT || r->tag == TYPE_FLOAT) elem = zero_cc_type_float();
+    else if (l->size != r->size) elem = l->size > r->size ? *l : *r;
+    else elem = zero_cc_type_is_unsigned(l) ? *l : *r;
+    return zero_cc_type_complex(&elem);
+}
+
 static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos)
 {
     ZeroCCType left = zero_cc_type_of_multiplicative(c, pos);
@@ -310,7 +324,9 @@ static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos
             (*pos)++;
             ZeroCCType right = zero_cc_type_of_multiplicative(c, pos);
             /* Pointer arithmetic: if left is ptr and right is int, result is ptr */
-            if (left.tag == TYPE_PTR && (right.tag == TYPE_INT32 || right.tag == TYPE_INT64 ||
+            if (left.is_complex || right.is_complex) {
+                left = zc_type_complex_arithmetic(left, right);
+            } else if (left.tag == TYPE_PTR && (right.tag == TYPE_INT32 || right.tag == TYPE_INT64 ||
                 right.tag == TYPE_UINT32 || right.tag == TYPE_UINT64)) {
                 /* result is same pointer type */
             } else {
@@ -330,8 +346,9 @@ static inline ZeroCCType zero_cc_type_of_multiplicative(ZeroCCCompiler *c, size_
         ZeroCCTokType op = c->lex.tokens[*pos].type;
         if (op == TK_STAR || op == TK_SLASH || op == TK_PERCENT) {
             (*pos)++;
-            zero_cc_type_of_unary(c, pos);
-            left = zero_cc_type_int();
+            ZeroCCType right = zero_cc_type_of_unary(c, pos);
+            left = op != TK_PERCENT && (left.is_complex || right.is_complex) ?
+                   zc_type_complex_arithmetic(left, right) : zero_cc_type_int();
         } else {
             break;
         }
@@ -398,6 +415,21 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
     return zero_cc_type_of_primary(c, pos);
 }
 
+static inline ZeroCCType zc_type_integer_literal(ZeroCCCompiler *c, uint8_t suf, int64_t v) {
+    bool uns = (suf & 1) != 0;
+    ZeroCCType elem;
+    if (suf & (16 | 4)) elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
+    else if (suf & 2) {
+        if (zc_target_is_32bit(c)) elem = uns ? zero_cc_type_uint32() : zero_cc_type_int();
+        else elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
+    } else if (uns) elem = v > (int64_t)0xFFFFFFFF ? zero_cc_type_uint64() : zero_cc_type_uint32();
+    else if (v < 0) elem = zero_cc_type_uint64(); /* wrapped 64-bit hex literal */
+    else if (v > (int64_t)0xFFFFFFFF) elem = zero_cc_type_int64();
+    else if (v > INT32_MAX) elem = zero_cc_type_uint32();
+    else elem = zero_cc_type_int();
+    return elem;
+}
+
 static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
 {
     ZeroCCTokType t = c->lex.tokens[*pos].type;
@@ -409,17 +441,8 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         uint8_t suf = c->lex.tokens[*pos].int_suffix;
         int64_t v = c->lex.tokens[*pos].num_val;
         (*pos)++;
-        if (suf & 16) return (suf & 0x01) ? zero_cc_type_uint64() : zero_cc_type_int64();
-        if (suf & 0x04) return (suf & 0x01) ? zero_cc_type_uint64() : zero_cc_type_int64();
-        if (suf & 0x02) {
-            if (zc_target_is_32bit(c)) return (suf & 0x01) ? zero_cc_type_uint32() : zero_cc_type_int();
-            return (suf & 0x01) ? zero_cc_type_uint64() : zero_cc_type_int64();
-        }
-        if (suf & 0x01) return (v > (int64_t)0xFFFFFFFF) ? zero_cc_type_uint64() : zero_cc_type_uint32();
-        if (v < 0) return zero_cc_type_uint64(); /* wrapped 64-bit hex literal */
-        if (v > (int64_t)0xFFFFFFFF) return zero_cc_type_int64();
-        if (v > INT32_MAX) return zero_cc_type_uint32();
-        return zero_cc_type_int();
+        ZeroCCType elem = zc_type_integer_literal(c, suf, v);
+        return suf & 8 ? zero_cc_type_complex(&elem) : elem;
     }
     if (t == TK_FLOAT) {
         uint8_t suf = c->lex.tokens[*pos].int_suffix;
@@ -428,6 +451,10 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         if (dw == 32) return zero_cc_type_decimal32();
         if (dw == 64) return zero_cc_type_decimal64();
         if (dw == 128) return zero_cc_type_decimal128();
+        if (suf & 8) {
+            ZeroCCType elem = (suf & 1) ? zero_cc_type_float() : zero_cc_type_double();
+            return zero_cc_type_complex(&elem);
+        }
         if (suf & 4) return zero_cc_type_bf16();
         if (suf & 16) return zero_cc_type_half();
         if (suf == 1) return zero_cc_type_float();
@@ -548,8 +575,12 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             }
             return cast_ty;
         }
-        /* Parenthesized expression */
+        /* Parenthesized expression: a comma keeps its last operand's type. */
         ZeroCCType ty = zero_cc_type_of_equality(c, pos);
+        while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COMMA) {
+            (*pos)++;
+            ty = zero_cc_type_of_equality(c, pos);
+        }
         if (c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
         /* Postfix after the closing paren: `++/--` and member access
          * (`((c ? a : b).c)` - c-torture compile/20011106-2). */

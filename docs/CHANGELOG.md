@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 477: preserve complex literal and arithmetic types in unevaluated `sizeof` operands, and parse an entire parenthesized operand without evaluating it.
 - Sprint 476: fold static complex initializers without rounding integer components through double, and copy block-static mirrors one native word at a time on ILP32 so the upper words survive.
 - Sprint 475: on 64-bit targets, widen mixed-width integer complex arithmetic for 64-bit scalar operands and convert mismatched integer complex returns component by component. Fixes the ordinary call-result initialization and assignment in `vc4.c`.
 - Sprint 473: fix asm_emitter OP_LNOT printing x86 testq text for every target and leaving riscv cond-set state stale (bogus sub); it now mirrors the OP_CMP_ZERO + COND_SET(CC_EQ) idiom. Latent (no frontend path emits OP_LNOT today); found by the 466 guard audit

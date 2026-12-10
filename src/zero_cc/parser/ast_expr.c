@@ -1115,7 +1115,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             } else {
                 int vla_local = -1;
                 unsigned vla_strip = 1;
-                size_t id_sz = zero_cc_sizeof_ident_size(c, &pos, &vla_local, &vla_strip);
+                size_t id_sz = zero_cc_sizeof_ident_size(c, &pos, has_paren, &vla_local, &vla_strip);
                 if (id_sz == SIZE_MAX) {
                     /* Runtime VLA size (C99 6.5.3.4): the object's size is
                      * in a per-declaration frame slot (VLA param: dim value
@@ -1148,7 +1148,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     n->int_val = (int64_t)id_sz;
                     return ref;
                 }
-                ty = zero_cc_type_of_equality(c, &pos);
+                ty = has_paren ? zero_cc_type_of_equality(c, &pos) : zero_cc_type_of_unary(c, &pos);
             }
             /* `sizeof (a, b)` - comma operator inside the parens: the
              * operand's type is that of the LAST expression (C99 6.5.17). */
@@ -1231,7 +1231,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             if (zero_cc_tok_is_type_start(c, pos)) {
                 ty = zero_cc_parse_type_name_at_pos(c, &pos);
             } else {
-                size_t id_al = zero_cc_sizeof_ident_align(c, &pos);
+                size_t id_al = zero_cc_sizeof_ident_align(c, &pos, has_paren);
                 if (id_al > 0) {
                     if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
                     c->lex.token_pos = pos;
@@ -1240,7 +1240,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     n->int_val = (int64_t)id_al;
                     return ref;
                 }
-                ty = zero_cc_type_of_equality(c, &pos);
+                ty = has_paren ? zero_cc_type_of_equality(c, &pos) : zero_cc_type_of_unary(c, &pos);
             }
             if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
             c->lex.token_pos = pos;
