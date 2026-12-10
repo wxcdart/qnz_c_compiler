@@ -291,6 +291,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 la = zc_alloc_temp(c);
                 ir_emit_add(c, la, addr, off);
             }
+            c->expr.is_64 = 0;
             if (is_elem_fp) {
                 if (esz == 4) ir_emit_vloadss(c, res, (uint32_t)la);
                 else ir_emit_vloadsd(c, res, (uint32_t)la);
@@ -307,6 +308,10 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 } else if (esz == 4) {
                     ir_emit_load_32(c, res, la);
                     if (!is_u) ir_emit_sext(c, res, 32);
+                } else if (zc_target_is_32bit(c)) {
+                    /* A native dereference reads only the low word on ILP32. */
+                    ir_emit_load64(c, res, la, 0);
+                    c->expr.is_64 = 1;
                 } else {
                     ir_emit_deref(c, res, la);
                 }
