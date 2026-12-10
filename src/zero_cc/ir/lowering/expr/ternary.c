@@ -23,6 +23,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 int cond_temp = lower_expr(c, arena, node->left);
                 if (dc_ti && dc_ti->is_decimal) {
                     cond_temp = zc_emit_dec_to_bool(c, cond_temp, zc_dec_width_ti(dc_ti));
+                } else if (dc_ti && dc_ti->kind == TYPE_KIND_COMPLEX) {
+                    cond_temp = zc_lower_complex_truth(c, dc_ti, cond_temp);
                 } else if (c->expr.is_float) {
                     int zero_i = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, (uint32_t)zero_i, 0);
@@ -80,6 +82,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 int cond_temp = lower_expr(c, arena, node->left);
                 if (qc_ti && qc_ti->is_float128 && zc_f128_active(c)) {
                     cond_temp = zc_emit_f128_to_bool(c, cond_temp);
+                } else if (qc_ti && qc_ti->kind == TYPE_KIND_COMPLEX) {
+                    cond_temp = zc_lower_complex_truth(c, qc_ti, cond_temp);
                 } else if (c->expr.is_float) {
                     int zero_i = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, zero_i, 0);
@@ -173,6 +177,10 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 /* Decimal condition: test the BID value itself. */
                 cond_temp = zc_emit_dec_to_bool(c, cond_temp, zc_dec_width_ti(qc_ti));
                 c->expr.is_float = 0;
+            }
+            if (qc_ti && qc_ti->kind == TYPE_KIND_COMPLEX) {
+                /* Complex condition (Sprint 482): nonzero iff either part is. */
+                cond_temp = zc_lower_complex_truth(c, qc_ti, cond_temp);
             }
         }
         if (c->expr.is_float) {

@@ -533,6 +533,13 @@ TypeInfo *promote_binary(uint32_t op, const TypeInfo *l, const TypeInfo *r, Aren
         return NULL;
     }
 
+    /* && and || accept all scalar operands after decay, including complex. */
+    if (is_logical) {
+        if (type_is_scalar(lp) && type_is_scalar(rp)) return type_int(perm);
+        if (diag) diag_report(diag, 0, 0, "invalid operands to logical operator");
+        return NULL;
+    }
+
     /* 1b. C99 6.5.5 complex arithmetic: +,-,*,/ on complex operands keep
      * the complex type (usual arithmetic conversions on the real and
      * imaginary parts); ==/!= yield int. */
@@ -579,12 +586,6 @@ TypeInfo *promote_binary(uint32_t op, const TypeInfo *l, const TypeInfo *r, Aren
 
     /* 1. Pointer arithmetic cases */
     if (type_is_pointer(lp) || type_is_pointer(rp)) {
-        /* && and || accept any scalar operands (C11 6.5.13/14), including pointers */
-        if (is_logical &&
-            (type_is_pointer(lp) || type_is_arithmetic(lp)) &&
-            (type_is_pointer(rp) || type_is_arithmetic(rp))) {
-            return type_int(perm);
-        }
         if (is_plus) {
             /* pointer + integer -> pointer */
             if (type_is_pointer(lp) && type_is_integer(rp)) {
@@ -626,15 +627,6 @@ TypeInfo *promote_binary(uint32_t op, const TypeInfo *l, const TypeInfo *r, Aren
         }
 
         if (diag) diag_report(diag, 0, 0, "invalid operands to binary operator with pointer");
-        return NULL;
-    }
-
-    /* 2. Logical AND / OR (&&, ||) -> returns int */
-    if (is_logical) {
-        if (type_is_arithmetic(lp) && type_is_arithmetic(rp)) {
-            return type_int(perm);
-        }
-        if (diag) diag_report(diag, 0, 0, "invalid operands to logical operator");
         return NULL;
     }
 

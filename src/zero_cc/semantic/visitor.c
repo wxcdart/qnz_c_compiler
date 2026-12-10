@@ -452,7 +452,9 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                  * a same-size integer-element vector (GCC semantics). */
                 /* C99 6.5.5: complex arithmetic keeps the complex type;
                  * complex ==/!= yields int. */
-                if (lt->kind == TYPE_KIND_COMPLEX || rt->kind == TYPE_KIND_COMPLEX) {
+                if (op == TK_LOGAND || op == TK_LOGOR) {
+                    res = type_int(ctx->perm_arena);
+                } else if (lt->kind == TYPE_KIND_COMPLEX || rt->kind == TYPE_KIND_COMPLEX) {
                     if (is_comparison) {
                         res = type_int(ctx->perm_arena);
                     } else {
@@ -472,11 +474,6 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     }
                     if (!res) res = (TypeInfo *)vec;
                 } else if (is_comparison) {
-                    res = type_int(ctx->perm_arena);
-                } else if (op == TK_LOGAND || op == TK_LOGOR) {
-                    /* C99 6.5.13/6.5.14: logical && and || always yield
-                     * int, even with pointer operands (`p && q` is not
-                     * pointer arithmetic). */
                     res = type_int(ctx->perm_arena);
                 } else if (lt->is_decimal || rt->is_decimal) {
                     /* C23 decimal binop: result is the wider decimal

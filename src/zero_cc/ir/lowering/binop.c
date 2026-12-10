@@ -1169,7 +1169,11 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             bool is_cx_eqne = (node->aux.op == TK_EQ || node->aux.op == TK_NE) &&
                               cl_ti && cr_ti &&
                               (cl_ti->kind == TYPE_KIND_COMPLEX || cr_ti->kind == TYPE_KIND_COMPLEX);
-            if ((cres_ti && cres_ti->kind == TYPE_KIND_COMPLEX) || is_cx_eqne) {
+            /* Sprint 482: && and || never produce a complex value; a complex
+             * operand is only tested for truth (handled with the short-circuit
+             * lowering below). */
+            bool is_logical_op = node->aux.op == TK_LOGAND || node->aux.op == TK_LOGOR;
+            if (!is_logical_op && ((cres_ti && cres_ti->kind == TYPE_KIND_COMPLEX) || is_cx_eqne)) {
                 const TypeInfo *cel = (cres_ti && cres_ti->kind == TYPE_KIND_COMPLEX) ? cres_ti->details.array.base :
                                       (cl_ti && cl_ti->kind == TYPE_KIND_COMPLEX) ? cl_ti->details.array.base :
                                       (cr_ti && cr_ti->kind == TYPE_KIND_COMPLEX) ? cr_ti->details.array.base : NULL;
@@ -1260,6 +1264,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     if (!cflt && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
                 }
 
+                zc_reject_wide_complex_op32(c, cflt, cesz);
                 int zero_f_off = zc_rodata_double_offset(c, 0.0);
                 int ar = zc_alloc_temp(c), ai = zc_alloc_temp(c);
                 if (left_cx) {
@@ -2003,86 +2008,8 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             }
         }
 
-        /* Logical AND (&&) / OR (||): C99 6.5.13/6.5.14 short-circuit
-         * evaluation. The right operand is evaluated ONLY if the left
-         * operand does not determine the result (`p && *p` must not
-         * dereference a null `p`). */
-        if (node->aux.op == TK_LOGAND || node->aux.op == TK_LOGOR) {
-            int result_temp = zc_alloc_temp(c);
-            uint16_t rhs_label = c->ir.next_label++;
-            uint16_t end_label = c->ir.next_label++;
-            ZcExprVal lcv = lower_expr_val(c, arena, node->left);
-            int lc = lcv.temp;
-            if (lcv.is_float) {
-                int zero_f = zc_alloc_temp(c);
-                ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
-                int cmp_i = zc_alloc_temp(c);
-                ir_emit_cmp(c, lc, zero_f);
-                ir_emit_cond_set(c, cmp_i, CC_NE);
-                lc = cmp_i;
-                c->expr.is_float = 0;
-            } else if (zc_target_is_32bit(c) && lcv.is_64) {
-                int zero64 = zc_alloc_temp(c);
-                ir_emit_mov64_imm(c, zero64, 0);
-                ir_emit_cmp64(c, lc, zero64);
-                int cmp_i = zc_alloc_temp(c);
-                ir_emit_cond_set(c, cmp_i, CC_NE);
-                lc = cmp_i;
-                c->expr.is_64 = 0;
-            } else if (lcv.is_128) {
-                /* A bare __int128 condition: the value is nonzero iff
-                 * either half is nonzero. Reduce to lo|hi (a plain
-                 * 64-bit temp) so the branch below tests both halves,
-                 * not just the low one. */
-                int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, lc);
-                int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, lc);
-                int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
-                lc = both;
-                c->expr.is_128 = 0;
-            }
-            if (node->aux.op == TK_LOGAND) {
-                ir_emit_mov_imm(c, result_temp, 0);
-                ir_emit_je(c, (uint32_t)lc, end_label);
-            } else {
-                ir_emit_mov_imm(c, result_temp, 1);
-                ir_emit_jne(c, (uint32_t)lc, end_label);
-            }
-            ir_emit_label(c, rhs_label);
-            ZcExprVal rcv = lower_expr_val(c, arena, node->right);
-            int rc = rcv.temp;
-            int rt = zc_alloc_temp(c);
-            if (rcv.is_float) {
-                int zero_f = zc_alloc_temp(c);
-                ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
-                ir_emit_cmp(c, rc, zero_f);
-                ir_emit_cond_set(c, rt, CC_NE);
-                c->expr.is_float = 0;
-            } else if (zc_target_is_32bit(c) && rcv.is_64) {
-                int zero64 = zc_alloc_temp(c);
-                ir_emit_mov64_imm(c, zero64, 0);
-                ir_emit_cmp64(c, rc, zero64);
-                ir_emit_cond_set(c, rt, CC_NE);
-                c->expr.is_64 = 0;
-            } else if (rcv.is_128) {
-                /* Bare __int128 condition: reduce to lo|hi first (see
-                 * the left-operand case above). */
-                int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, rc);
-                int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, rc);
-                int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
-                ir_emit_cmp_zero(c, both);
-                ir_emit_cond_set(c, rt, CC_NE);
-                c->expr.is_128 = 0;
-            } else {
-                ir_emit_cmp_zero(c, rc);
-                ir_emit_cond_set(c, rt, CC_NE);
-            }
-            ir_emit_mov_reg(c, result_temp, rt);
-            ir_emit_label(c, end_label);
-            c->expr.is_float = 0;
-            c->expr.is_64 = 0;
-            c->expr.is_128 = 0;  /* the result is a plain int */
-            return result_temp;
-        }
+        if (node->aux.op == TK_LOGAND || node->aux.op == TK_LOGOR)
+            return zc_lower_short_circuit(c, arena, node);
 
         /* Evaluate left operand first */
         int left_temp = lower_expr(c, arena, node->left);

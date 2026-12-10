@@ -1361,4 +1361,7 @@ static inline int zc_emit_unit_bswap128(ZeroCCCompiler *c, int gpr128_temp) {
     return r;
 }
 
+int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
+int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_temp);
+
 #endif /* ZERO_CC_PARSER_AST_LOWERING_INTERNAL_H */

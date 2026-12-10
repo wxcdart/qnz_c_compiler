@@ -1219,6 +1219,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     size_t esz = (cel) ? type_size(cel) : 8;
                     bool is_elem_fp = cel ? type_is_floating(cel) : true;
                     if (is_elem_fp && esz != 4 && esz != 8) esz = 8;
+                    zc_reject_wide_complex_op32(c, is_elem_fp, esz);
                     int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
                     int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)esz);
                     int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, operand_temp, o2);
@@ -1295,6 +1296,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     bool cflt = cel ? type_is_floating(cel) :
                                 (op_zt && op_zt->base ? (op_zt->base->tag == TYPE_FLOAT || op_zt->base->tag == TYPE_DOUBLE) : true);
                     if (cflt && cesz != 4 && cesz != 8) cesz = 8;
+                    zc_reject_wide_complex_op32(c, cflt, cesz);
                     int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
                     int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
                     int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, operand_temp, o2);

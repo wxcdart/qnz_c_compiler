@@ -13,6 +13,152 @@
 #include "zero_cc/core/lto.h"
 #include "zero_cc/opt/opt_pgo.h"
 
+/* Truth value of a complex object (address form in cond_temp): nonzero iff
+ * either part is nonzero. Float parts compare against 0.0; integer parts are
+ * loaded at their own width and or-ed (Sprint 482: they used to be read as
+ * float bit patterns, so a part of 0x80000000 looked like -0.0, and the ternary
+ * operator had no complex test at all). */
+int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_temp) {
+    const TypeInfo *cbase = cond_ti->details.array.base;
+    size_t esz = cbase ? type_size(cbase) : 8;
+    bool is_fp = cbase ? type_is_floating(cbase) : true;
+    if (is_fp && esz != 4 && esz != 8) esz = 8;
+    if (!is_fp && esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 4;
+    zc_reject_wide_complex_op32(c, is_fp, esz);
+    int rh = zc_alloc_temp(c);
+    int li = zc_alloc_temp(c);
+    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)esz);
+    int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, cond_temp, o2);
+    if (!is_fp) {
+        if (esz == 1) { ir_emit_load_byte(c, rh, cond_temp); ir_emit_load_byte(c, li, a2); }
+        else if (esz == 2) { ir_emit_load_16(c, rh, cond_temp); ir_emit_load_16(c, li, a2); }
+        else if (esz == 4) { ir_emit_load_32(c, rh, cond_temp); ir_emit_load_32(c, li, a2); }
+        else { ir_emit_deref(c, rh, cond_temp); ir_emit_deref(c, li, a2); }
+        int res = zc_alloc_temp(c);
+        ir_emit_or(c, res, rh, li);
+        c->expr.is_float = 0;
+        c->expr.is_64 = 0;
+        return res;
+    }
+    if (esz == 4) {
+        ir_emit_vloadss(c, rh, (uint32_t)cond_temp);
+        ir_emit_vloadss(c, li, (uint32_t)a2);
+    } else {
+        ir_emit_vloadsd(c, rh, (uint32_t)cond_temp);
+        ir_emit_vloadsd(c, li, (uint32_t)a2);
+    }
+    int zf = zc_alloc_temp(c);
+    ir_emit_fmov_imm(c, (uint32_t)zf, (int64_t)zc_rodata_double_offset(c, 0.0));
+    int cr = zc_alloc_temp(c);
+    ir_emit_cmp(c, rh, zf);
+    ir_emit_cond_set(c, cr, CC_NE);
+    int ci = zc_alloc_temp(c);
+    ir_emit_cmp(c, li, zf);
+    ir_emit_cond_set(c, ci, CC_NE);
+    int res = zc_alloc_temp(c);
+    ir_emit_or(c, res, cr, ci);
+    c->expr.is_float = 0;
+    return res;
+}
+
+/* Logical AND (&&) / OR (||): C99 6.5.13/6.5.14 short-circuit
+ * evaluation. The right operand is evaluated ONLY if the left
+ * operand does not determine the result (`p && *p` must not
+ * dereference a null `p`). */
+int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
+    int result_temp = zc_alloc_temp(c);
+    uint16_t rhs_label = c->ir.next_label++;
+    uint16_t end_label = c->ir.next_label++;
+    ZcExprVal lcv = lower_expr_val(c, arena, node->left);
+    int lc = lcv.temp;
+    {
+        const ZeroCCASTNode *lcx = zero_cc_ast_get(arena, node->left);
+        TypeInfo *lcx_ti = lcx ? ast_node_get_typeinfo(c, lcx) : NULL;
+        if (lcx_ti && lcx_ti->kind == TYPE_KIND_COMPLEX) {
+            /* Sprint 482: a complex operand is true when either part is. */
+            lc = zc_lower_complex_truth(c, lcx_ti, lc);
+            lcv.is_float = false; lcv.is_64 = false; lcv.is_128 = false;
+        }
+    }
+    if (lcv.is_float) {
+        int zero_f = zc_alloc_temp(c);
+        ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
+        int cmp_i = zc_alloc_temp(c);
+        ir_emit_cmp(c, lc, zero_f);
+        ir_emit_cond_set(c, cmp_i, CC_NE);
+        lc = cmp_i;
+        c->expr.is_float = 0;
+    } else if (zc_target_is_32bit(c) && lcv.is_64) {
+        int zero64 = zc_alloc_temp(c);
+        ir_emit_mov64_imm(c, zero64, 0);
+        ir_emit_cmp64(c, lc, zero64);
+        int cmp_i = zc_alloc_temp(c);
+        ir_emit_cond_set(c, cmp_i, CC_NE);
+        lc = cmp_i;
+        c->expr.is_64 = 0;
+    } else if (lcv.is_128) {
+        /* A bare __int128 condition: the value is nonzero iff
+         * either half is nonzero. Reduce to lo|hi (a plain
+         * 64-bit temp) so the branch below tests both halves,
+         * not just the low one. */
+        int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, lc);
+        int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, lc);
+        int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
+        lc = both;
+        c->expr.is_128 = 0;
+    }
+    if (node->aux.op == TK_LOGAND) {
+        ir_emit_mov_imm(c, result_temp, 0);
+        ir_emit_je(c, (uint32_t)lc, end_label);
+    } else {
+        ir_emit_mov_imm(c, result_temp, 1);
+        ir_emit_jne(c, (uint32_t)lc, end_label);
+    }
+    ir_emit_label(c, rhs_label);
+    ZcExprVal rcv = lower_expr_val(c, arena, node->right);
+    int rc = rcv.temp;
+    int rt = zc_alloc_temp(c);
+    {
+        const ZeroCCASTNode *rcx = zero_cc_ast_get(arena, node->right);
+        TypeInfo *rcx_ti = rcx ? ast_node_get_typeinfo(c, rcx) : NULL;
+        if (rcx_ti && rcx_ti->kind == TYPE_KIND_COMPLEX) {
+            rc = zc_lower_complex_truth(c, rcx_ti, rc);
+            rcv.is_float = false; rcv.is_64 = false; rcv.is_128 = false;
+        }
+    }
+    if (rcv.is_float) {
+        int zero_f = zc_alloc_temp(c);
+        ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
+        ir_emit_cmp(c, rc, zero_f);
+        ir_emit_cond_set(c, rt, CC_NE);
+        c->expr.is_float = 0;
+    } else if (zc_target_is_32bit(c) && rcv.is_64) {
+        int zero64 = zc_alloc_temp(c);
+        ir_emit_mov64_imm(c, zero64, 0);
+        ir_emit_cmp64(c, rc, zero64);
+        ir_emit_cond_set(c, rt, CC_NE);
+        c->expr.is_64 = 0;
+    } else if (rcv.is_128) {
+        /* Bare __int128 condition: reduce to lo|hi first (see
+         * the left-operand case above). */
+        int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, rc);
+        int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, rc);
+        int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
+        ir_emit_cmp_zero(c, both);
+        ir_emit_cond_set(c, rt, CC_NE);
+        c->expr.is_128 = 0;
+    } else {
+        ir_emit_cmp_zero(c, rc);
+        ir_emit_cond_set(c, rt, CC_NE);
+    }
+    ir_emit_mov_reg(c, result_temp, rt);
+    ir_emit_label(c, end_label);
+    c->expr.is_float = 0;
+    c->expr.is_64 = 0;
+    c->expr.is_128 = 0;  /* the result is a plain int */
+    return result_temp;
+}
+
 static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr_ref) {
     TypeInfo *cond_ti = (expr_ref != AST_NULL) ? ast_node_get_typeinfo(c, zero_cc_ast_get(arena, expr_ref)) : NULL;
     int cond_temp = lower_expr(c, arena, expr_ref);
@@ -31,35 +177,7 @@ static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
         c->expr.is_float = 0;
         return b;
     }
-    if (cond_ti && cond_ti->kind == TYPE_KIND_COMPLEX) {
-        size_t esz = (cond_ti->details.array.base) ? type_size(cond_ti->details.array.base) : 8;
-        if (esz != 4 && esz != 8) esz = 8;
-        int rh = zc_alloc_temp(c);
-        int li = zc_alloc_temp(c);
-        if (esz == 4) {
-            ir_emit_vloadss(c, rh, (uint32_t)cond_temp);
-            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);
-            int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, cond_temp, o2);
-            ir_emit_vloadss(c, li, (uint32_t)a2);
-        } else {
-            ir_emit_vloadsd(c, rh, (uint32_t)cond_temp);
-            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 8);
-            int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, cond_temp, o2);
-            ir_emit_vloadsd(c, li, (uint32_t)a2);
-        }
-        int zf = zc_alloc_temp(c);
-        ir_emit_fmov_imm(c, (uint32_t)zf, (int64_t)zc_rodata_double_offset(c, 0.0));
-        int cr = zc_alloc_temp(c);
-        ir_emit_cmp(c, rh, zf);
-        ir_emit_cond_set(c, cr, CC_NE);
-        int ci = zc_alloc_temp(c);
-        ir_emit_cmp(c, li, zf);
-        ir_emit_cond_set(c, ci, CC_NE);
-        int res = zc_alloc_temp(c);
-        ir_emit_or(c, res, cr, ci);
-        c->expr.is_float = 0;
-        return res;
-    }
+    if (cond_ti && cond_ti->kind == TYPE_KIND_COMPLEX) return zc_lower_complex_truth(c, cond_ti, cond_temp);
     if (c->expr.is_float) {
         int zero_i = zc_alloc_temp(c);
         ir_emit_mov_imm(c, zero_i, 0);
