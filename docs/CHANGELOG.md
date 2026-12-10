@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 488: declare pass ordering contracts on the optimizer catalog. max_level, run_once and must_precede are validated when the pipeline is built and a violation refuses to run (exit 70). The -O3 vectorizers and promote_locals_late are run-once with vectorize-before-promote enforced, so a second fixpoint round can never re-run a vectorizer on already-promoted IR. promote_locals drops its hidden -O3 runtime check for a declared max_level. Codegen is byte-identical over the JIT corpus and runperf kernels at -O2/-O3.
 - Sprint 487: add local and CI optimizer guardrails for strict type-tag checks, a pinned c-torture sample, ILP32 differential smoke and checksum-verified runperf size. Keep the original Sprint 467 targets and report S-E recovery debt separately from the current-main size ceiling.
 - Sprint 474: re-enable proven large fixed-trip loop fills and copies on x86-64 SysV via inline string instructions, without libc calls. Other targets, dynamic bounds and unproven aliasing are unchanged from the Sprint 486 safe baseline.
 - Sprint 486: disable legacy loop-to-libc synthesis. Its alias check could turn a defined forward loop over overlapping pointers into `memcpy`, producing the wrong result. Keep the scalar loop pending a proven replacement.

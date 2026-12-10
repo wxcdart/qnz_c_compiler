@@ -9,10 +9,17 @@
  *             after each pass; with profiling on it records per-pass time.
  * REFUSES:    nothing itself; each pass refuses on its own (see its header).
  * STRATEGY:   the table is a catalog; opt_pipeline_build resolves the passes
- *             for one (level, ISA) in table order (isa_mask 0 = every ISA).
- * ASSUMES:    table order is run order. Fixpoint is judged by instruction
- *             count only, so a pass that rewrites in place without changing
- *             the count does not trigger another round.
+ *             for one (level, ISA) in table order (isa_mask 0 = every ISA)
+ *             and validates the declared ordering contracts (Sprint 488).
+ * ASSUMES:    table order is run order, but the load-bearing orderings are
+ *             declared as contracts (must_precede, run_once) and enforced
+ *             at build: a catalog edit that breaks one fails the build
+ *             instead of silently reordering. Fixpoint is judged by
+ *             instruction count only, so a pass that rewrites in place
+ *             without changing the count does not trigger another round.
+ *             run_once passes (the -O3 vectorizers and promote_locals_late)
+ *             run on iteration 1 only, so a second fixpoint round can never
+ *             re-run the vectorizers on already-promoted IR (the M1 class).
  * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff,
  *             make test-verify-ir.
  */
@@ -107,61 +114,98 @@ static int opt_pass_skipped(const char *name) {
 }
 
 static const OptPass g_opt_passes[] = {
-    { "promote_locals", opt_pass_promote_locals, 1, 5, OPT_LEVEL_O1, 0 },
-    { "constant_fold", opt_pass_constant_fold, 1, 10, OPT_LEVEL_O1, 0 },
-    { "peephole", opt_pass_peephole, 1, 15, OPT_LEVEL_O1, 0 },
-    { "flag_dce", opt_pass_flag_dce, 1, 20, OPT_LEVEL_O1, 0 },
-    { "dce", opt_pass_dce, 1, 30, OPT_LEVEL_O1, 0 },
-    { "copy_prop", opt_pass_copy_prop, 1, 35, OPT_LEVEL_O1, 0 },
-    { "mem2reg", opt_pass_mem2reg, 1, 40, OPT_LEVEL_O1, 0 },
-    { "dse", opt_pass_dse, 1, 42, OPT_LEVEL_O1, 0 },
-    { "escape", opt_pass_escape, 1, 43, OPT_LEVEL_O2, 0 },
-    { "cse", opt_pass_cse, 1, 45, OPT_LEVEL_O2, 0 },
-    { "sccp", opt_pass_sccp, 1, 48, OPT_LEVEL_O2, 0 },
-    { "gvn", opt_pass_gvn, 1, 50, OPT_LEVEL_O2, 0 },
-    { "adce", opt_pass_adce, 1, 52, OPT_LEVEL_O2, 0 },
-    { "licm", opt_pass_licm, 1, 55, OPT_LEVEL_O2, 0 },
-    { "loop_unswitch", opt_pass_loop_unswitch, 1, 56, OPT_LEVEL_O3, 0 },
-    { "loop_idiom", opt_pass_loop_idiom, 1, 57, OPT_LEVEL_O2, 0 },
-    { "loop_delete", opt_pass_loop_delete, 1, 59, OPT_LEVEL_O3, 0 },
-    { "branchless", opt_pass_branchless, 1, 58, OPT_LEVEL_O3, 0 },
-    { "strength_reduction", opt_pass_strength_reduction, 1, 60, OPT_LEVEL_O3, 0 },
-    { "branch_simplify", opt_pass_branch_simplify, 1, 65, OPT_LEVEL_O3, 0 },
-    { "loop_peel", opt_pass_loop_peel, 1, 66, OPT_LEVEL_O3, 0 },
-    { "loop_fusion", opt_pass_loop_fusion, 1, 67, OPT_LEVEL_O3, 0 },
-    { "loop_collapse", opt_pass_loop_collapse, 1, 67, OPT_LEVEL_O3, 0 },
-    { "auto_vectorize", opt_pass_auto_vectorize, 1, 68, OPT_LEVEL_O3, 0 },
-    { "slp_vectorize", opt_pass_slp_vectorize, 1, 69, OPT_LEVEL_O3, 0 },
-    { "promote_locals_late", opt_pass_promote_locals_late, 1, 69, OPT_LEVEL_O3, 0 },
-    { "loop_unroll", opt_pass_loop_unroll, 1, 70, OPT_LEVEL_O3, 0 },
+    /* name, run, enabled, priority, min_level, max_level, isa_mask,
+     * run_once, must_precede */
+    { "promote_locals", opt_pass_promote_locals, 1, 5, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL },
+    { "constant_fold", opt_pass_constant_fold, 1, 10, OPT_LEVEL_O1, 0, 0, 0, NULL },
+    { "peephole", opt_pass_peephole, 1, 15, OPT_LEVEL_O1, 0, 0, 0, NULL },
+    { "flag_dce", opt_pass_flag_dce, 1, 20, OPT_LEVEL_O1, 0, 0, 0, NULL },
+    { "dce", opt_pass_dce, 1, 30, OPT_LEVEL_O1, 0, 0, 0, NULL },
+    { "copy_prop", opt_pass_copy_prop, 1, 35, OPT_LEVEL_O1, 0, 0, 0, NULL },
+    { "mem2reg", opt_pass_mem2reg, 1, 40, OPT_LEVEL_O1, 0, 0, 0, NULL },
+    { "dse", opt_pass_dse, 1, 42, OPT_LEVEL_O1, 0, 0, 0, NULL },
+    { "escape", opt_pass_escape, 1, 43, OPT_LEVEL_O2, 0, 0, 0, NULL },
+    { "cse", opt_pass_cse, 1, 45, OPT_LEVEL_O2, 0, 0, 0, NULL },
+    { "sccp", opt_pass_sccp, 1, 48, OPT_LEVEL_O2, 0, 0, 0, NULL },
+    { "gvn", opt_pass_gvn, 1, 50, OPT_LEVEL_O2, 0, 0, 0, NULL },
+    { "adce", opt_pass_adce, 1, 52, OPT_LEVEL_O2, 0, 0, 0, NULL },
+    { "licm", opt_pass_licm, 1, 55, OPT_LEVEL_O2, 0, 0, 0, NULL },
+    { "loop_unswitch", opt_pass_loop_unswitch, 1, 56, OPT_LEVEL_O3, 0, 0, 0, NULL },
+    { "loop_idiom", opt_pass_loop_idiom, 1, 57, OPT_LEVEL_O2, 0, 0, 0, NULL },
+    { "loop_delete", opt_pass_loop_delete, 1, 59, OPT_LEVEL_O3, 0, 0, 0, NULL },
+    { "branchless", opt_pass_branchless, 1, 58, OPT_LEVEL_O3, 0, 0, 0, NULL },
+    { "strength_reduction", opt_pass_strength_reduction, 1, 60, OPT_LEVEL_O3, 0, 0, 0, NULL },
+    { "branch_simplify", opt_pass_branch_simplify, 1, 65, OPT_LEVEL_O3, 0, 0, 0, NULL },
+    { "loop_peel", opt_pass_loop_peel, 1, 66, OPT_LEVEL_O3, 0, 0, 0, NULL },
+    { "loop_fusion", opt_pass_loop_fusion, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL },
+    { "loop_collapse", opt_pass_loop_collapse, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL },
+    /* Sprint 488 ordering contracts: the -O3 vectorizers must see the
+     * unpromoted IR shape (Sprint 469), so they must precede
+     * promote_locals_late, and all three are run_once so a second fixpoint
+     * round can never re-run a vectorizer on already-promoted IR. */
+    { "auto_vectorize", opt_pass_auto_vectorize, 1, 68, OPT_LEVEL_O3, 0, 0, 1, "promote_locals_late" },
+    { "slp_vectorize", opt_pass_slp_vectorize, 1, 69, OPT_LEVEL_O3, 0, 0, 1, "promote_locals_late" },
+    { "promote_locals_late", opt_pass_promote_locals_late, 1, 69, OPT_LEVEL_O3, 0, 0, 1, NULL },
+    { "loop_unroll", opt_pass_loop_unroll, 1, 70, OPT_LEVEL_O3, 0, 0, 0, NULL },
 };
 
 #define OPT_PASS_COUNT (sizeof(g_opt_passes) / sizeof(g_opt_passes[0]))
 
-void opt_pipeline_build_from(const OptPass *catalog, size_t n, OptLevel level, int isa, OptPipeline *out) {
+/* Validate one pass's must_precede contract against the built pipeline
+ * (Sprint 488). Returns 0 when the contract holds (or the named pass is
+ * filtered out of this pipeline), -1 on a violation, reported to stderr. */
+static int opt_pipeline_check_contract(const OptPipeline *out, size_t pos) {
+    const OptPass *pass = out->passes[pos];
+    if (!pass->must_precede) return 0;
+    for (size_t k = 0; k < out->count; k++) {
+        const OptPass *later = out->passes[k];
+        if (strcmp(later->name, pass->must_precede) != 0) continue;
+        if (k <= pos) {
+            fprintf(stderr,
+                    "zerocc: opt pipeline contract violation: pass '%s' must run before '%s'\n",
+                    pass->name, later->name);
+            return -1;
+        }
+        if (later->run_once && !pass->run_once) {
+            fprintf(stderr,
+                    "zerocc: opt pipeline contract violation: pass '%s' must run before run-once"
+                    " pass '%s', so it must be run-once too\n",
+                    pass->name, later->name);
+            return -1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+int opt_pipeline_build_from(const OptPass *catalog, size_t n, OptLevel level, int isa, OptPipeline *out) {
     out->count = 0;
     for (size_t i = 0; i < n && out->count < OPT_PIPELINE_MAX; i++) {
         const OptPass *pass = &catalog[i];
         if (!pass->enabled_by_default) continue;
         if (level < pass->min_level) continue;
+        if (pass->max_level != OPT_LEVEL_NONE && level > pass->max_level) continue;
         if (pass->isa_mask && !(pass->isa_mask & (1u << isa))) continue;
         out->passes[out->count] = pass;
         out->index[out->count++] = i;
     }
+    for (size_t k = 0; k < out->count; k++) {
+        if (opt_pipeline_check_contract(out, k) != 0) return -1;
+    }
+    return 0;
 }
 
-void opt_pipeline_build(OptLevel level, int isa, OptPipeline *out) {
-    opt_pipeline_build_from(g_opt_passes, OPT_PASS_COUNT, level, isa, out);
+int opt_pipeline_build(OptLevel level, int isa, OptPipeline *out) {
+    return opt_pipeline_build_from(g_opt_passes, OPT_PASS_COUNT, level, isa, out);
 }
 
 void opt_init(OptLevel level) { g_opt_level = level; }
-void opt_run_passes_ctx(OptContext *ctx) {
+
+void opt_run_pipeline_ctx(OptContext *ctx, const OptPipeline *pipe) {
     ZeroCCCompiler *c = ctx->c;
     int changed = 1;
     int iteration = 0;
     const int max_iterations = 10;
-    OptPipeline pipe;
-    opt_pipeline_build(ctx->level, ctx->target_isa, &pipe);
 
     if (ir_verify_enabled()) ir_verify(c, "lowering");
     /* Profile: record initial instruction count */
@@ -174,10 +218,14 @@ void opt_run_passes_ctx(OptContext *ctx) {
         /* Profile: count optimization iterations */
         opt_profile_count_iteration();
 
-        for (size_t k = 0; k < pipe.count; k++) {
-            const OptPass *pass = pipe.passes[k];
-            const size_t i = pipe.index[k];
+        for (size_t k = 0; k < pipe->count; k++) {
+            const OptPass *pass = pipe->passes[k];
+            const size_t i = pipe->index[k];
             if (opt_pass_skipped(pass->name)) continue;
+            /* Sprint 488: run-once passes run on the first iteration only,
+             * so a later round can never re-run them on IR a run-once
+             * successor already rewrote (the M1 class). */
+            if (iteration > 1 && pass->run_once) continue;
 
             if (ctx->scratch) arena_reset((Arena *)ctx->scratch);
             int before_count = (int)ir_get_count(c);
@@ -208,6 +256,18 @@ void opt_run_passes_ctx(OptContext *ctx) {
 
     /* Profile: record final instruction count */
     opt_profile_set_instructions_after((size_t)ir_get_count(c));
+}
+
+void opt_run_passes_ctx(OptContext *ctx) {
+    OptPipeline pipe;
+    /* Ordering contracts are build-time invariants: a violation means the
+     * catalog in this binary is broken, so refuse to run a pipeline whose
+     * declared order does not hold (fail closed, like ir_verify). */
+    if (opt_pipeline_build(ctx->level, ctx->target_isa, &pipe) != 0) {
+        fprintf(stderr, "zerocc: refusing to run a pipeline whose ordering contracts do not hold\n");
+        exit(70);
+    }
+    opt_run_pipeline_ctx(ctx, &pipe);
 }
 
 void opt_run_passes(ZeroCCCompiler *c) {
@@ -242,9 +302,12 @@ static void opt_pass_mem2reg(OptContext *ctx) {
  * (promote_locals_late): auto_vectorize's analysis keys the loop counter on
  * its stack-slot load/store shape, which promotion rewrites to register
  * moves. Keeping the 467 IR shape into the vectorizer preserves SVE/RVV/AVX
- * vectorization; scalar passes at -O1/-O2 are unaffected. */
+ * vectorization; scalar passes at -O1/-O2 are unaffected. Sprint 488 makes
+ * the -O3 exclusion declarative: promote_locals carries max_level=O2, so
+ * the pipeline builder (not a runtime level check here) keeps it out of
+ * the -O3 pipeline. */
 static void opt_pass_promote_locals(OptContext *ctx) {
-    if (opt_get_level() < OPT_LEVEL_O3) opt_promote_locals(ctx->c);
+    opt_promote_locals(ctx->c);
 }
 static void opt_pass_promote_locals_late(OptContext *ctx) { opt_promote_locals(ctx->c); }
 static void opt_pass_dse(OptContext *ctx) { opt_dse(ctx->c); }

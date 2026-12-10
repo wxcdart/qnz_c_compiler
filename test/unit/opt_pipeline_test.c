@@ -2,12 +2,18 @@
  * passes that run for one (level, ISA) from a catalog, in catalog order, and
  * honors enabled_by_default, min_level and isa_mask (0 = every ISA). The
  * built-in catalog must give every ISA the same pipeline for now, with the
- * known per-level membership. */
+ * known per-level membership.
+ *
+ * Sprint 488 adds ordering contracts: max_level, run_once and must_precede
+ * are declared on the descriptor and validated by the builder (position and
+ * run-once closure), and the driver runs run-once passes on the first
+ * fixpoint iteration only. */
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc.h"
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/types/symbols.h"
 
 static int failures = 0;
 static void nop(OptContext *ctx) { (void)ctx; }
@@ -25,36 +31,95 @@ static void expect(const char *what, const OptPipeline *p, const char *const *wa
     }
 }
 
+static void check(const char *what, int cond) {
+    if (!cond) { printf("  FAIL %s\n", what); failures++; }
+    else printf("  ok %s\n", what);
+}
+
+static const OptPass *find_pass(const OptPipeline *p, const char *name) {
+    for (size_t i = 0; i < p->count; i++)
+        if (strcmp(p->passes[i]->name, name) == 0) return p->passes[i];
+    return NULL;
+}
+
+/* Sprint 488 driver test: a fixpoint-eligible pass that forces a second
+ * iteration must run again, while a run-once pass must not. */
+static ZeroCCCompiler fake;
+static int runs_fix, runs_once;
+static void pass_forces_change(OptContext *ctx) {
+    runs_fix++;
+    if (runs_fix == 1) ctx->c->ir.arena.count++;  /* trigger round 2 */
+}
+static void pass_run_once(OptContext *ctx) { (void)ctx; runs_once++; }
+
 int main(void) {
     printf("Testing opt pipeline strategy...\n");
     const OptPass cat[] = {
-        { "a", nop, 1, 1, OPT_LEVEL_O1, 0 },
-        { "b", nop, 1, 2, OPT_LEVEL_O2, 0 },
-        { "off", nop, 0, 3, OPT_LEVEL_O1, 0 },
-        { "sve_only", nop, 1, 4, OPT_LEVEL_O2, 1u << ISA_AARCH64 },
-        { "not_x86", nop, 1, 5, OPT_LEVEL_O1, (1u << ISA_AARCH64) | (1u << ISA_RISCV64) },
-        { "z", nop, 1, 6, OPT_LEVEL_O3, 0 },
+        { "a", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL },
+        { "b", nop, 1, 2, OPT_LEVEL_O2, 0, 0, 0, NULL },
+        { "off", nop, 0, 3, OPT_LEVEL_O1, 0, 0, 0, NULL },
+        { "sve_only", nop, 1, 4, OPT_LEVEL_O2, 0, 1u << ISA_AARCH64, 0, NULL },
+        { "not_x86", nop, 1, 5, OPT_LEVEL_O1, 0, (1u << ISA_AARCH64) | (1u << ISA_RISCV64), 0, NULL },
+        { "z", nop, 1, 6, OPT_LEVEL_O3, 0, 0, 0, NULL },
+        { "o1_o2_only", nop, 1, 7, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL },
     };
     OptPipeline p;
     const size_t n = sizeof cat / sizeof cat[0];
-    opt_pipeline_build_from(cat, n, OPT_LEVEL_NONE, ISA_X86_64, &p);
+    check("synthetic catalog builds", opt_pipeline_build_from(cat, n, OPT_LEVEL_NONE, ISA_X86_64, &p) == 0);
     expect("O0 is empty", &p, NULL, 0);
-    opt_pipeline_build_from(cat, n, OPT_LEVEL_O1, ISA_X86_64, &p);
-    expect("O1 x86", &p, (const char *const[]){ "a" }, 1);
-    opt_pipeline_build_from(cat, n, OPT_LEVEL_O2, ISA_X86_64, &p);
-    expect("O2 x86 skips isa-limited and disabled", &p, (const char *const[]){ "a", "b" }, 2);
-    opt_pipeline_build_from(cat, n, OPT_LEVEL_O2, ISA_AARCH64, &p);
-    expect("O2 aarch64 keeps isa-limited, in order", &p, (const char *const[]){ "a", "b", "sve_only", "not_x86" }, 4);
+    check("O1 build ok", opt_pipeline_build_from(cat, n, OPT_LEVEL_O1, ISA_X86_64, &p) == 0);
+    expect("O1 x86", &p, (const char *const[]){ "a", "o1_o2_only" }, 2);
+    check("O2 build ok", opt_pipeline_build_from(cat, n, OPT_LEVEL_O2, ISA_X86_64, &p) == 0);
+    expect("O2 x86 skips isa-limited and disabled", &p, (const char *const[]){ "a", "b", "o1_o2_only" }, 3);
+    check("O2 aarch64 build ok", opt_pipeline_build_from(cat, n, OPT_LEVEL_O2, ISA_AARCH64, &p) == 0);
+    expect("O2 aarch64 keeps isa-limited, in order", &p, (const char *const[]){ "a", "b", "sve_only", "not_x86", "o1_o2_only" }, 5);
     if (p.index[2] != 3) { printf("  FAIL catalog index of sve_only is %zu\n", p.index[2]); failures++; }
-    opt_pipeline_build_from(cat, n, OPT_LEVEL_O3, ISA_RISCV64, &p);
-    expect("O3 riscv64", &p, (const char *const[]){ "a", "b", "not_x86", "z" }, 4);
+    check("O3 build ok", opt_pipeline_build_from(cat, n, OPT_LEVEL_O3, ISA_RISCV64, &p) == 0);
+    expect("O3 riscv64, max_level pass excluded", &p, (const char *const[]){ "a", "b", "not_x86", "z" }, 4);
+
+    /* Sprint 488: must_precede contracts. */
+    const OptPass ordered[] = {
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last" },
+        { "mid", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 0, NULL },
+        { "last", nop, 1, 3, OPT_LEVEL_O1, 0, 0, 1, NULL },
+    };
+    check("satisfied must_precede builds", opt_pipeline_build_from(ordered, 3, OPT_LEVEL_O1, ISA_X86_64, &p) == 0);
+    const OptPass misordered[] = {
+        { "last", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, NULL },
+        { "first", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, "last" },
+    };
+    check("misordered must_precede fails the build", opt_pipeline_build_from(misordered, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
+    const OptPass not_run_once[] = {
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, "last" },
+        { "last", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL },
+    };
+    check("predecessor of run-once must be run-once", opt_pipeline_build_from(not_run_once, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
+    const OptPass absent_target[] = {
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last" },
+        { "last", nop, 1, 2, OPT_LEVEL_O3, 0, 0, 1, NULL },
+    };
+    check("contract vacuous when target filtered out", opt_pipeline_build_from(absent_target, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == 0);
+
+    /* Sprint 488 driver: run-once honored across fixpoint iterations. */
+    memset(&fake, 0, sizeof fake);
+    runs_fix = 0; runs_once = 0;
+    const OptPass drv[] = {
+        { "fix", pass_forces_change, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL },
+        { "once", pass_run_once, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL },
+    };
+    OptPipeline dp;
+    check("driver catalog builds", opt_pipeline_build_from(drv, 2, OPT_LEVEL_O1, ISA_X86_64, &dp) == 0);
+    OptContext ctx = { .c = &fake, .level = OPT_LEVEL_O1, .target_isa = ISA_X86_64 };
+    opt_run_pipeline_ctx(&ctx, &dp);
+    check("fixpoint pass ran twice", runs_fix == 2);
+    check("run-once pass ran exactly once", runs_once == 1);
 
     /* Built-in catalog: no ISA-specific passes yet, so every ISA gets one pipeline. */
     for (int lvl = OPT_LEVEL_NONE; lvl <= OPT_LEVEL_O3; lvl++) {
         OptPipeline base, other;
-        opt_pipeline_build((OptLevel)lvl, ISA_X86_64, &base);
+        check("built-in pipeline contracts hold", opt_pipeline_build((OptLevel)lvl, ISA_X86_64, &base) == 0);
         for (int isa = ISA_AARCH64; isa <= ISA_XTENSA; isa++) {
-            opt_pipeline_build((OptLevel)lvl, isa, &other);
+            check("built-in pipeline contracts hold per ISA", opt_pipeline_build((OptLevel)lvl, isa, &other) == 0);
             int same = base.count == other.count;
             for (size_t i = 0; same && i < base.count; i++) same = base.passes[i] == other.passes[i];
             if (!same) { printf("  FAIL built-in O%d differs for isa %d\n", lvl, isa); failures++; }
@@ -64,15 +129,27 @@ int main(void) {
     opt_pipeline_build(OPT_LEVEL_O1, ISA_X86_64, &o1);
     opt_pipeline_build(OPT_LEVEL_O2, ISA_X86_64, &o2);
     opt_pipeline_build(OPT_LEVEL_O3, ISA_X86_64, &o3);
-    if (o1.count != 8 || o2.count != 15 || o3.count != 27) {
-        printf("  FAIL built-in pass counts O1=%zu O2=%zu O3=%zu, want 8/15/27\n", o1.count, o2.count, o3.count);
+    if (o1.count != 8 || o2.count != 15 || o3.count != 26) {
+        printf("  FAIL built-in pass counts O1=%zu O2=%zu O3=%zu, want 8/15/26\n", o1.count, o2.count, o3.count);
         failures++;
     } else {
-        printf("  ok built-in pass counts 8/15/27\n");
+        printf("  ok built-in pass counts 8/15/26\n");
     }
-    if (strcmp(o3.passes[0]->name, "promote_locals") != 0 || strcmp(o3.passes[o3.count - 1]->name, "loop_unroll") != 0) {
+    if (strcmp(o3.passes[0]->name, "constant_fold") != 0 || strcmp(o3.passes[o3.count - 1]->name, "loop_unroll") != 0) {
         printf("  FAIL built-in order\n"); failures++;
     }
+    /* Sprint 488 built-in contracts: promote_locals is O1/O2-only, the -O3
+     * vectorizers and promote_locals_late are run-once, and the vectorizers
+     * precede promote_locals_late (enforced above by the builder too). */
+    check("promote_locals in O1/O2 pipelines", find_pass(&o1, "promote_locals") && find_pass(&o2, "promote_locals"));
+    check("promote_locals excluded at O3", find_pass(&o3, "promote_locals") == NULL);
+    check("promote_locals_late only at O3", !find_pass(&o2, "promote_locals_late") && find_pass(&o3, "promote_locals_late"));
+    const OptPass *av = find_pass(&o3, "auto_vectorize");
+    const OptPass *slp = find_pass(&o3, "slp_vectorize");
+    const OptPass *pll = find_pass(&o3, "promote_locals_late");
+    check("O3 vectorizers and promote_locals_late are run-once",
+          av && slp && pll && av->run_once && slp->run_once && pll->run_once);
+    check("loop_unroll stays fixpoint-eligible", find_pass(&o3, "loop_unroll") && !find_pass(&o3, "loop_unroll")->run_once);
     if (failures) { printf("opt pipeline tests FAILED: %d\n", failures); return 1; }
     printf("All opt pipeline tests passed!\n");
     return 0;

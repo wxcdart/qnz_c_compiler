@@ -2706,3 +2706,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 487 (optimizer guardrails)
 - Updated [build-and-verification.md](./build-and-verification.md) with the CI gates and distinct Sprint 467 recovery target and current-main size ceiling.
+
+## 2026-12-10: Sprint 488 (pipeline ordering contracts)
+- Updated [optimization-passes.md](./optimization-passes.md): pass ordering is a declared contract (must_precede, run_once, max_level) validated at pipeline build and fail-closed at run; the -O3 vectorizers and promote_locals_late are run-once so fixpoint iteration cannot re-interleave promotion and vectorization.
