@@ -122,7 +122,7 @@ static const OptPass g_opt_passes[] = {
     { "adce", opt_pass_adce, 1, 52, OPT_LEVEL_O2, 0 },
     { "licm", opt_pass_licm, 1, 55, OPT_LEVEL_O2, 0 },
     { "loop_unswitch", opt_pass_loop_unswitch, 1, 56, OPT_LEVEL_O3, 0 },
-    { "loop_idiom", opt_pass_loop_idiom, 1, 57, OPT_LEVEL_O2, 0 },
+    { "loop_idiom", opt_pass_loop_idiom, 0, 57, OPT_LEVEL_O2, 0 },
     { "loop_delete", opt_pass_loop_delete, 1, 59, OPT_LEVEL_O3, 0 },
     { "branchless", opt_pass_branchless, 1, 58, OPT_LEVEL_O3, 0 },
     { "strength_reduction", opt_pass_strength_reduction, 1, 60, OPT_LEVEL_O3, 0 },

@@ -313,18 +313,9 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
   - Slices stores overwritten by subsequent stores to the same slot without an intervening read.
   - Guards loop-carried induction slots (`slot_in_loop`) to maintain correctness across unrolling and auto-vectorization.
 
-### Loop Idiom Recognition & Memcpy/Memset Synthesis (Sprint 232)
-- Registered at priority 57 (`opt_loop_idiom.c`), executing at `-O2` and `-O3`.
-- Analyzes natural countable loops detected by CFG loop analysis.
-- Identifies loop induction variables, trip limits, step sizes, and zero-trip guards (`guard_cond`).
-- **Memset Idiom Recognition**:
-  - Detects loops writing invariant/constant values into contiguous memory buffers (`dst[i] = val`).
-  - Synthesizes optimized calls to `memset(dst, val, n * elem_size)`.
-- **Memcopy Idiom Recognition**:
-  - Detects loops copying contiguous elements between distinct base memory buffers (`dst[i] = src[i]`).
-  - Synthesizes optimized calls to `memcpy(dst, src, n * elem_size)`.
-  - **Same-width elements only (Sprint 304)**: the load and store must move elements of identical width. A widening or narrowing copy (`short d[N]; char s[N]; d[i] = s[i];`) is per-element conversion, and `memcpy` would pack source bytes contiguously and over-read the source (c-torture `pr51933`).
-- Replaces entire loop bodies and backedge branches with synthesized libc calls, dramatically reducing instruction counts and branch penalties.
+### Loop idiom recognition (Sprints 232, 486)
+- The priority-57 `loop_idiom` entry is disabled. The old pass synthesized libc calls, but distinct pointer temporaries did not prove disjoint ranges. For example, `copy_bytes(buf + 1, buf, 900)` is a defined forward byte loop that propagates its first byte; converting it to `memcpy` loses that behavior.
+- Loops keep their original semantics while the narrower replacement is developed. `test/isa_qemu/61_loop_idiom_overlap.c` covers the forward-overlap case.
 
 ### Intra-Function Escape Analysis & Heap-to-Stack Promotion (Sprint 233)
 - Registered at priority 43 (`opt_escape.c`), executing at `-O2` and `-O3`.

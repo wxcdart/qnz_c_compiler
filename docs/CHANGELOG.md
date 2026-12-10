@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 486: disable legacy loop-to-libc synthesis. Its alias check could turn a defined forward loop over overlapping pointers into `memcpy`, producing the wrong result. Keep the scalar loop pending a proven replacement.
 - Sprint 485: the unevaluated type walker recognizes GNU complex-part operators in `sizeof` and `__alignof__`, returning the part type without evaluating the operand.
 - Sprint 484: zero-extend byte and halfword loads in the raw RISC-V emitter, so unsigned narrow complex parts no longer read as negative. Explicit sign extensions still handle signed parts.
 - Sprint 483: route global complex compound assignments through complex arithmetic and update both parts. A used assignment result is the updated complex value. Reject wide-integer complex compound arithmetic on ILP32 instead of silently miscompiling it.

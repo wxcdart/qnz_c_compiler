@@ -2697,3 +2697,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 485 (unevaluated complex parts)
 - Updated [frontend-and-types.md](./frontend-and-types.md) for GNU complex part operators in the type-only expression walker.
+
+## 2026-12-10: Sprint 486 (unsafe legacy loop idioms)
+- Updated [optimization-passes.md](./optimization-passes.md): disable unsafe loop-to-libc synthesis and verify that an overlapping forward copy stays scalar.
