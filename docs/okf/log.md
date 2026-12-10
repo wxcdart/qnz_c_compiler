@@ -2691,3 +2691,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 483 (global complex compound assignment)
 - Updated [frontend-and-types.md](./frontend-and-types.md) for updates to both parts, the address-form result, and the ILP32 diagnostic.
+
+## 2026-12-10: Sprint 484 (RISC-V narrow-load zero extension)
+- Updated [isa-backends.md](./isa-backends.md) for raw byte/halfword load encodings and the signed/unsigned regression.

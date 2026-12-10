@@ -769,14 +769,14 @@ static void riscv64_emit_load_32(ZeroCCCompiler *c, int dst, int base) {
 
 /* load_16 dst, [base] - 16-bit load from the address in base (offset 0). */
 static void riscv64_emit_load_16(ZeroCCCompiler *c, int dst, int base) {
-    /* lh dst, 0(base) */
-    riscv_emit_u32(c, rv64_I(RV_REG(dst), RV_REG(base), 1, 0, 0x03));
+    /* lhu dst, 0(base): OP_LOAD_16 zero-extends. */
+    riscv_emit_u32(c, rv64_I(RV_REG(dst), RV_REG(base), 5, 0, 0x03));
 }
 
 /* load_byte dst, [base] - 8-bit load from the address in base (offset 0). */
 static void riscv64_emit_load_byte(ZeroCCCompiler *c, int dst, int base) {
-    /* lb dst, 0(base) */
-    riscv_emit_u32(c, rv64_I(RV_REG(dst), RV_REG(base), 0, 0, 0x03));
+    /* lbu dst, 0(base): OP_LOAD_BYTE zero-extends. */
+    riscv_emit_u32(c, rv64_I(RV_REG(dst), RV_REG(base), 4, 0, 0x03));
 }
 
 /* store_64 src, [base] - 64-bit store on RV64, 32-bit word store on RV32 (offset 0). */
