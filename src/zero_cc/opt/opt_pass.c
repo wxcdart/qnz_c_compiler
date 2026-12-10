@@ -28,6 +28,7 @@
 #include "zero_cc/opt/opt_adce.h"
 #include "zero_cc/opt/opt_cse.h"
 #include "zero_cc/opt/opt_mem2reg.h"
+#include "zero_cc/opt/opt_promote_locals.h"
 #include "zero_cc/opt/opt_mem2reg_join.h"
 #include "zero_cc/opt/opt_loop.h"
 #include "zero_cc/opt/opt_loop_fusion.h"
@@ -58,6 +59,7 @@ static void opt_pass_peephole(OptContext *ctx);
 static void opt_pass_flag_dce(OptContext *ctx);
 static void opt_pass_dce(OptContext *ctx);
 static void opt_pass_mem2reg(OptContext *ctx);
+static void opt_pass_promote_locals(OptContext *ctx);
 static void opt_pass_dse(OptContext *ctx);
 static void opt_pass_escape(OptContext *ctx);
 static void opt_pass_copy_prop(OptContext *ctx);
@@ -104,6 +106,7 @@ static int opt_pass_skipped(const char *name) {
 }
 
 static const OptPass g_opt_passes[] = {
+    { "promote_locals", opt_pass_promote_locals, 1, 5, OPT_LEVEL_O1, 0 },
     { "constant_fold", opt_pass_constant_fold, 1, 10, OPT_LEVEL_O1, 0 },
     { "peephole", opt_pass_peephole, 1, 15, OPT_LEVEL_O1, 0 },
     { "flag_dce", opt_pass_flag_dce, 1, 20, OPT_LEVEL_O1, 0 },
@@ -233,6 +236,7 @@ static void opt_pass_mem2reg(OptContext *ctx) {
     opt_promote_mem2reg(ctx->c);
     opt_promote_mem2reg_join(ctx->c);
 }
+static void opt_pass_promote_locals(OptContext *ctx) { opt_promote_locals(ctx->c); }
 static void opt_pass_dse(OptContext *ctx) { opt_dse(ctx->c); }
 static void opt_pass_escape(OptContext *ctx) { opt_escape(ctx->c); }
 static void opt_pass_cse(OptContext *ctx) { opt_eliminate_cse(ctx->c); }

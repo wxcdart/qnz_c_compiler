@@ -150,6 +150,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/opt/opt_adce.o \
 	src/zero_cc/opt/opt_mem2reg.o \
 	src/zero_cc/opt/opt_mem2reg_join.o \
+	src/zero_cc/opt/opt_promote_locals.o \
 	src/zero_cc/opt/opt_cse.o \
 	src/zero_cc/opt/opt_gvn.o \
 	src/zero_cc/opt/opt_branchless.o \

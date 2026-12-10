@@ -1,0 +1,358 @@
+/* PASS: promote_locals   FILE: src/zero_cc/opt/opt_promote_locals.c
+ * Promotes every non-address-taken scalar local to one mutable temp for the
+ * whole function (Sprint 468, plan S-B). Runs once per function at -O1,
+ * after copy_prop and before mem2reg, reading eligibility from the front
+ * end's symbol table (c->loc.syms is still live at opt time).
+ * REQUIRES:   c->loc.syms describes the function being optimized; every
+ *             access to a promotable slot is an OP_MOV load
+ *             (temp_src1 == TEMP_NONE) or an OP_MOV_MEM store carrying the
+ *             frame offset in imm64.
+ * PRESERVES:  Instr field layout; a promoted slot's loads/stores become
+ *             OP_MOV_REG against one new temp whose tag is the (uniform)
+ *             tag is the symbol's type tag. cfg_version is bumped on change.
+ * REFUSES:    the whole function on setjmp, a capture mirror, a runtime
+ *             VLA, DWARF, ASan, inline asm or an indirect jump; a slot on
+ *             any non-MOV/MOV_MEM access to its offset (LEA, FLOAD/FSTORE,
+ *             narrow STORE/LOAD forms), on a non-user stored or loaded temp,
+ *             or when two symbols share its offset.
+ * ASSUMES:    a slot holds a full-width extended value (the lowering
+ *             extends before the store and never re-extends after a load),
+ *             so a register copy preserves narrow-type semantics.
+ * GATES:      make test, isa_qemu all ISAs, ilp32 fuzz, verify-ir,
+ *             runperf --check.
+ */
+/*
+ * opt_promote_locals.c - Whole-function scalar local promotion (Sprint 468).
+ *
+ * See opt_promote_locals.h for the contract. Locals and parameters live in
+ * [fp-N] slots, so every read of `i` in a loop is a memory load. Promoting
+ * the slot to a temp removes those accesses: the register allocator keeps
+ * the temp in a register (callee-saved across calls) and spills only under
+ * real pressure, which is strictly better than the unconditional memory
+ * traffic lowering emits today.
+ */
+
+#include "zero_cc/opt/opt_promote_locals.h"
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "zero_cc/opt/opt_pass.h"
+#include "zero_cc/opt/cfg.h"
+#include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_opcode_class.h"
+#include "zero_cc/types/symbols.h"
+
+#define PL_MAX_SLOTS 512
+
+typedef struct {
+    int64_t off;       /* frame offset in imm64 form (negative) */
+    uint32_t temp;     /* promoted temp (0 until allocated) */
+    uint8_t tag;       /* the symbol's type tag (the slot's true type) */
+    int n_load;
+    int n_store;
+    bool veto;
+} PlSlot;
+
+/* A slot is a plain scalar the front end proved non-escaping. */
+static bool pl_sym_eligible(ZeroCCCompiler *c, const ZeroCCSym *s) {
+    if (s->is_param || s->is_static_local || s->is_extern) return false;
+    if (s->is_vla || s->is_vla_struct || s->is_sroa || s->is_promoted) return false;
+    if (s->addr_taken || s->is_atomic || s->is_volatile) return false;
+    if (s->stack_offset <= 0) return false;
+    switch (s->type.tag) {
+        case TYPE_BOOL:
+        case TYPE_INT8: case TYPE_UINT8:
+        case TYPE_INT16: case TYPE_UINT16:
+        case TYPE_INT32: case TYPE_UINT32:
+        case TYPE_INT64: case TYPE_UINT64:
+        case TYPE_ENUM: case TYPE_PTR:
+            break;
+        default:
+            return false;
+    }
+    /* 64-bit scalars lower to register pairs on 32-bit targets; leave them. */
+    size_t sz = s->type.size ? s->type.size : 8;
+    if (zc_target_is_32bit(c)) return sz <= 4;
+    return sz <= 8;
+}
+
+/* The temp tag for a promoted slot, in the packed ZC_TAG_* encoding (the
+ * ZeroTypeTag value is a different domain - stamping it directly once read
+ * back as "vector,1" and the slot spilled). */
+static uint8_t pl_tag_of(const ZeroCCSym *s) {
+    switch (s->type.tag) {
+        case TYPE_BOOL: case TYPE_INT8: return ZC_TAG_INT(ZC_TAGW_1);
+        case TYPE_UINT8: return ZC_TAG_UINT(ZC_TAGW_1);
+        case TYPE_INT16: return ZC_TAG_INT(ZC_TAGW_2);
+        case TYPE_UINT16: return ZC_TAG_UINT(ZC_TAGW_2);
+        case TYPE_ENUM: case TYPE_INT32: return ZC_TAG_INT(ZC_TAGW_4);
+        case TYPE_UINT32: return ZC_TAG_UINT(ZC_TAGW_4);
+        case TYPE_INT64: return ZC_TAG_INT(ZC_TAGW_8);
+        case TYPE_UINT64: return ZC_TAG_UINT(ZC_TAGW_8);
+        case TYPE_PTR: return ZC_TAG_PTR;
+        default: return ZC_TAG_NONE;
+    }
+}
+
+static int pl_slot_cmp(const void *a, const void *b) {
+    int64_t x = ((const PlSlot *)a)->off, y = ((const PlSlot *)b)->off;
+    return (x > y) - (x < y);
+}
+
+static PlSlot *pl_find(PlSlot *slots, int n, int64_t off) {
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (slots[mid].off == off) return &slots[mid];
+        if (slots[mid].off < off) lo = mid + 1; else hi = mid - 1;
+    }
+    return NULL;
+}
+
+/* True when the instruction may reach a frame slot by an immediate offset
+ * in a form this pass cannot rewrite. OP_MOV loads and OP_MOV_MEM stores
+ * are the promotable forms; anything else (LEA, float or narrow memory
+ * forms, atomics) vetoes the slot. */
+static bool pl_is_other_access(const Instr *ins) {
+    if (ins->op == OP_MOV_MEM) return false;
+    if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE) return false;
+    if (ins->op == OP_LEA) return true;
+    return ir_op_has_flags(ins->op,
+        IR_OPF_MEM_READ | IR_OPF_MEM_WRITE | IR_OPF_STORE64 | IR_OPF_ATOMIC);
+}
+
+static bool pl_instr_off_matches(const Instr *ins, int64_t off) {
+    if (ins->imm64 == off) return true;
+    /* STORE_BYTE/16 and LOAD_BYTE/16 carry the displacement in .imm. */
+    return (int64_t)ins->imm == off;
+}
+
+/* Collect the eligible slots from the front-end symbol table, sorted by
+ * offset. Two symbols sharing one offset veto it. */
+static int pl_collect(ZeroCCCompiler *c, PlSlot *slots) {
+    int n = 0;
+    if (getenv("ZC_PL_DEBUG"))
+        for (size_t i = 0; i < c->loc.count; i++)
+            fprintf(stderr, "  sym %s off=%d param=%d at=%d prom=%d tag=%d\n",
+                c->loc.syms[i].name, (int)c->loc.syms[i].stack_offset,
+                (int)c->loc.syms[i].is_param, (int)c->loc.syms[i].addr_taken,
+                (int)c->loc.syms[i].is_promoted, (int)c->loc.syms[i].type.tag);
+    for (size_t i = 0; i < c->loc.count; i++) {
+        const ZeroCCSym *s = &c->loc.syms[i];
+        if (!pl_sym_eligible(c, s)) continue;
+        int64_t off = -(int64_t)s->stack_offset;
+        PlSlot *dup = pl_find(slots, n, off);
+        if (dup) { dup->veto = true; continue; }
+        if (n >= PL_MAX_SLOTS) break;
+        slots[n].off = off;
+        slots[n].temp = 0;
+        slots[n].tag = pl_tag_of(s);
+        slots[n].n_load = 0;
+        slots[n].n_store = 0;
+        slots[n].veto = false;
+        n++;
+        qsort(slots, (size_t)n, sizeof(slots[0]), pl_slot_cmp);
+    }
+    return n;
+}
+
+/* One scan over the IR: count promotable traffic per slot, check tags and
+ * temp classes, and veto any slot touched by a non-promotable access. */
+static void pl_scan(ZeroCCCompiler *c, PlSlot *slots, int n, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        Instr *ins = ir_get(c, i);
+        if (!ins) continue;
+        if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE) {
+            PlSlot *s = pl_find(slots, n, ins->imm64);
+            if (s) {
+                s->n_load++;
+                if (!zc_temp_is_user(ins->temp_dest)) s->veto = true;
+            }
+            continue;
+        }
+        if (ins->op == OP_MOV_MEM) {
+            PlSlot *s = pl_find(slots, n, ins->imm64);
+            if (s) {
+                s->n_store++;
+                if (!zc_temp_is_user(ins->temp_src1)) s->veto = true;
+            }
+            continue;
+        }
+        if (pl_is_other_access(ins)) {
+            for (int k = 0; k < n; k++) {
+                if (!slots[k].veto && pl_instr_off_matches(ins, slots[k].off))
+                    slots[k].veto = true;
+            }
+        }
+    }
+}
+
+bool opt_promote_locals(ZeroCCCompiler *c) {
+    struct timespec pl_t0; clock_gettime(CLOCK_MONOTONIC, &pl_t0);
+    if (!c) return false;
+    if (!opt_is_enabled(OPT_LEVEL_O1)) return false;
+    if (c->lowering.has_setjmp || c->lowering.has_capture_mirror) return false;
+    if (c->lowering.vla.has_runtime_vla) return false;
+    if (c->dwarf.enabled || c->opts.sanitize_address) return false;
+    size_t count = ir_get_count(c);
+    if (count == 0) return false;
+    /* Giant synthesized functions (the temp-churn stress reaches ~200k
+     * instructions) make downstream temp-based passes (adce, sccp) go
+     * quadratic once every slot access is a register copy. Keep the old
+     * memory form there; real functions are far below this. */
+    if (count > 20000) return false;
+
+    /* Inline asm may name a local in an "m" operand without any LEA, and a
+     * computed goto makes every label a jump target; keep both out. */
+    for (size_t i = 0; i < count; i++) {
+        Instr *ins = ir_get(c, i);
+        if (!ins) continue;
+        if (ir_op_has_flags(ins->op, IR_OPF_ASM) || ins->op == OP_JMP_INDIRECT ||
+            ins->op == OP_SYSCALL || ins->op == OP_CLONE)
+            return false;
+    }
+
+    PlSlot *slots = (PlSlot *)malloc(PL_MAX_SLOTS * sizeof(PlSlot));
+    if (!slots) return false;
+    int n = pl_collect(c, slots);
+    if (getenv("ZC_PL_DEBUG"))
+        fprintf(stderr, "promote_locals: syms=%zu eligible=%d count=%zu\n", c->loc.count, n, count);
+    if (n == 0) { free(slots); return false; }
+    pl_scan(c, slots, n, count);
+    if (getenv("ZC_PL_DEBUG"))
+        for (int k = 0; k < n; k++)
+            fprintf(stderr, "  slot off=%lld ld=%d st=%d veto=%d\n",
+                    (long long)slots[k].off, slots[k].n_load, slots[k].n_store, (int)slots[k].veto);
+
+    /* A slot whose loads are not all dominated by a store can be read
+     * before any write on some path (a conditionally assigned local).
+     * The stack slot read was always defined; the promoted temp is not,
+     * and the IR verifier rejects it. Veto those slots. */
+    bool need_dom = false;
+    for (int k = 0; k < n; k++)
+        if (!slots[k].veto && slots[k].n_load > 0 && slots[k].n_store > 0) { need_dom = true; break; }
+    if (need_dom) {
+        if (!cfg_build(c) || !cfg_idom(c)) { free(slots); return false; }
+        const int *idom = cfg_idom(c);
+        ZeroCCCFG *cfg = &c->ir.cfg;
+        int *idx2blk = (int *)malloc(count * sizeof(int));
+        if (!idx2blk) { free(slots); return false; }
+        for (int b = 0; b < cfg->block_count; b++)
+            for (size_t i = cfg->blocks[b].start; i < cfg->blocks[b].end && i < count; i++)
+                idx2blk[i] = b;
+        for (int k = 0; k < n; k++) {
+            PlSlot *s = &slots[k];
+            if (s->veto || s->n_load < 1 || s->n_store < 1) continue;
+            size_t *stores = (size_t *)malloc((size_t)s->n_store * sizeof(size_t));
+            if (!stores) { s->veto = true; continue; }
+            size_t ns = 0;
+            for (size_t i = 0; i < count; i++) {
+                Instr *ins = ir_get(c, i);
+                if (ins && ins->op == OP_MOV_MEM && ins->imm64 == s->off) stores[ns++] = i;
+            }
+            for (size_t i = 0; i < count && !s->veto; i++) {
+                Instr *ins = ir_get(c, i);
+                if (!ins || ins->op != OP_MOV || ins->temp_src1 != TEMP_NONE || ins->imm64 != s->off) continue;
+                /* Walk the dominator chain of the load's block for a store
+                 * that dominates this load (earlier in the same block, or
+                 * anywhere in a dominating block). */
+                bool covered = false;
+                for (int b = idx2blk[i]; b >= 0 && !covered; b = (b == idom[b]) ? -1 : idom[b]) {
+                    size_t lim = (b == idx2blk[i]) ? i : cfg->blocks[b].end;
+                    for (size_t q = 0; q < ns; q++)
+                        if (stores[q] >= cfg->blocks[b].start && stores[q] < lim) { covered = true; break; }
+                }
+                if (!covered) s->veto = true;
+            }
+            free(stores);
+        }
+        free(idx2blk);
+    }
+
+    bool changed = false;
+    for (int k = 0; k < n; k++) {
+        PlSlot *s = &slots[k];
+        if (s->veto || s->n_load < 1 || s->n_store < 1) continue;
+        uint32_t t = (uint32_t)zc_alloc_temp(c);
+        zc_temp_tag_set(c, t, s->tag);
+        s->temp = t;
+        changed = true;
+        if (getenv("ZC_PL_DEBUG"))
+            fprintf(stderr, "  promoted off=%lld -> temp r%u\n", (long long)s->off, t);
+    }
+    if (!changed) { free(slots); return false; }
+
+    for (size_t i = 0; i < count; i++) {
+        Instr *ins = ir_get(c, i);
+        if (!ins) continue;
+        PlSlot *s = NULL;
+        if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE)
+            s = pl_find(slots, n, ins->imm64);
+        else if (ins->op == OP_MOV_MEM)
+            s = pl_find(slots, n, ins->imm64);
+        if (!s || s->temp == 0) continue;
+        if (getenv("ZC_PL_DEBUG"))
+            fprintf(stderr, "  rewrite i=%zu %s off=%lld T=r%u dst=r%u src=r%u\n", i,
+                ins->op == OP_MOV_MEM ? "store" : "load", (long long)s->off, s->temp,
+                ins->temp_dest, ins->temp_src1);
+        if (ins->op == OP_MOV_MEM) {
+            ins->op = OP_MOV_REG;
+            ins->temp_dest = s->temp;
+        } else {
+            ins->op = OP_MOV_REG;
+            ins->temp_src1 = s->temp;
+        }
+        ins->temp_src2 = TEMP_NONE;
+        ins->imm = 0;
+        ins->imm64 = 0;
+    }
+    /* Forward each promoted temp into the consumers of its rewritten
+     * loads: `MOV_REG dst, T` followed by uses of dst in the same block
+     * becomes uses of T directly, and the copy dies when dst has no other
+     * def. Substitution stops at a label (dst may reach the use from
+     * another def on another path), at any store to T (T's value changes;
+     * dst holds the older one), at asm/setjmp, and at the next def of dst.
+     * This is what removes the per-use register copies the weak block-local
+     * copy_prop cannot reach. */
+    for (size_t i = 0; i < count; i++) {
+        Instr *ins = ir_get(c, i);
+        if (!ins || ins->op != OP_MOV_REG) continue;
+        /* A rewritten load is MOV_REG dst, T where T is a promoted temp. */
+        uint32_t t = ins->temp_src1;
+        uint32_t dst = ins->temp_dest;
+        int sk = -1;
+        bool dst_is_slot = false;
+        for (int k = 0; k < n; k++) {
+            if (slots[k].temp == t) sk = k;
+            if (slots[k].temp == dst) dst_is_slot = true;
+        }
+        /* A store MOV_REG T1, T2 (slot T1 holds promoted temp T2's value)
+         * has the same shape as a load copy; forwarding it would delete
+         * the store and retag T1's reads as T2's. */
+        if (sk < 0 || dst_is_slot || dst == t || !zc_temp_is_user(dst)) continue;
+        /* Very dense slots (hundreds of loads in one body) feed the
+         * auto-vectorizer a same-temp use pattern it walks superlinearly;
+         * leave those loads as copies. */
+        if (slots[sk].n_load > 64) continue;
+        bool blocked = false;
+        for (size_t j = i + 1; j < count && j - i <= 128; j++) {
+            Instr *u = ir_get(c, j);
+            if (!u) continue;
+            if (u->op == OP_LABEL || ir_op_has_flags(u->op, IR_OPF_ASM) ||
+                u->op == OP_SETJMP || u->op == OP_LONGJMP) { blocked = true; break; }
+            if (u->op == OP_MOV_REG && u->temp_dest == t) { blocked = true; break; } /* store to the slot */
+            if (u->temp_src1 == dst) u->temp_src1 = t;
+            if (u->temp_src2 == dst) u->temp_src2 = t;
+            if (u->temp_dest == dst) break; /* dst redefined: it is dead after this */
+        }
+        if (!blocked) ins->op = OP_NOP;
+    }
+    free(slots);
+    c->ir.cfg_version++;
+    if (getenv("ZC_PL_DEBUG")) {
+        struct timespec pl_t1; clock_gettime(CLOCK_MONOTONIC, &pl_t1);
+        fprintf(stderr, "promote_locals self: %.1f ms count=%zu\n",
+            (pl_t1.tv_sec-pl_t0.tv_sec)*1e3 + (pl_t1.tv_nsec-pl_t0.tv_nsec)/1e6, count);
+    }
+    return true;
+}
