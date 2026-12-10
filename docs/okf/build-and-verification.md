@@ -79,6 +79,13 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 | **Workflow / Supervision** | `tmux` | Detaching and supervising long-running gates (such as `make test-torture`) without agent/shell command timeout. |
 | **Inspection & Profiling** | `gdb` (15+), `valgrind`, `perf` | JIT machine-code disassembly, stack-frame inspection, and `--profile-opts` pass timing. |
 
+## Optimizer guardrails (Sprint 487)
+
+- CI keeps the IR verifier scan and adds a strict type-tag sample at `-O0`, `-O2` and `-O3`. A failed compile, timeout, missing tag dump, producer mismatch or verifier finding fails the sample. The larger type-tag sweep remains available for local investigation.
+- `python3 tools/verify/torture_run.py --ci-subset` requires every case in `test/torture/ci_subset.txt` to pass. It exercises the full optimization-level and JIT/AOT matrix for the selected control-flow and alias cases. It cannot update the existing torture baseline.
+- `python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4` covers 80 deterministic programs across AArch32 and RV32 under QEMU. Larger local sweeps remain necessary for shared optimizer work.
+- `python3 tools/verify/runperf.py --check --size-only --runs 1` verifies all nine x86-64 `-O2` checksums and enforces `test/runperf/ci_ceiling.json`. It never gates on wall time. `test/runperf/baseline.json` stays at Sprint 467; the checker reports outstanding S-E code-size debt against it separately from CI growth. Keep that recovery target even when an approved ceiling changes.
+
 ## 2. Running the Test Suite
 
 ```bash

@@ -67,11 +67,12 @@ per-expression flag check (lower_expr in lowering/expr.c) plus this
 gate together bound the coverage.
 
 Usage:
-  python3 tools/type_tag_verifier.py --verify-all
-  python3 tools/type_tag_verifier.py --verify-all --levels 0 2 3
+  python3 tools/verify/type_tag_verifier.py --verify-all
+  python3 tools/verify/type_tag_verifier.py --verify-all --levels 0 2 3
   python3 tools/type_tag_verifier.py --file test/jit/float_ops.c
 """
 import sys
+import tempfile
 from pathlib import Path
 
 # Make the tools package importable so we can use find_repo_root.
@@ -89,6 +90,14 @@ ROOT = find_repo_root()
 ZEROCC = os.path.join(ROOT, "build", "bin", "zerocc")
 SWEEP_CORPUS = ["test/jit", "test/aot", "test/licm", "test/inline_audit"]
 SAN_DIR = "test/san"
+CI_CASES = [("test/jit/tag_driven_codegen.c", False),
+            ("test/jit/int128_arith.c", False),
+            ("test/jit/float_arithmetic.c", False),
+            ("test/jit/float_complex_extabi.c", False),
+            ("test/jit/bitfield_sroa_test.c", False),
+            ("test/san/san_ok_tagdriven.c", True),
+            ("test/san/san_trap_add.c", True),
+            ("test/san/san_ok_divshift.c", True)]
 
 IR_LINE = re.compile(r"^\s*(\d+):\s+(\S+)\s*(.*)$")
 FN_LINE = re.compile(r"^=== IR for function '(.+)' ===\s*$")
@@ -516,16 +525,24 @@ def check_function(fn, ins, tags, stats):
     return v
 
 
-def run_one(src, level, zero_san, timeout=60):
-    cmd = [ZEROCC, "-dump-ir", "-O%d" % level, "-Iinclude", "-Isrc", src,
-           "-o", "/tmp/ttv_bin"]
-    if zero_san:
-        cmd.insert(1, "-fsanitize=undefined")
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+def run_one(src, level, zero_san, timeout=60, strict=False):
+    with tempfile.TemporaryDirectory(prefix="zc-tag-") as tmp:
+        cmd = [ZEROCC, "-dump-ir", "-O%d" % level, "-Iinclude", "-Isrc", src,
+               "-c", "-o", os.path.join(tmp, "check.o")]
+        if zero_san:
+            cmd.insert(1, "-fsanitize=undefined")
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     if out.returncode != 0:
         raise RuntimeError("compile failed rc=%d: %s"
                            % (out.returncode, out.stderr[-300:]))
-    return parse_dump(out.stderr)
+    fns = parse_dump(out.stderr)
+    if strict:
+        mismatch = next((l for l in out.stderr.splitlines() if l.startswith("type-tag check:")), None)
+        if mismatch:
+            raise RuntimeError(mismatch)
+        if not any(f["tags"] for f in fns):
+            raise RuntimeError("compiler emitted no tagged functions")
+    return fns
 
 
 def _is_embedding_test(path):
@@ -540,8 +557,10 @@ def _is_embedding_test(path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
-    ap.add_argument("--verify-all", action="store_true")
-    ap.add_argument("--file")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--verify-all", action="store_true")
+    mode.add_argument("--file")
+    mode.add_argument("--ci", action="store_true", help="strict, pinned CI smoke corpus")
     ap.add_argument("--levels", default="0 2 3",
                     help="space-separated -O levels (default: 0 2 3)")
     ap.add_argument("--timeout", type=int, default=60)
@@ -550,10 +569,14 @@ def main():
     if not os.path.exists(ZEROCC):
         sys.exit("build/bin/zerocc missing - run `make all` first")
     levels = [int(x) for x in args.levels.split()]
+    if args.ci and (levels != [0, 2, 3] or args.timeout < 1):
+        ap.error("--ci requires -O0, -O2 and -O3 and a positive timeout")
 
     files = []
     if args.file:
         files.append((args.file, False))
+    elif args.ci:
+        files = CI_CASES
     elif args.verify_all:
         for d in SWEEP_CORPUS:
             files += [(f, False) for f in
@@ -572,12 +595,15 @@ def main():
              "fns": 0, "tags": 0}
     total_v = 0
     failed = 0
+    unverified = 0
     for src, zero_san in files:
         for level in levels:
             try:
-                fns = run_one(src, level, zero_san, args.timeout)
+                fns = run_one(src, level, zero_san, args.timeout, strict=args.ci)
             except (RuntimeError, subprocess.TimeoutExpired) as e:
-                print("SKIP %s -O%d%s: %s" % (src, level,
+                if args.ci:
+                    unverified += 1
+                print("%s %s -O%d%s: %s" % ("FAIL" if args.ci else "SKIP", src, level,
                                                " +san" if zero_san else "", e))
                 continue
             fviol = []
@@ -608,9 +634,9 @@ def main():
              stats["i2_traps"], stats["i2_untagged"],
              stats["i9_deferred"], stats["i9_precan"],
              stats["i9_discipline"], stats["i10_cxvec"]))
-    if total_v:
-        print("RESULT: FAIL (%d violations in %d file-runs)"
-              % (total_v, failed))
+    if failed or unverified:
+        print("RESULT: FAIL (%d violations in %d file-runs, %d unverified)"
+              % (total_v, failed, unverified))
         return 1
     print("RESULT: OK")
     return 0

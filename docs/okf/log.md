@@ -2703,3 +2703,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 474 (proven x86-64 loop idioms)
 - Updated [optimization-passes.md](./optimization-passes.md): restore only proven fixed-trip fill and copy idioms on x86-64 SysV after Sprint 486 disabled the unsafe legacy pass.
+
+## 2026-12-10: Sprint 487 (optimizer guardrails)
+- Updated [build-and-verification.md](./build-and-verification.md) with the CI gates and distinct Sprint 467 recovery target and current-main size ceiling.

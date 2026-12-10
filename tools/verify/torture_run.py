@@ -966,6 +966,8 @@ def main():
     ap.add_argument("--only",
                     help="substring filter on test path (comma-separated for "
                          "multiple patterns, e.g. pr109386,mzero4,fp-cmp-7)")
+    ap.add_argument("--ci-subset", action="store_true",
+                    help="run the exact, pinned optimizer regression sample")
     ap.add_argument("--chunk", type=str.lower, choices=["m1", "m2", "m3", "heavy"],
                     help="filter tests by burn-down chunk: "
                          "m1 = TIMEOUTs, "
@@ -1021,7 +1023,7 @@ def main():
         hang_debug(args.hang_debug, args.hang_config or [], args.hang_all)
         return
 
-    is_partial = bool(args.only or args.limit or args.quick or args.only_class or args.chunk)
+    is_partial = bool(args.only or args.limit or args.quick or args.only_class or args.chunk or args.ci_subset)
     # `--chunk heavy --update-baseline` is the second re-record step (it
     # merges the 6 expensive tests into the main-run baseline).
     is_heavy_update = is_partial and args.chunk == "heavy" and args.update_baseline
@@ -1032,6 +1034,18 @@ def main():
         str(p.relative_to(CORPUS))
         for p in list((CORPUS / "execute").rglob("*.c"))
         + list((CORPUS / "compile").glob("*.c")))
+    if args.ci_subset:
+        if args.only or args.limit or args.quick or args.only_class or args.chunk or args.update_baseline:
+            ap.error("--ci-subset runs the exact sample without other filters or baseline updates")
+        if not BASELINE_PATH.is_file():
+            sys.exit("--ci-subset requires the existing baseline")
+        selected = (BASELINE_PATH.parent / "ci_subset.txt").read_text().splitlines()
+        baseline = json.loads(BASELINE_PATH.read_text())["tests"]
+        if not selected or len(set(selected)) != len(selected) or any(
+                t not in tests or baseline.get(t, {}).get("class") != "PASS"
+                for t in selected):
+            sys.exit("invalid CI subset: every distinct test must exist and be baseline PASS")
+        tests = selected
     if args.only:
         patterns = [p.strip() for p in args.only.split(",") if p.strip()]
         tests = [t for t in tests if any(p in t for p in patterns)]
@@ -1141,7 +1155,14 @@ def main():
             "tests": compact,
         }, indent=1, sort_keys=True))
 
-    is_partial = bool(args.only or args.limit or args.quick or args.only_class or args.chunk)
+    if args.ci_subset:
+        unverified = [(p, r["class"]) for p, r in sorted(results.items()) if r["class"] != "PASS"]
+        if unverified:
+            for p, cls in unverified:
+                print(f"CI subset not verified: {p}: {cls}")
+            sys.exit(1)
+
+    is_partial = bool(args.only or args.limit or args.quick or args.only_class or args.chunk or args.ci_subset)
     if args.update_baseline or (not BASELINE_PATH.exists() and not is_partial):
         if is_partial and not is_heavy_update:
             sys.exit("--update-baseline requires a full run (no --only/--limit/--quick/--only-class/--chunk)")

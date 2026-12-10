@@ -9,7 +9,8 @@ against the cross gcc. No timing there: qemu time is not real speed.
 
   python3 tools/verify/runperf.py                      # table
   python3 tools/verify/runperf.py --update-baseline    # write test/runperf/baseline.json
-  python3 tools/verify/runperf.py --check              # fail if a kernel got slower or bigger than baseline
+  python3 tools/verify/runperf.py --check              # compare with the historical baseline
+  python3 tools/verify/runperf.py --check --size-only  # CI: size ceiling and checksums, no timing gate
 """
 import argparse, glob, json, os, re, subprocess, sys, time
 
@@ -17,6 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 ZC = os.path.join(ROOT, "build/bin/zerocc")
 KDIR = os.path.join(ROOT, "test/runperf")
 BASE = os.path.join(KDIR, "baseline.json")
+CI_CEILING = os.path.join(KDIR, "ci_ceiling.json")
 WORK = "/tmp/runperf"
 CROSS = {
     "aarch64": "aarch64-linux-musl-cross/bin/aarch64-linux-musl-",
@@ -32,6 +34,8 @@ def run(cmd, **kw):
 
 def text_size(size_tool, obj):
     out = run([size_tool, obj]).stdout.strip().splitlines()
+    if len(out) < 2:
+        raise RuntimeError("size did not report an object: %s" % obj)
     return int(out[-1].split()[0])
 
 
@@ -108,6 +112,34 @@ def show(res, isa):
             "%.2f" % (tz / tg) if tz and tg else "-", z["text"], g["text"], z["text"] / g["text"], ok))
 
 
+
+def check_ci_size(res, ceiling, historical):
+    """Fail closed on missing measurements; report S-E recovery separately."""
+    bad = 0
+    expected = set(ceiling)
+    if set(res) != expected or set(historical) != expected:
+        print("CI size gate: kernel inventory differs across results, ceiling and Sprint 467 target")
+        bad += 1
+    for name, row in sorted(res.items()):
+        zc, gcc = row.get("zc", {}), row.get("gcc", {})
+        size = zc.get("text")
+        maximum = ceiling.get(name)
+        target = historical.get(name, {}).get("zc", {}).get("text")
+        if any(type(x) is not int or x <= 0 for x in (size, maximum, target)):
+            print("MISSING SIZE", name)
+            bad += 1
+            continue
+        if not zc.get("time_s") or not gcc.get("time_s") or zc.get("out") != gcc.get("out"):
+            print("CHECKSUM FAILED", name)
+            bad += 1
+        if size > maximum:
+            print("SIZE GREW", name, maximum, "->", size)
+            bad += 1
+        if size > target:
+            print(f"S-E RECOVERY DEBT {name}: {size} vs {target} bytes "
+                  f"(+{size - target} bytes, +{(size / target - 1) * 100:.1f}%)")
+    return bad
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--isa", nargs="*", default=["x86-64"])
@@ -115,8 +147,13 @@ def main():
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--update-baseline", action="store_true")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--size-only", action="store_true",
+                    help="CI mode: enforce the current-main size ceiling and verify checksums")
     ap.add_argument("--only", default="")
     a = ap.parse_args()
+    if a.size_only and (not a.check or a.update_baseline or a.only or
+                        a.isa != ["x86-64"] or a.level != "2"):
+        ap.error("--size-only requires --check and the full x86-64 -O2 kernel set")
     kernels = sorted(glob.glob(KDIR + "/*.c"))
     if a.only:
         kernels = [k for k in kernels if a.only in k]
@@ -125,6 +162,14 @@ def main():
         res = host(kernels, a.level, a.runs) if isa == "x86-64" else cross(kernels, isa, a.level)
         allres[isa] = res
         show(res, isa)
+    if a.size_only:
+        with open(CI_CEILING) as f:
+            ceiling = json.load(f)
+        with open(BASE) as f:
+            base = json.load(f)
+        if ceiling["level"] != "O2" or ceiling["isa"] != "x86-64":
+            raise ValueError("CI ceiling metadata does not match the requested gate")
+        return 1 if check_ci_size(allres["x86-64"], ceiling["text"], base["O2"]["x86-64"]) else 0
     bad = 0
     for isa, res in allres.items():
         for n, r in res.items():

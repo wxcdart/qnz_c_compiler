@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 487: add local and CI optimizer guardrails for strict type-tag checks, a pinned c-torture sample, ILP32 differential smoke and checksum-verified runperf size. Keep the original Sprint 467 targets and report S-E recovery debt separately from the current-main size ceiling.
 - Sprint 474: re-enable proven large fixed-trip loop fills and copies on x86-64 SysV via inline string instructions, without libc calls. Other targets, dynamic bounds and unproven aliasing are unchanged from the Sprint 486 safe baseline.
 - Sprint 486: disable legacy loop-to-libc synthesis. Its alias check could turn a defined forward loop over overlapping pointers into `memcpy`, producing the wrong result. Keep the scalar loop pending a proven replacement.
 - Sprint 485: the unevaluated type walker recognizes GNU complex-part operators in `sizeof` and `__alignof__`, returning the part type without evaluating the operand.

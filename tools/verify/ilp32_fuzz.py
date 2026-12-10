@@ -20,6 +20,7 @@ reproduced with the same flags. Exit code is 1 if any case differs.
 import argparse
 import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -337,10 +338,11 @@ def one(args):
         return (isa, kind, idx, "ref-compile", out[-300:], c)
     rz, oz = run([qemu, zc])
     rr, orr = run([qemu, rf])
-    if (rz, oz) == (rr, orr):
+    if rr != 0 or rz != 0:
+        return (isa, kind, idx, "run-failed", "zc rc=%d ref rc=%d" % (rz, rr), c)
+    if oz == orr:
         return None
-    why = "crash" if rz not in (0, rr) else "mismatch"
-    return (isa, kind, idx, why, "zc rc=%d ref rc=%d" % (rz, rr), c)
+    return (isa, kind, idx, "mismatch", "zc rc=%d ref rc=%d" % (rz, rr), c)
 
 
 def main():
@@ -354,6 +356,12 @@ def main():
     a = ap.parse_args()
     isas = a.isa.split(",")
     kinds = a.kind.split(",")
+    if a.n < 1 or a.jobs < 1 or any(i not in ISAS for i in isas) or any(k not in KINDS for k in kinds):
+        ap.error("positive --n/--jobs and valid --isa/--kind values are required")
+    required = sorted({exe for isa in isas for exe in ISAS[isa][1:]})
+    missing = [exe for exe in required if not shutil.which(exe)]
+    if missing or not ZEROC.is_file():
+        ap.error("missing compiler or emulator: " + ", ".join(missing or [str(ZEROC)]))
     tmp = a.keep or tempfile.mkdtemp(prefix="ilp32_fuzz_")
     os.makedirs(tmp, exist_ok=True)
     jobs = [(i, k, n, a.seed, tmp) for i in isas for k in kinds for n in range(a.n)]
