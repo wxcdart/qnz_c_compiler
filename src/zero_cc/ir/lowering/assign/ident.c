@@ -173,16 +173,25 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             case TK_MUL_ASSIGN: ir_emit_fmul(c, (uint32_t)resf, (uint32_t)lf, (uint32_t)right_temp); break;
                             default:            ir_emit_fdiv(c, (uint32_t)resf, (uint32_t)lf, (uint32_t)right_temp); break;
                         }
-                        int int_temp = zc_alloc_temp(c);
-                        ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)resf);
+                        int int_temp;
+                        if (sym->type.tag == TYPE_BOOL) int_temp = lower_bool_from_double(c, resf);
+                        else {
+                            int_temp = zc_alloc_temp(c);
+                            ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)resf);
+                        }
                         if (sym->is_capture_mirror) { zc_sym_store(c, sym, 0, int_temp); }
                         else { ir_emit_store(c, (uint32_t)int_temp, BE(c)->fp_reg, -sym->stack_offset); }
                         c->expr.is_float = 0;
                         { *res = int_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
-                    /* Convert float to int via IR */
-                    int int_temp = zc_alloc_temp(c);
-                    ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)right_temp);
+                    /* Convert float to int via IR (float -> _Bool is
+                     * value != 0.0, not a truncating conversion) */
+                    int int_temp;
+                    if (sym->type.tag == TYPE_BOOL) int_temp = lower_bool_from_double(c, right_temp);
+                    else {
+                        int_temp = zc_alloc_temp(c);
+                        ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)right_temp);
+                    }
                     if (is_compound) {
                         /* Load current value and perform operation */
                         int left_temp = zc_alloc_temp(c);
@@ -472,9 +481,13 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                      * global's integer type (C99 6.3.1.3) BEFORE the
                      * integer store - the raw IEEE-754 bit pattern is not
                      * the value. Mirrors the local-variable path. */
-                    int int_temp = zc_alloc_temp(c);
-                    ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)right_temp);
-                    if (gv_sz == 1 || gv_sz == 2 || gv_sz == 4) {
+                    int int_temp;
+                    if (gv->type.tag == TYPE_BOOL) int_temp = lower_bool_from_double(c, right_temp);
+                    else {
+                        int_temp = zc_alloc_temp(c);
+                        ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)right_temp);
+                    }
+                    if (gv->type.tag != TYPE_BOOL && (gv_sz == 1 || gv_sz == 2 || gv_sz == 4)) {
                         bool gu = (gv->type.tag == TYPE_UINT8 || gv->type.tag == TYPE_UINT16 ||
                                    gv->type.tag == TYPE_UINT32);
                         if (gu) ir_emit_zext(c, int_temp, (int)gv_sz);

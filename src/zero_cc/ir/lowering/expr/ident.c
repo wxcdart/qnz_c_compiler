@@ -179,7 +179,8 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 return temp;
             } else {
                 int temp = zc_alloc_temp(c);
-                zc_sym_load(c, sym, 0, temp);  /* Sprint 72 */
+                if (sym->type.tag == TYPE_BOOL) zc_sym_load_bool(c, sym, temp);
+                else zc_sym_load(c, sym, 0, temp);  /* Sprint 72 */
                 /* 32-bit int semantics: extend narrow int locals to full
                  * 64-bit width (sign/zero per type) so overflowed values
                  * compare and store correctly. No-op for ptr/8-byte. */

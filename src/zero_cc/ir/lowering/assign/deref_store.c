@@ -293,6 +293,9 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
                 c->expr.is_float = 0;
             } else if (p_size <= 8) {
+                /* A _Bool store writes the normalized 0/1 byte, not the
+                 * source's low byte (C99 6.3.1.2). */
+                if (target_ti && target_ti->kind == TYPE_KIND_BOOL) lower_bool_normalize(c, final_val);
                 if (p_size == 1) ir_emit_store_byte(c, final_val, ptr_temp);
                 else if (p_size == 2) ir_emit_store_16(c, final_val, ptr_temp);
                 else if (p_size == 4) ir_emit_store_32(c, final_val, ptr_temp);

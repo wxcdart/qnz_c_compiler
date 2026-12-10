@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T10:36:42Z
+timestamp: 2026-12-10T11:29:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2649,3 +2649,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10 — Updated `optimization-passes.md`
 - Sprint 470: forwarding sweep NOPs a load copy only on proof dst is dead (redefinition in-window or end-of-IR); window expiry alone deleted a live definition
+
+## 2026-12-10 — Updated `frontend-and-types.md`
+- Sprint 471: _Bool is TYPE_BOOL end to end; 0/1 normalization at every conversion; byte-wide _Bool rvalue loads

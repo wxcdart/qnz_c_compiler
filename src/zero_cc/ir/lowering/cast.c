@@ -155,7 +155,10 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             int64_t ival;
             size_t sz = cast_ti ? type_size(cast_ti) : 4;
             bool is_u = cast_ti && (cast_ti->modifiers & TYPE_MOD_UNSIGNED);
-            if (sz == 4 && !is_u) {
+            if (cast_ti && cast_ti->kind == TYPE_KIND_BOOL) {
+                /* float constant -> _Bool is value != 0.0, not truncation. */
+                ival = (f != 0.0) ? 1 : 0;
+            } else if (sz == 4 && !is_u) {
                 if (f >= 2147483647.0) ival = 2147483647;
                 else if (f <= -2147483648.0) ival = -2147483648LL;
                 else ival = (int32_t)f;
@@ -640,6 +643,13 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
             return int_res_temp;
         }
+        if (cast_ti && cast_ti->kind == TYPE_KIND_BOOL && c->expr.is_float) {
+            /* float -> _Bool is value != 0.0 (C99 6.3.1.2): (_Bool)0.5 == 1
+             * while a truncating conversion would give 0. */
+            int b = lower_bool_from_double(c, result);
+            c->expr.is_float = 0;
+            return b;
+        }
         /* Vector->vector cast: same-size bit reinterpret (GCC allows
          * casts between vectors of different element types, e.g.
          * `(vector float)(vector int)x`). The source lowers to the
@@ -704,7 +714,14 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 result = trunc_t;
                 c->expr.is_64 = 0;
             }
-            if (ctsz == 1 || ctsz == 2 || ctsz == 4) {
+            if (ctsz == 1 && cast_ti->kind == TYPE_KIND_BOOL) {
+                /* int -> _Bool: normalize to 0/1, not the low byte. Fresh
+                 * temp, same as the other narrowing casts. */
+                int cast_t = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, cast_t, result);
+                lower_bool_normalize(c, cast_t);
+                result = cast_t;
+            } else if (ctsz == 1 || ctsz == 2 || ctsz == 4) {
                 bool ctsu = (cast_ti->modifiers & TYPE_MOD_UNSIGNED) != 0;
                 int cast_t = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, cast_t, result);

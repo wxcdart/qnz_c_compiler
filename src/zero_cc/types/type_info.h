@@ -588,7 +588,7 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
 /* Canonical base type resolver for declarations, parameters, and return types */
 static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokType type_tok, const char *type_name) {
     if (type_tok == TK_CHAR) return zero_cc_type_plain_char(c);
-    if (type_tok == TK_BOOL_KW) return zero_cc_type_char();
+    if (type_tok == TK_BOOL_KW) return zero_cc_type_bool();
     if (type_tok == TK_SHORT) return zero_cc_type_int16();
     if (type_tok == TK_INT) return zero_cc_type_int();
     if (type_tok == TK_LONG) return zc_target_is_32bit(c) ? zero_cc_type_int() : zero_cc_type_int64();

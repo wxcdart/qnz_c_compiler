@@ -29,6 +29,19 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     c->expr.is_float = 1;
                     right_is_float = 1;
                 }
+                /* A _Bool member stores the normalized 0/1, never the raw
+                 * value (C99 6.3.1.2). Bit-field members take the bitfield
+                 * path, which truncates to the field width instead. */
+                if (!is_compound && lhs_ti && lhs_ti->kind == TYPE_KIND_BOOL &&
+                    !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
+                    if (c->expr.is_float) {
+                        right_temp = lower_bool_from_double(c, right_temp);
+                        c->expr.is_float = 0;
+                        right_is_float = 0;
+                    } else {
+                        lower_bool_normalize(c, right_temp);
+                    }
+                }
             }
             /* Struct member assignment: traverse chain of member accesses */
             int32_t member_offset = 0;

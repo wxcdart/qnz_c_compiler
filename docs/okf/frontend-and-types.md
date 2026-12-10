@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-09T11:47:32Z
+timestamp: 2026-12-10T11:29:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -644,6 +644,12 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 
 ### Sprint 295: Braced Member Values Initialize the Whole Member
 - A brace group in a struct/union initializer now resolves to the WHOLE member even when its element is scalar (`char a[4]`), per C99 6.7.9p17 (the braces open an initializer for the current object). The shared positional resolver (`zc_init_resolve_positional` in `init_common.c`) previously returned a scalar-leaf target, so both walkers treated the group as transparent grouping: the cursor stopped mid-member, a later sibling brace wrote into this member's tail, and the sibling stayed zero. All three init paths (static walker, const-local AST, runtime-local AST) share the resolver.
+
+### Sprint 471: _Bool Is a Real Type, Not a char
+- **Root cause**: the parser mapped `_Bool` onto the char types (`TK_BOOL_KW` -> char in `types/type_info.h`, `jit/compile.c` function returns, and every `parser/decl_struct.c` member site), so the value was never constrained to 0/1 and any conversion into a `_Bool` kept the raw source value (`_Bool b = 3;` read back 3 wherever the char width didn't mask it). `_Bool` is now `TYPE_BOOL`/`TYPE_KIND_BOOL` end to end (parser, function returns, struct members, bit-fields with `is_signed = false`, and `TypeInfo` via the existing `TYPE_BOOL -> type_bool` mapping).
+- **Normalization at every conversion (C99 6.3.1.2)**: `lower_bool_normalize` (`cmp` + `cond_set CC_NE`, the same idiom as `!` on a `_Bool` operand) runs on int->bool in `zero_cc_emit_int_extend`, `lower_extend_narrow` and `lower_assign_conv_zt`; float/double->bool goes through `lower_bool_from_double` (compare against 0.0, `CC_NE`) at the cast, assignment, declaration-initializer, return, call-parameter, member and lvalue-read sites. A plain struct-member store (`s.m = v`) converts in `assign/member.c` before the width store; bit-field members keep the width-truncation path. Known edge: `(_Bool)NaN` reads 0 (the `CC_NE` idiom treats unordered as false), matching the existing float-condition behavior in `ctrl.c`.
+- **Narrow stores vs wide loads**: local slots hold 8-byte fully-extended values by design, but `*p = u` through a `_Bool *` is a byte store, leaving the slot's upper bytes stale; an 8-byte rvalue load then normalizes garbage. The store side normalizes (`assign/deref_store.c`) and the rvalue side loads a single byte (`zc_sym_load_bool` in `expr/ident.c`) before the usual extend, so both sides agree on the object representation.
+- **Latent backend bug found, not fixed here**: `OP_LNOT` in the riscv32 backend emits x86 `testq` text and a bogus `sub` from stale state into riscv32 assembly (never exercised before; the first double-LNOT version of `lower_bool_normalize` tripped it as `44_promote_locals` reading 1 after an even number of flips). The cmp+cond_set idiom avoids it; the backend bug itself is guard-audit material. Regression: `test/isa_qemu/46_bool_normalize.c` (flips, float/double sources, parameters, returns, members, bit-fields, pointer stores) on all five isa_qemu targets; 27-case differential battery vs gcc at -O0/-O2.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

@@ -82,9 +82,13 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
              * after the RHS lowered; the LHS lowering below clobbers
              * c->expr.is_float. */
             if (right_is_float && !(elem_ti && type_is_floating(elem_ti))) {
-                int it = zc_alloc_temp(c);
-                ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)right_temp);
-                if (elem_size == 1 || elem_size == 2 || elem_size == 4) {
+                int it;
+                if (elem_ti && elem_ti->kind == TYPE_KIND_BOOL) it = lower_bool_from_double(c, right_temp);
+                else {
+                    it = zc_alloc_temp(c);
+                    ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)right_temp);
+                }
+                if (!(elem_ti && elem_ti->kind == TYPE_KIND_BOOL) && (elem_size == 1 || elem_size == 2 || elem_size == 4)) {
                     if (elem_ti && type_is_unsigned(elem_ti)) ir_emit_zext(c, it, (int)elem_size);
                     else ir_emit_sext(c, it, (int)elem_size);
                 }

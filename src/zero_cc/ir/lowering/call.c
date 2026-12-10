@@ -481,9 +481,12 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                         zero_cc_emit_int_extend(c, a_temp, ipt);
                     }
                 } else if (!p_is_fp) {
-                    int it = zc_alloc_temp(c);
-                    ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)a_temp);
-                    a_temp = it;
+                    if (ipt && ipt->tag == TYPE_BOOL) a_temp = lower_bool_from_double(c, a_temp);
+                    else {
+                        int it = zc_alloc_temp(c);
+                        ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)a_temp);
+                        a_temp = it;
+                    }
                     zero_cc_emit_int_extend(c, a_temp, ipt);
                 }
                 /* A quad-model param temp is an object ADDRESS,
@@ -2756,10 +2759,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         temp = conv_temp;
                         c->expr.is_float = 1;
                     } else if (!param_is_fp && c->expr.is_float) {
-                        int conv_temp = zc_alloc_temp(c);
-                        ir_emit_cvttsd2si(c, (uint32_t)conv_temp, (uint32_t)temp);
-                        zero_cc_emit_int_extend(c, conv_temp, pt);
-                        temp = conv_temp;
+                        if (pt && pt->tag == TYPE_BOOL) temp = lower_bool_from_double(c, temp);
+                        else {
+                            int conv_temp = zc_alloc_temp(c);
+                            ir_emit_cvttsd2si(c, (uint32_t)conv_temp, (uint32_t)temp);
+                            zero_cc_emit_int_extend(c, conv_temp, pt);
+                            temp = conv_temp;
+                        }
                         c->expr.is_float = 0;
                     } else if (!param_is_fp && !c->expr.is_float) {
                         zero_cc_emit_int_extend(c, temp, pt);

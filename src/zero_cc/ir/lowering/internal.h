@@ -232,6 +232,26 @@ static inline void zc_sym_load(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t 
     }
 }
 
+/* _Bool rvalue load: read the object byte, never the full 8-byte slot. A
+ * _Bool can be narrow-written through a pointer (a byte store), leaving the
+ * slot's upper bytes stale; an 8-byte load would read them and the 0/1
+ * normalization would trip on their garbage. */
+static inline void zc_sym_load_bool(ZeroCCCompiler *c, const ZeroCCSym *sym, int dest) {
+    if (sym->is_capture_mirror) {
+        int p = zc_sym_addr(c, sym, 0);
+        ir_emit_load_byte(c, dest, p);
+        return;
+    }
+    if (zc_sym_uses_data_section(sym)) {
+        int a = zc_sym_addr(c, sym, 0);
+        ir_emit_load_byte(c, dest, a);
+    } else {
+        int a = zc_alloc_temp(c);
+        ir_emit_lea(c, a, BE(c)->fp_reg, -sym->stack_offset);
+        ir_emit_load_byte(c, dest, a);
+    }
+}
+
 /* Store the 8 bytes in `val` at a local symbol's storage (+ `extra`).
  * A by-reference capture pointer parameter stores through the pointer
  * with the symbol's own width (never wider - the storage is a narrow
@@ -328,9 +348,36 @@ static inline int zero_cc_narrow_int_width(const ZeroCCType *t, int *sign) {
     }
 }
 
+/* _Bool holds 0 or 1, never the source's low byte. Normalize an integer
+ * temp in place with !!temp (two lnots: test+setcc+movzx each), safe on any
+ * integer value. */
+static inline void lower_bool_normalize(ZeroCCCompiler *c, int temp) {
+    /* cmp + cond_set, the same idiom as `!` on a _Bool operand: OP_LNOT's
+     * 32-bit riscv lowering is broken (emits x86 testq + a bogus sub), so
+     * a double-LNOT normalize miscompiles on riscv32. */
+    ir_emit_cmp_zero(c, temp);
+    ir_emit_cond_set(c, temp, CC_NE);
+}
+
+/* _Bool from a double: value != 0.0 (C99 6.3.1.2), NOT a truncating
+ * conversion - (_Bool)0.5 == 1 while cvttsd2si would give 0. Returns a
+ * fresh integer temp holding 0 or 1. Mirrors the float-condition idiom in
+ * ctrl.c. */
+static inline int lower_bool_from_double(ZeroCCCompiler *c, int temp) {
+    int zero_i = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, zero_i, 0);
+    int zero_f = zc_alloc_temp(c);
+    ir_emit_cvtsi2sd(c, (uint32_t)zero_f, (uint32_t)zero_i);
+    int cmp_i = zc_alloc_temp(c);
+    ir_emit_cmp(c, temp, zero_f);
+    ir_emit_cond_set(c, cmp_i, CC_NE);
+    return cmp_i;
+}
+
 /* Emit in-place sext/zext for a narrow int temp (no-op for 8-byte/pointer types). */
 static inline void zero_cc_emit_int_extend(ZeroCCCompiler *c, int temp, const ZeroCCType *t) {
     (void)c;
+    if (t && t->tag == TYPE_BOOL) { lower_bool_normalize(c, temp); return; }
     int sign = 0;
     int w = zero_cc_narrow_int_width(t, &sign);
     if (w == 0) return;
@@ -1024,6 +1071,7 @@ static inline int lower_round_float_result(ZeroCCCompiler *c, int temp, const Ty
 static inline void lower_extend_narrow(ZeroCCCompiler *c, int temp, const TypeInfo *ti) {
     (void)c;
     if (!ti) return;
+    if (ti->kind == TYPE_KIND_BOOL) { lower_bool_normalize(c, temp); return; }
     if (ti->kind != TYPE_KIND_BOOL && ti->kind != TYPE_KIND_CHAR &&
         ti->kind != TYPE_KIND_SHORT && ti->kind != TYPE_KIND_INT &&
         ti->kind != TYPE_KIND_ENUM) return; /* enums are signed ints */
@@ -1036,6 +1084,7 @@ static inline void lower_extend_narrow(ZeroCCCompiler *c, int temp, const TypeIn
 static inline void lower_assign_conv_zt(ZeroCCCompiler *c, int temp, const ZeroCCType *zt) {
     (void)c;
     if (!zt) return;
+    if (zt->tag == TYPE_BOOL) { lower_bool_normalize(c, temp); return; }
     if (zt->tag == TYPE_STRUCT || zt->tag == TYPE_UNION) return;
     if (zt->tag == TYPE_USER_0 && zero_cc_type_is_vector(zt)) return;
     if (zt->size != 1 && zt->size != 2 && zt->size != 4) return;

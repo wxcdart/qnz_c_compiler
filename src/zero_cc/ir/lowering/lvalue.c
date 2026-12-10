@@ -803,6 +803,12 @@ int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, i
          t->tag == TYPE_INT16 || t->tag == TYPE_UINT16 || t->tag == TYPE_INT32 ||
          t->tag == TYPE_UINT32 || t->tag == TYPE_ENUM || t->tag == TYPE_INT64 ||
          t->tag == TYPE_UINT64)) {
+        /* float -> _Bool is value != 0.0, not a truncating conversion. */
+        if (t->tag == TYPE_BOOL) {
+            int it = lower_bool_from_double(c, res);
+            c->expr.is_float = 0;
+            return it;
+        }
         int it = zc_alloc_temp(c);
         ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)res);
         c->expr.is_float = 0;

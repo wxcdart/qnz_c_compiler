@@ -131,8 +131,12 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             case TK_MUL_ASSIGN: ir_emit_fmul(c, (uint32_t)resf, (uint32_t)cf, (uint32_t)*right_temp); break;
             default:            ir_emit_fdiv(c, (uint32_t)resf, (uint32_t)cf, (uint32_t)*right_temp); break;
         }
-        int it = zc_alloc_temp(c);
-        ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)resf);
+        int it;
+        if (member_ti->kind == TYPE_KIND_BOOL) it = lower_bool_from_double(c, resf);
+        else {
+            it = zc_alloc_temp(c);
+            ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)resf);
+        }
         *right_temp = it;
         c->expr.is_float = 0;
         return;

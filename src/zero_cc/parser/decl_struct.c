@@ -216,7 +216,11 @@ static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m
         m->tag = zc_plain_char_unsigned(c) ? TYPE_UINT8 : TYPE_INT8;
         m->is_signed = !zc_plain_char_unsigned(c);
         m->is_plain_char = true;
-    } else if (mt == TK_CHAR || mt == TK_BOOL_KW) {
+    } else if (mt == TK_BOOL_KW) {
+        /* _Bool bit-field: reads back 0/1, never a signed 1-bit -1. */
+        m->tag = TYPE_BOOL;
+        m->is_signed = false;
+    } else if (mt == TK_CHAR) {
         m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
         m->is_signed = !is_unsigned;
     } else if (mt == TK_SHORT) {
@@ -1531,7 +1535,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_signed = !zc_plain_char_unsigned(c);
                         m->is_plain_char = true;
                     }
-                    else if (mt == TK_CHAR || mt == TK_BOOL_KW) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
+                    else if (mt == TK_BOOL_KW) m->tag = TYPE_BOOL;
+                    else if (mt == TK_CHAR) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
                     else if (mt == TK_SHORT) m->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;
                     else if (mt == TK_FLOAT_KW) m->tag = TYPE_FLOAT;
                     else if (mt == TK_INT) m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
@@ -1761,7 +1766,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->is_signed = !zc_plain_char_unsigned(c);
                             m->is_plain_char = true;
                         }
-                        else if (mt == TK_CHAR || mt == TK_BOOL_KW) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
+                        else if (mt == TK_BOOL_KW) m->tag = TYPE_BOOL;
+                        else if (mt == TK_CHAR) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
                         else if (mt == TK_SHORT) m->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;
                         else if (mt == TK_FLOAT_KW) m->tag = TYPE_FLOAT;
                         else if (mt == TK_INT) m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
@@ -2043,7 +2049,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->is_signed = !zc_plain_char_unsigned(c);
                             m->is_plain_char = true;
                         }
-                        else if (mt == TK_CHAR || mt == TK_BOOL_KW) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
+                        else if (mt == TK_BOOL_KW) m->tag = TYPE_BOOL;
+                        else if (mt == TK_CHAR) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
                         else if (mt == TK_SHORT) m->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;
                         else if (mt == TK_FLOAT_KW) m->tag = TYPE_FLOAT;
                         else if (mt == TK_INT) m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
@@ -2217,7 +2224,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->is_signed = !zc_plain_char_unsigned(c);
                             m->is_plain_char = true;
                         }
-                        else if (mt == TK_CHAR || mt == TK_BOOL_KW) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
+                        else if (mt == TK_BOOL_KW) m->tag = TYPE_BOOL;
+                        else if (mt == TK_CHAR) m->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
                         else if (mt == TK_SHORT) m->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;
                         else if (mt == TK_FLOAT_KW) m->tag = TYPE_FLOAT;
                         else if (mt == TK_INT) m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;

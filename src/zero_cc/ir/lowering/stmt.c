@@ -378,9 +378,12 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
             }
         } else {
             if (arg_is_float[p]) {
-                int iv = zc_alloc_temp(c);
-                ir_emit_cvttsd2si(c, (uint32_t)iv, (uint32_t)val);
-                val = iv;
+                if (sym->type.tag == TYPE_BOOL) val = lower_bool_from_double(c, val);
+                else {
+                    int iv = zc_alloc_temp(c);
+                    ir_emit_cvttsd2si(c, (uint32_t)iv, (uint32_t)val);
+                    val = iv;
+                }
             }
             zero_cc_emit_int_extend(c, val, &sym->type);
             if (sym->is_promoted) {
@@ -1556,9 +1559,14 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 return;
             } else {
                 if (c->expr.is_float) {
-                    /* Convert float to int via IR */
-                    int int_temp = zc_alloc_temp(c);
-                    ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)result_temp);
+                    /* Convert float to int via IR (float -> _Bool is
+                     * value != 0.0, not a truncating conversion) */
+                    int int_temp;
+                    if (sym->type.tag == TYPE_BOOL) int_temp = lower_bool_from_double(c, result_temp);
+                    else {
+                        int_temp = zc_alloc_temp(c);
+                        ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)result_temp);
+                    }
                     ir_emit_store(c, (uint32_t)int_temp, BE(c)->fp_reg, -sym->stack_offset);
                     c->expr.is_float = 0;
                     return;
@@ -2846,8 +2854,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         } else {
             /* Expression is float/double. If function returns integer, convert float to int */
             if (fn_ret_type.tag != TYPE_FLOAT && fn_ret_type.tag != TYPE_DOUBLE) {
-                int int_res = zc_alloc_temp(c);
-                ir_emit_cvttsd2si(c, (uint32_t)int_res, (uint32_t)result_temp);
+                int int_res;
+                if (fn_ret_type.tag == TYPE_BOOL) int_res = lower_bool_from_double(c, result_temp);
+                else {
+                    int_res = zc_alloc_temp(c);
+                    ir_emit_cvttsd2si(c, (uint32_t)int_res, (uint32_t)result_temp);
+                }
                 zero_cc_emit_int_extend(c, int_res, &fn_ret_type);
                 ir_emit_mov_reg(c, VREG_0, int_res);
                 c->expr.is_float = 0;
