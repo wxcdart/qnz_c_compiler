@@ -20,8 +20,10 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             ZeroCCSym *lhs_sym64 = (left_node->tag == NODE_IDENT) ? zero_cc_find_local(c, left_node->s.str) : NULL;
             ZeroCCGlobalVar *lhs_gv64 = (left_node->tag == NODE_IDENT && left_node->s.str) ? find_global_var(c, left_node->s.str) : NULL;
             bool lhs_is64 = (lhs_ti64 && lhs_ti64->kind == TYPE_KIND_LONG && type_size(lhs_ti64) == 8) ||
-                            (lhs_sym64 && (lhs_sym64->type.tag == TYPE_INT64 || lhs_sym64->type.tag == TYPE_UINT64)) ||
-                            (lhs_gv64 && (lhs_gv64->type.tag == TYPE_INT64 || lhs_gv64->type.tag == TYPE_UINT64));
+                            (lhs_sym64 && !lhs_sym64->type.is_complex &&
+                             (lhs_sym64->type.tag == TYPE_INT64 || lhs_sym64->type.tag == TYPE_UINT64)) ||
+                            (lhs_gv64 && !lhs_gv64->type.is_complex &&
+                             (lhs_gv64->type.tag == TYPE_INT64 || lhs_gv64->type.tag == TYPE_UINT64));
             if (lhs_is64 && !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
                 bool unsigned_64 = lhs_ti64 ? type_is_unsigned(lhs_ti64) :
                               (lhs_sym64 ? zero_cc_type_is_unsigned(&lhs_sym64->type) :
@@ -407,6 +409,31 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     }
                 }
 
+                /* A same-width integer complex copy is two scalar pair
+                 * loads followed by two pair stores on ILP32. Loading both
+                 * components first also handles aliasing and self-copy. */
+                if (zc_target_is_32bit(c) && lhs_cx && rhs_cx && !lhs_is_fp && !rhs_is_fp &&
+                    lhs_esz == 8 && rhs_esz == 8) {
+                    if (target_off != TEMP_NONE) {
+                        target_addr = zc_alloc_temp(c);
+                        ir_emit_lea(c, target_addr, BE(c)->fp_reg, -target_off);
+                    }
+                    int src = lower_expr(c, arena, node->right);
+                    int off = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, off, 8);
+                    int src_im = zc_alloc_temp(c), dst_im = zc_alloc_temp(c);
+                    ir_emit_add(c, src_im, src, off);
+                    ir_emit_add(c, dst_im, target_addr, off);
+                    int real = zc_alloc_temp(c), imag = zc_alloc_temp(c);
+                    ir_emit_load64(c, real, src, 0);
+                    ir_emit_load64(c, imag, src_im, 0);
+                    ir_emit_store64(c, real, target_addr, 0);
+                    ir_emit_store64(c, imag, dst_im, 0);
+                    c->expr.is_float = 0;
+                    c->expr.is_64 = 0;
+                    *res = target_addr;
+                    return true;
+                }
                 ZcExprVal rval = lower_expr_val(c, arena, node->right);
                 int rv = rval.temp;
                 bool rv_is_float = rval.is_float;

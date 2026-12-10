@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T16:09:00Z
+timestamp: 2026-12-10T16:18:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2676,3 +2676,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 478 (ILP32 wide complex component reads)
 - [Frontend and Types](./frontend-and-types.md): GNU complex part extraction uses a register pair for an eight-byte integer component on ILP32.
+
+## 2026-12-10: Sprint 479 (wide complex object copies)
+- [Frontend and Types](./frontend-and-types.md): complex dereferences preserve address form; two pair copies preserve all four words on ILP32.

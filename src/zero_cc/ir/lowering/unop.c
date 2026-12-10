@@ -1048,6 +1048,11 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                         .imm = ZC_OVF_OP_NULL_PTR, .label_idx = 0, .width = (uint8_t)pw});
                 }
+                if (ti && ti->kind == TYPE_KIND_COMPLEX) {
+                    /* A complex rvalue is already in address form. */
+                    c->expr.is_float = 0;
+                    return operand_temp;
+                }
                 if (is_fp) {
                     if (p_size == 4) ir_emit_vloadss(c, (uint32_t)result_temp, (uint32_t)operand_temp);
                     else ir_emit_vloadsd(c, (uint32_t)result_temp, (uint32_t)operand_temp);

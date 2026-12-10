@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 479: preserve the address form of dereferenced complex values and copy both words of each wide integer complex component on ILP32.
 - Sprint 478: load both words when GNU complex-part extractors read an eight-byte integer component on ILP32.
 - Sprint 477: preserve complex literal and arithmetic types in unevaluated `sizeof` operands, and parse an entire parenthesized operand without evaluating it.
 - Sprint 476: fold static complex initializers without rounding integer components through double, and copy block-static mirrors one native word at a time on ILP32 so the upper words survive.
