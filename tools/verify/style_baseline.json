@@ -3,7 +3,7 @@
   "src/main.c": 2282,
   "src/zero_cc/core/preprocessor.c": 2328,
   "src/zero_cc/core/virtual_headers.h": 2887,
-  "src/zero_cc/ir/asm_emitter.c": 3164,
+  "src/zero_cc/ir/asm_emitter.c": 3175,
   "src/zero_cc/ir/ir.h": 1730,
   "src/zero_cc/ir/lowering/assign/assign.c": 345,
   "src/zero_cc/ir/lowering/binop.c": 2427,

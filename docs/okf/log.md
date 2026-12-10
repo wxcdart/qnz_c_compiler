@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T13:18:43Z
+timestamp: 2026-12-10T14:33:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2658,3 +2658,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10 — Updated `zero-rt.md`
 - Sprint 472: %g stale-byte fix - sink_emit fast path emitted a non-NUL-terminated RtSink buffer with sink_puts; now bounded to core_len (cross-target-only corruption)
+
+## 2026-12-10 — Updated `isa-backends.md`
+- Sprint 473: OP_LNOT text emission is target-correct (CMP_ZERO idiom) instead of x86-hardcoded testq + stale-state riscv cond-set
+
+## 2026-12-10 — Updated `frontend-and-types.md`
+- Sprint 473: 471's latent OP_LNOT riscv32 backend bug is now fixed (pointer to isa-backends)

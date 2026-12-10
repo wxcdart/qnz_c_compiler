@@ -512,11 +512,22 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             return;
 
-        /* Logical NOT: test src,src + setcc EQ + movzbq - mirrors the MC
-         * emitter (OP_LNOT in lowering/mc/mc.c). */
+        /* Logical NOT: zero-test src + setcc EQ - mirrors the MC emitter
+         * (OP_LNOT in lowering/mc/control.c). Goes through the same state +
+         * hooks as OP_CMP_ZERO: the old body printed x86 `testq` text for
+         * every target and never recorded cmp_src1/2, so on riscv32 the
+         * cond_set materialized flags from stale state (a bogus sub). */
         case OP_LNOT: {
-            const char *r = BE(c)->core.get_hw_reg_name(phys_src1);
-            fprintf(out, "\ttestq\t%%%s,%%%s\n", r, r);
+            RegClass rc0 = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src1);
+            c->lowering.cmp_src1 = phys_src1;
+            c->lowering.cmp_src2 = 0;  /* zero register */
+            c->lowering.cmp_is_fp = (rc0 == REG_CLASS_XMM || rc0 == REG_CLASS_VEC);
+            c->lowering.cmp_is_64 = 0;  /* a 32-bit zero test (Sprint 170) */
+            if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
+                /* RISC-V flags materialization: state recorded in c->lowering */
+            } else {
+                emit_test_zero_asm(c, phys_src1, out);
+            }
             if (BE(c)->core.emit_cond_set_asm) {
                 BE(c)->core.emit_cond_set_asm(c, phys_dst, CC_EQ, out);
             }
