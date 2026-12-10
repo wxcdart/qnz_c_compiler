@@ -741,6 +741,14 @@ def main():
                 ok &= all(name not in text for name in ("memcpy", "memset"))
         check("loop_idiom_inline_shape", ok, "missing inline loop idiom or unexpected helper call")
 
+    # Exercise the same proven idioms through native execution, not just -S.
+    source = Path(ROOT) / "test" / "isa_qemu" / "62_loop_idiom_proof.c"
+    expected = "4103 | 23 59 23 23\n0 0 1000 | 7 505 | 5 31 7 7 47 8 33\n"
+    for level in ("-O2", "-O3"):
+        rc, out, err = run_zerocc([level, str(source), "--run"])
+        check(f"loop_idiom_jit_{level[1:]}", rc == 0 and out == expected,
+              f"rc={rc} out={out!r} err={err!r}")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

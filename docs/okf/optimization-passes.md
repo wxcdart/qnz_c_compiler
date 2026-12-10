@@ -313,12 +313,13 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
   - Slices stores overwritten by subsequent stores to the same slot without an intervening read.
   - Guards loop-carried induction slots (`slot_in_loop`) to maintain correctness across unrolling and auto-vectorization.
 
-### Loop idiom recognition (Sprints 232, 486, 474)
+### Loop idiom recognition (Sprints 232, 486, 474, 489)
 - Sprint 486 disabled legacy loop-to-libc synthesis: distinct pointer temporaries did not prove disjoint ranges, so it could turn a defined forward loop over overlapping pointers into an invalid `memcpy`. `test/isa_qemu/61_loop_idiom_overlap.c` preserves that regression.
 - Sprint 474 re-enables the priority-57 pass at `-O2` and `-O3` for x86-64 SysV. It emits inline `cld; rep stosb` or `cld; rep movsb` via the existing memory-barrier inline-asm path, with no new library dependency.
 - The matcher proves a positive constant trip count of at least 128 bytes, a zero-initialized signed counter, a strict upper bound, unit updates, access widths and a straight natural loop. Copies require distinct fixed internal arrays and matching element widths. Fills require a byte constant or wider integer zero. Every access must fit its array; the final counter is preserved.
 - Other ISAs, Win64, dynamic bounds, nested loops, noncanonical control flow and unknown aliasing stay unchanged from Sprint 486. The pass also skips LTO, guarded instrumentation modes and translation units with volatile or atomic qualifiers.
-- `test/isa_qemu/62_loop_idiom_proof.c` compares results on five ISAs; the driver suite checks positive and negative assembly shapes at `-O2` and `-O3`.
+- Decision (Sprint 489): accept the loss of library idiom synthesis on AArch64 and RV64 for now. Scalar fallback preserves correctness where 474's x86-64 proof and emission do not apply; dynamic trip counts also stay out. Revisit after S-C through S-F in a separate restoration tranche: prove bounds and non-overlap before lowering, then compare performance and text size against the scalar path on each supported 64-bit target. Keep the forward-overlap regression and don't restore the legacy matcher.
+- CI checks positive and negative assembly shapes on five ISAs, compares raw AOT output and exit status for tests 61 and 62 on those ISAs, and runs test 62 natively in the x86-64 JIT. All three checks exercise `-O2` and `-O3`; test 62 checks the entire fixed-copy destination before overwriting it.
 
 ### Intra-Function Escape Analysis & Heap-to-Stack Promotion (Sprint 233)
 - Registered at priority 43 (`opt_escape.c`), executing at `-O2` and `-O3`.

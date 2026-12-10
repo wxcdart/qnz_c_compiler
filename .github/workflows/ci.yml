@@ -69,6 +69,15 @@ jobs:
       - name: Unit and regression tests
         run: make test
 
+      - name: Driver regression tests (includes loop idiom shape and JIT)
+        # Use the runner gcc for AOT linking, as in the optimizer sweep.
+        run: |
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          export PATH="$HOME/bin-sys:$PATH"
+          make test-driver
+
       - name: Emitter diff (JIT vs -S)
         run: make test-emitter-diff
 
@@ -82,9 +91,6 @@ jobs:
         # provide, so every AOT binary referencing them dies at startup
         # (rc=1).  Link and reference-build with the system gcc here.
         run: |
-          mkdir -p ~/bin-sys
-          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
-          chmod +x ~/bin-sys/gcc
           export PATH="$HOME/bin-sys:$PATH"
           python3 tools/verify/opt_sweep.py --jit-only
           python3 tools/verify/opt_sweep.py --aot-only
@@ -153,23 +159,38 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static \
-            gcc-arm-linux-gnueabihf libc6-dev-armhf-cross gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf
+            gcc-arm-linux-gnueabihf libc6-dev-armhf-cross gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
 
-      - name: Build ZeroCC and ILP32 runtime archives
-        run: make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt_aarch32.a build/lib/zero_rt_riscv32.a
+      - name: Build ZeroCC and Linux runtime archives
+        run: |
+          make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt.a \
+            build/lib/zero_rt_aarch32.a build/lib/zero_rt_riscv32.a \
+            build/lib/zero_rt_aarch64.a build/lib/zero_rt_riscv64.a
 
       - name: Build static musl reference toolchains
         run: |
-          for isa in aarch32 riscv32; do
+          for isa in aarch32 riscv32 aarch64 riscv64; do
             case "$isa" in
               aarch32) cc=arm-linux-gnueabihf-gcc; flags="-march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard"; host=arm-linux-musleabihf ;;
+              aarch64) cc=aarch64-linux-gnu-gcc; flags=""; host=aarch64-linux-musl ;;
+              riscv64) cc=riscv64-linux-gnu-gcc; flags=""; host=riscv64-linux-musl ;;
               riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32"; host=riscv32-linux-musl ;;
             esac
             bash tools/toolchain/setup_musl_cross.sh --arch "$isa" --ccbin "$cc" --extra "$flags" \
               --host "$host" --bindir "$RUNNER_TEMP/musl-bin" --prefix-root "$RUNNER_TEMP/musl-prefix"
           done
+          # The host build already produced a native musl reference wrapper.
+          ln -s "$PWD/build/bin/musl-gcc" "$RUNNER_TEMP/musl-bin/musl-gcc-x86_64"
           echo "$RUNNER_TEMP/musl-bin" >> "$GITHUB_PATH"
           echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"
 
       - name: ILP32 differential smoke (80 deterministic cases)
         run: python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4
+
+      - name: Five-ISA loop idiom differential (raw AOT)
+        run: |
+          for level in 2 3; do
+            python3 tools/verify/isa_qemu_diff.py --strict --opt-level "$level" \
+              --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c
+          done

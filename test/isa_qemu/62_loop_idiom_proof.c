@@ -63,6 +63,9 @@ __attribute__((noinline)) void overlap(unsigned char *d, const unsigned char *s,
 int main(void) {
     int end = fixed_fill(7);
     fixed_copy();
+    for (int i = 0; i < 4096; ++i) {
+        if (b[i] != 23) return 1;
+    }
     fixed_scatter();
     a[0] = 59;
     fixed_overlap();

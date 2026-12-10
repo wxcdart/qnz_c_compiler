@@ -86,6 +86,12 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 - `python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4` covers 80 deterministic programs across AArch32 and RV32 under QEMU. Larger local sweeps remain necessary for shared optimizer work.
 - `python3 tools/verify/runperf.py --check --size-only --runs 1` verifies all nine x86-64 `-O2` checksums and enforces `test/runperf/ci_ceiling.json`. It never gates on wall time. `test/runperf/baseline.json` stays at Sprint 467; the checker reports outstanding S-E code-size debt against it separately from CI growth. Keep that recovery target even when an approved ceiling changes.
 
+## Loop idiom coverage (Sprint 489)
+
+- `make test-driver` gates loop idiom assembly shape on five targets and native x86-64 JIT behavior at `-O2` and `-O3`.
+- The cross-ISA job also runs `tools/verify/isa_qemu_diff.py --strict --opt-level 2 --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c` and repeats it at level 3. All 20 comparisons must pass. Missing tools, missing cases, build failures, timeouts, crashes and output or exit-status differences block CI.
+- The strict type-tag sample covers 16 files (48 compiles) including local promotion, a distant use, signed shifts, `_Bool` normalization, complex varargs, LICM, SCCP and loop idioms. The full sweep stays local.
+
 ## 2. Running the Test Suite
 
 ```bash

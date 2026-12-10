@@ -79,9 +79,9 @@ def run(cmd, env=None, timeout=30, text=False):
         return None
 
 
-def build_zerocc(cfg, src, exe, timeout=60):
+def build_zerocc(cfg, src, exe, opt_level, timeout=60):
     """Build a static executable via zerocc's AOT path (defaults to RAW binary emitter; ZC_TEXT_AOT=1 routes via text)."""
-    return run([str(ZEROC), "--target", cfg["target"], str(src), "-o", str(exe)],
+    return run([str(ZEROC), "--target", cfg["target"], opt_level, str(src), "-o", str(exe)],
                env=dict(os.environ), timeout=timeout, text=True)
 
 
@@ -121,6 +121,10 @@ def main():
                     choices=list(ISAS), help="ISAs to test (default: all)")
     ap.add_argument("--only", nargs="+", default=None,
                     help="only run test files whose name contains one of these")
+    ap.add_argument("--opt-level", choices=("0", "1", "2", "3"), default="1",
+                    help="ZeroCC optimization level (default: 1)")
+    ap.add_argument("--strict", action="store_true",
+                    help="also fail on build errors, unequal test selection, or crashes")
     ap.add_argument("--timeout", type=int, default=15, help="per-run timeout (s)")
     ap.add_argument("--text", action="store_true", help="use text assembly + cross-assembler escape hatch (ZC_TEXT_AOT=1)")
     ap.add_argument("--list", action="store_true", help="list test files and exit")
@@ -136,6 +140,10 @@ def main():
     tests = sorted(TEST_DIR.glob("*.c"))
     if args.only:
         tests = [t for t in tests if any(k in t.name for k in args.only)]
+    if args.strict and args.only and any(
+            not any(key in t.name for t in tests) for key in args.only):
+        print("[error] some --only selectors matched no test files")
+        return 1
     if args.list:
         for t in tests:
             print(t.name)
@@ -155,6 +163,7 @@ def main():
 
     total = pass_ = fail = timeout = buildfail = 0
     work = Path(tempfile.mkdtemp(prefix="isa_qemu_"))
+    expected = len(tests) * len(args.isas)
 
     for isa in args.isas:
         cfg = ISAS[isa]
@@ -188,7 +197,7 @@ def main():
             exe_zc = work / f"{t.stem}_{isa}_zc"
             exe_rf = work / f"{t.stem}_{isa}_ref"
 
-            bz = build_zerocc(cfg, t, exe_zc)
+            bz = build_zerocc(cfg, t, exe_zc, "-O" + args.opt_level)
             if bz is None or bz.returncode != 0:
                 s_bf += 1; buildfail += 1; total -= 1
                 if bz is not None and bz.returncode is not None and bz.returncode < 0:
@@ -212,7 +221,7 @@ def main():
                 print(f"  TIMEOUT    {t.name:<18} (zc_timeout={zto} ref_timeout={rto})")
                 continue
 
-            if norm(zo) == norm(ro) and zrc == rrc:
+            if norm(zo) == norm(ro) and zrc == rrc and (not args.strict or zrc >= 0):
                 s_pass += 1; pass_ += 1
                 print(f"  ok         {t.name:<18} rc={zrc}")
             else:
@@ -228,6 +237,9 @@ def main():
     print(f"\n=== TOTAL: {pass_} ok, {fail} mismatch, {timeout} timeout, "
           f"{buildfail} build-fail  ({total} isa-tests) ===")
     shutil.rmtree(work, ignore_errors=True)
+    if args.strict and pass_ != expected:
+        print(f"[error] strict run required all {expected} comparisons to pass")
+        return 1
     return 0 if (fail == 0 and timeout == 0) else 1
 
 
