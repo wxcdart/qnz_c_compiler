@@ -42,6 +42,14 @@ static const OptPass *find_pass(const OptPipeline *p, const char *name) {
     return NULL;
 }
 
+static bool has_round_edge(const OptPipeline *p, const char *source, const char *target) {
+    const OptPass *pass = find_pass(p, source);
+    if (!pass) return false;
+    for (const char *const *edge = pass->before_in_round; edge && *edge; edge++)
+        if (strcmp(*edge, target) == 0) return true;
+    return false;
+}
+
 /* Sprint 488 driver test: a fixpoint-eligible pass that forces a second
  * iteration must run again, while a run-once pass must not. */
 static ZeroCCCompiler fake;
@@ -55,13 +63,13 @@ static void pass_run_once(OptContext *ctx) { (void)ctx; runs_once++; }
 int main(void) {
     printf("Testing opt pipeline strategy...\n");
     const OptPass cat[] = {
-        { "a", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL },
-        { "b", nop, 1, 2, OPT_LEVEL_O2, 0, 0, 0, NULL },
-        { "off", nop, 0, 3, OPT_LEVEL_O1, 0, 0, 0, NULL },
-        { "sve_only", nop, 1, 4, OPT_LEVEL_O2, 0, 1u << ISA_AARCH64, 0, NULL },
-        { "not_x86", nop, 1, 5, OPT_LEVEL_O1, 0, (1u << ISA_AARCH64) | (1u << ISA_RISCV64), 0, NULL },
-        { "z", nop, 1, 6, OPT_LEVEL_O3, 0, 0, 0, NULL },
-        { "o1_o2_only", nop, 1, 7, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL },
+        { "a", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
+        { "b", nop, 1, 2, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
+        { "off", nop, 0, 3, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
+        { "sve_only", nop, 1, 4, OPT_LEVEL_O2, 0, 1u << ISA_AARCH64, 0, NULL, NULL },
+        { "not_x86", nop, 1, 5, OPT_LEVEL_O1, 0, (1u << ISA_AARCH64) | (1u << ISA_RISCV64), 0, NULL, NULL },
+        { "z", nop, 1, 6, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
+        { "o1_o2_only", nop, 1, 7, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL, NULL },
     };
     OptPipeline p;
     const size_t n = sizeof cat / sizeof cat[0];
@@ -79,33 +87,60 @@ int main(void) {
 
     /* Sprint 488: must_precede contracts. */
     const OptPass ordered[] = {
-        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last" },
-        { "mid", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 0, NULL },
-        { "last", nop, 1, 3, OPT_LEVEL_O1, 0, 0, 1, NULL },
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last", NULL },
+        { "mid", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
+        { "last", nop, 1, 3, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
     };
     check("satisfied must_precede builds", opt_pipeline_build_from(ordered, 3, OPT_LEVEL_O1, ISA_X86_64, &p) == 0);
     const OptPass misordered[] = {
-        { "last", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, NULL },
-        { "first", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, "last" },
+        { "last", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
+        { "first", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, "last", NULL },
     };
     check("misordered must_precede fails the build", opt_pipeline_build_from(misordered, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
     const OptPass not_run_once[] = {
-        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, "last" },
-        { "last", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL },
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, "last", NULL },
+        { "last", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
     };
     check("predecessor of run-once must be run-once", opt_pipeline_build_from(not_run_once, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
     const OptPass absent_target[] = {
-        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last" },
-        { "last", nop, 1, 2, OPT_LEVEL_O3, 0, 0, 1, NULL },
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last", NULL },
+        { "last", nop, 1, 2, OPT_LEVEL_O3, 0, 0, 1, NULL, NULL },
     };
     check("contract vacuous when target filtered out", opt_pipeline_build_from(absent_target, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == 0);
+
+    /* A fixpoint predecessor may precede a run-once pass in their
+     * shared round. Reordering either declared target must still fail. */
+    const char *const round_targets[] = { "b", "c", NULL };
+    const OptPass round[] = {
+        { "a", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, round_targets },
+        { "b", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
+        { "c", nop, 1, 3, OPT_LEVEL_O2, 0, 1u << ISA_X86_64, 0, NULL, NULL },
+    };
+    check("within-round edge permits a fixpoint predecessor of a run-once pass",
+          opt_pipeline_build_from(round, 3, OPT_LEVEL_O2, ISA_X86_64, &p) == 0);
+    check("within-round edge permits a known filtered target",
+          opt_pipeline_build_from(round, 3, OPT_LEVEL_O2, ISA_AARCH64, &p) == 0);
+    const OptPass swapped_first[] = { round[1], round[0], round[2] };
+    const OptPass swapped_second[] = { round[2], round[0], round[1] };
+    check("within-round edge rejects first target moved earlier",
+          opt_pipeline_build_from(swapped_first, 3, OPT_LEVEL_O2, ISA_X86_64, &p) == -1);
+    check("within-round edge rejects second target moved earlier",
+          opt_pipeline_build_from(swapped_second, 3, OPT_LEVEL_O2, ISA_X86_64, &p) == -1);
+    check("missing within-round target is not a filtered target",
+          opt_pipeline_build_from(round, 2, OPT_LEVEL_O2, ISA_X86_64, &p) == -1);
+    check("missing whole-run target is not a filtered target",
+          opt_pipeline_build_from(ordered, 2, OPT_LEVEL_O2, ISA_X86_64, &p) == -1);
+    OptPass overflow[OPT_PIPELINE_MAX + 1];
+    for (size_t k = 0; k < sizeof overflow / sizeof overflow[0]; k++) overflow[k] = cat[0];
+    check("overfull pipeline rejects rather than silently dropping a pass",
+          opt_pipeline_build_from(overflow, OPT_PIPELINE_MAX + 1, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
 
     /* Sprint 488 driver: run-once honored across fixpoint iterations. */
     memset(&fake, 0, sizeof fake);
     runs_fix = 0; runs_once = 0;
     const OptPass drv[] = {
-        { "fix", pass_forces_change, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL },
-        { "once", pass_run_once, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL },
+        { "fix", pass_forces_change, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, (const char *const[]){ "once", NULL } },
+        { "once", pass_run_once, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
     };
     OptPipeline dp;
     check("driver catalog builds", opt_pipeline_build_from(drv, 2, OPT_LEVEL_O1, ISA_X86_64, &dp) == 0);
@@ -150,6 +185,14 @@ int main(void) {
     check("O3 vectorizers and promote_locals_late are run-once",
           av && slp && pll && av->run_once && slp->run_once && pll->run_once);
     check("loop_unroll stays fixpoint-eligible", find_pass(&o3, "loop_unroll") && !find_pass(&o3, "loop_unroll")->run_once);
+    check("flag cleanup precedes general DCE in the same round", has_round_edge(&o1, "flag_dce", "dce"));
+    check("loop fusion precedes collapse", has_round_edge(&o3, "loop_fusion", "loop_collapse"));
+    check("loop collapse precedes auto-vectorization", has_round_edge(&o3, "loop_collapse", "auto_vectorize"));
+    check("auto-vectorization precedes SLP and unroll", has_round_edge(&o3, "auto_vectorize", "slp_vectorize") &&
+          has_round_edge(&o3, "auto_vectorize", "loop_unroll"));
+    check("SLP precedes unroll", has_round_edge(&o3, "slp_vectorize", "loop_unroll"));
+    const OptPass *collapse = find_pass(&o3, "loop_collapse");
+    check("loop collapse stays fixpoint-eligible", collapse && !collapse->run_once);
     if (failures) { printf("opt pipeline tests FAILED: %d\n", failures); return 1; }
     printf("All opt pipeline tests passed!\n");
     return 0;

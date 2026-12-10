@@ -29,29 +29,30 @@ typedef struct OptContext {
 } OptContext;
 
 /**
- * Optimization pass descriptor (Sprint 488: ordering contracts).
+ * Optimization pass descriptor (Sprints 488 and 490).
  *
- * A pass may declare two contracts, both enforced when the pipeline is
- * built (opt_pipeline_build_from fails on a violation, so a bad ordering
- * is a build-time error, never a silent runtime reorder):
- *  - must_precede: names a pass that, when present in the same built
- *    pipeline, must come AFTER this pass in run order. Pins relative
- *    order; the catalog position alone no longer carries the guarantee.
- *  - run_once: the pass runs on the first fixpoint iteration only.
- *    Anything that must precede a run-once pass must be run-once too
- *    (checked at build), or it would re-run after the run-once pass's
- *    single execution and defeat the ordering across iterations.
+ * The catalog is validated when building a pipeline for a compilation:
+ *  - must_precede: whole-run order. If both passes are selected, the
+ *    named pass must come later. Its predecessor must be run-once if
+ *    it is run-once, so a later round cannot undo the order.
+ *  - before_in_round: NULL or a NULL-terminated list of passes that,
+ *    when selected, must follow this pass in a shared fixpoint round.
+ *    This does not require the predecessor to stop in later rounds.
+ *  - run_once: runs only in round 1 of the fixpoint loop.
+ * A target may be filtered out by level, ISA or enablement, but its
+ * name must exist in the catalog. A violation aborts the compilation.
  */
 typedef struct OptPass {
     const char *name;
     void (*run)(OptContext *ctx);
     int enabled_by_default;
-    int priority;  // Lower = run first
+    int priority;  // Historical label; catalog position is run order
     OptLevel min_level;  // Minimum optimization level required
     OptLevel max_level;  // OPT_LEVEL_NONE (0) = no upper bound
     unsigned isa_mask;   // Bit (1u << ZeroCCISA) per ISA the pass runs on; 0 = every ISA
     int run_once;        // Run on fixpoint iteration 1 only
-    const char *must_precede;  // Pass that must run later, or NULL
+    const char *must_precede;  // Whole-run ordering contract, or NULL
+    const char *const *before_in_round;  // Within-round ordering contracts, or NULL
 } OptPass;
 
 /**

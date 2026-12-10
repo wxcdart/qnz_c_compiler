@@ -2712,3 +2712,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 489 (loop idiom CI coverage)
 - Updated [build-and-verification.md](./build-and-verification.md) and [optimization-passes.md](./optimization-passes.md): gate loop idiom assembly shape, raw AOT and native JIT; widen the strict type-tag sample; record the AArch64/RV64 scalar fallback and post-S-F restoration decision.
+
+## 2026-12-10: Sprint 490 (within-round optimizer contracts)
+- Updated [optimization-passes.md](./optimization-passes.md): declare and validate within-round dependencies without changing pass cadence or weakening the late-promotion contract.
