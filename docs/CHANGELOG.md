@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 467: add a run-time and code-size benchmark set (test/runperf, tools/verify/runperf.py) vs gcc
 - Sprint 466: fix -O2 miscompile: loop_idiom turned strided store loops (j += i) into a memset of the whole range
 - Sprint 465: 64-bit multiply by 2 becomes an add on 32-bit targets (opt_pair64.c)
 - Sprint 464: aarch32 floats are passed by the AAPCS-VFP rules (a float back-fills an s register), driven by abi32; fixes a clobbered address register on spilled FP operands in large frames; ilp32 fuzzer failures 94 to 17

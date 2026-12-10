@@ -1,0 +1,410 @@
+{
+ "O2": {
+  "aarch32": {
+   "copy_loop": {
+    "gcc": {
+     "text": 197
+    },
+    "zc": {
+     "text": 1017
+    }
+   },
+   "fib_calls": {
+    "gcc": {
+     "text": 117
+    },
+    "zc": {
+     "text": 445
+    }
+   },
+   "hash64": {
+    "gcc": {
+     "text": 105
+    },
+    "zc": {
+     "text": 413
+    }
+   },
+   "matmul": {
+    "gcc": {
+     "text": 434
+    },
+    "zc": {
+     "text": 1530
+    }
+   },
+   "qsort_cmp": {
+    "gcc": {
+     "text": 297
+    },
+    "zc": {
+     "text": 1073
+    }
+   },
+   "sieve": {
+    "gcc": {
+     "text": 209
+    },
+    "zc": {
+     "text": 713
+    }
+   },
+   "str_scan": {
+    "gcc": {
+     "text": 333
+    },
+    "zc": {
+     "text": 1185
+    }
+   },
+   "struct_update": {
+    "gcc": {
+     "text": 221
+    },
+    "zc": {
+     "text": 1357
+    }
+   },
+   "sum_count": {
+    "gcc": {
+     "text": 337
+    },
+    "zc": {
+     "text": 1485
+    }
+   }
+  },
+  "aarch64": {
+   "copy_loop": {
+    "gcc": {
+     "text": 281
+    },
+    "zc": {
+     "text": 833
+    }
+   },
+   "fib_calls": {
+    "gcc": {
+     "text": 245
+    },
+    "zc": {
+     "text": 361
+    }
+   },
+   "hash64": {
+    "gcc": {
+     "text": 185
+    },
+    "zc": {
+     "text": 361
+    }
+   },
+   "matmul": {
+    "gcc": {
+     "text": 470
+    },
+    "zc": {
+     "text": 1134
+    }
+   },
+   "qsort_cmp": {
+    "gcc": {
+     "text": 425
+    },
+    "zc": {
+     "text": 829
+    }
+   },
+   "sieve": {
+    "gcc": {
+     "text": 293
+    },
+    "zc": {
+     "text": 513
+    }
+   },
+   "str_scan": {
+    "gcc": {
+     "text": 413
+    },
+    "zc": {
+     "text": 885
+    }
+   },
+   "struct_update": {
+    "gcc": {
+     "text": 317
+    },
+    "zc": {
+     "text": 1129
+    }
+   },
+   "sum_count": {
+    "gcc": {
+     "text": 469
+    },
+    "zc": {
+     "text": 1133
+    }
+   }
+  },
+  "riscv32": {
+   "copy_loop": {
+    "gcc": {
+     "text": 195
+    },
+    "zc": {
+     "text": 809
+    }
+   },
+   "fib_calls": {
+    "gcc": {
+     "text": 129
+    },
+    "zc": {
+     "text": 385
+    }
+   },
+   "hash64": {
+    "gcc": {
+     "text": 87
+    },
+    "zc": {
+     "text": 437
+    }
+   },
+   "matmul": {
+    "gcc": {
+     "text": 308
+    },
+    "zc": {
+     "text": 1098
+    }
+   },
+   "qsort_cmp": {
+    "gcc": {
+     "text": 243
+    },
+    "zc": {
+     "text": 937
+    }
+   },
+   "sieve": {
+    "gcc": {
+     "text": 167
+    },
+    "zc": {
+     "text": 561
+    }
+   },
+   "str_scan": {
+    "gcc": {
+     "text": 247
+    },
+    "zc": {
+     "text": 853
+    }
+   },
+   "struct_update": {
+    "gcc": {
+     "text": 177
+    },
+    "zc": {
+     "text": 1065
+    }
+   },
+   "sum_count": {
+    "gcc": {
+     "text": 271
+    },
+    "zc": {
+     "text": 1101
+    }
+   }
+  },
+  "riscv64": {
+   "copy_loop": {
+    "gcc": {
+     "text": 207
+    },
+    "zc": {
+     "text": 1053
+    }
+   },
+   "fib_calls": {
+    "gcc": {
+     "text": 141
+    },
+    "zc": {
+     "text": 441
+    }
+   },
+   "hash64": {
+    "gcc": {
+     "text": 101
+    },
+    "zc": {
+     "text": 413
+    }
+   },
+   "matmul": {
+    "gcc": {
+     "text": 308
+    },
+    "zc": {
+     "text": 1314
+    }
+   },
+   "qsort_cmp": {
+    "gcc": {
+     "text": 259
+    },
+    "zc": {
+     "text": 977
+    }
+   },
+   "sieve": {
+    "gcc": {
+     "text": 167
+    },
+    "zc": {
+     "text": 601
+    }
+   },
+   "str_scan": {
+    "gcc": {
+     "text": 265
+    },
+    "zc": {
+     "text": 1049
+    }
+   },
+   "struct_update": {
+    "gcc": {
+     "text": 195
+    },
+    "zc": {
+     "text": 1325
+    }
+   },
+   "sum_count": {
+    "gcc": {
+     "text": 283
+    },
+    "zc": {
+     "text": 1337
+    }
+   }
+  },
+  "x86-64": {
+   "copy_loop": {
+    "gcc": {
+     "insns": 51,
+     "text": 289,
+     "time_s": 0.14800203000049805
+    },
+    "zc": {
+     "insns": 286,
+     "text": 1293,
+     "time_s": 0.8314718860001449
+    }
+   },
+   "fib_calls": {
+    "gcc": {
+     "insns": 34,
+     "text": 233,
+     "time_s": 0.19697741500021948
+    },
+    "zc": {
+     "insns": 89,
+     "text": 368,
+     "time_s": 0.7759301349997259
+    }
+   },
+   "hash64": {
+    "gcc": {
+     "insns": 30,
+     "text": 224,
+     "time_s": 0.27239432999977
+    },
+    "zc": {
+     "insns": 90,
+     "text": 403,
+     "time_s": 0.37882739899941953
+    }
+   },
+   "matmul": {
+    "gcc": {
+     "insns": 95,
+     "text": 494,
+     "time_s": 0.07693042400023842
+    },
+    "zc": {
+     "insns": 390,
+     "text": 1959,
+     "time_s": 0.38408932499987714
+    }
+   },
+   "qsort_cmp": {
+    "gcc": {
+     "insns": 77,
+     "text": 443,
+     "time_s": 0.1755330119995051
+    },
+    "zc": {
+     "insns": 255,
+     "text": 1126,
+     "time_s": 0.21045168799992098
+    }
+   },
+   "sieve": {
+    "gcc": {
+     "insns": 50,
+     "text": 284,
+     "time_s": 0.21144566099974327
+    },
+    "zc": {
+     "insns": 130,
+     "text": 619,
+     "time_s": 0.3731785159998253
+    }
+   },
+   "str_scan": {
+    "gcc": {
+     "insns": 84,
+     "text": 422,
+     "time_s": 0.09987246299988328
+    },
+    "zc": {
+     "insns": 289,
+     "text": 1354,
+     "time_s": 0.2608490560005521
+    }
+   },
+   "struct_update": {
+    "gcc": {
+     "insns": 64,
+     "text": 345,
+     "time_s": 0.05821290899984888
+    },
+    "zc": {
+     "insns": 411,
+     "text": 1896,
+     "time_s": 0.301248957000098
+    }
+   },
+   "sum_count": {
+    "gcc": {
+     "insns": 103,
+     "text": 489,
+     "time_s": 0.16222401000050013
+    },
+    "zc": {
+     "insns": 394,
+     "text": 1857,
+     "time_s": 0.37733587399998214
+    }
+   }
+  }
+ }
+}
