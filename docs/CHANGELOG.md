@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Sprints 400+
+- Sprint 469: fix -O3 SVE/RVV/AVX vectorization loss from 468: promote_locals runs after the vectorizers at -O3 (CI fix)
 - Sprint 468: promote non-address-taken scalar locals to one temp each (intermediate: faster on 7 of 9 kernels, text grows on 5; S-E recovers)
 - Sprint 467: add a run-time and code-size benchmark set (test/runperf, tools/verify/runperf.py) vs gcc
 - Sprint 466: fix -O2 miscompile: loop_idiom turned strided store loops (j += i) into a memset of the whole range

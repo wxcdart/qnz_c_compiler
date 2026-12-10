@@ -60,6 +60,7 @@ static void opt_pass_flag_dce(OptContext *ctx);
 static void opt_pass_dce(OptContext *ctx);
 static void opt_pass_mem2reg(OptContext *ctx);
 static void opt_pass_promote_locals(OptContext *ctx);
+static void opt_pass_promote_locals_late(OptContext *ctx);
 static void opt_pass_dse(OptContext *ctx);
 static void opt_pass_escape(OptContext *ctx);
 static void opt_pass_copy_prop(OptContext *ctx);
@@ -131,6 +132,7 @@ static const OptPass g_opt_passes[] = {
     { "loop_collapse", opt_pass_loop_collapse, 1, 67, OPT_LEVEL_O3, 0 },
     { "auto_vectorize", opt_pass_auto_vectorize, 1, 68, OPT_LEVEL_O3, 0 },
     { "slp_vectorize", opt_pass_slp_vectorize, 1, 69, OPT_LEVEL_O3, 0 },
+    { "promote_locals_late", opt_pass_promote_locals_late, 1, 69, OPT_LEVEL_O3, 0 },
     { "loop_unroll", opt_pass_loop_unroll, 1, 70, OPT_LEVEL_O3, 0 },
 };
 
@@ -236,7 +238,15 @@ static void opt_pass_mem2reg(OptContext *ctx) {
     opt_promote_mem2reg(ctx->c);
     opt_promote_mem2reg_join(ctx->c);
 }
-static void opt_pass_promote_locals(OptContext *ctx) { opt_promote_locals(ctx->c); }
+/* Sprint 469: at -O3 promote_locals runs after the vectorizers instead
+ * (promote_locals_late): auto_vectorize's analysis keys the loop counter on
+ * its stack-slot load/store shape, which promotion rewrites to register
+ * moves. Keeping the 467 IR shape into the vectorizer preserves SVE/RVV/AVX
+ * vectorization; scalar passes at -O1/-O2 are unaffected. */
+static void opt_pass_promote_locals(OptContext *ctx) {
+    if (opt_get_level() < OPT_LEVEL_O3) opt_promote_locals(ctx->c);
+}
+static void opt_pass_promote_locals_late(OptContext *ctx) { opt_promote_locals(ctx->c); }
 static void opt_pass_dse(OptContext *ctx) { opt_dse(ctx->c); }
 static void opt_pass_escape(OptContext *ctx) { opt_escape(ctx->c); }
 static void opt_pass_cse(OptContext *ctx) { opt_eliminate_cse(ctx->c); }

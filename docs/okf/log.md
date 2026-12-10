@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T02:39:10Z
+timestamp: 2026-12-10T04:33:24Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2643,3 +2643,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10 — Updated `optimization-passes.md`
 - Sprint 468: promote_locals pass turns non-address-taken scalar slots into one temp each; intermediate landing, S-E recovers text growth
+
+## 2026-12-10 — Updated `optimization-passes.md`
+- Sprint 469: promote_locals after vectorizers at -O3
