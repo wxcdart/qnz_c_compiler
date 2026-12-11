@@ -566,6 +566,20 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             c->lowering.cmp_is_64 = 0;  /* a 32-bit compare (Sprint 170) */
             c->lowering.cmp_src1 = phys_src1;
             c->lowering.cmp_src2 = phys_src2;
+            /* Sprint 491: when this compare feeds a fused JCOND directly,
+             * the JCOND case emits the compare itself; skip the standalone
+             * emission (the recording above still runs - the RISC-V JCOND
+             * path materializes from it). */
+            {
+                const Instr *all = ir_get_buffer(c);
+                size_t total = ir_get_count(c);
+                for (size_t nx = idx + 1; nx < total; nx++) {
+                    if (all[nx].op == OP_NOP || all[nx].op == OP_DEAD) continue;
+                    if (all[nx].op == OP_JCOND && all[nx].temp_src1 == instr->temp_src1 &&
+                        all[nx].temp_src2 == instr->temp_src2) return;
+                    break;
+                }
+            }
             if (cmp_fp && BE(c)->core.emit_fp_cmp_asm) {
                 BE(c)->core.emit_fp_cmp_asm(c, phys_src1, phys_src2, out);
             } else if (BE(c)->core.emit_cmp_asm) {

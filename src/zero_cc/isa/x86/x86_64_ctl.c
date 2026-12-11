@@ -158,7 +158,10 @@ void x86_emit_jge_asm(ZeroCCCompiler *, const char *label, FILE *out) {
 /* Conditional jump with explicit condition code */
 size_t x86_emit_jcond(ZeroCCCompiler *c, int cond, const char *label) {
     /* Condition code mapping: CC_LT=0, CC_LE=1, CC_GT=2, CC_GE=3, CC_EQ=4, CC_NE=5 */
-    static const uint8_t jcc_codes[] = {0x8C, 0x8D, 0x8F, 0x8E, 0x84, 0x85};
+    static const uint8_t jcc_codes[] = {0x8C, 0x8E, 0x8F, 0x8D, 0x84, 0x85};
+    /* 0x8C=jl 0x8E=jle 0x8F=jg 0x8D=jge 0x84=je 0x85=jne (Sprint 491: the
+     * LE/GE entries were swapped; the opcode had no producers before the
+     * compare/branch fusion, so the table was never executed). */
 
     if (cond < 0 || cond > 5) {
         fprintf(stderr, "Invalid condition code in x86_emit_jcond: %d\n", cond);

@@ -1622,6 +1622,77 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         c->ir.cfg_version++;
     }
 
+    /* Sprint 491 (S-C): fuse compare and branch. When a CMP's COND_SET
+     * boolean feeds exactly one conditional branch, collapse
+     * CMP + COND_SET + test-and-branch into CMP + JCOND: the setcc, its
+     * zero-extension and the branch's own compare-against-zero all fold
+     * into one conditional jump on the comparison's flags (5 instructions
+     * become 2 on x86-64, matching gcc's shape). This runs here, after
+     * register allocation and after the last optimizer round, so:
+     *  - FP compares are excluded by register class, keeping the COND_SET
+     *    the x86 C12 remap above keys on;
+     *  - no optimizer pass ever sees OP_JCOND, so loop-header matchers
+     *    (unroll, vectorize, collapse, fusion) keep their JE/JNE shapes
+     *    in every fixpoint round;
+     *  - strict adjacency (NOP/DEAD emit nothing, so skipping them is
+     *    exact) keeps x86/AArch64 flags and the RISC-V recorded compare
+     *    operands valid at the jump, and the RISC-V live-range extension
+     *    to the COND_SET already covers the immediately following JCOND.
+     * The CMP stays: the MC emitters need its flags and the RISC-V
+     * backends need its recorded operands. The COND_SET is killed; its
+     * register simply goes unused. The fused JCOND carries the compare
+     * operands for the text-asm twin, which re-emits its own compare. */
+    {
+        static const uint8_t invert_cc[6] = { CC_GE, CC_GT, CC_LE, CC_LT, CC_NE, CC_EQ };
+        size_t irn = ir_get_count(c);
+        size_t fused = 0;
+        for (size_t i = 0; i < irn; i++) {
+            Instr *cmp = ir_get(c, i);
+            if (!cmp || cmp->op != OP_CMP) continue;
+            size_t j = i + 1;
+            while (j < irn && (ir_get(c, j)->op == OP_NOP || ir_get(c, j)->op == OP_DEAD)) j++;
+            if (j >= irn) break;
+            Instr *cs = ir_get(c, j);
+            if (cs->op != OP_COND_SET || cs->cond > 5) continue;
+            RegClass fc1 = regalloc_get_class_for_temp(&c->regalloc, cmp->temp_src1);
+            RegClass fc2 = regalloc_get_class_for_temp(&c->regalloc, cmp->temp_src2);
+            if (fc1 == REG_CLASS_XMM || fc1 == REG_CLASS_VEC ||
+                fc2 == REG_CLASS_XMM || fc2 == REG_CLASS_VEC) continue;
+            size_t k = j + 1;
+            while (k < irn && (ir_get(c, k)->op == OP_NOP || ir_get(c, k)->op == OP_DEAD)) k++;
+            if (k >= irn) break;
+            Instr *br = ir_get(c, k);
+            if ((br->op != OP_JE && br->op != OP_JNE) || br->temp_src1 != cs->temp_dest) continue;
+            /* The boolean must die at the branch: no read of it after the
+             * COND_SET other than the branch itself (a later redefinition
+             * ends the window; the CMP's own read of the same temp is the
+             * pre-compare value and does not count). */
+            uint32_t t = cs->temp_dest;
+            int other_use = 0;
+            for (size_t u = j + 1; u < irn; u++) {
+                if (u == k) continue;
+                Instr *ins = ir_get(c, u);
+                if (!ins) break;
+                if (ins->temp_dest == t) break;
+                if (ins->temp_src1 == t || ins->temp_src2 == t) { other_use = 1; break; }
+            }
+            if (other_use) continue;
+            int was_jne = (br->op == OP_JNE);
+            br->op = OP_JCOND;
+            br->cond = was_jne ? cs->cond : invert_cc[cs->cond];
+            br->temp_src1 = cmp->temp_src1;
+            br->temp_src2 = cmp->temp_src2;
+            br->flags_in = REG_FLAGS;
+            cs->op = OP_DEAD;
+            fused++;
+        }
+        if (fused) {
+            c->ir.cfg_version++;
+            if (c->opts.dump_ir)
+                fprintf(stderr, "branch-fuse: %zu compare/branch pairs fused\n", fused);
+        }
+    }
+
     live_range_free(&lra);
 
     /* Allocate frame spill slots for any temps that were spilled */

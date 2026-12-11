@@ -394,6 +394,7 @@ Differential testing under QEMU exposed several immediate-encoding and relocatio
   - `cond_set CC_NE`: `sltu dst, zero, dst` (`snez`).
   - `lnot`: `sltiu dst, src, 1` (`seqz`).
   - `jle` / `jcond CC_LE`: `bge src2, src1` (swapping source registers because RISC-V lacks a dedicated `ble`).
+  - Sprint 491: JCOND now has a producer (post-regalloc CMP+COND_SET+JE/JNE fusion); the RISC-V emitters materialize a single inverted branch over a patched `jal` from the recorded compare operands, so fused code is one conditional branch instead of `sltiu`/`xori`/`beqz`. On x86-64 the `emit_jcond` opcode table had JLE/JGE swapped (unreachable before this sprint); fixed to `0x8C/0x8E/0x8F/0x8D/0x84/0x85`.
 - **Floating-Point & Variadic ABI Lowering (`riscv.c`, `lowering/expr.c`)**:
   - Encodings for double-precision: `fadd.d` (0x01), `fsub.d` (0x05), `fmul.d` (0x09), `fdiv.d` (0x0D), `fneg.d` (`fsgnjn.d`, 0x11, rm=1), `fmv.d` (`fsgnj.d`, 0x11, rm=0), `fcvt.l.d` (0x61, rs2=2, rm=1 RTZ), `fcvt.d.w` (0x69, rs2=0, rm=7), `flt.d` (0x51, rm=1), `fle.d` (0x51, rm=0), `feq.d` (0x51, rm=2).
   - `load_fp_rodata`: uses integer temporary register `t0` (`x5`) for `auipc` address generation instead of FP register `dst_reg` (which mapped to `zero`/`x0`, causing null pointer faults).

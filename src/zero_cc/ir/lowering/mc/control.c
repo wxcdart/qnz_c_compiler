@@ -164,7 +164,7 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
                     case OP_JLE: patch_pos = BE(c)->core.emit_jle(c, ""); break;
                     case OP_JG:  patch_pos = BE(c)->core.emit_jgt(c, ""); break;
                     case OP_JCOND:
-                        patch_pos = BE(c)->core.emit_jcond(c, (int)instr->temp_src1, "");
+                        patch_pos = BE(c)->core.emit_jcond(c, (int)instr->cond, "");
                         break;
                     default: break;
                 }
