@@ -693,3 +693,81 @@ void x86_emit_lnot(ZeroCCCompiler *c, int dst_reg, int src_reg) {
     x86_alu(c, 0x85, src_reg, src_reg);  /* test src_reg, src_reg */
     x86_emit_sete(c, dst_reg);
 }
+
+/* Sprint 492 (S-D): dst = src1 OP $imm and cmp $imm, src1 (folded MOV_IMM). */
+void x86_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst, int src1, int64_t imm, FILE *out) {
+    const char *mnem;
+    switch (op) {
+    case OP_ADD: mnem = "addq"; break;
+    case OP_SUB: mnem = "subq"; break;
+    case OP_AND: mnem = "andq"; break;
+    case OP_OR:  mnem = "orq";  break;
+    case OP_XOR: mnem = "xorq"; break;
+    case OP_SHL: mnem = "shlq"; break;
+    case OP_SHR: mnem = "shrq"; break;
+    case OP_SAR: mnem = "sarq"; break;
+    default: return;
+    }
+    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    if (dst != src1) {
+        fprintf(out, "\tmovq\t%%%s,%%%s\n", src1_name, dst_name);
+    }
+    fprintf(out, "\t%s\t$%ld,%%%s\n", mnem, (long)imm, dst_name);
+}
+
+void x86_emit_cmp_imm_asm(ZeroCCCompiler *c, int src1, int64_t imm, FILE *out) {
+    const char *src1_name = BE(c)->core.get_hw_reg_name(src1);
+    fprintf(out, "\tcmpq\t$%ld,%%%s\n", (long)imm, src1_name);
+}
+
+/* Sprint 492 (S-D): MC forms. dst = src1 OP $imm / cmp src1, $imm. */
+void x86_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst, int src1, int64_t imm) {
+    uint8_t grp;
+    switch (op) {
+    case OP_ADD: grp = 0; break;
+    case OP_OR:  grp = 1; break;
+    case OP_AND: grp = 4; break;
+    case OP_SUB: grp = 5; break;
+    case OP_XOR: grp = 6; break;
+    case OP_SHL: case OP_SHR: case OP_SAR: {
+        x86_mov_rr(c, dst, src1);
+        x86_rex(c, 1, 0, 0, (dst >> 3) & 1);
+        uint8_t sgrp = (op == OP_SHL) ? 4 : (op == OP_SHR) ? 5 : 7;
+        if (imm == 1) {
+            me_emit_u8(c, 0xD1);
+            x86_modrm(c, 3, sgrp, dst & 7);
+        } else {
+            me_emit_u8(c, 0xC1);
+            x86_modrm(c, 3, sgrp, dst & 7);
+            me_emit_u8(c, (uint8_t)imm);
+        }
+        return;
+    }
+    default: return;
+    }
+    x86_mov_rr(c, dst, src1);
+    x86_rex(c, 1, 0, 0, (dst >> 3) & 1);
+    if (imm >= -128 && imm <= 127) {
+        me_emit_u8(c, 0x83);
+        x86_modrm(c, 3, grp, dst & 7);
+        me_emit_u8(c, (uint8_t)(int8_t)imm);
+    } else {
+        me_emit_u8(c, 0x81);
+        x86_modrm(c, 3, grp, dst & 7);
+        me_emit_u32(c, (uint32_t)(int32_t)imm);
+    }
+}
+
+void x86_emit_cmp_imm(ZeroCCCompiler *c, int src1, int64_t imm) {
+    x86_rex(c, 1, 0, 0, (src1 >> 3) & 1);
+    if (imm >= -128 && imm <= 127) {
+        me_emit_u8(c, 0x83);
+        x86_modrm(c, 3, 7, src1 & 7);
+        me_emit_u8(c, (uint8_t)(int8_t)imm);
+    } else {
+        me_emit_u8(c, 0x81);
+        x86_modrm(c, 3, 7, src1 & 7);
+        me_emit_u32(c, (uint32_t)(int32_t)imm);
+    }
+}

@@ -974,6 +974,8 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
 
     .core.emit_mov_imm = x86_emit_mov_imm,
     .core.emit_add = x86_emit_add,
+    .core.emit_alu_imm = x86_emit_alu_imm,
+    .core.emit_cmp_imm = x86_emit_cmp_imm,
     .core.emit_sub = x86_emit_sub,
     .core.emit_mul = x86_emit_mul,
     .core.emit_div = x86_emit_div,

@@ -159,6 +159,11 @@ typedef struct {
      * wrong for any IR containing them). */
     void (*emit_add_imm_asm)(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out);
     void (*emit_sub_imm_asm)(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out);
+    /* Sprint 492 (S-D): dst = src1 OP $imm (OP_ADD/SUB/AND/OR/XOR/SHL/SHR/SAR
+     * with temp_src2 == TEMP_NONE), and CMP against $imm. NULL on backends
+     * without immediate forms; only x86-64 sets them this sprint. */
+    void (*emit_alu_imm_asm)(ZeroCCCompiler *c, uint16_t op, int dst, int src1, int64_t imm, FILE *out);
+    void (*emit_cmp_imm_asm)(ZeroCCCompiler *c, int src1, int64_t imm, FILE *out);
     void (*emit_inc_asm)(ZeroCCCompiler *c, int dst, FILE *out);
     void (*emit_dec_asm)(ZeroCCCompiler *c, int dst, FILE *out);
     void (*emit_not_asm)(ZeroCCCompiler *c, int dst, int src, FILE *out);
@@ -217,6 +222,9 @@ typedef struct {
     /* Integer operations */
     void (*emit_mov_imm)(ZeroCCCompiler *c, int dst_reg, int64_t imm);
     void (*emit_add)(ZeroCCCompiler *c, int dst, int src1, int src2);
+    /* Sprint 492 (S-D): immediate-form ALU/CMP (folded MOV_IMM src2). */
+    void (*emit_alu_imm)(ZeroCCCompiler *c, uint16_t op, int dst, int src1, int64_t imm);
+    void (*emit_cmp_imm)(ZeroCCCompiler *c, int src1, int64_t imm);
     void (*emit_sub)(ZeroCCCompiler *c, int dst, int src1, int src2);
     void (*emit_mul)(ZeroCCCompiler *c, int dst, int src1, int src2);
     void (*emit_div)(ZeroCCCompiler *c, int dst, int src1, int src2);

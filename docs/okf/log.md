@@ -2713,6 +2713,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-10: Sprint 489 (loop idiom CI coverage)
 - Updated [build-and-verification.md](./build-and-verification.md) and [optimization-passes.md](./optimization-passes.md): gate loop idiom assembly shape, raw AOT and native JIT; widen the strict type-tag sample; record the AArch64/RV64 scalar fallback and post-S-F restoration decision.
 
+## 2026-12-11: Sprint 492 (immediate-form ALU and compare on x86-64)
+- Updated [ir-and-regalloc.md](./ir-and-regalloc.md) and [isa-backends.md](./isa-backends.md): fold single-use MOV_IMM into CMP/ADD/SUB/AND/OR/XOR/shift immediate forms post-regalloc (temp_src2 == TEMP_NONE + imm64, no new opcodes); new x86-64 emit_alu_imm/emit_cmp_imm hooks on both emitters; JCOND carries the folded immediate.
+
 ## 2026-12-10: Sprint 491 (fused compare and branch)
 - Updated [ir-and-regalloc.md](./ir-and-regalloc.md) and [isa-backends.md](./isa-backends.md): fuse CMP+COND_SET+JE/JNE into OP_JCOND post-regalloc on all five targets; fix the x86-64 emit_jcond JLE/JGE table; single-compare emission on the asm twin; new cross-ISA case test/isa_qemu/63_cmp_branch_fuse.c.
 

@@ -509,6 +509,8 @@ void x86_init_asm_emission(ZeroCCISABackend *be) {
     be->core.emit_cond_set_asm = x86_emit_cond_set_asm;
     be->core.emit_neg_asm = x86_emit_neg_asm;
     be->core.emit_add_imm_asm = x86_emit_add_imm_asm;
+    be->core.emit_alu_imm_asm = x86_emit_alu_imm_asm;
+    be->core.emit_cmp_imm_asm = x86_emit_cmp_imm_asm;
     be->core.emit_sub_imm_asm = x86_emit_sub_imm_asm;
     be->core.emit_inc_asm = x86_emit_inc_asm;
     be->core.emit_dec_asm = x86_emit_dec_asm;

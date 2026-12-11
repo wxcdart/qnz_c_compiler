@@ -209,12 +209,20 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 
         /* Arithmetic */
         case OP_ADD:
+            if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
+                BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
+                return;
+            }
             if (BE(c)->core.emit_add_asm) {
                 BE(c)->core.emit_add_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_SUB:
+            if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
+                BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
+                return;
+            }
             if (BE(c)->core.emit_sub_asm) {
                 BE(c)->core.emit_sub_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
@@ -439,36 +447,60 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
 
         case OP_AND:
+            if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
+                BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
+                return;
+            }
             if (BE(c)->core.emit_and_asm) {
                 BE(c)->core.emit_and_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_OR:
+            if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
+                BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
+                return;
+            }
             if (BE(c)->core.emit_or_asm) {
                 BE(c)->core.emit_or_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_XOR:
+            if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
+                BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
+                return;
+            }
             if (BE(c)->core.emit_xor_asm) {
                 BE(c)->core.emit_xor_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_SHL:
+            if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
+                BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
+                return;
+            }
             if (BE(c)->core.emit_shl_asm) {
                 BE(c)->core.emit_shl_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_SHR:
+            if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
+                BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
+                return;
+            }
             if (BE(c)->core.emit_shr_asm) {
                 BE(c)->core.emit_shr_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
             return;
 
         case OP_SAR:
+            if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
+                BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
+                return;
+            }
             if (BE(c)->core.emit_sar_asm) {
                 BE(c)->core.emit_sar_asm(c, phys_dst, phys_src1, phys_src2, out);
             }
@@ -566,6 +598,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             c->lowering.cmp_is_64 = 0;  /* a 32-bit compare (Sprint 170) */
             c->lowering.cmp_src1 = phys_src1;
             c->lowering.cmp_src2 = phys_src2;
+            /* Sprint 492: immediate-form compare (folded MOV_IMM src2). */
+            int cmp_imm = (instr->temp_src2 == TEMP_NONE) && BE(c)->core.emit_cmp_imm_asm;
+            if (cmp_imm) c->lowering.cmp_src2 = -1;
             /* Sprint 491: when this compare feeds a fused JCOND directly,
              * the JCOND case emits the compare itself; skip the standalone
              * emission (the recording above still runs - the RISC-V JCOND
@@ -576,11 +611,14 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 for (size_t nx = idx + 1; nx < total; nx++) {
                     if (all[nx].op == OP_NOP || all[nx].op == OP_DEAD) continue;
                     if (all[nx].op == OP_JCOND && all[nx].temp_src1 == instr->temp_src1 &&
-                        all[nx].temp_src2 == instr->temp_src2) return;
+                        all[nx].temp_src2 == instr->temp_src2 &&
+                        (all[nx].temp_src2 != TEMP_NONE || all[nx].imm64 == instr->imm64)) return;
                     break;
                 }
             }
-            if (cmp_fp && BE(c)->core.emit_fp_cmp_asm) {
+            if (cmp_imm) {
+                BE(c)->core.emit_cmp_imm_asm(c, phys_src1, instr->imm64, out);
+            } else if (cmp_fp && BE(c)->core.emit_fp_cmp_asm) {
                 BE(c)->core.emit_fp_cmp_asm(c, phys_src1, phys_src2, out);
             } else if (BE(c)->core.emit_cmp_asm) {
                 BE(c)->core.emit_cmp_asm(c, phys_src1, phys_src2, out);
@@ -730,7 +768,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 BE(c)->core.emit_jle_asm || BE(c)->core.emit_jgt_asm || BE(c)->core.emit_jge_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
-                emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_cmp_imm_asm)
+                    BE(c)->core.emit_cmp_imm_asm(c, phys_src1, instr->imm64, out);
+                else
+                    emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
                 switch (instr->cond) {
                     case 0: if (BE(c)->core.emit_jlt_asm) BE(c)->core.emit_jlt_asm(c, lbl_buf, out); break;
                     case 1: if (BE(c)->core.emit_jle_asm) BE(c)->core.emit_jle_asm(c, lbl_buf, out); break;

@@ -1622,6 +1622,83 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         c->ir.cfg_version++;
     }
 
+    /* Sprint 492 (S-D): fold single-use MOV_IMM into the consumer's
+     * immediate form (x86-64 only this sprint). A constant materialized by
+     * MOV_IMM whose temp is read exactly once, as src2 (or src1 of a
+     * commutative op), is folded into that consumer: temp_src2 becomes
+     * TEMP_NONE and the value moves to imm64. Runs after register
+     * allocation, immediately before the 491 branch fusion, so every
+     * optimizer pass keeps its plain MOV_IMM + reg-reg shapes and the
+     * fused JCOND picks up the immediate through the fusion's operand
+     * copy below. The killed MOV_IMM's allocated register simply goes
+     * unused. Encodability limits match the x86-64 ISA: sign-extended
+     * imm32 for CMP/ADD/SUB/AND/OR/XOR, 0..63 for SHL/SHR/SAR. */
+    if (c->tgt.isa == ISA_X86_64) {
+        size_t irn = ir_get_count(c);
+        size_t folded = 0;
+        for (size_t i = 0; i < irn; i++) {
+            Instr *mi = ir_get(c, i);
+            if (!mi || mi->op != OP_MOV_IMM) continue;
+            uint32_t t = mi->temp_dest;
+            if (t == TEMP_NONE || t == 0) continue;
+            if (regalloc_get_class_for_temp(&c->regalloc, t) != REG_CLASS_GPR) continue;
+            int64_t k = mi->imm64;
+            size_t use_idx = 0;
+            int uses = 0, as_src1 = 0;
+            for (size_t j = i + 1; j < irn; j++) {
+                Instr *ins = ir_get(c, j);
+                if (!ins) break;
+                if (ins->temp_dest == t) break; /* redefined: stop */
+                if (ins->temp_src1 == t) { uses++; use_idx = j; as_src1 = 1; }
+                if (ins->temp_src2 == t) { uses++; use_idx = j; }
+            }
+            if (uses != 1) continue;
+            Instr *cons = ir_get(c, use_idx);
+            switch (cons->op) {
+            case OP_CMP:
+                /* cmp reg, $imm: only as src2 this sprint (src1 needs a
+                 * condition-code rewrite at every consumer). */
+                if (as_src1) continue;
+                if (cons->temp_src1 == TEMP_NONE) continue;
+                if (k < -2147483648LL || k > 2147483647LL) continue;
+                break;
+            case OP_SUB:
+                if (as_src1) continue;
+                if (cons->temp_src1 == TEMP_NONE) continue;
+                if (k < -2147483648LL || k > 2147483647LL) continue;
+                break;
+            case OP_ADD: case OP_AND: case OP_OR: case OP_XOR:
+                if (k < -2147483648LL || k > 2147483647LL) continue;
+                if (as_src1) {
+                    /* An earlier fold already made this op immediate-form:
+                     * its src2 is TEMP_NONE and src1 holds the remaining
+                     * operand. Swapping would move TEMP_NONE into src1. */
+                    if (cons->temp_src2 == TEMP_NONE) continue;
+                    cons->temp_src1 = cons->temp_src2;
+                } else if (cons->temp_src1 == TEMP_NONE) {
+                    continue; /* degenerate: src1 must be a real temp */
+                }
+                break;
+            case OP_SHL: case OP_SHR: case OP_SAR:
+                if (as_src1) continue;
+                if (cons->temp_src1 == TEMP_NONE) continue;
+                if (k < 0 || k > 63) continue;
+                break;
+            default:
+                continue;
+            }
+            cons->temp_src2 = TEMP_NONE;
+            cons->imm64 = k;
+            mi->op = OP_DEAD;
+            folded++;
+        }
+        if (folded) {
+            c->ir.cfg_version++;
+            if (c->opts.dump_ir)
+                fprintf(stderr, "imm-fold: %zu MOV_IMM folded into consumers\n", folded);
+        }
+    }
+
     /* Sprint 491 (S-C): fuse compare and branch. When a CMP's COND_SET
      * boolean feeds exactly one conditional branch, collapse
      * CMP + COND_SET + test-and-branch into CMP + JCOND: the setcc, its
@@ -1682,6 +1759,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             br->cond = was_jne ? cs->cond : invert_cc[cs->cond];
             br->temp_src1 = cmp->temp_src1;
             br->temp_src2 = cmp->temp_src2;
+            br->imm64 = cmp->imm64; /* Sprint 492: keep a folded compare immediate */
             br->flags_in = REG_FLAGS;
             cs->op = OP_DEAD;
             fused++;

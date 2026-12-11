@@ -181,6 +181,8 @@ static inline void x86_alu3_comm(ZeroCCCompiler *c, uint8_t opcode, int dst, int
 /* Defined in x86_64.c, shared with x86_64_int128_atomic.c */
 void x86_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
 void x86_emit_add_imm(ZeroCCCompiler *c, int dst_reg, int16_t imm);
+void x86_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst, int src1, int64_t imm);
+void x86_emit_cmp_imm(ZeroCCCompiler *c, int src1, int64_t imm);
 void x86_emit_not(ZeroCCCompiler *c, int dst_reg, int src_reg);
 
 /* Defined in x86_64_int128_atomic.c */

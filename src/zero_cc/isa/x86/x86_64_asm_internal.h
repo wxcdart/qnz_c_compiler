@@ -306,6 +306,8 @@ void x86_emit_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out);
 void x86_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out);
 void x86_emit_neg_asm(ZeroCCCompiler *c, int dst, int src, FILE *out);
 void x86_emit_add_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out);
+void x86_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst, int src1, int64_t imm, FILE *out);
+void x86_emit_cmp_imm_asm(ZeroCCCompiler *c, int src1, int64_t imm, FILE *out);
 void x86_emit_sub_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FILE *out);
 void x86_emit_inc_asm(ZeroCCCompiler *c, int dst, FILE *out);
 void x86_emit_dec_asm(ZeroCCCompiler *c, int dst, FILE *out);

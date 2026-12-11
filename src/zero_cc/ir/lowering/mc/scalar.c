@@ -97,10 +97,18 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_ADD:
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
+                    BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
+                    break;
+                }
                 BE(c)->core.emit_add(c, phys_dst, phys_src1, phys_src2);
                 break;
 
             case OP_SUB:
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
+                    BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
+                    break;
+                }
                 BE(c)->core.emit_sub(c, phys_dst, phys_src1, phys_src2);
                 break;
 
@@ -349,14 +357,26 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_AND:
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
+                    BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
+                    break;
+                }
                 BE(c)->core.emit_and(c, phys_dst, phys_src1, phys_src2);
                 break;
 
             case OP_OR:
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
+                    BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
+                    break;
+                }
                 BE(c)->core.emit_or(c, phys_dst, phys_src1, phys_src2);
                 break;
 
             case OP_XOR:
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
+                    BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
+                    break;
+                }
                 BE(c)->core.emit_xor(c, phys_dst, phys_src1, phys_src2);
                 break;
 
@@ -375,10 +395,18 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_SHL:
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
+                    BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
+                    break;
+                }
                 BE(c)->core.emit_shl(c, phys_dst, phys_src1, phys_src2);
                 break;
 
             case OP_SHR:
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
+                    BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
+                    break;
+                }
                 BE(c)->core.emit_shr(c, phys_dst, phys_src1, phys_src2);
                 break;
 
@@ -391,7 +419,11 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 int cmp_fp = (rc1 == REG_CLASS_XMM || rc1 == REG_CLASS_VEC ||
                               rc2 == REG_CLASS_XMM || rc2 == REG_CLASS_VEC);
                 c->lowering.cmp_is_fp = cmp_fp;
-                if (cmp_fp && BE(c)->core.emit_fp_cmp) {
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_cmp_imm) {
+                    /* Sprint 492: immediate-form compare (folded MOV_IMM). */
+                    c->lowering.cmp_src2 = -1;
+                    BE(c)->core.emit_cmp_imm(c, phys_src1, instr->imm64);
+                } else if (cmp_fp && BE(c)->core.emit_fp_cmp) {
                     BE(c)->core.emit_fp_cmp(c, phys_src1, phys_src2);
                 } else {
                     BE(c)->core.emit_cmp(c, phys_src1, phys_src2);
@@ -625,6 +657,10 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
 
             case OP_SAR:
                 /* Arithmetic shift right */
+                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
+                    BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
+                    break;
+                }
                 if (BE(c)->core.emit_sar) {
                     BE(c)->core.emit_sar(c, phys_dst, phys_src1, phys_src2);
                 }
