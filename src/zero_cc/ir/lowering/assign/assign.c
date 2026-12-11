@@ -166,6 +166,7 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         else if (m_size == 2) ir_emit_load_16(c, curr_val, addr);
         else if (m_size == 4) ir_emit_load_32(c, curr_val, addr);
         else ir_emit_deref(c, curr_val, addr);
+        lower_extend_narrow(c, curr_val, member_ti);
         int op_res = zc_alloc_temp(c);
         switch (op_tok) {
             case TK_ADD_ASSIGN: ir_emit_add(c, op_res, curr_val, *right_temp); zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)op_res, curr_val, *right_temp, ZC_OVF_OP_ADD); break;
@@ -183,7 +184,6 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 } else if (member_ti && type_is_unsigned(member_ti)) {
                     ir_emit_shr(c, op_res, curr_val, *right_temp);
                 } else {
-                    lower_extend_narrow(c, curr_val, member_ti);
                     ir_emit_sar(c, op_res, curr_val, *right_temp);
                 }
                 break;

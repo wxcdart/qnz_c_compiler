@@ -1125,15 +1125,18 @@ bool zero_cc_binop_is_unsigned(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
 
 static inline void lower_emit_shr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                          ASTRef lhs_ref, int dst, int lhs, int rhs) {
+    ZeroCCASTNode *ln = (lhs_ref != AST_NULL) ? zero_cc_ast_get(arena, lhs_ref) : NULL;
+    const TypeInfo *lti = ln ? ast_node_get_typeinfo(c, ln) : NULL;
     int lu = 0;
     int lw = zero_cc_expr_int_info(c, arena, lhs_ref, &lu);
-    if (!lu) {
-        if (lw == 1 || lw == 2 || lw == 4) ir_emit_sext(c, lhs, lw);
-        ir_emit_sar(c, dst, lhs, rhs);
-    } else {
-        if (lw == 1 || lw == 2 || lw == 4) ir_emit_zext(c, lhs, lw);
-        ir_emit_shr(c, dst, lhs, rhs);
+    if (lti) {
+        lower_extend_narrow(c, lhs, lti);
+    } else if (lw == 1 || lw == 2 || lw == 4) {
+        if (!lu) ir_emit_sext(c, lhs, lw);
+        else ir_emit_zext(c, lhs, lw);
     }
+    if (!lu) ir_emit_sar(c, dst, lhs, rhs);
+    else ir_emit_shr(c, dst, lhs, rhs);
 }
 
 int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
