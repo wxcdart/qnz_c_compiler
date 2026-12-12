@@ -104,16 +104,13 @@ void zc_emit_vector_compound_inplace(ZeroCCCompiler *c, int base_t, size_t vsize
 
 void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                   ZeroCCASTNode *node, int op_tok, int addr,
-                                  int *right_temp, size_t m_size, bool is_flt,
+                                  int *right_temp, size_t m_size, bool is_flt, bool rhs_is_flt,
                                   const TypeInfo *member_ti) {
     /* C99 6.5.16.1: an integer member with a FLOATING-POINT RHS
-     * (m.b -= post): the math is done in DOUBLE (the usual arithmetic
-     * conversions promote the member) and the result is converted back
-     * to the member's integer type on the assignment. The pre-fix
-     * is_flt = (member FP) || (RHS FP) test took the FP path and ran
-     * fsub on the member's raw integer bit pattern (test/abi_interop
-     * s07: `m.b -= post` stored a double into the long long field). */
-    if (!is_flt && c->expr.is_float && member_ti &&
+     * converts the member to FP before arithmetic, then converts the result
+     * back to the member's integer type. Use the saved RHS classification:
+     * resolving an indexed or call-based LHS can reset c->expr.is_float. */
+    if (!is_flt && rhs_is_flt && member_ti &&
         !type_is_floating(member_ti) &&
         (op_tok == TK_ADD_ASSIGN || op_tok == TK_SUB_ASSIGN ||
          op_tok == TK_MUL_ASSIGN || op_tok == TK_DIV_ASSIGN)) {
@@ -122,23 +119,8 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         else if (m_size == 2) ir_emit_load_16(c, curr, addr);
         else if (m_size == 4) ir_emit_load_32(c, curr, addr);
         else ir_emit_deref(c, curr, addr);
-        int cf = zc_alloc_temp(c);
-        ir_emit_cvtsi2sd(c, (uint32_t)cf, (uint32_t)curr);
-        int resf = zc_alloc_temp(c);
-        switch (op_tok) {
-            case TK_ADD_ASSIGN: ir_emit_fadd(c, (uint32_t)resf, (uint32_t)cf, (uint32_t)*right_temp); break;
-            case TK_SUB_ASSIGN: ir_emit_fsub(c, (uint32_t)resf, (uint32_t)cf, (uint32_t)*right_temp); break;
-            case TK_MUL_ASSIGN: ir_emit_fmul(c, (uint32_t)resf, (uint32_t)cf, (uint32_t)*right_temp); break;
-            default:            ir_emit_fdiv(c, (uint32_t)resf, (uint32_t)cf, (uint32_t)*right_temp); break;
-        }
-        int it;
-        if (member_ti->kind == TYPE_KIND_BOOL) it = lower_bool_from_double(c, resf);
-        else {
-            it = zc_alloc_temp(c);
-            ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)resf);
-        }
-        *right_temp = it;
-        c->expr.is_float = 0;
+        *right_temp = zc_emit_int_fp_compound(c, arena, node, op_tok,
+                                               curr, *right_temp, member_ti);
         return;
     }
 
@@ -147,7 +129,7 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (m_size == 4) ir_emit_vloadss(c, (uint32_t)lhs_val, (uint32_t)addr);
         else ir_emit_vloadsd(c, (uint32_t)lhs_val, (uint32_t)addr);
         int float_rhs = *right_temp;
-        if (!c->expr.is_float) {
+        if (!rhs_is_flt) {
             float_rhs = zc_emit_int_to_double_node(c, arena, node ? node->right : AST_NULL, *right_temp, m_size == 4);
         }
         int op_res = zc_alloc_temp(c);

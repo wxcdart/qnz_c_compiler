@@ -77,7 +77,11 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 if (member_ti) m_size = type_size(member_ti);
                 bool is_flt = (member_ti && type_is_floating(member_ti)) || c->expr.is_float;
                 if (is_compound) {
-                    if (is_flt) {
+                    if (right_is_float && zc_is_narrow_mixed_compound(node->aux.op, member_ti)) {
+                        member_apply_compound(c, arena, node, node->aux.op, addr, &right_temp,
+                                              m_size, false, right_is_float, member_ti);
+                        right_is_float = 0;
+                    } else if (is_flt) {
                         int lhs_val = zc_alloc_temp(c);
                         if (m_size == 4) ir_emit_vloadss(c, (uint32_t)lhs_val, (uint32_t)addr);
                         else ir_emit_vloadsd(c, (uint32_t)lhs_val, (uint32_t)addr);
@@ -197,7 +201,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         }
                         member_apply_compound(c, arena, node, node->aux.op, addr_temp, &right_temp,
                                                m_size,
-                                               member_ti && type_is_floating(member_ti), member_ti);
+                                               member_ti && type_is_floating(member_ti), right_is_float, member_ti);
                         right_is_float = c->expr.is_float;
                     }
                     bool m_rhs_struct_addr = (m_size <= 8 && member_ti &&
@@ -288,7 +292,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         }
                         member_apply_compound(c, arena, node, node->aux.op, gen_addr, &right_temp,
                                                gm_size,
-                                               gm_ti && type_is_floating(gm_ti), gm_ti);
+                                               gm_ti && type_is_floating(gm_ti), right_is_float, gm_ti);
                         right_is_float = c->expr.is_float;
                     }
                     bool gm_rhs_struct_addr = (gm_size <= 8 && gm_ti &&
@@ -345,7 +349,12 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                             TypeInfo *mc_ti = ast_node_get_typeinfo(c, left_node);
                             bool is_flt = (mc_ti && type_is_floating(mc_ti)) || c->expr.is_float;
                             int curr_val = zc_alloc_temp(c);
-                            if (is_flt) {
+                            if (right_is_float && zc_is_narrow_mixed_compound(node->aux.op, mc_ti)) {
+                                ir_emit_load(c, curr_val, BE(c)->fp_reg, slot_off);
+                                right_temp = zc_emit_int_fp_compound(c, arena, node, node->aux.op,
+                                                                    curr_val, right_temp, mc_ti);
+                                right_is_float = 0;
+                            } else if (is_flt) {
                                 ir_emit_fload(c, (uint32_t)curr_val, TEMP_NONE, slot_off);
                                 int float_rhs = right_temp;
                                 if (!c->expr.is_float) {
@@ -436,7 +445,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         }
                         member_apply_compound(c, arena, node, node->aux.op, addr_temp, &right_temp,
                                                m_size,
-                                               member_ti && type_is_floating(member_ti), member_ti);
+                                               member_ti && type_is_floating(member_ti), right_is_float, member_ti);
                         right_is_float = c->expr.is_float;
                     }
                     bool m_rhs_struct_addr = (m_size <= 8 && member_ti &&
@@ -544,7 +553,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     }
                     member_apply_compound(c, arena, node, node->aux.op, addr_temp, &right_temp,
                                            m_size,
-                                           member_ti && type_is_floating(member_ti), member_ti);
+                                           member_ti && type_is_floating(member_ti), right_is_float, member_ti);
                     right_is_float = c->expr.is_float;
                 }
                 bool m_rhs_struct_addr = (m_size <= 8 && member_ti &&
@@ -622,7 +631,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     { *res = mc_addr; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 member_apply_compound(c, arena, node, node->aux.op, mc_addr, &right_temp, mc_size,
-                                       mc_ti && type_is_floating(mc_ti), mc_ti);
+                                       mc_ti && type_is_floating(mc_ti), right_is_float, mc_ti);
                 right_is_float = c->expr.is_float;
             }
 

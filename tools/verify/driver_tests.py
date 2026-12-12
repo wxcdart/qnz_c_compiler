@@ -93,6 +93,9 @@ def main():
         expect_program("hello2", [src("hello_main.c"), src("hello_impl.c")],
                        expect_out="result=42")
         expect_program("global2", [src("glob_main.c"), src("glob_impl.c")])
+        expect_program("narrow-compound-extern",
+                       [src("narrow_compound_main.c"), src("narrow_compound_impl.c")],
+                       expect_out="-20 -1 -142 -6")
         expect_program("float2", [src("fglob_main.c"), src("fglob_impl.c")])
         expect_program("chain3", [src("chain_top.c"), src("chain_mid.c"),
                                   src("chain_leaf.c")])

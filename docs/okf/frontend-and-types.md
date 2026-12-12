@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-12T17:31:48Z
+timestamp: 2026-12-12T21:12:30Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -152,6 +152,7 @@ ZeroCC supports first-class complex arithmetic for both C99 floating-point types
 - **Multi-Segment Member Chains & Pointer Dereference Stores (C5)**:
   - Multi-segment member chains (`chain_depth >= 2` such as `o.p->v`, `a.b.c`, `p->a->b`, `(*pp)->w`) resolve via `lower_member_chain_addr` in `src/zero_cc/ir/lowering/expr.c`. Instead of a flat stack-offset sum that cannot dereference intermediate pointers, lowering recursively computes the pointer/struct base and traverses member offsets and pointer dereferences.
   - Assignment through pointers (`*ptr = val` in `NODE_UNOP`) and member stores inspect the target `TypeInfo` size and emit width-specific stores (`store_byte`, `store_16`, `store_32`, `store_64`, `vstoress`, `vstoresd`) to avoid clobbering adjacent struct fields.
+  - Narrow integer `/=` and `%=` restore signedness after a width-specific array, global, or extern load. With a real floating RHS, narrow array, global, and member assignments convert the LHS first, perform the floating operation, and only then narrow the result for the store.
   - Compound assignment on member expressions (`o.p->f += 0.5f`) preserves and loads float LHS values via `vloadss`/`vloadsd`, converts integer RHS if necessary, and dispatches float arithmetic opcodes before storing.
 - `#pragma pack(push, N)` and `#pragma pack(pop)` adjust field alignment and total struct padding (`src/zero_cc/core/pragma_state.c`).
 - Local variables allocated via `zero_cc_add_local()` (`src/zero_cc/types/symbol_mgmt.h`) align `c->current_stack_frame` to `max(type.align, 8)` and increment by `alloc_sz = max(type.size, 8)`.

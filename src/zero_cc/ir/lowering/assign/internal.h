@@ -19,7 +19,18 @@ void zc_emit_vector_compound_inplace(ZeroCCCompiler *c, int base_t, size_t vsize
                                      int rhs_t, bool rhs_is_vec, bool rhs_is_flt);
 void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            ZeroCCASTNode *node, int op_tok, int addr,
-                           int *right_temp, size_t m_size, bool is_flt,
+                           int *right_temp, size_t m_size, bool is_flt, bool rhs_is_flt,
                            const TypeInfo *member_ti);
+
+/* True for real floating RHS arithmetic on a narrow integer object. */
+static inline bool zc_is_narrow_mixed_compound(int op, const TypeInfo *ti) {
+    return ti && type_is_integer(ti) && type_size(ti) < 4 &&
+           (op == TK_ADD_ASSIGN || op == TK_SUB_ASSIGN ||
+            op == TK_MUL_ASSIGN || op == TK_DIV_ASSIGN);
+}
+
+int zc_emit_int_fp_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                            const ZeroCCASTNode *node, int op, int lhs, int rhs,
+                            const TypeInfo *ti);
 
 #endif

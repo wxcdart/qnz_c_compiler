@@ -111,6 +111,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/lowering/builtins/helpers.o \
 	src/zero_cc/ir/lowering/varargs.o \
 	src/zero_cc/ir/lowering/assign/assign.o \
+	src/zero_cc/ir/lowering/assign/fp_compound.o \
 	src/zero_cc/ir/lowering/assign/wide_scalar.o \
 	src/zero_cc/ir/lowering/assign/i64_vm_complex.o \
 	src/zero_cc/ir/lowering/assign/deref_store.o \

@@ -74,6 +74,9 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             int addr_temp = zc_alloc_temp(c);
             ir_emit_add(c, addr_temp, array_temp, scaled_index);
 
+            bool mixed = is_compound && right_is_float &&
+                         zc_is_narrow_mixed_compound(node->aux.op, elem_ti);
+
             /* float/double RHS into a non-float element: truncate to the
              * element's integer type (C99 6.3.1.3) BEFORE the compound-op
              * math or the store - the raw IEEE-754 bit pattern in the FP
@@ -81,7 +84,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
              * into `unsigned int v[]`). right_is_float was captured right
              * after the RHS lowered; the LHS lowering below clobbers
              * c->expr.is_float. */
-            if (right_is_float && !(elem_ti && type_is_floating(elem_ti))) {
+            if (right_is_float && !mixed && !(elem_ti && type_is_floating(elem_ti))) {
                 int it;
                 if (elem_ti && elem_ti->kind == TYPE_KIND_BOOL) it = lower_bool_from_double(c, right_temp);
                 else {
@@ -149,21 +152,29 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     } else {
                         ir_emit_deref(c, curr_val, addr_temp);
                     }
-                    int op_res = zc_alloc_temp(c);
-                    switch (node->aux.op) {
-                        case TK_ADD_ASSIGN: ir_emit_add(c, op_res, curr_val, right_temp); zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)op_res, curr_val, right_temp, ZC_OVF_OP_ADD); break;
-                        case TK_SUB_ASSIGN: ir_emit_sub(c, op_res, curr_val, right_temp); zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)op_res, curr_val, right_temp, ZC_OVF_OP_SUB); break;
-                        case TK_MUL_ASSIGN: ir_emit_mul(c, op_res, curr_val, right_temp); zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)op_res, curr_val, right_temp, ZC_OVF_OP_MUL); break;
-                        case TK_DIV_ASSIGN: ir_emit_div(c, op_res, curr_val, right_temp); break;
-                        case TK_MOD_ASSIGN: ir_emit_mod(c, op_res, curr_val, right_temp); break;
-                        case TK_AND_ASSIGN: ir_emit_and(c, op_res, curr_val, right_temp); break;
-                        case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
-                        case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
-                        case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, right_temp); break;
-                        case TK_SHR_ASSIGN: lower_emit_shr_assign(c, arena, node->left, op_res, curr_val, right_temp); break;
-                        default: ir_emit_mov_reg(c, op_res, right_temp); break;
+                    if (mixed) {
+                        right_temp = zc_emit_int_fp_compound(c, arena, node, node->aux.op,
+                                                            curr_val, right_temp, elem_ti);
+                        right_is_float = 0;
+                    } else {
+                        if ((node->aux.op == TK_DIV_ASSIGN || node->aux.op == TK_MOD_ASSIGN) &&
+                            elem_size < 4) lower_extend_narrow(c, curr_val, elem_ti);
+                        int op_res = zc_alloc_temp(c);
+                        switch (node->aux.op) {
+                            case TK_ADD_ASSIGN: ir_emit_add(c, op_res, curr_val, right_temp); zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)op_res, curr_val, right_temp, ZC_OVF_OP_ADD); break;
+                            case TK_SUB_ASSIGN: ir_emit_sub(c, op_res, curr_val, right_temp); zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)op_res, curr_val, right_temp, ZC_OVF_OP_SUB); break;
+                            case TK_MUL_ASSIGN: ir_emit_mul(c, op_res, curr_val, right_temp); zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)op_res, curr_val, right_temp, ZC_OVF_OP_MUL); break;
+                            case TK_DIV_ASSIGN: ir_emit_div(c, op_res, curr_val, right_temp); break;
+                            case TK_MOD_ASSIGN: ir_emit_mod(c, op_res, curr_val, right_temp); break;
+                            case TK_AND_ASSIGN: ir_emit_and(c, op_res, curr_val, right_temp); break;
+                            case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
+                            case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
+                            case TK_SHL_ASSIGN: ir_emit_shl(c, op_res, curr_val, right_temp); break;
+                            case TK_SHR_ASSIGN: lower_emit_shr_assign(c, arena, node->left, op_res, curr_val, right_temp); break;
+                            default: ir_emit_mov_reg(c, op_res, right_temp); break;
+                        }
+                        right_temp = op_res;
                     }
-                    right_temp = op_res;
                 }
             }
 
