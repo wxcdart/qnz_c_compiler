@@ -33,6 +33,62 @@ const Instr *ir_get_buffer(const ZeroCCCompiler *c) {
     return c ? c->ir.arena.buffer : NULL;
 }
 
+/* Sprint 523: whole-function temp use/definition counts (see ir.h). */
+bool zero_cc_ir_temp_counts(const ZeroCCCompiler *c, ZeroCCIRTempCounts *out) {
+    if (!out) return false;
+    out->uses = NULL;
+    out->defs = NULL;
+    out->size = 0;
+    if (!c) return false;
+    const Instr *buf = ir_get_buffer(c);
+    size_t n = ir_get_count(c);
+    if (!buf && n > 0) return false;
+    uint32_t max_temp = 0;
+    for (size_t i = 0; i < n; i++) {
+        const Instr *ins = &buf[i];
+        if (ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        uint32_t fields[3] = { ins->temp_src1, ins->temp_src2, ins->temp_dest };
+        for (int k = 0; k < 3; k++) {
+            if (zc_temp_is_user(fields[k]) && fields[k] > max_temp) max_temp = fields[k];
+        }
+    }
+    /* A churned id space can be sparse; refuse rather than allocate
+     * unbounded arrays for a proof. 4M temps is far past any function
+     * the renumbered post-regalloc sites see (<= 65534). */
+    if (max_temp >= (1u << 22)) return false;
+    uint32_t size = max_temp + 1;
+    out->uses = calloc(size, sizeof(uint32_t));
+    out->defs = calloc(size, sizeof(uint32_t));
+    if (!out->uses || !out->defs) {
+        zero_cc_ir_temp_counts_free(out);
+        return false;
+    }
+    out->size = size;
+    for (size_t i = 0; i < n; i++) {
+        const Instr *ins = &buf[i];
+        if (ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (zc_temp_is_user(ins->temp_src1) && ins->temp_src1 < size)
+            out->uses[ins->temp_src1]++;
+        if (zc_temp_is_user(ins->temp_src2) && ins->temp_src2 < size)
+            out->uses[ins->temp_src2]++;
+        /* Packed pseudo-op counts are not definitions. */
+        if (ins->op == OP_CALL || ins->op == OP_SYSCALL ||
+            ins->op == OP_CLONE || ins->op == OP_ASM) continue;
+        if (zc_temp_is_user(ins->temp_dest) && ins->temp_dest < size)
+            out->defs[ins->temp_dest]++;
+    }
+    return true;
+}
+
+void zero_cc_ir_temp_counts_free(ZeroCCIRTempCounts *counts) {
+    if (!counts) return;
+    free(counts->uses);
+    free(counts->defs);
+    counts->uses = NULL;
+    counts->defs = NULL;
+    counts->size = 0;
+}
+
 /* Sprint 118: per-temp type-tag table (lazy 64 KiB; indexed by temp id). */
 uint8_t zc_temp_tag(const ZeroCCCompiler *c, uint32_t id) {
     if (!c || !c->ir.type_tags || id >= 65536) return 0;

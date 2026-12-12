@@ -17,7 +17,12 @@
  *             or when two symbols share its offset.
  * ASSUMES:    a slot holds a full-width extended value (the lowering
  *             extends before the store and never re-extends after a load),
- *             so a register copy preserves narrow-type semantics.
+ *             so a register copy preserves narrow-type semantics. The
+ *             frame allocator is bump-only (zero_cc_add_local never
+ *             rewinds at scope exit), so distinct symbols never share or
+ *             partially overlap frame space and exact-offset overlap
+ *             checking cannot miss a foreign access; introducing
+ *             frame-slot reuse across scopes would make it unsound.
  * GATES:      make test, isa_qemu all ISAs, ilp32 fuzz, verify-ir,
  *             runperf --check.
  */
@@ -313,7 +318,15 @@ bool opt_promote_locals(ZeroCCCompiler *c) {
      * another def on another path), at any store to T (T's value changes;
      * dst holds the older one), at asm/setjmp, and at the next def of dst.
      * This is what removes the per-use register copies the weak block-local
-     * copy_prop cannot reach. */
+     * copy_prop cannot reach.
+     * Sprint 523: whether the copy may be deleted is proven by
+     * reaching-use counting, not by the sweep's exit shape. The sweep
+     * substitutes only same-block uses (no label intervenes, so no jump
+     * can enter the window); the copy is deleted exactly when every
+     * read that may observe it was substituted - including uses
+     * reached by jumping over a redefinition or via a loop back-edge,
+     * which the old redefined/end-of-IR exits could not see. Reads of
+     * a later incarnation of dst do not observe this copy. */
     for (size_t i = 0; i < count; i++) {
         Instr *ins = ir_get(c, i);
         if (!ins || ins->op != OP_MOV_REG) continue;
@@ -334,26 +347,23 @@ bool opt_promote_locals(ZeroCCCompiler *c) {
          * auto-vectorizer a same-temp use pattern it walks superlinearly;
          * leave those loads as copies. */
         if (slots[sk].n_load > 64) continue;
-        bool blocked = false;
-        bool redefined = false;
-        size_t j;
-        for (j = i + 1; j < count && j - i <= 128; j++) {
+        int reaching = cfg_temp_reaching_use_count(c, i, dst, NULL, NULL);
+        int substituted = 0;
+        for (size_t j = i + 1; j < count && j - i <= 128; j++) {
             Instr *u = ir_get(c, j);
             if (!u) continue;
             if (u->op == OP_LABEL || ir_op_has_flags(u->op, IR_OPF_ASM) ||
-                u->op == OP_SETJMP || u->op == OP_LONGJMP) { blocked = true; break; }
-            if (u->op == OP_MOV_REG && u->temp_dest == t) { blocked = true; break; } /* store to the slot */
-            if (u->temp_src1 == dst) u->temp_src1 = t;
-            if (u->temp_src2 == dst) u->temp_src2 = t;
-            if (u->temp_dest == dst) { redefined = true; break; } /* dst redefined: it is dead after this */
+                u->op == OP_SETJMP || u->op == OP_LONGJMP) break;
+            if (u->op == OP_MOV_REG && u->temp_dest == t) break; /* store to the slot */
+            if (u->temp_src1 == dst) { u->temp_src1 = t; substituted++; }
+            if (u->temp_src2 == dst) { u->temp_src2 = t; substituted++; }
+            if (u->temp_dest == dst) break; /* dst redefined: later uses read that def */
         }
-        /* Delete the copy only with proof that dst is dead: it was
-         * redefined inside the window, or the sweep reached end-of-IR
-         * with every use substituted. Window expiry alone proves
-         * nothing - a use beyond i+128 would keep reading a temp whose
-         * only definition was just deleted (H1; the 128 bound is a
-         * performance cutoff, never a correctness condition). */
-        if (!blocked && (redefined || j >= count)) ins->op = OP_NOP;
+        /* Delete only when every read that may observe this copy was
+         * substituted. The 128 bound is a substitution performance
+         * cutoff, never a correctness condition (H1). */
+        if (reaching >= 0 && reaching == substituted)
+            ins->op = OP_NOP;
     }
     free(slots);
     c->ir.cfg_version++;

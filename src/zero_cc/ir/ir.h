@@ -871,6 +871,38 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f);
 /* Get instruction count */
 size_t ir_get_count(const ZeroCCCompiler *c);
 
+/* Sprint 523: whole-function temp use/definition counts.
+ * One pass over the current function's IR counting, per temp id, reads
+ * (temp_src1/temp_src2) and definitions (temp_dest). Packed pseudo-op
+ * fields are NOT definitions: OP_CALL/OP_SYSCALL/OP_CLONE pack their
+ * argument count and OP_ASM its operand count into temp_dest, so those
+ * ops never count as defining that small integer. OP_NOP/OP_DEAD carry
+ * stale fields and count as neither. OP_ASM_ARG's temp_src1 counts as a
+ * read even for output operands (conservative: it can only refuse a
+ * deletion, never permit a wrong one).
+ * This replaces forward scans that stopped at the first apparent
+ * redefinition: a use reached by jumping over that redefinition, a
+ * loop-carried use, or a packed count equal to the temp id truncated
+ * such scans and could delete a live definition. Callers that mutate
+ * the IR while consulting the counts must decrement/increment the
+ * entries their mutation affects. Returns false (counts zeroed) when
+ * the temp id space is implausibly large; callers must then refuse
+ * the transform rather than guess. */
+typedef struct {
+    uint32_t *uses; /* indexed by temp id, size entries */
+    uint32_t *defs;
+    uint32_t size;
+} ZeroCCIRTempCounts;
+
+bool zero_cc_ir_temp_counts(const ZeroCCCompiler *c, ZeroCCIRTempCounts *out);
+void zero_cc_ir_temp_counts_free(ZeroCCIRTempCounts *counts);
+static inline uint32_t zero_cc_ir_temp_uses(const ZeroCCIRTempCounts *counts, uint32_t temp) {
+    return (counts && temp < counts->size) ? counts->uses[temp] : 0;
+}
+static inline uint32_t zero_cc_ir_temp_defs(const ZeroCCIRTempCounts *counts, uint32_t temp) {
+    return (counts && temp < counts->size) ? counts->defs[temp] : 0;
+}
+
 /* Access instruction by index */
 Instr* ir_get(ZeroCCCompiler *c, size_t idx);
 

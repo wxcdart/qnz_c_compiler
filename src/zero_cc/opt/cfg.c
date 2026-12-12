@@ -929,3 +929,69 @@ void cfg_dump(ZeroCCCompiler *c, FILE *out) {
     fprintf(out, "%d blocks, %d reachable, %d loops\n",
             cfg->block_count, reachable, cfg->loop_count);
 }
+
+/* Sprint 523: reaching-use count for one definition (see cfg.h). */
+int cfg_temp_reaching_use_count(ZeroCCCompiler *c, size_t def_idx, uint32_t temp,
+                                size_t *first_use_idx, int *first_as_src1) {
+    if (first_use_idx) *first_use_idx = (size_t)-1;
+    if (first_as_src1) *first_as_src1 = 0;
+    if (!c || !zc_temp_is_user(temp) || !cfg_build(c)) return -1;
+    ZeroCCCFG *cfg = &c->ir.cfg;
+    if (cfg->block_count <= 0) return -1;
+    int start_blk = -1;
+    for (int b = 0; b < cfg->block_count; b++) {
+        if (def_idx >= cfg->blocks[b].start && def_idx < cfg->blocks[b].end) {
+            start_blk = b;
+            break;
+        }
+    }
+    if (start_blk < 0) return -1;
+    char *visited = calloc((size_t)cfg->block_count, 1);
+    int *stack = malloc(((size_t)cfg->block_count + 1) * sizeof(int));
+    if (!visited || !stack) { free(visited); free(stack); return -1; }
+    int sp = 0, total = 0;
+    bool start_rescanned = false;
+    stack[sp++] = start_blk;
+    visited[start_blk] = 1;
+    while (sp > 0) {
+        int entry = stack[--sp];
+        /* A negative entry rescans the start block from its first
+         * instruction: a back-edge into it reaches uses textually
+         * before the definition (loop-carried reads). */
+        int b = entry < 0 ? ~entry : entry;
+        ZeroCCBlock *blk = &cfg->blocks[b];
+        size_t begin = (entry >= 0 && b == start_blk) ? def_idx + 1 : blk->start;
+        size_t end = (entry < 0) ? def_idx : blk->end;
+        bool killed = false;
+        for (size_t i = begin; i < end; i++) {
+            Instr *ins = ir_get(c, i);
+            if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+            if (ins->temp_src1 == temp || ins->temp_src2 == temp) {
+                if (total == 0 && first_use_idx) {
+                    *first_use_idx = i;
+                    if (first_as_src1) *first_as_src1 = (ins->temp_src1 == temp);
+                }
+                total += (ins->temp_src1 == temp) + (ins->temp_src2 == temp);
+            }
+            /* Packed pseudo-op counts are not definitions. */
+            if (ins->op == OP_CALL || ins->op == OP_SYSCALL ||
+                ins->op == OP_CLONE || ins->op == OP_ASM) continue;
+            if (ins->temp_dest == temp) { killed = true; break; }
+        }
+        if (killed || entry < 0) continue;
+        for (int s = 0; s < blk->succ_count; s++) {
+            int succ = blk->succ[s];
+            if (succ < 0 || succ >= cfg->block_count) continue;
+            if (!visited[succ]) {
+                visited[succ] = 1;
+                stack[sp++] = succ;
+            } else if (succ == start_blk && !start_rescanned) {
+                start_rescanned = true;
+                stack[sp++] = ~succ;
+            }
+        }
+    }
+    free(visited);
+    free(stack);
+    return total;
+}

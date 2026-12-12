@@ -19,6 +19,7 @@
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/opt/opt_pass.h"
+#include "zero_cc/opt/cfg.h"
 #include "zero_cc/opt/opt_temp_renumber.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/dwarf/dwarf.h"
@@ -1623,36 +1624,43 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     /* Sprint 492 (S-D): fold single-use MOV_IMM into the consumer's
-     * immediate form (x86-64 only this sprint). A constant materialized by
-     * MOV_IMM whose temp is read exactly once, as src2 (or src1 of a
-     * commutative op), is folded into that consumer: temp_src2 becomes
-     * TEMP_NONE and the value moves to imm64. Runs after register
-     * allocation, immediately before the 491 branch fusion, so every
-     * optimizer pass keeps its plain MOV_IMM + reg-reg shapes and the
-     * fused JCOND picks up the immediate through the fusion's operand
-     * copy below. The killed MOV_IMM's allocated register simply goes
-     * unused. Encodability limits match the x86-64 ISA: sign-extended
-     * imm32 for CMP/ADD/SUB/AND/OR/XOR, 0..63 for SHL/SHR/SAR. */
+     * immediate form (x86-64): temp_src2 becomes TEMP_NONE, value moves
+     * to imm64. Runs after regalloc, before the 491 fusion, so passes
+     * keep plain MOV_IMM shapes and JCOND picks up the immediate below.
+     * Limits: sign-extended imm32 (CMP/ADD/SUB/AND/OR/XOR), 0..63 shifts. */
     if (c->tgt.isa == ISA_X86_64) {
         size_t irn = ir_get_count(c);
         size_t folded = 0;
+        /* Sprint 523: single-use is proven by reaching-use counting
+         * (whole-function counts as the fast path). The old forward
+         * scan stopped at the first temp_dest == t, but OP_CALL/OP_ASM
+         * pack their arg/operand count into temp_dest, truncating the
+         * count when it equalled t (latent, shielded by accident);
+         * jump-over and back-edge uses escaped it too. */
+        ZeroCCIRTempCounts counts;
+        bool have_counts = zero_cc_ir_temp_counts(c, &counts);
         for (size_t i = 0; i < irn; i++) {
             Instr *mi = ir_get(c, i);
             if (!mi || mi->op != OP_MOV_IMM) continue;
             uint32_t t = mi->temp_dest;
             if (t == TEMP_NONE || t == 0) continue;
+            if (!have_counts) break;
             if (regalloc_get_class_for_temp(&c->regalloc, t) != REG_CLASS_GPR) continue;
             int64_t k = mi->imm64;
             size_t use_idx = 0;
-            int uses = 0, as_src1 = 0;
-            for (size_t j = i + 1; j < irn; j++) {
-                Instr *ins = ir_get(c, j);
-                if (!ins) break;
-                if (ins->temp_dest == t) break; /* redefined: stop */
-                if (ins->temp_src1 == t) { uses++; use_idx = j; as_src1 = 1; }
-                if (ins->temp_src2 == t) { uses++; use_idx = j; }
+            int as_src1 = 0;
+            if (zero_cc_ir_temp_uses(&counts, t) == 1 &&
+                zero_cc_ir_temp_defs(&counts, t) == 1) {
+                for (size_t j = 0; j < irn; j++) {
+                    Instr *ins = ir_get(c, j);
+                    if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+                    if (ins->temp_src1 == t) { use_idx = j; as_src1 = 1; }
+                    if (ins->temp_src2 == t) use_idx = j;
+                }
+            } else if (cfg_temp_reaching_use_count(c, i, t, &use_idx, &as_src1) != 1) {
+                continue;
             }
-            if (uses != 1) continue;
+            if (use_idx <= i) continue; /* keep the old forward shape */
             Instr *cons = ir_get(c, use_idx);
             switch (cons->op) {
             case OP_CMP:
@@ -1690,8 +1698,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             cons->temp_src2 = TEMP_NONE;
             cons->imm64 = k;
             mi->op = OP_DEAD;
+            if (t < counts.size) {
+                if (counts.uses[t] > 0) counts.uses[t]--;
+                if (counts.defs[t] > 0) counts.defs[t]--;
+            }
             folded++;
         }
+        if (have_counts) zero_cc_ir_temp_counts_free(&counts);
         if (folded) {
             c->ir.cfg_version++;
             if (c->opts.dump_ir)
@@ -1699,30 +1712,20 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
     }
 
-    /* Sprint 491 (S-C): fuse compare and branch. When a CMP's COND_SET
-     * boolean feeds exactly one conditional branch, collapse
-     * CMP + COND_SET + test-and-branch into CMP + JCOND: the setcc, its
-     * zero-extension and the branch's own compare-against-zero all fold
-     * into one conditional jump on the comparison's flags (5 instructions
-     * become 2 on x86-64, matching gcc's shape). This runs here, after
-     * register allocation and after the last optimizer round, so:
-     *  - FP compares are excluded by register class, keeping the COND_SET
-     *    the x86 C12 remap above keys on;
-     *  - no optimizer pass ever sees OP_JCOND, so loop-header matchers
-     *    (unroll, vectorize, collapse, fusion) keep their JE/JNE shapes
-     *    in every fixpoint round;
-     *  - strict adjacency (NOP/DEAD emit nothing, so skipping them is
-     *    exact) keeps x86/AArch64 flags and the RISC-V recorded compare
-     *    operands valid at the jump, and the RISC-V live-range extension
-     *    to the COND_SET already covers the immediately following JCOND.
-     * The CMP stays: the MC emitters need its flags and the RISC-V
-     * backends need its recorded operands. The COND_SET is killed; its
-     * register simply goes unused. The fused JCOND carries the compare
-     * operands for the text-asm twin, which re-emits its own compare. */
+    /* Sprint 491 (S-C): fuse CMP + COND_SET + test-and-branch into
+     * CMP + JCOND after regalloc and the last optimizer round, so no
+     * pass ever sees OP_JCOND and loop matchers keep JE/JNE shapes.
+     * FP compares are excluded by register class (x86 C12 remap keys
+     * on the COND_SET); strict adjacency (skipping NOP/DEAD is exact)
+     * keeps flags and RISC-V recorded operands valid at the jump.
+     * The CMP stays for flags/recorded operands; COND_SET is killed;
+     * JCOND carries the compare operands for the text-asm twin. */
     {
         static const uint8_t invert_cc[6] = { CC_GE, CC_GT, CC_LE, CC_LT, CC_NE, CC_EQ };
         size_t irn = ir_get_count(c);
         size_t fused = 0;
+        /* Sprint 523: boolean-dies-at-branch is proven by reaching-use
+         * counting (see the immediate fold above). */
         for (size_t i = 0; i < irn; i++) {
             Instr *cmp = ir_get(c, i);
             if (!cmp || cmp->op != OP_CMP) continue;
@@ -1740,20 +1743,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             if (k >= irn) break;
             Instr *br = ir_get(c, k);
             if ((br->op != OP_JE && br->op != OP_JNE) || br->temp_src1 != cs->temp_dest) continue;
-            /* The boolean must die at the branch: no read of it after the
-             * COND_SET other than the branch itself (a later redefinition
-             * ends the window; the CMP's own read of the same temp is the
-             * pre-compare value and does not count). */
+            /* The boolean must die at the branch: the branch is the
+             * only read that may observe this COND_SET. */
             uint32_t t = cs->temp_dest;
-            int other_use = 0;
-            for (size_t u = j + 1; u < irn; u++) {
-                if (u == k) continue;
-                Instr *ins = ir_get(c, u);
-                if (!ins) break;
-                if (ins->temp_dest == t) break;
-                if (ins->temp_src1 == t || ins->temp_src2 == t) { other_use = 1; break; }
-            }
-            if (other_use) continue;
+            if (!zc_temp_is_user(t)) continue;
+            if (cfg_temp_reaching_use_count(c, j, t, NULL, NULL) != 1) continue;
             int was_jne = (br->op == OP_JNE);
             br->op = OP_JCOND;
             br->cond = was_jne ? cs->cond : invert_cc[cs->cond];

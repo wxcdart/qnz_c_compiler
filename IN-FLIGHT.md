@@ -16,4 +16,4 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 520 | Develop lead | Complex-to-scalar conversion family | `1b5ccdb6` | Landed as `22e02666` | Landed |
 | Develop | 521 | Develop lead | Complex long double layout and marshalling | `22e02666` | Landed as `f191df81` | Landed |
 | Develop | 522 | Develop lead | Index-LHS and atomic complex compound assignment | `f191df81` | Landed as `1e0e0359` | Landed |
-| Develop | 523 | Develop lead | M2 uniform whole-function use counting across the three forward scans (promote_locals forwarding, compare-branch fusion, immediate fold) | `ac1b690d` | In flight | Maintainer queue |
+| Develop | 523 | Develop lead | M2 uniform reaching-use counting across the three forward scans (promote_locals forwarding, compare-branch fusion, immediate fold) | `a8f6536a` | Landed | Landed |

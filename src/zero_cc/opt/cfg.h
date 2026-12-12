@@ -117,4 +117,21 @@ const int *cfg_post_idom(ZeroCCCompiler *c);
 bool cfg_block_dominates(const ZeroCCCFG *cfg, int a, int b);
 bool cfg_block_post_dominates(const ZeroCCCFG *cfg, int a, int b);
 
+/* Sprint 523: count reads of `temp` reachable from just after the
+ * definition at `def_idx` without passing another definition of
+ * `temp` - the reads that may observe this definition, including
+ * uses reached by jumping over a redefinition and loop-carried uses
+ * via back-edges. Packed pseudo-op fields (OP_CALL/OP_SYSCALL/
+ * OP_CLONE arg count, OP_ASM operand count in temp_dest) are not
+ * definitions. Whole-function use counting alone is too strict here
+ * because temp ids are recycled: a later incarnation's reads do not
+ * observe this definition and must not block its fold/deletion.
+ * Returns the count, or -1 when the CFG cannot be built (callers
+ * refuse the transform). first_use_idx/first_as_src1, when non-NULL,
+ * receive the first reachable read in scan order. The CFG snapshot
+ * must describe the current block structure; op-only mutations that
+ * keep block boundaries (NOP/DEAD/JCOND rewrites) do not disturb it. */
+int cfg_temp_reaching_use_count(ZeroCCCompiler *c, size_t def_idx, uint32_t temp,
+                                size_t *first_use_idx, int *first_as_src1);
+
 #endif /* ZERO_CC_OPT_CFG_H */
