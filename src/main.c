@@ -42,6 +42,7 @@ void __zc_pgo_set_file(const char *path);
 void __zc_pgo_dump(void);
 
 #include "zero_cc/driver/driver_opts.h"
+#include "zero_cc/driver/response_args.h"
 #include "zero_cc/driver/driver_sysroot.h"
 #include "zero_cc/driver/driver_asm.h"
 #include "zero_cc/driver/link_pipeline.h"
@@ -2096,57 +2097,15 @@ int main(int argc, char **argv) {
 #endif
     CompileOptions opts;
 
-    /* Expand @file response files (hermetic CLI compatibility, task 7.11) */
-    int exp_argc = 0;
-    int exp_cap = argc + 16;
-    char **exp_argv = (char **)malloc((size_t)exp_cap * sizeof(char *));
-    if (exp_argv) {
-        for (int ai = 0; ai < argc; ai++) {
-            if (ai > 0 && argv[ai][0] == '@' && argv[ai][1] != '\0') {
-                FILE *rf = fopen(argv[ai] + 1, "rb");
-                if (rf) {
-                    fseek(rf, 0, SEEK_END);
-                    long rsz = ftell(rf);
-                    fseek(rf, 0, SEEK_SET);
-                    if (rsz > 0 && rsz < (1 << 20)) {
-                        char *rbuf = (char *)malloc((size_t)rsz + 1);
-                        if (rbuf) {
-                            size_t nr = fread(rbuf, 1, (size_t)rsz, rf);
-                            rbuf[nr] = '\0';
-                            char *p = rbuf;
-                            while (*p) {
-                                while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
-                                if (!*p) break;
-                                char *tok = p;
-                                while (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') p++;
-                                if (*p) *p++ = '\0';
-                                if (exp_argc + 1 >= exp_cap) {
-                                    exp_cap *= 2;
-                                    exp_argv = (char **)realloc(exp_argv, (size_t)exp_cap * sizeof(char *));
-                                }
-                                exp_argv[exp_argc++] = tok;
-                            }
-                        }
-                    }
-                    fclose(rf);
-                    continue;
-                }
-            }
-            if (exp_argc + 1 >= exp_cap) {
-                exp_cap *= 2;
-                exp_argv = (char **)realloc(exp_argv, (size_t)exp_cap * sizeof(char *));
-            }
-            exp_argv[exp_argc++] = argv[ai];
-        }
-        exp_argv[exp_argc] = NULL;
-        argc = exp_argc;
-        argv = exp_argv;
+    ZcResponseArgs response = {0};
+    if (!zc_response_args_expand(&response, argc, argv)) {
+        zc_response_args_free(&response);
+        fprintf(stderr, "zerocc: out of memory expanding arguments\n");
+        return 1;
     }
-
-    int ret = parse_args(argc, argv, &opts);
-    if (ret <= 0) {
-        return ret == 0 ? 0 : 1;
-    }
+    int ret = parse_args(response.argc, response.argv, &opts);
+    int rc = ret == 0 ? 0 : 1;
+    if (ret <= 0) goto cleanup;
 
     /* Task 7.4: toolchain probing & default selection.
      * - `-static` / `--static` forces the own linker (+ bundled sysroot if available).
@@ -2171,7 +2130,7 @@ int main(int argc, char **argv) {
         } else if (!opts.zerocc_link && !zc_find_in_path(sys_ld)) {
             if (opts.is_shared) {
                 fprintf(stderr, "zerocc: error: -shared requires a system linker (%s not found on PATH); install gcc/binutils or link statically\n", sys_ld);
-                return 1;
+                goto cleanup;
             }
             if (zc_sysroot_resolve(probe_isa, opts.sysroot_dir, false,
                                    probed_sr, sizeof probed_sr)) {
@@ -2204,7 +2163,7 @@ int main(int argc, char **argv) {
                     zc_sysroot_arch_name(sr_isa),
                     opts.sysroot_dir ? opts.sysroot_dir : "(no --sysroot)",
                     zc_bundled_sysroot_root(root, sizeof root) ? root : "<exe>/../sysroot");
-            return 1;
+            goto cleanup;
         }
         char inc[1100];
         snprintf(inc, sizeof inc, "%s/include", opts.sysroot_path);
@@ -2225,7 +2184,6 @@ int main(int argc, char **argv) {
                 "(--zerocc-link): the host allocator cannot be inspected, "
                 "so the atexit leak report is disabled for this build\n");
     }
-    int rc;
     if (opts.emit_preproc) {
         rc = compile_preprocess(&opts);
     } else if (opts.emit_object || opts.emit_asm) {
@@ -2276,7 +2234,9 @@ int main(int argc, char **argv) {
     } else {
         rc = compile_jit(&opts);
     }
+cleanup:
     /* strdup'd -I directories (driver_opts.h) */
     for (int d = 0; d < opts.include_count; d++) free(opts.include_dirs[d]);
+    zc_response_args_free(&response);
     return rc;
 }

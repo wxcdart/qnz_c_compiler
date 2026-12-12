@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-13T22:52:45Z
+timestamp: 2026-12-14T01:57:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -109,6 +109,15 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 - Not in this tier: emitter-diff on non-x86 twins (needs new provisioning; full isa-qemu in per-PR CI covers part of it cheaper), self-host (496-499, known broken), Windows/macOS execution. Scheduled workflows only run from the default branch, so the first nightly run after landing is the verification for runner-side duration (job timeouts: torture 240 min, fuzz jobs 120 min).
 
 ## 2. Running the Test Suite
+
+### Driver response-file storage (Sprint 540)
+
+`@file` expands whitespace-delimited arguments into a vector borrowing
+strings from the original argv and from owned file buffers. The driver
+keeps these buffers through compilation or execution, then releases them
+on both normal and early exits. The driver verifier exercises multiple
+files, argument-vector growth, and success and error exits. This keeps
+LeakSanitizer from failing the driver when `make asan` builds `zero_rt`.
 
 Sprint 545 runs the standalone SCCP nonlocal-goto source at `-O2` through an instrumented host JIT harness in `make asan`. The same source stays in the standalone optimizer and type-tag checks; no sanitizer skip or flag changes.
 

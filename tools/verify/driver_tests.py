@@ -89,6 +89,27 @@ def main():
 
     tmp = tempfile.mkdtemp(prefix="zerocc_driver_")
     try:
+        # @file storage must survive argument parsing, vector growth and
+        # dispatch; help and parse-error exits must release it too.
+        scratch = Path(tmp)
+        source = scratch / "response.c"
+        source.write_text("int response_probe(void) { return 42; }\n")
+        flags = scratch / "flags.rsp"
+        flags.write_bytes(("-O0\t" * 40 + "-c\r\n").encode())
+        names = scratch / "names.rsp"
+        names.write_text("response.c -o response.o\n")
+        rc, _, err = run_zerocc(["@flags.rsp", "@names.rsp"], cwd=tmp)
+        check("response-file-compile", rc == 0 and (scratch / "response.o").is_file(),
+              f"rc={rc} err={err!r}")
+        names.write_text("--version\n")
+        rc, out, err = run_zerocc(["@flags.rsp", "@names.rsp"], cwd=tmp)
+        check("response-file-version", rc == 0 and "ZeroCC C Compiler" in out,
+              f"rc={rc} err={err!r}")
+        names.write_text("--unknown-response-flag\n")
+        rc, _, err = run_zerocc(["@flags.rsp", "@names.rsp"], cwd=tmp)
+        check("response-file-error", rc == 1 and "Unknown option" in err and
+              "LeakSanitizer" not in err, f"rc={rc} err={err!r}")
+
         # -- multi-TU execution ------------------------------------------------
         expect_program("hello2", [src("hello_main.c"), src("hello_impl.c")],
                        expect_out="result=42")
