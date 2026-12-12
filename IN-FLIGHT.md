@@ -17,3 +17,4 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 521 | Develop lead | Complex long double layout and marshalling | `22e02666` | Landed as `f191df81` | Landed |
 | Develop | 522 | Develop lead | Index-LHS and atomic complex compound assignment | `f191df81` | Landed as `1e0e0359` | Landed |
 | Develop | 523 | Develop lead | M2 uniform reaching-use counting across the three forward scans (promote_locals forwarding, compare-branch fusion, immediate fold) | `a8f6536a` | Landed as `244a4320` | Landed |
+| Develop | 525 | Develop lead | Unsigned relational compare fusion (cond 6-9) in post-regalloc fusion + per-backend jcond tables/twins; excludes scalar conversions, compound assignment, self-host files | `84a28890` | In flight | Maintainer queue |
