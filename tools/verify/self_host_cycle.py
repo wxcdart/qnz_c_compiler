@@ -44,11 +44,7 @@ def compare_objects(own_linker=False):
     s1_obj_dir = ROOT / "build" / f"stage1{dir_suffix}" / "obj"
     s2_obj_dir = ROOT / "build" / f"stage2{dir_suffix}" / "obj"
 
-    lib_objs = build_stage1.parse_makefile_objects()
-    all_obj_names = [Path(rel_o).name for rel_o in lib_objs]
-    all_obj_names.append("main.o")
-    host_rt_files = ["int128.o", "san_report_host.o", "dlfcn.o", "dynlink.o", "complex.o"]
-    all_obj_names.extend(host_rt_files)
+    all_obj_names = [path.with_suffix(".o") for path in build_stage1.stage_source_paths()]
 
     total = len(all_obj_names)
     matched = 0

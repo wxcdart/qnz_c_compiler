@@ -334,7 +334,9 @@ Note that `build/test/abi/*` binaries built by `make all` are compiled by the ho
 `src/main.c` without linking. Backend `.c` files included by those sources
 are compiled through their parent units, not as independent sources.
 The full bootstrap builder additionally compiles host runtime support and
-links the resulting objects.
+links the resulting objects. The builder and fixed-point verifier share
+the source inventory. Stage objects keep their repository-relative paths,
+so `semantic/expr.c` and `lowering/expr.c` produce distinct objects.
 
 Active verification suites live at the top level of `tools/` (historical one-off debugging scripts are archived in `tools/archive/`):
 

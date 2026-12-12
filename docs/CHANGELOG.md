@@ -5,6 +5,7 @@
 - Sprint 547: build the native decimal vector-member fixture with the GitHub runner's GCC 14 and the existing static-musl specs. The unchanged fixture remains in `make test`; Bootlin still builds the other native tests and remains the pinned reference where already used.
 
 ### Sprints 400+
+- Sprint 499: retain repository-relative object paths during self-host stage builds and fixed-point comparisons, so translation units sharing basenames no longer overwrite each other before linking.
 - Sprint 498: complete forward-declared record pointees during member access so `dst = *obj.ops` copies the full record. Fixes the untracked-temp failure in the `riscv32.c` stage-1 translation unit. Regression: `test/jit/forward_member_struct_copy.c`.
 - Sprint 497: audit stage-1 source translation units rather than recursively compiling included `.c` fragments as if they were standalone. The ARM text emitters still compile through their backend TUs.
 - Sprint 496: preserve the array pointee and pointer layout of parenthesized struct/union members such as `uint64_t (*rows)[2]`. This fixes the false incompatible-assignment errors in the `ast_expr.c` stage-1 translation unit. Regression: `test/jit/member_pointer_to_array.c`.

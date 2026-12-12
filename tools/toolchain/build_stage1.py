@@ -40,6 +40,14 @@ def parse_makefile_objects():
             objs.append(m)
     return objs
 
+def stage_source_paths():
+    """Repository-relative stage sources, in link order."""
+    lib = [Path(obj).with_suffix(".c") for obj in parse_makefile_objects()]
+    return [*lib, Path("src/main.c"), Path("zero_rt/core/int128.c"),
+            Path("zero_rt/jit/san_report_host.c"), Path("zero_rt/dlfcn/dlfcn.c"),
+            Path("zero_rt/dlfcn/dynlink.c"), Path("zero_rt/complex/complex.c")]
+
+
 def compile_obj(compiler, src_path, obj_path):
     obj_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -87,35 +95,15 @@ def build_stage(stage=1, own_linker=False):
     embed_o = obj_dir / "embedded_syms.o"
     obj_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Gather all objects to compile
-    lib_objs = parse_makefile_objects()
-    print(f"[Stage {stage}{suffix}] Compiling {len(lib_objs)} library objects with {compiler.name}...")
+    sources = stage_source_paths()
+    print(f"[Stage {stage}{suffix}] Compiling {len(sources)} source objects with {compiler.name}...")
     compiled_objs = []
-    for rel_o in lib_objs:
-        src_c = ROOT / (rel_o.replace(".o", ".c"))
-        out_o = obj_dir / Path(rel_o).name
-        compile_obj(compiler, src_c, out_o)
+    for rel_c in sources:
+        # Preserve the directory so semantic/expr.c and lowering/expr.c
+        # cannot overwrite each other's objects.
+        out_o = obj_dir / rel_c.with_suffix(".o")
+        compile_obj(compiler, ROOT / rel_c, out_o)
         compiled_objs.append(out_o)
-
-    # 2. Main object
-    print(f"[Stage {stage}{suffix}] Compiling main.c...")
-    main_o = obj_dir / "main.o"
-    compile_obj(compiler, ROOT / "src" / "main.c", main_o)
-    compiled_objs.append(main_o)
-
-    # 3. zero_rt host objects
-    host_rt_files = [
-        ROOT / "zero_rt" / "core" / "int128.c",
-        ROOT / "zero_rt" / "jit" / "san_report_host.c",
-        ROOT / "zero_rt" / "dlfcn" / "dlfcn.c",
-        ROOT / "zero_rt" / "dlfcn" / "dynlink.c",
-        ROOT / "zero_rt" / "complex" / "complex.c",
-    ]
-    print(f"[Stage {stage}{suffix}] Compiling {len(host_rt_files)} host zero_rt objects...")
-    for h_src in host_rt_files:
-        h_obj = obj_dir / (h_src.stem + ".o")
-        compile_obj(compiler, h_src, h_obj)
-        compiled_objs.append(h_obj)
 
     # 4. Embedded syms: initial generation or reuse
     if not embed_c.exists():
