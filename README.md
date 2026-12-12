@@ -2,6 +2,8 @@
 
 ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: a flat IR is lowered, optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
 
+**Developing ZeroCC?** Start with [Contributing](#contributing).
+
 ## Features (summary)
 
 - **C99/C11/C23** freestanding compiler with GNU extensions; optional `zero_rt` standard library
@@ -281,6 +283,7 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 ## Contributing
 
+- Before editing, check the [in-flight snapshot](IN-FLIGHT.md) and follow the [parallel-work rules](AGENTS.md#9-working-in-parallel) and [commit conventions](AGENTS.md#7-patch-conventions-and-run-limits).
 - Read [`AGENTS.md`](AGENTS.md) (build/verification rules) and [`docs/coding_style.md`](docs/coding_style.md) (layout, include order, naming `zero_cc_*` / `ZeroCC*` / `ZERO_CC_*`); run `python3 tools/verify/style_check.py`.
 - Project headers are included relative to the include roots (`-Isrc -Iinclude`), e.g. `#include "zero_cc/core/core.h"` — no `../` or bare-sibling project includes.
 - Consult the OKF graph (`docs/okf/index.md`) before scanning `docs/`. After a feature or fix, update the relevant OKF page and run:

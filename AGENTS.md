@@ -146,10 +146,10 @@ Every miscompile fix lands with a regression test named for the bug.
 
 - One logical change per commit. Commit format `type(scope): summary`, body gives the root cause and the gate results.
 - **Commit identity**: author AND committer are always Walter Chang <Walter.Chang.th@dartmouth.edu> — no agent/Instinct identity anywhere, no trailers. Tool defaults can stamp their own committer on commit/rebase/amend, so set both explicitly (`git -c user.name=... -c user.email=...`) and verify the committer field before pushing.
-- **Sprint numbers**: every commit subject carries the sprint number, in the style of the history (e.g. `feat: complete Sprint 241 ...`, `Sprint 277: ...`). Take the next number after the latest in `git log` on main.
+- **Sprint numbers**: every commit subject carries the sprint number, in the style of the history (e.g. `feat: complete Sprint 241 ...`, `Sprint 277: ...`). Claim a number before starting. For parallel streams, follow [section 9](#9-working-in-parallel); otherwise take the next unclaimed number after the latest sprint on `main`.
 - **Changelog**: every behavior-affecting commit (fix, feature, ABI, gate or CI change) adds an entry under `[Unreleased]` in `docs/CHANGELOG.md` in the SAME commit, naming the sprint. Pure refactors that keep output byte-identical add one line too.
-- State the base commit and, for several commits, their order. Patches are delivered as `git format-patch`, applied with `git am`. Fetch before delivering and rebase onto the current `origin/main`.
-- Never push unless asked. Stage specific paths. Never `git checkout -- .`; restore named files only.
+- State the base commit and, for several commits, their order. Patches are delivered as `git format-patch`, applied with `git am`. Fetch and rebase onto the current `origin/main` before landing. See [section 9](#9-working-in-parallel) for the landing and delivery order.
+- Push only when authorized. Stage specific paths. Never `git checkout -- .`; restore named files only.
 - Remove the stray `-` file that `tools/verify/opt_sweep.py` can leave in the repo root before committing.
 - Never run two gate chains at once (they share the test binary directory) and never rebuild or edit during one. Kill a chain early on a failure.
 - A new fix that touches a machine-code emitter also checks its text-asm twin, and the reverse.
@@ -160,3 +160,31 @@ Every miscompile fix lands with a regression test named for the bug.
 - On hosts without AVX-512 FP16, tests that need it skip their execution step (the encoding diff still runs).
 - RVV qemu runs need a qemu-user that implements the vector extension (qemu 7.2 or newer); the NEON, SVE and RVV scripts skip cleanly when qemu is missing.
 - Machine-code QEMU gates need the per-ISA musl references from `tools/toolchain/setup_musl_cross.sh`.
+
+## 9. Working in Parallel
+
+1. **Isolate every agent.** Give each agent its own Git worktree or checkout in a separate sandbox, with a separate build directory. Never share a working tree, index, or build output. Agree on ownership of directories, files, or specific code before editing; queue overlapping changes rather than rewriting the same code in parallel.
+2. **Claim before editing.** Use one [`IN-FLIGHT.md`](IN-FLIGHT.md) across `main` and `develop`. Fetch `origin/main` and check the landed history and claimed numbers and paths. Record sprint, owner, scope, base SHA, status, and landing order. The claim counts once it is on shared `main`: have the maintainer publish it or use an authorized metadata-only fast-forward update. An unpushed row reserves nothing. Update the row when scope, status, or order changes, and reconcile it at landing. The file is a snapshot at the fetched commit, not a live chat. Independent crews coordinate through the repo file, not direct messages; the maintainer resolves conflicts. Until both crews switch to file-based claims, honor the reserved ranges in the list.
+3. **Catch collisions at three points.** First, check scope and sprint claims before touching code. Second, Git rejects a claim or landing push if it is no longer fast-forward. Fetch and recheck the new rows and scope before retrying; never overwrite someone else's claim. Third, rebase and run the required gates against the combined tree. Text conflicts in shared bookkeeping such as `docs/CHANGELOG.md` are expected: keep both entries where they apply. Gates help catch semantic collisions; they do not excuse conflicting claims.
+4. **Reviews propose; probes decide.** Reproduce findings on the named revision, check `main` for an existing fix, and test the affected paths. Use an independent compiler or known-good output where useful. Add a focused regression for a confirmed miscompile. Drop or narrow duplicate work.
+5. **Gates are the landing contract.** Follow the [change-to-gate map](#6-change-class-to-gate). For docs-only changes, run the build, style check, and OKF lint. Report results for the exact candidate tree. Skipped, failed, or unfinished required gates are not green. Never run two gate chains in the same build directory.
+   - **Shard wide gate boards from the start.** Run independent cross-reference builds, QEMU ISA runs, and ILP32 checks on separate workers rather than putting the whole board on one sandbox. Worker CPU speed can vary. Pin the toolchain and reference versions for each target, use the same candidate tree across shards, and combine commands and results in one checkpoint ledger. Wait for every required shard to pass before taking the landing slot.
+6. **Checkpoint after every verified gate milestone.** Send the patch and ledger to durable storage outside the sandbox. Record the base commit SHA, patch SHA-256, toolchain versions, completed gate commands and results, and the next unfinished gate. Verify the base and checksum on recovery and record any gate that needs a rerun.
+7. **Parallelize the work; serialize landings.** The maintainer's own agents use the direct-to-`main` queue, not PRs. Follow the [commit conventions](#7-patch-conventions-and-run-limits). In your slot, fetch, reconfirm the sprint number, rebase onto the latest `origin/main`, and rerun the applicable gates. Push the authorized change fast-forward on green, verify the remote, then send the patch File with the landed commit and base. No force-push to keep a slot. If a second independent human joins, their changes and their fleet's come through reviewed PRs with green CI. Protect `main` and use a merge queue then, not in the current setup.
+8. **Keep `develop` current.** Rebase `develop` onto `origin/main` at the start of each session and at least daily when active. Land its work on `main` in small, independently gated slices via the same queue, never as one big merge. Reconcile landed slices on `develop`; do not rewrite shared history without approval.
+
+### Coordination flow
+
+```mermaid
+flowchart TD
+    Streams["Maintainer · maintainer's crew · develop crew<br/>One worktree or sandbox per worker"]
+    Streams --> Claim["Publish sprint and scope in IN-FLIGHT.md"]
+    Claim --> Work["Implement and verify in parallel"]
+    Work --> Queue["Take one landing slot<br/>Fetch and rebase onto landed main"]
+    Queue --> Gates["Run required gates on the rebased tree"]
+    Gates -->|Green| Main["Fast-forward main, then send the patch File"]
+    Gates -->|Not green: fix and recheck| Work
+    Main -.- Future["If a second independent human joins, their fleet uses PRs<br/>Protect main: review, green CI, and a merge queue"]
+```
+
+If `main` moves before a claim or landing push, fetch and recheck rather than force-push. The future PR path does not apply while one maintainer directs all crews.
