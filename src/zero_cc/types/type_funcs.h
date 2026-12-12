@@ -388,19 +388,17 @@ static inline ZeroCCType zero_cc_type_complex(const ZeroCCType *elem) {
     ZeroCCType t;
     if (elem) {
         t = *elem;
-        /* The complex pipeline stores two scalar halves of 4 or 8 bytes
-         * each; long double is modeled through the 8-byte double value
-         * model, so a long-double element collapses to double here
-         * (_Complex long double behaves as _Complex double: 16 bytes). */
+        /* _Complex long double / _Complex _Float128: 32-byte object,
+         * each part a 16-byte element slot holding the double-model
+         * value in its low 8 bytes (imaginary part at +16). The
+         * semantic TypeInfo already sizes it this way; collapsing the
+         * element to double here made the two type systems disagree
+         * on the stride, so parameter/return/va_arg halves landed at
+         * +8 while body reads used +16 (and vice versa). */
         if (elem->is_long_double || elem->is_float128) {
-            ZeroCCType d = zero_cc_type_double();
-            t.base = zero_cc_type_alloc_base(&d);
-            t.size = 16;
+            t.base = zero_cc_type_alloc_base(elem);
+            t.size = 32;
             t.align = 16;
-            /* Preserve is_long_double/is_float128 so consumers can tell a
-             * _Complex long double / _Complex _Float128 return from a
-             * _Complex double / _Complex float return - the ABI return
-             * convention differs (x87 ST0:ST1 vs SSE xmm0:xmm1). */
         } else {
             t.base = zero_cc_type_alloc_base(elem);
             t.size = elem->size * 2;

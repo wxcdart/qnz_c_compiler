@@ -281,7 +281,7 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             if (esz == 0) esz = 8;
             bool is_elem_fp = el_ti ? type_is_floating(el_ti) :
                               (el_zt ? (el_zt->tag == TYPE_FLOAT || el_zt->tag == TYPE_DOUBLE) : true);
-            if (is_elem_fp && esz != 4 && esz != 8) esz = 8; /* long double: double model */
+            if (is_elem_fp && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
             int addr = lower_expr(c, arena, node->right);
             int res = zc_alloc_temp(c);
             int la = addr;

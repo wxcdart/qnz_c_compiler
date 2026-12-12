@@ -345,6 +345,16 @@ bool type_can_cast(const TypeInfo *src, const TypeInfo *dst) {
         return false;
     }
 
+    /* Complex casts: complex <-> complex and complex <-> arithmetic
+     * (real part / (value, 0)); never to or from a pointer. */
+    if (src->kind == TYPE_KIND_COMPLEX || dst->kind == TYPE_KIND_COMPLEX) {
+        if (type_is_pointer(src) || type_is_pointer(dst)) return false;
+        return (src->kind == TYPE_KIND_COMPLEX || type_is_arithmetic(src) ||
+                type_is_bool(src)) &&
+               (dst->kind == TYPE_KIND_COMPLEX || type_is_arithmetic(dst) ||
+                type_is_bool(dst));
+    }
+
     /* Scalar types can be explicitly cast to any scalar type */
     bool src_scalar = type_is_arithmetic(src) || type_is_pointer(src);
     bool dst_scalar = type_is_arithmetic(dst) || type_is_pointer(dst);

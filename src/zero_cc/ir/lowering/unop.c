@@ -1107,7 +1107,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         if (cesz == 0) cesz = 8;
                         bool cflt = cel ? type_is_floating(cel) :
                                     (cn_zt && cn_zt->base ? (cn_zt->base->tag == TYPE_FLOAT || cn_zt->base->tag == TYPE_DOUBLE) : true);
-                        if (cflt && cesz != 4 && cesz != 8) cesz = 8;
+                        if (cflt && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                         if (!cflt && zc_reject_wide_complex_op32(c, cflt, cesz)) { c->expr.is_float = 0; return operand_temp; }
                         size_t csz = cesz * 2;
                         c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
@@ -1218,7 +1218,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     const TypeInfo *cel = op_ti->details.array.base;
                     size_t esz = (cel) ? type_size(cel) : 8;
                     bool is_elem_fp = cel ? type_is_floating(cel) : true;
-                    if (is_elem_fp && esz != 4 && esz != 8) esz = 8;
+                    if (is_elem_fp && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
                     zc_reject_wide_complex_op32(c, is_elem_fp, esz);
                     int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
                     int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)esz);
@@ -1295,7 +1295,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (cesz == 0) cesz = 8;
                     bool cflt = cel ? type_is_floating(cel) :
                                 (op_zt && op_zt->base ? (op_zt->base->tag == TYPE_FLOAT || op_zt->base->tag == TYPE_DOUBLE) : true);
-                    if (cflt && cesz != 4 && cesz != 8) cesz = 8;
+                    if (cflt && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                     zc_reject_wide_complex_op32(c, cflt, cesz);
                     int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
                     int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);

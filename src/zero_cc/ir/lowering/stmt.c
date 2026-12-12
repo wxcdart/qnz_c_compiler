@@ -1366,7 +1366,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             if (zero_cc_type_is_complex(&sym->type)) {
                 size_t cesz = (sym->type.base && sym->type.base->size > 0) ? sym->type.base->size : 8;
                 bool is_elem_fp = sym->type.base && (sym->type.base->tag == TYPE_FLOAT || sym->type.base->tag == TYPE_DOUBLE);
-                if (is_elem_fp && cesz != 4 && cesz != 8) cesz = 8;
+                if (is_elem_fp && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                 int32_t soff = -sym->stack_offset;
                 /* Brace initializer (`z = { re, im }`): the compound-lit
                  * lowering already zeroed the object and stamped both
@@ -1395,7 +1395,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                (r_zt ? (r_zt->tag == TYPE_FLOAT || r_zt->tag == TYPE_DOUBLE) : true);
                 size_t r_esz = r_el ? type_size(r_el) : (r_zt ? r_zt->size : 8);
                 if (r_esz == 0) r_esz = 8;
-                if (r_is_fp && r_esz != 4 && r_esz != 8) r_esz = 8;
+                if (r_is_fp && r_esz != 4 && r_esz != 8 && r_esz != 16) r_esz = 8; /* LD stride 16 */
 
                 int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
                 if (rhs_is_cx) {
@@ -1407,7 +1407,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             ir_emit_vloadss(c, li, (uint32_t)a2);
                         } else {
                             ir_emit_vloadsd(c, rh, (uint32_t)result_temp);
-                            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 8);
+                            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)r_esz);
                             int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, result_temp, o2);
                             ir_emit_vloadsd(c, li, (uint32_t)a2);
                         }
@@ -2270,10 +2270,10 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
              * places its imaginary component at its own element width, not
              * at the destination width. */
             size_t src_esz = type_size(src_elem);
-            if (!zc_target_is_32bit(c) && !ret_cx_is_fp && type_is_integer(src_elem) && src_esz != ret_esz &&
-                (src_esz == 1 || src_esz == 2 || src_esz == 4 || src_esz == 8)) {
+            if (!zc_target_is_32bit(c) && src_elem && src_esz != ret_esz &&
+                (src_esz == 1 || src_esz == 2 || src_esz == 4 || src_esz == 8 || src_esz == 16)) {
                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                c->loc.stack_frame += 16;
+                c->loc.stack_frame += 32;
                 int dst = zc_alloc_temp(c);
                 ir_emit_lea(c, dst, BE(c)->fp_reg, -c->loc.stack_frame);
                 for (int part = 0; part < 2; ++part) {
@@ -2287,6 +2287,10 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                         ir_emit_add(c, da, dst, doff);
                     }
                     int word = zc_alloc_temp(c);
+                    if (type_is_floating(src_elem) && ret_cx_is_fp) {
+                        if (src_esz == 4) ir_emit_vloadss(c, word, (uint32_t)sa); else ir_emit_vloadsd(c, word, (uint32_t)sa);
+                        if (ret_esz == 4) ir_emit_vstoress(c, (uint32_t)da, (uint32_t)word); else ir_emit_vstoresd(c, (uint32_t)da, (uint32_t)word); continue;
+                    }
                     if (src_esz == 1) ir_emit_load_byte(c, word, sa);
                     else if (src_esz == 2) ir_emit_load_16(c, word, sa);
                     else if (src_esz == 4) ir_emit_load_32(c, word, sa);

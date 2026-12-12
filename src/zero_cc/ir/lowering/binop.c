@@ -1198,7 +1198,8 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 }
                 uint32_t cop = node->aux.op;
                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                c->loc.stack_frame = (c->loc.stack_frame + 16 + 7) & ~7;
+                /* 32: _Complex long double result object (16B parts). */
+                c->loc.stack_frame = (c->loc.stack_frame + 32 + 7) & ~7;
                 int32_t croff = c->loc.stack_frame;
                 int clv = lower_expr(c, arena, node->left);
                 bool left_cx = (cl_ti && cl_ti->kind == TYPE_KIND_COMPLEX);
@@ -1233,7 +1234,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 (cl_node && cl_node->tag == NODE_FLOAT ? ((cl_node->flags & 1) && !(cl_node->flags & 0xC0) ? 4 : 8) :
                                  (left_is_float ? 8 : 4)));
                 if (l_esz == 0) l_esz = 8;
-                if (l_is_fp && l_esz != 4 && l_esz != 8) l_esz = 8;
+                if (l_is_fp && l_esz != 4 && l_esz != 8 && l_esz != 16) l_esz = 8; /* LD stride 16 */
 
                 bool r_is_fp = right_cx ? (r_el ? type_is_floating(r_el) : (r_zt ? (r_zt->tag == TYPE_FLOAT || r_zt->tag == TYPE_DOUBLE) : true)) :
                                (cr_ti ? type_is_floating(cr_ti) : right_is_float);
@@ -1242,25 +1243,25 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 (cr_node && cr_node->tag == NODE_FLOAT ? ((cr_node->flags & 1) && !(cr_node->flags & 0xC0) ? 4 : 8) :
                                  (right_is_float ? 8 : 4)));
                 if (r_esz == 0) r_esz = 8;
-                if (r_is_fp && r_esz != 4 && r_esz != 8) r_esz = 8;
+                if (r_is_fp && r_esz != 4 && r_esz != 8 && r_esz != 16) r_esz = 8; /* LD stride 16 */
 
                 bool cflt;
                 size_t cesz;
                 if (cel) {
                     cflt = type_is_floating(cel);
                     cesz = type_size(cel);
-                    if (cflt && cesz != 4 && cesz != 8) cesz = 8;
+                    if (cflt && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                     if (!cflt && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
                 } else if (czt) {
                     cflt = (czt->tag == TYPE_FLOAT || czt->tag == TYPE_DOUBLE);
                     cesz = czt->size;
-                    if (cflt && cesz != 4 && cesz != 8) cesz = 8;
+                    if (cflt && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                     if (!cflt && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
                 } else {
                     cflt = l_is_fp || r_is_fp;
                     cesz = (cflt) ? ((l_is_fp && l_esz == 8) || (r_is_fp && r_esz == 8) ? 8 : 4) :
                                     ((l_esz > r_esz) ? l_esz : r_esz);
-                    if (cflt && cesz != 4 && cesz != 8) cesz = 8;
+                    if (cflt && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                     if (!cflt && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
                 }
 
@@ -1276,7 +1277,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             ir_emit_vloadss(c, ai, (uint32_t)ai2);
                         } else {
                             ir_emit_vloadsd(c, ar, (uint32_t)clv);
-                            int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, 8);
+                            int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, (int)l_esz);
                             int ai2 = zc_alloc_temp(c); ir_emit_add(c, ai2, clv, a2);
                             ir_emit_vloadsd(c, ai, (uint32_t)ai2);
                         }
@@ -1323,7 +1324,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             ir_emit_vloadss(c, bi, (uint32_t)bi2);
                         } else {
                             ir_emit_vloadsd(c, br, (uint32_t)crv);
-                            int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, 8);
+                            int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, (int)r_esz);
                             int bi2 = zc_alloc_temp(c); ir_emit_add(c, bi2, crv, a2);
                             ir_emit_vloadsd(c, bi, (uint32_t)bi2);
                         }

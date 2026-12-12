@@ -441,11 +441,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             bool one_slot = el_fp && el_sz == 4 && zc_target_complex_float_in_single_fp_reg(c);
             size_t csz = el_sz * 2;
             if (!c->is_win64_abi && (el_fp || el_sz == 1 || el_sz == 2 || el_sz == 4 || el_sz == 8) &&
-                (one_slot || csz == 2 || csz == 4 || csz == 8 || csz == 16)) {
+                (one_slot || csz == 2 || csz == 4 || csz == 8 || csz == 16 || csz == 32)) {
                 int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
                 if (ap_addr != TEMP_NONE) {
                     c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                    c->loc.stack_frame += 16;
+                    c->loc.stack_frame += (int32_t)(csz > 16 ? csz : 16);
                     int obj = zc_alloc_temp(c);
                     ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
                     int rv = zc_alloc_temp(c);
@@ -464,7 +464,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         }
                         ir_emit_store_64(c, rv, obj);
                         int o8 = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, o8, 8);
+                        ir_emit_mov_imm(c, o8, (int)el_sz); /* LD imag at +16 */
                         int obj2 = zc_alloc_temp(c);
                         ir_emit_add(c, obj2, obj, o8);
                         ir_emit_store_64(c, iv, obj2);

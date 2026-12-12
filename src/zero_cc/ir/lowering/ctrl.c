@@ -22,7 +22,7 @@ int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_
     const TypeInfo *cbase = cond_ti->details.array.base;
     size_t esz = cbase ? type_size(cbase) : 8;
     bool is_fp = cbase ? type_is_floating(cbase) : true;
-    if (is_fp && esz != 4 && esz != 8) esz = 8;
+    if (is_fp && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
     if (!is_fp && esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 4;
     zc_reject_wide_complex_op32(c, is_fp, esz);
     int rh = zc_alloc_temp(c);

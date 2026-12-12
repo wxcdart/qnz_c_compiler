@@ -912,7 +912,7 @@ void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *cx_node,
         is_u = false;
     }
     if (esz == 0) esz = 8;
-    if (is_fp && esz != 4 && esz != 8) esz = 8; /* long double: double model */
+    if (is_fp && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16, double model value */
     if (!is_fp && esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 4;
     *out_esz = esz;
     *out_fp = is_fp;

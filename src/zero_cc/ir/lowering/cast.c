@@ -257,6 +257,18 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         {
             ZeroCCASTNode *csrc2 = zero_cc_ast_get(arena, node->left);
             TypeInfo *cst2 = csrc2 ? ast_node_get_typeinfo(c, csrc2) : NULL;
+            /* Cast from complex to a scalar type: convert the
+             * address-form object (real part). _Bool target keeps its
+             * existing path. */
+            if (cst2 && cst2->kind == TYPE_KIND_COMPLEX && cast_ti &&
+                cast_ti->kind != TYPE_KIND_COMPLEX &&
+                cast_ti->kind != TYPE_KIND_BOOL &&
+                (type_is_floating(cast_ti) || type_is_integer(cast_ti))) {
+                return zc_complex_to_scalar(c, result, cst2,
+                                            type_is_floating(cast_ti), false,
+                                            type_size(cast_ti),
+                                            type_is_unsigned(cast_ti));
+            }
             /* C99 6.5.4: cast to a complex type.  A scalar operand
              * becomes (value, 0); a complex operand is copied.  The
              * result is a fresh address-form complex object. */
@@ -264,7 +276,7 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 const TypeInfo *cel = cast_ti->details.array.base;
                 size_t cesz = cel ? type_size(cel) : 8;
                 bool is_target_fp = cel ? type_is_floating(cel) : true;
-                if (is_target_fp && cesz != 4 && cesz != 8) cesz = 8;
+                if (is_target_fp && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
                 c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
                 int32_t coff = c->loc.stack_frame;
@@ -276,7 +288,7 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     const TypeInfo *src_el = cst2->details.array.base;
                     size_t sesz = src_el ? type_size(src_el) : 8;
                     bool is_src_fp = src_el ? type_is_floating(src_el) : true;
-                    if (is_src_fp && sesz != 4 && sesz != 8) sesz = 8;
+                    if (is_src_fp && sesz != 4 && sesz != 8 && sesz != 16) sesz = 8; /* LD stride 16 */
                     int sr = zc_alloc_temp(c), si = zc_alloc_temp(c);
                     int so2 = zc_alloc_temp(c); ir_emit_mov_imm(c, so2, (int)sesz);
                     int sa2 = zc_alloc_temp(c); ir_emit_add(c, sa2, result, so2);

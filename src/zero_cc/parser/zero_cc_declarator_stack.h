@@ -512,9 +512,9 @@ static inline void zero_cc_parse_param_list(
          * 8/8 size shifted local slots and let a spill clobber a by-value
          * struct parameter (c-torture execute/20030914-1). */
         if (param_is_long_double && !zc_long_double_is_double(c)) {
-            param_base.size = 16;
-            param_base.align = 16;
-        }
+            if (param_base.is_complex && param_base.base) { /* _Complex LD param: 32B, imag +16 */
+                param_base.base->size = param_base.base->align = 16; param_base.base->is_long_double = true; param_base.size = 32;
+            } else param_base.size = 16; param_base.align = 16;        }
         /* GNU vector parameter: the marker probed above wraps the scalar
          * element type in a vector type (pointers, if any, apply on top). */
         if (param_vec_size > 0) {

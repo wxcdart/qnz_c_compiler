@@ -438,7 +438,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 if (esz_c == 0) esz_c = 8;
                 bool is_fp_c = el_ti_c ? type_is_floating(el_ti_c) :
                                (el_zt_c ? (el_zt_c->tag == TYPE_FLOAT || el_zt_c->tag == TYPE_DOUBLE) : true);
-                if (is_fp_c && esz_c != 4 && esz_c != 8) esz_c = 8;
+                if (is_fp_c && esz_c != 4 && esz_c != 8 && esz_c != 16) esz_c = 8; /* stride: LD part slot is 16 */
                 int target_off = TEMP_NONE, target_addr = TEMP_NONE;
                 if (zc_reject_wide_complex_op32(c, is_fp_c, esz_c)) {
                     c->expr.is_float = 0;
@@ -656,7 +656,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             ir_emit_vstoress(c, sa3, (uint32_t)lic);
                         } else {
                             ir_emit_vstoresd(c, target_addr, (uint32_t)rhc);
-                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, 8);
+                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, (int)esz_c);
                             int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
                             ir_emit_vstoresd(c, sa3, (uint32_t)lic);
                         }
@@ -728,7 +728,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         if (pesz == 0) pesz = 8;
                         bool pel_is_fp = pel_ti ? type_is_floating(pel_ti) :
                                          (pel_zt ? (pel_zt->tag == TYPE_FLOAT || pel_zt->tag == TYPE_DOUBLE) : true);
-                        if (pel_is_fp && pesz != 4 && pesz != 8) pesz = 8;
+                        if (pel_is_fp && pesz != 4 && pesz != 8 && pesz != 16) pesz = 8; /* LD stride 16 */
                         int paddr = lower_expr(c, arena, left_node->right);
                         if (cxpart_imag) {
                             int po = zc_alloc_temp(c);
@@ -806,10 +806,10 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 bool rhs_is_fp = rhs_el ? type_is_floating(rhs_el) : true;
                 size_t lhs_esz = lhs_el ? type_size(lhs_el) : (lhs_zt ? (lhs_zt->base ? lhs_zt->base->size : lhs_zt->size) : 8);
                 if (lhs_esz == 0) lhs_esz = 8;
-                if (lhs_is_fp && lhs_esz != 4 && lhs_esz != 8) lhs_esz = 8;
+                if (lhs_is_fp && lhs_esz != 4 && lhs_esz != 8 && lhs_esz != 16) lhs_esz = 8; /* LD stride 16 */
                 size_t rhs_esz = rhs_el ? type_size(rhs_el) : 8;
                 if (rhs_esz == 0) rhs_esz = 8;
-                if (rhs_is_fp && rhs_esz != 4 && rhs_esz != 8) rhs_esz = 8;
+                if (rhs_is_fp && rhs_esz != 4 && rhs_esz != 8 && rhs_esz != 16) rhs_esz = 8; /* LD stride 16 */
 
                 int target_off = TEMP_NONE; /* local slot offset if LHS ident */
                 int target_addr = TEMP_NONE;
@@ -860,7 +860,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         li = rval.cx_ri;
                     } else if (rhs_is_fp) {
                         if (rhs_esz == 4) { ir_emit_vloadss(c, rh, (uint32_t)rv); int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4); int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2); ir_emit_vloadss(c, li, (uint32_t)a2); }
-                        else { ir_emit_vloadsd(c, rh, (uint32_t)rv); int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 8); int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2); ir_emit_vloadsd(c, li, (uint32_t)a2); }
+                        else { ir_emit_vloadsd(c, rh, (uint32_t)rv); int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)rhs_esz); int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2); ir_emit_vloadsd(c, li, (uint32_t)a2); }
                     } else {
                         int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)rhs_esz);
                         int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rv, o2);
@@ -927,7 +927,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             ir_emit_vstoress(c, sa3, (uint32_t)li);
                         } else {
                             ir_emit_vstoresd(c, target_addr, (uint32_t)rh);
-                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, 8);
+                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, (int)lhs_esz);
                             int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
                             ir_emit_vstoresd(c, sa3, (uint32_t)li);
                         }

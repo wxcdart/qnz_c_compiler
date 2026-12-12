@@ -536,7 +536,7 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
                         esz = gv->type.base->size;
                 }
             }
-            if (esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 8;
+            if (esz != 1 && esz != 2 && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
             int off = zc_alloc_temp(c);
             ir_emit_mov_imm(c, off, (int)esz);
             int la = zc_alloc_temp(c);

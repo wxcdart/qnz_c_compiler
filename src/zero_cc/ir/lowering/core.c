@@ -976,7 +976,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * _Complex float) use TWO consecutive FP slots, one per
                  * half: registers first, then the shared caller-stack
                  * stream in argument order. */
-                int32_t esz = (sym->type.base && sym->type.base->size == 4) ? 4 : 8;
+                int32_t esz = sym->type.base ? (int32_t)sym->type.base->size : 8; if (esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
                 bool is_flt = (esz == 4);
                 if (is_flt && zc_target_complex_float_in_single_fp_reg(c)) {
                     if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {

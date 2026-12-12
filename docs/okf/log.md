@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-12T11:13:27Z
+timestamp: 2026-12-12T11:35:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2724,3 +2724,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-12 — Updated `frontend-and-types.md`
 - complex-to-scalar conversion family fix (compound/ternary/assign/init/arg/return via zc_complex_to_scalar)
+
+## 2026-12-12 — Updated `frontend-and-types.md`
+- complex long double layout/marshalling fix
