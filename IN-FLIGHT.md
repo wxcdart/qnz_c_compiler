@@ -12,5 +12,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Self-host stage 1 | 496 | Stage-1 lead | Pointer-to-array member typing and compatibility (semantic/type checks and focused tests; excludes complex conversions) | `65505727` | Investigating | Maintainer queue |
 | Self-host stage 1 | 497 | Stage-1 lead | Audit translation-unit discovery: treat the included ARM emitter fragments as fragments, not standalone units | `65505727` | Investigating | Maintainer queue |
 | Self-host stage 1 | 498 | Stage-1 lead | RISC-V32 backend initialization: untracked IR temp; exact fix scope under investigation | `65505727` | Investigating | Maintainer queue |
+| Self-host stage 1 | 499 | Stage-1 lead | Preserve repository-relative object paths to avoid basename collisions in `tools/toolchain/build_stage1.py` and `tools/verify/self_host_cycle.py` | `1e0e0359` | Investigating | Maintainer queue |
 | Develop | 520 | Develop lead | Complex-to-scalar conversion family | `1b5ccdb6` | Landed as `22e02666` | Landed |
 | Develop | 521 | Develop lead | Complex long double layout and marshalling | `22e02666` | Landed as `f191df81` | Landed |
