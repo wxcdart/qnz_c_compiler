@@ -75,6 +75,25 @@ TypeInfo *promote_unary(Arena *perm, const TypeInfo *t) {
 
 TypeInfo *type_common_arithmetic_type(Arena *perm, const TypeInfo *t1, const TypeInfo *t2) {
     if (!t1 || !t2) return NULL;
+    /* C99 6.3.1.8: if either operand is complex, the common type is the
+     * complex type corresponding to the common real type of the element
+     * types (a scalar operand contributes its own type as the real type). */
+    if (t1->kind == TYPE_KIND_COMPLEX || t2->kind == TYPE_KIND_COMPLEX) {
+        const TypeInfo *b1 = t1->kind == TYPE_KIND_COMPLEX ? t1->details.array.base : t1;
+        const TypeInfo *b2 = t2->kind == TYPE_KIND_COMPLEX ? t2->details.array.base : t2;
+        if (!b1 || !b2 || !type_is_arithmetic(b1) || !type_is_arithmetic(b2)) return NULL;
+        TypeInfo *base = NULL;
+        if (b1->is_long_double || b2->is_long_double) {
+            base = type_double(perm);
+            if (base) base->is_long_double = true;
+        } else if (type_is_floating(b1) || type_is_floating(b2)) {
+            base = (b1->kind == TYPE_KIND_DOUBLE || b2->kind == TYPE_KIND_DOUBLE)
+                       ? type_double(perm) : type_float(perm);
+        } else {
+            base = type_common_arithmetic_type(perm, b1, b2);
+        }
+        return base ? type_complex(perm, base) : NULL;
+    }
     if (!type_is_arithmetic(t1) || !type_is_arithmetic(t2)) return NULL;
 
     /* 0a. C23 decimal dominates: if either operand is a decimal type,
@@ -547,6 +566,11 @@ TypeInfo *promote_binary(uint32_t op, const TypeInfo *l, const TypeInfo *r, Aren
         bool lp_cx = (lp->kind == TYPE_KIND_COMPLEX);
         bool rp_cx = (rp->kind == TYPE_KIND_COMPLEX);
         if (lp_cx || rp_cx) {
+            if (type_is_pointer(lp) || type_is_pointer(rp)) {
+                if (diag) diag_report(diag, 0, 0,
+                    "invalid operands to binary operator with complex");
+                return NULL;
+            }
             if (is_equality) {
                 return type_int(perm);
             }

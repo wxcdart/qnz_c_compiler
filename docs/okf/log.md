@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-10T17:36:00Z
+timestamp: 2026-12-12T11:13:27Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2721,3 +2721,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-10: Sprint 490 (within-round optimizer contracts)
 - Updated [optimization-passes.md](./optimization-passes.md): declare and validate within-round dependencies without changing pass cadence or weakening the late-promotion contract.
+
+## 2026-12-12 — Updated `frontend-and-types.md`
+- complex-to-scalar conversion family fix (compound/ternary/assign/init/arg/return via zc_complex_to_scalar)

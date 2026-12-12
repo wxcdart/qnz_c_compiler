@@ -1009,7 +1009,8 @@ TypeInfo *expr_handle_ternary(SemContext *ctx, ZeroCCASTNode *node) {
 
     /* If both are arithmetic, usual arithmetic conversions */
     TypeInfo *res = NULL;
-    if (type_is_arithmetic(then_t) && type_is_arithmetic(else_t)) {
+    if ((type_is_arithmetic(then_t) || then_t->kind == TYPE_KIND_COMPLEX) &&
+        (type_is_arithmetic(else_t) || else_t->kind == TYPE_KIND_COMPLEX)) {
         res = type_common_arithmetic_type(ctx->perm_arena, then_t, else_t);
     } else if (type_is_compatible(then_t, else_t)) {
         res = then_t;

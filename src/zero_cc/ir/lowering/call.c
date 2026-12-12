@@ -401,7 +401,15 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     a_dec_w = zc_dec_width_ti(a_dec_ti);
                     p_dec_w = zc_dec_width_zt(ipt);
                 }
-                if (a_dec_w && !p_dec_w) {
+                ZeroCCASTNode *can = zero_cc_ast_get(arena, a_ref);
+                TypeInfo *ca_ti = can ? ast_node_get_typeinfo(c, can) : NULL;
+                if (ca_ti && ca_ti->kind == TYPE_KIND_COMPLEX &&
+                    !zero_cc_type_is_complex(ipt)) {
+                    /* Complex arg, scalar param (inlined): convert the
+                     * address-form object, not its address. */
+                    a_temp = zc_complex_to_scalar(c, a_temp, ca_ti, p_is_fp,
+                        ipt->tag == TYPE_BOOL, ipt->size, zero_cc_type_is_unsigned(ipt));
+                } else if (a_dec_w && !p_dec_w) {
                     /* Decimal argument, non-decimal param
                      * (inlined): convert the BID value to the
                      * param's value form, like the real call
@@ -1172,22 +1180,11 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
      * (c-torture execute/20010605-2). */
     bool param_declared = (*callee_fn) && (param_idx - 1) < (int)(*callee_fn)->param_count;
     if (param_declared && !param_is_cx && arg_is_cx) {
-        /* C99 6.3.1.7: complex to scalar conversion extracts the real part */
-        bool el_is_fp = cx_ati->details.array.base && type_is_floating(cx_ati->details.array.base);
-        size_t el_sz = cx_ati->details.array.base ? type_size(cx_ati->details.array.base) : 8;
-        int real_val = zc_alloc_temp(c);
-        if (el_is_fp) {
-            if (el_sz == 4) ir_emit_vloadss(c, (uint32_t)real_val, (uint32_t)(*temp));
-            else ir_emit_vloadsd(c, (uint32_t)real_val, (uint32_t)(*temp));
-            c->expr.is_float = 1;
-        } else {
-            if (el_sz == 1) ir_emit_load_byte(c, real_val, (*temp));
-            else if (el_sz == 2) ir_emit_load_16(c, real_val, (*temp));
-            else if (el_sz == 4) ir_emit_load_32(c, real_val, (*temp));
-            else ir_emit_deref(c, real_val, (*temp));
-            c->expr.is_float = 0;
-        }
-        (*temp) = real_val;
+        /* C99 6.3.1.7: complex to scalar parameter conversion. */
+        const ZeroCCType *pt_cx = &(*callee_fn)->param_types[param_idx - 1];
+        (*temp) = zc_complex_to_scalar(c, *temp, cx_ati,
+            pt_cx->tag == TYPE_FLOAT || pt_cx->tag == TYPE_DOUBLE,
+            pt_cx->tag == TYPE_BOOL, pt_cx->size, zero_cc_type_is_unsigned(pt_cx));
     } else if (param_is_cx || arg_is_cx) {
         /* Sprint 115m: the callee's DECLARED parameter type
          * is the ABI truth for the marshalled width - an
@@ -2790,6 +2787,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     } else if (pt->is_complex) {
                         /* complex argument: temp is the object's address;
                              * marshaling happens below (two FP slots). */
+                    } else if (arg_node && ast_node_get_typeinfo(c, arg_node) &&
+                               ast_node_get_typeinfo(c, arg_node)->kind == TYPE_KIND_COMPLEX) {
+                        /* Complex source, scalar param: extraction below. */
                     } else if (pt->is_half && pt->size == 2) {
                         /* _Float16 parameter: reduce the value to its
                          * binary16 bits (the register class is decided

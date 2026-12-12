@@ -28,6 +28,7 @@ bool zc_probe_clit_init(ZeroCCCompiler *c, size_t pos, size_t *out_clit_type_pos
 ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m);
 bool zc_init_member_leaf_count(const ZeroCCStructMember *m, size_t *out);
 size_t zc_init_member_leaf_start(const ZeroCCType *st, size_t mi);
+bool zc_init_expr_is_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base_off, size_t fam_bytes, ZcInitTarget *out, const ZeroCCToken *tok, size_t tok_pos, size_t tok_count);
 bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos, const ZeroCCType *obj_type, size_t base_off, ZcInitTarget *tgt, bool *has_desig, bool *is_range, int64_t *lo, int64_t *hi, size_t *step);
 double zc_fp_negate(double v);

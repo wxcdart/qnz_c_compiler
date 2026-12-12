@@ -7,6 +7,101 @@
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
 
+/* Materialize one ternary arm into a fresh complex result object.
+ * The arm is either an address-form complex value (copied part by part,
+ * converting element form) or a scalar (converted to (value, 0)). The
+ * result element stride is the element type size (16 for long double,
+ * whose parts hold the double model in the low 8 bytes). */
+static int zc_ternary_complex_arm(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                  ASTRef arm_ref, const TypeInfo *res_ti,
+                                  int res_addr) {
+    const TypeInfo *res_el = res_ti->details.array.base;
+    size_t res_esz = res_el ? type_size(res_el) : 8;
+    bool res_fp = res_el ? type_is_floating(res_el) : true;
+    ZeroCCASTNode *arm = zero_cc_ast_get(arena, arm_ref);
+    TypeInfo *arm_ti = arm ? ast_node_get_typeinfo(c, arm) : NULL;
+    bool arm_cx = arm_ti && arm_ti->kind == TYPE_KIND_COMPLEX;
+    const TypeInfo *arm_el = arm_cx ? arm_ti->details.array.base : NULL;
+    size_t arm_esz = arm_el ? type_size(arm_el) : 8;
+    bool arm_fp = arm_cx ? (arm_el && type_is_floating(arm_el))
+                         : (arm_ti && type_is_floating(arm_ti));
+    int val = lower_expr(c, arena, arm_ref);
+    int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
+    if (arm_cx) {
+        int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)arm_esz);
+        int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, val, o2);
+        if (arm_fp) {
+            if (arm_esz == 4) {
+                ir_emit_vloadss(c, rh, (uint32_t)val);
+                ir_emit_vloadss(c, li, (uint32_t)a2);
+            } else {
+                ir_emit_vloadsd(c, rh, (uint32_t)val);
+                ir_emit_vloadsd(c, li, (uint32_t)a2);
+            }
+        } else {
+            if (arm_esz == 1) { ir_emit_load_byte(c, rh, val); ir_emit_load_byte(c, li, a2); }
+            else if (arm_esz == 2) { ir_emit_load_16(c, rh, val); ir_emit_load_16(c, li, a2); }
+            else if (arm_esz == 4) { ir_emit_load_32(c, rh, val); ir_emit_load_32(c, li, a2); }
+            else { ir_emit_deref(c, rh, val); ir_emit_deref(c, li, a2); }
+            if (arm_el) { lower_extend_narrow(c, rh, arm_el); lower_extend_narrow(c, li, arm_el); }
+        }
+    } else if (c->expr.is_float) {
+        arm_fp = true;
+        ir_emit_fmov(c, rh, (uint32_t)val);
+        ir_emit_fmov_imm(c, (uint32_t)li, (int64_t)zc_rodata_double_offset(c, 0.0));
+    } else {
+        arm_fp = false;
+        ir_emit_mov_reg(c, rh, val);
+        ir_emit_mov_imm(c, li, 0);
+    }
+    if (arm_fp && !res_fp) {
+        int irh = zc_alloc_temp(c), ili = zc_alloc_temp(c);
+        ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = irh,
+                           .temp_src1 = rh, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+        ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = ili,
+                           .temp_src1 = li, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+        rh = irh; li = ili;
+    } else if (!arm_fp && res_fp) {
+        int frh = zc_alloc_temp(c), fli = zc_alloc_temp(c);
+        ir_emit_cvtsi2sd(c, (uint32_t)frh, (uint32_t)rh);
+        ir_emit_cvtsi2sd(c, (uint32_t)fli, (uint32_t)li);
+        rh = frh; li = fli;
+    } else if (!arm_fp && !res_fp && res_el) {
+        lower_extend_narrow(c, rh, res_el);
+        lower_extend_narrow(c, li, res_el);
+    }
+    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)res_esz);
+    int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, res_addr, o2);
+    if (res_fp) {
+        if (res_esz == 4) {
+            ir_emit_vstoress(c, (uint32_t)res_addr, (uint32_t)rh);
+            ir_emit_vstoress(c, (uint32_t)a2, (uint32_t)li);
+        } else {
+            ir_emit_vstoresd(c, (uint32_t)res_addr, (uint32_t)rh);
+            ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)li);
+        }
+    } else {
+        if (res_esz == 1) { ir_emit_store_byte(c, rh, res_addr); ir_emit_store_byte(c, li, a2); }
+        else if (res_esz == 2) { ir_emit_store_16(c, rh, res_addr); ir_emit_store_16(c, li, a2); }
+        else if (res_esz == 4) { ir_emit_store_32(c, rh, res_addr); ir_emit_store_32(c, li, a2); }
+        else { ir_emit_store_64(c, rh, res_addr); ir_emit_store_64(c, li, a2); }
+    }
+    c->expr.is_float = 0;
+    c->expr.is_64 = 0;
+    c->expr.is_128 = 0;
+    return res_addr;
+}
+
+static int zc_ternary_complex_result_obj(ZeroCCCompiler *c, const TypeInfo *res_ti) {
+    const TypeInfo *res_el = res_ti->details.array.base;
+    size_t res_esz = res_el ? type_size(res_el) : 8;
+    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+    c->loc.stack_frame += (int32_t)(2 * res_esz);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    return addr;
+}
+
 int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
     (void)ref;
     (void)arena;
@@ -123,6 +218,10 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
             ASTRef chosen = tern_const_cond ? node->right : node->aux.alt;
             ASTRef untaken = tern_const_cond ? node->aux.alt : node->right;
             TypeInfo *tern_ti = ast_node_get_typeinfo(c, node);
+            if (tern_ti && tern_ti->kind == TYPE_KIND_COMPLEX) {
+                int res_obj = zc_ternary_complex_result_obj(c, tern_ti);
+                return zc_ternary_complex_arm(c, arena, chosen, tern_ti, res_obj);
+            }
             bool is_struct_tern = type_is_struct_or_union(tern_ti);
             if (!is_struct_tern) {
                 ZeroCCASTNode *cn = zero_cc_ast_get(arena, chosen);
@@ -210,6 +309,26 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
             int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
             cond_temp = both;
             c->expr.is_128 = 0;
+        }
+        {
+            /* Complex result: both arms convert to the common complex
+             * type and materialize into a fresh address-form object.
+             * The scalar path below would move the complex arm's object
+             * address as if it were the value. */
+            TypeInfo *cx_tern_ti = ast_node_get_typeinfo(c, node);
+            if (cx_tern_ti && cx_tern_ti->kind == TYPE_KIND_COMPLEX) {
+                int res_obj = zc_ternary_complex_result_obj(c, cx_tern_ti);
+                uint16_t cx_else = c->ir.next_label++;
+                uint16_t cx_end = c->ir.next_label++;
+                ir_emit_je(c, (uint32_t)cond_temp, cx_else);
+                zc_ternary_complex_arm(c, arena, node->right, cx_tern_ti, res_obj);
+                ir_emit_jmp(c, cx_end);
+                ir_emit_label(c, cx_else);
+                zc_ternary_complex_arm(c, arena, node->aux.alt, cx_tern_ti, res_obj);
+                ir_emit_label(c, cx_end);
+                c->expr.is_float = 0;
+                return res_obj;
+            }
         }
         int res_temp = zc_alloc_temp(c);
         uint16_t else_label = c->ir.next_label++;

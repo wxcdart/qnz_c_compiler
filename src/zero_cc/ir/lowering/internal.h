@@ -1366,5 +1366,12 @@ static inline int zc_emit_unit_bswap128(ZeroCCCompiler *c, int gpr128_temp) {
 
 int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_temp);
+/* Convert an address-form complex value to a scalar destination
+ * (C99 6.3.1.7): _Bool takes either-part-nonzero, every other scalar
+ * takes the real part converted to the destination form. Sets
+ * expr.is_float for a floating destination. */
+int zc_complex_to_scalar(ZeroCCCompiler *c, int addr, const TypeInfo *src_ti,
+                         bool dst_is_fp, bool dst_is_bool,
+                         size_t dst_size, bool dst_unsigned);
 
 #endif /* ZERO_CC_PARSER_AST_LOWERING_INTERNAL_H */

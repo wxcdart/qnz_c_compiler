@@ -569,6 +569,15 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     if (underlying != 0) {
                         TypeInfo *ur = promote_binary(underlying, lt, rt, ctx->perm_arena, NULL);
                         if (ur) check_t = ur;
+                        else if (lt->kind == TYPE_KIND_COMPLEX ||
+                                 rt->kind == TYPE_KIND_COMPLEX) {
+                            /* Bitwise/modulo/shift compound assignment on a
+                             * complex operand is a constraint violation
+                             * (only += -= *= /= are defined). */
+                            sem_node_error(ctx, node,
+                                "incompatible types in compound assignment: "
+                                "invalid operands to binary operator with complex");
+                        }
                     }
                 }
                 if (!type_compatible_assign(lt, check_t)) {
@@ -592,7 +601,8 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
              * because decl_eval_node re-stamps via expr_handle_ternary).
              * Mirrors expr_handle_ternary in semantic/expr.c. */
             if (then_t && else_t) {
-                if (type_is_arithmetic(then_t) && type_is_arithmetic(else_t)) {
+                if ((type_is_arithmetic(then_t) || then_t->kind == TYPE_KIND_COMPLEX) &&
+                    (type_is_arithmetic(else_t) || else_t->kind == TYPE_KIND_COMPLEX)) {
                     res = type_common_arithmetic_type(ctx->perm_arena, then_t, else_t);
                 } else if (type_is_compatible(then_t, else_t)) {
                     res = then_t;

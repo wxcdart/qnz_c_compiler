@@ -202,7 +202,9 @@
         "bad-member-base"
       ],
       "gcc_error_count": 1,
-      "gcc_categories": []
+      "gcc_categories": [
+        "bad-member-base"
+      ]
     },
     "18_undeclared_intrinsic": {
       "expect_rc_zero": false,
@@ -214,6 +216,15 @@
       "gcc_categories": [
         "incompatible-types"
       ]
+    },
+    "19_complex_bitwise_compound": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 1,
+      "zerocc_categories": [
+        "incompatible-types"
+      ],
+      "gcc_error_count": 1,
+      "gcc_categories": []
     }
   }
 }

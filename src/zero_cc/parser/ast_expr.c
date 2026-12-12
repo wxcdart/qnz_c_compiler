@@ -19,7 +19,6 @@
 
 
 
-
 /* Forward declaration for statement parsing */
 ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemContext *ctx);
 
@@ -296,6 +295,7 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         sz = lsz ? lsz : 4;
                         adv = 1;
                     }
+                    if (tgt.val_type.is_complex && tgt.local_leaf == 0 && zc_init_expr_is_complex(c, arena, elem)) { off = tgt.abs_off; sz = 8; adv = 2; } /* complex fills both leaves */
                     if (sz > 8) sz = 8;
                     if (sz == 0) sz = 4;
                     /* Sprint 450: the stamped access width must cover

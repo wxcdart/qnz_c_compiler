@@ -7,6 +7,78 @@
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
 
+/* True when the leaf at byte offset `off` of aggregate `t` is _Complex. */
+static bool zc_type_offset_is_complex(const ZeroCCType *t, size_t off) {
+    if (!t) return false;
+    if (t->is_complex) return true;
+    if (t->tag == TYPE_ARRAY && t->base) {
+        size_t el_sz = t->base->size ? t->base->size : 4;
+        return zc_type_offset_is_complex(t->base, el_sz ? (off % el_sz) : 0);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (off >= m->offset && off < m->offset + m->size) {
+                if (m->is_complex) return true;
+                if (m->tag == TYPE_ARRAY && m->base)
+                    return zc_type_offset_is_complex(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
+                    return zc_type_offset_is_complex(m->base, off - m->offset);
+                return false;
+            }
+        }
+    }
+    return false;
+}
+
+/* Element size of the _Complex leaf at byte offset `off`, or 0. */
+static size_t zc_type_offset_complex_esz(const ZeroCCType *t, size_t off) {
+    if (!t) return 0;
+    if (t->is_complex) return t->base ? t->base->size : 8;
+    if (t->tag == TYPE_ARRAY && t->base) {
+        size_t el_sz = t->base->size ? t->base->size : 4;
+        return zc_type_offset_complex_esz(t->base, el_sz ? (off % el_sz) : 0);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (off >= m->offset && off < m->offset + m->size) {
+                if (m->is_complex) return m->base ? m->base->size : 8;
+                if (m->tag == TYPE_ARRAY && m->base)
+                    return zc_type_offset_complex_esz(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
+                    return zc_type_offset_complex_esz(m->base, off - m->offset);
+                return 0;
+            }
+        }
+    }
+    return 0;
+}
+
+/* True when the scalar leaf at byte offset `off` of aggregate `t` is _Bool. */
+static bool zc_type_offset_is_bool(const ZeroCCType *t, size_t off) {
+    if (!t) return false;
+    if (t->tag == TYPE_BOOL) return true;
+    if (t->tag == TYPE_ARRAY && t->base) {
+        size_t el_sz = t->base->size ? t->base->size : 4;
+        return zc_type_offset_is_bool(t->base, el_sz ? (off % el_sz) : 0);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (off >= m->offset && off < m->offset + m->size) {
+                if (m->tag == TYPE_BOOL) return true;
+                if (m->tag == TYPE_ARRAY && m->base)
+                    return zc_type_offset_is_bool(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
+                    return zc_type_offset_is_bool(m->base, off - m->offset);
+                return false;
+            }
+        }
+    }
+    return false;
+}
+
 int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
     (void)ref;
     (void)arena;
@@ -361,6 +433,109 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     continue;
                 }
                 bool abs_is_float = zc_type_offset_is_float(&sym->type, abs_off);
+                {
+                    /* Complex initializer element: the value is
+                     * address-form. A complex leaf takes both parts
+                     * (converted); a scalar leaf takes the conversion
+                     * (real part / either-part-nonzero for _Bool). A
+                     * scalar into a complex leaf becomes (value, 0).
+                     * The generic path converted the object address. */
+                    TypeInfo *elem_ti_cx = ast_node_get_typeinfo(c, elem_node);
+                    bool elem_cx = elem_ti_cx && elem_ti_cx->kind == TYPE_KIND_COMPLEX;
+                    bool leaf_cx = zc_type_offset_is_complex(&sym->type, abs_off);
+                    if (leaf_cx) {
+                        size_t dst_esz = zc_type_offset_complex_esz(&sym->type, abs_off);
+                        if (dst_esz == 0) dst_esz = abs_sz / 2;
+                        if (dst_esz == 0) dst_esz = 8;
+                        int rh, li;
+                        if (elem_cx) {
+                            const TypeInfo *el = elem_ti_cx->details.array.base;
+                            size_t src_esz = el ? type_size(el) : 8;
+                            bool src_fp = el ? type_is_floating(el) : true;
+                            rh = zc_alloc_temp(c); li = zc_alloc_temp(c);
+                            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)src_esz);
+                            int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, val_temp, o2);
+                            if (src_fp) {
+                                if (src_esz == 4) {
+                                    ir_emit_vloadss(c, rh, (uint32_t)val_temp);
+                                    ir_emit_vloadss(c, li, (uint32_t)a2);
+                                } else {
+                                    ir_emit_vloadsd(c, rh, (uint32_t)val_temp);
+                                    ir_emit_vloadsd(c, li, (uint32_t)a2);
+                                }
+                            } else {
+                                if (src_esz == 1) { ir_emit_load_byte(c, rh, val_temp); ir_emit_load_byte(c, li, a2); }
+                                else if (src_esz == 2) { ir_emit_load_16(c, rh, val_temp); ir_emit_load_16(c, li, a2); }
+                                else if (src_esz == 4) { ir_emit_load_32(c, rh, val_temp); ir_emit_load_32(c, li, a2); }
+                                else { ir_emit_deref(c, rh, val_temp); ir_emit_deref(c, li, a2); }
+                                if (el) { lower_extend_narrow(c, rh, el); lower_extend_narrow(c, li, el); }
+                            }
+                            if (src_fp && !abs_is_float) {
+                                int irh = zc_alloc_temp(c), ili = zc_alloc_temp(c);
+                                ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = irh,
+                                                   .temp_src1 = rh, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                                ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = ili,
+                                                   .temp_src1 = li, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                                rh = irh; li = ili;
+                            } else if (!src_fp && abs_is_float) {
+                                int frh = zc_alloc_temp(c), fli = zc_alloc_temp(c);
+                                ir_emit_cvtsi2sd(c, (uint32_t)frh, (uint32_t)rh);
+                                ir_emit_cvtsi2sd(c, (uint32_t)fli, (uint32_t)li);
+                                rh = frh; li = fli;
+                            }
+                        } else if (c->expr.is_float) {
+                            rh = val_temp;
+                            li = zc_alloc_temp(c);
+                            ir_emit_fmov_imm(c, (uint32_t)li,
+                                             (int64_t)zc_rodata_double_offset(c, 0.0));
+                            if (!abs_is_float) {
+                                int irh = zc_alloc_temp(c);
+                                ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = irh,
+                                                   .temp_src1 = rh, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                                rh = irh;
+                                ir_emit_mov_imm(c, li, 0);
+                            }
+                        } else {
+                            rh = val_temp;
+                            li = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, li, 0);
+                            if (abs_is_float) {
+                                int frh = zc_alloc_temp(c);
+                                ir_emit_cvtsi2sd(c, (uint32_t)frh, (uint32_t)rh);
+                                rh = frh;
+                                ir_emit_fmov_imm(c, (uint32_t)li,
+                                                 (int64_t)zc_rodata_double_offset(c, 0.0));
+                            }
+                        }
+                        int dst_addr = zc_alloc_temp(c);
+                        ir_emit_lea(c, dst_addr, TEMP_NONE, abs_store_off);
+                        int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)dst_esz);
+                        int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, dst_addr, o2);
+                        if (abs_is_float) {
+                            if (dst_esz == 4) {
+                                ir_emit_vstoress(c, (uint32_t)dst_addr, (uint32_t)rh);
+                                ir_emit_vstoress(c, (uint32_t)a2, (uint32_t)li);
+                            } else {
+                                ir_emit_vstoresd(c, (uint32_t)dst_addr, (uint32_t)rh);
+                                ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)li);
+                            }
+                        } else {
+                            if (dst_esz == 1) { ir_emit_store_byte(c, rh, dst_addr); ir_emit_store_byte(c, li, a2); }
+                            else if (dst_esz == 2) { ir_emit_store_16(c, rh, dst_addr); ir_emit_store_16(c, li, a2); }
+                            else if (dst_esz == 4) { ir_emit_store_32(c, rh, dst_addr); ir_emit_store_32(c, li, a2); }
+                            else { ir_emit_store_64(c, rh, dst_addr); ir_emit_store_64(c, li, a2); }
+                        }
+                        c->expr.is_float = 0;
+                        cur_ref = elem_node->next;
+                        continue;
+                    }
+                    if (elem_cx) {
+                        val_temp = zc_complex_to_scalar(
+                            c, val_temp, elem_ti_cx, abs_is_float,
+                            zc_type_offset_is_bool(&sym->type, abs_off),
+                            abs_sz, false);
+                    }
+                }
                 if (abs_is_float && !c->expr.is_float) {
                     val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), abs_sz == 4);
                 } else if (!abs_is_float && c->expr.is_float) {

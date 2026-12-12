@@ -21,6 +21,75 @@
 #include "zero_cc/parser/definitions.h"
 #include "zero_cc/parser/decl_local.h"
 
+ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name);
+
+/* Best-effort parse-time _Complex expression test, for brace-init leaf
+ * accounting: a complex value initializing a complex leaf consumes both
+ * scalar leaves (re, im), where two scalar values would fill them one
+ * at a time. Covers the shapes whose type is known at parse time. */
+bool zc_init_expr_is_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+    ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
+    if (!n) return false;
+    switch (n->tag) {
+        case NODE_IDENT: {
+            if (!n->s.str) return false;
+            ZeroCCSym *sym = zero_cc_find_local(c, n->s.str);
+            if (sym) return zero_cc_type_is_complex(&sym->type);
+            ZeroCCGlobalVar *gv = find_global_var(c, n->s.str);
+            return gv && zero_cc_type_is_complex(&gv->type);
+        }
+        case NODE_BINOP:
+            return zc_init_expr_is_complex(c, arena, n->left) ||
+                   zc_init_expr_is_complex(c, arena, n->right);
+        case NODE_UNOP:
+            if (n->aux.op == TK_AMP || n->aux.op == TK_STAR || n->aux.op == '!') return false;
+            return zc_init_expr_is_complex(c, arena, n->left);
+        case NODE_TERNARY:
+            return zc_init_expr_is_complex(c, arena, n->right) ||
+                   zc_init_expr_is_complex(c, arena, (ASTRef)n->aux.alt);
+        case NODE_CALL: {
+            ZeroCCASTNode *callee = zero_cc_ast_get(arena, n->left);
+            if (callee && callee->tag == NODE_IDENT && callee->s.str) {
+                ZeroCCFunction *fn = zero_cc_resolve_callee(c, callee->s.str);
+                if (fn) return zero_cc_type_is_complex(&fn->return_type);
+            }
+            return false;
+        }
+        case NODE_INDEX: {
+            ZeroCCASTNode *base = zero_cc_ast_get(arena, n->left);
+            if (base && base->tag == NODE_IDENT && base->s.str) {
+                ZeroCCSym *sym = zero_cc_find_local(c, base->s.str);
+                if (sym && sym->type.base) return zero_cc_type_is_complex(sym->type.base);
+                ZeroCCGlobalVar *gv = find_global_var(c, base->s.str);
+                if (gv && gv->type.base) return zero_cc_type_is_complex(gv->type.base);
+            }
+            return false;
+        }
+        case NODE_MEMBER: {
+            ZeroCCASTNode *base = zero_cc_ast_get(arena, n->left);
+            const ZeroCCType *bt = NULL;
+            if (base && base->tag == NODE_IDENT && base->s.str) {
+                ZeroCCSym *sym = zero_cc_find_local(c, base->s.str);
+                if (sym) bt = &sym->type;
+                else {
+                    ZeroCCGlobalVar *gv = find_global_var(c, base->s.str);
+                    if (gv) bt = &gv->type;
+                }
+            }
+            if (bt && bt->tag == TYPE_PTR && bt->base) bt = bt->base;
+            if (bt && (bt->tag == TYPE_STRUCT || bt->tag == TYPE_UNION) && n->s.str) {
+                for (size_t i = 0; i < bt->member_count; i++) {
+                    if (strcmp(bt->members[i].name, n->s.str) == 0)
+                        return bt->members[i].is_complex;
+                }
+            }
+            return false;
+        }
+        default:
+            return false;
+    }
+}
+
 /* Measure (WITHOUT consuming tokens) the byte size of an unsized-array
  * initializer so the array can be fully sized (stack slot + data
  * reservation) BEFORE zero_cc_add_local / zero_cc_static_local_register.

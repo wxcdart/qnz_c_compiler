@@ -61,6 +61,52 @@ int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_
     return res;
 }
 
+int zc_complex_to_scalar(ZeroCCCompiler *c, int addr, const TypeInfo *src_ti,
+                         bool dst_is_fp, bool dst_is_bool,
+                         size_t dst_size, bool dst_unsigned) {
+    if (dst_is_bool) return zc_lower_complex_truth(c, src_ti, addr);
+    const TypeInfo *cbase = src_ti ? src_ti->details.array.base : NULL;
+    size_t esz = cbase ? type_size(cbase) : 8;
+    bool is_fp = cbase ? type_is_floating(cbase) : true;
+    if (!is_fp && esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 4;
+    zc_reject_wide_complex_op32(c, is_fp, esz);
+    int rh = zc_alloc_temp(c);
+    if (is_fp) {
+        if (esz == 4) ir_emit_vloadss(c, rh, (uint32_t)addr);
+        else ir_emit_vloadsd(c, rh, (uint32_t)addr);
+    } else {
+        if (esz == 1) ir_emit_load_byte(c, rh, addr);
+        else if (esz == 2) ir_emit_load_16(c, rh, addr);
+        else if (esz == 4) ir_emit_load_32(c, rh, addr);
+        else ir_emit_deref(c, rh, addr);
+        if (cbase) lower_extend_narrow(c, rh, cbase);
+    }
+    if (dst_is_fp) {
+        if (!is_fp) {
+            int f = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)f, (uint32_t)rh);
+            rh = f;
+        }
+        c->expr.is_float = 1;
+        c->expr.is_64 = 0;
+        return rh;
+    }
+    if (is_fp) {
+        int it = zc_alloc_temp(c);
+        ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = it,
+                           .temp_src1 = rh, .temp_src2 = TEMP_NONE,
+                           .imm = 0, .label_idx = 0});
+        rh = it;
+    }
+    if (dst_size > 0 && dst_size < 8) {
+        if (dst_unsigned) ir_emit_zext(c, rh, (int)dst_size);
+        else ir_emit_sext(c, rh, (int)dst_size);
+    }
+    c->expr.is_float = 0;
+    c->expr.is_64 = (dst_size == 8 && zc_target_is_32bit(c)) ? 1 : 0;
+    return rh;
+}
+
 /* Logical AND (&&) / OR (||): C99 6.5.13/6.5.14 short-circuit
  * evaluation. The right operand is evaluated ONLY if the left
  * operand does not determine the result (`p && *p` must not

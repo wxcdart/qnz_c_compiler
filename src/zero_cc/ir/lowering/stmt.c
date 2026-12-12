@@ -1294,6 +1294,19 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         }
         int result_temp = lower_expr(c, arena, node->left);
         int result_is128 = c->expr.is_128;  /* GNU __int128 (Sprint 109) */
+        if (sym && !zero_cc_type_is_complex(&sym->type) && node->left != AST_NULL) {
+            /* Complex source, scalar local: convert before the cascade
+             * reads the object's address as the value. */
+            ZeroCCASTNode *init_nc = zero_cc_ast_get(arena, node->left);
+            TypeInfo *init_tic = init_nc ? ast_node_get_typeinfo(c, init_nc) : NULL;
+            if (init_tic && init_tic->kind == TYPE_KIND_COMPLEX) {
+                result_temp = zc_complex_to_scalar(c, result_temp, init_tic,
+                    sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE,
+                    sym->type.tag == TYPE_BOOL, sym->type.size,
+                    zero_cc_type_is_unsigned(&sym->type));
+                result_is128 = 0;
+            }
+        }
         if (zc_f128_active(c) && sym && !sym->type.is_float128 &&
             !zero_cc_type_is_complex(&sym->type) && node->left != AST_NULL) {
             /* Quad source, non-quad local: convert the address-form
@@ -1872,6 +1885,21 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         if (node && node->left != AST_NULL) {
             ZcExprVal rv = lower_expr_val(c, arena, node->left);
             int res = rv.temp;
+            if (res != TEMP_NONE &&
+                !zero_cc_type_is_complex(&c->lowering.inlining.return_type)) {
+                ZeroCCASTNode *recx = zero_cc_ast_get(arena, node->left);
+                TypeInfo *recx_ti = recx ? ast_node_get_typeinfo(c, recx) : NULL;
+                if (recx_ti && recx_ti->kind == TYPE_KIND_COMPLEX) {
+                    res = zc_complex_to_scalar(c, res, recx_ti,
+                        c->lowering.inlining.return_type.tag == TYPE_FLOAT ||
+                        c->lowering.inlining.return_type.tag == TYPE_DOUBLE ||
+                        c->lowering.inlining.return_type.is_long_double,
+                        c->lowering.inlining.return_type.tag == TYPE_BOOL,
+                        c->lowering.inlining.return_type.size,
+                        zero_cc_type_is_unsigned(&c->lowering.inlining.return_type));
+                    rv.is_float = c->expr.is_float != 0;
+                }
+            }
             if (zc_f128_active(c) && res != TEMP_NONE &&
                 !c->lowering.inlining.return_type.is_float128) {
                 /* Quad source, non-quad inlined return type: convert
@@ -2317,64 +2345,33 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             return;
         }
 
-        if (sym && zero_cc_type_is_complex(&sym->type)) {
-            /* C99 6.8.6.4: return complex value in a scalar-returning function */
-            bool sym_cx_is_fp = (sym->type.base &&
-                                 (sym->type.base->tag == TYPE_FLOAT ||
-                                  sym->type.base->tag == TYPE_DOUBLE ||
-                                  sym->type.base->is_long_double));
-            int32_t cesz2 = (sym->type.base && sym->type.base->size > 0) ? sym->type.base->size : 8;
-            int caddr2 = zc_alloc_temp(c);
-            ir_emit_lea(c, caddr2, BE(c)->fp_reg, -sym->stack_offset);
-
-            bool ret_float = (cur_fn2 &&
-                              (cur_fn2->return_type.tag == TYPE_FLOAT ||
-                               cur_fn2->return_type.tag == TYPE_DOUBLE ||
-                               cur_fn2->return_type.is_long_double));
-            if (sym_cx_is_fp) {
-                int rt = zc_alloc_temp(c);
-                if (cesz2 == 4) {
-                    ir_emit_vloadss(c, (uint32_t)rt, (uint32_t)caddr2);
-                } else {
-                    ir_emit_fload(c, rt, TEMP_NONE, -sym->stack_offset);
-                }
-                if (ret_float) {
-                    /* Sprint 115m: a `float` return narrows the real part to
-                     * the ABI float pattern in the low 32 of xmm0. */
-                    if (cur_fn2->return_type.tag == TYPE_FLOAT) {
-                        ir_emit_cvtsd2ss(c, (uint32_t)VREG_F0, (uint32_t)rt);
-                    } else {
-                        ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)rt);
-                    }
+        {
+            /* C99 6.8.6.4: complex value returned from a scalar function:
+             * convert the address-form object (was ident-only, so
+             * `return vr + vi*I;` returned the object's address). */
+            TypeInfo *ret_ti_cx = ret_expr ? ast_node_get_typeinfo(c, ret_expr) : NULL;
+            if (cur_fn2 && ret_ti_cx && ret_ti_cx->kind == TYPE_KIND_COMPLEX &&
+                !zero_cc_type_is_complex(&cur_fn2->return_type)) {
+                int caddr = lower_expr(c, arena, node->left);
+                bool ret_fp = cur_fn2->return_type.tag == TYPE_FLOAT ||
+                              cur_fn2->return_type.tag == TYPE_DOUBLE ||
+                              cur_fn2->return_type.is_long_double;
+                int conv = zc_complex_to_scalar(c, caddr, ret_ti_cx, ret_fp,
+                    cur_fn2->return_type.tag == TYPE_BOOL, cur_fn2->return_type.size,
+                    zero_cc_type_is_unsigned(&cur_fn2->return_type));
+                if (ret_fp) {
+                    if (cur_fn2->return_type.tag == TYPE_FLOAT)
+                        ir_emit_cvtsd2ss(c, (uint32_t)VREG_F0, (uint32_t)conv);
+                    else
+                        ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)conv);
                     c->expr.is_float = 1;
                 } else {
-                    ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = VREG_0,
-                        .temp_src1 = rt, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                    ir_emit_mov_reg(c, VREG_0, conv);
                     c->expr.is_float = 0;
                 }
-            } else {
-                int rt = zc_alloc_temp(c);
-                if (cesz2 == 1) ir_emit_load_byte(c, rt, caddr2);
-                else if (cesz2 == 2) ir_emit_load_16(c, rt, caddr2);
-                else if (cesz2 == 4) ir_emit_load_32(c, rt, caddr2);
-                else ir_emit_deref(c, rt, caddr2);
-
-                if (ret_float) {
-                    if (cur_fn2->return_type.tag == TYPE_FLOAT)
-                        ir_emit_cvttsd2ss(c, (uint32_t)VREG_F0, (uint32_t)VREG_F0);
-                    else
-                        ir_emit_cvtsi2sd(c, (uint32_t)VREG_F0, (uint32_t)rt);
-                    if (cur_fn2->return_type.tag != TYPE_FLOAT)
-                        c->expr.is_float = 1;
-                    else
-                        c->expr.is_float = 0;
-                } else {
-                    ir_emit_mov_reg(c, VREG_0, rt);
-                    c->expr.is_float = 0;
-                }
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
             }
-            ir_emit_jmp(c, c->lowering.epilogue_label);
-            return;
         }
 
         if (sym && (zero_cc_type_is_struct_or_union(&sym->type) || zero_cc_type_is_vector(&sym->type))) {

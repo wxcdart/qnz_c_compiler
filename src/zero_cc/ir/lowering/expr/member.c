@@ -55,7 +55,10 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
          * part as the "value" and drop the imaginary half. */
         if (member_ti && member_ti->kind == TYPE_KIND_COMPLEX) {
             int cx_addr = zero_cc_lower_lvalue_addr(c, arena, ref);
-            if (cx_addr != TEMP_NONE) return cx_addr;
+            if (cx_addr != TEMP_NONE) {
+                c->expr.is_float = 0;
+                return cx_addr;
+            }
         }
         /* A __float128 member (quad model) is an address-form value,
          * like a complex member. */
