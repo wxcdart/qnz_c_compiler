@@ -749,6 +749,38 @@ def main():
         check(f"loop_idiom_jit_{level[1:]}", rc == 0 and out == expected,
               f"rc={rc} out={out!r} err={err!r}")
 
+    # Sprint 525: unsigned relational compares fuse to a direct branch on
+    # every target - no setb/cset/sltu materialization for the selu shape.
+    with tempfile.TemporaryDirectory(prefix="zc_ufuse_") as tmp:
+        source = os.path.join(tmp, "ufuse.c")
+        open(source, "w").write(
+            "__attribute__((noinline)) int f(unsigned a, unsigned b) {\n"
+            "    if (a < b) return 1;\n"
+            "    if (a <= b) return 2;\n"
+            "    if (a > b) return 3;\n"
+            "    return 4;\n"
+            "}\n")
+        assembly = os.path.join(tmp, "ufuse.s")
+        # (fused branch mnemonic present, materialization absent)
+        shapes = {
+            "x86-64": (("jae", "ja", "jbe"), ("setb", "setbe", "seta")),
+            "aarch64": (("b.hs", "b.hi", "b.ls"), ("cset",)),
+            "aarch32": (("bcs", "bhi", "bls"), ("movcc", "movls", "movhi")),
+            "riscv64": (("bleu", "bgeu", "bgtu"), ("sltu",)),
+            "riscv32": (("bleu", "bgeu", "bgtu"), ("sltu",)),
+        }
+        ok = True
+        for target, (want, banned) in shapes.items():
+            rc, _, _ = run_zerocc(["--target", target, "-O2", "-S", source, "-o", assembly])
+            if rc != 0:
+                ok = False
+                break
+            with open(assembly) as fh:
+                text = fh.read()
+            ok &= all(w in text for w in want)
+            ok &= all(b not in text for b in banned)
+        check("unsigned_fuse_shape", ok, "unsigned compare not fused to direct branch")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

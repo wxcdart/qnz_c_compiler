@@ -779,6 +779,20 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                     case 3: if (BE(c)->core.emit_jge_asm) BE(c)->core.emit_jge_asm(c, lbl_buf, out); break;
                     case 4: if (BE(c)->core.emit_jeq_asm) BE(c)->core.emit_jeq_asm(c, lbl_buf, out); break;
                     case 5: if (BE(c)->core.emit_jne_asm) BE(c)->core.emit_jne_asm(c, lbl_buf, out); break;
+                    default: { /* Sprint 525: unsigned 6-9, no backend hook */
+                        static const char *cc[4][4] = {{"jb","jbe","ja","jae"},
+                            {"b.lo","b.ls","b.hi","b.hs"}, {"bcc","bls","bhi","bcs"},
+                            {"bltu","bleu","bgtu","bgeu"}};
+                        int u = instr->cond - 6;
+                        int t = (c->tgt.isa == ISA_AARCH64) ? 1 : (c->tgt.isa == ISA_AARCH32) ? 2
+                              : (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) ? 3 : 0;
+                        if (u < 0 || u > 3) break;
+                        if (t == 3) fprintf(out, "\t%s\t%s, %s, %s\n", cc[t][u],
+                            BE(c)->core.get_hw_reg_name(phys_src1),
+                            BE(c)->core.get_hw_reg_name(phys_src2), lbl_buf);
+                        else fprintf(out, "\t%s\t%s\n", cc[t][u], lbl_buf);
+                        break;
+                    }
                 }
             }
             return;

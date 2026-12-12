@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-10T14:33:55Z
+timestamp: 2026-12-12T20:25:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -394,6 +394,7 @@ Differential testing under QEMU exposed several immediate-encoding and relocatio
   - `cond_set CC_NE`: `sltu dst, zero, dst` (`snez`).
   - `lnot`: `sltiu dst, src, 1` (`seqz`).
   - `jle` / `jcond CC_LE`: `bge src2, src1` (swapping source registers because RISC-V lacks a dedicated `ble`).
+  - Sprint 525: unsigned relational codes 6-9 fuse too (Sprint 491 covered signed 0-5 only, so `size_t`-bounded loops materialized setb/test/branch). Invert table extends within the unsigned set (below <-> above-or-equal, below-or-equal <-> above); FP compares remapped to 6-9 on x86 (C12) stay excluded by the fusion register-class check, and the preceding integer CMP clears `aarch64_last_cmp_fp`. MC forms: x86 `jb/jbe/ja/jae` (0x82/0x86/0x87/0x83), AArch64 `b.lo/b.ls/b.hi/b.hs`, AArch32 already mapped 6-9 to CC/LS/HI/CS, RISC-V inverted-skip `bgeu/bltu` forms. Text twin prints the unsigned mnemonic in `ir/asm_emitter.c` (no backend hook carries it). 64-bit compares on 32-bit targets do not fuse: they materialize the predicate via the pair path (`cmp64_bool`/`emit_64_pred`), never a CMP+COND_SET adjacency. Regression: `test/isa_qemu/63_cmp_branch_fuse.c` (size_t loop, pointer, immediate, unsigned multi-use) plus driver `unsigned_fuse_shape` assembly check on all five targets.
   - Sprint 491: JCOND now has a producer (post-regalloc CMP+COND_SET+JE/JNE fusion); the RISC-V emitters materialize a single inverted branch over a patched `jal` from the recorded compare operands, so fused code is one conditional branch instead of `sltiu`/`xori`/`beqz`. On x86-64 the `emit_jcond` opcode table had JLE/JGE swapped (unreachable before this sprint); fixed to `0x8C/0x8E/0x8F/0x8D/0x84/0x85`.
 
 ## Immediate-Form ALU/CMP Emitters (Sprint 492)

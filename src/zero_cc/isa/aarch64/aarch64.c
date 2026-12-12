@@ -481,26 +481,20 @@ static void aarch64_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
     arm64_emit_u32(c, cset_encodings[cond] | (dst & 0x1F));
 }
 
-/* Unified conditional jump based on IR condition code
- * IR condition codes map directly to B.cond bits [3:0]:
- *   CC_LT = 0 -> b.lt (0xB)
- *   CC_LE = 1 -> b.le (0xD)
- *   CC_GT = 2 -> b.gt (0xC)
- *   CC_GE = 3 -> b.ge (0xA)
- *   CC_EQ = 4 -> b.eq (0x0)
- *   CC_NE = 5 -> b.ne (0x1)
- */
+/* Unified conditional jump: IR cond -> B.cond bits [3:0] (lt/le/gt/ge/eq/ne
+ * = B/D/C/A/0/1; unsigned 6-9 = lo/ls/hi/hs = 3/9/8/2; fusion never
+ * produces FP JCOND, so 6-9 are integer unsigned here). */
 static size_t aarch64_emit_jcond(ZeroCCCompiler *c, int cond, const char *label) {
     static const uint32_t b_cond_encodings[] = {
-        0x5400000B,  /* CC_LT: b.lt */
-        0x5400000D,  /* CC_LE: b.le */
-        0x5400000C,  /* CC_GT: b.gt */
-        0x5400000A,  /* CC_GE: b.ge */
+        0x5400000B, 0x5400000D,  /* CC_LT: b.lt, CC_LE: b.le */
+        0x5400000C, 0x5400000A,  /* CC_GT: b.gt, CC_GE: b.ge */
         0x54000000,  /* CC_EQ: b.eq */
         0x54000001,  /* CC_NE: b.ne */
+        0x54000003, 0x54000009,  /* unsigned <: b.lo, <=: b.ls */
+        0x54000008, 0x54000002,  /* unsigned >: b.hi, >=: b.hs */
     };
 
-    if (cond < 0 || cond > 5) {
+    if (cond < 0 || cond > 9) {
         fprintf(stderr, "Invalid condition code: %d\n", cond);
         abort();
     }

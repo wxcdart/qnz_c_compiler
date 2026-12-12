@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-12T19:52:08Z
+timestamp: 2026-12-12T20:25:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2742,3 +2742,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-12: Sprint 493 (runtime Bool casts and scalar-replaced members)
 - Updated [frontend-and-types.md](./frontend-and-types.md): route explicit FP and complex casts through truth conversion, normalize integer complex results, and write complex-to-scalar assignments to the correct scalar-replacement home. Regression includes signed zero, NaN, the long-double layout and both Bool and signed int members.
+## 2026-12-12 — Updated `isa-backends.md`
+- Sprint 525 unsigned relational compare fusion

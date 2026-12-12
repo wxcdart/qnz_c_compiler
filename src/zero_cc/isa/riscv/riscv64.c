@@ -913,20 +913,7 @@ static void riscv64_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
     }
 }
 
-/* jcond cond, label - conditional jump based on condition code
- * IR condition codes: CC_LT=0, CC_LE=1, CC_GT=2, CC_GE=3, CC_EQ=4, CC_NE=5
- *
- * For RISC-V, we use Bcc instructions with the operands from the previous CMP.
- * The CMP instruction stores the operands in c->lowering.cmp_src1/2.
- *
- * Condition code mapping:
- * - CC_LT: blt src1, src2, label
- * - CC_LE: ble src1, src2, label
- * - CC_GT: bgt src1, src2, label
- * - CC_GE: bge src1, src2, label
- * - CC_EQ: beq src1, src2, label
- * - CC_NE: bne src1, src2, label
- */
+/* jcond: Bcc on the previous CMP's recorded operands (cmp_src1/2). */
 /* jcond cond, label - conditional jump on the last CMP's operands. The
  * patch position points at the emitted branch; the FP form needs a
  * predicate materialization first, so the branch is the second insn. */
@@ -948,6 +935,8 @@ static size_t riscv64_emit_jcond(ZeroCCCompiler *c, int cond, const char *label)
         case 2:  riscv_emit_u32(c, rv64_B(src2, src1, 5, 8)); break;  /* bgt -> bge b, a, +8 */
         case 3:  riscv_emit_u32(c, rv64_B(src1, src2, 4, 8)); break;  /* bge -> blt a, b, +8 */
         case 4:  riscv_emit_u32(c, rv64_B(src1, src2, 1, 8)); break;  /* beq -> bne a, b, +8 */
+        case 6: case 9: riscv_emit_u32(c, rv64_B(src1, src2, cond == 6 ? 7 : 6, 8)); break; /* bltu/bgeu */
+        case 7: case 8: riscv_emit_u32(c, rv64_B(src2, src1, cond == 7 ? 6 : 7, 8)); break; /* bleu/bgtu */
         default: riscv_emit_u32(c, rv64_B(src1, src2, 0, 8)); break;  /* bne -> beq a, b, +8 */
     }
     size_t patch_pos = me_get_offset(c);

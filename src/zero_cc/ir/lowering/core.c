@@ -1718,16 +1718,16 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
     }
 
-    /* Sprint 491 (S-C): fuse CMP + COND_SET + test-and-branch into
-     * CMP + JCOND after regalloc and the last optimizer round, so no
-     * pass ever sees OP_JCOND and loop matchers keep JE/JNE shapes.
-     * FP compares are excluded by register class (x86 C12 remap keys
+    /* Sprint 491 (S-C) + 525: fuse CMP + COND_SET + test-and-branch into CMP + JCOND
+     * after regalloc and the last optimizer round, so no
+     * pass ever sees OP_JCOND and loop matchers keep JE/JNE shapes. FP compares are excluded by register class (x86 C12 remap keys
      * on the COND_SET); strict adjacency (skipping NOP/DEAD is exact)
      * keeps flags and RISC-V recorded operands valid at the jump.
      * The CMP stays for flags/recorded operands; COND_SET is killed;
      * JCOND carries the compare operands for the text-asm twin. */
     {
-        static const uint8_t invert_cc[6] = { CC_GE, CC_GT, CC_LE, CC_LT, CC_NE, CC_EQ };
+        /* Unsigned 6-9 invert within their set (FP remaps excluded below). */
+        static const uint8_t invert_cc[10] = {CC_GE, CC_GT, CC_LE, CC_LT, CC_NE, CC_EQ, CC_FLT_GE, CC_FLT_GT, CC_FLT_LE, CC_FLT_LT};
         size_t irn = ir_get_count(c);
         size_t fused = 0;
         /* Sprint 523: boolean-dies-at-branch is proven by reaching-use
@@ -1739,7 +1739,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             while (j < irn && (ir_get(c, j)->op == OP_NOP || ir_get(c, j)->op == OP_DEAD)) j++;
             if (j >= irn) break;
             Instr *cs = ir_get(c, j);
-            if (cs->op != OP_COND_SET || cs->cond > 5) continue;
+            if (cs->op != OP_COND_SET || cs->cond > 9) continue;
             RegClass fc1 = regalloc_get_class_for_temp(&c->regalloc, cmp->temp_src1);
             RegClass fc2 = regalloc_get_class_for_temp(&c->regalloc, cmp->temp_src2);
             if (fc1 == REG_CLASS_XMM || fc1 == REG_CLASS_VEC ||
