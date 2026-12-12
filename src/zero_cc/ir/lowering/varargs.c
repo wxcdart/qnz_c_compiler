@@ -522,6 +522,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                          * 8-byte pattern in object layout. */
                         zc_va_read_unit(c, ap_addr, true, rv);
                         ir_emit_store_64(c, rv, obj);
+                    } else if (!el_fp && csz <= 8 && !zc_target_is_32bit(c)) {
+                        /* The caller packs both halves into one GP slot.
+                         * A separate store at +el_sz would overwrite imag. */
+                        zc_va_read_unit(c, ap_addr, false, rv);
+                        ir_emit_store_64(c, rv, obj);
                     } else {
                         int iv = zc_alloc_temp(c);
                         zc_va_read_unit(c, ap_addr, el_fp, rv);
