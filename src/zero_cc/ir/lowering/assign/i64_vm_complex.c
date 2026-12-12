@@ -832,7 +832,10 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
 
                 int target_off = TEMP_NONE; /* local slot offset if LHS ident */
                 int target_addr = TEMP_NONE;
-                if (cx_lsym && left_node->tag == NODE_IDENT) {
+                int member_off = !lhs_cx ? zero_cc_sroa_member_offset(c, arena, node->left) : TEMP_NONE;
+                if (member_off != TEMP_NONE) {
+                    target_off = member_off;
+                } else if (cx_lsym && left_node->tag == NODE_IDENT) {
                     target_off = cx_lsym->stack_offset;
                 } else if (left_node && left_node->tag == NODE_UNOP &&
                            (left_node->aux.op == '*' || left_node->aux.op == TK_STAR)) {
@@ -996,6 +999,13 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             *res = mres;
                             return true;
                         }
+                    }
+                    if (member_off != TEMP_NONE) {
+                        /* Match the normal SROA member store and load width. */
+                        if (dst_fp) ir_emit_fstore(c, (uint32_t)stored, TEMP_NONE, -member_off);
+                        else ir_emit_store(c, stored, BE(c)->fp_reg, -member_off);
+                        *res = stored;
+                        return true;
                     }
                     if (target_off != TEMP_NONE) {
                         int sa = zc_alloc_temp(c);

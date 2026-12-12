@@ -200,14 +200,9 @@ int lower_member_chain_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
     return addr;
 }
 
-/* Lvalue address honoring SROA: a member of a non-escaping local
- * struct lives in the member's own SROA slot, not at base+offset in a
- * contiguous object (the generic address below names the contiguous
- * slot, which member loads never read). The generic member
- * assignment path has its own SROA branch; consumers that bypass it
- * (the decimal assignment and ++/-- paths) use this wrapper. Falls
- * back to the generic lvalue address for every other shape. */
-int zero_cc_lower_lvalue_addr_sroa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+/* Return the positive frame offset of a scalar-replaced member slot,
+ * or TEMP_NONE when the member lives in a contiguous object. */
+int zero_cc_sroa_member_offset(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
     if (node && node->tag == NODE_MEMBER && !(node->flags & NODE_MEMBER_IS_ARROW)) {
         ZeroCCASTNode *base = zero_cc_ast_get(arena, node->left);
@@ -232,14 +227,22 @@ int zero_cc_lower_lvalue_addr_sroa(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
                     }
                 }
                 if (m_idx >= 0 && m_idx < 16) {
-                    int addr = zc_alloc_temp(c);
-                    ir_emit_lea(c, (uint32_t)addr, BE(c)->fp_reg, -sym->sroa_offsets[m_idx]);
-                    return addr;
+                    return sym->sroa_offsets[m_idx];
                 }
             }
         }
     }
-    return zero_cc_lower_lvalue_addr(c, arena, ref);
+    return TEMP_NONE;
+}
+
+/* A member of a scalar-replaced local struct lives in its own slot,
+ * not at base+offset in the original object. */
+int zero_cc_lower_lvalue_addr_sroa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+    int off = zero_cc_sroa_member_offset(c, arena, ref);
+    if (off == TEMP_NONE) return zero_cc_lower_lvalue_addr(c, arena, ref);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, (uint32_t)addr, BE(c)->fp_reg, -off);
+    return addr;
 }
 
 int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {

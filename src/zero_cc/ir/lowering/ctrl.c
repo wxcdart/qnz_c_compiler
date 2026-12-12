@@ -64,7 +64,14 @@ int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_
 int zc_complex_to_scalar(ZeroCCCompiler *c, int addr, const TypeInfo *src_ti,
                          bool dst_is_fp, bool dst_is_bool,
                          size_t dst_size, bool dst_unsigned) {
-    if (dst_is_bool) return zc_lower_complex_truth(c, src_ti, addr);
+    if (dst_is_bool) {
+        int truth = zc_lower_complex_truth(c, src_ti, addr);
+        /* For integer complex, the truth helper returns the OR of the
+         * components. A C _Bool value must be exactly 0 or 1. */
+        const TypeInfo *elem = src_ti->details.array.base;
+        if (elem && !type_is_floating(elem)) lower_bool_normalize(c, truth);
+        return truth;
+    }
     const TypeInfo *cbase = src_ti ? src_ti->details.array.base : NULL;
     size_t esz = cbase ? type_size(cbase) : 8;
     bool is_fp = cbase ? type_is_floating(cbase) : true;

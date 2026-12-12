@@ -257,15 +257,16 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         {
             ZeroCCASTNode *csrc2 = zero_cc_ast_get(arena, node->left);
             TypeInfo *cst2 = csrc2 ? ast_node_get_typeinfo(c, csrc2) : NULL;
-            /* Cast from complex to a scalar type: convert the
-             * address-form object (real part). _Bool target keeps its
-             * existing path. */
+            /* A complex operand in address form converts to _Bool by
+             * testing both parts, not by testing the address. Other
+             * scalar casts use the real part. */
             if (cst2 && cst2->kind == TYPE_KIND_COMPLEX && cast_ti &&
                 cast_ti->kind != TYPE_KIND_COMPLEX &&
-                cast_ti->kind != TYPE_KIND_BOOL &&
-                (type_is_floating(cast_ti) || type_is_integer(cast_ti))) {
+                (cast_ti->kind == TYPE_KIND_BOOL ||
+                 type_is_floating(cast_ti) || type_is_integer(cast_ti))) {
                 return zc_complex_to_scalar(c, result, cst2,
-                                            type_is_floating(cast_ti), false,
+                                            type_is_floating(cast_ti),
+                                            cast_ti->kind == TYPE_KIND_BOOL,
                                             type_size(cast_ti),
                                             type_is_unsigned(cast_ti));
             }
@@ -542,6 +543,13 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         }
         /* Float to int conversion: emit via IR for correct sequencing */
         if (c->expr.is_float) {
+            /* _Bool compares against zero; integer truncation is not
+             * equivalent (for example, (_Bool)0.5 is true). */
+            if (cast_ti && cast_ti->kind == TYPE_KIND_BOOL) {
+                int b = lower_bool_from_double(c, result);
+                c->expr.is_float = 0;
+                return b;
+            }
             bool is_u64 = cast_ti && type_size(cast_ti) == 8 &&
                           (cast_ti->modifiers & TYPE_MOD_UNSIGNED) != 0;
             if (is_u64 && !zc_target_is_32bit(c)) {
@@ -654,13 +662,6 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
             }
             return int_res_temp;
-        }
-        if (cast_ti && cast_ti->kind == TYPE_KIND_BOOL && c->expr.is_float) {
-            /* float -> _Bool is value != 0.0 (C99 6.3.1.2): (_Bool)0.5 == 1
-             * while a truncating conversion would give 0. */
-            int b = lower_bool_from_double(c, result);
-            c->expr.is_float = 0;
-            return b;
         }
         /* Vector->vector cast: same-size bit reinterpret (GCC allows
          * casts between vectors of different element types, e.g.

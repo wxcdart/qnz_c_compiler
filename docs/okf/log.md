@@ -2739,3 +2739,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-12 — Updated `ir-and-regalloc.md`
 - Sprint 524: opcode count 507 to 508 (OP_FLD_M80REAL)
+
+## 2026-12-12: Sprint 493 (runtime Bool casts and scalar-replaced members)
+- Updated [frontend-and-types.md](./frontend-and-types.md): route explicit FP and complex casts through truth conversion, normalize integer complex results, and write complex-to-scalar assignments to the correct scalar-replacement home. Regression includes signed zero, NaN, the long-double layout and both Bool and signed int members.
