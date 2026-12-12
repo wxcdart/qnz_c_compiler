@@ -9,5 +9,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Scalar conversions | 493 | Sprint 493 lead | Float and complex to scalar conversions, including SROA | `1b5ccdb6` | In flight; revalidate against Sprint 521 before landing | After 495 |
 | Compound assignment | 494 | Sprint 494 lead | Compound-assignment sibling fixes | `1b5ccdb6` | In flight; gates passed on Sprint 500; revalidate on the new base | After 493 |
 | Developer workflow | 495 | Sprint 495 lead | Parallel-work rules and this list | `f191df81` | Landed with this snapshot | Before 493 and 494 |
+| Self-host stage 1 | 496 | Stage-1 lead | Pointer-to-array member typing and compatibility (semantic/type checks and focused tests; excludes complex conversions) | `65505727` | Investigating | Maintainer queue |
+| Self-host stage 1 | 497 | Stage-1 lead | Audit translation-unit discovery: treat the included ARM emitter fragments as fragments, not standalone units | `65505727` | Investigating | Maintainer queue |
+| Self-host stage 1 | 498 | Stage-1 lead | RISC-V32 backend initialization: untracked IR temp; exact fix scope under investigation | `65505727` | Investigating | Maintainer queue |
 | Develop | 520 | Develop lead | Complex-to-scalar conversion family | `1b5ccdb6` | Landed as `22e02666` | Landed |
 | Develop | 521 | Develop lead | Complex long double layout and marshalling | `22e02666` | Landed as `f191df81` | Landed |
