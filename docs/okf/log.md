@@ -2815,3 +2815,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `frontend-and-types.md`
 - Sprint 496: preserve pointer-to-array member types in self-host stage 1.
+
+## 2026-12-12 — Updated `build-and-verification.md`
+- Sprint 497: audit the stage-1 source translation units; included emitter fragments compile through their parent units.

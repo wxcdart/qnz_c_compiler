@@ -2,8 +2,8 @@
 """
 tools/verify/self_host_audit.py — Self-Hosting Audit Tool (Sprint 184).
 
-Attempts to compile all ZeroCC translation units in src/ with ./build/bin/zerocc -c,
-reporting passed/failed files, error categories, and failure details.
+Compiles the stage-1 source translation units with ./build/bin/zerocc -c.
+Reports each pass or failure without linking the bootstrap compiler.
 """
 
 import os
@@ -14,18 +14,16 @@ from pathlib import Path
 # Path setup
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
+from tools.toolchain.build_stage1 import parse_makefile_objects
 
 ROOT = Path(find_repo_root())
 ZEROCC = Path(os.environ.get("ZEROCC", ROOT / "build" / "bin" / "zerocc"))
 
 def find_source_files():
-    src_dir = ROOT / "src"
-    sources = []
-    for root, _, files in os.walk(src_dir):
-        for f in sorted(files):
-            if f.endswith(".c"):
-                sources.append(Path(root) / f)
-    return sorted(sources)
+    # The driver and the Makefile objects are actual translation units.
+    # Included .c fragments are compiled through their parent objects.
+    lib_units = [(ROOT / obj).with_suffix(".c") for obj in parse_makefile_objects()]
+    return sorted([ROOT / "src" / "main.c", *lib_units])
 
 def audit_file(src_path, opt_level=0):
     rel_path = src_path.relative_to(ROOT)
@@ -49,7 +47,7 @@ def main():
 
     sources = find_source_files()
     total = len(sources)
-    print(f"Auditing {total} source files with {ZEROCC} (-O0)...")
+    print(f"Auditing {total} stage-1 translation units with {ZEROCC} (-O0)...")
 
     passed = []
     failed = []

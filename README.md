@@ -133,7 +133,7 @@ make test-neon-qemu     # NEON execution gate under qemu-user (aarch64)
 make test-sve-qemu      # SVE execution gate (hardware predicate path, VL 128/256/512 under qemu-user)
 make test-rvv-qemu      # RVV execution gate under qemu-riscv64 (VLEN 128/256/512)
 make test-dlfcn-isa     # Cross-ISA dynamic loading gate (all ISAs under QEMU)
-make audit-self-host    # Self-hosting compilation audit of all 103 TUs with zerocc -c
+make audit-self-host    # Self-hosting compilation audit of stage-1 source TUs with zerocc -c
 make test-self-host     # 3-stage self-hosting fixed-point bootstrap gate
 make test-self-host-ownlink # Own-linker 3-stage self-hosting fixed-point bootstrap gate
 make asan               # ASan+UBSan build of the compiler itself (run after core-pipeline changes)
@@ -319,7 +319,7 @@ Tracked in [`docs/ZEROCC_Development_Plan.md`](docs/ZEROCC_Development_Plan.md):
 
 ZeroCC is fully self-hosting and reproducible:
 - `zero_rt` is compiled **by zerocc itself** across target ISAs, archived with `zerocc --ar`, and `--zerocc-link` produces static executables with no host libc.
-- ZeroCC compiles all 103 translation units in `src/` (`make audit-self-host`), builds `zerocc-stage1`, and compiles `zerocc-stage2` with Stage 1 == Stage 2 **100% bit-for-bit identical** (`make test-self-host`).
+- ZeroCC audits the stage-1 translation units in `src/` (`make audit-self-host`), builds `zerocc-stage1`, and compiles `zerocc-stage2` with Stage 1 == Stage 2 **100% bit-for-bit identical** (`make test-self-host`).
 - ZeroCC's own static linker links all compiler objects + libc into a standalone static binary, **100% bit-for-bit identical fixed point** (`make test-self-host-ownlink`).
 
 ## License

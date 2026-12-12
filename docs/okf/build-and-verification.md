@@ -330,6 +330,12 @@ Note that `build/test/abi/*` binaries built by `make all` are compiled by the ho
 
 ## 4. Automated C99/C11, ABI & OKF Verification Tools (`tools/`)
 
+`make audit-self-host` checks the stage-1 library objects' source files and
+`src/main.c` without linking. Backend `.c` files included by those sources
+are compiled through their parent units, not as independent sources.
+The full bootstrap builder additionally compiles host runtime support and
+links the resulting objects.
+
 Active verification suites live at the top level of `tools/` (historical one-off debugging scripts are archived in `tools/archive/`):
 
 ```bash
@@ -458,7 +464,7 @@ python3 -m unittest discover -s test/verify  # runner-only regression tests
 # -O0..-O3 x {raw AOT, -S + cross-as} under QEMU, diffed vs gcc-15 -static -O2.
 make test-isa128
 
-# Self-hosting compilation audit (Sprint 184): compiles all 76 translation units in src/ with zerocc -c
+# Self-hosting compilation audit (Sprint 184): compiles the stage-1 translation units in src/ with zerocc -c
 make audit-self-host
 python3 tools/verify/self_host_audit.py
 

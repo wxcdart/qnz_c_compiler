@@ -748,7 +748,7 @@ test-project-diff: $(ZC_BIN)
 test-project-runs: $(ZC_BIN)
 	@python3 tools/verify/project_runs.py
 
-# Self-hosting compilation audit (Sprint 184): compiles all src/ files with zerocc -c
+# Self-hosting compilation audit (Sprint 184): compiles the stage-1 source TUs with zerocc -c
 audit-self-host: $(ZC_BIN)
 	@python3 tools/verify/self_host_audit.py
 
