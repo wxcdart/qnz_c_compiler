@@ -118,9 +118,15 @@ TypeInfo *type_common_arithmetic_type(Arena *perm, const TypeInfo *t1, const Typ
         return r;
     }
 
-    /* 1. If either operand is double, result is double */
+    /* 1. If either operand is long double, result is long double
+     * (Sprint 524: dropping the flag typed v + 1 as plain double, so
+     * variadic callers marshalled it in the FP stream instead of the
+     * SysV x87 stack slot). Otherwise double dominates. */
     if (t1->kind == TYPE_KIND_DOUBLE || t2->kind == TYPE_KIND_DOUBLE) {
-        return type_double(perm);
+        TypeInfo *r = type_double(perm);
+        if (r && (t1->is_long_double || t2->is_long_double))
+            r->is_long_double = true;
+        return r;
     }
 
     /* 2. Otherwise, if either operand is float, result is float.

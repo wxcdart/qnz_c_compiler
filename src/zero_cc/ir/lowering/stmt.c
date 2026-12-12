@@ -2926,8 +2926,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_mov_imm(c, zero_tmp, 0);
                 ir_emit_store(c, (uint32_t)zero_tmp, BE(c)->fp_reg, -zero_off);
                 ir_emit_fload(c, (uint32_t)VREG_F1, TEMP_NONE, -zero_off);
-            } else if (final_float_temp != VREG_F0) {
-                ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)final_float_temp);
+            } else { if (final_float_temp != VREG_F0) ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)final_float_temp); /* 524: LD also ST0 */
+                if (fn_ret_type.is_long_double && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !(cur_fn && cur_fn->is_ms_abi)) { c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8; ir_emit_fstore(c, (uint32_t)final_float_temp, TEMP_NONE, -c->loc.stack_frame); ir_emit_fld_m64real(c, -c->loc.stack_frame); }
             }
         }
     } else {

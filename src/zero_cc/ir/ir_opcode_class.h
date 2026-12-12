@@ -111,7 +111,7 @@ static inline bool ir_opcode_is_float(Opcode op) {
         case OP_V256_MASK_LOAD: case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST: case OP_V128_MULPS_BCAST:
         case OP_V128_DIVPS_BCAST: case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST: case OP_V256_ADDPS_BCAST:
         case OP_V256_SUBPS_BCAST: case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST: case OP_V256_ADDPD_BCAST: case OP_V256_SUBPD_BCAST: case OP_V256_MULPD_BCAST:
-        case OP_V256_DIVPD_BCAST: case OP_FLD_M64REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
+        case OP_V256_DIVPD_BCAST: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
             return false;
         case OP__COUNT: break;
     }
@@ -300,7 +300,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_CMP64: case OP_MOV64: case OP_LOAD64: case OP_STORE64: case OP_ZEXT32_64: case OP_SEXT32_64:
         case OP_TRUNC64_32: case OP_HI64: case OP_MK64: case OP_MOV64_IMM: case OP_DIV64: case OP_MOD64:
         case OP_UDIV64: case OP_UMOD64: case OP_VLOADSS_RAW: case OP_VSTORESS_RAW: case OP_CVTTSD2SS: case OP_ASM:
-        case OP_ASM_ARG: case OP_ASM_LABEL: case OP_ASAN_CHECK: case OP_V128_CMP_MASK: case OP_V256_CMP_MASK: case OP_FLD_M64REAL:
+        case OP_ASM_ARG: case OP_ASM_LABEL: case OP_ASAN_CHECK: case OP_V128_CMP_MASK: case OP_V256_CMP_MASK: case OP_FLD_M64REAL: case OP_FLD_M80REAL:
         case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
             return false;
         case OP__COUNT: break;
@@ -417,7 +417,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_V128_GATHER: case OP_V128_SCATTER: case OP_V128_CMP: case OP_V128_SELECT: case OP_VMINPS: case OP_VMAXPS:
         case OP_VMINPD: case OP_VMAXPD: case OP_VPMINSD: case OP_VPMAXSD: case OP_RVV_VREDMIN: case OP_RVV_VREDMAX:
         case OP_SVE_SMINV: case OP_SVE_SMAXV: case OP_SVE_FMINV: case OP_SVE_FMAXV: case OP_SVE_PSTORE: case OP_SVE_PLOAD:
-        case OP_ASAN_CHECK: case OP_FLD_M64REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
+        case OP_ASAN_CHECK: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
             return false;
         case OP__COUNT: break;
     }
@@ -483,7 +483,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         /* The x87 80-bit memory ops are modeled as memory-side-effecting:
          * FLD pushes the FP stack, FSTP writes memory and pops it. */
-        case OP_FLD_M64REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
+        case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
             return IR_OPF_X87_MEM;
 
         case OP_V128_MASK_STORE: case OP_V256_MASK_STORE:

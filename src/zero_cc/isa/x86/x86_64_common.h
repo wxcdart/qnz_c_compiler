@@ -73,6 +73,15 @@ static inline void x86_emit_x87_fstp_m80real(ZeroCCCompiler *c, int base_reg, in
     me_emit_u32(c, (uint32_t)offset);
 }
 
+/* fld m80real: DB /5  — load 80-bit extended from memory into ST0 (Sprint 524) */
+static inline void x86_emit_x87_fld_m80real(ZeroCCCompiler *c, int base_reg, int32_t offset) {
+    x86_rex(c, 0, 0, 0, (base_reg >> 3) & 1);
+    me_emit_u8(c, 0xDB);
+    x86_modrm(c, 2, 5, base_reg & 7);   /* mod=10 (disp32), reg=5 (/5), rm=base */
+    if ((base_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    me_emit_u32(c, (uint32_t)offset);
+}
+
 /* VEX prefix emitter:
  * mm: 1 = 0F, 2 = 0F 38, 3 = 0F 3A
  * pp: 0 = none, 1 = 66, 2 = F3, 3 = F2

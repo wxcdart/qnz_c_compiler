@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-12T18:02:28Z
+timestamp: 2026-12-12T19:52:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2733,3 +2733,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-12 — Updated `optimization-passes.md`
 - Sprint 523: uniform whole-function temp use counting replaces three forward-scan proofs
+
+## 2026-12-12 — Updated `abi-sysv-x86_64.md`
+- Sprint 524: long double vararg SysV layout internal+external, OP_FLD_M80REAL, ST0 return
+
+## 2026-12-12 — Updated `ir-and-regalloc.md`
+- Sprint 524: opcode count 507 to 508 (OP_FLD_M80REAL)

@@ -804,7 +804,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             bool is_64_scalar = (zc_target_is_32bit(c) &&
                                  (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64));
 
-            if (is_64_scalar) {
+            if (!cap_byref && fn->is_variadic && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
+                /* Sprint 524: named LD/_Complex LD variadic param: SysV x87 stack slot. */
+                bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
+                int32_t caller_off = 16 + 8 * stack_idx;
+                ir_emit_fld_m80real(c, caller_off); ir_emit_fstp_m64real(c, -sym->stack_offset);
+                if (cx) { ir_emit_fld_m80real(c, caller_off + 16); ir_emit_fstp_m64real(c, -(sym->stack_offset - 16)); } stack_idx += cx ? 4 : 2;
+            } else if (is_64_scalar) {
                 if (int_idx & 1) int_idx++; /* 2*XLEN arg aligns to an even argument register */
                 if (int_idx + 1 < BE(c)->conv->int_arg_reg_count) {
                     ir_emit_param_save_int(c, int_idx, sym->stack_offset);

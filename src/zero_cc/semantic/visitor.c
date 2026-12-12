@@ -489,6 +489,9 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                      * consumers read the address-form quad value as a
                      * plain double. */
                     if ((lt->is_float128 || rt->is_float128) && res) res->is_float128 = true;
+                    /* Sprint 524: same for long double - dropping the
+                     * flag typed v + 1 as plain double at call sites. */
+                    if ((lt->is_long_double || rt->is_long_double) && res) res->is_long_double = true;
                 } else if (lt->kind == TYPE_KIND_FLOAT || rt->kind == TYPE_KIND_FLOAT) {
                     res = type_float(ctx->perm_arena);
                     if ((lt->is_float32 || rt->is_float32) && res) res->is_float32 = true;

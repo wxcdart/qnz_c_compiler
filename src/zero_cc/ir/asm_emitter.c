@@ -1133,7 +1133,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             fprintf(out, "\tfstpt\t%d(%%%s)\n", disp, base_name);
             return;
         }
-
+        case OP_FLD_M80REAL: fprintf(out, "\tfldt\t%d(%%%s)\n", zero_cc_frame_disp(c, (int32_t)instr->imm64), BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c))); return;
         case OP_FADD:
             if (BE(c)->core.emit_fp_add_asm) {
                 BE(c)->core.emit_fp_add_asm(c, phys_dst, phys_src1, phys_src2, out);

@@ -788,6 +788,7 @@ typedef enum {
     OP_FSTP_M80REAL,   /* fstp m80real [fp + offset]: store ST0 as 80-bit extended */
     OP_CALL_FPSLOT,    /* Call FP/vector arg spill slot: cond = kind (0=scalar, ZC_FPSLOT_V128/V256/V512), imm64 = positive frame offset */
     OP_CALL_RANGE,     /* Call range memory arg: width = range_pos, imm = range_count, imm64 = range_off */
+    OP_FLD_M80REAL,    /* Sprint 524: fld m80real [fp + offset]: load 80-bit extended as ST0 (va_arg long double) */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -1123,7 +1124,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_V256_MASK_LOAD: case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST: case OP_V128_MULPS_BCAST:
         case OP_V128_DIVPS_BCAST: case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST: case OP_V256_ADDPS_BCAST:
         case OP_V256_SUBPS_BCAST: case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST: case OP_V256_ADDPD_BCAST: case OP_V256_SUBPD_BCAST: case OP_V256_MULPD_BCAST:
-        case OP_V256_DIVPD_BCAST: case OP_FLD_M64REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
+        case OP_V256_DIVPD_BCAST: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
             return 0;
         case OP__COUNT: break;
     }

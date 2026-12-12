@@ -2854,7 +2854,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     TypeInfo *dati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
                     temp = zc_dec_from_value(c, temp, dati, arg_dec_width);
                 }
-                if (!arg_is_long_double && callee_uses_x87_long_double_abi) { /* variadic LD: x87 slot */
+                if (!arg_is_long_double && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) { /* 524: LD detect any callee */
                     TypeInfo *lati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
                     if (lati && lati->is_long_double && lati->kind == TYPE_KIND_DOUBLE) arg_is_long_double = true;
                 }
@@ -2869,7 +2869,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * the argument lowered to the object ADDRESS; spill halves. */
                 {
                     bool arg_is_var_arg = is_callee_variadic && (param_idx > named_params);
-                    if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg, &stack_arg_count, &temp, callee_uses_x87_long_double_abi)) {
+                    bool cx_x87 = callee_uses_x87_long_double_abi || (c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && (arg_is_var_arg || is_callee_variadic)); if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg, &stack_arg_count, &temp, cx_x87)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }
@@ -2941,11 +2941,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int_spill_offsets[int_arg_idx] = slot;
                         int_arg_idx++;
                     }
-                } else if (arg_is_long_double && callee_uses_x87_long_double_abi) {
-                    /* SysV: long double args ride the stack as 80-bit x87
-                     * in 16B-aligned slots; convert the double model via
-                     * fld/fstp and record both chunks as stack args.
-                     * Internal callees keep the XMM convention. */
+                } else if (arg_is_long_double && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi &&
+                           (callee_uses_x87_long_double_abi || is_var_arg || is_callee_variadic)) {
+                    /* SysV LD stack slot (80-bit x87, 16B aligned); Sprint 524:
+                     * unnamed/named-variadic internal callees too (va_arg ovf
+                     * read); fixed internal LD keeps XMM. */
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     int32_t double_slot = c->loc.stack_frame;
@@ -3518,7 +3518,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * expression) to xmm0 and clobber the result before it
                  * is consumed. */
                 int fp_res = zc_alloc_temp(c);
-                if ((call_ret_type.is_long_double || builtin_x87_ret) && callee_uses_x87_long_double_abi) {
+                if ((call_ret_type.is_long_double || builtin_x87_ret) && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) { /* 524: ST0 any callee */
                     /* SysV AMD64: a scalar `long double` return from an
                      * external (host libm/libc) callee arrives in x87 ST0,
                      * not xmm0. Pop it as a 64-bit real into a frame slot

@@ -94,6 +94,15 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
             }
 
+            case OP_FLD_M80REAL: {
+                /* fld m80real [base + disp]: DB /5 (Sprint 524) */
+                if (c->tgt.isa != ISA_X86_64) break;
+                int base = zero_cc_frame_base_reg(c);
+                int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+                x86_emit_x87_fld_m80real(c, base, disp);
+                break;
+            }
+
             case OP_FADD:
                 if (BE(c)->core.emit_fp_add) {
                     BE(c)->core.emit_fp_add(c, phys_dst, phys_src1, phys_src2);

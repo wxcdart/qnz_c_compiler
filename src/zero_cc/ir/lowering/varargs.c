@@ -68,7 +68,20 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 bool pword2 = zc_target_traits(c)->is_32bit &&
                               (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                               ps->type.size > 4 && ps->type.size <= 8;
-                if (phidden) {
+                if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
+                    ps->type.is_long_double &&
+                    !zero_cc_type_is_complex(&ps->type)) {
+                    /* Sprint 524: named LD variadic param is a 16B
+                     * SysV stack slot; overflow base skips it (with
+                     * its alignment pad). */
+                    if (stack_named & 1) stack_named++;
+                    stack_named += 2;
+                } else if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
+                           zero_cc_type_is_complex(&ps->type) &&
+                           ps->type.base && ps->type.base->is_long_double) {
+                    if (stack_named & 1) stack_named++;
+                    stack_named += 4;
+                } else if (phidden) {
                     if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                         /* Sprint 158 (System V): a >16B named struct
                          * param is a MEMORY argument - it consumes NO
@@ -438,6 +451,61 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     }
                 }
             }
+            if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && el &&
+                el->is_long_double) {
+                /* Sprint 524: va_arg(ap, _Complex long double) reads
+                 * the 32B SysV stack object from the overflow area
+                 * (16B aligned), converting each 80-bit half to the
+                 * model double at +0/+16 of the result object. */
+                int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                if (ap_addr != TEMP_NONE) {
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    c->loc.stack_frame += 32;
+                    int32_t obj_off = c->loc.stack_frame;
+                    int obj = zc_alloc_temp(c);
+                    ir_emit_lea(c, obj, BE(c)->fp_reg, -obj_off);
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    c->loc.stack_frame += 32;
+                    int32_t scr_off = c->loc.stack_frame;
+                    int o32 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, o32, 32);
+                    int addr_ovf = zc_alloc_temp(c);
+                    ir_emit_add(c, addr_ovf, ap_addr, o32);
+                    int ovf = zc_alloc_temp(c);
+                    ir_emit_deref(c, ovf, addr_ovf);
+                    int t15 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, t15, 15);
+                    int al = zc_alloc_temp(c);
+                    ir_emit_add(c, al, ovf, t15);
+                    int mk = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, mk, -16);
+                    int aligned = zc_alloc_temp(c);
+                    ir_emit_and(c, aligned, al, mk);
+                    for (int ch = 0; ch < 4; ch++) {
+                        int src = aligned;
+                        if (ch > 0) {
+                            int oc = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, oc, ch * 8);
+                            src = zc_alloc_temp(c);
+                            ir_emit_add(c, src, aligned, oc);
+                        }
+                        int w = zc_alloc_temp(c);
+                        ir_emit_deref(c, w, src);
+                        ir_emit_store(c, w, BE(c)->fp_reg, -(scr_off - ch * 8));
+                    }
+                    ir_emit_fld_m80real(c, -scr_off);
+                    ir_emit_fstp_m64real(c, -obj_off);
+                    ir_emit_fld_m80real(c, -(scr_off - 16));
+                    ir_emit_fstp_m64real(c, -(obj_off - 16));
+                    int t32 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, t32, 32);
+                    int new_ovf = zc_alloc_temp(c);
+                    ir_emit_add(c, new_ovf, aligned, t32);
+                    ir_emit_store_64(c, new_ovf, addr_ovf);
+                    c->expr.is_float = 0;
+                    return obj;
+                }
+            }
             bool one_slot = el_fp && el_sz == 4 && zc_target_complex_float_in_single_fp_reg(c);
             size_t csz = el_sz * 2;
             if (!c->is_win64_abi && (el_fp || el_sz == 1 || el_sz == 2 || el_sz == 4 || el_sz == 8) &&
@@ -473,6 +541,60 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     return obj;
                 }
             }
+        }
+
+        if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && t_t &&
+            t_t->is_long_double && t_t->kind == TYPE_KIND_DOUBLE) {
+            /* Sprint 524: va_arg(ap, long double) reads the 16B SysV
+             * x87 stack slot from the overflow area (16B aligned),
+             * converting 80-bit -> model double. The FP register
+             * save area never holds a long double. */
+            int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+            int result_temp = zc_alloc_temp(c);
+            if (ap_addr != TEMP_NONE) {
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame += 16;
+                int32_t scr_off = c->loc.stack_frame;
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int32_t dbl_off = c->loc.stack_frame;
+                int o32 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, o32, 32);
+                int addr_ovf = zc_alloc_temp(c);
+                ir_emit_add(c, addr_ovf, ap_addr, o32);
+                int ovf = zc_alloc_temp(c);
+                ir_emit_deref(c, ovf, addr_ovf);
+                int t15 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, t15, 15);
+                int al = zc_alloc_temp(c);
+                ir_emit_add(c, al, ovf, t15);
+                int mk = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, mk, -16);
+                int aligned = zc_alloc_temp(c);
+                ir_emit_and(c, aligned, al, mk);
+                for (int ch = 0; ch < 2; ch++) {
+                    int src = aligned;
+                    if (ch > 0) {
+                        int oc = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, oc, ch * 8);
+                        src = zc_alloc_temp(c);
+                        ir_emit_add(c, src, aligned, oc);
+                    }
+                    int w = zc_alloc_temp(c);
+                    ir_emit_deref(c, w, src);
+                    ir_emit_store(c, w, BE(c)->fp_reg, -(scr_off - ch * 8));
+                }
+                ir_emit_fld_m80real(c, -scr_off);
+                ir_emit_fstp_m64real(c, -dbl_off);
+                ir_emit_fload(c, (uint32_t)result_temp, TEMP_NONE, -dbl_off);
+                int t16 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, t16, 16);
+                int new_ovf = zc_alloc_temp(c);
+                ir_emit_add(c, new_ovf, aligned, t16);
+                ir_emit_store_64(c, new_ovf, addr_ovf);
+            }
+            c->expr.is_float = 1;
+            return result_temp;
         }
 
         bool is_fp = t_t && (t_t->kind == TYPE_KIND_FLOAT || t_t->kind == TYPE_KIND_DOUBLE);

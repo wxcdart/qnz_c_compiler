@@ -291,6 +291,11 @@ static inline void ir_emit_fstp_m80real(ZeroCCCompiler *c, int offset) {
     ir_emit(c, (Instr){.op = OP_FSTP_M80REAL, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = (int16_t)offset, .imm64 = offset, .label_idx = 0});
 }
 
+/* x87: fld m80real [fp + offset] — load 80-bit extended onto ST0 (Sprint 524) */
+static inline void ir_emit_fld_m80real(ZeroCCCompiler *c, int offset) {
+    ir_emit(c, (Instr){.op = OP_FLD_M80REAL, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = (int16_t)offset, .imm64 = offset, .label_idx = 0});
+}
+
 /* Float add: dest = src1 + src2 */
 static inline void ir_emit_fadd(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_src1, uint32_t temp_src2) {
     ir_emit(c, (Instr){.op = OP_FADD, .temp_dest = temp_dest, .temp_src1 = temp_src1, .temp_src2 = temp_src2, .imm = 0, .label_idx = 0});

@@ -512,6 +512,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_CALL_ARG: return "CALL_ARG";
         case OP_CALL_FPSLOT: return "CALL_FPSLOT";
         case OP_CALL_RANGE: return "CALL_RANGE";
+        case OP_FLD_M80REAL: return "FLD_M80REAL";
         case OP_TLS_LEA: return "TLS_LEA";
         case OP__COUNT: break;
     }
