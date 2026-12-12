@@ -230,10 +230,15 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
              * to the LHS type (real part; either-part-nonzero for
              * _Bool). The LHS address is evaluated once and its value
              * loaded from there; the generic path used to treat the
-             * complex object's address as the scalar operand. */
+             * complex object's address as the scalar operand. Sprint
+             * 522: _Atomic scalar LHS included - it was excluded here
+             * and fell to the generic path, which consumed the complex
+             * object's address as the operand (address-like garbage).
+             * The load/compute/store is a plain RMW, matching the
+             * existing atomic compound shapes that have no fetch-op
+             * form (_Atomic double += x, _Atomic int *= x). */
             if (!lhs_cx_c && rhs_cx_c && cop_c != 0 && lhs_ti_c &&
-                !(left_node->flags & NODE_MEMBER_IS_BITFIELD) &&
-                !(lhs_ti_c->modifiers & TYPE_MOD_ATOMIC)) {
+                !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
                 const TypeInfo *rhs_el_c = rhs_ti_c ? rhs_ti_c->details.array.base : NULL;
                 size_t rhs_esz_c = rhs_el_c ? type_size(rhs_el_c) : 8;
                 bool rhs_fp_c = rhs_el_c ? type_is_floating(rhs_el_c) : true;
@@ -456,13 +461,15 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 } else {
                     target_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
                 }
-                if ((target_off != TEMP_NONE || target_addr != TEMP_NONE) &&
-                    cop_c != TK_SLASH) {
-                    /* Direct part arithmetic for +,-,*: the synthetic
-                     * binop below re-evaluates the LHS, which double-fires
-                     * side effects (`ca[j++] += cx`) and, for index
-                     * targets, reads the wrong element. Division keeps
-                     * the binop path for __divdc3 quality. */
+                if (target_off != TEMP_NONE || target_addr != TEMP_NONE) {
+                    /* Direct part arithmetic for +,-,*,/: the LHS
+                     * address is evaluated once and its parts loaded
+                     * from there. Sprint 522: division joins the direct
+                     * path (double parts delegate to __divdc3 exactly
+                     * as the binop does); the old synthetic-binop
+                     * desugar re-evaluated the LHS, double-firing side
+                     * effects (`a[idx()] /= cx` called idx twice and
+                     * divided the wrong element). */
                     if (target_off != TEMP_NONE) {
                         int sa = zc_alloc_temp(c);
                         ir_emit_lea(c, sa, BE(c)->fp_reg, -target_off);
@@ -549,13 +556,85 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         } else if (cop_c == TK_MINUS) {
                             ir_emit_fsub(c, out_r, lr, rr);
                             ir_emit_fsub(c, out_i, li2, ri);
-                        } else {
+                        } else if (cop_c == TK_STAR) {
                             int p1 = zc_alloc_temp(c); ir_emit_fmul(c, p1, lr, rr);
                             int p2 = zc_alloc_temp(c); ir_emit_fmul(c, p2, li2, ri);
                             ir_emit_fsub(c, out_r, p1, p2);
                             int p3 = zc_alloc_temp(c); ir_emit_fmul(c, p3, lr, ri);
                             int p4 = zc_alloc_temp(c); ir_emit_fmul(c, p4, li2, rr);
                             ir_emit_fadd(c, out_i, p3, p4);
+                        } else if (esz_c == 8) {
+                            /* Double parts: __divdc3, the same call the
+                             * complex binop makes (inf/nan/scaling
+                             * quality), fed the already-loaded parts. */
+                            int div_args[4];
+                            int div_vals[4] = { lr, li2, rr, ri };
+                            if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
+                                !zero_cc_find_function(c, "__divdc3")) {
+                                ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
+                                memset(fn, 0, sizeof(*fn));
+                                snprintf(fn->name, sizeof(fn->name), "%s", "__divdc3");
+                                fn->is_prototype = true;
+                                fn->is_external = true;
+                            }
+                            for (int h = 0; h < 4; h++) {
+                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                                c->loc.stack_frame += 8;
+                                int32_t slot = c->loc.stack_frame;
+                                ir_emit_fstore(c, (uint32_t)div_vals[h], TEMP_NONE, -slot);
+                                div_args[h] = zc_alloc_temp(c);
+                                ir_emit_fload(c, (uint32_t)div_args[h], TEMP_NONE, -slot);
+                            }
+                            ir_emit_call(c, "__divdc3");
+                            if (ir_get_count(c) > 0) {
+                                Instr *last_instr = (Instr*)&ir_get_buffer(c)[ir_get_count(c) - 1];
+                                last_instr->temp_dest = 4;
+                                last_instr->temp_src1 = (uint32_t)div_args[0];
+                                last_instr->temp_src2 = (uint32_t)div_args[1];
+                                last_instr->imm = IR_CALL_ARG01_REG;
+                                last_instr->cond = 1;
+                                last_instr->width = 1;
+                                last_instr->call_fp_regs = 4;
+                                last_instr->call_ret_size = 16;
+                                ir_emit_call_arg(c, (uint32_t)div_args[2], 1, 255);
+                                ir_emit_call_arg(c, (uint32_t)div_args[3], 1, 255);
+                                for (int h = 0; h < 4; h++) {
+                                    ir_emit_call_fpslot(c, 0, c->loc.stack_frame - (3 - h) * 8);
+                                }
+                            }
+                            ir_emit_fmov(c, (uint32_t)out_r, (uint32_t)VREG_F0);
+                            ir_emit_fmov(c, (uint32_t)out_i, (uint32_t)VREG_F1);
+                        } else {
+                            /* Float / long-double parts: Smith scaled
+                             * division, as in the complex binop. */
+                            int fab_br = zc_cx_fabs(c, rr);
+                            int fab_bi = zc_cx_fabs(c, ri);
+                            int ge = zc_alloc_temp(c);
+                            ir_emit_cmp(c, fab_br, fab_bi);
+                            ir_emit_cond_set(c, ge, CC_GE);
+                            int qa1 = zc_alloc_temp(c); ir_emit_fdiv(c, qa1, li2, rr);
+                            int qa1b = zc_alloc_temp(c); ir_emit_fmul(c, qa1b, qa1, ri);
+                            int re_a = zc_alloc_temp(c); ir_emit_fadd(c, re_a, lr, qa1b);
+                            int qa0 = zc_alloc_temp(c); ir_emit_fdiv(c, qa0, lr, rr);
+                            int qa0b = zc_alloc_temp(c); ir_emit_fmul(c, qa0b, qa0, ri);
+                            int im_a = zc_alloc_temp(c); ir_emit_fsub(c, im_a, li2, qa0b);
+                            int da_m = zc_alloc_temp(c); ir_emit_fdiv(c, da_m, ri, rr);
+                            int da_m2 = zc_alloc_temp(c); ir_emit_fmul(c, da_m2, da_m, ri);
+                            int den_a = zc_alloc_temp(c); ir_emit_fadd(c, den_a, rr, da_m2);
+                            int qb0a = zc_alloc_temp(c); ir_emit_fdiv(c, qb0a, lr, ri);
+                            int qb0ab = zc_alloc_temp(c); ir_emit_fmul(c, qb0ab, qb0a, rr);
+                            int re_b = zc_alloc_temp(c); ir_emit_fadd(c, re_b, li2, qb0ab);
+                            int qb0b = zc_alloc_temp(c); ir_emit_fdiv(c, qb0b, li2, ri);
+                            int qb0bb = zc_alloc_temp(c); ir_emit_fmul(c, qb0bb, qb0b, rr);
+                            int im_b = zc_alloc_temp(c); ir_emit_fsub(c, im_b, qb0bb, lr);
+                            int db_m = zc_alloc_temp(c); ir_emit_fdiv(c, db_m, rr, ri);
+                            int db_m2 = zc_alloc_temp(c); ir_emit_fmul(c, db_m2, db_m, rr);
+                            int den_b = zc_alloc_temp(c); ir_emit_fadd(c, den_b, ri, db_m2);
+                            int num_r = zc_cx_fselect(c, ge, re_a, re_b);
+                            int num_i = zc_cx_fselect(c, ge, im_a, im_b);
+                            int den = zc_cx_fselect(c, ge, den_a, den_b);
+                            ir_emit_fdiv(c, out_r, num_r, den);
+                            ir_emit_fdiv(c, out_i, num_i, den);
                         }
                     } else {
                         if (cop_c == TK_PLUS) {
@@ -564,13 +643,29 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         } else if (cop_c == TK_MINUS) {
                             ir_emit_sub(c, out_r, lr, rr);
                             ir_emit_sub(c, out_i, li2, ri);
-                        } else {
+                        } else if (cop_c == TK_STAR) {
                             int p1 = zc_alloc_temp(c); ir_emit_mul(c, p1, lr, rr);
                             int p2 = zc_alloc_temp(c); ir_emit_mul(c, p2, li2, ri);
                             ir_emit_sub(c, out_r, p1, p2);
                             int p3 = zc_alloc_temp(c); ir_emit_mul(c, p3, lr, ri);
                             int p4 = zc_alloc_temp(c); ir_emit_mul(c, p4, li2, rr);
                             ir_emit_add(c, out_i, p3, p4);
+                        } else {
+                            /* Integer complex division, as in the binop. */
+                            bool is_u = el_ti_c && (el_ti_c->modifiers & TYPE_MOD_UNSIGNED);
+                            int d1 = zc_alloc_temp(c); ir_emit_mul(c, d1, rr, rr);
+                            int d2 = zc_alloc_temp(c); ir_emit_mul(c, d2, ri, ri);
+                            int den = zc_alloc_temp(c); ir_emit_add(c, den, d1, d2);
+                            int nr1 = zc_alloc_temp(c); ir_emit_mul(c, nr1, lr, rr);
+                            int nr2 = zc_alloc_temp(c); ir_emit_mul(c, nr2, li2, ri);
+                            int num_r = zc_alloc_temp(c); ir_emit_add(c, num_r, nr1, nr2);
+                            int ni1 = zc_alloc_temp(c); ir_emit_mul(c, ni1, li2, rr);
+                            int ni2 = zc_alloc_temp(c); ir_emit_mul(c, ni2, lr, ri);
+                            int num_i = zc_alloc_temp(c); ir_emit_sub(c, num_i, ni1, ni2);
+                            ir_emit_div(c, out_r, num_r, den);
+                            if (is_u) ir_mark_last_unsigned(c, 1);
+                            ir_emit_div(c, out_i, num_i, den);
+                            if (is_u) ir_mark_last_unsigned(c, 1);
                         }
                     }
                     if (res_fp2 && !is_fp_c) {
@@ -603,82 +698,6 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         }
                     }
                     c->expr.is_float = 0;
-                    *res = target_addr;
-                    return true;
-                }
-                if (target_off != TEMP_NONE || target_addr != TEMP_NONE) {
-                    ASTRef syn_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
-                    ZeroCCASTNode *syn = zero_cc_ast_get(arena, syn_ref);
-                    syn->aux.op = cop_c;
-                    syn->line = node->line;
-                    syn->col = node->col;
-                    syn->left = node->left;
-                    syn->right = node->right;
-                    ast_node_set_typeinfo(c, syn, lhs_ti_c);
-                    int res_addr = lower_expr(c, arena, syn_ref);
-
-                    int rhc = zc_alloc_temp(c), lic = zc_alloc_temp(c);
-                    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)esz_c);
-                    int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, res_addr, o2);
-                    if (is_fp_c) {
-                        if (esz_c == 4) {
-                            ir_emit_vloadss(c, rhc, (uint32_t)res_addr);
-                            ir_emit_vloadss(c, lic, (uint32_t)a2);
-                        } else {
-                            ir_emit_vloadsd(c, rhc, (uint32_t)res_addr);
-                            ir_emit_vloadsd(c, lic, (uint32_t)a2);
-                        }
-                    } else {
-                        if (esz_c == 1) {
-                            ir_emit_load_byte(c, rhc, res_addr);
-                            ir_emit_load_byte(c, lic, a2);
-                        } else if (esz_c == 2) {
-                            ir_emit_load_16(c, rhc, res_addr);
-                            ir_emit_load_16(c, lic, a2);
-                        } else if (esz_c == 4) {
-                            ir_emit_load_32(c, rhc, res_addr);
-                            ir_emit_load_32(c, lic, a2);
-                        } else {
-                            ir_emit_deref(c, rhc, res_addr);
-                            ir_emit_deref(c, lic, a2);
-                        }
-                    }
-                    if (target_off != TEMP_NONE) {
-                        int sa = zc_alloc_temp(c);
-                        ir_emit_lea(c, sa, BE(c)->fp_reg, -target_off);
-                        target_addr = sa;
-                    }
-                    if (is_fp_c) {
-                        if (esz_c == 4) {
-                            ir_emit_vstoress(c, target_addr, (uint32_t)rhc);
-                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, 4);
-                            int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
-                            ir_emit_vstoress(c, sa3, (uint32_t)lic);
-                        } else {
-                            ir_emit_vstoresd(c, target_addr, (uint32_t)rhc);
-                            int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, (int)esz_c);
-                            int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
-                            ir_emit_vstoresd(c, sa3, (uint32_t)lic);
-                        }
-                    } else {
-                        int sa2 = zc_alloc_temp(c); ir_emit_mov_imm(c, sa2, (int)esz_c);
-                        int sa3 = zc_alloc_temp(c); ir_emit_add(c, sa3, target_addr, sa2);
-                        if (esz_c == 1) {
-                            ir_emit_store_byte(c, rhc, target_addr);
-                            ir_emit_store_byte(c, lic, sa3);
-                        } else if (esz_c == 2) {
-                            ir_emit_store_16(c, rhc, target_addr);
-                            ir_emit_store_16(c, lic, sa3);
-                        } else if (esz_c == 4) {
-                            ir_emit_store_32(c, rhc, target_addr);
-                            ir_emit_store_32(c, lic, sa3);
-                        } else {
-                            ir_emit_store_64(c, rhc, target_addr);
-                            ir_emit_store_64(c, lic, sa3);
-                        }
-                    }
-                    c->expr.is_float = 0;
-                    c->expr.is_64 = 0;
                     *res = target_addr;
                     return true;
                 }

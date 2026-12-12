@@ -90,6 +90,19 @@ static ZeroCCType zero_cc_member_nest_array_elem(ZeroCCType elem, const size_t *
 }
 
 
+/* Array-member element type. Sprint 522: `_Complex double a[2]` needs a
+ * complex element (not a 16-byte double + scalar marker); see OKF. */
+static ZeroCCType zc_member_array_elem_type(ZeroCCStructMember *m, size_t base_size, size_t base_align,
+                                            bool is_const, bool is_volatile, bool is_complex) {
+    ZeroCCType elem_t;
+    if (m->base) elem_t = *m->base;
+    else { memset(&elem_t, 0, sizeof(elem_t)); elem_t.tag = m->tag; elem_t.align = base_align;
+           elem_t.size = is_complex ? base_size / 2 : base_size; } /* base_size is doubled */
+    elem_t.is_const = is_const; elem_t.is_volatile = is_volatile;
+    if (is_complex && !elem_t.is_complex) { elem_t = zero_cc_type_complex(&elem_t); m->is_complex = false; }
+    return elem_t;
+}
+
 /* A pointer member `T **p` records only one TYPE_PTR level (tag=PTR, base=T).
  * Wrap the pointee `extra` more times so the member's type is T with the
  * full star count, matching how locals/params are typed. */
@@ -1124,8 +1137,19 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
                 if (member_int128_kind == 2) is_unsigned = true;
             }
+            /* `_Atomic _Complex double z;` member (Sprint 522). */
+            if (mt == TK_ATOMIC && c->lex.token_pos + 2 < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
+                zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos + 1].str_val)) {
+                member_is_atomic = true;
+                member_is_complex = true;
+                c->lex.token_pos += 2; /* _Atomic _Complex */
+                mt = c->lex.tokens[c->lex.token_pos].type;
+            }
+            bool mt_consumed = false;
             if (mt == TK_ATOMIC) {
                 member_is_atomic = true;
+                mt_consumed = true; /* branch consumes _Atomic + base */
                 c->lex.token_pos++;
                 if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                     c->lex.token_pos++;
@@ -1164,7 +1188,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
             }
             bool member_signed_kw = (mt == TK_SIGNED);
-            c->lex.token_pos++;
+            /* _Atomic branch consumed the base; again would eat the name. */
+            if (!mt_consumed) c->lex.token_pos++;
             /* C99 6.7.2.3 suffix complex member: `double _Complex a;` /
              * `float __complex__ f;` - the specifier directly follows the
              * base type name. */
@@ -1679,17 +1704,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                         if (!is_bitfield && (is_array || is_flexible)) zero_cc_member_make_ptr_array(m);
                     } else if (!is_bitfield && (is_array || is_flexible)) {
-                        ZeroCCType elem_t;
-                        if (m->base) {
-                            elem_t = *m->base;
-                        } else {
-                            memset(&elem_t, 0, sizeof(elem_t));
-                            elem_t.tag = m->tag;
-                            elem_t.size = base_size;
-                            elem_t.align = base_align;
-                        }
-                        elem_t.is_const = member_is_const;
-                        elem_t.is_volatile = member_is_volatile;
+                        ZeroCCType elem_t = zc_member_array_elem_type(
+                            m, base_size, base_align, member_is_const,
+                            member_is_volatile, member_is_complex);
                         elem_t = zero_cc_member_nest_array_elem(elem_t, dims, ndims);
                         m->tag = TYPE_ARRAY;
                         m->base = zero_cc_type_alloc_base(&elem_t);
@@ -1905,17 +1922,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             }
                             if (!is_bitfield && (is_array || is_flexible)) zero_cc_member_make_ptr_array(m);
                         } else if (is_array || is_flexible) {
-                            ZeroCCType elem_t;
-                            if (m->base) {
-                                elem_t = *m->base;
-                            } else {
-                                memset(&elem_t, 0, sizeof(elem_t));
-                                elem_t.tag = m->tag;
-                                elem_t.size = base_size;
-                                elem_t.align = base_align;
-                            }
-                            elem_t.is_const = member_is_const;
-                            elem_t.is_volatile = member_is_volatile;
+                            ZeroCCType elem_t = zc_member_array_elem_type(
+                                m, base_size, base_align, member_is_const,
+                                member_is_volatile, member_is_complex);
                             elem_t = zero_cc_member_nest_array_elem(elem_t, dims, ndims);
                             m->tag = TYPE_ARRAY;
                             m->base = zero_cc_type_alloc_base(&elem_t);
@@ -2130,17 +2139,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             }
                             if (!c_is_bitfield && (c_is_array || c_is_flexible)) zero_cc_member_make_ptr_array(m);
                         } else if (!c_is_bitfield && (c_is_array || c_is_flexible)) {
-                            ZeroCCType elem_t;
-                            if (m->base) {
-                                elem_t = *m->base;
-                            } else {
-                                memset(&elem_t, 0, sizeof(elem_t));
-                                elem_t.tag = m->tag;
-                                elem_t.size = base_size;
-                                elem_t.align = base_align;
-                            }
-                            elem_t.is_const = member_is_const;
-                            elem_t.is_volatile = member_is_volatile;
+                            ZeroCCType elem_t = zc_member_array_elem_type(
+                                m, base_size, base_align, member_is_const,
+                                member_is_volatile, member_is_complex);
                             elem_t = zero_cc_member_nest_array_elem(elem_t, c_dims, c_ndims);
                             m->tag = TYPE_ARRAY;
                             m->base = zero_cc_type_alloc_base(&elem_t);
@@ -2301,17 +2302,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             }
                             if (!c_is_bitfield && (c_is_array || c_is_flexible)) zero_cc_member_make_ptr_array(m);
                         } else if (c_is_array || c_is_flexible) {
-                            ZeroCCType elem_t;
-                            if (m->base) {
-                                elem_t = *m->base;
-                            } else {
-                                memset(&elem_t, 0, sizeof(elem_t));
-                                elem_t.tag = m->tag;
-                                elem_t.size = base_size;
-                                elem_t.align = base_align;
-                            }
-                            elem_t.is_const = member_is_const;
-                            elem_t.is_volatile = member_is_volatile;
+                            ZeroCCType elem_t = zc_member_array_elem_type(
+                                m, base_size, base_align, member_is_const,
+                                member_is_volatile, member_is_complex);
                             elem_t = zero_cc_member_nest_array_elem(elem_t, c_dims, c_ndims);
                             m->tag = TYPE_ARRAY;
                             m->base = zero_cc_type_alloc_base(&elem_t);

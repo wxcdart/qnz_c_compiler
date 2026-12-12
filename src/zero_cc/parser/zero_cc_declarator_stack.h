@@ -229,6 +229,8 @@ static inline void zero_cc_parse_param_list(
         }
         bool param_is_const = false;
         bool param_is_volatile = false;
+        bool param_is_atomic = false, param_has_atomic_type = false;
+        ZeroCCType param_atomic_type; memset(&param_atomic_type, 0, sizeof(param_atomic_type));
         while (c->lex.token_pos < c->lex.token_count &&
                (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                 c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
@@ -262,33 +264,33 @@ static inline void zero_cc_parse_param_list(
                 c->lex.tokens[c->lex.token_pos].type == TK_EXTERN)) {
             c->lex.token_pos++;
         }
-        /* C99 6.7.2.3 prefix complex: `_Complex double x` / `__complex__ float x`.
-         * Consume the specifier; the real base type follows and gets wrapped. */
+        /* Sprint 522: _Atomic/_Complex in either order, incl. _Atomic(type). */
         bool p_prefix_complex = false;
-        if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-            zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val)) {
-            p_prefix_complex = true;
-            c->lex.token_pos++;
-        }
-        size_t ptype_pos = c->lex.token_pos;
-        ZeroCCTokType param_type_tok = c->lex.tokens[c->lex.token_pos].type;
-        /* Standalone `_Complex` (C99 6.7.2.3 / GNU): with no real type
-         * following the specifier the real type defaults to double
-         * (`_Complex z` == `_Complex double z`).  The current token is then
-         * the declarator, not a type name. */
-        bool param_standalone_complex =
-            p_prefix_complex && !is_type_specifier(c, param_type_tok);
-        if (!is_type_specifier(c, param_type_tok) && !param_standalone_complex) {
+        for (int spec_iter = 0; spec_iter < 4; spec_iter++) {
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) {
+                param_is_atomic = true;
+                if (!p_prefix_complex && !param_has_atomic_type && c->lex.token_pos + 1 < c->lex.token_count &&
+                    c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN) {
+                    param_atomic_type = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+                    param_has_atomic_type = true; break;
+                }
+                c->lex.token_pos++; continue;
+            }
+            if (!p_prefix_complex && c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val)) {
+                p_prefix_complex = true; c->lex.token_pos++; continue;
+            }
             break;
         }
-        if (!param_standalone_complex) {
-            c->lex.token_pos++;
-        }
-        if (param_standalone_complex) {
-            param_type_tok = TK_DOUBLE_KW; /* virtual: base = double */
-        }
-        ZeroCCType param_typeof_type;
-        memset(&param_typeof_type, 0, sizeof(param_typeof_type));
+        size_t ptype_pos = c->lex.token_pos;
+        ZeroCCTokType param_type_tok = param_has_atomic_type ? TK_IDENT : c->lex.tokens[c->lex.token_pos].type;
+        /* Standalone `_Complex` defaults to `_Complex double` (GNU). */
+        bool param_standalone_complex = p_prefix_complex && !param_has_atomic_type && !is_type_specifier(c, param_type_tok);
+        if (!param_has_atomic_type && !is_type_specifier(c, param_type_tok) && !param_standalone_complex) break;
+        if (!param_standalone_complex && !param_has_atomic_type) c->lex.token_pos++;
+        if (param_standalone_complex) param_type_tok = TK_DOUBLE_KW; /* virtual: base = double */
+        ZeroCCType param_typeof_type; memset(&param_typeof_type, 0, sizeof(param_typeof_type));
         bool param_has_typeof = false;
         if (param_type_tok == TK_TYPEOF || param_type_tok == TK_TYPEOF_UNQUAL) {
             param_has_typeof = true;
@@ -336,10 +338,8 @@ static inline void zero_cc_parse_param_list(
                 param_typeof_type.is_atomic = false;
             }
         }
-        bool param_is_unsigned = false;
-        bool param_is_signed = false;
-        bool param_is_long_double = false;
-        bool param_is_long_long = false;
+        bool param_is_unsigned = false, param_is_signed = false;
+        bool param_is_long_double = false, param_is_long_long = false;
         int param_int128_kind = 0; /* zc_name_int128_kind(): 1 signed, 2 __uint128_t */
         if (param_type_tok == TK_UNSIGNED || param_type_tok == TK_SIGNED) {
             param_is_unsigned = (param_type_tok == TK_UNSIGNED);
@@ -404,8 +404,7 @@ static inline void zero_cc_parse_param_list(
         }
         const char *param_tag_name = NULL;
         size_t inline_rec_align = 0;
-        ZeroCCType param_inline_type;
-        memset(&param_inline_type, 0, sizeof(param_inline_type));
+        ZeroCCType param_inline_type; memset(&param_inline_type, 0, sizeof(param_inline_type));
         bool param_has_inline_type = false;
         if (param_type_tok == TK_STRUCT || param_type_tok == TK_UNION || param_type_tok == TK_ENUM) {
             {
@@ -457,36 +456,33 @@ static inline void zero_cc_parse_param_list(
                 param_has_inline_type = true;
             }
         }
-        while (c->lex.token_pos < c->lex.token_count &&
-               (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
-                c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-                c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
+        while (c->lex.token_pos < c->lex.token_count && (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+               c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE || c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
             if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) param_is_const = true;
             if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) param_is_volatile = true;
             c->lex.token_pos++;
         }
         const char *ptname = param_tag_name ? param_tag_name : c->lex.tokens[ptype_pos].str_val;
-        ZeroCCType param_base = param_has_typeof ? param_typeof_type :
-                                param_has_inline_type ? param_inline_type :
-                                zero_cc_resolve_base_type(c, param_type_tok, ptname);
+        ZeroCCType param_base = param_has_atomic_type ? param_atomic_type : param_has_typeof ? param_typeof_type :
+            param_has_inline_type ? param_inline_type : zero_cc_resolve_base_type(c, param_type_tok, ptname);
         if (param_is_long_long) {
             param_base = zero_cc_type_int64();
         }
         if (p_prefix_complex) {
             param_base = zero_cc_type_complex(&param_base);
         }
-        /* C99 6.7.2.3 suffix complex: `double _Complex x` / `float __complex__ x`.
-         * The complex spec follows the base type (before any pointer stars). */
-        if (!p_prefix_complex && c->lex.token_pos < c->lex.token_count &&
-            c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-            zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val)) {
+        /* Suffix _Complex/_Atomic in either order (Sprint 522). */
+        bool p_suffix_complex = false;
+        while (c->lex.token_pos < c->lex.token_count && (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC ||
+               (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val)))) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) param_is_atomic = true;
+            else if (!p_prefix_complex && !p_suffix_complex && !param_base.is_complex) {
+                param_base = zero_cc_type_complex(&param_base); p_suffix_complex = true;
+            }
             c->lex.token_pos++;
-            param_base = zero_cc_type_complex(&param_base);
         }
-        if (param_is_signed && param_base.is_plain_char) {
-            param_base.tag = TYPE_INT8;
-            param_base.is_plain_char = false;
-        }
+        if (param_is_signed && param_base.is_plain_char) { param_base.tag = TYPE_INT8; param_base.is_plain_char = false; }
         if (param_is_unsigned) {
             param_base.is_plain_char = false;
             if (param_base.tag == TYPE_INT8) param_base.tag = TYPE_UINT8;
@@ -502,6 +498,7 @@ static inline void zero_cc_parse_param_list(
         }
         param_base.is_const = param_is_const;
         param_base.is_volatile = param_is_volatile;
+        if (param_is_atomic) param_base.is_atomic = true;
         param_base.is_long_double = param_is_long_double && !zc_long_double_is_double(c);
         /* C99 long double: 16-byte object, 16-byte aligned (x86-64 SysV).
          * The base was resolved through the 64-bit double value model

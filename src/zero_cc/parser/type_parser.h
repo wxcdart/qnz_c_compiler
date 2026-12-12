@@ -1371,7 +1371,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
             ZeroCCType inner = zero_cc_token_is_complex_inner_base(c, *pos)
                 ? zero_cc_parse_type_name_at_pos(c, pos)
                 : zero_cc_type_double();
-            return zero_cc_type_complex(&inner);
+            ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; return cx;
         }
         ZeroCCType *tdef = zero_cc_find_typedef(c, name);
         if (!tdef) tdef = zero_cc_find_struct(c, name);
@@ -1712,7 +1712,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
             ZeroCCType inner = zero_cc_token_is_complex_inner_base(c, c->lex.token_pos)
                 ? zero_cc_parse_type_name(c)
                 : zero_cc_type_double();
-            return zero_cc_type_complex(&inner);
+            ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; return cx;
         }
         ZeroCCType *tdef = zero_cc_find_typedef(c, name);
         if (!tdef) tdef = zero_cc_find_struct(c, name);

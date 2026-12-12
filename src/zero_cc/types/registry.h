@@ -147,8 +147,8 @@ static inline bool zero_cc_token_is_complex_inner_base(ZeroCCCompiler *c, size_t
     if (t == TK_INT || t == TK_CHAR || t == TK_SHORT || t == TK_LONG ||
         t == TK_FLOAT_KW || t == TK_DOUBLE_KW || t == TK_SIGNED ||
         t == TK_UNSIGNED || t == TK_BOOL_KW || t == TK_VOID ||
-        t == TK_ENUM || t == TK_STRUCT || t == TK_UNION)
-        return true;
+        t == TK_ENUM || t == TK_STRUCT || t == TK_UNION || t == TK_ATOMIC)
+        return true; /* `_Complex _Atomic double` (Sprint 522) */
     if (t == TK_IDENT && zero_cc_find_typedef(c, c->lex.tokens[pos].str_val))
         return true;
     return false;

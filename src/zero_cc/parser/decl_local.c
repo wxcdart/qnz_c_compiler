@@ -353,19 +353,21 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
     if (is_type_specifier(c, t)) {
         size_t type_start_pos = c->lex.token_pos;
         ZeroCCTokType type_tok = t;
-        bool decl_is_unsigned = false;
-        bool decl_is_signed = false;
-        bool decl_is_long_double = false;
-        bool decl_is_long_long = false;
-        bool suffix_complex = false;
-        ZeroCCType typeof_base_type_early;
-        memset(&typeof_base_type_early, 0, sizeof(typeof_base_type_early));
-        /* C99 6.7.2.3 prefix complex: `_Complex double x;` - consume the
-         * specifier and parse the rest as a normal type name. */
+        bool decl_is_unsigned = false, decl_is_signed = false;
+        bool decl_is_long_double = false, decl_is_long_long = false, suffix_complex = false;
+        ZeroCCType typeof_base_type_early; memset(&typeof_base_type_early, 0, sizeof(typeof_base_type_early));
+        /* Prefix complex, incl. `_Atomic _Complex double x;` (Sprint 522:
+         * the _Atomic branch sized it as one part). */
         bool prefix_complex = (t == TK_IDENT && c->lex.token_pos < c->lex.token_count &&
             zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].allocated_str ?
                                         c->lex.tokens[c->lex.token_pos].allocated_str
                                         : c->lex.tokens[c->lex.token_pos].str_val));
+        if (!prefix_complex && t == TK_ATOMIC && c->lex.token_pos + 1 < c->lex.token_count &&
+            c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
+            zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos + 1].allocated_str ?
+                c->lex.tokens[c->lex.token_pos + 1].allocated_str : c->lex.tokens[c->lex.token_pos + 1].str_val)) {
+            prefix_complex = true; is_atomic = true; c->lex.token_pos++; /* _Complex below */
+        }
         if (prefix_complex) {
             c->lex.token_pos++;
             ZeroCCType cx_inner;
@@ -392,29 +394,23 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     cx_inner = *cx_inner.base;
                 }
             } else {
-                /* Standalone `_Complex` (no inner base) means `_Complex
-                 * double` (GNU); the declarator - possibly `*`-led, as in
-                 * `_Complex *c` - is left for the declarator stack. */
+                /* Standalone `_Complex` means `_Complex double` (GNU). */
                 cx_inner = zero_cc_type_double();
             }
+            if (cx_inner.is_atomic) is_atomic = true; /* `_Complex _Atomic double` */
             typeof_base_type_early = zero_cc_type_complex(&cx_inner);
         } else if (!implicit_int_local) {
             c->lex.token_pos++;
         }
-        ZeroCCType typeof_base_type;
-        memset(&typeof_base_type, 0, sizeof(typeof_base_type));
+        ZeroCCType typeof_base_type; memset(&typeof_base_type, 0, sizeof(typeof_base_type));
         bool has_typeof_base = prefix_complex;
-        if (prefix_complex) {
-            typeof_base_type = typeof_base_type_early;
-        }
-        ZeroCCType anon_struct_type;
-        memset(&anon_struct_type, 0, sizeof(anon_struct_type));
+        if (prefix_complex) typeof_base_type = typeof_base_type_early;
+        ZeroCCType anon_struct_type; memset(&anon_struct_type, 0, sizeof(anon_struct_type));
         bool has_anon_struct = false;
         /* The declaration defines a block-scope struct/union with VLA
          * members: the lowering must capture the member dimensions at
          * definition time (NODE_DECL_VLA_STRUCT_DEF). */
-        bool defines_vla_struct = false;
-        char defines_vla_struct_tag[128] = {0};
+        bool defines_vla_struct = false; char defines_vla_struct_tag[128] = {0};
         if (type_tok == TK_TYPEOF || type_tok == TK_TYPEOF_UNQUAL) {
             has_typeof_base = true;
             bool unqual = (type_tok == TK_TYPEOF_UNQUAL);
@@ -550,7 +546,13 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
             is_atomic = true;
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                 c->lex.token_pos++;
-                if (c->lex.token_pos < c->lex.token_count && is_type_specifier(c, c->lex.tokens[c->lex.token_pos].type)) {
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                    zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].allocated_str ?
+                        c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val)) {
+                    /* `_Atomic(_Complex double) x;` (Sprint 522) */
+                    typeof_base_type = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+                    has_typeof_base = true; prefix_complex = true;
+                } else if (c->lex.token_pos < c->lex.token_count && is_type_specifier(c, c->lex.tokens[c->lex.token_pos].type)) {
                     type_tok = c->lex.tokens[c->lex.token_pos].type;
                     type_start_pos = c->lex.token_pos;
                     c->lex.token_pos++;

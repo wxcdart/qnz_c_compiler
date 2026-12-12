@@ -486,9 +486,10 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         } else if (c->expr.is_float) {
                             rh = val_temp;
                             li = zc_alloc_temp(c);
-                            ir_emit_fmov_imm(c, (uint32_t)li,
-                                             (int64_t)zc_rodata_double_offset(c, 0.0));
-                            if (!abs_is_float) {
+                            if (abs_is_float) {
+                                ir_emit_fmov_imm(c, (uint32_t)li,
+                                                 (int64_t)zc_rodata_double_offset(c, 0.0));
+                            } else {
                                 int irh = zc_alloc_temp(c);
                                 ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = irh,
                                                    .temp_src1 = rh, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
@@ -498,13 +499,20 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         } else {
                             rh = val_temp;
                             li = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, li, 0);
                             if (abs_is_float) {
                                 int frh = zc_alloc_temp(c);
                                 ir_emit_cvtsi2sd(c, (uint32_t)frh, (uint32_t)rh);
                                 rh = frh;
+                                /* Sprint 522: materialize li only in the
+                                 * destination register class. Defining the
+                                 * same temp with MOV_IMM and FMOV_IMM made
+                                 * regalloc assign an FP register whose number
+                                 * the GPR emitter then rendered as %rsp for
+                                 * `{1+0i, 0}` followed by a[0] *= cx. */
                                 ir_emit_fmov_imm(c, (uint32_t)li,
                                                  (int64_t)zc_rodata_double_offset(c, 0.0));
+                            } else {
+                                ir_emit_mov_imm(c, li, 0);
                             }
                         }
                         int dst_addr = zc_alloc_temp(c);
