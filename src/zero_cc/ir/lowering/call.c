@@ -821,10 +821,9 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
         ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
 
         if (is_fp) {
-            /* _Complex long double returns in x87 ST0:ST1 for
-             * external (host-compiled) callees (SysV AMD64 ABI),
-             * but in xmm0:xmm1 for internal zerocc callees
-             * (zerocc's own ABI). */
+            /* _Complex long double returns in x87 ST0:ST1 (SysV
+             * AMD64 ABI) for internal and external callees alike
+             * (Sprint 526; internal xmm0:xmm1 before). */
             if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
                 /* ST0 (real) at [fp - cres_off], ST1 (imag) at
                  * [fp - cres_off + 8] (8 bytes above real since the
@@ -2869,7 +2868,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * the argument lowered to the object ADDRESS; spill halves. */
                 {
                     bool arg_is_var_arg = is_callee_variadic && (param_idx > named_params);
-                    bool cx_x87 = callee_uses_x87_long_double_abi || (c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && (arg_is_var_arg || is_callee_variadic)); if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg, &stack_arg_count, &temp, cx_x87)) {
+                    bool cx_x87 = (c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && !(callee_fn && callee_fn->is_nested)); /* 526: fixed _Complex LD too; nested keeps internal */ if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg, &stack_arg_count, &temp, cx_x87)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }
@@ -2942,10 +2941,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int_arg_idx++;
                     }
                 } else if (arg_is_long_double && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi &&
-                           (callee_uses_x87_long_double_abi || is_var_arg || is_callee_variadic)) {
-                    /* SysV LD stack slot (80-bit x87, 16B aligned); Sprint 524:
-                     * unnamed/named-variadic internal callees too (va_arg ovf
-                     * read); fixed internal LD keeps XMM. */
+                           !(callee_fn && callee_fn->is_nested) &&
+                           (eff_param_count == 0 || param_idx > eff_param_count ||
+                            eff_params[param_idx - 1].is_long_double)) {
+                    /* SysV LD stack slot (80-bit x87, 16B aligned); Sprint
+                     * 524 unnamed/named-variadic, Sprint 526 fixed params
+                     * too. An LD expression passed to a declared double
+                     * parameter converts and rides the FP stream. */
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     int32_t double_slot = c->loc.stack_frame;
@@ -3410,7 +3412,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             {
                 int ret_temp_rt = 0;
-                if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, callee_uses_x87_long_double_abi, &ret_temp_rt)) return ret_temp_rt;
+                if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi, &ret_temp_rt)) return ret_temp_rt; /* 526: ST0:ST1 any callee */
             }
 
             if (call_ret_type.is_half && call_ret_type.size == 2 &&

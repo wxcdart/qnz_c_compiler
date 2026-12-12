@@ -555,6 +555,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if (sym->type.is_float128) {
                         can_promote_params = false; break;
                     }
+                    /* Sprint 526: fixed long double arrives in a SysV
+                     * memory-class stack slot, not an FP register - the
+                     * promoted-vreg model has no stack-slot form. */
+                    if (sym->type.is_long_double && c->tgt.isa == ISA_X86_64 &&
+                        !c->is_win64_abi) {
+                        can_promote_params = false; break;
+                    }
                     /* _Decimal128: 16-byte BID object arriving in one
                      * XMM register (SSE+SSEUP); the value is an
                      * address-form object - no promotion. */
@@ -804,8 +811,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             bool is_64_scalar = (zc_target_is_32bit(c) &&
                                  (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64));
 
-            if (!cap_byref && fn->is_variadic && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
-                /* Sprint 524: named LD/_Complex LD variadic param: SysV x87 stack slot. */
+            if (!cap_byref && !fn->is_nested && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
+                /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
                 int32_t caller_off = 16 + 8 * stack_idx;
                 ir_emit_fld_m80real(c, caller_off); ir_emit_fstp_m64real(c, -sym->stack_offset);

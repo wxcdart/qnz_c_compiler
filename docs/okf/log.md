@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-12T21:12:30Z
+timestamp: 2026-12-12T21:58:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2747,3 +2747,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-12 — Updated `frontend-and-types.md`
 - Sprint 494: restore signed narrow operands for compound division and remainder and preserve floating RHS arithmetic until the assignment conversion
+
+## 2026-12-12 — Updated `abi-sysv-x86_64.md`
+- Sprint 526 fixed-argument long double SysV stack layout
