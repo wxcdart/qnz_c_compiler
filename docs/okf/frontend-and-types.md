@@ -41,6 +41,14 @@ pointer. It does not mark the member as a function pointer or lay out the
 pointee array inline. This also lets the same declaration be assigned from
 a compatible local pointer during self-hosting (`parser/ast_expr.c`).
 
+## Completed record pointees in member expressions
+
+When a member's semantic field type still points to an incomplete record
+snapshot, member access fills that snapshot from the complete tag. The
+field retains its qualifiers. As a result, `dst = *obj.ops` sees the full
+record size and copies all words, even when no second member access would
+otherwise load the complete tag. This is needed by RV32's backend-table
+initialization when ZeroCC compiles its own `riscv32.c`.
 
 ## SemContext: Single Canonical Definition
 

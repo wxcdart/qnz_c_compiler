@@ -775,6 +775,23 @@ TypeInfo *expr_handle_va_start(SemContext *ctx, ZeroCCASTNode *node) {
     return type_void(ctx->perm_arena);
 }
 
+/* Refresh a forward record snapshot before using its fields or size. A
+ * pointer to that snapshot may have been captured in another field table
+ * before the definition arrived. Update the shared details, preserving the
+ * qualifiers of this particular TypeInfo. */
+static bool expr_complete_record(SemContext *ctx, TypeInfo *record) {
+    if (!ctx->compiler || !type_is_struct_or_union(record) ||
+        !record->details.record.tag || record->details.record.field_count != 0)
+        return false;
+    ZeroCCType *zt = zero_cc_find_struct(ctx->compiler, record->details.record.tag);
+    if (!zt || zt->member_count == 0) return false;
+    TypeInfo *full = zero_cc_type_to_typeinfo(ctx->perm_arena, *zt);
+    if (!full || full->kind != record->kind || full->details.record.field_count == 0)
+        return false;
+    record->details = full->details;
+    return true;
+}
+
 TypeInfo *expr_handle_member(SemContext *ctx, ZeroCCASTNode *node) {
     if (!ctx || !node) return NULL;
 
@@ -825,31 +842,7 @@ TypeInfo *expr_handle_member(SemContext *ctx, ZeroCCASTNode *node) {
         if (sym && sym->type) {
             member_t = sym->type;
         }
-        /* Stale pre-completion snapshot: the pointer's pointee TypeInfo was
-         * materialized while the struct was still forward-declared, so it
-         * has no field table.  The semantic layer never re-runs the struct
-         * definition, so the snapshot stays fieldless forever and member
-         * access through such a pointer falls into the lenient int default
-         * (sqlite3.c: `Expr.pList` is declared before `struct ExprList` is
-         * defined; `pExpr->pList->a[i]` then REJECTed as "subscripted
-         * value is not an array or pointer").  The compiler's ZeroCCType
-         * struct table IS synced at definition time - convert it and merge
-         * the completed record in place (the snapshot is shared by every
-         * pointer base that references it, so one merge fixes all of them). */
-        if (struct_t->details.record.field_count == 0 &&
-            ctx->compiler) {
-            ZeroCCType *st_zc = zero_cc_find_struct(ctx->compiler,
-                                                    struct_t->details.record.tag);
-            if (st_zc && st_zc->member_count > 0) {
-                TypeInfo *complete_ti = zero_cc_type_to_typeinfo(
-                    ctx->perm_arena, *st_zc);
-                if (complete_ti &&
-                    complete_ti->details.record.field_count > 0) {
-                    struct_t->details = complete_ti->details;
-                    member_t = NULL;
-                }
-            }
-        }
+        if (expr_complete_record(ctx, struct_t)) member_t = NULL;
     }
 
     /* Try to find field by name in struct fields */
@@ -903,6 +896,11 @@ TypeInfo *expr_handle_member(SemContext *ctx, ZeroCCASTNode *node) {
          * legacy lenient default rather than a false positive. */
         member_t = type_int(ctx->perm_arena);
     }
+
+    /* `*record.ptr` also needs the complete pointee, even if no second
+     * member access would otherwise have completed it. */
+    if (type_is_pointer(member_t))
+        (void)expr_complete_record(ctx, member_t->details.pointer.base);
 
     if (struct_t && (struct_t->modifiers & TYPE_MOD_CONST)) {
         if (member_t && (member_t->modifiers & TYPE_MOD_CONST) == 0) {
