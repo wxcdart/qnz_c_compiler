@@ -490,6 +490,7 @@ static inline ZeroCCType typeinfo_to_zero_cc_type(const TypeInfo *ti) {
     t.is_volatile = (ti->modifiers & TYPE_MOD_VOLATILE) != 0;
     t.is_restrict = (ti->modifiers & TYPE_MOD_RESTRICT) != 0;
     t.is_atomic   = (ti->modifiers & TYPE_MOD_ATOMIC) != 0;
+    zero_cc_type_atomic_complex_align(&t);
     return t;
 }
 

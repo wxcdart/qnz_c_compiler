@@ -1356,6 +1356,13 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 base_size = (size_t)ptr_sz;
             }
             if (member_cx_scalar) { base_size *= 2; }
+            /* Sprint 524: _Atomic _Complex member aligns to the whole
+             * object (capped 16), plain complex to the element. */
+            if (member_is_atomic && member_is_complex && !is_ptr) {
+                size_t cxsz = member_cx_scalar ? base_size : base_size * 2;
+                size_t cxa = cxsz > 16 ? 16 : cxsz;
+                if (cxa > base_align) base_align = cxa;
+            }
             size_t effective_align = member_align > base_align ? member_align : base_align;
             if (c->default_pack > 0 && effective_align > (size_t)c->default_pack) effective_align = (size_t)c->default_pack;
             if (effective_align > st.align) st.align = effective_align;

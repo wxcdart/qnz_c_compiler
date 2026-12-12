@@ -1570,7 +1570,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
     (void)q_const; (void)q_volatile; (void)q_restrict; /* applied at the base type */
     if (q_static) ty.is_static = true;
     if (q_constexpr) ty.is_constexpr = true;
-    return ty;
+    zero_cc_type_atomic_complex_align(&ty); return ty;
 }
 
 static inline bool zero_cc_generic_select_span(ZeroCCCompiler *c, size_t *pos,

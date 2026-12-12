@@ -384,6 +384,16 @@ static inline bool zero_cc_tok_is_complex_spec(const char *s) {
                  strcmp(s, "__complex__") == 0 ||
                  strcmp(s, "__complex") == 0);
 }
+/* Sprint 524: _Atomic _Complex T aligns to the whole object (capped
+ * at 16), unlike plain _Complex T which aligns to the element:
+ * gcc x86-64 _Alignof(_Atomic _Complex double)=16 (plain 8),
+ * _Atomic _Complex float=8 (plain 4), long double=16. */
+static inline void zero_cc_type_atomic_complex_align(ZeroCCType *t) {
+    if (t && t->is_atomic && t->is_complex && t->size > t->align) {
+        size_t a = t->size > 16 ? 16 : t->size;
+        if (a > t->align) t->align = a;
+    }
+}
 static inline ZeroCCType zero_cc_type_complex(const ZeroCCType *elem) {
     ZeroCCType t;
     if (elem) {

@@ -1417,7 +1417,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 }
                 base_decl.is_const = is_const;
                 base_decl.is_volatile = is_volatile;
-                base_decl.is_atomic = is_atomic;
+                base_decl.is_atomic = is_atomic; zero_cc_type_atomic_complex_align(&base_decl);
                 if (vec_attr_size > 0) {
                     base_decl = zero_cc_type_vector(&base_decl, vec_attr_size);
                 }
