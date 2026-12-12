@@ -2812,3 +2812,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `build-and-verification.md`
 - Sprint 547: Keep the decimal vector-member fixture in native CI using runner GCC 14 and the existing static-musl specs.
+
+## 2026-12-14 — Updated `frontend-and-types.md`
+- Sprint 496: preserve pointer-to-array member types in self-host stage 1.

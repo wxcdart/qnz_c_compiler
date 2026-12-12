@@ -13,6 +13,7 @@
 #include "zero_cc/parser/decl_enum.h"
 #include "zero_cc/parser/type_parser.h"
 #include "zero_cc/parser/ast_expr.h"
+#include "zero_cc/parser/zero_cc_declarator_stack.h"
 #include "zero_cc/parser/vla_struct.h"
 
 void zero_cc_sync_globals_with_struct(ZeroCCCompiler *c, const char *name, const ZeroCCType *complete) {
@@ -249,6 +250,54 @@ static void zc_member_unwrap_typedef_array(ZeroCCStructMember *m,
     if (el.is_long_double) m->is_long_double = true;
     if (el.is_float128) m->is_float128 = true;
     if (el.is_decimal) m->is_decimal = true;
+}
+
+/* Each group forms one function, so only its innermost star is a
+ * function pointer. Other stars in that group are plain pointer layers. */
+static void zc_member_finish_fnptr(ZeroCCStructMember *m, int ptr_depth, int star_count,
+                                  const int star_group_depth[8], ZeroCCType *member_fnp,
+                                  size_t member_fnp_count, bool member_fnp_variadic,
+                                  ZeroCCType *const level_fnp[9], const size_t level_fnp_n[9],
+                                  const bool level_fnp_var[9]) {
+    int last_star_of_depth[9];
+    for (int G = 0; G < 9; G++) last_star_of_depth[G] = -1;
+    for (int k = 0; k < star_count && k < 8; k++)
+        last_star_of_depth[star_group_depth[k]] = k;
+    int entry_fp_star = last_star_of_depth[1];
+    m->is_func_ptr = (entry_fp_star == 0);
+    zero_cc_member_wrap_ptr_levels(m, ptr_depth);
+    for (int k = 1; k < star_count && k < 8; k++) {
+        zero_cc_member_wrap_ptr_levels(m, 1);
+        if (m->base &&
+            last_star_of_depth[star_group_depth[k]] == k) {
+            /* Innermost star of its group: a true
+             * function-pointer level (flag + the
+             * prototype of the function its group
+             * forms). */
+            m->base->is_func_ptr = true;
+            ZeroCCType *lf = NULL;
+            size_t ln = 0;
+            bool lvar = false;
+            if (star_group_depth[k] == 1) {
+                lf = member_fnp;
+                ln = member_fnp_count;
+                lvar = member_fnp_variadic;
+            } else if (star_group_depth[k] < 9) {
+                lf = level_fnp[star_group_depth[k]];
+                ln = level_fnp_n[star_group_depth[k]];
+                lvar = level_fnp_var[star_group_depth[k]];
+            }
+            if (lf) {
+                m->base->fn_params = lf;
+                m->base->fn_param_count = ln;
+                m->base->fn_is_variadic = lvar;
+            }
+        }
+    }
+    if (entry_fp_star == 0) {
+        zero_cc_member_attach_fn_params(m, member_fnp, member_fnp_count,
+                                        member_fnp_variadic);
+    }
 }
 
 static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m,
@@ -1121,6 +1170,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             }
         }
 
+        size_t member_spec_start = c->lex.token_pos;
         bool member_is_const = false;
         bool member_is_volatile = false;
         bool member_is_atomic = false;
@@ -1439,20 +1489,20 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * .xDlSym). The whole chain is ONE outer `(* ... )` group whose
              * content is a name or a further nested group, followed by the
              * pointee's `(params)`. Each `*` inside is one fnptr level
-             * (member_fnptr_levels), used for the finalization wraps.
+             * used for the finalization wraps.
              * (previously the `(` after the `*` star was never handled and
              * the member loop spun forever on it). The declarator is
              * consumed here; the member is a plain 8-byte pointer. */
-            int member_fnptr_levels = 0;
             /* Sprint 531: `int (*fp[2])(void)` dims sit in-group. */
             size_t fnptr_dims[8] = {0};
             int fnptr_ndims = 0;
+            ZeroCCType ptr_array_type = {0};
             int star_count = 0;
             int star_group_depth[8] = {1, 1, 1, 1, 1, 1, 1, 1};
             /* Per-level pointee prototypes for NESTED fnptr chains
              * (`void (*(*f)(A))(B)`): level_fnp[k] = the k-th innermost
              * function's parameter list. The deepest function's list sits
-             * at group-depth member_fnptr_levels-1, the outer's is parsed
+             * at the next inner group depth, the outer's is parsed
              * after the group (member_fnp). */
             ZeroCCType *level_fnp[9] = {0};
             size_t level_fnp_n[9] = {0};
@@ -1460,6 +1510,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
                 c->lex.token_pos + 1 < c->lex.token_count &&
                 c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) {
+                size_t paren_start = c->lex.token_pos;
                 member_is_func_ptr = true;
                 c->lex.token_pos++; /* ( */
                 int group_depth = 1;
@@ -1510,7 +1561,24 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (group_depth > 0) c->lex.token_pos++;
                 }
                 c->lex.token_pos++; /* outer ) */
-                member_fnptr_levels = star_count > 0 ? star_count : 1;
+                /* A suffix [N] here belongs to the pointee, not the member. */
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+                    ZeroCCASTArena *arena = zc_ensure_tu_ast_arena(c);
+                    ZeroCCType elem = is_typeof ? typeof_type :
+                        (mt == TK_IDENT || mt == TK_VOID || mt == TK_BOOL_KW)
+                        ? zero_cc_resolve_base_type(c, mt, type_ident)
+                        : zc_parse_basic_type_spec(c, &member_spec_start);
+                    elem.is_const |= member_is_const;
+                    elem.is_volatile |= member_is_volatile;
+                    elem.is_atomic |= member_is_atomic;
+                    for (int i = 0; i < ptr_depth; i++) elem = zero_cc_type_ptr(&elem);
+                    ZeroCCDeclarator d;
+                    c->lex.token_pos = paren_start;
+                    if (arena && zero_cc_parse_declarator(c, arena, NULL, &d, false))
+                        ptr_array_type = zero_cc_declarator_apply(&d, elem);
+                    if (arena) zero_cc_declarator_free(&d);
+                    member_is_func_ptr = false;
+                }
                 /* Pointee's parameter list: PARSE it (abstract declarators)
                  * so the fnptr member carries its prototype - a struct
                  * reconstructed by zero_cc_type_to_typeinfo (cast bases,
@@ -1535,8 +1603,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     }
                 }
                 is_ptr = true;
-                base_align = 8;
-                base_size = 8;
+                base_size = ptr_array_type.tag == TYPE_PTR ? ptr_array_type.size : 8;
+                base_align = base_size;
                 effective_align = member_align > base_align ? member_align : base_align;
                 if (c->default_pack > 0 && effective_align > (size_t)c->default_pack) effective_align = (size_t)c->default_pack;
                 if (effective_align > st.align) st.align = effective_align;
@@ -1739,64 +1807,15 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->base = zero_cc_type_alloc_base(&dummy);
                         }
                         m->tag = TYPE_PTR;
-                        if (m->is_func_ptr) {
-                            /* Function-pointer member: base = the function's
-                             * RETURN type (declarator stars belong to it).
-                             *
-                             * Star topology (C99 6.7.5): every `(*` GROUP
-                             * forms a function; the group's INNERMOST star
-                             * is the pointer-to-function (is_func_ptr), and
-                             * any other star in the same group is a PLAIN
-                             * pointer layer above it.  So `void (*f)(void)`
-                             * and `int (*(*g)(A))(B)` flag one star per
-                             * group, while `void (**h)(void)` (double
-                             * pointer to function - sqlite3AutoExtList.aExt)
-                             * flags only the INNER star: h = PTR{ base =
-                             * PTR{is_func_ptr, base = void} }.  Flagging the
-                             * outer star made the ZeroCCType->TypeInfo
-                             * conversion read the inner pointer as the
-                             * function's RETURN type (ret = POINTER instead
-                             * of VOID), corrupting every compatibility check
-                             * and call through such members. */
-                            int last_star_of_depth[9];
-                            for (int G = 0; G < 9; G++) last_star_of_depth[G] = -1;
-                            for (int k = 0; k < star_count && k < 8; k++)
-                                last_star_of_depth[star_group_depth[k]] = k;
-                            int entry_fp_star = last_star_of_depth[1];
-                            m->is_func_ptr = (entry_fp_star == 0);
-                            zero_cc_member_wrap_ptr_levels(m, ptr_depth);
-                            for (int k = 1; k < member_fnptr_levels && k < 8; k++) {
-                                zero_cc_member_wrap_ptr_levels(m, 1);
-                                if (m->base &&
-                                    last_star_of_depth[star_group_depth[k]] == k) {
-                                    /* Innermost star of its group: a true
-                                     * function-pointer level (flag + the
-                                     * prototype of the function its group
-                                     * forms). */
-                                    m->base->is_func_ptr = true;
-                                    ZeroCCType *lf = NULL;
-                                    size_t ln = 0;
-                                    bool lvar = false;
-                                    if (star_group_depth[k] == 1) {
-                                        lf = member_fnp;
-                                        ln = member_fnp_count;
-                                        lvar = member_fnp_variadic;
-                                    } else if (star_group_depth[k] < 9) {
-                                        lf = level_fnp[star_group_depth[k]];
-                                        ln = level_fnp_n[star_group_depth[k]];
-                                        lvar = level_fnp_var[star_group_depth[k]];
-                                    }
-                                    if (lf) {
-                                        m->base->fn_params = lf;
-                                        m->base->fn_param_count = ln;
-                                        m->base->fn_is_variadic = lvar;
-                                    }
-                                }
-                            }
-                            if (entry_fp_star == 0) {
-                                zero_cc_member_attach_fn_params(m, member_fnp, member_fnp_count,
-                                                                member_fnp_variadic);
-                            }
+                        if (ptr_array_type.tag == TYPE_PTR) {
+                            m->base = ptr_array_type.base;
+                            m->is_const = ptr_array_type.is_const;
+                            m->is_volatile = ptr_array_type.is_volatile;
+                            m->is_atomic = ptr_array_type.is_atomic;
+                        } else if (m->is_func_ptr) {
+                            zc_member_finish_fnptr(m, ptr_depth, star_count, star_group_depth,
+                                                    member_fnp, member_fnp_count, member_fnp_variadic,
+                                                    level_fnp, level_fnp_n, level_fnp_var);
                         } else {
                             zero_cc_member_wrap_ptr_levels(m, ptr_depth - 1);
                         }
@@ -1980,44 +1999,15 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
                             m->tag = TYPE_PTR;
-                            if (m->is_func_ptr) {
-                                /* Function-pointer member: star topology
-                                 * (see the first declarator's site). */
-                                                            int last_star_of_depth[9];
-                            for (int G = 0; G < 9; G++) last_star_of_depth[G] = -1;
-                            for (int k = 0; k < star_count && k < 8; k++)
-                                last_star_of_depth[star_group_depth[k]] = k;
-                            int entry_fp_star = last_star_of_depth[1];
-                            m->is_func_ptr = (entry_fp_star == 0);
-                            zero_cc_member_wrap_ptr_levels(m, ptr_depth);
-                            for (int k = 1; k < member_fnptr_levels && k < 8; k++) {
-                                zero_cc_member_wrap_ptr_levels(m, 1);
-                                if (m->base &&
-                                    last_star_of_depth[star_group_depth[k]] == k) {
-                                    m->base->is_func_ptr = true;
-                                    ZeroCCType *lf = NULL;
-                                    size_t ln = 0;
-                                    bool lvar = false;
-                                    if (star_group_depth[k] == 1) {
-                                        lf = member_fnp;
-                                        ln = member_fnp_count;
-                                        lvar = member_fnp_variadic;
-                                    } else if (star_group_depth[k] < 9) {
-                                        lf = level_fnp[star_group_depth[k]];
-                                        ln = level_fnp_n[star_group_depth[k]];
-                                        lvar = level_fnp_var[star_group_depth[k]];
-                                    }
-                                    if (lf) {
-                                        m->base->fn_params = lf;
-                                        m->base->fn_param_count = ln;
-                                        m->base->fn_is_variadic = lvar;
-                                    }
-                                }
-                            }
-                            if (entry_fp_star == 0) {
-                                zero_cc_member_attach_fn_params(m, member_fnp, member_fnp_count,
-                                                                member_fnp_variadic);
-                            }
+                            if (ptr_array_type.tag == TYPE_PTR) {
+                                m->base = ptr_array_type.base;
+                                m->is_const = ptr_array_type.is_const;
+                                m->is_volatile = ptr_array_type.is_volatile;
+                                m->is_atomic = ptr_array_type.is_atomic;
+                            } else if (m->is_func_ptr) {
+                                zc_member_finish_fnptr(m, ptr_depth, star_count, star_group_depth,
+                                                        member_fnp, member_fnp_count, member_fnp_variadic,
+                                                        level_fnp, level_fnp_n, level_fnp_var);
                             } else {
                                 zero_cc_member_wrap_ptr_levels(m, ptr_depth - 1);
                             }

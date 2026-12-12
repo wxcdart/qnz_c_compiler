@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-13T15:24:37Z
+timestamp: 2026-12-14T10:06:29Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -31,6 +31,16 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
    - **StructField Allocation & Bitfield State (`src/zero_cc/semantic/type.c`)**: `type_add_field_ext()` appends fields to `TypeInfo.details.record.fields` allocated via `arena_alloc` (which does not zero-initialize). All struct field slots are explicitly zero-initialized (`memset(&fields[new_count - 1], 0, sizeof(struct StructField))` with `sso_be = false, sso_unit = 0`), guaranteeing uninitialized arena memory cannot spuriously set `sso_be` (which would trigger spurious byte-swapping on bitfield loads/stores, as previously exposed in SQLite view column flag evaluation).
 
    - **Bit-field layout (Sprint 450, `parser/decl_struct.c` `zc_bitfield_place`)**: gcc bit-position model — fields pack at the next free bit and move only to avoid straddling a boundary of their declared type; packed structs and any `#pragma pack` drop the straddle rule; zero-width fields align to the declared-type boundary; unnamed bit-fields contribute struct alignment on ARM targets only (x86/RISC-V: no). Access (`ir/lowering/bitfield.c`): a 64-bit container on a 32-bit target is a GPR64 pair end-to-end in the RMW; a field of at most 64 bits crossing the 64-bit boundary (packed) uses byte-window access touching only its own bytes.
+
+## Pointer-to-array members
+
+A parenthesized member declarator with an outer array suffix, such as
+`uint64_t (*rows)[2]`, uses the declarator stack to keep the array inside
+its pointee type. The enclosing struct or union reserves one target-sized
+pointer. It does not mark the member as a function pointer or lay out the
+pointee array inline. This also lets the same declaration be assigned from
+a compatible local pointer during self-hosting (`parser/ast_expr.c`).
+
 
 ## SemContext: Single Canonical Definition
 
