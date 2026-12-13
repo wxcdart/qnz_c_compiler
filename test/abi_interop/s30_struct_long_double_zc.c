@@ -20,3 +20,4 @@ struct SLD zc_mk_sld(long double x, int n) { struct SLD s; s.x = x; s.n = n; ret
 struct SLD2 zc_mk_sld2(int n, long double x) { struct SLD2 s; s.n = n; s.x = x; return s; }
 long double zc_sum_sone(struct SONE s) { return s.x; }
 struct SONE zc_mk_sone(long double x) { struct SONE s; s.x = x; return s; }
+long double zc_sum7_sld(int a,int b,int c,int d,int e,int f,int g,struct SLD s) { return a+b+c+d+e+f+g+s.x+s.n; }

@@ -24,6 +24,8 @@
  * expect: zcsone=12.5
  * expect: gcmkone=13.5
  * expect: zcmkone=13.5
+ * expect: gcsum7=39.5
+ * expect: zcsum7=39.5
  */
 #include <stdio.h>
 struct SLD  { long double x; int n; };
@@ -51,6 +53,8 @@ long double gc_sum_sone(struct SONE);
 long double zc_sum_sone(struct SONE);
 struct SONE gc_mk_sone(long double);
 struct SONE zc_mk_sone(long double);
+long double gc_sum7_sld(int,int,int,int,int,int,int,struct SLD);
+long double zc_sum7_sld(int,int,int,int,int,int,int,struct SLD);
 
 int main(void) {
     volatile long double v = 1.5L;
@@ -84,5 +88,8 @@ int main(void) {
     printf("gcmkone=%.1Lf\n", r3.x);
     r3 = zc_mk_sone(v + 12);
     printf("zcmkone=%.1Lf\n", r3.x);
+    /* align-16 MEMORY arg after an odd stack slot */
+    printf("gcsum7=%.1Lf\n", gc_sum7_sld(1,2,3,4,5,6,7,sld));
+    printf("zcsum7=%.1Lf\n", zc_sum7_sld(1,2,3,4,5,6,7,sld));
     return 0;
 }

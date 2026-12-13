@@ -871,6 +871,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                      * register consumed). Read the chunks from there; the
                      * pre-158 hidden-pointer convention only applies to the
                      * psABI ISAs (AArch64/RISC-V). */
+                    /* Sprint 527: MEMORY arg keeps type alignment. */
+                    if (sym->type.align > 8) {
+                        int slots = (int)(sym->type.align / 8);
+                        stack_idx = (stack_idx + slots - 1) & ~(slots - 1);
+                    }
                     int nch = (int)((sym->type.size + 7) / 8);
                     for (int ch = 0; ch < nch; ch++) {
                         int32_t chunk_off = sym->stack_offset - ch * 8;

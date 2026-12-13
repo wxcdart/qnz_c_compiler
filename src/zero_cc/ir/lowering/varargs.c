@@ -991,6 +991,18 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                      * it). c-torture stdarg-3 / pr92904. */
                     int ho = zc_alloc_temp(c);
                     ir_emit_deref(c, ho, addr_ovf_field);
+                    /* Sprint 527: overflow object keeps type alignment. */
+                    if (t_t && type_align(t_t) > 8) {
+                        int am1 = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, am1, (int32_t)type_align(t_t) - 1);
+                        int ha = zc_alloc_temp(c);
+                        ir_emit_add(c, ha, ho, am1);
+                        int mk = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, mk, -(int32_t)type_align(t_t));
+                        int ho_a = zc_alloc_temp(c);
+                        ir_emit_and(c, ho_a, ha, mk);
+                        ho = ho_a;
+                    }
                     ir_emit_mov_reg(c, (uint32_t)result_temp, (uint32_t)ho);
                     int inc = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, inc, (int32_t)(((struct_sz + 7) / 8) * 8));

@@ -2046,6 +2046,26 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             big_src_addr = buf_t;
         }
     }
+    /* Sprint 527: a MEMORY-class stack argument keeps its type
+     * alignment (LD structs are align-16): round the stack slot index
+     * up before chunk assignment, or a preceding odd stack slot shifts
+     * the object by 8 bytes vs gcc. */
+    if (big_mem_arg && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) {
+        size_t al = 8;
+        if (arg_struct_sym) al = arg_struct_sym->type.align;
+        else if (param_idx >= 1 && param_idx <= eff_param_count)
+            al = eff_params[param_idx - 1].align;
+        else if (arg_node) {
+            TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
+            if (ati) al = type_align(ati);
+        }
+        if (al > 8) {
+            int slots = (int)(al / 8);
+            (*stack_arg_count) = ((*stack_arg_count) + slots - 1) & ~(slots - 1);
+            if ((int32_t)al > c->lowering.max_outgoing_align)
+                c->lowering.max_outgoing_align = (int32_t)al;
+        }
+    }
     if (big_struct_ptr_conv || (big_mem_arg && emit_vl_shadow)) {
         lower_call_arg_big_struct_ptr(c, arg_struct_sz, &big_mem_arg, &big_mem_chunks, big_src_addr, &big_struct_ptr_conv, emit_vl_shadow, temp);
     } else if (big_mem_arg && big_mem_range) {
