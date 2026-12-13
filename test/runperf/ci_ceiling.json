@@ -1,16 +1,16 @@
 {
-  "source_commit": "be79205fa549f56a97d6beade20a8ff7b274ee95",
+  "source_commit": "756d2abc545378ea6f22123f1b4f1a7e3cb1eaa1",
   "level": "O2",
   "isa": "x86-64",
   "text": {
-    "copy_loop": 1402,
-    "fib_calls": 368,
-    "hash64": 387,
-    "matmul": 1897,
-    "qsort_cmp": 1297,
-    "sieve": 801,
-    "str_scan": 1370,
-    "struct_update": 1825,
-    "sum_count": 1980
+    "copy_loop": 1113,
+    "fib_calls": 330,
+    "hash64": 328,
+    "matmul": 1506,
+    "qsort_cmp": 1013,
+    "sieve": 638,
+    "str_scan": 1139,
+    "struct_update": 1510,
+    "sum_count": 1667
   }
 }
