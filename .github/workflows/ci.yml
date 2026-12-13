@@ -66,6 +66,26 @@ jobs:
         # the musl-gcc prerequisite before this object compiles).
         run: make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
 
+      - name: gnu23 compile probe (warning-only, non-blocking)
+        # Sprint 528: the project builds as gnu17; surface gnu23 blockers
+        # (keyword collisions, removed constructs) without gating on them.
+        # Syntax-only over every compiler TU with the Bootlin gcc 15.
+        # Files #included by another .c are fragments, not TUs (they fail
+        # standalone under gnu17 too); exclude them by basename.
+        continue-on-error: true
+        run: |
+          frags=$(grep -rhoE '#include "[^"]+\.c"' src --include='*.c' | sed 's|.*/||; s/"$//' | sort -u | tr '\n' ' ')
+          fail=0; total=0
+          for f in $(find src -name '*.c' | sort); do
+            case " $frags " in *" $(basename "$f") "*) continue;; esac
+            total=$((total+1))
+            if ! gcc-15 -std=gnu23 -Wall -Wextra -Isrc -Iinclude -fcommon -fsyntax-only "$f" 2>/tmp/gnu23.err; then
+              fail=$((fail+1)); echo "gnu23 FAIL: $f"; head -5 /tmp/gnu23.err
+            fi
+          done
+          echo "gnu23 probe: $((total-fail))/$total TUs clean"
+          test "$fail" -eq 0
+
       - name: Unit and regression tests
         run: make test
 
