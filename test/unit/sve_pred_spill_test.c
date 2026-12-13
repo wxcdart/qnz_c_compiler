@@ -40,11 +40,12 @@ int main(void) {
     aarch64_init_asm_emission(&aarch64_backend);
     c->tgt.isa_backend = &aarch64_backend;
     ZeroCCBackendSVE *S = aarch64_backend.sve;
-    zero_cc_buf_init(&c->out.text_section, 256);
     if (!S->emit_sve_pstr || !S->emit_sve_pldr || !S->emit_sve_pstr_asm || !S->emit_sve_pldr_asm) {
         printf("  FAIL missing pstr/pldr emitter\n");
+        free(c);
         return 1;
     }
+    zero_cc_buf_init(&c->out.text_section, 256);
     c->out.text_section.length = 0; S->emit_sve_pstr(c, 1, 1);  expect_word("str p1,[x1]", last_word(c), 0xe5800021u);
     c->out.text_section.length = 0; S->emit_sve_pstr(c, 2, 9);  expect_word("str p2,[x9]", last_word(c), 0xe5800122u);
     c->out.text_section.length = 0; S->emit_sve_pldr(c, 1, 1);  expect_word("ldr p1,[x1]", last_word(c), 0x85800021u);
@@ -60,6 +61,8 @@ int main(void) {
     }
     expect_text(c, "pstr", S->emit_sve_pstr_asm, 1, 1, "str", "p1");
     expect_text(c, "pldr", S->emit_sve_pldr_asm, 2, 1, "ldr", "p2");
+    zero_cc_buf_free(&c->out.text_section);
+    free(c);
     if (failures) { printf("SVE predicate spill tests FAILED: %d\n", failures); return 1; }
     printf("All SVE predicate spill tests passed!\n");
     return 0;

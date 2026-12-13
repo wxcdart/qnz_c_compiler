@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-13T06:42:04Z
+timestamp: 2026-12-13T10:30:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2764,3 +2764,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-13 — Updated `optimization-passes.md`
 - Sprint 529 join-use audit of reaching-use consumers
+
+## 2026-12-13 — Updated `isa-backends.md`
+- Sprint 543: record test-owned cleanup in the two AArch64 SVE predicate unit tests.

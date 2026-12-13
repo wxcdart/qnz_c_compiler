@@ -125,6 +125,8 @@ int main(void) {
      * cmp, whose machine-code twin used P1 as governing predicate. */
     if (word(c, mc_ld1, 0, 0) != 0xa540a023u) { printf("  FAIL ld1 P0 word %08x\n", word(c, mc_ld1, 0, 0)); failures++; }
     if (word(c, mc_cmp, 0, 0) != 0x24858090u) { printf("  FAIL cmpgt P0 word %08x\n", word(c, mc_cmp, 0, 0)); failures++; }
+    zero_cc_buf_free(&c->out.text_section);
+    free(c);
     if (failures) { printf("SVE predicate encoding tests FAILED: %d\n", failures); return 1; }
     printf("All SVE predicate encoding tests passed!\n");
     return 0;
