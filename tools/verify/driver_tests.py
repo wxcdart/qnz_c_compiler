@@ -784,6 +784,16 @@ def main():
             ok &= all(b not in text for b in banned)
         check("unsigned_fuse_shape", ok, "unsigned compare not fused to direct branch")
 
+        # Sprint 528: -O0 keeps the faithful shape - the compare
+        # materializes through setb and no fused branch appears.
+        rc, _, _ = run_zerocc(["--target", "x86-64", "-O0", "-S", source, "-o", assembly])
+        ok = rc == 0
+        if ok:
+            with open(assembly) as fh:
+                text = fh.read()
+            ok = "setb" in text and all(w not in text for w in ("jae", "ja\t", "jbe"))
+        check("o0_no_fuse_shape", ok, "-O0 fused a compare/branch pair")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

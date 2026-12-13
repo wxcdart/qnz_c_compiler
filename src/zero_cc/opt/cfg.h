@@ -134,4 +134,14 @@ bool cfg_block_post_dominates(const ZeroCCCFG *cfg, int a, int b);
 int cfg_temp_reaching_use_count(ZeroCCCompiler *c, size_t def_idx, uint32_t temp,
                                 size_t *first_use_idx, int *first_as_src1);
 
+/* Sprint 528: does the use at `use_idx` observe the definition at
+ * `def_idx` on every path? Reaching-use counting alone does not prove
+ * that: a join use (&& result temp, MOV_IMM 0 on one path, MOV_IMM 1
+ * on the other) is reachable from both definitions. True only when
+ * the definition dominates the use and no other definition of `temp`
+ * reachable from it can also reach the use (a MOV_IMM of the same
+ * value is harmless). */
+bool cfg_temp_def_observes_use(ZeroCCCompiler *c, size_t def_idx,
+                               size_t use_idx, uint32_t temp, int64_t imm);
+
 #endif /* ZERO_CC_OPT_CFG_H */

@@ -995,3 +995,94 @@ int cfg_temp_reaching_use_count(ZeroCCCompiler *c, size_t def_idx, uint32_t temp
     free(stack);
     return total;
 }
+
+/* Sprint 528: see cfg.h. Block-granular, conservative on intra-block
+ * order outside the def/use blocks. */
+bool cfg_temp_def_observes_use(ZeroCCCompiler *c, size_t def_idx,
+                               size_t use_idx, uint32_t temp, int64_t imm) {
+    if (!c || !zc_temp_is_user(temp) || !cfg_build(c)) return false;
+    ZeroCCCFG *cfg = &c->ir.cfg;
+    int def_blk = -1, use_blk = -1;
+    for (int b = 0; b < cfg->block_count; b++) {
+        if (def_idx >= cfg->blocks[b].start && def_idx < cfg->blocks[b].end)
+            def_blk = b;
+        if (use_idx >= cfg->blocks[b].start && use_idx < cfg->blocks[b].end)
+            use_blk = b;
+    }
+    if (def_blk < 0 || use_blk < 0) return false;
+    if (def_blk == use_blk) {
+        /* Re-entry to the block re-executes the def before the use;
+         * reaching-use counting already excluded a kill between. */
+        return def_idx < use_idx;
+    } else if (!cfg_block_dominates(cfg, def_blk, use_blk)) {
+        return false;
+    }
+    char *can_reach_use = calloc((size_t)cfg->block_count, 1);
+    char *visited = calloc((size_t)cfg->block_count, 1);
+    int *stack = malloc(((size_t)cfg->block_count + 1) * sizeof(int));
+    if (!can_reach_use || !visited || !stack) {
+        free(can_reach_use); free(visited); free(stack);
+        return false;
+    }
+    int sp = 0;
+    stack[sp++] = use_blk;
+    can_reach_use[use_blk] = 1;
+    while (sp > 0) {
+        int b = stack[--sp];
+        for (int p = 0; p < cfg->blocks[b].pred_count; p++) {
+            int pred = cfg->blocks[b].preds[p];
+            /* Paths through the def block re-execute the definition
+             * before the use, so they do not carry another def's value. */
+            if (pred == def_blk && def_blk != use_blk) continue;
+            if (pred >= 0 && pred < cfg->block_count && !can_reach_use[pred]) {
+                can_reach_use[pred] = 1;
+                stack[sp++] = pred;
+            }
+        }
+    }
+    bool ok = true;
+    sp = 0;
+    stack[sp++] = def_blk;
+    visited[def_blk] = 1;
+    while (sp > 0 && ok) {
+        int b = stack[--sp];
+        if (can_reach_use[b]) {
+            ZeroCCBlock *blk = &cfg->blocks[b];
+            for (size_t i = blk->start; i < blk->end && ok; i++) {
+                if (i == def_idx || i == use_idx) continue;
+                Instr *ins = ir_get(c, i);
+                if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+                if (ins->op == OP_CALL || ins->op == OP_SYSCALL ||
+                    ins->op == OP_CLONE || ins->op == OP_ASM) continue;
+                if (ins->temp_dest != temp) continue;
+                if (ins->op == OP_MOV_IMM && ins->imm64 == imm) continue;
+                /* A redefinition in the def block before the def, or
+                 * in the use block at/after the use in a block that
+                 * cannot loop back, does not reach this use. */
+                if (b == def_blk && i < def_idx) continue;
+                if (b == use_blk && i > use_idx && def_blk == use_blk) continue;
+                if (b == use_blk && i > use_idx) {
+                    bool loops_back = false;
+                    for (int s = 0; s < cfg->blocks[b].succ_count; s++) {
+                        int succ = cfg->blocks[b].succ[s];
+                        if (succ >= 0 && succ < cfg->block_count &&
+                            can_reach_use[succ]) loops_back = true;
+                    }
+                    if (!loops_back) continue;
+                }
+                ok = false;
+            }
+        }
+        for (int s = 0; s < cfg->blocks[b].succ_count; s++) {
+            int succ = cfg->blocks[b].succ[s];
+            if (succ >= 0 && succ < cfg->block_count && !visited[succ]) {
+                visited[succ] = 1;
+                stack[sp++] = succ;
+            }
+        }
+    }
+    free(can_reach_use);
+    free(visited);
+    free(stack);
+    return ok;
+}

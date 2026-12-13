@@ -1665,16 +1665,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * immediate form (x86-64): temp_src2 becomes TEMP_NONE, value moves
      * to imm64. Runs after regalloc, before the 491 fusion, so passes
      * keep plain MOV_IMM shapes and JCOND picks up the immediate below.
-     * Limits: sign-extended imm32 (CMP/ADD/SUB/AND/OR/XOR), 0..63 shifts. */
-    if (c->tgt.isa == ISA_X86_64) {
+     * Limits: sign-extended imm32, 0..63 shifts. -O1+ only (Sprint 528). */
+    if (c->tgt.isa == ISA_X86_64 && c->opts.opt_level >= OPT_LEVEL_O1) {
         size_t irn = ir_get_count(c);
         size_t folded = 0;
-        /* Sprint 523: single-use is proven by reaching-use counting
-         * (whole-function counts as the fast path). The old forward
-         * scan stopped at the first temp_dest == t, but OP_CALL/OP_ASM
-         * pack their arg/operand count into temp_dest, truncating the
-         * count when it equalled t (latent, shielded by accident);
-         * jump-over and back-edge uses escaped it too. */
+        /* Sprint 523: single-use from whole-function counts (the old
+         * forward scan truncated on packed OP_CALL/OP_ASM temp_dest
+         * and missed jump-over/back-edge uses). */
         ZeroCCIRTempCounts counts;
         bool have_counts = zero_cc_ir_temp_counts(c, &counts);
         for (size_t i = 0; i < irn; i++) {
@@ -1695,7 +1692,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if (ins->temp_src1 == t) { use_idx = j; as_src1 = 1; }
                     if (ins->temp_src2 == t) use_idx = j;
                 }
-            } else if (cfg_temp_reaching_use_count(c, i, t, &use_idx, &as_src1) != 1) {
+            } else if (cfg_temp_reaching_use_count(c, i, t, &use_idx, &as_src1) != 1 ||
+                       !cfg_temp_def_observes_use(c, i, use_idx, t, k)) {
+                /* Sprint 528: a join use (&& result: MOV_IMM 0/1 on the
+                 * two paths) must observe this def on all paths. */
                 continue;
             }
             if (use_idx <= i) continue; /* keep the old forward shape */
@@ -1756,8 +1756,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * on the COND_SET); strict adjacency (skipping NOP/DEAD is exact)
      * keeps flags and RISC-V recorded operands valid at the jump.
      * The CMP stays for flags/recorded operands; COND_SET is killed;
-     * JCOND carries the compare operands for the text-asm twin. */
-    {
+     * JCOND carries the compare operands for the text-asm twin. -O1+ only (528). */
+    if (c->opts.opt_level >= OPT_LEVEL_O1) {
         /* Unsigned 6-9 invert within their set (FP remaps excluded below). */
         static const uint8_t invert_cc[10] = {CC_GE, CC_GT, CC_LE, CC_LT, CC_NE, CC_EQ, CC_FLT_GE, CC_FLT_GT, CC_FLT_LE, CC_FLT_LT};
         size_t irn = ir_get_count(c);
