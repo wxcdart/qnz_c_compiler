@@ -32,8 +32,11 @@ int main(void) {
         "        buf[i] = u < 0x0100 ? v2[u] : v3[u & 0xff];\n"
         "    }\n"
         "    buf[17] = 0;\n"
-        "    if (__builtin_memcmp(buf, \"abcdeghhijkmmnoqq\", 18) != 0)\n"
-        "        return 1;\n"
+        "    static const char expected[18] = \"abcdeghhijkmmnoqq\";\n"
+        "    for (i = 0; i < 18; i++) {\n"
+        "        if (buf[i] != expected[i])\n"
+        "            return 1;\n"
+        "    }\n"
         "    return 0;\n"
         "}\n";
 

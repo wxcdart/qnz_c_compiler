@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-13T01:02:31Z
+timestamp: 2026-12-13T18:31:13Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -95,6 +95,8 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 - The strict type-tag sample covers 16 files (48 compiles) including local promotion, a distant use, signed shifts, `_Bool` normalization, complex varargs, LICM, SCCP and loop idioms. The full sweep stays local.
 
 ## 2. Running the Test Suite
+
+The LICM store-hoist and loop-idiom widening JIT fixtures (Sprint 544) use local result checks so their payloads do not depend on resolving `abort` or `memcmp` from the host libc in the dynamic sanitizer build. The loops and expected results are unchanged.
 
 ```bash
 # Run all 186 tests (13 unit, 17 semantic, 38 abi, 118 jit)

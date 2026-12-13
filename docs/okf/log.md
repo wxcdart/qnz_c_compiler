@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-13T15:24:37Z
+timestamp: 2026-12-13T18:31:13Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2773,3 +2773,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-13 — Updated `frontend-and-types.md`
 - Sprint 531 array-member family: typedef-array member unwrap, long double typedef, float128/decimal element flavor, decimal32/64 local init, 2-D LD member init, fnptr/ptr array members, DWARF array member DIE
+
+## 2026-12-13 — Updated `build-and-verification.md`
+- Sprint 544: record why two JIT optimizer fixtures use libc-free result checks under host sanitizers.
