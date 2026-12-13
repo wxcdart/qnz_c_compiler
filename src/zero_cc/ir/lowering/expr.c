@@ -92,8 +92,11 @@ bool zc_type_offset_is_float(const ZeroCCType *t, size_t off) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
                 if (m->tag == TYPE_FLOAT || m->tag == TYPE_DOUBLE) return true;
-                if (m->tag == TYPE_ARRAY && m->base &&
-                    (m->base->tag == TYPE_FLOAT || m->base->tag == TYPE_DOUBLE)) return true;
+                if (m->tag == TYPE_ARRAY && m->base) {
+                    /* Sprint 531: recurse nested rows (`a[2][2]`). */
+                    return zc_type_offset_is_float(m->base,
+                        m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                }
                 if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base) {
                     return zc_type_offset_is_float(m->base, off - m->offset);
                 }
@@ -151,6 +154,36 @@ bool zc_type_offset_is_decimal128(const ZeroCCType *t, size_t off) {
         }
     }
     return false;
+}
+
+/* Sprint 531: decimal width (32/64/128) of leaf at `off`, or 0.
+ * Local brace init special-cased only _Decimal128; 32/64 leaves
+ * stored via the FP path and lost the BID exponent field. */
+int zc_type_offset_decimal_width(const ZeroCCType *t, size_t off) {
+    if (!t) return 0;
+    if (t->is_decimal && t->size >= 4 && t->size <= 16)
+        return (int)t->size * 8;
+    if (t->tag == TYPE_ARRAY && t->base) {
+        size_t el_sz = t->base->size ? t->base->size : 4;
+        return zc_type_offset_decimal_width(t->base, el_sz ? (off % el_sz) : 0);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (off >= m->offset && off < m->offset + m->size) {
+                if (m->is_decimal && m->tag != TYPE_ARRAY &&
+                    m->size >= 4 && m->size <= 16)
+                    return (int)m->size * 8;
+                if (m->tag == TYPE_ARRAY && m->base)
+                    return zc_type_offset_decimal_width(m->base,
+                        m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
+                    return zc_type_offset_decimal_width(m->base, off - m->offset);
+                return 0;
+            }
+        }
+    }
+    return 0;
 }
 
 /* True when the scalar leaf at byte offset `off` of aggregate `t` is

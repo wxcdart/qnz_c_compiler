@@ -23,6 +23,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
 int ast_expr_is_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 bool zc_type_offset_is_float(const ZeroCCType *t, size_t off);
 bool zc_type_offset_is_float128(const ZeroCCType *t, size_t off);
+int zc_type_offset_decimal_width(const ZeroCCType *t, size_t off);
 bool zc_type_offset_is_decimal128(const ZeroCCType *t, size_t off);
 bool zc_type_offset_is_int128(const ZeroCCType *t, size_t off);
 bool zc_type_offset_is_half(const ZeroCCType *t, size_t off);

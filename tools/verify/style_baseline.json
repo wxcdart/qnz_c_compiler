@@ -11,7 +11,7 @@
   "src/zero_cc/ir/lowering/call.c": 3692,
   "src/zero_cc/ir/lowering/core.c": 2403,
   "src/zero_cc/ir/lowering/internal.h": 1512,
-  "src/zero_cc/ir/lowering/expr.c": 1721,
+  "src/zero_cc/ir/lowering/expr.c": 1755,
   "src/zero_cc/ir/lowering/mc/mc.c": 822,
   "src/zero_cc/ir/lowering/stmt.c": 3137,
   "src/zero_cc/isa/aarch32/aarch32.c": 1185,
@@ -28,7 +28,7 @@
   "src/zero_cc/parser/ast_expr.c": 1617,
   "src/zero_cc/parser/const_eval.c": 2256,
   "src/zero_cc/parser/decl_local.c": 1948,
-  "src/zero_cc/parser/decl_struct.c": 2421,
+  "src/zero_cc/parser/decl_struct.c": 2506,
   "src/zero_cc/parser/init_common.c": 3750,
   "src/zero_cc/parser/type_parser.h": 1961,
   "src/zero_cc/parser/zero_cc_declarator_stack.h": 1685

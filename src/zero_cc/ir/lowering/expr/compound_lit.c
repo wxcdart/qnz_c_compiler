@@ -418,16 +418,27 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     cur_ref = elem_node->next;
                     continue;
                 }
-                if (zc_dec_active(c) &&
-                    zc_type_offset_is_decimal128(&sym->type, abs_off)) {
-                    /* _Decimal128 element: copy its 16 bytes as an object. */
+                int dec_w = zc_dec_active(c)
+                    ? zc_type_offset_decimal_width(&sym->type, abs_off) : 0;
+                if (dec_w) {
+                    /* Decimal element: copy its BID object bytes
+                     * (Sprint 531: _Decimal32/64 leaves too, not
+                     * only the 16-byte _Decimal128 form). */
                     TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
-                    int obj = zc_dec_from_value(c, val_temp, eti, 128);
+                    int obj = zc_dec_from_value(c, val_temp, eti, dec_w);
                     int addr_temp = zc_alloc_temp(c);
                     ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
-                    int t128 = zc_alloc_temp(c);
-                    ir_emit_load128(c, t128, obj);
-                    ir_emit_store128(c, t128, addr_temp);
+                    if (dec_w == 128) {
+                        int t128 = zc_alloc_temp(c);
+                        ir_emit_load128(c, t128, obj);
+                        ir_emit_store128(c, t128, addr_temp);
+                    } else if (dec_w == 64) {
+                        /* Decimal64 value form is an FP temp holding
+                         * the BID bits; decimal32 is GPR bits. */
+                        ir_emit_vstoresd(c, (uint32_t)addr_temp, (uint32_t)obj);
+                    } else {
+                        ir_emit_store_32(c, obj, addr_temp);
+                    }
                     c->expr.is_float = 0;
                     cur_ref = elem_node->next;
                     continue;
@@ -690,13 +701,14 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 val_temp = zc_bf16_init_bits(c, val_temp);
             bool elem_is_f128 = elem_size == 16 && zc_f128_active(c) &&
                                 zc_type_offset_is_float128(&sym->type, elem_offset);
-            bool elem_is_d128 = elem_size == 16 && zc_dec_active(c) &&
-                                zc_type_offset_is_decimal128(&sym->type, elem_offset);
+            int elem_dec_w = zc_dec_active(c)
+                ? zc_type_offset_decimal_width(&sym->type, elem_offset) : 0;
+            bool elem_is_d128 = elem_dec_w == 128;
             bool elem_is_i128 = elem_size == 16 &&
                                 zc_type_offset_is_int128(&sym->type, elem_offset);
-            if (!elem_is_f128 && !elem_is_d128 && elem_is_float && !c->expr.is_float) {
+            if (!elem_is_f128 && !elem_dec_w && elem_is_float && !c->expr.is_float) {
                 val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), elem_size == 4);
-            } else if (!elem_is_f128 && !elem_is_d128 && !elem_is_float && c->expr.is_float) {
+            } else if (!elem_is_f128 && !elem_dec_w && !elem_is_float && c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
                 ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
                 val_temp = conv;
@@ -715,15 +727,22 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 int t128 = zc_alloc_temp(c);
                 ir_emit_load128(c, t128, obj);
                 ir_emit_store128(c, t128, addr_temp);
-            } else if (elem_is_d128) {
-                /* _Decimal128 leaf: same 16-byte copy treatment. */
+            } else if (elem_dec_w) {
+                /* Decimal leaf: copy its BID object bytes (Sprint
+                 * 531: _Decimal32/64 as well as _Decimal128). */
                 TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
-                int obj = zc_dec_from_value(c, val_temp, eti, 128);
+                int obj = zc_dec_from_value(c, val_temp, eti, elem_dec_w);
                 int addr_temp = zc_alloc_temp(c);
                 ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
-                int t128 = zc_alloc_temp(c);
-                ir_emit_load128(c, t128, obj);
-                ir_emit_store128(c, t128, addr_temp);
+                if (elem_dec_w == 128) {
+                    int t128 = zc_alloc_temp(c);
+                    ir_emit_load128(c, t128, obj);
+                    ir_emit_store128(c, t128, addr_temp);
+                } else if (elem_dec_w == 64) {
+                    ir_emit_vstoresd(c, (uint32_t)addr_temp, (uint32_t)obj);
+                } else {
+                    ir_emit_store_32(c, obj, addr_temp);
+                }
                 c->expr.is_float = 0;
             } else if (elem_is_i128) {
                 /* __int128 leaf: store the full 16-byte value (the

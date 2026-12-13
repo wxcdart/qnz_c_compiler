@@ -95,6 +95,29 @@ static void run(void) {
     d128 loc = 8.875dl;
     show("local", loc);
     show("vsum", vsum(3, 1.0dl, 2.0dl, 3.5dl));
+    /* Sprint 531: decimal array-member initializer (local + global,
+     * all widths). Element flavor was dropped in the member builder
+     * and _Decimal32/64 local leaves stored through the FP path. */
+    {
+        struct DA128 { d128 a[2]; int x; };
+        struct DA128 la = {{1.5dl, 2.5dl}, 7};
+        show("am128a", la.a[0]);
+        show("am128b", la.a[1]);
+        printf("am128x %d\n", la.x);
+        struct DA64 { _Decimal64 a[2]; int x; };
+        struct DA64 lb = {{1.5dd, 2.5dd}, 7};
+        uint64_t w0, w1;
+        memcpy(&w0, &lb.a[0], 8);
+        memcpy(&w1, &lb.a[1], 8);
+        printf("am64 %016lx %016lx %d\n", (unsigned long)w0,
+               (unsigned long)w1, lb.x);
+        struct DA32 { _Decimal32 a[2]; int x; };
+        struct DA32 lc = {{1.5df, 2.5df}, 7};
+        uint32_t u0, u1;
+        memcpy(&u0, &lc.a[0], 4);
+        memcpy(&u1, &lc.a[1], 4);
+        printf("am32 %08x %08x %d\n", u0, u1, lc.x);
+    }
     int cnt = 0;
     for (d128 i = 0.0dl; i < 1.0dl; i += 0.25dl) cnt++;
     printf("loop %d\n", cnt);
@@ -137,6 +160,11 @@ static const char expected[] =
     "viafunc 3030000000000000 00000000086deb2c\n"
     "local 303a000000000000 00000000000022ab\n"
     "vsum 303e000000000000 0000000000000041\n"
+    "am128a 303e000000000000 000000000000000f\n"
+    "am128b 303e000000000000 0000000000000019\n"
+    "am128x 7\n"
+    "am64 31a000000000000f 31a0000000000019 7\n"
+    "am32 3200000f 32000019 7\n"
     "loop 4\n";
 
 int main(void) {

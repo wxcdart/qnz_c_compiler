@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-12T21:12:30Z
+timestamp: 2026-12-13T15:24:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -672,6 +672,16 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 - **Normalization at every conversion (C99 6.3.1.2)**: `lower_bool_normalize` (`cmp` + `cond_set CC_NE`, the same idiom as `!` on a `_Bool` operand) runs on int->bool in `zero_cc_emit_int_extend`, `lower_extend_narrow` and `lower_assign_conv_zt`; float/double->bool goes through `lower_bool_from_double` (compare against 0.0, `CC_NE`) at the cast, assignment, declaration-initializer, return, call-parameter, member and lvalue-read sites. A plain struct-member store (`s.m = v`) converts in `assign/member.c` before the width store; bit-field members keep the width-truncation path. Known edge: `(_Bool)NaN` reads 0 (the `CC_NE` idiom treats unordered as false), matching the existing float-condition behavior in `ctrl.c`.
 - **Narrow stores vs wide loads**: local slots hold 8-byte fully-extended values by design, but `*p = u` through a `_Bool *` is a byte store, leaving the slot's upper bytes stale; an 8-byte rvalue load then normalizes garbage. The store side normalizes (`assign/deref_store.c`) and the rvalue side loads a single byte (`zc_sym_load_bool` in `expr/ident.c`) before the usual extend, so both sides agree on the object representation.
 - **Latent backend bug found here, fixed in Sprint 473**: `OP_LNOT` in the riscv32 backend emitted x86 `testq` text and a bogus `sub` from stale state into riscv32 assembly (never exercised before; the first double-LNOT version of `lower_bool_normalize` tripped it as `44_promote_locals` reading 1 after an even number of flips). The cmp+cond_set idiom avoids it, and Sprint 473 fixed the `asm_emitter.c` `OP_LNOT` case itself (see [ISA Backends](./isa-backends.md)). Regression: `test/isa_qemu/46_bool_normalize.c` (flips, float/double sources, parameters, returns, members, bit-fields, pointer stores) on all five isa_qemu targets; 27-case differential battery vs gcc at -O0/-O2.
+
+### Sprint 531: Array-member family
+- A typedef'd array used as a struct/union member (`typedef int I2[2]; struct S { I2 a; }`) was stamped `TYPE_STRUCT` with the array type as `base`, so initializer leaf accounting saw one scalar leaf (`{{3,4},6}` read `3 0 4`, spurious excess-elements warning; comma declarators, union and const forms likewise). `zc_member_unwrap_typedef_array` now normalizes it to the plain array-member shape (`TYPE_ARRAY`, base = element, element flavor copied to the member) at all four member sites when the declarator adds no dimensions of its own (`I2 a[3]` already nested correctly).
+- `typedef long double LDT;` never consumed the `double`, registering the alias as int64 (`sizeof(LDT)` was 8) and re-parsing the leftover declarator; the scalar typedef parser now records long double (target-aware).
+- `__float128`/`_Decimal128` array-member elements lost their flavor in `zc_member_array_elem_type` (Sprint 527 added only the long-double copy): the element was a flagless 16-byte double, so indexing strode 8 bytes and global initializers double-encoded. The helper now copies `is_float128`/`is_decimal` too.
+- Local brace init special-cased only `_Decimal128` leaves; `_Decimal32`/`_Decimal64` leaves (member or plain array) stored through the generic FP path and lost the BID exponent field. `zc_type_offset_decimal_width` now drives all three widths in both local init paths (value forms: GPR bits / FP temp / address object).
+- `zc_type_offset_is_float` looked only one array level into a member, so a 2-D long-double array member's local initializer stored through the integer path (all zeros); it now recurses through nested rows like its float128/decimal twins.
+- Array-of-function-pointers members (`int (*fp[2])(void)`, including struct-returning forms) dropped the dimensions inside the fnptr group and the element's `is_func_ptr`; multi-dimensional pointer-array members (`int *a[2][3]`) flattened to one dimension. Both now build the nested array element.
+- DWARF: the scalar long-double/float128 shortcut in `dwarf_get_type_ref` swallowed `TYPE_ARRAY` members carrying the element flavor, so the member DIE pointed at plain long double with no array/subrange DIE; the shortcut now excludes arrays. (Decimal members still have no DWARF base type.)
+- Regression: `test/jit/array_member_typedef_init.c`, decimal array-member shapes in `test/jit/decimal128_test.c`.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

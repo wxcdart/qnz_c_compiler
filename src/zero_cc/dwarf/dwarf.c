@@ -694,7 +694,12 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                                    uint32_t *base_refs,
                                    uint32_t void_ptr_ref,
                                    DwarfTypeMap *type_map) {
-    if (type.is_long_double || type.is_float128) {
+    /* Sprint 531: an array member carries the element flavor on the
+     * member (m->is_long_double), so the scalar shortcut must not
+     * swallow TYPE_ARRAY - the member DIE pointed at plain long
+     * double with no array/subrange DIE. */
+    if ((type.is_long_double || type.is_float128) &&
+        type.tag != TYPE_ARRAY) {
         return base_refs[14];
     }
 
