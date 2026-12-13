@@ -2756,3 +2756,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-13 — Updated `abi-sysv-x86_64.md`
 - Sprint 527: struct long double members MEMORY class at any size, 80-bit boundary conversion in memory-struct copies, struct{LD} ST0 return, nested LD captures by reference
+
+## 2026-12-12 — Updated `build-and-verification.md`, `isa-backends.md`
+- Sprint 528 cheap tier: runperf ceiling ratcheted to measured text (467 baseline and sieve +19 S-E debt unchanged), -O0 guard on post-regalloc fusion/immediate fold, non-blocking gnu23 CI probe (174/174 TUs clean), irscan 9 board fails diagnosed as contention timeouts and the scan parallelized largest-first with 180s timeout
