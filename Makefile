@@ -493,6 +493,16 @@ $(TEST_BIN_DIR)/jit/complex_atomic_compound_assign: test/jit/complex_atomic_comp
 	@mkdir -p $(dir $@)
 	$(CC) -std=gnu17 -Wall -Wextra -Isrc -Iinclude $< -latomic -lm -o $@
 
+# Run the unchanged nonlocal-goto payload in ZeroCC, not the host GCC ASan
+# nested-function trampoline. Standalone optimizer and type-tag use the .c file.
+SCCP_GOTO_PAYLOAD := $(BUILD_DIR)/gen/sccp_nonlocal_goto_payload.h
+$(SCCP_GOTO_PAYLOAD): test/jit/sccp_nonlocal_goto_label_test.c
+	@mkdir -p $(dir $@)
+	python3 -c 'import json, pathlib, sys; print("static const char sccp_nonlocal_goto_payload[] = " + json.dumps(pathlib.Path(sys.argv[1]).read_text()) + ";")' $< > $@
+
+$(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonlocal_goto_harness.c $(SCCP_GOTO_PAYLOAD) $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
+	@mkdir -p $(dir $@)
+	$(ZC_CC) $(CFLAGS) -I$(dir $(SCCP_GOTO_PAYLOAD)) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
 $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
