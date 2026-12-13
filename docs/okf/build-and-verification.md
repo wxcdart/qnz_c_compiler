@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-08T19:09:49Z
+timestamp: 2026-12-13T01:02:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -412,6 +412,10 @@ python3 tools/verify/sret_verifier.py --target-all
 
 # Differential-test EVERY target ISA's RAW binary emitter under QEMU (make target below).
 make test-isa-qemu
+# Strict runner: subtract only fixture-header isa-skip opt-outs from its
+# expected count. Every eligible comparison must pass (Sprint 542).
+python3 tools/verify/isa_qemu_diff.py --strict
+python3 -m unittest discover -s test/verify  # runner-only regression tests
 
 # Cross-ISA __int128 gate: test/jit/int128_*.c x {x86-64, aarch64, riscv64} x
 # -O0..-O3 x {raw AOT, -S + cross-as} under QEMU, diffed vs gcc-15 -static -O2.

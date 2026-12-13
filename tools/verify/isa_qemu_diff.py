@@ -114,6 +114,23 @@ def snip(s):
     return (s or "").strip()
 
 
+def isa_opt_outs(test):
+    """Read the existing per-ISA opt-outs from the fixture header."""
+    try:
+        head = test.read_text(errors="replace").splitlines()[:15]
+    except OSError:
+        # Leave unreadable files eligible so a failed build is not hidden.
+        return set()
+    opt_outs = set()
+    for line in head:
+        if "isa-skip" in line:
+            body = line.split("isa-skip", 1)[1]
+            body = body.split(":", 1)[1] if ":" in body else body
+            opt_outs.update(tok.strip(",; ") for tok in
+                            body.replace("/*", " ").replace("*/", " ").split())
+    return opt_outs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -163,7 +180,9 @@ def main():
 
     total = pass_ = fail = timeout = buildfail = 0
     work = Path(tempfile.mkdtemp(prefix="isa_qemu_"))
-    expected = len(tests) * len(args.isas)
+    opt_outs = {test: isa_opt_outs(test) for test in tests}
+    expected = sum(isa not in opt_outs[test]
+                   for isa in args.isas for test in tests)
 
     for isa in args.isas:
         cfg = ISAS[isa]
@@ -171,26 +190,7 @@ def main():
         print(f"\n=== {isa}  (zerocc target={cfg['target']}, "
               f"ref={cfg['ref']} [static musl], run={cfg['qemu']}, RAW binary path) ===")
         for t in tests:
-            # Per-ISA opt-out: a test may carry a directive
-            #   /* isa-skip: riscv32, riscv64 */
-            # for features the reference supports but a given target ISA
-            # intentionally does not yet (e.g. nested-function trampolines
-            # are MC-path and x86-64/AArch64/RV64 only; RV32 rejects them
-            # cleanly). Counted as skipped, not as a build-fail.
-            skip_isa = False
-            try:
-                head = t.read_text(errors="replace").splitlines()[:15]
-                for line in head:
-                    if "isa-skip" in line:
-                        body = line.split("isa-skip", 1)[1]
-                        body = body.split(":", 1)[1] if ":" in body else body
-                        for tok in body.replace("/*", " ").replace("*/", " ").split():
-                            tok = tok.strip(",; ")
-                            if tok == isa:
-                                skip_isa = True
-            except OSError:
-                pass
-            if skip_isa:
+            if isa in opt_outs[t]:
                 print(f"  skip(isa)  {t.name:<18}")
                 continue
             total += 1
@@ -237,8 +237,8 @@ def main():
     print(f"\n=== TOTAL: {pass_} ok, {fail} mismatch, {timeout} timeout, "
           f"{buildfail} build-fail  ({total} isa-tests) ===")
     shutil.rmtree(work, ignore_errors=True)
-    if args.strict and pass_ != expected:
-        print(f"[error] strict run required all {expected} comparisons to pass")
+    if args.strict and (pass_ != expected or fail or timeout or buildfail):
+        print(f"[error] strict run required all {expected} eligible comparisons to pass")
         return 1
     return 0 if (fail == 0 and timeout == 0) else 1
 
