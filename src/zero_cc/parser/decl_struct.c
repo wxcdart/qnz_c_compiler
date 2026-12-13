@@ -102,6 +102,9 @@ static ZeroCCType zc_member_array_elem_type(ZeroCCStructMember *m, size_t base_s
     /* Sprint 527: long double array member element keeps the LD flavor
      * (16B stride, x87 variadic class); without it a[1] read at +8. */
     if (m->is_long_double) elem_t.is_long_double = true;
+    /* Sprint 531: float128/decimal flavor likewise (527: LD only). */
+    if (m->is_float128) elem_t.is_float128 = true;
+    if (m->is_decimal) elem_t.is_decimal = true;
     if (is_complex && !elem_t.is_complex) { elem_t = zero_cc_type_complex(&elem_t); m->is_complex = false; }
     return elem_t;
 }
@@ -212,7 +215,8 @@ static void zero_cc_member_attach_fn_params(ZeroCCStructMember *m, const ZeroCCT
  * (tag=PTR, base=pointee); turn it into TYPE_ARRAY-of-pointer when the
  * declarator has an array suffix (previously the array dimension was dropped
  * for pointer members, so `a[1]` indexed past a single pointer). */
-static void zero_cc_member_make_ptr_array(ZeroCCStructMember *m) {
+static void zero_cc_member_make_ptr_array(ZeroCCStructMember *m,
+                                          const size_t *dims, int ndims) {
     ZeroCCType pt;
     memset(&pt, 0, sizeof(pt));
     int psz = type_get_target_ptr_size();
@@ -220,8 +224,31 @@ static void zero_cc_member_make_ptr_array(ZeroCCStructMember *m) {
     pt.size = (size_t)psz;
     pt.align = (size_t)psz;
     pt.base = m->base;
+    /* Sprint 531: element of `int (*fp[2])(void)` is the fnptr. */
+    pt.is_func_ptr = m->is_func_ptr;
+    m->is_func_ptr = false;
+    /* Multi-dim pointer arrays nest (`int *a[2][3]`). */
+    pt = zero_cc_member_nest_array_elem(pt, dims, ndims);
     m->tag = TYPE_ARRAY;
     m->base = zero_cc_type_alloc_base(&pt);
+}
+
+/* Sprint 531: typedef'd array member (`I2 a;`) arrives TYPE_STRUCT
+ * with base = array type (one init leaf); unwrap to TYPE_ARRAY with
+ * base = element. Declarator dims (`I2 a[3]`) already nest. */
+static void zc_member_unwrap_typedef_array(ZeroCCStructMember *m,
+                                           bool is_ptr, bool is_array) {
+    if (is_ptr || is_array || !m->base || m->base->tag != TYPE_ARRAY ||
+        !m->base->base)
+        return;
+    ZeroCCType el = *m->base->base;
+    if (m->is_const) el.is_const = true;
+    if (m->is_volatile) el.is_volatile = true;
+    m->tag = TYPE_ARRAY;
+    m->base = zero_cc_type_alloc_base(&el);
+    if (el.is_long_double) m->is_long_double = true;
+    if (el.is_float128) m->is_float128 = true;
+    if (el.is_decimal) m->is_decimal = true;
 }
 
 static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m,
@@ -639,6 +666,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * pointer; is_func_ptr marks that the pointee is a function
              * returning the member's own type (`struct B *`). */
             bool dcl_is_fnptr = false;
+            /* Sprint 531: `struct B *(*fp[2])(void)` dims inside group. */
+            size_t dcl_fnptr_dims[8] = {0};
+            int dcl_fnptr_ndims = 0;
             char mname[128] = "";
             /* Pointee prototype for a fnptr member (dcl path). */
             ZeroCCType *dcl_fnp = NULL;
@@ -654,6 +684,21 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
                     snprintf(mname, sizeof(mname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                     c->lex.token_pos++;
+                }
+                while (c->lex.token_pos < c->lex.token_count &&
+                       c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET &&
+                       dcl_fnptr_ndims < 8) {
+                    c->lex.token_pos++;
+                    int64_t dim = 0;
+                    if (c->lex.token_pos < c->lex.token_count &&
+                        c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET &&
+                        zc_typedef_dim_is_const(c, c->lex.token_pos)) {
+                        dim = zero_cc_eval_const_expr(c);
+                    }
+                    if (c->lex.token_pos < c->lex.token_count &&
+                        c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET)
+                        c->lex.token_pos++;
+                    dcl_fnptr_dims[dcl_fnptr_ndims++] = dim > 0 ? (size_t)dim : 0;
                 }
                 if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
                 /* Parse the pointee's parameter list so the fnptr member
@@ -671,6 +716,14 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             int ndims = 0;
             bool is_flexible = false;
             bool is_array = false;
+            if (dcl_fnptr_ndims > 0) {
+                is_array = true;
+                for (int di = 0; di < dcl_fnptr_ndims; di++) {
+                    dims[ndims++] = dcl_fnptr_dims[di];
+                    elem_count *= dcl_fnptr_dims[di] ? dcl_fnptr_dims[di] : 1;
+                    if (dcl_fnptr_dims[di] == 0) is_flexible = true;
+                }
+            }
             /* GNU variably-modified member (`char b[argc];`): the dimension
              * is a runtime expression parsed into the TU arena. At most one
              * runtime dimension per member (c-torture nested-1.c). */
@@ -817,6 +870,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         ptelem.size = 8;
                         ptelem.align = 8;
                         ptelem.base = m->base;
+                        ptelem.is_func_ptr = dcl_is_fnptr;
+                        if (dcl_is_fnptr) m->is_func_ptr = false;
                         if (ndims > 1) {
                             ptelem = zero_cc_member_nest_array_elem(ptelem, dims, ndims);
                         }
@@ -921,6 +976,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         ptelem.size = 8;
                         ptelem.align = 8;
                         ptelem.base = m->base;
+                        ptelem.is_func_ptr = dcl_is_fnptr;
+                        if (dcl_is_fnptr) m->is_func_ptr = false;
                         if (ndims > 1) {
                             ptelem = zero_cc_member_nest_array_elem(ptelem, dims, ndims);
                         }
@@ -1387,6 +1444,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * the member loop spun forever on it). The declarator is
              * consumed here; the member is a plain 8-byte pointer. */
             int member_fnptr_levels = 0;
+            /* Sprint 531: `int (*fp[2])(void)` dims sit in-group. */
+            size_t fnptr_dims[8] = {0};
+            int fnptr_ndims = 0;
             int star_count = 0;
             int star_group_depth[8] = {1, 1, 1, 1, 1, 1, 1, 1};
             /* Per-level pointee prototypes for NESTED fnptr chains
@@ -1416,6 +1476,19 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     }
                     if (t == TK_CONST) member_ptr_is_const = true;
                     if (t == TK_VOLATILE) member_ptr_is_volatile = true;
+                    if (t == TK_LBRACKET && list_depth == 0 && group_depth == 1 &&
+                        fnptr_ndims < 8) {
+                        size_t save = c->lex.token_pos;
+                        c->lex.token_pos++;
+                        int64_t dim = 0;
+                        if (c->lex.token_pos < c->lex.token_count &&
+                            c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET &&
+                            zc_typedef_dim_is_const(c, c->lex.token_pos)) {
+                            dim = zero_cc_eval_const_expr(c);
+                        }
+                        fnptr_dims[fnptr_ndims++] = dim > 0 ? (size_t)dim : 0;
+                        c->lex.token_pos = save;
+                    }
                     if (t == TK_LPAREN) {
                         /* `(*` opens a nested fnptr group; a bare `(` is a
                          * pointee's parameter list (stars inside it are
@@ -1478,6 +1551,14 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             int ndims = 0;
             bool is_flexible = false;
             bool is_array = false;
+            if (fnptr_ndims > 0) {
+                is_array = true;
+                for (int di = 0; di < fnptr_ndims; di++) {
+                    dims[ndims++] = fnptr_dims[di];
+                    elem_count *= fnptr_dims[di] ? fnptr_dims[di] : 1;
+                    if (fnptr_dims[di] == 0) is_flexible = true;
+                }
+            }
             /* GNU variably-modified member (`char b[argc];`): the dimension
              * is a runtime expression parsed into the TU arena. At most one
              * runtime dimension per member. */
@@ -1719,7 +1800,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         } else {
                             zero_cc_member_wrap_ptr_levels(m, ptr_depth - 1);
                         }
-                        if (!is_bitfield && (is_array || is_flexible)) zero_cc_member_make_ptr_array(m);
+                        if (!is_bitfield && (is_array || is_flexible)) zero_cc_member_make_ptr_array(m, dims, ndims);
                     } else if (!is_bitfield && (is_array || is_flexible)) {
                         ZeroCCType elem_t = zc_member_array_elem_type(
                             m, base_size, base_align, member_is_const,
@@ -1728,6 +1809,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->tag = TYPE_ARRAY;
                         m->base = zero_cc_type_alloc_base(&elem_t);
                     }
+                    zc_member_unwrap_typedef_array(m, is_ptr, is_array || is_flexible);
                     if (m->size > max_size) max_size = m->size;
                 }
             } else {
@@ -1939,7 +2021,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             } else {
                                 zero_cc_member_wrap_ptr_levels(m, ptr_depth - 1);
                             }
-                            if (!is_bitfield && (is_array || is_flexible)) zero_cc_member_make_ptr_array(m);
+                            if (!is_bitfield && (is_array || is_flexible)) zero_cc_member_make_ptr_array(m, dims, ndims);
                         } else if (is_array || is_flexible) {
                             ZeroCCType elem_t = zc_member_array_elem_type(
                                 m, base_size, base_align, member_is_const,
@@ -1948,6 +2030,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = TYPE_ARRAY;
                             m->base = zero_cc_type_alloc_base(&elem_t);
                         }
+                        zc_member_unwrap_typedef_array(m, is_ptr, is_array || is_flexible);
                         if (!is_flexible) {
                             current_offset += m->size + (member_vla ? 2 * m->vla_elem_size : 0);
                             bf_bit_pos = current_offset * 8;
@@ -2158,7 +2241,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             } else {
                                 zero_cc_member_wrap_ptr_levels(m, c_ptr_depth - 1);
                             }
-                            if (!c_is_bitfield && (c_is_array || c_is_flexible)) zero_cc_member_make_ptr_array(m);
+                            if (!c_is_bitfield && (c_is_array || c_is_flexible)) zero_cc_member_make_ptr_array(m, c_dims, c_ndims);
                         } else if (!c_is_bitfield && (c_is_array || c_is_flexible)) {
                             ZeroCCType elem_t = zc_member_array_elem_type(
                                 m, base_size, base_align, member_is_const,
@@ -2167,6 +2250,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = TYPE_ARRAY;
                             m->base = zero_cc_type_alloc_base(&elem_t);
                         }
+                        zc_member_unwrap_typedef_array(m, c_is_ptr, c_is_array || c_is_flexible);
                         if (member_vec_size > 0 && !c_is_ptr && m->base == NULL &&
                             !c_is_array && !c_is_flexible && !c_is_bitfield) {
                             ZeroCCType elem;
@@ -2323,7 +2407,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             } else {
                                 zero_cc_member_wrap_ptr_levels(m, c_ptr_depth - 1);
                             }
-                            if (!c_is_bitfield && (c_is_array || c_is_flexible)) zero_cc_member_make_ptr_array(m);
+                            if (!c_is_bitfield && (c_is_array || c_is_flexible)) zero_cc_member_make_ptr_array(m, c_dims, c_ndims);
                         } else if (c_is_array || c_is_flexible) {
                             ZeroCCType elem_t = zc_member_array_elem_type(
                                 m, base_size, base_align, member_is_const,
@@ -2332,6 +2416,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = TYPE_ARRAY;
                             m->base = zero_cc_type_alloc_base(&elem_t);
                         }
+                        zc_member_unwrap_typedef_array(m, c_is_ptr, c_is_array || c_is_flexible);
                         if (member_vec_size > 0 && !c_is_ptr && m->base == NULL &&
                             !c_is_array && !c_is_flexible && !c_is_bitfield) {
                             ZeroCCType elem;

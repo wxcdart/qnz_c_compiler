@@ -645,6 +645,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
      * token; trailing qualifiers are handled after the base type. */
     bool td_const = false, td_volatile = false;
     bool is_long_long = false;
+    bool is_long_double = false;
     while (t == TK_CONST || t == TK_VOLATILE) {
         if (t == TK_CONST) td_const = true;
         if (t == TK_VOLATILE) td_volatile = true;
@@ -725,6 +726,13 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LONG) {
             c->lex.token_pos++;
             is_long_long = true;
+        }
+        /* Sprint 531: `typedef long double LDT;` - the `double` was
+         * never consumed, so the alias registered as int64 and the
+         * leftover declarator re-parsed as a variable. */
+        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_DOUBLE_KW) {
+            c->lex.token_pos++;
+            is_long_double = true;
         }
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_INT) c->lex.token_pos++;
     }
@@ -825,7 +833,10 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     if (t == TK_SHORT) {
         ttype = is_unsigned ? zero_cc_type_uint16() : zero_cc_type_int16();
     } else if (t == TK_LONG) {
-        if (is_long_long || !zc_target_is_32bit(c)) {
+        if (is_long_double) {
+            ttype = zc_long_double_is_double(c) ? zero_cc_type_double()
+                                                : zero_cc_type_long_double();
+        } else if (is_long_long || !zc_target_is_32bit(c)) {
             ttype = is_unsigned ? zero_cc_type_uint64() : zero_cc_type_int64();
         } else {
             ttype = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
