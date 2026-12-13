@@ -207,9 +207,20 @@ def c_mod(a, b):
 
 def uac(t1, t2):
     """Usual arithmetic conversions (LP64): equal width -> unsigned wins,
-    else the wider type wins."""
+    else the wider type wins (a wider signed type represents every value
+    of the narrower unsigned type in this type set).  Sprint 533: the
+    equal-width case previously returned the signed type, so the model
+    compared e.g. unsigned long > long as signed while C converts the
+    long operand to unsigned long (rotating-seed find, seed 20261213051;
+    gcc and zerocc agreed, the model did not).  Integer promotions apply
+    first: short vs unsigned short is int vs int, not unsigned short
+    (seed 20261213406)."""
+    if t1.width < 32:
+        t1 = TY_INT
+    if t2.width < 32:
+        t2 = TY_INT
     if t1.width == t2.width:
-        return t1 if t1.signed else t2
+        return t2 if t1.signed else t1
     return t1 if t1.width > t2.width else t2
 
 
@@ -771,11 +782,15 @@ class Gen:
     def emit_expr(self, e):
         tag = e[0]
         if tag == "lit":
-            # C literals carry no type: a 64/128-bit model literal must be
-            # cast, else C picks int/unsigned-int and the UAC (and shift
-            # representability) diverges from the model.
+            # C literals carry no type: a model literal must be cast to
+            # its model type, else C picks int (value fits) and the UAC
+            # diverges from the model -- an unsigned-int literal minus
+            # an int literal wraps at 32 bits in the model but is plain
+            # signed int arithmetic in C.  Sprint 533: only >=64-bit
+            # literals were cast; the signed-wins uac bug masked the
+            # <64-bit case until rotating seeds exposed both.
             v = e[2]
-            if e[1].width >= 64:
+            if e[1] is not TY_INT:
                 return "((%s)(%d))" % (e[1].c_name, v)
             return str(v)
         if tag == "id":
@@ -1079,7 +1094,17 @@ class Gen:
             self.recur -= 1
 
     def apply_bin(self, op, a, at, b, bt):
-        ct = uac(at, bt)
+        # Shifts are the exception: the result type is the promoted left
+        # operand type, not the usual-arithmetic common type (C 6.5.7),
+        # so a negative long >> unsigned int stays arithmetic.  Other
+        # operands convert to the common type before the operation
+        # (C 6.3.1.8): a negative long divided by an unsigned long is
+        # the huge unsigned value divided, not a negative quotient.
+        # The shift count keeps its raw value for the UB range check.
+        ct = at if op in ("<<", ">>") else uac(at, bt)
+        a = mask(a, ct)
+        if op not in ("<<", ">>"):
+            b = mask(b, ct)
         if op in ("+", "-", "*"):
             r = {"+": a + b, "-": a - b, "*": a * b}[op]
             if ct.signed and not fits(r, ct):
@@ -1107,8 +1132,9 @@ class Gen:
                 # unmasked python bignum leaked into 128-bit decls (fuzz
                 # seed 20261137: (2^64-17)<<4)
                 return mask(r, ct), ct
-            if ct.signed and a < 0:
-                return c_trunc_div(a, 1 << b), ct  # implementation-defined; gcc: arithmetic
+            # Arithmetic right shift of a negative is floor division,
+            # not truncation toward zero: -14 >> 3 == -2 (seed
+            # 20261213362).  Python >> on negatives floors, matching gcc.
             return a >> b, ct
         if op in ("&", "|", "^"):
             m = (1 << ct.width) - 1

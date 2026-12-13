@@ -246,6 +246,10 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 res_t = c64;
                 c->expr.is_64 = 1;
             }
+            /* Sprint 533: normalize to the common type (see the
+             * non-const path below). */
+            if (!is_struct_tern && tern_ti && !c->expr.is_float && !c->expr.is_128)
+                lower_extend_narrow(c, res_t, tern_ti);
             return res_t;
         }
         /* Ternary (cond ? then : else) using standard IR.
@@ -427,6 +431,14 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
         }
 
         ir_emit_label(c, end_label);
+        /* Sprint 533 (rotating-seed fuzz find, seed 20261214209): arms
+         * move into the result temp raw, so a signed arm of an
+         * unsigned common type stays sign-extended in the 64-bit temp
+         * and a widening consumer reads -10830 where C has the
+         * unsigned-int value 4294956466.  Normalize the joined result
+         * to the common type width/signedness. */
+        if (!is_struct_tern && tern_ti && !fp_result && !is_128_result)
+            lower_extend_narrow(c, res_temp, tern_ti);
         c->expr.is_float = fp_result;
         c->expr.is_64 = is_64_result;
         c->expr.is_128 = is_128_result;

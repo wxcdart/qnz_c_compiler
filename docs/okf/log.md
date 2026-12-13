@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-13T22:43:17Z
+timestamp: 2026-12-13T22:52:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2782,3 +2782,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-13 — Updated `build-and-verification.md`
 - Sprint 532: wire abi_interop and full isa-qemu corpus into CI; counted host-feature/DFP skips in abi_interop.py
+
+## 2026-12-13 — Updated `build-and-verification.md`
+- Sprint 533: nightly heavy tier workflow (full c-torture vs baseline, rotating-seed host + ILP32 fuzz, seed policy and local repro)

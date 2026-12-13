@@ -1,0 +1,309 @@
+name: Nightly heavy tier
+
+# Sprint 533: the heavy gates that cannot fit the push/PR budget run here
+# on a schedule instead of only by hand:
+#   - full GCC c-torture corpus (3,940 tests) vs the checked-in baseline
+#     (per-PR CI runs a pinned 20-test subset);
+#   - differential fuzz with a rotating base seed (per-PR CI runs the
+#     fixed 120-seed smoke, base seed 20261114, unchanged);
+#   - ILP32 differential fuzz with a rotating seed and a wider sweep
+#     (per-PR CI runs --seed 1 --n 8, unchanged).
+# A red nightly is a real gate failure: no continue-on-error anywhere in
+# this workflow.  Failing seeds/cases are printed in the job log and the
+# step summary, and repro logs are uploaded as artifacts.
+#
+# Seed policy: base seed = UTC date (YYYYMMDD) * 1000, so consecutive
+# nights sweep disjoint seed ranges and a rerun of the same night
+# reproduces the same programs.  workflow_dispatch accepts a base_seed
+# override to replay a specific night locally or in CI:
+#   python3 tools/fuzz/fuzz_diff.py --base-seed <seed> --seeds 500 --levels 0 2
+#   python3 tools/verify/ilp32_fuzz.py --seed <seed> --n 40 --jobs 4
+#
+# Not in this tier (future): emitter-diff on non-x86 twins (needs new
+# provisioning; full isa-qemu in per-PR CI covers part of it cheaper),
+# self-host (496-499, known broken), Windows/macOS execution.
+
+on:
+  schedule:
+    # 07:17 UTC nightly; off the hour to dodge scheduler congestion.
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+    inputs:
+      base_seed:
+        description: "Fuzz base seed override (empty = derive from UTC date)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-heavy-tier
+  cancel-in-progress: false
+
+env:
+  # Same pinned reference toolchain as ci.yml (Bootlin gcc 15.3).
+  BOOTLIN_URL: https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2026.08-1.tar.xz
+  BOOTLIN_SHA256: cde893afab04ac7dcd15c46aac214ff550441b982536124c88a71146a0eeedd3
+
+jobs:
+  torture:
+    name: Full c-torture vs baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+
+      - name: Build
+        # Same DFP-object workaround as ci.yml (Bootlin is
+        # --disable-decimal-float).
+        run: make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+
+      - name: Full c-torture corpus vs baseline (main sweep + heavy chunk)
+        # Baseline discipline: test/torture/baseline.json is the ratchet.
+        # New MISCOMPILE/REJECT or a PASS regression fails the job; the
+        # baseline is never regenerated here.  --repro prints the exact
+        # repro command for each failing config.
+        run: |
+          set -o pipefail
+          mkdir -p nightly-artifacts
+          python3 tools/verify/torture_run.py --parallel 4 --repro 2>&1 \
+            | tee nightly-artifacts/torture-main.log
+          python3 tools/verify/torture_run.py --chunk heavy --repro 2>&1 \
+            | tee nightly-artifacts/torture-heavy.log
+          cp test/torture/last_run.json nightly-artifacts/ 2>/dev/null || true
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Nightly c-torture (full corpus vs baseline)"
+            echo
+            echo "- commit: \`$GITHUB_SHA\`"
+            if [ -f test/torture/last_run.json ]; then
+              python3 - <<'PY'
+          import json
+          base = json.load(open("test/torture/baseline.json"))
+          last = json.load(open("test/torture/last_run.json"))
+          print("- baseline totals: `%s`" % base.get("totals"))
+          print("- last-run totals: `%s`" % last.get("totals"))
+          PY
+            fi
+            echo "- reproduce locally: \`make test-torture\` (main sweep + heavy chunk, gcc-15 reference required)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload torture repro logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-torture-logs
+          path: |
+            nightly-artifacts/
+            test/torture/last_run.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  fuzz:
+    name: Rotating-seed differential fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+
+      - name: Build
+        run: make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+
+      - name: Derive rotating base seed
+        env:
+          SEED_OVERRIDE: ${{ inputs.base_seed }}
+        run: |
+          if [ -n "$SEED_OVERRIDE" ]; then
+            seed="$SEED_OVERRIDE"
+          else
+            seed=$(( $(date -u +%Y%m%d) * 1000 ))
+          fi
+          echo "BASE_SEED=$seed" >> "$GITHUB_ENV"
+          echo "nightly fuzz base seed: $seed (seeds $seed..$((seed + 499)))"
+
+      - name: Differential fuzz, 500 rotating seeds at -O0/-O2 AOT + JIT
+        # Wider and deeper than the per-PR fixed-seed smoke (120 seeds,
+        # -O0): 500 fresh programs per night, AOT at -O0 and -O2 plus
+        # JIT.  A failure prints its absolute seed; replay that one
+        # program with --base-seed <seed> --seeds 1.
+        run: |
+          set -o pipefail
+          mkdir -p nightly-artifacts
+          python3 tools/fuzz/fuzz_diff.py --base-seed "$BASE_SEED" \
+            --seeds 500 --levels 0 2 --verbose 2>&1 \
+            | tee nightly-artifacts/fuzz.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Nightly differential fuzz (rotating seed)"
+            echo
+            echo "- commit: \`$GITHUB_SHA\`"
+            echo "- base seed: \`$BASE_SEED\` (500 seeds, -O0/-O2 AOT + JIT)"
+            echo "- reproduce: \`python3 tools/fuzz/fuzz_diff.py --base-seed $BASE_SEED --seeds 500 --levels 0 2\`"
+            if [ -f nightly-artifacts/fuzz.log ]; then
+              echo
+              echo '```'
+              grep -E "cases:|GATE|REGRESSION|NEW-DIFF" nightly-artifacts/fuzz.log || true
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload fuzz log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-fuzz-log
+          path: nightly-artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  ilp32-fuzz:
+    name: Rotating-seed ILP32 fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross compilers and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static \
+            gcc-arm-linux-gnueabihf libc6-dev-armhf-cross gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+
+      - name: Build ZeroCC and Linux runtime archives
+        run: |
+          make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt.a \
+            build/lib/zero_rt_aarch32.a build/lib/zero_rt_riscv32.a \
+            build/lib/zero_rt_aarch64.a build/lib/zero_rt_riscv64.a
+
+      - name: Build static musl reference toolchains
+        run: |
+          for isa in aarch32 riscv32 aarch64 riscv64; do
+            case "$isa" in
+              aarch32) cc=arm-linux-gnueabihf-gcc; flags="-march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard"; host=arm-linux-musleabihf ;;
+              aarch64) cc=aarch64-linux-gnu-gcc; flags=""; host=aarch64-linux-musl ;;
+              riscv64) cc=riscv64-linux-gnu-gcc; flags=""; host=riscv64-linux-musl ;;
+              riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32"; host=riscv32-linux-musl ;;
+            esac
+            bash tools/toolchain/setup_musl_cross.sh --arch "$isa" --ccbin "$cc" --extra "$flags" \
+              --host "$host" --bindir "$RUNNER_TEMP/musl-bin" --prefix-root "$RUNNER_TEMP/musl-prefix"
+          done
+          ln -s "$PWD/build/bin/musl-gcc" "$RUNNER_TEMP/musl-bin/musl-gcc-x86_64"
+          echo "$RUNNER_TEMP/musl-bin" >> "$GITHUB_PATH"
+          echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"
+
+      - name: Derive rotating seed
+        env:
+          SEED_OVERRIDE: ${{ inputs.base_seed }}
+        run: |
+          if [ -n "$SEED_OVERRIDE" ]; then
+            seed="$SEED_OVERRIDE"
+          else
+            seed=$(( $(date -u +%Y%m%d) * 1000 ))
+          fi
+          echo "BASE_SEED=$seed" >> "$GITHUB_ENV"
+          echo "nightly ILP32 fuzz seed: $seed"
+
+      - name: ILP32 differential fuzz, rotating seed, 5x the per-PR sweep
+        # Per-PR CI: --seed 1 --n 8 (80 cases).  Nightly: fresh seed,
+        # --n 40 (400 cases) across AArch32 and RV32 under QEMU.
+        run: |
+          set -o pipefail
+          mkdir -p nightly-artifacts
+          python3 tools/verify/ilp32_fuzz.py --seed "$BASE_SEED" \
+            --n 40 --jobs 4 2>&1 | tee nightly-artifacts/ilp32-fuzz.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Nightly ILP32 fuzz (rotating seed)"
+            echo
+            echo "- commit: \`$GITHUB_SHA\`"
+            echo "- seed: \`$BASE_SEED\` (--n 40, 400 cases)"
+            echo "- reproduce: \`python3 tools/verify/ilp32_fuzz.py --seed $BASE_SEED --n 40 --jobs 4\`"
+            if [ -f nightly-artifacts/ilp32-fuzz.log ]; then
+              echo
+              echo '```'
+              tail -5 nightly-artifacts/ilp32-fuzz.log
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ILP32 fuzz log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-ilp32-fuzz-log
+          path: nightly-artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
