@@ -39,7 +39,11 @@ output (a scenario bug that silently changes the expected values is
 caught even if all four builds agree).
 
 Reference compiler: ABI_INTEROP_GCC env override, else gcc-15, else
-gcc-14, else gcc.
+gcc-14, else gcc.  Scenarios whose `flags:` need a CPU feature the host
+lacks (avx/avx512f/avx512fp16), or that need decimal float when the
+reference gcc has none (Bootlin gcc 15 is --disable-decimal-float), are
+skipped with a printed [skip] line and counted in the summary -- infra
+limits, never silent passes (Sprint 532).
 
 Usage:
     python3 tools/abi_interop.py [--zerocc PATH] [--levels 0 1 2]
@@ -95,6 +99,64 @@ def scenarios():
             continue
         out.append((name, main, zc, gc))
     return out
+
+
+# Scenario `flags:` tokens that need a host CPU feature to EXECUTE the
+# gcc control (and both interop directions).  A host without the feature
+# SIGILLs the control, which is infra, not an ABI finding: the scenario
+# is skipped, printed, and counted -- never a silent pass (Sprint 532,
+# wiring this gate into CI where runner CPUs vary: Zen 4 has AVX-512F
+# but no FP16, older runners have no AVX-512 at all).
+FLAG_CPU_FEATURE = {
+    "-mavx": "avx",
+    "-mavx512f": "avx512f",
+    "-mavx512fp16": "avx512fp16",
+}
+
+
+def host_cpu_flags():
+    try:
+        for line in open("/proc/cpuinfo"):
+            if line.startswith("flags"):
+                return set(line.split(":", 1)[1].split())
+    except OSError:
+        pass
+    return None  # unknown host: run everything, failures stay loud
+
+
+def scenario_skip_reason(paths, gcc):
+    """Return a skip reason string, or None to run the scenario.
+
+    Flags are collected from every file in the triple: the shared main
+    may carry them in a block-comment continuation line FLAGS_RE does
+    not match (s21_float16), while the providers use `// flags:`.
+    """
+    src = ""
+    flags = []
+    for path in paths:
+        text = open(path).read(4000)
+        src += text
+        m = FLAGS_RE.search(text)
+        if m:
+            for tok in m.group(1).split():
+                if tok != "none" and tok not in flags:
+                    flags.append(tok)
+    cpu = host_cpu_flags()
+    if cpu is not None:
+        for tok in flags:
+            feat = FLAG_CPU_FEATURE.get(tok)
+            if feat and feat not in cpu:
+                return f"host CPU lacks {feat} (scenario flags: {' '.join(flags)})"
+    if "_Decimal" in src:
+        # The pinned Bootlin gcc 15 is --disable-decimal-float; a
+        # reference compiler that cannot parse _Decimal32 cannot
+        # validate the scenario.  Counted skip, same policy as above.
+        p = subprocess.run([gcc, "-fsyntax-only", "-x", "c", "-"],
+                           input="typedef _Decimal32 zc_dfp_probe;\n",
+                           capture_output=True, text=True, timeout=30)
+        if p.returncode != 0:
+            return f"reference {gcc} has no decimal-float support"
+    return None
 
 
 def expected_lines(main_path):
@@ -236,7 +298,13 @@ def main():
     print(f"ABI interop gate: zerocc={args.zerocc} ref-cc={args.gcc} "
           f"levels={args.levels} scenarios={len(scens)}")
     ok_count = 0
+    skip_count = 0
     for name, main, zc, gc in scens:
+        reason = scenario_skip_reason([main, zc, gc], args.gcc)
+        if reason:
+            skip_count += 1
+            print(f"  [skip] {name}: {reason}")
+            continue
         ok, detail = check_scenario(name, main, zc, gc, args.levels, args.verbose,
                                     args.zerocc, args.gcc)
         status = "ok" if ok else "FAIL"
@@ -249,9 +317,10 @@ def main():
             ok_count += 1
 
     print("=" * 60)
-    print(f"abi_interop: {ok_count}/{len(scens)} scenarios ok "
+    print(f"abi_interop: {ok_count}/{len(scens)} scenarios ok, "
+          f"{skip_count} skipped (host/toolchain limits, listed above) "
           f"(each: gcc control + zerocc A/B at -O{args.levels})")
-    return 0 if ok_count == len(scens) else 1
+    return 0 if ok_count + skip_count == len(scens) else 1
 
 
 if __name__ == "__main__":

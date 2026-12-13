@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-13T22:26:43Z
+timestamp: 2026-12-13T22:43:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -91,7 +91,12 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 ## Loop idiom coverage (Sprint 489)
 
 - `make test-driver` gates loop idiom assembly shape on five targets and native x86-64 JIT behavior at `-O2` and `-O3`.
-- The cross-ISA job also runs `tools/verify/isa_qemu_diff.py --strict --opt-level 2 --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c` and repeats it at level 3. All 20 comparisons must pass. Missing tools, missing cases, build failures, timeouts, crashes and output or exit-status differences block CI.
+- The cross-ISA job also runs `tools/verify/isa_qemu_diff.py --strict --opt-level 2 --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c` and repeats it at level 3. All 20 comparisons must pass. Missing tools, missing cases, build failures, timeouts, crashes and output or exit-status differences block CI. (Superseded by Sprint 532 full-corpus wiring below; the -O3 loop-idiom pair is kept.)
+
+## Gate-width wiring (Sprint 532)
+
+- CI `test` job runs `make test-abi-interop` (30 cross-TU scenarios, gcc control + zerocc caller/callee directions at -O0/-O1/-O2) — previously local-only, despite being the oracle shape that caught the 524/526/527 long-double ABI bugs. Reference/link compiler in CI is the runner's system gcc (`ABI_INTEROP_GCC=/usr/bin/gcc`): the pinned Bootlin gcc 15 is `--disable-decimal-float` so `s27_decimal` cannot compile under it, and its static glibc is newer than the runner's. Scenarios whose `flags:` need a CPU feature the host lacks (avx/avx512f/avx512fp16 — e.g. FP16 on Zen 4 runners, AVX-512 on older runners), or decimal float when the reference gcc has none, print `[skip]` with the reason and are counted in the summary line; they never pass silently. Locally on the dev VM (no AVX512-FP16): 29/30 ok, 1 skipped, ~70s.
+- CI cross-ISA (`ilp32`) job runs the full `test/isa_qemu/` corpus strict at -O2 (63 files x 5 ISAs, header opt-outs excluded-and-counted per Sprint 542) plus the loop-idiom pair at -O3, replacing the previous 2-file-only step. The job already provisions qemu-user-static and the five static-musl reference wrappers. Local full-corpus strict run ~42s at -O1 on the slow shared VM (250 ok; 61 riscv32 REF-FAILs are this VM's missing libgcc infra, not CI's — CI builds the riscv32 wrapper with `gcc-riscv64-unknown-elf` libgcc), so no sharding was needed. First real CI run is the verification for runner-side duration and the riscv32 reference.
 - The strict type-tag sample covers 16 files (48 compiles) including local promotion, a distant use, signed shifts, `_Bool` normalization, complex varargs, LICM, SCCP and loop idioms. The full sweep stays local.
 
 ## 2. Running the Test Suite

@@ -89,6 +89,18 @@ jobs:
       - name: Unit and regression tests
         run: make test
 
+      - name: ABI interop gate (zerocc objects vs gcc objects, both directions)
+        # Sprint 532: the external-oracle gate that caught the 524/526/527
+        # long-double ABI bugs was not in CI.  Reference/link compiler is
+        # the runner's system gcc, not the Bootlin gcc 15 shim: Bootlin is
+        # --disable-decimal-float (s27_decimal cannot compile) and its
+        # static glibc is newer than the runner's.  Scenarios needing a
+        # CPU feature the runner lacks (e.g. AVX512-FP16 on Zen 4) are
+        # printed as [skip] and counted by the script, never silent.
+        env:
+          ABI_INTEROP_GCC: /usr/bin/gcc
+        run: make test-abi-interop
+
       - name: Driver regression tests (includes loop idiom shape and JIT)
         # Use the runner gcc for AOT linking, as in the optimizer sweep.
         run: |
@@ -208,9 +220,14 @@ jobs:
       - name: ILP32 differential smoke (80 deterministic cases)
         run: python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4
 
-      - name: Five-ISA loop idiom differential (raw AOT)
+      - name: Five-ISA QEMU differential, full corpus (raw AOT)
+        # Sprint 532: CI previously ran only the two loop-idiom files of
+        # the 63-file corpus.  The full corpus at -O2 is ~315 strict
+        # comparisons (63 files x 5 ISAs, minus header opt-outs counted
+        # by the runner); locally ~1 min on a slow shared VM, so no
+        # sharding needed inside this job's 30-minute budget.  The
+        # loop-idiom pair also runs at -O3, preserving Sprint 489 cover.
         run: |
-          for level in 2 3; do
-            python3 tools/verify/isa_qemu_diff.py --strict --opt-level "$level" \
-              --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c
-          done
+          python3 tools/verify/isa_qemu_diff.py --strict --opt-level 2
+          python3 tools/verify/isa_qemu_diff.py --strict --opt-level 3 \
+            --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c
