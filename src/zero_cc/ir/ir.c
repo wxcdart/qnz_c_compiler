@@ -71,8 +71,17 @@ bool zero_cc_ir_temp_counts(const ZeroCCCompiler *c, ZeroCCIRTempCounts *out) {
             out->uses[ins->temp_src1]++;
         if (zc_temp_is_user(ins->temp_src2) && ins->temp_src2 < size)
             out->uses[ins->temp_src2]++;
-        /* Packed pseudo-op counts are not definitions. */
-        if (ins->op == OP_CALL || ins->op == OP_SYSCALL ||
+        /* Sprint 529: third operand temp in imm64 (cmpxchg/select). */
+        if ((ins->op == OP_ATOMIC_CMPXCHG ||
+             ins->op == OP_ATOMIC_CMPXCHG_BOOL ||
+             ins->op == OP_V128_SELECT) &&
+            zc_temp_is_user((uint32_t)ins->imm64) &&
+            (uint32_t)ins->imm64 < size)
+            out->uses[(uint32_t)ins->imm64]++;
+        /* Packed pseudo-op counts are not definitions (529:
+         * OP_CALL_INDIRECT packs its arg count like OP_CALL). */
+        if (ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
+            ins->op == OP_SYSCALL ||
             ins->op == OP_CLONE || ins->op == OP_ASM) continue;
         if (zc_temp_is_user(ins->temp_dest) && ins->temp_dest < size)
             out->defs[ins->temp_dest]++;

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-13T01:02:31Z
+timestamp: 2026-12-13T06:42:04Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2761,3 +2761,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 528 cheap tier: runperf ceiling ratcheted to measured text (467 baseline and sieve +19 S-E debt unchanged), -O0 guard on post-regalloc fusion/immediate fold, non-blocking gnu23 CI probe (174/174 TUs clean), irscan 9 board fails diagnosed as contention timeouts and the scan parallelized largest-first with 180s timeout
 ## 2026-12-13 — Updated `build-and-verification.md`
 - Sprint 542: strict QEMU requires every eligible ISA/fixture comparison and excludes existing explicit opt-outs from the expected count.
+
+## 2026-12-13 — Updated `optimization-passes.md`
+- Sprint 529 join-use audit of reaching-use consumers

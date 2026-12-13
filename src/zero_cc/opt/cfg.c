@@ -966,15 +966,25 @@ int cfg_temp_reaching_use_count(ZeroCCCompiler *c, size_t def_idx, uint32_t temp
         for (size_t i = begin; i < end; i++) {
             Instr *ins = ir_get(c, i);
             if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
-            if (ins->temp_src1 == temp || ins->temp_src2 == temp) {
+            /* Sprint 529: cmpxchg/select carry a third operand temp
+             * in imm64 (see opt_adce get_instruction_uses); it is a
+             * read like src1/src2 and must block deletion/fusion. */
+            bool imm_use = (ins->op == OP_ATOMIC_CMPXCHG ||
+                            ins->op == OP_ATOMIC_CMPXCHG_BOOL ||
+                            ins->op == OP_V128_SELECT) &&
+                           (uint32_t)ins->imm64 == temp;
+            if (ins->temp_src1 == temp || ins->temp_src2 == temp || imm_use) {
                 if (total == 0 && first_use_idx) {
                     *first_use_idx = i;
                     if (first_as_src1) *first_as_src1 = (ins->temp_src1 == temp);
                 }
-                total += (ins->temp_src1 == temp) + (ins->temp_src2 == temp);
+                total += (ins->temp_src1 == temp) + (ins->temp_src2 == temp) +
+                         (imm_use ? 1 : 0);
             }
-            /* Packed pseudo-op counts are not definitions. */
-            if (ins->op == OP_CALL || ins->op == OP_SYSCALL ||
+            /* Packed pseudo-op counts are not definitions (529:
+             * OP_CALL_INDIRECT packs its arg count like OP_CALL). */
+            if (ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
+                ins->op == OP_SYSCALL ||
                 ins->op == OP_CLONE || ins->op == OP_ASM) continue;
             if (ins->temp_dest == temp) { killed = true; break; }
         }
@@ -1052,7 +1062,8 @@ bool cfg_temp_def_observes_use(ZeroCCCompiler *c, size_t def_idx,
                 if (i == def_idx || i == use_idx) continue;
                 Instr *ins = ir_get(c, i);
                 if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
-                if (ins->op == OP_CALL || ins->op == OP_SYSCALL ||
+                if (ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
+                    ins->op == OP_SYSCALL ||
                     ins->op == OP_CLONE || ins->op == OP_ASM) continue;
                 if (ins->temp_dest != temp) continue;
                 if (ins->op == OP_MOV_IMM && ins->imm64 == imm) continue;
