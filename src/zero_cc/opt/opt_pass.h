@@ -39,6 +39,11 @@ typedef struct OptContext {
  *    when selected, must follow this pass in a shared fixpoint round.
  *    This does not require the predecessor to stop in later rounds.
  *  - run_once: runs only in round 1 of the fixpoint loop.
+ *  - order_note: classification record (Sprint 530). Every built-in
+ *    pass states either why its declared edges are load-bearing or
+ *    why its position is order-insensitive (fixpoint reruns plus
+ *    shape refusal); the unit test enforces a non-empty note so a
+ *    new pass cannot join the catalog unclassified.
  * A target may be filtered out by level, ISA or enablement, but its
  * name must exist in the catalog. A violation aborts the compilation.
  */
@@ -53,6 +58,7 @@ typedef struct OptPass {
     int run_once;        // Run on fixpoint iteration 1 only
     const char *must_precede;  // Whole-run ordering contract, or NULL
     const char *const *before_in_round;  // Within-round ordering contracts, or NULL
+    const char *order_note;  // Edge rationale or order-insensitive argument, or NULL (synthetic catalogs)
 } OptPass;
 
 /**
@@ -73,6 +79,9 @@ typedef struct OptPipeline {
 int opt_pipeline_build_from(const OptPass *catalog, size_t n, OptLevel level, int isa, OptPipeline *out);
 /** Same, from the built-in pass catalog. */
 int opt_pipeline_build(OptLevel level, int isa, OptPipeline *out);
+/** The built-in pass catalog and its length (Sprint 530: exposed so
+ * tests can swap real declared pairs and audit classification). */
+const OptPass *opt_pipeline_catalog(size_t *count);
 
 /**
  * Initialize optimization system with given level

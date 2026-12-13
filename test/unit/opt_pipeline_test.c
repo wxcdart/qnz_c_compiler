@@ -7,7 +7,13 @@
  * Sprint 488 adds ordering contracts: max_level, run_once and must_precede
  * are declared on the descriptor and validated by the builder (position and
  * run-once closure), and the driver runs run-once passes on the first
- * fixpoint iteration only. */
+ * fixpoint iteration only.
+ *
+ * Sprint 530 (M3) widens coverage: twelve more within-round producer/
+ * consumer edges, duplicate catalog names rejected, and every built-in
+ * pass classified by order_note (declared rationale or order-insensitive
+ * argument). Negative tests swap each real declared pair in a copy of
+ * the built-in catalog and require the builder to reject it. */
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc.h"
@@ -63,13 +69,13 @@ static void pass_run_once(OptContext *ctx) { (void)ctx; runs_once++; }
 int main(void) {
     printf("Testing opt pipeline strategy...\n");
     const OptPass cat[] = {
-        { "a", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-        { "b", nop, 1, 2, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
-        { "off", nop, 0, 3, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-        { "sve_only", nop, 1, 4, OPT_LEVEL_O2, 0, 1u << ISA_AARCH64, 0, NULL, NULL },
-        { "not_x86", nop, 1, 5, OPT_LEVEL_O1, 0, (1u << ISA_AARCH64) | (1u << ISA_RISCV64), 0, NULL, NULL },
-        { "z", nop, 1, 6, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
-        { "o1_o2_only", nop, 1, 7, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL, NULL },
+        { "a", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL , NULL },
+        { "b", nop, 1, 2, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL , NULL },
+        { "off", nop, 0, 3, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL , NULL },
+        { "sve_only", nop, 1, 4, OPT_LEVEL_O2, 0, 1u << ISA_AARCH64, 0, NULL, NULL , NULL },
+        { "not_x86", nop, 1, 5, OPT_LEVEL_O1, 0, (1u << ISA_AARCH64) | (1u << ISA_RISCV64), 0, NULL, NULL , NULL },
+        { "z", nop, 1, 6, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL , NULL },
+        { "o1_o2_only", nop, 1, 7, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL, NULL , NULL },
     };
     OptPipeline p;
     const size_t n = sizeof cat / sizeof cat[0];
@@ -87,24 +93,24 @@ int main(void) {
 
     /* Sprint 488: must_precede contracts. */
     const OptPass ordered[] = {
-        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last", NULL },
-        { "mid", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-        { "last", nop, 1, 3, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last", NULL , NULL },
+        { "mid", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL , NULL },
+        { "last", nop, 1, 3, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL , NULL },
     };
     check("satisfied must_precede builds", opt_pipeline_build_from(ordered, 3, OPT_LEVEL_O1, ISA_X86_64, &p) == 0);
     const OptPass misordered[] = {
-        { "last", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
-        { "first", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, "last", NULL },
+        { "last", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL , NULL },
+        { "first", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, "last", NULL , NULL },
     };
     check("misordered must_precede fails the build", opt_pipeline_build_from(misordered, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
     const OptPass not_run_once[] = {
-        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, "last", NULL },
-        { "last", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, "last", NULL , NULL },
+        { "last", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL , NULL },
     };
     check("predecessor of run-once must be run-once", opt_pipeline_build_from(not_run_once, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
     const OptPass absent_target[] = {
-        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last", NULL },
-        { "last", nop, 1, 2, OPT_LEVEL_O3, 0, 0, 1, NULL, NULL },
+        { "first", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 1, "last", NULL , NULL },
+        { "last", nop, 1, 2, OPT_LEVEL_O3, 0, 0, 1, NULL, NULL , NULL },
     };
     check("contract vacuous when target filtered out", opt_pipeline_build_from(absent_target, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == 0);
 
@@ -112,9 +118,9 @@ int main(void) {
      * shared round. Reordering either declared target must still fail. */
     const char *const round_targets[] = { "b", "c", NULL };
     const OptPass round[] = {
-        { "a", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, round_targets },
-        { "b", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
-        { "c", nop, 1, 3, OPT_LEVEL_O2, 0, 1u << ISA_X86_64, 0, NULL, NULL },
+        { "a", nop, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, round_targets , NULL },
+        { "b", nop, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL , NULL },
+        { "c", nop, 1, 3, OPT_LEVEL_O2, 0, 1u << ISA_X86_64, 0, NULL, NULL , NULL },
     };
     check("within-round edge permits a fixpoint predecessor of a run-once pass",
           opt_pipeline_build_from(round, 3, OPT_LEVEL_O2, ISA_X86_64, &p) == 0);
@@ -131,16 +137,30 @@ int main(void) {
     check("missing whole-run target is not a filtered target",
           opt_pipeline_build_from(ordered, 2, OPT_LEVEL_O2, ISA_X86_64, &p) == -1);
     OptPass overflow[OPT_PIPELINE_MAX + 1];
-    for (size_t k = 0; k < sizeof overflow / sizeof overflow[0]; k++) overflow[k] = cat[0];
+    static char overflow_names[OPT_PIPELINE_MAX + 1][16];
+    for (size_t k = 0; k < sizeof overflow / sizeof overflow[0]; k++) {
+        overflow[k] = cat[0];
+        snprintf(overflow_names[k], sizeof overflow_names[k], "p%zu", k);
+        overflow[k].name = overflow_names[k];
+    }
     check("overfull pipeline rejects rather than silently dropping a pass",
           opt_pipeline_build_from(overflow, OPT_PIPELINE_MAX + 1, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
+
+    /* Sprint 530: duplicate catalog names are rejected, selected or not. */
+    const OptPass dup[] = { cat[0], cat[0] };
+    check("duplicate pass name fails the build",
+          opt_pipeline_build_from(dup, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
+    OptPass dup_filtered[] = { cat[0], cat[0] };
+    dup_filtered[1].min_level = OPT_LEVEL_O3;
+    check("duplicate pass name fails even when one is filtered out",
+          opt_pipeline_build_from(dup_filtered, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
 
     /* Sprint 488 driver: run-once honored across fixpoint iterations. */
     memset(&fake, 0, sizeof fake);
     runs_fix = 0; runs_once = 0;
     const OptPass drv[] = {
-        { "fix", pass_forces_change, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, (const char *const[]){ "once", NULL } },
-        { "once", pass_run_once, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL },
+        { "fix", pass_forces_change, 1, 1, OPT_LEVEL_O1, 0, 0, 0, NULL, (const char *const[]){ "once", NULL } , NULL },
+        { "once", pass_run_once, 1, 2, OPT_LEVEL_O1, 0, 0, 1, NULL, NULL , NULL },
     };
     OptPipeline dp;
     check("driver catalog builds", opt_pipeline_build_from(drv, 2, OPT_LEVEL_O1, ISA_X86_64, &dp) == 0);
@@ -193,6 +213,80 @@ int main(void) {
     check("SLP precedes unroll", has_round_edge(&o3, "slp_vectorize", "loop_unroll"));
     const OptPass *collapse = find_pass(&o3, "loop_collapse");
     check("loop collapse stays fixpoint-eligible", collapse && !collapse->run_once);
+    /* Sprint 530: classification completeness over the built-in catalog.
+     * Every pass carries an order_note; passes with declared edges state
+     * the rationale, the rest state the order-insensitive argument. A new
+     * pass without a note, or a silently dropped edge, fails here. */
+    size_t catalog_count = 0;
+    const OptPass *catalog = opt_pipeline_catalog(&catalog_count);
+    check("built-in catalog exposed with 27 passes", catalog && catalog_count == 27);
+    size_t declared = 0, insensitive = 0, edges = 0;
+    for (size_t i = 0; i < catalog_count; i++) {
+        const OptPass *pass = &catalog[i];
+        if (!pass->order_note || !*pass->order_note) {
+            printf("  FAIL pass %s has no order classification\n", pass->name);
+            failures++;
+        }
+        if (pass->must_precede || pass->before_in_round) declared++;
+        else insensitive++;
+        if (pass->must_precede) edges++;
+        for (const char *const *e = pass->before_in_round; e && *e; e++) edges++;
+    }
+    check("17 passes declare ordering edges", declared == 17);
+    check("10 passes classified order-insensitive", insensitive == 10);
+    check("20 declared ordering edges (18 within-round, 2 whole-run)", edges == 20);
+    check("promote_locals precedes mem2reg", has_round_edge(&o1, "promote_locals", "mem2reg"));
+    check("constant_fold precedes escape", has_round_edge(&o2, "constant_fold", "escape"));
+    check("peephole precedes flag_dce", has_round_edge(&o1, "peephole", "flag_dce"));
+    check("copy_prop precedes branchless", has_round_edge(&o3, "copy_prop", "branchless"));
+    check("sccp and gvn precede adce", has_round_edge(&o2, "sccp", "adce") &&
+          has_round_edge(&o2, "gvn", "adce"));
+    check("licm precedes loop_unswitch", has_round_edge(&o3, "licm", "loop_unswitch"));
+    check("loop_idiom and loop_delete precede auto_vectorize",
+          has_round_edge(&o3, "loop_idiom", "auto_vectorize") &&
+          has_round_edge(&o3, "loop_delete", "auto_vectorize"));
+    check("branch_simplify precedes loop_peel, peel precedes fusion",
+          has_round_edge(&o3, "branch_simplify", "loop_peel") &&
+          has_round_edge(&o3, "loop_peel", "loop_fusion"));
+    check("promote_locals_late precedes loop_unroll",
+          has_round_edge(&o3, "promote_locals_late", "loop_unroll"));
+
+    /* Sprint 530 negative tests: swapping any real declared pair in a
+     * copy of the built-in catalog must fail the build at some level
+     * where both passes are selected. */
+    for (size_t i = 0; i < catalog_count; i++) {
+        const char *targets[4];
+        size_t ntargets = 0;
+        if (catalog[i].must_precede) targets[ntargets++] = catalog[i].must_precede;
+        for (const char *const *e = catalog[i].before_in_round; e && *e; e++)
+            targets[ntargets++] = *e;
+        for (size_t t = 0; t < ntargets; t++) {
+            size_t j = catalog_count;
+            for (size_t k = 0; k < catalog_count; k++)
+                if (strcmp(catalog[k].name, targets[t]) == 0) j = k;
+            if (j == catalog_count) {
+                printf("  FAIL edge %s -> %s names unknown pass\n", catalog[i].name, targets[t]);
+                failures++;
+                continue;
+            }
+            OptPass swapped[64];
+            memcpy(swapped, catalog, catalog_count * sizeof *swapped);
+            OptPass tmp = swapped[i];
+            swapped[i] = swapped[j];
+            swapped[j] = tmp;
+            int rejected = 0;
+            for (int lvl = OPT_LEVEL_O1; lvl <= OPT_LEVEL_O3 && !rejected; lvl++) {
+                OptPipeline sp;
+                rejected = opt_pipeline_build_from(swapped, catalog_count,
+                                                   (OptLevel)lvl, ISA_X86_64, &sp) == -1;
+            }
+            if (!rejected) {
+                printf("  FAIL swapped %s/%s not rejected\n", catalog[i].name, targets[t]);
+                failures++;
+            }
+        }
+    }
+    printf("  ok every declared pair swap rejected\n");
     if (failures) { printf("opt pipeline tests FAILED: %d\n", failures); return 1; }
     printf("All opt pipeline tests passed!\n");
     return 0;

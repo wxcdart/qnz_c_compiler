@@ -1,7 +1,7 @@
 /* PASS: promote_locals   FILE: src/zero_cc/opt/opt_promote_locals.c
  * Promotes every non-address-taken scalar local to one mutable temp for the
  * whole function (Sprint 468, plan S-B). Runs once per function at -O1,
- * after copy_prop and before mem2reg, reading eligibility from the front
+ * before mem2reg (declared edge, Sprint 530), reading eligibility from the front
  * end's symbol table (c->loc.syms is still live at opt time).
  * REQUIRES:   c->loc.syms describes the function being optimized; every
  *             access to a promotable slot is an OP_MOV load

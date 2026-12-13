@@ -113,46 +113,91 @@ static int opt_pass_skipped(const char *name) {
     return 0;
 }
 
+/* Sprint 530 (M3): within-round producer/consumer edges. Each source
+ * pass creates or canonicalizes the IR shape its target consumes in
+ * the same round; swapping the pair loses the transform for that
+ * round (and, for run-once targets, for the whole compilation).
+ * The per-pass order_note in the catalog records the rationale, or
+ * the order-insensitive argument where no edge is declared. */
+static const char *const promote_locals_before[] = { "mem2reg", NULL };
+static const char *const constant_fold_before[] = { "escape", NULL };
+static const char *const peephole_before[] = { "flag_dce", NULL };
 static const char *const flag_dce_before[] = { "dce", NULL };
+static const char *const copy_prop_before[] = { "branchless", NULL };
+static const char *const sccp_before[] = { "adce", NULL };
+static const char *const gvn_before[] = { "adce", NULL };
+static const char *const licm_before[] = { "loop_unswitch", NULL };
+static const char *const loop_idiom_before[] = { "auto_vectorize", NULL };
+static const char *const loop_delete_before[] = { "auto_vectorize", NULL };
+static const char *const branch_simplify_before[] = { "loop_peel", NULL };
+static const char *const loop_peel_before[] = { "loop_fusion", NULL };
 static const char *const loop_fusion_before[] = { "loop_collapse", NULL };
 static const char *const loop_collapse_before[] = { "auto_vectorize", NULL };
 static const char *const auto_vectorize_before[] = { "slp_vectorize", "loop_unroll", NULL };
 static const char *const slp_vectorize_before[] = { "loop_unroll", NULL };
+static const char *const promote_locals_late_before[] = { "loop_unroll", NULL };
 
 static const OptPass g_opt_passes[] = {
     /* name, run, enabled, priority, min_level, max_level, isa_mask,
-     * run_once, must_precede, before_in_round */
-    { "promote_locals", opt_pass_promote_locals, 1, 5, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL, NULL },
-    { "constant_fold", opt_pass_constant_fold, 1, 10, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-    { "peephole", opt_pass_peephole, 1, 15, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-    { "flag_dce", opt_pass_flag_dce, 1, 20, OPT_LEVEL_O1, 0, 0, 0, NULL, flag_dce_before },
-    { "dce", opt_pass_dce, 1, 30, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-    { "copy_prop", opt_pass_copy_prop, 1, 35, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-    { "mem2reg", opt_pass_mem2reg, 1, 40, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-    { "dse", opt_pass_dse, 1, 42, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL },
-    { "escape", opt_pass_escape, 1, 43, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
-    { "cse", opt_pass_cse, 1, 45, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
-    { "sccp", opt_pass_sccp, 1, 48, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
-    { "gvn", opt_pass_gvn, 1, 50, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
-    { "adce", opt_pass_adce, 1, 52, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
-    { "licm", opt_pass_licm, 1, 55, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
-    { "loop_unswitch", opt_pass_loop_unswitch, 1, 56, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
-    { "loop_idiom", opt_pass_loop_idiom, 1, 57, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL },
-    { "loop_delete", opt_pass_loop_delete, 1, 59, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
-    { "branchless", opt_pass_branchless, 1, 58, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
-    { "strength_reduction", opt_pass_strength_reduction, 1, 60, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
-    { "branch_simplify", opt_pass_branch_simplify, 1, 65, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
-    { "loop_peel", opt_pass_loop_peel, 1, 66, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
-    { "loop_fusion", opt_pass_loop_fusion, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_fusion_before },
-    { "loop_collapse", opt_pass_loop_collapse, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_collapse_before },
+     * run_once, must_precede, before_in_round, order_note */
+    { "promote_locals", opt_pass_promote_locals, 1, 5, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL, promote_locals_before,
+      "declared: whole-function promotion first; mem2reg then handles the slots it refused" },
+    { "constant_fold", opt_pass_constant_fold, 1, 10, OPT_LEVEL_O1, 0, 0, 0, NULL, constant_fold_before,
+      "declared: folded MOV_IMM sizes are what escape traces for malloc(constant)" },
+    { "peephole", opt_pass_peephole, 1, 15, OPT_LEVEL_O1, 0, 0, 0, NULL, peephole_before,
+      "declared: peephole rewrites orphan CMPs that flag_dce then deletes" },
+    { "flag_dce", opt_pass_flag_dce, 1, 20, OPT_LEVEL_O1, 0, 0, 0, NULL, flag_dce_before,
+      "declared: flag cleanup precedes general DCE in the same round (Sprint 490)" },
+    { "dce", opt_pass_dce, 1, 30, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL,
+      "insensitive: cleanup consumer; fixpoint reruns collect dead code from any producer" },
+    { "copy_prop", opt_pass_copy_prop, 1, 35, OPT_LEVEL_O1, 0, 0, 0, NULL, copy_prop_before,
+      "declared: branchless arm shapes 2b/3b only appear after copy_prop" },
+    { "mem2reg", opt_pass_mem2reg, 1, 40, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL,
+      "insensitive: refuses non-slot shapes; reruns pick up slots other passes expose" },
+    { "dse", opt_pass_dse, 1, 42, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL,
+      "insensitive: whitelisted-slot liveness only; shape refusal plus fixpoint reruns" },
+    { "escape", opt_pass_escape, 1, 43, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL,
+      "insensitive: refuses untraceable sizes/escaping pointers; reruns after later folds" },
+    { "cse", opt_pass_cse, 1, 45, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL,
+      "insensitive: block-local value table; duplicates become copies cleaned in later rounds" },
+    { "sccp", opt_pass_sccp, 1, 48, OPT_LEVEL_O2, 0, 0, 0, NULL, sccp_before,
+      "declared: constant branches become JMP/NOP, adce removes the dead side same round" },
+    { "gvn", opt_pass_gvn, 1, 50, OPT_LEVEL_O2, 0, 0, 0, NULL, gvn_before,
+      "declared: numbered duplicates become copies; adce deletes the dead originals same round" },
+    { "adce", opt_pass_adce, 1, 52, OPT_LEVEL_O2, 0, 0, 0, NULL, NULL,
+      "insensitive: cleanup consumer; fixpoint reruns collect dead code from any producer" },
+    { "licm", opt_pass_licm, 1, 55, OPT_LEVEL_O2, 0, 0, 0, NULL, licm_before,
+      "declared: hoisted invariants expose the invariant branch loop_unswitch clones on" },
+    { "loop_unswitch", opt_pass_loop_unswitch, 1, 56, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL,
+      "insensitive: marker prevents re-unswitching; refuses non-invariant branches" },
+    { "loop_idiom", opt_pass_loop_idiom, 1, 57, OPT_LEVEL_O2, 0, 0, 0, NULL, loop_idiom_before,
+      "declared: proven fill/copy loops become string ops before the vectorizer rewrites them" },
+    { "loop_delete", opt_pass_loop_delete, 1, 59, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_delete_before,
+      "declared: dead pure loops are deleted before the vectorizer spends work on them" },
+    { "branchless", opt_pass_branchless, 1, 58, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL,
+      "insensitive: refuses non-ternary shapes; copy_prop edge above feeds it" },
+    { "strength_reduction", opt_pass_strength_reduction, 1, 60, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL,
+      "insensitive: ivsr refuses unrecognized counters; fixpoint reruns" },
+    { "branch_simplify", opt_pass_branch_simplify, 1, 65, OPT_LEVEL_O3, 0, 0, 0, NULL, branch_simplify_before,
+      "declared: jump-to-next-label removal canonicalizes the header loop_peel matches" },
+    { "loop_peel", opt_pass_loop_peel, 1, 66, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_peel_before,
+      "declared: first iteration peeled before fusion pairs the remainder loops" },
+    { "loop_fusion", opt_pass_loop_fusion, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_fusion_before,
+      "declared: fusion precedes collapse (Sprint 490)" },
+    { "loop_collapse", opt_pass_loop_collapse, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_collapse_before,
+      "declared: collapse precedes auto-vectorization (Sprint 490)" },
     /* Sprint 488 ordering contracts: the -O3 vectorizers must see the
      * unpromoted IR shape (Sprint 469), so they must precede
      * promote_locals_late, and all three are run_once so a second fixpoint
      * round can never re-run a vectorizer on already-promoted IR. */
-    { "auto_vectorize", opt_pass_auto_vectorize, 1, 68, OPT_LEVEL_O3, 0, 0, 1, "promote_locals_late", auto_vectorize_before },
-    { "slp_vectorize", opt_pass_slp_vectorize, 1, 69, OPT_LEVEL_O3, 0, 0, 1, "promote_locals_late", slp_vectorize_before },
-    { "promote_locals_late", opt_pass_promote_locals_late, 1, 69, OPT_LEVEL_O3, 0, 0, 1, NULL, NULL },
-    { "loop_unroll", opt_pass_loop_unroll, 1, 70, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL },
+    { "auto_vectorize", opt_pass_auto_vectorize, 1, 68, OPT_LEVEL_O3, 0, 0, 1, "promote_locals_late", auto_vectorize_before,
+      "declared: run-once, must precede promote_locals_late (Sprint 488) and slp/unroll" },
+    { "slp_vectorize", opt_pass_slp_vectorize, 1, 69, OPT_LEVEL_O3, 0, 0, 1, "promote_locals_late", slp_vectorize_before,
+      "declared: run-once, must precede promote_locals_late (Sprint 488) and unroll" },
+    { "promote_locals_late", opt_pass_promote_locals_late, 1, 69, OPT_LEVEL_O3, 0, 0, 1, NULL, promote_locals_late_before,
+      "declared: promoted counter temp is the shape loop_unroll unrolls in the same round" },
+    { "loop_unroll", opt_pass_loop_unroll, 1, 70, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL,
+      "insensitive: last in round; cleanup reruns next fixpoint round, predecessors run-once" },
 };
 
 #define OPT_PASS_COUNT (sizeof(g_opt_passes) / sizeof(g_opt_passes[0]))
@@ -188,6 +233,15 @@ static int opt_pipeline_check_edge(const OptPass *catalog, size_t n, const OptPi
 
 int opt_pipeline_build_from(const OptPass *catalog, size_t n, OptLevel level, int isa, OptPipeline *out) {
     out->count = 0;
+    /* Sprint 530: duplicate names make edge lookup ambiguous (first
+     * match wins), so reject them whether or not both are selected. */
+    for (size_t i = 0; i < n; i++)
+        for (size_t j = i + 1; j < n; j++)
+            if (strcmp(catalog[i].name, catalog[j].name) == 0) {
+                fprintf(stderr, "zerocc: opt pipeline contract violation: duplicate pass name '%s'\n",
+                        catalog[i].name);
+                return -1;
+            }
     for (size_t i = 0; i < n; i++) {
         const OptPass *pass = &catalog[i];
         if (!pass->enabled_by_default) continue;
@@ -213,6 +267,11 @@ int opt_pipeline_build_from(const OptPass *catalog, size_t n, OptLevel level, in
 
 int opt_pipeline_build(OptLevel level, int isa, OptPipeline *out) {
     return opt_pipeline_build_from(g_opt_passes, OPT_PASS_COUNT, level, isa, out);
+}
+
+const OptPass *opt_pipeline_catalog(size_t *count) {
+    if (count) *count = OPT_PASS_COUNT;
+    return g_opt_passes;
 }
 
 void opt_init(OptLevel level) { g_opt_level = level; }
