@@ -883,10 +883,21 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     size_t pi = 0;
                                     for (size_t ci = 0; ci < c->loc.count; ci++, pi++) {
                                         ZeroCCType lt = c->loc.syms[ci].type;
+                                        /* Sprint 527: long double (16B slot,
+                                         * double-width value) captures by
+                                         * reference too - by-value FP capture
+                                         * placement desynced from the MC
+                                         * emitter's fpslot table and shifted
+                                         * user FP args. */
+                                        /* Struct/union/array/_Complex captures
+                                         * stay by-value (pre-existing breakage,
+                                         * own sprint: caller passes one GP
+                                         * unit, callee expects chunks; complex
+                                         * passes only the real half). */
                                         bool scalar_small = (lt.tag != TYPE_STRUCT && lt.tag != TYPE_UNION &&
                                                               lt.tag != TYPE_ARRAY && !lt.is_vla &&
-                                                              !lt.is_complex && !lt.is_func &&
-                                                              lt.size > 0 && lt.size <= 8);
+                                                              !lt.is_complex && !lt.is_func && lt.size > 0 &&
+                                                              (lt.size <= 8 || lt.is_long_double));
                                         /* Phase 3a: scalar captures (int,
                                          * pointer, float, double, ...) of
                                          * size <= 8 are passed BY REFERENCE:

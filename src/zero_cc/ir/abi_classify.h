@@ -22,6 +22,48 @@
  *    - If any member in the eightbyte is integer/pointer -> INTEGER (INTEGER has precedence).
  *    - If unaligned or complex fields -> MEMORY.
  */
+/* Sprint 527: does this aggregate contain a long double member
+ * (recursively: nested struct/union, array element, _Complex long
+ * double)? SysV AMD64: an aggregate containing x87 fields is MEMORY
+ * class at ANY size - struct { long double x; } (16B) travels on the
+ * stack / via sret, never in registers. */
+static inline bool zc_abi_type_has_ld_member(const ZeroCCType *t) {
+    if (!t) return false;
+    if (t->is_complex)
+        return t->is_long_double || (t->base && t->base->is_long_double);
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (m->is_bitfield) continue;
+            if (m->is_long_double) return true;
+            if (m->base && zc_abi_type_has_ld_member(m->base)) return true;
+        }
+        return false;
+    }
+    if (t->tag == TYPE_ARRAY && t->base)
+        return zc_abi_type_has_ld_member(t->base);
+    return t->is_long_double;
+}
+
+/* Sprint 527: struct { long double x; } (possibly nested single-member
+ * chain) returns in x87 ST0 on SysV, like a scalar long double - the
+ * eightbytes are X87/X87UP. As an ARGUMENT it is still MEMORY class.
+ * Unions do not get this treatment (gcc returns them via sret). */
+static inline bool zc_abi_struct_x87_return(const ZeroCCType *t) {
+    if (!t || t->tag != TYPE_STRUCT || t->size != 16) return false;
+    const ZeroCCStructMember *only = NULL;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->is_bitfield || m->size == 0) continue;
+        if (only) return false;
+        only = m;
+    }
+    if (!only || only->offset != 0) return false;
+    if (only->is_long_double && !only->is_complex) return true;
+    if (only->base) return zc_abi_struct_x87_return(only->base);
+    return false;
+}
+
 static inline ABIStructClassification abi_classify_struct(const ZeroCCType *type) {
     ABIStructClassification result = {{ABI_CLASS_NO_CLASS, ABI_CLASS_NO_CLASS}, 0};
 
@@ -42,7 +84,7 @@ static inline ABIStructClassification abi_classify_struct(const ZeroCCType *type
     }
 
     size_t size = type->size;
-    if (size > 16 || size == 0) {
+    if (size > 16 || size == 0 || zc_abi_type_has_ld_member(type)) {
         result.count = 0;
         result.classes[0] = ABI_CLASS_MEMORY;
         return result;
@@ -208,6 +250,9 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         return type->size > 16;
     }
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
+        if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
+            zc_abi_struct_x87_return(type))
+            return false; /* ST0 return, not sret */
         ABIStructClassification cl = zero_cc_classify_return(c, type);
         return cl.count == 0 || cl.classes[0] == ABI_CLASS_MEMORY;
     }

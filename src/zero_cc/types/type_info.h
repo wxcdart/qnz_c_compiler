@@ -310,7 +310,9 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
                         el.tag = t.members[i].tag;
                         el.size = t.members[i].size / 2;
                         el.align = t.members[i].align;
+                        el.is_long_double = t.members[i].is_long_double;
                         mt = zero_cc_type_complex(&el);
+                        mt.is_long_double = t.members[i].is_long_double;
                     }
                 }
                 if (t.members[i].is_const) mt.is_const = true;

@@ -81,9 +81,12 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 if (is_compound) {
                     int lhs_temp = zc_alloc_temp(c);
                     if (sym->is_capture_mirror) {
-                        /* By-reference capture: the slot holds the storage
-                         * address; load the value through the pointer. */
-                        zc_sym_load(c, sym, 0, lhs_temp);
+                        /* By-reference capture: load the FP value through
+                         * the storage pointer (an integer deref into an
+                         * FP temp does not survive regalloc). */
+                        int pa = zc_sym_addr(c, sym, 0);
+                        if (sym->type.tag == TYPE_FLOAT) ir_emit_vloadss(c, (uint32_t)lhs_temp, (uint32_t)pa);
+                        else ir_emit_vloadsd(c, (uint32_t)lhs_temp, (uint32_t)pa);
                     } else if (sym->type.tag == TYPE_FLOAT) {
                         int addr = zc_alloc_temp(c);
                         ir_emit_lea(c, addr, BE(c)->fp_reg, -sym->stack_offset);
@@ -100,9 +103,20 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         default: op_res = float_temp; break;
                     }
                     if (sym->is_capture_mirror) {
-                        /* By-reference capture: store through the pointer
-                         * (zc_sym_store is width-aware). */
-                        zc_sym_store(c, sym, 0, op_res);
+                        /* By-reference capture: FP store through the
+                         * pointer; LD also zeroes the slot's top half. */
+                        int pa = zc_sym_addr(c, sym, 0);
+                        if (sym->type.tag == TYPE_FLOAT) ir_emit_vstoress(c, (uint32_t)pa, (uint32_t)op_res);
+                        else ir_emit_vstoresd(c, (uint32_t)pa, (uint32_t)op_res);
+                        if (sym->type.is_long_double) {
+                            int o8 = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, o8, 8);
+                            int pa8 = zc_alloc_temp(c);
+                            ir_emit_add(c, pa8, pa, o8);
+                            int z8 = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, z8, 0);
+                            ir_emit_store_64(c, (uint32_t)z8, (uint32_t)pa8);
+                        }
                     } else if (sym->type.tag == TYPE_FLOAT) {
                         int addr = zc_alloc_temp(c);
                         ir_emit_lea(c, addr, BE(c)->fp_reg, -sym->stack_offset);
@@ -110,7 +124,8 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     } else {
                         ir_emit_fstore(c, (uint32_t)op_res, TEMP_NONE, -sym->stack_offset);
                     }
-                    if (sym->type.is_long_double || sym->type.is_float128) {
+                    if (!sym->is_capture_mirror &&
+                        (sym->type.is_long_double || sym->type.is_float128)) {
                         /* Zero the top 8 bytes of the 16-byte slot: the
                          * value is an 8-byte double and the top half is
                          * otherwise stale stack (c-torture ieee/copysign*
@@ -125,8 +140,20 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 } else {
                     /* Simple assignment: just store */
                     if (sym->is_capture_mirror) {
-                        /* By-reference capture: store through the pointer. */
-                        zc_sym_store(c, sym, 0, float_temp);
+                        /* By-reference capture: FP store through the
+                         * pointer; LD also zeroes the slot's top half. */
+                        int pa = zc_sym_addr(c, sym, 0);
+                        if (sym->type.tag == TYPE_FLOAT) ir_emit_vstoress(c, (uint32_t)pa, (uint32_t)float_temp);
+                        else ir_emit_vstoresd(c, (uint32_t)pa, (uint32_t)float_temp);
+                        if (sym->type.is_long_double) {
+                            int o8 = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, o8, 8);
+                            int pa8 = zc_alloc_temp(c);
+                            ir_emit_add(c, pa8, pa, o8);
+                            int z8 = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, z8, 0);
+                            ir_emit_store_64(c, (uint32_t)z8, (uint32_t)pa8);
+                        }
                         c->expr.is_float = 1;
                         { *res = float_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }

@@ -99,6 +99,9 @@ static ZeroCCType zc_member_array_elem_type(ZeroCCStructMember *m, size_t base_s
     else { memset(&elem_t, 0, sizeof(elem_t)); elem_t.tag = m->tag; elem_t.align = base_align;
            elem_t.size = is_complex ? base_size / 2 : base_size; } /* base_size is doubled */
     elem_t.is_const = is_const; elem_t.is_volatile = is_volatile;
+    /* Sprint 527: long double array member element keeps the LD flavor
+     * (16B stride, x87 variadic class); without it a[1] read at +8. */
+    if (m->is_long_double) elem_t.is_long_double = true;
     if (is_complex && !elem_t.is_complex) { elem_t = zero_cc_type_complex(&elem_t); m->is_complex = false; }
     return elem_t;
 }
@@ -1111,6 +1114,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
                     if (tdq && tdq->is_float128) member_is_float128 = true;
                 }
+                /* A typedef of long double carries the flag likewise. */
+                {
+                    ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
+                    if (tdq && tdq->is_long_double) member_is_long_double = true;
+                }
                 /* C23 _Decimal32/64/128 member, by spelling or typedef. */
                 if (strcmp(type_ident, "_Decimal32") == 0) member_decimal = 32;
                 else if (strcmp(type_ident, "_Decimal64") == 0) member_decimal = 64;
@@ -1555,6 +1563,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     m->is_volatile = is_ptr ? member_ptr_is_volatile : member_is_volatile;
                     m->is_atomic = member_is_atomic;
                     m->is_complex = member_cx_scalar;
+                    m->is_long_double = member_is_long_double && !is_ptr;
                     m->is_func_ptr = member_is_func_ptr;
                     if (is_bitfield) {
                         zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned, member_signed_kw);
@@ -1583,6 +1592,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                     else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
+                    else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
                     else if (mt == TK_IDENT && member_decimal) {
                         m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
                         m->is_decimal = true;
@@ -1780,6 +1790,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_volatile = is_ptr ? member_ptr_is_volatile : member_is_volatile;
                         m->is_atomic = member_is_atomic;
                         m->is_complex = member_cx_scalar;
+                        m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
                         if (is_typeof) {
                             m->tag = typeof_type.tag;
@@ -1806,6 +1817,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
+                        else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
                     else if (mt == TK_IDENT && member_decimal) {
                         m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
                         m->is_decimal = true;
@@ -2055,6 +2067,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_volatile = c_is_ptr ? c_member_ptr_is_volatile : member_is_volatile;
                         m->is_atomic = member_is_atomic;
                         m->is_complex = member_cx_scalar;
+                        m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
                         if (is_typeof) {
                             m->tag = typeof_type.tag;
@@ -2081,6 +2094,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
+                        else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
                     else if (mt == TK_IDENT && member_decimal) {
                         m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
                         m->is_decimal = true;
@@ -2222,6 +2236,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_volatile = c_is_ptr ? c_member_ptr_is_volatile : member_is_volatile;
                         m->is_atomic = member_is_atomic;
                         m->is_complex = member_cx_scalar;
+                        m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
                         if (is_typeof) {
                             m->tag = typeof_type.tag;
@@ -2248,6 +2263,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
+                        else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
                     else if (mt == TK_IDENT && member_decimal) {
                         m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
                         m->is_decimal = true;

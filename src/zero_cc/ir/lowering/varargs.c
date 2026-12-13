@@ -968,8 +968,16 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             ir_emit_add(c, addr_ovf_field, ap_addr, off_ovf);
 
             size_t struct_sz = (t_t && (t_t->kind == TYPE_KIND_STRUCT || t_t->kind == TYPE_KIND_UNION)) ? type_size(t_t) : 0;
-            bool is_struct_hidden = (!is_fp && struct_sz > 16);
-            bool is_struct2 = (!is_fp && struct_sz > 8 && struct_sz <= 16);
+            /* Sprint 527: LD-member aggregate is MEMORY class at any
+             * size (SysV x87 rule) - overflow area, not chunk pair. */
+            bool struct_ld_mem = false;
+            if (struct_sz > 0 && struct_sz <= 16 && c->tgt.isa == ISA_X86_64 &&
+                t_t && t_t->details.record.tag) {
+                const ZeroCCType *lst = zero_cc_find_struct(c, t_t->details.record.tag);
+                struct_ld_mem = lst && lst->tag == TYPE_STRUCT && zc_type_has_ld_member(lst);
+            }
+            bool is_struct_hidden = (!is_fp && (struct_sz > 16 || struct_ld_mem));
+            bool is_struct2 = (!is_fp && struct_sz > 8 && struct_sz <= 16 && !struct_ld_mem);
             if (is_struct_hidden) {
                 if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* Sprint 158 (System V): a >16B variadic struct
@@ -989,6 +997,23 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     int ho2 = zc_alloc_temp(c);
                     ir_emit_add(c, ho2, ho, inc);
                     ir_emit_store_64(c, (uint32_t)ho2, (uint32_t)addr_ovf_field);
+                    /* Sprint 527: LD members in the overflow object are
+                     * true 80-bit slots; copy to a frame buffer and
+                     * convert inbound (never in place: a va_copy could
+                     * re-read the slot). */
+                    {
+                        const ZeroCCType *st = (t_t && t_t->details.record.tag)
+                            ? zero_cc_find_struct(c, t_t->details.record.tag) : NULL;
+                        if (st && !c->is_win64_abi && zc_type_has_ld_member(st)) {
+                            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                            c->loc.stack_frame += (int32_t)((struct_sz + 15) & ~(size_t)15);
+                            int buf_t = zc_alloc_temp(c);
+                            ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->loc.stack_frame);
+                            zc_emit_mem_copy(c, ho, buf_t, struct_sz);
+                            zc_convert_ld_members(c, buf_t, st, false);
+                            ir_emit_mov_reg(c, (uint32_t)result_temp, (uint32_t)buf_t);
+                        }
+                    }
                     c->expr.is_float = 0;
                     return result_temp;
                 }

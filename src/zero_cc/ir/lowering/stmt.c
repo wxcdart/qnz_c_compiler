@@ -2419,6 +2419,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             }
             int32_t struct_offset = -sym->stack_offset;
             bool uses_sret = cur_fn2 && zero_cc_abi_type_uses_sret(c, &cur_fn2->return_type);
+            /* Sprint 527: struct { long double x; } returns in ST0. */
+            if (cur_fn2 && !cur_fn2->is_ms_abi && c->tgt.isa == ISA_X86_64 &&
+                !c->is_win64_abi && zc_abi_struct_x87_return(&cur_fn2->return_type)) {
+                ir_emit_fld_m64real(c, struct_offset);
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
+            }
             if (!uses_sret && zc_target_is_32bit(c) && sym->type.size > 4 && sym->type.size <= 8) {
                 /* ILP32 ABI: 5-8 byte struct returned across a0/r0 (VREG_0) and a1/r1 (VREG_2) */
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
@@ -2552,6 +2559,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     }
                 }
 
+                /* Sprint 527: outbound 80-bit conversion of LD members
+                 * in the caller's sret buffer. */
+                if (cur_fn && !cur_fn->is_ms_abi && zc_type_has_ld_member(&sym->type)) {
+                    int hp = zc_alloc_temp(c);
+                    ir_emit_load(c, hp, BE(c)->fp_reg, -sret_off);
+                    zc_convert_ld_members(c, hp, &sym->type, true);
+                }
                 /* Return hidden pointer in RAX (VREG_0) */
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, -sret_off);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
@@ -2631,6 +2645,11 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_deref(c, gchunk, s_base);
                     ir_emit_store_64(c, gchunk, d_base);
                 }
+            }
+            if (gf && !gf->is_ms_abi && zc_type_has_ld_member(&gsym->type)) {
+                int hp = zc_alloc_temp(c);
+                ir_emit_load(c, hp, BE(c)->fp_reg, -gs_off);
+                zc_convert_ld_members(c, hp, &gsym->type, true);
             }
             ir_emit_load(c, VREG_0, BE(c)->fp_reg, -gs_off);
             ir_emit_jmp(c, c->lowering.epilogue_label);
@@ -2850,6 +2869,11 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_load_byte(c, chunk_temp, src_addr);
                     ir_emit_store_byte(c, chunk_temp, dst_addr);
                 }
+            }
+            if (!cur_fn->is_ms_abi && zc_type_has_ld_member(&cur_fn->return_type)) {
+                int hp = zc_alloc_temp(c);
+                ir_emit_load(c, hp, BE(c)->fp_reg, -sret_off);
+                zc_convert_ld_members(c, hp, &cur_fn->return_type, true);
             }
             ir_emit_load(c, VREG_0, BE(c)->fp_reg, -sret_off);
             ir_emit_jmp(c, c->lowering.epilogue_label);

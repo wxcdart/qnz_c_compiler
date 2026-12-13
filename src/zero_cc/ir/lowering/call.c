@@ -896,6 +896,23 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
 
 /* Sprint 400: 9-16 byte struct return: SSE-class pairs are materialized into a stack object and returned by address, integer pairs stay in the register pair. Stores the result temp in *out_temp and returns true when it applies. */
 static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, int *out_temp) {
+    /* Sprint 527: struct { long double x; } returns in x87 ST0 (SysV
+     * X87/X87UP eightbytes). Materialize the double-model object:
+     * fstp m64 into a frame buffer, zero the top half. */
+    if (!callee_uses_sret && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
+        zc_abi_struct_x87_return(&call_ret_type)) {
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        c->loc.stack_frame += 16;
+        int32_t res_off = c->loc.stack_frame;
+        ir_emit_fstp_m64real(c, -res_off);
+        int z8 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, z8, 0);
+        ir_emit_store(c, z8, BE(c)->fp_reg, -res_off + 8);
+        int addr = zc_alloc_temp(c);
+        ir_emit_lea(c, addr, BE(c)->fp_reg, -res_off);
+        *out_temp = addr;
+        return true;
+    }
     /* Check if function returns a 9-16 byte struct/union */
     if (!callee_uses_sret && (call_ret_type.tag == TYPE_STRUCT || call_ret_type.tag == TYPE_UNION) &&
         call_ret_type.size > 8 && call_ret_type.size <= 16) {
@@ -1861,7 +1878,22 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     int big_mem_chunks = 0;     /* 8-byte stack slots the value occupies */
     bool big_mem_range = false; /* > inline chunk cap: one range entry */
     int big_src_addr = TEMP_NONE;
-    if (arg_struct_sz > zero_cc_abi_agg_ref_threshold(c, !arg_is_struct_u) && (arg_is_struct_u || zc_target_is_32bit(c))) {
+    /* Sprint 527: an aggregate containing long double is MEMORY class
+     * at any size on SysV x86-64 (struct { long double x; } is 16B). */
+    bool arg_ld_mem = false;
+    if (arg_is_struct_u && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) {
+        const ZeroCCType *lst = NULL;
+        if (arg_struct_sym) lst = &arg_struct_sym->type;
+        else if (param_idx >= 1 && param_idx <= eff_param_count)
+            lst = &eff_params[param_idx - 1];
+        else if (arg_node) {
+            TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
+            if (ati && ati->details.record.tag)
+                lst = zero_cc_find_struct(c, ati->details.record.tag);
+        }
+        arg_ld_mem = lst && lst->tag == TYPE_STRUCT && zc_type_has_ld_member(lst);
+    }
+    if ((arg_struct_sz > zero_cc_abi_agg_ref_threshold(c, !arg_is_struct_u) || arg_ld_mem) && (arg_is_struct_u || zc_target_is_32bit(c))) {
         if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
             /* System V AMD64: a by-value struct/union LARGER than
              * 16 bytes is a MEMORY-class argument - the CALLER lays
@@ -1985,6 +2017,35 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     bool emit_vl_shadow = (arg_is_vl && callee_extern_vl && zc_target_traits(c)->has_sysv_va_list);
     bool mem_arg_range_done = false;  /* range entry covers all chunks */
     int mem_arg_chunk_src = TEMP_NONE; /* per-chunk source address (x86-64 mem arg) */
+    /* Sprint 527: a >16B struct with long double members crosses the
+     * SysV boundary as a MEMORY object with true 80-bit slots; the
+     * internal object keeps double-model values. Copy to a private
+     * frame buffer and convert outbound there (never in place: the
+     * caller's object must keep its internal representation). The
+     * callee prologue converts inbound symmetrically. */
+    if (big_mem_arg && big_src_addr != TEMP_NONE &&
+        c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) {
+        const ZeroCCType *st = NULL;
+        if (arg_struct_sym) st = &arg_struct_sym->type;
+        else if (param_idx >= 1 && param_idx <= eff_param_count &&
+                 (eff_params[param_idx - 1].tag == TYPE_STRUCT ||
+                  eff_params[param_idx - 1].tag == TYPE_UNION))
+            st = &eff_params[param_idx - 1];
+        else if (arg_node) {
+            TypeInfo *ati = ast_node_get_typeinfo(c, arg_node);
+            if (ati && ati->details.record.tag)
+                st = zero_cc_find_struct(c, ati->details.record.tag);
+        }
+        if (st && zc_type_has_ld_member(st)) {
+            c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+            c->loc.stack_frame += (int32_t)((arg_struct_sz + 15) & ~(size_t)15);
+            int buf_t = zc_alloc_temp(c);
+            ir_emit_lea(c, buf_t, BE(c)->fp_reg, -c->loc.stack_frame);
+            zc_emit_mem_copy(c, big_src_addr, buf_t, arg_struct_sz);
+            zc_convert_ld_members(c, buf_t, st, true);
+            big_src_addr = buf_t;
+        }
+    }
     if (big_struct_ptr_conv || (big_mem_arg && emit_vl_shadow)) {
         lower_call_arg_big_struct_ptr(c, arg_struct_sz, &big_mem_arg, &big_mem_chunks, big_src_addr, &big_struct_ptr_conv, emit_vl_shadow, temp);
     } else if (big_mem_arg && big_mem_range) {
@@ -3557,6 +3618,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             /* If function returns >16 byte struct, return pointer to allocated buffer */
             if (callee_uses_sret) {
+                /* Sprint 527: the sret buffer holds SysV 80-bit LD slots;
+                 * convert inbound to the double model before any use. */
+                if (!callee_is_ms_abi && zc_type_has_ld_member(&call_ret_type)) {
+                    int buf_addr = zc_alloc_temp(c);
+                    ir_emit_lea(c, buf_addr, BE(c)->fp_reg, -buf_stack_off);
+                    zc_convert_ld_members(c, buf_addr, &call_ret_type, false);
+                }
                 int call_res_temp = zc_alloc_temp(c);
                 if (!zc_target_traits(c)->sret_consumes_arg0) {
                     /* Dedicated sret register (e.g. AAPCS64 x8): callee is not required to return address in arg0;

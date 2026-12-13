@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-12T22:13:15Z
+timestamp: 2026-12-13T00:38:19Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2753,3 +2753,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-12 — Updated `abi-sysv-x86_64.md`
 - Sprint 541: preserve both halves of packed LP64 integer complex varargs
+
+## 2026-12-13 — Updated `abi-sysv-x86_64.md`
+- Sprint 527: struct long double members MEMORY class at any size, 80-bit boundary conversion in memory-struct copies, struct{LD} ST0 return, nested LD captures by reference

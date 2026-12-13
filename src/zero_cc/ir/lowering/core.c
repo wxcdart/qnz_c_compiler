@@ -724,6 +724,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
          * registers (rdi/rsi/...), clobbering the variadic spill - so
          * defer them until after it (same pattern as the big-param
          * hidden-pointer copies). */
+        /* Sprint 527: >16B struct params with long double members arrive
+         * with true 80-bit slots; convert inbound to the double model
+         * after all param saves (conversion temps may reuse arg regs). */
+        const ZeroCCType *ld_param_type[64];
+        int32_t ld_param_off[64];
+        int ld_param_count = 0;
         int32_t fpstack_src_off[64];
         int32_t fpstack_dst_off[64];
         uint8_t fpstack_is_flt[64];
@@ -854,7 +860,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
-            } else if (is_multi_chunk_struct && sym->type.size > zero_cc_abi_agg_ref_threshold(c, sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) &&
+            } else if (is_multi_chunk_struct && (sym->type.size > zero_cc_abi_agg_ref_threshold(c, sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) ||
+                       (c->tgt.isa == ISA_X86_64 && !is_ms_fn && sym->type.tag == TYPE_STRUCT && zc_type_has_ld_member(&sym->type))) &&
                 (zc_target_is_32bit(c) || !(sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)))) {
                 if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* Sprint 158 (x86-64): a >16B struct/union parameter is
@@ -872,6 +879,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -chunk_off);
                     }
                     stack_idx += nch;
+                    if (c->tgt.isa == ISA_X86_64 && !is_ms_fn &&
+                        ld_param_count < 64 && zc_type_has_ld_member(&sym->type)) {
+                        ld_param_type[ld_param_count] = &sym->type;
+                        ld_param_off[ld_param_count] = sym->stack_offset;
+                        ld_param_count++;
+                    }
                 } else {
                 /* psABI ABI: a >16B struct/union parameter arrives as a hidden
                  * pointer in ONE argument slot. Save the pointer into the
@@ -1221,6 +1234,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             ir_emit_lea(c, la, BE(c)->fp_reg, -fpstack_dst_off[fs]);
             if (fpstack_is_flt[fs]) ir_emit_vstoress(c, (uint32_t)la, (uint32_t)hv);
             else ir_emit_vstoresd(c, (uint32_t)la, (uint32_t)hv);
+        }
+
+        /* Deferred inbound LD-member conversion (see ld_param_* above). */
+        for (int lp = 0; lp < ld_param_count; lp++) {
+            int la = zc_alloc_temp(c);
+            ir_emit_lea(c, la, BE(c)->fp_reg, -ld_param_off[lp]);
+            zc_convert_ld_members(c, la, ld_param_type[lp], false);
         }
     }
 
