@@ -14,6 +14,10 @@ typedef I2 I2b;
 typedef double D2[2];
 typedef long double LD2[2];
 typedef long double LDT;
+typedef double long DL;
+struct Pt { int v; int w; };
+typedef struct Pt Pt2[2];
+struct BoolArr { _Bool a[2]; int x; };
 typedef __float128 Q2[2];
 
 struct TDI { I2 a; int x; };
@@ -95,6 +99,15 @@ int main(void) {
     int va = 5, vb = 6;
     struct P p = {{{&va, &vb, &va}, {&vb, &va, &vb}}, 9};
     CHECK(*p.a[0][1] == 6 && *p.a[1][0] == 6 && p.x == 9);
+
+    CHECK(sizeof(DL) == 16);
+    Pt2 pt = {{1, 2}, {3, 4}};
+    CHECK(pt[0].v == 1 && pt[0].w == 2 && pt[1].v == 3 && pt[1].w == 4);
+    CHECK(sizeof pt == 16);
+    struct BoolArr ba = {{0.5, 0.0}, 7};
+    CHECK(ba.a[0] == 1 && ba.a[1] == 0 && ba.x == 7);
+    _Bool barr[2] = {2, 256};
+    CHECK(barr[0] == 1 && barr[1] == 1);
 
     if (!fails) printf("PASS\n");
     return fails ? 1 : 0;

@@ -681,6 +681,7 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 - `zc_type_offset_is_float` looked only one array level into a member, so a 2-D long-double array member's local initializer stored through the integer path (all zeros); it now recurses through nested rows like its float128/decimal twins.
 - Array-of-function-pointers members (`int (*fp[2])(void)`, including struct-returning forms) dropped the dimensions inside the fnptr group and the element's `is_func_ptr`; multi-dimensional pointer-array members (`int *a[2][3]`) flattened to one dimension. Both now build the nested array element.
 - DWARF: the scalar long-double/float128 shortcut in `dwarf_get_type_ref` swallowed `TYPE_ARRAY` members carrying the element flavor, so the member DIE pointed at plain long double with no array/subrange DIE; the shortcut now excludes arrays. (Decimal members still have no DWARF base type.)
+- Follow-up from the investigation reports: `typedef struct Pt Pt2[2];` (tag form, no body) was a parse error (array suffix/comma declarators not consumed); `typedef double long` specifier order; _Bool brace-init leaves converted by truncation (`{0.5}` read 0, `{256}` read 0) instead of != 0 normalization in both local init paths.
 - Regression: `test/jit/array_member_typedef_init.c`, decimal array-member shapes in `test/jit/decimal128_test.c`.
 
 ## Related Concepts

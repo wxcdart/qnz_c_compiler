@@ -558,10 +558,18 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 if (abs_is_float && !c->expr.is_float) {
                     val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), abs_sz == 4);
                 } else if (!abs_is_float && c->expr.is_float) {
-                    int conv = zc_alloc_temp(c);
-                    ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
-                    val_temp = conv;
+                    /* Sprint 531: _Bool leaf converts != 0, not trunc. */
+                    if (zc_type_offset_is_bool(&sym->type, abs_off)) {
+                        val_temp = lower_bool_from_double(c, val_temp);
+                    } else {
+                        int conv = zc_alloc_temp(c);
+                        ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
+                        val_temp = conv;
+                    }
                     c->expr.is_float = 0;
+                } else if (!abs_is_float && !c->expr.is_float &&
+                           zc_type_offset_is_bool(&sym->type, abs_off)) {
+                    lower_bool_normalize(c, val_temp);
                 }
 
                 if (abs_sz == 1) {
@@ -709,10 +717,18 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             if (!elem_is_f128 && !elem_dec_w && elem_is_float && !c->expr.is_float) {
                 val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), elem_size == 4);
             } else if (!elem_is_f128 && !elem_dec_w && !elem_is_float && c->expr.is_float) {
-                int conv = zc_alloc_temp(c);
-                ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
-                val_temp = conv;
+                if (zc_type_offset_is_bool(&sym->type, elem_offset)) {
+                    val_temp = lower_bool_from_double(c, val_temp);
+                } else {
+                    int conv = zc_alloc_temp(c);
+                    ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
+                    val_temp = conv;
+                }
                 c->expr.is_float = 0;
+            } else if (!elem_is_f128 && !elem_dec_w && !elem_is_float &&
+                       !c->expr.is_float &&
+                       zc_type_offset_is_bool(&sym->type, elem_offset)) {
+                lower_bool_normalize(c, val_temp);
             }
             /* Float elements: width-correct VSTORESS/VSTORESD, not GPR stores. */
             if (elem_is_f128) {

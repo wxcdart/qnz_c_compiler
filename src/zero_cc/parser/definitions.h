@@ -599,20 +599,69 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                 st = zero_cc_type_ptr(&st);
             }
             if (is_typedef) {
-                char alias[128] = "";
-                if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-                    snprintf(alias, sizeof(alias), "%s", c->lex.tokens[c->lex.token_pos].str_val);
-                    c->lex.token_pos++;
-                } else if (ptr_depth == 0) {
-                    /* Handle case where st_name itself was the alias */
-                    snprintf(alias, sizeof(alias), "%s", st_name);
-                }
-                if (alias[0] != '\0') {
-                    if (st.tag == TYPE_STRUCT || st.tag == TYPE_UNION) {
-                        zero_cc_register_struct(c, alias, st);
+                /* Sprint 531: array suffixes and comma declarators
+                 * (`typedef struct Pt Pt2[2];` was a parse error). */
+                ZeroCCType base_st = st;
+                int base_ptr_depth = ptr_depth;
+                do {
+                    char alias[128] = "";
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                        snprintf(alias, sizeof(alias), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                        c->lex.token_pos++;
+                    } else if (ptr_depth == 0) {
+                        snprintf(alias, sizeof(alias), "%s", st_name);
                     }
-                    zero_cc_register_typedef(c, alias, st);
-                }
+                    int64_t dims[8];
+                    int ndims = 0;
+                    while (c->lex.token_pos < c->lex.token_count &&
+                           c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+                        c->lex.token_pos++;
+                        int64_t dim = 0;
+                        if (c->lex.token_pos < c->lex.token_count &&
+                            c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) {
+                            dim = zero_cc_eval_const_expr(c);
+                        }
+                        if (c->lex.token_pos < c->lex.token_count &&
+                            c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET)
+                            c->lex.token_pos++;
+                        if (ndims < 8) dims[ndims++] = dim;
+                    }
+                    if (alias[0] != '\0') {
+                        ZeroCCType tt = base_st;
+                        for (int d = ndims - 1; d >= 0; d--)
+                            tt = zero_cc_type_array(&tt, (ssize_t)dims[d]);
+                        if (ndims == 0 && ptr_depth == 0 &&
+                            (tt.tag == TYPE_STRUCT || tt.tag == TYPE_UNION)) {
+                            zero_cc_register_struct(c, alias, tt);
+                        }
+                        zero_cc_register_typedef(c, alias, tt);
+                    }
+                    if (c->lex.token_pos >= c->lex.token_count ||
+                        c->lex.tokens[c->lex.token_pos].type != TK_COMMA) break;
+                    c->lex.token_pos++;
+                    ptr_depth = 0;
+                    while (c->lex.token_pos < c->lex.token_count &&
+                           c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
+                        ptr_depth++;
+                        c->lex.token_pos++;
+                    }
+                    st = base_st;
+                    /* base_st already carries base_ptr_depth stars;
+                     * rebuild from the unstarred struct for comma
+                     * declarators with their own star run. */
+                    if (base_ptr_depth > 0 && st.base) {
+                        ZeroCCType un = *st.base;
+                        for (int pd = 1; pd < base_ptr_depth && un.base; pd++)
+                            un = *un.base;
+                        st = un;
+                    }
+                    for (int pd = 0; pd < ptr_depth; pd++)
+                        st = zero_cc_type_ptr(&st);
+                    base_st = st;
+                    base_ptr_depth = ptr_depth;
+                    if (c->lex.token_pos >= c->lex.token_count ||
+                        c->lex.tokens[c->lex.token_pos].type != TK_IDENT) break;
+                } while (1);
             }
             if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
             return;
@@ -715,7 +764,15 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     else if (t == TK_CHAR) { c->lex.token_pos++; ttype = zero_cc_type_plain_char(c); }
     else if (t == TK_VOID) { ttype = zero_cc_type_void(); c->lex.token_pos++; }
     else if (t == TK_FLOAT_KW) { ttype = zero_cc_type_float(); c->lex.token_pos++; }
-    else if (t == TK_DOUBLE_KW) { ttype = zero_cc_type_double(); c->lex.token_pos++; }
+    else if (t == TK_DOUBLE_KW) {
+        ttype = zero_cc_type_double(); c->lex.token_pos++;
+        /* Sprint 531: `typedef double long DL;` specifier order. */
+        if (c->lex.token_pos < c->lex.token_count &&
+            c->lex.tokens[c->lex.token_pos].type == TK_LONG) {
+            c->lex.token_pos++;
+            is_long_double = true;
+        }
+    }
     else if (t == TK_BOOL_KW) { ttype = zero_cc_type_bool(); c->lex.token_pos++; }
     else if (t == TK_SHORT) {
         c->lex.token_pos++;
@@ -832,11 +889,11 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     }
     if (t == TK_SHORT) {
         ttype = is_unsigned ? zero_cc_type_uint16() : zero_cc_type_int16();
+    } else if (is_long_double) {
+        ttype = zc_long_double_is_double(c) ? zero_cc_type_double()
+                                            : zero_cc_type_long_double();
     } else if (t == TK_LONG) {
-        if (is_long_double) {
-            ttype = zc_long_double_is_double(c) ? zero_cc_type_double()
-                                                : zero_cc_type_long_double();
-        } else if (is_long_long || !zc_target_is_32bit(c)) {
+        if (is_long_long || !zc_target_is_32bit(c)) {
             ttype = is_unsigned ? zero_cc_type_uint64() : zero_cc_type_int64();
         } else {
             ttype = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
