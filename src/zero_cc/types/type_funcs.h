@@ -318,9 +318,10 @@ ZeroCCType *zero_cc_type_alloc_base(const ZeroCCType *base);
  * fn_params arrays are carried inside ZeroCCType values that get copied
  * by value into the function table (which outlives the pool) - a raw
  * malloc would leak (LeakSanitizer: `make asan`) or dangle (freed early);
- * the pool frees them at the end of the compilation, which is exactly
- * when the function table is reset (function_count = 0 at the next
- * compile).  Implemented in parser.c (needs the pool list). */
+ * the pool outlives the compilation (DWARF reads member base records
+ * afterwards, Sprint 537) and is freed by zero_cc_compiler_free, the
+ * next compilation's start, or LTO cleanup.  Implemented in parser.c
+ * (needs the pool list). */
 typedef struct ZeroCCTypePoolArrNode {
     struct ZeroCCTypeNode *next;
     size_t n_elems;

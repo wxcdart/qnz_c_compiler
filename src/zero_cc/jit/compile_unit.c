@@ -2823,9 +2823,16 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     /* Struct member arrays must go while the pool is still alive (the
      * pool nodes hold the nested anonymous-struct arrays). */
     zero_cc_free_all_struct_arrays(c);
-    if (!c->lto_mode) {
-        zero_cc_type_pool_free();
-    }
+    /* Sprint 537: the type pool is NOT freed here. Member base records
+     * (ZeroCCStructMember.base), typedef/global/param type bases and
+     * fn_params arrays all point into pool nodes, and DWARF emission
+     * (write_compiled_object) plus any post-compilation inspection read
+     * them after this function returns - freeing here was a
+     * heap-use-after-free that described garbage member DIEs (or
+     * segfaulted the compiler) when the freed nodes were reused. The
+     * pool is released by zero_cc_compiler_free, by the next
+     * zero_cc_compile_c99 on this process (start-of-compile free
+     * above), or by LTO cleanup in LTO mode. */
 }
 
 

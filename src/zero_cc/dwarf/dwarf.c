@@ -670,7 +670,8 @@ static void dwarf_generate_line_table(ZeroCCCompiler *c,
 
     /* Patch header length */
     size_t header_len = out->length - header_start;
-    *(uint32_t *)(out->data + header_length_pos) = (uint32_t)header_len;
+    { uint32_t patch_len = (uint32_t)header_len;
+      memcpy(out->data + header_length_pos, &patch_len, sizeof(patch_len)); }
 
     /* Line number program */
     uint64_t cur_addr = 0;
@@ -745,7 +746,8 @@ static void dwarf_generate_line_table(ZeroCCCompiler *c,
 
     /* Patch unit length */
     size_t unit_len = out->length - (unit_length_pos + 4);
-    *(uint32_t *)(out->data + unit_length_pos) = (uint32_t)unit_len;
+    { uint32_t patch_len = (uint32_t)unit_len;
+      memcpy(out->data + unit_length_pos, &patch_len, sizeof(patch_len)); }
 }
 
 /* Map ZeroCCType to a base type, pointer, array, struct, union, enum, or typedef DIE */
@@ -1176,7 +1178,8 @@ static void dwarf_generate_rnglists(ZeroCCCompiler *c,
 
     /* Patch unit length */
     size_t ulen = out->length - unit_length_pos - 4;
-    *(uint32_t *)(out->data + unit_length_pos) = (uint32_t)ulen;
+    { uint32_t patch_len = (uint32_t)ulen;
+      memcpy(out->data + unit_length_pos, &patch_len, sizeof(patch_len)); }
 }
 
 /* Generate .debug_info section content */
@@ -1489,7 +1492,8 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
 
     /* Patch unit length */
     size_t unit_len = info->length - (unit_length_pos + 4);
-    *(uint32_t *)(info->data + unit_length_pos) = (uint32_t)unit_len;
+    { uint32_t patch_len = (uint32_t)unit_len;
+      memcpy(info->data + unit_length_pos, &patch_len, sizeof(patch_len)); }
 }
 
 bool zero_cc_dwarf_emit(ZeroCCCompiler *c, ElfWriterCtx *elf_ctx) {

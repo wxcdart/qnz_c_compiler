@@ -11,25 +11,26 @@
  *    AOT section reads both use the object's buffers).
  *  - `asm_out` is caller-owned and is NOT closed here.
  *  - `isa_backend`/`tls_backend` are const pointers to static backends.
- *  - Pointers into the global type pool (every `ZeroCCType.base`, function
- *    parameter/return types) are already released by the
- *    zero_cc_type_pool_free() at the end of each zero_cc_compile_c99.
+ *  - Pointers into the global type pool (every `ZeroCCType.base`,
+ *    member base records, function parameter/return types) stay valid
+ *    after zero_cc_compile_c99 returns - DWARF emission reads them -
+ *    and are released here (Sprint 537), by the next compilation's
+ *    start-of-compile free, or by LTO cleanup in LTO mode.
  * ========================================================================== */
 #include "zero_cc/lexer/lexer.h"   /* first: establishes the scan.h statics before next.h's calls */
 #include "zero_cc/types/symbols.h" /* pulls parser.h (ZeroCCASTArena + arena prototypes) via expr.h */
 #include "zero_cc/lexer/tokenize.h"
 #include "zero_cc/opt/opt_pgo.h"
 
-/* NOTE: struct/union member arrays are freed per-compilation by
- * zero_cc_free_all_struct_arrays (compile_unit.h teardown) — they must go
- * while the type pool is still alive, so nothing here touches them.
+/* NOTE: struct/union member arrays are recorded per-compilation by
+ * zero_cc_free_all_struct_arrays (compile_unit.h teardown) while the
+ * type pool is still alive, and released below.
  *
  * fn_params arrays (function-pointer prototypes carried inside the
  * function table's by-value-copied ZeroCCTypes) are pool-resident:
- * zero_cc_type_pool_alloc_fn_params allocates them behind a pool node, so
- * the zero_cc_type_pool_free() at the end of each compilation releases
- * them exactly when the function table is reset.  Nothing here touches
- * them. */
+ * zero_cc_type_pool_alloc_fn_params allocates them behind a pool node,
+ * so the zero_cc_type_pool_free() below releases them with the rest
+ * of the pool.  Nothing here touches them directly. */
 
 void zero_cc_compiler_free(ZeroCCCompiler *c) {
     if (!c) return;
@@ -231,6 +232,15 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
         c->dwarf.lines = NULL;
         c->dwarf.line_count = 0;
         c->dwarf.line_capacity = 0;
+    }
+
+    /* Global type pool (Sprint 537): member base records and every
+     * ZeroCCType.base point into it, and DWARF emission reads them
+     * after compilation, so the pool outlives zero_cc_compile_c99 and
+     * is released here. In LTO mode the pool is shared across TUs and
+     * zero_cc_lto_cleanup releases it after freeing every TU. */
+    if (!c->lto_mode) {
+        zero_cc_type_pool_free();
     }
 
     free(c);

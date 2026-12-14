@@ -802,6 +802,88 @@ def main():
         else:
             check("dwarf-atomic-type", rc == 0, err)
 
+        # 4e. Member base-record lifetime (Sprint 537): the combined
+        # shape 536 had to split - two vector typedefs and one struct
+        # carrying atomic/decimal/enum/vector/complex/_Float32 members
+        # plus a function using them. Member base records point into
+        # the type pool; DWARF emission runs after compilation, so a
+        # pool freed at compile end described garbage here (enum Big
+        # member as a nameless 59-byte enum, vector member as int) or
+        # segfaulted the compiler. Resolve every member DIE.
+        comb_src = os.path.join(tmp, "dwarf_combined_members.c")
+        with open(comb_src, "w") as f:
+            f.write(
+                "typedef int v4si __attribute__((vector_size(16)));\n"
+                "typedef double v2df __attribute__((vector_size(16)));\n"
+                "typedef _Complex double cdouble;\n"
+                "typedef _Float32 f32;\n"
+                "enum Small : unsigned char { SA=1, SB=2 };\n"
+                "enum Big : long { BA=1, BB=2 };\n"
+                "struct SS { _Atomic int ai; _Atomic _Decimal64 ad;\n"
+                "            enum Small es; enum Big eb; v4si v; cdouble cd;\n"
+                "            f32 f; const int ci; volatile int vi;\n"
+                "            int *restrict rp; int flex[]; };\n"
+                "_Atomic long g_atomic; enum Small g_es; v2df g_vec;\n"
+                "struct SS g_s;\n"
+                "int sf(_Atomic int p, enum Small e, v4si v, const int *cp) {\n"
+                "    _Atomic int la = p; enum Big lb = BA; v4si lv = v;\n"
+                "    const volatile int cv = 3; int (*fp)(int) = 0;\n"
+                "    return la + e + lv[0] + cv + (fp!=0) + *cp + lb;\n"
+                "}\n"
+                "int main(void) { return sf(1, SA, (v4si){1,2,3,4}, &(int){5}); }\n"
+            )
+        comb_obj = os.path.join(tmp, "dwarf_combined_members.o")
+        rc, out, err = run_zerocc(["-g", "-c", comb_src, "-o", comb_obj])
+        if rc == 0 and readelf:
+            pi = subprocess.run([readelf, "-wi", comb_obj],
+                                capture_output=True, text=True)
+            dies = {}
+            cur = None
+            for line in pi.stdout.splitlines():
+                m = re.match(r"\s*<\d+><([0-9a-f]+)>: Abbrev Number: \d+ "
+                             r"\((DW_TAG_\w+)\)", line)
+                if m:
+                    cur = {"tag": m.group(2)}
+                    dies[int(m.group(1), 16)] = cur
+                    continue
+                m = re.match(r"\s*<[0-9a-f]+>\s+(DW_AT_\w+)\s*: (.*)", line)
+                if m and cur is not None:
+                    cur[m.group(1)] = m.group(2).strip()
+            def cname(d):
+                n = d.get("DW_AT_name", "")
+                return n.rsplit("): ", 1)[-1] if "): " in n else n
+            def ctype_of(name):
+                for d in dies.values():
+                    if cname(d) == name and "DW_AT_type" in d:
+                        ref = re.search(r"<0x([0-9a-f]+)>", d["DW_AT_type"])
+                        if ref:
+                            return dies.get(int(ref.group(1), 16), {})
+                return {}
+            def cinner(d):
+                ref = re.search(r"<0x([0-9a-f]+)>", d.get("DW_AT_type", ""))
+                return dies.get(int(ref.group(1), 16), {}) if ref else {}
+            eb_t = ctype_of("eb")
+            es_t = ctype_of("es")
+            v_t = ctype_of("v")
+            check("dwarf-combined-member-records",
+                  eb_t.get("tag") == "DW_TAG_enumeration_type" and
+                  cname(eb_t) == "Big" and
+                  eb_t.get("DW_AT_byte_size") == "8" and
+                  cname(cinner(eb_t)) == "long int" and
+                  es_t.get("tag") == "DW_TAG_enumeration_type" and
+                  cname(es_t) == "Small" and
+                  es_t.get("DW_AT_byte_size") == "1" and
+                  v_t.get("tag") == "DW_TAG_array_type" and
+                  v_t.get("DW_AT_GNU_vector") == "1" and
+                  cname(cinner(v_t)) == "int" and
+                  cname(ctype_of("cd")) == "complex double" and
+                  cname(ctype_of("f")) == "_Float32" and
+                  ctype_of("ai").get("tag") == "DW_TAG_atomic_type" and
+                  cname(cinner(ctype_of("g_vec"))) == "double",
+                  pi.stdout)
+        else:
+            check("dwarf-combined-member-records", rc == 0, err)
+
         # 5. Cross-TU LTO (-flto): cross-TU inlining, IPCP, const globals,
         # dead branch/function/global elimination, and static isolation.
         lto_dir = os.path.join(tmp, "lto")

@@ -2803,3 +2803,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `dwarf-debug-info.md`
 - Sprint 536: DWARF sibling DIEs (atomic/const/volatile/restrict qualifiers, fixed-underlying enum size/encoding, GNU vector array DIE, typedef'd member flavor, fnptr subroutine, flexible subrange)
+
+## 2026-12-14 — Updated `dwarf-debug-info.md`
+- Sprint 537: type-pool lifetime — member base records stay valid through DWARF emission (pool freed by compiler_free/next compile/LTO cleanup, not at compile end)
