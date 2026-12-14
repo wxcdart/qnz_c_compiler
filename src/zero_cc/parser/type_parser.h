@@ -190,7 +190,7 @@ static inline void zc_enum_apply_underlying(ZeroCCType *et, const ZCEnumUnderlyi
     if (u && u->size) {
         et->size = u->size;
         et->align = u->size; /* scalar int alignment == size on all targets */
-        et->is_fixed_enum = true;
+        et->is_fixed_enum = true; et->enum_unsigned = u->is_unsigned || u->is_bool;
     }
 }
 

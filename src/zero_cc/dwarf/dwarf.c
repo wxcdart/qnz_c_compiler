@@ -32,7 +32,16 @@ enum {
     ABBREV_ENUM_TYPE,
     ABBREV_ENUM_TYPE_ANON,
     ABBREV_ENUMERATOR,
-    ABBREV_TYPEDEF
+    ABBREV_TYPEDEF,
+    ABBREV_ATOMIC_TYPE,
+    ABBREV_CONST_TYPE,
+    ABBREV_VOLATILE_TYPE,
+    ABBREV_RESTRICT_TYPE,
+    ABBREV_VECTOR_TYPE,
+    ABBREV_SUBRANGE_FLEX,
+    ABBREV_SUBROUTINE_TYPE,
+    ABBREV_SUBROUTINE_VOID,
+    ABBREV_FORMAL_PARAM_TYPEONLY
 };
 
 typedef struct {
@@ -452,6 +461,7 @@ static void dwarf_generate_abbrev(ZeroCCCompiler *c, ZeroCCBuffer *out) {
     dwarf_emit_u8(out, DW_CHILDREN_yes);
     dwarf_emit_uleb128(out, DW_AT_name);      dwarf_emit_uleb128(out, DW_FORM_strp);
     dwarf_emit_uleb128(out, DW_AT_byte_size); dwarf_emit_uleb128(out, DW_FORM_data1);
+    dwarf_emit_uleb128(out, DW_AT_encoding);  dwarf_emit_uleb128(out, DW_FORM_data1);
     dwarf_emit_uleb128(out, DW_AT_type);      dwarf_emit_uleb128(out, DW_FORM_ref4);
     dwarf_emit_uleb128(out, 0);               dwarf_emit_uleb128(out, 0);
 
@@ -460,6 +470,7 @@ static void dwarf_generate_abbrev(ZeroCCCompiler *c, ZeroCCBuffer *out) {
     dwarf_emit_uleb128(out, DW_TAG_enumeration_type);
     dwarf_emit_u8(out, DW_CHILDREN_yes);
     dwarf_emit_uleb128(out, DW_AT_byte_size); dwarf_emit_uleb128(out, DW_FORM_data1);
+    dwarf_emit_uleb128(out, DW_AT_encoding);  dwarf_emit_uleb128(out, DW_FORM_data1);
     dwarf_emit_uleb128(out, DW_AT_type);      dwarf_emit_uleb128(out, DW_FORM_ref4);
     dwarf_emit_uleb128(out, 0);               dwarf_emit_uleb128(out, 0);
 
@@ -480,6 +491,61 @@ static void dwarf_generate_abbrev(ZeroCCCompiler *c, ZeroCCBuffer *out) {
     dwarf_emit_uleb128(out, DW_AT_decl_line); dwarf_emit_uleb128(out, DW_FORM_udata);
     dwarf_emit_uleb128(out, DW_AT_type);      dwarf_emit_uleb128(out, DW_FORM_ref4);
     dwarf_emit_uleb128(out, 0);               dwarf_emit_uleb128(out, 0);
+
+    /* Abbrevs 25-28: qualifier types (children = no), gcc shape:
+     * DW_TAG_atomic/const/volatile/restrict_type wrapping DW_AT_type. */
+    {
+        static const struct { int abbrev; int tag; } quals[4] = {
+            { ABBREV_ATOMIC_TYPE, DW_TAG_atomic_type },
+            { ABBREV_CONST_TYPE, DW_TAG_const_type },
+            { ABBREV_VOLATILE_TYPE, DW_TAG_volatile_type },
+            { ABBREV_RESTRICT_TYPE, DW_TAG_restrict_type }
+        };
+        for (int q = 0; q < 4; q++) {
+            dwarf_emit_uleb128(out, (uint64_t)quals[q].abbrev);
+            dwarf_emit_uleb128(out, (uint64_t)quals[q].tag);
+            dwarf_emit_u8(out, DW_CHILDREN_no);
+            dwarf_emit_uleb128(out, DW_AT_type); dwarf_emit_uleb128(out, DW_FORM_ref4);
+            dwarf_emit_uleb128(out, 0);          dwarf_emit_uleb128(out, 0);
+        }
+    }
+
+    /* Abbrev 29: GNU vector type (children = yes): array_type with
+     * DW_AT_GNU_vector flag_present, as gcc emits. */
+    dwarf_emit_uleb128(out, ABBREV_VECTOR_TYPE);
+    dwarf_emit_uleb128(out, DW_TAG_array_type);
+    dwarf_emit_u8(out, DW_CHILDREN_yes);
+    dwarf_emit_uleb128(out, DW_AT_GNU_vector); dwarf_emit_uleb128(out, DW_FORM_flag_present);
+    dwarf_emit_uleb128(out, DW_AT_type);       dwarf_emit_uleb128(out, DW_FORM_ref4);
+    dwarf_emit_uleb128(out, 0);                dwarf_emit_uleb128(out, 0);
+
+    /* Abbrev 30: flexible/incomplete subrange (children = no):
+     * DW_AT_type is the index type, no upper bound (gcc shape). */
+    dwarf_emit_uleb128(out, ABBREV_SUBRANGE_FLEX);
+    dwarf_emit_uleb128(out, DW_TAG_subrange_type);
+    dwarf_emit_u8(out, DW_CHILDREN_no);
+    dwarf_emit_uleb128(out, DW_AT_type); dwarf_emit_uleb128(out, DW_FORM_ref4);
+    dwarf_emit_uleb128(out, 0);          dwarf_emit_uleb128(out, 0);
+
+    /* Abbrev 31: DW_TAG_subroutine_type (children = yes, typed) */
+    dwarf_emit_uleb128(out, ABBREV_SUBROUTINE_TYPE);
+    dwarf_emit_uleb128(out, DW_TAG_subroutine_type);
+    dwarf_emit_u8(out, DW_CHILDREN_yes);
+    dwarf_emit_uleb128(out, DW_AT_type); dwarf_emit_uleb128(out, DW_FORM_ref4);
+    dwarf_emit_uleb128(out, 0);          dwarf_emit_uleb128(out, 0);
+
+    /* Abbrev 32: DW_TAG_subroutine_type void (children = yes) */
+    dwarf_emit_uleb128(out, ABBREV_SUBROUTINE_VOID);
+    dwarf_emit_uleb128(out, DW_TAG_subroutine_type);
+    dwarf_emit_u8(out, DW_CHILDREN_yes);
+    dwarf_emit_uleb128(out, 0);          dwarf_emit_uleb128(out, 0);
+
+    /* Abbrev 33: formal_parameter, type only (subroutine children) */
+    dwarf_emit_uleb128(out, ABBREV_FORMAL_PARAM_TYPEONLY);
+    dwarf_emit_uleb128(out, DW_TAG_formal_parameter);
+    dwarf_emit_u8(out, DW_CHILDREN_no);
+    dwarf_emit_uleb128(out, DW_AT_type); dwarf_emit_uleb128(out, DW_FORM_ref4);
+    dwarf_emit_uleb128(out, 0);          dwarf_emit_uleb128(out, 0);
 
     /* End of table */
     dwarf_emit_u8(out, 0);
@@ -694,6 +760,34 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                                    uint32_t *base_refs,
                                    uint32_t void_ptr_ref,
                                    DwarfTypeMap *type_map) {
+    /* Sprint 536: qualifier DIEs (gcc shape). Strip one qualifier,
+     * recurse for the inner type, wrap it. Strip order volatile,
+     * const, atomic, restrict reproduces gcc nesting for the common
+     * combinations: const volatile T -> volatile(const(T)),
+     * const _Atomic T -> const(atomic(T)), T *restrict ->
+     * restrict(pointer(T)), const T * -> pointer(const(T)) (the
+     * qualifier rides on the pointee type there). */
+    if (type.is_volatile || type.is_const || type.is_atomic || type.is_restrict) {
+        ZeroCCType inner = type;
+        uint32_t abbrev;
+        if (inner.is_volatile)      { inner.is_volatile = false; abbrev = ABBREV_VOLATILE_TYPE; }
+        else if (inner.is_const)    { inner.is_const = false;    abbrev = ABBREV_CONST_TYPE; }
+        else if (inner.is_atomic)   { inner.is_atomic = false;   abbrev = ABBREV_ATOMIC_TYPE; }
+        else                        { inner.is_restrict = false; abbrev = ABBREV_RESTRICT_TYPE; }
+        uint32_t inner_ref = dwarf_get_type_ref(c, info, str_buf, debug_info_idx,
+                                                rel_sec_type, rel_addr_type, relocs,
+                                                inner, base_refs, void_ptr_ref, type_map);
+        char qkey[40];
+        snprintf(qkey, sizeof(qkey), "qual%u_%u", abbrev, inner_ref);
+        uint32_t cached = dwarf_type_map_find(type_map, qkey);
+        if (cached != 0) return cached;
+        uint32_t qual_ref = (uint32_t)info->length;
+        dwarf_emit_uleb128(info, abbrev);
+        dwarf_emit_u32(info, inner_ref);
+        dwarf_type_map_add(type_map, qkey, qual_ref);
+        return qual_ref;
+    }
+
     /* Sprint 531: an array member carries the element flavor on the
      * member (m->is_long_double), so the scalar shortcut must not
      * swallow TYPE_ARRAY - the member DIE pointed at plain long
@@ -721,7 +815,77 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
         if (type.is_float32) return base_refs[24];     /* _Float32 */
     }
 
+    /* Sprint 536: GNU vector type (TYPE_USER_0, base = element,
+     * array_len = lanes) describes as gcc does: array_type with
+     * DW_AT_GNU_vector and a subrange of lanes-1. Previously it fell
+     * through to the int base type (typedef/global/local) or an
+     * anonymous struct (member). */
+    if (type.tag == TYPE_USER_0 && type.base) {
+        uint32_t elem_ref = dwarf_get_type_ref(c, info, str_buf, debug_info_idx,
+                                               rel_sec_type, rel_addr_type, relocs,
+                                               *type.base, base_refs, void_ptr_ref, type_map);
+        char vkey[64];
+        snprintf(vkey, sizeof(vkey), "vec_%u_%zu", elem_ref, type.array_len);
+        uint32_t cached = dwarf_type_map_find(type_map, vkey);
+        if (cached != 0) return cached;
+        uint32_t vec_ref = (uint32_t)info->length;
+        dwarf_emit_uleb128(info, ABBREV_VECTOR_TYPE);
+        dwarf_emit_u32(info, elem_ref);
+        dwarf_emit_uleb128(info, ABBREV_SUBRANGE_TYPE);
+        dwarf_emit_uleb128(info, type.array_len > 0 ? (uint64_t)(type.array_len - 1) : 0);
+        dwarf_emit_u8(info, 0);  /* End of vector children */
+        dwarf_type_map_add(type_map, vkey, vec_ref);
+        return vec_ref;
+    }
+
     if (type.tag == TYPE_PTR) {
+        /* Sprint 536: function pointer -> pointer to subroutine_type
+         * (return type + formal-parameter children), gcc shape.
+         * Previously the pointee described as the return type. */
+        if (type.is_func_ptr && type.base) {
+            const ZeroCCType *params = type.fn_params ? type.fn_params : type.base->fn_params;
+            size_t nparams = type.fn_params ? type.fn_param_count : type.base->fn_param_count;
+            bool ret_void = (type.base->tag == TYPE_VOID);
+            uint32_t ret_ref = ret_void ? 0 :
+                dwarf_get_type_ref(c, info, str_buf, debug_info_idx,
+                                   rel_sec_type, rel_addr_type, relocs,
+                                   *type.base, base_refs, void_ptr_ref, type_map);
+            uint32_t param_refs[32];
+            if (nparams > 32) nparams = 32;
+            char fkey[160];
+            int koff = snprintf(fkey, sizeof(fkey), "fnptr_%u", ret_ref);
+            for (size_t pi = 0; pi < nparams; pi++) {
+                param_refs[pi] = dwarf_get_type_ref(c, info, str_buf, debug_info_idx,
+                                                    rel_sec_type, rel_addr_type, relocs,
+                                                    params[pi], base_refs, void_ptr_ref, type_map);
+                if (koff > 0 && (size_t)koff < sizeof(fkey))
+                    koff += snprintf(fkey + koff, sizeof(fkey) - (size_t)koff,
+                                     "_%u", param_refs[pi]);
+            }
+            uint32_t sub_ref = dwarf_type_map_find(type_map, fkey);
+            if (sub_ref == 0) {
+                sub_ref = (uint32_t)info->length;
+                dwarf_emit_uleb128(info, ret_void ? ABBREV_SUBROUTINE_VOID
+                                                  : ABBREV_SUBROUTINE_TYPE);
+                if (!ret_void) dwarf_emit_u32(info, ret_ref);
+                for (size_t pi = 0; pi < nparams; pi++) {
+                    dwarf_emit_uleb128(info, ABBREV_FORMAL_PARAM_TYPEONLY);
+                    dwarf_emit_u32(info, param_refs[pi]);
+                }
+                dwarf_emit_u8(info, 0);  /* End of subroutine children */
+                dwarf_type_map_add(type_map, fkey, sub_ref);
+            }
+            char pkey[40];
+            snprintf(pkey, sizeof(pkey), "ptr_%u", sub_ref);
+            uint32_t cached = dwarf_type_map_find(type_map, pkey);
+            if (cached != 0) return cached;
+            uint32_t ptr_ref = (uint32_t)info->length;
+            dwarf_emit_uleb128(info, ABBREV_POINTER_TYPE);
+            dwarf_emit_u8(info, (uint8_t)zc_target_ptr_size(c));
+            dwarf_emit_u32(info, sub_ref);
+            dwarf_type_map_add(type_map, pkey, ptr_ref);
+            return ptr_ref;
+        }
         if (!type.base || type.base->tag == TYPE_VOID) {
             return void_ptr_ref;
         }
@@ -772,9 +936,16 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
         uint32_t arr_ref = (uint32_t)info->length;
         dwarf_emit_uleb128(info, ABBREV_ARRAY_TYPE);
         dwarf_emit_u32(info, elem_ref);
-        dwarf_emit_uleb128(info, ABBREV_SUBRANGE_TYPE);
-        uint64_t ubound = (type.array_len > 0) ? (uint64_t)(type.array_len - 1) : 0;
-        dwarf_emit_uleb128(info, ubound);
+        if (type.array_len == 0) {
+            /* Flexible/incomplete array: subrange with index type and
+             * no upper bound, as gcc emits (was upper_bound 0, a
+             * one-element array). */
+            dwarf_emit_uleb128(info, ABBREV_SUBRANGE_FLEX);
+            dwarf_emit_u32(info, base_refs[8]);  /* long unsigned int */
+        } else {
+            dwarf_emit_uleb128(info, ABBREV_SUBRANGE_TYPE);
+            dwarf_emit_uleb128(info, (uint64_t)(type.array_len - 1));
+        }
         dwarf_emit_u8(info, 0);  /* End of array children */
         dwarf_type_map_add(type_map, akey, arr_ref);
         return arr_ref;
@@ -834,13 +1005,39 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                 mtype.is_bf16 = m->is_bf16;
                 mtype.is_complex = m->is_complex;
                 mtype.is_float32 = m->is_float32;
+                mtype.is_atomic = m->is_atomic;
+                mtype.is_const = m->is_const;
+                mtype.is_volatile = m->is_volatile;
+                mtype.is_plain_char = m->is_plain_char;
+                mtype.is_func_ptr = m->is_func_ptr;
                 if (m->tag == TYPE_ARRAY) {
                     mtype.array_len = (m->base && m->base->size > 0) ? (m->size / m->base->size) : m->size;
+                    if (m->is_flexible) mtype.array_len = 0;
                 }
-                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base && m->base->struct_name[0]) {
+                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base &&
+                    m->base->tag != TYPE_STRUCT && m->base->tag != TYPE_UNION) {
+                    /* Sprint 536: typedef'd scalar member (complex,
+                     * _Float32, vector, enum, ...) is stamped
+                     * TYPE_STRUCT in the member record with the full
+                     * typedef type in base; describe the base type,
+                     * not an anonymous struct. Member qualifiers OR
+                     * onto it. */
+                    ZeroCCType bt = *m->base;
+                    bt.is_atomic = bt.is_atomic || m->is_atomic;
+                    bt.is_const = bt.is_const || m->is_const;
+                    bt.is_volatile = bt.is_volatile || m->is_volatile;
+                    mtype = bt;
+                } else if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base && m->base->struct_name[0]) {
                     snprintf(mtype.struct_name, sizeof(mtype.struct_name), "%s", m->base->struct_name);
                     mtype.members = m->base->members;
                     mtype.member_count = m->base->member_count;
+                }
+                if (m->tag == TYPE_ENUM && m->base) {
+                    /* Enum member: name/size/underlying ride on base. */
+                    snprintf(mtype.struct_name, sizeof(mtype.struct_name), "%s", m->base->struct_name);
+                    mtype.size = m->base->size;
+                    mtype.is_fixed_enum = m->base->is_fixed_enum;
+                    mtype.enum_unsigned = m->base->enum_unsigned;
                 }
 
                 uint32_t mtype_ref = dwarf_get_type_ref(c, info, str_buf, debug_info_idx,
@@ -892,8 +1089,22 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
             dwarf_relocs_add(relocs, debug_info_idx, info->length, ".debug_str", rel_sec_type, ename_off);
             dwarf_emit_u32(info, ename_off);
         }
-        dwarf_emit_u8(info, 4);             /* byte_size = 4 */
-        dwarf_emit_u32(info, base_refs[0]); /* DW_AT_type -> int */
+        /* Sprint 536: fixed-underlying enums carry their real size,
+         * encoding and underlying base type (gcc shape); previously
+         * every enum described as 4-byte int. Traditional enums stay
+         * 4-byte signed int. */
+        {
+            size_t esize = (type.is_fixed_enum && type.size > 0) ? type.size : 4;
+            bool eunsigned = type.is_fixed_enum && type.enum_unsigned;
+            uint32_t underlying;
+            if (esize <= 1)      underlying = eunsigned ? base_refs[3] : base_refs[4];
+            else if (esize <= 2) underlying = eunsigned ? base_refs[6] : base_refs[5];
+            else if (esize <= 4) underlying = eunsigned ? base_refs[1] : base_refs[0];
+            else                 underlying = eunsigned ? base_refs[8] : base_refs[7];
+            dwarf_emit_u8(info, (uint8_t)esize);
+            dwarf_emit_u8(info, eunsigned ? DW_ATE_unsigned : DW_ATE_signed);
+            dwarf_emit_u32(info, underlying);
+        }
 
         if (c->syms.enum_constants) {
             for (size_t ec = 0; ec < c->syms.enum_const_capacity; ec++) {

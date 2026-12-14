@@ -2800,3 +2800,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `dwarf-debug-info.md`
 - Sprint 535: DWARF base types for _Decimal32/64/128 and exotic FP (float128/half/bf16/complex)
+
+## 2026-12-14 — Updated `dwarf-debug-info.md`
+- Sprint 536: DWARF sibling DIEs (atomic/const/volatile/restrict qualifiers, fixed-underlying enum size/encoding, GNU vector array DIE, typedef'd member flavor, fnptr subroutine, flexible subrange)

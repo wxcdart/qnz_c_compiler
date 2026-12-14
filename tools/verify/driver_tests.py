@@ -680,6 +680,128 @@ def main():
         else:
             check("dwarf-decimal-base-types", rc == 0, err)
 
+        # 4d. DWARF sibling DIEs (Sprint 536): qualifier wrapping
+        # (atomic/const/volatile/restrict), fixed-underlying enum
+        # size/encoding/underlying, GNU vector array DIE, typedef'd
+        # complex/_Float32 member flavor, function-pointer subroutine
+        # DIE, flexible-array subrange without upper bound. gcc shape.
+        sib_src = os.path.join(tmp, "dwarf_siblings.c")
+        with open(sib_src, "w") as f:
+            f.write(
+                "typedef int v4si __attribute__((vector_size(16)));\n"
+                "typedef _Complex double cdouble;\n"
+                "typedef _Float32 f32;\n"
+                "enum Small : unsigned char { SA=1, SB=2 };\n"
+                "enum Big : long { BA=1, BB=2 };\n"
+                "struct SS { _Atomic int ai; _Atomic _Decimal64 ad;\n"
+                "            enum Small es; enum Big eb;\n"
+                "            const int ci; volatile int vi;\n"
+                "            int *restrict rp; int flex[]; };\n"
+                "struct SV { v4si v; };\n"
+                "struct SC { cdouble cd; f32 f; };\n"
+                "_Atomic long g_atomic; enum Small g_es; v4si g_vec;\n"
+                "struct SS g_s; struct SV g_sv; struct SC g_sc;\n"
+                "int sf(_Atomic int p, enum Small e, v4si v, const int *cp) {\n"
+                "    _Atomic int la = p; enum Big lb = BA; v4si lv = v;\n"
+                "    const volatile int cv = 3; int (*fp)(int) = 0;\n"
+                "    return la + e + lv[0] + cv + (fp!=0) + *cp + lb;\n"
+                "}\n"
+                "int main(void) { return sf(1, SA, (v4si){1,2,3,4}, &(int){5}); }\n"
+            )
+        sib_obj = os.path.join(tmp, "dwarf_siblings.o")
+        rc, out, err = run_zerocc(["-g", "-c", sib_src, "-o", sib_obj])
+        if rc == 0 and readelf:
+            pi = subprocess.run([readelf, "-wi", sib_obj],
+                                capture_output=True, text=True)
+            dies = {}
+            cur = None
+            for line in pi.stdout.splitlines():
+                m = re.match(r"\s*<\d+><([0-9a-f]+)>: Abbrev Number: \d+ "
+                             r"\((DW_TAG_\w+)\)", line)
+                if m:
+                    cur = {"tag": m.group(2)}
+                    dies[int(m.group(1), 16)] = cur
+                    continue
+                m = re.match(r"\s*<[0-9a-f]+>\s+(DW_AT_\w+)\s*: (.*)", line)
+                if m and cur is not None:
+                    cur[m.group(1)] = m.group(2).strip()
+            def sname(d):
+                n = d.get("DW_AT_name", "")
+                return n.rsplit("): ", 1)[-1] if "): " in n else n
+            def stype_of(name):
+                for d in dies.values():
+                    if sname(d) == name and "DW_AT_type" in d:
+                        ref = re.search(r"<0x([0-9a-f]+)>", d["DW_AT_type"])
+                        if ref:
+                            return dies.get(int(ref.group(1), 16), {})
+                return {}
+            def inner(d):
+                ref = re.search(r"<0x([0-9a-f]+)>", d.get("DW_AT_type", ""))
+                return dies.get(int(ref.group(1), 16), {}) if ref else {}
+            def qual_ok(name, tag, inner_name):
+                t = stype_of(name)
+                return t.get("tag") == tag and sname(inner(t)) == inner_name
+            check("dwarf-atomic-type",
+                  qual_ok("ai", "DW_TAG_atomic_type", "int") and
+                  qual_ok("ad", "DW_TAG_atomic_type", "_Decimal64") and
+                  qual_ok("g_atomic", "DW_TAG_atomic_type", "long int") and
+                  qual_ok("p", "DW_TAG_atomic_type", "int") and
+                  qual_ok("la", "DW_TAG_atomic_type", "int"),
+                  pi.stdout)
+            def enum_ok(name, want_name, want_size, want_enc, und_name):
+                t = stype_of(name)
+                return (t.get("tag") == "DW_TAG_enumeration_type" and
+                        sname(t) == want_name and
+                        t.get("DW_AT_byte_size") == str(want_size) and
+                        t.get("DW_AT_encoding", "").split("\t")[0].strip()
+                        == str(want_enc) and
+                        sname(inner(t)) == und_name)
+            check("dwarf-fixed-enum-type",
+                  enum_ok("es", "Small", 1, 7, "unsigned char") and
+                  enum_ok("eb", "Big", 8, 5, "long int") and
+                  enum_ok("g_es", "Small", 1, 7, "unsigned char") and
+                  enum_ok("lb", "Big", 8, 5, "long int"),
+                  pi.stdout)
+            def vec_ok(name, elem_name):
+                t = stype_of(name)
+                return (t.get("tag") == "DW_TAG_array_type" and
+                        t.get("DW_AT_GNU_vector") == "1" and
+                        sname(inner(t)) == elem_name)
+            check("dwarf-vector-type",
+                  vec_ok("v", "int") and vec_ok("g_vec", "int") and
+                  vec_ok("lv", "int") and vec_ok("v4si", "int"),
+                  pi.stdout)
+            check("dwarf-typedef-member-flavor",
+                  sname(stype_of("cd")) == "complex double" and
+                  sname(stype_of("f")) == "_Float32",
+                  pi.stdout)
+            cv_t = stype_of("cv")
+            check("dwarf-qualifier-types",
+                  qual_ok("ci", "DW_TAG_const_type", "int") and
+                  qual_ok("vi", "DW_TAG_volatile_type", "int") and
+                  cv_t.get("tag") == "DW_TAG_volatile_type" and
+                  inner(cv_t).get("tag") == "DW_TAG_const_type" and
+                  stype_of("cp").get("tag") == "DW_TAG_pointer_type" and
+                  inner(stype_of("cp")).get("tag") == "DW_TAG_const_type",
+                  pi.stdout)
+            fp_t = stype_of("fp")
+            check("dwarf-fnptr-subroutine",
+                  fp_t.get("tag") == "DW_TAG_pointer_type" and
+                  inner(fp_t).get("tag") == "DW_TAG_subroutine_type" and
+                  sname(inner(inner(fp_t))) == "int",
+                  pi.stdout)
+            flex_t = stype_of("flex")
+            flex_sub = [d for d in dies.values()
+                        if d.get("tag") == "DW_TAG_subrange_type"
+                        and "DW_AT_upper_bound" not in d
+                        and "DW_AT_type" in d]
+            check("dwarf-flexible-array",
+                  flex_t.get("tag") == "DW_TAG_array_type" and
+                  len(flex_sub) >= 1,
+                  pi.stdout)
+        else:
+            check("dwarf-atomic-type", rc == 0, err)
+
         # 5. Cross-TU LTO (-flto): cross-TU inlining, IPCP, const globals,
         # dead branch/function/global elimination, and static isolation.
         lto_dir = os.path.join(tmp, "lto")

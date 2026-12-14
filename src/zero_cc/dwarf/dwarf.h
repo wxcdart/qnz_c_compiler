@@ -18,6 +18,11 @@ extern "C" {
 #define DW_TAG_formal_parameter     0x05
 #define DW_TAG_member               0x0d
 #define DW_TAG_pointer_type         0x0f
+#define DW_TAG_subroutine_type      0x15
+#define DW_TAG_const_type           0x26
+#define DW_TAG_volatile_type        0x35
+#define DW_TAG_restrict_type        0x37
+#define DW_TAG_atomic_type          0x47
 #define DW_TAG_compile_unit         0x11
 #define DW_TAG_structure_type       0x13
 #define DW_TAG_typedef              0x16
@@ -57,6 +62,7 @@ extern "C" {
 #define DW_AT_frame_base            0x40
 #define DW_AT_type                  0x49
 #define DW_AT_ranges                0x55
+#define DW_AT_GNU_vector            0x2107
 
 /* DWARF 5 Unit Types */
 #define DW_UT_compile               0x01
