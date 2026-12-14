@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-14T02:41:19Z
+timestamp: 2026-12-14T09:57:56Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2797,3 +2797,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `isa-backends.md`
 - Sprint 546: document unsigned byte reads in Thumb branch fixups.
+
+## 2026-12-14 — Updated `dwarf-debug-info.md`
+- Sprint 535: DWARF base types for _Decimal32/64/128 and exotic FP (float128/half/bf16/complex)

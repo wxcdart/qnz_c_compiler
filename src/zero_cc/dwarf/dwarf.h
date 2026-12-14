@@ -135,6 +135,7 @@ extern "C" {
 #define DW_ATE_signed_char          0x06
 #define DW_ATE_unsigned             0x07
 #define DW_ATE_unsigned_char        0x08
+#define DW_ATE_decimal_float        0x0f
 
 /* DWARF 4 Languages */
 #define DW_LANG_C89                 0x0001

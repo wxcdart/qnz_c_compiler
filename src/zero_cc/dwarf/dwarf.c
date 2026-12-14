@@ -697,10 +697,28 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
     /* Sprint 531: an array member carries the element flavor on the
      * member (m->is_long_double), so the scalar shortcut must not
      * swallow TYPE_ARRAY - the member DIE pointed at plain long
-     * double with no array/subrange DIE. */
-    if ((type.is_long_double || type.is_float128) &&
-        type.tag != TYPE_ARRAY) {
-        return base_refs[14];
+     * double with no array/subrange DIE. Sprint 535: the same flavor
+     * flags select the exotic-FP base types (indices into the
+     * base_defs table in dwarf_generate_info); without this, decimal
+     * objects masqueraded as float/double, __float128 as long
+     * double, _Float16/__bf16 as unsigned short and _Complex T as
+     * plain T. Width comes from the object size. */
+    if (type.tag != TYPE_ARRAY) {
+        if (type.is_complex) {
+            if (type.is_float128) return base_refs[25]; /* complex _Float128 */
+            if (type.is_long_double) return base_refs[23];
+            return base_refs[type.size <= 8 ? 21 : 22];
+        }
+        if (type.is_decimal) {
+            if (type.size <= 4) return base_refs[15];  /* _Decimal32 */
+            if (type.size <= 8) return base_refs[16];  /* _Decimal64 */
+            return base_refs[17];                      /* _Decimal128 */
+        }
+        if (type.is_float128) return base_refs[18];    /* _Float128 */
+        if (type.is_long_double) return base_refs[14]; /* long double */
+        if (type.is_half) return base_refs[19];        /* _Float16 */
+        if (type.is_bf16) return base_refs[20];        /* __bf16 */
+        if (type.is_float32) return base_refs[24];     /* _Float32 */
     }
 
     if (type.tag == TYPE_PTR) {
@@ -724,9 +742,28 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
     }
 
     if (type.tag == TYPE_ARRAY && type.base) {
+        /* The element flavor may ride on the array type itself (array
+         * members, typedef'd arrays) while base is the plain
+         * float/double element; propagate it so the element DIE is
+         * the exotic base type, not its binary-FP stand-in. */
+        ZeroCCType elem = *type.base;
+        if (!elem.is_decimal && !elem.is_float128 && !elem.is_long_double &&
+            !elem.is_half && !elem.is_bf16 && !elem.is_complex) {
+            elem.is_decimal = type.is_decimal;
+            elem.is_float128 = type.is_float128;
+            elem.is_long_double = type.is_long_double;
+            elem.is_half = type.is_half;
+            elem.is_bf16 = type.is_bf16;
+            elem.is_complex = type.is_complex;
+            elem.is_float32 = type.is_float32;
+            if ((elem.is_decimal || elem.is_float128 || elem.is_long_double) &&
+                type.array_len > 0 && type.size > 0) {
+                elem.size = type.size / type.array_len;
+            }
+        }
         uint32_t elem_ref = dwarf_get_type_ref(c, info, str_buf, debug_info_idx,
                                                rel_sec_type, rel_addr_type, relocs,
-                                               *type.base, base_refs, void_ptr_ref, type_map);
+                                               elem, base_refs, void_ptr_ref, type_map);
         char akey[64];
         snprintf(akey, sizeof(akey), "arr_%u_%zu", elem_ref, type.array_len);
         uint32_t cached = dwarf_type_map_find(type_map, akey);
@@ -792,6 +829,11 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                 mtype.base = m->base;
                 mtype.is_long_double = m->is_long_double;
                 mtype.is_float128 = m->is_float128;
+                mtype.is_decimal = m->is_decimal;
+                mtype.is_half = m->is_half;
+                mtype.is_bf16 = m->is_bf16;
+                mtype.is_complex = m->is_complex;
+                mtype.is_float32 = m->is_float32;
                 if (m->tag == TYPE_ARRAY) {
                     mtype.array_len = (m->base && m->base->size > 0) ? (m->size / m->base->size) : m->size;
                 }
@@ -999,7 +1041,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
     }
 
     /* Base types */
-    enum { NUM_BASE = 15 };
+    enum { NUM_BASE = 26 };
     uint32_t base_refs[NUM_BASE];
 
     struct {
@@ -1021,7 +1063,21 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
         { "_Bool", 1, DW_ATE_boolean },
         { "__int128", 16, DW_ATE_signed },
         { "unsigned __int128", 16, DW_ATE_unsigned },
-        { "long double", 16, DW_ATE_float }
+        { "long double", 16, DW_ATE_float },
+        /* Sprint 535: exotic FP base types, gcc naming/encodings.
+         * Indices 15+ are selected by flavor flag in
+         * dwarf_get_type_ref; keep the two in sync. */
+        { "_Decimal32", 4, DW_ATE_decimal_float },
+        { "_Decimal64", 8, DW_ATE_decimal_float },
+        { "_Decimal128", 16, DW_ATE_decimal_float },
+        { "_Float128", 16, DW_ATE_float },
+        { "_Float16", 2, DW_ATE_float },
+        { "__bf16", 2, DW_ATE_float },
+        { "complex float", 8, DW_ATE_complex_float },
+        { "complex double", 16, DW_ATE_complex_float },
+        { "complex long double", 32, DW_ATE_complex_float },
+        { "_Float32", 4, DW_ATE_float },
+        { "complex _Float128", 32, DW_ATE_complex_float }
     };
 
     if (zc_plain_char_unsigned(c)) base_defs[2].encoding = DW_ATE_unsigned_char;

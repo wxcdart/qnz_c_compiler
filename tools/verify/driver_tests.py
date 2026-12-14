@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -579,6 +580,105 @@ def main():
                 check(f"dwarf5-cross-{tgt}", has_secs, p.stdout)
             else:
                 check(f"dwarf5-cross-{tgt}", rc == 0, err)
+
+        # 4c. Decimal/exotic FP base types (Sprint 535): _Decimal32/64/128
+        # must be DW_TAG_base_type DIEs with DW_ATE_decimal_float (15) and
+        # sizes 4/8/16 (gcc convention), reached from members, array
+        # members, typedefs, globals, params, locals and pointers - not
+        # masquerading as float/double. Same table: __float128, _Float16,
+        # __bf16, _Complex float/double/long double.
+        dec_src = os.path.join(tmp, "dwarf_decimal.c")
+        with open(dec_src, "w") as f:
+            f.write(
+                "typedef _Decimal64 D64;\n"
+                "typedef _Decimal128 D128arr[2];\n"
+                "struct DS { _Decimal32 d32; _Decimal64 d64; _Decimal128 d128;\n"
+                "            _Decimal64 arr[3]; D64 td; __float128 f128;\n"
+                "            _Float16 f16; __bf16 bf; _Complex double cx; };\n"
+                "_Decimal32 g32; _Decimal128 g128; struct DS gs;\n"
+                "_Complex float gcf; _Complex long double gcld;\n"
+                "int df(_Decimal32 p32, _Decimal128 p128, _Decimal64 *pp) {\n"
+                "    _Decimal64 l64 = *pp;\n"
+                "    return (int)p32 + (int)p128 + (int)l64;\n"
+                "}\n"
+                "int main(void) { D128arr la; la[0] = g128;\n"
+                "    return df(g32, la[1], &gs.d64); }\n"
+            )
+        dec_obj = os.path.join(tmp, "dwarf_decimal.o")
+        rc, out, err = run_zerocc(["-g", "-c", dec_src, "-o", dec_obj])
+        if rc == 0 and readelf:
+            pi = subprocess.run([readelf, "-wi", dec_obj],
+                                capture_output=True, text=True)
+            dies = {}
+            cur = None
+            for line in pi.stdout.splitlines():
+                m = re.match(r"\s*<\d+><([0-9a-f]+)>: Abbrev Number: \d+ "
+                             r"\((DW_TAG_\w+)\)", line)
+                if m:
+                    cur = {"tag": m.group(2)}
+                    dies[int(m.group(1), 16)] = cur
+                    continue
+                m = re.match(r"\s*<[0-9a-f]+>\s+(DW_AT_\w+)\s*: (.*)", line)
+                if m and cur is not None:
+                    cur[m.group(1)] = m.group(2).strip()
+            def die_name(d):
+                n = d.get("DW_AT_name", "")
+                return n.rsplit("): ", 1)[-1] if "): " in n else n
+            def type_of(name):
+                for d in dies.values():
+                    if die_name(d) == name and "DW_AT_type" in d:
+                        ref = re.search(r"<0x([0-9a-f]+)>", d["DW_AT_type"])
+                        if ref:
+                            return dies.get(int(ref.group(1), 16), {})
+                return {}
+            def base_ok(name, want_name, want_size, want_enc):
+                t = type_of(name)
+                return (t.get("tag") == "DW_TAG_base_type" and
+                        die_name(t) == want_name and
+                        t.get("DW_AT_byte_size") == str(want_size) and
+                        t.get("DW_AT_encoding", "").split("\t")[0].strip()
+                        == str(want_enc))
+            dec_ok = (
+                base_ok("d32", "_Decimal32", 4, 15) and
+                base_ok("d64", "_Decimal64", 8, 15) and
+                base_ok("d128", "_Decimal128", 16, 15) and
+                base_ok("td", "_Decimal64", 8, 15) and
+                base_ok("g32", "_Decimal32", 4, 15) and
+                base_ok("g128", "_Decimal128", 16, 15) and
+                base_ok("p32", "_Decimal32", 4, 15) and
+                base_ok("p128", "_Decimal128", 16, 15) and
+                base_ok("l64", "_Decimal64", 8, 15) and
+                base_ok("D64", "_Decimal64", 8, 15))
+            check("dwarf-decimal-base-types", dec_ok, pi.stdout)
+            arr_t = type_of("arr")
+            arr_elem = {}
+            if arr_t.get("tag") == "DW_TAG_array_type":
+                ref = re.search(r"<0x([0-9a-f]+)>", arr_t.get("DW_AT_type", ""))
+                if ref:
+                    arr_elem = dies.get(int(ref.group(1), 16), {})
+            check("dwarf-decimal-array-member",
+                  arr_elem.get("tag") == "DW_TAG_base_type" and
+                  die_name(arr_elem) == "_Decimal64" and
+                  arr_elem.get("DW_AT_byte_size") == "8",
+                  pi.stdout)
+            ptr_t = type_of("pp")
+            ptr_elem = {}
+            if ptr_t.get("tag") == "DW_TAG_pointer_type":
+                ref = re.search(r"<0x([0-9a-f]+)>", ptr_t.get("DW_AT_type", ""))
+                if ref:
+                    ptr_elem = dies.get(int(ref.group(1), 16), {})
+            check("dwarf-decimal-pointer",
+                  die_name(ptr_elem) == "_Decimal64", pi.stdout)
+            exotic_ok = (
+                base_ok("f128", "_Float128", 16, 4) and
+                base_ok("f16", "_Float16", 2, 4) and
+                base_ok("bf", "__bf16", 2, 4) and
+                base_ok("cx", "complex double", 16, 3) and
+                base_ok("gcf", "complex float", 8, 3) and
+                base_ok("gcld", "complex long double", 32, 3))
+            check("dwarf-exotic-fp-base-types", exotic_ok, pi.stdout)
+        else:
+            check("dwarf-decimal-base-types", rc == 0, err)
 
         # 5. Cross-TU LTO (-flto): cross-TU inlining, IPCP, const globals,
         # dead branch/function/global elimination, and static isolation.
