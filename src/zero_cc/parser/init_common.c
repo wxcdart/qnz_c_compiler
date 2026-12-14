@@ -93,6 +93,16 @@ ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m) {
 }
 
 bool zc_init_member_leaf_count(const ZeroCCStructMember *m, size_t *out) {
+    if (m->base && m->base->tag == TYPE_USER_0 &&
+        zero_cc_type_is_vector(m->base)) {
+        /* Sprint 537: a GNU vector member (stamped TYPE_STRUCT with
+         * the full vector type in base) initializes lane by lane,
+         * like an array member - counting it as one scalar leaf made
+         * {{1,2,3,4},5} store lane 0 only and put 2 in the next
+         * member. */
+        *out = m->base->array_len ? m->base->array_len : 1;
+        return true;
+    }
     if (m->is_complex) {
         /* C99 6.7.9: a complex member initializes from two scalar leaves
          * ({ re, im }); a single scalar sets (value, 0). */
@@ -276,6 +286,19 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     }
                 } else if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) &&
                            m->base && m->base->member_count > 0) {
+                    out->abs_off = base_off + m->offset;
+                    out->val_type = *m->base;
+                    out->is_scalar = false;
+                    out->scalar_sz = 0;
+                    out->local_leaf = local;
+                    out->advance = leaves_m;
+                } else if (m->base && m->base->tag == TYPE_USER_0 &&
+                           zero_cc_type_is_vector(m->base)) {
+                    /* Sprint 537: vector member = lane aggregate; the
+                     * value target is the whole member with its vector
+                     * type, so a brace group iterates lanes and elided
+                     * scalars address lanes by `local` (same shape as
+                     * the complex member below). */
                     out->abs_off = base_off + m->offset;
                     out->val_type = *m->base;
                     out->is_scalar = false;
@@ -2732,21 +2755,42 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 }
             }
 
-            for (size_t b = 0; b < 8 && tgt.abs_off + b < buf_cap; b++) {
-                buf[tgt.abs_off + b] = 0;
-            }
-
-            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                dr->target_kind = 1; /* .data global target */
-                dr->rodata_offset = 0;
-                dr->target_data_offset = anon_offset + extra_offset;
-                dr->target_global_idx = anon_idx;
+            if (tgt.val_type.tag != TYPE_PTR) {
+                /* Sprint 537: a compound literal initializing a
+                 * non-pointer member/element (vector, struct, scalar
+                 * via a member/index suffix) copies its object bytes
+                 * into the target; only a pointer target takes the
+                 * anonymous object's address. Storing the address
+                 * reloc unconditionally put pointer bytes where the
+                 * vector/struct value belonged. */
+                size_t copy_sz = cur_t.size ? cur_t.size : tgt.val_type.size;
+                if (tgt.val_type.size && copy_sz > tgt.val_type.size)
+                    copy_sz = tgt.val_type.size;
+                if (tgt.abs_off < buf_cap && copy_sz > buf_cap - tgt.abs_off)
+                    copy_sz = buf_cap - tgt.abs_off;
+                if (anon_offset + extra_offset + copy_sz <=
+                    c->out.data_section.length) {
+                    memcpy(buf + tgt.abs_off,
+                           (uint8_t *)c->out.data_section.data +
+                               anon_offset + extra_offset,
+                           copy_sz);
+                }
+            } else {
+                for (size_t b = 0; b < 8 && tgt.abs_off + b < buf_cap; b++) {
+                    buf[tgt.abs_off + b] = 0;
+                }
+                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
+                    dr->data_patch_offset = data_patch_off + tgt.abs_off;
+                    dr->target_kind = 1; /* .data global target */
+                    dr->rodata_offset = 0;
+                    dr->target_data_offset = anon_offset + extra_offset;
+                    dr->target_global_idx = anon_idx;
+                }
             }
             if (cursor) {
                 if (has_desig) {
-                    size_t nc = tgt.leaf_idx + 1;
+                    size_t nc = tgt.leaf_idx + tgt.advance;
                     if (nc > *cursor) *cursor = nc;
                 } else {
                     *cursor += tgt.advance;

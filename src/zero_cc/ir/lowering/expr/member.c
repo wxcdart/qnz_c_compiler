@@ -60,6 +60,23 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 return cx_addr;
             }
         }
+        /* Sprint 537: a GNU vector member is an address-form value,
+         * like a vector local (which decays to its address) and the
+         * complex member above. Every consumer assumes it:
+         * ast_expr_is_vector_addr is true for any vector-typed node,
+         * subscripting adds the lane offset to the base, vector
+         * assignment copies from the base address. The scalar load
+         * chains below returned the vector's first word as a
+         * "pointer", so s.v[0], x = s.v and s.v += ... dereferenced
+         * lane data and segfaulted (the assignment s.v = ... itself
+         * was fine). */
+        if (member_ti && type_is_vector(member_ti)) {
+            int vec_addr = zero_cc_lower_lvalue_addr(c, arena, ref);
+            if (vec_addr != TEMP_NONE) {
+                c->expr.is_float = 0;
+                return vec_addr;
+            }
+        }
         /* A __float128 member (quad model) is an address-form value,
          * like a complex member. */
         if (member_ti && member_ti->is_float128 && zc_f128_active(c)) {

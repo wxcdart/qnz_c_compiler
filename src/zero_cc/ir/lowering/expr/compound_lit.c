@@ -348,8 +348,18 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                  * element, not the 8-byte pointer (c-torture 20071202-1).
                  * The ABS size code caps at 8, so recover the true member
                  * size from the type layout when the target is a struct. */
-                if (abs_sz >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) {
+                /* Sprint 537: same for a whole-vector element into a
+                 * vector member/element - the value is address-form
+                 * and the stamp caps at 8, so copy the full object
+                 * (size from the member layout / element type). */
+                bool vec_elem = ast_expr_is_vector_addr(c, arena, cur_ref);
+                if ((abs_sz >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) ||
+                    vec_elem) {
                     size_t real_sz = abs_sz;
+                    if (vec_elem) {
+                        TypeInfo *vti = ast_node_get_typeinfo(c, elem_node);
+                        if (vti && type_size(vti) > 0) real_sz = type_size(vti);
+                    }
                     if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
                         for (size_t mi = 0; mi < sym->type.member_count; mi++) {
                             if (sym->type.members[mi].offset == abs_off) {
@@ -361,6 +371,9 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                             }
                         }
                     }
+                    if (sym->type.size > abs_off &&
+                        real_sz > sym->type.size - abs_off)
+                        real_sz = sym->type.size - abs_off;
                     int dst_t = zc_alloc_temp(c);
                     ir_emit_lea(c, dst_t, TEMP_NONE, abs_store_off);
                     zero_cc_emit_struct_copy_to_addr(c, arena, dst_t, real_sz, cur_ref, val_temp);

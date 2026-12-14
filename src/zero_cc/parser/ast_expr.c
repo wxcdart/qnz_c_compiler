@@ -43,6 +43,84 @@ ASTRef parse_assignment_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena);
 ASTRef parse_ternary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena);
 ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena);
 
+/* Sprint 537: parse-time type of an initializer element, as far as
+ * whole-vector detection needs it (semantic analysis has not run, so
+ * only compound literals/casts carry TypeInfo). Returns a borrowed
+ * type or NULL when unknown/scalar. */
+static const ZeroCCType *zc_init_expr_type(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                           ASTRef ref, int depth) {
+    if (ref == AST_NULL || depth > 16) return NULL;
+    ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
+    if (!n) return NULL;
+    switch (n->tag) {
+    case NODE_IDENT: {
+        ZeroCCSym *sym = zero_cc_find_local(c, n->s.str);
+        if (sym && !sym->is_extern) return &sym->type;
+        ZeroCCGlobalVar *gv = find_global_var(c, n->s.str);
+        return gv ? &gv->type : NULL;
+    }
+    case NODE_MEMBER: {
+        const ZeroCCType *bt = zc_init_expr_type(c, arena, n->left, depth + 1);
+        if (bt && bt->tag == TYPE_PTR) bt = bt->base;
+        if (!bt || (bt->tag != TYPE_STRUCT && bt->tag != TYPE_UNION)) return NULL;
+        if (!bt->members && bt->struct_name[0]) {
+            ZeroCCType *def = zero_cc_find_struct(c, bt->struct_name);
+            if (def) bt = def;
+        }
+        for (size_t mi = 0; bt->members && mi < bt->member_count; mi++) {
+            if (strcmp(bt->members[mi].name, n->s.str) == 0)
+                return bt->members[mi].base;
+        }
+        return NULL;
+    }
+    case NODE_INDEX: {
+        const ZeroCCType *bt = zc_init_expr_type(c, arena, n->left, depth + 1);
+        if (!bt) return NULL;
+        if (bt->tag == TYPE_ARRAY || bt->tag == TYPE_PTR ||
+            (bt->tag == TYPE_USER_0 && zero_cc_type_is_vector(bt)))
+            return bt->base;
+        return NULL;
+    }
+    case NODE_CALL: {
+        ZeroCCASTNode *cal = zero_cc_ast_get(arena, n->left);
+        if (cal && cal->tag == NODE_IDENT) {
+            ZeroCCFunction *fn = zero_cc_find_function(c, cal->s.str);
+            if (fn) return &fn->return_type;
+        }
+        return NULL;
+    }
+    case NODE_UNOP: {
+        if (n->aux.op == TK_STAR) {
+            const ZeroCCType *bt = zc_init_expr_type(c, arena, n->left, depth + 1);
+            return (bt && bt->tag == TYPE_PTR) ? bt->base : NULL;
+        }
+        return zc_init_expr_type(c, arena, n->left, depth + 1);
+    }
+    default:
+        return NULL;
+    }
+}
+
+static bool zc_init_elem_is_vector(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                   ASTRef ref, int depth) {
+    if (ref == AST_NULL || depth > 16) return false;
+    ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
+    if (!n) return false;
+    TypeInfo *ti = ast_node_get_typeinfo(c, n);
+    if (ti && type_is_vector(ti)) return true;
+    const ZeroCCType *t = zc_init_expr_type(c, arena, ref, depth);
+    if (t && t->tag == TYPE_USER_0 && zero_cc_type_is_vector(t)) return true;
+    if (n->tag == NODE_BINOP || n->tag == NODE_ASSIGN)
+        return zc_init_elem_is_vector(c, arena, n->right, depth + 1) ||
+               zc_init_elem_is_vector(c, arena, n->left, depth + 1);
+    if (n->tag == NODE_TERNARY)
+        return zc_init_elem_is_vector(c, arena, n->right, depth + 1) ||
+               zc_init_elem_is_vector(c, arena, n->aux.alt, depth + 1);
+    if (n->tag == NODE_COMMA)
+        return zc_init_elem_is_vector(c, arena, n->right, depth + 1);
+    return false;
+}
+
 /* Brace-initialized aggregate: parse `{ elems }` of an object with type
  * lit_type located at base_off within the outermost aggregate.
  *
@@ -281,7 +359,22 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             }
                         }
                     }
-                    if (is_struct_val) {
+                    /* Sprint 537: a whole-vector value into a vector
+                     * member/element target consumes every lane (the
+                     * lowering copies the object); treating it as an
+                     * elided scalar lane stamped one lane width,
+                     * advanced the cursor by one, and stored the
+                     * vector's address bytes as lane data. */
+                    bool is_vector_val = !tgt.is_scalar &&
+                        tgt.val_type.tag == TYPE_USER_0 &&
+                        zero_cc_type_is_vector(&tgt.val_type) &&
+                        tgt.local_leaf == 0 &&
+                        zc_init_elem_is_vector(c, arena, elem, 0);
+                    if (is_vector_val) {
+                        off = tgt.abs_off;
+                        sz = tgt.val_type.size;
+                        adv = tgt.advance;
+                    } else if (is_struct_val) {
                         sz = tgt.val_type.size;
                     } else if (!tgt.is_scalar) {
                         size_t loff = 0, lsz = 0;

@@ -2806,3 +2806,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `dwarf-debug-info.md`
 - Sprint 537: type-pool lifetime — member base records stay valid through DWARF emission (pool freed by compiler_free/next compile/LTO cleanup, not at compile end)
+
+## 2026-12-14 — Updated `frontend-and-types.md`
+- Sprint 537: vector members address-form; vector-member brace init lane aggregate + whole-vector initializer values
