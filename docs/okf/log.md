@@ -2846,3 +2846,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `build-and-verification.md`
 - Sprint 552: keep the allocator fixture sanitizer-clean without changing coverage or policy.
+
+## 2026-12-14 — Updated `optimization-passes.md`
+- Sprint 548: preserve sanitizer guard operands during local promotion and count checked temps as reads.

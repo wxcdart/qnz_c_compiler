@@ -123,7 +123,8 @@ bool cfg_block_post_dominates(const ZeroCCCFG *cfg, int a, int b);
  * uses reached by jumping over a redefinition and loop-carried uses
  * via back-edges. Packed pseudo-op fields (OP_CALL/OP_SYSCALL/
  * OP_CLONE arg count, OP_ASM operand count in temp_dest) are not
- * definitions. Whole-function use counting alone is too strict here
+ * definitions. OP_OVF_TRAP reads temp_dest rather than defining it.
+ * Whole-function use counting alone is too strict here
  * because temp ids are recycled: a later incarnation's reads do not
  * observe this definition and must not block its fold/deletion.
  * Returns the count, or -1 when the CFG cannot be built (callers

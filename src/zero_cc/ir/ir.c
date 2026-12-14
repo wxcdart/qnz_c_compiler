@@ -78,6 +78,13 @@ bool zero_cc_ir_temp_counts(const ZeroCCCompiler *c, ZeroCCIRTempCounts *out) {
             zc_temp_is_user((uint32_t)ins->imm64) &&
             (uint32_t)ins->imm64 < size)
             out->uses[(uint32_t)ins->imm64]++;
+        /* OP_OVF_TRAP checks temp_dest without defining it. Keep the
+         * whole-function and CFG proofs in agreement on that read. */
+        if (ins->op == OP_OVF_TRAP) {
+            if (zc_temp_is_user(ins->temp_dest) && ins->temp_dest < size)
+                out->uses[ins->temp_dest]++;
+            continue;
+        }
         /* Packed pseudo-op counts are not definitions (529:
          * OP_CALL_INDIRECT packs its arg count like OP_CALL). */
         if (ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||

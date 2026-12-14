@@ -973,19 +973,21 @@ int cfg_temp_reaching_use_count(ZeroCCCompiler *c, size_t def_idx, uint32_t temp
                             ins->op == OP_ATOMIC_CMPXCHG_BOOL ||
                             ins->op == OP_V128_SELECT) &&
                            (uint32_t)ins->imm64 == temp;
-            if (ins->temp_src1 == temp || ins->temp_src2 == temp || imm_use) {
+            /* Sanitizer guards read the checked value in temp_dest. */
+            bool guard_use = ins->op == OP_OVF_TRAP && ins->temp_dest == temp;
+            if (ins->temp_src1 == temp || ins->temp_src2 == temp || imm_use || guard_use) {
                 if (total == 0 && first_use_idx) {
                     *first_use_idx = i;
                     if (first_as_src1) *first_as_src1 = (ins->temp_src1 == temp);
                 }
                 total += (ins->temp_src1 == temp) + (ins->temp_src2 == temp) +
-                         (imm_use ? 1 : 0);
+                         (imm_use ? 1 : 0) + (guard_use ? 1 : 0);
             }
             /* Packed pseudo-op counts are not definitions (529:
              * OP_CALL_INDIRECT packs its arg count like OP_CALL). */
             if (ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
                 ins->op == OP_SYSCALL ||
-                ins->op == OP_CLONE || ins->op == OP_ASM) continue;
+                ins->op == OP_CLONE || ins->op == OP_ASM || ins->op == OP_OVF_TRAP) continue;
             if (ins->temp_dest == temp) { killed = true; break; }
         }
         if (killed || entry < 0) continue;
@@ -1064,7 +1066,7 @@ bool cfg_temp_def_observes_use(ZeroCCCompiler *c, size_t def_idx,
                 if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
                 if (ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
                     ins->op == OP_SYSCALL ||
-                    ins->op == OP_CLONE || ins->op == OP_ASM) continue;
+                    ins->op == OP_CLONE || ins->op == OP_ASM || ins->op == OP_OVF_TRAP) continue;
                 if (ins->temp_dest != temp) continue;
                 if (ins->op == OP_MOV_IMM && ins->imm64 == imm) continue;
                 /* A redefinition in the def block before the def, or

@@ -355,9 +355,14 @@ bool opt_promote_locals(ZeroCCCompiler *c) {
             if (u->op == OP_LABEL || ir_op_has_flags(u->op, IR_OPF_ASM) ||
                 u->op == OP_SETJMP || u->op == OP_LONGJMP) break;
             if (u->op == OP_MOV_REG && u->temp_dest == t) break; /* store to the slot */
+            /* Keep checked reads and their following consumers in the
+             * same temp. Forwarding only the consumer lets DCE treat
+             * the guard's checked temp as dead. The CFG count includes
+             * the guard, so stopping here also keeps the load copy. */
+            if (u->op == OP_OVF_TRAP && u->temp_dest == dst) break;
             if (u->temp_src1 == dst) { u->temp_src1 = t; substituted++; }
             if (u->temp_src2 == dst) { u->temp_src2 = t; substituted++; }
-            if (u->temp_dest == dst) break; /* dst redefined: later uses read that def */
+            if (u->temp_dest == dst) break; /* redefinition or checked read */
         }
         /* Delete only when every read that may observe this copy was
          * substituted. The 128 bound is a substitution performance
