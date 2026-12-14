@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-14T01:57:01Z
+timestamp: 2026-12-14T02:37:12Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -81,7 +81,7 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 
 ## Optimizer guardrails (Sprint 487)
 
-- CI keeps the IR verifier scan and adds a strict type-tag sample at `-O0`, `-O2` and `-O3`. A failed compile, timeout, missing tag dump, producer mismatch or verifier finding fails the sample. The larger type-tag sweep remains available for local investigation.
+- CI keeps the IR verifier scan and a strict type-tag gate at `-O0`, `-O2` and `-O3` (16-file sample at Sprint 487; full corpus since Sprint 534, below). A failed compile, timeout, missing tag dump, producer mismatch or verifier finding fails the gate.
 - `python3 tools/verify/torture_run.py --ci-subset` requires every case in `test/torture/ci_subset.txt` to pass. It exercises the full optimization-level and JIT/AOT matrix for the selected control-flow and alias cases. It cannot update the existing torture baseline.
 - `python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4` covers 80 deterministic programs across AArch32 and RV32 under QEMU. Larger local sweeps remain necessary for shared optimizer work.
 - `python3 tools/verify/runperf.py --check --size-only --runs 1` verifies all nine x86-64 `-O2` checksums and enforces `test/runperf/ci_ceiling.json`. It never gates on wall time. `test/runperf/baseline.json` stays at Sprint 467; the checker reports outstanding S-E code-size debt against it separately from CI growth. Keep that recovery target even when an approved ceiling changes. Sprint 528 ratcheted the ceiling to measured text at `756d2abc` (sieve 801->638); Sprint 533 follow-up ratcheted qsort_cmp 1013->1016, str_scan 1139->1142, sum_count 1667->1680 at `ce6de0cf` after the ternary sign-extension correctness fix grew text. Sieve debt vs 467 remains +19 (638 vs 619).
@@ -97,7 +97,7 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 
 - CI `test` job runs `make test-abi-interop` (30 cross-TU scenarios, gcc control + zerocc caller/callee directions at -O0/-O1/-O2) — previously local-only, despite being the oracle shape that caught the 524/526/527 long-double ABI bugs. Reference/link compiler in CI is the runner's system gcc (`ABI_INTEROP_GCC=/usr/bin/gcc`): the pinned Bootlin gcc 15 is `--disable-decimal-float` so `s27_decimal` cannot compile under it, and its static glibc is newer than the runner's. Scenarios whose `flags:` need a CPU feature the host lacks (avx/avx512f/avx512fp16 — e.g. FP16 on Zen 4 runners, AVX-512 on older runners), or decimal float when the reference gcc has none, print `[skip]` with the reason and are counted in the summary line; they never pass silently. Locally on the dev VM (no AVX512-FP16): 29/30 ok, 1 skipped, ~70s.
 - CI cross-ISA (`ilp32`) job runs the full `test/isa_qemu/` corpus strict at -O2 (63 files x 5 ISAs, header opt-outs excluded-and-counted per Sprint 542) plus the loop-idiom pair at -O3, replacing the previous 2-file-only step. The job already provisions qemu-user-static and the five static-musl reference wrappers. Local full-corpus strict run ~42s at -O1 on the slow shared VM (250 ok; 61 riscv32 REF-FAILs are this VM's missing libgcc infra, not CI's — CI builds the riscv32 wrapper with `gcc-riscv64-unknown-elf` libgcc), so no sharding was needed. First real CI run is the verification for runner-side duration and the riscv32 reference.
-- The strict type-tag sample covers 16 files (48 compiles) including local promotion, a distant use, signed shifts, `_Bool` normalization, complex varargs, LICM, SCCP and loop idioms. The full sweep stays local.
+- The strict type-tag sample covered 16 files (48 compiles) including local promotion, a distant use, signed shifts, `_Bool` normalization, complex varargs, LICM, SCCP and loop idioms. Superseded by Sprint 534 full-corpus wiring below.
 
 ## Nightly heavy tier (Sprint 533)
 
@@ -107,6 +107,12 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 - **Rotating-seed ILP32 fuzz**: same derived seed, `--n 40` (400 cases across AArch32/RV32 under QEMU) vs per-PR `--seed 1 --n 8` (80 cases). Reproduce with `python3 tools/verify/ilp32_fuzz.py --seed <seed> --n 40 --jobs 4` (musl reference wrappers required).
 - First rotating-seed slice (base 20261213000) found a generator-model defect at seed 20261213051, not a compiler bug: `uac()` in `tools/fuzz/fuzz_diff.py` returned the signed type for equal-width mixed operands, so the model evaluated `unsigned long > long` signed while gcc and zerocc both convert the long to unsigned. Fixed in the same sprint: unsigned wins at equal width, `apply_bin` masks operands to the common type before div/mod/bitwise, shifts use the promoted left-operand type (C 6.5.7), and every non-`int` model literal is cast to its model type on emit (bare literals are `int` in C; only >=64-bit literals were cast before, and the signed-wins bug masked the <64-bit divergence); `uac()` applies integer promotions first, and model arithmetic right shift floors (`-14 >> 3 == -2`, not truncation). The fixed 120-seed smoke never generated these shapes. A second disjoint 500-seed range found a real compiler bug (seed 20261214209): ternary arms moved into the result temp raw, so a signed arm of an unsigned common type stayed sign-extended in the 64-bit temp and widened to -10830 where C has 4294956466; the joined result is normalized to the common type in `ir/lowering/expr/ternary.c`. Regression: `test/jit/ternary_unsigned_common.c`.
 - Not in this tier: emitter-diff on non-x86 twins (needs new provisioning; full isa-qemu in per-PR CI covers part of it cheaper), self-host (496-499, known broken), Windows/macOS execution. Scheduled workflows only run from the default branch, so the first nightly run after landing is the verification for runner-side duration (job timeouts: torture 240 min, fuzz jobs 120 min).
+
+## Type-tag full-corpus gate (Sprint 534)
+
+- CI `test` job runs `python3 tools/verify/type_tag_verifier.py --ci --jobs 4`: the full sweep corpus (test/jit, test/aot, test/licm, test/inline_audit minus host-API embedding tests, plus test/san under `-fsanitize=undefined`) and the pinned extras (isa_qemu shapes and the embedding fixtures the sweep excludes) — 351 files x -O0/-O2/-O3 at introduction, replacing the 16-file sample. `--jobs N` parallelizes compiles; results and counts are order-deterministic.
+- Strict/fatal: compile failure, timeout, producer flag/tag mismatch (the in-compiler `type-tag check:` stderr line, warn-only in the compiler itself), missing tag dump, or any I1-I10 violation fails the gate with the file/level named; skips are counted in the summary and are always 0 in `--ci` mode. `--verify-all` keeps exploratory behavior (compile failures are SKIP lines) for local investigation.
+- First strict full-corpus run (dev VM, 1.5 shared CPUs): 351 files, 40,784 functions, 192,439 tagged temps, RESULT OK, 0 skipped, 4m03s at `--jobs 4` (old sample 14s; sequential sweep 343 files 5m06s). No findings, so no compiler fix and no xfail/skip list was needed. Per-PR cost is acceptable inside the 60-minute test job; no nightly split needed.
 
 ## 2. Running the Test Suite
 

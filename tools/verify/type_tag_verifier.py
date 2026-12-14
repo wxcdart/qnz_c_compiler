@@ -69,7 +69,17 @@ gate together bound the coverage.
 Usage:
   python3 tools/verify/type_tag_verifier.py --verify-all
   python3 tools/verify/type_tag_verifier.py --verify-all --levels 0 2 3
+  python3 tools/verify/type_tag_verifier.py --ci --jobs 4
   python3 tools/type_tag_verifier.py --file test/jit/float_ops.c
+
+--ci is the strict gate (Sprint 534): the full sweep corpus (test/jit,
+test/aot, test/licm, test/inline_audit minus host-API embedding tests,
+plus test/san under -fsanitize=undefined) and the pinned CI_CASES extras,
+at -O0/-O2/-O3.  A compile failure, timeout, producer flag/tag mismatch
+(the in-compiler "type-tag check:" line), missing tag dump, or verifier
+violation all fail the gate; nothing is skipped silently.  --verify-all
+keeps the exploratory behavior (compile failures are SKIP lines) for
+local investigation.
 """
 import sys
 import tempfile
@@ -90,6 +100,8 @@ ROOT = find_repo_root()
 ZEROCC = os.path.join(ROOT, "build", "bin", "zerocc")
 SWEEP_CORPUS = ["test/jit", "test/aot", "test/licm", "test/inline_audit"]
 SAN_DIR = "test/san"
+# Pinned extras beyond the sweep corpus (isa_qemu shapes); the corpus
+# dirs above already cover the rest of this list's historical sample.
 CI_CASES = [("test/jit/tag_driven_codegen.c", False),
             ("test/jit/int128_arith.c", False),
             ("test/jit/float_arithmetic.c", False),
@@ -563,15 +575,58 @@ def _is_embedding_test(path):
         return False
 
 
+def sweep_files():
+    """Full sweep corpus: corpus dirs minus embedding tests, plus san."""
+    files = []
+    for d in SWEEP_CORPUS:
+        files += [(f, False) for f in
+                  sorted(glob.glob(os.path.join(ROOT, d, "*.c")))
+                  if not _is_embedding_test(f)]
+    files += [(f, True) for f in
+              sorted(glob.glob(os.path.join(ROOT, SAN_DIR, "*.c")))]
+    return files
+
+
+def _empty_stats():
+    return {"i1_marks": 0, "i1_untagged": 0,
+            "i2_traps": 0, "i2_untagged": 0,
+            "i9_deferred": 0, "i9_precan": 0, "i9_discipline": 0,
+            "i10_cxvec": 0, "fns": 0, "tags": 0}
+
+
+def _check_one(task):
+    """One (src, level, zero_san, timeout, strict) compile+check.
+
+    Returns (src, level, zero_san, error, violations, stats); error is
+    the compile/strict failure text or None."""
+    src, level, zero_san, timeout, strict = task
+    stats = _empty_stats()
+    try:
+        fns = run_one(src, level, zero_san, timeout, strict=strict)
+    except (RuntimeError, subprocess.TimeoutExpired) as e:
+        return (src, level, zero_san, str(e), [], stats)
+    fviol = []
+    for fn in fns:
+        stats["fns"] += 1
+        stats["tags"] += len(fn["tags"])
+        stats["i10_cxvec"] += sum(1 for t in fn["tags"].values()
+                                  if t[0] in ("complex", "vector"))
+        fviol += check_function(fn["fn"], fn["ins"], fn["tags"], stats)
+    return (src, level, zero_san, None, fviol, stats)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--verify-all", action="store_true")
     mode.add_argument("--file")
-    mode.add_argument("--ci", action="store_true", help="strict, pinned CI smoke corpus")
+    mode.add_argument("--ci", action="store_true",
+                      help="strict full-corpus gate (Sprint 534)")
     ap.add_argument("--levels", default="0 2 3",
                     help="space-separated -O levels (default: 0 2 3)")
     ap.add_argument("--timeout", type=int, default=60)
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="parallel compiles (default: 1)")
     args = ap.parse_args()
 
     if not os.path.exists(ZEROCC):
@@ -579,69 +634,68 @@ def main():
     levels = [int(x) for x in args.levels.split()]
     if args.ci and (levels != [0, 2, 3] or args.timeout < 1):
         ap.error("--ci requires -O0, -O2 and -O3 and a positive timeout")
+    if args.jobs < 1:
+        ap.error("--jobs must be positive")
 
-    files = []
     if args.file:
-        files.append((args.file, False))
+        files = [(args.file, False)]
     elif args.ci:
-        files = CI_CASES
+        files = sweep_files()
+        seen = {os.path.abspath(f) for f, _ in files}
+        files += [(f, s) for f, s in CI_CASES
+                  if os.path.abspath(os.path.join(ROOT, f)) not in seen]
     elif args.verify_all:
-        for d in SWEEP_CORPUS:
-            files += [(f, False) for f in
-                      sorted(glob.glob(os.path.join(ROOT, d, "*.c")))
-                      if not _is_embedding_test(f)]
-        files += [(f, True) for f in
-                  sorted(glob.glob(os.path.join(ROOT, SAN_DIR, "*.c")))]
+        files = sweep_files()
     else:
         ap.print_help()
         return 1
 
-    stats = {"i1_marks": 0, "i1_untagged": 0,
-             "i2_traps": 0, "i2_untagged": 0,
-             "i9_deferred": 0, "i9_precan": 0, "i9_discipline": 0,
-             "i10_cxvec": 0,
-             "fns": 0, "tags": 0}
+    tasks = [(src, level, zero_san, args.timeout, args.ci)
+             for src, zero_san in files for level in levels]
+    if args.jobs > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            results = list(pool.map(_check_one, tasks))
+    else:
+        results = [_check_one(t) for t in tasks]
+
+    stats = _empty_stats()
     total_v = 0
     failed = 0
     unverified = 0
-    for src, zero_san in files:
-        for level in levels:
-            try:
-                fns = run_one(src, level, zero_san, args.timeout, strict=args.ci)
-            except (RuntimeError, subprocess.TimeoutExpired) as e:
-                if args.ci:
-                    unverified += 1
-                print("%s %s -O%d%s: %s" % ("FAIL" if args.ci else "SKIP", src, level,
-                                               " +san" if zero_san else "", e))
-                continue
-            fviol = []
-            for fn in fns:
-                stats["fns"] += 1
-                stats["tags"] += len(fn["tags"])
-                stats["i10_cxvec"] += sum(1 for t in fn["tags"].values()
-                                          if t[0] in ("complex", "vector"))
-                fviol += check_function(fn["fn"], fn["ins"], fn["tags"],
-                                        stats)
-            if fviol:
-                failed += 1
-                total_v += len(fviol)
-                print("FAIL %s -O%d%s (%d):" % (src, level,
-                                                 " +san" if zero_san else "",
-                                                 len(fviol)))
-                for msg in fviol[:12]:
-                    print("   %s" % msg)
-                if len(fviol) > 12:
-                    print("   ... and %d more" % (len(fviol) - 12))
+    skipped = 0
+    for src, level, zero_san, error, fviol, one in results:
+        for k in stats:
+            stats[k] += one[k]
+        if error is not None:
+            if args.ci:
+                unverified += 1
+            else:
+                skipped += 1
+            print("%s %s -O%d%s: %s"
+                  % ("FAIL" if args.ci else "SKIP", src, level,
+                     " +san" if zero_san else "", error), flush=True)
+            continue
+        if fviol:
+            failed += 1
+            total_v += len(fviol)
+            print("FAIL %s -O%d%s (%d):" % (src, level,
+                                             " +san" if zero_san else "",
+                                             len(fviol)), flush=True)
+            for msg in fviol[:12]:
+                print("   %s" % msg)
+            if len(fviol) > 12:
+                print("   ... and %d more" % (len(fviol) - 12))
     print("type-tag verifier: %d files x levels %s | %d functions, "
           "%d tagged temps, %d marks checked (%d untagged), "
           "%d OVF_TRAPs (%d untagged) | I9 unmarked narrow ops: %d "
           "OVF-deferred, %d pre-canonicalized, %d load/store-discipline | "
-          "I10 complex/vector temps: %d"
+          "I10 complex/vector temps: %d | %d skipped"
           % (len(files), levels, stats["fns"], stats["tags"],
              stats["i1_marks"], stats["i1_untagged"],
              stats["i2_traps"], stats["i2_untagged"],
              stats["i9_deferred"], stats["i9_precan"],
-             stats["i9_discipline"], stats["i10_cxvec"]))
+             stats["i9_discipline"], stats["i10_cxvec"], skipped))
     if failed or unverified:
         print("RESULT: FAIL (%d violations in %d file-runs, %d unverified)"
               % (total_v, failed, unverified))

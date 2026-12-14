@@ -130,8 +130,11 @@ jobs:
       - name: IR verifier scan
         run: make test-verify-ir
 
-      - name: Type-tag verifier (strict CI sample)
-        run: python3 tools/verify/type_tag_verifier.py --ci
+      - name: Type-tag verifier (strict full corpus)
+        # Sprint 534: full sweep corpus (was a 16-file sample).  Strict:
+        # compile failure, timeout, producer flag/tag mismatch, missing
+        # tag dump, or verifier violation all fail; no silent skips.
+        run: python3 tools/verify/type_tag_verifier.py --ci --jobs 4
 
       - name: Optimizer c-torture sample and runperf size gate
         # Preserve the system gcc shim for AOT linking; gcc-15 remains the
