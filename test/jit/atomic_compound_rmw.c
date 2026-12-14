@@ -46,12 +46,11 @@ int main(void) {
     _Atomic int *pp = (_Atomic int *)arr;
     pp += 3;                                          /* pointer scale */
     _Atomic int *pq = pp; *pq += 41; *pq *= 2;        /* arr[3] = 82 */
-    /* Float atomic builtins bitcast through the integer ops
-     * (pre-539 they exchanged integer-register garbage). musl's
-     * <stdatomic.h> generic selection rejects _Atomic double, so
-     * the host-compiled make-test binary skips these shapes; the
-     * zerocc sweep (test-opt) and glibc gcc exercise them. */
-#if defined(__zerocc__) || defined(__GLIBC__)
+    /* ZeroCC's header maps these calls to its _n builtins. GCC's _n
+     * builtins reject floating operands, so exercise the same operations
+     * with GCC's generic builtins in the glibc host sanitizer build. The
+     * existing static-musl host path still omits this floating fixture. */
+#if defined(__zerocc__)
     _Atomic double bd = 1.5;
     double bold = atomic_exchange((double *)&bd, 2.5);
     atomic_store((double *)&bd, 3.5);
@@ -59,6 +58,17 @@ int main(void) {
     int bok = atomic_compare_exchange_strong((double *)&bd, &bexp, 4.5);
     ok &= bold == 1.5 && bok == 1 && bexp == 3.5 &&
           atomic_load((double *)&bd) == 4.5;
+#elif defined(__GLIBC__)
+    _Atomic double bd = 1.5;
+    double next = 2.5, bold, bexp = 3.5, loaded;
+    __atomic_exchange((double *)&bd, &next, &bold, __ATOMIC_SEQ_CST);
+    next = 3.5;
+    __atomic_store((double *)&bd, &next, __ATOMIC_SEQ_CST);
+    next = 4.5;
+    int bok = __atomic_compare_exchange((double *)&bd, &bexp, &next, 0,
+                                        __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE);
+    __atomic_load((double *)&bd, &loaded, __ATOMIC_SEQ_CST);
+    ok &= bold == 1.5 && bok == 1 && bexp == 3.5 && loaded == 4.5;
 #endif
     long long expr = (counter += 5);                  /* result value */
     ok &= (int)a == 60 && (int)b == 4 && (unsigned)u == 0xCFu &&
