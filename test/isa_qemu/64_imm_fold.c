@@ -31,8 +31,20 @@ __attribute__((noinline)) long big(long x) {
     return (long)u - 2048;
 }
 
+/* Sprint 539: unsigned compare against 0 (cmp #0 carry flag). */
+__attribute__((noinline)) long cmp0(unsigned long x) {
+    long r = 0;
+    if (x > 0) r += 1;
+    if (x <= 0) r += 2;
+    if (x >= 0) r += 4;
+    if (x < 0) r += 8;
+    if (x == 0) r += 16;
+    if (x != 0) r += 32;
+    return r;
+}
+
 int main(void) {
-    long r = f(3) + f(-100) + big(7) + big(-1);
+    long r = f(3) + f(-100) + big(7) + big(-1) + cmp0(0) + cmp0(5);
     printf("%ld\n", r);
     return 0;
 }

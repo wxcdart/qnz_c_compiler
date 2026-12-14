@@ -73,15 +73,151 @@ void aarch32_emit_lnot(ZeroCCCompiler *c, int dst_reg, int src_reg) {
 }
 
 /* =========================================================================
- * Atomic operations (placeholder)
+ * Atomic operations (Sprint 539): ldrex/strex retry loops with DMB ISH
+ * barriers (seq-cst). Widths 1/2/4; 64-bit atomics on aarch32 keep the
+ * plain load/compute/store lowering (no ldrexd pair allocation).
+ * Scratch: r9 (old/compute), r12 (strex status); both reserved.
  * ========================================================================= */
-void aarch32_emit_atomic_xadd(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
-void aarch32_emit_atomic_or(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
-void aarch32_emit_atomic_and(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
-void aarch32_emit_atomic_xor(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
-void aarch32_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)expected_reg; (void)desired_reg; (void)width; }
-void aarch32_emit_atomic_cmpxchg_bool(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)expected_reg; (void)desired_reg; (void)width; }
-void aarch32_emit_atomic_xchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) { (void)c; (void)dst_reg; (void)addr_reg; (void)val_reg; (void)width; }
+static void aarch32_emit_dmb(ZeroCCCompiler *c) {
+    if (c->tgt.is_thumb) thumb_emit_u32(c, 0xF3BF, 0x8F5B);
+    else arm32_emit_u32(c, 0xF57FF05Fu);
+}
+static void aarch32_emit_ldrex(ZeroCCCompiler *c, int dst, int addr, int width) {
+    if (c->tgt.is_thumb) {
+        if (width == 4) thumb_emit_u32(c, (uint16_t)(0xE850 | addr), (uint16_t)(dst << 12));
+        else if (width == 2) thumb_emit_u32(c, (uint16_t)(0xE8D0 | addr), (uint16_t)((dst << 12) | 0x0F5F));
+        else thumb_emit_u32(c, (uint16_t)(0xE8D0 | addr), (uint16_t)((dst << 12) | 0x0F4F));
+    } else {
+        uint32_t base = (width == 4) ? 0xE1900F9Fu : (width == 2) ? 0xE1F00F9Fu : 0xE1D00F9Fu;
+        arm32_emit_u32(c, base | ((uint32_t)addr << 16) | ((uint32_t)dst << 12));
+    }
+}
+static void aarch32_emit_strex(ZeroCCCompiler *c, int status, int src, int addr, int width) {
+    if (c->tgt.is_thumb) {
+        if (width == 4) thumb_emit_u32(c, (uint16_t)(0xE840 | addr), (uint16_t)((src << 12) | (status << 8)));
+        else if (width == 2) thumb_emit_u32(c, (uint16_t)(0xE8C0 | addr), (uint16_t)((src << 12) | 0x0F50 | status));
+        else thumb_emit_u32(c, (uint16_t)(0xE8C0 | addr), (uint16_t)((src << 12) | 0x0F40 | status));
+    } else {
+        uint32_t base = (width == 4) ? 0xE1800F90u : (width == 2) ? 0xE1E00F90u : 0xE1C00F90u;
+        arm32_emit_u32(c, base | ((uint32_t)addr << 16) | ((uint32_t)status << 12) | (uint32_t)src);
+    }
+}
+/* bne over/back `insns` 4-byte instructions from this branch. */
+static void aarch32_emit_bne_skip(ZeroCCCompiler *c, int insns) {
+    if (c->tgt.is_thumb) {
+        /* bne.n: target = pc + 4 + imm8*2; skip insns*4 bytes past pc+4 */
+        thumb_emit_u16(c, (uint16_t)(0xD100 | ((insns * 2) & 0xFF)));
+    } else {
+        /* bne: target = pc + 8 + imm24*4 */
+        int32_t imm = insns - 1;
+        arm32_emit_u32(c, ARM_COND(ARM_CC_NE) | 0x0A000000u | ((uint32_t)imm & 0xFFFFFFu));
+    }
+}
+static void aarch32_emit_dp_reg(ZeroCCCompiler *c, int opcode, int dst, int rn, int rm) {
+    if (c->tgt.is_thumb) {
+        /* Thumb-2 data processing (register): hw1 1110 1011 op4 S Rn,
+         * hw2 imm3 Rd imm2 type Rm; op4: AND=0000 ORR=0010 ADD=1000
+         * EOR=0100 SUB=1101. */
+        static const int t2op[16] = {0};
+        int op4 = (opcode == ARM_OP_ADD) ? 8 : (opcode == ARM_OP_SUB) ? 13 :
+                  (opcode == ARM_OP_AND) ? 0 : (opcode == ARM_OP_ORR) ? 2 : 4;
+        (void)t2op;
+        thumb_emit_u32(c, (uint16_t)(0xEA00 | (op4 << 5) | rn),
+                       (uint16_t)((dst << 8) | rm));
+    } else {
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(opcode) |
+                       ARM_RN(rn) | ARM_RD(dst) | ARM_RM(rm));
+    }
+}
+/* Working set: r9/r12 are allocatable temps on aarch32, so the loops
+ * push a private register set (r0-r3, r9, r12) and copy operands in:
+ * r0=addr, r1=val/expected, r2=desired, r3=old, r9=compute, r12=status.
+ * Result (old value) returns in r3, moved to dst after the pops. */
+static void aarch32_atomic_push_work(ZeroCCCompiler *c) {
+    aarch32_emit_push_reg(c, 0); aarch32_emit_push_reg(c, 1);
+    aarch32_emit_push_reg(c, 2); aarch32_emit_push_reg(c, 3);
+    aarch32_emit_push_reg(c, 9); aarch32_emit_push_reg(c, 12);
+}
+static void aarch32_atomic_pop_work(ZeroCCCompiler *c, int dst) {
+    aarch32_emit_pop_reg(c, 12); aarch32_emit_pop_reg(c, 9);
+    /* r3 holds the result; pop r3 last into a temp path: save it in
+     * r12 (already restored, caller-saved scratch by convention here
+     * only if dst != 12; if dst == 12 the pop below would clobber).
+     * Instead: pop r2,r1,r0 first (stack order r0,r1,r2,r3,r9,r12
+     * pushed; pops must reverse: 12,9,3,2,1,0). Move result to r12
+     * before popping r3, then pop 3,2,1,0 and move r12 -> dst. */
+    aarch32_emit_dp_reg(c, ARM_OP_ORR, 12, 3, 3);
+    aarch32_emit_pop_reg(c, 3); aarch32_emit_pop_reg(c, 2);
+    aarch32_emit_pop_reg(c, 1); aarch32_emit_pop_reg(c, 0);
+    if (dst != 12) aarch32_emit_dp_reg(c, ARM_OP_ORR, dst, 12, 12);
+}
+static void aarch32_emit_atomic_fetch(ZeroCCCompiler *c, int dst, int addr, int val, int width, int opcode) {
+    aarch32_atomic_push_work(c);
+    aarch32_emit_dp_reg(c, ARM_OP_ORR, 0, addr, addr);
+    aarch32_emit_dp_reg(c, ARM_OP_ORR, 1, val, val);
+    aarch32_emit_dmb(c);
+    aarch32_emit_ldrex(c, 3, 0, width);
+    aarch32_emit_dp_reg(c, opcode, 9, 3, 1);
+    aarch32_emit_strex(c, 12, 9, 0, width);
+    if (c->tgt.is_thumb) thumb_emit_u32(c, 0xF1BC, 0x0F00);
+    else aarch32_emit_cmp_zero(c, 12);
+    aarch32_emit_bne_skip(c, -5);
+    aarch32_emit_dmb(c);
+    aarch32_atomic_pop_work(c, dst);
+}
+void aarch32_emit_atomic_xadd(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
+    aarch32_emit_atomic_fetch(c, dst, addr, val, width, ARM_OP_ADD);
+}
+void aarch32_emit_atomic_or(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
+    aarch32_emit_atomic_fetch(c, dst, addr, val, width, ARM_OP_ORR);
+}
+void aarch32_emit_atomic_and(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
+    aarch32_emit_atomic_fetch(c, dst, addr, val, width, ARM_OP_AND);
+}
+void aarch32_emit_atomic_xor(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
+    aarch32_emit_atomic_fetch(c, dst, addr, val, width, ARM_OP_EOR);
+}
+void aarch32_emit_atomic_xchg(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
+    aarch32_atomic_push_work(c);
+    aarch32_emit_dp_reg(c, ARM_OP_ORR, 0, addr, addr);
+    aarch32_emit_dp_reg(c, ARM_OP_ORR, 1, val, val);
+    aarch32_emit_dmb(c);
+    aarch32_emit_ldrex(c, 3, 0, width);
+    aarch32_emit_strex(c, 12, 1, 0, width);
+    if (c->tgt.is_thumb) thumb_emit_u32(c, 0xF1BC, 0x0F00);
+    else aarch32_emit_cmp_zero(c, 12);
+    aarch32_emit_bne_skip(c, -4);
+    aarch32_emit_dmb(c);
+    aarch32_atomic_pop_work(c, dst);
+}
+void aarch32_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, int expected, int desired, int width) {
+    aarch32_atomic_push_work(c);
+    aarch32_emit_dp_reg(c, ARM_OP_ORR, 0, addr, addr);
+    aarch32_emit_dp_reg(c, ARM_OP_ORR, 1, expected, expected);
+    aarch32_emit_dp_reg(c, ARM_OP_ORR, 2, desired, desired);
+    aarch32_emit_dmb(c);
+    aarch32_emit_ldrex(c, 3, 0, width);
+    aarch32_emit_cmp(c, 3, 1);
+    aarch32_emit_bne_skip(c, 3);
+    aarch32_emit_strex(c, 12, 2, 0, width);
+    if (c->tgt.is_thumb) thumb_emit_u32(c, 0xF1BC, 0x0F00);
+    else aarch32_emit_cmp_zero(c, 12);
+    aarch32_emit_bne_skip(c, -6);
+    aarch32_emit_dmb(c);
+    aarch32_atomic_pop_work(c, dst);
+}
+void aarch32_emit_atomic_cmpxchg_bool(ZeroCCCompiler *c, int dst, int addr, int expected, int desired, int width) {
+    aarch32_emit_atomic_cmpxchg(c, dst, addr, expected, desired, width);
+    aarch32_emit_dp_reg(c, ARM_OP_EOR, dst, dst, expected);
+    if (c->tgt.is_thumb) {
+        thumb_emit_u32(c, (uint16_t)(0xF1B0 | dst), 0x0F00);
+        thumb_emit_u16(c, 0xBF0C); /* ite eq */
+        thumb_emit_u32(c, (uint16_t)(0xF04F), (uint16_t)((dst << 8) | 1));
+        thumb_emit_u32(c, (uint16_t)(0xF04F), (uint16_t)(dst << 8));
+    } else {
+        aarch32_emit_lnot(c, dst, dst);
+    }
+}
 void aarch32_emit_mfence(ZeroCCCompiler *c) {
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0xF57FF05Fu);  /* DMB ISH */
 }
@@ -92,6 +228,44 @@ void aarch32_emit_mfence(ZeroCCCompiler *c) {
 void aarch32_emit_trap(ZeroCCCompiler *c) {
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0xE7F000F0u);  /* UDF #0 */
 }
+/* Sprint 539: text twin of the atomic MC emitters. Same pushed working
+ * set as the MC path (r0=addr, r1=val/expected, r2=desired, r3=old,
+ * r9=compute, r12=status); result returns in r3. */
+void aarch32_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
+                             int val, int desired, int width, FILE *out) {
+    static int seq = 0;
+    int id = seq++;
+    const char *sz = (width == 1) ? "b" : (width == 2) ? "h" : "";
+    if (op == OP_MFENCE) { fprintf(out, "\tdmb\tish\n"); return; }
+    fprintf(out, "\tpush\t{r0}\n\tpush\t{r1}\n\tpush\t{r2}\n\tpush\t{r3}\n\tpush\t{r9}\n\tpush\t{r12}\n");
+    fprintf(out, "\tmov\tr0, r%d\n\tmov\tr1, r%d\n", addr, val);
+    if (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL)
+        fprintf(out, "\tmov\tr2, r%d\n", desired);
+    fprintf(out, "\tdmb\tish\n.Lzc_at%d:\n\tldrex%s\tr3, [r0]\n", id, sz);
+    if (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL) {
+        fprintf(out, "\tcmp\tr3, r1\n\tbne\t.Lzc_at%d_done\n\tstrex%s\tr12, r2, [r0]\n", id, sz);
+    } else if (op == OP_ATOMIC_XCHG) {
+        fprintf(out, "\tstrex%s\tr12, r1, [r0]\n", sz);
+    } else {
+        const char *mn = (op == OP_ATOMIC_XADD) ? "add" : (op == OP_ATOMIC_OR) ? "orr" :
+                         (op == OP_ATOMIC_AND) ? "and" : "eor";
+        fprintf(out, "\t%s\tr9, r3, r1\n\tstrex%s\tr12, r9, [r0]\n", mn, sz);
+    }
+    fprintf(out, "\tcmp\tr12, #0\n\tbne\t.Lzc_at%d\n", id);
+    if (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL)
+        fprintf(out, ".Lzc_at%d_done:\n", id);
+    fprintf(out, "\tdmb\tish\n\tpop\t{r12}\n\tpop\t{r9}\n\tmov\tr12, r3\n"
+                 "\tpop\t{r3}\n\tpop\t{r2}\n\tpop\t{r1}\n\tpop\t{r0}\n");
+    if (dst != 12) fprintf(out, "\tmov\tr%d, r12\n", dst);
+    if (op == OP_ATOMIC_CMPXCHG_BOOL) {
+        fprintf(out, "\teor\tr%d, r%d, r%d\n", dst, dst, val);
+        if (c->tgt.is_thumb)
+            fprintf(out, "\tcmp\tr%d, #0\n\tite\teq\n\tmoveq\tr%d, #1\n\tmovne\tr%d, #0\n", dst, dst, dst);
+        else
+            fprintf(out, "\tcmp\tr%d, #0\n\tmoveq\tr%d, #1\n\tmovne\tr%d, #0\n", dst, dst, dst);
+    }
+}
+
 void aarch32_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
     (void)c;
     fprintf(out, "\tudf #0\n");

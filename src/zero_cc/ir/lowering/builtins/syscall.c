@@ -12,6 +12,43 @@
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
+
+/* Sprint 539: float/double atomic builtins. The value operand of
+ * __atomic_exchange_n/__atomic_store_n and the desired operand of
+ * the CAS builtins arrive in an FP register, and load/exchange
+ * results must return in one; the atomic ops themselves work on
+ * the integer bit pattern. Bitcast through a fixed frame slot
+ * (same shape as atomic compound assignment in assign.c). */
+static int zc_atomic_fp_scratch(ZeroCCCompiler *c) {
+    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+    c->loc.stack_frame += 16;
+    int scratch = zc_alloc_temp(c);
+    ir_emit_lea(c, scratch, BE(c)->fp_reg, -c->loc.stack_frame);
+    return scratch;
+}
+static int zc_atomic_fp_to_bits(ZeroCCCompiler *c, int fp_temp, int width) {
+    int scratch = zc_atomic_fp_scratch(c);
+    if (width == 4) ir_emit_vstoress(c, (uint32_t)scratch, (uint32_t)fp_temp);
+    else ir_emit_vstoresd(c, (uint32_t)scratch, (uint32_t)fp_temp);
+    int bits = zc_alloc_temp(c);
+    if (width == 4) ir_emit_load_32(c, (uint32_t)bits, (uint32_t)scratch);
+    else ir_emit_deref(c, bits, scratch);
+    return bits;
+}
+static int zc_atomic_bits_to_fp(ZeroCCCompiler *c, int bits, int width) {
+    int scratch = zc_atomic_fp_scratch(c);
+    if (width == 4) ir_emit_store_32(c, (uint32_t)bits, (uint32_t)scratch);
+    else ir_emit_store_64(c, (uint32_t)bits, (uint32_t)scratch);
+    int fp = zc_alloc_temp(c);
+    if (width == 4) ir_emit_vloadss(c, (uint32_t)fp, (uint32_t)scratch);
+    else ir_emit_vloadsd(c, (uint32_t)fp, (uint32_t)scratch);
+    /* The builtin call node's semantic type is not the FP pointee
+     * type, so stamp the result temp's tag explicitly. */
+    zc_temp_tag_set(c, (uint32_t)fp,
+                    ZC_TAG_FLOAT(width == 4 ? ZC_TAGW_4 : ZC_TAGW_8));
+    return fp;
+}
+
 /* Builtin lowering (syscall and clone): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
@@ -97,6 +134,15 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 ZeroCCASTNode *a2_node = (a2 != AST_NULL) ? zero_cc_ast_get(arena, a2) : NULL;
                 int width = zc_atomic_access_width(c, a0_node);
                 int res_temp = -1;
+                /* Sprint 539: float/double pointee (width 4/8). */
+                TypeInfo *zc_pti = ast_node_get_typeinfo(c, a0_node);
+                TypeInfo *zc_base = (zc_pti && zc_pti->kind == TYPE_KIND_POINTER)
+                                    ? zc_pti->details.pointer.base : NULL;
+                bool zc_fp = zc_base && type_is_floating(zc_base) &&
+                             !zc_base->is_float128 &&
+                             ((width == 4 && type_size(zc_base) == 4) ||
+                              (width == 8 && type_size(zc_base) == 8));
+                bool zc_fp_result = false;
 
                 if (kind == ZC_AT_FENCE) {
                     /* __sync_synchronize / __atomic_thread_fence: x86-64 TSO
@@ -119,9 +165,14 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         else if (width == 2) ir_emit_load_16(c, res_temp, ptr_temp);
                         else if (width == 8) ir_emit_deref(c, res_temp, ptr_temp);
                         else ir_emit_load_32(c, res_temp, ptr_temp);
-                        TypeInfo *pti = ast_node_get_typeinfo(c, a0_node);
-                        if (pti && pti->kind == TYPE_KIND_POINTER && pti->details.pointer.base) {
-                            lower_extend_narrow(c, res_temp, pti->details.pointer.base);
+                        if (zc_fp) {
+                            res_temp = zc_atomic_bits_to_fp(c, res_temp, width);
+                            zc_fp_result = true;
+                        } else {
+                            TypeInfo *pti = ast_node_get_typeinfo(c, a0_node);
+                            if (pti && pti->kind == TYPE_KIND_POINTER && pti->details.pointer.base) {
+                                lower_extend_narrow(c, res_temp, pti->details.pointer.base);
+                            }
                         }
                         break;
                     }
@@ -132,9 +183,14 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                          * xchg returns the old value (exchange semantics);
                          * store discards it (returned as a dead temp). */
                         int val_temp = lower_expr(c, arena, a1);
-                        zc_atomic_extend_value(c, val_temp, a1_node, ast_node_get_typeinfo(c, a1_node));
+                        if (zc_fp) val_temp = zc_atomic_fp_to_bits(c, val_temp, width);
+                        else zc_atomic_extend_value(c, val_temp, a1_node, ast_node_get_typeinfo(c, a1_node));
                         res_temp = zc_alloc_temp(c);
                         ir_emit_atomic_xchg(c, res_temp, ptr_temp, val_temp, width);
+                        if (zc_fp && kind == ZC_AT_EXCHANGE) {
+                            res_temp = zc_atomic_bits_to_fp(c, res_temp, width);
+                            zc_fp_result = true;
+                        }
                         break;
                     }
                     case ZC_AT_STORE_0: {
@@ -199,19 +255,33 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     case ZC_AT_CAS_OLD: {
                         /* __sync_val_compare_and_swap(ptr, expected, desired) */
                         int exp_temp = lower_expr(c, arena, a1);
-                        zc_atomic_extend_value(c, exp_temp, a1_node, ast_node_get_typeinfo(c, a1_node));
                         int des_temp = lower_expr(c, arena, a2);
-                        zc_atomic_extend_value(c, des_temp, a2_node, ast_node_get_typeinfo(c, a2_node));
+                        if (zc_fp) {
+                            exp_temp = zc_atomic_fp_to_bits(c, exp_temp, width);
+                            des_temp = zc_atomic_fp_to_bits(c, des_temp, width);
+                        } else {
+                            zc_atomic_extend_value(c, exp_temp, a1_node, ast_node_get_typeinfo(c, a1_node));
+                            zc_atomic_extend_value(c, des_temp, a2_node, ast_node_get_typeinfo(c, a2_node));
+                        }
                         res_temp = zc_alloc_temp(c);
                         ir_emit_atomic_cmpxchg(c, res_temp, ptr_temp, exp_temp, des_temp, width);
+                        if (zc_fp) {
+                            res_temp = zc_atomic_bits_to_fp(c, res_temp, width);
+                            zc_fp_result = true;
+                        }
                         break;
                     }
                     case ZC_AT_CAS_BOOL_SYNC: {
                         /* __sync_bool_compare_and_swap(ptr, expected, desired) */
                         int exp_temp = lower_expr(c, arena, a1);
-                        zc_atomic_extend_value(c, exp_temp, a1_node, ast_node_get_typeinfo(c, a1_node));
                         int des_temp = lower_expr(c, arena, a2);
-                        zc_atomic_extend_value(c, des_temp, a2_node, ast_node_get_typeinfo(c, a2_node));
+                        if (zc_fp) {
+                            exp_temp = zc_atomic_fp_to_bits(c, exp_temp, width);
+                            des_temp = zc_atomic_fp_to_bits(c, des_temp, width);
+                        } else {
+                            zc_atomic_extend_value(c, exp_temp, a1_node, ast_node_get_typeinfo(c, a1_node));
+                            zc_atomic_extend_value(c, des_temp, a2_node, ast_node_get_typeinfo(c, a2_node));
+                        }
                         res_temp = zc_alloc_temp(c);
                         ir_emit_atomic_cmpxchg_bool(c, res_temp, ptr_temp, exp_temp, des_temp, width);
                         break;
@@ -229,7 +299,8 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             lower_extend_narrow(c, exp_temp, epti->details.pointer.base);
                         }
                         int des_temp = lower_expr(c, arena, a2);
-                        zc_atomic_extend_value(c, des_temp, a2_node, ast_node_get_typeinfo(c, a2_node));
+                        if (zc_fp) des_temp = zc_atomic_fp_to_bits(c, des_temp, width);
+                        else zc_atomic_extend_value(c, des_temp, a2_node, ast_node_get_typeinfo(c, a2_node));
                         int actual_old = zc_alloc_temp(c);
                         ir_emit_atomic_cmpxchg(c, actual_old, ptr_temp, exp_temp, des_temp, width);
                         if (width == 1) ir_emit_store_byte(c, actual_old, exp_ptr_temp);
@@ -266,7 +337,7 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         break;
                     }
                 }
-                c->expr.is_float = 0;
+                c->expr.is_float = zc_fp_result ? 1 : 0;
                 *out_temp = res_temp;
                 return true;
             }

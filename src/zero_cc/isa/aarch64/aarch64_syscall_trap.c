@@ -19,6 +19,40 @@ void aarch64_emit_trap(ZeroCCCompiler *c) {
     arm64_emit_u32(c, 0xD4200000);
 }
 
+/* Sprint 539: text twin of the atomic MC emitters (ldaxr/stlxr loops). */
+void aarch64_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
+                             int val, int desired, int width, FILE *out) {
+    (void)c;
+    static int seq = 0;
+    int id = seq++;
+    const char *sz = (width == 1) ? "b" : (width == 2) ? "h" : "";
+    char d[8], a[8], v[8], de[8];
+    snprintf(d, sizeof d, "%c%d", width == 8 ? 'x' : 'w', dst);
+    snprintf(a, sizeof a, "x%d", addr);
+    snprintf(v, sizeof v, "%c%d", width == 8 ? 'x' : 'w', val);
+    snprintf(de, sizeof de, "%c%d", width == 8 ? 'x' : 'w', desired);
+    if (op == OP_MFENCE) { fprintf(out, "\tdmb\tish\n"); return; }
+    if (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL) {
+        if (dst == addr) { fprintf(out, "\tmov\tx15, %s\n", a); snprintf(a, sizeof a, "x15"); }
+        if (dst == desired) { fprintf(out, "\tmov\t%c18, %s\n", width == 8 ? 'x' : 'w', de); snprintf(de, sizeof de, "%c18", width == 8 ? 'x' : 'w'); }
+        if (dst == val) { fprintf(out, "\tmov\t%c17, %s\n", width == 8 ? 'x' : 'w', v); snprintf(v, sizeof v, "%c17", width == 8 ? 'x' : 'w'); }
+        fprintf(out, ".Lzc_at%d:\n\tldxr%s\t%s, [%s]\n\tcmp\t%s, %s\n\tb.ne\t.Lzc_at%d_done\n"
+                     "\tstxr%s\tw16, %s, [%s]\n\tcbnz\tw16, .Lzc_at%d\n.Lzc_at%d_done:\n",
+                id, sz, d, a, d, v, id, sz, de, a, id, id);
+        if (op == OP_ATOMIC_CMPXCHG_BOOL)
+            fprintf(out, "\tcmp\t%s, %s\n\tcset\t%s, eq\n", d, v, d);
+        return;
+    }
+    if (dst == addr) { fprintf(out, "\tmov\tx15, %s\n", a); snprintf(a, sizeof a, "x15"); }
+    if (dst == val) { fprintf(out, "\tmov\t%c18, %s\n", width == 8 ? 'x' : 'w', v); snprintf(v, sizeof v, "%c18", width == 8 ? 'x' : 'w'); }
+    const char *mn = (op == OP_ATOMIC_XADD) ? "add" : (op == OP_ATOMIC_OR) ? "orr" :
+                     (op == OP_ATOMIC_AND) ? "and" : (op == OP_ATOMIC_XOR) ? "eor" : NULL;
+    fprintf(out, ".Lzc_at%d:\n\tldaxr%s\t%s, [%s]\n", id, sz, d, a);
+    if (mn) fprintf(out, "\t%s\t%c16, %s, %s\n", mn, width == 8 ? 'x' : 'w', d, v);
+    fprintf(out, "\tstlxr%s\tw17, %s, [%s]\n\tcbnz\tw17, .Lzc_at%d\n",
+            sz, mn ? (width == 8 ? "x16" : "w16") : v, a, id);
+}
+
 void aarch64_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
     (void)c;
     fprintf(out, "\tbrk #0\n");

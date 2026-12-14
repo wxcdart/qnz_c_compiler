@@ -15,6 +15,31 @@
 
 /* Sprint 377: atomics, fences, trap, semihosting, syscall and clone. */
 
+
+/* Sprint 539: cmpxchg carries its expected operand in imm64, outside
+ * the generic src1/src2 spill reloads in mc.c. A spilled expected
+ * temp must be reloaded here into a reserved register the backend
+ * cmpxchg sequence never clobbers before reading it: rax (the
+ * implicit comparand; addr/desired rax aliases are guarded to
+ * r10/r11 first), x17 (guard is x15, status w16), r8 (outside the
+ * r0-r7 pool and the pushed working set), t4 (guard t6, status t5). */
+static int zc_atomic_expected_reg(ZeroCCCompiler *c, MCEmitCtx *m) {
+    const Instr *instr = m->instr;
+    uint32_t exp_t = (uint32_t)instr->imm64;
+    if (exp_t == TEMP_NONE) return BE(c)->fp_reg;
+    int spill = regalloc_get_spill_slot_for_temp(&c->regalloc, (int)exp_t);
+    if (spill < 0)
+        return regalloc_get_reg_for_temp(&c->regalloc, (int)exp_t);
+    int reg = BE(c)->isa == ISA_X86_64 ? 0 :
+              BE(c)->isa == ISA_AARCH64 ? 17 :
+              BE(c)->isa == ISA_AARCH32 ? 8 : 29;
+    int32_t off = m->spill_base_offset + (spill + 1) * 8;
+    if (BE(c)->core.emit_load)
+        BE(c)->core.emit_load(c, reg, zero_cc_frame_base_reg(c),
+                              zero_cc_frame_disp(c, -off));
+    return reg;
+}
+
 int zc_mc_emit_atomic(ZeroCCCompiler *c, MCEmitCtx *m) {
     const Instr *instr = m->instr;
     int phys_dst = m->phys_dst;
@@ -29,8 +54,7 @@ int zc_mc_emit_atomic(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_ATOMIC_CMPXCHG: {
-                uint32_t exp_t = (uint32_t)instr->imm64;
-                int phys_expected = (exp_t == TEMP_NONE) ? BE(c)->fp_reg : regalloc_get_reg_for_temp(&c->regalloc, (int)exp_t);
+                int phys_expected = zc_atomic_expected_reg(c, m);
                 if (BE(c)->core.emit_atomic_cmpxchg) {
                     BE(c)->core.emit_atomic_cmpxchg(c, phys_dst, phys_src1, phys_expected, phys_src2, instr->imm ? instr->imm : 4);
                 }
@@ -38,8 +62,7 @@ int zc_mc_emit_atomic(ZeroCCCompiler *c, MCEmitCtx *m) {
             }
 
             case OP_ATOMIC_CMPXCHG_BOOL: {
-                uint32_t exp_t = (uint32_t)instr->imm64;
-                int phys_expected = (exp_t == TEMP_NONE) ? BE(c)->fp_reg : regalloc_get_reg_for_temp(&c->regalloc, (int)exp_t);
+                int phys_expected = zc_atomic_expected_reg(c, m);
                 if (BE(c)->core.emit_atomic_cmpxchg_bool) {
                     BE(c)->core.emit_atomic_cmpxchg_bool(c, phys_dst, phys_src1, phys_expected, phys_src2, instr->imm ? instr->imm : 4);
                 }

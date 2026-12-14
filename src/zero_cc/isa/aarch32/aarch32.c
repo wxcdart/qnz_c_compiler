@@ -1232,6 +1232,7 @@ void aarch32_init_backend(void) {
 
     aarch32_backend.core.emit_trap = aarch32_emit_trap;
     aarch32_backend.core.emit_trap_asm = aarch32_emit_trap_asm;
+    aarch32_backend.core.emit_atomic_asm = aarch32_emit_atomic_asm;
     aarch32_backend.core.emit_semihosting = aarch32_emit_semihosting;
     aarch32_backend.core.emit_semihosting_asm = aarch32_emit_semihosting_asm;
     aarch32_backend.core.emit_ovf_trap = aarch32_emit_ovf_trap;

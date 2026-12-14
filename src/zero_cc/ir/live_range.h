@@ -402,6 +402,16 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
                 regalloc_add_interval(ra, VREG_0, i, i, REG_CLASS_GPR);
                 regalloc_add_interval(ra, VREG_2, i, i, REG_CLASS_GPR);
             }
+            /* Sprint 539: lock cmpxchg implicitly reads/writes RAX
+             * (expected in, actual out). Without a fixed interval
+             * the allocator may keep a temp live across the CAS in
+             * RAX (e.g. the address temp of a compound-assignment
+             * retry loop at -O2), and the retry dereferences the
+             * actual value as a pointer. */
+            if (ins && (ins->op == OP_ATOMIC_CMPXCHG ||
+                        ins->op == OP_ATOMIC_CMPXCHG_BOOL)) {
+                regalloc_add_interval(ra, VREG_0, i, i, REG_CLASS_GPR);
+            }
         }
     }
 

@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include "zero_cc/ir/lowering/internal.h"
 
+bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, ZeroCCASTNode *left_node, int *res);
 bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res);
 bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res);
 bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res);

@@ -1096,6 +1096,7 @@ ZeroCCISABackend x86_64_backend = {  /* writable: ASM emit pointers are filled i
     .core.emit_atomic_cmpxchg_bool = x86_emit_atomic_cmpxchg_bool,
     .core.emit_atomic_xchg = x86_emit_atomic_xchg,
     .core.emit_mfence = x86_emit_mfence,
+    .core.emit_atomic_asm = x86_emit_atomic_asm,
     .core.emit_trap = x86_emit_trap,
     .core.emit_trap_asm = x86_emit_trap_asm,
     .core.emit_semihosting = x86_emit_semihosting,

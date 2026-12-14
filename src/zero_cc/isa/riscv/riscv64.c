@@ -1126,6 +1126,10 @@ static void riscv64_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg)
 /* atomic_cmpxchg dst, addr, expected, desired, width - atomic compare and swap */
 static void riscv64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, int expected, int desired, int width) {
     uint32_t f3 = (width == 8) ? 3 : 2;
+    /* Sprint 539: lr into dst clobbers operands sharing dst's register. */
+    if (dst == addr) { riscv64_emit_mov_reg(c, RV64_T6, addr); addr = RV64_T6; }
+    if (dst == desired) { riscv64_emit_mov_reg(c, RV64_T6, desired); desired = RV64_T6; }
+    if (dst == expected) { riscv64_emit_mov_reg(c, RV64_T6, expected); expected = RV64_T6; }
     /* 1: lr.w.aq / lr.d.aq dst, (addr) */
     riscv_emit_u32(c, 0x1400002F | (f3 << 12) | ((RV_REG(addr) & 0x1F) << 15) | ((RV_REG(dst) & 0x1F) << 7));
     /* bne dst, expected, 2f (+12 bytes) */
@@ -1388,6 +1392,7 @@ ZeroCCISABackend riscv64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_mfence = riscv64_emit_mfence,
     .core.emit_trap = riscv64_emit_trap,
     .core.emit_trap_asm = riscv64_emit_trap_asm,
+    .core.emit_atomic_asm = riscv64_emit_atomic_asm,
     .core.emit_semihosting = riscv_emit_semihosting,
     .core.emit_semihosting_asm = riscv_emit_semihosting_asm,
     .core.emit_ovf_trap = riscv64_emit_ovf_trap,

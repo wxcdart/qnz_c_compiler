@@ -111,6 +111,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/lowering/builtins/helpers.o \
 	src/zero_cc/ir/lowering/varargs.o \
 	src/zero_cc/ir/lowering/assign/assign.o \
+	src/zero_cc/ir/lowering/assign/atomic_compound.o \
 	src/zero_cc/ir/lowering/assign/fp_compound.o \
 	src/zero_cc/ir/lowering/assign/wide_scalar.o \
 	src/zero_cc/ir/lowering/assign/i64_vm_complex.o \
@@ -508,6 +509,8 @@ $(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonloca
 ZC_DFP_TEST_CC ?= $(ZC_DFP_CC)
 ZC_TEST_CC = $(ZC_CC)
 $(TEST_BIN_DIR)/jit/vector_member_test: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
+# Sprint 539: host-compiled _Atomic float/double compound needs libatomic.
+$(TEST_BIN_DIR)/jit/atomic_compound_rmw: private LDFLAGS += -latomic
 $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
 	$(ZC_TEST_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@

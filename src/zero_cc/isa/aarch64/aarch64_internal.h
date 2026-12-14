@@ -165,6 +165,7 @@ void aarch64_emit_mov128_imm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
 void aarch64_emit_mfence(ZeroCCCompiler *c);
 void aarch64_emit_trap(ZeroCCCompiler *c);
 void aarch64_emit_trap_asm(ZeroCCCompiler *c, FILE *out);
+void aarch64_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr, int val, int desired, int width, FILE *out);
 void aarch64_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg);
 void aarch64_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out);
 void aarch64_emit_san_report_block(ZeroCCCompiler *c, int res, int width, int op);

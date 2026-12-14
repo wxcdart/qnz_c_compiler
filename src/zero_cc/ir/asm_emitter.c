@@ -1198,6 +1198,28 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             return;
 
+        /* Atomics (Sprint 539): text twin of mc/atomic.c */
+        case OP_ATOMIC_XADD: case OP_ATOMIC_OR: case OP_ATOMIC_AND:
+        case OP_ATOMIC_XOR: case OP_ATOMIC_XCHG: case OP_ATOMIC_CMPXCHG:
+        case OP_ATOMIC_CMPXCHG_BOOL: case OP_MFENCE: {
+            if (BE(c)->core.emit_atomic_asm) {
+                int expected = phys_src2;
+                if (instr->op == OP_ATOMIC_CMPXCHG || instr->op == OP_ATOMIC_CMPXCHG_BOOL) {
+                    uint32_t exp_t = (uint32_t)instr->imm64;
+                    if (exp_t == TEMP_NONE) expected = BE(c)->fp_reg;
+                    else if (regalloc_get_spill_slot_for_temp(&c->regalloc, (int)exp_t) >= 0)
+                        expected = BE(c)->isa == ISA_X86_64 ? 0 :
+                                   BE(c)->isa == ISA_AARCH64 ? 17 :
+                                   BE(c)->isa == ISA_AARCH32 ? 8 : 29;
+                    else expected = regalloc_get_reg_for_temp(&c->regalloc, (int)exp_t);
+                }
+                BE(c)->core.emit_atomic_asm(c, instr->op, phys_dst, phys_src1,
+                                            expected, phys_src2,
+                                            instr->imm ? instr->imm : 4, out);
+            }
+            return;
+        }
+
         /* VLA */
         case OP_VLA_ALLOC:
             c->lowering.vla.cur_sp_slot_disp = instr->imm;
@@ -3085,6 +3107,24 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
             phys_dst = BE(c)->fp_scratch_reg1;
         } else {
             phys_dst = BE(c)->scratch_reg1;
+        }
+    }
+
+    /* Sprint 539: cmpxchg expected operand rides in imm64, outside
+     * the src1/src2 spill reloads; reload a spilled expected into
+     * the reserved register the atomic asm sequence preserves
+     * (rax/x17/r8/t4, mirroring mc/atomic.c). */
+    if (instr->op == OP_ATOMIC_CMPXCHG || instr->op == OP_ATOMIC_CMPXCHG_BOOL) {
+        uint32_t exp_t = (uint32_t)instr->imm64;
+        int spill_exp = (exp_t == TEMP_NONE) ? -1
+            : regalloc_get_spill_slot_for_temp(&c->regalloc, (int)exp_t);
+        if (spill_exp >= 0 && BE(c)->core.emit_load_asm) {
+            int reg = BE(c)->isa == ISA_X86_64 ? 0 :
+                      BE(c)->isa == ISA_AARCH64 ? 17 :
+                      BE(c)->isa == ISA_AARCH32 ? 8 : 29;
+            int32_t slot_off = spill_base_offset + (spill_exp + 1) * 8;
+            BE(c)->core.emit_load_asm(c, reg, zero_cc_frame_base_reg(c),
+                                      zero_cc_frame_disp(c, -slot_off), out);
         }
     }
 

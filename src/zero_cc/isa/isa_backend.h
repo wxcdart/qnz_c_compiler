@@ -319,6 +319,11 @@ typedef struct {
     void (*emit_atomic_cmpxchg_bool)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width);
     void (*emit_atomic_xchg)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
     void (*emit_mfence)(ZeroCCCompiler *c);
+    /* Sprint 539: text-twin atomic emission. op is the IR opcode
+     * (OP_ATOMIC_* / OP_MFENCE); val is val/expected, desired only for
+     * cmpxchg forms. NULL leaves the op unemitted (pre-539 behavior). */
+    void (*emit_atomic_asm)(ZeroCCCompiler *c, int op, int dst_reg, int addr_reg,
+                            int val_reg, int desired_reg, int width, FILE *out);
     /* __builtin_trap / __builtin_unreachable: emit the target's trap
      * instruction (x86-64 ud2, AArch64 brk #0, RISC-V unimp). */
     void (*emit_trap)(ZeroCCCompiler *c);

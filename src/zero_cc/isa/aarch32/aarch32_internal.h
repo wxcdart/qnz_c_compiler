@@ -250,6 +250,7 @@ void aarch32_emit_atomic_xchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int 
 void aarch32_emit_mfence(ZeroCCCompiler *c);
 void aarch32_emit_trap(ZeroCCCompiler *c);
 void aarch32_emit_trap_asm(ZeroCCCompiler *c, FILE *out);
+void aarch32_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr, int val, int desired, int width, FILE *out);
 void aarch32_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg);
 void aarch32_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out);
 void aarch32_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b, int width, int op);

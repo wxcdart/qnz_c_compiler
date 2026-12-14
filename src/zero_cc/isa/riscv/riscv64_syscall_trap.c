@@ -128,6 +128,30 @@ void riscv64_emit_trap(ZeroCCCompiler *c) {
     riscv_emit_u32(c, 0xC0001073);
 }
 
+/* Sprint 539: text twin of the atomic MC emitters (AMO / lr-sc). */
+void riscv64_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
+                             int val, int desired, int width, FILE *out) {
+    static int seq = 0;
+    int id = seq++;
+    const char *w = (width == 8) ? "d" : "w";
+    if (op == OP_MFENCE) { fprintf(out, "\tfence\trw, rw\n"); return; }
+    if (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL) {
+        if (dst == addr) { fprintf(out, "\tmv\tt6, x%d\n", addr); addr = 31; }
+        if (dst == desired) { fprintf(out, "\tmv\tt6, x%d\n", desired); desired = 31; }
+        if (dst == val) { fprintf(out, "\tmv\tt6, x%d\n", val); val = 31; }
+        fprintf(out, ".Lzc_at%d:\n\tlr.%s.aq\tx%d, (x%d)\n\tbne\tx%d, x%d, .Lzc_at%d_done\n"
+                     "\tsc.%s.rl\tt5, x%d, (x%d)\n\tbnez\tt5, .Lzc_at%d\n.Lzc_at%d_done:\n",
+                id, w, dst, addr, dst, val, id, w, desired, addr, id, id);
+        if (op == OP_ATOMIC_CMPXCHG_BOOL)
+            fprintf(out, "\txor\tx%d, x%d, x%d\n\tsltiu\tx%d, x%d, 1\n", dst, dst, val, dst, dst);
+        return;
+    }
+    const char *mn = (op == OP_ATOMIC_XADD) ? "amoadd" : (op == OP_ATOMIC_OR) ? "amoor" :
+                     (op == OP_ATOMIC_AND) ? "amoand" : (op == OP_ATOMIC_XOR) ? "amoxor" : "amoswap";
+    fprintf(out, "\t%s.%s.aqrl\tx%d, x%d, (x%d)\n", mn, w, dst, val, addr);
+    (void)c;
+}
+
 void riscv64_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
     (void)c;
     fprintf(out, "\tunimp\n");

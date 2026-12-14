@@ -311,6 +311,44 @@ void x86_emit_trap(ZeroCCCompiler *c) {
     me_emit_u8(c, 0x0B);
 }
 
+/* Sprint 539: text twin of the atomic MC emitters above. */
+void x86_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
+                         int val, int desired, int width, FILE *out) {
+    (void)c;
+    static const char *n64[16] = {"rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi","r8","r9","r10","r11","r12","r13","r14","r15"};
+    static const char *n32[16] = {"eax","ecx","edx","ebx","esp","ebp","esi","edi","r8d","r9d","r10d","r11d","r12d","r13d","r14d","r15d"};
+    static const char *n16[16] = {"ax","cx","dx","bx","sp","bp","si","di","r8w","r9w","r10w","r11w","r12w","r13w","r14w","r15w"};
+    static const char *n8[16]  = {"al","cl","dl","bl","spl","bpl","sil","dil","r8b","r9b","r10b","r11b","r12b","r13b","r14b","r15b"};
+    const char **names = (width == 1) ? n8 : (width == 2) ? n16 : (width == 4) ? n32 : n64;
+    const char *sfx = (width == 1) ? "b" : (width == 2) ? "w" : (width == 4) ? "l" : "q";
+    if (op == OP_MFENCE) { fprintf(out, "\tmfence\n"); return; }
+    if (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL) {
+        if (addr == 0) { fprintf(out, "\tmovq\t%%rax, %%r10\n"); addr = 10; }
+        if (desired == 0) { fprintf(out, "\tmovq\t%%rax, %%r11\n"); desired = 11; }
+        if (val != 0) fprintf(out, "\tmovq\t%%%s, %%rax\n", n64[val & 15]);
+        fprintf(out, "\tlock cmpxchg%s\t%%%s, (%%%s)\n", sfx, names[desired & 15], n64[addr & 15]);
+        if (op == OP_ATOMIC_CMPXCHG_BOOL) {
+            fprintf(out, "\tsete\t%%al\n\tmovzbq\t%%al, %%%s\n", n64[dst & 15]);
+        } else if (width == 1) {
+            fprintf(out, "\tmovzbq\t%%al, %%%s\n", n64[dst & 15]);
+        } else if (dst != 0) {
+            fprintf(out, "\tmovq\t%%rax, %%%s\n", n64[dst & 15]);
+        }
+        return;
+    }
+    const char *mn = (op == OP_ATOMIC_XADD) ? "xadd" : (op == OP_ATOMIC_OR) ? "or" :
+                     (op == OP_ATOMIC_AND) ? "and" : (op == OP_ATOMIC_XOR) ? "xor" : "xchg";
+    if (op == OP_ATOMIC_OR || op == OP_ATOMIC_AND || op == OP_ATOMIC_XOR) {
+        /* Pre-update snapshot into dst, mirroring the MC emitter. */
+        fprintf(out, "\tmov%s\t(%%%s), %%%s\n", sfx, n64[addr & 15], names[dst & 15]);
+    }
+    fprintf(out, "\tlock %s%s\t%%%s, (%%%s)\n", mn, sfx, names[val & 15], n64[addr & 15]);
+    if (op == OP_ATOMIC_XADD || op == OP_ATOMIC_XCHG) {
+        if (width == 1) fprintf(out, "\tmovzbq\t%%%s, %%%s\n", n8[val & 15], n64[dst & 15]);
+        else if (dst != val) fprintf(out, "\tmovq\t%%%s, %%%s\n", n64[val & 15], n64[dst & 15]);
+    }
+}
+
 void x86_emit_trap_asm(ZeroCCCompiler *c, FILE *out) {
     (void)c;
     fprintf(out, "\tud2\n");

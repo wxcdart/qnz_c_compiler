@@ -54,6 +54,7 @@ void riscv_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_temps);
 void riscv64_emit_mfence(ZeroCCCompiler *c);
 void riscv64_emit_trap(ZeroCCCompiler *c);
 void riscv64_emit_trap_asm(ZeroCCCompiler *c, FILE *out);
+void riscv64_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr, int val, int desired, int width, FILE *out);
 void riscv_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg);
 void riscv_emit_semihosting_asm(ZeroCCCompiler *c, int dst, int op_reg, int arg_reg, FILE *out);
 void riscv64_emit_ovf_trap(ZeroCCCompiler *c, int res, int a, int b,

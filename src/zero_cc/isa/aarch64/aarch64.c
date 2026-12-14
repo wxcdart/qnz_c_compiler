@@ -305,8 +305,12 @@ static bool aarch64_logical_imm(uint64_t v, uint32_t *enc) {
  * flag_base selects ADDS/SUBS (CMP) over ADD/SUB. */
 static bool aarch64_addsub_imm(int64_t delta, int flag_base, uint32_t *enc) {
     int64_t v = delta >= 0 ? delta : -delta;
-    uint32_t base = delta >= 0 ? (flag_base ? 0xB1000000u : 0x91000000u)
-                               : (flag_base ? 0xF1000000u : 0xD1000000u);
+    /* Sprint 539: cmp #0 must be SUBS, not ADDS (cmn #0): x + 0
+     * clears C while x - 0 sets it, inverting unsigned conditions
+     * (broke sve_test cb > 0 at -O1+ in CI after Sprint 538). */
+    uint32_t base = delta > 0 ? (flag_base ? 0xB1000000u : 0x91000000u)
+                    : delta < 0 ? (flag_base ? 0xF1000000u : 0xD1000000u)
+                    : (flag_base ? 0xF1000000u : 0x91000000u);
     if (v <= 4095) {
         *enc = base | ((uint32_t)v << 10);
         return true;
@@ -683,8 +687,22 @@ static void aarch64_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg)
 }
 
 /* atomic_cmpxchg - atomic compare and exchange */
+static uint32_t aarch64_atomic_sz(int width) {
+    /* LDXR/STXR size field (bits 31-30): 00 byte, 01 half, 10 word, 11 dword. */
+    return (uint32_t)(width == 8 ? 3 : width == 4 ? 2 : width == 2 ? 1 : 0) << 30;
+}
+
 static void aarch64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, int expected, int desired, int width) {
-    uint32_t sz = (width == 8) ? 0x40000000 : 0;
+    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u; /* bases carry size=10 */
+    /* Sprint 539: ldxr into dst clobbers any operand sharing dst's
+     * register (regalloc may reuse it for desired/expected/addr);
+     * each operand gets a distinct reserved guard (x15/x18/x17:
+     * status is w16, a spilled expected reloads into x17). */
+    if (dst == desired || dst == expected || dst == addr) {
+        if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
+        if (dst == desired) { aarch64_emit_mov_reg(c, 18, desired); desired = 18; }
+        if (dst == expected) { aarch64_emit_mov_reg(c, 17, expected); expected = 17; }
+    }
     /* 1: ldxr dst, [addr] */
     arm64_emit_u32(c, 0x885F7C00 | sz | (addr << 5) | dst);
     /* cmp dst, expected */
@@ -704,7 +722,9 @@ static void aarch64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, in
 
 /* atomic_xadd - atomic add and return old value */
 static void aarch64_emit_atomic_xadd(ZeroCCCompiler *c, int dst, int addr, int value, int width) {
-    uint32_t sz = (width == 8) ? 0x40000000 : 0;
+    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
+    if (dst == value) { aarch64_emit_mov_reg(c, 18, value); value = 18; }
     /* 1: ldaxr dst, [addr] */
     arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
     /* add x16/w16, dst, value */
@@ -721,7 +741,9 @@ static void aarch64_emit_atomic_xadd(ZeroCCCompiler *c, int dst, int addr, int v
 
 /* atomic_xchg - atomic exchange */
 static void aarch64_emit_atomic_xchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) {
-    uint32_t sz = (width == 8) ? 0x40000000 : 0;
+    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    if (dst_reg == addr_reg) { aarch64_emit_mov_reg(c, 15, addr_reg); addr_reg = 15; }
+    if (dst_reg == val_reg) { aarch64_emit_mov_reg(c, 18, val_reg); val_reg = 18; }
     /* 1: ldaxr dst, [addr] */
     arm64_emit_u32(c, 0x885FFC00 | sz | (addr_reg << 5) | dst_reg);
     /* stlxr w16, val, [addr] */
@@ -731,24 +753,45 @@ static void aarch64_emit_atomic_xchg(ZeroCCCompiler *c, int dst_reg, int addr_re
 }
 
 static void aarch64_emit_atomic_or(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
-    (void)width;
-    arm64_emit_u32(c, 0x885F7C00 | ((addr & 0x1F) << 5) | (dst & 0x1F));
-    arm64_emit_u32(c, 0xAA000000 | ((val & 0x1F) << 16) | ((dst & 0x1F) << 5) | 16);
-    arm64_emit_u32(c, 0x881F7C00 | ((addr & 0x1F) << 5) | 16);
+    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
+    if (dst == val) { aarch64_emit_mov_reg(c, 18, val); val = 18; }
+    /* 1: ldaxr dst, [addr] */
+    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
+    /* op x16/w16, dst, val */
+    arm64_emit_u32(c, (width == 8 ? 0xAA000000 : 0xAA000000 & 0x7FFFFFFFu) | (val << 16) | (dst << 5) | 16);
+    /* stlxr w17, w16/x16, [addr] */
+    arm64_emit_u32(c, 0x8811FC00 | sz | (addr << 5) | 16);
+    /* cbnz w17, 1b */
+    arm64_emit_u32(c, 0x35FFFFB1);
 }
 
 static void aarch64_emit_atomic_and(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
-    (void)width;
-    arm64_emit_u32(c, 0x885F7C00 | ((addr & 0x1F) << 5) | (dst & 0x1F));
-    arm64_emit_u32(c, 0x8A000000 | ((val & 0x1F) << 16) | ((dst & 0x1F) << 5) | 16);
-    arm64_emit_u32(c, 0x881F7C00 | ((addr & 0x1F) << 5) | 16);
+    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
+    if (dst == val) { aarch64_emit_mov_reg(c, 18, val); val = 18; }
+    /* 1: ldaxr dst, [addr] */
+    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
+    /* op x16/w16, dst, val */
+    arm64_emit_u32(c, (width == 8 ? 0x8A000000 : 0x8A000000 & 0x7FFFFFFFu) | (val << 16) | (dst << 5) | 16);
+    /* stlxr w17, w16/x16, [addr] */
+    arm64_emit_u32(c, 0x8811FC00 | sz | (addr << 5) | 16);
+    /* cbnz w17, 1b */
+    arm64_emit_u32(c, 0x35FFFFB1);
 }
 
 static void aarch64_emit_atomic_xor(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
-    (void)width;
-    arm64_emit_u32(c, 0x885F7C00 | ((addr & 0x1F) << 5) | (dst & 0x1F));
-    arm64_emit_u32(c, 0xCA000000 | ((val & 0x1F) << 16) | ((dst & 0x1F) << 5) | 16);
-    arm64_emit_u32(c, 0x881F7C00 | ((addr & 0x1F) << 5) | 16);
+    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
+    if (dst == val) { aarch64_emit_mov_reg(c, 18, val); val = 18; }
+    /* 1: ldaxr dst, [addr] */
+    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
+    /* op x16/w16, dst, val */
+    arm64_emit_u32(c, (width == 8 ? 0xCA000000 : 0xCA000000 & 0x7FFFFFFFu) | (val << 16) | (dst << 5) | 16);
+    /* stlxr w17, w16/x16, [addr] */
+    arm64_emit_u32(c, 0x8811FC00 | sz | (addr << 5) | 16);
+    /* cbnz w17, 1b */
+    arm64_emit_u32(c, 0x35FFFFB1);
 }
 
 static void aarch64_emit_atomic_cmpxchg_bool(ZeroCCCompiler *c, int dst, int addr, int expected, int desired, int width) {
@@ -1459,6 +1502,7 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_mfence = aarch64_emit_mfence,
     .core.emit_trap = aarch64_emit_trap,
     .core.emit_trap_asm = aarch64_emit_trap_asm,
+    .core.emit_atomic_asm = aarch64_emit_atomic_asm,
     .core.emit_semihosting = aarch64_emit_semihosting,
     .core.emit_semihosting_asm = aarch64_emit_semihosting_asm,
     .core.emit_ovf_trap = aarch64_emit_ovf_trap,

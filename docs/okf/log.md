@@ -2827,3 +2827,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `isa-backends.md`
 - Sprint 538: S-D part 2 non-x86 immediates — imm-fold gated by per-backend `alu_imm_encodable`; aarch64 imm12/logical/shift, riscv imm12/shift (no CMP), aarch32 modified imm (ARM mode)
+
+## 2026-12-14 — Updated `isa-backends.md`
+- Sprint 539: atomic compound assignment hardware RMW on all targets/twins (fetch-add + IR CAS loop), AArch64 size field + retry loops, AArch32 ldrex/strex MC atomics, `emit_atomic_asm` text twin, spilled cmpxchg expected reload, RAX reservation at cmpxchg, float atomic builtin bitcasts; complex and 64-on-32 exclusions recorded
