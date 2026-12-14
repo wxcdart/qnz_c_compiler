@@ -1,6 +1,7 @@
 #ifndef ZERO_CC_ISA_BACKEND_H
 #define ZERO_CC_ISA_BACKEND_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -222,9 +223,14 @@ typedef struct {
     /* Integer operations */
     void (*emit_mov_imm)(ZeroCCCompiler *c, int dst_reg, int64_t imm);
     void (*emit_add)(ZeroCCCompiler *c, int dst, int src1, int src2);
-    /* Sprint 492 (S-D): immediate-form ALU/CMP (folded MOV_IMM src2). */
+    /* Sprint 492 (S-D): immediate-form ALU/CMP (folded MOV_IMM src2).
+     * Sprint 538 (S-D part 2): non-x86 backends set these too;
+     * alu_imm_encodable is the fold gate's per-target range predicate
+     * (op is OP_ADD/SUB/AND/OR/XOR/SHL/SHR/SAR/CMP). A backend that
+     * sets emit_alu_imm must set the predicate and both asm twins. */
     void (*emit_alu_imm)(ZeroCCCompiler *c, uint16_t op, int dst, int src1, int64_t imm);
     void (*emit_cmp_imm)(ZeroCCCompiler *c, int src1, int64_t imm);
+    bool (*alu_imm_encodable)(ZeroCCCompiler *c, uint16_t op, int64_t imm);
     void (*emit_sub)(ZeroCCCompiler *c, int dst, int src1, int src2);
     void (*emit_mul)(ZeroCCCompiler *c, int dst, int src1, int src2);
     void (*emit_div)(ZeroCCCompiler *c, int dst, int src1, int src2);

@@ -192,6 +192,7 @@ void x86_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
 void x86_emit_add_imm(ZeroCCCompiler *c, int dst_reg, int16_t imm);
 void x86_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst, int src1, int64_t imm);
 void x86_emit_cmp_imm(ZeroCCCompiler *c, int src1, int64_t imm);
+bool x86_alu_imm_encodable(ZeroCCCompiler *c, uint16_t op, int64_t imm);
 void x86_emit_not(ZeroCCCompiler *c, int dst_reg, int src_reg);
 
 /* Defined in x86_64_int128_atomic.c */

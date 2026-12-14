@@ -446,6 +446,37 @@ static void aarch64_emit_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *ou
     fprintf(out, "\tcmp\t%s, %s\n", src1_name, src2_name);
 }
 
+
+/* Sprint 538 (S-D part 2): immediate-form ALU/CMP text twin. */
+static void aarch64_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst,
+                                     int src1, int64_t imm, FILE *out) {
+    const char *d = BE(c)->core.get_hw_reg_name(dst);
+    const char *s = BE(c)->core.get_hw_reg_name(src1);
+    switch (op) {
+    case OP_ADD:
+        if (imm >= 0) fprintf(out, "\tadd\t%s, %s, #%lld\n", d, s, (long long)imm);
+        else fprintf(out, "\tsub\t%s, %s, #%lld\n", d, s, (long long)-imm);
+        break;
+    case OP_SUB:
+        if (imm >= 0) fprintf(out, "\tsub\t%s, %s, #%lld\n", d, s, (long long)imm);
+        else fprintf(out, "\tadd\t%s, %s, #%lld\n", d, s, (long long)-imm);
+        break;
+    case OP_AND: fprintf(out, "\tand\t%s, %s, #%lld\n", d, s, (long long)imm); break;
+    case OP_OR:  fprintf(out, "\torr\t%s, %s, #%lld\n", d, s, (long long)imm); break;
+    case OP_XOR: fprintf(out, "\teor\t%s, %s, #%lld\n", d, s, (long long)imm); break;
+    case OP_SHL: fprintf(out, "\tlsl\t%s, %s, #%lld\n", d, s, (long long)imm); break;
+    case OP_SHR: fprintf(out, "\tlsr\t%s, %s, #%lld\n", d, s, (long long)imm); break;
+    case OP_SAR: fprintf(out, "\tasr\t%s, %s, #%lld\n", d, s, (long long)imm); break;
+    default: break;
+    }
+}
+
+static void aarch64_emit_cmp_imm_asm(ZeroCCCompiler *c, int src1, int64_t imm, FILE *out) {
+    const char *s = BE(c)->core.get_hw_reg_name(src1);
+    aarch64_last_cmp_fp = 0;
+    fprintf(out, "\tcmp\t%s, #%lld\n", s, (long long)imm);
+}
+
 /* COND_SET: cset dst, cond */
 static void aarch64_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {
     const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
@@ -995,6 +1026,8 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     be->core.emit_sar_asm = aarch64_emit_sar_asm;
     be->core.emit_extend_asm = aarch64_emit_extend_asm;
     be->core.emit_cmp_asm = aarch64_emit_cmp_asm;
+    be->core.emit_alu_imm_asm = aarch64_emit_alu_imm_asm;
+    be->core.emit_cmp_imm_asm = aarch64_emit_cmp_imm_asm;
     be->core.emit_cond_set_asm = aarch64_emit_cond_set_asm;
     be->core.emit_neg_asm = aarch64_emit_neg_asm;
     be->core.emit_add_imm_asm = aarch64_emit_add_imm_asm;

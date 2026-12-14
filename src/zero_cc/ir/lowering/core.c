@@ -1662,11 +1662,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     /* Sprint 492 (S-D): fold single-use MOV_IMM into the consumer's
-     * immediate form (x86-64): temp_src2 becomes TEMP_NONE, value moves
-     * to imm64. Runs after regalloc, before the 491 fusion, so passes
+     * immediate form: temp_src2 becomes TEMP_NONE, value moves to
+     * imm64. Runs after regalloc, before the 491 fusion, so passes
      * keep plain MOV_IMM shapes and JCOND picks up the immediate below.
-     * Limits: sign-extended imm32, 0..63 shifts. -O1+ only (Sprint 528). */
-    if (c->tgt.isa == ISA_X86_64 && c->opts.opt_level >= OPT_LEVEL_O1) {
+     * Sprint 538 (S-D part 2): every backend with immediate forms
+     * participates via its alu_imm_encodable predicate. -O1+ (528). */
+    if (c->opts.opt_level >= OPT_LEVEL_O1 && BE(c)->core.emit_alu_imm &&
+        BE(c)->core.alu_imm_encodable) {
         size_t irn = ir_get_count(c);
         size_t folded = 0;
         /* Sprint 523: single-use from whole-function counts (the old
@@ -1700,21 +1702,20 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             }
             if (use_idx <= i) continue; /* keep the old forward shape */
             Instr *cons = ir_get(c, use_idx);
+            if (!BE(c)->core.alu_imm_encodable(c, cons->op, k)) continue;
             switch (cons->op) {
             case OP_CMP:
-                /* cmp reg, $imm: only as src2 this sprint (src1 needs a
-                 * condition-code rewrite at every consumer). */
+                /* cmp reg, $imm: only as src2 (src1 needs a cond-code
+                 * rewrite everywhere; RISC-V predicate says no). */
                 if (as_src1) continue;
                 if (cons->temp_src1 == TEMP_NONE) continue;
-                if (k < -2147483648LL || k > 2147483647LL) continue;
+                if (!BE(c)->core.emit_cmp_imm) continue;
                 break;
             case OP_SUB:
                 if (as_src1) continue;
                 if (cons->temp_src1 == TEMP_NONE) continue;
-                if (k < -2147483648LL || k > 2147483647LL) continue;
                 break;
             case OP_ADD: case OP_AND: case OP_OR: case OP_XOR:
-                if (k < -2147483648LL || k > 2147483647LL) continue;
                 if (as_src1) {
                     /* An earlier fold already made this op immediate-form:
                      * its src2 is TEMP_NONE and src1 holds the remaining
@@ -1728,7 +1729,6 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             case OP_SHL: case OP_SHR: case OP_SAR:
                 if (as_src1) continue;
                 if (cons->temp_src1 == TEMP_NONE) continue;
-                if (k < 0 || k > 63) continue;
                 break;
             default:
                 continue;

@@ -369,6 +369,73 @@ static void aarch32_emit_sar(ZeroCCCompiler *c, int dst, int src1, int src2) {
     arm32_emit_u32(c, 0xE1A00050u | ARM_RD(dst & 0xF) | ARM_RS(src2 & 0xF) | ARM_RM(src1 & 0xF));
 }
 
+
+/* ---- Sprint 538 (S-D part 2): immediate-form ALU/CMP (ARM mode;
+ * Thumb-2 modified immediates excluded by the predicate). ---- */
+/* ARM modified immediate: imm8 rotated right by an even amount. */
+static bool aarch32_modified_imm(uint32_t v, uint32_t *enc) {
+    for (int rot = 0; rot < 32; rot += 2) {
+        uint32_t r = rot == 0 ? v : ((v << rot) | (v >> (32 - rot)));
+        if (r <= 0xFF) {
+            *enc = ((uint32_t)(rot / 2) << 8) | r;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool aarch32_alu_imm_encodable(ZeroCCCompiler *c, uint16_t op, int64_t imm) {
+    uint32_t enc;
+    if (c->tgt.is_thumb) return false;
+    switch (op) {
+    case OP_ADD: case OP_SUB: case OP_CMP: {
+        int64_t v = imm >= 0 ? imm : -imm;
+        return v <= 0xFFFFFFFFLL && aarch32_modified_imm((uint32_t)v, &enc);
+    }
+    case OP_AND: case OP_OR: case OP_XOR:
+        return imm >= 0 && imm <= 0xFFFFFFFFLL &&
+               aarch32_modified_imm((uint32_t)imm, &enc);
+    case OP_SHL: case OP_SHR: case OP_SAR:
+        return imm >= 0 && imm <= 31;
+    default:
+        return false;
+    }
+}
+
+static void aarch32_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst,
+                                 int src1, int64_t imm) {
+    uint32_t enc = 0;
+    switch (op) {
+    case OP_SHL: case OP_SHR: case OP_SAR: {
+        /* mov rd, rn, shift #k */
+        uint32_t sh = op == OP_SHL ? ARM_SHIFT_LSL((uint32_t)imm)
+                    : op == OP_SHR ? ARM_SHIFT_LSR((uint32_t)imm)
+                                   : ARM_SHIFT_ASR((uint32_t)imm);
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_MOV) |
+                       ARM_RD(dst) | sh | ARM_RM(src1));
+        return;
+    }
+    default: break;
+    }
+    int64_t v = (op == OP_ADD || op == OP_SUB) && imm < 0 ? -imm : imm;
+    aarch32_modified_imm((uint32_t)v, &enc);
+    uint32_t opc = op == OP_ADD ? (imm >= 0 ? ARM_OP_ADD : ARM_OP_SUB)
+                 : op == OP_SUB ? (imm >= 0 ? ARM_OP_SUB : ARM_OP_ADD)
+                 : op == OP_AND ? ARM_OP_AND : op == OP_OR ? ARM_OP_ORR
+                 : ARM_OP_EOR;
+    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(opc) |
+                   ARM_RN(src1) | ARM_RD(dst) | enc);
+}
+
+static void aarch32_emit_cmp_imm(ZeroCCCompiler *c, int src1, int64_t imm) {
+    uint32_t enc = 0;
+    aarch32_modified_imm((uint32_t)(imm >= 0 ? imm : -imm), &enc);
+    /* cmp rn, #-k == cmn rn, #k */
+    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM |
+                   ARM_OPCODE(imm >= 0 ? ARM_OP_CMP : ARM_OP_CMN) |
+                   ARM_S_BIT | ARM_RN(src1) | enc);
+}
+
 void aarch32_emit_cmp(ZeroCCCompiler *c, int src1, int src2) {
     if (c->tgt.is_thumb) {
         thumb_emit_u32(c, (uint16_t)(0xEBB0 | (src1 & 0xF)), (uint16_t)(0x0F00 | (src2 & 0xF)));
@@ -1032,6 +1099,9 @@ void aarch32_init_backend(void) {
     aarch32_backend.core.emit_shr = aarch32_emit_shr;
     aarch32_backend.core.emit_sar = aarch32_emit_sar;
     aarch32_backend.core.emit_cmp = aarch32_emit_cmp;
+    aarch32_backend.core.emit_alu_imm = aarch32_emit_alu_imm;
+    aarch32_backend.core.emit_cmp_imm = aarch32_emit_cmp_imm;
+    aarch32_backend.core.alu_imm_encodable = aarch32_alu_imm_encodable;
     aarch32_backend.core.emit_cond_set = aarch32_emit_cond_set;
     aarch32_backend.core.emit_setl = aarch32_emit_setl;
     aarch32_backend.core.emit_setle = aarch32_emit_setle;

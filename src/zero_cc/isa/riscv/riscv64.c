@@ -275,6 +275,41 @@ static void riscv64_emit_shl(ZeroCCCompiler *c, int dst, int src1, int src2) {
  * dispatch, together with cmp_is_fp); their live ranges are extended to
  * the flag consumer by live_range_compute(), so re-materializing the
  * predicate from them here is safe. */
+
+/* ---- Sprint 538 (S-D part 2): immediate-form ALU (no CMP: RISC-V
+ * compares record register operands for cond_set/jcond, so a folded
+ * compare immediate would need re-materialization anyway). ---- */
+static bool riscv_alu_imm_encodable(ZeroCCCompiler *c, uint16_t op, int64_t imm) {
+    switch (op) {
+    case OP_ADD: case OP_AND: case OP_OR: case OP_XOR:
+        return imm >= -2048 && imm <= 2047;
+    case OP_SUB:
+        return imm >= -2047 && imm <= 2048;
+    case OP_SHL: case OP_SHR: case OP_SAR:
+        return imm >= 0 && imm <= (c->tgt.isa == ISA_RISCV32 ? 31 : 63);
+    default:
+        return false;
+    }
+}
+
+static void riscv64_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst,
+                                 int src1, int64_t imm) {
+    int f3;
+    int64_t v = imm;
+    switch (op) {
+    case OP_ADD: f3 = 0; break;
+    case OP_SUB: f3 = 0; v = -imm; break;   /* addi dst, src1, -imm */
+    case OP_AND: f3 = 7; break;
+    case OP_OR:  f3 = 6; break;
+    case OP_XOR: f3 = 4; break;
+    case OP_SHL: f3 = 1; break;             /* slli */
+    case OP_SHR: f3 = 5; break;             /* srli */
+    case OP_SAR: f3 = 5; v = imm | 0x400; break;  /* srai */
+    default: return;
+    }
+    riscv_emit_u32(c, rv64_I(RV_REG(dst), RV_REG(src1), f3, (int16_t)v, 0x13));
+}
+
 static void riscv64_emit_cmp(ZeroCCCompiler *c, int src1, int src2) {
     (void)src1; (void)src2;  /* state recorded by the MC dispatch */
     c->lowering.cmp_is_64 = 0;
@@ -1259,6 +1294,8 @@ ZeroCCISABackend riscv64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_shl = riscv64_emit_shl,
     .core.emit_shr = riscv64_emit_shr,
     .core.emit_cmp = riscv64_emit_cmp,
+    .core.emit_alu_imm = riscv64_emit_alu_imm,
+    .core.alu_imm_encodable = riscv_alu_imm_encodable,
     .core.emit_cond_set = riscv64_emit_cond_set,
     .core.emit_jcond = riscv64_emit_jcond,
     .core.emit_neg = riscv64_emit_neg,
@@ -1390,6 +1427,7 @@ ZeroCCISABackend riscv64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_load_asm = riscv_emit_load_asm,
     .core.emit_store_asm = riscv_emit_store_asm,
     .core.emit_add_asm = riscv_emit_add_asm,
+    .core.emit_alu_imm_asm = riscv_emit_alu_imm_asm,
     .core.emit_sub_asm = riscv_emit_sub_asm,
     .core.emit_mul_asm = riscv_emit_mul_asm,
     .core.emit_div_asm = riscv_emit_div_asm,

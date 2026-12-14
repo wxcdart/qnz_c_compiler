@@ -519,6 +519,28 @@ static void riscv_emit_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out)
     c->lowering.cmp_is_64 = 0;  /* a 32-bit compare (Sprint 170) */
 }
 
+
+/* Sprint 538 (S-D part 2): immediate-form ALU text twin. */
+static void riscv_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst,
+                                   int src1, int64_t imm, FILE *out) {
+    const char *d = BE(c)->core.get_hw_reg_name(dst);
+    const char *s = BE(c)->core.get_hw_reg_name(src1);
+    const char *mnem;
+    int64_t v = imm;
+    switch (op) {
+    case OP_ADD: mnem = "addi"; break;
+    case OP_SUB: mnem = "addi"; v = -imm; break;
+    case OP_AND: mnem = "andi"; break;
+    case OP_OR:  mnem = "ori"; break;
+    case OP_XOR: mnem = "xori"; break;
+    case OP_SHL: mnem = "slli"; break;
+    case OP_SHR: mnem = "srli"; break;
+    case OP_SAR: mnem = "srai"; break;
+    default: return;
+    }
+    fprintf(out, "\t%s\t%s, %s, %lld\n", mnem, d, s, (long long)v);
+}
+
 /* COND_SET: materialize predicate into dst (mirrors riscv64_emit_cond_set). */
 static void riscv_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {
     const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
@@ -1267,6 +1289,7 @@ void riscv64_init_asm_emission(ZeroCCISABackend *be) {
     be->core.emit_load_asm = riscv_emit_load_asm;
     be->core.emit_store_asm = riscv_emit_store_asm;
     be->core.emit_add_asm = riscv_emit_add_asm;
+    be->core.emit_alu_imm_asm = riscv_emit_alu_imm_asm;
     be->core.emit_sub_asm = riscv_emit_sub_asm;
     be->core.emit_mul_asm = riscv_emit_mul_asm;
     be->core.emit_div_asm = riscv_emit_div_asm;

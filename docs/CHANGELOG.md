@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 538 (S-D part 2): fold single-use constants into immediate forms on the non-x86 targets. The Sprint 492 post-regalloc imm-fold is now target-agnostic, gated by a per-backend `alu_imm_encodable` predicate (reaching-use + def-observes-use proofs unchanged). AArch64: add/sub/cmp imm12 (optionally shifted 12, negative via the opposite form), logical bitmask immediates for and/orr/eor, lsl/lsr/asr via ubfm/sbfm. RISC-V 64/32: addi/andi/ori/xori imm12 and slli/srli/srai (no CMP fold - compares record register operands). AArch32 ARM mode: modified immediates for add/sub/and/orr/eor/cmp (cmn for negative) and shift-immediate mov; Thumb-2 excluded. Both MC and asm-text twins per backend. Regression: `test/isa_qemu/64_imm_fold.c`, driver `imm_fold_shape`.
+
 - Sprint 547: build the native decimal vector-member fixture with the GitHub runner's GCC 14 and the existing static-musl specs. The unchanged fixture remains in `make test`; Bootlin still builds the other native tests and remains the pinned reference where already used.
 
 ### Sprints 400+

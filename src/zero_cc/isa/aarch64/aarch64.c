@@ -268,6 +268,104 @@ static void aarch64_emit_cmp(ZeroCCCompiler *c, int src1, int src2) {
     arm64_emit_u32(c, 0xEB00001F | (src2 << 16) | (src1 << 5));
 }
 
+/* ---- Sprint 538 (S-D part 2): immediate-form ALU/CMP ---- */
+
+/* Logical (bitmask) immediate: N:immr:imms for a 64-bit pattern, or
+ * false when not encodable (all-zeros/all-ones never are). */
+static bool aarch64_logical_imm(uint64_t v, uint32_t *enc) {
+    if (v == 0 || v == ~0ULL) return false;
+    for (int esize = 64; esize >= 2; esize >>= 1) {
+        uint64_t mask = esize == 64 ? ~0ULL : ((1ULL << esize) - 1);
+        uint64_t pat = v & mask;
+        bool repl = true;
+        for (int i = esize; i < 64; i += esize)
+            if (((v >> i) & mask) != pat) { repl = false; break; }
+        if (!repl) continue;
+        /* pat must be a rotation of a run of ones. */
+        int ones = __builtin_popcountll(pat);
+        if (ones == 0 || ones == esize) continue;
+        uint64_t run = (ones == 64) ? ~0ULL : ((1ULL << ones) - 1);
+        for (int rot = 0; rot < esize; rot++) {
+            uint64_t r = rot == 0 ? run
+                : ((run >> rot) | (run << (esize - rot))) & mask;
+            if (r != pat) continue;
+            int n = esize == 64 ? 1 : 0;
+            int imms = (esize == 64) ? (ones - 1)
+                : ((~(esize - 1) << 1) & 0x3E) | (ones - 1);
+            *enc = ((uint32_t)n << 22) | ((uint32_t)rot << 16) |
+                   ((uint32_t)(imms & 0x3F) << 10);
+            return true;
+        }
+        return false; /* replicated but not a rotated run: no smaller esize helps */
+    }
+    return false;
+}
+
+/* rd = rn + delta as ADD/SUB imm12, optionally shifted left 12.
+ * flag_base selects ADDS/SUBS (CMP) over ADD/SUB. */
+static bool aarch64_addsub_imm(int64_t delta, int flag_base, uint32_t *enc) {
+    int64_t v = delta >= 0 ? delta : -delta;
+    uint32_t base = delta >= 0 ? (flag_base ? 0xB1000000u : 0x91000000u)
+                               : (flag_base ? 0xF1000000u : 0xD1000000u);
+    if (v <= 4095) {
+        *enc = base | ((uint32_t)v << 10);
+        return true;
+    }
+    if ((v & 0xFFF) == 0 && (v >> 12) <= 4095) {
+        *enc = base | (1u << 22) | ((uint32_t)(v >> 12) << 10);
+        return true;
+    }
+    return false;
+}
+
+static bool aarch64_alu_imm_encodable(ZeroCCCompiler *c, uint16_t op, int64_t imm) {
+    uint32_t enc;
+    (void)c;
+    switch (op) {
+    case OP_ADD: return aarch64_addsub_imm(imm, 0, &enc);
+    case OP_SUB: case OP_CMP: return aarch64_addsub_imm(-imm, 0, &enc);
+    case OP_AND: case OP_OR: case OP_XOR:
+        return aarch64_logical_imm((uint64_t)imm, &enc);
+    case OP_SHL: case OP_SHR: case OP_SAR:
+        return imm >= 0 && imm <= 63;
+    default:
+        return false;
+    }
+}
+
+static void aarch64_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst,
+                                 int src1, int64_t imm) {
+    uint32_t enc = 0;
+    uint32_t rd = (uint32_t)(dst & 0x1F), rn = (uint32_t)(src1 & 0x1F);
+    switch (op) {
+    case OP_ADD: aarch64_addsub_imm(imm, 0, &enc); break;
+    case OP_SUB: aarch64_addsub_imm(-imm, 0, &enc); break;
+    case OP_AND: aarch64_logical_imm((uint64_t)imm, &enc); enc |= 0x92000000u; break;
+    case OP_OR:  aarch64_logical_imm((uint64_t)imm, &enc); enc |= 0xB2000000u; break;
+    case OP_XOR: aarch64_logical_imm((uint64_t)imm, &enc); enc |= 0xD2000000u; break;
+    case OP_SHL: /* lsl: ubfm rd, rn, (-k)%64, 63-k */
+        enc = 0xD3400000u | ((uint32_t)((-imm) & 63) << 16) |
+              ((uint32_t)(63 - imm) << 10);
+        break;
+    case OP_SHR: /* lsr: ubfm rd, rn, k, 63 */
+        enc = 0xD3400000u | ((uint32_t)imm << 16) | (63u << 10);
+        break;
+    case OP_SAR: /* asr: sbfm rd, rn, k, 63 */
+        enc = 0x93400000u | ((uint32_t)imm << 16) | (63u << 10);
+        break;
+    default: return;
+    }
+    arm64_emit_u32(c, enc | (rn << 5) | rd);
+}
+
+static void aarch64_emit_cmp_imm(ZeroCCCompiler *c, int src1, int64_t imm) {
+    uint32_t enc = 0;
+    aarch64_last_cmp_fp = 0;
+    /* cmp rn, #imm == subs xzr, rn, #imm (adds xzr for negative) */
+    aarch64_addsub_imm(-imm, 1, &enc);
+    arm64_emit_u32(c, enc | ((uint32_t)(src1 & 0x1F) << 5) | 31u);
+}
+
 static void aarch64_emit_neg(ZeroCCCompiler *c, int dst, int src) {
     /* neg dst, src */
     arm64_emit_u32(c, 0xCB000000 | (src << 16) | (31 << 5) | dst);  /* sub dst, xzr, src */
@@ -1231,6 +1329,9 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_xor = aarch64_emit_xor,
     .core.emit_shl = aarch64_emit_shl,
     .core.emit_cmp = aarch64_emit_cmp,
+    .core.emit_alu_imm = aarch64_emit_alu_imm,
+    .core.emit_cmp_imm = aarch64_emit_cmp_imm,
+    .core.alu_imm_encodable = aarch64_alu_imm_encodable,
     .core.emit_cond_set = aarch64_emit_cond_set,
     .core.emit_neg = aarch64_emit_neg,
     .core.emit_extend = aarch64_emit_extend,
@@ -1380,6 +1481,8 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_sar_asm = aarch64_emit_sar_asm,
     .core.emit_extend_asm = aarch64_emit_extend_asm,
     .core.emit_cmp_asm = aarch64_emit_cmp_asm,
+    .core.emit_alu_imm_asm = aarch64_emit_alu_imm_asm,
+    .core.emit_cmp_imm_asm = aarch64_emit_cmp_imm_asm,
     .core.emit_cond_set_asm = aarch64_emit_cond_set_asm,
     .core.emit_neg_asm = aarch64_emit_neg_asm,
     .core.emit_lea_asm = aarch64_emit_lea_asm,

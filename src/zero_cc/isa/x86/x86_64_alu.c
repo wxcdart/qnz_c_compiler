@@ -771,3 +771,17 @@ void x86_emit_cmp_imm(ZeroCCCompiler *c, int src1, int64_t imm) {
         me_emit_u32(c, (uint32_t)(int32_t)imm);
     }
 }
+
+/* Sprint 538: fold-gate range predicate (Sprint 492 ranges). */
+bool x86_alu_imm_encodable(ZeroCCCompiler *c, uint16_t op, int64_t imm) {
+    (void)c;
+    switch (op) {
+    case OP_ADD: case OP_SUB: case OP_AND: case OP_OR: case OP_XOR:
+    case OP_CMP:
+        return imm >= -2147483648LL && imm <= 2147483647LL;
+    case OP_SHL: case OP_SHR: case OP_SAR:
+        return imm >= 0 && imm <= 63;
+    default:
+        return false;
+    }
+}

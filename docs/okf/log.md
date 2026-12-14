@@ -2824,3 +2824,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-12 — Updated `build-and-verification.md`
 - Sprint 499: preserve source-relative stage object paths and use them in the fixed-point comparator.
+
+## 2026-12-14 — Updated `isa-backends.md`
+- Sprint 538: S-D part 2 non-x86 immediates — imm-fold gated by per-backend `alu_imm_encodable`; aarch64 imm12/logical/shift, riscv imm12/shift (no CMP), aarch32 modified imm (ARM mode)

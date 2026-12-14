@@ -1109,6 +1109,38 @@ def main():
             ok &= all(b not in text for b in banned)
         check("unsigned_fuse_shape", ok, "unsigned compare not fused to direct branch")
 
+        # Sprint 538 (S-D part 2): single-use constants fold into
+        # immediate forms on every target - no movz/li/movw
+        # materialization for in-range constants at -O2.
+        imm_source = os.path.join(tmp, "immfold.c")
+        open(imm_source, "w").write(
+            "__attribute__((noinline)) long f(long x) {\n"
+            "    long a = x + 100;\n"
+            "    long b = a & 255;\n"
+            "    long c = b << 3;\n"
+            "    long d = c - 7;\n"
+            "    if (d < 1000) d += 1;\n"
+            "    return d;\n"
+            "}\n")
+        shapes = {
+            "x86-64": (("addq\t$100", "andq\t$255", "cmpq\t$1000"), ()),
+            "aarch64": (("#100", "#255", "#1000"), ("movz",)),
+            "aarch32": (("#100", "#255", "#1000"), ("movw", "movt")),
+            "riscv64": (("addi", ", 100", "andi", ", 255"), ()),
+            "riscv32": (("addi", ", 100", "andi", ", 255"), ()),
+        }
+        ok = True
+        for target, (want, banned) in shapes.items():
+            rc, _, _ = run_zerocc(["--target", target, "-O2", "-S", imm_source, "-o", assembly])
+            if rc != 0:
+                ok = False
+                break
+            with open(assembly) as fh:
+                text = fh.read()
+            ok &= all(w in text for w in want)
+            ok &= all(b not in text for b in banned)
+        check("imm_fold_shape", ok, "single-use constant not folded to immediate form")
+
         # Sprint 528: -O0 keeps the faithful shape - the compare
         # materializes through setb and no fused branch appears.
         rc, _, _ = run_zerocc(["--target", "x86-64", "-O0", "-S", source, "-o", assembly])

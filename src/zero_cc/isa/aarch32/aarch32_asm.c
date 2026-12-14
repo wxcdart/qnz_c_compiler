@@ -934,6 +934,33 @@ static void aarch32_emit_cmp_regs_asm(ZeroCCCompiler *c, int phys_reg1, int phys
 }
 
 
+
+/* Sprint 538 (S-D part 2): immediate-form ALU/CMP text twin. */
+static void aarch32_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst,
+                                     int src1, int64_t imm, FILE *out) {
+    const char *d = BE(c)->core.get_hw_reg_name(dst);
+    const char *s = BE(c)->core.get_hw_reg_name(src1);
+    const char *mnem;
+    switch (op) {
+    case OP_ADD: mnem = imm >= 0 ? "add" : "sub"; if (imm < 0) imm = -imm; break;
+    case OP_SUB: mnem = imm >= 0 ? "sub" : "add"; if (imm < 0) imm = -imm; break;
+    case OP_AND: mnem = "and"; break;
+    case OP_OR:  mnem = "orr"; break;
+    case OP_XOR: mnem = "eor"; break;
+    case OP_SHL: mnem = "lsl"; break;
+    case OP_SHR: mnem = "lsr"; break;
+    case OP_SAR: mnem = "asr"; break;
+    default: return;
+    }
+    fprintf(out, "\t%s\t%s, %s, #%lld\n", mnem, d, s, (long long)imm);
+}
+
+static void aarch32_emit_cmp_imm_asm(ZeroCCCompiler *c, int src1, int64_t imm, FILE *out) {
+    const char *s = BE(c)->core.get_hw_reg_name(src1);
+    if (imm >= 0) fprintf(out, "\tcmp\t%s, #%lld\n", s, (long long)imm);
+    else fprintf(out, "\tcmn\t%s, #%lld\n", s, (long long)-imm);
+}
+
 void aarch32_init_asm_emission(ZeroCCISABackend *be) {
     be->core.emit_prologue_asm = aarch32_emit_prologue_asm;
     be->core.emit_epilogue_asm = aarch32_emit_epilogue_asm;
@@ -962,6 +989,8 @@ void aarch32_init_asm_emission(ZeroCCISABackend *be) {
     be->core.emit_sar_asm = aarch32_emit_sar_asm;
     be->core.emit_extend_asm = aarch32_emit_extend_asm;
     be->core.emit_cmp_asm = aarch32_emit_cmp_asm;
+    be->core.emit_alu_imm_asm = aarch32_emit_alu_imm_asm;
+    be->core.emit_cmp_imm_asm = aarch32_emit_cmp_imm_asm;
     be->core.emit_cond_set_asm = aarch32_emit_cond_set_asm;
     be->core.emit_neg_asm = aarch32_emit_neg_asm;
     be->core.emit_add_imm_asm = aarch32_emit_add_imm_asm;
