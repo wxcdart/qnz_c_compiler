@@ -15,7 +15,7 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (strcmp(s256, "zeroupper") == 0) {
             if (zc_simd_has_hw256(c)) {
                 c->tgt.used_avx = true;
-                ir_emit(c, (Instr){.op = OP_V256_ZEROUPPER, .flags_out = 0xFF, .flags_in = 0xFF});
+                ir_emit(c, (Instr){.op = OP_V256_ZEROUPPER, .temp_dest = TEMP_NONE, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
             }
             int z = zc_alloc_temp(c);
             ir_emit_mov_imm(c, z, 0);

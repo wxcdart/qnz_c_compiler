@@ -45,7 +45,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 if (zc_simd_has_hw512(c)) {
                     c->tgt.used_avx512 = true;
                     c->tgt.used_avx = true;
-                    ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                    ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
                     int vr = zc_alloc_temp(c), va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
                     if (!z && src_ref) {
                         int src_addr = lower_expr(c, arena, src_ref);
@@ -166,7 +166,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         /* Opmask move width from lane count: >16 lanes need
                          * kmovd (256-bit epi8 has 32 lanes), else kmovw. */
                         int kw = ((vl == 0 ? 16 : 32) / iesz > 16) ? 1 : 0;
-                        ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .imm = kw, .flags_out = 0xFF, .flags_in = 0xFF});
+                        ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .temp_src2 = TEMP_NONE, .imm = kw, .flags_out = 0xFF, .flags_in = 0xFF});
                         int vr = zc_alloc_temp(c), va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
                         if (!z && src_ref) {
                             int src_addr = lower_expr(c, arena, src_ref);
@@ -309,7 +309,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     if (zc_simd_has_hw512(c)) {
                         c->tgt.used_avx512 = true;
                         c->tgt.used_avx = true;
-                        ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                        ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
                         int vr = zc_alloc_temp(c), va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
                         if (vl == 0) { zc_simd_emit_vload(c, va, a_addr); zc_simd_emit_vload(c, vb, b_addr); }
                         else         { zc_simd_emit_v256_load(c, va, a_addr); zc_simd_emit_v256_load(c, vb, b_addr); }
@@ -365,7 +365,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     if (zc_simd_has_hw512(c)) {
                         c->tgt.used_avx512 = true;
                         c->tgt.used_avx = true;
-                        ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                        ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
                         int vr = zc_alloc_temp(c);
                         if (!is_z && src_ref) {
                             int src_addr = lower_expr(c, arena, src_ref);
@@ -373,7 +373,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             else        zc_simd_emit_v256_load(c, vr, src_addr);
                         }
                         ir_emit(c, (Instr){.op = (vl == 0) ? OP_V128_MASK_LOAD : OP_V256_MASK_LOAD,
-                                           .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)ptr_val,
+                                           .temp_dest = (uint32_t)vr, .temp_src1 = (uint32_t)ptr_val, .temp_src2 = TEMP_NONE,
                                            .imm = 0,
                                            .cond = (uint8_t)((is_z ? 1 : 0) | (esz == 8 ? 2 : 0) | (is_int ? 4 : 0)),
                                            .flags_out = 0xFF, .flags_in = 0xFF});
@@ -437,7 +437,7 @@ bool zc_simd_lower_avx512vl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     if (zc_simd_has_hw512(c)) {
                         c->tgt.used_avx512 = true;
                         c->tgt.used_avx = true;
-                        ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .flags_out = 0xFF, .flags_in = 0xFF});
+                        ir_emit(c, (Instr){.op = OP_KMOVW_TO_K1, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)k_val, .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
                         int vt = zc_alloc_temp(c);
                         if (vl == 0) zc_simd_emit_vload(c, vt, vec_addr);
                         else        zc_simd_emit_v256_load(c, vt, vec_addr);

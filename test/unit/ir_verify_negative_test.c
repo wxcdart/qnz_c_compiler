@@ -90,7 +90,7 @@ int main(void) {
     { "V512 binary op without src2", AOT, 2, { IMM(20), mk(OP_V512_PADDD, 21, 20, T, 0) }, 1, ZC_V_OPERAND_MISSING },
     { "V512 store with a dest", AOT, 2, { IMM(20), mk(OP_V512_STORE, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
     { "V512 sqrt with src2", AOT, 2, { IMM(20), mk(OP_V512_SQRTPH, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
-    { "SVE reduction without src2", AOT, 2, { IMM(20), mk(OP_SVE_SMINV, 21, 20, T, 0) }, 1, ZC_V_OPERAND_MISSING },
+    { "SVE reduction with src2", AOT, 2, { IMM(20), mk(OP_SVE_SMINV, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
     { "RVV store with a dest", AOT, 2, { IMM(20), mk(OP_RVV_VSE, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
     { "RVV vsetvli without src1", AOT, 1, { mk(OP_RVV_VSETVLI, 21, T, T, 0) }, 1, ZC_V_OPERAND_MISSING },
     { "atomic cmpxchg without src2", AOT, 2, { IMM(20), mk(OP_ATOMIC_CMPXCHG, 21, 20, T, 0) }, 1, ZC_V_OPERAND_MISSING },

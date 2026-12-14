@@ -46,7 +46,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         uint64_t mask = (count >= 64) ? ~0ULL : ((1ULL << count) - 1);
         ir_emit_mov_imm(c, res, (int64_t)mask);
         if (zc_simd_has_sve(c)) {
-            ir_emit(c, (Instr){.op = OP_SVE_PTRUE, .temp_dest = TEMP_NONE,
+            ir_emit(c, (Instr){.op = OP_SVE_PTRUE, .temp_dest = TEMP_NONE, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                                .imm = esz, .imm64 = pat, .cond = 1,
                                .flags_out = 0xFF, .flags_in = 0xFF});
             *out_temp = zc_sve_pred_spill(c, 1);
@@ -60,7 +60,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int res = zc_alloc_temp(c);
         ir_emit_mov_imm(c, res, 0);
         if (zc_simd_has_sve(c)) {
-            ir_emit(c, (Instr){.op = OP_SVE_PFALSE, .temp_dest = TEMP_NONE, .cond = 1,
+            ir_emit(c, (Instr){.op = OP_SVE_PFALSE, .temp_dest = TEMP_NONE, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .cond = 1,
                                .flags_out = 0xFF, .flags_in = 0xFF});
             *out_temp = zc_sve_pred_spill(c, 1);
             return true;
@@ -73,7 +73,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int esz = (int)zc_get_imm_arg(arena, arg0_ref);
         int res = zc_alloc_temp(c);
         if (zc_simd_has_sve(c)) {
-            ir_emit(c, (Instr){.op = OP_SVE_CNT, .temp_dest = (uint32_t)res,
+            ir_emit(c, (Instr){.op = OP_SVE_CNT, .temp_dest = (uint32_t)res, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                                .imm = esz, .imm64 = 31,
                                .flags_out = 0xFF, .flags_in = 0xFF});
         } else {
@@ -448,7 +448,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             zc_sve_pred_begin(c, pg);
             zc_sve_emit_load_p(c, va, a_addr, esz, 1);
             ir_emit(c, (Instr){.op = OP_SVE_ADDV, .temp_dest = (uint32_t)vr,
-                               .temp_src1 = (uint32_t)va, .imm = esz, .imm64 = is_fp, .cond = 1,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = TEMP_NONE, .imm = esz, .imm64 = is_fp, .cond = 1,
                                .flags_out = 0xFF, .flags_in = 0xFF});
             if (is_fp) {
                 c->expr.is_float = 1;
@@ -498,7 +498,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             zc_sve_pred_begin(c, pg);
             zc_sve_emit_load_p(c, va, a_addr, 2, 1);
             ir_emit(c, (Instr){.op = OP_SVE_ADDV, .temp_dest = (uint32_t)res,
-                               .temp_src1 = (uint32_t)va, .imm = 2, .imm64 = 1, .cond = 1,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = TEMP_NONE, .imm = 2, .imm64 = 1, .cond = 1,
                                .flags_out = 0xFF, .flags_in = 0xFF});
         } else {
             int zero_i = zc_alloc_temp(c);

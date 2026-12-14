@@ -60,7 +60,7 @@ bool zc_lower_rvv_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
         if (zc_simd_has_rvv(c)) {
             ir_emit(c, (Instr){.op = OP_RVV_VSETVLI, .temp_dest = (uint32_t)res,
-                               .temp_src1 = (uint32_t)avl, .imm = esz, .imm64 = 0,
+                               .temp_src1 = (uint32_t)avl, .temp_src2 = TEMP_NONE, .imm = esz, .imm64 = 0,
                                .flags_out = 0xFF, .flags_in = 0xFF});
         } else {
             ir_emit_mov_reg(c, res, avl);
@@ -559,7 +559,7 @@ bool zc_lower_rvv_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (zc_simd_has_rvv(c)) {
             int vr = zc_alloc_temp(c);
             ir_emit(c, (Instr){.op = OP_RVV_VMV_V_X, .temp_dest = (uint32_t)vr,
-                               .temp_src1 = (uint32_t)val, .imm = esz,
+                               .temp_src1 = (uint32_t)val, .temp_src2 = TEMP_NONE, .imm = esz,
                                .flags_out = 0xFF, .flags_in = 0xFF});
             zc_rvv_emit_store(c, res_addr, vr, esz);
         } else {
@@ -585,7 +585,7 @@ bool zc_lower_rvv_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (zc_simd_has_rvv(c)) {
             int vr = zc_alloc_temp(c);
             ir_emit(c, (Instr){.op = OP_RVV_VFMV_V_F, .temp_dest = (uint32_t)vr,
-                               .temp_src1 = (uint32_t)val, .imm = esz,
+                               .temp_src1 = (uint32_t)val, .temp_src2 = TEMP_NONE, .imm = esz,
                                .flags_out = 0xFF, .flags_in = 0xFF});
             zc_rvv_emit_store(c, res_addr, vr, esz);
         } else {
@@ -610,7 +610,7 @@ bool zc_lower_rvv_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int va = zc_alloc_temp(c);
             zc_rvv_emit_load(c, va, src, esz);
             ir_emit(c, (Instr){.op = OP_RVV_VMV_X_S, .temp_dest = (uint32_t)res,
-                               .temp_src1 = (uint32_t)va, .imm = esz,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = TEMP_NONE, .imm = esz,
                                .flags_out = 0xFF, .flags_in = 0xFF});
         } else {
             int elem_size = 1 << esz;
@@ -632,7 +632,7 @@ bool zc_lower_rvv_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int va = zc_alloc_temp(c);
             zc_rvv_emit_load(c, va, src, esz);
             ir_emit(c, (Instr){.op = OP_RVV_VFMV_F_S, .temp_dest = (uint32_t)res,
-                               .temp_src1 = (uint32_t)va, .imm = esz,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = TEMP_NONE, .imm = esz,
                                .flags_out = 0xFF, .flags_in = 0xFF});
         } else {
             if (esz == 3) ir_emit_vloadsd(c, res, src);
@@ -670,8 +670,8 @@ bool zc_lower_kmask_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (zc_simd_has_hw512(c)) {
             c->tgt.used_avx512 = true;
             c->tgt.used_avx = true;
-            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
-            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)tb, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
+            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .temp_src2 = TEMP_NONE, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
+            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)tb, .temp_src2 = TEMP_NONE, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
             ir_emit(c, (Instr){.op = OP_KORTESTW, .temp_dest = (uint32_t)res, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                                .imm = 1 | (2 << 4) | ((is_c ? 1 : 0) << 8) | ((is_8 ? 1 : 0) << 9), .flags_out = 0xFF, .flags_in = 0xFF});
         } else {
@@ -707,12 +707,12 @@ bool zc_lower_kmask_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (zc_simd_has_hw512(c)) {
             c->tgt.used_avx512 = true;
             c->tgt.used_avx = true;
-            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
-            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)tb, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
+            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .temp_src2 = TEMP_NONE, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
+            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)tb, .temp_src2 = TEMP_NONE, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
             Opcode op = (strncmp(kname, "kand", 4) == 0) ? OP_KANDW : (strncmp(kname, "kor", 3) == 0 ? OP_KORW : OP_KXORW);
             ir_emit(c, (Instr){.op = op, .temp_dest = TEMP_NONE, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                                .imm = 3 | (1 << 4) | (2 << 8), .flags_out = 0xFF, .flags_in = 0xFF});
-            ir_emit(c, (Instr){.op = OP_KMOVW_FROM_K, .temp_dest = (uint32_t)res, .temp_src1 = TEMP_NONE, .imm = 3, .flags_out = 0xFF, .flags_in = 0xFF});
+            ir_emit(c, (Instr){.op = OP_KMOVW_FROM_K, .temp_dest = (uint32_t)res, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .imm = 3, .flags_out = 0xFF, .flags_in = 0xFF});
             if (is_8) {
                 int tm = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, tm, 0xFF);
@@ -739,10 +739,10 @@ bool zc_lower_kmask_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (zc_simd_has_hw512(c)) {
             c->tgt.used_avx512 = true;
             c->tgt.used_avx = true;
-            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
-            ir_emit(c, (Instr){.op = OP_KNOTW, .temp_dest = TEMP_NONE, .temp_src1 = TEMP_NONE,
+            ir_emit(c, (Instr){.op = OP_KMOVW_TO_K, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)ta, .temp_src2 = TEMP_NONE, .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
+            ir_emit(c, (Instr){.op = OP_KNOTW, .temp_dest = TEMP_NONE, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                                .imm = 2 | (1 << 4), .flags_out = 0xFF, .flags_in = 0xFF});
-            ir_emit(c, (Instr){.op = OP_KMOVW_FROM_K, .temp_dest = (uint32_t)res, .temp_src1 = TEMP_NONE, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
+            ir_emit(c, (Instr){.op = OP_KMOVW_FROM_K, .temp_dest = (uint32_t)res, .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .imm = 2, .flags_out = 0xFF, .flags_in = 0xFF});
             int tm = zc_alloc_temp(c);
             ir_emit_mov_imm(c, tm, mask_val);
             ir_emit_and(c, res, res, tm);

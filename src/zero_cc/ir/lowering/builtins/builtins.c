@@ -49,7 +49,7 @@ bool zc_simd_has_rvv(const ZeroCCCompiler *c) {
 
 void zc_rvv_emit_load(ZeroCCCompiler *c, int vt, int addr, int esz) {
     ir_emit(c, (Instr){.op = OP_RVV_VLE, .temp_dest = (uint32_t)vt,
-                       .temp_src1 = (uint32_t)addr, .imm = esz,
+                       .temp_src1 = (uint32_t)addr, .temp_src2 = TEMP_NONE, .imm = esz,
                        .flags_out = 0xFF, .flags_in = 0xFF});
 }
 
