@@ -488,6 +488,92 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
         }
     }
 
+
+    /* Sprint 561 (S-E): loop-depth weighted spill costs. Each def/use of a
+     * temp costs 10^depth at its position (depth from the backedge ranges
+     * above, capped at 4), so an interval touched inside loops outranks a
+     * rarely-touched long-lived one when the allocator must steal a
+     * register. Before this every interval had cost 1 and the tie-break
+     * (furthest end) spilled the recycled scratch temp whose merged
+     * interval spans the whole function - sieve's r16 went through memory
+     * on every use while promoted locals with a handful of references
+     * kept callee-saved registers. */
+    size_t *temp_spill_cost = NULL;
+    size_t *temp_last_use = NULL;
+    size_t *temp_ext_end = NULL;  /* live end extended across backedges */
+    size_t *temp_first_use = NULL;  /* first textual use (loop-carried check) */
+    if (lra->temp_capacity > 0) {
+        temp_spill_cost = (size_t *)calloc(lra->temp_capacity, sizeof(size_t));
+        temp_last_use = (size_t *)malloc(lra->temp_capacity * sizeof(size_t));
+        temp_first_use = (size_t *)malloc(lra->temp_capacity * sizeof(size_t));
+        if (temp_last_use) {
+            for (size_t t = 0; t < lra->temp_capacity; t++) temp_last_use[t] = SIZE_MAX;
+        }
+        if (temp_first_use) {
+            for (size_t t = 0; t < lra->temp_capacity; t++) temp_first_use[t] = SIZE_MAX;
+        }
+        int *depth = NULL;
+        if (instr_count > 0) depth = (int *)calloc(instr_count, sizeof(int));
+        if (depth) {
+            for (size_t b = 0; b < backedge_count; b++) {
+                for (size_t pos = backedges[b].hdr; pos <= backedges[b].backedge; pos++) {
+                    depth[pos]++;
+                }
+            }
+        }
+        static const size_t depth_weight[5] = {1, 10, 100, 1000, 10000};
+        for (size_t u = 0; u < lra->use_count; u++) {
+            const TempUse *use = &lra->uses[u];
+            if (!zc_temp_is_user((uint32_t)use->temp_id)) continue;
+            if ((size_t)use->temp_id >= lra->temp_capacity) continue;
+            if (!use->is_def && temp_last_use &&
+                (temp_last_use[use->temp_id] == SIZE_MAX ||
+                 use->instr_index > temp_last_use[use->temp_id])) {
+                temp_last_use[use->temp_id] = use->instr_index;
+            }
+            if (!use->is_def && temp_first_use &&
+                use->instr_index < temp_first_use[use->temp_id]) {
+                temp_first_use[use->temp_id] = use->instr_index;
+            }
+            if (temp_spill_cost) {
+                int d = (depth && use->instr_index < instr_count)
+                        ? depth[use->instr_index] : 0;
+                if (d > 4) d = 4;
+                temp_spill_cost[use->temp_id] += depth_weight[d];
+            }
+        }
+        free(depth);
+        /* Extended live end per temp, mirroring the per-temp interval
+         * extension below: a value defined before a loop and used inside
+         * it is live until the backedge, however early its last textual
+         * use sits. Hint eligibility (Sprint 561) must use this, not the
+         * textual last use, or a coalesced destination overwrites a
+         * loop-carried source (scan's string pointer). */
+        temp_ext_end = (size_t *)malloc(lra->temp_capacity * sizeof(size_t));
+        if (temp_ext_end) {
+            for (size_t t = 0; t < lra->temp_capacity; t++) {
+                size_t start = lra->temp_def_pos[t];
+                if (lra->param_slot && lra->param_slot[t] >= 0) start = 0;
+                size_t end = lra->temp_live_end[t];
+                if (start != SIZE_MAX && backedge_count > 0) {
+                    bool changed = true;
+                    while (changed) {
+                        changed = false;
+                        for (size_t b = 0; b < backedge_count; b++) {
+                            if (start < backedges[b].hdr &&
+                                end >= backedges[b].hdr &&
+                                end < backedges[b].backedge) {
+                                end = backedges[b].backedge;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                temp_ext_end[t] = end;
+            }
+        }
+    }
+
     /* Process each temp that was defined */
     for (size_t temp_id = 0; temp_id < lra->temp_capacity; temp_id++) {
         if (lra->temp_def_pos[temp_id] == SIZE_MAX) {
@@ -574,6 +660,10 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
             regalloc_set_interval_spans_call(ra, int_idx, true);
         }
 
+        if (int_idx >= 0 && temp_spill_cost && temp_spill_cost[temp_id] > 0) {
+            ra->intervals[int_idx].spill_cost = temp_spill_cost[temp_id];
+        }
+
         if (param_slot >= 0 && int_idx >= 0) {
             if ((ra->target_isa != ISA_X86_64 || param_slot != 1) && !spans_call && !clash) {
                 /* Pre-color the whole interval to the ABI slot: no
@@ -625,6 +715,136 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
             }
         }
     }
+
+
+    /* Sprint 561 (S-E): coalescing preference hints. Recorded here, where
+     * def/use positions are known; regalloc_try_hint validates the actual
+     * register choice at allocation time. Sites:
+     *  - copy dest = src where src dies at the copy and dest is born
+     *    there: dest prefers src's register (copy elides);
+     *  - copy dest = src where src dies at the copy and dest's old value
+     *    is already dead when src is defined (the promoted-local update
+     *    shape `t = x + 1; x = t`): src prefers dest's register, so the
+     *    arithmetic writes x's register directly and the copy elides;
+     *  - two-address ALU dest = src1 op src2 where src1 dies there and
+     *    dest is born there: dest prefers src1's register (the emitter's
+     *    mov dest,src1 elides; src2 is never hinted - the mov would
+     *    overwrite it before the op reads it);
+     *  - call argument temp dying at the call: prefers its ABI slot;
+     *  - copy to/from the return register: prefers that register.
+     * Every source hint also requires the source interval to end at the
+     * site (backedge-extended live end == i): a later redefinition of
+     * the recycled
+     * source temp would write the shared register and clobber the
+     * destination value. The reverse copy hint additionally requires a
+     * single-definition source, whose whole interval is the segment the
+     * dead-old-value proof covers. A temp used textually before its
+     * first definition is loop-carried (the use observes the previous
+     * iteration's value); such temps take no hint in either direction,
+     * because the shared register is rewritten by the partner temp
+     * between that use and the hint site in execution order.
+     * First hint per interval wins (regalloc_set_hint_*). */
+    if (temp_last_use && temp_ext_end && temp_first_use && lra->temp_capacity > 0) {
+        size_t *last_def_before = (size_t *)malloc(lra->temp_capacity * sizeof(size_t));
+        size_t *last_use_before = (size_t *)malloc(lra->temp_capacity * sizeof(size_t));
+        if (last_def_before && last_use_before) {
+            for (size_t t = 0; t < lra->temp_capacity; t++) {
+                last_def_before[t] = SIZE_MAX;
+                last_use_before[t] = SIZE_MAX;
+            }
+            const TargetTraits *traits = zero_cc_get_target_traits(ra->target_isa);
+            size_t use_ptr = 0;
+            for (size_t i = 0; i < instr_count; i++) {
+                const Instr *ins = ir_get(c, i);
+                if (ins) {
+                    uint32_t d = ins->temp_dest;
+                    uint32_t s1 = ins->temp_src1;
+                    bool d_user = zc_temp_is_user(d) && (size_t)d < lra->temp_capacity;
+                    bool s1_user = zc_temp_is_user(s1) && (size_t)s1 < lra->temp_capacity;
+                    if (ins->op == OP_MOV_REG && d_user && s1_user && d != s1 &&
+                        lra->temp_reg_class[d] == lra->temp_reg_class[s1] &&
+                        temp_last_use[s1] == i &&
+                        temp_ext_end[s1] == i) {
+                        if (lra->temp_def_pos[d] == i &&
+                            temp_first_use[d] >= i) {
+                            regalloc_set_hint_temp(ra, ra->temp_to_interval[d], (int)s1);
+                        } else if (last_def_before[s1] != SIZE_MAX &&
+                                   lra->temp_def_pos[s1] == last_def_before[s1] &&
+                                   temp_first_use[s1] >= lra->temp_def_pos[s1] &&
+                                   (last_use_before[d] == SIZE_MAX ||
+                                    last_use_before[d] <= last_def_before[s1])) {
+                            regalloc_set_hint_temp(ra, ra->temp_to_interval[s1], (int)d);
+                        }
+                    } else if (ins->op == OP_MOV_REG && d_user &&
+                               (s1 == (uint32_t)VREG_0 || s1 == (uint32_t)VREG_2) &&
+                               lra->temp_def_pos[d] == i &&
+                               temp_first_use[d] >= i &&
+                               lra->temp_reg_class[d] == REG_CLASS_GPR) {
+                        regalloc_set_hint_reg(ra, ra->temp_to_interval[d],
+                            s1 == (uint32_t)VREG_0 ? traits->ret_gpr_lo
+                                                   : traits->ret_gpr_hi);
+                    } else if (ins->op == OP_MOV_REG && s1_user &&
+                               (d == (uint32_t)VREG_0 || d == (uint32_t)VREG_2) &&
+                               temp_last_use[s1] == i &&
+                               temp_ext_end[s1] == i &&
+                               temp_first_use[s1] >= lra->temp_def_pos[s1] &&
+                               lra->temp_reg_class[s1] == REG_CLASS_GPR) {
+                        regalloc_set_hint_reg(ra, ra->temp_to_interval[s1],
+                            d == (uint32_t)VREG_0 ? traits->ret_gpr_lo
+                                                  : traits->ret_gpr_hi);
+                    } else if ((ins->op == OP_ADD || ins->op == OP_SUB ||
+                                ins->op == OP_AND || ins->op == OP_OR ||
+                                ins->op == OP_XOR || ins->op == OP_MUL ||
+                                ins->op == OP_SHL || ins->op == OP_SHR ||
+                                ins->op == OP_SAR) &&
+                               d_user && s1_user && d != s1 &&
+                               lra->temp_def_pos[d] == i &&
+                               temp_first_use[d] >= i &&
+                               temp_last_use[s1] == i &&
+                               temp_ext_end[s1] == i &&
+                               lra->temp_reg_class[d] == lra->temp_reg_class[s1]) {
+                        regalloc_set_hint_temp(ra, ra->temp_to_interval[d], (int)s1);
+                    } else if (ins->op == OP_CALL && c && BE(c)->conv) {
+                        const ISACallingConvention *conv = BE(c)->conv;
+                        int arg_count = (int)ins->temp_dest;
+                        for (int a = 0; a < arg_count && a < conv->int_arg_reg_count; a++) {
+                            uint32_t t;
+                            if (a == 0) t = ins->temp_src1;
+                            else if (a == 1) t = ins->temp_src2;
+                            else {
+                                size_t ca_idx = i + 1 + (size_t)(a - 2);
+                                if (ca_idx >= instr_count) break;
+                                const Instr *ca = ir_get(c, ca_idx);
+                                if (!ca || ca->op != OP_CALL_ARG) break;
+                                t = ca->temp_src1;
+                            }
+                            if (!zc_temp_is_user(t) || (size_t)t >= lra->temp_capacity) continue;
+                            if (lra->temp_reg_class[t] != REG_CLASS_GPR) continue;
+                            if (temp_last_use[t] != i) continue;
+                            if (temp_first_use[t] < lra->temp_def_pos[t]) continue;
+                            regalloc_set_hint_reg(ra, ra->temp_to_interval[t],
+                                                  conv->int_arg_regs[a]);
+                        }
+                    }
+                }
+                /* Advance def/use trackers past position i. */
+                while (use_ptr < lra->use_count &&
+                       lra->uses[use_ptr].instr_index <= i) {
+                    const TempUse *use = &lra->uses[use_ptr++];
+                    if (!zc_temp_is_user((uint32_t)use->temp_id)) continue;
+                    if ((size_t)use->temp_id >= lra->temp_capacity) continue;
+                    if (use->is_def) last_def_before[use->temp_id] = use->instr_index;
+                    else last_use_before[use->temp_id] = use->instr_index;
+                }
+            }
+        }
+        free(last_def_before);
+        free(last_use_before);
+    }
+    free(temp_spill_cost);
+    free(temp_last_use);
+    free(temp_ext_end);
+    free(temp_first_use);
 
     if (backedges) free(backedges);
     if (label_to_pos) free(label_to_pos);

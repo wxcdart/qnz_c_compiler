@@ -84,6 +84,16 @@ typedef struct LiveInterval {
     size_t spill_cost;        /* Spill cost (higher = more important to keep in reg) */
     int fixed_reg;            /* Pre-colored physical register (ABI parameter slot
                                * pre-coloring, Sprint 117); -1 = not pinned. */
+    int hint_temp;            /* Sprint 561 (S-E): coalescing preference - this
+                               * interval would like the register assigned to
+                               * hint_temp (copy / two-address source or copy
+                               * destination whose old value is dead), so the
+                               * copy or the two-address move elides. -1 = none.
+                               * A preference only: allocation falls back to
+                               * the pool whenever the register is unavailable
+                               * or unsafe (see regalloc_try_hint). */
+    int hint_reg;             /* Sprint 561: preferred physical register (call
+                               * argument slot / return register), -1 = none. */
 } LiveInterval;
 
 /* Register allocator state */
@@ -218,6 +228,8 @@ static int regalloc_add_interval(RegAllocator *ra, int temp_id, size_t start, si
     interval->spans_call = false;
     interval->spill_cost = 1;  /* Default spill cost */
     interval->fixed_reg = -1;
+    interval->hint_temp = -1;
+    interval->hint_reg = -1;
 
     size_t idx = ra->interval_count - 1;
     if (temp_id >= 0 && temp_id < 65536) {
@@ -268,6 +280,26 @@ static void regalloc_set_forbidden(RegAllocator *ra, int interval_idx, uint32_t 
 static void regalloc_set_forbidden(RegAllocator *ra, int interval_idx, uint32_t mask) {
     if (!ra || interval_idx < 0 || (size_t)interval_idx >= ra->interval_count) return;
     ra->intervals[interval_idx].forbidden_mask |= mask;
+}
+
+/* Record a coalescing preference (Sprint 561): first hint wins, so the
+ * earliest copy / two-address site in the function decides. */
+static void regalloc_set_hint_temp(RegAllocator *ra, int interval_idx, int hint_temp) __attribute__((unused));
+static void regalloc_set_hint_temp(RegAllocator *ra, int interval_idx, int hint_temp) {
+    if (!ra || interval_idx < 0 || (size_t)interval_idx >= ra->interval_count) return;
+    if (ra->intervals[interval_idx].hint_temp < 0 &&
+        ra->intervals[interval_idx].hint_reg < 0) {
+        ra->intervals[interval_idx].hint_temp = hint_temp;
+    }
+}
+
+static void regalloc_set_hint_reg(RegAllocator *ra, int interval_idx, int hint_reg) __attribute__((unused));
+static void regalloc_set_hint_reg(RegAllocator *ra, int interval_idx, int hint_reg) {
+    if (!ra || interval_idx < 0 || (size_t)interval_idx >= ra->interval_count) return;
+    if (ra->intervals[interval_idx].hint_temp < 0 &&
+        ra->intervals[interval_idx].hint_reg < 0) {
+        ra->intervals[interval_idx].hint_reg = hint_reg;
+    }
 }
 
 /* Comparison function for sorting intervals by start position */
@@ -563,6 +595,123 @@ static void spill_interval(RegAllocator *ra, LiveInterval *interval) {
     interval->is_spilled = true;
 }
 
+
+/* Sprint 561 (S-E): try the interval's coalescing preference before the
+ * pool scan. Returns the register, or -1 to fall back to alloc_reg.
+ *
+ * The hint is only a preference; every safety rule alloc_reg enforces is
+ * re-checked here: allocatable register, not a scratch, not forbidden by
+ * an inline-asm clobber, no conflict with a pre-colored fixed interval,
+ * and a call-spanning interval may only take a callee-saved GPR (never an
+ * FP/vector register, which are caller-saved on every supported ABI).
+ *
+ * Holder rule: the register must be free, or held solely by the hint
+ * interval itself. Sharing with the hint interval is the point of the
+ * hint and is safe by construction of the recording sites in
+ * live_range_compute (the source dies at the copy / two-address op, or
+ * the destination's old value is dead before the source is defined).
+ * expire_old_intervals never frees a register another active interval
+ * still holds, so the shared register survives either interval expiring
+ * first. Pair classes (GPR128/GPR64) take no hints. */
+static int regalloc_try_hint(RegAllocator *ra, LiveInterval *interval) __attribute__((unused));
+static int regalloc_try_hint(RegAllocator *ra, LiveInterval *interval) {
+    if (!ra || !interval) return -1;
+    if (interval->reg_class == REG_CLASS_GPR128 ||
+        interval->reg_class == REG_CLASS_GPR64) return -1;
+    if (interval->hint_temp < 0 && interval->hint_reg < 0) return -1;
+
+    const TargetTraits *traits = zero_cc_get_target_traits(ra->target_isa);
+    const TargetRegDesc *regs = &traits->regs;
+
+    const LiveInterval *hint_iv = NULL;
+    int reg = interval->hint_reg;
+    if (reg < 0) {
+        int ht = interval->hint_temp;
+        if (ht < 0 || ht >= 65536) return -1;
+        int32_t idx = ra->temp_to_interval[ht];
+        if (idx < 0 || (size_t)idx >= ra->interval_count) return -1;
+        hint_iv = &ra->intervals[idx];
+        if (hint_iv->reg_class != interval->reg_class) return -1;
+        if (hint_iv->is_spilled || hint_iv->assigned_reg < 0) return -1;
+        reg = hint_iv->assigned_reg;
+    }
+
+    if (interval->reg_class == REG_CLASS_GPR) {
+        if (reg < 0 || reg >= GPR_COUNT) return -1;
+        if (!(regs->allocatable_gpr_mask & (1u << reg))) return -1;
+        if (regs->op_scratch_gpr >= 0 && reg == regs->op_scratch_gpr) return -1;
+        if (interval->forbidden_mask & (1u << reg)) return -1;
+        if (regalloc_reg_conflicts_fixed(ra, reg, interval)) return -1;
+        if (interval->spans_call) {
+            if (ra->spill_across_calls) return -1;
+            if (!regalloc_is_callee_saved_gpr(ra, reg)) return -1;
+        }
+    } else if (interval->reg_class == REG_CLASS_XMM) {
+        if (interval->spans_call) return -1;
+        int num_fp = regs->num_fp_regs > 0 ? regs->num_fp_regs : 8;
+        if (reg < 0 || reg >= num_fp) return -1;
+        if (reg == regs->fp_scratch_reg1 || reg == regs->fp_scratch_reg2) return -1;
+    } else if (interval->reg_class == REG_CLASS_VEC) {
+        if (interval->spans_call) return -1;
+        int vec_count = VEC_COUNT(ra);
+        if (ra->target_isa == ISA_X86_64 && !interval->vec_evex_only && vec_count > 16)
+            vec_count = 16;
+        if (reg < 0 || reg >= vec_count) return -1;
+        if (reg == regs->fp_scratch_reg1 || reg == regs->fp_scratch_reg2) return -1;
+        if (regs->reserved_vec_mask & (1u << reg)) return -1;
+    } else {
+        return -1;
+    }
+
+    /* Holder rule (see header comment). */
+    for (size_t j = 0; j < ra->active_count; j++) {
+        const LiveInterval *active = ra->active[j];
+        if (active == interval || active == hint_iv) continue;
+        if (active->is_spilled || active->assigned_reg < 0) continue;
+        bool same_class = active->reg_class == interval->reg_class;
+        bool alias = regs->vec_aliases_xmm &&
+            ((active->reg_class == REG_CLASS_XMM && interval->reg_class == REG_CLASS_VEC) ||
+             (active->reg_class == REG_CLASS_VEC && interval->reg_class == REG_CLASS_XMM));
+        if (!same_class && !alias) continue;
+        if (active->assigned_reg == reg || active->assigned_reg_hi == reg) return -1;
+    }
+
+    if (interval->reg_class == REG_CLASS_GPR) {
+        ra->gpr_free[reg] = false;
+        if (regalloc_is_callee_saved_gpr(ra, reg)) {
+            ra->used_callee_saved_gpr_mask |= (1u << reg);
+        }
+    } else if (interval->reg_class == REG_CLASS_XMM) {
+        ra->xmm_free[reg] = false;
+        if (regs->vec_aliases_xmm && reg < 32) ra->vec_free[reg] = false;
+    } else {
+        ra->vec_free[reg] = false;
+        if (regs->vec_aliases_xmm && reg < XMM_COUNT) ra->xmm_free[reg] = false;
+    }
+    return reg;
+}
+
+
+/* Sprint 561: true when another active interval holds the same register
+ * as `active` (a coalesced hint pair). Stealing such a register would
+ * leave the partner interval assigned to a register the thief now owns,
+ * so spill selection must skip shared-register victims. */
+static bool regalloc_reg_shared_active(RegAllocator *ra, const LiveInterval *active) {
+    const TargetRegDesc *regs = &zero_cc_get_target_traits(ra->target_isa)->regs;
+    for (size_t j = 0; j < ra->active_count; j++) {
+        const LiveInterval *other = ra->active[j];
+        if (other == active || other->is_spilled || other->assigned_reg < 0) continue;
+        bool same_class = other->reg_class == active->reg_class;
+        bool alias = regs->vec_aliases_xmm &&
+            ((other->reg_class == REG_CLASS_XMM && active->reg_class == REG_CLASS_VEC) ||
+             (other->reg_class == REG_CLASS_VEC && active->reg_class == REG_CLASS_XMM));
+        if (!same_class && !alias) continue;
+        if (other->assigned_reg == active->assigned_reg ||
+            other->assigned_reg_hi == active->assigned_reg) return true;
+    }
+    return false;
+}
+
 /* Perform linear-scan register allocation */
 static void regalloc_allocate(RegAllocator *ra) __attribute__((unused));
 static void regalloc_allocate(RegAllocator *ra) {
@@ -634,7 +783,10 @@ static void regalloc_allocate(RegAllocator *ra) {
                 }
             }
         } else {
-            reg = alloc_reg(ra, current);
+            /* Sprint 561: coalescing preference first, pool scan as
+             * fallback (regalloc_try_hint re-checks every safety rule). */
+            reg = regalloc_try_hint(ra, current);
+            if (reg < 0) reg = alloc_reg(ra, current);
         }
 
         if (reg >= 0) {
@@ -672,6 +824,8 @@ static void regalloc_allocate(RegAllocator *ra) {
                     if (active->is_spilled) continue;
                     /* Sprint 135: inline-asm operand intervals never spill */
                     if (active->no_spill) continue;
+                    /* Sprint 561: never steal a coalesced shared register */
+                    if (regalloc_reg_shared_active(ra, active)) continue;
                     if (regalloc_reg_conflicts_fixed(ra, active->assigned_reg, current)) continue;
                     if (current->spans_call && current->reg_class == REG_CLASS_GPR &&
                         !regalloc_is_callee_saved_gpr(ra, active->assigned_reg)) {
@@ -708,6 +862,8 @@ static void regalloc_allocate(RegAllocator *ra) {
                     if (active->is_spilled) continue;
                     /* Sprint 135: inline-asm operand intervals never spill */
                     if (active->no_spill) continue;
+                    /* Sprint 561: never steal a coalesced shared register */
+                    if (regalloc_reg_shared_active(ra, active)) continue;
                     if (regalloc_reg_conflicts_fixed(ra, active->assigned_reg, current)) continue;
                     if (current->spans_call && current->reg_class == REG_CLASS_GPR &&
                         !regalloc_is_callee_saved_gpr(ra, active->assigned_reg)) {
@@ -785,173 +941,12 @@ static void regalloc_allocate(RegAllocator *ra) {
     free(sorted);
 }
 
-/* =========================================================================
- * Cost-Based Register Allocation Helpers
- * ========================================================================= */
-
-/**
- * Simple loop detection: find backedges in the IR
- * Returns the number of loops detected
- *
- * Scans for jumps to earlier positions (backedges) to identify loop structure.
- */
-static size_t regalloc_detect_loops(RegAllocator *ra, int **loop_headers, int **loop_exits, ZeroCCCompiler *c) __attribute__((unused));
-static size_t regalloc_detect_loops(RegAllocator *ra, int **loop_headers, int **loop_exits, ZeroCCCompiler *c) {
-    if (!ra || !loop_headers || !loop_exits || ra->instruction_count == 0) return 0;
-
-    /* Allocate arrays for loop info */
-    *loop_headers = malloc(ra->instruction_count * sizeof(int));
-    *loop_exits = malloc(ra->instruction_count * sizeof(int));
-    if (!*loop_headers || !*loop_exits) {
-        free(*loop_headers);
-        free(*loop_exits);
-        *loop_headers = NULL;
-        *loop_exits = NULL;
-        return 0;
-    }
-
-    /* Scan for backedges: jumps to earlier positions */
-    size_t loop_count = 0;
-
-    for (size_t i = 0; i < ra->instruction_count; i++) {
-        Instr *instr = ir_get(c, i);
-        if (!instr) continue;
-
-        /* Check for unconditional jumps */
-        if (instr->op == OP_JMP || instr->op == OP_JMP_LABEL) {
-            int target = (int)instr->label_idx;
-            /* Backedge: jump to an earlier label (simplified: assume label_idx ~ position) */
-            /* In reality, we'd need to track label positions, but for now use a heuristic */
-            if (target < (int)i && target >= 0) {
-                (*loop_headers)[loop_count] = target;
-                (*loop_exits)[loop_count] = (int)i;
-                loop_count++;
-            }
-        }
-        /* Check for conditional jumps */
-        else if (instr->op == OP_JE || instr->op == OP_JNE || instr->op == OP_JL ||
-                 instr->op == OP_JLE || instr->op == OP_JG) {
-            int target = (int)instr->label_idx;
-            if (target < (int)i && target >= 0) {
-                (*loop_headers)[loop_count] = target;
-                (*loop_exits)[loop_count] = (int)i;
-                loop_count++;
-            }
-        }
-    }
-
-    return loop_count;
-}
-
-/**
- * Compute loop nesting depth for each instruction position
- */
-static int *regalloc_compute_loop_depths(RegAllocator *ra, int *loop_headers, int *loop_exits, size_t loop_count) __attribute__((unused));
-static int *regalloc_compute_loop_depths(RegAllocator *ra, int *loop_headers, int *loop_exits, size_t loop_count) {
-    if (!ra) return NULL;
-
-    int *depths = calloc(ra->instruction_count, sizeof(int));
-    if (!depths) return NULL;
-
-    /* For each instruction, count how many loops contain it */
-    for (size_t i = 0; i < ra->instruction_count; i++) {
-        int depth = 0;
-        for (size_t l = 0; l < loop_count; l++) {
-            if (i >= (size_t)loop_headers[l] && i <= (size_t)loop_exits[l]) {
-                depth++;
-            }
-        }
-        depths[i] = depth;
-    }
-
-    return depths;
-}
-
-/**
- * Compute spill costs for all intervals based on loop nesting
- * Higher cost = more important to keep in register (e.g., inside loops)
- */
-static void regalloc_compute_spill_costs(RegAllocator *ra) __attribute__((unused));
-static void regalloc_compute_spill_costs(RegAllocator *ra) {
-    if (!ra || ra->interval_count == 0) return;
-
-    /* Detect loops */
-    int *loop_headers = NULL;
-    int *loop_exits = NULL;
-    size_t loop_count = regalloc_detect_loops(ra, &loop_headers, &loop_exits, NULL);
-
-    if (loop_count == 0) {
-        /* No loops detected, use default costs */
-        for (size_t i = 0; i < ra->interval_count; i++) {
-            ra->intervals[i].spill_cost = 1;
-        }
-        free(loop_headers);
-        free(loop_exits);
-        return;
-    }
-
-    /* Compute loop depths */
-    int *depths = regalloc_compute_loop_depths(ra, loop_headers, loop_exits, loop_count);
-    if (!depths) {
-        free(loop_headers);
-        free(loop_exits);
-        return;
-    }
-
-    /* Compute spill costs: base_cost * (10 ^ max_loop_depth) */
-    for (size_t i = 0; i < ra->interval_count; i++) {
-        LiveInterval *interval = &ra->intervals[i];
-
-        /* Find maximum loop depth during this interval */
-        int max_depth = 0;
-        for (size_t pos = interval->start; pos <= interval->end && pos < ra->instruction_count; pos++) {
-            if (depths[pos] > max_depth) {
-                max_depth = depths[pos];
-            }
-        }
-
-        /* Calculate cost: 10^depth (capped at depth 8) */
-        if (max_depth > 8) max_depth = 8;
-        size_t cost = 1;
-        for (int d = 0; d < max_depth; d++) {
-            cost *= 10;
-        }
-
-        /* Base cost of 1, multiplied by loop depth factor */
-        interval->spill_cost = cost > 0 ? cost : 1;
-    }
-
-    free(depths);
-    free(loop_headers);
-    free(loop_exits);
-}
-
-/**
- * High-level cost-based register allocation
- *
- * This function performs loop detection, spill cost computation, and
- * cost-based register allocation in one call.
- *
- * @param ra Register allocator state
- * @return True if allocation succeeded
- */
-static bool regalloc_allocate_cost_based(RegAllocator *ra) __attribute__((unused));
-static bool regalloc_allocate_cost_based(RegAllocator *ra) {
-    if (!ra || ra->interval_count == 0) {
-        return true;  /* Nothing to allocate */
-    }
-
-    /* Compute spill costs based on loop nesting */
-    regalloc_compute_spill_costs(ra);
-
-    /* Enable cost-based mode and run allocation */
-    bool old_mode = ra->use_cost_based;
-    ra->use_cost_based = true;
-    regalloc_allocate(ra);
-    ra->use_cost_based = old_mode;
-
-    return true;
-}
+/* Spill costs are computed in live_range_compute (Sprint 561): loop-depth
+ * weighted def/use counts per temp. The former helpers here detected loops
+ * through a NULL compiler pointer, so every interval kept cost 1 and the
+ * cost-based spill choice degenerated to furthest-end - which spilled the
+ * recycled scratch temp live across the whole function (sieve r16) ahead
+ * of rarely-used promoted locals. */
 
 /* =========================================================================
  * Callee-Saved Register Preservation
