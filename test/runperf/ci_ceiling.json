@@ -1,5 +1,5 @@
 {
-  "source_commit": "756d2abc545378ea6f22123f1b4f1a7e3cb1eaa1",
+  "source_commit": "ce6de0cf47137ef66afec3d2cc9176236d0b7063",
   "level": "O2",
   "isa": "x86-64",
   "text": {
@@ -7,10 +7,10 @@
     "fib_calls": 330,
     "hash64": 328,
     "matmul": 1506,
-    "qsort_cmp": 1013,
+    "qsort_cmp": 1016,
     "sieve": 638,
-    "str_scan": 1139,
+    "str_scan": 1142,
     "struct_update": 1510,
-    "sum_count": 1667
+    "sum_count": 1680
   }
 }

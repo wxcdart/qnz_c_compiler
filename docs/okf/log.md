@@ -2785,3 +2785,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-13 — Updated `build-and-verification.md`
 - Sprint 533: nightly heavy tier workflow (full c-torture vs baseline, rotating-seed host + ILP32 fuzz, seed policy and local repro)
+
+## 2026-12-13 — Updated `build-and-verification.md`
+- Sprint 533 follow-up: ratchet runperf ceilings qsort_cmp/str_scan/sum_count to measured text after ternary correctness fix
