@@ -807,12 +807,12 @@ static void aarch32_emit_label(ZeroCCCompiler *c, const char *name) {
     (void)c; (void)name;
 }
 
-/* patch_offset is the position of the instruction (as returned by emit_branch) */
 size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset) {
     if (patch_offset + 4 <= c->out.text_section.length) {
         if (c->tgt.is_thumb) {
-            uint16_t orig_hw1 = (uint16_t)(c->out.text_section.data[patch_offset] | (c->out.text_section.data[patch_offset + 1] << 8));
-            uint16_t orig_hw2 = (uint16_t)(c->out.text_section.data[patch_offset + 2] | (c->out.text_section.data[patch_offset + 3] << 8));
+            const unsigned char *insn = (const unsigned char *)c->out.text_section.data + patch_offset;
+            uint16_t orig_hw1 = (uint16_t)(insn[0] | (insn[1] << 8));
+            uint16_t orig_hw2 = (uint16_t)(insn[2] | (insn[3] << 8));
             int32_t diff = (int32_t)target_offset - (int32_t)(patch_offset + 4);
             if ((orig_hw2 & 0xD000) == 0x9000) {
                 /* Unconditional b.w */

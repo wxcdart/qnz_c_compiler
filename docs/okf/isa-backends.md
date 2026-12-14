@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-13T10:30:50Z
+timestamp: 2026-12-14T02:41:19Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -32,6 +32,8 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **ISA file layout and names (Sprint 380)**: the AArch32 sources moved from flat `src/zero_cc/isa/aarch32*.c` into `src/zero_cc/isa/aarch32/`, like the other ISAs (`aarch32.c`, `aarch32_asm.c`, `aarch32_fp64.c`, `aarch32_internal.h`; `aarch32_asm.c` is still included into `aarch32.c`). Vague file names now say what they hold: `x86_64_ext.c` is `x86_64_int128_atomic.c` (128-bit ops, atomics, syscall and clone, trampoline stubs), `x86_64_asm_ext.c` is `x86_64_asm_int128.c` (text 128-bit ops and inline asm), and the three `*_sys.c` files are `aarch32_syscall_trap.c`, `aarch64_syscall_trap.c` and `riscv64_syscall_trap.c`. The `riscv64_*` (machine code) and `riscv_asm_*` (text, shared by rv32 and rv64) prefixes are kept on purpose. No code changed; output is byte-identical to the Sprint 375 build.
 - **AArch64 text call/syscall/trap emitters**: `src/zero_cc/isa/aarch64/aarch64_asm_call.c` (call, syscall, clone, ASan check, overflow trap, inline asm text emitters), split from `aarch64_asm.c` in Sprint 366 with prototypes in `aarch64_internal.h`; aarch64_asm.c 1624 to 1114 lines, no codegen change (308-file aarch64 -c/-S output byte-identical at -O0/-O2, with -fsanitize=undefined and address). `aarch64asm_emit_san_report_block` and `aarch64_asm_operand_reg_name` became non-static.
 - **Backend registry**: `src/zero_cc/isa/backend_registry.c`
+
+Sprint 546: Thumb branch fixups decode both little-endian halfwords from unsigned bytes before patching their displacement. This avoids shifting negative promoted bytes and keeps the original condition bits intact.
 
 ## Lazy Backend Initialization
 
