@@ -33,14 +33,17 @@ KNOWN_COMPILE_FAILURES = set()
 
 
 def scan_one(job):
-    f, opt, timeout = job
+    f, opt, timeout, mode = job
     fd, obj = tempfile.mkstemp(prefix="verify_ir_scan_", suffix=".o")
     os.close(fd)
     try:
         try:
+            env = dict(os.environ)
+            if mode != "internal":
+                env["ZC_VERIFY_IR_MODE"] = mode
             r = subprocess.run(["build/bin/zerocc", "-fverify-ir", opt, "-Iinclude", "-Isrc",
                                 "-c", "-o", obj, f],
-                               capture_output=True, text=True, timeout=timeout)
+                               capture_output=True, text=True, timeout=timeout, env=env)
         except subprocess.TimeoutExpired:
             return (f, opt, [f"{f} {opt}: TIMEOUT after {timeout}s; compile was never verified"], 1, 0)
         notes = sum(1 for l in r.stderr.splitlines() if l.startswith("ir-verify-note["))
@@ -79,12 +82,15 @@ def main():
                     help="parallel compiles (default: CPU count)")
     ap.add_argument("--timeout", type=int, default=180,
                     help="per-compile timeout in seconds (default: 180)")
+    ap.add_argument("--mode", choices=("internal", "aot", "hosted"), default="internal",
+                    help="verifier mode (default: internal; aot = AOT_FULL, "
+                         "operand-shape/call/width checks on top of internal)")
     args = ap.parse_args()
 
     # Largest first: file size is the cost proxy that keeps one shard
     # from inheriting every heavy TU.
     files = sorted(glob.glob(args.glob), key=lambda f: -os.path.getsize(f))
-    jobs = [(f, opt, args.timeout) for f in files for opt in ("-O0", "-O2", "-O3")]
+    jobs = [(f, opt, args.timeout, args.mode) for f in files for opt in ("-O0", "-O2", "-O3")]
     bad = 0
     notes = 0
     results = []
@@ -96,7 +102,7 @@ def main():
             print(line)
         bad += job_bad
         notes += job_notes
-    print(f"verify-ir scan: {len(jobs)} compiles, {bad} unexpected findings, "
+    print(f"verify-ir scan ({args.mode}): {len(jobs)} compiles, {bad} unexpected findings, "
           f"{notes} flow-analysis fallback notes")
     return 1 if bad else 0
 

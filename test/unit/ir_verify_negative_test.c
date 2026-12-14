@@ -85,6 +85,21 @@ int main(void) {
     { "JE with a dest", AOT, 3, { IMM(20), mk(OP_JE, 21, 20, T, 1), LAB(1) }, 1, ZC_V_OPERAND_UNEXPECTED },
     { "STORE_32 with a dest", AOT, 2, { IMM(20), mk(OP_STORE_32, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
     { "MOV in its frame-slot form with src1", AOT, 2, { IMM(20), mk(OP_MOV, 21, 20, T, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
+    /* Sprint 560: signature rows completed for every opcode; malformed
+     * shapes in the previously UNREVIEWED families must be rejected. */
+    { "V512 binary op without src2", AOT, 2, { IMM(20), mk(OP_V512_PADDD, 21, 20, T, 0) }, 1, ZC_V_OPERAND_MISSING },
+    { "V512 store with a dest", AOT, 2, { IMM(20), mk(OP_V512_STORE, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
+    { "V512 sqrt with src2", AOT, 2, { IMM(20), mk(OP_V512_SQRTPH, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
+    { "SVE reduction without src2", AOT, 2, { IMM(20), mk(OP_SVE_SMINV, 21, 20, T, 0) }, 1, ZC_V_OPERAND_MISSING },
+    { "RVV store with a dest", AOT, 2, { IMM(20), mk(OP_RVV_VSE, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
+    { "RVV vsetvli without src1", AOT, 1, { mk(OP_RVV_VSETVLI, 21, T, T, 0) }, 1, ZC_V_OPERAND_MISSING },
+    { "atomic cmpxchg without src2", AOT, 2, { IMM(20), mk(OP_ATOMIC_CMPXCHG, 21, 20, T, 0) }, 1, ZC_V_OPERAND_MISSING },
+    { "mfence with a dest", AOT, 1, { mk(OP_MFENCE, 21, T, T, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
+    { "pair64 add without src2", AOT, 2, { IMM(20), mk(OP_ADD64, 21, 20, T, 0) }, 1, ZC_V_OPERAND_MISSING },
+    { "pair64 store with a dest", AOT, 2, { IMM(20), mk(OP_STORE64, 21, 20, 20, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
+    { "kmov kk with a dest", AOT, 1, { mk(OP_KMOVW_KK, 21, T, T, 0) }, 1, ZC_V_OPERAND_UNEXPECTED },
+    { "ok: V512 binary op", AOT, 3, { IMM(20), mk(OP_V512_PADDD, 21, 20, 20, 0), RET() }, 0, ZC_V_NONE },
+    { "ok: RVV strided store reads dest", AOT, 3, { IMM(20), mk(OP_RVV_VSSE, 20, 20, 20, 0), RET() }, 0, ZC_V_NONE },
     /* calls */
     { "CALL claims 3 args, no CALL_ARG", AOT, 2, { IMM(20), mk(OP_CALL, 3, 20, 20, 0) }, 1, ZC_V_CALL_ARGS },
     { "CALL claims 2 args, one CALL_ARG follows", AOT, 3, { IMM(20), mk(OP_CALL, 2, 20, 20, 0), mk(OP_CALL_ARG, T, 20, T, 0) }, 1, ZC_V_CALL_ARGS },

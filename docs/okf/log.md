@@ -2830,3 +2830,4 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `isa-backends.md`
 - Sprint 539: atomic compound assignment hardware RMW on all targets/twins (fetch-add + IR CAS loop), AArch64 size field + retry loops, AArch32 ldrex/strex MC atomics, `emit_atomic_asm` text twin, spilled cmpxchg expected reload, RAX reservation at cmpxchg, float atomic builtin bitcasts; complex and 64-on-32 exclusions recorded
+- Sprint 560: IR verifier signature table completed (510/510 rows reviewed, 0 UNREVIEWED/DRAFT/UNSEEN), AOT_FULL scan + corpus/fuzz gates in CI

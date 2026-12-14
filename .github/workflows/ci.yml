@@ -132,8 +132,20 @@ jobs:
           python3 tools/verify/opt_sweep.py --jit-only
           python3 tools/verify/opt_sweep.py --aot-only
 
-      - name: IR verifier scan
+      - name: IR verifier scan (AOT_FULL)
+        # Sprint 560: AOT_FULL is a superset of INTERNAL (operand shape
+        # against the completed signature table, call-arg stream, width
+        # range, on top of labels/definite assignment), so the scan runs
+        # it directly instead of the relaxed internal rules.
         run: make test-verify-ir
+
+      - name: IR verifier corpus and mutation fuzz
+        # Sprint 560: wire the Sprint 415 gates into CI - full c-torture
+        # compile/execute corpus verified in AOT_FULL mode, plus the
+        # ASan/UBSan mutation fuzz over the error-returning verifier.
+        run: |
+          make test-verify-ir-corpus
+          make test-verify-ir-fuzz
 
       - name: Type-tag verifier (strict full corpus)
         # Sprint 534: full sweep corpus (was a 16-file sample).  Strict:

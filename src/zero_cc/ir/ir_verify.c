@@ -31,7 +31,7 @@ int ir_verify_enabled(void) {
  * args ride in OP_CALL_ARG / OP_ASM_ARG pseudo-instructions); temp_dest is
  * not a temp there. */
 static int dest_is_arg_count(uint16_t op) {
-    return op == OP_CALL || op == OP_SYSCALL || op == OP_CLONE || op == OP_ASM;
+    return op == OP_CALL || op == OP_CALL_INDIRECT || op == OP_SYSCALL || op == OP_CLONE || op == OP_ASM;
 }
 
 /* Self-xor zeroing idiom (VXORPS v, v, v zeroes the accumulator): a pure

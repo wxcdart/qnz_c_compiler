@@ -16,6 +16,9 @@ agree with ir_opcode_class.h and the review rules:
     label-address jumps) has a label slot of REQ or OPT
   * an UNREVIEWED row sets no mode bit beyond ZC_SIG_MODES_INTERNAL, in
     particular it is not accepted in HOSTED_V1
+Sprint 560 (signature-table completion): every row is reviewed - no
+UNREVIEWED or DRAFT rows and no UNSEEN slots remain, so a new opcode
+must land with a reviewed signature row, not a placeholder.
 Stage 2 (Sprint 405, name freeze): tools/verify/opcode_names_baseline.txt lists every
 opcode name, sorted, one per line, and only grows. The text IR format is
 name-based, so a name that was ever in the baseline must stay in the enum:
@@ -76,8 +79,16 @@ def sig_problems(real, ir_h):
     else:
         out.append("tools/verify/hosted_v1_ops.txt is missing")
     for c, r in fields.items():
-        if len(r) == 8 and r[6] == "ZC_SIG_UNREVIEWED" and r[7] != "ZC_SIG_MODES_INTERNAL":
+        if len(r) != 8:
+            continue
+        if r[6] == "ZC_SIG_UNREVIEWED" and r[7] != "ZC_SIG_MODES_INTERNAL":
             out.append("unreviewed row %s sets modes %s, want only ZC_SIG_MODES_INTERNAL" % (c, r[7]))
+        if r[6] in ("ZC_SIG_UNREVIEWED", "ZC_SIG_DRAFT"):
+            out.append("sig row %s is %s; Sprint 560 completed the table, "
+                       "new opcodes need a reviewed row" % (c, r[6][7:]))
+        for k, slot in enumerate(("dest", "src1", "src2", "label", "imm")):
+            if r[k] == "ZC_SIG_UNSEEN":
+                out.append("sig row %s has UNSEEN %s slot; classify it" % (c, slot))
     return out
 
 def main():

@@ -509,7 +509,10 @@ $(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonloca
 ZC_DFP_TEST_CC ?= $(ZC_DFP_CC)
 ZC_TEST_CC = $(ZC_CC)
 $(TEST_BIN_DIR)/jit/vector_member_test: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
-# Sprint 539: host-compiled _Atomic float/double compound needs libatomic.
+# Sprint 539: host-compiled _Atomic float/double compound needs libatomic,
+# which the Bootlin static toolchain does not ship; build this fixture with
+# the runner's system gcc (same route as vector_member_test above).
+$(TEST_BIN_DIR)/jit/atomic_compound_rmw: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
 $(TEST_BIN_DIR)/jit/atomic_compound_rmw: private LDFLAGS += -latomic
 $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
@@ -530,7 +533,7 @@ test-opt: $(ZC_BIN)
 # diff over test/jit/*.c at -O0..-O3, x86-64 only. Known differences are in
 # tools/verify/emitter_diff_baseline.json; only new ones fail.
 test-verify-ir: $(ZC_BIN)
-	@python3 tools/verify/verify_ir_scan.py
+	@python3 tools/verify/verify_ir_scan.py --mode aot
 .PHONY: test-verify-ir
 
 # Verifier V6 (Sprint 415): the c-torture corpus must verify clean in AOT_FULL mode,

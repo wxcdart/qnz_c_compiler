@@ -303,10 +303,10 @@ int main(void) {
         r = zc_ir_verify(orph, 2, &aot, &l);
         vcheck("call: orphan CALL_ARG fails", r == 1 && l.items[0].check_id == ZC_V_CALL_ARG_ORPHAN && l.items[0].instr_index == 1);
         vcheck("call: orphan CALL_ARG passes in INTERNAL", zc_ir_verify(orph, 2, &in, &l) == 0);
-        Instr pu[] = { mk(OP_PUSH, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0), mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0) };
-        vcheck("hosted: PUSH is allowed in AOT_FULL", zc_ir_verify(pu, 2, &aot, &l) == 0);
-        r = zc_ir_verify(pu, 2, &hv1, &l);
-        vcheck("hosted: PUSH is outside the HOSTED_V1 subset", r == 1 && l.items[0].check_id == ZC_V_OP_NOT_IN_MODE && l.items[0].instr_index == 0);
+        Instr pu[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_PUSH, TEMP_NONE, 20, TEMP_NONE, 0), mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0) };
+        vcheck("hosted: PUSH is allowed in AOT_FULL", zc_ir_verify(pu, 3, &aot, &l) == 0);
+        r = zc_ir_verify(pu, 3, &hv1, &l);
+        vcheck("hosted: PUSH is outside the HOSTED_V1 subset", r == 1 && l.items[0].check_id == ZC_V_OP_NOT_IN_MODE && l.items[0].instr_index == 1);
         Instr fo[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0) };
         r = zc_ir_verify(fo, 1, &hv1, &l);
         vcheck("hosted: falling off the end fails", r == 1 && l.items[0].check_id == ZC_V_FALLS_OFF_END);
