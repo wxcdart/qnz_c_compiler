@@ -730,7 +730,12 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
      *    dest is born there: dest prefers src1's register (the emitter's
      *    mov dest,src1 elides; src2 is never hinted - the mov would
      *    overwrite it before the op reads it);
-     *  - call argument temp dying at the call: prefers its ABI slot;
+     * Call-argument ABI-slot hints are deliberately absent: emitters
+     * move argument temps into place sequentially, so an argument temp
+     * sitting in another argument's destination register is clobbered
+     * before its own move (aarch32 varargs, ilp32 fuzz seed 1). Until
+     * every backend sequentializes the argument parallel copy, no
+     * temp is hinted into an argument register.
      *  - copy to/from the return register: prefers that register.
      * Every source hint also requires the source interval to end at the
      * site (backedge-extended live end == i): a later redefinition of
@@ -804,27 +809,6 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
                                temp_ext_end[s1] == i &&
                                lra->temp_reg_class[d] == lra->temp_reg_class[s1]) {
                         regalloc_set_hint_temp(ra, ra->temp_to_interval[d], (int)s1);
-                    } else if (ins->op == OP_CALL && c && BE(c)->conv) {
-                        const ISACallingConvention *conv = BE(c)->conv;
-                        int arg_count = (int)ins->temp_dest;
-                        for (int a = 0; a < arg_count && a < conv->int_arg_reg_count; a++) {
-                            uint32_t t;
-                            if (a == 0) t = ins->temp_src1;
-                            else if (a == 1) t = ins->temp_src2;
-                            else {
-                                size_t ca_idx = i + 1 + (size_t)(a - 2);
-                                if (ca_idx >= instr_count) break;
-                                const Instr *ca = ir_get(c, ca_idx);
-                                if (!ca || ca->op != OP_CALL_ARG) break;
-                                t = ca->temp_src1;
-                            }
-                            if (!zc_temp_is_user(t) || (size_t)t >= lra->temp_capacity) continue;
-                            if (lra->temp_reg_class[t] != REG_CLASS_GPR) continue;
-                            if (temp_last_use[t] != i) continue;
-                            if (temp_first_use[t] < lra->temp_def_pos[t]) continue;
-                            regalloc_set_hint_reg(ra, ra->temp_to_interval[t],
-                                                  conv->int_arg_regs[a]);
-                        }
                     }
                 }
                 /* Advance def/use trackers past position i. */
