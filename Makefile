@@ -503,9 +503,14 @@ $(SCCP_GOTO_PAYLOAD): test/jit/sccp_nonlocal_goto_label_test.c
 $(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonlocal_goto_harness.c $(SCCP_GOTO_PAYLOAD) $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -I$(dir $(SCCP_GOTO_PAYLOAD)) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
+# Keep the combined decimal/enum fixture in the native suite even when
+# the default host compiler (CI Bootlin) has no decimal float support.
+ZC_DFP_TEST_CC ?= $(ZC_DFP_CC)
+ZC_TEST_CC = $(ZC_CC)
+$(TEST_BIN_DIR)/jit/vector_member_test: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
 $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
-	$(ZC_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
+	$(ZC_TEST_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
 
 test: all
 	@python3 tools/verify/test_runner.py

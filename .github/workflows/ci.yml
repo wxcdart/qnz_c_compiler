@@ -87,7 +87,12 @@ jobs:
           test "$fail" -eq 0
 
       - name: Unit and regression tests
-        run: make test
+        # GCC 14 on ubuntu-24.04 supports both decimal float and the
+        # fixture's fixed-underlying enum. Keep Bootlin for other tests.
+        run: |
+          /usr/bin/gcc-14 --version
+          /usr/bin/gcc-14 -std=gnu17 -fsyntax-only test/jit/vector_member_test.c
+          make test ZC_DFP_TEST_CC="/usr/bin/gcc-14 -specs $PWD/build/musl/lib/musl-gcc.specs"
 
       - name: ABI interop gate (zerocc objects vs gcc objects, both directions)
         # Sprint 532: the external-oracle gate that caught the 524/526/527

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-14T09:57:56Z
+timestamp: 2026-12-14T13:01:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2809,3 +2809,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-14 — Updated `frontend-and-types.md`
 - Sprint 537: vector members address-form; vector-member brace init lane aggregate + whole-vector initializer values
+
+## 2026-12-14 — Updated `build-and-verification.md`
+- Sprint 547: Keep the decimal vector-member fixture in native CI using runner GCC 14 and the existing static-musl specs.

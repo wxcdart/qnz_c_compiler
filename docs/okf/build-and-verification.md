@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-14T02:37:12Z
+timestamp: 2026-12-14T13:01:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -87,6 +87,10 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 - `python3 tools/verify/runperf.py --check --size-only --runs 1` verifies all nine x86-64 `-O2` checksums and enforces `test/runperf/ci_ceiling.json`. It never gates on wall time. `test/runperf/baseline.json` stays at Sprint 467; the checker reports outstanding S-E code-size debt against it separately from CI growth. Keep that recovery target even when an approved ceiling changes. Sprint 528 ratcheted the ceiling to measured text at `756d2abc` (sieve 801->638); Sprint 533 follow-up ratcheted qsort_cmp 1013->1016, str_scan 1139->1142, sum_count 1667->1680 at `ce6de0cf` after the ternary sign-extension correctness fix grew text. Sieve debt vs 467 remains +19 (638 vs 619).
 - Sprint 528: `tools/verify/verify_ir_scan.py` runs `--jobs` parallel compiles (default CPU count) with private object paths, largest-file-first, `--timeout` 180s per compile. The nine board fails (exe_test/jit_wx_test/regalloc_test x -O0/-O2/-O3) verify clean uncontended (~1s each; full scan 1008 compiles, 0 findings) and were shard-contention timeouts under the old sequential 60s budget, not verifier findings; no xfail is recorded for them.
 - Sprint 528: CI has a non-blocking gnu23 probe (`continue-on-error`) syntax-checking every compiler TU with Bootlin gcc 15 `-std=gnu23`, excluding the five `.c` include-fragments; 174/174 clean at introduction. The project std remains gnu17.
+
+## Native decimal fixture compiler (Sprint 547)
+
+- The GitHub `test` job checks the unchanged `test/jit/vector_member_test.c` with GCC 14 for decimal float and fixed-underlying enums. `make test` uses that compiler with the existing static-musl specs for the fixture only. The rest of the native test builds and the Bootlin reference setup are unchanged.
 
 ## Loop idiom coverage (Sprint 489)
 
