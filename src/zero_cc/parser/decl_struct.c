@@ -447,6 +447,20 @@ static size_t zc_relayout_packed(ZeroCCType *st) {
     return bit_pos;
 }
 
+/* Keep the large declarator scratch out of the recursive body frame.
+ * Only a parenthesized member declarator with an array suffix needs it. */
+static __attribute__((noinline)) void zc_parse_member_pointee_array(
+    ZeroCCCompiler *c, ZeroCCASTArena *arena, size_t paren_start,
+    ZeroCCType elem, ZeroCCType *out)
+{
+    c->lex.token_pos = paren_start;
+    if (!arena) return;
+    ZeroCCDeclarator d;
+    if (zero_cc_parse_declarator(c, arena, NULL, &d, false))
+        *out = zero_cc_declarator_apply(&d, elem);
+    zero_cc_declarator_free(&d);
+}
+
 ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     ZeroCCType st; memset(&st, 0, sizeof(st));
     st.tag = is_union ? TYPE_UNION : TYPE_STRUCT;
@@ -1572,11 +1586,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     elem.is_volatile |= member_is_volatile;
                     elem.is_atomic |= member_is_atomic;
                     for (int i = 0; i < ptr_depth; i++) elem = zero_cc_type_ptr(&elem);
-                    ZeroCCDeclarator d;
-                    c->lex.token_pos = paren_start;
-                    if (arena && zero_cc_parse_declarator(c, arena, NULL, &d, false))
-                        ptr_array_type = zero_cc_declarator_apply(&d, elem);
-                    if (arena) zero_cc_declarator_free(&d);
+                    zc_parse_member_pointee_array(c, arena, paren_start, elem, &ptr_array_type);
                     member_is_func_ptr = false;
                 }
                 /* Pointee's parameter list: PARSE it (abstract declarators)
