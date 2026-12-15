@@ -2918,3 +2918,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `frontend-and-types.md`
 - Sprint 569: complex TypeInfo conversion carries qualifiers (atomic complex annotation root)
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 569: _Atomic _Complex float compound CAS loop on 64-bit targets, double/LD remainder documented

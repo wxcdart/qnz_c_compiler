@@ -22,10 +22,14 @@
  * seq-cst strength (lock-prefixed x86, ldaxr/stlxr aarch64, aq/rl AMO
  * riscv, ldrex/strex + barriers aarch32).
  *
- * Excluded (existing paths keep their semantics): complex LHS or RHS
- * (16-byte _Complex double has no cmpxchg16b machinery; the 522 path is
- * value-correct, not atomic), decimal/long-double/float128, bitfields,
- * and objects wider than the target slot (64-bit on 32-bit targets). */
+ * Excluded (existing paths keep their semantics): _Complex double /
+ * long double LHS (16/32-byte objects; no cmpxchg16b/casp machinery and
+ * no lock-pool fallback exists in the codebase, so the Sprint 522 path
+ * stays value-correct, not atomic), complex RHS on a scalar LHS,
+ * decimal/long-double/float128, bitfields, and objects wider than the
+ * target slot (64-bit on 32-bit targets, which also excludes the
+ * 8-byte _Complex float CAS there). Sprint 569: _Atomic _Complex float
+ * compound is a width-8 CAS loop on 64-bit targets (below). */
 static int zc_atomic_load_width(ZeroCCCompiler *c, int addr, size_t width) {
     int v = zc_alloc_temp(c);
     if (width == 1) ir_emit_load_byte(c, v, addr);
@@ -127,6 +131,175 @@ static int zc_atomic_compound_desired(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return zc_atomic_mask_width(c, r, width);
 }
 
+/* Sprint 569: _Atomic _Complex float compound assignment as a width-8
+ * CAS loop. The object is 8 bytes (two float parts, 8-aligned per
+ * Sprint 524), so the existing OP_ATOMIC_CMPXCHG at width 8 is the
+ * whole-object RMW on 64-bit targets: x86-64 lock cmpxchg, AArch64
+ * ldaxr/stlxr, RISC-V64 lr.d/sc.d, both MC and asm-text twins (the
+ * Sprint 539 backend completion). Each retry recomputes the desired
+ * parts from the actual old bits in the double model, exactly the
+ * Sprint 522 part arithmetic (Smith scaled division for /=), then
+ * rounds the parts back to float through the scratch slot and CASes
+ * the packed 8 bytes. The RHS parts are evaluated once, before the
+ * loop; the LHS address is evaluated once. Result is the LHS address,
+ * the address-form complex value the 522 path returns (so a chained
+ * compound still targets the object). _Complex double/long double
+ * stay on the 522 path: 16/32-byte CAS needs cmpxchg16b/casp pair
+ * allocation (fixed rdx:rax/rcx:rbx on x86-64, even/odd pairs on
+ * AArch64) plus a lock pool for RISC-V, none of which exists yet. */
+static void zc_atomic_cx_parts(ZeroCCCompiler *c, int op,
+                               int lr, int li, int rr, int ri,
+                               int *out_r, int *out_i) {
+    int r = zc_alloc_temp(c), i = zc_alloc_temp(c);
+    if (op == TK_ADD_ASSIGN) {
+        ir_emit_fadd(c, (uint32_t)r, (uint32_t)lr, (uint32_t)rr);
+        ir_emit_fadd(c, (uint32_t)i, (uint32_t)li, (uint32_t)ri);
+    } else if (op == TK_SUB_ASSIGN) {
+        ir_emit_fsub(c, (uint32_t)r, (uint32_t)lr, (uint32_t)rr);
+        ir_emit_fsub(c, (uint32_t)i, (uint32_t)li, (uint32_t)ri);
+    } else if (op == TK_MUL_ASSIGN) {
+        int p1 = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)p1, (uint32_t)lr, (uint32_t)rr);
+        int p2 = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)p2, (uint32_t)li, (uint32_t)ri);
+        ir_emit_fsub(c, (uint32_t)r, (uint32_t)p1, (uint32_t)p2);
+        int p3 = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)p3, (uint32_t)lr, (uint32_t)ri);
+        int p4 = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)p4, (uint32_t)li, (uint32_t)rr);
+        ir_emit_fadd(c, (uint32_t)i, (uint32_t)p3, (uint32_t)p4);
+    } else { /* TK_DIV_ASSIGN: Smith scaled division, as in the 522 path */
+        int fab_br = zc_cx_fabs(c, rr);
+        int fab_bi = zc_cx_fabs(c, ri);
+        int ge = zc_alloc_temp(c);
+        ir_emit_cmp(c, (uint32_t)fab_br, (uint32_t)fab_bi);
+        ir_emit_cond_set(c, (uint32_t)ge, CC_GE);
+        int qa1 = zc_alloc_temp(c); ir_emit_fdiv(c, (uint32_t)qa1, (uint32_t)li, (uint32_t)rr);
+        int qa1b = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)qa1b, (uint32_t)qa1, (uint32_t)ri);
+        int re_a = zc_alloc_temp(c); ir_emit_fadd(c, (uint32_t)re_a, (uint32_t)lr, (uint32_t)qa1b);
+        int qa0 = zc_alloc_temp(c); ir_emit_fdiv(c, (uint32_t)qa0, (uint32_t)lr, (uint32_t)rr);
+        int qa0b = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)qa0b, (uint32_t)qa0, (uint32_t)ri);
+        int im_a = zc_alloc_temp(c); ir_emit_fsub(c, (uint32_t)im_a, (uint32_t)li, (uint32_t)qa0b);
+        int da_m = zc_alloc_temp(c); ir_emit_fdiv(c, (uint32_t)da_m, (uint32_t)ri, (uint32_t)rr);
+        int da_m2 = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)da_m2, (uint32_t)da_m, (uint32_t)ri);
+        int den_a = zc_alloc_temp(c); ir_emit_fadd(c, (uint32_t)den_a, (uint32_t)rr, (uint32_t)da_m2);
+        int qb0a = zc_alloc_temp(c); ir_emit_fdiv(c, (uint32_t)qb0a, (uint32_t)lr, (uint32_t)ri);
+        int qb0ab = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)qb0ab, (uint32_t)qb0a, (uint32_t)rr);
+        int re_b = zc_alloc_temp(c); ir_emit_fadd(c, (uint32_t)re_b, (uint32_t)li, (uint32_t)qb0ab);
+        int qb0b = zc_alloc_temp(c); ir_emit_fdiv(c, (uint32_t)qb0b, (uint32_t)li, (uint32_t)ri);
+        int qb0bb = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)qb0bb, (uint32_t)qb0b, (uint32_t)rr);
+        int im_b = zc_alloc_temp(c); ir_emit_fsub(c, (uint32_t)im_b, (uint32_t)qb0bb, (uint32_t)lr);
+        int db_m = zc_alloc_temp(c); ir_emit_fdiv(c, (uint32_t)db_m, (uint32_t)rr, (uint32_t)ri);
+        int db_m2 = zc_alloc_temp(c); ir_emit_fmul(c, (uint32_t)db_m2, (uint32_t)db_m, (uint32_t)rr);
+        int den_b = zc_alloc_temp(c); ir_emit_fadd(c, (uint32_t)den_b, (uint32_t)ri, (uint32_t)db_m2);
+        int num_r = zc_cx_fselect(c, ge, re_a, re_b);
+        int num_i = zc_cx_fselect(c, ge, im_a, im_b);
+        int den = zc_cx_fselect(c, ge, den_a, den_b);
+        ir_emit_fdiv(c, (uint32_t)r, (uint32_t)num_r, (uint32_t)den);
+        ir_emit_fdiv(c, (uint32_t)i, (uint32_t)num_i, (uint32_t)den);
+    }
+    *out_r = r;
+    *out_i = i;
+}
+
+static bool zc_assign_atomic_complex_float(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                           ZeroCCASTNode *node, const TypeInfo *lhs_ti,
+                                           int *res) {
+    int op = node->aux.op;
+    if (op != TK_ADD_ASSIGN && op != TK_SUB_ASSIGN &&
+        op != TK_MUL_ASSIGN && op != TK_DIV_ASSIGN) return false;
+    const TypeInfo *el = lhs_ti->details.array.base;
+    if (!el || el->kind != TYPE_KIND_FLOAT || el->is_decimal) return false;
+    if (zc_target_slot_size(c) < 8) return false; /* 32-bit: plain, as 64-bit atomics */
+    ZeroCCASTNode *rhs_node = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
+    TypeInfo *rhs_ti = rhs_node ? ast_node_get_typeinfo(c, rhs_node) : NULL;
+    bool rhs_cx = rhs_ti && rhs_ti->kind == TYPE_KIND_COMPLEX;
+    if (!rhs_cx && rhs_node && rhs_node->tag == NODE_IDENT) {
+        ZeroCCSym *rs = zero_cc_find_local(c, rhs_node->s.str);
+        if (rs && zero_cc_type_is_complex(&rs->type)) rhs_cx = true;
+        else {
+            ZeroCCGlobalVar *rg = find_global_var(c, rhs_node->s.str);
+            if (rg && zero_cc_type_is_complex(&rg->type)) rhs_cx = true;
+        }
+    }
+    const TypeInfo *rel = rhs_cx && rhs_ti ? rhs_ti->details.array.base : NULL;
+    size_t resz = rel ? type_size(rel) : 8;
+    bool rhs_fp = rel ? type_is_floating(rel) : true;
+    if (rhs_cx && !rhs_fp && resz > 8) return false; /* wide integer complex: 522 path */
+
+    int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+    if (addr == TEMP_NONE) return false;
+    int rr = zc_alloc_temp(c), ri = zc_alloc_temp(c);
+    if (rhs_cx) {
+        int rhs_addr = lower_expr(c, arena, node->right);
+        int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int32_t)resz);
+        int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rhs_addr, o2);
+        if (rhs_fp) {
+            if (resz == 4) {
+                ir_emit_vloadss(c, (uint32_t)rr, (uint32_t)rhs_addr);
+                ir_emit_vloadss(c, (uint32_t)ri, (uint32_t)a2);
+            } else {
+                ir_emit_vloadsd(c, (uint32_t)rr, (uint32_t)rhs_addr);
+                ir_emit_vloadsd(c, (uint32_t)ri, (uint32_t)a2);
+            }
+        } else {
+            if (resz == 1) { ir_emit_load_byte(c, rr, rhs_addr); ir_emit_load_byte(c, ri, a2); }
+            else if (resz == 2) { ir_emit_load_16(c, rr, rhs_addr); ir_emit_load_16(c, ri, a2); }
+            else if (resz == 4) { ir_emit_load_32(c, rr, rhs_addr); ir_emit_load_32(c, ri, a2); }
+            else { ir_emit_deref(c, rr, rhs_addr); ir_emit_deref(c, ri, a2); }
+            if (rel) {
+                lower_extend_narrow(c, rr, rel);
+                lower_extend_narrow(c, ri, rel);
+            }
+            int fr = zc_alloc_temp(c), fi = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)fr, (uint32_t)rr);
+            ir_emit_cvtsi2sd(c, (uint32_t)fi, (uint32_t)ri);
+            rr = fr; ri = fi;
+        }
+    } else {
+        ZcExprVal rval = lower_expr_val(c, arena, node->right);
+        if (rval.is_float) {
+            ir_emit_fmov(c, (uint32_t)rr, (uint32_t)rval.temp);
+        } else {
+            ir_emit_cvtsi2sd(c, (uint32_t)rr, (uint32_t)rval.temp);
+        }
+        ir_emit_fmov_imm(c, (uint32_t)ri, (int64_t)zc_rodata_double_offset(c, 0.0));
+    }
+
+    /* Bitcast scratch: fixed frame slot, never alloca (see scalar path). */
+    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+    c->loc.stack_frame += 16;
+    int scratch = zc_alloc_temp(c);
+    ir_emit_lea(c, scratch, BE(c)->fp_reg, -c->loc.stack_frame);
+    int scratch_i = zc_alloc_temp(c);
+    int four = zc_alloc_temp(c); ir_emit_mov_imm(c, four, 4);
+    ir_emit_add(c, scratch_i, scratch, four);
+
+    int old_bits = zc_alloc_temp(c);
+    ir_emit_deref(c, old_bits, addr);
+    uint16_t loop = c->ir.next_label++;
+    uint16_t done = c->ir.next_label++;
+    ir_emit_label(c, loop);
+    ir_emit_store_64(c, (uint32_t)old_bits, (uint32_t)scratch);
+    int lr = zc_alloc_temp(c), li = zc_alloc_temp(c);
+    ir_emit_vloadss(c, (uint32_t)lr, (uint32_t)scratch);
+    ir_emit_vloadss(c, (uint32_t)li, (uint32_t)scratch_i);
+    int out_r, out_i;
+    zc_atomic_cx_parts(c, op, lr, li, rr, ri, &out_r, &out_i);
+    ir_emit_vstoress(c, (uint32_t)scratch, (uint32_t)out_r);
+    ir_emit_vstoress(c, (uint32_t)scratch_i, (uint32_t)out_i);
+    int desired_bits = zc_alloc_temp(c);
+    ir_emit_deref(c, desired_bits, scratch);
+    int actual = zc_alloc_temp(c);
+    ir_emit_atomic_cmpxchg(c, actual, addr, old_bits, desired_bits, 8);
+    int diff = zc_alloc_temp(c);
+    ir_emit_cmp(c, actual, old_bits);
+    ir_emit_cond_set(c, diff, CC_NE);
+    ir_emit_je(c, (uint32_t)diff, done);
+    ir_emit_mov_reg(c, old_bits, actual);
+    ir_emit_jmp(c, loop);
+    ir_emit_label(c, done);
+    c->expr.is_float = 0;
+    *res = addr;
+    return true;
+}
+
 bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                       ZeroCCASTNode *node, ZeroCCASTNode *left_node,
                                       int *res) {
@@ -135,6 +308,8 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     if (!left_node || (left_node->flags & NODE_MEMBER_IS_BITFIELD)) return false;
     TypeInfo *lhs_ti = ast_node_get_typeinfo(c, left_node);
     if (!lhs_ti || !(lhs_ti->modifiers & TYPE_MOD_ATOMIC)) return false;
+    if (lhs_ti->kind == TYPE_KIND_COMPLEX)
+        return zc_assign_atomic_complex_float(c, arena, node, lhs_ti, res);
     if (lhs_ti->is_decimal || lhs_ti->is_long_double || lhs_ti->is_float128) return false;
     bool lhs_float = type_is_floating(lhs_ti);
     if (!lhs_float && !type_is_integer(lhs_ti) && !type_is_pointer(lhs_ti) &&
