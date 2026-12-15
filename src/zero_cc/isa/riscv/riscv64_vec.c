@@ -161,7 +161,12 @@ void riscv64_emit_rvv_vfmv_f_s(ZeroCCCompiler *c, int fd, int vs2, int esz) {
 void riscv64_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp) {
     riscv64_emit_rvv_vsetivli_default(c, esz);
     int v_scratch = 16;
-    riscv64_emit_rvv_vredsum(c, v_scratch, src, src, esz, is_fp);
+    int v_zero = 31;
+    /* vredsum/vfredusum add the seed register's lane 0 to the lane sum;
+     * seeding with src itself counted lane 0 twice (Sprint 564). v16/v31
+     * are reserved emitter scratch (target_traits reserved_vec_mask). */
+    riscv64_emit_rvv_vxor(c, v_zero, v_zero, v_zero);
+    riscv64_emit_rvv_vredsum(c, v_scratch, src, v_zero, esz, is_fp);
     if (is_fp) {
         riscv64_emit_rvv_vfmv_f_s(c, dst, v_scratch, esz);
     } else {

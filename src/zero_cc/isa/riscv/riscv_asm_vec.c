@@ -513,16 +513,20 @@ void riscv_emit_rvv_vredsum_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int
 void riscv_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
     const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    /* Seed lane 0 is added to the sum: seed with zeroed v31, not src
+     * itself, or lane 0 counts twice (Sprint 564). v16/v31 are reserved
+     * emitter scratch (target_traits reserved_vec_mask). */
+    fprintf(out, "\tvxor.vv\tv31, v31, v31\n");
     if (is_fp) {
         const char *dst_name = (dst >= 0 && dst < BE(c)->regs->num_fp_regs) ? BE(c)->regs->fp_regs[dst] : "fa0";
-        fprintf(out, "\tvfredusum.vs\tv16, %s, %s\n", src_name, src_name);
+        fprintf(out, "\tvfredusum.vs\tv16, %s, v31\n", src_name);
         fprintf(out, "\tvfmv.f.s\t%s, v16\n", dst_name);
         if (esz == 2) {
             fprintf(out, "\tfcvt.d.s\t%s, %s\n", dst_name, dst_name);
         }
     } else {
         const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
-        fprintf(out, "\tvredsum.vs\tv16, %s, %s\n", src_name, src_name);
+        fprintf(out, "\tvredsum.vs\tv16, %s, v31\n", src_name);
         fprintf(out, "\tvmv.x.s\t%s, v16\n", dst_name);
     }
 }

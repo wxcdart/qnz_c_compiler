@@ -419,6 +419,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .num_gprs = 32,
                     .num_fp_regs = 32,
                     .num_vec_regs = 32,
+                    .reserved_vec_mask = (1u << 16) | (1u << 31),  /* v16/v31: RVV emitter scratch (hadd dest/zero seed, select) */
                     .vec_aliases_xmm = false,
                     .vec_reg_names = s_vec_regs_riscv,
                     .fp_scratch_reg1 = 15,

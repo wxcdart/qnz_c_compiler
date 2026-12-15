@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-14T02:41:19Z
+timestamp: 2026-12-15T05:04:35Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -222,6 +222,7 @@ When loop vectorization emits packed vector opcodes (`OP_VLOAD`, `OP_VSTORE`, `O
   - Configuration: `vsetivli zero, 4, e32, m1, ta, ma` (sets vector length to 4 elements of 32-bit floats, LMUL=1).
   - Memory moves: `vle32.v v0, 0(a1)` / `vse32.v v0, 0(a0)`.
   - Scalar float operations continue using standard RISC-V FP registers (`fa0`–`fa7`, `ft0`–`ft11`) via `flw`/`fsw`/`fadd.s`.
+  - Reduction hadd (`OP_V128_HADD`, Sprint 564): `vredsum.vs`/`vfredusum.vs` add the seed register's lane 0 to the lane sum, so the seed must be a zeroed register, never the accumulator itself (that counts lane 0 twice per vector chunk; `04_ptr_arr.c` -O3 sum 338 vs 239). Both twins zero reserved scratch `v31` as seed with dest `v16`; `v16`/`v31` are in riscv64 `reserved_vec_mask` (emitter scratch, unallocatable).
 
 ### Target SIMD Implementation & Register Allocator Integration (Sprint 179)
 
