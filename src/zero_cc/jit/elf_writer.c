@@ -400,7 +400,13 @@ static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
     ehdr->e_entry = 0;
     ehdr->e_phoff = 0;
     if (ctx->machine == ELF_MACHINE_RISCV) {
-        ehdr->e_flags = ctx->is_32 ? ZC_EF_RISCV_FLOAT_ABI_SOFT : ZC_EF_RISCV_FLOAT_ABI_DOUBLE;
+        /* Both RISC-V backends use the double-float ABI: the rv32 backend
+           passes float args in fa0-fa7 (ilp32d), and ZeroCC's own linker
+           already stamps rv32/rv64 executables with FLOAT_ABI_DOUBLE
+           (linker_reloc.h default_elf_flags=4). Declaring soft-float here
+           made GNU ld reject mixed links with ilp32d GCC objects
+           ("can't link soft-float modules with double-float modules"). */
+        ehdr->e_flags = ZC_EF_RISCV_FLOAT_ABI_DOUBLE;
     } else if (ctx->machine == ELF_MACHINE_ARM) {
         ehdr->e_flags = ZC_EF_ARM_EABI_VER5;
     } else {
@@ -793,7 +799,9 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
     // double-float (lp64d/ilp32d); leaving e_flags=0 (soft-float) makes the
     // linker reject the link. See EF_RISCV_FLOAT_ABI_* in elf_writer.h. (Sprint 41)
     if (ctx->machine == ELF_MACHINE_RISCV) {
-        ehdr->e_flags = ctx->is_32 ? ZC_EF_RISCV_FLOAT_ABI_SOFT : ZC_EF_RISCV_FLOAT_ABI_DOUBLE;
+        /* See the Elf32 writer above: both RISC-V backends are double-float
+           ABI (rv32 = ilp32d, rv64 = lp64d). */
+        ehdr->e_flags = ZC_EF_RISCV_FLOAT_ABI_DOUBLE;
     } else if (ctx->machine == ELF_MACHINE_ARM) {
         ehdr->e_flags = ZC_EF_ARM_EABI_VER5;
     } else {

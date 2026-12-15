@@ -2952,3 +2952,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 580: SVE tranche 2 core math, arm_sve.h 812 -> 1540 names (shifts incl. wide, min/max + maxnm/minnm, mla/mls/mad/msb incl. lane, abs/neg, cls/clz/cnt, mulh, rev; six new OP_SVE_* opcodes, both twins), exclusions recorded for ext/splice/compact, memory, conversion/SVE2, f16/bf16/poly, struct ld/st, SME tranches; emulation float-mla unfused and fixed-512 rev divergences recorded.
+
+## 2026-12-15: Updated `isa-backends.md`
+- Sprint 583: Mark RV32 relocatable objects as ilp32d for GCC interoperability. Apply only with Sprint 584, which fixes the call-boundary errors this exposes.

@@ -18,6 +18,7 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **AArch32 (ARMv7-A & Thumb-2 Cortex-M)**: `src/zero_cc/isa/aarch32/aarch32.c` & `src/zero_cc/isa/aarch32/aarch32_asm.c` (Sprint 357 split: the VFP scalar and 64-bit pair emitters live in `aarch32_fp64.c`; syscall, trap, overflow, ASan, stack and the nested-function trampoline stub live in `aarch32_syscall_trap.c`; shared encoders and prototypes in `aarch32_internal.h`; aarch32.c 2424 to 1168 lines) (Sprint 185 ARM32 MC/AOT; Sprint 275 Thumb-2 `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx`)
 - **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv/riscv64.c` & `src/zero_cc/isa/riscv/riscv_asm.c`
 - **RISC-V (RV32GC / RV32I Soft-Float)**: `src/zero_cc/isa/riscv/riscv32.c` (Sprint 170 rv32 i64 GPR64 pairs; Sprint 276 freestanding soft-float runtime in `zero_rt_riscv32.a`)
+- Sprint 583: Mark RV32 relocatable objects as ilp32d for GCC interoperability. Apply only with Sprint 584, which fixes the call-boundary errors this exposes.
 - **Shared RISC-V encoders**: `src/zero_cc/isa/riscv/riscv_common.h`
 - **RISC-V RVV/vector text emitters**: `src/zero_cc/isa/riscv/riscv_asm_vec.c` (split from `riscv_asm.c` in Sprint 348; declarations in `riscv_internal.h`)
 - **RISC-V raw RVV/vector/`__int128` emitters**: `src/zero_cc/isa/riscv/riscv64_vec.c` (split from `riscv64.c` in Sprint 352)
