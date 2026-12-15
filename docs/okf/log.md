@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-15T02:40:52Z
+timestamp: 2026-12-15T03:23:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2852,3 +2852,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `optimization-passes.md`, `build-and-verification.md`
 - Sprint 563 (S-F): extension tracking (`extend_elide` dataflow pass); runperf ceilings ratcheted down, non-x86 corpus text measured
+
+## 2026-12-15 — Updated `optimization-passes.md`
+- Sprint 549: Keep overflow guards and their operands live in DCE.

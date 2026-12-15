@@ -130,7 +130,7 @@ static int instr_has_side_effects(Instr *instr) {
     return ir_op_has_flags(instr->op,
         IR_OPF_MEM_WRITE | IR_OPF_STORE64 | IR_OPF_MOV_MEM | IR_OPF_KWRITE |
         IR_OPF_CALL | IR_OPF_CALL_ARG | IR_OPF_ATOMIC | IR_OPF_MFENCE |
-        IR_OPF_TRAP | IR_OPF_SETJMP | IR_OPF_ASM | IR_OPF_ASM_PAYLOAD |
+        IR_OPF_TRAP | IR_OPF_OVF_TRAP | IR_OPF_SETJMP | IR_OPF_ASM | IR_OPF_ASM_PAYLOAD |
         IR_OPF_PUSH_POP | IR_OPF_STACK_ALIGN | IR_OPF_PARAM_SAVE |
         IR_OPF_VLA | IR_OPF_RET | IR_OPF_JMP | IR_OPF_CBRANCH | IR_OPF_LABEL |
         IR_OPF_EPILOGUE | IR_OPF_FLAGS_WRITE) ? 1 : 0;
@@ -217,6 +217,11 @@ static void mark_uses(ZeroCCCompiler *c, Instr *instr) {
             }
             return;
 
+        case OP_OVF_TRAP:
+            /* The checked result is an input, even for flag-based guards:
+             * its defining arithmetic must run before the guard. */
+            if (instr->temp_dest != TEMP_NONE) mark_live(instr->temp_dest);
+            /* fall through */
         default:
             // Standard handling for most instructions
             // Note: temp 0 (VREG_0/rax) is valid, only 0xFF means "no temp"

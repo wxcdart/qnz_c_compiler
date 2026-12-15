@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-15T00:22:45Z
+timestamp: 2026-12-15T03:23:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -445,3 +445,5 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - Sprint 561 (S-E allocator hints): spill costs are loop-depth weighted def/use counts (10^depth, cap 4) computed in `live_range_compute` from the backedge ranges; the old helpers in `regalloc.h` detected loops through a NULL compiler pointer, so every interval cost 1 and furthest-end tie-breaking spilled the recycled scratch temp spanning the whole function (sieve r16 through memory on every use). Coalescing preference hints recorded in `live_range_compute`, validated in `regalloc_try_hint`: copy dest born where src dies; promoted-local update `t = x + 1; x = t` (src prefers dest's register, dest's old value dead at src's single definition); two-address ALU dest prefers src1 (never src2 - the emitter's mov would overwrite it); copies to/from the return register prefer it (call-arg ABI-slot hints removed - sequential argument moves clobber a temp sitting in another argument's destination register, aarch32 varargs). Source eligibility uses the backedge-extended live end (a loop-carried source's last textual use is not its liveness end) and rejects temps used before their first definition (loop-carried value). Hint allocation re-checks allocatable/scratch/asm-forbidden/fixed-conflict/call-spanning rules and the holder rule (register free or held solely by the hint partner); spill selection never steals a coalesced shared register. Result: sieve text 638->496 (467 baseline 619, debt recovered), every runperf kernel shrinks, ceilings ratcheted down. Test: `test/jit/alloc_hint_coalesce.c`.
 
 - Sprint 548: `OP_OVF_TRAP` reads `temp_dest`; it does not define it or stop the reaching-use count. Whole-function counts agree with CFG counts. Early and late local promotion stop forwarding the checked load at the guard, keeping the operand and its following consumers on the same temp. The IR accounting unit test and the existing null and 64-bit shift fixtures cover this path.
+
+- Sprint 549: DCE treats `OP_OVF_TRAP` as a side-effect root. The guard reads `temp_dest` and any explicit sources, keeping its checked arithmetic live even when the result has no ordinary consumer.
