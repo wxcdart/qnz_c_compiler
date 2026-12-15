@@ -317,6 +317,25 @@ typedef struct {
     void (*emit_atomic_xor)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
     void (*emit_atomic_cmpxchg)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width);
     void (*emit_atomic_cmpxchg_bool)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int expected_reg, int desired_reg, int width);
+    /* Sprint 574: 128-bit CAS (OP_ATOMIC_CMPXCHG width 16). Operand
+     * pairs are GPR128 temps; a *_disp of INT32_MAX means the register
+     * form, otherwise the operand home is the frame slot at that
+     * displacement (lo half; hi half at disp-8) and the register
+     * arguments are placeholders. dst_disp likewise selects storing
+     * the actual pair back to its spill slot. Only x86-64
+     * (cmpxchg16b) and AArch64 (ldaxp/stlxp) implement it; lowering
+     * never emits width 16 elsewhere. */
+    void (*emit_atomic_cmpxchg128)(ZeroCCCompiler *c, int dst_lo, int dst_hi,
+                                   int addr_reg, int exp_lo, int exp_hi,
+                                   int des_lo, int des_hi,
+                                   int32_t dst_disp, int32_t addr_disp,
+                                   int32_t exp_disp, int32_t des_disp);
+    void (*emit_atomic_cmpxchg128_asm)(ZeroCCCompiler *c, int dst_lo, int dst_hi,
+                                       int addr_reg, int exp_lo, int exp_hi,
+                                       int des_lo, int des_hi,
+                                       int32_t dst_disp, int32_t addr_disp,
+                                       int32_t exp_disp, int32_t des_disp,
+                                       FILE *out);
     void (*emit_atomic_xchg)(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width);
     void (*emit_mfence)(ZeroCCCompiler *c);
     /* Sprint 539: text-twin atomic emission. op is the IR opcode

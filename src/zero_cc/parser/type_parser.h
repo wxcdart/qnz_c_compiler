@@ -1395,7 +1395,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
                 ? zero_cc_parse_type_name_at_pos(c, pos)
                 : zero_cc_type_double();
             zc_reject_complex_decimal(c, &inner);
-            ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; return cx;
+            ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; zero_cc_type_atomic_complex_align(&cx); return cx;
         }
         ZeroCCType *tdef = zero_cc_find_typedef(c, name);
         if (!tdef) tdef = zero_cc_find_struct(c, name);
@@ -1738,7 +1738,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
                 ? zero_cc_parse_type_name(c)
                 : zero_cc_type_double();
             zc_reject_complex_decimal(c, &inner);
-            ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; return cx;
+            ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; zero_cc_type_atomic_complex_align(&cx); return cx;
         }
         ZeroCCType *tdef = zero_cc_find_typedef(c, name);
         if (!tdef) tdef = zero_cc_find_struct(c, name);
@@ -1981,6 +1981,10 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
     (void)q_const; (void)q_volatile; (void)q_restrict; /* applied at the base type */
     if (q_static) ty.is_static = true;
     if (q_constexpr) ty.is_constexpr = true;
+    /* Sprint 574: _Atomic _Complex global/local layout must honor the
+     * whole-object alignment (cmpxchg16b faults otherwise); the
+     * _Atomic branch above sets is_atomic after the complex wrap. */
+    zero_cc_type_atomic_complex_align(&ty);
     return ty;
 }
 

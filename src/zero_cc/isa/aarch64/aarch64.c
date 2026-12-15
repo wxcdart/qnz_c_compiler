@@ -703,8 +703,9 @@ static void aarch64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, in
         if (dst == desired) { aarch64_emit_mov_reg(c, 18, desired); desired = 18; }
         if (dst == expected) { aarch64_emit_mov_reg(c, 17, expected); expected = 17; }
     }
-    /* 1: ldxr dst, [addr] */
-    arm64_emit_u32(c, 0x885F7C00 | sz | (addr << 5) | dst);
+    /* 1: ldaxr dst, [addr] (Sprint 574: was ldxr -- relaxed, but the
+     * compound-assignment contract is seq_cst) */
+    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
     /* cmp dst, expected */
     if (width == 8) {
         arm64_emit_u32(c, 0xEB00001F | (expected << 16) | (dst << 5));
@@ -713,8 +714,8 @@ static void aarch64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, in
     }
     /* b.ne 2f (+12 bytes = +3 insns) */
     arm64_emit_u32(c, 0x54000061);
-    /* stxr w16, desired, [addr] */
-    arm64_emit_u32(c, 0x88107C00 | sz | (addr << 5) | desired);
+    /* stlxr w16, desired, [addr] */
+    arm64_emit_u32(c, 0x8810FC00 | sz | (addr << 5) | desired);
     /* cbnz w16, 1b (-16 bytes = -4 insns) */
     arm64_emit_u32(c, 0x35FFFF90);
     /* 2: */
@@ -792,6 +793,62 @@ static void aarch64_emit_atomic_xor(ZeroCCCompiler *c, int dst, int addr, int va
     arm64_emit_u32(c, 0x8811FC00 | sz | (addr << 5) | 16);
     /* cbnz w17, 1b */
     arm64_emit_u32(c, 0x35FFFFB1);
+}
+
+
+/* Sprint 574: 128-bit CAS via ldaxp/stlxp (baseline ARMv8.0 pair
+ * exclusives, seq_cst; casp would need LSE). Operands normalize into
+ * reserved registers (addr x15, expected x9/x10, desired x17/x18,
+ * status w16) so a pool-register dst pair never aliases a source.
+ * A spilled dst arrives as the scratch pair (x8,x17), aliasing
+ * desired-lo: the desired pair is pushed around the ldaxp/cmp and
+ * popped before stlxp, each retry. Slot operands load straight into
+ * their reserved homes. */
+static void aarch64_emit_atomic_cmpxchg128(ZeroCCCompiler *c, int dst_lo, int dst_hi,
+                                           int addr_reg, int exp_lo, int exp_hi,
+                                           int des_lo, int des_hi,
+                                           int32_t dst_disp, int32_t addr_disp,
+                                           int32_t exp_disp, int32_t des_disp) {
+    int base = zero_cc_frame_base_reg(c);
+    if (des_disp == INT32_MAX) {
+        /* Preserve desired before addr/expected normalization can
+         * clobber its registers; popped into x17/x18 below. */
+        arm64_emit_u32(c, 0xA9BF0000u | ((uint32_t)des_hi << 10) | (31u << 5) | (uint32_t)des_lo); /* stp des,[sp,-16]! */
+    }
+    int32_t adj = (base == 31 && des_disp == INT32_MAX) ? 16 : 0;
+    if (addr_disp != INT32_MAX) BE(c)->core.emit_load(c, 15, base, addr_disp + adj);
+    else if (addr_reg != 15) aarch64_emit_mov_reg(c, 15, addr_reg);
+    if (exp_disp != INT32_MAX) {
+        BE(c)->core.emit_load(c, 9, base, exp_disp + adj);
+        BE(c)->core.emit_load(c, 10, base, exp_disp - 8 + adj);
+    } else {
+        if (exp_lo != 9) aarch64_emit_mov_reg(c, 9, exp_lo);
+        if (exp_hi != 10) aarch64_emit_mov_reg(c, 10, exp_hi);
+    }
+    if (des_disp != INT32_MAX) {
+        BE(c)->core.emit_load(c, 17, base, des_disp + adj);
+        BE(c)->core.emit_load(c, 18, base, des_disp - 8 + adj);
+    } else {
+        arm64_emit_u32(c, 0xA8C10000u | (18u << 10) | (31u << 5) | 17u); /* ldp x17,x18,[sp],16 */
+    }
+    /* Actual lands in x8/x11: no stack traffic between ldaxp and
+     * stlxp (an intervening ldp clears the exclusive monitor under
+     * QEMU and the store-exclusive fails forever). */
+    arm64_emit_u32(c, 0xC87F8000u | (11u << 10) | (15u << 5) | 8u); /* 1: ldaxp x8,x11,[x15] */
+    arm64_emit_u32(c, 0xEB00001Fu | (9u << 16) | (8u << 5));        /* cmp x8,x9 */
+    arm64_emit_u32(c, 0x54000000u | (5u << 5) | 1u);                /* b.ne 2f */
+    arm64_emit_u32(c, 0xEB00001Fu | (10u << 16) | (11u << 5));      /* cmp x11,x10 */
+    arm64_emit_u32(c, 0x54000000u | (3u << 5) | 1u);                /* b.ne 2f */
+    arm64_emit_u32(c, 0xC8208000u | (16u << 16) | (18u << 10) | (15u << 5) | 17u); /* stlxp w16,x17,x18,[x15] */
+    arm64_emit_u32(c, 0x35000010u | ((uint32_t)(-6 & 0x7FFFF) << 5)); /* cbnz w16,1b */
+    /* 2: actual in x8/x11 */
+    if (dst_disp != INT32_MAX) {
+        BE(c)->core.emit_store(c, 8, base, dst_disp);
+        BE(c)->core.emit_store(c, 11, base, dst_disp - 8);
+    } else {
+        if (dst_lo != 8) aarch64_emit_mov_reg(c, dst_lo, 8);
+        if (dst_hi != 11) aarch64_emit_mov_reg(c, dst_hi, 11);
+    }
 }
 
 static void aarch64_emit_atomic_cmpxchg_bool(ZeroCCCompiler *c, int dst, int addr, int expected, int desired, int width) {
@@ -1503,6 +1560,8 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .core.emit_trap = aarch64_emit_trap,
     .core.emit_trap_asm = aarch64_emit_trap_asm,
     .core.emit_atomic_asm = aarch64_emit_atomic_asm,
+    .core.emit_atomic_cmpxchg128 = aarch64_emit_atomic_cmpxchg128,
+    .core.emit_atomic_cmpxchg128_asm = aarch64_emit_atomic_cmpxchg128_asm,
     .core.emit_semihosting = aarch64_emit_semihosting,
     .core.emit_semihosting_asm = aarch64_emit_semihosting_asm,
     .core.emit_ovf_trap = aarch64_emit_ovf_trap,

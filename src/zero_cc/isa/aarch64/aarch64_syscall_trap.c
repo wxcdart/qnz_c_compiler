@@ -36,8 +36,8 @@ void aarch64_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
         if (dst == addr) { fprintf(out, "\tmov\tx15, %s\n", a); snprintf(a, sizeof a, "x15"); }
         if (dst == desired) { fprintf(out, "\tmov\t%c18, %s\n", width == 8 ? 'x' : 'w', de); snprintf(de, sizeof de, "%c18", width == 8 ? 'x' : 'w'); }
         if (dst == val) { fprintf(out, "\tmov\t%c17, %s\n", width == 8 ? 'x' : 'w', v); snprintf(v, sizeof v, "%c17", width == 8 ? 'x' : 'w'); }
-        fprintf(out, ".Lzc_at%d:\n\tldxr%s\t%s, [%s]\n\tcmp\t%s, %s\n\tb.ne\t.Lzc_at%d_done\n"
-                     "\tstxr%s\tw16, %s, [%s]\n\tcbnz\tw16, .Lzc_at%d\n.Lzc_at%d_done:\n",
+        fprintf(out, ".Lzc_at%d:\n\tldaxr%s\t%s, [%s]\n\tcmp\t%s, %s\n\tb.ne\t.Lzc_at%d_done\n"
+                     "\tstlxr%s\tw16, %s, [%s]\n\tcbnz\tw16, .Lzc_at%d\n.Lzc_at%d_done:\n",
                 id, sz, d, a, d, v, id, sz, de, a, id, id);
         if (op == OP_ATOMIC_CMPXCHG_BOOL)
             fprintf(out, "\tcmp\t%s, %s\n\tcset\t%s, eq\n", d, v, d);
@@ -351,4 +351,49 @@ void aarch64_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_temps) 
     arm64_emit_u32(c, 0xd4000001);
     /* brk #0 */
     arm64_emit_u32(c, 0xd4200000);
+}
+
+/* Sprint 574: text twin of the ldaxp/stlxp CAS128 sequence. */
+void aarch64_emit_atomic_cmpxchg128_asm(ZeroCCCompiler *c, int dst_lo, int dst_hi,
+                                        int addr_reg, int exp_lo, int exp_hi,
+                                        int des_lo, int des_hi,
+                                        int32_t dst_disp, int32_t addr_disp,
+                                        int32_t exp_disp, int32_t des_disp,
+                                        FILE *out) {
+    static int seq128 = 0;
+    int id = seq128++;
+    int base = zero_cc_frame_base_reg(c);
+    if (des_disp == INT32_MAX)
+        fprintf(out, "\tstp\tx%d, x%d, [sp, -16]!\n", des_lo, des_hi);
+    int32_t adj = (base == 31 && des_disp == INT32_MAX) ? 16 : 0;
+    if (addr_disp != INT32_MAX) BE(c)->core.emit_load_asm(c, 15, base, addr_disp + adj, out);
+    else if (addr_reg != 15) fprintf(out, "\tmov\tx15, x%d\n", addr_reg);
+    if (exp_disp != INT32_MAX) {
+        BE(c)->core.emit_load_asm(c, 9, base, exp_disp + adj, out);
+        BE(c)->core.emit_load_asm(c, 10, base, exp_disp - 8 + adj, out);
+    }
+    else {
+        if (exp_lo != 9) fprintf(out, "\tmov\tx9, x%d\n", exp_lo);
+        if (exp_hi != 10) fprintf(out, "\tmov\tx10, x%d\n", exp_hi);
+    }
+    if (des_disp != INT32_MAX) {
+        BE(c)->core.emit_load_asm(c, 17, base, des_disp + adj, out);
+        BE(c)->core.emit_load_asm(c, 18, base, des_disp - 8 + adj, out);
+    }
+    else
+        fprintf(out, "\tldp\tx17, x18, [sp], 16\n");
+    /* Actual in x8/x11; no stack traffic between ldaxp and stlxp. */
+    fprintf(out, ".Lzc_cas128_%d:\n\tldaxp\tx8, x11, [x15]\n\tcmp\tx8, x9\n"
+                 "\tb.ne\t.Lzc_cas128_%d_done\n\tcmp\tx11, x10\n"
+                 "\tb.ne\t.Lzc_cas128_%d_done\n"
+                 "\tstlxp\tw16, x17, x18, [x15]\n\tcbnz\tw16, .Lzc_cas128_%d\n"
+                 ".Lzc_cas128_%d_done:\n", id, id, id, id, id);
+    if (dst_disp != INT32_MAX) {
+        BE(c)->core.emit_store_asm(c, 8, base, dst_disp, out);
+        BE(c)->core.emit_store_asm(c, 11, base, dst_disp - 8, out);
+    }
+    else {
+        if (dst_lo != 8) fprintf(out, "\tmov\tx%d, x8\n", dst_lo);
+        if (dst_hi != 11) fprintf(out, "\tmov\tx%d, x11\n", dst_hi);
+    }
 }

@@ -188,6 +188,30 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
         int spill_src2 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src2);
         int spill_dst  = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_dest);
 
+        /* Sprint 574: 128-bit CAS bypasses the generic spill reloads
+         * (they clobber pair halves); the backend sequence takes each
+         * operand from its home, register pair or spill slot. */
+        if (instr->op == OP_ATOMIC_CMPXCHG && instr->imm == 16 &&
+            BE(c)->core.emit_atomic_cmpxchg128) {
+            int32_t sbo = c->regalloc.spill_base_offset;
+            uint32_t exp_t = (uint32_t)instr->imm64;
+            int spill_exp = exp_t == TEMP_NONE ? -1
+                : regalloc_get_spill_slot_for_temp(&c->regalloc, (int)exp_t);
+            BE(c)->core.emit_atomic_cmpxchg128(c,
+                phys_dst, regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_dest),
+                phys_src1,
+                exp_t == TEMP_NONE ? BE(c)->fp_reg
+                    : regalloc_get_reg_for_temp(&c->regalloc, (int)exp_t),
+                exp_t == TEMP_NONE ? BE(c)->fp_reg
+                    : regalloc_get_reg_hi_for_temp(&c->regalloc, (int)exp_t),
+                phys_src2, regalloc_get_reg_hi_for_temp(&c->regalloc, instr->temp_src2),
+                spill_dst >= 0 ? zero_cc_frame_disp(c, -(sbo + (spill_dst + 1) * 8)) : INT32_MAX,
+                spill_src1 >= 0 ? zero_cc_frame_disp(c, -(sbo + (spill_src1 + 1) * 8)) : INT32_MAX,
+                spill_exp >= 0 ? zero_cc_frame_disp(c, -(sbo + (spill_exp + 1) * 8)) : INT32_MAX,
+                spill_src2 >= 0 ? zero_cc_frame_disp(c, -(sbo + (spill_src2 + 1) * 8)) : INT32_MAX);
+            continue;
+        }
+
         /* --- 128-bit (GPR128) spill handling (Sprint 109 GPR128 spill fix) ---
          * A spilled REG_CLASS_GPR128 temp must reload BOTH halves (slot and
          * slot+8) into a reserved (lo,hi) scratch pair, and a spilled dst must

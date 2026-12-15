@@ -411,6 +411,13 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
             if (ins && (ins->op == OP_ATOMIC_CMPXCHG ||
                         ins->op == OP_ATOMIC_CMPXCHG_BOOL)) {
                 regalloc_add_interval(ra, VREG_0, i, i, REG_CLASS_GPR);
+                if (ins->op == OP_ATOMIC_CMPXCHG && ins->imm == 16) {
+                    /* Sprint 574: cmpxchg16b also fixes rcx:rbx and
+                     * rdx (VREG_1/3/2 on x86-64; conservative elsewhere). */
+                    regalloc_add_interval(ra, VREG_1, i, i, REG_CLASS_GPR);
+                    regalloc_add_interval(ra, VREG_2, i, i, REG_CLASS_GPR);
+                    regalloc_add_interval(ra, VREG_3, i, i, REG_CLASS_GPR);
+                }
             }
         }
     }
@@ -1029,7 +1036,8 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_NOT128 || instr->op == OP_NEG128 || instr->op == OP_SHL128 ||
                     instr->op == OP_SHR128 || instr->op == OP_SAR128 || instr->op == OP_MOV128 ||
                     instr->op == OP_LOAD128 || instr->op == OP_ZEXT64_128 || instr->op == OP_SEXT64_128 ||
-                    instr->op == OP_MOV128_IMM || instr->op == OP_MK128) {
+                    instr->op == OP_MOV128_IMM || instr->op == OP_MK128 ||
+                    (instr->op == OP_ATOMIC_CMPXCHG && instr->imm == 16)) {
                     lra->temp_reg_class[instr->temp_dest] = REG_CLASS_GPR128;
                 } else if (instr->op == OP_ADD64 || instr->op == OP_SUB64 ||
                     instr->op == OP_MUL64 || instr->op == OP_AND64 ||
@@ -1185,6 +1193,14 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
             }
             live_range_add_use(lra, i, VREG_0, false);
             live_range_mark_clobber(lra, i, 0);
+            if (instr->op == OP_ATOMIC_CMPXCHG && instr->imm == 16) {
+                live_range_add_use(lra, i, VREG_1, false);
+                live_range_add_use(lra, i, VREG_2, false);
+                live_range_add_use(lra, i, VREG_3, false);
+                live_range_mark_clobber(lra, i, 1);
+                live_range_mark_clobber(lra, i, 2);
+                live_range_mark_clobber(lra, i, 3);
+            }
         }
 
         if (instr->op == OP_V128_SELECT) {

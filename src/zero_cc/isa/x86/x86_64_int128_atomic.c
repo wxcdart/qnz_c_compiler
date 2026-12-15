@@ -780,3 +780,120 @@ void x86_emit_mov128_imm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm) {
     x86_emit_mov_imm(c, dlo, imm);
     x86_emit_mov_imm(c, dhi, 0);
 }
+
+/* Sprint 574: 128-bit CAS via lock cmpxchg16b. The instruction fixes
+ * rdx:rax (expected in, actual out) and rcx:rbx (desired), so every
+ * operand is pushed from its home (register or spill slot) and popped
+ * into the fixed registers -- no aliasing case can clobber a source.
+ * The address rides in r10. Live-range marks rax/rcx/rdx/rbx clobbered
+ * at width 16. cmpxchg16b needs 16-byte alignment, which the
+ * _Atomic _Complex double type guarantees (Sprint 524). */
+static void x86_push_operand(ZeroCCCompiler *c, int reg, int32_t disp, int pushed) {
+    if (disp == INT32_MAX) {
+        if (reg >= 8) me_emit_u8(c, 0x41); /* REX.B */
+        me_emit_u8(c, (uint8_t)(0x50 + (reg & 7)));
+    } else {
+        /* Frame base may be rsp (omit-frame-pointer): earlier pushes
+         * shifted it, so the slot displacement grows by 8 each. */
+        if (zero_cc_frame_base_reg(c) == X86_RSP) disp += 8 * pushed;
+        x86_rm(c, 0xFF, 6, zero_cc_frame_base_reg(c), disp); /* push qword [fp+disp] */
+    }
+}
+static void x86_pop_reg(ZeroCCCompiler *c, int reg) {
+    if (reg >= 8) me_emit_u8(c, 0x41);
+    me_emit_u8(c, (uint8_t)(0x58 + (reg & 7)));
+}
+void x86_emit_atomic_cmpxchg128(ZeroCCCompiler *c, int dst_lo, int dst_hi,
+                                int addr_reg, int exp_lo, int exp_hi,
+                                int des_lo, int des_hi,
+                                int32_t dst_disp, int32_t addr_disp,
+                                int32_t exp_disp, int32_t des_disp) {
+    /* Save the fixed registers: a temp live across the CAS retry
+     * loop may sit in rbx/rcx/rdx/rax (the VREG fixed intervals do
+     * not stop the allocator there), and the loop re-reads it. */
+    x86_push_operand(c, 0, INT32_MAX, 0);
+    x86_push_operand(c, 1, INT32_MAX, 0);
+    x86_push_operand(c, 2, INT32_MAX, 0);
+    x86_push_operand(c, 3, INT32_MAX, 0);
+    x86_push_operand(c, addr_reg, addr_disp, 4);
+    x86_push_operand(c, exp_lo, exp_disp, 5);
+    x86_push_operand(c, exp_hi, exp_disp == INT32_MAX ? INT32_MAX : exp_disp - 8, 6);
+    x86_push_operand(c, des_lo, des_disp, 7);
+    x86_push_operand(c, des_hi, des_disp == INT32_MAX ? INT32_MAX : des_disp - 8, 8);
+    x86_pop_reg(c, 1);  /* rcx = des_hi (cmpxchg16b source is rcx:rbx) */
+    x86_pop_reg(c, 3);  /* rbx = des_lo */
+    x86_pop_reg(c, 2);  /* rdx = exp_hi */
+    x86_pop_reg(c, 0);  /* rax = exp_lo */
+    x86_pop_reg(c, 10); /* r10 = addr */
+    /* lock cmpxchg16b [r10]: F0 49 0F C7 12 */
+    me_emit_u8(c, 0xF0);
+    me_emit_u8(c, 0x49); /* REX.W + REX.B */
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0xC7);
+    x86_modrm(c, 0, 1, 2); /* mod=0 reg=/1 rm=r10&7 */
+    if (dst_disp != INT32_MAX) {
+        int base = zero_cc_frame_base_reg(c);
+        int32_t adj = base == X86_RSP ? 32 : 0; /* fixed-register saves */
+        x86_rm(c, 0x89, 0, base, dst_disp + adj);
+        x86_rm(c, 0x89, 2, base, dst_disp - 8 + adj);
+    } else {
+        x86_mov_rr(c, 10, 0);       /* r10 = actual lo (addr dead) */
+        x86_mov_rr(c, dst_hi, 2);
+        x86_mov_rr(c, dst_lo, 10);
+    }
+    /* Restore fixed registers, except any the dst pair now owns. */
+    {
+        int fixed[4] = {3, 2, 1, 0};
+        for (int i = 0; i < 4; i++) {
+            int r = fixed[i];
+            if (dst_disp == INT32_MAX && (r == dst_lo || r == dst_hi)) {
+                x86_pop_reg(c, 10); /* discard into dead r10 */
+            } else {
+                x86_pop_reg(c, r);
+            }
+        }
+    }
+}
+void x86_emit_atomic_cmpxchg128_asm(ZeroCCCompiler *c, int dst_lo, int dst_hi,
+                                    int addr_reg, int exp_lo, int exp_hi,
+                                    int des_lo, int des_hi,
+                                    int32_t dst_disp, int32_t addr_disp,
+                                    int32_t exp_disp, int32_t des_disp,
+                                    FILE *out) {
+    static const char *n64[16] = {"rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi","r8","r9","r10","r11","r12","r13","r14","r15"};
+    const char *fp = n64[zero_cc_frame_base_reg(c) & 15];
+    struct { int reg; int32_t disp; } ops[5] = {
+        {addr_reg, addr_disp}, {exp_lo, exp_disp},
+        {exp_hi, exp_disp == INT32_MAX ? INT32_MAX : exp_disp - 8},
+        {des_lo, des_disp},
+        {des_hi, des_disp == INT32_MAX ? INT32_MAX : des_disp - 8},
+    };
+    fprintf(out, "\tpushq\t%%rax\n\tpushq\t%%rcx\n\tpushq\t%%rdx\n\tpushq\t%%rbx\n");
+    for (int i = 0; i < 5; i++) {
+        if (ops[i].disp == INT32_MAX)
+            fprintf(out, "\tpushq\t%%%s\n", n64[ops[i].reg & 15]);
+        else
+            fprintf(out, "\tpushq\t%d(%%%s)\n",
+                    ops[i].disp + (zero_cc_frame_base_reg(c) == 4 ? 8 * (i + 4) : 0), fp);
+    }
+    fprintf(out, "\tpopq\t%%rcx\n\tpopq\t%%rbx\n\tpopq\t%%rdx\n\tpopq\t%%rax\n\tpopq\t%%r10\n");
+    fprintf(out, "\tlock cmpxchg16b\t(%%r10)\n");
+    if (dst_disp != INT32_MAX) {
+        int32_t adj = zero_cc_frame_base_reg(c) == 4 ? 32 : 0;
+        fprintf(out, "\tmovq\t%%rax, %d(%%%s)\n\tmovq\t%%rdx, %d(%%%s)\n",
+                dst_disp + adj, fp, dst_disp - 8 + adj, fp);
+    } else {
+        fprintf(out, "\tmovq\t%%rax, %%r10\n\tmovq\t%%rdx, %%%s\n\tmovq\t%%r10, %%%s\n",
+                n64[dst_hi & 15], n64[dst_lo & 15]);
+    }
+    {
+        int fixed[4] = {3, 2, 1, 0};
+        for (int i = 0; i < 4; i++) {
+            int r = fixed[i];
+            if (dst_disp == INT32_MAX && (r == dst_lo || r == dst_hi))
+                fprintf(out, "\tpopq\t%%r10\n");
+            else
+                fprintf(out, "\tpopq\t%%%s\n", n64[r]);
+        }
+    }
+}
