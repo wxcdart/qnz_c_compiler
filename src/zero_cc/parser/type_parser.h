@@ -385,7 +385,18 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
     }
     if (t == TK_INC || t == TK_DEC || t == TK_PLUS || t == TK_MINUS || t == TK_TILDE) {
         (*pos)++;
-        return zero_cc_type_of_unary(c, pos);
+        ZeroCCType operand = zero_cc_type_of_unary(c, pos);
+        /* C11 6.5.3.3: unary + - ~ apply the integer promotions, so
+         * sizeof(~(unsigned char)1) == sizeof(int); ++/-- keep the
+         * operand type. Vector/complex operands keep theirs. */
+        if (t != TK_INC && t != TK_DEC && !operand.is_complex &&
+            !zero_cc_type_is_vector(&operand) &&
+            (operand.tag == TYPE_BOOL || operand.tag == TYPE_INT8 ||
+             operand.tag == TYPE_UINT8 || operand.tag == TYPE_INT16 ||
+             operand.tag == TYPE_UINT16)) {
+            return zero_cc_type_int();
+        }
+        return operand;
     }
     if (t == TK_BANG) {
         (*pos)++;

@@ -439,6 +439,17 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                         sem_node_error(ctx, node, "cannot modify const-qualified operand");
                     }
                     res = operand_type;
+                } else if ((op == '+' || op == TK_PLUS || op == '-' || op == TK_MINUS ||
+                            op == '~' || op == TK_TILDE) &&
+                           !type_is_vector(operand_type) &&
+                           operand_type->kind != TYPE_KIND_COMPLEX) {
+                    /* C11 6.5.3.3: unary + - ~ apply the integer promotions
+                     * (~(unsigned char)1 is the int -2, sizeof(~c) == 4).
+                     * Stamping the operand type made the lowering temp tag
+                     * narrow while the NOT width mark was the promoted
+                     * int (Sprint 569: vbsl* NEON inlines, type-tag I1).
+                     * Mirrors expr_handle_unary in semantic/expr.c. */
+                    res = type_promote(ctx->perm_arena, operand_type);
                 } else {
                     res = operand_type;
                 }

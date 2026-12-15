@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-15T11:57:29Z
+timestamp: 2026-12-15T12:16:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -241,6 +241,8 @@ Two width-marking invariants complete the picture (both in `lowering/expr.c`):
 
 - **Mixed 32-bit signed/unsigned binops (C99 6.3.1.8)**: for `==/!=/</<=/>/>=`, `/`, and `%` where one 4-byte operand is signed and the other unsigned, **BOTH** operands are reduced to their low 32 bits (`ir_emit_zext(…, 4)`) before the op. The pre-fix code zexted only the unsigned side, so a sign-extended negative int (high 32 bits all-1) could never compare equal / divide correctly against the zero-extended unsigned value (`bitfld-4.c`: `x.a != -123U` on an `int:12` bitfield). The condition/unsigned marking already followed the common type via `zero_cc_binop_is_unsigned` (unsigned wins at equal width).
 - **Unary minus wraps at the promoted operand's width (C99 6.5.3.3)**: the `ir_emit_neg` result is width-marked from the node's semantic type — 4-byte operand: sign- or zero-extend at 32 bits per signedness (`-1U == 0xFFFFFFFF`, **not** `0xFFFFFFFFFFFFFFFF`); 1/2-byte operand: sign-extend at 32 (integer promotion to `int`); 8-byte: unmarked. Same convention as the pre-existing `~` marking (w = sign-extend, 8+w = zero-extend). Without it `-1U / x` computed the 64-bit negation and `maxv == -2U` never matched (c-torture `pr56250.c`, `pr49039.c` — both aborted pre-fix, both pass at every -O level post-fix).
+
+- **Unary + - ~ node type is the promoted type (Sprint 569)**: the semantic visitor (`semantic/visitor.c` NODE_UNOP) stamped the operand type instead of `type_promote(operand)` (mirroring `expr_handle_unary`), so `~(unsigned char)` carried a uint,1 temp tag against the promoted-int NOT width mark — 8 type-tag I1 violations in the Sprint 567 NEON `vbsl{q,}_{s,u}{8,16}` inlines (`~mask` on narrow lanes), failing CI's strict type-tag step on `simd_intrinsics.c`. The parser's `zero_cc_type_of_unary` had the same gap, so `sizeof(~c)` was 1; both now promote narrow integers to `int` (vector/complex keep their type, ++/-- keep the operand type). Regression: `test/jit/unary_int_promotion.c`.
 
 ## Goto, User Labels & Switch (Implemented)
 

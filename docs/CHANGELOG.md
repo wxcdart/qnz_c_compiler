@@ -10,6 +10,8 @@
 
 - Sprint 570: preserve the scalar `l`/`L` suffix as long-double type information so bare variadic arguments use the SysV x87 stack slot rather than the double register stream. This fixes four c-torture variadic tests without changing long-double precision.
 
+- Sprint 569: unary `+`/`-`/`~` on narrow integers now carry the promoted `int` type in semantic analysis and in the parser's sizeof type computation. Previously `~(unsigned char)` was typed `unsigned char`, so its temp tag disagreed with the promoted-int NOT width mark — 8 type-tag I1 violations in the Sprint 567 NEON `vbsl{q,}_{s,u}{8,16}` inlines failing CI's strict type-tag step on `simd_intrinsics.c` — and `sizeof(~c)` was 1 instead of 4. Regression: `test/jit/unary_int_promotion.c`.
+
 - Sprint 569: DWARF residuals — `int *restrict` members emit `DW_TAG_restrict_type`, `_Atomic int *` nests as pointer-to-atomic and `int * _Atomic` as atomic-pointer (the latter member was previously dropped entirely, shrinking the struct), enum DIEs list only their own enumerators, plain enums with no negative enumerators are unsigned like gcc, and VLA locals carry a `DW_AT_upper_bound` expression over the runtime-size slot. Regression: driver_tests dwarf569 checks.
 
 - Sprint 569: reject `_Complex _Decimal32/64/128` with gcc's diagnostic ("both 'complex' and '_Decimal64' in declaration specifiers") in global, local, parameter, member, typedef and type-name positions; previously accepted. Regression: `test/diag/40_complex_decimal.c`.
