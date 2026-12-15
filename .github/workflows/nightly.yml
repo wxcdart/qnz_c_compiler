@@ -173,7 +173,7 @@ jobs:
           ~/bin/gcc-15 --version | head -1
 
       - name: Build
-        run: make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+        run: make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt.a ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
 
       - name: Derive rotating base seed
         env:

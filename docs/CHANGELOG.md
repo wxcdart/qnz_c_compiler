@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 568: build `zero_rt.a` in the nightly differential fuzz job so generated signed 128-bit division and remainder link. No change to the fuzzer or its gates.
+
 - Sprint 565: narrow a wide integer RHS before storing and returning the value of an indexed assignment to a narrower integer element. The strict type-tag checker is unchanged.
 
 - Sprint 566: compare raw child output in the ILP32 differential fuzzer. Non-UTF-8 output no longer crashes the harness or hides a mismatch; compile diagnostics escape invalid bytes for printing.
