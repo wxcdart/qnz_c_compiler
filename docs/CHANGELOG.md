@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 573: preserve signaling NaNs when passing named scalar `long double` arguments at the x86-64 SysV boundary. The classifier, precision model, return and unnamed variadic paths are unchanged.
+
 - Sprint 572: preserve the long-double complex result of inline `conjl`/`__builtin_conjl`, and keep the operand load stride separate from the result layout. The c-torture complex builtin case passes without changing general complex literal typing or floating-point precision.
 
 - Sprint 571: keep pointer-to-array declarator scratch out of each recursive struct parser frame so deeply nested records compile without increasing the stack limit.

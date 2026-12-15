@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/x87_named_arg.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -3025,10 +3026,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                            !(callee_fn && callee_fn->is_nested) &&
                            (eff_param_count == 0 || param_idx > eff_param_count ||
                             eff_params[param_idx - 1].is_long_double)) {
-                    /* SysV LD stack slot (80-bit x87, 16B aligned); Sprint
-                     * 524 unnamed/named-variadic, Sprint 526 fixed params
-                     * too. An LD expression passed to a declared double
-                     * parameter converts and rides the FP stream. */
+                    /* SysV long double uses a 16-byte x87 stack slot.
+                     * A declared double parameter still rides the FP stream. */
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     int32_t double_slot = c->loc.stack_frame;
@@ -3043,11 +3042,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_mov_imm(c, z8, 0);
                     ir_emit_store(c, z8, BE(c)->fp_reg, -arg_slot);
                     ir_emit_store(c, z8, BE(c)->fp_reg, -(arg_slot - 8));
-                    /* fld m64real [fp - double_slot] -> ST0 (80-bit);
-                     * fstp m80real [fp - arg_slot] -> store 10 bytes of 80-bit
-                     * (bytes 0-9); bytes 10-15 remain zero from above. */
-                    ir_emit_fld_m64real(c, -double_slot);
-                    ir_emit_fstp_m80real(c, -arg_slot);
+                    if (param_idx <= eff_param_count && eff_params[param_idx - 1].is_long_double) {
+                        zc_x87_named_out(c, -double_slot, -arg_slot);
+                    } else {
+                        ir_emit_fld_m64real(c, -double_slot); ir_emit_fstp_m80real(c, -arg_slot);
+                    }
 
                     if (stack_arg_count & 1) stack_arg_count++; /* 16B slot alignment */
                     for (int ch = 0; ch < 2 && int_arg_idx < IR_CALL_MAX_ARGS; ch++) {

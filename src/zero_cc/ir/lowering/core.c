@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/x87_named_arg.h"
 #include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/parser/vla_struct.h"
@@ -718,15 +719,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int32_t big_param_dst_off[64];
         size_t big_param_size[64];
         int big_param_copy_count = 0;
-        /* FP params arriving on the CALLER STACK (beyond the FP arg
-         * register window): their loads use LEA'd integer temps that the
-         * register allocator may place in not-yet-spilled argument
-         * registers (rdi/rsi/...), clobbering the variadic spill - so
-         * defer them until after it (same pattern as the big-param
-         * hidden-pointer copies). */
-        /* Sprint 527: >16B struct params with long double members arrive
-         * with true 80-bit slots; convert inbound to the double model
-         * after all param saves (conversion temps may reuse arg regs). */
+        /* Defer caller-stack FP loads and x87 conversions until all
+         * argument registers have been saved or spilled. */
+        int32_t ld_scalar_src[ZERO_CC_MAX_PARAMS], ld_scalar_dst[ZERO_CC_MAX_PARAMS];
+        int ld_scalar_count = 0;
         const ZeroCCType *ld_param_type[64];
         int32_t ld_param_off[64];
         int ld_param_count = 0;
@@ -821,8 +817,14 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
                 int32_t caller_off = 16 + 8 * stack_idx;
-                ir_emit_fld_m80real(c, caller_off); ir_emit_fstp_m64real(c, -sym->stack_offset);
-                if (cx) { ir_emit_fld_m80real(c, caller_off + 16); ir_emit_fstp_m64real(c, -(sym->stack_offset - 16)); } stack_idx += cx ? 4 : 2;
+                if (cx) {
+                    ir_emit_fld_m80real(c, caller_off); ir_emit_fstp_m64real(c, -sym->stack_offset);
+                    ir_emit_fld_m80real(c, caller_off + 16); ir_emit_fstp_m64real(c, -(sym->stack_offset - 16));
+                } else {
+                    ld_scalar_src[ld_scalar_count] = caller_off;
+                    ld_scalar_dst[ld_scalar_count++] = -sym->stack_offset;
+                }
+                stack_idx += cx ? 4 : 2;
             } else if (is_64_scalar) {
                 if (int_idx & 1) int_idx++; /* 2*XLEN arg aligns to an even argument register */
                 if (int_idx + 1 < BE(c)->conv->int_arg_reg_count) {
@@ -1214,10 +1216,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
         c->lowering.incoming_stack_args = (stack_idx > 0);
 
-        /* Deferred hidden-pointer copies (see the param-save loop above):
-         * all argument registers are now saved AND the variadic spill has
-         * captured the arg registers, so the copy loop's temps can be
-         * allocated freely (they may reuse the arg registers). */
+        /* All argument registers are saved; deferred copies can use temps. */
         for (int bp = 0; bp < big_param_copy_count; bp++) {
             int pt = zc_alloc_temp(c);
             ir_emit_load(c, pt, BE(c)->fp_reg, -big_param_pt_off[bp]);
@@ -1226,9 +1225,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             zc_emit_mem_copy(c, pt, dst_addr, big_param_size[bp]);
         }
 
-        /* Deferred caller-stack FP param loads (see fpstack_* above): all
-         * argument registers are now saved / spilled, so the LEA temps
-         * can reuse them freely. */
+        for (int ld = 0; ld < ld_scalar_count; ld++)
+            zc_x87_named_in(c, ld_scalar_src[ld], ld_scalar_dst[ld]);
+
+        /* Reload deferred caller-stack FP parameters. */
         for (int fs = 0; fs < fpstack_copy_count; fs++) {
             int ca = zc_alloc_temp(c);
             ir_emit_lea(c, ca, BE(c)->fp_reg, fpstack_src_off[fs]);
