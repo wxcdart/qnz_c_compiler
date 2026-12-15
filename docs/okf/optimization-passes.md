@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-15T03:39:11Z
+timestamp: 2026-12-15T12:18:53Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -295,6 +295,8 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
   - Enables deep mutual recursion with $O(1)$ stack space.
 - **Address-taken locals disqualify both paths (Sprint 300)**: if any local's address was taken anywhere in the function (the prescan's `addr_taken`), TCO is refused. A self tail call re-enters the body and reinitializes the same slots, so a pointer captured in the previous iteration silently aliases the new one (c-torture `20000412-2`); a sibling tail call tears the frame down before the callee runs, so an earlier-escaped pointer dangles (`20000706-4`, `20000706-5`).
 - **alloca disqualifies TCO (Sprint 307)**: the `alloca` / `__builtin_alloca` lowering sets `vla.has_runtime_vla`, which already refuses TCO. A frame grown dynamically cannot be torn down for a sibling jump (GCC refuses too), and the jump made `__builtin_return_address(1)` in the callee read the wrong frame (c-torture 20010122-1). The flag also makes DSE skip the function.
+
+- **Aggregate returns/params disqualify sibling calls (Sprint 569)**: vector/complex/struct/union returns and vector/complex params are refused. `lower_expr` materializes an aggregate call result into a stack buffer and returns its address, so post-call instructions clobber the return register(s) the sibling epilogue trusts — on targets without a tail-jump emitter (aarch64, riscv) the call stays plain and the buffer address is returned (nested inline returning a 64-bit vector, aarch64 -O1+, found by the Sprint 567 NEON tranche; 128-bit vector return on riscv64 likewise). The inlined-call fallback moved the buffer address into VREG_0 the same way, so refusal happens before lowering and the normal return path materializes the value. Regression: `test/isa_qemu/68_sibling_vector_return.c`.
 
 ### Classical Reverse-Mark Aggressive Dead Code Elimination (ADCE, Sprint 230)
 - Registered at priority 54 (`opt_adce.c`), operating on CFG post-dominator analysis.

@@ -2891,3 +2891,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `frontend-and-types.md`
 - Sprint 569: unary + - ~ integer promotion in visitor + sizeof type (567 type-tag CI fix)
+
+## 2026-12-15 — Updated `optimization-passes.md`
+- Sprint 569: sibling tail call refuses aggregate returns/params
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 569: nested-inline 64-bit vector return fixed

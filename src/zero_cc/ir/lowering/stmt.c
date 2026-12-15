@@ -213,6 +213,12 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
         if (zero_cc_abi_type_uses_sret(c, &callee_fn->return_type)) return false;
         if (c->lowering.has_stack_protector) return false;
 
+        /* Aggregate returns refused: materialized into a stack buffer
+         * whose address clobbers the return reg (Sprint 567/569, test 68). */
+        if (zero_cc_type_is_vector(&cur_fn->return_type) || zero_cc_type_is_vector(&callee_fn->return_type) ||
+            zero_cc_type_is_complex(&cur_fn->return_type) || zero_cc_type_is_complex(&callee_fn->return_type) ||
+            cur_fn->return_type.tag == TYPE_STRUCT || cur_fn->return_type.tag == TYPE_UNION ||
+            callee_fn->return_type.tag == TYPE_STRUCT || callee_fn->return_type.tag == TYPE_UNION) return false;
         /* Return types compatibility */
         if (cur_fn->return_type.tag == TYPE_VOID) {
             /* Allowed: callee result discarded or void */
@@ -245,14 +251,13 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
         size_t max_scalar_sz = zc_target_is_32bit(c) ? 4 : 8;
         for (size_t pi = 0; pi < arg_count; pi++) {
             ZeroCCType pt = callee_fn->param_types[pi];
-            if (pt.tag == TYPE_STRUCT || pt.tag == TYPE_UNION ||
-                pt.tag == TYPE_INT128 || pt.tag == TYPE_UINT128 ||
+            if (pt.tag == TYPE_STRUCT || pt.tag == TYPE_UNION || zero_cc_type_is_vector(&pt) ||
+                zero_cc_type_is_complex(&pt) || pt.tag == TYPE_INT128 || pt.tag == TYPE_UINT128 ||
                 pt.size > max_scalar_sz) {
                 return false;
             }
         }
 
-        /* Emit the call */
         size_t before_count = ir_get_count(c);
         uint32_t val_temp = lower_expr(c, arena, call_ref);
         size_t after_count = ir_get_count(c);
@@ -263,12 +268,10 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
             Instr *ins = (Instr*)&ir_get_buffer(c)[i - 1];
             if (ins->op == OP_CALL) {
                 ins->alias_group |= ZC_CALL_FLAG_SIBLING;
-                /* The call result is returned as-is in the FP return
-                 * register. Drop the widening/copy that materialized it
-                 * into a model temp: when the call stays a plain call (no
-                 * tail-jump emitter, e.g. aarch64) that dead write could
-                 * be allocated to the return register and clobber the
-                 * float pattern left in its low 32 bits. */
+                /* Drop the widening/copy materializing the FP result
+                 * into a model temp: as a plain call (no tail-jump
+                 * emitter) that dead write could clobber the FP return
+                 * register's low 32 bits. */
                 for (size_t j = i; j < after_count; j++) {
                     Instr *post = (Instr*)&ir_get_buffer(c)[j];
                     if (post->op == OP_CVTSS2SD || post->op == OP_FMOV) {
@@ -285,10 +288,8 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
         if (!found) {
             /* Call was inlined! Emit the return of the inlined result */
             if (cur_fn->return_type.tag == TYPE_FLOAT || cur_fn->return_type.tag == TYPE_DOUBLE) {
-                /* Float result (inlined body or an inline builtin such as
-                 * crealf): it belongs in the FP return register, narrowed
-                 * to the ABI float pattern for a `float` return. Moving it
-                 * into VREG_0 returned garbage in the integer register. */
+                /* Float result belongs in the FP return register,
+                 * narrowed for a `float` return (not VREG_0). */
                 int fv = (int)val_temp;
                 if (!c->expr.is_float) fv = zc_emit_int_to_double(c, fv, NULL);
                 if (cur_fn->return_type.tag == TYPE_FLOAT)
