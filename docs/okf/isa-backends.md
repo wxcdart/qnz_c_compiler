@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-15T12:32:11Z
+timestamp: 2026-12-15T12:42:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -883,3 +883,5 @@ Backend invariants the CAS loop relies on:
 - Float/double `__atomic_load/store/exchange/compare_exchange` builtins bitcast value and result through a frame slot (the FP operand arrives in an FP register; the atomic op works on the bit pattern) and stamp the result temp's type tag explicitly, since the builtin call node's semantic type is not the FP pointee type.
 
 Regression: `test/jit/atomic_compound_rmw.c` — value shapes (mul/or/shift, div/mod, and/xor, narrow wrap, `_Bool`, float, double, pointer scale + deref compound, result value, float builtins) and exact contention totals (8x200k global `long long +=` = 1,600,000; 8x50k member `int +=` / `uchar |=` / `double += 0.5`), AOT/JIT -O0..-O3, gcc-oracle identical output. The host-compiled test links `-latomic` (target-specific `LDFLAGS` in the Makefile).
+
+Sprint 569: aarch32 far-offset addressing holds the offset in the destination register in both twins (`aarch32_emit_lea_asm` mirrored to the Sprint 464 MC fix; far `load` likewise). r12 is `scratch_reg1`, where a spilled src1 operand may already sit while src2 reloads, so using it as the offset scratch stored through the raw displacement in big frames — the `47_va_arg_complex`/`41_vfp_float_backfill` text-twin segfaults. Scratch-register discipline: an emitter helper must not use r12/r9 as hidden scratch for an operand that can live there.

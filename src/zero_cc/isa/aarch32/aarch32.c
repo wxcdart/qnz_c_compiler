@@ -625,7 +625,9 @@ void aarch32_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t off
             thumb_emit_u32(c, (uint16_t)(0xF850 | (base_reg & 0xF)), (uint16_t)(((dst_reg & 0xF) << 12) | 0x0C00 | ((-offset) & 0xFF)));
             return;
         }
-        int scratch = (base_reg != 12) ? 12 : 9;
+        /* Destination holds the offset so r12 stays free for a live
+         * operand already reloaded there (Sprint 569, both twins). */
+        int scratch = (dst_reg != base_reg) ? dst_reg : ((base_reg != 12) ? 12 : 9);
         aarch32_emit_mov_imm(c, scratch, offset);
         thumb_emit_u32(c, (uint16_t)(0xF850 | (base_reg & 0xF)), (uint16_t)(((dst_reg & 0xF) << 12) | (scratch & 0xF)));
         return;
@@ -636,7 +638,7 @@ void aarch32_emit_load(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t off
         arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_LDR_STR(1, u, 0, 0, 1) |
                        ARM_RN(base_reg) | ARM_RD(dst_reg) | (imm & 0xFFF));
     } else {
-        int scratch = (base_reg != 12) ? 12 : 9;
+        int scratch = (dst_reg != base_reg) ? dst_reg : ((base_reg != 12) ? 12 : 9);
         aarch32_emit_mov_imm(c, scratch, offset);
         arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | (1u << 25) | ARM_LDR_STR(1, 1, 0, 0, 1) |
                        ARM_RN(base_reg) | ARM_RD(dst_reg) | ARM_RM(scratch));

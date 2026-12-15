@@ -175,7 +175,10 @@ static void aarch32_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t 
     if (offset >= max_neg && offset <= 4095) {
         fprintf(out, "\tldr\t%s, [%s, #%d]\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(base), offset);
     } else {
-        int scratch = (base != 12) ? 12 : 9;
+        /* The destination holds the offset, so r12 stays free: a spilled
+         * src1 operand may already sit in r12 (scratch_reg1) while this
+         * load reloads src2 (Sprint 569; mirrors aarch32_emit_lea). */
+        int scratch = (dst != base) ? dst : ((base != 12) ? 12 : 9);
         aarch32_emit_mov_imm_asm(c, scratch, offset, out);
         fprintf(out, "\tldr\t%s, [%s, %s]\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(base), aarch32_get_hw_reg_name(scratch));
     }
@@ -516,7 +519,14 @@ static void aarch32_emit_lea_asm(ZeroCCCompiler *c, int dst, int base, int32_t o
     } else if (offset < 0 && arm32_encode_imm(-(int64_t)offset) != 0xFFFFFFFFu) {
         fprintf(out, "\tsub\t%s, %s, #%d\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(base), -offset);
     } else {
-        int scratch = (base != 12) ? 12 : 9;
+        /* The result register holds the offset, so r12 stays free
+         * (mirrors the MC twin aarch32_emit_lea, Sprint 464): the far
+         * FP spill reload reaches here through emit_load_fp_asm with
+         * dst=lr while the address operand of OP_VSTORESS sits in r12;
+         * using r12 as the offset scratch stored through the raw
+         * displacement (41_vfp_float_backfill / 47_va_arg_complex
+         * text-twin segfaults, Sprint 569). */
+        int scratch = (dst != base) ? dst : ((base != 12) ? 12 : 9);
         aarch32_emit_mov_imm_asm(c, scratch, offset, out);
         fprintf(out, "\tadd\t%s, %s, %s\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(base), aarch32_get_hw_reg_name(scratch));
     }
@@ -844,7 +854,7 @@ static void aarch32_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32
         if (d >= -1020 && d <= 1020 && (d & 3) == 0) {
             fprintf(out, "\tfsts\ts%d, [%s, #%d]\n", reg_idx, bn, (int)d);
         } else {
-            fprintf(out, "\tadd\tr9, %s, #%d\n", bn, (int)d);
+            aarch32_emit_lea_asm(c, 9, zero_cc_frame_base_reg(c), d, out);
             fprintf(out, "\tfsts\ts%d, [r9]\n", reg_idx);
         }
         return;
@@ -859,7 +869,7 @@ static void aarch32_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32
             if (disp >= -255 && disp <= 255) {
                 fprintf(out, "\tstrh\tip, [%s, #%d]\n", base_name, (int)disp);
             } else {
-                fprintf(out, "\tadd\tr9, %s, #%d\n", base_name, (int)disp);
+                aarch32_emit_lea_asm(c, 9, zero_cc_frame_base_reg(c), disp, out);
                 fprintf(out, "\tstrh\tip, [r9]\n");
             }
             return;

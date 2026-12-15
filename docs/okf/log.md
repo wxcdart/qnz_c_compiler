@@ -2903,3 +2903,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 569: unsigned abs-diff diamond fixed
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 569: aarch32 lea/load r12 scratch clobber fixed, 47 text gap closed
