@@ -7,6 +7,7 @@ static void aarch32_emit_mov_imm_asm(ZeroCCCompiler *c, int dst, int64_t imm, FI
 static void aarch32_emit_load_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 static void aarch32_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
 static void aarch32_emit_lea_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
+static void aarch32_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 
 static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
@@ -567,6 +568,39 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
         }
     }
 
+    /* AAPCS-VFP float back-fill (Sprint 569, text twin of the Sprint 464
+     * MC placement in lowering/mc/call.c): when every FP argument is a
+     * plain float/double, the lowering tags its spill slot
+     * ZC_FPSLOT_F32/F64 in the call metadata and abi32_assign places
+     * floats into back-filled s registers (a(float,float,double,float)
+     * is s0,s1,d1,s4, not d0..d3). The values load straight from the
+     * metadata slots, like the MC twin. The fp_arg_idx equality guard
+     * keeps FP temps the metadata does not describe (nested captures)
+     * on the legacy sequential placement below. */
+    const IRCallMeta *meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
+    int vfp_place[8];   /* d register, or 64 + s register for a single */
+    bool vfp_by_abi = meta && meta->fp_count > 0 && meta->fp_count <= 8 &&
+                      meta->fp_count == fp_arg_idx &&
+                      meta->fp_kinds[0] >= ZC_FPSLOT_F32;
+    if (vfp_by_abi) {
+        Abi32Arg aa[8];
+        Abi32Assign as;
+        for (int f = 0; f < meta->fp_count; f++) {
+            aa[f] = (Abi32Arg){ meta->fp_kinds[f] == ZC_FPSLOT_F32 ? ABI32_FP32 : ABI32_FP64, 0, 0 };
+            if (meta->fp_kinds[f] != ZC_FPSLOT_F32 && meta->fp_kinds[f] != ZC_FPSLOT_F64)
+                vfp_by_abi = false;
+        }
+        if (vfp_by_abi && abi32_assign(ABI32_ISA_AARCH32, aa, meta->fp_count, 0, 0, &as) == 0) {
+            for (int f = 0; f < meta->fp_count; f++) {
+                if (as.locs[f].kind == ABI32_LOC_VFP_S) vfp_place[f] = 64 + as.locs[f].first;
+                else if (as.locs[f].kind == ABI32_LOC_VFP_D) vfp_place[f] = as.locs[f].first;
+                else vfp_by_abi = false;   /* stack FP arg: legacy path */
+            }
+        } else {
+            vfp_by_abi = false;
+        }
+    }
+
     /* Save indirect callee into r12 (ip) before clobbering argument registers */
     if (!func_name && indirect_temp >= 0) {
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, indirect_temp);
@@ -656,8 +690,30 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
         }
     }
 
-    /* Parallel move of FP arguments via stack, same idiom as int below. */
-    if (fp_arg_idx > 0) {
+    if (vfp_by_abi) {
+        /* Back-filled placement: load each argument from its metadata
+         * spill slot (low 4 bytes for a single, the Sprint 464 slot
+         * layout). Sources are memory, so no parallel move is needed;
+         * far slots go through lr, as in the MC twin (lr is saved in
+         * the prologue of any function that makes a call). */
+        for (int f = 0; f < meta->fp_count; f++) {
+            int32_t disp = zero_cc_frame_disp_at(c, -meta->fp_offsets[f], stack_alloc);
+            int base = zero_cc_frame_base_reg(c);
+            if (vfp_place[f] >= 64) {
+                int s = vfp_place[f] - 64;
+                if (disp >= -1020 && disp <= 1020 && (disp & 3) == 0) {
+                    fprintf(out, "\tflds\ts%d, [%s, #%d]\n", s,
+                            BE(c)->core.get_hw_reg_name(base), (int)disp);
+                } else {
+                    aarch32_emit_lea_asm(c, 14, base, disp, out);
+                    fprintf(out, "\tflds\ts%d, [lr, #0]\n", s);
+                }
+            } else {
+                aarch32_emit_load_fp_asm(c, vfp_place[f], base, disp, out);
+            }
+        }
+    } else if (fp_arg_idx > 0) {
+        /* Parallel move of FP arguments via stack, same idiom as int below. */
         int alloc_bytes = ((fp_arg_idx * 8) + 7) & ~7;
         fprintf(out, "\tsub\tsp, sp, #%d\n", alloc_bytes);
         for (int a = 0; a < fp_arg_idx; a++) {

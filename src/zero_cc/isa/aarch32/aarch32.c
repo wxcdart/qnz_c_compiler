@@ -23,6 +23,9 @@
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/isa/isa_backend_int128.h"
+#include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/ir/lowering_state.h"
 
 
 /* =========================================================================

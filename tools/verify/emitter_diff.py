@@ -120,14 +120,10 @@ def isa_opt_outs(src):
 KNOWN_TEXT_GAPS = {
     "test/isa_qemu/15_nested_tramp.c":
         "nested-function bodies not emitted by text emitter",
-    # Sprint 562: aarch32 text call emitter has no VFP float-backfill
-    # placement (Sprint 464 fixed the MC twin only; the asm interface
-    # carries no FP arg widths).  Needs the call-metadata widths
-    # threaded into emit_call_asm: its own sprint.  (The 47_va_arg_
-    # complex crash was the lea_asm r12 scratch clobber, fixed in
-    # Sprint 569 - not complex marshalling.)
-    "aarch32:test/isa_qemu/41_vfp_float_backfill.c":
-        "aarch32 text emitter lacks VFP float-backfill placement",
+    # Sprint 569 closed the two aarch32 entries: 47_va_arg_complex was
+    # the lea_asm r12 scratch clobber, and 41_vfp_float_backfill now
+    # places FP args by the call-metadata widths (cur_call_meta) with
+    # the same abi32_assign back-fill as the MC twin.
 }
 
 
