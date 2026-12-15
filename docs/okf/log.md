@@ -2867,3 +2867,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `ir-and-regalloc.md`
 - Sprint 565: Keep indexed assignment results in their actual scalar type.
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 567 NEON tranche: arm_neon.h 138 -> 1695 entries
