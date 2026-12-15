@@ -16,6 +16,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-15: Sprint 594 ABI interop reference driver
+- The explicit `--gcc` reference driver now compiles every GCC object and links every control and mixed executable. Fixture selection and skip policy are unchanged.
+
 ## 2026-12-15 — Sprint 581 generic atomic builtin vs libatomic prototype
 - Semantic argument-count validation skips the four GCC generic atomic builtin names when a TU defines the libatomic runtime entry points of the same names (579 isa_qemu fixture build-failed all ISAs in CI). Regression `test/jit/atomic_generic_libatomic_stub.c`.
 

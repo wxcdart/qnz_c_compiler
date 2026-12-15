@@ -176,9 +176,9 @@ def compile_obj(compiler, extra, src, out):
     return True, ""
 
 
-def build_and_run(workdir, objs, exe, timeout=15):
+def build_and_run(gcc, workdir, objs, exe, timeout=15):
     exe_path = os.path.join(workdir, exe)
-    rc, so, se = run([GCC, "-static"] + objs + ["-o", exe_path] + SKIP_LINK_LIBS, timeout=60)
+    rc, so, se = run([gcc, "-static"] + objs + ["-o", exe_path] + SKIP_LINK_LIBS, timeout=60)
     if rc != 0:
         return "link-fail", se
     rc, so, se = run([exe_path], timeout=timeout)
@@ -203,7 +203,7 @@ def check_scenario(name, main, zc, gc, levels, verbose, zerocc=ZEROCC, gcc=GCC):
         ok, err = compile_obj(gcc, ["-O2"], gc, f"{wd}/ctl_gc.o")
         if not ok:
             return False, [f"control: gcc gc compile failed: {err.strip()}"]
-        res, err = build_and_run(wd, [f"{wd}/ctl_main.o", f"{wd}/ctl_zc.o",
+        res, err = build_and_run(gcc, wd, [f"{wd}/ctl_main.o", f"{wd}/ctl_zc.o",
                                       f"{wd}/ctl_gc.o"], "ctl")
         if not isinstance(res, tuple):
             return False, [f"control: {res} ({err.strip()[:200]})"]
@@ -232,7 +232,7 @@ def check_scenario(name, main, zc, gc, levels, verbose, zerocc=ZEROCC, gcc=GCC):
             if not ok:
                 detail.append(f"{tag}: zerocc zc compile failed: {err.strip()[:200]}")
                 continue
-            res, err = build_and_run(wd, [f"{wd}/A_main.o", f"{wd}/A_zc.o", f"{wd}/gc.o"],
+            res, err = build_and_run(gcc, wd, [f"{wd}/A_main.o", f"{wd}/A_zc.o", f"{wd}/gc.o"],
                                      f"A_{o}")
             if not isinstance(res, tuple):
                 detail.append(f"{tag}: {res} ({err.strip()[:200]})")
@@ -255,7 +255,7 @@ def check_scenario(name, main, zc, gc, levels, verbose, zerocc=ZEROCC, gcc=GCC):
                 if not ok:
                     detail.append(f"{tag}: zerocc zc compile failed: {err.strip()[:200]}")
                     continue
-                res, err = build_and_run(wd, [f"{wd}/B_main.o", f"{wd}/B_zc.o", f"{wd}/gc.o"],
+                res, err = build_and_run(gcc, wd, [f"{wd}/B_main.o", f"{wd}/B_zc.o", f"{wd}/gc.o"],
                                          f"B_{o}")
                 if not isinstance(res, tuple):
                     detail.append(f"{tag}: {res} ({err.strip()[:200]})")
