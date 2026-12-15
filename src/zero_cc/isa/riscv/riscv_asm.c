@@ -879,13 +879,13 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             }
         }
         for (int a = 0; a < fp_arg_idx; a++) {
-            /* RV32 ilp32d interop (Sprint 584): a float register arg must
+            /* RISC-V hard-float ABI: a float register arg must
              * leave here as a NaN-boxed single. The raw float model stores
              * the 4-byte pattern, so flw reloads it and boxes the fa
              * register; fld would fill the high word with adjacent bytes
-             * and pass an unboxed value ilp32d hardware reads as qNaN. */
+             * and pass an unboxed value hardware can read as qNaN. */
             const IRCallMeta *call_meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
-            bool f32_arg = c->tgt.isa == ISA_RISCV32 && call_meta &&
+            bool f32_arg = call_meta &&
                            a < call_meta->fp_count &&
                            call_meta->fp_kinds[a] == ZC_FPSLOT_F32;
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]);

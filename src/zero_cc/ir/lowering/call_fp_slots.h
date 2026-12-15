@@ -27,9 +27,8 @@ static inline void zc_call_spill_fp(ZeroCCCompiler *c, int temp, bool f32, bool 
     } else {
         ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -offsets[i]);
     }
-    if ((c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32) && *fp_stream <= fp_cap && !vararg)
-        /* RV32 also records the width so the call emitters can reload a
-         * float arg with flw (NaN-boxed, ilp32d) instead of fld (Sprint 584). */
+    if ((c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32 || c->tgt.isa == ISA_RISCV64) && *fp_stream <= fp_cap && !vararg)
+        /* RISC-V uses the width tag to reload float args with flw (NaN-boxed). */
         offsets[i] |= (f32 ? ZC_FPSLOT_F32 : ZC_FPSLOT_F64) << 24;
 }
 

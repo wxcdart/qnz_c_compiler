@@ -2960,3 +2960,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 584: NaN-box named RV32 float register arguments and marshal named float and double overflow through integer registers and the stack. Mirror the placement in callee and va_start accounting. Applies after Sprint 583; RV64 unchanged.
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 582 RVV tranche: LMUL groups, fractional LMUL, masking, widening/narrowing (102 -> 601 names)
+
+## 2026-12-15: Updated `isa-backends.md`
+- Sprint 586: reload named RV64 register `float` arguments with `flw` in both emitters so LP64D callees get NaN-boxed singles. Added a split-TU GCC/ZeroCC regression (`tools/verify/rv64_float_abi.py`). ELF flags are unchanged. Mixed named float and double overflow into available integer registers remains a separate known gap in fixed and variadic calls.
