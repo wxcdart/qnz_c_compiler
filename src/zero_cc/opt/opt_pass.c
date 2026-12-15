@@ -52,6 +52,7 @@
 #include "zero_cc/opt/opt_gvn.h"
 #include "zero_cc/opt/opt_branchless.h"
 #include "zero_cc/opt/opt_copy_prop.h"
+#include "zero_cc/opt/opt_extend.h"
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/ir/ir.h"
@@ -74,6 +75,7 @@ static void opt_pass_copy_prop(OptContext *ctx);
 static void opt_pass_cse(OptContext *ctx);
 static void opt_pass_gvn(OptContext *ctx);
 static void opt_pass_adce(OptContext *ctx);
+static void opt_pass_extend_elide(OptContext *ctx);
 static void opt_pass_sccp(OptContext *ctx);
 static void opt_pass_licm(OptContext *ctx);
 static void opt_pass_loop_unswitch(OptContext *ctx);
@@ -174,6 +176,8 @@ static const OptPass g_opt_passes[] = {
       "declared: proven fill/copy loops become string ops before the vectorizer rewrites them" },
     { "loop_delete", opt_pass_loop_delete, 1, 59, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_delete_before,
       "declared: dead pure loops are deleted before the vectorizer spends work on them" },
+    { "extend_elide", opt_pass_extend_elide, 1, 53, OPT_LEVEL_O1, 0, 0, 0, NULL, NULL,
+      "insensitive: dataflow proof is sound at any position; fixpoint reruns collect extends later passes expose, and NOPed extends need no cleanup round" },
     { "branchless", opt_pass_branchless, 1, 58, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL,
       "insensitive: refuses non-ternary shapes; copy_prop edge above feeds it" },
     { "strength_reduction", opt_pass_strength_reduction, 1, 60, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL,
@@ -389,6 +393,7 @@ static void opt_pass_escape(OptContext *ctx) { opt_escape(ctx->c); }
 static void opt_pass_cse(OptContext *ctx) { opt_eliminate_cse(ctx->c); }
 static void opt_pass_gvn(OptContext *ctx) { opt_eliminate_gvn(ctx->c); }
 static void opt_pass_adce(OptContext *ctx) { opt_adce(ctx->c); }
+static void opt_pass_extend_elide(OptContext *ctx) { opt_extend_elide(ctx->c); }
 static void opt_pass_sccp(OptContext *ctx) { opt_sccp(ctx->c); }
 static void opt_pass_licm(OptContext *ctx) { opt_licm(ctx->c); }
 static void opt_pass_loop_unswitch(OptContext *ctx) { opt_loop_unswitch(ctx->c); }

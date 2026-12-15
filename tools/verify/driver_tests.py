@@ -1141,6 +1141,34 @@ def main():
             ok &= all(b not in text for b in banned)
         check("imm_fold_shape", ok, "single-use constant not folded to immediate form")
 
+        # Sprint 563 (S-F): a narrow load already zero-extends, so the
+        # unsigned return needs no extend instruction on any target,
+        # while the signed return keeps exactly one sign-extension.
+        ext_source = os.path.join(tmp, "extend.c")
+        open(ext_source, "w").write(
+            "static unsigned char uc = 200;\n"
+            "static signed char sc = -5;\n"
+            "__attribute__((noinline)) unsigned int f_uc(void) { return uc; }\n"
+            "__attribute__((noinline)) int f_sc(void) { return sc; }\n")
+        shapes = {
+            "x86-64": ("movsbl", ("movzbl", "uxtb")),
+            "aarch64": ("sxtb", ("uxtb",)),
+            "aarch32": ("sxtb", ("uxtb",)),
+            "riscv64": ("srai", ("andi",)),
+            "riscv32": ("srai", ("andi",)),
+        }
+        ok = True
+        for target, (sign_ext, banned) in shapes.items():
+            rc, _, _ = run_zerocc(["--target", target, "-O2", "-S", ext_source, "-o", assembly])
+            if rc != 0:
+                ok = False
+                break
+            with open(assembly) as fh:
+                text = fh.read()
+            ok &= text.count(sign_ext) == 1
+            ok &= all(b not in text for b in banned)
+        check("extend_elide_shape", ok, "redundant zero-extension not elided or sign-extension lost")
+
         # Sprint 528: -O0 keeps the faithful shape - the compare
         # materializes through setb and no fused branch appears.
         rc, _, _ = run_zerocc(["--target", "x86-64", "-O0", "-S", source, "-o", assembly])

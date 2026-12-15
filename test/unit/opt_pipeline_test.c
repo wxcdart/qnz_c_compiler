@@ -184,11 +184,11 @@ int main(void) {
     opt_pipeline_build(OPT_LEVEL_O1, ISA_X86_64, &o1);
     opt_pipeline_build(OPT_LEVEL_O2, ISA_X86_64, &o2);
     opt_pipeline_build(OPT_LEVEL_O3, ISA_X86_64, &o3);
-    if (o1.count != 8 || o2.count != 15 || o3.count != 26) {
-        printf("  FAIL built-in pass counts O1=%zu O2=%zu O3=%zu, want 8/15/26\n", o1.count, o2.count, o3.count);
+    if (o1.count != 9 || o2.count != 16 || o3.count != 27) {
+        printf("  FAIL built-in pass counts O1=%zu O2=%zu O3=%zu, want 9/16/27\n", o1.count, o2.count, o3.count);
         failures++;
     } else {
-        printf("  ok built-in pass counts 8/15/26\n");
+        printf("  ok built-in pass counts 9/16/27\n");
     }
     if (strcmp(o3.passes[0]->name, "constant_fold") != 0 || strcmp(o3.passes[o3.count - 1]->name, "loop_unroll") != 0) {
         printf("  FAIL built-in order\n"); failures++;
@@ -219,7 +219,7 @@ int main(void) {
      * pass without a note, or a silently dropped edge, fails here. */
     size_t catalog_count = 0;
     const OptPass *catalog = opt_pipeline_catalog(&catalog_count);
-    check("built-in catalog exposed with 27 passes", catalog && catalog_count == 27);
+    check("built-in catalog exposed with 28 passes", catalog && catalog_count == 28);
     size_t declared = 0, insensitive = 0, edges = 0;
     for (size_t i = 0; i < catalog_count; i++) {
         const OptPass *pass = &catalog[i];
@@ -233,7 +233,7 @@ int main(void) {
         for (const char *const *e = pass->before_in_round; e && *e; e++) edges++;
     }
     check("17 passes declare ordering edges", declared == 17);
-    check("10 passes classified order-insensitive", insensitive == 10);
+    check("11 passes classified order-insensitive", insensitive == 11);
     check("20 declared ordering edges (18 within-round, 2 whole-run)", edges == 20);
     check("promote_locals precedes mem2reg", has_round_edge(&o1, "promote_locals", "mem2reg"));
     check("constant_fold precedes escape", has_round_edge(&o2, "constant_fold", "escape"));

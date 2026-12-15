@@ -321,6 +321,33 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
     }
     if (def_dest_count > 1) return false;
 
+    /* Sprint 563: hoisting executes the definition on the zero-trip
+     * path too.  If the dest temp also has a definition before the
+     * loop and is used outside the body, that use observes the
+     * pre-loop value when the loop never runs (a promoted local
+     * assigned only inside the loop); hoisting would overwrite it.
+     * The shape was masked while a SEXT32 on the copy source kept
+     * the copy non-invariant; extension elision exposed it. */
+    {
+        int body_lo = body_count ? loop_body[0] : header_idx;
+        int body_hi = body_count ? loop_body[body_count - 1] : header_idx;
+        bool defined_before = false, used_outside = false;
+        int fc = (int)ir_get_count(c);
+        for (int i = 0; i < fc; i++) {
+            Instr *x = ir_get(c, i);
+            if (!x || x->op == OP_NOP || x->op == OP_DEAD) continue;
+            if (i < header_idx && x->temp_dest == instr->temp_dest &&
+                x->op != OP_CALL && x->op != OP_CALL_INDIRECT &&
+                x->op != OP_SYSCALL && x->op != OP_CLONE && x->op != OP_ASM)
+                defined_before = true;
+            if ((i < body_lo || i > body_hi) &&
+                (x->temp_src1 == instr->temp_dest ||
+                 x->temp_src2 == instr->temp_dest))
+                used_outside = true;
+        }
+        if (defined_before && used_outside) return false;
+    }
+
     /* In-place self-reference (src == dest, e.g. SEXT32 r, r) reads the
      * pre-loop value of dest.  Hoisting it is sound ONLY for idempotent
      * pure conversions of a value that is constant across the loop (the
