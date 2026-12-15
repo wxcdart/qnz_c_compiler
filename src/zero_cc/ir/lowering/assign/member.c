@@ -325,6 +325,9 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                  * addressing) - a frame-relative store would clobber the
                  * saved pointer with member data. */
                 if (sym->is_vla_struct) base_is_ptr = true;
+                /* Sprint 579: captured aggregate mirror slot holds the
+                 * enclosing object address - store through it. */
+                if (sym->is_capture_mirror && !base_is_ptr) base_is_ptr = true;
                 if (sym->is_sroa && !base_is_ptr) {
                     int m_idx = -1;
                     if (innermost && innermost->member_name) {
@@ -404,7 +407,10 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 if (base_is_ptr) {
                     /* p->member = val: store through the pointer */
                     int ptr_temp = zc_alloc_temp(c);
-                    ir_emit_load(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
+                    if (sym->is_capture_mirror && sym->type.tag != TYPE_PTR)
+                        ptr_temp = zc_sym_addr(c, sym, 0);
+                    else
+                        ir_emit_load(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
                     int addr_temp = ptr_temp;
                     if (member_offset != 0) {
                         int off_temp = zc_alloc_temp(c);

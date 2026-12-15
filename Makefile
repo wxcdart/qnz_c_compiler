@@ -1421,7 +1421,7 @@ ASAN_SUBMAKE = $(MAKE) ZC_ASAN=1 BUILD_DIR=build_asan
 #     gcc 11; both tests pass in the normal avx512 gate).
 #   nested_fp_args: gcc nested-function stack trampolines jump to a bad
 #     address under ASan even when built with plain gcc (passes without ASan).
-ASAN_SKIP = dlfcn_embedded_test,dlfcn_dynlink,float_printf,rodata_demo_jit,avx512_ext_test,avx512_fp16_complex_test,nested_fp_args
+ASAN_SKIP = dlfcn_embedded_test,dlfcn_dynlink,float_printf,rodata_demo_jit,avx512_ext_test,avx512_fp16_complex_test,nested_fp_args,nested_struct_capture
 .PHONY: asan asan-unit asan-semantic asan-abi asan-jit
 asan:
 	+$(ASAN_SUBMAKE) all

@@ -430,6 +430,31 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         ZeroCCSym *s = &c->loc.syms[i];
         if (s->is_param || s->is_static_local || s->is_vla || s->is_vla_struct) continue;
         if (s->addr_taken || s->has_bare_use) continue;
+        /* Sprint 579: a by-reference captured local must keep its
+         * contiguous slot - the nested body accesses the object
+         * through &local, so SROA member slots would go stale
+         * (uninitialized captured struct assigned inside the nested
+         * function read back garbage member-wise). */
+        {
+            bool captured = false;
+            for (size_t f = 0; f < c->syms.function_count && !captured; f++) {
+                const ZeroCCFunction *nf = &c->syms.functions[f];
+                if (!nf->is_nested) continue;
+                /* Enclosing index is registration-order based and
+                 * unreliable with several nested functions; matching
+                 * by capture name may over-exclude SROA in another
+                 * function (perf only), never under-exclude. */
+                if (!nf->nested_capture_byref || !nf->enclosing_local_snapshot) continue;
+                for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
+                    if (nf->nested_capture_byref[ci] &&
+                        strcmp(nf->enclosing_local_snapshot[ci].name, s->name) == 0) {
+                        captured = true;
+                        break;
+                    }
+                }
+            }
+            if (captured) continue;
+        }
         if (s->type.tag != TYPE_STRUCT) continue;
         if (s->type.member_count == 0 || s->type.member_count > 16) continue;
         bool ok = true;
@@ -773,13 +798,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
              * in the save chain below. Nested functions keep the internal
              * capture convention. */
             bool is_half_fp = !cap_byref && !fn->is_nested && (zc_half_fp_abi(c, &sym->type) || zc_bf16_fp_abi(c, &sym->type));
-            bool is_multi_chunk_struct = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION ||
+            bool is_multi_chunk_struct = !cap_byref && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION ||
                                           (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) && sym->type.size > 8;
             /* GNU 128-bit integer parameter: TWO consecutive GP units (lo
              * then hi), exactly the 16-byte struct chunk pattern. */
-            bool is_128_scalar = (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128);
+            bool is_128_scalar = !cap_byref && (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128);
             if (is_128_scalar) is_multi_chunk_struct = true;
-            bool is_64_scalar = (zc_target_is_32bit(c) &&
+            bool is_64_scalar = (!cap_byref && zc_target_is_32bit(c) &&
                                  (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64));
 
             if (!cap_byref && !fn->is_nested && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
@@ -1013,7 +1038,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         xmm_idx++;
                     }
                 }
-            } else if (!is_fp && (zero_cc_type_is_complex(&sym->type) ||
+            } else if (!cap_byref && !is_fp && (zero_cc_type_is_complex(&sym->type) ||
                                    (zc_target_is_32bit(c) && zero_cc_type_is_struct_or_union(&sym->type) &&
                                     sym->type.size > 4 && sym->type.size <= 8))) {
                 /* Integer complex parameter:
@@ -1056,7 +1081,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     stack_idx++;
                 }
                 xmm_idx++;
-            } else if (sym->type.is_decimal && sym->type.size == 16 && zc_dec_active(c) &&
+            } else if (!cap_byref && sym->type.is_decimal && sym->type.size == 16 && zc_dec_active(c) &&
                        xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 /* _Decimal128 parameter: the whole 16-byte BID
                  * pattern arrives in ONE XMM register (SSE+SSEUP),
@@ -1064,7 +1089,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * into the parameter's frame object. */
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
                 xmm_idx++;
-            } else if (sym->type.is_decimal && sym->type.size == 16 && zc_dec_active(c)) {
+            } else if (!cap_byref && sym->type.is_decimal && sym->type.size == 16 && zc_dec_active(c)) {
                 /* _Decimal128 past the FP register window: 2 stack
                  * slots at a 16-byte-aligned position in the shared
                  * stack stream (mirrors the __float128 placement). */
@@ -1081,7 +1106,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 stack_idx += 2;
                 xmm_idx++;
-            } else if (sym->type.is_float128 && zc_f128_active(c) &&
+            } else if (!cap_byref && sym->type.is_float128 && zc_f128_active(c) &&
                        xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 /* __float128 / _Float128 / _Float64x parameter (quad
                  * model, x86-64): under gcc's System V ABI the whole
@@ -1090,7 +1115,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * frame object, the same placement as a __m128 param. */
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
                 xmm_idx++;
-            } else if (sym->type.is_float128 && zc_f128_active(c)) {
+            } else if (!cap_byref && sym->type.is_float128 && zc_f128_active(c)) {
                 /* Quad model, past the FP register window: 2 stack
                  * slots at a 16-byte-aligned position in the shared
                  * stack stream (mirrors the caller's stack placement). */
@@ -1107,7 +1132,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 stack_idx += 2;
                 xmm_idx++;
-            } else if (sym->type.is_float128 && xmm_idx + 1 < BE(c)->conv->fp_arg_reg_count) {
+            } else if (!cap_byref && sym->type.is_float128 && xmm_idx + 1 < BE(c)->conv->fp_arg_reg_count) {
                 /* __float128 / _Float128 / _Float64x parameter (legacy
                  * double model, non-x86-64 targets): 16 bytes = 2
                  * consecutive FP registers. Save low 8 bytes (the double
@@ -1115,7 +1140,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 0);
                 ir_emit_param_save_fp(c, xmm_idx + 1, sym->stack_offset - 8, 0);
                 xmm_idx += 2;
-            } else if (sym->type.is_float128) {
+            } else if (!cap_byref && sym->type.is_float128) {
                 /* Past the FP register window: 2 stack slots. */
                 if (fpstack_copy_count < 64) {
                     fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx;

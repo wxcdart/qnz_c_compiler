@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 579: aggregate captures in nested functions are by-reference. Struct/union/array/_Complex/vector/__int128 captures previously stayed by-value, where caller (one GP unit), callee (chunk/MEMORY param layout) and trampoline stub (hidden pointer) disagreed and a 24-byte struct capture segfaulted in both twins; GNU nested functions alias the enclosing object, so the hidden param is now its address like scalar captures. Mirror-aware member read/write/lvalue addressing, whole-struct call-arg/return/copy sources route through the mirror pointer, prologue classification guards on by-ref captures, and by-ref captured locals are excluded from enclosing-frame SROA. VLA/function captures remain excluded. Regression: `test/jit/nested_struct_capture.c` (read/write/&identity/array/complex/__int128/two-level/trampoline-after-mutation, gcc-identical) and struct-capture trampoline case in `test/isa_qemu/15_nested_tramp.c`.
+
 - Sprint 579: brace-init of a `_Complex float` struct member stores parts at float width/stride. Local aggregate-init lowering derived the complex leaf element size as 8 whenever the member type carried no base pointer, so `{1.0f+2.0f*I, 7}` landed as 0/1.875; element size now derives from the member/object size. Regression: `test/jit/complex_member_brace_init.c` (local/designated/nested/array-of-struct, gcc-identical -O0..-O3 JIT+AOT).
 
 - Sprint 577: pass and retrieve both lanes of unnamed 8-byte vectors on x86-64 SysV, AArch32 and RV32. `va_arg` returns an address to the vector data rather than treating the bytes as a pointer. Named vectors, wider vectors, struct `va_arg` and RV32 ELF metadata are unchanged.

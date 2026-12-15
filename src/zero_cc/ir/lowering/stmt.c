@@ -2413,6 +2413,44 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         }
 
         if (sym && (zero_cc_type_is_struct_or_union(&sym->type) || zero_cc_type_is_vector(&sym->type))) {
+            if (sym->is_capture_mirror) {
+                /* Sprint 579: returning a captured aggregate copies
+                 * from the enclosing object (mirror pointer), not the
+                 * frame slot holding that pointer. */
+                int src = zc_sym_addr(c, sym, 0);
+                bool uses_sret_m = cur_fn2 && zero_cc_abi_type_uses_sret(c, &cur_fn2->return_type);
+                if (!uses_sret_m && sym->type.size <= 16 &&
+                    !zero_cc_type_is_vector(&sym->type)) {
+                    bool u0fp = zc_target_traits(c)->struct_units_split_fp &&
+                                sym->type.size > 8 && zc_struct_unit_is_fp(&sym->type, 0);
+                    bool u1fp = zc_target_traits(c)->struct_units_split_fp &&
+                                sym->type.size > 8 && zc_struct_unit_is_fp(&sym->type, 1);
+                    if (u0fp) ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)src);
+                    else ir_emit_deref(c, VREG_0, src);
+                    if (sym->type.size > 8) {
+                        int src1 = zc_sym_addr(c, sym, 8);
+                        if (u1fp) ir_emit_vloadsd(c, (uint32_t)(u0fp ? VREG_F1 : VREG_F0), (uint32_t)src1);
+                        else if (u0fp) ir_emit_deref(c, VREG_0, src1);
+                        else ir_emit_deref(c, VREG_2, src1);
+                    }
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
+                if (!uses_sret_m && zero_cc_type_is_vector(&sym->type) &&
+                    sym->type.size == 16) {
+                    ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)src);
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
+                ZeroCCFunction *cur_fn_m = zero_cc_get_current_fn(c);
+                int32_t sret_off_m = cur_fn_m ? cur_fn_m->sret_stack_offset : 0;
+                int dst = zc_alloc_temp(c);
+                ir_emit_load(c, dst, BE(c)->fp_reg, -sret_off_m);
+                zc_emit_mem_copy(c, src, dst, sym->type.size);
+                ir_emit_load(c, VREG_0, BE(c)->fp_reg, -sret_off_m);
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
+            }
             if (sym->is_promoted) {
                 ir_emit_mov_reg(c, VREG_0, sym->promoted_vreg);
                 ir_emit_jmp(c, c->lowering.epilogue_label);

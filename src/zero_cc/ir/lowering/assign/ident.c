@@ -39,7 +39,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     TypeInfo *rhs_ti_l = rhs_node_l ? ast_node_get_typeinfo(c, rhs_node_l) : NULL;
                     bool rhs_vec_l = !!(rhs_ti_l && type_is_vector(rhs_ti_l));
                     int base_t = zc_alloc_temp(c);
-                    ir_emit_lea(c, base_t, BE(c)->fp_reg, -sym->stack_offset);
+                    base_t = zc_sym_addr(c, sym, 0);
                     zc_emit_vector_compound_inplace(c, base_t, vsize, vel, node->aux.op,
                                                     right_temp, rhs_vec_l, c->expr.is_float);
                     c->expr.is_float = 0;
@@ -47,7 +47,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 }
                 if (vsize > 8 && !is_compound) {
                     int dst_addr = zc_alloc_temp(c);
-                    ir_emit_lea(c, dst_addr, TEMP_NONE, -sym->stack_offset);
+                    dst_addr = zc_sym_addr(c, sym, 0);
                     zero_cc_emit_struct_copy_to_addr(c, arena, dst_addr, vsize, node->right, right_temp);
                     c->expr.is_float = 0;
                     { *res = dst_addr; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
@@ -58,10 +58,10 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 if (vsize == 8) {
                     int vv = zc_alloc_temp(c);
                     ir_emit_deref(c, vv, right_temp);
-                    ir_emit_store(c, vv, BE(c)->fp_reg, -sym->stack_offset);
+                    zc_sym_store(c, sym, 0, vv);
                 } else {
                     int va = zc_alloc_temp(c);
-                    ir_emit_lea(c, va, BE(c)->fp_reg, -sym->stack_offset);
+                    va = zc_sym_addr(c, sym, 0);
                     int vv = zc_alloc_temp(c);
                     if (vsize == 1) { ir_emit_load_byte(c, vv, right_temp); ir_emit_store_byte(c, vv, va); }
                     else if (vsize == 2) { ir_emit_load_16(c, vv, right_temp); ir_emit_store_16(c, vv, va); }

@@ -1492,7 +1492,7 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, bool abi_float_arg, bool ar
                 arg_struct_sz = asym->type.size;
                 is_struct = true;
                 src_addr = zc_alloc_temp(c);
-                ir_emit_lea(c, src_addr, BE(c)->fp_reg, -asym->stack_offset);
+                src_addr = zc_sym_addr(c, asym, 0); /* Sprint 579: capture mirror */
             } else if (!asym) {
                 ZeroCCGlobalVar *gv = find_global_var(c, arg_node->s.str);
                 if (gv && (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION)) {
@@ -1738,7 +1738,7 @@ static void lower_call_arg_struct_tail(ZeroCCCompiler *c, bool arg_is_struct_u, 
          * stack word (like the 32-bit integer complex). */
         int w1 = zc_alloc_temp(c);
         if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-            ir_emit_load(c, w1, BE(c)->fp_reg, -(arg_struct_sym->stack_offset - 4));
+            zc_sym_load(c, arg_struct_sym, 4, w1);
         } else if (is_mem_struct) {
             int o4 = zc_alloc_temp(c);
             ir_emit_mov_imm(c, o4, 4);
@@ -1766,8 +1766,7 @@ static void lower_call_arg_struct_tail(ZeroCCCompiler *c, bool arg_is_struct_u, 
             int ch_addr = TEMP_NONE;
             if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
                 ch_addr = zc_alloc_temp(c);
-                ir_emit_lea(c, ch_addr, BE(c)->fp_reg,
-                            -(arg_struct_sym->stack_offset - ch * 8));
+                ch_addr = zc_sym_addr(c, arg_struct_sym, ch * 8);
             } else if (is_mem_struct) {
                 int off_t = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, off_t, ch * 8);
@@ -1797,7 +1796,7 @@ static void lower_call_arg_struct_tail(ZeroCCCompiler *c, bool arg_is_struct_u, 
             ir_emit_add(c, ch_addr, mem_arg_chunk_src, off_t);
             ir_emit_deref(c, ch_temp, ch_addr);
         } else if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-            ir_emit_load(c, ch_temp, BE(c)->fp_reg, -(arg_struct_sym->stack_offset - ch * 8));
+            zc_sym_load(c, arg_struct_sym, ch * 8, ch_temp);
         } else if (is_mem_struct) {
             int off_t = zc_alloc_temp(c);
             ir_emit_mov_imm(c, off_t, ch * 8);
@@ -1925,7 +1924,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         }
         if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
             big_src_addr = zc_alloc_temp(c);
-            ir_emit_lea(c, big_src_addr, BE(c)->fp_reg, -arg_struct_sym->stack_offset);
+            big_src_addr = zc_sym_addr(c, arg_struct_sym, 0);
         } else if (arg_node && arg_node->tag == NODE_IDENT && !arg_struct_sym) {
             ZeroCCGlobalVar *bgv = find_global_var(c, arg_node->s.str);
             if (bgv && (bgv->type.tag == TYPE_STRUCT || bgv->type.tag == TYPE_UNION)) {
@@ -2331,7 +2330,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         int src_addr = TEMP_NONE;
         if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
             src_addr = zc_alloc_temp(c);
-            ir_emit_lea(c, src_addr, BE(c)->fp_reg, -arg_struct_sym->stack_offset);
+            src_addr = zc_sym_addr(c, arg_struct_sym, 0);
         } else if (is_mem_struct && mem_struct_addr != TEMP_NONE) {
             src_addr = zc_alloc_temp(c);
             ir_emit_mov_reg(c, src_addr, mem_struct_addr);

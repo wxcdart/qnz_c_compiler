@@ -891,15 +891,17 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                          * placement desynced from the MC
                                          * emitter's fpslot table and shifted
                                          * user FP args. */
-                                        /* Struct/union/array/_Complex captures
-                                         * stay by-value (pre-existing breakage,
-                                         * own sprint: caller passes one GP
-                                         * unit, callee expects chunks; complex
-                                         * passes only the real half). */
-                                        bool scalar_small = (lt.tag != TYPE_STRUCT && lt.tag != TYPE_UNION &&
-                                                              lt.tag != TYPE_ARRAY && !lt.is_vla &&
-                                                              !lt.is_complex && !lt.is_func && lt.size > 0 &&
-                                                              (lt.size <= 8 || lt.is_long_double));
+                                        /* Sprint 579: aggregate/_Complex/
+                                         * vector/__int128 captures are
+                                         * by-reference too. By-value
+                                         * marshalling disagreed three ways
+                                         * (caller one GP unit, callee chunk/
+                                         * MEMORY layout, trampoline hidden
+                                         * pointer) and segfaulted; GNU
+                                         * nested functions alias the
+                                         * enclosing object anyway. VLA and
+                                         * function captures stay excluded. */
+                                        bool scalar_small = (!lt.is_vla && !lt.is_func && lt.size > 0);
                                         /* Phase 3a: scalar captures (int,
                                          * pointer, float, double, ...) of
                                          * size <= 8 are passed BY REFERENCE:

@@ -14,6 +14,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-15 — Sprint 579 aggregate nested captures by-reference
+- Struct/array/complex/vector/int128 captures pass the enclosing object address (was by-value three-way marshalling disagreement, segfault); mirror member/whole-value paths and SROA exclusion. Regressions `test/jit/nested_struct_capture.c`, `test/isa_qemu/15_nested_tramp.c`.
+
 ## 2026-12-15 — Sprint 579 complex member brace-init
 - Local aggregate-init complex leaf element size derives from member/object size when no base type is carried (`_Complex float` member was stored at double stride). Regression `test/jit/complex_member_brace_init.c`.
 

@@ -333,6 +333,11 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
                     }
                     return addr_temp;
                 }
+                if (sym->is_capture_mirror) {
+                    /* Sprint 579: member address inside the enclosing
+                     * object, via the mirror pointer. */
+                    return zc_sym_addr(c, sym, member_offset);
+                }
                 if (zc_sym_uses_data_section(sym)) {
                     ir_emit_mov_global(c, (uint32_t)addr_temp, sym->static_global_name);
                     if (member_offset != 0) {
@@ -610,9 +615,9 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             ir_emit_add(c, cur_dst, dst_addr, off_t);
         }
         if (src_sym && (src_sym->type.tag == TYPE_STRUCT || src_sym->type.tag == TYPE_UNION)) {
-            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
+            zc_sym_load(c, src_sym, (int)(i * csz), ch_val); /* Sprint 579 mirror */
         } else if (src_is_vec) {
-            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
+            zc_sym_load(c, src_sym, (int)(i * csz), ch_val);
         } else if (rhs_is_struct_addr || rhs_is_vec_addr) {
             int cur_src = rhs_temp;
             if (i > 0) {
@@ -640,8 +645,7 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             else if (rem == 2) ir_emit_store_16(c, ch_val, cur_dst);
             else ir_emit_store_byte(c, ch_val, cur_dst);
         } else if ((src_sym && (src_sym->type.tag == TYPE_STRUCT || src_sym->type.tag == TYPE_UNION)) || src_is_vec) {
-            int tail_a = zc_alloc_temp(c);
-            ir_emit_lea(c, tail_a, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
+            int tail_a = zc_sym_addr(c, src_sym, (int)(i * csz));
             for (size_t b = 0; b < rem; b++) {
                 int sv = zc_alloc_temp(c);
                 int sa = tail_a;

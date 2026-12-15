@@ -55,6 +55,20 @@ static int nest2(int x, int *out)
     return 0;
 }
 
+/* Sprint 579: by-value struct capture through the trampoline.
+ * Aggregates capture by reference; the stub passes &p and the body
+ * aliases the enclosing object (write visible after the call). */
+struct Trip { long a, b, c; };
+static long structcap(long *out)
+{
+    struct Trip p = {10, 20, 30};
+    long inn_trip(long k) { p.a += k; return p.a + p.b + p.c; }
+    long (*fp)(long) = inn_trip;
+    long v = fp(5);
+    *out = p.a;
+    return v;
+}
+
 int main(void)
 {
     int r1 = 0;
@@ -63,7 +77,9 @@ int main(void)
     mixed(1, &r1);       /* 45 + 30 + 1 + 0 = 76 */
     fpcap(0.5, &r2);     /* 41.5 + 1.0 = 42.5 */
     nest2(1, &r3);       /* deep: 10 + 7 + 2 = 19; mid: 7 -> 19 + 7 = 26 */
-    printf("r1=%d r2=%g r3=%d\n", r1, r2, r3);
-    int ok = (r1 == 76) && (r2 == 42.5) && (r3 == 26);
+    long r4 = 0;
+    long v4 = structcap(&r4);  /* 15+20+30 = 65, p.a now 15 */
+    printf("r1=%d r2=%g r3=%d v4=%ld r4=%ld\n", r1, r2, r3, v4, r4);
+    int ok = (r1 == 76) && (r2 == 42.5) && (r3 == 26) && (v4 == 65) && (r4 == 15);
     return ok ? 0 : 1;
 }

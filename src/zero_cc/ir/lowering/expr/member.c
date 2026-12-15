@@ -369,6 +369,29 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                         c->expr.is_64 = 1;
                     } else ir_emit_deref(c, val_temp, addr_temp);
                 }
+            } else if (sym && sym->is_capture_mirror) {
+                /* Sprint 579: captured aggregate lives in the enclosing
+                 * frame; the mirror slot holds its address. Member
+                 * access goes through that pointer, not frame-relative
+                 * (which read the pointer slot's own bytes). */
+                int addr_temp = zc_sym_addr(c, sym, member_offset);
+                if (member_is_array || member_is_struct) {
+                    ir_emit_mov_reg(c, val_temp, addr_temp);
+                    c->expr.is_float = 0;
+                    return val_temp;
+                } else if (member_is_float) {
+                    if (member_sz == 4) ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)addr_temp);
+                    else ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)addr_temp);
+                    c->expr.is_float = 1;
+                    return val_temp;
+                } else {
+                    if (member_is_128) { ir_emit_load128(c, val_temp, addr_temp); c->expr.is_128 = 1; }
+                    else if (member_is_wide_bf) ir_emit_load128(c, val_temp, addr_temp);
+                    else if (zc_target_is_32bit(c) && (member_sz == 8 || member_bf64)) {
+                        ir_emit_load64(c, val_temp, addr_temp, 0);
+                        c->expr.is_64 = 1;
+                    } else ir_emit_deref(c, val_temp, addr_temp);
+                }
             } else if (sym) {
                 if (sym->is_sroa) {
                     int m_idx = -1;
