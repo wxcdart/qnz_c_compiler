@@ -2982,3 +2982,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15: Updated `isa-backends.md`
 - Sprint 592: share fixed-prototype AArch32 VFP argument group placement between caller and callee; record explicit lanes in call metadata for both emitters and add mixed GCC regressions.
+
+## 2026-12-15: Updated `build-and-verification.md`
+- Sprint 593: test installed ZeroCC with a separate AArch64 musl companion. Use project-owned binary128 helpers instead of shipping libgcc.a, verify NEON plus floating printf, and retain the separate GNU interop check.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 593: publish the AArch64 target sysroot as a separate, checksummed companion to the x86-64 host package. Its vendored musl provides math from `libc.a`; `libm.a` is empty. Instead of shipping `libgcc.a`, compile ZeroCC's existing binary128 and complex helpers with the producer's AArch64 ABI and put them in `libzerort.a`. The installed-package gate exercises all 12 NEON cases and four floating `printf` controls in a clean consumer; GNU cross-link interop remains separate.
+
 - Sprint 592: place floating complex, 8/16-byte vector and flat homogeneous float/double struct arguments as aligned AArch32 VFP groups in supported fixed prototypes. Both emitters and the callee agree on lane back-fill and stack overflow. Half precision, variadic calls and other unsupported signatures retain their prior paths. Split-TU GCC coverage in `test/abi_interop/aarch32/vfp_groups/`.
 
 - Sprint 590: stream AArch32 named scalar VFP placement and stack accounting without the 64-argument prescan cutoff. The 16-entry register metadata stays unchanged; only s0–s15 can hold register arguments. Use the wide-offset load helper for text-emitted argument spills. Split-TU GCC coverage in `test/abi_interop/aarch32/fp_tail/`.

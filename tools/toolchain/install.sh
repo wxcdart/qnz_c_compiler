@@ -67,6 +67,9 @@ chmod 0755 "$PREFIX/bin/zerocc"
 rm -rf "$PREFIX/sysroot/$ARCH"
 cp -r "$ROOT_DIR/sysroot/$ARCH" "$PREFIX/sysroot/$ARCH"
 echo "==> installed $PREFIX/bin/zerocc + $PREFIX/sysroot/$ARCH"
+if [ -f "$ROOT_DIR/COPYRIGHT.musl" ]; then
+  cp "$ROOT_DIR/COPYRIGHT.musl" "$PREFIX/sysroot/$ARCH/COPYRIGHT.musl"
+fi
 
 if [ "$VERIFY" -eq 1 ]; then
   cat > "$TMP/hello.c" <<'EOF'

@@ -232,7 +232,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-neon-qemu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-linker sysroot sysroot-cross test-sysroot test-no-toolchain release-tarball doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -618,9 +618,12 @@ sysroot: $(ZC_BIN) $(SYSROOT_RT)
 		--from-prefix third_party/vendor/musl-cross/riscv32 \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
 
-sysroot-cross: $(ZC_BIN) $(SYSROOT_RT)
-	@sh tools/toolchain/build_sysroot.sh --arch aarch64 --cc "aarch64-linux-gnu-gcc -static" \
+AARCH64_SYSROOT_CC ?= aarch64-linux-gnu-gcc -static
+sysroot-aarch64: $(BUILD_DIR)/lib/zero_rt_aarch64.a
+	@sh tools/toolchain/build_sysroot.sh --arch aarch64 --cc "$(AARCH64_SYSROOT_CC)" \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+
+sysroot-cross: $(ZC_BIN) $(SYSROOT_RT) sysroot-aarch64
 	@sh tools/toolchain/build_sysroot.sh --arch aarch32 --cc "arm-linux-gnueabihf-gcc -static -march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard" \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
 	@sh tools/toolchain/build_sysroot.sh --arch riscv64 --cc "riscv64-linux-gnu-gcc -static" \
@@ -643,6 +646,18 @@ release-tarball: $(ZC_BIN) sysroot
 	@sh tools/toolchain/install.sh --tarball $(BUILD_DIR)/release/zerocc-*.tar.gz \
 		--sha256 $(BUILD_DIR)/release/zerocc-*.tar.gz.sha256 \
 		--prefix $(BUILD_DIR)/release/test-install
+
+# Install the native x86_64 package and test it with a separate AArch64
+# musl sysroot artifact. Only the artifact producer uses cross GCC.
+test-release-neon: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a sysroot-aarch64
+	@sh tools/toolchain/build_sysroot.sh --arch x86_64 --cc "$(SYSROOT_CC)" \
+		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+	@set -eu; out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
+		sh tools/toolchain/package_release.sh --arch x86_64 \
+			--version neon-test --out-dir "$$out" --build-dir "$(BUILD_DIR)"; \
+		sh tools/toolchain/package_aarch64_sysroot.sh neon-test "$$out" "$(BUILD_DIR)"; \
+		python3 tools/verify/installed_neon_gate.py "$$out/zerocc-neon-test-linux-x86_64.tar.gz" \
+			"$$out/zerocc-neon-test-linux-aarch64-sysroot.tar.gz"
 
 # Contributor environment doctor (task 7.7).
 doctor:
@@ -1354,9 +1369,17 @@ test-isa-qemu: $(ZC_BIN)
 	@python3 tools/verify/isa_qemu_diff.py
 
 # NEON intrinsic execution gate: test/neon_qemu/*.c built with --target aarch64
-# at -O0..-O3 and run under qemu-user (skips if qemu-aarch64 is absent).
+# at -O0..-O3 and run under qemu-user. Default link path: ZeroCC's own linker
+# against the bundled aarch64 musl sysroot (musl libc.a is the math provider)
+# under an empty PATH, so no cross GCC or GNU libm can be picked up; skips if
+# qemu-aarch64 or the sysroot is absent (ZC_NEON_STRICT=1 fails instead).
 test-neon-qemu: $(ZC_BIN)
-	@sh tools/verify/neon_qemu.sh
+	@ZC="$(ZC_BIN)" sh tools/verify/neon_qemu.sh
+
+# NEON GNU interop check: same fixtures linked with the system cross GCC and
+# its glibc libm (the Sprint 576 path), kept as a separate gate.
+test-neon-qemu-gnu: $(ZC_BIN)
+	@ZC="$(ZC_BIN)" sh tools/verify/neon_qemu.sh --link=gnu
 
 # SVE execution gate: test/sve_qemu/*.c plus test/jit/sve_test.c built with
 # --target aarch64 at -O0..-O3 and run under qemu-user at VL 128/256/512.

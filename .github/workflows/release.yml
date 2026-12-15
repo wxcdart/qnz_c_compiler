@@ -19,21 +19,30 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Build zerocc and x86_64 sysroot
+      - name: Install cross producer toolchain
+        # gcc-13-aarch64-linux-gnu only produces the separate pinned AArch64 musl
+        # sysroot artifact; the installed-package gate proves the
+        # consumer side never needs it.
         run: |
-          make build/bin/zerocc
-          make sysroot
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross
+      - name: Build zerocc and sysroots
+        run: |
+          make build/bin/zerocc build/lib/zero_rt.a build/lib/zero_rt_aarch64.a
+          make sysroot-aarch64 AARCH64_SYSROOT_CC="aarch64-linux-gnu-gcc-13 -static"
       - name: Run sysroot & no-toolchain gates
         run: |
           make test-sysroot
           python3 tools/verify/no_toolchain_gate.py --isa x86_64
-      - name: Package release tarball
+      - name: Package and test the release tarball in a clean consumer
+        env:
+          VER: ${{ github.event.inputs.version || github.ref_name }}
         run: |
-          VER="${{ github.event.inputs.version || github.ref_name }}"
-          chmod +x tools/toolchain/package_release.sh tools/toolchain/install.sh
-          tools/toolchain/package_release.sh --arch x86_64 --version "$VER" --out-dir dist
-          tools/toolchain/install.sh --tarball "dist/zerocc-${VER}-linux-x86_64.tar.gz" \
-            --sha256 "dist/zerocc-${VER}-linux-x86_64.tar.gz.sha256" --prefix /tmp/zc-test-install
+          sh tools/toolchain/package_release.sh --arch x86_64 --version "$VER" --out-dir dist
+          sh tools/toolchain/package_aarch64_sysroot.sh "$VER" dist
+          sh tools/verify/installed_neon_container.sh "dist/zerocc-${VER}-linux-x86_64.tar.gz" \
+            "dist/zerocc-${VER}-linux-aarch64-sysroot.tar.gz"
       - name: Upload GitHub Release assets
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

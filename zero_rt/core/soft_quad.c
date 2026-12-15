@@ -11,6 +11,14 @@
 
 #include <stdint.h>
 
+#if defined(ZC_AARCH64_MUSL_QUAD)
+/* AArch64 musl passes IEEE binary128 in the platform long-double ABI. */
+#if !defined(__aarch64__) || __LDBL_MANT_DIG__ != 113 || __LDBL_MAX_EXP__ != 16384
+#error "AArch64 musl helpers require AAPCS64 binary128 long double"
+#endif
+#define __float128 long double
+#endif
+
 typedef unsigned __int128 tf_t;
 
 typedef union { double d; uint64_t u; } zc_sq_df_u;

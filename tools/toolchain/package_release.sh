@@ -45,6 +45,7 @@ cp "$ZC_BIN" "$STAGE/$PKG/bin/zerocc"
 chmod 0755 "$STAGE/$PKG/bin/zerocc"
 cp -r "$SYSROOT" "$STAGE/$PKG/sysroot/$ARCH"
 [ -f "$REPO/LICENSE" ] && cp "$REPO/LICENSE" "$STAGE/$PKG/LICENSE"
+cp "$REPO/third_party/vendor/musl/musl-1.2.6/COPYRIGHT" "$STAGE/$PKG/COPYRIGHT.musl"
 
 TARBALL="$OUT_DIR/${PKG}.tar.gz"
 MTIME="${SOURCE_DATE_EPOCH:-1767225600}"

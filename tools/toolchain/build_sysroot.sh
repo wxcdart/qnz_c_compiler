@@ -6,7 +6,7 @@
 #   <out-root>/<arch>/include/      musl headers
 #   <out-root>/<arch>/lib/          crt1.o crti.o crtn.o rcrt1.o Scrt1.o libc.a libm.a
 #                                   libzerort.a   compiler-support subset of zero_rt
-#                                   libgcc.a      (riscv32 only: __tf2 shim)
+#                                   libgcc.a      (aarch32/riscv64 producer helper, if needed)
 #   <out-root>/<arch>/MANIFEST.sha256   hashes of every file (reproducibility check)
 #
 # Sources are pinned: the vendored musl (third_party/vendor/musl) and the
@@ -77,18 +77,22 @@ else
   cp -r "$MUSL_SRC/." "$WORK/src"
   ( cd "$WORK/src"
     make distclean >/dev/null 2>&1 || true
-    CC="$CC_CMD -ffile-prefix-map=$WORK/src=/musl" ./configure --host="$HOST" \
+    MUSL_CC="$CC_CMD -ffile-prefix-map=$WORK/src=/musl"
+    CC="$MUSL_CC" ./configure --host="$HOST" \
         --prefix="$WORK/inst" --syslibdir="$WORK/inst/lib" --disable-shared --enable-optimize >/dev/null
-    make -j"$(nproc)" AR="ar" ARFLAGS=rcD RANLIB=ranlib >/dev/null
-    make install AR=ar ARFLAGS=rcD RANLIB=ranlib STRIP=strip >/dev/null )
+    # CC must be a command-line override on the musl make too: an outer
+    # `make CC=... sysroot-cross` (or test-release-neon) would otherwise leak
+    # its CC through MAKEFLAGS and cross-build musl with the host compiler.
+    make -j"$(nproc)" CC="$MUSL_CC" AR="ar" ARFLAGS=rcD RANLIB=ranlib >/dev/null
+    make install CC="$MUSL_CC" AR=ar ARFLAGS=rcD RANLIB=ranlib STRIP=strip >/dev/null )
   cp -r "$WORK/inst/include/." "$DEST/include/"
   for f in crt1.o crti.o crtn.o rcrt1.o Scrt1.o libc.a libm.a; do
     [ -f "$WORK/inst/lib/$f" ] && cp "$WORK/inst/lib/$f" "$DEST/lib/$f"
   done
-  # On architectures with 128-bit IEEE binary128 long double (aarch64, riscv64),
-  # musl's vfprintf/math calls libgcc's __*tf2/__*tf3 soft-quad helpers.
+  # Preserve existing producer runtime support on AArch32/RISC-V64.
+  # AArch64 uses project-owned helpers staged into libzerort.a below.
   case "$ARCH" in
-    aarch64|aarch32|riscv64)
+    aarch32|riscv64)
       LGCC="$($CC_CMD -print-libgcc-file-name 2>/dev/null || true)"
       [ -n "$LGCC" ] && [ -f "$LGCC" ] && cp "$LGCC" "$DEST/lib/libgcc.a"
       ;;
@@ -110,6 +114,17 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
     riscv32) ar x "$RT_DIR/$RT" soft_float.o soft_quad.o 2>/dev/null || true;;
     *) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
   esac
+  if [ "$ARCH" = aarch64 ] && [ -z "$FROM" ]; then
+    # Use the producer compiler for the AAPCS64 binary128 ABI. The current
+    # ZeroCC-built wrappers link but fail musl's floating printf. Compile
+    # only our own sources, without linking or staging any libgcc objects.
+    $CC_CMD -std=gnu17 -O2 -ffreestanding -fno-stack-protector -mno-outline-atomics \
+        -ffile-prefix-map="$REPO"=/zerocc -DZC_AARCH64_MUSL_QUAD \
+        -c "$REPO/zero_rt/core/soft_quad.c" -o soft_quad.o
+    $CC_CMD -std=gnu17 -O2 -ffreestanding -fno-stack-protector -mno-outline-atomics \
+        -ffile-prefix-map="$REPO"=/zerocc -D__mulxc3=__multc3 \
+        -c "$REPO/zero_rt/complex/complex.c" -o complex.o
+  fi
   set -- *.o
   [ -e "$1" ] || { echo "build_sysroot: no runtime members found in $RT" >&2; exit 1; }
   rm -f "$DEST/lib/libzerort.a"

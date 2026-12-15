@@ -161,8 +161,9 @@ jobs:
           python3 tools/verify/torture_run.py --ci-subset --parallel 4
           python3 tools/verify/runperf.py --check --size-only --runs 1
 
-      - name: NEON execution gate (qemu-user, aarch64)
-        # The NEON wrappers call libm; freestanding zero_rt does not provide it.
+      - name: NEON GNU interop gate (qemu-user, aarch64)
+        # Separate interop check: the same fixtures linked with the system
+        # cross GCC and its glibc libm (the Sprint 576 path).
         # Expose the unversioned driver name only within this step.
         run: |
           sudo apt-get install -y --no-install-recommends gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross
@@ -170,7 +171,7 @@ jobs:
           trap 'rm -rf "$neon_bin"' EXIT
           printf '%s\n' '#!/bin/sh' 'exec /usr/bin/aarch64-linux-gnu-gcc-13 "$@"' > "$neon_bin/aarch64-linux-gnu-gcc"
           chmod +x "$neon_bin/aarch64-linux-gnu-gcc"
-          PATH="$neon_bin:$PATH" make test-neon-qemu
+          PATH="$neon_bin:$PATH" ZC_NEON_STRICT=1 make test-neon-qemu-gnu
 
       - name: SVE execution gate (qemu-user, VL 128/256/512)
         run: make test-sve-qemu
@@ -208,6 +209,25 @@ jobs:
           chmod +x ~/bin-sys/gcc
           export PATH="$HOME/bin-sys:$PATH"
           python3 tools/verify/avx512_sde.py --require --level 2
+
+  package-neon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native package and separate AArch64 musl artifact
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross
+          make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt.a build/lib/zero_rt_aarch64.a
+          make sysroot-aarch64 AARCH64_SYSROOT_CC="aarch64-linux-gnu-gcc-13 -static"
+          sh tools/toolchain/build_sysroot.sh --arch x86_64 --cc "gcc -static"
+          sh tools/toolchain/package_release.sh --arch x86_64 --version neon-ci --out-dir dist
+          sh tools/toolchain/package_aarch64_sysroot.sh neon-ci dist
+      - name: Installed-package NEON gate (clean consumer, no GCC)
+        run: |
+          sh tools/verify/installed_neon_container.sh dist/zerocc-neon-ci-linux-x86_64.tar.gz \
+            dist/zerocc-neon-ci-linux-aarch64-sysroot.tar.gz
 
   ilp32:
     runs-on: ubuntu-24.04
