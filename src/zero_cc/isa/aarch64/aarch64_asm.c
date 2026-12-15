@@ -566,17 +566,29 @@ static void aarch64_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int3
 static void aarch64_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out) {
     if (reg_idx < 0 || reg_idx >= 8) return;
     int32_t disp = zero_cc_frame_disp(c, -offset);
-    if (is_single == 5) {
-        /* _Float16 parameter: store only the low 16 bits. */
+    if (is_single == 5 || is_single) {
+        /* _Float16 (low 16 bits) / float (Sprint 115m raw low-32: the
+         * incoming register's low bits ARE the ABI pattern, no fcvt).
+         * Unscaled FP store range is -256..255; wider frame displacements
+         * (SVE wrapper frames, Sprint 578) go through x16 like the
+         * double store below. */
         const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
-        if (disp != 0) fprintf(out, "\tstr\th%d, [%s, #%d]\n", reg_idx, base_name, (int)disp);
-        else fprintf(out, "\tstr\th%d, [%s]\n", reg_idx, base_name);
-    } else if (is_single) {
-        /* Sprint 115m: raw low-32 store - the incoming register's low 32
-         * bits ARE the ABI float pattern (no fcvt narrow). */
-        const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
-        if (disp != 0) fprintf(out, "\tstr\ts%d, [%s, #%d]\n", reg_idx, base_name, (int)disp);
-        else fprintf(out, "\tstr\ts%d, [%s]\n", reg_idx, base_name);
+        char width = (is_single == 5) ? 'h' : 's';
+        if (disp < -256 || disp > 255) {
+            int32_t abs_disp = (disp < 0) ? -disp : disp;
+            if (abs_disp > 4095) {
+                fprintf(out, "\tmov\tx16, #0x%X\n", (unsigned int)abs_disp);
+                fprintf(out, "\t%s\tx16, %s, x16\n", (disp < 0) ? "sub" : "add", base_name);
+            } else {
+                fprintf(out, "\t%s\tx16, %s, #%d\n", (disp < 0) ? "sub" : "add",
+                        base_name, (int)abs_disp);
+            }
+            fprintf(out, "\tstr\t%c%d, [x16]\n", width, reg_idx);
+        } else if (disp != 0) {
+            fprintf(out, "\tstr\t%c%d, [%s, #%d]\n", width, reg_idx, base_name, (int)disp);
+        } else {
+            fprintf(out, "\tstr\t%c%d, [%s]\n", width, reg_idx, base_name);
+        }
     } else {
         aarch64_emit_store_fp_asm(c, reg_idx, zero_cc_frame_base_reg(c), disp, out);
     }
@@ -1153,4 +1165,7 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     be->sve->emit_sve_addv_asm = aarch64_emit_sve_addv_asm;
     be->sve->emit_sve_qadd_asm = aarch64_emit_sve_qadd_asm;
     be->sve->emit_sve_qsub_asm = aarch64_emit_sve_qsub_asm;
+    be->sve->emit_sve_bic_asm = aarch64_emit_sve_bic_asm;
+    be->sve->emit_sve_sel_asm = aarch64_emit_sve_sel_asm;
+    be->sve->emit_sve_red_asm = aarch64_emit_sve_red_asm;
 }

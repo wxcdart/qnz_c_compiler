@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-15T14:05:57Z
+timestamp: 2026-12-15T15:23:03Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2928,3 +2928,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 575: preserve named double overflow words on AArch32 and RV32 in both emitters.
 - Sprint 574: _Atomic _Complex double CAS128 (cmpxchg16b/ldaxp-stlxp) + long-double lock pool; global atomic-complex alignment; AArch64 scalar CAS seq-cst
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 578: SVE tranche 1, arm_sve.h 97 -> 812 names (complete existing families across widths/predication + compare/while/sel/reinterpret/reductions/predicate logic/runtime svpattern), exclusions recorded for core-math/memory/conversion tranches.

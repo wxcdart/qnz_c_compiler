@@ -155,8 +155,19 @@ void aarch64_emit_sve_pfalse(ZeroCCCompiler *c, int pd) {
 void aarch64_emit_sve_pstr(ZeroCCCompiler *c, int pn, int base) { arm64_emit_u32(c, 0xe5800000 | ((uint32_t)(base & 0x1F) << 5) | ((uint32_t)pn & 0xF)); }
 void aarch64_emit_sve_pldr(ZeroCCCompiler *c, int pn, int base) { arm64_emit_u32(c, 0x85800000 | ((uint32_t)(base & 0x1F) << 5) | ((uint32_t)pn & 0xF)); }
 
-void aarch64_emit_sve_whilelt(ZeroCCCompiler *c, int pd, int esz, int r1, int r2) {
-    arm64_emit_u32(c, 0x25201400 | ((esz & 3) << 22) | ((r2 & 0x1F) << 16) | ((r1 & 0x1F) << 5) | ((uint32_t)pd & 0xF));
+void aarch64_emit_sve_whilelt(ZeroCCCompiler *c, int pd, int esz, int kind, int opw, int r1, int r2) {
+    /* kind: 0 lt, 1 le, 2 gt, 3 ge, 4 lo, 5 ls, 6 hi, 7 hs. gt/ge/hi/hs
+     * emit NOT of le/lt/ls/lo under all-true P0 (lowering guarantees it).
+     * opw: 2 = 32-bit (W) operands, 3 = 64-bit (X, sf bit). */
+    int invert = (kind == 2 || kind == 3 || kind == 6 || kind == 7);
+    int hw = (kind == 2) ? 1 : (kind == 3) ? 0 : (kind == 6) ? 5 : (kind == 7) ? 4 : kind;
+    uint32_t base = (hw == 1) ? 0x25200410u : (hw == 4) ? 0x25200c00u :
+                    (hw == 5) ? 0x25200c10u : 0x25200400u;
+    arm64_emit_u32(c, base | ((esz & 3) << 22) | ((opw == 3 ? 1u : 0u) << 12) |
+                   ((r2 & 0x1F) << 16) | ((r1 & 0x1F) << 5) | ((uint32_t)pd & 0xF));
+    if (invert) {
+        arm64_emit_u32(c, 0x25004200u | (((uint32_t)pd & 0xF) << 5) | ((uint32_t)pd & 0xF));
+    }
 }
 
 void aarch64_emit_sve_cnt(ZeroCCCompiler *c, int rd, int esz, int pat) {
@@ -215,30 +226,64 @@ void aarch64_emit_sve_div(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int
     arm64_emit_u32(c, 0x650d8000 | ((esz & 3) << 22) | ((pg & 7) << 10) | ((zm & 0x1F) << 5) | (zd & 0x1F));
 }
 
-void aarch64_emit_sve_and(ZeroCCCompiler *c, int zd, int zn, int zm) {
-    arm64_emit_u32(c, 0x04203000 | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+/* Predicated logicals are merging-only (/m, destructive): the lowering zeroing-loads
+ * the first operand for _z/_x. Unpredicated form (autovectorizer, predicated == 0)
+ * keeps the Sprint 203 encoding. Bases assembler-verified (Sprint 578). */
+static void aarch64_emit_sve_logic(ZeroCCCompiler *c, uint32_t pred_base, uint32_t unpred_base,
+                                   int zd, int pg, int zn, int zm, int esz, int predicated) {
+    if (!predicated) {
+        arm64_emit_u32(c, unpred_base | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+        return;
+    }
+    if (zd != zn) {
+        arm64_emit_u32(c, 0x04603000 | ((zn & 0x1F) << 16) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+    }
+    arm64_emit_u32(c, pred_base | ((esz & 3) << 22) | ((pg & 7) << 10) | ((zm & 0x1F) << 5) | (zd & 0x1F));
 }
 
-void aarch64_emit_sve_orr(ZeroCCCompiler *c, int zd, int zn, int zm) {
-    arm64_emit_u32(c, 0x04603000 | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+void aarch64_emit_sve_and(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated) {
+    aarch64_emit_sve_logic(c, 0x041a0000u, 0x04203000u, zd, pg, zn, zm, esz, predicated);
 }
 
-void aarch64_emit_sve_eor(ZeroCCCompiler *c, int zd, int zn, int zm) {
-    arm64_emit_u32(c, 0x04a03000 | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+void aarch64_emit_sve_orr(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated) {
+    aarch64_emit_sve_logic(c, 0x04180000u, 0x04603000u, zd, pg, zn, zm, esz, predicated);
 }
 
-void aarch64_emit_sve_cmp(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp) {
+void aarch64_emit_sve_eor(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated) {
+    aarch64_emit_sve_logic(c, 0x04190000u, 0x04a03000u, zd, pg, zn, zm, esz, predicated);
+}
+
+void aarch64_emit_sve_bic(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated) {
+    aarch64_emit_sve_logic(c, 0x041b0000u, 0x04a03000u, zd, pg, zn, zm, esz, predicated);
+}
+
+void aarch64_emit_sve_sel(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz) {
+    arm64_emit_u32(c, 0x0520c000u | ((esz & 3) << 22) | ((zm & 0x1F) << 16) |
+                   ((pg & 7) << 10) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+}
+
+void aarch64_emit_sve_cmp(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp, int is_unsigned) {
+    /* cond: 0 eq, 1 gt, 2 ne, 3 ge, 4 lt, 5 le; lt/le swap operands onto gt/ge
+     * (hi/hs for unsigned). Bases assembler-verified (Sprint 578). */
     uint32_t pp = (((uint32_t)pg & 7) << 10) | ((uint32_t)pd & 0xF);
+    int first = zn, second = zm;
+    if (cond == 4 || cond == 5) { first = zm; second = zn; cond = (cond == 4) ? 1 : 3; }
     if (is_fp) {
-        uint32_t op = (cond == 1) ? 0x65804010 : 0x65806000;
-        arm64_emit_u32(c, op | pp | ((esz == 3 ? 1 : 0) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5));
+        uint32_t op = (cond == 1) ? 0x65804010u : (cond == 3) ? 0x65804000u :
+                      (cond == 2) ? 0x65806010u : 0x65806000u;
+        arm64_emit_u32(c, op | pp | ((esz == 3 ? 1 : 0) << 22) | ((second & 0x1F) << 16) | ((first & 0x1F) << 5));
+    } else if (is_unsigned) {
+        uint32_t op = (cond == 1) ? 0x24000010u : (cond == 3) ? 0x24000000u :
+                      (cond == 2) ? 0x2400a010u : 0x2400a000u;
+        arm64_emit_u32(c, op | pp | ((esz & 3) << 22) | ((second & 0x1F) << 16) | ((first & 0x1F) << 5));
     } else {
-        uint32_t op = (cond == 1) ? 0x24008010 : 0x2400a000;
-        arm64_emit_u32(c, op | pp | ((esz & 3) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5));
+        uint32_t op = (cond == 1) ? 0x24008010u : (cond == 3) ? 0x24008000u :
+                      (cond == 2) ? 0x2400a010u : 0x2400a000u;
+        arm64_emit_u32(c, op | pp | ((esz & 3) << 22) | ((second & 0x1F) << 16) | ((first & 0x1F) << 5));
     }
 }
 
-void aarch64_emit_sve_addv(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp) {
+void aarch64_emit_sve_addv(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp, int is_unsigned) {
     const uint32_t pgb = ((uint32_t)pg & 7) << 10;
     if (is_fp) {
         arm64_emit_u32(c, 0x65802000 | pgb | ((esz == 3 ? 1 : 0) << 22) | ((zn & 0x1F) << 5) | (zd & 0x1F));
@@ -246,7 +291,21 @@ void aarch64_emit_sve_addv(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, i
             arm64_emit_u32(c, 0x1E22C000 | ((zd & 0x1F) << 5) | (zd & 0x1F));
         }
     } else {
-        arm64_emit_u32(c, 0x04802000 | pgb | ((esz & 3) << 22) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+        /* SADDV widens s8/s16/s32 into D; no .d form exists, so s64 sums use
+         * UADDV (identical bit pattern). UADDV covers every unsigned width. */
+        uint32_t base = (is_unsigned || esz == 3) ? 0x04012000u : 0x04002000u;
+        arm64_emit_u32(c, base | pgb | ((esz & 3) << 22) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+    }
+}
+
+/* kind: 0 smaxv, 1 sminv, 2 umaxv, 3 uminv, 4 fmaxv, 5 fminv. */
+void aarch64_emit_sve_red(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind) {
+    static const uint32_t base[6] = {0x04082000u, 0x040a2000u, 0x04092000u,
+                                     0x040b2000u, 0x65862000u, 0x65872000u};
+    uint32_t sz = (kind >= 4) ? ((esz == 3 ? 1u : 0u) << 22) : ((uint32_t)(esz & 3) << 22);
+    arm64_emit_u32(c, base[kind] | sz | (((uint32_t)pg & 7) << 10) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+    if (kind >= 4 && esz != 3) {
+        arm64_emit_u32(c, 0x1E22C000 | ((zd & 0x1F) << 5) | (zd & 0x1F));
     }
 }
 

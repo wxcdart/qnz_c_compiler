@@ -1024,7 +1024,8 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     lra->temp_reg_class[instr->temp_dest] = REG_CLASS_XMM;
                 } else if (instr->op == OP_V128_HADD || instr->op == OP_V128_HMIN || instr->op == OP_V128_HMAX ||
                            instr->op == OP_SVE_ADDV || instr->op == OP_SVE_SMINV || instr->op == OP_SVE_SMAXV ||
-                           instr->op == OP_SVE_FMINV || instr->op == OP_SVE_FMAXV) {
+                           instr->op == OP_SVE_FMINV || instr->op == OP_SVE_FMAXV ||
+                           instr->op == OP_SVE_UMAXV || instr->op == OP_SVE_UMINV) {
                     lra->temp_reg_class[instr->temp_dest] = instr->imm64 ? REG_CLASS_XMM : REG_CLASS_GPR;
                 } else if (ir_opcode_is_float(instr->op)) {
                     lra->temp_reg_class[instr->temp_dest] = REG_CLASS_XMM;

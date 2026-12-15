@@ -1362,6 +1362,9 @@ static ZeroCCBackendSVE aarch64_sve = {
     .emit_sve_addv = aarch64_emit_sve_addv,
     .emit_sve_qadd = aarch64_emit_sve_qadd,
     .emit_sve_qsub = aarch64_emit_sve_qsub,
+    .emit_sve_bic = aarch64_emit_sve_bic,
+    .emit_sve_sel = aarch64_emit_sve_sel,
+    .emit_sve_red = aarch64_emit_sve_red,
 };
 
 /* int128 capability group for aarch64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */

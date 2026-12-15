@@ -537,18 +537,42 @@ void aarch64_emit_sve_pfalse_asm(ZeroCCCompiler *c, int pd, FILE *out) {
 void aarch64_emit_sve_pstr_asm(ZeroCCCompiler *c, int pn, int base, FILE *out) { fprintf(out, "\tstr\tp%d, [%s]\n", pn & 0xF, BE(c)->core.get_hw_reg_name(base)); }
 void aarch64_emit_sve_pldr_asm(ZeroCCCompiler *c, int pn, int base, FILE *out) { fprintf(out, "\tldr\tp%d, [%s]\n", pn & 0xF, BE(c)->core.get_hw_reg_name(base)); }
 
-void aarch64_emit_sve_whilelt_asm(ZeroCCCompiler *c, int pd, int esz, int r1, int r2, FILE *out) {
+void aarch64_emit_sve_whilelt_asm(ZeroCCCompiler *c, int pd, int esz, int kind, int opw, int r1, int r2, FILE *out) {
     static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
+    int invert = (kind == 2 || kind == 3 || kind == 6 || kind == 7);
+    int hw = (kind == 2) ? 1 : (kind == 3) ? 0 : (kind == 6) ? 5 : (kind == 7) ? 4 : kind;
+    const char *op = (hw == 1) ? "whilele" : (hw == 4) ? "whilelo" :
+                     (hw == 5) ? "whilels" : "whilelt";
     const char *r1_name = BE(c)->core.get_hw_reg_name(r1);
     const char *r2_name = BE(c)->core.get_hw_reg_name(r2);
-    fprintf(out, "\twhilelt\tp%d%s, %s, %s\n", pd & 0xF, sz_suf[esz & 3], r1_name, r2_name);
+    /* 32-bit operand forms take W registers. */
+    char r1w[8], r2w[8];
+    if (opw == 2) {
+        snprintf(r1w, sizeof(r1w), "w%s", r1_name + 1);
+        snprintf(r2w, sizeof(r2w), "w%s", r2_name + 1);
+        r1_name = r1w;
+        r2_name = r2w;
+    }
+    fprintf(out, "\t%s\tp%d%s, %s, %s\n", op, pd & 0xF, sz_suf[esz & 3], r1_name, r2_name);
+    if (invert) fprintf(out, "\tnot\tp%d.b, p0/z, p%d.b\n", pd & 0xF, pd & 0xF);
 }
 
 void aarch64_emit_sve_cnt_asm(ZeroCCCompiler *c, int rd, int esz, int pat, FILE *out) {
     static const char *const cnt_ops[] = {"cntb", "cnth", "cntw", "cntd"};
+    static const char *const pat_names[] = {
+        "pow2", "vl1", "vl2", "vl3", "vl4", "vl5", "vl6", "vl7", "vl8",
+        "vl16", "vl32", "vl64", "vl128", "vl256"
+    };
     const char *rd_name = BE(c)->core.get_hw_reg_name(rd);
-    (void)pat;
-    fprintf(out, "\t%s\t%s\n", cnt_ops[esz & 3], rd_name);
+    if (pat >= 0 && pat <= 13) {
+        fprintf(out, "\t%s\t%s, %s\n", cnt_ops[esz & 3], rd_name, pat_names[pat]);
+    } else if (pat == 29) {
+        fprintf(out, "\t%s\t%s, mul4\n", cnt_ops[esz & 3], rd_name);
+    } else if (pat == 30) {
+        fprintf(out, "\t%s\t%s, mul3\n", cnt_ops[esz & 3], rd_name);
+    } else {
+        fprintf(out, "\t%s\t%s\n", cnt_ops[esz & 3], rd_name);
+    }
 }
 
 void aarch64_emit_sve_ld1_asm(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz, FILE *out) {
@@ -657,44 +681,70 @@ void aarch64_emit_sve_div_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm,
             zm_name + 1, sz_suf[esz & 3]);
 }
 
-void aarch64_emit_sve_and_asm(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out) {
+static void aarch64_emit_sve_logic_asm(ZeroCCCompiler *c, const char *op, int zd, int pg,
+                                       int zn, int zm, int esz, int predicated, FILE *out) {
+    static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
     const char *zd_name = BE(c)->core.get_vec_reg_name(zd);
     const char *zn_name = BE(c)->core.get_vec_reg_name(zn);
     const char *zm_name = BE(c)->core.get_vec_reg_name(zm);
-    fprintf(out, "\tand\tz%s.d, z%s.d, z%s.d\n", zd_name + 1, zn_name + 1, zm_name + 1);
+    if (!predicated) {
+        fprintf(out, "\t%s\tz%s.d, z%s.d, z%s.d\n", op, zd_name + 1, zn_name + 1, zm_name + 1);
+        return;
+    }
+    if (strcmp(zd_name, zn_name) != 0) {
+        fprintf(out, "\tmov\tz%s.d, z%s.d\n", zd_name + 1, zn_name + 1);
+    }
+    fprintf(out, "\t%s\tz%s%s, p%d/m, z%s%s, z%s%s\n", op,
+            zd_name + 1, sz_suf[esz & 3], pg & 7,
+            zd_name + 1, sz_suf[esz & 3], zm_name + 1, sz_suf[esz & 3]);
 }
 
-void aarch64_emit_sve_orr_asm(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out) {
+void aarch64_emit_sve_and_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out) {
+    aarch64_emit_sve_logic_asm(c, "and", zd, pg, zn, zm, esz, predicated, out);
+}
+
+void aarch64_emit_sve_orr_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out) {
+    aarch64_emit_sve_logic_asm(c, "orr", zd, pg, zn, zm, esz, predicated, out);
+}
+
+void aarch64_emit_sve_eor_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out) {
+    aarch64_emit_sve_logic_asm(c, "eor", zd, pg, zn, zm, esz, predicated, out);
+}
+
+void aarch64_emit_sve_bic_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out) {
+    aarch64_emit_sve_logic_asm(c, "bic", zd, pg, zn, zm, esz, predicated, out);
+}
+
+void aarch64_emit_sve_sel_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, FILE *out) {
+    static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
     const char *zd_name = BE(c)->core.get_vec_reg_name(zd);
     const char *zn_name = BE(c)->core.get_vec_reg_name(zn);
     const char *zm_name = BE(c)->core.get_vec_reg_name(zm);
-    fprintf(out, "\torr\tz%s.d, z%s.d, z%s.d\n", zd_name + 1, zn_name + 1, zm_name + 1);
+    fprintf(out, "\tsel\tz%s%s, p%d, z%s%s, z%s%s\n",
+            zd_name + 1, sz_suf[esz & 3], pg & 7,
+            zn_name + 1, sz_suf[esz & 3], zm_name + 1, sz_suf[esz & 3]);
 }
 
-void aarch64_emit_sve_eor_asm(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out) {
-    const char *zd_name = BE(c)->core.get_vec_reg_name(zd);
-    const char *zn_name = BE(c)->core.get_vec_reg_name(zn);
-    const char *zm_name = BE(c)->core.get_vec_reg_name(zm);
-    fprintf(out, "\teor\tz%s.d, z%s.d, z%s.d\n", zd_name + 1, zn_name + 1, zm_name + 1);
-}
-
-void aarch64_emit_sve_cmp_asm(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp, FILE *out) {
+void aarch64_emit_sve_cmp_asm(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp, int is_unsigned, FILE *out) {
     static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
     const char *zn_name = BE(c)->core.get_vec_reg_name(zn);
     const char *zm_name = BE(c)->core.get_vec_reg_name(zm);
     const char *suf = sz_suf[esz & 3];
+    const char *first = zn_name, *second = zm_name;
+    if (cond == 4 || cond == 5) { first = zm_name; second = zn_name; cond = (cond == 4) ? 1 : 3; }
+    const char *op;
     if (is_fp) {
-        const char *op = (cond == 1) ? "fcmgt" : "fcmeq";
-        fprintf(out, "\t%s\tp%d%s, p%d/z, z%s%s, z%s%s\n",
-                op, pd & 0xF, suf, pg & 7, zn_name + 1, suf, zm_name + 1, suf);
+        op = (cond == 1) ? "fcmgt" : (cond == 3) ? "fcmge" : (cond == 2) ? "fcmne" : "fcmeq";
+    } else if (is_unsigned) {
+        op = (cond == 1) ? "cmphi" : (cond == 3) ? "cmphs" : (cond == 2) ? "cmpne" : "cmpeq";
     } else {
-        const char *op = (cond == 1) ? "cmpgt" : "cmpeq";
-        fprintf(out, "\t%s\tp%d%s, p%d/z, z%s%s, z%s%s\n",
-                op, pd & 0xF, suf, pg & 7, zn_name + 1, suf, zm_name + 1, suf);
+        op = (cond == 1) ? "cmpgt" : (cond == 3) ? "cmpge" : (cond == 2) ? "cmpne" : "cmpeq";
     }
+    fprintf(out, "\t%s\tp%d%s, p%d/z, z%s%s, z%s%s\n",
+            op, pd & 0xF, suf, pg & 7, first + 1, suf, second + 1, suf);
 }
 
-void aarch64_emit_sve_addv_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp, FILE *out) {
+void aarch64_emit_sve_addv_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp, int is_unsigned, FILE *out) {
     static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
     const char *zd_name = BE(c)->core.get_vec_reg_name(zd);
     const char *zn_name = BE(c)->core.get_vec_reg_name(zn);
@@ -706,8 +756,23 @@ void aarch64_emit_sve_addv_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int es
             fprintf(out, "\tfcvt\td%s, s%s\n", zd_name + 1, zd_name + 1);
         }
     } else {
-        fprintf(out, "\tuaddv\td%s, p%d, z%s%s\n",
-                zd_name + 1, pg & 7, zn_name + 1, sz_suf[esz & 3]);
+        const char *op = (is_unsigned || esz == 3) ? "uaddv" : "saddv";
+        fprintf(out, "\t%s\td%s, p%d, z%s%s\n",
+                op, zd_name + 1, pg & 7, zn_name + 1, sz_suf[esz & 3]);
+    }
+}
+
+/* kind: 0 smaxv, 1 sminv, 2 umaxv, 3 uminv, 4 fmaxv, 5 fminv. */
+void aarch64_emit_sve_red_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind, FILE *out) {
+    static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
+    static const char *const ops[6] = {"smaxv", "sminv", "umaxv", "uminv", "fmaxv", "fminv"};
+    const char *zd_name = BE(c)->core.get_vec_reg_name(zd);
+    const char *zn_name = BE(c)->core.get_vec_reg_name(zn);
+    char reg_char = (kind >= 4 && esz != 3) ? 's' : "bhsd"[esz & 3];
+    fprintf(out, "\t%s\t%c%s, p%d, z%s%s\n",
+            ops[kind], reg_char, zd_name + 1, pg & 7, zn_name + 1, sz_suf[esz & 3]);
+    if (kind >= 4 && esz != 3) {
+        fprintf(out, "\tfcvt\td%s, s%s\n", zd_name + 1, zd_name + 1);
     }
 }
 

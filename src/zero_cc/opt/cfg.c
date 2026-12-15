@@ -79,7 +79,7 @@ static bool cfg_is_terminal(int op) {
         case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST: case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST:
         case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_ST1:
         case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR:
-        case OP_SVE_EOR: case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI:
+        case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI:
         case OP_RVV_VLE: case OP_RVV_VSE: case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV:
         case OP_RVV_VAND: case OP_RVV_VOR: case OP_RVV_VXOR: case OP_RVV_VCMP: case OP_RVV_VREDSUM: case OP_RVV_VMV_V_X:
         case OP_RVV_VFMV_V_F: case OP_RVV_VMV_X_S: case OP_RVV_VFMV_F_S: case OP_RVV_VLSE: case OP_RVV_VSSE: case OP_RVV_VLUXEI:
@@ -99,7 +99,7 @@ static bool cfg_is_terminal(int op) {
         case OP_ASM_ARG: case OP_ASM_LABEL: case OP_V128_HADD: case OP_V128_HMIN: case OP_V128_HMAX: case OP_V128_LOAD_STRIDED:
         case OP_V128_STORE_STRIDED: case OP_V128_GATHER: case OP_V128_SCATTER: case OP_V128_CMP: case OP_V128_SELECT: case OP_VMINPS:
         case OP_VMAXPS: case OP_VMINPD: case OP_VMAXPD: case OP_VPMINSD: case OP_VPMAXSD: case OP_RVV_VREDMIN:
-        case OP_RVV_VREDMAX: case OP_SVE_SMINV: case OP_SVE_SMAXV: case OP_SVE_FMINV: case OP_SVE_FMAXV: case OP_SVE_PSTORE:
+        case OP_RVV_VREDMAX: case OP_SVE_SMINV: case OP_SVE_SMAXV: case OP_SVE_UMAXV: case OP_SVE_UMINV: case OP_SVE_FMINV: case OP_SVE_FMAXV: case OP_SVE_PSTORE:
         case OP_SVE_PLOAD: case OP_ASAN_CHECK: case OP_V128_MASK_ADDPS: case OP_V128_MASK_SUBPS: case OP_V128_MASK_MULPS: case OP_V128_MASK_DIVPS:
         case OP_V128_MASK_ADDPD: case OP_V128_MASK_SUBPD: case OP_V128_MASK_MULPD: case OP_V128_MASK_DIVPD: case OP_V256_MASK_ADDPS: case OP_V256_MASK_SUBPS:
         case OP_V256_MASK_MULPS: case OP_V256_MASK_DIVPS: case OP_V256_MASK_ADDPD: case OP_V256_MASK_SUBPD: case OP_V256_MASK_MULPD: case OP_V256_MASK_DIVPD:
@@ -178,7 +178,7 @@ static bool cfg_is_branch(int op) {
         case OP_V512_DIVPD_ROUND: case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST: case OP_V512_ADDPD_BCAST:
         case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT:
         case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL:
-        case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_CMP: case OP_SVE_ADDV:
+        case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_CMP: case OP_SVE_ADDV:
         case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VSE: case OP_RVV_VADD:
         case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VAND: case OP_RVV_VOR: case OP_RVV_VXOR:
         case OP_RVV_VCMP: case OP_RVV_VREDSUM: case OP_RVV_VMV_V_X: case OP_RVV_VFMV_V_F: case OP_RVV_VMV_X_S: case OP_RVV_VFMV_F_S:

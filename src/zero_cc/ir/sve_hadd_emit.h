@@ -16,12 +16,12 @@ static inline bool zc_sve_hadd_emit(ZeroCCCompiler *c, const Instr *in, int dst,
     if (in->cond != 1 || !s) return false;
     if (asm_out) {
         if (s->emit_sve_ptrue_asm) s->emit_sve_ptrue_asm(c, 0, esz, 31, asm_out);
-        if (s->emit_sve_addv_asm) s->emit_sve_addv_asm(c, is_fp ? dst : 16, 0, src, esz, is_fp, asm_out);
+        if (s->emit_sve_addv_asm) s->emit_sve_addv_asm(c, is_fp ? dst : 16, 0, src, esz, is_fp, 1, asm_out);
         if (!is_fp) fprintf(asm_out, "\tfmov\t%s, d16\n", BE(c)->core.get_hw_reg_name(dst));
         return true;
     }
     if (s->emit_sve_ptrue) s->emit_sve_ptrue(c, 0, esz, 31);
-    if (s->emit_sve_addv) s->emit_sve_addv(c, is_fp ? dst : 16, 0, src, esz, is_fp);
+    if (s->emit_sve_addv) s->emit_sve_addv(c, is_fp ? dst : 16, 0, src, esz, is_fp, 1);
     if (!is_fp) {
         uint32_t w = 0x9E660000u | (16u << 5) | ((uint32_t)dst & 0x1F);
         for (int i = 0; i < 4; i++) me_emit_u8(c, (uint8_t)((w >> (8 * i)) & 0xFF));

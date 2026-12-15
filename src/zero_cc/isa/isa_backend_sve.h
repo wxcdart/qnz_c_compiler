@@ -13,7 +13,7 @@ typedef struct ZeroCCBackendSVE {
     void (*emit_sve_pfalse_asm)(ZeroCCCompiler *c, int pd, FILE *out);
     void (*emit_sve_pstr_asm)(ZeroCCCompiler *c, int pn, int base, FILE *out);
     void (*emit_sve_pldr_asm)(ZeroCCCompiler *c, int pn, int base, FILE *out);
-    void (*emit_sve_whilelt_asm)(ZeroCCCompiler *c, int pd, int esz, int r1, int r2, FILE *out);
+    void (*emit_sve_whilelt_asm)(ZeroCCCompiler *c, int pd, int esz, int kind, int opw, int r1, int r2, FILE *out);
     void (*emit_sve_cnt_asm)(ZeroCCCompiler *c, int rd, int esz, int pat, FILE *out);
     void (*emit_sve_ld1_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz, FILE *out);
     void (*emit_sve_st1_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz, FILE *out);
@@ -21,19 +21,22 @@ typedef struct ZeroCCBackendSVE {
     void (*emit_sve_sub_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
     void (*emit_sve_mul_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
     void (*emit_sve_div_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out);
-    void (*emit_sve_and_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
-    void (*emit_sve_orr_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
-    void (*emit_sve_eor_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, FILE *out);
-    void (*emit_sve_cmp_asm)(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp, FILE *out);
-    void (*emit_sve_addv_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp, FILE *out);
+    void (*emit_sve_and_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out);
+    void (*emit_sve_orr_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out);
+    void (*emit_sve_eor_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out);
+    void (*emit_sve_cmp_asm)(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp, int is_unsigned, FILE *out);
+    void (*emit_sve_addv_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp, int is_unsigned, FILE *out);
     void (*emit_sve_qadd_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz, FILE *out);
     void (*emit_sve_qsub_asm)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz, FILE *out);
+    void (*emit_sve_bic_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out);
+    void (*emit_sve_sel_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, FILE *out);
+    void (*emit_sve_red_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind, FILE *out);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue)(ZeroCCCompiler *c, int pd, int esz, int pat);
     void (*emit_sve_pfalse)(ZeroCCCompiler *c, int pd);
     void (*emit_sve_pstr)(ZeroCCCompiler *c, int pn, int base);
     void (*emit_sve_pldr)(ZeroCCCompiler *c, int pn, int base);
-    void (*emit_sve_whilelt)(ZeroCCCompiler *c, int pd, int esz, int r1, int r2);
+    void (*emit_sve_whilelt)(ZeroCCCompiler *c, int pd, int esz, int kind, int opw, int r1, int r2);
     void (*emit_sve_cnt)(ZeroCCCompiler *c, int rd, int esz, int pat);
     void (*emit_sve_ld1)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz);
     void (*emit_sve_st1)(ZeroCCCompiler *c, int zt, int pg, int base, int32_t offset, int esz);
@@ -41,13 +44,16 @@ typedef struct ZeroCCBackendSVE {
     void (*emit_sve_sub)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp);
     void (*emit_sve_mul)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp);
     void (*emit_sve_div)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp);
-    void (*emit_sve_and)(ZeroCCCompiler *c, int zd, int zn, int zm);
-    void (*emit_sve_orr)(ZeroCCCompiler *c, int zd, int zn, int zm);
-    void (*emit_sve_eor)(ZeroCCCompiler *c, int zd, int zn, int zm);
-    void (*emit_sve_cmp)(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp);
-    void (*emit_sve_addv)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp);
+    void (*emit_sve_and)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated);
+    void (*emit_sve_orr)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated);
+    void (*emit_sve_eor)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated);
+    void (*emit_sve_cmp)(ZeroCCCompiler *c, int pd, int pg, int zn, int zm, int esz, int cond, int is_fp, int is_unsigned);
+    void (*emit_sve_addv)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int is_fp, int is_unsigned);
     void (*emit_sve_qadd)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz);
     void (*emit_sve_qsub)(ZeroCCCompiler *c, int zd, int zn, int zm, int esz);
+    void (*emit_sve_bic)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated);
+    void (*emit_sve_sel)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz);
+    void (*emit_sve_red)(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind);
 } ZeroCCBackendSVE;
 
 #endif

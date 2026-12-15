@@ -810,8 +810,21 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 ZeroCCASTNode *cn = sem_get_node(ctx, node->left);
                 if (cn && cn->tag == NODE_IDENT && cn->s.str &&
                     strncmp(cn->s.str, "__builtin_zerocc_sve_", 21) == 0) {
-                    if (strcmp(cn->s.str, "__builtin_zerocc_sve_addv_f32") == 0) {
-                        res = type_float(ctx->perm_arena);
+                    if (strcmp(cn->s.str, "__builtin_zerocc_sve_red") == 0) {
+                        /* Scalar reduction: kind (arg 1) picks float/double
+                         * (6..8, esz arg 0), unsigned (1,4,5), else signed. */
+                        ZeroCCASTNode *a0 = sem_get_node(ctx, node->right);
+                        ZeroCCASTNode *a1 = a0 ? sem_get_node(ctx, a0->next) : NULL;
+                        int64_t esz = (a0 && a0->tag == NODE_INT) ? a0->int_val : 2;
+                        int64_t kind = (a1 && a1->tag == NODE_INT) ? a1->int_val : 0;
+                        res = (kind >= 6) ? (esz == 3 ? type_double(ctx->perm_arena)
+                                                      : type_float(ctx->perm_arena))
+                              : (kind == 1 || kind == 4 || kind == 5)
+                                  ? type_ulong(ctx->perm_arena)
+                                  : type_long(ctx->perm_arena);
+                        expr_node_set_type(ctx, node, res);
+                    } else if (strcmp(cn->s.str, "__builtin_zerocc_sve_cnt") == 0) {
+                        res = type_ulong(ctx->perm_arena);
                         expr_node_set_type(ctx, node, res);
                     } else if (strcmp(cn->s.str, "__builtin_zerocc_sve_st1") == 0) {
                         res = type_void(ctx->perm_arena);
@@ -819,7 +832,7 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     } else if (strcmp(cn->s.str, "__builtin_zerocc_sve_ptrue") == 0 ||
                                strcmp(cn->s.str, "__builtin_zerocc_sve_pfalse") == 0 ||
                                strcmp(cn->s.str, "__builtin_zerocc_sve_plog") == 0 ||
-                               strcmp(cn->s.str, "__builtin_zerocc_sve_whilelt") == 0 ||
+                               strcmp(cn->s.str, "__builtin_zerocc_sve_while") == 0 ||
                                strcmp(cn->s.str, "__builtin_zerocc_sve_cmp") == 0) {
                         /* SVE predicate definitions return svbool_t, a 64-byte vector under -msve. */
                         if (ctx->current_fn_ret_type && type_is_vector(ctx->current_fn_ret_type)) {
@@ -828,10 +841,10 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                         }
                     } else if (strcmp(cn->s.str, "__builtin_zerocc_sve_ptrue") != 0 &&
                                strcmp(cn->s.str, "__builtin_zerocc_sve_pfalse") != 0 &&
-                               strcmp(cn->s.str, "__builtin_zerocc_sve_whilelt") != 0 &&
+                               strcmp(cn->s.str, "__builtin_zerocc_sve_while") != 0 &&
                                strcmp(cn->s.str, "__builtin_zerocc_sve_cmp") != 0 &&
                                strcmp(cn->s.str, "__builtin_zerocc_sve_cnt") != 0 &&
-                               strcmp(cn->s.str, "__builtin_zerocc_sve_addv") != 0) {
+                               strcmp(cn->s.str, "__builtin_zerocc_sve_red") != 0) {
                         if (ctx->current_fn_ret_type && type_is_vector(ctx->current_fn_ret_type)) {
                             res = ctx->current_fn_ret_type;
                             expr_node_set_type(ctx, node, res);

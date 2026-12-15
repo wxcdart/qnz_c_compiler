@@ -55,11 +55,12 @@ static inline void zc_sve_emit_store_p(ZeroCCCompiler *c, int addr, int vt, int 
                        .flags_out = 0xFF, .flags_in = 0xFF});
 }
 
-/* Predicate logic (svand_b_z, svorr_b_z, sveor_b_z, svnot_b_z): result = pg & (a OP b).
- * op 0 = and, 1 = orr, 2 = eor. SVE path loads pg, a, b into P1, P2, P3, computes P4 and
- * spills it; OP_SVE_PSTORE with imm = op + 1 does the logic op before the STR. Emulation
- * path works on the 64-bit lane masks. */
-static inline bool zc_sve_plog_lower(ZeroCCCompiler *c, ZeroCCASTArena *arena, int op,
+/* Predicate logic (svand_b_z and friends): op 0 and, 1 orr, 2 eor, 3 bic,
+ * 4 nand, 5 nor, 6 orn, 7 not, 8 sel; mode 0 zeroing, 1 merging (inactive = a),
+ * 2 don't-care (zeroing). SVE path loads pg, a, b into P1, P2, P3, computes P4
+ * and spills it; OP_SVE_PSTORE imm = 1 + op + (merge ? 16 : 0) does the logic
+ * before the STR. Emulation path works on the 64-bit lane masks. */
+static inline bool zc_sve_plog_lower(ZeroCCCompiler *c, ZeroCCASTArena *arena, int op, int mode,
                                      ASTRef pg_ref, ASTRef a_ref, ASTRef b_ref, int *out_temp) {
     int pg = lower_expr(c, arena, pg_ref), a = lower_expr(c, arena, a_ref), b = lower_expr(c, arena, b_ref);
     if (c->tgt.has_sve && c->tgt.isa == ISA_AARCH64) {
@@ -68,13 +69,40 @@ static inline bool zc_sve_plog_lower(ZeroCCCompiler *c, ZeroCCASTArena *arena, i
         zc_sve_pred_fill(c, a, 2);
         zc_sve_pred_fill(c, b, 3);
         ir_emit(c, (Instr){.op = OP_SVE_PSTORE, .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)slot, .temp_src2 = TEMP_NONE,
-                           .imm = op + 1, .cond = 4, .flags_out = 0xFF, .flags_in = 0xFF});
+                           .imm = (int16_t)(1 + op + (mode == 1 ? 16 : 0)), .cond = 4,
+                           .flags_out = 0xFF, .flags_in = 0xFF});
         *out_temp = slot;
         return true;
     }
     int t = zc_alloc_temp(c), r = zc_alloc_temp(c);
-    if (op == 0) ir_emit_and(c, t, a, b); else if (op == 1) ir_emit_or(c, t, a, b); else ir_emit_xor(c, t, a, b);
+    if (op == 8) { /* sel: (pg & a) | (~pg & b) */
+        int npg = zc_alloc_temp(c), ta = zc_alloc_temp(c), tb = zc_alloc_temp(c);
+        ir_emit_not(c, npg, pg);
+        ir_emit_and(c, ta, pg, a);
+        ir_emit_and(c, tb, npg, b);
+        ir_emit_or(c, r, ta, tb);
+        *out_temp = r;
+        return true;
+    }
+    if (op == 0) ir_emit_and(c, t, a, b);
+    else if (op == 1) ir_emit_or(c, t, a, b);
+    else if (op == 2) ir_emit_xor(c, t, a, b);
+    else if (op == 7) ir_emit_not(c, t, a);
+    else {
+        int nb = zc_alloc_temp(c);
+        ir_emit_not(c, nb, b);
+        if (op == 3) ir_emit_and(c, t, a, nb);          /* bic */
+        else if (op == 6) ir_emit_or(c, t, a, nb);      /* orn */
+        else if (op == 4) { ir_emit_and(c, t, a, b); ir_emit_not(c, t, t); }  /* nand */
+        else { ir_emit_or(c, t, a, b); ir_emit_not(c, t, t); }                /* nor */
+    }
     ir_emit_and(c, r, t, pg);
+    if (mode == 1) {
+        int npg = zc_alloc_temp(c), keep = zc_alloc_temp(c);
+        ir_emit_not(c, npg, pg);
+        ir_emit_and(c, keep, npg, a);
+        ir_emit_or(c, r, r, keep);
+    }
     *out_temp = r;
     return true;
 }
