@@ -339,6 +339,11 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 if ((vsuf & 32) && res) res->is_float32 = true;
             } else {
                 res = type_double(ctx->perm_arena);
+                /* Internal arithmetic stays double-width, but an l/L
+                 * literal needs the same ABI type as a declared long double. */
+                if (res && (vsuf & 2) && !zc_long_double_is_double(ctx->compiler)) {
+                    res->is_long_double = true;
+                }
             }
             break;
         }

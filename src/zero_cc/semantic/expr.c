@@ -159,9 +159,12 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
                 res = type_float(ctx->perm_arena);
                 if ((fsuf & 32) && res) res->is_float32 = true;
             } else {
-                /* bit6 = _Float64/_Float32x and plain (no suffix) are
-                 * double; bit1 = l/L long double is modeled as double. */
                 res = type_double(ctx->perm_arena);
+                /* Internal arithmetic stays double-width, but an l/L
+                 * literal needs the same ABI type as a declared long double. */
+                if (res && (fsuf & 2) && !zc_long_double_is_double(ctx->compiler)) {
+                    res->is_long_double = true;
+                }
             }
             break;
         }
