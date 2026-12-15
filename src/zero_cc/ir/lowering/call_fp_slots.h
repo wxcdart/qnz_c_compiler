@@ -1,9 +1,15 @@
-/* Scalar floating-point argument slots shared by ABI lowering. */
+/* Floating-point argument slots shared by ABI lowering. */
 #ifndef ZERO_CC_CALL_FP_SLOTS_H
 #define ZERO_CC_CALL_FP_SLOTS_H
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi32.h"
+
+/* The SysV eightbyte vector class is SSE except for the single-double
+ * vector, which is passed in memory. Call only on an 8-byte vector. */
+static inline bool zc_sysv_vec8_in_memory(const TypeInfo *vec) {
+    return vec->details.array.base && vec->details.array.base->kind == TYPE_KIND_DOUBLE;
+}
 
 /* Narrow the internal double model for a float slot. AArch32 also
  * records the width of each register slot for VFP lane back-filling. */
@@ -23,6 +29,15 @@ static inline void zc_call_spill_fp(ZeroCCCompiler *c, int temp, bool f32, bool 
     }
     if (c->tgt.isa == ISA_AARCH32 && *fp_stream <= fp_cap && !vararg)
         offsets[i] |= (f32 ? ZC_FPSLOT_F32 : ZC_FPSLOT_F64) << 24;
+}
+
+/* Move the low XMM eightbyte without interpreting the lane bits. */
+static inline void zc_call_spill_vec8(ZeroCCCompiler *c, int addr, int *fp_idx,
+                                      int *fp_stream, int fp_cap, int *stack_count,
+                                      int32_t *offsets, uint8_t *positions) {
+    int bits = zc_alloc_temp(c);
+    ir_emit_vloadsd(c, (uint32_t)bits, (uint32_t)addr);
+    zc_call_spill_fp(c, bits, false, true, fp_idx, fp_stream, fp_cap, stack_count, offsets, positions);
 }
 
 /* Pass both XLEN words through the existing integer argument stream.

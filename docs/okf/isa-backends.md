@@ -108,6 +108,8 @@ Across target ISAs, structs exceeding 16 bytes return via an implicit caller-all
 
 Named double overflow (Sprint 575): after eight double register arguments, AArch32 emits two words at an 8-byte-aligned caller stack offset. RV32 uses its remaining integer argument registers and can split across `a7` and the stack; with no register left it uses an aligned stack slot. The raw and text emitters receive the same word placement. This covers named scalar doubles, not the platform's variadic, aggregate, or mixed AArch32 VFP-window rules.
 
+Unnamed 8-byte GNU vectors (Sprint 577): AArch32 and RV32 pass both 32-bit words using the existing aligned variadic pair placement. `va_arg` advances the register or stack stream and returns the slot address. x86-64 SysV uses XMM for the normal vector class, and the overflow stack for a single-double vector or after XMM exhaustion. See [System V AMD64 ABI](./abi-sysv-x86_64.md).
+
 ## Prologue & Epilogue Management
 
 ZeroCC manages function stack frames and register preservation symmetrically across JIT and AOT code paths:

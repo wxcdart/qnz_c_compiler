@@ -1846,14 +1846,22 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             arg_struct_sz = type_size(arg_ti);
         }
     }
-    /* A vector argument <=16B passes as 8-byte chunk(s),
-     * exactly like a 9-16B struct; the vector IDENT /
-     * binop temp / compound literal all yield an address
-     * the chunks are read from. */
+    /* Read vector and aggregate chunks from the address form. */
     bool is_mem_struct = (arg_struct_sz > 0 &&
                           (ast_expr_is_struct_addr(c, arena, arg) ||
                            ast_expr_is_vector_addr(c, arena, arg)));
     int mem_struct_addr = is_mem_struct ? (*temp) : (int)TEMP_NONE;
+    TypeInfo *vec_ty = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+    bool var_vec8 = is_mem_struct && arg_struct_sz == 8 && vec_ty &&
+                    type_is_vector(vec_ty) && is_callee_variadic && param_idx > named_params;
+    bool sysv_vec8 = var_vec8 && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && !c->is_win64_abi;
+    bool vec8_stack = sysv_vec8 && (zc_sysv_vec8_in_memory(vec_ty) || *fp_stream >= fp_regs_avail);
+    if (sysv_vec8 && !vec8_stack) {
+        zc_call_spill_vec8(c, mem_struct_addr, fp_arg_idx, fp_stream, fp_regs_avail,
+                           stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
+        return;
+    }
+    bool ilp32_vec8 = var_vec8 && zc_target_is_32bit(c);
     /* SysV ABI: a by-value struct/union argument LARGER
      * than 16 bytes is passed by hidden pointer (one GP
      * slot), not as a chunk stream - a 128KB struct must
@@ -2101,6 +2109,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             else if (arg_struct_sz == 2) ir_emit_load_16(c, val0, mem_struct_addr);
             else if (arg_struct_sz == 4) ir_emit_load_32(c, val0, mem_struct_addr);
             else ir_emit_deref(c, val0, mem_struct_addr);
+        } else if (ilp32_vec8) {
+            ir_emit_load64(c, val0, mem_struct_addr, 0);
         } else {
             ir_emit_deref(c, val0, mem_struct_addr);
         }
@@ -2153,7 +2163,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                  eff_params[param_idx - 1].tag == TYPE_UINT64));
     bool t64 = (zc_target_is_32bit(c) && c->expr.is_64);
     c->expr.is_64 = 0;
-    if (p64 && !t64) {
+    if (ilp32_vec8) {
+        t64 = true; /* preserve both words through the aligned pair path */
+    } else if (p64 && !t64) {
         int t64_new = zc_alloc_temp(c);
         bool src_signed = false;
         TypeInfo *ati64 = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
@@ -2348,13 +2360,10 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             (*fp_arg_idx)++;
         }
     } else {
-        /* Sprint 158: an x86-64 memory arg (>16B struct
-         * value) never takes a register - this first chunk
-         * occupies a call-stack slot in argument order and
-         * consumes no GP stream. */
-        int_spill_stack_pos[(*int_arg_idx)] = (big_mem_arg) ? (uint8_t)((*stack_arg_count)++)
+        /* SysV memory arguments occupy a stack slot without using a GP register. */
+        int_spill_stack_pos[(*int_arg_idx)] = (big_mem_arg || vec8_stack) ? (uint8_t)((*stack_arg_count)++)
                  : ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
-        if (!big_mem_arg) (*gp_stream)++;
+        if (!big_mem_arg && !vec8_stack) (*gp_stream)++;
         if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
             c->loc.stack_frame += 8;

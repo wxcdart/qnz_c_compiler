@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
@@ -603,6 +604,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         }
 
         bool is_fp = t_t && (t_t->kind == TYPE_KIND_FLOAT || t_t->kind == TYPE_KIND_DOUBLE);
+        bool is_vec8 = t_t && type_is_vector(t_t) && type_size(t_t) == 8;
 
         /* x86-64 System V: va_arg(ap, __m128 / 16-byte vector). The xmm
          * argument register i was spilled whole into the 16B slot at
@@ -793,6 +795,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         }
                         ir_emit_store_32(c, word, dst);
                     }
+                } else if (is_vec8) {
+                    zc_va32_unit8_addr(c, addr_gp, addr_gp_end, addr_ovf, gp_save_bytes, result_temp);
                 } else if (is_8byte) {
                     /* Double or 64-bit int: 8-byte aligned, 8 bytes size.
                      * In AAPCS32/ILP32, an 8-byte argument in registers must begin in an even-numbered
@@ -915,7 +919,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 }
             }
             c->expr.is_float = is_fp ? 1 : 0;
-            c->expr.is_64 = (is_8byte && !is_fp) ? 1 : 0;
+            c->expr.is_64 = (is_8byte && !is_fp && !is_vec8) ? 1 : 0;
             return result_temp;
         }
         /* x86-64 System V / AAPCS64: va_arg(ap, _Float16) reads the FP
@@ -940,7 +944,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         bool is_dec32_va = t_t && t_t->is_decimal && t_t->dec_width == 32 &&
                            zc_dec_active(c) && !c->is_win64_abi &&
                            !(cur_fn_va && cur_fn_va->is_ms_abi);
-        bool use_fp_stream = (is_fp || is_half_va || is_bf16_va || is_dec32_va) && !zc_target_traits(c)->vararg_floats_in_gpr;
+        bool sysv_vec8 = is_vec8 && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
+                         !(cur_fn_va && cur_fn_va->is_ms_abi);
+        bool vec8_stack = sysv_vec8 && zc_sysv_vec8_in_memory(t_t);
+        bool use_fp_stream = (is_fp || is_half_va || is_bf16_va || is_dec32_va ||
+                              (sysv_vec8 && !vec8_stack)) && !zc_target_traits(c)->vararg_floats_in_gpr;
 
         int result_temp = zc_alloc_temp(c);
         int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
@@ -1121,7 +1129,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             ir_emit_deref(c, t_end, addr_end_field);
             int t_diff = zc_alloc_temp(c);
             ir_emit_sub(c, t_diff, t_ptr, t_end);
-            ir_emit_je(c, (uint32_t)t_diff, ovf_label);
+            if (vec8_stack) ir_emit_jmp(c, ovf_label);
+            else ir_emit_je(c, (uint32_t)t_diff, ovf_label);
 
             /* Save-area path. The save slots extend toward MORE
              * negative offsets (slot i at -(base + i*8)), so the
@@ -1153,7 +1162,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_add(c, t_ptr2, t_ptr, t_neg8);
                 ir_emit_store_64(c, t_ptr2, addr_ptr_field);
             } else {
-                ir_emit_deref(c, result_temp, t_ptr);
+                if (sysv_vec8) ir_emit_mov_reg(c, result_temp, t_ptr);
+                else ir_emit_deref(c, result_temp, t_ptr);
                 int t_neg8 = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, t_neg8, -8);
                 int t_ptr2 = zc_alloc_temp(c);
@@ -1192,7 +1202,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_add(c, t_ovf2, t_ovf, t_pos8);
                 ir_emit_store_64(c, t_ovf2, addr_ovf_field);
             } else {
-                ir_emit_deref(c, result_temp, t_ovf);
+                if (sysv_vec8) ir_emit_mov_reg(c, result_temp, t_ovf);
+                else ir_emit_deref(c, result_temp, t_ovf);
                 int t_pos8 = zc_alloc_temp(c);
                 int ovf_step = zc_target_slot_size(c);
                 ir_emit_mov_imm(c, t_pos8, ovf_step);

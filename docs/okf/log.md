@@ -2934,3 +2934,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15: Updated `build-and-verification.md`
 - Sprint 576: supply a static AArch64 math library to the hosted NEON execution step.
+
+## 2026-12-15: Sprint 577, 8-byte vector va_arg
+- Documented unnamed vector placement and address-form extraction on [x86-64 SysV, AArch32 and RV32](./isa-backends.md). Added `test/isa_qemu/71_va_arg_vector8.c`.
