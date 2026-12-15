@@ -2921,3 +2921,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 569: _Atomic _Complex float compound CAS loop on 64-bit targets, double/LD remainder documented
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 569: aarch32 text indirect-call r12 scratch clobber (gate-found on rebase)
