@@ -30,6 +30,13 @@ static ZeroCCASTNode *expr_get_node(SemContext *ctx, ASTRef ref) {
     return zero_cc_ast_get(ctx->ast_arena, ref);
 }
 
+bool sem_is_generic_atomic_builtin(const char *name) {
+    return name && (strcmp(name, "__atomic_load") == 0 ||
+                    strcmp(name, "__atomic_store") == 0 ||
+                    strcmp(name, "__atomic_exchange") == 0 ||
+                    strcmp(name, "__atomic_compare_exchange") == 0);
+}
+
 TypeInfo *expr_node_type(SemContext *ctx, const ZeroCCASTNode *node) {
     if (!ctx || !node || node->aux.extra == 0) return NULL;
     size_t offset = (size_t)(node->aux.extra - 1);
@@ -563,7 +570,9 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
 
     /* Verify argument count — only against prototype types; no-prototype
      * declarations (empty parens, implicit) constrain nothing (C99 6.7.5.3). */
-    if (fn_t->details.function.is_prototype) {
+    if (fn_t->details.function.is_prototype &&
+        !(callee && callee->tag == NODE_IDENT &&
+          sem_is_generic_atomic_builtin(callee->s.str))) {
         if (fn_t->details.function.is_variadic) {
             if (arg_count < fn_t->details.function.param_cnt) {
                 expr_error(ctx, node, "too few arguments to function call (expected at least %zu, have %zu)",

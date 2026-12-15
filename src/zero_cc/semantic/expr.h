@@ -105,6 +105,13 @@ void expr_node_set_type(SemContext *ctx, ZeroCCASTNode *node, TypeInfo *type);
  * verifies semantic correctness (types, operands, symbol resolution), records diagnostics
  * on failure, annotates node->aux.extra, and returns the computed TypeInfo*.
  */
+/* GCC generic atomic builtins (__atomic_load/store/exchange/
+ * compare_exchange) share names with the libatomic runtime entry
+ * points, whose prototypes differ (leading size argument). A TU that
+ * defines the libatomic stubs (reference-build fixtures) must not
+ * have the builtin forms validated against those prototypes. */
+bool sem_is_generic_atomic_builtin(const char *name);
+
 TypeInfo *expr_handle_expression(SemContext *ctx, ZeroCCASTNode *node);
 
 /* Specific Expression Handlers */

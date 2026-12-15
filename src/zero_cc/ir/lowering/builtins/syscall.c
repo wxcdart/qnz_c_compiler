@@ -109,6 +109,37 @@ static int zc_atomic_cx_value_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 }
 
 /* Builtin lowering (syscall and clone): returns true when a builtin in this group was lowered. */
+/* Sprint 581: whole-object plain copy in 4-byte chunks. On 32-bit
+ * targets the wide-complex atomic helpers are gated off (plain
+ * lowering exclusion), but the generic/_n atomic forms must still
+ * move the whole 16/32-byte object; the scalar fallback clamps to
+ * width 4 and corrupts the value. The 8-byte chunk copy in
+ * zc_atomic_cx_copy is not 32-bit-safe either (deref/store_64 pair
+ * semantics), hence 4-byte chunks here. Atomicity on 32-bit stays
+ * plain, matching compound/plain. */
+static void zc_atomic_plain_copy(ZeroCCCompiler *c, int src, int dst,
+                                 size_t bytes) {
+    for (size_t off = 0; off < bytes; off += 4) {
+        int sa = src, da = dst;
+        if (off) {
+            int o = zc_alloc_temp(c); ir_emit_mov_imm(c, o, (int32_t)off);
+            sa = zc_alloc_temp(c); ir_emit_add(c, sa, src, o);
+            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int32_t)off);
+            da = zc_alloc_temp(c); ir_emit_add(c, da, dst, o2);
+        }
+        int v = zc_alloc_temp(c);
+        ir_emit_load_32(c, (uint32_t)v, (uint32_t)sa);
+        ir_emit_store_32(c, (uint32_t)v, (uint32_t)da);
+    }
+}
+static int zc_atomic_plain_slot(ZeroCCCompiler *c) {
+    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+    c->loc.stack_frame += 32;
+    int slot = zc_alloc_temp(c);
+    ir_emit_lea(c, slot, BE(c)->fp_reg, -c->loc.stack_frame);
+    return slot;
+}
+
 bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
         int *out_temp) {
@@ -261,6 +292,62 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                                 zc_atomic_cx_copy_pub(c, old_slot, exp_addr, celsz);
                                 res = cas_bool;
                             }
+                        }
+                    } else if (cel && (celsz == 8 || celsz == 16)) {
+                        /* 32-bit plain whole-object forms (Sprint 581). */
+                        size_t bytes = celsz * 2;
+                        if (kind == ZC_AT_LOAD) {
+                            int ret = lower_expr(c, arena, a1);
+                            zc_atomic_plain_copy(c, ptr_temp, ret, bytes);
+                        } else if (kind == ZC_AT_STORE) {
+                            int val = lower_expr(c, arena, a1);
+                            zc_atomic_plain_copy(c, val, ptr_temp, bytes);
+                        } else if (kind == ZC_AT_EXCHANGE) {
+                            int val = lower_expr(c, arena, a1);
+                            int ret = lower_expr(c, arena, a2);
+                            zc_atomic_plain_copy(c, ptr_temp, ret, bytes);
+                            zc_atomic_plain_copy(c, val, ptr_temp, bytes);
+                        } else if (kind == ZC_AT_CAS_BOOL) {
+                            int exp_addr = lower_expr(c, arena, a1);
+                            int des = lower_expr(c, arena, a2);
+                            int diff = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, diff, 0);
+                            for (size_t off = 0; off < bytes; off += 4) {
+                                int pa = ptr_temp, ea = exp_addr;
+                                if (off) {
+                                    int o = zc_alloc_temp(c);
+                                    ir_emit_mov_imm(c, o, (int32_t)off);
+                                    pa = zc_alloc_temp(c);
+                                    ir_emit_add(c, pa, ptr_temp, o);
+                                    int o2 = zc_alloc_temp(c);
+                                    ir_emit_mov_imm(c, o2, (int32_t)off);
+                                    ea = zc_alloc_temp(c);
+                                    ir_emit_add(c, ea, exp_addr, o2);
+                                }
+                                int pv = zc_alloc_temp(c);
+                                ir_emit_load_32(c, (uint32_t)pv, (uint32_t)pa);
+                                int ev = zc_alloc_temp(c);
+                                ir_emit_load_32(c, (uint32_t)ev, (uint32_t)ea);
+                                int x = zc_alloc_temp(c);
+                                ir_emit_xor(c, x, pv, ev);
+                                int nd = zc_alloc_temp(c);
+                                ir_emit_or(c, nd, diff, x);
+                                diff = nd;
+                            }
+                            int eq = zc_alloc_temp(c);
+                            int zero = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, zero, 0);
+                            ir_emit_cmp(c, diff, zero);
+                            ir_emit_cond_set(c, eq, CC_EQ);
+                            uint16_t do_store = c->ir.next_label++;
+                            uint16_t done = c->ir.next_label++;
+                            ir_emit_jne(c, (uint32_t)eq, do_store);
+                            zc_atomic_plain_copy(c, ptr_temp, exp_addr, bytes);
+                            ir_emit_jmp(c, done);
+                            ir_emit_label(c, do_store);
+                            zc_atomic_plain_copy(c, des, ptr_temp, bytes);
+                            ir_emit_label(c, done);
+                            res = eq;
                         }
                     } else {
                         int gw = base ? (int)type_size(base) : 4;
@@ -444,6 +531,83 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             } else {
                                 res_temp = old_slot;
                             }
+                        }
+                    }
+                    c->expr.is_float = 0;
+                    *out_temp = res_temp;
+                    return true;
+                }
+
+                /* Sprint 581: 32-bit plain whole-object _n forms. */
+                if (zc_cx_el && !zc_atomic_cx_wide(c, zc_cx_elsz) &&
+                    (zc_cx_elsz == 8 || zc_cx_elsz == 16) &&
+                    (kind == ZC_AT_LOAD || kind == ZC_AT_STORE ||
+                     kind == ZC_AT_EXCHANGE || kind == ZC_AT_CAS_OLD ||
+                     kind == ZC_AT_CAS_BOOL || kind == ZC_AT_CAS_BOOL_SYNC)) {
+                    size_t bytes = zc_cx_elsz * 2;
+                    int ptr_temp = lower_expr(c, arena, a0);
+                    if (kind == ZC_AT_LOAD) {
+                        res_temp = zc_atomic_plain_slot(c);
+                        zc_atomic_plain_copy(c, ptr_temp, res_temp, bytes);
+                    } else if (kind == ZC_AT_STORE || kind == ZC_AT_EXCHANGE) {
+                        int val_temp = zc_atomic_cx_value_addr(c, arena, a1,
+                                                               a1_node, zc_cx_elsz);
+                        res_temp = zc_atomic_plain_slot(c);
+                        zc_atomic_plain_copy(c, ptr_temp, res_temp, bytes);
+                        zc_atomic_plain_copy(c, val_temp, ptr_temp, bytes);
+                        if (kind == ZC_AT_STORE) {
+                            res_temp = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, res_temp, 0);
+                        }
+                    } else {
+                        int des_temp = zc_atomic_cx_value_addr(c, arena, a2,
+                                                               a2_node, zc_cx_elsz);
+                        int exp_addr = (kind == ZC_AT_CAS_BOOL)
+                            ? lower_expr(c, arena, a1)
+                            : zc_atomic_cx_value_addr(c, arena, a1,
+                                                      a1_node, zc_cx_elsz);
+                        int old_slot = zc_atomic_plain_slot(c);
+                        zc_atomic_plain_copy(c, ptr_temp, old_slot, bytes);
+                        int diff = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, diff, 0);
+                        for (size_t off = 0; off < bytes; off += 4) {
+                            int oa = old_slot, ea = exp_addr;
+                            if (off) {
+                                int o = zc_alloc_temp(c);
+                                ir_emit_mov_imm(c, o, (int32_t)off);
+                                oa = zc_alloc_temp(c);
+                                ir_emit_add(c, oa, old_slot, o);
+                                int o2 = zc_alloc_temp(c);
+                                ir_emit_mov_imm(c, o2, (int32_t)off);
+                                ea = zc_alloc_temp(c);
+                                ir_emit_add(c, ea, exp_addr, o2);
+                            }
+                            int ov = zc_alloc_temp(c);
+                            ir_emit_load_32(c, (uint32_t)ov, (uint32_t)oa);
+                            int ev = zc_alloc_temp(c);
+                            ir_emit_load_32(c, (uint32_t)ev, (uint32_t)ea);
+                            int x = zc_alloc_temp(c);
+                            ir_emit_xor(c, x, ov, ev);
+                            int nd = zc_alloc_temp(c);
+                            ir_emit_or(c, nd, diff, x);
+                            diff = nd;
+                        }
+                        int eq = zc_alloc_temp(c);
+                        int zero = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, zero, 0);
+                        ir_emit_cmp(c, diff, zero);
+                        ir_emit_cond_set(c, eq, CC_EQ);
+                        uint16_t skip = c->ir.next_label++;
+                        ir_emit_je(c, (uint32_t)eq, skip);
+                        zc_atomic_plain_copy(c, des_temp, ptr_temp, bytes);
+                        ir_emit_label(c, skip);
+                        if (kind == ZC_AT_CAS_BOOL) {
+                            zc_atomic_plain_copy(c, old_slot, exp_addr, bytes);
+                            res_temp = eq;
+                        } else if (kind == ZC_AT_CAS_BOOL_SYNC) {
+                            res_temp = eq;
+                        } else {
+                            res_temp = old_slot;
                         }
                     }
                     c->expr.is_float = 0;

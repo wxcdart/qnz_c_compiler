@@ -740,7 +740,11 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 ZeroCCASTNode *callee_node = sem_get_node(ctx, node->left);
                 const char *callee_name = (callee_node && callee_node->tag == NODE_IDENT &&
                                            callee_node->s.str) ? callee_node->s.str : NULL;
-                if (proto_t->details.function.is_variadic) {
+                /* Generic atomic builtins vs libatomic namesakes: see
+                 * sem_is_generic_atomic_builtin. */
+                if (sem_is_generic_atomic_builtin(callee_name)) {
+                    /* builtin form; prototype is the runtime entry point */
+                } else if (proto_t->details.function.is_variadic) {
                     if (arg_count < param_cnt) {
                         if (callee_name)
                             sem_node_error(ctx, node,
