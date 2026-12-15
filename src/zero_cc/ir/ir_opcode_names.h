@@ -462,6 +462,12 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_SVE_SMAXV: return "SVE_SMAXV";
         case OP_SVE_BIC: return "SVE_BIC";
         case OP_SVE_SEL: return "SVE_SEL";
+        case OP_SVE_SHIFT: return "SVE_SHIFT";
+        case OP_SVE_MINMAX: return "SVE_MINMAX";
+        case OP_SVE_MLA: return "SVE_MLA";
+        case OP_SVE_UNARY: return "SVE_UNARY";
+        case OP_SVE_MULH: return "SVE_MULH";
+        case OP_SVE_REV: return "SVE_REV";
         case OP_SVE_UMAXV: return "SVE_UMAXV";
         case OP_SVE_UMINV: return "SVE_UMINV";
         case OP_SVE_FMINV: return "SVE_FMINV";

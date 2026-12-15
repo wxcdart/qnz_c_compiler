@@ -2946,3 +2946,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15: Sprint 577, 8-byte vector va_arg
 - Documented unnamed vector placement and address-form extraction on [x86-64 SysV, AArch32 and RV32](./isa-backends.md). Added `test/isa_qemu/71_va_arg_vector8.c`.
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 580: SVE tranche 2 core math, arm_sve.h 812 -> 1540 names (shifts incl. wide, min/max + maxnm/minnm, mla/mls/mad/msb incl. lane, abs/neg, cls/clz/cnt, mulh, rev; six new OP_SVE_* opcodes, both twins), exclusions recorded for ext/splice/compact, memory, conversion/SVE2, f16/bf16/poly, struct ld/st, SME tranches; emulation float-mla unfused and fixed-512 rev divergences recorded.

@@ -793,6 +793,12 @@ typedef enum {
     OP_SVE_SEL,        /* Sprint 578: sve predicate select */
     OP_SVE_UMAXV,      /* Sprint 578: sve unsigned max reduction */
     OP_SVE_UMINV,      /* Sprint 578: sve unsigned min reduction */
+    OP_SVE_SHIFT,      /* Sprint 580: sve predicated shift (imm64 kind 0 lsl 1 lsr 2 asr, +4 wide) */
+    OP_SVE_MINMAX,     /* Sprint 580: sve predicated min/max (imm64 kind 0..7) */
+    OP_SVE_MLA,        /* Sprint 580: sve predicated multiply-accumulate, dest is accumulator */
+    OP_SVE_UNARY,      /* Sprint 580: sve predicated unary (abs/neg/cls/clz/cnt, imm64 kind) */
+    OP_SVE_MULH,       /* Sprint 580: sve predicated multiply-high (imm64 kind 0 signed 1 unsigned) */
+    OP_SVE_REV,        /* Sprint 580: sve unpredicated lane reverse */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -1099,7 +1105,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND: case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST:
         case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: case OP_SVE_PTRUE: case OP_SVE_PFALSE:
         case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_ADD: case OP_SVE_SUB:
-        case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_CMP:
+        case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_CMP:
         case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VSE:
         case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VAND: case OP_RVV_VOR:
         case OP_RVV_VXOR: case OP_RVV_VCMP: case OP_RVV_VREDSUM: case OP_RVV_VMV_V_X: case OP_RVV_VFMV_V_F: case OP_RVV_VMV_X_S:

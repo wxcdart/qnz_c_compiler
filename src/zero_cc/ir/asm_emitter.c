@@ -2206,6 +2206,24 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if ((BE(c)->sve && BE(c)->sve->emit_sve_red_asm)) BE(c)->sve->emit_sve_red_asm(c, phys_dst, instr->cond & 7, phys_src1, instr->imm, kind, out);
             return;
         }
+        case OP_SVE_SHIFT:
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_shift_asm)) BE(c)->sve->emit_sve_shift_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            return;
+        case OP_SVE_MINMAX:
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_minmax_asm)) BE(c)->sve->emit_sve_minmax_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            return;
+        case OP_SVE_MLA:
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_mla_asm)) BE(c)->sve->emit_sve_mla_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            return;
+        case OP_SVE_UNARY:
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_unary_asm)) BE(c)->sve->emit_sve_unary_asm(c, phys_dst, instr->cond & 7, phys_src1, instr->imm, (int)instr->imm64, out);
+            return;
+        case OP_SVE_MULH:
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_mulh_asm)) BE(c)->sve->emit_sve_mulh_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
+            return;
+        case OP_SVE_REV:
+            if ((BE(c)->sve && BE(c)->sve->emit_sve_rev_asm)) BE(c)->sve->emit_sve_rev_asm(c, phys_dst, phys_src1, instr->imm, out);
+            return;
 
         /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
         case OP_RVV_VSETVLI:

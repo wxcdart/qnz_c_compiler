@@ -79,6 +79,174 @@ static int zc_sve_pat_count(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return count;
 }
 
+/* ---- Sprint 580 core math helpers ---- */
+
+/* Emulation result init: _m keeps the merge source, _z/_x zero. */
+static void zc_sve_emu_init(ZeroCCCompiler *c, int res_addr, int merge_addr, int merge_mode) {
+    if (merge_mode == 1) {
+        for (size_t i = 0; i < 16; i++) {
+            int sa = zc_simd_lane_addr(c, merge_addr, i * 4);
+            int da = zc_simd_lane_addr(c, res_addr, i * 4);
+            int tmp = zc_alloc_temp(c);
+            ir_emit_load_32(c, tmp, sa);
+            ir_emit_store_32(c, tmp, da);
+        }
+    } else {
+        int zt = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, zt, 0);
+        for (size_t i = 0; i < 16; i++) {
+            int da = zc_simd_lane_addr(c, res_addr, i * 4);
+            ir_emit_store_32(c, zt, da);
+        }
+    }
+}
+
+static int zc_sve_lane_load(ZeroCCCompiler *c, int addr, int i, int esz) {
+    int la = zc_simd_lane_addr(c, addr, (size_t)i * (1u << esz));
+    int v = zc_alloc_temp(c);
+    if (esz == 0) ir_emit_load_byte(c, v, la);
+    else if (esz == 1) ir_emit_load_16(c, v, la);
+    else if (esz == 2) ir_emit_load_32(c, v, la);
+    else ir_emit_deref(c, v, la);
+    return v;
+}
+
+static void zc_sve_lane_store(ZeroCCCompiler *c, int addr, int i, int esz, int v) {
+    int la = zc_simd_lane_addr(c, addr, (size_t)i * (1u << esz));
+    if (esz == 0) ir_emit_store_byte(c, v, la);
+    else if (esz == 1) ir_emit_store_16(c, v, la);
+    else if (esz == 2) ir_emit_store_32(c, v, la);
+    else ir_emit_store_64(c, v, la);
+}
+
+static int zc_sve_lane_sext(ZeroCCCompiler *c, int v, int esz) {
+    if (esz == 3) return v;
+    Opcode ext = (esz == 0) ? OP_SEXT8 : (esz == 1) ? OP_SEXT16 : OP_SEXT32;
+    int r = zc_alloc_temp(c);
+    ir_emit(c, (Instr){.op = ext, .temp_dest = (uint32_t)r, .temp_src1 = (uint32_t)v,
+                       .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
+    return r;
+}
+
+static int zc_sve_imm(ZeroCCCompiler *c, int64_t v) {
+    int t = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, t, v);
+    return t;
+}
+
+/* Count leading zeros of the low `width` bits (width when value is 0). */
+static int zc_sve_emu_clz(ZeroCCCompiler *c, int v, int width) {
+    int x = zc_alloc_temp(c);
+    if (width < 64) {
+        int mask = zc_sve_imm(c, (int64_t)((1ULL << width) - 1ULL));
+        ir_emit_and(c, x, v, mask);
+    } else {
+        ir_emit_mov_reg(c, x, v);
+    }
+    int n = zc_sve_imm(c, width);
+    for (int s = 32; s >= 1; s >>= 1) {
+        if (s >= width) continue;
+        int y = zc_alloc_temp(c);
+        ir_emit_shr(c, y, x, zc_sve_imm(c, s));
+        uint16_t l_skip = (uint16_t)c->ir.next_label++;
+        ir_emit_je(c, (uint32_t)y, l_skip);
+        ir_emit_sub(c, n, n, zc_sve_imm(c, s));
+        ir_emit_mov_reg(c, x, y);
+        ir_emit_label(c, l_skip);
+    }
+    uint16_t l_done = (uint16_t)c->ir.next_label++;
+    ir_emit_je(c, (uint32_t)x, l_done);
+    ir_emit_sub(c, n, n, zc_sve_imm(c, 1));
+    ir_emit_label(c, l_done);
+    return n;
+}
+
+static int zc_sve_emu_popcnt(ZeroCCCompiler *c, int v, int width) {
+    int x = zc_alloc_temp(c);
+    if (width < 64) {
+        int mask = zc_sve_imm(c, (int64_t)((1ULL << width) - 1ULL));
+        ir_emit_and(c, x, v, mask);
+    } else {
+        ir_emit_mov_reg(c, x, v);
+    }
+    /* SWAR popcount over 64 bits. */
+    int t = zc_alloc_temp(c);
+    ir_emit_shr(c, t, x, zc_sve_imm(c, 1));
+    ir_emit_and(c, t, t, zc_sve_imm(c, (int64_t)0x5555555555555555ULL));
+    ir_emit_sub(c, x, x, t);
+    ir_emit_shr(c, t, x, zc_sve_imm(c, 2));
+    ir_emit_and(c, x, x, zc_sve_imm(c, (int64_t)0x3333333333333333ULL));
+    ir_emit_and(c, t, t, zc_sve_imm(c, (int64_t)0x3333333333333333ULL));
+    ir_emit_add(c, x, x, t);
+    ir_emit_shr(c, t, x, zc_sve_imm(c, 4));
+    ir_emit_add(c, x, x, t);
+    ir_emit_and(c, x, x, zc_sve_imm(c, (int64_t)0x0F0F0F0F0F0F0F0FULL));
+    ir_emit_mul(c, x, x, zc_sve_imm(c, (int64_t)0x0101010101010101ULL));
+    int r = zc_alloc_temp(c);
+    ir_emit_shr(c, r, x, zc_sve_imm(c, 56));
+    return r;
+}
+
+/* High 64 bits of the unsigned 64x64 product, via 32-bit limbs. */
+static int zc_sve_emu_umulh64(ZeroCCCompiler *c, int a, int b) {
+    int m32 = zc_sve_imm(c, 0xFFFFFFFFLL);
+    int a_lo = zc_alloc_temp(c), b_lo = zc_alloc_temp(c);
+    int a_hi = zc_alloc_temp(c), b_hi = zc_alloc_temp(c);
+    ir_emit_and(c, a_lo, a, m32);
+    ir_emit_and(c, b_lo, b, m32);
+    ir_emit_shr(c, a_hi, a, zc_sve_imm(c, 32));
+    ir_emit_shr(c, b_hi, b, zc_sve_imm(c, 32));
+    int p0 = zc_alloc_temp(c), p1 = zc_alloc_temp(c);
+    int p2 = zc_alloc_temp(c), p3 = zc_alloc_temp(c);
+    ir_emit_mul(c, p0, a_lo, b_lo);
+    ir_emit_mul(c, p1, a_lo, b_hi);
+    ir_emit_mul(c, p2, a_hi, b_lo);
+    ir_emit_mul(c, p3, a_hi, b_hi);
+    int carry = zc_alloc_temp(c), t = zc_alloc_temp(c);
+    ir_emit_shr(c, carry, p0, zc_sve_imm(c, 32));
+    ir_emit_and(c, t, p1, m32);
+    ir_emit_add(c, carry, carry, t);
+    ir_emit_and(c, t, p2, m32);
+    ir_emit_add(c, carry, carry, t);
+    int hi = zc_alloc_temp(c);
+    ir_emit_shr(c, t, p1, zc_sve_imm(c, 32));
+    ir_emit_add(c, hi, p3, t);
+    ir_emit_shr(c, t, p2, zc_sve_imm(c, 32));
+    ir_emit_add(c, hi, hi, t);
+    ir_emit_shr(c, t, carry, zc_sve_imm(c, 32));
+    ir_emit_add(c, hi, hi, t);
+    return hi;
+}
+
+static int zc_sve_emu_isnan_bits(ZeroCCCompiler *c, int bits, int esz) {
+    int exp_mask = (esz == 2) ? 0x7F800000 : 0;
+    int r = zc_alloc_temp(c);
+    if (esz == 2) {
+        int e = zc_alloc_temp(c), m = zc_alloc_temp(c);
+        ir_emit_and(c, e, bits, zc_sve_imm(c, exp_mask));
+        ir_emit_cmp(c, (uint32_t)e, (uint32_t)zc_sve_imm(c, exp_mask));
+        int e_all = zc_alloc_temp(c);
+        ir_emit_cond_set(c, e_all, CC_EQ);
+        ir_emit_and(c, m, bits, zc_sve_imm(c, 0x7FFFFF));
+        ir_emit_cmp_zero(c, (uint32_t)m);
+        int m_nz = zc_alloc_temp(c);
+        ir_emit_cond_set(c, m_nz, CC_NE);
+        ir_emit_and(c, r, e_all, m_nz);
+    } else {
+        int e = zc_alloc_temp(c), m = zc_alloc_temp(c);
+        ir_emit_and(c, e, bits, zc_sve_imm(c, (int64_t)0x7FF0000000000000ULL));
+        ir_emit_cmp(c, (uint32_t)e, (uint32_t)zc_sve_imm(c, (int64_t)0x7FF0000000000000ULL));
+        int e_all = zc_alloc_temp(c);
+        ir_emit_cond_set(c, e_all, CC_EQ);
+        ir_emit_and(c, m, bits, zc_sve_imm(c, (int64_t)0x000FFFFFFFFFFFFFULL));
+        ir_emit_cmp_zero(c, (uint32_t)m);
+        int m_nz = zc_alloc_temp(c);
+        ir_emit_cond_set(c, m_nz, CC_NE);
+        ir_emit_and(c, r, e_all, m_nz);
+    }
+    return r;
+}
+
 /* Lower `__builtin_zerocc_sve_*` ARM SVE / SVE2 intrinsic helpers. */
 bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                  ZeroCCASTNode *node, const char *sve_name,
@@ -94,7 +262,11 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     ASTRef arg4_ref = arg3 ? arg3->next : AST_NULL;
     ZeroCCASTNode *arg4 = arg4_ref ? zero_cc_ast_get(arena, arg4_ref) : NULL;
     ASTRef arg5_ref = arg4 ? arg4->next : AST_NULL;
-    (void)arg3; (void)arg4; (void)arg5_ref;
+    ZeroCCASTNode *arg5 = arg5_ref ? zero_cc_ast_get(arena, arg5_ref) : NULL;
+    ASTRef arg6_ref = arg5 ? arg5->next : AST_NULL;
+    ZeroCCASTNode *arg6 = arg6_ref ? zero_cc_ast_get(arena, arg6_ref) : NULL;
+    ASTRef arg7_ref = arg6 ? arg6->next : AST_NULL;
+    (void)arg3; (void)arg4;
     c->expr.is_float = 0;
 
     if (strcmp(sve_name, "plog") == 0) return zc_sve_plog_lower(c, arena, (int)zc_get_imm_arg(arena, arg0_ref), (int)zc_get_imm_arg(arena, arg1_ref), arg2_ref, arg3_ref, arg4_ref, out_temp);
@@ -817,6 +989,360 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_label(c, l_not_min);
 
                 ir_emit_store_32(c, vres, lr);
+            }
+        }
+        c->expr.is_float = 0;
+        *out_temp = res_addr;
+        return true;
+    }
+
+        if (strcmp(sve_name, "shift") == 0 || strcmp(sve_name, "minmax") == 0 ||
+        strcmp(sve_name, "mulh") == 0) {
+        /* (esz, kind, merge_mode, pg, a, b). Shift kind 0 lsl 1 lsr 2 asr
+         * (+4 wide, b is .d lanes); minmax kind 0..7; mulh kind 0/1. */
+        Opcode op = (strcmp(sve_name, "shift") == 0) ? OP_SVE_SHIFT :
+                    (strcmp(sve_name, "minmax") == 0) ? OP_SVE_MINMAX : OP_SVE_MULH;
+        int esz = (int)zc_get_imm_arg(arena, arg0_ref);
+        int kind = (int)zc_get_imm_arg(arena, arg1_ref);
+        int merge_mode = (int)zc_get_imm_arg(arena, arg2_ref);
+        int pg = lower_expr(c, arena, arg3_ref);
+        int a_addr = lower_expr(c, arena, arg4_ref);
+        int b_addr = lower_expr(c, arena, arg5_ref);
+        int res_addr = zc_simd_alloc_res512(c, NULL);
+        int width = 8 << esz;
+        if (zc_simd_has_sve(c)) {
+            int va = zc_alloc_temp(c), vb = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+            zc_sve_pred_begin(c, pg);
+            if (merge_mode == 1) zc_sve_emit_load(c, va, a_addr, esz);
+            else zc_sve_emit_load_p(c, va, a_addr, esz, 1);
+            zc_sve_emit_load(c, vb, b_addr, (op == OP_SVE_SHIFT && (kind & 4)) ? 3 : esz);
+            ir_emit(c, (Instr){.op = op, .temp_dest = (uint32_t)vr,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)vb,
+                               .imm = esz, .imm64 = kind, .cond = 1,
+                               .flags_out = 0xFF, .flags_in = 0xFF});
+            zc_sve_emit_store(c, res_addr, vr, esz);
+        } else {
+            zc_sve_emu_init(c, res_addr, a_addr, merge_mode);
+            int lanes = 64 / (1 << esz);
+            for (int i = 0; i < lanes; i++) {
+                int mask_t = zc_sve_imm(c, (int64_t)(1ULL << i));
+                int bit_t = zc_alloc_temp(c);
+                ir_emit_and(c, bit_t, pg, mask_t);
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
+                ir_emit_je(c, (uint32_t)bit_t, l_skip);
+                int vr = zc_alloc_temp(c);
+                if (op == OP_SVE_SHIFT) {
+                    int va = zc_sve_lane_load(c, a_addr, i, esz);
+                    int vb = (kind & 4) ? zc_sve_lane_load(c, b_addr, i, 3)
+                                        : zc_sve_lane_load(c, b_addr, i, esz);
+                    if ((kind & 3) == 2) va = zc_sve_lane_sext(c, va, esz);
+                    ir_emit_cmp(c, (uint32_t)vb, (uint32_t)zc_sve_imm(c, width));
+                    int ge = zc_alloc_temp(c);
+                    ir_emit_cond_set(c, ge, CC_FLT_GE);
+                    uint16_t l_sat = (uint16_t)c->ir.next_label++;
+                    uint16_t l_done = (uint16_t)c->ir.next_label++;
+                    ir_emit_jne(c, (uint32_t)ge, l_sat);
+                    if ((kind & 3) == 0) ir_emit_shl(c, vr, va, vb);
+                    else if ((kind & 3) == 1) ir_emit_shr(c, vr, va, vb);
+                    else ir_emit_sar(c, vr, va, vb);
+                    ir_emit_jmp(c, l_done);
+                    ir_emit_label(c, l_sat);
+                    if ((kind & 3) == 2) {
+                        int neg = zc_alloc_temp(c);
+                        ir_emit_cmp(c, (uint32_t)va, (uint32_t)zc_sve_imm(c, 0));
+                        ir_emit_cond_set(c, neg, CC_LT);
+                        ir_emit_mov_imm(c, vr, 0);
+                        uint16_t l_keep = (uint16_t)c->ir.next_label++;
+                        ir_emit_je(c, (uint32_t)neg, l_keep);
+                        ir_emit_mov_imm(c, vr, -1);
+                        ir_emit_label(c, l_keep);
+                    } else {
+                        ir_emit_mov_imm(c, vr, 0);
+                    }
+                    ir_emit_label(c, l_done);
+                    zc_sve_lane_store(c, res_addr, i, esz, vr);
+                } else if (op == OP_SVE_MULH) {
+                    int va = zc_sve_lane_load(c, a_addr, i, esz);
+                    int vb = zc_sve_lane_load(c, b_addr, i, esz);
+                    if (esz < 3) {
+                        if (kind == 0) {
+                            va = zc_sve_lane_sext(c, va, esz);
+                            vb = zc_sve_lane_sext(c, vb, esz);
+                            ir_emit_mul(c, vr, va, vb);
+                            ir_emit_sar(c, vr, vr, zc_sve_imm(c, width));
+                        } else {
+                            ir_emit_mul(c, vr, va, vb);
+                            ir_emit_shr(c, vr, vr, zc_sve_imm(c, width));
+                        }
+                    } else if (kind == 1) {
+                        vr = zc_sve_emu_umulh64(c, va, vb);
+                    } else {
+                        vr = zc_sve_emu_umulh64(c, va, vb);
+                        int a_neg = zc_alloc_temp(c), b_neg = zc_alloc_temp(c);
+                        ir_emit_cmp(c, (uint32_t)va, (uint32_t)zc_sve_imm(c, 0));
+                        ir_emit_cond_set(c, a_neg, CC_LT);
+                        uint16_t l1 = (uint16_t)c->ir.next_label++;
+                        ir_emit_je(c, (uint32_t)a_neg, l1);
+                        ir_emit_sub(c, vr, vr, vb);
+                        ir_emit_label(c, l1);
+                        ir_emit_cmp(c, (uint32_t)vb, (uint32_t)zc_sve_imm(c, 0));
+                        ir_emit_cond_set(c, b_neg, CC_LT);
+                        uint16_t l2 = (uint16_t)c->ir.next_label++;
+                        ir_emit_je(c, (uint32_t)b_neg, l2);
+                        ir_emit_sub(c, vr, vr, va);
+                        ir_emit_label(c, l2);
+                    }
+                    zc_sve_lane_store(c, res_addr, i, esz, vr);
+                } else if (kind >= 4) {
+                    /* Float min/max: fmax/fmin propagate NaN, fmaxnm/fminnm
+                     * return the number; -0/+0 pick +0 for max, -0 for min. */
+                    int la = zc_simd_lane_addr(c, a_addr, (size_t)i * (1u << esz));
+                    int lb = zc_simd_lane_addr(c, b_addr, (size_t)i * (1u << esz));
+                    int lr = zc_simd_lane_addr(c, res_addr, (size_t)i * (1u << esz));
+                    int va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
+                    int a_bits = zc_sve_lane_load(c, a_addr, i, esz);
+                    int b_bits = zc_sve_lane_load(c, b_addr, i, esz);
+                    if (esz == 2) { ir_emit_vloadss(c, va, la); ir_emit_vloadss(c, vb, lb); }
+                    else { ir_emit_vloadsd(c, va, la); ir_emit_vloadsd(c, vb, lb); }
+                    int is_max = (kind == 4 || kind == 6);
+                    int nm = (kind >= 6);
+                    if (esz == 2) ir_emit_vstoress(c, lr, va);
+                    else ir_emit_vstoresd(c, lr, va);
+                    ir_emit_cmp(c, (uint32_t)va, (uint32_t)vb);
+                    int take_b = zc_alloc_temp(c);
+                    ir_emit_cond_set(c, take_b, is_max ? CC_FLT_LT : CC_FLT_GT);
+                    if (nm) {
+                        int a_nan = zc_sve_emu_isnan_bits(c, a_bits, esz);
+                        ir_emit_or(c, take_b, take_b, a_nan);
+                    } else {
+                        int b_nan = zc_sve_emu_isnan_bits(c, b_bits, esz);
+                        ir_emit_or(c, take_b, take_b, b_nan);
+                    }
+                    uint16_t l_keep = (uint16_t)c->ir.next_label++;
+                    ir_emit_je(c, (uint32_t)take_b, l_keep);
+                    if (esz == 2) ir_emit_vstoress(c, lr, vb);
+                    else ir_emit_vstoresd(c, lr, vb);
+                    ir_emit_label(c, l_keep);
+                    /* Equal values (incl. -0 vs +0): AND bits for max (+0),
+                     * OR bits for min (-0). NaN compares unequal, untouched. */
+                    ir_emit_cmp(c, (uint32_t)va, (uint32_t)vb);
+                    int eq = zc_alloc_temp(c);
+                    ir_emit_cond_set(c, eq, CC_EQ);
+                    uint16_t l_noeq = (uint16_t)c->ir.next_label++;
+                    ir_emit_je(c, (uint32_t)eq, l_noeq);
+                    int comb = zc_alloc_temp(c);
+                    if (is_max) ir_emit_and(c, comb, a_bits, b_bits);
+                    else ir_emit_or(c, comb, a_bits, b_bits);
+                    zc_sve_lane_store(c, res_addr, i, esz, comb);
+                    ir_emit_label(c, l_noeq);
+                } else {
+                    int va = zc_sve_lane_load(c, a_addr, i, esz);
+                    int vb = zc_sve_lane_load(c, b_addr, i, esz);
+                    if (kind <= 1) {
+                        va = zc_sve_lane_sext(c, va, esz);
+                        vb = zc_sve_lane_sext(c, vb, esz);
+                    }
+                    ir_emit_cmp(c, (uint32_t)vb, (uint32_t)va);
+                    int take_b = zc_alloc_temp(c);
+                    int cc = (kind == 0) ? CC_GT : (kind == 1) ? CC_LT :
+                             (kind == 2) ? CC_FLT_GT : CC_FLT_LT;
+                    ir_emit_cond_set(c, take_b, cc);
+                    ir_emit_mov_reg(c, vr, va);
+                    uint16_t l_keep = (uint16_t)c->ir.next_label++;
+                    ir_emit_je(c, (uint32_t)take_b, l_keep);
+                    ir_emit_mov_reg(c, vr, vb);
+                    ir_emit_label(c, l_keep);
+                    zc_sve_lane_store(c, res_addr, i, esz, vr);
+                }
+                ir_emit_label(c, l_skip);
+            }
+        }
+        c->expr.is_float = 0;
+        *out_temp = res_addr;
+        return true;
+    }
+
+    if (strcmp(sve_name, "unary") == 0) {
+        /* (esz, kind, merge_mode, pg, a): kind 0 abs 1 neg 2 fabs 3 fneg
+         * 4 cls 5 clz 6 cnt. */
+        int esz = (int)zc_get_imm_arg(arena, arg0_ref);
+        int kind = (int)zc_get_imm_arg(arena, arg1_ref);
+        int merge_mode = (int)zc_get_imm_arg(arena, arg2_ref);
+        int pg = lower_expr(c, arena, arg3_ref);
+        int a_addr = lower_expr(c, arena, arg4_ref);
+        int res_addr = zc_simd_alloc_res512(c, NULL);
+        int width = 8 << esz;
+        if (zc_simd_has_sve(c)) {
+            int va = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+            zc_sve_pred_begin(c, pg);
+            if (merge_mode == 1) zc_sve_emit_load(c, va, a_addr, esz);
+            else zc_sve_emit_load_p(c, va, a_addr, esz, 1);
+            ir_emit(c, (Instr){.op = OP_SVE_UNARY, .temp_dest = (uint32_t)vr,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = TEMP_NONE,
+                               .imm = esz, .imm64 = kind, .cond = 1,
+                               .flags_out = 0xFF, .flags_in = 0xFF});
+            zc_sve_emit_store(c, res_addr, vr, esz);
+        } else {
+            zc_sve_emu_init(c, res_addr, a_addr, merge_mode);
+            int lanes = 64 / (1 << esz);
+            for (int i = 0; i < lanes; i++) {
+                int mask_t = zc_sve_imm(c, (int64_t)(1ULL << i));
+                int bit_t = zc_alloc_temp(c);
+                ir_emit_and(c, bit_t, pg, mask_t);
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
+                ir_emit_je(c, (uint32_t)bit_t, l_skip);
+                int va = zc_sve_lane_load(c, a_addr, i, esz);
+                int vr = zc_alloc_temp(c);
+                if (kind == 0) {
+                    int sv = zc_sve_lane_sext(c, va, esz);
+                    ir_emit_mov_reg(c, vr, sv);
+                    ir_emit_cmp(c, (uint32_t)sv, (uint32_t)zc_sve_imm(c, 0));
+                    int neg = zc_alloc_temp(c);
+                    ir_emit_cond_set(c, neg, CC_LT);
+                    uint16_t l_keep = (uint16_t)c->ir.next_label++;
+                    ir_emit_je(c, (uint32_t)neg, l_keep);
+                    ir_emit_sub(c, vr, zc_sve_imm(c, 0), sv);
+                    ir_emit_label(c, l_keep);
+                } else if (kind == 1) {
+                    ir_emit_sub(c, vr, zc_sve_imm(c, 0), va);
+                } else if (kind == 2) {
+                    int64_t sign = (esz == 2) ? 0x80000000LL : (int64_t)0x8000000000000000ULL;
+                    int not_sign = zc_alloc_temp(c);
+                    ir_emit_not(c, not_sign, zc_sve_imm(c, sign));
+                    ir_emit_and(c, vr, va, not_sign);
+                } else if (kind == 3) {
+                    int64_t sign = (esz == 2) ? 0x80000000LL : (int64_t)0x8000000000000000ULL;
+                    ir_emit_xor(c, vr, va, zc_sve_imm(c, sign));
+                } else if (kind == 4) {
+                    int sv = zc_sve_lane_sext(c, va, esz);
+                    int sh = zc_alloc_temp(c), x = zc_alloc_temp(c);
+                    ir_emit_sar(c, sh, sv, zc_sve_imm(c, 1));
+                    ir_emit_xor(c, x, sv, sh);
+                    vr = zc_sve_emu_clz(c, x, width);
+                    ir_emit_sub(c, vr, vr, zc_sve_imm(c, 1));
+                } else if (kind == 5) {
+                    vr = zc_sve_emu_clz(c, va, width);
+                } else {
+                    vr = zc_sve_emu_popcnt(c, va, width);
+                }
+                zc_sve_lane_store(c, res_addr, i, esz, vr);
+                ir_emit_label(c, l_skip);
+            }
+        }
+        c->expr.is_float = 0;
+        *out_temp = res_addr;
+        return true;
+    }
+
+    if (strcmp(sve_name, "mla") == 0) {
+        /* (esz, kind, merge_mode, pg, acc, a, b, merge_src): kind 0 mla
+         * 1 mls 2 fmla 3 fmls. svmla acc is op1; svmad/svmsb pass acc=op3
+         * and merge_src=op1, so inactive _m lanes keep op1. */
+        int esz = (int)zc_get_imm_arg(arena, arg0_ref);
+        int kind = (int)zc_get_imm_arg(arena, arg1_ref);
+        int merge_mode = (int)zc_get_imm_arg(arena, arg2_ref);
+        int pg = lower_expr(c, arena, arg3_ref);
+        int acc_addr = lower_expr(c, arena, arg4_ref);
+        int a_addr = lower_expr(c, arena, arg5_ref);
+        int b_addr = lower_expr(c, arena, arg6_ref);
+        int merge_addr = lower_expr(c, arena, arg7_ref);
+        int res_addr = zc_simd_alloc_res512(c, NULL);
+        int is_fp = kind >= 2;
+        int is_sub = (kind & 1) != 0;
+        if (zc_simd_has_sve(c)) {
+            int vacc = zc_alloc_temp(c), va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
+            int vr = zc_alloc_temp(c);
+            zc_sve_pred_begin(c, pg);
+            if (merge_mode == 1) {
+                int vmerge = zc_alloc_temp(c);
+                zc_sve_emit_load(c, vacc, acc_addr, esz);
+                zc_sve_emit_load(c, vmerge, merge_addr, esz);
+                ir_emit(c, (Instr){.op = OP_SVE_SEL, .temp_dest = (uint32_t)vr,
+                                   .temp_src1 = (uint32_t)vacc, .temp_src2 = (uint32_t)vmerge,
+                                   .imm = esz, .cond = 1,
+                                   .flags_out = 0xFF, .flags_in = 0xFF});
+            } else if (merge_mode == 0) {
+                zc_sve_emit_load_p(c, vr, acc_addr, esz, 1);
+            } else {
+                zc_sve_emit_load(c, vr, acc_addr, esz);
+            }
+            zc_sve_emit_load(c, va, a_addr, esz);
+            zc_sve_emit_load(c, vb, b_addr, esz);
+            ir_emit(c, (Instr){.op = OP_SVE_MLA, .temp_dest = (uint32_t)vr,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)vb,
+                               .imm = esz, .imm64 = kind, .cond = 1,
+                               .flags_out = 0xFF, .flags_in = 0xFF});
+            zc_sve_emit_store(c, res_addr, vr, esz);
+        } else {
+            zc_sve_emu_init(c, res_addr, merge_addr, merge_mode);
+            int lanes = 64 / (1 << esz);
+            for (int i = 0; i < lanes; i++) {
+                int mask_t = zc_sve_imm(c, (int64_t)(1ULL << i));
+                int bit_t = zc_alloc_temp(c);
+                ir_emit_and(c, bit_t, pg, mask_t);
+                uint16_t l_skip = (uint16_t)c->ir.next_label++;
+                ir_emit_je(c, (uint32_t)bit_t, l_skip);
+                if (is_fp) {
+                    /* Emulation is unfused (product rounds before the add);
+                     * hardware fmla/fmls fuse. Recorded divergence. */
+                    int lacc = zc_simd_lane_addr(c, acc_addr, (size_t)i * (1u << esz));
+                    int la = zc_simd_lane_addr(c, a_addr, (size_t)i * (1u << esz));
+                    int lb = zc_simd_lane_addr(c, b_addr, (size_t)i * (1u << esz));
+                    int lr = zc_simd_lane_addr(c, res_addr, (size_t)i * (1u << esz));
+                    int vacc = zc_alloc_temp(c), va = zc_alloc_temp(c), vb = zc_alloc_temp(c);
+                    int prod = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+                    if (esz == 2) {
+                        ir_emit_vloadss(c, vacc, lacc);
+                        ir_emit_vloadss(c, va, la);
+                        ir_emit_vloadss(c, vb, lb);
+                    } else {
+                        ir_emit_vloadsd(c, vacc, lacc);
+                        ir_emit_vloadsd(c, va, la);
+                        ir_emit_vloadsd(c, vb, lb);
+                    }
+                    ir_emit_fmul(c, prod, va, vb);
+                    if (is_sub) ir_emit_fsub(c, vr, vacc, prod);
+                    else ir_emit_fadd(c, vr, vacc, prod);
+                    if (esz == 2) ir_emit_vstoress(c, lr, vr);
+                    else ir_emit_vstoresd(c, lr, vr);
+                } else {
+                    int vacc = zc_sve_lane_load(c, acc_addr, i, esz);
+                    int va = zc_sve_lane_load(c, a_addr, i, esz);
+                    int vb = zc_sve_lane_load(c, b_addr, i, esz);
+                    int prod = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+                    ir_emit_mul(c, prod, va, vb);
+                    if (is_sub) ir_emit_sub(c, vr, vacc, prod);
+                    else ir_emit_add(c, vr, vacc, prod);
+                    zc_sve_lane_store(c, res_addr, i, esz, vr);
+                }
+                ir_emit_label(c, l_skip);
+            }
+        }
+        c->expr.is_float = 0;
+        *out_temp = res_addr;
+        return true;
+    }
+
+    if (strcmp(sve_name, "rev") == 0) {
+        /* (esz, a): reverse lanes within the vector. Emulation reverses
+         * within its fixed 512-bit model, consistent with svcnt* there. */
+        int esz = (int)zc_get_imm_arg(arena, arg0_ref);
+        int a_addr = lower_expr(c, arena, arg1_ref);
+        int res_addr = zc_simd_alloc_res512(c, NULL);
+        if (zc_simd_has_sve(c)) {
+            int va = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+            zc_sve_all_true(c);
+            zc_sve_emit_load(c, va, a_addr, esz);
+            ir_emit(c, (Instr){.op = OP_SVE_REV, .temp_dest = (uint32_t)vr,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = TEMP_NONE,
+                               .imm = esz, .cond = 0,
+                               .flags_out = 0xFF, .flags_in = 0xFF});
+            zc_sve_emit_store(c, res_addr, vr, esz);
+        } else {
+            int lanes = 64 / (1 << esz);
+            for (int i = 0; i < lanes; i++) {
+                int v = zc_sve_lane_load(c, a_addr, lanes - 1 - i, esz);
+                zc_sve_lane_store(c, res_addr, i, esz, v);
             }
         }
         c->expr.is_float = 0;

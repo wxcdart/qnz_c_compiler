@@ -1168,4 +1168,10 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     be->sve->emit_sve_bic_asm = aarch64_emit_sve_bic_asm;
     be->sve->emit_sve_sel_asm = aarch64_emit_sve_sel_asm;
     be->sve->emit_sve_red_asm = aarch64_emit_sve_red_asm;
+    be->sve->emit_sve_shift_asm = aarch64_emit_sve_shift_asm;
+    be->sve->emit_sve_minmax_asm = aarch64_emit_sve_minmax_asm;
+    be->sve->emit_sve_mla_asm = aarch64_emit_sve_mla_asm;
+    be->sve->emit_sve_unary_asm = aarch64_emit_sve_unary_asm;
+    be->sve->emit_sve_mulh_asm = aarch64_emit_sve_mulh_asm;
+    be->sve->emit_sve_rev_asm = aarch64_emit_sve_rev_asm;
 }

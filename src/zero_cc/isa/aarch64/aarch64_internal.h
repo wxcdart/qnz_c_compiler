@@ -59,6 +59,12 @@ void aarch64_emit_sve_qsub(ZeroCCCompiler *c, int zd, int zn, int zm, int esz);
 void aarch64_emit_sve_bic(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated);
 void aarch64_emit_sve_sel(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz);
 void aarch64_emit_sve_red(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind);
+void aarch64_emit_sve_shift(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind);
+void aarch64_emit_sve_minmax(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind);
+void aarch64_emit_sve_mla(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind);
+void aarch64_emit_sve_unary(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind);
+void aarch64_emit_sve_mulh(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind);
+void aarch64_emit_sve_rev(ZeroCCCompiler *c, int zd, int zn, int esz);
 void aarch64_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
 void aarch64_emit_v128_hmin(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
 void aarch64_emit_v128_hmax(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
@@ -142,6 +148,12 @@ void aarch64_emit_sve_qsub_asm(ZeroCCCompiler *c, int zd, int zn, int zm, int es
 void aarch64_emit_sve_bic_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int predicated, FILE *out);
 void aarch64_emit_sve_sel_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, FILE *out);
 void aarch64_emit_sve_red_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind, FILE *out);
+void aarch64_emit_sve_shift_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind, FILE *out);
+void aarch64_emit_sve_minmax_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind, FILE *out);
+void aarch64_emit_sve_mla_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind, FILE *out);
+void aarch64_emit_sve_unary_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind, FILE *out);
+void aarch64_emit_sve_mulh_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind, FILE *out);
+void aarch64_emit_sve_rev_asm(ZeroCCCompiler *c, int zd, int zn, int esz, FILE *out);
 
 /* trampoline stub (aarch64_tramp.c) */
 void tramp64_ldr_neg(ZeroCCCompiler *c, int dst, uint32_t off, bool fp);

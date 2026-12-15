@@ -736,7 +736,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT:
             case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_PSTORE: case OP_SVE_PLOAD: case OP_SVE_ADD: case OP_SVE_SUB:
             case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR:
-            case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB:
+            case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB:
             case OP_SVE_SMINV: case OP_SVE_SMAXV: case OP_SVE_UMAXV: case OP_SVE_UMINV: case OP_SVE_FMINV: case OP_SVE_FMAXV:
             case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VSE:
             case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV:

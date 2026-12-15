@@ -317,6 +317,70 @@ void aarch64_emit_sve_qsub(ZeroCCCompiler *c, int zd, int zn, int zm, int esz) {
     arm64_emit_u32(c, 0x04a01800 | ((esz & 3) << 22) | ((zm & 0x1F) << 16) | ((zn & 0x1F) << 5) | (zd & 0x1F));
 }
 
+/* Sprint 580 core math. Predicated binary forms are destructive (Zd == Zn):
+ * copy Zn into Zd first, then the merging op keeps inactive lanes from Zd,
+ * which the lowering zeroing-loads for _z/_x. Bases assembler-verified. */
+static void aarch64_sve_copy_zn(ZeroCCCompiler *c, int zd, int zn) {
+    if (zd != zn) {
+        arm64_emit_u32(c, 0x04603000 | ((zn & 0x1F) << 16) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+    }
+}
+
+static void aarch64_emit_sve_bin_pred(ZeroCCCompiler *c, uint32_t base, int zd, int pg,
+                                      int zn, int zm, int esz) {
+    aarch64_sve_copy_zn(c, zd, zn);
+    arm64_emit_u32(c, base | ((uint32_t)(esz & 3) << 22) | (((uint32_t)pg & 7) << 10) |
+                   ((zm & 0x1F) << 5) | (zd & 0x1F));
+}
+
+/* kind: 0 lsl, 1 lsr, 2 asr; +4 wide (shift operand .d lanes). */
+void aarch64_emit_sve_shift(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind) {
+    static const uint32_t base[3] = {0x04138000u, 0x04118000u, 0x04108000u};
+    uint32_t b = base[kind & 3] | ((kind & 4) ? 0x00080000u : 0u);
+    aarch64_emit_sve_bin_pred(c, b, zd, pg, zn, zm, esz);
+}
+
+/* kind: 0 smax, 1 smin, 2 umax, 3 umin, 4 fmax, 5 fmin, 6 fmaxnm, 7 fminnm. */
+void aarch64_emit_sve_minmax(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind) {
+    static const uint32_t base[8] = {0x04080000u, 0x040a0000u, 0x04090000u, 0x040b0000u,
+                                     0x65868000u, 0x65878000u, 0x65848000u, 0x65858000u};
+    if (kind >= 4) {
+        /* FP size is one bit: .s esz 2 clears it, .d esz 3 sets it. */
+        aarch64_sve_copy_zn(c, zd, zn);
+        arm64_emit_u32(c, base[kind] | ((esz == 3 ? 1u : 0u) << 22) |
+                       (((uint32_t)pg & 7) << 10) | ((zm & 0x1F) << 5) | (zd & 0x1F));
+    } else {
+        aarch64_emit_sve_bin_pred(c, base[kind], zd, pg, zn, zm, esz);
+    }
+}
+
+/* kind: 0 mla, 1 mls, 2 fmla, 3 fmls. Zd is the accumulator (dest temp). */
+void aarch64_emit_sve_mla(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind) {
+    static const uint32_t base[4] = {0x04004000u, 0x04006000u, 0x65200000u, 0x65202000u};
+    arm64_emit_u32(c, base[kind] | ((uint32_t)(esz & 3) << 22) | ((zm & 0x1F) << 16) |
+                   (((uint32_t)pg & 7) << 10) | ((zn & 0x1F) << 5) | (zd & 0x1F));
+}
+
+/* kind: 0 abs, 1 neg, 2 fabs, 3 fneg, 4 cls, 5 clz, 6 cnt. Inactive lanes
+ * keep Zd, so copy Zn (zeroing-loaded for _z/_x) into Zd first. */
+void aarch64_emit_sve_unary(ZeroCCCompiler *c, int zd, int pg, int zn, int esz, int kind) {
+    static const uint32_t base[7] = {0x0416a000u, 0x0417a000u, 0x041ca000u, 0x041da000u,
+                                     0x0418a000u, 0x0419a000u, 0x041aa000u};
+    aarch64_sve_copy_zn(c, zd, zn);
+    arm64_emit_u32(c, base[kind] | ((uint32_t)(esz & 3) << 22) |
+                   (((uint32_t)pg & 7) << 10) | ((zd & 0x1F) << 5) | (zd & 0x1F));
+}
+
+/* kind: 0 smulh, 1 umulh. */
+void aarch64_emit_sve_mulh(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind) {
+    aarch64_emit_sve_bin_pred(c, kind ? 0x04130000u : 0x04120000u, zd, pg, zn, zm, esz);
+}
+
+void aarch64_emit_sve_rev(ZeroCCCompiler *c, int zd, int zn, int esz) {
+    arm64_emit_u32(c, 0x05383800u | ((uint32_t)(esz & 3) << 22) |
+                   ((zn & 0x1F) << 5) | (zd & 0x1F));
+}
+
 /* Horizontal SIMD Vector Reductions (Sprint 210) */
 void aarch64_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp) {
     if (is_fp) {

@@ -171,6 +171,49 @@ int zc_mc_emit_sve(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
             }
 
+            case OP_SVE_SHIFT:
+                if (c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_shift_asm)) {
+                    BE(c)->sve->emit_sve_shift_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_shift)) {
+                    BE(c)->sve->emit_sve_shift(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                }
+                break;
+            case OP_SVE_MINMAX:
+                if (c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_minmax_asm)) {
+                    BE(c)->sve->emit_sve_minmax_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_minmax)) {
+                    BE(c)->sve->emit_sve_minmax(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                }
+                break;
+            case OP_SVE_MLA:
+                if (c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_mla_asm)) {
+                    BE(c)->sve->emit_sve_mla_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_mla)) {
+                    BE(c)->sve->emit_sve_mla(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                }
+                break;
+            case OP_SVE_UNARY:
+                if (c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_unary_asm)) {
+                    BE(c)->sve->emit_sve_unary_asm(c, phys_dst, instr->cond & 7, phys_src1, instr->imm, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_unary)) {
+                    BE(c)->sve->emit_sve_unary(c, phys_dst, instr->cond & 7, phys_src1, instr->imm, (int)instr->imm64);
+                }
+                break;
+            case OP_SVE_MULH:
+                if (c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_mulh_asm)) {
+                    BE(c)->sve->emit_sve_mulh_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_mulh)) {
+                    BE(c)->sve->emit_sve_mulh(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                }
+                break;
+            case OP_SVE_REV:
+                if (c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_rev_asm)) {
+                    BE(c)->sve->emit_sve_rev_asm(c, phys_dst, phys_src1, instr->imm, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_rev)) {
+                    BE(c)->sve->emit_sve_rev(c, phys_dst, phys_src1, instr->imm);
+                }
+                break;
+
             default:
                 return 0;
         }
