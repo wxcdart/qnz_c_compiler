@@ -626,7 +626,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 if (is_enum) {
                     c->lex.token_pos++;
                     zc_enum_apply_underlying(&inner_type, &und);
-                    zero_cc_parse_enum_members(c, &und);
+                    zero_cc_parse_enum_members(c, &und, inner_type.struct_name);
                     if (inner_tag[0] != '\0') {
                         zero_cc_register_enum(c, inner_tag, inner_type);
                     }
@@ -724,11 +724,22 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             }
             bool is_ptr = false;
             int ptr_depth = 0;
+            bool nested_ptr_is_restrict = false;
+            bool nested_ptr_is_atomic = false;
             while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                 is_ptr = true;
                 ptr_depth++;
                 c->lex.token_pos++;
+                while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                       c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                       c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
+                       c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) {
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) nested_ptr_is_restrict = true;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) nested_ptr_is_atomic = true;
+                    c->lex.token_pos++;
+                }
             }
+            (void)nested_ptr_is_restrict; (void)nested_ptr_is_atomic;
             /* Sprint 72: function-pointer member with a struct/union/enum
              * return type (`struct B *(*chunkfun)(void *, long);`) - the
              * `(` after the star run is a funcptr declarator (same shape
@@ -1439,15 +1450,20 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             int ptr_depth = 0;
             bool member_ptr_is_const = false;
             bool member_ptr_is_volatile = false;
+            bool member_ptr_is_restrict = false;
+            bool member_ptr_is_atomic = false;
             while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                 is_ptr = true;
                 ptr_depth++;
                 c->lex.token_pos++;
                 while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                        c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-                       c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) {
+                       c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
+                       c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) {
                     if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) member_ptr_is_const = true;
                     if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) member_ptr_is_volatile = true;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) member_ptr_is_restrict = true;
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) member_ptr_is_atomic = true;
                     c->lex.token_pos++;
                 }
             }
@@ -1742,7 +1758,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     m->is_signed = !is_unsigned;
                     m->is_const = is_ptr ? member_ptr_is_const : member_is_const;
                     m->is_volatile = is_ptr ? member_ptr_is_volatile : member_is_volatile;
-                    m->is_atomic = member_is_atomic;
+                    m->is_atomic = is_ptr ? member_ptr_is_atomic : member_is_atomic;
+                        m->is_atomic_pointee = is_ptr && member_is_atomic && !member_ptr_is_atomic;
+                        m->is_restrict = is_ptr && member_ptr_is_restrict;
                     m->is_complex = member_cx_scalar;
                     m->is_long_double = member_is_long_double && !is_ptr;
                     m->is_func_ptr = member_is_func_ptr;
@@ -1889,7 +1907,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_signed = !is_unsigned;
                         m->is_const = is_ptr ? member_ptr_is_const : member_is_const;
                         m->is_volatile = is_ptr ? member_ptr_is_volatile : member_is_volatile;
-                        m->is_atomic = member_is_atomic;
+                        m->is_atomic = is_ptr ? member_ptr_is_atomic : member_is_atomic;
+                        m->is_atomic_pointee = is_ptr && member_is_atomic && !member_ptr_is_atomic;
+                        m->is_restrict = is_ptr && member_ptr_is_restrict;
                         if (is_typeof) {
                             m->tag = typeof_type.tag;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
@@ -1921,7 +1941,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_signed = !is_unsigned;
                         m->is_const = is_ptr ? member_ptr_is_const : member_is_const;
                         m->is_volatile = is_ptr ? member_ptr_is_volatile : member_is_volatile;
-                        m->is_atomic = member_is_atomic;
+                        m->is_atomic = is_ptr ? member_ptr_is_atomic : member_is_atomic;
+                        m->is_atomic_pointee = is_ptr && member_is_atomic && !member_ptr_is_atomic;
+                        m->is_restrict = is_ptr && member_ptr_is_restrict;
                         m->is_complex = member_cx_scalar;
                         m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
@@ -2066,15 +2088,20 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 int c_ptr_depth = 0;
                 bool c_member_ptr_is_const = false;
                 bool c_member_ptr_is_volatile = false;
+                bool c_member_ptr_is_restrict = false;
+                bool c_member_ptr_is_atomic = false;
                 while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                     c_is_ptr = true;
                     c_ptr_depth++;
                     c->lex.token_pos++;
                     while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                            c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-                           c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) {
+                           c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
+                           c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) {
                         if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) c_member_ptr_is_const = true;
                         if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) c_member_ptr_is_volatile = true;
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) c_member_ptr_is_restrict = true;
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) c_member_ptr_is_atomic = true;
                         c->lex.token_pos++;
                     }
                 }
@@ -2175,7 +2202,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_signed = !is_unsigned;
                         m->is_const = c_is_ptr ? c_member_ptr_is_const : member_is_const;
                         m->is_volatile = c_is_ptr ? c_member_ptr_is_volatile : member_is_volatile;
-                        m->is_atomic = member_is_atomic;
+                        m->is_atomic = c_is_ptr ? c_member_ptr_is_atomic : member_is_atomic;
+                        m->is_atomic_pointee = c_is_ptr && member_is_atomic && !c_member_ptr_is_atomic;
+                        m->is_restrict = c_is_ptr && c_member_ptr_is_restrict;
                         m->is_complex = member_cx_scalar;
                         m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
@@ -2319,7 +2348,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->bit_width = c_bit_width;
                         m->is_const = c_is_ptr ? c_member_ptr_is_const : member_is_const;
                         m->is_volatile = c_is_ptr ? c_member_ptr_is_volatile : member_is_volatile;
-                        m->is_atomic = member_is_atomic;
+                        m->is_atomic = c_is_ptr ? c_member_ptr_is_atomic : member_is_atomic;
+                        m->is_atomic_pointee = c_is_ptr && member_is_atomic && !c_member_ptr_is_atomic;
+                        m->is_restrict = c_is_ptr && c_member_ptr_is_restrict;
                         zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned, member_signed_kw);
                     }
                 } else {
@@ -2345,7 +2376,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_signed = !is_unsigned;
                         m->is_const = c_is_ptr ? c_member_ptr_is_const : member_is_const;
                         m->is_volatile = c_is_ptr ? c_member_ptr_is_volatile : member_is_volatile;
-                        m->is_atomic = member_is_atomic;
+                        m->is_atomic = c_is_ptr ? c_member_ptr_is_atomic : member_is_atomic;
+                        m->is_atomic_pointee = c_is_ptr && member_is_atomic && !c_member_ptr_is_atomic;
+                        m->is_restrict = c_is_ptr && c_member_ptr_is_restrict;
                         m->is_complex = member_cx_scalar;
                         m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;

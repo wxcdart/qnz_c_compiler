@@ -217,7 +217,8 @@ static inline void zc_enum_apply_underlying(ZeroCCType *et, const ZCEnumUnderlyi
  * `und` (C23 fixed underlying type, NULL = traditional) wraps each member
  * value into the fixed width. */
 static inline void zero_cc_parse_enum_members(ZeroCCCompiler *c,
-                                              const ZCEnumUnderlying *und) {
+                                              const ZCEnumUnderlying *und,
+                                              const char *enum_tag) {
     int64_t enum_val = 0;
     while (c->lex.token_pos < c->lex.token_count &&
            c->lex.tokens[c->lex.token_pos].type != TK_RBRACE &&
@@ -239,7 +240,7 @@ static inline void zero_cc_parse_enum_members(ZeroCCCompiler *c,
             }
             skip_c23_attributes(c);
             enum_val = zc_enum_wrap_value(enum_val, und);
-            zero_cc_register_enum_const(c, ename, enum_val);
+            zero_cc_register_enum_const_tagged(c, ename, enum_val, enum_tag);
             if (enum_val == INT64_MAX) {
                 diag_report_error_at_token(c, "overflow in enumeration values");
             } else {
@@ -1278,7 +1279,7 @@ static inline ZeroCCType zc_parse_enum_spec(ZeroCCCompiler *c, size_t *pos)
         }
         ty = zero_cc_type_enum(ename);
         zc_enum_apply_underlying(&ty, &und);
-        zero_cc_parse_enum_members(c, &und);
+        zero_cc_parse_enum_members(c, &und, ename);
         if (ename[0] != '\0') {
             zero_cc_register_enum(c, ename, ty);
         }

@@ -10,6 +10,8 @@
 
 - Sprint 570: preserve the scalar `l`/`L` suffix as long-double type information so bare variadic arguments use the SysV x87 stack slot rather than the double register stream. This fixes four c-torture variadic tests without changing long-double precision.
 
+- Sprint 569: DWARF residuals — `int *restrict` members emit `DW_TAG_restrict_type`, `_Atomic int *` nests as pointer-to-atomic and `int * _Atomic` as atomic-pointer (the latter member was previously dropped entirely, shrinking the struct), enum DIEs list only their own enumerators, plain enums with no negative enumerators are unsigned like gcc, and VLA locals carry a `DW_AT_upper_bound` expression over the runtime-size slot. Regression: driver_tests dwarf569 checks.
+
 - Sprint 569: reject `_Complex _Decimal32/64/128` with gcc's diagnostic ("both 'complex' and '_Decimal64' in declaration specifiers") in global, local, parameter, member, typedef and type-name positions; previously accepted. Regression: `test/diag/40_complex_decimal.c`.
 
 - Sprint 569: direct `__attribute__((vector_size(N)))` declarator (`int v __attribute__((vector_size(16)))`) parses in global, local, parameter, struct-member and array-element positions; previously only the typedef/leading forms worked and the trailing form was a parse error. Regression: `test/jit/vector_size_declarator.c`.

@@ -450,7 +450,7 @@ static inline void zero_cc_parse_param_list(
                 zc_enum_apply_underlying(&et, &und);
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
                     c->lex.token_pos++;
-                    zero_cc_parse_enum_members(c, &und);
+                    zero_cc_parse_enum_members(c, &und, param_tag_name);
                 }
                 if (param_tag_name && param_tag_name[0]) {
                     zero_cc_register_enum(c, param_tag_name, et);

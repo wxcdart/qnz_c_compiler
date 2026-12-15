@@ -1419,6 +1419,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                         snprintf(dv->name, sizeof(dv->name), "%s", sym->name);
                         dv->type = sym->type;
                         dv->stack_offset = sym->stack_offset;
+            dv->vla_slot_off = sym->vla_slot_off;
                         dv->is_param = sym->is_param;
                         dv->is_static_local = sym->is_static_local;
                         dv->static_data_offset = sym->static_data_offset;
@@ -1622,6 +1623,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                         snprintf(dv->name, sizeof(dv->name), "%s", sym->name);
                         dv->type = sym->type;
                         dv->stack_offset = sym->stack_offset;
+            dv->vla_slot_off = sym->vla_slot_off;
                         dv->is_param = sym->is_param;
                         dv->is_static_local = sym->is_static_local;
                         dv->static_data_offset = sym->static_data_offset;
@@ -1769,6 +1771,7 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
             snprintf(dv->name, sizeof(dv->name), "%s", sym->name);
             dv->type = sym->type;
             dv->stack_offset = sym->stack_offset;
+            dv->vla_slot_off = sym->vla_slot_off;
             dv->is_param = sym->is_param;
             dv->is_static_local = sym->is_static_local;
             dv->static_data_offset = sym->static_data_offset;

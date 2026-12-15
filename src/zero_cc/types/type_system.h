@@ -51,7 +51,9 @@ typedef struct ZeroCCStructMember {
     bool is_plain_char; /* Member declared plain `char` (distinct from signed/unsigned char) */
     bool is_const;
     bool is_volatile;
-    bool is_atomic;
+    bool is_atomic;    /* atomic member object (or atomic pointer) */
+    bool is_atomic_pointee; /* `_Atomic T *p`: pointee is atomic (Sprint 569) */
+    bool is_restrict;  /* `T *restrict p` (Sprint 569) */
     bool is_complex;   /* C99 6.2.5: _Complex T member (base = element type) */
     bool is_long_double; /* C99 6.2.5: long double member (16B, value in low 8B) */
     bool is_float128;   /* GNU __float128 member (16B, value in low 8B as double) */
@@ -217,6 +219,7 @@ typedef struct {
 
 typedef struct {
     char name[128];
+    char enum_tag[128]; /* owning enum tag for DWARF scoping (Sprint 569) */
     int64_t value;
 } ZeroCCEnumConst;
 
@@ -225,6 +228,7 @@ typedef struct ZeroCCDwarfVar {
     char name[128];
     ZeroCCType type;
     int32_t stack_offset;
+    int32_t vla_slot_off; /* VLA runtime-size slot (Sprint 569 DWARF bound) */
     bool is_param;
     bool is_static_local;
     size_t static_data_offset;

@@ -53,6 +53,7 @@ extern "C" {
 #define DW_AT_producer              0x25
 #define DW_AT_prototyped            0x27
 #define DW_AT_upper_bound           0x2f
+#define DW_AT_count                 0x37
 #define DW_AT_data_member_location  0x38
 #define DW_AT_decl_column           0x39
 #define DW_AT_decl_file             0x3a
@@ -127,6 +128,10 @@ extern "C" {
 /* DWARF 4 Location Operations */
 #define DW_OP_addr                  0x03
 #define DW_OP_fbreg                 0x91
+#define DW_OP_deref                 0x06
+#define DW_OP_constu                0x10
+#define DW_OP_div                   0x1b
+#define DW_OP_minus                 0x1c
 #define DW_OP_reg0                  0x50
 #define DW_OP_reg6                  0x56
 #define DW_OP_reg8                  0x58

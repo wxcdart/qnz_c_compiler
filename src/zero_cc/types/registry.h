@@ -182,6 +182,7 @@ static inline ZeroCCType* zero_cc_find_enum(ZeroCCCompiler *c, const char *name)
 
 /* Forward declarations to break cycles between grow <-> register */
 static inline void zero_cc_register_enum_const(ZeroCCCompiler *c, const char *name, int64_t val);
+static inline void zero_cc_register_enum_const_tagged(ZeroCCCompiler *c, const char *name, int64_t val, const char *tag);
 static inline ZeroCCEnumConst* zero_cc_find_enum_const(ZeroCCCompiler *c, const char *name);
 
 static inline size_t enum_const_hash(const char *name, size_t capacity) {
@@ -202,6 +203,7 @@ static inline void enum_const_table_reset(ZeroCCCompiler *c) {
     if (c->syms.enum_constants) {
         for (size_t i = 0; i < c->syms.enum_const_capacity; i++) {
             c->syms.enum_constants[i].name[0] = '\0';
+            c->syms.enum_constants[i].enum_tag[0] = '\0';
         }
     }
     c->syms.enum_const_count = 0;
@@ -209,7 +211,7 @@ static inline void enum_const_table_reset(ZeroCCCompiler *c) {
 
 static inline void enum_const_table_grow(ZeroCCCompiler *c);
 
-static inline void zero_cc_register_enum_const(ZeroCCCompiler *c, const char *name, int64_t val) {
+static inline void zero_cc_register_enum_const_tagged(ZeroCCCompiler *c, const char *name, int64_t val, const char *tag) {
     enum_const_table_init(c);
     /* Check load factor before insertion */
     if (c->syms.enum_const_count * 10 >= c->syms.enum_const_capacity * 7) {
@@ -224,13 +226,17 @@ static inline void zero_cc_register_enum_const(ZeroCCCompiler *c, const char *na
                 c->syms.enum_const_count++;
             }
             snprintf(c->syms.enum_constants[pos].name, 128, "%s", name);
+            snprintf(c->syms.enum_constants[pos].enum_tag, 128, "%s", tag ? tag : "");
             c->syms.enum_constants[pos].value = val;
             return;
         }
     }
     /* Should not reach here if grow works correctly */
     enum_const_table_grow(c);
-    zero_cc_register_enum_const(c, name, val);
+    zero_cc_register_enum_const_tagged(c, name, val, tag);
+}
+static inline void zero_cc_register_enum_const(ZeroCCCompiler *c, const char *name, int64_t val) {
+    zero_cc_register_enum_const_tagged(c, name, val, NULL);
 }
 
 static inline void enum_const_table_grow(ZeroCCCompiler *c) {
@@ -243,7 +249,7 @@ static inline void enum_const_table_grow(ZeroCCCompiler *c) {
     if (old_table) {
         for (size_t i = 0; i < old_cap; i++) {
             if (old_table[i].name[0] != '\0') {
-                zero_cc_register_enum_const(c, old_table[i].name, old_table[i].value);
+                zero_cc_register_enum_const_tagged(c, old_table[i].name, old_table[i].value, old_table[i].enum_tag);
             }
         }
         free(old_table);

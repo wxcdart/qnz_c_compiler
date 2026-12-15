@@ -515,6 +515,39 @@ def main():
             else:
                 check(f"dwarf-cross-{tgt}", rc == 0, err)
 
+        # 4a. Sprint 569 DWARF residuals: restrict/atomic-pointer member
+        # nesting, enum enumerator scoping + plain-enum unsigned choice,
+        # VLA upper bound expression.
+        res_src = os.path.join(tmp, "dwarf569.c")
+        with open(res_src, "w") as f:
+            f.write("struct S { int *restrict p; _Atomic int *q; int * _Atomic r; int a; };\n"
+                    "struct S s;\n"
+                    "enum E { EA = 1, EB = 2 };\n"
+                    "enum F { FA = 0, FB = 4000000000U };\n"
+                    "enum G { GA = -1, GB = 2 };\n"
+                    "enum E e; enum F ff; enum G g;\n"
+                    "int f(int n) { int vla[n]; vla[0] = n; return vla[0]; }\n"
+                    "int main(void) { return f(3) != 3; }\n")
+        res_obj = os.path.join(tmp, "dwarf569.o")
+        rc, out, err = run_zerocc(["-g", "-c", res_src, "-o", res_obj])
+        if rc == 0 and readelf:
+            pi = subprocess.run([readelf, "--debug-dump=info", res_obj],
+                                capture_output=True, text=True)
+            info = pi.stdout
+            check("dwarf569-restrict-member", "DW_TAG_restrict_type" in info, info[-2000:])
+            check("dwarf569-atomic-members",
+                  info.count("DW_TAG_atomic_type") >= 2 and "DW_AT_data_member_location: 16" in info,
+                  info[-2000:])
+            # Each enum DIE lists only its own enumerators: EA/EB, FA/FB, GA/GB
+            # appear exactly once each.
+            check("dwarf569-enum-scoping",
+                  all(info.count(": " + n + "\n") == 1 for n in ("EA", "EB", "FA", "FB", "GA", "GB")),
+                  info[-2000:])
+            check("dwarf569-vla-bound", "DW_AT_upper_bound" in info and "DW_OP_fbreg" in info,
+                  info[-2000:])
+        else:
+            check("dwarf569-compile", rc == 0, err)
+
         # 4b. DWARF 5 (-gdwarf-5) debug info tests
         d5_obj = os.path.join(tmp, "dwarf5_test.o")
         rc, out, err = run_zerocc(["-gdwarf-5", "-c", dwarf_src, "-o", d5_obj])

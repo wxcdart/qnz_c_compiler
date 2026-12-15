@@ -50,7 +50,7 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
                 snprintf(et.struct_name, sizeof(et.struct_name), "__anon_enum_%zu", c->anon_struct_seq++);
             }
             zc_enum_apply_underlying(&et, &und);
-            zero_cc_parse_enum_members(c, &und);
+            zero_cc_parse_enum_members(c, &und, et.struct_name);
             if (en_name[0] != '\0') {
                 zero_cc_register_enum(c, en_name, et);
             }
@@ -132,7 +132,7 @@ static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
             snprintf(et.struct_name, sizeof(et.struct_name), "__anon_enum_%zu", c->anon_struct_seq++);
         }
         zc_enum_apply_underlying(&et, &und);
-        zero_cc_parse_enum_members(c, &und);
+        zero_cc_parse_enum_members(c, &und, et.struct_name);
         if (en_name[0] != '\0') {
             zero_cc_register_enum(c, en_name, et);
         }

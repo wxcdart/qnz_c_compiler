@@ -2885,3 +2885,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `frontend-and-types.md`
 - Sprint 569: direct vector_size declarator supported
+
+## 2026-12-15 — Updated `dwarf-debug-info.md`
+- Sprint 569: DWARF residuals (restrict/atomic member nesting, enum scoping + unsigned choice, VLA upper bound)
