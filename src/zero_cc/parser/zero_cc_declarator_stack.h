@@ -472,6 +472,7 @@ static inline void zero_cc_parse_param_list(
             param_base = zero_cc_type_int64();
         }
         if (p_prefix_complex) {
+            zc_reject_complex_decimal(c, &param_base);
             param_base = zero_cc_type_complex(&param_base);
         }
         /* Suffix _Complex/_Atomic in either order (Sprint 522). */
@@ -481,6 +482,7 @@ static inline void zero_cc_parse_param_list(
                 zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val)))) {
             if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) param_is_atomic = true;
             else if (!p_prefix_complex && !p_suffix_complex && !param_base.is_complex) {
+                zc_reject_complex_decimal(c, &param_base);
                 param_base = zero_cc_type_complex(&param_base); p_suffix_complex = true;
             }
             c->lex.token_pos++;
@@ -1585,6 +1587,7 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
             else if (pt.tag == TYPE_INT64) pt.tag = TYPE_UINT64;
         }
         if (p_prefix_complex && !zero_cc_type_is_complex(&pt)) {
+            zc_reject_complex_decimal(c, &pt);
             pt = zero_cc_type_complex(&pt);
         }
     }

@@ -376,6 +376,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
              * (GNU); the next token is the function declarator. */
             cx_inner = zero_cc_type_double();
         }
+        zc_reject_complex_decimal(c, &cx_inner);
         fn_ret_type = zero_cc_type_complex(&cx_inner);
     } else if (c->lex.tokens[c->lex.token_pos].type == TK_TYPEOF || c->lex.tokens[c->lex.token_pos].type == TK_TYPEOF_UNQUAL) {
         fn_ret_type = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
@@ -539,6 +540,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val) &&
         !fn_ret_type.is_complex) {
         c->lex.token_pos++;
+        zc_reject_complex_decimal(c, &fn_ret_type);
         fn_ret_type = zero_cc_type_complex(&fn_ret_type);
     }
     /* Skip _Noreturn that may appear after return type */

@@ -1489,6 +1489,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * `__real__ u.ci` REJECTed as "applied to a non-complex value"
              * (c-torture compile/pr42196-1..4).  The pointer/array forms
              * keep the pointer or array of complex element. */
+            if (member_is_complex && member_decimal) {
+                diag_report_error_at_token(c, "both 'complex' and '_Decimal%d' in declaration specifiers", member_decimal);
+            }
             bool member_cx_scalar = member_is_complex && !is_ptr &&
                 (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW || mt == TK_INT ||
                  mt == TK_SIGNED || mt == TK_UNSIGNED || mt == TK_SHORT ||

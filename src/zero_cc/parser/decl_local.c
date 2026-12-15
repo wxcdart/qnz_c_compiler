@@ -398,6 +398,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 cx_inner = zero_cc_type_double();
             }
             if (cx_inner.is_atomic) is_atomic = true; /* `_Complex _Atomic double` */
+            zc_reject_complex_decimal(c, &cx_inner);
             typeof_base_type_early = zero_cc_type_complex(&cx_inner);
         } else if (!implicit_int_local) {
             c->lex.token_pos++;
@@ -706,6 +707,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     base_ret = zero_cc_type_long_double();
                 }
                 if (suffix_complex && !zero_cc_type_is_complex(&base_ret)) {
+                    zc_reject_complex_decimal(c, &base_ret);
                     base_ret = zero_cc_type_complex(&base_ret);
                 }
                 if (decl_is_signed && base_ret.is_plain_char) {
@@ -1412,6 +1414,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     base_decl = zero_cc_type_long_double();
                 }
                 if (suffix_complex && !zero_cc_type_is_complex(&base_decl)) {
+                    zc_reject_complex_decimal(c, &base_decl);
                     base_decl = zero_cc_type_complex(&base_decl);
                 }
                 if (decl_is_signed && base_decl.is_plain_char) {
@@ -1724,6 +1727,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     /* C99 6.7.2.3 suffix complex applies to every
                      * comma declarator: `double _Complex a, b;`. */
                     if (suffix_complex && !zero_cc_type_is_complex(&next_base)) {
+                        zc_reject_complex_decimal(c, &next_base);
                         next_base = zero_cc_type_complex(&next_base);
                     }
                     if (decl_is_signed && next_base.is_plain_char) {

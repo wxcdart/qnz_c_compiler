@@ -40,6 +40,17 @@ static inline ZeroCCType zero_cc_type_apply_mode(ZeroCCType ty, size_t mode_byte
         default: return ty; /* TI and unknown: leave as-is */
     }
 }
+
+/* Sprint 569: gcc rejects `_Complex _DecimalN` ("both 'complex' and
+ * '_Decimal64' in declaration specifiers"); zerocc accepted it and
+ * built a complex type over a decimal element. Call before wrapping
+ * a parsed element type in _Complex. */
+static inline void zc_reject_complex_decimal(ZeroCCCompiler *c, const ZeroCCType *elem) {
+    if (elem && elem->is_decimal && !elem->is_complex) {
+        diag_report_error_at_token(c, "both 'complex' and '_Decimal%d' in declaration specifiers",
+                                   elem->size <= 4 ? 32 : elem->size <= 8 ? 64 : 128);
+    }
+}
 bool zero_cc_tok_is_type_start(ZeroCCCompiler *c, size_t pos);
 
 static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos);
@@ -1371,6 +1382,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
             ZeroCCType inner = zero_cc_token_is_complex_inner_base(c, *pos)
                 ? zero_cc_parse_type_name_at_pos(c, pos)
                 : zero_cc_type_double();
+            zc_reject_complex_decimal(c, &inner);
             ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; return cx;
         }
         ZeroCCType *tdef = zero_cc_find_typedef(c, name);
@@ -1552,6 +1564,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
         zero_cc_tok_is_complex_spec(c->lex.tokens[*pos].str_val) &&
         !ty.is_complex) {
         (*pos)++;
+        zc_reject_complex_decimal(c, &ty);
         ty = zero_cc_type_complex(&ty);
     }
     {
@@ -1712,6 +1725,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
             ZeroCCType inner = zero_cc_token_is_complex_inner_base(c, c->lex.token_pos)
                 ? zero_cc_parse_type_name(c)
                 : zero_cc_type_double();
+            zc_reject_complex_decimal(c, &inner);
             ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; return cx;
         }
         ZeroCCType *tdef = zero_cc_find_typedef(c, name);
@@ -1891,6 +1905,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
         zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val) &&
         !ty.is_complex) {
         c->lex.token_pos++;
+        zc_reject_complex_decimal(c, &ty);
         ty = zero_cc_type_complex(&ty);
     }
     /* Qualifiers trailing base specifier (`T const *`, `struct S volatile *`). */

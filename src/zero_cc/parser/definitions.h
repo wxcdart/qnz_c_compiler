@@ -758,6 +758,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         /* C99 6.7.2.3 prefix complex: `typedef _Complex double C;` */
         c->lex.token_pos++;
         ZeroCCType inner = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+        zc_reject_complex_decimal(c, &inner);
         ttype = zero_cc_type_complex(&inner);
     }
     else if (t == TK_INT) { c->lex.token_pos++; ttype = zero_cc_type_int(); }  /* signedness applied below */
@@ -947,6 +948,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val) &&
         !ttype.is_complex) {
         c->lex.token_pos++;
+        zc_reject_complex_decimal(c, &ttype);
         ttype = zero_cc_type_complex(&ttype);
     }
     if (align_attr_val > 0 && align_attr_val > ttype.align) {
