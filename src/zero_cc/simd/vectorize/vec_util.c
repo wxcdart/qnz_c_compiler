@@ -562,6 +562,23 @@ bool acc_operand_is_plain(ZeroCCCompiler *c, int start, int pos,
     }
 }
 
+/* Reused temps may now hold arithmetic results. Match the reaching load,
+ * not its numeric temp ID; a single value-forwarding op is supported. */
+static bool reduction_operand_from_load(ZeroCCCompiler *c, int start, int use,
+                                        const uint8_t *skip_mask, uint32_t temp,
+                                        int load_idx) {
+    if (!zc_temp_is_user(temp)) return false;
+    int def = find_def_backward_in_loop(c, start, use, skip_mask, temp);
+    if (def == load_idx) return true;
+    if (def <= load_idx) return false;
+    const Instr *i = ir_get(c, def);
+    if (!i || (i->op != OP_SEXT32 && i->op != OP_ZEXT32 &&
+               i->op != OP_MOV_REG && i->op != OP_CVTSS2SD)) return false;
+    uint32_t src = i->temp_src1 != TEMP_NONE ? i->temp_src1 : i->temp_dest;
+    return zc_temp_is_user(src) &&
+           find_def_backward_in_loop(c, start, def, skip_mask, src) == load_idx;
+}
+
 bool detect_loop_reduction(
     ZeroCCCompiler *c,
     int start, int end,
@@ -628,10 +645,7 @@ bool detect_loop_reduction(
 
     if (arr_load_count != 1 || arr_load_idx < 0) { ZC_VEC_REFUSE("reduction: not exactly one array load"); return false; }
 
-    Instr *arr_ins = ir_get(c, arr_load_idx);
-    uint32_t arr_dest = arr_ins->temp_dest;
-
-    /* 2. Find reduction arithmetic instruction that uses arr_dest */
+    /* 2. Find reduction arithmetic that consumes the indexed load. */
     int red_arith_idx = -1;
     int red_op = 0;
     uint32_t acc_in_temp = TEMP_NONE;
@@ -643,30 +657,10 @@ bool detect_loop_reduction(
         if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
 
         if (ins->op == OP_ADD || ins->op == OP_FADD) {
-            bool src1_matches = (ins->temp_src1 == arr_dest);
-            bool src2_matches = (ins->temp_src2 == arr_dest);
-
-            /* Also check if temp was cast/extended from arr_dest */
-            if (!src1_matches && zc_temp_is_user(ins->temp_src1)) {
-                int def1 = find_def_backward_in_loop(c, start, i, skip_mask, ins->temp_src1);
-                if (def1 >= 0) {
-                    Instr *d1 = ir_get(c, def1);
-                    if (d1 && (d1->op == OP_SEXT32 || d1->op == OP_ZEXT32 || d1->op == OP_MOV_REG || d1->op == OP_CVTSS2SD)) {
-                        uint32_t s = (d1->temp_src1 != TEMP_NONE) ? d1->temp_src1 : d1->temp_dest;
-                        if (s == arr_dest) src1_matches = true;
-                    }
-                }
-            }
-            if (!src2_matches && zc_temp_is_user(ins->temp_src2)) {
-                int def2 = find_def_backward_in_loop(c, start, i, skip_mask, ins->temp_src2);
-                if (def2 >= 0) {
-                    Instr *d2 = ir_get(c, def2);
-                    if (d2 && (d2->op == OP_SEXT32 || d2->op == OP_ZEXT32 || d2->op == OP_MOV_REG || d2->op == OP_CVTSS2SD)) {
-                        uint32_t s = (d2->temp_src1 != TEMP_NONE) ? d2->temp_src1 : d2->temp_dest;
-                        if (s == arr_dest) src2_matches = true;
-                    }
-                }
-            }
+            bool src1_matches = reduction_operand_from_load(
+                c, start, i, skip_mask, ins->temp_src1, arr_load_idx);
+            bool src2_matches = reduction_operand_from_load(
+                c, start, i, skip_mask, ins->temp_src2, arr_load_idx);
 
             if (src1_matches || src2_matches) {
                 red_arith_idx = i;

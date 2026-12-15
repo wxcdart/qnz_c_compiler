@@ -6,6 +6,8 @@
 
 - Sprint 593: publish the AArch64 target sysroot as a separate, checksummed companion to the x86-64 host package. Its vendored musl provides math from `libc.a`; `libm.a` is empty. Instead of shipping `libgcc.a`, compile ZeroCC's existing binary128 and complex helpers with the producer's AArch64 ABI and put them in `libzerort.a`. The installed-package gate exercises all 12 NEON cases and four floating `printf` controls in a clean consumer; GNU cross-link interop remains separate.
 - Sprint 591: triaged the reported -O2 atomic-complex isa-qemu mismatch; root was the AArch32 MOVW/MOVT literal-relocation carry fixed by Sprint 589, not atomic lowering. Fixture verified correct on all five ISAs at -O0..-O3 (raw) and both twins via emitter-diff; no code change.
+- Sprint 595: require the -O3 reduction matcher to trace the add operand to the indexed load. A reused temp holding the rounded product in a weighted sum is no longer mistaken for the original array element. The existing `s18_vec256` and `s19_vec512` ABI fixtures cover the weighted sums.
+
 - Sprint 594: use the reference GCC selected by `abi_interop.py --gcc` for static links as well as object builds, so the chosen toolchain also supplies the runtime helpers.
 
 - Sprint 592: place floating complex, 8/16-byte vector and flat homogeneous float/double struct arguments as aligned AArch32 VFP groups in supported fixed prototypes. Both emitters and the callee agree on lane back-fill and stack overflow. Half precision, variadic calls and other unsupported signatures retain their prior paths. Split-TU GCC coverage in `test/abi_interop/aarch32/vfp_groups/`.

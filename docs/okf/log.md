@@ -16,6 +16,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-15: Sprint 595 reduction operand reaching definitions
+- `detect_loop_reduction` checks that the indexed load reaches the add operand directly or through one supported forwarding instruction. A reused temp is not proof of data flow. The existing vec256 and vec512 ABI fixtures exercise the weighted sums at `-O3`.
+
 ## 2026-12-15: Sprint 594 ABI interop reference driver
 - The explicit `--gcc` reference driver now compiles every GCC object and links every control and mixed executable. Fixture selection and skip policy are unchanged.
 
