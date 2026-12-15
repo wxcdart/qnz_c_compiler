@@ -11,14 +11,15 @@ static uint32_t a32_up(uint32_t v, uint32_t a) { return (v + a - 1) & ~(a - 1); 
  * A float takes the lowest free single (back-filling a half left over by an
  * earlier double), a double the lowest free aligned pair. Once any floating
  * argument lands on the stack no later one may use a VFP register. */
-static int a32_take_s(uint32_t *svfp) {
-    for (int i = 0; i < 16; i++)
-        if (!(*svfp & (1u << i))) { *svfp |= 1u << i; return i; }
-    return -1;
-}
-static int a32_take_d(uint32_t *svfp) {
-    for (int i = 0; i < 16; i += 2)
-        if (!(*svfp & (3u << i))) { *svfp |= 3u << i; return i / 2; }
+int abi32_a32_take_vfp(uint32_t *used, unsigned lanes, unsigned align) {
+    uint32_t mask = (1u << lanes) - 1;
+    for (unsigned r = 0; r + lanes <= 16; r += align) {
+        if (!(*used & (mask << r))) {
+            *used |= mask << r;
+            return (int)r;
+        }
+    }
+    *used = 0xffff;
     return -1;
 }
 
@@ -70,10 +71,11 @@ int abi32_assign(Abi32Isa isa, const Abi32Arg *args, int n, int variadic,
         Abi32Class cls = args[i].cls;
         if (cls == ABI32_FP32 || cls == ABI32_FP64) {
             if (vfp_open) {
-                int r = cls == ABI32_FP32 ? a32_take_s(&svfp) : a32_take_d(&svfp);
+                unsigned lanes = cls == ABI32_FP32 ? 1 : 2;
+                int r = abi32_a32_take_vfp(&svfp, lanes, lanes);
                 if (r >= 0) {
                     l->kind = cls == ABI32_FP32 ? ABI32_LOC_VFP_S : ABI32_LOC_VFP_D;
-                    l->first = r;
+                    l->first = r / (int)lanes;
                     continue;
                 }
                 /* VFP registers are full: this one goes to the stack, and no

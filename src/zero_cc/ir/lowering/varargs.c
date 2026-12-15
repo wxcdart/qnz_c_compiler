@@ -52,8 +52,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
              * so named arguments in s8..s15 do not push the overflow
              * base, and stacked plain arguments count their real word
              * slots (float 1, double an aligned pair). */
-            Abi32Class a32_seq[ZC_A32_VFP_MAX];
-            int a32_seq_count = 0;
+            uint32_t a32_used = 0;
             bool a32_plain = c->tgt.isa == ISA_AARCH32 && !fn->is_nested;
             for (size_t p = 0; p < fn->param_count && p < c->loc.count; p++) {
                 ZeroCCSym *ps = &c->loc.syms[p];
@@ -125,16 +124,9 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
                 } else if (pfp && a32_plain &&
-                           (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) &&
-                           a32_seq_count < ZC_A32_VFP_MAX) {
-                    Abi32Arg aa[ZC_A32_VFP_MAX];
-                    Abi32Assign as;
-                    for (int k = 0; k < a32_seq_count; k++)
-                        aa[k] = (Abi32Arg){ a32_seq[k], 0, 0 };
-                    aa[a32_seq_count] = (Abi32Arg){
-                        ps->type.tag == TYPE_FLOAT ? ABI32_FP32 : ABI32_FP64, 0, 0 };
-                    if (abi32_assign(ABI32_ISA_AARCH32, aa, a32_seq_count + 1, 0, 0, &as) == 0 &&
-                        as.locs[a32_seq_count].kind == ABI32_LOC_STACK) {
+                           (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE)) {
+                    unsigned lanes = ps->type.tag == TYPE_FLOAT ? 1 : 2;
+                    if (abi32_a32_take_vfp(&a32_used, lanes, lanes) < 0) {
                         if (ps->type.tag == TYPE_FLOAT) {
                             stack_named++;
                         } else {
@@ -144,8 +136,6 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     } else if (fp_idx < fp_regs) {
                         fp_idx++;
                     }
-                    a32_seq[a32_seq_count] = aa[a32_seq_count].cls;
-                    a32_seq_count++;
                 } else if (pfp) {
                     if (fp_idx < fp_regs) {
                         fp_idx++;

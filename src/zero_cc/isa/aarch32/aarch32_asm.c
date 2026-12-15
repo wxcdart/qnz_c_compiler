@@ -620,7 +620,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
      * callee already lives there: use lr instead (saved in the
      * prologue of any function that makes a call). Sprint 569:
      * 69_v128_cmp_unsigned text twin branched to an argument. */
-    const char *spill_scratch = (!func_name && indirect_temp >= 0) ? "lr" : "r12";
+    int spill_reg = (!func_name && indirect_temp >= 0) ? 14 : 12;
+    const char *spill_scratch = aarch32_get_hw_reg_name(spill_reg);
 
     /* Stack args (from stack_pos): integer args beyond r0..r3 AND FP args
      * beyond d0..d7, in original argument order.
@@ -653,9 +654,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
                          * 8 bytes via r12 (phys_reg is meaningless). */
                         int32_t off = spill_base_offset + (sp + 1) * 8;
                         for (int w = 0; w < 2; w++) {
-                            fprintf(out, "\tldr\t%s, [%s, #%d]\n", spill_scratch,
-                                    BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
-                                    (int)zero_cc_frame_disp_at(c, -off + w * 4, stack_alloc));
+                            aarch32_emit_load_asm(c, spill_reg, zero_cc_frame_base_reg(c),
+                                                  zero_cc_frame_disp_at(c, -off + w * 4, stack_alloc), out);
                             fprintf(out, "\tstr\t%s, [sp, #%d]\n", spill_scratch, pos * 4 + w * 4);
                         }
                     } else {
@@ -666,9 +666,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
                     int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
                     if (sp >= 0) {
                         int32_t off = spill_base_offset + (sp + 1) * 8;
-                        fprintf(out, "\tldr\t%s, [%s, #%d]\n", spill_scratch,
-                                BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
-                                (int)zero_cc_frame_disp_at(c, -off, stack_alloc));
+                        aarch32_emit_load_asm(c, spill_reg, zero_cc_frame_base_reg(c),
+                                              zero_cc_frame_disp_at(c, -off, stack_alloc), out);
                         fprintf(out, "\tstr\t%s, [sp, #%d]\n", spill_scratch, pos * 4);
                     } else {
                         int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
@@ -687,9 +686,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
                 int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_arg_temps[a]);
                 if (sp >= 0) {
                     int32_t off = spill_base_offset + (sp + 1) * 8;
-                    fprintf(out, "\tldr\t%s, [%s, #%d]\n", spill_scratch,
-                            BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
-                            (int)zero_cc_frame_disp_at(c, -off, stack_alloc));
+                    aarch32_emit_load_asm(c, spill_reg, zero_cc_frame_base_reg(c),
+                                          zero_cc_frame_disp_at(c, -off, stack_alloc), out);
                     fprintf(out, "\tstr\t%s, [sp, #%d]\n", spill_scratch, (a - 4) * 4);
                 } else {
                     int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, int_arg_temps[a]);
@@ -770,9 +768,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_reg_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                fprintf(out, "\tldr\t%s, [%s, #%d]\n", spill_scratch,
-                        BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
-                        (int)zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes));
+                aarch32_emit_load_asm(c, spill_reg, zero_cc_frame_base_reg(c),
+                                      zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes), out);
                 fprintf(out, "\tstr\t%s, [sp, #%d]\n", spill_scratch, a * 4);
             } else {
                 fprintf(out, "\tstr\t%s, [sp, #%d]\n", BE(c)->core.get_hw_reg_name(int_src_regs[a]), a * 4);

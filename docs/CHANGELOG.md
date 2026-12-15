@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 590: stream AArch32 named scalar VFP placement and stack accounting without the 64-argument prescan cutoff. The 16-entry register metadata stays unchanged; only s0–s15 can hold register arguments. Use the wide-offset load helper for text-emitted argument spills. Split-TU GCC coverage in `test/abi_interop/aarch32/fp_tail/`.
+
 - Sprint 589: resolve ARM-state raw `.rodata` MOVW/MOVT pairs against exact local symbols with zero embedded and explicit addends. GNU ARM linking preserves the carry across a 64 KiB boundary, and ZeroCC’s own linker no longer mistakes an odd data symbol for a Thumb function. Atomic lowering and the original fixture are unchanged. Regression: `test/abi_interop/aarch32/rodata_carry.c`.
 
 - Sprint 587: pass named RV64 LP64D `float` and `double` arguments beyond `fa0`–`fa7` in the next free `a` register, then in one 8-byte stack slot. Mirror the placement in parameter saves and `va_start`; keep anonymous arguments on the existing integer path. Requires Sprint 586 for register singles. The split-TU GCC test uses `tools/verify/rv64_float_abi.py --overflow` and covers fixed, variadic and indirect calls.

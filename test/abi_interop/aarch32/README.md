@@ -27,3 +27,13 @@ Expected exit status: zero at each optimization level. The same source can
 be built with GCC or ZeroCC `-S` plus GNU as as a control. The original
 `test/isa_qemu/70_atomic_complex128.c` still exercises compound, plain and
 generic atomic behavior as before.
+
+## Long named floating-point argument lists
+
+`fp_tail/caller.c` and `fp_tail/callee.c` check 65 and 192 named floats
+and 72 named doubles, with an integer argument after each list. Compile
+one translation unit with ZeroCC (`--target aarch32 -c`) and the other
+with armhf GCC (`-c`); link both objects using armhf GCC `-static` and
+run with `qemu-arm-static`. Repeat with the compiler roles reversed, with
+ZeroCC `-S` followed by armhf GCC `-c`, and at `-O0` through `-O3`.
+Every combination should exit zero.

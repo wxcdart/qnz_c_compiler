@@ -2697,8 +2697,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * keeps the legacy placement both sides already agree on. */
             bool a32_fp_plain = c->tgt.isa == ISA_AARCH32 && eff_param_count > 0 &&
                                 !(callee_fn && callee_fn->is_nested);
-            Abi32Class a32_fp_seq[ZC_A32_VFP_MAX];
-            int a32_fp_seq_count = 0, a32_fp_table_expect = 0;
+            uint32_t a32_fp_used = 0;
+            int a32_fp_table_expect = 0;
             if (a32_fp_plain) {
                 for (int pi = 0; pi < eff_param_count; pi++) {
                     const ZeroCCType *pt = &eff_params[pi];
@@ -3220,21 +3220,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         param_idx >= 1 && param_idx <= eff_param_count &&
                         (eff_params[param_idx - 1].tag == TYPE_FLOAT ||
                          eff_params[param_idx - 1].tag == TYPE_DOUBLE) &&
-                        a32_fp_seq_count < ZC_A32_VFP_MAX &&
                         int_arg_idx + fp_arg_idx <= IR_CALL_MAX_ARGS - 2;
                     if (a32_plain_arg && fp_arg_idx != a32_fp_table_expect)
                         a32_plain_arg = false;  /* another FP entry intervened */
                     if (a32_plain_arg) {
-                        Abi32Arg aa[ZC_A32_VFP_MAX];
-                        Abi32Assign as;
-                        for (int k = 0; k < a32_fp_seq_count; k++)
-                            aa[k] = (Abi32Arg){ a32_fp_seq[k], 0, 0 };
-                        aa[a32_fp_seq_count] = (Abi32Arg){
-                            eff_params[param_idx - 1].tag == TYPE_FLOAT ? ABI32_FP32 : ABI32_FP64, 0, 0 };
-                        if (abi32_assign(ABI32_ISA_AARCH32, aa, a32_fp_seq_count + 1, 0, 0, &as) != 0)
-                            a32_plain_arg = false;
-                        else if (as.locs[a32_fp_seq_count].kind == ABI32_LOC_STACK) {
-                            if (aa[a32_fp_seq_count].cls == ABI32_FP32)
+                        unsigned lanes = abi_float_arg ? 1 : 2;
+                        int lane = abi32_a32_take_vfp(&a32_fp_used, lanes, lanes);
+                        if (lane < 0) {
+                            if (abi_float_arg)
                                 zc_ilp32_call_spill_float(c, temp, 0, &gp_stream, &stack_arg_count,
                                                           &int_arg_idx, int_spill_offsets,
                                                           int_spill_stack_pos);
@@ -3245,13 +3238,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             fp_stream++;
                         } else {
                             zc_call_spill_fp(c, temp, abi_float_arg, false, &fp_arg_idx,
-                                             &fp_stream, ZC_A32_VFP_MAX, &stack_arg_count,
+                                             &fp_stream, 16, &stack_arg_count,
                                              fp_spill_offsets, fp_spill_stack_pos);
                             a32_fp_table_expect = fp_arg_idx;
-                        }
-                        if (a32_plain_arg) {
-                            a32_fp_seq[a32_fp_seq_count] = aa[a32_fp_seq_count].cls;
-                            a32_fp_seq_count++;
                         }
                     }
                     if (!a32_plain_arg) {

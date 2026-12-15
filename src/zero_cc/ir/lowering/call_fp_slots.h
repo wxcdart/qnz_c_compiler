@@ -115,15 +115,15 @@ static inline void zc_ilp32_call_spill_double(ZeroCCCompiler *c, int temp, int g
  * overflow path even when a later non-plain parameter breaks the plain
  * sequence. Nested functions keep the legacy 8-slot window: their caller
  * side does not route plain arguments through this placement. */
-#define ZC_A32_VFP_MAX 64
+#define ZC_A32_VFP_MAX ZERO_CC_MAX_PARAMS
 static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn,
                                    int vfp[ZC_A32_VFP_MAX],
                                    bool *use_vfp, bool *double_window) {
     if (c->tgt.isa != ISA_AARCH32) return;
     for (int k = 0; k < ZC_A32_VFP_MAX; k++) vfp[k] = -2;
-    Abi32Arg aa[ZC_A32_VFP_MAX];
+    uint32_t used = 0;
     int nfp = 0;
-    bool plain = true;
+    bool plain = true, leading_doubles = true;
     int cap = fn->is_nested ? 8 : ZC_A32_VFP_MAX;
     for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
         ZeroCCSym *ps = &c->loc.syms[p];
@@ -137,23 +137,14 @@ static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn,
         }
         if (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) {
             if (nfp >= cap) { plain = false; break; }
-            aa[nfp++] = (Abi32Arg){ ps->type.tag == TYPE_FLOAT ? ABI32_FP32 : ABI32_FP64, 0, 0 };
+            bool single = ps->type.tag == TYPE_FLOAT;
+            int lane = abi32_a32_take_vfp(&used, single ? 1 : 2, single ? 1 : 2);
+            if (nfp < 8 && single) leading_doubles = false;
+            vfp[nfp++] = lane < 0 ? -1 : single ? 64 + lane : lane / 2;
         }
     }
-    *double_window = nfp == 8;
-    if (*double_window) {
-        for (int k = 0; k < 8; k++)
-            if (aa[k].cls != ABI32_FP64) *double_window = false;
-    }
-    if (plain && nfp > 0) {
-        Abi32Assign as;
-        if (abi32_assign(ABI32_ISA_AARCH32, aa, nfp, 0, 0, &as) == 0) {
-            *use_vfp = true;
-            for (int k = 0; k < nfp; k++)
-                vfp[k] = as.locs[k].kind == ABI32_LOC_VFP_S ? 64 + as.locs[k].first
-                           : as.locs[k].kind == ABI32_LOC_VFP_D ? as.locs[k].first : -1;
-        }
-    }
+    *double_window = nfp == 8 && leading_doubles;
+    *use_vfp = plain && nfp > 0;
 }
 
 #endif

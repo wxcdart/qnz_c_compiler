@@ -720,9 +720,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         const ZeroCCType *ld_param_type[64];
         int32_t ld_param_off[64];
         int ld_param_count = 0;
-        int32_t fpstack_src_off[64];
-        int32_t fpstack_dst_off[64];
-        uint8_t fpstack_is_flt[64];
+        int32_t fpstack_src_off[ZERO_CC_MAX_PARAMS];
+        int32_t fpstack_dst_off[ZERO_CC_MAX_PARAMS];
+        uint8_t fpstack_is_flt[ZERO_CC_MAX_PARAMS];
         int fpstack_copy_count = 0;
         if (uses_sret) {
             if (!zc_target_traits(c)->sret_consumes_arg0) {
@@ -1166,7 +1166,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * in one 4-byte slot, a double in an 8-aligned pair.
                  * Deferred like the other caller-stack FP copies. */
                 if (sym->type.tag == TYPE_FLOAT) {
-                    if (fpstack_copy_count < 64) {
+                    if (fpstack_copy_count < ZERO_CC_MAX_PARAMS) {
                         fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 4 * stack_idx;
                         fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
                         fpstack_is_flt[fpstack_copy_count++] = 1;
@@ -1174,7 +1174,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     stack_idx++;
                 } else {
                     if (stack_idx & 1) stack_idx++;
-                    if (fpstack_copy_count < 64) {
+                    if (fpstack_copy_count < ZERO_CC_MAX_PARAMS) {
                         fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 4 * stack_idx;
                         fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
                         fpstack_is_flt[fpstack_copy_count++] = 0;

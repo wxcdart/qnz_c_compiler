@@ -57,6 +57,10 @@ typedef struct {
     int      ncore_used;  /* core argument registers consumed                */
 } Abi32Assign;
 
+/* Reserve consecutive aligned S lanes, or return -1 and close VFP.
+ * Start with used == 0. Stack positions are tracked independently. */
+int abi32_a32_take_vfp(uint32_t *used, unsigned lanes, unsigned align);
+
 /* Assign every argument. 'variadic' makes floating arguments travel as core
  * integers (FP32 as one word, FP64 as an INT64), as both ABIs require for the
  * variable part of a call; pass it per call, for all arguments, on aarch32.
