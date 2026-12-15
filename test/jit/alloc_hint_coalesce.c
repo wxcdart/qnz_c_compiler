@@ -13,8 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-__attribute__((noinline)) long scan(const char *s, int n, int sep) {
-    long w = 0, h = 5381;
+__attribute__((noinline)) unsigned long scan(const char *s, int n, int sep) {
+    /* The hash intentionally wraps at the machine-word width. */
+    unsigned long w = 0, h = 5381;
     int in = 0;
     for (int i = 0; i < n; i++) {
         char c = s[i];
@@ -60,11 +61,13 @@ int main(void) {
     int ok = 1;
     int N = 1 << 16;
     char *s = malloc(N);
+    if (!s) return 1;
     for (int i = 0; i < N; i++) s[i] = (i % 11 == 0) ? ' ' : 'a' + i % 26;
-    long t = 0;
+    unsigned long t = 0;
     for (int r = 0; r < 8; r++) t += scan(s, N, ' ' + (r & 1));
+    free(s);
     /* Expected values computed with host gcc -O2. */
-    if (t != 5603765237648822724L) { printf("scan=%ld\n", t); ok = 0; }
+    if (t != 5603765237648822724UL) { printf("scan=%lu\n", t); ok = 0; }
     if (bump(1, 10) != 88573) { printf("bump=%ld\n", bump(1, 10)); ok = 0; }
     if (sum6(1, 2, 3, 4, 5, 6) != 91) { printf("sum6=%ld\n", sum6(1, 2, 3, 4, 5, 6)); ok = 0; }
     long p = pressure(1000);

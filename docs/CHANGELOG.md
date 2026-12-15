@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 552: define the word-width hash wrap in `alloc_hint_coalesce.c` and free its buffer. The original checksum and allocator assertions still run under stock GCC host sanitizers.
+
 - Sprint 562: non-x86 emitter diff gate (`make test-emitter-diff-cross`, per-PR in the CI cross job). `emitter_diff.py --isa aarch64 aarch32 riscv64 riscv32 --jobs 4` diffs raw MC output against the `-S` text twin (assembled by the cross gcc, linked by zerocc's own linker against the same zero_rt) over `test/isa_qemu/*.c` at -O0..-O3 under qemu-*-static: 1,040 tasks, ~2 min locally at --jobs 4, skips printed and counted by reason. First run: 158 divergences, all text-twin bugs, fixed in-sprint — FP call arguments moved sequentially on aarch64/riscv/aarch32 (now stack parallel moves; stack FP args stored first; spilled stack FP args copied from spill slots), aarch32 `fcmpd` missing `vmrs apsr_nzcv, fpscr`, riscv32 double parameters saved with `fsw`, aarch64 signed narrow extend in W-form zeroing bits 63:32, aarch32 width-4 extend emitting nothing, aarch32 setjmp/label/indirect-jump/nonlocal-goto emitting x86 syntax, aarch32 VFP spill loads past the +/-1020 offset range. Final: 1,000 same, 0 differ, 40 skipped (16 header `isa-skip:`, 24 explicit known-text-gap: nested-function bodies not emitted by the text twin; aarch32 VFP float-backfill placement and `_Complex` va_arg marshalling, which need call-metadata widths in `emit_call_asm`).
 
 - Sprint 551: use GCC's generic floating-point atomic builtins in the glibc sanitizer path of `atomic_compound_rmw.c`. The fixture retains exchange, store, compare-exchange and load checks; ZeroCC's builtin path, the shared header and sanitizer policy are unchanged.
