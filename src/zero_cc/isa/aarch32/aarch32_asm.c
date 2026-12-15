@@ -543,7 +543,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
     int int_arg_idx = 0;
     int fp_arg_idx = 0;
     int indirect_temp = -1;
-    int int_src_regs[8];
+    int int_src_regs[4];
+    int int_reg_temps[4];
     int fp_arg_temps[8];
     int int_arg_temps[IR_CALL_MAX_ARGS];
     int total_int_count = 0;
@@ -562,7 +563,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
             fp_arg_temps[fp_arg_idx++] = temp;
         } else if (arg_is_fp == 0) {
             int_arg_temps[total_int_count++] = temp;
-            if (int_arg_idx < 4) {
+            if (int_arg_idx < 4 && (!stack_pos || stack_pos[i] == 255)) {
+                int_reg_temps[int_arg_idx] = temp;
                 int_src_regs[int_arg_idx++] = phys_reg;
             }
         }
@@ -625,7 +627,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
      * In AArch32 AAPCS, stack arguments are 4-byte aligned, but overall SP
      * must be 8-byte aligned at the call boundary. */
     int n_stack = 0;
-    int stack_pos_list[IR_CALL_MAX_ARGS] = {0};
+    int stack_pos_list[IR_CALL_MAX_ARGS];
+    for (int i = 0; i < IR_CALL_MAX_ARGS; i++) stack_pos_list[i] = -1;
     for (int i = 0; i < arg_count && i < IR_CALL_MAX_ARGS; i++) {
         int arg_pos = stack_pos ? stack_pos[i] : 255;
         if (arg_pos < 255 && arg_pos < IR_CALL_MAX_ARGS) {
@@ -641,6 +644,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
             fprintf(out, "\tsub\tsp, sp, #%d\n", stack_alloc);
             for (int pos = 0; pos < n_stack; pos++) {
                 int i = stack_pos_list[pos];
+                if (i < 0) continue; /* alignment gap */
                 int arg_is_fp = is_fp ? is_fp[i] : 0;
                 if (arg_is_fp == 1) {
                     int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
@@ -760,7 +764,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
         int alloc_bytes = ((int_arg_idx * 4) + 7) & ~7;
         fprintf(out, "\tsub\tsp, sp, #%d\n", alloc_bytes);
         for (int a = 0; a < int_arg_idx; a++) {
-            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_arg_temps[a]);
+            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_reg_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
                 fprintf(out, "\tldr\t%s, [%s, #%d]\n", spill_scratch,

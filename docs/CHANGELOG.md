@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 575: preserve both words of named double arguments after eight double register arguments on AArch32 and RV32. AArch32 uses aligned stack slots; RV32 uses the remaining integer argument registers, splitting to or falling back to the stack as needed. Fixes the raw and assembly paths without changing variadic lowering or RV32 object flags.
+
 - Sprint 569 (gate-found on rebase): aarch32 `-S` indirect calls no longer branch to an argument. `aarch32_emit_call_asm` saved the callee in r12, then reused r12 as the spilled-argument reload scratch (stack args and the integer parallel move), so `blx r12` jumped to the last spilled argument whenever an indirect call had one (`69_v128_cmp_unsigned` text twin SIGILL at every opt level; raw twin correct). Spilled reloads now use lr as scratch for indirect calls (prologue-saved in any call-making function). Also decl_struct.c SIZ001 baseline 2554->2566 for combined 569+571 growth on rebase.
 
 - Sprint 573: preserve signaling NaNs when passing named scalar `long double` arguments at the x86-64 SysV boundary. The classifier, precision model, return and unnamed variadic paths are unchanged.

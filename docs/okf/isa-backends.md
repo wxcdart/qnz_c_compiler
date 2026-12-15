@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-15T12:55:22Z
+timestamp: 2026-12-15T14:05:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -105,6 +105,8 @@ Across target ISAs, structs exceeding 16 bytes return via an implicit caller-all
 - **AArch32** (Sprint 354): vectors over 8 bytes return by sret and pass by hidden pointer (structs keep the 16-byte limit); struct-init copies use 4-byte words; nested-function capture args past the GP register window ride the caller stack.
   - Sprint 355: by-value structs over 8 bytes on AArch32 also go by hidden pointer (`zero_cc_abi_agg_ref_threshold` is 8 for RV32 and AArch32). The old 9-16 byte register-copy path used 8-byte chunks and dropped words; this is a zerocc-internal convention, not the AAPCS register copy.
   - Sprint 356: on ILP32 an 8-byte integer initializer leaf (`long long a[2]={..}`, `v2di`) stores both words (`zc_store_i64_leaf32`; a plain store dropped the high word), and local aggregate zero-fill uses 4-byte stores (the 8-byte chunk wrote one word). Closes the last test-isa-qemu mismatches: 90/90.
+
+Named double overflow (Sprint 575): after eight double register arguments, AArch32 emits two words at an 8-byte-aligned caller stack offset. RV32 uses its remaining integer argument registers and can split across `a7` and the stack; with no register left it uses an aligned stack slot. The raw and text emitters receive the same word placement. This covers named scalar doubles, not the platform's variadic, aggregate, or mixed AArch32 VFP-window rules.
 
 ## Prologue & Epilogue Management
 

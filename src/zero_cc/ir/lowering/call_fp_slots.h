@@ -1,0 +1,87 @@
+/* Scalar floating-point argument slots shared by ABI lowering. */
+#ifndef ZERO_CC_CALL_FP_SLOTS_H
+#define ZERO_CC_CALL_FP_SLOTS_H
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi32.h"
+
+/* Narrow the internal double model for a float slot. AArch32 also
+ * records the width of each register slot for VFP lane back-filling. */
+static inline void zc_call_spill_fp(ZeroCCCompiler *c, int temp, bool f32, bool vararg,
+                                    int *fp_idx, int *fp_stream, int fp_cap, int *stack_count,
+                                    int32_t *offsets, uint8_t *positions) {
+    int i = (*fp_idx)++;
+    positions[i] = (*fp_stream)++ < fp_cap ? 255 : (uint8_t)((*stack_count)++);
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    offsets[i] = c->loc.stack_frame;
+    if (f32) {
+        int addr = zc_alloc_temp(c);
+        ir_emit_lea(c, addr, BE(c)->fp_reg, -offsets[i]);
+        ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)temp);
+    } else {
+        ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -offsets[i]);
+    }
+    if (c->tgt.isa == ISA_AARCH32 && *fp_stream <= fp_cap && !vararg)
+        offsets[i] |= (f32 ? ZC_FPSLOT_F32 : ZC_FPSLOT_F64) << 24;
+}
+
+/* Pass both XLEN words through the existing integer argument stream.
+ * AArch32 stacks both. RV32 first uses any remaining a-registers, so a
+ * named double can split between a7 and the first stack word. */
+static inline void zc_ilp32_call_spill_double(ZeroCCCompiler *c, int temp, int gp_cap,
+                                              int *gp_stream, int *stack_count, int *int_idx,
+                                              int32_t *offsets, uint8_t *positions) {
+    bool rv32 = c->tgt.isa == ISA_RISCV32;
+    if ((!rv32 || *gp_stream >= gp_cap) && (*stack_count & 1)) (*stack_count)++;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -slot);
+    for (int w = 0; w < 2; w++) {
+        bool in_gp = rv32 && *gp_stream < gp_cap;
+        int i = (*int_idx)++;
+        positions[i] = in_gp ? 255 : (uint8_t)((*stack_count)++);
+        offsets[i] = slot - 4 * w;
+        if (in_gp) (*gp_stream)++;
+    }
+}
+
+/* Use the same AAPCS-VFP lane allocation as the emitters. A signature
+ * with exactly eight leading double slots can use the ILP32 overflow path
+ * even when its later arguments exceed this pre-pass's register table. */
+static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn, int vfp[8],
+                                   bool *use_vfp, bool *double_window) {
+    if (c->tgt.isa != ISA_AARCH32) return;
+    Abi32Arg aa[8];
+    int nfp = 0;
+    bool plain = true;
+    for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
+        ZeroCCSym *ps = &c->loc.syms[p];
+        if (!ps->is_param) continue;
+        bool cb = (p < fn->nested_captured_count && fn->nested_capture_byref && fn->nested_capture_byref[p]);
+        if (cb) continue;
+        if (zero_cc_type_is_complex(&ps->type) || zero_cc_type_is_vector(&ps->type) ||
+            ps->type.is_float128 || zc_half_fp_abi(c, &ps->type) || zc_bf16_fp_abi(c, &ps->type)) {
+            plain = false; break;
+        }
+        if (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) {
+            if (nfp >= 8) { plain = false; break; }
+            aa[nfp++] = (Abi32Arg){ ps->type.tag == TYPE_FLOAT ? ABI32_FP32 : ABI32_FP64, 0, 0 };
+        }
+    }
+    *double_window = nfp == 8;
+    if (*double_window) {
+        for (int k = 0; k < 8; k++)
+            if (aa[k].cls != ABI32_FP64) *double_window = false;
+    }
+    if (plain && nfp > 0) {
+        Abi32Assign as;
+        if (abi32_assign(ABI32_ISA_AARCH32, aa, nfp, 0, 0, &as) == 0) {
+            *use_vfp = true;
+            for (int k = 0; k < nfp; k++)
+                vfp[k] = as.locs[k].kind == ABI32_LOC_VFP_S ? 64 + as.locs[k].first
+                           : as.locs[k].kind == ABI32_LOC_VFP_D ? as.locs[k].first : -1;
+        }
+    }
+}
+
+#endif

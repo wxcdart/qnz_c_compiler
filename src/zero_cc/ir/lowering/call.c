@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/x87_named_arg.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
@@ -3162,7 +3163,21 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         }
                     }
                 } else if (c->expr.is_float) {
-                    if (arg_is_wide_fp) {
+                    /* AArch32's eight double arguments fill all 16 s lanes.
+                     * Leave other VFP window shapes on their existing path. */
+                    bool a32_double_window = c->tgt.isa == ISA_AARCH32 && fp_arg_idx == 8;
+                    if (a32_double_window) {
+                        for (int f = 0; f < 8; f++)
+                            if ((fp_spill_offsets[f] >> 24) != ZC_FPSLOT_F64) a32_double_window = false;
+                    }
+                    if ((a32_double_window || c->tgt.isa == ISA_RISCV32) && fp_stream >= fp_regs_avail &&
+                        !is_callee_variadic && !(callee_fn && callee_fn->is_nested) &&
+                        !abi_float_arg && !arg_is_f32_va && !arg_is_long_double && !arg_is_wide_fp &&
+                        int_arg_idx + fp_arg_idx <= IR_CALL_MAX_ARGS - 2) {
+                        zc_ilp32_call_spill_double(c, temp, gp_regs_avail, &gp_stream, &stack_arg_count,
+                                                   &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
+                        fp_stream++;
+                    } else if (arg_is_wide_fp) {
                         /* __float128 / _Float128 / _Float64x: 16 bytes =
                          * 2 SSE eightbytes (xmmN:xmmN+1), matching gcc's
                          * System V ABI. ZeroCC's value model holds the
@@ -3191,34 +3206,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             fp_arg_idx++;
                         }
                     } else {
-                        /* Float argument: spill it to a stack slot via IR. The first
-                         * fp_regs_avail go into FP registers (stream order); the rest
-                         * are stack-passed in argument order (stack_pos) - the call
-                         * site pushes them from this same spill slot.
-                         * Sprint 115m: a non-variadic `float` parameter is
-                         * marshalled as a real 32-bit float (vstoress narrows the
-                         * model double into the low 4 bytes of the slot; the
-                         * preamble's 8-byte load puts the float pattern in the
-                         * low half of the register, the SysV float-arg form). */
-                        fp_spill_stack_pos[fp_arg_idx] =
-                            (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                        fp_stream++;
-                        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                        c->loc.stack_frame += 8;
-                        fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
-                        if ((abi_float_arg && !is_var_arg) || arg_is_f32_va) {
-                            int sa = zc_alloc_temp(c);
-                            ir_emit_lea(c, sa, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
-                            ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)temp);
-                        } else {
-                            ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE,
-                                           -fp_spill_offsets[fp_arg_idx]);
-                        }
-                        if (c->tgt.isa == ISA_AARCH32 && fp_stream <= fp_regs_avail && !is_var_arg) {
-                            bool f32 = (abi_float_arg && !is_var_arg) || arg_is_f32_va;
-                            fp_spill_offsets[fp_arg_idx] |= (f32 ? ZC_FPSLOT_F32 : ZC_FPSLOT_F64) << 24;
-                        }
-                        fp_arg_idx++;
+                        zc_call_spill_fp(c, temp, (abi_float_arg && !is_var_arg) || arg_is_f32_va,
+                                          is_var_arg, &fp_arg_idx, &fp_stream, fp_regs_avail,
+                                          &stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
                     }
                 } else {
                     lower_call_arg_by_value(c, arena, arg, arg_node, callee_fn, callee_is_ms_abi, eff_param_count, eff_params, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_callee_variadic, &mem_arg_range_count, &mem_arg_range_off, &mem_arg_range_pending, &mem_arg_range_pos, named_params, param_idx, &stack_arg_count, &temp);

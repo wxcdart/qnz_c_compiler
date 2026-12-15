@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-15T12:48:25Z
+timestamp: 2026-12-15T14:05:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2924,3 +2924,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 569: aarch32 text indirect-call r12 scratch clobber (gate-found on rebase)
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 575: preserve named double overflow words on AArch32 and RV32 in both emitters.
