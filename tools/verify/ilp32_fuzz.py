@@ -313,10 +313,11 @@ KINDS = {"expr": case_expr, "call": case_call, "varargs": case_varargs,
 
 def run(cmd, timeout=20, **kw):
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kw)
+        # Keep the differential comparison lossless, even for non-UTF-8 output.
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout, **kw)
         return p.returncode, p.stdout + p.stderr
     except subprocess.TimeoutExpired:
-        return 124, "timeout"
+        return 124, b"timeout"
 
 
 def one(args):
@@ -331,11 +332,11 @@ def one(args):
     env = dict(os.environ, ZC_RAW_AOT="1")
     rc, out = run([str(ZEROC), "--target", tgt, "-o", zc, str(c)], env=env)
     if rc != 0 or not os.path.exists(zc):
-        return (isa, kind, idx, "zc-compile", out[-300:], c)
+        return (isa, kind, idx, "zc-compile", out[-300:].decode("utf-8", errors="backslashreplace"), c)
     rc, out = run([ref, "-static", "-O1", "-fwrapv", "-ffp-contract=off",
                    "-w", "-o", rf, str(c)])
     if rc != 0:
-        return (isa, kind, idx, "ref-compile", out[-300:], c)
+        return (isa, kind, idx, "ref-compile", out[-300:].decode("utf-8", errors="backslashreplace"), c)
     rz, oz = run([qemu, zc])
     rr, orr = run([qemu, rf])
     if rr != 0 or rz != 0:

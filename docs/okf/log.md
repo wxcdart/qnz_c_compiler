@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-15T03:39:11Z
+timestamp: 2026-12-15T04:59:09Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2858,3 +2858,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `optimization-passes.md`
 - Sprint 550: Validate raw bool loads and store normalized local scalar initializers.
+
+## 2026-12-15 — Updated `build-and-verification.md`
+- Sprint 566: Keep ILP32 fuzz child output byte-exact for comparison.
