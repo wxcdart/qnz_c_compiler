@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Sprint 586: reload named RV64 register `float` arguments with `flw` in both emitters so LP64D callees get NaN-boxed singles. Added a split-TU GCC/ZeroCC regression (`tools/verify/rv64_float_abi.py`). ELF flags are unchanged. Mixed named float and double overflow into available integer registers remains a separate known gap in fixed and variadic calls.
+- Sprint 587: pass named RV64 LP64D `float` and `double` arguments beyond `fa0`–`fa7` in the next free `a` register, then in one 8-byte stack slot. Mirror the placement in parameter saves and `va_start`; keep anonymous arguments on the existing integer path. Requires Sprint 586 for register singles. The split-TU GCC test uses `tools/verify/rv64_float_abi.py --overflow` and covers fixed, variadic and indirect calls.
+
+- Sprint 586: reload named RV64 register `float` arguments with `flw` in both emitters so LP64D callees get NaN-boxed singles. Added a split-TU GCC/ZeroCC regression (`tools/verify/rv64_float_abi.py`). ELF flags are unchanged. Sprint 587 handles named float and double overflow separately.
 
 - Sprint 584: NaN-box named RV32 float register arguments and marshal named float and double overflow through integer registers and the stack. Mirror the placement in callee and va_start accounting. Applies after Sprint 583; RV64 unchanged.
 

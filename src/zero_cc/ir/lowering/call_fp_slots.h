@@ -41,6 +41,34 @@ static inline void zc_call_spill_vec8(ZeroCCCompiler *c, int addr, int *fp_idx,
     zc_call_spill_fp(c, bits, false, true, fp_idx, fp_stream, fp_cap, stack_count, offsets, positions);
 }
 
+/* Named LP64D float/double arguments fall back to the integer convention
+ * when fa0-fa7 are full. Each one occupies a single XLEN slot. */
+static inline bool zc_rv64_named_fp(const ZeroCCType *t) {
+    return (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) &&
+           !t->is_long_double && !t->is_float128 && !t->is_decimal && !zero_cc_type_is_complex(t);
+}
+
+static inline void zc_rv64_call_spill_fp(ZeroCCCompiler *c, int temp, bool f32, int gp_cap,
+                                        int *gp_stream, int *stack_count, int *int_idx,
+                                        int32_t *offsets, uint8_t *positions) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int32_t slot = c->loc.stack_frame;
+    if (f32) {
+        /* The upper bits are unspecified; initialize them before the XLEN reload. */
+        int zero = zc_alloc_temp(c), addr = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, zero, 0);
+        ir_emit_store(c, zero, BE(c)->fp_reg, -slot);
+        ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
+        ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)temp);
+    } else {
+        ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -slot);
+    }
+    int i = (*int_idx)++;
+    positions[i] = *gp_stream < gp_cap ? 255 : (uint8_t)((*stack_count)++);
+    offsets[i] = slot;
+    (*gp_stream)++;
+}
+
 /* Pass a named float's single word through the integer argument stream
  * once the FP window is full (RV32 ilp32d: the remaining a-registers, then
  * the stack - the float analog of the Sprint 575 double overflow). The

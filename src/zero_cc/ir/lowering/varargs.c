@@ -7,6 +7,7 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
+#include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
@@ -113,6 +114,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 } else if (pfp) {
                     if (fp_idx < fp_regs) {
                         fp_idx++;
+                    } else if (c->tgt.isa == ISA_RISCV64 && !fn->is_nested && zc_rv64_named_fp(&ps->type)) {
+                        if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     } else if (c->tgt.isa == ISA_RISCV32 && ps->type.tag == TYPE_FLOAT) {
                         /* Sprint 584: past the fa window a named float takes
                          * the next GP slot, then the stack - mirror the

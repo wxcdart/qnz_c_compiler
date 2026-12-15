@@ -2762,6 +2762,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  (name && (strcmp(name, "sprintf") == 0 || strcmp(name, "fprintf") == 0) ? 2 :
                   (name && strcmp(name, "snprintf") == 0 ? 3 : 0)));
 
+            if (c->tgt.isa == ISA_RISCV64 && is_indirect_call && !callee_fn) {
+                const TypeInfo *sig = zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left));
+                if (sig && sig->details.function.is_variadic) {
+                    is_callee_variadic = true;
+                    named_params = eff_param_count;
+                }
+            }
+
             while (arg != AST_NULL) {
                 ZeroCCASTNode *arg_node = zero_cc_ast_get(arena, arg);
                 if (int_arg_idx + fp_arg_idx >= IR_CALL_MAX_ARGS &&
@@ -3170,6 +3178,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             fp_arg_idx++;
                         }
                     }
+                } else if (c->expr.is_float && c->tgt.isa == ISA_RISCV64 &&
+                           !is_var_arg && fp_stream >= fp_regs_avail &&
+                           !(callee_fn && callee_fn->is_nested) && param_idx <= eff_param_count &&
+                           zc_rv64_named_fp(&eff_params[param_idx - 1]) &&
+                           int_arg_idx + fp_arg_idx < IR_CALL_MAX_ARGS) {
+                    zc_rv64_call_spill_fp(c, temp, abi_float_arg, gp_regs_avail, &gp_stream,
+                                         &stack_arg_count, &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
+                    fp_stream++;
                 } else if (c->expr.is_float) {
                     /* AArch32's eight double arguments fill all 16 s lanes.
                      * Leave other VFP window shapes on their existing path. */

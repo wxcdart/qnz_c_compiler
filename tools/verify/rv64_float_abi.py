@@ -12,8 +12,10 @@ def main():
     parser.add_argument('--gcc', required=True, help='RV64 Linux GCC with static LP64D libc')
     parser.add_argument('--qemu', default='qemu-riscv64-static')
     parser.add_argument('--zerocc', default='./build/bin/zerocc')
+    parser.add_argument('--overflow', action='store_true', help='run named FP overflow cases instead')
     args = parser.parse_args()
-    fixtures = Path(__file__).resolve().parents[2] / 'test/abi_interop/riscv64'
+    fixture_name = 'riscv64_overflow' if args.overflow else 'riscv64'
+    fixtures = Path(__file__).resolve().parents[2] / 'test/abi_interop' / fixture_name
 
     def run(*argv):
         subprocess.run(argv, check=True, timeout=30)

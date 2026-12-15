@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-15T19:46:47Z
+timestamp: 2026-12-15T20:49:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,7 +17,8 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **AArch64**: `src/zero_cc/isa/aarch64/aarch64.c` (raw emitters; the NEON, SVE and 128-bit vector helper emitters live in `aarch64_vec.c`, with the shared `arm64_emit_u32` in `aarch64_internal.h`) & `src/zero_cc/isa/aarch64/aarch64_asm.c` (text emitters; the NEON, SVE and 128-bit vector text emitters live in `aarch64_asm_vec.c`)
 - **AArch32 (ARMv7-A & Thumb-2 Cortex-M)**: `src/zero_cc/isa/aarch32/aarch32.c` & `src/zero_cc/isa/aarch32/aarch32_asm.c` (Sprint 357 split: the VFP scalar and 64-bit pair emitters live in `aarch32_fp64.c`; syscall, trap, overflow, ASan, stack and the nested-function trampoline stub live in `aarch32_syscall_trap.c`; shared encoders and prototypes in `aarch32_internal.h`; aarch32.c 2424 to 1168 lines) (Sprint 185 ARM32 MC/AOT; Sprint 275 Thumb-2 `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx`)
 - **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv/riscv64.c` & `src/zero_cc/isa/riscv/riscv_asm.c`
-- Sprint 586: reload named RV64 register `float` arguments with `flw` in both emitters so LP64D callees get NaN-boxed singles. Added a split-TU GCC/ZeroCC regression (`tools/verify/rv64_float_abi.py`). ELF flags are unchanged. Mixed named float and double overflow into available integer registers remains a separate known gap in fixed and variadic calls.
+- Sprint 587: pass named RV64 LP64D `float` and `double` arguments beyond `fa0`–`fa7` in the next free `a` register, then in one 8-byte stack slot. Mirror the placement in parameter saves and `va_start`; keep anonymous arguments on the existing integer path. Requires Sprint 586 for register singles. The split-TU GCC test uses `tools/verify/rv64_float_abi.py --overflow` and covers fixed, variadic and indirect calls.
+- Sprint 586: reload named RV64 register `float` arguments with `flw` in both emitters so LP64D callees get NaN-boxed singles. Added a split-TU GCC/ZeroCC regression (`tools/verify/rv64_float_abi.py`). ELF flags are unchanged. Sprint 587 handles named float and double overflow separately.
 - **RISC-V (RV32GC / RV32I Soft-Float)**: `src/zero_cc/isa/riscv/riscv32.c` (Sprint 170 rv32 i64 GPR64 pairs; Sprint 276 freestanding soft-float runtime in `zero_rt_riscv32.a`)
 - Sprint 584: NaN-box named RV32 float register arguments and marshal named float and double overflow through integer registers and the stack. Mirror the placement in callee and va_start accounting. Applies after Sprint 583; RV64 unchanged.
 - Sprint 583: Mark RV32 relocatable objects as ilp32d for GCC interoperability. Apply only with Sprint 584, which fixes the call-boundary errors this exposes.

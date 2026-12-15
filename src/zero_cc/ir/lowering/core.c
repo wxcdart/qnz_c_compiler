@@ -1162,6 +1162,16 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             } else if (is_fp && xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, sym->type.tag == TYPE_FLOAT ? 1 : 0);
                 xmm_idx++;
+            } else if (is_fp && c->tgt.isa == ISA_RISCV64 && !fn->is_nested &&
+                       zc_rv64_named_fp(&sym->type)) {
+                if (int_idx < BE(c)->conv->int_arg_reg_count) {
+                    ir_emit_param_save_int(c, int_idx++, sym->stack_offset);
+                } else {
+                    int bits = zc_alloc_temp(c);
+                    ir_emit_load(c, bits, BE(c)->fp_reg, zc_target_caller_arg_offset(c) + 8 * stack_idx++);
+                    ir_emit_store(c, bits, BE(c)->fp_reg, -sym->stack_offset);
+                }
+                xmm_idx++;
             } else if (is_fp && c->tgt.isa == ISA_RISCV32 && sym->type.tag == TYPE_FLOAT &&
                        !fn->is_nested) {
                 /* Mirror the caller's named-float overflow word stream
