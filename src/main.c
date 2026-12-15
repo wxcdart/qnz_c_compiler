@@ -826,6 +826,18 @@ static inline ZeroCCFunction *find_fn_for_text_offset(ZeroCCCompiler *comp,
     return NULL;
 }
 
+/* GNU ARM ld also reads the embedded imm16 as an implicit addend.
+ * Clear it when a local symbol already names the exact target. */
+static void clear_arm_mov_imm16(ElfWriterCtx *elf, uint16_t sec, uint64_t off) {
+    if (sec == 0 || sec > elf->section_count) return;
+    ElfWriterSection *section = &elf->sections[sec - 1];
+    if (off > section->size || section->size - off < 4) return;
+    uint8_t *site = section->data + off;
+    site[0] = 0;
+    site[1] &= 0xF0u;
+    site[2] &= 0xF0u;
+}
+
 static inline void resolve_text_reloc_loc(ZeroCCCompiler *comp,
                                           ElfWriterCtx *elf_ctx,
                                           const size_t *order,
@@ -1790,18 +1802,24 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         } else if (comp->tgt.isa == ISA_AARCH32 && sr->text_patch_offset >= 4) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = sr->text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset - 4, &hi_sec, &hi_off);
-            /* AArch32: movw at (patch_offset - 4) gets R_ARM_MOVW_ABS_NC (43) or R_ARM_THM_MOVW_ABS_NC (47),
-             * movt at patch_offset gets R_ARM_MOVT_ABS (44) or R_ARM_THM_MOVT_ABS (48). */
-            elf_writer_add_relocation(&elf_ctx, hi_sec,
-                                      hi_off,
-                                      rodata_symbol_idx,
-                                      comp->tgt.is_thumb ? 47 /* R_ARM_THM_MOVW_ABS_NC */ : 43 /* R_ARM_MOVW_ABS_NC */,
-                                      (int64_t)sr->rodata_offset);
-            elf_writer_add_relocation(&elf_ctx, cur_sec,
-                                      cur_off,
-                                      rodata_symbol_idx,
-                                      comp->tgt.is_thumb ? 48 /* R_ARM_THM_MOVT_ABS */ : 44 /* R_ARM_MOVT_ABS */,
-                                      (int64_t)sr->rodata_offset);
+            int literal_sym_idx = rodata_symbol_idx;
+            int64_t addend = (int64_t)sr->rodata_offset;
+            if (!comp->tgt.is_thumb && addend != 0) {
+                /* Give both halves the exact address, rather than relying
+                 * on the linker to carry a section addend into MOVT. */
+                char lbl[64];
+                snprintf(lbl, sizeof(lbl), ".Larm_rodata_%zu", i);
+                elf_writer_add_symbol(&elf_ctx, lbl, ELF_STB_LOCAL, ELF_STT_NOTYPE,
+                                      rodata_idx, sr->rodata_offset, 0);
+                literal_sym_idx = elf_ctx.symbol_count;
+                addend = 0;
+                clear_arm_mov_imm16(&elf_ctx, hi_sec, hi_off);
+                clear_arm_mov_imm16(&elf_ctx, cur_sec, cur_off);
+            }
+            elf_writer_add_relocation(&elf_ctx, hi_sec, hi_off, literal_sym_idx,
+                                      comp->tgt.is_thumb ? 47 : 43, addend);
+            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, literal_sym_idx,
+                                      comp->tgt.is_thumb ? 48 : 44, addend);
         } else {
             elf_writer_add_relocation(&elf_ctx, cur_sec,
                                       cur_off,

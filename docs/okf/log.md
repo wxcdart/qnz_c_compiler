@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-15T20:49:21Z
+timestamp: 2026-12-15T22:48:31Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
 verified: engineering-lead
@@ -2969,3 +2969,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 587: route named RV64 LP64D float/double overflow through the integer argument stream and mirror it in parameter saves and va_start. Added split-TU fixed, variadic and indirect GCC cases.
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 585: AArch32 plain named FP arguments placed by AAPCS-VFP over s0..s15 (caller/callee/va_start/both emitters); stacked plain args ride the shared word stream
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 589: use exact ARM-state raw .rodata symbols and zero immediates for GNU ld MOVW/MOVT carry correctness; ignore odd data symbols in Thumb detection; forced boundary regression and unchanged atomic-complex coverage.

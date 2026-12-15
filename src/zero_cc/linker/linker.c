@@ -2670,7 +2670,7 @@ int zero_cc_link_exec_ext(const char *out_path,
             const ZcSection *st = zc_elf_symtab(L->objs[oi]);
             if (!st) continue;
             for (size_t i = 1; i < st->sym_count; i++) {
-                if ((st->syms[i].value & 1) && (st->syms[i].shndx != 0)) {
+                if (st->syms[i].type == ZC_STT_FUNC && (st->syms[i].value & 1) && st->syms[i].shndx != 0) {
                     L->is_thumb = true;
                     break;
                 }
