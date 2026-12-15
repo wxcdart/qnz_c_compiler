@@ -493,6 +493,47 @@ void x86_emit_pcmpgtd_rr(ZeroCCCompiler *c, int dst, int src) {
     x86_modrm(c, 3, dst & 7, src & 7);
 }
 
+/* Sprint 569: 64-bit lane compares for OP_V128_CMP esz=8 (SSE4.2
+ * pcmpeqq/pcmpgtq) and the sign-bit bias shift for unsigned compares
+ * (no pcmpgtud before AVX-512: xor both operands with 0x8000... and
+ * use the signed compare). */
+static void x86_emit_pcmpeqq_rr(ZeroCCCompiler *c, int dst, int src) {
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, (dst >> 3) & 1, 0, (src >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0x38);
+    me_emit_u8(c, 0x29);
+    x86_modrm(c, 3, dst & 7, src & 7);
+}
+
+static void x86_emit_pcmpgtq_rr(ZeroCCCompiler *c, int dst, int src) {
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, (dst >> 3) & 1, 0, (src >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0x38);
+    me_emit_u8(c, 0x37);
+    x86_modrm(c, 3, dst & 7, src & 7);
+}
+
+static void x86_emit_psll_imm(ZeroCCCompiler *c, int dst, int is_q, uint8_t imm) {
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, 0, 0, (dst >> 3) & 1); /* dst is the r/m field */
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, is_q ? 0x73 : 0x72);
+    x86_modrm(c, 3, 6, dst & 7);
+    me_emit_u8(c, imm);
+}
+
+static void x86_emit_v128_cmp_eq(ZeroCCCompiler *c, int dst, int src, int is_q) {
+    if (is_q) x86_emit_pcmpeqq_rr(c, dst, src);
+    else x86_emit_pcmpeqd_rr(c, dst, src);
+}
+
+static void x86_emit_v128_cmp_gt(ZeroCCCompiler *c, int dst, int src, int is_q) {
+    if (is_q) x86_emit_pcmpgtq_rr(c, dst, src);
+    else x86_emit_pcmpgtd_rr(c, dst, src);
+}
+
 void x86_emit_cmpps_rr(ZeroCCCompiler *c, int dst, int src, uint8_t pred) {
     x86_rex(c, 0, (dst >> 3) & 1, 0, (src >> 3) & 1);
     me_emit_u8(c, 0x0F);
@@ -541,37 +582,69 @@ void x86_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int cond,
         }
     } else {
         int scratch = 15;
+        int is_q = (esz == 8 || esz == 3);
         switch (cond) {
             case CC_EQ:
                 if (dst != src1) x86_emit_vmovaps(c, dst, src1);
-                x86_emit_pcmpeqd_rr(c, dst, src2);
+                x86_emit_v128_cmp_eq(c, dst, src2, is_q);
                 break;
             case CC_NE:
                 if (dst != src1) x86_emit_vmovaps(c, dst, src1);
-                x86_emit_pcmpeqd_rr(c, dst, src2);
+                x86_emit_v128_cmp_eq(c, dst, src2, is_q);
                 x86_emit_pcmpeqd_rr(c, scratch, scratch);
                 x86_emit_vxorps(c, dst, dst, scratch);
                 break;
             case CC_GT:
                 if (dst != src1) x86_emit_vmovaps(c, dst, src1);
-                x86_emit_pcmpgtd_rr(c, dst, src2);
+                x86_emit_v128_cmp_gt(c, dst, src2, is_q);
                 break;
             case CC_LT:
                 if (dst != src2) x86_emit_vmovaps(c, dst, src2);
-                x86_emit_pcmpgtd_rr(c, dst, src1);
+                x86_emit_v128_cmp_gt(c, dst, src1, is_q);
                 break;
             case CC_GE:
                 if (dst != src2) x86_emit_vmovaps(c, dst, src2);
-                x86_emit_pcmpgtd_rr(c, dst, src1);
+                x86_emit_v128_cmp_gt(c, dst, src1, is_q);
                 x86_emit_pcmpeqd_rr(c, scratch, scratch);
                 x86_emit_vxorps(c, dst, dst, scratch);
                 break;
             case CC_LE:
                 if (dst != src1) x86_emit_vmovaps(c, dst, src1);
-                x86_emit_pcmpgtd_rr(c, dst, src2);
+                x86_emit_v128_cmp_gt(c, dst, src2, is_q);
                 x86_emit_pcmpeqd_rr(c, scratch, scratch);
                 x86_emit_vxorps(c, dst, dst, scratch);
                 break;
+            case CC_FLT_LT: case CC_FLT_LE: case CC_FLT_GT: case CC_FLT_GE: {
+                /* Unsigned conds (signed+6): previously emitted nothing,
+                 * leaving the mask temp unwritten. Bias both operands by
+                 * the sign bit and use the signed compare. tmp holds the
+                 * biased second operand, bias the sign-bit vector; both
+                 * are picked outside {dst, first} so operand copies
+                 * cannot clobber a live operand (spill reloads may put
+                 * src1/src2 in xmm15/xmm14). */
+                int first = src1, second = src2, invert = 0;
+                if (cond == CC_FLT_LT) { first = src2; second = src1; }
+                if (cond == CC_FLT_LE) { invert = 1; }
+                if (cond == CC_FLT_GE) { first = src2; second = src1; invert = 1; }
+                int cand[3] = {13, 14, 15};
+                int tmp = -1, bias = -1;
+                for (int i = 0; i < 3; i++)
+                    if (cand[i] != dst && cand[i] != first) { tmp = cand[i]; break; }
+                for (int i = 2; i >= 0; i--)
+                    if (cand[i] != dst && cand[i] != tmp) { bias = cand[i]; break; }
+                if (tmp != second) x86_emit_vmovaps(c, tmp, second);
+                if (dst != first) x86_emit_vmovaps(c, dst, first);
+                x86_emit_pcmpeqd_rr(c, bias, bias);
+                x86_emit_psll_imm(c, bias, is_q, is_q ? 63 : 31);
+                x86_emit_vxorps(c, dst, dst, bias);
+                x86_emit_vxorps(c, tmp, tmp, bias);
+                x86_emit_v128_cmp_gt(c, dst, tmp, is_q);
+                if (invert) {
+                    x86_emit_pcmpeqd_rr(c, bias, bias);
+                    x86_emit_vxorps(c, dst, dst, bias);
+                }
+                break;
+            }
         }
     }
 }

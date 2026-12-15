@@ -198,14 +198,58 @@ void riscv64_emit_v128_select(ZeroCCCompiler *c, int dst, int src_true, int src_
     (void)esz;
     int scratch = 31; /* v31 */
     riscv64_emit_rvv_vand(c, dst, src_true, mask);
-    riscv64_emit_rvv_vxor(c, scratch, mask, -1);
+    /* vnot.v v31, mask (vxor.vi with -1); the old vxor.vv against
+     * register -1 read v31 itself. */
+    riscv64_emit_rvv_vsetivli_default(c, 2);
+    riscv_emit_u32(c, 0x2E003057u | ((uint32_t)(31 & 0x1F) << 15) |
+                      ((RV_REG(mask) & 0x1Fu) << 20) | ((uint32_t)scratch << 7));
     riscv64_emit_rvv_vand(c, scratch, src_false, scratch);
     riscv64_emit_rvv_vor(c, dst, dst, scratch);
 }
 
 void riscv64_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp) {
+    /* Sprint 569: OP_V128_CMP cond is a CC_* code (unsigned = signed+6)
+     * and the result is an all-ones lane mask for OP_V128_SELECT. The
+     * old path forwarded the CC code to riscv64_emit_rvv_vcmp, whose
+     * cond convention is 0=eq/1=lt (the __riscv_vms* builtin), and left
+     * packed mask bits in dst. Compare into v0 (reserved mask reg),
+     * then expand bits to lane masks: dst = 0 + (1 masked by v0),
+     * negated. v16 is reserved emitter scratch. */
     int rvv_esz = (esz == 8 || esz == 3) ? 3 : 2;
-    riscv64_emit_rvv_vcmp(c, dst, src1, src2, rvv_esz, cond, is_fp);
+    int first = src1, second = src2;
+    uint32_t base;
+    if (is_fp) {
+        switch (cond) {
+            case CC_EQ: base = 0x62001057u; break; /* vmfeq */
+            case CC_NE: base = 0x72001057u; break; /* vmfne */
+            case CC_GT: case CC_FLT_GT: base = 0x6E001057u; first = src2; second = src1; break;
+            case CC_GE: case CC_FLT_GE: base = 0x66001057u; first = src2; second = src1; break;
+            case CC_LE: case CC_FLT_LE: base = 0x66001057u; break; /* vmfle */
+            default: base = 0x6E001057u; break; /* vmflt */
+        }
+    } else {
+        switch (cond) {
+            case CC_EQ: base = 0x62000057u; break; /* vmseq */
+            case CC_NE: base = 0x66000057u; break; /* vmsne */
+            case CC_GT: base = 0x6E000057u; first = src2; second = src1; break;
+            case CC_GE: base = 0x76000057u; first = src2; second = src1; break;
+            case CC_LE: base = 0x76000057u; break; /* vmsle */
+            case CC_FLT_GT: base = 0x6A000057u; first = src2; second = src1; break;
+            case CC_FLT_GE: base = 0x72000057u; first = src2; second = src1; break;
+            case CC_FLT_LT: base = 0x6A000057u; break; /* vmsltu */
+            case CC_FLT_LE: base = 0x72000057u; break; /* vmsleu */
+            default: base = 0x6E000057u; break; /* vmslt */
+        }
+    }
+    riscv64_emit_rvv_vsetivli_default(c, rvv_esz);
+    riscv_emit_u32(c, base | ((RV_REG(first) & 0x1Fu) << 20) |
+                      ((RV_REG(second) & 0x1Fu) << 15));
+    riscv_emit_u32(c, 0x5E003057u | ((RV_REG(dst) & 0x1Fu) << 7)); /* vmv.v.i dst, 0 */
+    riscv_emit_u32(c, 0x5E003057u | (1u << 15) | (16u << 7));      /* vmv.v.i v16, 1 */
+    riscv_emit_u32(c, 0x00000057u | ((RV_REG(dst) & 0x1Fu) << 20) |
+                      (16u << 15) | ((RV_REG(dst) & 0x1Fu) << 7)); /* vadd.vv dst, dst, v16, v0.t */
+    riscv_emit_u32(c, 0x0E004057u | ((RV_REG(dst) & 0x1Fu) << 20) |
+                      ((RV_REG(dst) & 0x1Fu) << 7));               /* vneg.v dst, dst */
 }
 
 

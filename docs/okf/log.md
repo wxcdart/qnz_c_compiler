@@ -2897,3 +2897,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 569: nested-inline 64-bit vector return fixed
+
+## 2026-12-15 — Updated `optimization-passes.md`
+- Sprint 569: unsigned OP_V128_CMP all emitters both twins
+
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 569: unsigned abs-diff diamond fixed

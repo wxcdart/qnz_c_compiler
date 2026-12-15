@@ -575,37 +575,70 @@ void x86_emit_v128_cmp_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int c
         }
         fprintf(out, "\t%s\t$%d,%%%s,%%%s\n", ins_fp, pred, second, dst_name);
     } else {
+        /* Mirror of x86_emit_v128_cmp (Sprint 569): esz=8 uses the
+         * qword compares; unsigned conds bias by the sign bit. */
+        int is_q = (esz == 8 || esz == 3);
+        const char *eq_ins = is_q ? "pcmpeqq" : "pcmpeqd";
+        const char *gt_ins = is_q ? "pcmpgtq" : "pcmpgtd";
         switch (cond) {
             case CC_EQ:
                 if (dst != src1) fprintf(out, "\tmovaps\t%%%s,%%%s\n", s1_name, dst_name);
-                fprintf(out, "\tpcmpeqd\t%%%s,%%%s\n", s2_name, dst_name);
+                fprintf(out, "\t%s\t%%%s,%%%s\n", eq_ins, s2_name, dst_name);
                 break;
             case CC_NE:
                 if (dst != src1) fprintf(out, "\tmovaps\t%%%s,%%%s\n", s1_name, dst_name);
-                fprintf(out, "\tpcmpeqd\t%%%s,%%%s\n", s2_name, dst_name);
+                fprintf(out, "\t%s\t%%%s,%%%s\n", eq_ins, s2_name, dst_name);
                 fprintf(out, "\tpcmpeqd\t%%%s,%%%s\n", scratch_name, scratch_name);
                 fprintf(out, "\tpxor\t%%%s,%%%s\n", scratch_name, dst_name);
                 break;
             case CC_GT:
                 if (dst != src1) fprintf(out, "\tmovaps\t%%%s,%%%s\n", s1_name, dst_name);
-                fprintf(out, "\tpcmpgtd\t%%%s,%%%s\n", s2_name, dst_name);
+                fprintf(out, "\t%s\t%%%s,%%%s\n", gt_ins, s2_name, dst_name);
                 break;
             case CC_LT:
                 if (dst != src2) fprintf(out, "\tmovaps\t%%%s,%%%s\n", s2_name, dst_name);
-                fprintf(out, "\tpcmpgtd\t%%%s,%%%s\n", s1_name, dst_name);
+                fprintf(out, "\t%s\t%%%s,%%%s\n", gt_ins, s1_name, dst_name);
                 break;
             case CC_GE:
                 if (dst != src2) fprintf(out, "\tmovaps\t%%%s,%%%s\n", s2_name, dst_name);
-                fprintf(out, "\tpcmpgtd\t%%%s,%%%s\n", s1_name, dst_name);
+                fprintf(out, "\t%s\t%%%s,%%%s\n", gt_ins, s1_name, dst_name);
                 fprintf(out, "\tpcmpeqd\t%%%s,%%%s\n", scratch_name, scratch_name);
                 fprintf(out, "\tpxor\t%%%s,%%%s\n", scratch_name, dst_name);
                 break;
             case CC_LE:
                 if (dst != src1) fprintf(out, "\tmovaps\t%%%s,%%%s\n", s1_name, dst_name);
-                fprintf(out, "\tpcmpgtd\t%%%s,%%%s\n", s2_name, dst_name);
+                fprintf(out, "\t%s\t%%%s,%%%s\n", gt_ins, s2_name, dst_name);
                 fprintf(out, "\tpcmpeqd\t%%%s,%%%s\n", scratch_name, scratch_name);
                 fprintf(out, "\tpxor\t%%%s,%%%s\n", scratch_name, dst_name);
                 break;
+            case CC_FLT_LT: case CC_FLT_LE: case CC_FLT_GT: case CC_FLT_GE: {
+                int first = src1, second = src2, invert = 0;
+                if (cond == CC_FLT_LT) { first = src2; second = src1; }
+                if (cond == CC_FLT_LE) { invert = 1; }
+                if (cond == CC_FLT_GE) { first = src2; second = src1; invert = 1; }
+                int cand[3] = {13, 14, 15};
+                int tmp = -1, bias = -1;
+                for (int i = 0; i < 3; i++)
+                    if (cand[i] != dst && cand[i] != first) { tmp = cand[i]; break; }
+                for (int i = 2; i >= 0; i--)
+                    if (cand[i] != dst && cand[i] != tmp) { bias = cand[i]; break; }
+                const char *first_name = BE(c)->core.get_vec_reg_name(first);
+                const char *second_name = BE(c)->core.get_vec_reg_name(second);
+                const char *tmp_name = BE(c)->core.get_vec_reg_name(tmp);
+                const char *bias_name = BE(c)->core.get_vec_reg_name(bias);
+                if (tmp != second) fprintf(out, "\tmovaps\t%%%s,%%%s\n", second_name, tmp_name);
+                if (dst != first) fprintf(out, "\tmovaps\t%%%s,%%%s\n", first_name, dst_name);
+                fprintf(out, "\tpcmpeqd\t%%%s,%%%s\n", bias_name, bias_name);
+                fprintf(out, "\t%s\t$%d,%%%s\n", is_q ? "psllq" : "pslld", is_q ? 63 : 31, bias_name);
+                fprintf(out, "\tpxor\t%%%s,%%%s\n", bias_name, dst_name);
+                fprintf(out, "\tpxor\t%%%s,%%%s\n", bias_name, tmp_name);
+                fprintf(out, "\t%s\t%%%s,%%%s\n", gt_ins, tmp_name, dst_name);
+                if (invert) {
+                    fprintf(out, "\tpcmpeqd\t%%%s,%%%s\n", bias_name, bias_name);
+                    fprintf(out, "\tpxor\t%%%s,%%%s\n", bias_name, dst_name);
+                }
+                break;
+            }
         }
     }
 }

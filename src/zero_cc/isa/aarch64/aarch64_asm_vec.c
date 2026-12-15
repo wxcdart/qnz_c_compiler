@@ -501,6 +501,10 @@ void aarch64_emit_v128_cmp_asm(ZeroCCCompiler *c, int dst, int src1, int src2, i
             case CC_GE: op = "cmge"; break;
             case CC_LT: op = "cmgt"; first = s2_name; second = s1_name; break;
             case CC_LE: op = "cmge"; first = s2_name; second = s1_name; break;
+            case CC_FLT_GT: op = "cmhi"; break; /* unsigned > */
+            case CC_FLT_GE: op = "cmhs"; break; /* unsigned >= */
+            case CC_FLT_LT: op = "cmhi"; first = s2_name; second = s1_name; break;
+            case CC_FLT_LE: op = "cmhs"; first = s2_name; second = s1_name; break;
             default: op = "cmeq"; break;
         }
         fprintf(out, "\t%s\t%s.%s, %s.%s, %s.%s\n", op, dst_name, suffix, first, suffix, second, suffix);

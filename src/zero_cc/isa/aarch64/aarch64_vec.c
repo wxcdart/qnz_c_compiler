@@ -425,10 +425,10 @@ void aarch64_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int c
         switch (cond) {
             case CC_EQ: op = is_d ? 0x4E60E400u : 0x4E20E400u; break; /* fcmeq */
             case CC_NE: op = is_d ? 0x4E60E400u : 0x4E20E400u; invert = true; break;
-            case CC_GT: case CC_FLT_GT: op = is_d ? 0x6E60E400u : 0x6E20E400u; break; /* fcmgt */
-            case CC_GE: case CC_FLT_GE: op = is_d ? 0x6E60EC00u : 0x6E20EC00u; break; /* fcmge */
-            case CC_LT: case CC_FLT_LT: op = is_d ? 0x6E60E400u : 0x6E20E400u; first = s2; second = s1; break;
-            case CC_LE: case CC_FLT_LE: op = is_d ? 0x6E60EC00u : 0x6E20EC00u; first = s2; second = s1; break;
+            case CC_GT: case CC_FLT_GT: op = is_d ? 0x6EE0E400u : 0x6EA0E400u; break; /* fcmgt */
+            case CC_GE: case CC_FLT_GE: op = is_d ? 0x6E60E400u : 0x6E20E400u; break; /* fcmge */
+            case CC_LT: case CC_FLT_LT: op = is_d ? 0x6EE0E400u : 0x6EA0E400u; first = s2; second = s1; break;
+            case CC_LE: case CC_FLT_LE: op = is_d ? 0x6E60E400u : 0x6E20E400u; first = s2; second = s1; break;
             default: op = is_d ? 0x4E60E400u : 0x4E20E400u; break;
         }
         arm64_emit_u32(c, op | (second << 16) | (first << 5) | d);
@@ -439,14 +439,23 @@ void aarch64_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int c
         uint32_t op = 0;
         uint32_t first = s1, second = s2;
         bool invert = false;
+        /* Lane size is in the size field: the previous bases encoded
+         * 16b/8h lanes (and cmtst for EQ) while the text twin emitted
+         * .4s/.2d; assembler-verified bases below (Sprint 569).
+         * Unsigned conds are signed+6 (CC_FLT_* values, integer path):
+         * cmhi/cmhs, previously falling back to equality. */
         switch (cond) {
-            case CC_EQ: op = is_d ? 0x4E608C00u : 0x4E208C00u; break; /* cmeq */
-            case CC_NE: op = is_d ? 0x4E608C00u : 0x4E208C00u; invert = true; break;
-            case CC_GT: op = is_d ? 0x4E603400u : 0x4E203400u; break; /* cmgt */
-            case CC_GE: op = is_d ? 0x4E603C00u : 0x4E203C00u; break; /* cmge */
-            case CC_LT: op = is_d ? 0x4E603400u : 0x4E203400u; first = s2; second = s1; break;
-            case CC_LE: op = is_d ? 0x4E603C00u : 0x4E203C00u; first = s2; second = s1; break;
-            default: op = is_d ? 0x4E608C00u : 0x4E208C00u; break;
+            case CC_EQ: op = is_d ? 0x6EE08C00u : 0x6EA08C00u; break; /* cmeq */
+            case CC_NE: op = is_d ? 0x6EE08C00u : 0x6EA08C00u; invert = true; break;
+            case CC_GT: op = is_d ? 0x4EE03400u : 0x4EA03400u; break; /* cmgt */
+            case CC_GE: op = is_d ? 0x4EE03C00u : 0x4EA03C00u; break; /* cmge */
+            case CC_LT: op = is_d ? 0x4EE03400u : 0x4EA03400u; first = s2; second = s1; break;
+            case CC_LE: op = is_d ? 0x4EE03C00u : 0x4EA03C00u; first = s2; second = s1; break;
+            case CC_FLT_GT: op = is_d ? 0x6EE03400u : 0x6EA03400u; break; /* cmhi (unsigned >) */
+            case CC_FLT_GE: op = is_d ? 0x6EE03C00u : 0x6EA03C00u; break; /* cmhs (unsigned >=) */
+            case CC_FLT_LT: op = is_d ? 0x6EE03400u : 0x6EA03400u; first = s2; second = s1; break;
+            case CC_FLT_LE: op = is_d ? 0x6EE03C00u : 0x6EA03C00u; first = s2; second = s1; break;
+            default: op = is_d ? 0x6EE08C00u : 0x6EA08C00u; break;
         }
         arm64_emit_u32(c, op | (second << 16) | (first << 5) | d);
         if (invert) {

@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-15T12:18:53Z
+timestamp: 2026-12-15T12:32:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -268,6 +268,7 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - **`OP_V128_CMP`**: Computes element-wise comparison masks across 32-bit/64-bit integer and floating-point vector registers (`pcmpeqd`/`pcmpgtd` on x86, `cmeq`/`cmgt`/`fcmgt` on AArch64, `rvv_vcmp` on RISC-V). Produces an all-1s (`~0`) bitmask in true lanes and all-0s in false lanes.
 - **`OP_V128_SELECT`**: Universal bitwise select `(src_true & mask) | (src_false & ~mask)` using SSE2 `movaps`, `andnps`, `andps`, `orps` on x86-64, NEON `bsl` on AArch64, and vector bitwise blend on RISC-V RVV.
 - **Diamond Pattern Matching & Vectorization**: Detects internal conditional diamonds (`CMP` -> `COND_SET` -> `JE` -> `then_arm` -> `JMP` -> `else_arm`) without rejecting the loop for mid-body conditional branches. Replaces the scalar branch sequence with a packed `OP_V128_CMP` and `OP_V128_SELECT`, completely eliminating conditional branching inside the loop body.
+- **Unsigned diamond conds (Sprint 569)**: unsigned compares reach `OP_V128_CMP` as cond = signed+6. The emitters only implemented signed conds: aarch64 fell back to equality (its raw bases also encoded 16b/8h lanes — cmtst for EQ, facge for FP GE — while the text twin emitted .4s/.2d), x86-64 emitted nothing for unsigned and used dword compares at esz=8, and riscv forwarded the CC code to the `__riscv_vms*` builtin convention (0=eq/1=lt) leaving packed mask bits for the lane-mask select (raw select vnot read v31 itself). Now all three implement signed/unsigned/FP conds at esz 4/8 in both twins (x86 sign-bit bias + pcmpgtq/pcmpeqq, aarch64 cmhi/cmhs with assembler-verified bases, riscv vms* into reserved v0 expanded to lane masks; v0/v16/v31 reserved in target traits). Found by the Sprint 567 NEON tranche (unsigned-cast abs-diff lane loop at -O3). Regression: `test/isa_qemu/69_v128_cmp_unsigned.c` (every cond x u32/i32/f32/u64/i64/f64 + abs-diff, all targets).
 - **Liveness & DCE Integration**: DCE (`opt_dce.c`) tracks `OP_V128_SELECT`'s vector mask operand stored in `imm64`, preserving `OP_V128_CMP` across dead code elimination iterations.
 - **Verification**: Verified via `test/jit/simd_cond_vectorize_test.c` across `-O0..-O3` in both JIT and AOT.
 - **8/16-bit refusal (Sprint 342)**: `OP_V128_CMP` compares dword lanes, so a diamond over 8- or 16-bit elements (`r[i] = x[i] > y[i] ? x[i] : y[i]` on `short`/`char`) loaded 8 or 16 lanes but compared 4 and gave wrong results at -O3. `analyze_loop_for_vectorization_full` now refuses such loops (`vec-refuse: conditional select over 8/16-bit elements`). Found by the AVX-512 intrinsic fuzzer through the portable `_mm512_max_epi16` fallback. Regression test: `test/jit/simd_cond_select_narrow.c` (fails at -O3 before the fix).

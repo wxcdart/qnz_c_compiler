@@ -572,8 +572,42 @@ void riscv_emit_v128_select_asm(ZeroCCCompiler *c, int dst, int src_true, int sr
 }
 
 void riscv_emit_v128_cmp_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp, FILE *out) {
+    /* Mirror of riscv64_emit_v128_cmp (Sprint 569): CC_* cond into the
+     * v0 mask, expanded to an all-ones lane mask. */
     int rvv_esz = (esz == 8 || esz == 3) ? 3 : 2;
-    riscv_emit_rvv_vcmp_asm(c, dst, src1, src2, rvv_esz, cond, is_fp, out);
+    int first = src1, second = src2;
+    const char *op;
+    if (is_fp) {
+        switch (cond) {
+            case CC_EQ: op = "vmfeq.vv"; break;
+            case CC_NE: op = "vmfne.vv"; break;
+            case CC_GT: case CC_FLT_GT: op = "vmflt.vv"; first = src2; second = src1; break;
+            case CC_GE: case CC_FLT_GE: op = "vmfle.vv"; first = src2; second = src1; break;
+            case CC_LE: case CC_FLT_LE: op = "vmfle.vv"; break;
+            default: op = "vmflt.vv"; break;
+        }
+    } else {
+        switch (cond) {
+            case CC_EQ: op = "vmseq.vv"; break;
+            case CC_NE: op = "vmsne.vv"; break;
+            case CC_GT: op = "vmslt.vv"; first = src2; second = src1; break;
+            case CC_GE: op = "vmsle.vv"; first = src2; second = src1; break;
+            case CC_LE: op = "vmsle.vv"; break;
+            case CC_FLT_GT: op = "vmsltu.vv"; first = src2; second = src1; break;
+            case CC_FLT_GE: op = "vmsleu.vv"; first = src2; second = src1; break;
+            case CC_FLT_LT: op = "vmsltu.vv"; break;
+            case CC_FLT_LE: op = "vmsleu.vv"; break;
+            default: op = "vmslt.vv"; break;
+        }
+    }
+    riscv_emit_rvv_vsetivli_default(c, rvv_esz, out);
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    fprintf(out, "\t%s\tv0, %s, %s\n", op,
+            BE(c)->core.get_vec_reg_name(first), BE(c)->core.get_vec_reg_name(second));
+    fprintf(out, "\tvmv.v.i\t%s, 0\n", dst_name);
+    fprintf(out, "\tvmv.v.i\tv16, 1\n");
+    fprintf(out, "\tvadd.vv\t%s, %s, v16, v0.t\n", dst_name, dst_name);
+    fprintf(out, "\tvneg.v\t%s, %s\n", dst_name, dst_name);
 }
 
 void riscv_emit_rvv_vmv_v_x_asm(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out) {
