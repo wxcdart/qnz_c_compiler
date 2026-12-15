@@ -376,12 +376,13 @@ void riscv_emit_rvv_vsetivli_default(ZeroCCCompiler *c, int esz, FILE *out) {
 }
 
 void riscv_emit_rvv_vsetvli_asm(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul, FILE *out) {
-    (void)lmul;
     if (c) c->tgt.rvv_dynamic_vl = true;
     const char *rd_name = BE(c)->core.get_hw_reg_name(rd);
     const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
     const char *e_str = (esz == 0) ? "e8" : (esz == 1) ? "e16" : (esz == 2) ? "e32" : "e64";
-    fprintf(out, "\tvsetvli\t%s, %s, %s, m1, ta, ma\n", rd_name, rs1_name, e_str);
+    const char *m_str = (lmul == -3) ? "mf8" : (lmul == -2) ? "mf4" : (lmul == -1) ? "mf2" :
+                        (lmul == 1) ? "m2" : (lmul == 2) ? "m4" : (lmul == 3) ? "m8" : "m1";
+    fprintf(out, "\tvsetvli\t%s, %s, %s, %s, ta, ma\n", rd_name, rs1_name, e_str, m_str);
 }
 
 void riscv_emit_rvv_vle_asm(ZeroCCCompiler *c, int vd, int rs1, int esz, FILE *out) {

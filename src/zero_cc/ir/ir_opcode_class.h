@@ -443,7 +443,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
 #define IR_OPF_MEM_WRITE_EXT   0x00000008u /* VSTORESS_RAW, STORE128, strided/scatter/SVE/RVV stores */
 #define IR_OPF_STORE64         0x00000010u /* OP_STORE64 */
 #define IR_OPF_MOV_MEM         0x00000020u /* OP_MOV_MEM */
-#define IR_OPF_KWRITE          0x00000040u /* OP_KMOVW_TO_K1 (writes opmask state) */
+#define IR_OPF_KWRITE          0x00000040u /* state writes: OP_KMOVW_TO_K1, OP_RVV_VSETVLI (vtype/vl) */
 #define IR_OPF_MEM_READ        0x00000080u /* LOAD_BYTE/16/32, LOAD64, LOAD128, DEREF, FLOAD */
 #define IR_OPF_CALL            0x00000100u /* CALL, CALL_INDIRECT, SYSCALL, CLONE */
 #define IR_OPF_CALL_ARG        0x00000200u /* OP_CALL_ARG */
@@ -500,7 +500,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_STORE64: return IR_OPF_STORE64;
         case OP_MOV_MEM: return IR_OPF_MOV_MEM;
-        case OP_KMOVW_TO_K1: return IR_OPF_KWRITE;
+        case OP_KMOVW_TO_K1: case OP_RVV_VSETVLI: return IR_OPF_KWRITE;
 
         case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
         case OP_LOAD64: case OP_LOAD128: case OP_DEREF: case OP_FLOAD:
@@ -643,7 +643,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_CMP:
 
-        case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VADD:
+        case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VLE: case OP_RVV_VADD:
 
         case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VAND: case OP_RVV_VOR: case OP_RVV_VXOR:
 

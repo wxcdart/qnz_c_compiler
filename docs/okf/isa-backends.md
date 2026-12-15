@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-15T15:23:03Z
+timestamp: 2026-12-15T19:46:47Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -680,6 +680,7 @@ ZeroCC implements scalable vector length support for AArch64 via ARM SVE and SVE
 ### 7. RISC-V Vector Extension (RVV 1.0 - Sprint 204 & Phase 12)
 ZeroCC implements the standard RISC-V Vector Extension (RVV 1.0 — `Zve32x` / `Zve64d` / `V`):
 - **CLI & Feature Flags**: `-mrvv`, `-mno-rvv`, `-march=rv64gcv` / `-march=rv32gcv`. Defines preprocessor macros `__riscv_v_intrinsic` (1000000) and `__riscv_vector` (1).
+- **Sprint 582 tranche (LMUL/masking/widening/narrowing)**: header grows 102 -> 601 names. Slot model: m1 = 16-byte slot, m2/m4/m8 = 32/64/128-byte slots, mf2/mf4/mf8 = 8/4/2-byte slots (only combinations with >= 1 lane at VLEN 128). `vsetvli` LMUL is encoded for real in both twins (raw vtype field, text mnemonics); group load/store/arith runs as m1 hardware chunks after resetting vtype to the full m1 slot (a group vsetvli left ambient would make chunk loads unaligned register-group ops), fractional/masked/widening/narrowing forms lower to scalar lane IR on every target. Mask slots are packed bits on RVV targets, byte-per-lane in emulation. Hardware m1 intrinsics emit explicit `vsetvli(esz, m1, vl)`; `OP_RVV_VSETVLI` carries `IR_OPF_KWRITE` (state write) so DCE/LICM keep configs with dead result temps. Excluded: masked/group strided+indexed, widening MAC, segment ld/st, f16/bf16, mask logical/popcount.
 - **Virtual Header (`<riscv_vector.h>`)**: Virtual header in `src/zero_cc/core/virtual_headers.h` providing vector types (`vint8m1_t`..`vint64m1_t`, `vuint8m1_t`..`vuint64m1_t`, `vfloat32m1_t`, `vfloat64m1_t`, `vbool*`), vector length configuration (`__riscv_vsetvl_e*`, `__riscv_vsetvlmax_e*`), unit-stride loads/stores (`__riscv_vle*`, `__riscv_vse*`), strided loads/stores (`__riscv_vlse*`, `__riscv_vsse*`), indexed unordered loads/stores (`__riscv_vluxei*`, `__riscv_vsuxei*`), vector arithmetic (`vadd`, `vsub`, `vmul`, `vdiv`, `vfadd`, `vfsub`, `vfmul`, `vfdiv`), bitwise logic (`vand`, `vor`, `vxor`), comparisons (`vmseq`, `vmslt`, `vmfeq`, `vmflt`), reductions (`vredsum`, `vfredusum`), broadcasts (`vmv_v_x`, `vfmv_v_f`), and scalar extracts (`vmv_x_s`, `vfmv_f_s`).
 - **Software Simulation Fallback**: Builtins lower to scalar/lane simulation on non-RVV hosts and JIT runs, allowing portable execution of vector intrinsics including strided and indexed gather/scatter operations.
 - **Hardware Codegen & Vector State Invariants**:

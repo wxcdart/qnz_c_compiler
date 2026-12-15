@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-15T16:16:50Z
+timestamp: 2026-12-15T19:46:47Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2958,3 +2958,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15: Updated `isa-backends.md`
 - Sprint 584: NaN-box named RV32 float register arguments and marshal named float and double overflow through integer registers and the stack. Mirror the placement in callee and va_start accounting. Applies after Sprint 583; RV64 unchanged.
+## 2026-12-15 — Updated `isa-backends.md`
+- Sprint 582 RVV tranche: LMUL groups, fractional LMUL, masking, widening/narrowing (102 -> 601 names)

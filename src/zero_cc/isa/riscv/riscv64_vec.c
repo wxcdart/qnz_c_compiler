@@ -20,9 +20,10 @@ void riscv64_emit_rvv_vsetivli_default(ZeroCCCompiler *c, int esz) {
 }
 
 void riscv64_emit_rvv_vsetvli(ZeroCCCompiler *c, int rd, int rs1, int esz, int lmul) {
-    (void)lmul;
     if (c) c->tgt.rvv_dynamic_vl = true;
-    uint32_t zimm = 0xC0u | (uint32_t)((esz & 3) << 3);
+    /* vtype LMUL field: mf8=101 mf4=110 mf2=111 m1=000 m2=001 m4=010 m8=011 */
+    uint32_t lmul_enc = (lmul < 0) ? (uint32_t)(8 + lmul) : (uint32_t)lmul;
+    uint32_t zimm = 0xC0u | (uint32_t)((esz & 3) << 3) | (lmul_enc & 7u);
     uint32_t insn = (zimm << 20) | ((RV_REG(rs1) & 0x1Fu) << 15) | (7u << 12) | ((RV_REG(rd) & 0x1Fu) << 7) | 0x57u;
     riscv_emit_u32(c, insn);
 }
