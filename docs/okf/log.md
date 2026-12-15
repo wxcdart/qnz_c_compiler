@@ -2882,3 +2882,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `abi-sysv-x86_64.md`
 - Sprint 573: Preserve signaling NaNs at the SysV named scalar long-double argument boundary.
+
+## 2026-12-15 — Updated `frontend-and-types.md`
+- Sprint 569: direct vector_size declarator supported

@@ -85,6 +85,9 @@ typedef struct ZeroCCDeclarator {
      * but stores the object normally (c-torture asmgoto-5 / mangle-1 /
      * pr100278 / pr51447). */
     char asm_name[64];
+    /* GNU vector_size trailing the declarator: `int v __attribute__((vector_size(16)));`
+     * Wraps the base element type in declarator_apply (Sprint 569). */
+    size_t vec_size;
     /* Sprint 122 2b: canonical ZeroCCType for each function parameter, stored by
      * zero_cc_parse_param_list so the caller can use it directly (avoiding the
      * lossy TypeInfo -> ZeroCCType round-trip that drops struct members).
@@ -817,6 +820,23 @@ static inline void zero_cc_parse_param_list(
             break;
         }
         if (pname == NULL) pname = "";
+        /* GNU vector_size trailing the parameter declarator
+         * (Sprint 569): `int f(int v __attribute__((vector_size(16))))`. */
+        {
+            size_t probe = 0;
+            if (zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe) &&
+                probe > 0 && !zero_cc_type_is_vector(&ptype)) {
+                if (ptype.tag == TYPE_PTR && ptype.base) {
+                    ZeroCCType elem = zero_cc_type_vector(ptype.base, probe);
+                    ptype = zero_cc_type_ptr(&elem);
+                } else if (ptype.tag == TYPE_ARRAY && ptype.base) {
+                    ZeroCCType elem = zero_cc_type_vector(ptype.base, probe);
+                    ptype = zero_cc_type_array(&elem, (ssize_t)ptype.array_len);
+                } else {
+                    ptype = zero_cc_type_vector(&ptype, probe);
+                }
+            }
+        }
 
         if (!ptype_full) {
             for (int pd = 0; pd < param_ptr_depth; pd++) {
@@ -1174,6 +1194,13 @@ static inline bool zero_cc_parse_declarator(
         return false;
     }
     zero_cc_declarator_flatten(d);
+    /* GNU vector_size trailing the complete declarator (Sprint 569):
+     * `int v __attribute__((vector_size(16))) = {...};` - the typedef
+     * form worked, the direct declarator was a parse error. */
+    {
+        size_t probe = 0;
+        if (zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe)) d->vec_size = probe;
+    }
     /* GNU asm label: `int x asm ("y");` - legal after the complete
      * declarator (name + any pointer/array/function suffixes). */
     (void)zero_cc_parse_asm_label(c, d->asm_name, sizeof(d->asm_name));
@@ -1389,6 +1416,9 @@ static inline ZeroCCType zero_cc_declarator_apply(
     const ZeroCCDeclarator *d, ZeroCCType base_type)
 {
     ZeroCCType cur = base_type;
+    if (d->vec_size > 0 && !zero_cc_type_is_vector(&cur)) {
+        cur = zero_cc_type_vector(&cur, d->vec_size);
+    }
     for (int i = d->top - 1; i >= 0; i--) {
         cur = zero_cc_chunk_apply(&d->stack[i], cur);
     }
@@ -1400,6 +1430,9 @@ static inline ZeroCCType zero_cc_declarator_apply_return(
     const ZeroCCDeclarator *d, ZeroCCType base_type)
 {
     ZeroCCType cur = base_type;
+    if (d->vec_size > 0 && !zero_cc_type_is_vector(&cur)) {
+        cur = zero_cc_type_vector(&cur, d->vec_size);
+    }
     const ZeroCCDeclaratorChunk *fn_chunk = zero_cc_declarator_get_function_chunk(d);
     for (int i = d->top - 1; i >= 0; i--) {
         if (&d->stack[i] == fn_chunk) continue;

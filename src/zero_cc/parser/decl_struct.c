@@ -713,6 +713,13 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
                     if (probe > member_align) member_align = probe;
                 }
+                /* GNU vector_size trailing the member declarator
+                 * (Sprint 569): `int v __attribute__((vector_size(16)));` */
+                if (member_vec_size == 0 &&
+                    zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe)) {
+                    member_vec_size = probe;
+                    if (probe > member_align) member_align = probe;
+                }
                 zero_cc_skip_mode_attr(c);
             }
             bool is_ptr = false;
@@ -841,6 +848,13 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             {
                 size_t probe = 0;
                 while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
+                    if (probe > member_align) member_align = probe;
+                }
+                /* GNU vector_size trailing the member declarator
+                 * (Sprint 569): `int v __attribute__((vector_size(16)));` */
+                if (member_vec_size == 0 &&
+                    zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe)) {
+                    member_vec_size = probe;
                     if (probe > member_align) member_align = probe;
                 }
                 zero_cc_skip_mode_attr(c);
@@ -1695,6 +1709,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
                     if (probe > member_align) member_align = probe;
                 }
+                if (member_vec_size == 0 &&
+                    zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe)) {
+                    member_vec_size = probe;
+                    if (probe > member_align) member_align = probe;
+                }
                 zero_cc_skip_mode_attr(c);
             }
             /* Sprint 450: trailing aligned(N) is parsed after
@@ -2127,6 +2146,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 {
                     size_t probe = 0;
                     while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
+                        if (probe > member_align) member_align = probe;
+                    }
+                    if (member_vec_size == 0 &&
+                        zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe)) {
+                        member_vec_size = probe;
                         if (probe > member_align) member_align = probe;
                     }
                 }

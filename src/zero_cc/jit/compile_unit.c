@@ -1084,6 +1084,25 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         }
                     }
                 }
+                /* GNU vector_size trailing the declarator (Sprint 569):
+                 * `int v __attribute__((vector_size(16))) = {...};`
+                 * wraps the base element type for this declarator only
+                 * (comma declarators re-derive from gtype_base). */
+                {
+                    size_t probe = 0;
+                    if (zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe) &&
+                        probe > 0 && !zero_cc_type_is_vector(&gtype)) {
+                        ZeroCCType vb = zero_cc_type_vector(&gtype_base, probe);
+                        gtype = vb;
+                        for (int pd = 0; pd < ptr_depth; pd++) {
+                            gtype = zero_cc_type_ptr(&gtype);
+                            if (pd < 16) zc_apply_qual_mask(&gtype, ptr_quals[pd]);
+                        }
+                        elem_size = gtype.size > 0 ? gtype.size : 8;
+                        elem_align = gtype.align > 0 ? gtype.align : 8;
+                        if (elem_align < 8) elem_align = 8;
+                    }
+                }
                 /* GNU asm label: `int X2 asm ("x" "." "0") = 4;` -
                  * symbol-name specifier after the declarator.
                  * Accepted and ignored (storage keeps the C name). */
