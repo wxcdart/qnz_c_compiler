@@ -111,7 +111,31 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
                 } else if (pfp) {
-                    if (fp_idx < fp_regs) fp_idx++; else stack_named++;
+                    if (fp_idx < fp_regs) {
+                        fp_idx++;
+                    } else if (c->tgt.isa == ISA_RISCV32 && ps->type.tag == TYPE_FLOAT) {
+                        /* Sprint 584: past the fa window a named float takes
+                         * the next GP slot, then the stack - mirror the
+                         * caller/callee word stream so va_start leaves the
+                         * anonymous arguments at the right slot. */
+                        if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                    } else if (c->tgt.isa == ISA_RISCV32 && ps->type.tag == TYPE_DOUBLE) {
+                        /* Sprint 584: same mirroring for a named double past
+                         * the window: two GP words (splitting onto the stack
+                         * with no even rule), or an aligned stack pair once
+                         * the GP stream is full - the Sprint 575 word stream,
+                         * now reachable in variadic functions too. */
+                        if (gp_idx < gp_regs) {
+                            gp_idx++;
+                            if (gp_idx < gp_regs) gp_idx++;
+                            else stack_named++;
+                        } else {
+                            if (stack_named & 1) stack_named++;
+                            stack_named += 2;
+                        }
+                    } else {
+                        stack_named++;
+                    }
                 } else {
                     if (zc_target_traits(c)->is_32bit && ps->type.size == 8) {
                         if (gp_idx & 1) gp_idx++;

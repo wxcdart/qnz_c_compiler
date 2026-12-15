@@ -1162,9 +1162,24 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             } else if (is_fp && xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, sym->type.tag == TYPE_FLOAT ? 1 : 0);
                 xmm_idx++;
+            } else if (is_fp && c->tgt.isa == ISA_RISCV32 && sym->type.tag == TYPE_FLOAT &&
+                       !fn->is_nested) {
+                /* Mirror the caller's named-float overflow word stream
+                 * (Sprint 584): the raw 4-byte pattern arrives in the next
+                 * free a-register, then the stack, after the fa window. */
+                int cap = BE(c)->conv->int_arg_reg_count;
+                if (int_idx < cap) {
+                    ir_emit_param_save_int(c, int_idx++, sym->stack_offset);
+                } else {
+                    int32_t src = zc_target_caller_arg_offset(c) + 4 * stack_idx++;
+                    int word = zc_alloc_temp(c);
+                    ir_emit_load(c, word, BE(c)->fp_reg, src);
+                    ir_emit_store(c, word, BE(c)->fp_reg, -sym->stack_offset);
+                }
+                xmm_idx++;
             } else if (is_fp && (a32_double_window || c->tgt.isa == ISA_RISCV32) &&
                        sym->type.tag == TYPE_DOUBLE && !sym->type.is_long_double &&
-                       !fn->is_variadic && !fn->is_nested) {
+                       !fn->is_nested) {
                 /* Mirror the caller's named-double overflow word stream. */
                 int cap = BE(c)->conv->int_arg_reg_count;
                 bool rv32 = c->tgt.isa == ISA_RISCV32;

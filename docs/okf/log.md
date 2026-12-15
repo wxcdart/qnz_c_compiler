@@ -2955,3 +2955,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15: Updated `isa-backends.md`
 - Sprint 583: Mark RV32 relocatable objects as ilp32d for GCC interoperability. Apply only with Sprint 584, which fixes the call-boundary errors this exposes.
+
+## 2026-12-15: Updated `isa-backends.md`
+- Sprint 584: NaN-box named RV32 float register arguments and marshal named float and double overflow through integer registers and the stack. Mirror the placement in callee and va_start accounting. Applies after Sprint 583; RV64 unchanged.

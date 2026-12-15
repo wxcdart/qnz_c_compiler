@@ -171,6 +171,16 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 BE(c)->simd256->emit_v256_load(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             } else if (vkind == ZC_FPSLOT_V128 && (BE(c)->simd128 && BE(c)->simd128->emit_vload)) {
                 BE(c)->simd128->emit_vload(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
+            } else if (c->tgt.isa == ISA_RISCV32 && vkind == ZC_FPSLOT_F32 &&
+                       BE(c)->core.emit_vloadss_raw) {
+                /* RV32 ilp32d interop: the float arg temp is stored as a raw
+                 * 4-byte single (Sprint 115m model), so reload with flw: it
+                 * reads exactly those 4 bytes and NaN-boxes the outgoing fa
+                 * register as ilp32d requires. The old fld read 4 bytes of
+                 * adjacent frame data as the high double word and passed an
+                 * unboxed value that ilp32d hardware treats as qNaN (mixed
+                 * zerocc/GCC float calls miscomputed; Sprint 584). */
+                BE(c)->core.emit_vloadss_raw(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             } else if (BE(c)->core.emit_load_fp) {
                 BE(c)->core.emit_load_fp(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -spill_off));
             }

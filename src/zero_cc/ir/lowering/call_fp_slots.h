@@ -27,7 +27,9 @@ static inline void zc_call_spill_fp(ZeroCCCompiler *c, int temp, bool f32, bool 
     } else {
         ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -offsets[i]);
     }
-    if (c->tgt.isa == ISA_AARCH32 && *fp_stream <= fp_cap && !vararg)
+    if ((c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32) && *fp_stream <= fp_cap && !vararg)
+        /* RV32 also records the width so the call emitters can reload a
+         * float arg with flw (NaN-boxed, ilp32d) instead of fld (Sprint 584). */
         offsets[i] |= (f32 ? ZC_FPSLOT_F32 : ZC_FPSLOT_F64) << 24;
 }
 
@@ -38,6 +40,25 @@ static inline void zc_call_spill_vec8(ZeroCCCompiler *c, int addr, int *fp_idx,
     int bits = zc_alloc_temp(c);
     ir_emit_vloadsd(c, (uint32_t)bits, (uint32_t)addr);
     zc_call_spill_fp(c, bits, false, true, fp_idx, fp_stream, fp_cap, stack_count, offsets, positions);
+}
+
+/* Pass a named float's single word through the integer argument stream
+ * once the FP window is full (RV32 ilp32d: the remaining a-registers, then
+ * the stack - the float analog of the Sprint 575 double overflow). The
+ * callee mirrors this stream to recover the raw 4-byte pattern. */
+static inline void zc_ilp32_call_spill_float(ZeroCCCompiler *c, int temp, int gp_cap,
+                                             int *gp_stream, int *stack_count, int *int_idx,
+                                             int32_t *offsets, uint8_t *positions) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int32_t slot = c->loc.stack_frame;
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
+    ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)temp);  /* narrow + fsw: raw single bits */
+    bool in_gp = *gp_stream < gp_cap;
+    int i = (*int_idx)++;
+    positions[i] = in_gp ? 255 : (uint8_t)((*stack_count)++);
+    offsets[i] = slot;
+    if (in_gp) (*gp_stream)++;
 }
 
 /* Pass both XLEN words through the existing integer argument stream.

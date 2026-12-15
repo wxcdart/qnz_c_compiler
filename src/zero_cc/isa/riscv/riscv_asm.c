@@ -10,6 +10,7 @@
 #include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/isa/riscv/riscv_internal.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/lowering_state.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/isa/isa_backend_int128.h"
 #include "zero_cc/isa/isa_backend_rvv.h"
@@ -878,14 +879,35 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             }
         }
         for (int a = 0; a < fp_arg_idx; a++) {
+            /* RV32 ilp32d interop (Sprint 584): a float register arg must
+             * leave here as a NaN-boxed single. The raw float model stores
+             * the 4-byte pattern, so flw reloads it and boxes the fa
+             * register; fld would fill the high word with adjacent bytes
+             * and pass an unboxed value ilp32d hardware reads as qNaN. */
+            const IRCallMeta *call_meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
+            bool f32_arg = c->tgt.isa == ISA_RISCV32 && call_meta &&
+                           a < call_meta->fp_count &&
+                           call_meta->fp_kinds[a] == ZC_FPSLOT_F32;
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
                 int fp_arg_reg = backend_get_fp_arg_reg(BE(c), a);
-                if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
+                if (f32_arg && fp_arg_reg >= 0) {
+                    int32_t dsp = zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes);
+                    if (dsp >= -2048 && dsp <= 2047) {
+                        fprintf(out, "\tflw\t%s, %d(%s)\n", fp_arg_regs[a], (int)dsp,
+                                BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)));
+                    } else {
+                        fprintf(out, "\tli\tt5, %d\n", (int)dsp);
+                        fprintf(out, "\tadd\tt5, %s, t5\n", BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)));
+                        fprintf(out, "\tflw\t%s, 0(t5)\n", fp_arg_regs[a]);
+                    }
+                } else if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
                     BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c),
                                                  zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes), out);
                 }
+            } else if (f32_arg) {
+                fprintf(out, "\tflw\t%s, %d(sp)\n", fp_arg_regs[a], a * 8);
             } else {
                 fprintf(out, "\tfld\t%s, %d(sp)\n", fp_arg_regs[a], a * 8);
             }
