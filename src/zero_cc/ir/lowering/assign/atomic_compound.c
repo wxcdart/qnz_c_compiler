@@ -22,10 +22,11 @@
  * seq-cst strength (lock-prefixed x86, ldaxr/stlxr aarch64, aq/rl AMO
  * riscv, ldrex/strex + barriers aarch32).
  *
- * Excluded (existing paths keep their semantics): _Complex double /
- * long double LHS (16/32-byte objects; no cmpxchg16b/casp machinery and
- * no lock-pool fallback exists in the codebase, so the Sprint 522 path
- * stays value-correct, not atomic), complex RHS on a scalar LHS,
+ * Sprint 574: _Complex double compound is a 128-bit CAS loop on
+ * x86-64/AArch64 and a hashed spinlock-pool RMW on RISC-V64;
+ * _Complex long double compound is lock-pool on every 64-bit target
+ * (zero_rt/complex/complex.c). Excluded (existing paths keep their
+ * semantics): complex RHS on a scalar LHS,
  * decimal/long-double/float128, bitfields, and objects wider than the
  * target slot (64-bit on 32-bit targets, which also excludes the
  * 8-byte _Complex float CAS there). Sprint 569: _Atomic _Complex float
@@ -198,15 +199,49 @@ static void zc_atomic_cx_parts(ZeroCCCompiler *c, int op,
     *out_i = i;
 }
 
-static bool zc_assign_atomic_complex_float(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+/* Sprint 574: call a zero_rt lock-pool helper with the object
+ * address. The prototype is registered on first use, like the
+ * memcpy call in lvalue.c; the symbol lives in
+ * zero_rt/complex/complex.c (host-compiled for the JIT, per-target
+ * in every zero_rt archive). */
+static void zc_atomic_lock_call(ZeroCCCompiler *c, const char *name, int addr) {
+    if (!zero_cc_find_function(c, name) && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
+        memset(fn, 0, sizeof(*fn));
+        snprintf(fn->name, sizeof(fn->name), "%s", name);
+        fn->is_prototype = true;
+    }
+    ir_emit_call(c, name);
+    if (ir_get_count(c) > 0) {
+        Instr *li = (Instr *)&ir_get_buffer(c)[ir_get_count(c) - 1];
+        li->temp_dest = 1;
+        li->temp_src1 = (uint32_t)addr;
+        li->imm = 0x000000FF;
+        li->cond = 0;
+        li->width = 0;
+    }
+}
+
+static bool zc_assign_atomic_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                            ZeroCCASTNode *node, const TypeInfo *lhs_ti,
                                            int *res) {
     int op = node->aux.op;
     if (op != TK_ADD_ASSIGN && op != TK_SUB_ASSIGN &&
         op != TK_MUL_ASSIGN && op != TK_DIV_ASSIGN) return false;
     const TypeInfo *el = lhs_ti->details.array.base;
-    if (!el || el->kind != TYPE_KIND_FLOAT || el->is_decimal) return false;
+    if (!el || (el->kind != TYPE_KIND_FLOAT && el->kind != TYPE_KIND_DOUBLE) ||
+        el->is_decimal || el->is_float128)
+        return false;
+    size_t elsz = type_size(el); /* 4 float, 8 double, 16 long double */
+    if (elsz != 4 && elsz != 8 && elsz != 16) return false;
     if (zc_target_slot_size(c) < 8) return false; /* 32-bit: plain, as 64-bit atomics */
+    /* Mechanism: float = width-8 CAS; double = 128-bit CAS where the
+     * backend has one (x86-64 cmpxchg16b, AArch64 ldaxp/stlxp),
+     * lock pool on RISC-V64 (no 128-bit CAS in the base A extension);
+     * long double (32-byte object) = lock pool everywhere. */
+    bool use_cas128 = elsz == 8 &&
+        (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64);
+    bool use_lock = elsz == 16 || (elsz == 8 && !use_cas128);
     ZeroCCASTNode *rhs_node = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
     TypeInfo *rhs_ti = rhs_node ? ast_node_get_typeinfo(c, rhs_node) : NULL;
     bool rhs_cx = rhs_ti && rhs_ti->kind == TYPE_KIND_COMPLEX;
@@ -262,14 +297,85 @@ static bool zc_assign_atomic_complex_float(ZeroCCCompiler *c, ZeroCCASTArena *ar
         ir_emit_fmov_imm(c, (uint32_t)ri, (int64_t)zc_rodata_double_offset(c, 0.0));
     }
 
+    if (use_lock) {
+        /* Lock-pool RMW: acquire, plain part load/compute/store in the
+         * double model, release. No user code runs inside, so the
+         * non-reentrant hashed lock cannot self-deadlock. */
+        zc_atomic_lock_call(c, "__zc_atomic_lock_acquire", addr);
+        int addr_i = zc_alloc_temp(c);
+        int eo = zc_alloc_temp(c); ir_emit_mov_imm(c, eo, (int32_t)elsz);
+        ir_emit_add(c, addr_i, addr, eo);
+        int lr = zc_alloc_temp(c), li = zc_alloc_temp(c);
+        if (elsz == 4) {
+            ir_emit_vloadss(c, (uint32_t)lr, (uint32_t)addr);
+            ir_emit_vloadss(c, (uint32_t)li, (uint32_t)addr_i);
+        } else {
+            ir_emit_vloadsd(c, (uint32_t)lr, (uint32_t)addr);
+            ir_emit_vloadsd(c, (uint32_t)li, (uint32_t)addr_i);
+        }
+        int out_r, out_i;
+        zc_atomic_cx_parts(c, op, lr, li, rr, ri, &out_r, &out_i);
+        if (elsz == 4) {
+            ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)out_r);
+            ir_emit_vstoress(c, (uint32_t)addr_i, (uint32_t)out_i);
+        } else {
+            ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)out_r);
+            ir_emit_vstoresd(c, (uint32_t)addr_i, (uint32_t)out_i);
+        }
+        zc_atomic_lock_call(c, "__zc_atomic_lock_release", addr);
+        c->expr.is_float = 0;
+        *res = addr;
+        return true;
+    }
+
     /* Bitcast scratch: fixed frame slot, never alloca (see scalar path). */
     c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
     c->loc.stack_frame += 16;
     int scratch = zc_alloc_temp(c);
     ir_emit_lea(c, scratch, BE(c)->fp_reg, -c->loc.stack_frame);
     int scratch_i = zc_alloc_temp(c);
-    int four = zc_alloc_temp(c); ir_emit_mov_imm(c, four, 4);
-    ir_emit_add(c, scratch_i, scratch, four);
+    int part_off = zc_alloc_temp(c); ir_emit_mov_imm(c, part_off, elsz == 4 ? 4 : 8);
+    ir_emit_add(c, scratch_i, scratch, part_off);
+
+    if (use_cas128) {
+        int old128 = zc_alloc_temp(c);
+        ir_emit_load128(c, old128, addr);
+        uint16_t loop = c->ir.next_label++;
+        uint16_t done = c->ir.next_label++;
+        ir_emit_label(c, loop);
+        int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, old128);
+        int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, old128);
+        ir_emit_store_64(c, (uint32_t)lo, (uint32_t)scratch);
+        ir_emit_store_64(c, (uint32_t)hi, (uint32_t)scratch_i);
+        int lr = zc_alloc_temp(c), li = zc_alloc_temp(c);
+        ir_emit_vloadsd(c, (uint32_t)lr, (uint32_t)scratch);
+        ir_emit_vloadsd(c, (uint32_t)li, (uint32_t)scratch_i);
+        int out_r, out_i;
+        zc_atomic_cx_parts(c, op, lr, li, rr, ri, &out_r, &out_i);
+        ir_emit_vstoresd(c, (uint32_t)scratch, (uint32_t)out_r);
+        ir_emit_vstoresd(c, (uint32_t)scratch_i, (uint32_t)out_i);
+        int desired128 = zc_alloc_temp(c);
+        ir_emit_load128(c, desired128, scratch);
+        int actual128 = zc_alloc_temp(c);
+        ir_emit_atomic_cmpxchg(c, actual128, addr, old128, desired128, 16);
+        int alo = zc_alloc_temp(c); ir_emit_lo128(c, alo, actual128);
+        int ahi = zc_alloc_temp(c); ir_emit_hi128(c, ahi, actual128);
+        int dlo = zc_alloc_temp(c);
+        ir_emit_cmp(c, alo, lo);
+        ir_emit_cond_set(c, dlo, CC_NE);
+        int dhi = zc_alloc_temp(c);
+        ir_emit_cmp(c, ahi, hi);
+        ir_emit_cond_set(c, dhi, CC_NE);
+        int diff = zc_alloc_temp(c);
+        ir_emit_or(c, diff, dlo, dhi);
+        ir_emit_je(c, (uint32_t)diff, done);
+        ir_emit_mov128(c, old128, actual128);
+        ir_emit_jmp(c, loop);
+        ir_emit_label(c, done);
+        c->expr.is_float = 0;
+        *res = addr;
+        return true;
+    }
 
     int old_bits = zc_alloc_temp(c);
     ir_emit_deref(c, old_bits, addr);
@@ -309,7 +415,7 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     TypeInfo *lhs_ti = ast_node_get_typeinfo(c, left_node);
     if (!lhs_ti || !(lhs_ti->modifiers & TYPE_MOD_ATOMIC)) return false;
     if (lhs_ti->kind == TYPE_KIND_COMPLEX)
-        return zc_assign_atomic_complex_float(c, arena, node, lhs_ti, res);
+        return zc_assign_atomic_complex(c, arena, node, lhs_ti, res);
     if (lhs_ti->is_decimal || lhs_ti->is_long_double || lhs_ti->is_float128) return false;
     bool lhs_float = type_is_floating(lhs_ti);
     if (!lhs_float && !type_is_integer(lhs_ti) && !type_is_pointer(lhs_ti) &&

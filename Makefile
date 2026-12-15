@@ -522,6 +522,10 @@ $(TEST_BIN_DIR)/jit/vector_member_test: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
 # the runner's system gcc (same route as vector_member_test above).
 $(TEST_BIN_DIR)/jit/atomic_compound_rmw: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
 $(TEST_BIN_DIR)/jit/atomic_compound_rmw: private LDFLAGS += -latomic
+# Sprint 574: host build of the _Atomic _Complex double/long double
+# isa_qemu fixture needs libatomic (16/32-byte atomic ops under gcc).
+$(TEST_BIN_DIR)/isa_qemu/70_atomic_complex128: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
+$(TEST_BIN_DIR)/isa_qemu/70_atomic_complex128: private LDFLAGS += -latomic -lm
 $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
 	$(ZC_TEST_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@

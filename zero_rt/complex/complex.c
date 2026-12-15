@@ -234,3 +234,33 @@ int __popcountdi2(long long a) {
     x += x >> 32;
     return (int)(x & 0x7F);
 }
+
+/* Sprint 574: hashed spinlock pool for _Atomic _Complex compound
+ * assignment where no whole-object hardware CAS exists (_Complex
+ * long double everywhere, _Complex double on RISC-V64). Same shape
+ * as libatomic's lock pool: the lock is chosen by address hash, so
+ * unrelated objects rarely contend and every compound update of one
+ * object serializes. Acquire is seq_cst-strength (exchange-acquire /
+ * store-release). Not reentrant: a compound update must not recurse
+ * into another compound update of an object hashing to the same
+ * lock from within the critical section -- the lowering never calls
+ * user code between acquire and release. */
+static int __zc_atomic_locks[64];
+
+static int *__zc_atomic_lock_for(const void *p) {
+    unsigned long h = (unsigned long)p;
+    h = (h >> 4) ^ (h >> 10);
+    return &__zc_atomic_locks[h & 63ul];
+}
+
+void __zc_atomic_lock_acquire(const void *p) {
+    int *lock = __zc_atomic_lock_for(p);
+    while (__atomic_exchange_n(lock, 1, __ATOMIC_ACQUIRE)) {
+        while (__atomic_load_n(lock, __ATOMIC_RELAXED)) {
+        }
+    }
+}
+
+void __zc_atomic_lock_release(const void *p) {
+    __atomic_store_n(__zc_atomic_lock_for(p), 0, __ATOMIC_RELEASE);
+}

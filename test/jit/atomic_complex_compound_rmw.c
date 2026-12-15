@@ -1,15 +1,18 @@
 /* Sprint 569: _Atomic _Complex float compound assignment is a
  * hardware RMW (width-8 CAS loop on 64-bit targets; the Sprint 539
  * exclusion kept it on the value-correct plain load/compute/store).
- * The contention totals are exact only if every += / -= is atomic.
- * _Complex double / long double shapes pin single-thread value
- * semantics; they remain on the plain path (no cmpxchg16b machinery
- * or lock pool yet), so no contention total is asserted for them. */
+ * Sprint 574: _Complex double compound is a 128-bit CAS loop
+ * (cmpxchg16b / ldaxp-stlxp; lock pool on RISC-V64) and _Complex
+ * long double compound is a hashed spinlock-pool RMW. The
+ * contention totals are exact only if every += / -= is atomic. */
 #include <complex.h>
 #include <pthread.h>
 #include <stdio.h>
 
 static _Atomic _Complex float gsum = 0.0f + 0.0f * I;
+static _Atomic _Complex double dsum = 0.0 + 0.0 * I;
+static _Atomic _Complex long double ldsum;
+_Static_assert(_Alignof(_Atomic _Complex double) == 16, "cas128 alignment");
 struct Holder { _Atomic _Complex float z; };
 static struct Holder holder = {0.0f + 0.0f * I};
 static int idx_calls;
@@ -18,6 +21,14 @@ static int idx(void) { idx_calls++; return 1; }
 static void *add_work(void *arg) {
     (void)arg;
     for (int i = 0; i < 50000; i++) gsum += 1.0f + 2.0f * I;
+    return 0;
+}
+static void *dadd_work(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 50000; i++) {
+        dsum += 1.0 + 2.0 * I;
+        ldsum += 1.0L + 2.0L * I;
+    }
     return 0;
 }
 static void *sub_work(void *arg) {
@@ -78,7 +89,7 @@ int main(void) {
     _Complex float rv = (f += 1.0f);  /* 3+2.5i */
     ok &= feq(rv, 3.0f, 2.5f) && feq(f, 3.0f, 2.5f);
 
-    /* _Complex double / long double value shapes (plain path). */
+    /* _Complex double / long double value shapes. */
     _Atomic _Complex double dd = 1.0 + 2.0 * I;
     dd += 3.0 + 4.0 * I;              /* 4+6i */
     dd *= 1.0 + 1.0 * I;              /* -2+10i */
@@ -103,6 +114,13 @@ int main(void) {
     for (int i = 0; i < 8; i++) pthread_create(&t[i], 0, sub_work, 0);
     for (int i = 0; i < 8; i++) pthread_join(t[i], 0);
     ok &= feq(gsum, 0.0f, 0.0f) && feq(holder.z, 200000.0f, -100000.0f);
+
+    for (int i = 0; i < 8; i++) pthread_create(&t[i], 0, dadd_work, 0);
+    for (int i = 0; i < 8; i++) pthread_join(t[i], 0);
+    ok &= ((unsigned long)&dsum & 15) == 0;
+    ok &= deq(dsum, 400000.0, 800000.0);
+    _Complex long double ldv = ldsum;
+    ok &= creall(ldv) == 400000.0L && cimagl(ldv) == 800000.0L;
 
     _Complex float gv = gsum, hv = holder.z;
     printf("f=%.1f%+.1fi g=%.1f%+.1fi h=%.1f%+.1fi ok=%d\n",

@@ -2927,3 +2927,4 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 575: preserve named double overflow words on AArch32 and RV32 in both emitters.
+- Sprint 574: _Atomic _Complex double CAS128 (cmpxchg16b/ldaxp-stlxp) + long-double lock pool; global atomic-complex alignment; AArch64 scalar CAS seq-cst
