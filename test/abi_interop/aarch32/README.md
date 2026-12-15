@@ -79,3 +79,16 @@ done
 Each run should exit zero. Exit codes 1 through 9 correspond to the
 checks in `main`. `_Float16`, variadic calls, nested aggregate classification
 and return values are outside this argument placement change.
+
+## One-word homogeneous float argument values
+
+Repeat the fixed mixed VFP matrix above with
+`s=test/abi_interop/aarch32/hfa_word`. The one-float struct comes from a local,
+a compound literal, an internal call result, a global, an array index, a
+member and a pointer dereference. The last two checks also pass a value-form
+and an address-form object on the stack after all 16 single lanes fill. The
+producer functions stay in the caller TU: this is argument interop, not a
+cross-compiler test of structure returns. Each run should exit zero.
+
+Re-run the hosted smoke case unchanged with
+`python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4` (80 cases).

@@ -2987,3 +2987,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 593: test installed ZeroCC with a separate AArch64 musl companion. Use project-owned binary128 helpers instead of shipping libgcc.a, verify NEON plus floating printf, and retain the separate GNU interop check.
 ## 2026-12-15: Updated `isa-backends.md`
 - Sprint 591: atomic-complex -O2 mismatch triaged to Sprint 589 ARM literal-relocation carry; verified fixed at tip, no code change.
+
+## 2026-12-15: Updated `isa-backends.md`
+- Sprint 596: distinguish the one-word AArch32 homogeneous float argument's value and address forms; preserve VFP placement and cover the exact ILP32 smoke case plus GCC split-TU controls.

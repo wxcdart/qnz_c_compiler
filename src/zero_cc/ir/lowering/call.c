@@ -2985,8 +2985,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                 }
                 if (a32_group_mode && param_idx <= eff_param_count) {
-                    const TypeInfo *at = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                    if (zc_a32_group_call_arg(c, &eff_params[param_idx - 1], at, temp, &a32_fp_used,
+                    if (zc_a32_group_call_arg(c, arena, arg, &eff_params[param_idx - 1], temp, &a32_fp_used,
                             &stack_arg_count, &fp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos,
                             &fp_arg_idx, fp_spill_offsets, fp_spill_stack_pos)) {
                         arg = arg_node ? arg_node->next : AST_NULL;

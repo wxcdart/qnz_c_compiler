@@ -92,11 +92,12 @@ static inline void zc_a32_spill_stack_words(ZeroCCCompiler *c, int source, int32
 /* The object's ABI bits live in consecutive local frame words. Each
  * register group is assigned once, before emitting per-register loads. */
 static inline int zc_a32_vfp_spill(ZeroCCCompiler *c, A32VfpShape shape, int temp,
-                                   const TypeInfo *arg_type) {
+                                   const TypeInfo *arg_type, bool word_value) {
     int bytes = (int)(4 * shape.words * shape.units);
     int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + ((bytes + 7) & ~7);
     if (shape.kind == A32_VFP_OBJECT) {
-        zc_a32_spill_stack_words(c, temp, slot, shape.words * shape.units);
+        if (word_value) ir_emit_store(c, temp, BE(c)->fp_reg, -slot);
+        else zc_a32_spill_stack_words(c, temp, slot, shape.words * shape.units);
     } else if (shape.kind == A32_VFP_SCALAR) {
         if (shape.words == 2) ir_emit_fstore(c, temp, TEMP_NONE, -slot);
         else {
@@ -146,16 +147,23 @@ static inline int zc_a32_vfp_spill(ZeroCCCompiler *c, A32VfpShape shape, int tem
     return slot;
 }
 
-static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, const ZeroCCType *param,
-        const TypeInfo *arg, int temp, uint32_t *used, int *stack, int *fp_stream,
+static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
+        const ZeroCCType *param, int temp, uint32_t *used, int *stack, int *fp_stream,
         int *ni, int32_t *ioff, uint8_t *ipos, int *nf, int32_t *foff, uint8_t *fpos) {
     A32VfpShape shape = zc_a32_vfp_shape(param);
     if (shape.kind == A32_VFP_NONE) return false;
+    ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
+    const TypeInfo *arg = node ? ast_node_get_typeinfo(c, node) : NULL;
     if (shape.kind == A32_VFP_SCALAR && arg && arg->kind == TYPE_KIND_COMPLEX)
         temp = zc_complex_to_scalar(c, temp, arg, true, false, param->size, false);
     unsigned words = shape.words * shape.units;
     int lane = abi32_a32_take_vfp(used, words, shape.align);
-    int slot = zc_a32_vfp_spill(c, shape, temp, arg);
+    /* A single-member float struct can lower to its bits in one GPR,
+     * or to an address (for example, an indexed lvalue). Neither the
+     * declared parameter type nor the VFP placement distinguishes them. */
+    bool word_value = shape.kind == A32_VFP_OBJECT && words == 1 &&
+                      !ast_expr_is_struct_addr(c, arena, ref);
+    int slot = zc_a32_vfp_spill(c, shape, temp, arg, word_value);
     if (lane < 0) {
         *stack = zc_a32_vfp_stack_word(*stack, shape);
         for (unsigned w = 0; w < words && *ni + *nf < IR_CALL_MAX_ARGS; w++) {
