@@ -14,6 +14,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-15 — Sprint 579 plain atomic complex load/store
+- Plain `_Atomic _Complex` reads snapshot and plain assignment stores whole through CAS128/lock-pool (574 remainder closed); generic `__atomic_*_n`/CAS forms on 16/32-byte complex pointees route whole-object instead of width-4 garbage; semantic result typing for load/exchange/fetch. Regressions `test/jit/atomic_complex_plain_load_store.c`, `test/isa_qemu/70_atomic_complex128.c`.
+
 ## 2026-12-15 — Sprint 579 aggregate nested captures by-reference
 - Struct/array/complex/vector/int128 captures pass the enclosing object address (was by-value three-way marshalling disagreement, segfault); mirror member/whole-value paths and SROA exclusion. Regressions `test/jit/nested_struct_capture.c`, `test/isa_qemu/15_nested_tramp.c`.
 

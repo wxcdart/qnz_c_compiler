@@ -1,7 +1,8 @@
-/* Sprint 574: _Atomic _Complex double compound (128-bit CAS on
+/* Sprint 574/579: _Atomic _Complex double compound (128-bit CAS on
  * x86-64/AArch64, lock pool on RISC-V64) and _Atomic _Complex long
  * double compound (lock pool) value shapes, both twins. Contention
  * totals live in test/jit/atomic_complex_compound_rmw.c. */
+#include <stdatomic.h>
 #include <stdio.h>
 
 /* Reference-build libatomic stubs: the musl cross toolchains ship no
@@ -42,6 +43,11 @@ __attribute__((weak)) _Bool __atomic_compare_exchange(
     if (memcmp(ptr, expected, n) == 0) { memcpy(ptr, desired, n); return 1; }
     memcpy(expected, ptr, n); return 0;
 }
+__attribute__((weak)) void __atomic_exchange(unsigned long n, void *ptr,
+                                              const void *desired,
+                                              void *ret, int model) {
+    (void)model; memcpy(ret, ptr, n); memcpy(ptr, desired, n);
+}
 __attribute__((weak)) void __atomic_feraiseexcept(int excepts) {
     (void)excepts;
 }
@@ -65,5 +71,21 @@ int main(void) {
     local /= 3.0 + 4.0i; /* 2+0i */
     _Complex double lv = local;
     printf("local %d %d\n", (int)__real__ lv, (int)__imag__ lv);
+    /* Sprint 579: plain load/store and generic atomic forms route
+     * through the same CAS128/lock-pool mechanism. */
+    gd = 11.0 + 12.0i;
+    d = gd;
+    printf("plain %d %d\n", (int)__real__ d, (int)__imag__ d);
+    atomic_store(&gd, 13.0 + 14.0i);
+    d = atomic_load(&gd);
+    printf("generic %d %d\n", (int)__real__ d, (int)__imag__ d);
+    _Complex double old = atomic_exchange(&gd, 15.0 + 16.0i);
+    d = gd;
+    printf("xchg %d %d now %d %d\n", (int)__real__ old, (int)__imag__ old,
+           (int)__real__ d, (int)__imag__ d);
+    gld = 17.0L + 18.0iL;
+    atomic_store(&gld, 19.0L + 20.0iL);
+    l = atomic_load(&gld);
+    printf("ld generic %d %d\n", (int)__real__ l, (int)__imag__ l);
     return 0;
 }

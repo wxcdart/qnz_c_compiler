@@ -763,6 +763,24 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 }
             }
             expr_node_set_type(ctx, node, res);
+            /* Sprint 579: __atomic_load_n/exchange_n/fetch_* on a
+             * _Complex pointee yield that complex type (mirror of
+             * expr_handle_call). */
+            {
+                ZeroCCASTNode *cn = sem_get_node(ctx, node->left);
+                if (cn && cn->tag == NODE_IDENT && cn->s.str &&
+                    first_arg_t && type_is_pointer(first_arg_t) &&
+                    first_arg_t->details.pointer.base &&
+                    first_arg_t->details.pointer.base->kind == TYPE_KIND_COMPLEX &&
+                    (strcmp(cn->s.str, "__atomic_load_n") == 0 ||
+                     strcmp(cn->s.str, "__atomic_exchange_n") == 0 ||
+                     strncmp(cn->s.str, "__atomic_fetch_", 15) == 0 ||
+                     strncmp(cn->s.str, "__sync_fetch_and_", 17) == 0 ||
+                     strcmp(cn->s.str, "__sync_lock_test_and_set") == 0)) {
+                    res = first_arg_t->details.pointer.base;
+                    expr_node_set_type(ctx, node, res);
+                }
+            }
             /* __builtin_shuffle(a, b), __builtin_shufflevector(a, b, ...), and __builtin_zerocc_v*(a, ...): the
              * result carries the first vector argument's VectorTypeInfo, not
              * the implicit int return of an undeclared builtin. */

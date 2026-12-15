@@ -56,6 +56,12 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
         if (member_ti && member_ti->kind == TYPE_KIND_COMPLEX) {
             int cx_addr = zero_cc_lower_lvalue_addr(c, arena, ref);
             if (cx_addr != TEMP_NONE) {
+                /* Sprint 579: _Atomic _Complex member read snapshots
+                 * the whole object atomically. */
+                const TypeInfo *mel = member_ti->details.array.base;
+                if ((member_ti->modifiers & TYPE_MOD_ATOMIC) && mel &&
+                    zc_atomic_cx_wide(c, type_size(mel)))
+                    cx_addr = zc_atomic_cx_snapshot(c, cx_addr, type_size(mel));
                 c->expr.is_float = 0;
                 return cx_addr;
             }

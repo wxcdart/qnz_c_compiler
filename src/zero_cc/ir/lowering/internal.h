@@ -1282,6 +1282,14 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                       int dst_addr, size_t struct_sz,
                                       ASTRef rhs_ref, int rhs_temp);
 void zero_cc_emit_vla_struct_copy(ZeroCCCompiler *c, int dst_addr, int src_addr, int size_temp);
+/* Sprint 579: plain atomic load/store of wide _Complex objects. */
+bool zc_atomic_cx_wide(ZeroCCCompiler *c, size_t elsz);
+int zc_atomic_cx_snapshot(ZeroCCCompiler *c, int addr, size_t elsz);
+int zc_atomic_cx_store(ZeroCCCompiler *c, int addr, int src_addr,
+                       size_t elsz, bool want_old);
+void zc_atomic_cx_copy_pub(ZeroCCCompiler *c, int src, int dst, size_t elsz);
+int zc_atomic_cx_cas_lock(ZeroCCCompiler *c, int addr, int exp_addr,
+                          int des_addr, size_t elsz, int *bool_temp);
 
 bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         ZeroCCASTNode *node, const char *name,

@@ -690,6 +690,22 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
         }
     }
 
+    /* Sprint 579: __atomic_load_n/exchange_n/fetch_* on a _Complex
+     * pointee yield that complex type, not the implicit int fallback
+     * (consumers converted the address-form result as a scalar).
+     * Scoped to complex pointees; scalar forms keep prior typing. */
+    if (callee && callee->tag == NODE_IDENT && callee->s.str &&
+        first_arg_t && type_is_pointer(first_arg_t) &&
+        first_arg_t->details.pointer.base &&
+        first_arg_t->details.pointer.base->kind == TYPE_KIND_COMPLEX &&
+        (strcmp(callee->s.str, "__atomic_load_n") == 0 ||
+         strcmp(callee->s.str, "__atomic_exchange_n") == 0 ||
+         strncmp(callee->s.str, "__atomic_fetch_", 15) == 0 ||
+         strncmp(callee->s.str, "__sync_fetch_and_", 17) == 0 ||
+         strcmp(callee->s.str, "__sync_lock_test_and_set") == 0)) {
+        res = first_arg_t->details.pointer.base;
+    }
+
     expr_node_set_type(ctx, node, res);
     return res;
 }

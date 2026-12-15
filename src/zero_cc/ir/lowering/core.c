@@ -1940,7 +1940,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             ir_buf[i].op == OP_CLONE ||
             ir_buf[i].op == OP_SETJMP || ir_buf[i].op == OP_LONGJMP ||
             ir_buf[i].op == OP_ASAN_CHECK ||
-            (ir_buf[i].op == OP_OVF_TRAP && c->opts.sanitize_report)) {
+            (ir_buf[i].op == OP_OVF_TRAP && c->opts.sanitize_report) ||
+            /* Sprint 579: the x86-64 cmpxchg16b emitter pushes its
+             * fixed-register operands; in a red-zone leaf frame those
+             * pushes overwrite frame slots (atomic complex param
+             * snapshot read its own imag half as real at -O1). */
+            ((ir_buf[i].op == OP_ATOMIC_CMPXCHG ||
+              ir_buf[i].op == OP_ATOMIC_CMPXCHG_BOOL) && ir_buf[i].imm == 16)) {
             is_leaf = false;
             break;
         }

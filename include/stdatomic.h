@@ -79,19 +79,21 @@ typedef _Atomic int atomic_flag;
 #define __GCC_ATOMIC_TEST_AND_SET_TRUEVAL  1
 
 /* ---- C11 7.17.3: atomic operations ---- */
-#define atomic_load(obj)                   __atomic_load_n(obj, __ATOMIC_SEQ_CST)
-#define atomic_load_explicit(obj, order)   __atomic_load_n(obj, order)
-#define atomic_store(obj, desired)         __atomic_store_n(obj, desired, __ATOMIC_SEQ_CST)
-#define atomic_store_explicit(obj, desired, order) __atomic_store_n(obj, desired, order)
-#define atomic_exchange(obj, desired)      __atomic_exchange_n(obj, desired, __ATOMIC_SEQ_CST)
-#define atomic_exchange_explicit(obj, desired, order) __atomic_exchange_n(obj, desired, order)
+/* Sprint 579: generic size/pointer forms, so _Complex and other
+ * >8-byte pointees work (host gcc rejects __atomic_*_n there). */
+#define atomic_load(obj)                   atomic_load_explicit(obj, __ATOMIC_SEQ_CST)
+#define atomic_load_explicit(obj, order)   ({ __typeof__(*(obj)) __zc_tmp; __atomic_load((obj), &__zc_tmp, (order)); __zc_tmp; })
+#define atomic_store(obj, desired)         atomic_store_explicit(obj, desired, __ATOMIC_SEQ_CST)
+#define atomic_store_explicit(obj, desired, order) ({ __typeof__(*(obj)) __zc_tmp = (desired); __atomic_store((obj), &__zc_tmp, (order)); })
+#define atomic_exchange(obj, desired)      atomic_exchange_explicit(obj, desired, __ATOMIC_SEQ_CST)
+#define atomic_exchange_explicit(obj, desired, order) ({ __typeof__(*(obj)) __zc_des = (desired); __typeof__(*(obj)) __zc_old; __atomic_exchange((obj), &__zc_des, &__zc_old, (order)); __zc_old; })
 
 #define atomic_compare_exchange_strong(obj, expected, desired) \
-    __atomic_compare_exchange_n(obj, expected, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)
+    atomic_compare_exchange_strong_explicit(obj, expected, desired, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)
 #define atomic_compare_exchange_weak(obj, expected, desired) \
     atomic_compare_exchange_strong(obj, expected, desired)
 #define atomic_compare_exchange_strong_explicit(obj, expected, desired, success, failure) \
-    __atomic_compare_exchange_n(obj, expected, desired, 0, success, failure)
+    ({ __typeof__(*(obj)) __zc_des = (desired); __atomic_compare_exchange((obj), (expected), &__zc_des, 0, (success), (failure)); })
 #define atomic_compare_exchange_weak_explicit(obj, expected, desired, success, failure) \
     atomic_compare_exchange_strong_explicit(obj, expected, desired, success, failure)
 

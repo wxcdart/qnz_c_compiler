@@ -572,3 +572,260 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return true;
 }
 
+
+/* Sprint 579: plain atomic load/store of wide _Complex objects.
+ * Compound assignment got CAS128/lock-pool RMWs in 574, but a plain
+ * read (address-form: consumers load parts separately) or plain
+ * store (part stores) could still tear against a compound writer,
+ * and __atomic_load_n/store_n on a 16/32-byte complex object fell
+ * back to width 4. These helpers route the whole object through
+ * the same mechanism per target: float = width-8 xchg/CAS,
+ * double = CAS128 on x86-64/AArch64 and lock pool on RISC-V64,
+ * long double = lock pool. 32-bit targets keep plain lowering,
+ * matching the compound exclusion. */
+bool zc_atomic_cx_wide(ZeroCCCompiler *c, size_t elsz) {
+    return zc_target_slot_size(c) >= 8 &&
+           (elsz == 4 || elsz == 8 || elsz == 16);
+}
+
+static bool zc_atomic_cx_use_cas128(ZeroCCCompiler *c, size_t elsz) {
+    return elsz == 8 &&
+           (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64);
+}
+
+static int zc_atomic_cx_slot(ZeroCCCompiler *c) {
+    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+    c->loc.stack_frame += 32;
+    int slot = zc_alloc_temp(c);
+    ir_emit_lea(c, slot, BE(c)->fp_reg, -c->loc.stack_frame);
+    return slot;
+}
+
+static void zc_atomic_cx_copy(ZeroCCCompiler *c, int src, int dst, size_t elsz) {
+    size_t total = elsz * 2;
+    for (size_t off = 0; off < total; off += 8) {
+        int sa = src, da = dst;
+        if (off) {
+            int o = zc_alloc_temp(c); ir_emit_mov_imm(c, o, (int32_t)off);
+            sa = zc_alloc_temp(c); ir_emit_add(c, sa, src, o);
+            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int32_t)off);
+            da = zc_alloc_temp(c); ir_emit_add(c, da, dst, o2);
+        }
+        int v = zc_alloc_temp(c);
+        ir_emit_deref(c, v, sa);
+        ir_emit_store_64(c, (uint32_t)v, (uint32_t)da);
+    }
+}
+
+/* Atomic snapshot: returns address of a frame slot holding a
+ * consistent copy of the object at addr. */
+int zc_atomic_cx_snapshot(ZeroCCCompiler *c, int addr, size_t elsz) {
+    int slot = zc_atomic_cx_slot(c);
+    if (elsz == 4) {
+        int v = zc_alloc_temp(c);
+        ir_emit_deref(c, v, addr);
+        ir_emit_store_64(c, (uint32_t)v, (uint32_t)slot);
+        return slot;
+    }
+    if (zc_atomic_cx_use_cas128(c, elsz)) {
+        /* One CAS128 returns the consistent old 128 bits even on
+         * mismatch; on match it rewrites the same value. */
+        int expected = zc_alloc_temp(c);
+        ir_emit_load128(c, expected, addr);
+        int actual = zc_alloc_temp(c);
+        ir_emit_atomic_cmpxchg(c, actual, addr, expected, expected, 16);
+        ir_emit_store128(c, actual, slot);
+        return slot;
+    }
+    zc_atomic_lock_call(c, "__zc_atomic_lock_acquire", addr);
+    zc_atomic_cx_copy(c, addr, slot, elsz);
+    zc_atomic_lock_call(c, "__zc_atomic_lock_release", addr);
+    return slot;
+}
+
+/* Atomic whole-object store from src_addr; when old_slot is
+ * non-NULL it receives a frame slot holding the previous value
+ * (exchange semantics). */
+int zc_atomic_cx_store(ZeroCCCompiler *c, int addr, int src_addr,
+                       size_t elsz, bool want_old) {
+    int old_slot = want_old ? zc_atomic_cx_slot(c) : TEMP_NONE;
+    if (elsz == 4) {
+        int v = zc_alloc_temp(c);
+        ir_emit_deref(c, v, src_addr);
+        int old = zc_alloc_temp(c);
+        ir_emit_atomic_xchg(c, old, addr, v, 8);
+        if (want_old) ir_emit_store_64(c, (uint32_t)old, (uint32_t)old_slot);
+        return old_slot;
+    }
+    if (zc_atomic_cx_use_cas128(c, elsz)) {
+        int desired = zc_alloc_temp(c);
+        ir_emit_load128(c, desired, src_addr);
+        int expected = zc_alloc_temp(c);
+        ir_emit_load128(c, expected, addr);
+        uint16_t loop = c->ir.next_label++;
+        uint16_t done = c->ir.next_label++;
+        ir_emit_label(c, loop);
+        int actual = zc_alloc_temp(c);
+        ir_emit_atomic_cmpxchg(c, actual, addr, expected, desired, 16);
+        int elo = zc_alloc_temp(c); ir_emit_lo128(c, elo, expected);
+        int ehi = zc_alloc_temp(c); ir_emit_hi128(c, ehi, expected);
+        int alo = zc_alloc_temp(c); ir_emit_lo128(c, alo, actual);
+        int ahi = zc_alloc_temp(c); ir_emit_hi128(c, ahi, actual);
+        int dlo = zc_alloc_temp(c);
+        ir_emit_cmp(c, alo, elo);
+        ir_emit_cond_set(c, dlo, CC_NE);
+        int dhi = zc_alloc_temp(c);
+        ir_emit_cmp(c, ahi, ehi);
+        ir_emit_cond_set(c, dhi, CC_NE);
+        int diff = zc_alloc_temp(c);
+        ir_emit_or(c, diff, dlo, dhi);
+        ir_emit_je(c, (uint32_t)diff, done);
+        ir_emit_mov128(c, expected, actual);
+        ir_emit_jmp(c, loop);
+        ir_emit_label(c, done);
+        if (want_old) ir_emit_store128(c, actual, old_slot);
+        return old_slot;
+    }
+    zc_atomic_lock_call(c, "__zc_atomic_lock_acquire", addr);
+    if (want_old) zc_atomic_cx_copy(c, addr, old_slot, elsz);
+    zc_atomic_cx_copy(c, src_addr, addr, elsz);
+    zc_atomic_lock_call(c, "__zc_atomic_lock_release", addr);
+    return old_slot;
+}
+
+/* Plain assignment to an _Atomic _Complex object: evaluate RHS
+ * parts once (double model, as compound), materialize at the
+ * destination width in a frame slot, whole-object atomic store.
+ * Result is the LHS address (address-form complex value). */
+bool zc_assign_atomic_plain(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                            ZeroCCASTNode *node, ZeroCCASTNode *left_node,
+                            int *res) {
+    if (!left_node || (left_node->flags & NODE_MEMBER_IS_BITFIELD)) return false;
+    TypeInfo *lhs_ti = ast_node_get_typeinfo(c, left_node);
+    if (!lhs_ti || !(lhs_ti->modifiers & TYPE_MOD_ATOMIC)) return false;
+    if (lhs_ti->kind != TYPE_KIND_COMPLEX) return false;
+    const TypeInfo *el = lhs_ti->details.array.base;
+    if (!el || (el->kind != TYPE_KIND_FLOAT && el->kind != TYPE_KIND_DOUBLE) ||
+        el->is_decimal || el->is_float128)
+        return false;
+    size_t elsz = type_size(el);
+    if (!zc_atomic_cx_wide(c, elsz)) return false;
+    ZeroCCASTNode *rhs_node = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
+    TypeInfo *rhs_ti = rhs_node ? ast_node_get_typeinfo(c, rhs_node) : NULL;
+    bool rhs_cx = rhs_ti && rhs_ti->kind == TYPE_KIND_COMPLEX;
+    const TypeInfo *rel = rhs_cx && rhs_ti ? rhs_ti->details.array.base : NULL;
+    size_t resz = rel ? type_size(rel) : 8;
+    bool rhs_fp = rel ? type_is_floating(rel) : true;
+    if (rhs_cx && !rhs_fp && resz > 8) return false;
+
+    int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+    if (addr == TEMP_NONE) return false;
+    int rr = zc_alloc_temp(c), ri = zc_alloc_temp(c);
+    if (rhs_cx) {
+        int rhs_addr = lower_expr(c, arena, node->right);
+        int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int32_t)resz);
+        int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rhs_addr, o2);
+        if (rhs_fp) {
+            if (resz == 4) {
+                ir_emit_vloadss(c, (uint32_t)rr, (uint32_t)rhs_addr);
+                ir_emit_vloadss(c, (uint32_t)ri, (uint32_t)a2);
+            } else {
+                ir_emit_vloadsd(c, (uint32_t)rr, (uint32_t)rhs_addr);
+                ir_emit_vloadsd(c, (uint32_t)ri, (uint32_t)a2);
+            }
+        } else {
+            if (resz == 1) { ir_emit_load_byte(c, rr, rhs_addr); ir_emit_load_byte(c, ri, a2); }
+            else if (resz == 2) { ir_emit_load_16(c, rr, rhs_addr); ir_emit_load_16(c, ri, a2); }
+            else if (resz == 4) { ir_emit_load_32(c, rr, rhs_addr); ir_emit_load_32(c, ri, a2); }
+            else { ir_emit_deref(c, rr, rhs_addr); ir_emit_deref(c, ri, a2); }
+            if (rel) {
+                lower_extend_narrow(c, rr, rel);
+                lower_extend_narrow(c, ri, rel);
+            }
+            int fr = zc_alloc_temp(c), fi = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)fr, (uint32_t)rr);
+            ir_emit_cvtsi2sd(c, (uint32_t)fi, (uint32_t)ri);
+            rr = fr; ri = fi;
+        }
+    } else {
+        ZcExprVal rval = lower_expr_val(c, arena, node->right);
+        if (rval.is_float) {
+            ir_emit_fmov(c, (uint32_t)rr, (uint32_t)rval.temp);
+        } else {
+            ir_emit_cvtsi2sd(c, (uint32_t)rr, (uint32_t)rval.temp);
+        }
+        ir_emit_fmov_imm(c, (uint32_t)ri, (int64_t)zc_rodata_double_offset(c, 0.0));
+    }
+    int slot = zc_atomic_cx_slot(c);
+    {
+        /* Zero padding halves (LD stride 16) for CAS compare. */
+        int zero = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, zero, 0);
+        for (int off = 0; off < 32; off += 8) {
+            int a = slot;
+            if (off) {
+                int o = zc_alloc_temp(c); ir_emit_mov_imm(c, o, off);
+                a = zc_alloc_temp(c); ir_emit_add(c, a, slot, o);
+            }
+            ir_emit_store_64(c, (uint32_t)zero, (uint32_t)a);
+        }
+    }
+    int slot_i = zc_alloc_temp(c);
+    int eo = zc_alloc_temp(c); ir_emit_mov_imm(c, eo, (int32_t)elsz);
+    ir_emit_add(c, slot_i, slot, eo);
+    if (elsz == 4) {
+        ir_emit_vstoress(c, (uint32_t)slot, (uint32_t)rr);
+        ir_emit_vstoress(c, (uint32_t)slot_i, (uint32_t)ri);
+    } else {
+        ir_emit_vstoresd(c, (uint32_t)slot, (uint32_t)rr);
+        ir_emit_vstoresd(c, (uint32_t)slot_i, (uint32_t)ri);
+    }
+    zc_atomic_cx_store(c, addr, slot, elsz, false);
+    c->expr.is_float = 0;
+    *res = addr;
+    return true;
+}
+
+void zc_atomic_cx_copy_pub(ZeroCCCompiler *c, int src, int dst, size_t elsz) {
+    zc_atomic_cx_copy(c, src, dst, elsz);
+}
+
+/* Lock-pool whole-object CAS: returns old-value slot, sets
+ * *bool_temp to success. Caller handles expected writeback. */
+int zc_atomic_cx_cas_lock(ZeroCCCompiler *c, int addr, int exp_addr,
+                          int des_addr, size_t elsz, int *bool_temp) {
+    int old_slot = zc_atomic_cx_slot(c);
+    zc_atomic_lock_call(c, "__zc_atomic_lock_acquire", addr);
+    zc_atomic_cx_copy(c, addr, old_slot, elsz);
+    /* Byte-compare old vs expected, accumulate mismatch. */
+    int diff = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, diff, 0);
+    /* Compare the value halves only: long-double padding bytes in
+     * the expected object are unspecified and must not fail CAS. */
+    for (size_t off = 0; off < elsz * 2; off += elsz) {
+        int oa = old_slot, ea = exp_addr;
+        if (off) {
+            int o = zc_alloc_temp(c); ir_emit_mov_imm(c, o, (int32_t)off);
+            oa = zc_alloc_temp(c); ir_emit_add(c, oa, old_slot, o);
+            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int32_t)off);
+            ea = zc_alloc_temp(c); ir_emit_add(c, ea, exp_addr, o2);
+        }
+        int ov = zc_alloc_temp(c); ir_emit_deref(c, ov, oa);
+        int ev = zc_alloc_temp(c); ir_emit_deref(c, ev, ea);
+        int x = zc_alloc_temp(c); ir_emit_xor(c, x, ov, ev);
+        int nd = zc_alloc_temp(c); ir_emit_or(c, nd, diff, x);
+        diff = nd;
+    }
+    int eq = zc_alloc_temp(c);
+    int zero = zc_alloc_temp(c); ir_emit_mov_imm(c, zero, 0);
+    ir_emit_cmp(c, diff, zero);
+    ir_emit_cond_set(c, eq, CC_EQ);
+    *bool_temp = eq;
+    /* Conditional store: branch over the copy when mismatched. */
+    uint16_t skip = c->ir.next_label++;
+    ir_emit_je(c, (uint32_t)eq, skip);
+    zc_atomic_cx_copy(c, des_addr, addr, elsz);
+    ir_emit_label(c, skip);
+    zc_atomic_lock_call(c, "__zc_atomic_lock_release", addr);
+    return old_slot;
+}

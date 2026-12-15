@@ -74,8 +74,14 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             if (zero_cc_type_is_complex(&sym->type)) {
                 /* C99 _Complex: address-form value (16-byte object,
                  * real half first) - like a vector, consumers load
-                 * the parts from this address. */
+                 * the parts from this address. Sprint 579: an
+                 * _Atomic _Complex read snapshots the whole object
+                 * atomically first, or the part loads can tear
+                 * against a compound writer. */
                 int temp = zc_sym_addr(c, sym, 0);  /* Sprint 72 */
+                if (sym->type.is_atomic && sym->type.base &&
+                    zc_atomic_cx_wide(c, sym->type.base->size))
+                    temp = zc_atomic_cx_snapshot(c, temp, sym->type.base->size);
                 c->expr.is_float = 0;
                 return temp;
             }
@@ -236,7 +242,11 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     zero_cc_type_is_complex(&gv->type)) {
                     /* _Complex global: address-form value (16-byte
                      * object, real half first) - consumers load the
-                     * two parts from this address. */
+                     * two parts from this address. Sprint 579:
+                     * _Atomic _Complex snapshots atomically. */
+                    if (zero_cc_type_is_complex(&gv->type) && gv->type.is_atomic &&
+                        gv->type.base && zc_atomic_cx_wide(c, gv->type.base->size))
+                        addr_temp = zc_atomic_cx_snapshot(c, addr_temp, gv->type.base->size);
                     c->expr.is_float = 0;
                     return addr_temp;
                 }

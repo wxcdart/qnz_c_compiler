@@ -502,6 +502,11 @@ $(TEST_BIN_DIR)/jit/atomic_complex_compound_rmw: test/jit/atomic_complex_compoun
 	@mkdir -p $(dir $@)
 	$(CC) -std=gnu17 -Wall -Wextra -Isrc -Iinclude $< -latomic -lm -o $@
 
+# Sprint 579: same libatomic route for plain wide-complex atomic load/store.
+$(TEST_BIN_DIR)/jit/atomic_complex_plain_load_store: test/jit/atomic_complex_plain_load_store.c
+	@mkdir -p $(dir $@)
+	$(CC) -std=gnu17 -Wall -Wextra -Isrc -Iinclude $< -latomic -lm -o $@
+
 # Run the unchanged nonlocal-goto payload in ZeroCC, not the host GCC ASan
 # nested-function trampoline. Standalone optimizer and type-tag use the .c file.
 SCCP_GOTO_PAYLOAD := $(BUILD_DIR)/gen/sccp_nonlocal_goto_payload.h
