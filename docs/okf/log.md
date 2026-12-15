@@ -2912,3 +2912,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 569: nested-function text twin (mangled label + trampoline stubs all ISAs), 15 text gap closed
+
+## 2026-12-15 — Updated `build-and-verification.md`
+- Sprint 569: SIZ001 baseline bumps disclosed

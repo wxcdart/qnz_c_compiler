@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-15T04:59:09Z
+timestamp: 2026-12-15T12:47:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -723,3 +723,5 @@ This keeps paths correct regardless of nesting depth or future moves to the
 - Sprint 404: the default CFLAGS no longer include -g. Static test binaries drop from about 23 MB to 12 MB (build/test 9.7 GB to 5.2 GB); the symtab used by the JIT dlsym path stays. Add -g via the CFLAGS environment variable to debug.
 
 - Sprint 552: `alloc_hint_coalesce.c` uses unsigned word arithmetic for its intentional rolling checksum and frees the test-owned input buffer. The stock GCC host sanitizer suite retains the allocator regression and its assertions.
+
+Sprint 569: SIZ001 size baselines in `tools/verify/style_baseline.json` bumped (disclosed) for dwarf.c, decl_struct.c, type_parser.h, zero_cc_declarator_stack.h, compile.c, compile_unit.c, decl_local.c, asm_emitter.c and aarch32.c after Sprint 569 growth; style_check 0 errors.
