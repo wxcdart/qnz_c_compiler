@@ -12,7 +12,6 @@
 bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *right_temp_p, int *right_is_float_p, int right_is_128, int *res) {
     int right_temp = *right_temp_p;
     int right_is_float = *right_is_float_p;
-    (void)right_is_128;
 
         if (left_node && left_node->tag == NODE_INDEX) {
             /* Array element assignment: arr[idx] = expr or arr[idx] op= expr */
@@ -176,6 +175,19 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         right_temp = op_res;
                     }
                 }
+            }
+
+            /* An assignment expression has the element type, not the RHS
+             * pair type. Narrow a wide integer before storing and returning
+             * the result; never mutate the original tagged wide temp. */
+            if (!is_compound && right_is_128 && elem_ti &&
+                (elem_ti->kind == TYPE_KIND_CHAR || elem_ti->kind == TYPE_KIND_SHORT ||
+                 elem_ti->kind == TYPE_KIND_INT || elem_ti->kind == TYPE_KIND_LONG ||
+                 elem_ti->kind == TYPE_KIND_ENUM) && elem_size <= 8) {
+                int narrowed = zc_alloc_temp(c);
+                ir_emit_trunc128_64(c, narrowed, right_temp);
+                right_temp = narrowed;
+                c->expr.is_128 = 0;
             }
 
             ir_emit_asan_check(c, (uint32_t)addr_temp, (uint32_t)elem_size, 1);

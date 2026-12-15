@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-12T19:52:08Z
+timestamp: 2026-12-15T05:08:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -434,3 +434,5 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 402: lower_expr_call argument loop, second cut: the non-FP argument branch (structs and unions by value, hidden pointers, memory arguments, vectors, integers, 128-bit scalars; 741 lines) moved into lower_call_arg_by_value. No return, break or outer continue left it (its one continue belongs to an inner chunk loop), so it is void; the stream counters, spill index, memory-range state and temp go in by pointer. No output change.
 - Sprint 401: lower_expr_call argument loop, first cut: the Microsoft x64 slot placement, C99 complex argument and GNU variably-modified struct argument blocks moved into lower_call_arg_ms_abi, lower_call_arg_complex and lower_call_arg_vla_struct. Each returns true when it consumed the argument (the loop then advances and continues); locals they update (stream counters, spill index, temp, callee_fn) go in by pointer, arrays decay to pointers. No output change.
 - Sprint 400: lower_expr_call return shaping (complex, vector and 9-16 byte struct returns) moved into lower_call_complex_ret, lower_call_vector_ret and lower_call_small_struct_ret in ir/lowering/call.c. Each stores the result temp in an out-parameter and returns true when it applies; no output change.
+
+- Sprint 565: a simple indexed store to a narrower integer element produces a new scalar temp when the RHS is a 128-bit pair. The assignment result uses the element type, without mutating the wide source or hiding a type-tag diagnostic.

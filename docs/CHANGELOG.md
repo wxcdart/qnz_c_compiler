@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 565: narrow a wide integer RHS before storing and returning the value of an indexed assignment to a narrower integer element. The strict type-tag checker is unchanged.
+
 - Sprint 566: compare raw child output in the ILP32 differential fuzzer. Non-UTF-8 output no longer crashes the harness or hides a mismatch; compile diagnostics escape invalid bytes for printing.
 
 - Sprint 564: fix riscv64 -O3 auto-vectorized reduction miscompile (`04_ptr_arr.c` sum 338 vs 239). The RVV `OP_V128_HADD` emitters (raw MC and asm twin) seeded `vredsum.vs`/`vfredusum.vs` with the accumulator register itself; the hardware adds the seed's lane 0 to the lane sum, so lane 0 counted twice per vector chunk (int and float reductions). Both twins now zero reserved scratch `v31` and seed with it, dest `v16`; `v16`/`v31` are reserved from allocation in riscv64 target traits (`reserved_vec_mask`), closing the latent clobber of the existing emitter scratch use (hadd dest, select). Regression: `test/isa_qemu/67_rvv_hadd_seed.c` (int/float sums, trip counts 4/5/8/9/17, all targets).
