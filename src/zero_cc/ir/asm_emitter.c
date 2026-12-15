@@ -70,13 +70,18 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
                 fprintf(out, "\t.loc 1 %u %u\n", (unsigned)c->syms.functions[func_idx].line, (unsigned)c->syms.functions[func_idx].col);
             }
         }
+        /* Definition label is the emission symbol: nested functions are
+         * defined under their mangled __zf<idx>_<name> (calls already
+         * target it) and __asm-labeled functions under their label;
+         * printing the plain name left both undefined in the -S twin
+         * (Sprint 569). */
         if (!c->syms.functions[func_idx].is_static) {
-            fprintf(out, "\t.globl %s\n", c->syms.functions[func_idx].name);
+            fprintf(out, "\t.globl %s\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         }
         if (c->tgt.isa == ISA_AARCH32 && c->tgt.is_thumb) {
             fprintf(out, "\t.thumb_func\n");
         }
-        fprintf(out, "%s:\n", c->syms.functions[func_idx].name);
+        fprintf(out, "%s:\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         fflush(out);
     }
 }

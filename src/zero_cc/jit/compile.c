@@ -1657,11 +1657,14 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                  * needed) and reads its captures from the static ctx object
                  * (x86-64: movabs + absolute data reloc; AArch64: adrp+add
                  * pair reloc; RISC-V64: auipc+addi pair reloc).
-                 * Machine-code paths only (JIT + raw AOT). */
+                 * Machine-code paths (JIT + raw AOT) emit raw bytes;
+                 * the -S path emits the text twin (Sprint 569). */
                 if (nf->tramp_stub_fn_idx >= 0) {
                     ZeroCCFunction *sf = &c->syms.functions[nf->tramp_stub_fn_idx];
                     sf->text_offset = c->out.text_section.length;
-                    if (c->tgt.isa == ISA_X86_64)
+                    if (c->asm_st.emit)
+                        zero_cc_emit_tramp_stub_asm(c, nf);
+                    else if (c->tgt.isa == ISA_X86_64)
                         zero_cc_x86_emit_tramp_stub(c, nf);
                     else if (c->tgt.isa == ISA_AARCH64)
                         zero_cc_aarch64_emit_tramp_stub(c, nf);

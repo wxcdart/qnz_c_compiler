@@ -1,0 +1,560 @@
+/* Text-asm trampoline stubs for capturing nested functions (Sprint 569).
+ *
+ * The machine-code twins (zero_cc_x86_emit_tramp_stub,
+ * zero_cc_aarch64_emit_tramp_stub, zero_cc_riscv_emit_tramp_stub,
+ * zero_cc_aarch32_emit_tramp_stub) emit raw bytes, which the -S path
+ * cannot represent: nested bodies were defined under their plain name
+ * while calls targeted the mangled __zf<idx>_<name>, and the
+ * __zf<idx>_<name>_tramp stub symbol was never defined, so -S output
+ * using a capturing nested function through a function pointer could
+ * not link (15_nested_tramp known-text-gap on every cross target).
+ *
+ * This file is the text twin: one shared unit builder mirroring the
+ * MC builders' entry/final geometry and frame layouts exactly
+ * (including their treatment of nonlocal-goto pair params, which the
+ * builders count in the user stream as well as adding ctx units -
+ * pre-existing MC behavior, kept bug-compatible here), then a
+ * per-ISA text emission of the same instruction sequence. The only
+ * deliberate divergence is address materialization for the ctx
+ * object, which uses the assembler's relocations (RIP-relative /
+ * adrp+lo12 / lla / movw+movt) instead of the MC absolute reloc.
+ */
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/tramp_stub.h"
+#include "zero_cc/isa/aarch32/aarch32_internal.h"
+
+typedef struct {
+    ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
+    int n;
+    int entry_stack_n;
+    int fin_stack_n;
+    int copy_words;
+    size_t frame;
+    int word;       /* GPR unit size in bytes */
+    int gpr_cap;    /* entry/final GPR argument registers */
+    int entry_gpr_off;
+    int entry_fp_off;
+    int entry_st_off;
+    int fp_stride;  /* entry FP save slot stride */
+} ZeroCCTrampAsmPlan;
+
+/* x86-64 unit slots (mirrors tramp_unit_slots in x86_64_int128_atomic.c,
+ * whose >32B hidden-pointer rule differs from the shared model). */
+static int tramp_asm_slots_x86(const ZeroCCType *t) {
+    if (zero_cc_tramp_unit_is_fp(t)) return t->is_complex ? 2 : 1;
+    if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->is_vla_struct)
+        return 2;
+    if (t->size > 32) return 1;
+    size_t s = t->size ? t->size : 8;
+    return (int)((s + 7) / 8);
+}
+
+static int tramp_asm_slots(ZeroCCCompiler *c, const ZeroCCType *t) {
+    if (c->tgt.isa == ISA_X86_64) return tramp_asm_slots_x86(t);
+    return zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
+}
+
+/* Build the final unit list. Returns false on unit overflow (the MC
+ * builders likewise emit nothing then, leaving the stub undefined). */
+static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
+                            ZeroCCTrampAsmPlan *p) {
+    size_t C = nf->nested_captured_count;
+    size_t U = nf->param_count - C;
+    bool is_x86 = c->tgt.isa == ISA_X86_64;
+    bool is_32 = c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32;
+    bool has_sret = is_x86 && nf->ret_struct_sz > 16;
+    p->word = is_32 ? 4 : 8;
+    p->gpr_cap = is_x86 ? 6 : (c->tgt.isa == ISA_AARCH32 ? 4 : 8);
+    if (c->tgt.isa == ISA_AARCH64) {
+        p->entry_gpr_off = 8; p->entry_fp_off = 80; p->entry_st_off = 208;
+        p->fp_stride = 16;
+    } else if (c->tgt.isa == ISA_AARCH32) {
+        p->entry_gpr_off = 4; p->entry_fp_off = 24; p->entry_st_off = 88;
+        p->fp_stride = 8;
+    } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
+        p->entry_gpr_off = p->word;
+        p->entry_fp_off = p->entry_gpr_off + 8 * p->word;
+        p->entry_st_off = p->entry_fp_off + 8 * 16;
+        p->fp_stride = 16;
+    } else {   /* x86-64: src_off values are rbp-relative (negative) */
+        p->entry_gpr_off = 8; p->entry_fp_off = 64; p->entry_st_off = 192;
+        p->fp_stride = 16;
+    }
+
+    /* Pass 1: entry geometry of the user call's units. */
+    bool ue_isfp[ZERO_CC_TRAMP_MAX_UNITS];
+    int ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
+    int ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
+    int ue_n = 0, e_gpr = has_sret ? 1 : 0, e_fp = 0, e_shared = 0;
+    for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
+        const ZeroCCType *t = &nf->param_types[C + ui];
+        int slots = tramp_asm_slots(c, t);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
+            int sidx = isfp ? e_fp : e_gpr;
+            int cap = isfp ? 8 : p->gpr_cap;
+            ue_isfp[ue_n] = isfp;
+            if (sidx < cap) { ue_reg[ue_n] = sidx; ue_stk[ue_n] = -1; }
+            else            { ue_reg[ue_n] = -1;   ue_stk[ue_n] = e_shared++; }
+            ue_n++;
+            if (c->tgt.isa == ISA_AARCH32) {
+                if (isfp) e_fp++; else e_gpr++;
+            }
+        }
+        if (c->tgt.isa != ISA_AARCH32) {
+            if (isfp) e_fp += slots; else e_gpr += slots;
+        }
+    }
+    p->entry_stack_n = e_shared;
+
+    /* Pass 2: final units - sret (x86), captures, goto pairs, user. */
+    int n = 0, gpr_run = 0, fp_run = 0, decl_stack_run = 0;
+    p->copy_words = 0;
+    if (has_sret) {
+        p->u[n].is_fp = false;
+        p->u[n].fin_slot = gpr_run++;
+        p->u[n].fin_stack = -1;
+        p->u[n].src = 1;
+        p->u[n].src_off = -8;
+        n++;
+    }
+    for (size_t ci = 0; ci < C; ci++) {
+        if (nf->nested_capture_byref[ci]) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+            p->u[n].is_fp = false;
+            p->u[n].fin_slot = gpr_run < p->gpr_cap ? gpr_run++ : -1;
+            p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            p->u[n].src = 0;
+            p->u[n].src_off = (int)(32 * ci);
+            n++;
+            continue;
+        }
+        const ZeroCCType *t = &nf->nested_capture_types[ci];
+        int slots = tramp_asm_slots(c, t);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        bool big_struct = !is_x86 &&
+            (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+            !zero_cc_type_is_vector(t) && t->size > (size_t)(is_32 ? 8 : 16);
+        int words = (int)((t->size + (size_t)(p->word - 1)) / (size_t)p->word);
+        for (int w = 0; w < slots; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+            p->u[n].is_fp = isfp;
+            p->u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
+                                    : (gpr_run < p->gpr_cap ? gpr_run++ : -1);
+            p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            if (big_struct) {
+                if (w == 0) {
+                    p->u[n].src = 5;
+                    p->u[n].src_off = p->entry_st_off +
+                                      p->word * p->entry_stack_n + 32 * (int)ci;
+                    p->copy_words += words;
+                }
+            } else {
+                p->u[n].src = 0;
+                p->u[n].src_off = (int)(32 * ci) + p->word * w;
+            }
+            n++;
+        }
+    }
+    for (int pi = 0; pi < nf->goto_pair_count; pi++) {
+        for (int w = 0; w < 2; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+            p->u[n].is_fp = false;
+            p->u[n].fin_slot = gpr_run < p->gpr_cap ? gpr_run++ : -1;
+            p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            p->u[n].src = 0;
+            p->u[n].src_off = (int)(32 * C + 16 * pi) + p->word * w;
+            n++;
+        }
+    }
+    int j = 0;
+    for (size_t ui = 0; ui < U; ui++) {
+        const ZeroCCType *t = &nf->param_types[C + ui];
+        int slots = tramp_asm_slots(c, t);
+        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        for (int w = 0; w < slots; w++) {
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS || j >= ue_n) return false;
+            p->u[n].is_fp = isfp;
+            p->u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
+                                    : (gpr_run < p->gpr_cap ? gpr_run++ : -1);
+            p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            if (ue_isfp[j]) {
+                if (ue_reg[j] >= 0) {
+                    p->u[n].src = 2;
+                    p->u[n].src_off = p->entry_fp_off + p->fp_stride * ue_reg[j];
+                    if (is_x86) p->u[n].src_off = -p->u[n].src_off;
+                } else {
+                    p->u[n].src = 3;
+                    p->u[n].src_off = p->entry_st_off + p->word * ue_stk[j];
+                    if (is_x86) p->u[n].src_off = -p->u[n].src_off;
+                }
+            } else if (ue_reg[j] >= 0) {
+                p->u[n].src = 1;
+                p->u[n].src_off = is_x86 ? -8 * (ue_reg[j] + 1)
+                                         : p->entry_gpr_off + p->word * ue_reg[j];
+            } else {
+                p->u[n].src = 3;
+                p->u[n].src_off = p->entry_st_off + p->word * ue_stk[j];
+                if (is_x86) p->u[n].src_off = -p->u[n].src_off;
+            }
+            n++;
+            j++;
+        }
+    }
+    p->n = n;
+    p->fin_stack_n = decl_stack_run;
+
+    size_t D;
+    if (is_x86) {
+        D = 192 + 8 * (size_t)p->entry_stack_n;
+        if (decl_stack_run & 1) D += 8;
+        D = (D + 15) & ~(size_t)15;
+    } else if (c->tgt.isa == ISA_AARCH64) {
+        D = 208 + 8 * (size_t)p->entry_stack_n + 8 * (size_t)p->copy_words;
+        if (decl_stack_run & 1) D += 8;
+        D = (D + 15) & ~(size_t)15;
+    } else {
+        int stack_bytes = 0;
+        for (int i = 0; i < n; i++)
+            if (p->u[i].fin_stack >= 0)
+                stack_bytes += p->u[i].is_fp ? 8 : p->word;
+        int align = c->tgt.isa == ISA_AARCH32 ? 8 : 16;
+        int stack_pad = ((stack_bytes + align - 1) & ~(align - 1)) - stack_bytes;
+        D = (size_t)p->entry_st_off + (size_t)p->word * (size_t)p->entry_stack_n +
+            (size_t)p->word * (size_t)p->copy_words + (size_t)stack_pad;
+        D = (D + (size_t)align - 1) & ~((size_t)align - 1);
+    }
+    p->frame = D;
+    return true;
+}
+
+static void tramp_asm_emit_x86(ZeroCCCompiler *c, const ZeroCCFunction *nf,
+                               const ZeroCCTrampAsmPlan *p, FILE *out) {
+    static const char *gpr_regs[6] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
+    fprintf(out, "\tpushq\t%%rbp\n");
+    fprintf(out, "\tmovq\t%%rsp, %%rbp\n");
+    fprintf(out, "\tsubq\t$%zu, %%rsp\n", p->frame);
+    for (int s = 0; s < 6; s++)
+        fprintf(out, "\tmovq\t%%%s, %d(%%rbp)\n", gpr_regs[s], -8 * (s + 1));
+    for (int x = 0; x < 8; x++)
+        fprintf(out, "\tmovaps\t%%xmm%d, %d(%%rbp)\n", x, -64 - 16 * x);
+    for (int m = 0; m < p->entry_stack_n; m++) {
+        fprintf(out, "\tmovq\t%d(%%rbp), %%r11\n", 16 + 8 * m);
+        fprintf(out, "\tmovq\t%%r11, %d(%%rbp)\n", -192 - 8 * m);
+    }
+    fprintf(out, "\tleaq\t%s(%%rip), %%r10\n", nf->tramp_ctx_name);
+    for (int i = 0; i < p->n; i++) {
+        const ZeroCCTrampUnit *a = &p->u[i];
+        if (a->fin_slot < 0) continue;
+        const char *base = a->src == 0 ? "%r10" : "%rbp";
+        if (a->is_fp) {
+            bool wide16 = a->src == 2 || (a->src == 0 && a->src_off % 16 == 0);
+            fprintf(out, "\t%s\t%d(%s), %%xmm%d\n",
+                    wide16 ? "movaps" : "movsd", a->src_off, base, a->fin_slot);
+        } else {
+            fprintf(out, "\tmovq\t%d(%s), %%%s\n", a->src_off, base,
+                    gpr_regs[a->fin_slot]);
+        }
+    }
+    for (int idx = p->fin_stack_n - 1; idx >= 0; idx--)
+        for (int i = 0; i < p->n; i++) {
+            const ZeroCCTrampUnit *a = &p->u[i];
+            if (a->fin_stack != idx) continue;
+            fprintf(out, "\tpushq\t%d(%s)\n", a->src_off,
+                    a->src == 0 ? "%r10" : "%rbp");
+        }
+    fprintf(out, "\tcall\t%s\n", zero_cc_fn_emit_symbol(nf));
+    fprintf(out, "\tleave\n");
+    fprintf(out, "\tret\n");
+    (void)c;
+}
+
+/* ldr/str reg, [x29, #-off]; past the LDUR/STUR range the address goes
+ * through x11 (the MC twin uses x10, which is also its stack-unit
+ * value register - the text twin keeps them distinct). */
+static void tramp_asm_a64_frame(FILE *out, bool is_load, const char *reg,
+                                int off) {
+    if (off <= 256) {
+        fprintf(out, "\t%s\t%s, [x29, #-%d]\n", is_load ? "ldr" : "str",
+                reg, off);
+    } else {
+        fprintf(out, "\tsub\tx11, x29, #%d\n", off);
+        fprintf(out, "\t%s\t%s, [x11]\n", is_load ? "ldr" : "str", reg);
+    }
+}
+
+static void tramp_asm_emit_aarch64(ZeroCCCompiler *c,
+                                   const ZeroCCFunction *nf,
+                                   const ZeroCCTrampAsmPlan *p, FILE *out) {
+    char reg[8];
+    fprintf(out, "\tstp\tx29, x30, [sp, #-16]!\n");
+    fprintf(out, "\tmov\tx29, sp\n");
+    fprintf(out, "\tsub\tsp, sp, #%zu\n", p->frame);
+    for (int g = 0; g < 8; g++) {
+        snprintf(reg, sizeof(reg), "x%d", g);
+        tramp_asm_a64_frame(out, false, reg, p->entry_gpr_off + 8 * g);
+    }
+    for (int f = 0; f < 8; f++) {
+        snprintf(reg, sizeof(reg), "d%d", f);
+        tramp_asm_a64_frame(out, false, reg, p->entry_fp_off + 16 * f);
+    }
+    for (int s = 0; s < p->entry_stack_n; s++) {
+        fprintf(out, "\tldr\tx10, [x29, #%d]\n", 16 + 8 * s);
+        tramp_asm_a64_frame(out, false, "x10", p->entry_st_off + 8 * s);
+    }
+    fprintf(out, "\tadrp\tx9, %s\n", nf->tramp_ctx_name);
+    fprintf(out, "\tadd\tx9, x9, :lo12:%s\n", nf->tramp_ctx_name);
+    for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
+        if (nf->nested_capture_byref[ci]) continue;
+        const ZeroCCType *t = &nf->nested_capture_types[ci];
+        if (!((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+              !zero_cc_type_is_vector(t) && t->size > 16))
+            continue;
+        int words = (int)((t->size + 7) / 8);
+        for (int w = 0; w < words; w++) {
+            fprintf(out, "\tldr\tx10, [x9, #%d]\n", (int)(32 * ci) + 8 * w);
+            tramp_asm_a64_frame(out, false, "x10",
+                                p->entry_st_off + 8 * p->entry_stack_n +
+                                32 * (int)ci + 8 * w);
+        }
+    }
+    for (int i = 0; i < p->n; i++) {
+        const ZeroCCTrampUnit *a = &p->u[i];
+        if (a->fin_slot < 0) continue;
+        snprintf(reg, sizeof(reg), "%c%d", a->is_fp ? 'd' : 'x', a->fin_slot);
+        if (a->src == 0) {
+            fprintf(out, "\tldr\t%s, [x9, #%d]\n", reg, a->src_off);
+        } else if (a->src == 5) {
+            fprintf(out, "\tsub\tx10, x29, #%d\n", a->src_off);
+            fprintf(out, "\tmov\t%s, x10\n", reg);
+        } else {
+            tramp_asm_a64_frame(out, true, reg, a->src_off);
+        }
+    }
+    for (int idx = p->fin_stack_n - 1; idx >= 0; idx--)
+        for (int i = 0; i < p->n; i++) {
+            const ZeroCCTrampUnit *a = &p->u[i];
+            if (a->fin_stack != idx) continue;
+            const char *tmp = a->is_fp ? "d9" : "x10";
+            if (a->src == 0) {
+                fprintf(out, "\tldr\t%s, [x9, #%d]\n", tmp, a->src_off);
+            } else if (a->src == 5) {
+                fprintf(out, "\tsub\tx10, x29, #%d\n", a->src_off);
+            } else {
+                tramp_asm_a64_frame(out, true, tmp, a->src_off);
+            }
+            fprintf(out, "\tstr\t%s, [sp, #-8]!\n", tmp);
+        }
+    fprintf(out, "\tbl\t%s\n", zero_cc_fn_emit_symbol(nf));
+    fprintf(out, "\tmov\tsp, x29\n");
+    fprintf(out, "\tldp\tx29, x30, [sp], #16\n");
+    fprintf(out, "\tret\n");
+    (void)c;
+}
+
+static void tramp_asm_emit_riscv(ZeroCCCompiler *c,
+                                 const ZeroCCFunction *nf,
+                                 const ZeroCCTrampAsmPlan *p, FILE *out) {
+    bool is_32 = c->tgt.isa == ISA_RISCV32;
+    const char *lw = is_32 ? "lw" : "ld";
+    const char *sw = is_32 ? "sw" : "sd";
+    fprintf(out, "\taddi\tsp, sp, -16\n");
+    fprintf(out, "\t%s\tra, 8(sp)\n", sw);
+    fprintf(out, "\t%s\ts0, 0(sp)\n", sw);
+    fprintf(out, "\tmv\ts0, sp\n");
+    fprintf(out, "\taddi\tsp, sp, -%zu\n", p->frame);
+    for (int g = 0; g < 8; g++)
+        fprintf(out, "\t%s\ta%d, %d(s0)\n", sw, g,
+                -(p->entry_gpr_off + p->word * g));
+    for (int f = 0; f < 8; f++)
+        fprintf(out, "\tfsd\tfa%d, %d(s0)\n", f,
+                -(p->entry_fp_off + 16 * f));
+    for (int s = 0; s < p->entry_stack_n; s++) {
+        fprintf(out, "\t%s\tt1, %d(s0)\n", lw, 16 + p->word * s);
+        fprintf(out, "\t%s\tt1, %d(s0)\n", sw,
+                -(p->entry_st_off + p->word * s));
+    }
+    fprintf(out, "\tlla\tt0, %s\n", nf->tramp_ctx_name);
+    for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
+        if (nf->nested_capture_byref[ci]) continue;
+        const ZeroCCType *t = &nf->nested_capture_types[ci];
+        if (!((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+              !zero_cc_type_is_vector(t) && t->size > (size_t)(is_32 ? 8 : 16)))
+            continue;
+        int words = (int)((t->size + (size_t)(p->word - 1)) / (size_t)p->word);
+        for (int w = 0; w < words; w++) {
+            fprintf(out, "\t%s\tt1, %d(t0)\n", lw, (int)(32 * ci) + p->word * w);
+            fprintf(out, "\t%s\tt1, %d(s0)\n", sw,
+                    -(p->entry_st_off + p->word * p->entry_stack_n +
+                      32 * (int)ci + p->word * w));
+        }
+    }
+    for (int i = 0; i < p->n; i++) {
+        const ZeroCCTrampUnit *a = &p->u[i];
+        if (a->fin_slot < 0) continue;
+        if (a->is_fp) {
+            if (a->src == 0)
+                fprintf(out, "\tfld\tfa%d, %d(t0)\n", a->fin_slot, a->src_off);
+            else
+                fprintf(out, "\tfld\tfa%d, %d(s0)\n", a->fin_slot, -a->src_off);
+        } else if (a->src == 0) {
+            fprintf(out, "\t%s\ta%d, %d(t0)\n", lw, a->fin_slot, a->src_off);
+        } else if (a->src == 5) {
+            fprintf(out, "\tli\tt5, %d\n", -a->src_off);
+            fprintf(out, "\tadd\ta%d, s0, t5\n", a->fin_slot);
+        } else {
+            fprintf(out, "\t%s\ta%d, %d(s0)\n", lw, a->fin_slot, -a->src_off);
+        }
+    }
+    for (int idx = p->fin_stack_n - 1; idx >= 0; idx--)
+        for (int i = 0; i < p->n; i++) {
+            const ZeroCCTrampUnit *a = &p->u[i];
+            if (a->fin_stack != idx) continue;
+            if (a->is_fp) {
+                if (a->src == 0)
+                    fprintf(out, "\tfld\tft8, %d(t0)\n", a->src_off);
+                else
+                    fprintf(out, "\tfld\tft8, %d(s0)\n", -a->src_off);
+                fprintf(out, "\taddi\tsp, sp, -8\n");
+                fprintf(out, "\tfsd\tft8, 0(sp)\n");
+            } else {
+                if (a->src == 0) {
+                    fprintf(out, "\t%s\tt1, %d(t0)\n", lw, a->src_off);
+                } else if (a->src == 5) {
+                    fprintf(out, "\tli\tt1, %d\n", -a->src_off);
+                    fprintf(out, "\tadd\tt1, s0, t1\n");
+                } else {
+                    fprintf(out, "\t%s\tt1, %d(s0)\n", lw, -a->src_off);
+                }
+                fprintf(out, "\taddi\tsp, sp, -%d\n", p->word);
+                fprintf(out, "\t%s\tt1, 0(sp)\n", sw);
+            }
+        }
+    fprintf(out, "\tcall\t%s\n", zero_cc_fn_emit_symbol(nf));
+    fprintf(out, "\tmv\tsp, s0\n");
+    fprintf(out, "\t%s\tra, 8(sp)\n", lw);
+    fprintf(out, "\t%s\ts0, 0(sp)\n", lw);
+    fprintf(out, "\taddi\tsp, sp, 16\n");
+    fprintf(out, "\tret\n");
+}
+
+static void tramp_asm_emit_aarch32(ZeroCCCompiler *c,
+                                   const ZeroCCFunction *nf,
+                                   const ZeroCCTrampAsmPlan *p, FILE *out) {
+    fprintf(out, "\tpush\t{r11, lr}\n");
+    fprintf(out, "\tadd\tr11, sp, #0\n");
+    if (arm32_encode_imm((int64_t)p->frame) != 0xFFFFFFFFu) {
+        fprintf(out, "\tsub\tsp, sp, #%zu\n", p->frame);
+    } else {
+        fprintf(out, "\tmovw\tr12, #%zu\n", p->frame & 0xFFFFu);
+        fprintf(out, "\tmovt\tr12, #%zu\n", (p->frame >> 16) & 0xFFFFu);
+        fprintf(out, "\tsub\tsp, sp, r12\n");
+    }
+    for (int g = 0; g < 4; g++)
+        fprintf(out, "\tstr\tr%d, [r11, #-%d]\n", g, p->entry_gpr_off + 4 * g);
+    for (int f = 0; f < 8; f++)
+        fprintf(out, "\tfstd\td%d, [r11, #-%d]\n", f, p->entry_fp_off + 8 * f);
+    for (int s = 0; s < p->entry_stack_n; s++) {
+        fprintf(out, "\tldr\tr12, [r11, #%d]\n", 8 + 4 * s);
+        fprintf(out, "\tstr\tr12, [r11, #-%d]\n", p->entry_st_off + 4 * s);
+    }
+    fprintf(out, "\tmovw\tlr, #:lower16:%s\n", nf->tramp_ctx_name);
+    fprintf(out, "\tmovt\tlr, #:upper16:%s\n", nf->tramp_ctx_name);
+    for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
+        if (nf->nested_capture_byref[ci]) continue;
+        const ZeroCCType *t = &nf->nested_capture_types[ci];
+        if (!((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+              !zero_cc_type_is_vector(t) && t->size > 8))
+            continue;
+        int words = (int)((t->size + 3) / 4);
+        for (int w = 0; w < words; w++) {
+            fprintf(out, "\tldr\tr12, [lr, #%d]\n", (int)(32 * ci) + 4 * w);
+            fprintf(out, "\tstr\tr12, [r11, #-%d]\n",
+                    p->entry_st_off + 4 * p->entry_stack_n +
+                    32 * (int)ci + 4 * w);
+        }
+    }
+    for (int i = 0; i < p->n; i++) {
+        const ZeroCCTrampUnit *a = &p->u[i];
+        if (a->fin_slot < 0) continue;
+        if (a->is_fp) {
+            if (a->src == 0)
+                fprintf(out, "\tfldd\td%d, [lr, #%d]\n", a->fin_slot, a->src_off);
+            else
+                fprintf(out, "\tfldd\td%d, [r11, #-%d]\n", a->fin_slot, a->src_off);
+        } else if (a->src == 0) {
+            fprintf(out, "\tldr\tr%d, [lr, #%d]\n", a->fin_slot, a->src_off);
+        } else if (a->src == 5) {
+            if (arm32_encode_imm(a->src_off) != 0xFFFFFFFFu) {
+                fprintf(out, "\tsub\tr%d, r11, #%d\n", a->fin_slot, a->src_off);
+            } else {
+                fprintf(out, "\tmovw\tr%d, #%d\n", a->fin_slot,
+                        (int)((uint32_t)(-a->src_off) & 0xFFFFu));
+                fprintf(out, "\tmovt\tr%d, #%d\n", a->fin_slot,
+                        (int)(((uint32_t)(-a->src_off) >> 16) & 0xFFFFu));
+                fprintf(out, "\tadd\tr%d, r11, r%d\n", a->fin_slot, a->fin_slot);
+            }
+        } else {
+            fprintf(out, "\tldr\tr%d, [r11, #-%d]\n", a->fin_slot, a->src_off);
+        }
+    }
+    for (int idx = p->fin_stack_n - 1; idx >= 0; idx--)
+        for (int i = 0; i < p->n; i++) {
+            const ZeroCCTrampUnit *a = &p->u[i];
+            if (a->fin_stack != idx) continue;
+            if (a->is_fp) {
+                if (a->src == 0)
+                    fprintf(out, "\tfldd\td7, [lr, #%d]\n", a->src_off);
+                else
+                    fprintf(out, "\tfldd\td7, [r11, #-%d]\n", a->src_off);
+                fprintf(out, "\tsub\tsp, sp, #8\n");
+                fprintf(out, "\tfstd\td7, [sp, #0]\n");
+            } else {
+                if (a->src == 0) {
+                    fprintf(out, "\tldr\tr12, [lr, #%d]\n", a->src_off);
+                } else if (a->src == 5) {
+                    if (arm32_encode_imm(a->src_off) != 0xFFFFFFFFu) {
+                        fprintf(out, "\tsub\tr12, r11, #%d\n", a->src_off);
+                    } else {
+                        fprintf(out, "\tmovw\tr12, #%d\n",
+                                (int)((uint32_t)(-a->src_off) & 0xFFFFu));
+                        fprintf(out, "\tmovt\tr12, #%d\n",
+                                (int)(((uint32_t)(-a->src_off) >> 16) & 0xFFFFu));
+                        fprintf(out, "\tadd\tr12, r11, r12\n");
+                    }
+                } else {
+                    fprintf(out, "\tldr\tr12, [r11, #-%d]\n", a->src_off);
+                }
+                fprintf(out, "\tsub\tsp, sp, #4\n");
+                fprintf(out, "\tstr\tr12, [sp, #0]\n");
+            }
+        }
+    fprintf(out, "\tbl\t%s\n", zero_cc_fn_emit_symbol(nf));
+    fprintf(out, "\tadd\tsp, r11, #0\n");
+    fprintf(out, "\tpop\t{r11, lr}\n");
+    fprintf(out, "\tbx\tlr\n");
+    (void)c;
+}
+
+void zero_cc_emit_tramp_stub_asm(ZeroCCCompiler *c,
+                                 const ZeroCCFunction *nf) {
+    ZeroCCTrampAsmPlan p;
+    if (!tramp_asm_build(c, nf, &p)) return;
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
+    fprintf(out, "\t.globl %s\n", nf->tramp_stub_name);
+    if (c->tgt.isa == ISA_AARCH32 && c->tgt.is_thumb)
+        fprintf(out, "\t.thumb_func\n");
+    fprintf(out, "%s:\n", nf->tramp_stub_name);
+    switch (c->tgt.isa) {
+    case ISA_X86_64:  tramp_asm_emit_x86(c, nf, &p, out); break;
+    case ISA_AARCH64: tramp_asm_emit_aarch64(c, nf, &p, out); break;
+    case ISA_RISCV64:
+    case ISA_RISCV32: tramp_asm_emit_riscv(c, nf, &p, out); break;
+    case ISA_AARCH32: tramp_asm_emit_aarch32(c, nf, &p, out); break;
+    default: break;
+    }
+    fflush(out);
+}

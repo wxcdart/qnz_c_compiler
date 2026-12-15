@@ -514,12 +514,12 @@ void x86_init_asm_emission(ZeroCCISABackend *be);
 /* Phase 3b: emit the raw trampoline stub for a capturing nested function
  * (called from the nested-compile loop in compile.h right after the
  * nested fn's body is emitted). MC paths only (JIT + raw AOT); the -S
- * path cannot represent the raw stub bytes and leaves the symbol
- * undefined (same pre-existing limitation on all three ISAs). */
+ * path emits the text twin below (Sprint 569, isa/tramp_asm.c). */
 void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf);
 void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf);
 void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf);
 void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf);
+void zero_cc_emit_tramp_stub_asm(ZeroCCCompiler *c, const ZeroCCFunction *nf);
 
 /* Sprint 99: emit the absolute jump to an already-emitted code label for
  * OP_NONLOCAL_GOTO (AOT relocations: ADR_PREL_PG_HI21/ADD_ABS_LO12_NC or

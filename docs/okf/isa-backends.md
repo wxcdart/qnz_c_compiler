@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-15T12:43:52Z
+timestamp: 2026-12-15T12:47:13Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -887,3 +887,5 @@ Regression: `test/jit/atomic_compound_rmw.c` — value shapes (mul/or/shift, div
 Sprint 569: aarch32 far-offset addressing holds the offset in the destination register in both twins (`aarch32_emit_lea_asm` mirrored to the Sprint 464 MC fix; far `load` likewise). r12 is `scratch_reg1`, where a spilled src1 operand may already sit while src2 reloads, so using it as the offset scratch stored through the raw displacement in big frames — the `47_va_arg_complex`/`41_vfp_float_backfill` text-twin segfaults. Scratch-register discipline: an emitter helper must not use r12/r9 as hidden scratch for an operand that can live there.
 
 Sprint 569: aarch32 `-S` call emission uses the AAPCS-VFP back-fill placement (Sprint 464 MC twin): `aarch32_emit_call_asm` reads `cur_call_meta` FP slot kinds/offsets, runs `abi32_assign`, and loads singles with `flds s<n>` from the low 4 bytes of the metadata slot. Legacy sequential d0..d7 placement remains only for FP streams the metadata does not tag (complex halves, struct members, nested captures).
+
+Sprint 569: nested-function trampolines have a text twin (`src/zero_cc/isa/tramp_asm.c`, all five ISAs) and nested bodies are defined under their mangled `__zf<idx>_<name>` label in `-S` output (`emit_function_label_asm` prints `zero_cc_fn_emit_symbol`, which also fixes `__asm`-labeled definitions). One shared unit builder mirrors the MC stub builders' geometry/frame layouts; only ctx address materialization differs (assembler relocations). Known pre-existing remainder in both twins: by-value struct captures through the trampoline segfault, and nonlocal-goto pair params are double-counted by the MC builders (text kept bug-compatible).

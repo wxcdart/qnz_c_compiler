@@ -112,19 +112,13 @@ def isa_opt_outs(src):
     return out
 
 
-# Known text-emitter gaps, skipped explicitly (Sprint 562): the text
-# emitter does not emit nested-function bodies or their trampolines
-# (only the _ctx objects), so the assembled object cannot link.  The
-# raw/MC side is covered by isa_qemu; fixing nested emission in the
-# text twin is its own sprint.
-KNOWN_TEXT_GAPS = {
-    "test/isa_qemu/15_nested_tramp.c":
-        "nested-function bodies not emitted by text emitter",
-    # Sprint 569 closed the two aarch32 entries: 47_va_arg_complex was
-    # the lea_asm r12 scratch clobber, and 41_vfp_float_backfill now
-    # places FP args by the call-metadata widths (cur_call_meta) with
-    # the same abi32_assign back-fill as the MC twin.
-}
+# Known text-emitter gaps, skipped explicitly.  Empty since Sprint
+# 569: 15_nested_tramp (nested bodies now defined under their mangled
+# __zf<idx>_<name> label and the trampoline stub has a text twin on
+# every ISA), 47_va_arg_complex (lea_asm r12 scratch clobber) and
+# 41_vfp_float_backfill (call-metadata VFP back-fill placement) all
+# pass raw-vs-text.
+KNOWN_TEXT_GAPS = {}
 
 
 def one_cross(isa, src, lvl, tmp, timeout):

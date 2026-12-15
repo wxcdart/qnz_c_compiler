@@ -183,6 +183,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/jit/pgo_runtime.o \
 	src/zero_cc/core/pragma_state.o \
 	src/zero_cc/isa/backend_registry.o \
+	src/zero_cc/isa/tramp_asm.o \
 	src/zero_cc/isa/x86/x86_64.o \
 	src/zero_cc/isa/x86/x86_64_int128_atomic.o \
 	src/zero_cc/isa/x86/x86_64_avx512.o \
