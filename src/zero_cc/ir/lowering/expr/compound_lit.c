@@ -34,7 +34,7 @@ static bool zc_type_offset_is_complex(const ZeroCCType *t, size_t off) {
 /* Element size of the _Complex leaf at byte offset `off`, or 0. */
 static size_t zc_type_offset_complex_esz(const ZeroCCType *t, size_t off) {
     if (!t) return 0;
-    if (t->is_complex) return t->base ? t->base->size : 8;
+    if (t->is_complex) return t->base ? t->base->size : (t->size ? t->size / 2 : 8);
     if (t->tag == TYPE_ARRAY && t->base) {
         size_t el_sz = t->base->size ? t->base->size : 4;
         return zc_type_offset_complex_esz(t->base, el_sz ? (off % el_sz) : 0);
@@ -43,7 +43,7 @@ static size_t zc_type_offset_complex_esz(const ZeroCCType *t, size_t off) {
         for (size_t i = 0; i < t->member_count; i++) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
-                if (m->is_complex) return m->base ? m->base->size : 8;
+                if (m->is_complex) return m->base ? m->base->size : (m->size ? m->size / 2 : 8);
                 if (m->tag == TYPE_ARRAY && m->base)
                     return zc_type_offset_complex_esz(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
                 if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)

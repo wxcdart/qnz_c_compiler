@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 579: brace-init of a `_Complex float` struct member stores parts at float width/stride. Local aggregate-init lowering derived the complex leaf element size as 8 whenever the member type carried no base pointer, so `{1.0f+2.0f*I, 7}` landed as 0/1.875; element size now derives from the member/object size. Regression: `test/jit/complex_member_brace_init.c` (local/designated/nested/array-of-struct, gcc-identical -O0..-O3 JIT+AOT).
+
 - Sprint 577: pass and retrieve both lanes of unnamed 8-byte vectors on x86-64 SysV, AArch32 and RV32. `va_arg` returns an address to the vector data rather than treating the bytes as a pointer. Named vectors, wider vectors, struct `va_arg` and RV32 ELF metadata are unchanged.
 
 - Sprint 576: give the hosted AArch64 NEON execution gate a static cross linker and target libm. Scope linker discovery to that step; do not change the NEON fixtures or runtime.

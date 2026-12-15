@@ -14,6 +14,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-15 — Sprint 579 complex member brace-init
+- Local aggregate-init complex leaf element size derives from member/object size when no base type is carried (`_Complex float` member was stored at double stride). Regression `test/jit/complex_member_brace_init.c`.
+
 ## 2026-10-15 — Initial OKF v0.2 Bundle Creation & Sprint 17 (`sret` + Function Pointers)
 - **Initialized OKF Bundle (`docs/okf/`)**:
   - Created [index.md](./index.md) as the root navigator for AI coding agents.
