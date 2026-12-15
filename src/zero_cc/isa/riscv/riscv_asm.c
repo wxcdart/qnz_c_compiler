@@ -715,7 +715,7 @@ static void riscv_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t
         }
         return;
     }
-    if (is_single && c->tgt.isa != ISA_RISCV32) {
+    if (is_single) {
         /* Sprint 115m: raw low-32 store - the incoming register's low 32
          * bits ARE the ABI float pattern (no fcvt.s.d narrow). */
         if (disp >= -2048 && disp <= 2047) {
@@ -726,7 +726,8 @@ static void riscv_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t
             fprintf(out, "\tfsw\tfa%d, 0(t0)\n", reg_idx);
         }
     } else {
-        const char *s = (c->tgt.isa == ISA_RISCV32) ? "fsw" : "fsd";
+        /* Double params are 8 bytes on rv32 too (raw twin always fsd). */
+        const char *s = "fsd";
         if (disp >= -2048 && disp <= 2047) {
             fprintf(out, "\t%s\tfa%d, %d(%s)\n", s, reg_idx, (int)disp, base_name);
         } else {
@@ -746,6 +747,7 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
     int fp_arg_idx = 0;
     int indirect_temp = -1;
     int int_src_regs[8];
+    int fp_arg_temps[8];
     int int_arg_temps[IR_CALL_MAX_ARGS];
     int total_int_count = 0;
     int32_t spill_base_offset = c->regalloc.spill_base_offset;
@@ -761,17 +763,10 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
         if (arg_is_fp == 2) {
             indirect_temp = temp;
         } else if (arg_is_fp == 1 && (stack_pos ? stack_pos[i] : 255) >= 255 && fp_arg_idx < 8) {
-            int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_arg_idx);
-            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
-            if (sp >= 0) {
-                int32_t off = spill_base_offset + (sp + 1) * 8;
-                if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
-                    BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-                }
-            } else if (phys_reg >= 0) {
-                fprintf(out, "\tfmv.d\t%s, %s\n", fp_arg_regs[fp_arg_idx], reg_name);
-            }
-            fp_arg_idx++;
+            /* Collected; moved in parallel below (sequential fmv.d
+             * clobbers sources already in fa0..fa7). */
+            (void)reg_name;
+            fp_arg_temps[fp_arg_idx++] = temp;
         } else if (arg_is_fp == 0) {
             int_arg_temps[total_int_count++] = temp;
             if (int_arg_idx < 8) {
@@ -818,11 +813,24 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
                 int i = stack_pos_list[pos];
                 int arg_is_fp = is_fp ? is_fp[i] : 0;
                 if (arg_is_fp == 1) {
-                    int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
-                    const char *vname = (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs)
-                                             ? BE(c)->regs->fp_regs[phys_reg]
-                                             : BE(c)->core.get_vec_reg_name(phys_reg);
-                    fprintf(out, "\tfsd\t%s, %d(sp)\n", vname, pos * 8);
+                    int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
+                    if (sp >= 0) {
+                        /* Spilled FP stack arg: copy the spill slot's
+                         * 8 bytes via t0 (phys_reg is meaningless). */
+                        int32_t off = spill_base_offset + (sp + 1) * 8;
+                        BE(c)->core.emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc), out);
+                        fprintf(out, "\t%s\tt0, %d(sp)\n", st_ptr, pos * 8);
+                        if (zc_target_is_32bit(c)) {
+                            BE(c)->core.emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off + 4, stack_alloc), out);
+                            fprintf(out, "\tsw\tt0, %d(sp)\n", pos * 8 + 4);
+                        }
+                    } else {
+                        int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
+                        const char *vname = (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs)
+                                                 ? BE(c)->regs->fp_regs[phys_reg]
+                                                 : BE(c)->core.get_vec_reg_name(phys_reg);
+                        fprintf(out, "\tfsd\t%s, %d(sp)\n", vname, pos * 8);
+                    }
                 } else {
                     int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
                     if (sp >= 0) {
@@ -854,6 +862,35 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
                 }
             }
         }
+    }
+
+    /* Parallel move of FP arguments via stack, same idiom as int below. */
+    if (fp_arg_idx > 0) {
+        int alloc_bytes = ((fp_arg_idx * 8) + 15) & ~15;
+        fprintf(out, "\taddi\tsp, sp, -%d\n", alloc_bytes);
+        for (int a = 0; a < fp_arg_idx; a++) {
+            if (regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]) < 0) {
+                int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, fp_arg_temps[a]);
+                const char *rn = (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs)
+                                     ? BE(c)->regs->fp_regs[phys_reg]
+                                     : BE(c)->core.get_vec_reg_name(phys_reg);
+                fprintf(out, "\tfsd\t%s, %d(sp)\n", rn, a * 8);
+            }
+        }
+        for (int a = 0; a < fp_arg_idx; a++) {
+            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]);
+            if (sp >= 0) {
+                int32_t off = spill_base_offset + (sp + 1) * 8;
+                int fp_arg_reg = backend_get_fp_arg_reg(BE(c), a);
+                if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
+                    BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c),
+                                                 zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes), out);
+                }
+            } else {
+                fprintf(out, "\tfld\t%s, %d(sp)\n", fp_arg_regs[a], a * 8);
+            }
+        }
+        fprintf(out, "\taddi\tsp, sp, %d\n", alloc_bytes);
     }
 
     /* Parallel move of integer arguments via stack so a0..a7 don't clobber each other */

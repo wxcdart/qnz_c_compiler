@@ -857,6 +857,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, %s\n", dst_name, lbl_buf);
                 fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, lbl_buf);
+            } else if (c->tgt.isa == ISA_AARCH32) {
+                fprintf(out, "\tmovw\t%s, #:lower16:%s\n", dst_name, lbl_buf);
+                fprintf(out, "\tmovt\t%s, #:upper16:%s\n", dst_name, lbl_buf);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tlla\t%s, %s\n", dst_name, lbl_buf);
             } else {
@@ -869,6 +872,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             const char *src_name = BE(c)->core.get_hw_reg_name(phys_src1);
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tbr\t%s\n", src_name);
+            } else if (c->tgt.isa == ISA_AARCH32) {
+                fprintf(out, "\tbx\t%s\n", src_name);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tjr\t%s\n", src_name);
             } else {
@@ -888,6 +893,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             const char *r2 = BE(c)->core.get_hw_reg_name(phys_src2);
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tmov\tx29, %s\n\tmov\tsp, %s\n\tb\t%s\n", r1, r2, tlbl);
+            } else if (c->tgt.isa == ISA_AARCH32) {
+                fprintf(out, "\tmov\tr11, %s\n\tmov\tsp, %s\n\tb\t%s\n", r1, r2, tlbl);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tmv\ts0, %s\n\tmv\tsp, %s\n\tj\t%s\n", r1, r2, tlbl);
             } else {
@@ -908,6 +915,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             BE(c)->core.emit_store_asm(c, s2, phys_src1, 2 * w, out);
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadr\t%s, %s\n", s2_name, lbl_buf);
+            } else if (c->tgt.isa == ISA_AARCH32) {
+                fprintf(out, "\tmovw\t%s, #:lower16:%s\n", s2_name, lbl_buf);
+                fprintf(out, "\tmovt\t%s, #:upper16:%s\n", s2_name, lbl_buf);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tlla\t%s, %s\n", s2_name, lbl_buf);
             } else {

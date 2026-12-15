@@ -19,6 +19,7 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
     int indirect_temp = -1;
     int sret_temp = -1;
     int int_src_regs[8];
+    int fp_arg_temps[8];
     int int_arg_temps[IR_CALL_MAX_ARGS];
     int total_int_count = 0;
     int32_t spill_base_offset = c->regalloc.spill_base_offset;
@@ -36,19 +37,11 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
         } else if (arg_is_fp == 3) {
             sret_temp = temp;
         } else if (arg_is_fp == 1 && (stack_pos ? stack_pos[i] : 255) >= 255 && fp_arg_idx < 8) {
-            /* FP args go in d0..d7 (the 64-bit view of v0..v7) per AAPCS64.
-             * FP args beyond d7 are stack args (handled below). */
-            int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_arg_idx);
-            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
-            if (sp >= 0) {
-                int32_t off = spill_base_offset + (sp + 1) * 8;
-                if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
-                    BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -off), out);
-                }
-            } else if (phys_reg >= 0) {
-                fprintf(out, "\tfmov\t%s, d%s\n", fp_arg_regs[fp_arg_idx], reg_name + 1);
-            }
-            fp_arg_idx++;
+            /* FP args go in d0..d7 per AAPCS64; collected here and moved
+             * in parallel below (sequential fmov clobbers sources that
+             * already sit in d0..d7). Beyond d7: stack args. */
+            (void)reg_name;
+            fp_arg_temps[fp_arg_idx++] = temp;
         } else if (arg_is_fp == 0) {
             int_arg_temps[total_int_count++] = temp;
             if (int_arg_idx < 8) {
@@ -104,9 +97,18 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
                 int i = stack_pos_list[pos];
                 int arg_is_fp = is_fp ? is_fp[i] : 0;
                 if (arg_is_fp == 1) {
-                    int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
-                    fprintf(out, "\tstr\td%d, [sp, #%d]\n",
-                            (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs) ? phys_reg : 0, pos * 8);
+                    int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
+                    if (sp >= 0) {
+                        /* Spilled FP stack arg: copy the spill slot's bits
+                         * via x9 (phys_reg is meaningless for a spill). */
+                        int32_t off = spill_base_offset + (sp + 1) * 8;
+                        BE(c)->core.emit_load_asm(c, 9 /* x9 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc), out);
+                        fprintf(out, "\tstr\tx9, [sp, #%d]\n", pos * 8);
+                    } else {
+                        int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
+                        fprintf(out, "\tstr\td%d, [sp, #%d]\n",
+                                (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs) ? phys_reg : 0, pos * 8);
+                    }
                 } else {
                     int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
                     if (sp >= 0) {
@@ -138,6 +140,35 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
                 }
             }
         }
+    }
+
+    /* Parallel move of FP arguments via stack, same idiom as int below. */
+    if (fp_arg_idx > 0) {
+        int alloc_bytes = ((fp_arg_idx * 8) + 15) & ~15;
+        fprintf(out, "\tsub\tsp, sp, #%d\n", alloc_bytes);
+        for (int a = 0; a < fp_arg_idx; a++) {
+            if (regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]) < 0) {
+                int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, fp_arg_temps[a]);
+                const char *rn = (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs)
+                                     ? BE(c)->regs->fp_regs[phys_reg]
+                                     : BE(c)->core.get_vec_reg_name(phys_reg);
+                fprintf(out, "\tstr\td%s, [sp, #%d]\n", rn + 1, a * 8);
+            }
+        }
+        for (int a = 0; a < fp_arg_idx; a++) {
+            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]);
+            if (sp >= 0) {
+                int32_t off = spill_base_offset + (sp + 1) * 8;
+                int fp_arg_reg = backend_get_fp_arg_reg(BE(c), a);
+                if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
+                    BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c),
+                                                 zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes), out);
+                }
+            } else {
+                fprintf(out, "\tldr\t%s, [sp, #%d]\n", fp_arg_regs[a], a * 8);
+            }
+        }
+        fprintf(out, "\tadd\tsp, sp, #%d\n", alloc_bytes);
     }
 
     /* Parallel move of integer arguments via stack push/pop so x0..x7 don't clobber each other */

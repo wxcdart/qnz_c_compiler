@@ -404,7 +404,12 @@ static void aarch32_emit_sar_asm(ZeroCCCompiler *c, int dst, int src, int shift,
 }
 static void aarch32_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int width, int sign, FILE *out) {
     (void)c;
-    if (width == 1 && sign) fprintf(out, "\tsxtb\t%s, %s\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(src));
+    if (width == 0 || width >= 8 || width == 4) {
+        /* Match the MC twin: a plain move (emitting nothing left dst stale
+         * whenever allocation put dst and src in different registers). */
+        if (dst != src) fprintf(out, "\tmov\t%s, %s\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(src));
+    }
+    else if (width == 1 && sign) fprintf(out, "\tsxtb\t%s, %s\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(src));
     else if (width == 1) fprintf(out, "\tuxtb\t%s, %s\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(src));
     else if (width == 2 && sign) fprintf(out, "\tsxth\t%s, %s\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(src));
     else if (width == 2) fprintf(out, "\tuxth\t%s, %s\n", aarch32_get_hw_reg_name(dst), aarch32_get_hw_reg_name(src));
@@ -528,6 +533,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
     int fp_arg_idx = 0;
     int indirect_temp = -1;
     int int_src_regs[8];
+    int fp_arg_temps[8];
     int int_arg_temps[IR_CALL_MAX_ARGS];
     int total_int_count = 0;
     int32_t spill_base_offset = c->regalloc.spill_base_offset;
@@ -540,16 +546,9 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
         if (arg_is_fp == 2) {
             indirect_temp = temp;
         } else if (arg_is_fp == 1 && (stack_pos ? stack_pos[i] : 255) >= 255 && fp_arg_idx < 8) {
-            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
-            if (sp >= 0) {
-                int32_t off = spill_base_offset + (sp + 1) * 8;
-                fprintf(out, "\tfldd\t%s, [%s, #%d]\n", fp_arg_regs[fp_arg_idx],
-                        BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
-                        (int)zero_cc_frame_disp(c, -off));
-            } else if (phys_reg >= 0) {
-                fprintf(out, "\tfcpyd\t%s, d%d\n", fp_arg_regs[fp_arg_idx], phys_reg);
-            }
-            fp_arg_idx++;
+            /* Collected; moved in parallel below (sequential fcpyd
+             * clobbers sources already in d0..d7). */
+            fp_arg_temps[fp_arg_idx++] = temp;
         } else if (arg_is_fp == 0) {
             int_arg_temps[total_int_count++] = temp;
             if (int_arg_idx < 4) {
@@ -595,8 +594,21 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
                 int i = stack_pos_list[pos];
                 int arg_is_fp = is_fp ? is_fp[i] : 0;
                 if (arg_is_fp == 1) {
-                    int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
-                    fprintf(out, "\tfstd\td%d, [sp, #%d]\n", phys_reg, pos * 4);
+                    int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
+                    if (sp >= 0) {
+                        /* Spilled FP stack arg: copy the spill slot's
+                         * 8 bytes via r12 (phys_reg is meaningless). */
+                        int32_t off = spill_base_offset + (sp + 1) * 8;
+                        for (int w = 0; w < 2; w++) {
+                            fprintf(out, "\tldr\tr12, [%s, #%d]\n",
+                                    BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                                    (int)zero_cc_frame_disp_at(c, -off + w * 4, stack_alloc));
+                            fprintf(out, "\tstr\tr12, [sp, #%d]\n", pos * 4 + w * 4);
+                        }
+                    } else {
+                        int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[i]);
+                        fprintf(out, "\tfstd\td%d, [sp, #%d]\n", phys_reg, pos * 4);
+                    }
                 } else {
                     int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
                     if (sp >= 0) {
@@ -632,6 +644,44 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
                 }
             }
         }
+    }
+
+    /* Parallel move of FP arguments via stack, same idiom as int below. */
+    if (fp_arg_idx > 0) {
+        int alloc_bytes = ((fp_arg_idx * 8) + 7) & ~7;
+        fprintf(out, "\tsub\tsp, sp, #%d\n", alloc_bytes);
+        for (int a = 0; a < fp_arg_idx; a++) {
+            if (regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]) < 0) {
+                int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, fp_arg_temps[a]);
+                fprintf(out, "\tfstd\td%d, [sp, #%d]\n", phys_reg, a * 8);
+            }
+        }
+        for (int a = 0; a < fp_arg_idx; a++) {
+            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]);
+            if (sp >= 0) {
+                int32_t off = spill_base_offset + (sp + 1) * 8;
+                int32_t disp = zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes);
+                if (disp >= -1020 && disp <= 1020) {
+                    fprintf(out, "\tfldd\t%s, [%s, #%d]\n", fp_arg_regs[a],
+                            BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                            (int)disp);
+                } else {
+                    /* VFP load offset range is +/-1020: build the
+                     * address in lr, preserving it (it may hold the
+                     * return address or an allocated temp). */
+                    fprintf(out, "\tpush\t{lr}\n");
+                    fprintf(out, "\tmovw\tlr, #%d\n", (int)(disp & 0xFFFF));
+                    fprintf(out, "\tmovt\tlr, #%d\n", (int)((disp >> 16) & 0xFFFF));
+                    fprintf(out, "\tadd\tlr, %s, lr\n",
+                            BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)));
+                    fprintf(out, "\tfldd\t%s, [lr, #0]\n", fp_arg_regs[a]);
+                    fprintf(out, "\tpop\t{lr}\n");
+                }
+            } else {
+                fprintf(out, "\tfldd\t%s, [sp, #%d]\n", fp_arg_regs[a], a * 8);
+            }
+        }
+        fprintf(out, "\tadd\tsp, sp, #%d\n", alloc_bytes);
     }
 
     /* Parallel move of integer arguments via stack so r0..r3 don't clobber each other */
@@ -749,6 +799,8 @@ static void aarch32_emit_fp_div_asm(ZeroCCCompiler *c, int dst, int src1, int sr
 static void aarch32_emit_fp_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out) {
     (void)c;
     fprintf(out, "\tfcmpd\td%d, d%d\n", src1, src2);
+    /* Match the MC twin: copy FPSCR flags into APSR for cond moves/branches. */
+    fprintf(out, "\tvmrs\tapsr_nzcv, fpscr\n");
 }
 static void aarch32_emit_fp_mov_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
     (void)c;

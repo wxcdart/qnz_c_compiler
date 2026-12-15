@@ -19,9 +19,9 @@ name: Nightly heavy tier
 #   python3 tools/fuzz/fuzz_diff.py --base-seed <seed> --seeds 500 --levels 0 2
 #   python3 tools/verify/ilp32_fuzz.py --seed <seed> --n 40 --jobs 4
 #
-# Not in this tier (future): emitter-diff on non-x86 twins (needs new
-# provisioning; full isa-qemu in per-PR CI covers part of it cheaper),
-# self-host (496-499, known broken), Windows/macOS execution.
+# Not in this tier (future): self-host (496-499, known broken),
+# Windows/macOS execution.  (Emitter-diff on non-x86 twins landed in
+# per-PR CI in Sprint 562.)
 
 on:
   schedule:

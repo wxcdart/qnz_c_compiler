@@ -251,3 +251,11 @@ jobs:
           python3 tools/verify/isa_qemu_diff.py --strict --opt-level 2
           python3 tools/verify/isa_qemu_diff.py --strict --opt-level 3 \
             --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c
+
+      - name: Cross emitter diff (raw AOT vs -S text twin, qemu)
+        # Sprint 562: the non-x86 twins had no diff gate.  Full
+        # isa_qemu corpus x 4 cross ISAs x -O0..-O3 = 1,040 tasks;
+        # ~2-5 min at --jobs 4 on a slow shared VM, so it fits this
+        # job's 30-minute budget per-PR (no nightly shard needed).
+        # Skips are printed and counted by reason.
+        run: make test-emitter-diff-cross

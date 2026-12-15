@@ -431,7 +431,7 @@ static void aarch64_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int wid
     if (width == 1) mnem = sign ? "sxtb" : "uxtb";
     else if (width == 2) mnem = sign ? "sxth" : "uxth";
     else mnem = sign ? "sxtw" : "uxtw";
-    if (width <= 2) {
+    if (width <= 2 && !sign) {
         fprintf(out, "\t%s\tw%s, w%s\n", mnem, dst_name + 1, src_name + 1);
     } else {
         fprintf(out, "\t%s\tx%s, w%s\n", mnem, dst_name + 1, src_name + 1);

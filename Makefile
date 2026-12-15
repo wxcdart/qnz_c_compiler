@@ -548,6 +548,13 @@ test-emitter-diff: $(ZC_BIN)
 	@python3 tools/verify/emitter_diff.py
 .PHONY: test-emitter-diff
 
+# Sprint 562: same twin diff on the cross targets (raw AOT vs -S assembled
+# by the cross gcc, both under qemu-*-static) over test/isa_qemu/*.c at
+# -O0..-O3. Needs qemu-user-static + aarch64/arm/riscv64 cross gccs.
+test-emitter-diff-cross: $(ZC_BIN)
+	@python3 tools/verify/emitter_diff.py --isa aarch64 aarch32 riscv64 riscv32 --jobs 4
+.PHONY: test-emitter-diff-cross
+
 # zero_san v1 (-fsanitize=undefined) regression sweep: compiles test/san/*.c
 # with zerocc at -O0..-O3 in JIT + AOT, asserting trap (SIGILL) vs clean
 # exit per the san_ok_/san_trap_ name contract, plus a cross-ISA raw-AOT
