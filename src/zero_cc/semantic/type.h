@@ -184,7 +184,8 @@ TypeInfo *type_vector_cmp_result(Arena *perm, const TypeInfo *vec);
  * pointer returns (e.g. `__builtin_malloc` on a 48-bit JIT heap).
  * Returns NULL for builtins not in the libc-mapped set (they keep the
  * legacy `int` return, which the directly-lowered intrinsics never use). */
-static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name) {
+static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
+                                                  bool long_double_is_double) {
     if (!name || strncmp(name, "__builtin_", 10) != 0) return NULL;
     const char *base = name + 10;
     if (strcmp(base, "malloc") == 0 || strcmp(base, "calloc") == 0 ||
@@ -255,7 +256,12 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name) 
         }
     }
     if (strcmp(base, "conjf") == 0) return type_complex(perm, type_float(perm));
-    if (strcmp(base, "conj") == 0 || strcmp(base, "conjl") == 0) return type_complex(perm, type_double(perm));
+    if (strcmp(base, "conj") == 0) return type_complex(perm, type_double(perm));
+    if (strcmp(base, "conjl") == 0) {
+        TypeInfo *elem = type_double(perm);
+        if (elem && !long_double_is_double) elem->is_long_double = true;
+        return type_complex(perm, elem);
+    }
     /* C99 complex part extractors: expanded inline (real/imag half load),
      * return the element type. `l` variants use the double model. */
     if (strcmp(base, "crealf") == 0 || strcmp(base, "cimagf") == 0) return type_float(perm);

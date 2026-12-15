@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 572: preserve the long-double complex result of inline `conjl`/`__builtin_conjl`, and keep the operand load stride separate from the result layout. The c-torture complex builtin case passes without changing general complex literal typing or floating-point precision.
+
 - Sprint 571: keep pointer-to-array declarator scratch out of each recursive struct parser frame so deeply nested records compile without increasing the stack limit.
 
 - Sprint 570: preserve the scalar `l`/`L` suffix as long-double type information so bare variadic arguments use the SysV x87 stack slot rather than the double register stream. This fixes four c-torture variadic tests without changing long-double precision.

@@ -379,7 +379,8 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                            strncmp(ident_name, "__sync_", 7) == 0 ||
                            strncmp(ident_name, "__atomic_", 9) == 0 ||
                            strncmp(ident_name, "__zerocc_", 9) == 0) {
-                    TypeInfo *ret = type_builtin_libc_return(ctx->perm_arena, ident_name);
+                    TypeInfo *ret = type_builtin_libc_return(
+                        ctx->perm_arena, ident_name, zc_long_double_is_double(ctx->compiler));
                     if (!ret) ret = type_int(ctx->perm_arena);
                     res = type_function(ctx->perm_arena, ret, NULL, 0, true);
                 } else if (strcmp(ident_name, "__alignof__") == 0 ||

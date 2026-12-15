@@ -205,9 +205,9 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             if (cx_kind) {
                 bool has_prefix = strncmp(name, "__builtin_", 10) == 0;
                 ZeroCCASTNode *cx_node = zero_cc_ast_get(arena, node->right);
-                size_t esz = 8;
+                size_t esz = 8, result_esz = 8;
                 bool is_elem_fp = true, is_elem_u = false, cx_known = false;
-                zc_cx_elem_info(c, cx_node, name, &esz, &is_elem_fp, &is_elem_u, &cx_known);
+                zc_cx_elem_info(c, cx_node, node, name, &esz, &result_esz, &is_elem_fp, &is_elem_u, &cx_known);
                 if (!has_prefix && !cx_known) return false; /* not complex: ordinary call */
                 int addr = lower_expr(c, arena, node->right);
                 if (cx_kind != 1) {
@@ -280,18 +280,18 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ir_emit_neg(c, neg_li, li);
             }
 
-            size_t csz = esz * 2;
+            size_t csz = result_esz * 2;
             c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
             c->loc.stack_frame += (int32_t)csz;
             int32_t res_off = c->loc.stack_frame;
             int res_addr = zc_alloc_temp(c);
             ir_emit_lea(c, res_addr, BE(c)->fp_reg, -res_off);
             int off_m = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, off_m, (int)esz);
+            ir_emit_mov_imm(c, off_m, (int)result_esz);
             int res_a2 = zc_alloc_temp(c);
             ir_emit_add(c, res_a2, res_addr, off_m);
             if (is_elem_fp) {
-                if (esz == 4) {
+                if (result_esz == 4) {
                     ir_emit_vstoress(c, (uint32_t)res_addr, (uint32_t)rh);
                     ir_emit_vstoress(c, (uint32_t)res_a2, (uint32_t)neg_li);
                 } else {

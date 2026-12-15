@@ -1413,8 +1413,8 @@ bool zc_objsize_walk(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 int64_t zc_objsize_value(const ZcObjInfo *o);
 bool zc_objsize_fold(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *call, int64_t *out);
 int zc_cx_builtin_kind(const char *name);
-void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *cx_node,
-                     const char *name, size_t *out_esz,
+void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *operand, const ZeroCCASTNode *call,
+                     const char *name, size_t *out_esz, size_t *out_result_esz,
                      bool *out_fp, bool *out_u, bool *out_known);
 bool zc_fp_special_suffix(const char *sfx);
 

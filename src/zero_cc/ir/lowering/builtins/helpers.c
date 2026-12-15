@@ -878,18 +878,18 @@ int zc_cx_builtin_kind(const char *name) {
     return 0;
 }
 
-void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *cx_node,
-                     const char *name, size_t *out_esz,
+void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *operand, const ZeroCCASTNode *call,
+                     const char *name, size_t *out_esz, size_t *out_result_esz,
                      bool *out_fp, bool *out_u, bool *out_known) {
     *out_known = false;
-    TypeInfo *cx_ti = cx_node ? ast_node_get_typeinfo(c, cx_node) : NULL;
+    TypeInfo *cx_ti = operand ? ast_node_get_typeinfo(c, operand) : NULL;
     const TypeInfo *el_ti = (cx_ti && cx_ti->kind == TYPE_KIND_COMPLEX) ? cx_ti->details.array.base : NULL;
     const ZeroCCType *el_zt = NULL;
-    if (!el_ti && cx_node && cx_node->tag == NODE_IDENT) {
-        ZeroCCSym *sym = zero_cc_find_local(c, cx_node->s.str);
+    if (!el_ti && operand && operand->tag == NODE_IDENT) {
+        ZeroCCSym *sym = zero_cc_find_local(c, operand->s.str);
         if (sym && zero_cc_type_is_complex(&sym->type)) el_zt = sym->type.base;
         else {
-            ZeroCCGlobalVar *gv = find_global_var(c, cx_node->s.str);
+            ZeroCCGlobalVar *gv = find_global_var(c, operand->s.str);
             if (gv && zero_cc_type_is_complex(&gv->type)) el_zt = gv->type.base;
         }
     }
@@ -915,6 +915,18 @@ void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *cx_node,
     if (is_fp && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16, double model value */
     if (!is_fp && esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 4;
     *out_esz = esz;
+    *out_result_esz = esz;
+    /* A conjl operand can be a narrower complex expression. Read its own
+     * layout, but store the declared result layout. The FP loads already
+     * widen float components to the internal double model. */
+    if (is_fp && (strcmp(name, "conjl") == 0 || strcmp(name, "__builtin_conjl") == 0)) {
+        TypeInfo *result = ast_node_get_typeinfo(c, call);
+        const TypeInfo *elem = result && result->kind == TYPE_KIND_COMPLEX
+            ? result->details.array.base : NULL;
+        if (elem && elem->kind == TYPE_KIND_DOUBLE && !elem->is_float128 && !elem->is_decimal) {
+            *out_result_esz = type_size(elem);
+        }
+    }
     *out_fp = is_fp;
     *out_u = is_u;
 }
