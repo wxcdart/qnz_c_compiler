@@ -133,12 +133,15 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     if (have_fp_table && !is_ms_call) {
         int fp_count = meta.fp_count;
         int fp_reg_cap = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
-        /* aarch32 hard-float: place plain float/double arguments by the
-         * AAPCS-VFP rules (a float back-fills a free s register). The loader
-         * gets the d register, or 64 + the s register for a single. */
+        /* AArch32 hard-float: use the lane chosen by grouped lowering, or
+         * for plain scalar slots apply the same AAPCS-VFP allocation here.
+         * The loader gets a D register, or 64 + the S register. */
         int vfp_place[16];
         bool vfp_by_abi = false;
-        if (c->tgt.isa == ISA_AARCH32 && fp_count <= 16 && meta.fp_kinds[0] >= ZC_FPSLOT_F32) {
+        if (c->tgt.isa == ISA_AARCH32 && fp_count <= 16 && abi32_a32_fpslot_reg(meta.fp_kinds[0]) >= 0) {
+            vfp_by_abi = true;
+            for (int f = 0; f < fp_count; f++) vfp_place[f] = abi32_a32_fpslot_reg(meta.fp_kinds[f]);
+        } else if (c->tgt.isa == ISA_AARCH32 && fp_count <= 16 && meta.fp_kinds[0] >= ZC_FPSLOT_F32) {
             Abi32Arg aa[16];
             Abi32Assign as;
             vfp_by_abi = true;

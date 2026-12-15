@@ -37,3 +37,45 @@ with armhf GCC (`-c`); link both objects using armhf GCC `-static` and
 run with `qemu-arm-static`. Repeat with the compiler roles reversed, with
 ZeroCC `-S` followed by armhf GCC `-c`, and at `-O0` through `-O3`.
 Every combination should exit zero.
+
+## Fixed mixed VFP signatures
+
+`vfp_groups/` checks complex float/double, integer complex alongside floats,
+64/128-bit vectors, and flat float/double homogeneous structs. It also tests
+an indirect call, argument conversions, scalar back-fill and whole-group
+stack overflow interleaved with ordinary core and stack arguments.
+
+```sh
+Z=./build/bin/zerocc
+G=arm-linux-gnueabihf-gcc
+Q=qemu-arm-static
+s=test/abi_interop/aarch32/vfp_groups
+w=$(mktemp -d)
+trap 'rm -rf "$w"' EXIT
+set -e
+for opt in 0 1 2 3; do
+    for tu in caller callee; do
+        "$G" -O"$opt" -c "$s/$tu.c" -o "$w/gcc-$tu.o"
+    done
+    for mode in raw text; do
+        for tu in caller callee; do
+            if [ "$mode" = raw ]; then
+                "$Z" --target aarch32 -O"$opt" -c "$s/$tu.c" -o "$w/zc-$tu.o"
+            else
+                "$Z" --target aarch32 -O"$opt" -S "$s/$tu.c" -o "$w/$tu.s"
+                "$G" -c "$w/$tu.s" -o "$w/zc-$tu.o"
+            fi
+        done
+        for caller in gcc zc; do
+            for callee in gcc zc; do
+                "$G" -static "$w/$caller-caller.o" "$w/$callee-callee.o" -o "$w/run"
+                "$Q" "$w/run"
+            done
+        done
+    done
+done
+```
+
+Each run should exit zero. Exit codes 1 through 9 correspond to the
+checks in `main`. `_Float16`, variadic calls, nested aggregate classification
+and return values are outside this argument placement change.

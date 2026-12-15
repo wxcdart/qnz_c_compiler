@@ -584,7 +584,9 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
     bool vfp_by_abi = meta && meta->fp_count > 0 && meta->fp_count <= 16 &&
                       meta->fp_count == fp_arg_idx &&
                       meta->fp_kinds[0] >= ZC_FPSLOT_F32;
-    if (vfp_by_abi) {
+    if (vfp_by_abi && abi32_a32_fpslot_reg(meta->fp_kinds[0]) >= 0) {
+        for (int f = 0; f < meta->fp_count; f++) vfp_place[f] = abi32_a32_fpslot_reg(meta->fp_kinds[f]);
+    } else if (vfp_by_abi) {
         Abi32Arg aa[16];
         Abi32Assign as;
         for (int f = 0; f < meta->fp_count; f++) {

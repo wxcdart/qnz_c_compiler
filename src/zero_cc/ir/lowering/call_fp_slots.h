@@ -147,4 +147,27 @@ static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn,
     *use_vfp = plain && nfp > 0;
 }
 
+/* Deferred copies run after incoming argument registers have been saved. */
+enum { ZC_FPSTACK_DOUBLE, ZC_FPSTACK_FLOAT, ZC_FPSTACK_WORD };
+static inline void zc_reload_fpstack_params(ZeroCCCompiler *c, int count,
+        const int32_t *src, const int32_t *dst, const uint8_t *mode) {
+    for (int i = 0; i < count; i++) {
+        if (mode[i] == ZC_FPSTACK_WORD) {
+            int value = zc_alloc_temp(c);
+            ir_emit_load(c, value, BE(c)->fp_reg, src[i]);
+            ir_emit_store(c, value, BE(c)->fp_reg, -dst[i]);
+            continue;
+        }
+        int ca = zc_alloc_temp(c);
+        ir_emit_lea(c, ca, BE(c)->fp_reg, src[i]);
+        int value = zc_alloc_temp(c);
+        if (mode[i] == ZC_FPSTACK_FLOAT) ir_emit_vloadss(c, value, ca);
+        else ir_emit_vloadsd(c, value, ca);
+        int la = zc_alloc_temp(c);
+        ir_emit_lea(c, la, BE(c)->fp_reg, -dst[i]);
+        if (mode[i] == ZC_FPSTACK_FLOAT) ir_emit_vstoress(c, la, value);
+        else ir_emit_vstoresd(c, la, value);
+    }
+}
+
 #endif

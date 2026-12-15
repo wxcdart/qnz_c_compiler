@@ -16,6 +16,7 @@
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
+#include "zero_cc/ir/lowering/a32_vfp_groups.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/ir/asm_emitter.h"
@@ -670,6 +671,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
     }
 
+    bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && lowering_fn &&
+                          !lowering_fn->is_variadic && !lowering_fn->is_nested &&
+                          zc_a32_group_signature(lowering_fn->param_types, lowering_fn->param_count);
+    if (a32_group_mode) can_promote_params = false;
     if (can_promote_params) {
         c->loc.stack_frame = 0;
         ZeroCCFunction *fn = lowering_fn;
@@ -699,6 +704,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int int_idx = 0;
         int stack_idx = 0;
         int a32_vfp[ZC_A32_VFP_MAX];
+        uint32_t a32_group_used = 0;
         bool a32_vfp_on = false, a32_double_window = false;
         zc_a32_param_vfp(c, fn, a32_vfp, &a32_vfp_on, &a32_double_window);
 
@@ -786,6 +792,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
             ZeroCCSym *sym = &c->loc.syms[p];
             if (!sym->is_param) continue;
+            if (a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx,
+                    &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) continue;
             /* Phase 3b: a by-ref capture's ABI param is a POINTER (GPR),
              * but sym->type is retyped to the pointee for body lowering -
              * a double/float capture would misclassify as an FP arg and
@@ -1295,18 +1303,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         for (int ld = 0; ld < ld_convert_count; ld++)
             zc_x87_ld_in(c, ld_convert_src[ld], ld_convert_dst[ld]);
 
-        /* Reload deferred caller-stack FP parameters. */
-        for (int fs = 0; fs < fpstack_copy_count; fs++) {
-            int ca = zc_alloc_temp(c);
-            ir_emit_lea(c, ca, BE(c)->fp_reg, fpstack_src_off[fs]);
-            int hv = zc_alloc_temp(c);
-            if (fpstack_is_flt[fs]) ir_emit_vloadss(c, (uint32_t)hv, (uint32_t)ca);
-            else ir_emit_vloadsd(c, (uint32_t)hv, (uint32_t)ca);
-            int la = zc_alloc_temp(c);
-            ir_emit_lea(c, la, BE(c)->fp_reg, -fpstack_dst_off[fs]);
-            if (fpstack_is_flt[fs]) ir_emit_vstoress(c, (uint32_t)la, (uint32_t)hv);
-            else ir_emit_vstoresd(c, (uint32_t)la, (uint32_t)hv);
-        }
+        zc_reload_fpstack_params(c, fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
 
         /* Deferred inbound LD-member conversion (see ld_param_* above). */
         for (int lp = 0; lp < ld_param_count; lp++) {

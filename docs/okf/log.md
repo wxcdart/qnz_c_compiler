@@ -2976,5 +2976,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 590: stream AArch32 named scalar VFP lane and stack placement, eliminating the 64-argument cutoff without increasing the FP register metadata; GCC split-TU and text large-frame regressions.
+
 ## 2026-12-15 — Updated `abi-sysv-x86_64.md`
 - Sprint 588: preserve signaling NaNs through unnamed long-double arguments and long-double returns
+
+## 2026-12-15: Updated `isa-backends.md`
+- Sprint 592: share fixed-prototype AArch32 VFP argument group placement between caller and callee; record explicit lanes in call metadata for both emitters and add mixed GCC regressions.

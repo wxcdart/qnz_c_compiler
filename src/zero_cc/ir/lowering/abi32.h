@@ -57,6 +57,15 @@ typedef struct {
     int      ncore_used;  /* core argument registers consumed                */
 } Abi32Assign;
 
+/* AArch32 explicit call-slot tags (groups may not be re-classified as
+ * separate scalars). Single loads use backend register IDs 64 + lane. */
+enum { ABI32_A32_FPSLOT_S0 = 32, ABI32_A32_FPSLOT_D0 = 48, ABI32_A32_FPSLOT_END = 56 };
+static inline int abi32_a32_fpslot_reg(unsigned kind) {
+    if (kind < ABI32_A32_FPSLOT_S0 || kind >= ABI32_A32_FPSLOT_END) return -1;
+    if (kind < ABI32_A32_FPSLOT_D0) return 64 + (int)(kind - ABI32_A32_FPSLOT_S0);
+    return (int)(kind - ABI32_A32_FPSLOT_D0);
+}
+
 /* Reserve consecutive aligned S lanes, or return -1 and close VFP.
  * Start with used == 0. Stack positions are tracked independently. */
 int abi32_a32_take_vfp(uint32_t *used, unsigned lanes, unsigned align);

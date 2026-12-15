@@ -6,6 +6,7 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
+#include "zero_cc/ir/lowering/a32_vfp_groups.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
@@ -2780,14 +2781,16 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  (name && (strcmp(name, "sprintf") == 0 || strcmp(name, "fprintf") == 0) ? 2 :
                   (name && strcmp(name, "snprintf") == 0 ? 3 : 0)));
 
-            if (c->tgt.isa == ISA_RISCV64 && is_indirect_call && !callee_fn) {
-                const TypeInfo *sig = zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left));
-                if (sig && sig->details.function.is_variadic) {
-                    is_callee_variadic = true;
-                    named_params = eff_param_count;
-                }
+            const TypeInfo *abi_sig = (c->tgt.isa == ISA_AARCH32 ||
+                                      (c->tgt.isa == ISA_RISCV64 && is_indirect_call && !callee_fn))
+                ? zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left)) : NULL;
+            bool abi_sig_variadic = abi_sig && abi_sig->details.function.is_variadic;
+            if (c->tgt.isa == ISA_RISCV64 && abi_sig_variadic) {
+                is_callee_variadic = true;
+                named_params = eff_param_count;
             }
-
+            bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && !is_callee_variadic && !abi_sig_variadic &&
+                !(callee_fn && callee_fn->is_nested) && zc_a32_group_signature(eff_params, (size_t)eff_param_count);
             while (arg != AST_NULL) {
                 ZeroCCASTNode *arg_node = zero_cc_ast_get(arena, arg);
                 if (int_arg_idx + fp_arg_idx >= IR_CALL_MAX_ARGS &&
@@ -2977,6 +2980,15 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 param_idx++;
                 if (callee_is_ms_abi) {
                     if (lower_call_arg_ms_abi(c, abi_float_arg, arg_is_f32_va, arg_node, &fp_arg_idx, fp_spill_offsets, fp_spill_stack_pos, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_callee_variadic, &ms_slot, named_params, param_idx, &stack_arg_count, temp)) {
+                        arg = arg_node ? arg_node->next : AST_NULL;
+                        continue;
+                    }
+                }
+                if (a32_group_mode && param_idx <= eff_param_count) {
+                    const TypeInfo *at = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+                    if (zc_a32_group_call_arg(c, &eff_params[param_idx - 1], at, temp, &a32_fp_used,
+                            &stack_arg_count, &fp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos,
+                            &fp_arg_idx, fp_spill_offsets, fp_spill_stack_pos)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }
@@ -3541,10 +3553,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             /* Record float spill offsets and range memory-arg metadata in-stream
              * via OP_CALL_FPSLOT / OP_CALL_RANGE after OP_CALL + OP_CALL_ARG. */
-            if (c->tgt.isa == ISA_AARCH32) {
-                /* The AAPCS-VFP placement applies only when every FP slot is a
-                 * plain float/double; any other FP slot (complex part, struct
-                 * member, half) keeps the legacy placement for the whole call,
+            if (c->tgt.isa == ISA_AARCH32 && !a32_group_mode) {
+                /* Use scalar VFP placement only for plain float/double.
+                 * Unsupported shapes still use their previous whole-call path,
                  * as the callee decides the same way (lowering/core.c). */
                 bool all_scalar = fp_arg_idx > 0;
                 for (int f = 0; f < fp_arg_idx && f < 16; f++) {

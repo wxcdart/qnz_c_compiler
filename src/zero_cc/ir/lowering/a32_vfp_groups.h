@@ -1,0 +1,200 @@
+/* Fixed AAPCS-VFP argument shapes shared by call and parameter lowering. */
+#ifndef ZERO_CC_A32_VFP_GROUPS_H
+#define ZERO_CC_A32_VFP_GROUPS_H
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/ir/lowering/call_fp_slots.h"
+
+typedef enum { A32_VFP_NONE, A32_VFP_SCALAR, A32_VFP_COMPLEX, A32_VFP_OBJECT } A32VfpKind;
+typedef struct {
+    A32VfpKind kind;
+    unsigned units;     /* number of contiguous registers, not independent args */
+    unsigned words;     /* S unit = 1, D unit = 2 */
+    unsigned align;     /* S-lane start alignment */
+} A32VfpShape;
+
+static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
+    if (t->is_long_double || t->is_decimal || t->is_float128 || t->is_bf16 || t->is_half)
+        return (A32VfpShape){0};
+    if (zero_cc_type_is_complex(t)) {
+        if (t->base && !t->base->is_long_double &&
+            (t->base->tag == TYPE_FLOAT || t->base->tag == TYPE_DOUBLE)) {
+            unsigned w = t->base->tag == TYPE_FLOAT ? 1 : 2;
+            return (A32VfpShape){A32_VFP_COMPLEX, 2, w, w};
+        }
+        return (A32VfpShape){0};
+    }
+    if (zero_cc_type_is_vector(t)) {
+        if (t->size == 8 || t->size == 16)
+            return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->size / 8, 2, (unsigned)t->size / 4};
+        return (A32VfpShape){0};
+    }
+    if (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) {
+        unsigned w = t->tag == TYPE_FLOAT ? 1 : 2;
+        return (A32VfpShape){A32_VFP_SCALAR, 1, w, w};
+    }
+    if (t->tag == TYPE_STRUCT && t->members && !t->is_vla_struct &&
+        t->member_count >= 1 && t->member_count <= 4) {
+        const ZeroCCStructMember *m = t->members;
+        unsigned w = m[0].tag == TYPE_FLOAT ? 1 : m[0].tag == TYPE_DOUBLE ? 2 : 0;
+        if (!w || t->align != 4 * w || t->size != 4 * w * t->member_count) return (A32VfpShape){0};
+        for (size_t i = 0; i < t->member_count; i++) {
+            if (m[i].tag != m[0].tag || m[i].size != 4 * w || m[i].offset != 4 * w * i ||
+                m[i].is_complex || m[i].is_long_double || m[i].is_float128 || m[i].is_decimal ||
+                m[i].is_bitfield || m[i].sso_be || m[i].anon_depth) return (A32VfpShape){0};
+        }
+        return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->member_count, w, w};
+    }
+    return (A32VfpShape){0};
+}
+
+/* Mix only known VFP shapes and ordinary one/two-word integer or pointer
+ * args. Variadic and nested functions are checked by the caller of this
+ * predicate and do not enter the fixed-signature path. */
+static inline bool zc_a32_vfp_supported_param(const ZeroCCType *t, A32VfpShape shape) {
+    return shape.kind != A32_VFP_NONE ||
+           (!t->is_half && !t->is_bf16 && !t->is_decimal && !t->is_long_double && !t->is_float128 &&
+            (zero_cc_type_is_pointer(t) || (zero_cc_type_is_integer(t) && t->size <= 8)));
+}
+
+static inline bool zc_a32_group_signature(const ZeroCCType *params, size_t n) {
+    bool has_group = false;
+    if (!params) return false;
+    for (size_t i = 0; i < n; i++) {
+        A32VfpShape shape = zc_a32_vfp_shape(&params[i]);
+        if (!zc_a32_vfp_supported_param(&params[i], shape)) return false;
+        if (shape.kind > A32_VFP_SCALAR || zero_cc_type_is_complex(&params[i])) has_group = true;
+    }
+    return has_group;
+}
+
+static inline int zc_a32_vfp_stack_word(int pos, A32VfpShape shape) {
+    return shape.words == 2 ? (pos + 1) & ~1 : pos;
+}
+
+static inline int zc_a32_vfp_addr(ZeroCCCompiler *c, int base, unsigned off) {
+    if (off == 0) return base;
+    int delta = zc_alloc_temp(c), addr = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, delta, (int)off);
+    ir_emit_add(c, addr, base, delta);
+    return addr;
+}
+
+static inline void zc_a32_spill_stack_words(ZeroCCCompiler *c, int source, int32_t slot, unsigned words) {
+    for (unsigned i = 0; i < words; i++) {
+        int tmp = zc_alloc_temp(c);
+        ir_emit_load_32(c, tmp, zc_a32_vfp_addr(c, source, 4 * i));
+        ir_emit_store(c, tmp, BE(c)->fp_reg, -slot + (int32_t)(4 * i));
+    }
+}
+
+/* The object's ABI bits live in consecutive local frame words. Each
+ * register group is assigned once, before emitting per-register loads. */
+static inline int zc_a32_vfp_spill(ZeroCCCompiler *c, A32VfpShape shape, int temp,
+                                   const TypeInfo *arg_type) {
+    int bytes = (int)(4 * shape.words * shape.units);
+    int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + ((bytes + 7) & ~7);
+    if (shape.kind == A32_VFP_OBJECT) {
+        zc_a32_spill_stack_words(c, temp, slot, shape.words * shape.units);
+    } else if (shape.kind == A32_VFP_SCALAR) {
+        if (shape.words == 2) ir_emit_fstore(c, temp, TEMP_NONE, -slot);
+        else {
+            int addr = zc_alloc_temp(c);
+            ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
+            ir_emit_vstoress(c, addr, temp);
+        }
+    } else {
+        const TypeInfo *elem = arg_type && arg_type->kind == TYPE_KIND_COMPLEX
+                               ? arg_type->details.array.base : NULL;
+        size_t elem_size = elem ? type_size(elem) : 0;
+        if (elem && type_is_floating(elem) && elem_size == 4 * shape.words) {
+            zc_a32_spill_stack_words(c, temp, slot, shape.words * shape.units);
+            return slot;
+        }
+        for (unsigned i = 0; i < 2; i++) {
+            int real = temp;
+            if (elem) {
+                int addr = zc_a32_vfp_addr(c, temp, i * (unsigned)elem_size);
+                real = zc_alloc_temp(c);
+                if (type_is_floating(elem) && elem_size == 4) ir_emit_vloadss(c, real, addr);
+                else if (type_is_floating(elem)) ir_emit_vloadsd(c, real, addr);
+                else {
+                    int word = real;
+                    if (elem_size == 1) ir_emit_load_byte(c, word, addr);
+                    else if (elem_size == 2) ir_emit_load_16(c, word, addr);
+                    else if (elem_size == 4) ir_emit_load_32(c, word, addr);
+                    else ir_emit_deref(c, word, addr);
+                    lower_extend_narrow(c, word, elem);
+                    real = zc_emit_int_to_fp(c, word, elem, shape.words == 1);
+                }
+            } else if (i == 1) {
+                real = zc_alloc_temp(c);
+                ir_emit_fmov_imm(c, real, (int64_t)zc_rodata_double_offset(c, 0.0));
+            } else if (!c->expr.is_float) {
+                real = zc_emit_int_to_fp(c, temp, arg_type, shape.words == 1);
+            }
+            int32_t off = -slot + (int32_t)(i * shape.words * 4);
+            if (shape.words == 2) ir_emit_fstore(c, real, TEMP_NONE, off);
+            else {
+                int addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, off);
+                ir_emit_vstoress(c, addr, real);
+            }
+        }
+    }
+    return slot;
+}
+
+static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, const ZeroCCType *param,
+        const TypeInfo *arg, int temp, uint32_t *used, int *stack, int *fp_stream,
+        int *ni, int32_t *ioff, uint8_t *ipos, int *nf, int32_t *foff, uint8_t *fpos) {
+    A32VfpShape shape = zc_a32_vfp_shape(param);
+    if (shape.kind == A32_VFP_NONE) return false;
+    if (shape.kind == A32_VFP_SCALAR && arg && arg->kind == TYPE_KIND_COMPLEX)
+        temp = zc_complex_to_scalar(c, temp, arg, true, false, param->size, false);
+    unsigned words = shape.words * shape.units;
+    int lane = abi32_a32_take_vfp(used, words, shape.align);
+    int slot = zc_a32_vfp_spill(c, shape, temp, arg);
+    if (lane < 0) {
+        *stack = zc_a32_vfp_stack_word(*stack, shape);
+        for (unsigned w = 0; w < words && *ni + *nf < IR_CALL_MAX_ARGS; w++) {
+            ipos[*ni] = (uint8_t)(*stack)++;
+            ioff[(*ni)++] = slot - (int)(4 * w);
+        }
+    } else {
+        for (unsigned u = 0; u < shape.units && *ni + *nf < IR_CALL_MAX_ARGS; u++) {
+            int reg = lane + (int)(u * shape.words);
+            int kind = shape.words == 1 ? ABI32_A32_FPSLOT_S0 + reg : ABI32_A32_FPSLOT_D0 + reg / 2;
+            fpos[*nf] = 255;
+            foff[(*nf)++] = (slot - (int)(4 * u * shape.words)) | (kind << 24);
+            (*fp_stream)++;
+        }
+    }
+    return true;
+}
+
+static inline bool zc_a32_group_save_param(ZeroCCCompiler *c, const ZeroCCSym *sym,
+        uint32_t *used, int *stack, int *count, int32_t *src, int32_t *dst, uint8_t *mode) {
+    A32VfpShape shape = zc_a32_vfp_shape(&sym->type);
+    if (shape.kind == A32_VFP_NONE) return false;
+    int lane = abi32_a32_take_vfp(used, shape.units * shape.words, shape.align);
+    if (lane < 0) {
+        *stack = zc_a32_vfp_stack_word(*stack, shape);
+        for (unsigned w = 0; w < shape.units * shape.words; w++, (*stack)++) {
+            if (*count >= ZERO_CC_MAX_PARAMS) continue;
+            src[*count] = zc_target_caller_arg_offset(c) + 4 * *stack;
+            dst[*count] = sym->stack_offset - (int)(4 * w);
+            mode[(*count)++] = ZC_FPSTACK_WORD;
+        }
+    } else {
+        for (unsigned u = 0; u < shape.units; u++) {
+            int reg = lane + (int)(u * shape.words);
+            ir_emit_param_save_fp(c, shape.words == 1 ? reg : reg / 2,
+                                 sym->stack_offset - (int)(4 * u * shape.words), shape.words == 1 ? 6 : 0);
+        }
+    }
+    return true;
+}
+
+#endif
