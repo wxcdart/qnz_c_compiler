@@ -2915,3 +2915,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `build-and-verification.md`
 - Sprint 569: SIZ001 baseline bumps disclosed
+
+## 2026-12-15 — Updated `frontend-and-types.md`
+- Sprint 569: complex TypeInfo conversion carries qualifiers (atomic complex annotation root)

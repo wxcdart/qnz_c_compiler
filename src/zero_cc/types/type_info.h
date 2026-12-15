@@ -104,6 +104,11 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
             return type_int(perm);
         }
         ti->kind = TYPE_KIND_COMPLEX;
+        /* Sprint 569: carry qualifiers (the early return skipped the
+         * modifier application below the switch, so `_Atomic _Complex T`
+         * annotated as plain complex and atomic compound lowering could
+         * not see the atomic LHS). */
+        ti->modifiers |= t_mods;
         ti->details.array.base = t.base ? zero_cc_type_to_typeinfo(perm, *t.base) : type_double(perm);
         ti->details.array.count = 2;
         zc_t2ti_depth--;
