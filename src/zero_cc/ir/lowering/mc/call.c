@@ -138,7 +138,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
          * gets the d register, or 64 + the s register for a single. */
         int vfp_place[16];
         bool vfp_by_abi = false;
-        if (c->tgt.isa == ISA_AARCH32 && fp_count <= 8 && meta.fp_kinds[0] >= ZC_FPSLOT_F32) {
+        if (c->tgt.isa == ISA_AARCH32 && fp_count <= 16 && meta.fp_kinds[0] >= ZC_FPSLOT_F32) {
             Abi32Arg aa[16];
             Abi32Assign as;
             vfp_by_abi = true;
@@ -154,7 +154,10 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 }
             } else vfp_by_abi = false;
         }
-        for (int f = 0; f < fp_count && f < fp_reg_cap; f++) {
+        /* Sprint 585: VFP placement covers up to 16 register arguments
+         * (s0..s15); the legacy window stays at fp_reg_cap. */
+        int fp_loop_cap = vfp_by_abi ? fp_count : fp_reg_cap;
+        for (int f = 0; f < fp_count && f < fp_loop_cap; f++) {
             int32_t spill_off = meta.fp_offsets[f];
             uint8_t vkind = meta.fp_kinds[f];
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);

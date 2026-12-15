@@ -545,7 +545,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
     int indirect_temp = -1;
     int int_src_regs[4];
     int int_reg_temps[4];
-    int fp_arg_temps[8];
+    int fp_arg_temps[16];
     int int_arg_temps[IR_CALL_MAX_ARGS];
     int total_int_count = 0;
     int32_t spill_base_offset = c->regalloc.spill_base_offset;
@@ -557,7 +557,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
 
         if (arg_is_fp == 2) {
             indirect_temp = temp;
-        } else if (arg_is_fp == 1 && (stack_pos ? stack_pos[i] : 255) >= 255 && fp_arg_idx < 8) {
+        } else if (arg_is_fp == 1 && (stack_pos ? stack_pos[i] : 255) >= 255 && fp_arg_idx < 16) {
             /* Collected; moved in parallel below (sequential fcpyd
              * clobbers sources already in d0..d7). */
             fp_arg_temps[fp_arg_idx++] = temp;
@@ -580,12 +580,12 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
      * keeps FP temps the metadata does not describe (nested captures)
      * on the legacy sequential placement below. */
     const IRCallMeta *meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
-    int vfp_place[8];   /* d register, or 64 + s register for a single */
-    bool vfp_by_abi = meta && meta->fp_count > 0 && meta->fp_count <= 8 &&
+    int vfp_place[16];   /* d register, or 64 + s register for a single */
+    bool vfp_by_abi = meta && meta->fp_count > 0 && meta->fp_count <= 16 &&
                       meta->fp_count == fp_arg_idx &&
                       meta->fp_kinds[0] >= ZC_FPSLOT_F32;
     if (vfp_by_abi) {
-        Abi32Arg aa[8];
+        Abi32Arg aa[16];
         Abi32Assign as;
         for (int f = 0; f < meta->fp_count; f++) {
             aa[f] = (Abi32Arg){ meta->fp_kinds[f] == ZC_FPSLOT_F32 ? ABI32_FP32 : ABI32_FP64, 0, 0 };
@@ -722,16 +722,19 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
             }
         }
     } else if (fp_arg_idx > 0) {
-        /* Parallel move of FP arguments via stack, same idiom as int below. */
-        int alloc_bytes = ((fp_arg_idx * 8) + 7) & ~7;
+        /* Parallel move of FP arguments via stack, same idiom as int
+         * below. Legacy placement names only d0..d7 (Sprint 585 plain
+         * sequences past 8 take the vfp_by_abi path above). */
+        int legacy_fp = fp_arg_idx < 8 ? fp_arg_idx : 8;
+        int alloc_bytes = ((legacy_fp * 8) + 7) & ~7;
         fprintf(out, "\tsub\tsp, sp, #%d\n", alloc_bytes);
-        for (int a = 0; a < fp_arg_idx; a++) {
+        for (int a = 0; a < legacy_fp; a++) {
             if (regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]) < 0) {
                 int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, fp_arg_temps[a]);
                 fprintf(out, "\tfstd\td%d, [sp, #%d]\n", phys_reg, a * 8);
             }
         }
-        for (int a = 0; a < fp_arg_idx; a++) {
+        for (int a = 0; a < legacy_fp; a++) {
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;

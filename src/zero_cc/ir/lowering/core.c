@@ -698,7 +698,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int xmm_idx = 0;
         int int_idx = 0;
         int stack_idx = 0;
-        int a32_vfp[8];
+        int a32_vfp[ZC_A32_VFP_MAX];
         bool a32_vfp_on = false, a32_double_window = false;
         zc_a32_param_vfp(c, fn, a32_vfp, &a32_vfp_on, &a32_double_window);
 
@@ -1154,10 +1154,33 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 stack_idx += 2;
                 xmm_idx += 2;
-            } else if (is_fp && a32_vfp_on && xmm_idx < 8 && a32_vfp[xmm_idx] >= 0) {
+            } else if (is_fp && a32_vfp_on && xmm_idx < ZC_A32_VFP_MAX && a32_vfp[xmm_idx] >= 0) {
                 int pl = a32_vfp[xmm_idx];
                 if (pl >= 64) ir_emit_param_save_fp(c, pl - 64, sym->stack_offset, 6);
                 else ir_emit_param_save_fp(c, pl, sym->stack_offset, 0);
+                xmm_idx++;
+            } else if (is_fp && a32_vfp_on && xmm_idx < ZC_A32_VFP_MAX && a32_vfp[xmm_idx] == -1) {
+                /* Sprint 585: plain AAPCS-VFP argument past the s0..s15
+                 * lanes (or a double with no aligned pair left): the
+                 * caller stacked it in the shared word stream - a float
+                 * in one 4-byte slot, a double in an 8-aligned pair.
+                 * Deferred like the other caller-stack FP copies. */
+                if (sym->type.tag == TYPE_FLOAT) {
+                    if (fpstack_copy_count < 64) {
+                        fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 4 * stack_idx;
+                        fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
+                        fpstack_is_flt[fpstack_copy_count++] = 1;
+                    }
+                    stack_idx++;
+                } else {
+                    if (stack_idx & 1) stack_idx++;
+                    if (fpstack_copy_count < 64) {
+                        fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 4 * stack_idx;
+                        fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
+                        fpstack_is_flt[fpstack_copy_count++] = 0;
+                    }
+                    stack_idx += 2;
+                }
                 xmm_idx++;
             } else if (is_fp && xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, sym->type.tag == TYPE_FLOAT ? 1 : 0);

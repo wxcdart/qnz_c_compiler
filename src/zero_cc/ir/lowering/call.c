@@ -2687,6 +2687,28 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             int gp_regs_avail = BE(c)->conv->int_arg_reg_count;
             int fp_regs_avail = BE(c)->conv->fp_arg_reg_count;
             int gp_stream = 0, fp_stream = 0, stack_arg_count = 0;
+            /* Sprint 585: aarch32 plain named float/double arguments are
+             * placed by abi32_assign over the whole FP sequence (s0..s15
+             * back-fill, then the shared caller-stack word stream), not
+             * by the internal 8-slot FP window - the 9th float belongs
+             * in s8, the 10th in s9, and only a full lane file stacks.
+             * Any FP-stream competitor in the signature (complex,
+             * vector, half, bf16, float128, decimal) or a nested callee
+             * keeps the legacy placement both sides already agree on. */
+            bool a32_fp_plain = c->tgt.isa == ISA_AARCH32 && eff_param_count > 0 &&
+                                !(callee_fn && callee_fn->is_nested);
+            Abi32Class a32_fp_seq[ZC_A32_VFP_MAX];
+            int a32_fp_seq_count = 0, a32_fp_table_expect = 0;
+            if (a32_fp_plain) {
+                for (int pi = 0; pi < eff_param_count; pi++) {
+                    const ZeroCCType *pt = &eff_params[pi];
+                    if (zero_cc_type_is_complex(pt) || zero_cc_type_is_vector(pt) ||
+                        pt->is_float128 || pt->is_decimal ||
+                        zc_half_fp_abi(c, pt) || zc_bf16_fp_abi(c, pt)) {
+                        a32_fp_plain = false; break;
+                    }
+                }
+            }
             /* Sprint 158: pending x86-64 memory-arg RANGE entry (a >16B
              * struct arg larger than ABI_MAX_INLINE_MEM_CHUNKS chunks) -
              * the frame-buffer offset and stack position recorded in the
@@ -3187,6 +3209,52 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                          &stack_arg_count, &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
                     fp_stream++;
                 } else if (c->expr.is_float) {
+                    /* Sprint 585 plain-sequence placement (see the
+                     * a32_fp_plain prescan): register arguments keep
+                     * their tagged FP spill slot for the emitters'
+                     * abi32_assign load; stack arguments ride the int
+                     * word stream (float one slot, double an aligned
+                     * pair), which the callee mirrors. */
+                    bool a32_plain_arg = a32_fp_plain && !is_var_arg &&
+                        !arg_is_long_double && !arg_is_wide_fp && !arg_is_f32_va &&
+                        param_idx >= 1 && param_idx <= eff_param_count &&
+                        (eff_params[param_idx - 1].tag == TYPE_FLOAT ||
+                         eff_params[param_idx - 1].tag == TYPE_DOUBLE) &&
+                        a32_fp_seq_count < ZC_A32_VFP_MAX &&
+                        int_arg_idx + fp_arg_idx <= IR_CALL_MAX_ARGS - 2;
+                    if (a32_plain_arg && fp_arg_idx != a32_fp_table_expect)
+                        a32_plain_arg = false;  /* another FP entry intervened */
+                    if (a32_plain_arg) {
+                        Abi32Arg aa[ZC_A32_VFP_MAX];
+                        Abi32Assign as;
+                        for (int k = 0; k < a32_fp_seq_count; k++)
+                            aa[k] = (Abi32Arg){ a32_fp_seq[k], 0, 0 };
+                        aa[a32_fp_seq_count] = (Abi32Arg){
+                            eff_params[param_idx - 1].tag == TYPE_FLOAT ? ABI32_FP32 : ABI32_FP64, 0, 0 };
+                        if (abi32_assign(ABI32_ISA_AARCH32, aa, a32_fp_seq_count + 1, 0, 0, &as) != 0)
+                            a32_plain_arg = false;
+                        else if (as.locs[a32_fp_seq_count].kind == ABI32_LOC_STACK) {
+                            if (aa[a32_fp_seq_count].cls == ABI32_FP32)
+                                zc_ilp32_call_spill_float(c, temp, 0, &gp_stream, &stack_arg_count,
+                                                          &int_arg_idx, int_spill_offsets,
+                                                          int_spill_stack_pos);
+                            else
+                                zc_ilp32_call_spill_double(c, temp, gp_regs_avail, &gp_stream,
+                                                           &stack_arg_count, &int_arg_idx,
+                                                           int_spill_offsets, int_spill_stack_pos);
+                            fp_stream++;
+                        } else {
+                            zc_call_spill_fp(c, temp, abi_float_arg, false, &fp_arg_idx,
+                                             &fp_stream, ZC_A32_VFP_MAX, &stack_arg_count,
+                                             fp_spill_offsets, fp_spill_stack_pos);
+                            a32_fp_table_expect = fp_arg_idx;
+                        }
+                        if (a32_plain_arg) {
+                            a32_fp_seq[a32_fp_seq_count] = aa[a32_fp_seq_count].cls;
+                            a32_fp_seq_count++;
+                        }
+                    }
+                    if (!a32_plain_arg) {
                     /* AArch32's eight double arguments fill all 16 s lanes.
                      * Leave other VFP window shapes on their existing path. */
                     bool a32_double_window = c->tgt.isa == ISA_AARCH32 && fp_arg_idx == 8;
@@ -3244,6 +3312,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         zc_call_spill_fp(c, temp, (abi_float_arg && !is_var_arg) || arg_is_f32_va,
                                           is_var_arg, &fp_arg_idx, &fp_stream, fp_regs_avail,
                                           &stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
+                    }
                     }
                 } else {
                     lower_call_arg_by_value(c, arena, arg, arg_node, callee_fn, callee_is_ms_abi, eff_param_count, eff_params, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_callee_variadic, &mem_arg_range_count, &mem_arg_range_off, &mem_arg_range_pending, &mem_arg_range_pos, named_params, param_idx, &stack_arg_count, &temp);

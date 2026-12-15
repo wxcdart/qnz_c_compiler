@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-15T20:49:21Z
+timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -111,6 +111,8 @@ Across target ISAs, structs exceeding 16 bytes return via an implicit caller-all
   - Sprint 356: on ILP32 an 8-byte integer initializer leaf (`long long a[2]={..}`, `v2di`) stores both words (`zc_store_i64_leaf32`; a plain store dropped the high word), and local aggregate zero-fill uses 4-byte stores (the 8-byte chunk wrote one word). Closes the last test-isa-qemu mismatches: 90/90.
 
 Named double overflow (Sprint 575): after eight double register arguments, AArch32 emits two words at an 8-byte-aligned caller stack offset. RV32 uses its remaining integer argument registers and can split across `a7` and the stack; with no register left it uses an aligned stack slot. The raw and text emitters receive the same word placement. This covers named scalar doubles, not the platform's variadic, aggregate, or mixed AArch32 VFP-window rules.
+
+Plain named FP placement (Sprint 585): AArch32 plain float/double argument sequences are placed by `abi32_assign` over the full s0..s15 lane file in caller lowering (`lowering/call.c` prescan + per-argument placement), callee parameter save (`zc_a32_param_vfp`, up to 64 plain FP params, -1 = stacked), `va_start` overflow accounting, and both call emitters (tagged spill slots, caps 16). Stacked plain arguments ride the shared caller-stack word stream. FP-stream competitors (complex/vector/half/bf16/float128/decimal) and nested callees keep the legacy 8-slot placement. Tests: isa_qemu 72/73.
 
 Unnamed 8-byte GNU vectors (Sprint 577): AArch32 and RV32 pass both 32-bit words using the existing aligned variadic pair placement. `va_arg` advances the register or stack stream and returns the slot address. x86-64 SysV uses XMM for the normal vector class, and the overflow stack for a single-double vector or after XMM exhaustion. See [System V AMD64 ABI](./abi-sysv-x86_64.md).
 

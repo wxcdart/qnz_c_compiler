@@ -1,4 +1,6 @@
-/* Sprint 584: named float arguments past the fa register window keep their
+/* Sprint 585: on aarch32 the 9th/10th floats belong in s8/s9
+ * (AAPCS-VFP s0..s15), not on the stack; see 73 for the full lane file.
+ * Sprint 584: named float arguments past the fa register window keep their
  * raw single-precision bits through the integer argument stream (RV32: the
  * remaining a-registers, then the stack), and mixed float/double/int
  * interleavings keep every argument at its own boundary. Exercise GP

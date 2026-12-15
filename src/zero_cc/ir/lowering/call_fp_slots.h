@@ -108,26 +108,35 @@ static inline void zc_ilp32_call_spill_double(ZeroCCCompiler *c, int temp, int g
     }
 }
 
-/* Use the same AAPCS-VFP lane allocation as the emitters. A signature
- * with exactly eight leading double slots can use the ILP32 overflow path
- * even when its later arguments exceed this pre-pass's register table. */
-static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn, int vfp[8],
+/* Use the same AAPCS-VFP lane allocation as the emitters (Sprint 585:
+ * the full s0..s15 window, then the caller stack once no lane or aligned
+ * pair is free - vfp[k] is 64+s, d, or -1 for a stack argument). A
+ * signature with exactly eight leading double slots can use the ILP32
+ * overflow path even when a later non-plain parameter breaks the plain
+ * sequence. Nested functions keep the legacy 8-slot window: their caller
+ * side does not route plain arguments through this placement. */
+#define ZC_A32_VFP_MAX 64
+static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn,
+                                   int vfp[ZC_A32_VFP_MAX],
                                    bool *use_vfp, bool *double_window) {
     if (c->tgt.isa != ISA_AARCH32) return;
-    Abi32Arg aa[8];
+    for (int k = 0; k < ZC_A32_VFP_MAX; k++) vfp[k] = -2;
+    Abi32Arg aa[ZC_A32_VFP_MAX];
     int nfp = 0;
     bool plain = true;
+    int cap = fn->is_nested ? 8 : ZC_A32_VFP_MAX;
     for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
         ZeroCCSym *ps = &c->loc.syms[p];
         if (!ps->is_param) continue;
         bool cb = (p < fn->nested_captured_count && fn->nested_capture_byref && fn->nested_capture_byref[p]);
         if (cb) continue;
         if (zero_cc_type_is_complex(&ps->type) || zero_cc_type_is_vector(&ps->type) ||
-            ps->type.is_float128 || zc_half_fp_abi(c, &ps->type) || zc_bf16_fp_abi(c, &ps->type)) {
+            ps->type.is_float128 || ps->type.is_decimal ||
+            zc_half_fp_abi(c, &ps->type) || zc_bf16_fp_abi(c, &ps->type)) {
             plain = false; break;
         }
         if (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) {
-            if (nfp >= 8) { plain = false; break; }
+            if (nfp >= cap) { plain = false; break; }
             aa[nfp++] = (Abi32Arg){ ps->type.tag == TYPE_FLOAT ? ABI32_FP32 : ABI32_FP64, 0, 0 };
         }
     }

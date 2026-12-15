@@ -48,9 +48,22 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
             int gp_idx = (zero_cc_abi_type_uses_sret(c, &fn->return_type) && zc_target_traits(c)->sret_consumes_arg0) ? 1 : 0;
             int fp_idx = 0;
             int stack_named = 0;  /* stack-passed named params (ovf base) */
+            /* Sprint 585: mirror the caller's plain AAPCS-VFP placement
+             * so named arguments in s8..s15 do not push the overflow
+             * base, and stacked plain arguments count their real word
+             * slots (float 1, double an aligned pair). */
+            Abi32Class a32_seq[ZC_A32_VFP_MAX];
+            int a32_seq_count = 0;
+            bool a32_plain = c->tgt.isa == ISA_AARCH32 && !fn->is_nested;
             for (size_t p = 0; p < fn->param_count && p < c->loc.count; p++) {
                 ZeroCCSym *ps = &c->loc.syms[p];
                 if (!ps->is_param) continue;
+                if (a32_plain && (zero_cc_type_is_complex(&ps->type) ||
+                                  zero_cc_type_is_vector(&ps->type) ||
+                                  ps->type.is_float128 || ps->type.is_decimal ||
+                                  zc_half_fp_abi(c, &ps->type) ||
+                                  zc_bf16_fp_abi(c, &ps->type)))
+                    a32_plain = false;
                 bool pfp = (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) ||
                            (!fn->is_ms_abi && !c->is_win64_abi && zc_half_fp_abi(c, &ps->type));
                 /* (the zc_half_fp_abi term: a named _Float16 parameter
@@ -111,6 +124,28 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     for (int w = 0; w < 2; w++) {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
+                } else if (pfp && a32_plain &&
+                           (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) &&
+                           a32_seq_count < ZC_A32_VFP_MAX) {
+                    Abi32Arg aa[ZC_A32_VFP_MAX];
+                    Abi32Assign as;
+                    for (int k = 0; k < a32_seq_count; k++)
+                        aa[k] = (Abi32Arg){ a32_seq[k], 0, 0 };
+                    aa[a32_seq_count] = (Abi32Arg){
+                        ps->type.tag == TYPE_FLOAT ? ABI32_FP32 : ABI32_FP64, 0, 0 };
+                    if (abi32_assign(ABI32_ISA_AARCH32, aa, a32_seq_count + 1, 0, 0, &as) == 0 &&
+                        as.locs[a32_seq_count].kind == ABI32_LOC_STACK) {
+                        if (ps->type.tag == TYPE_FLOAT) {
+                            stack_named++;
+                        } else {
+                            if (stack_named & 1) stack_named++;
+                            stack_named += 2;
+                        }
+                    } else if (fp_idx < fp_regs) {
+                        fp_idx++;
+                    }
+                    a32_seq[a32_seq_count] = aa[a32_seq_count].cls;
+                    a32_seq_count++;
                 } else if (pfp) {
                     if (fp_idx < fp_regs) {
                         fp_idx++;
