@@ -207,7 +207,7 @@ SHIM_EOF
 # compile the source(s) and do an EXPLICIT static link: musl crt + user objects +
 # musl libc + the rv32 libgcc shim + musl crtn, in the correct order.
 P=__PREFIX__
-CC="riscv64-linux-gnu-gcc"; AF="-march=rv32gc -mabi=ilp32"; INC="-nostdinc -isystem $P/include"
+CC="riscv64-linux-gnu-gcc"; AF="-march=rv32gc -mabi=ilp32"; INC="-nostdinc -isystem __GCCINC__ -isystem $P/include"
 CFLAGS=(); SRCS=(); OUT=""; prev=""
 for a in "$@"; do
   if [ "$prev" = "-o" ]; then OUT="$a"; prev=""; continue; fi
@@ -227,7 +227,8 @@ for s in "${SRCS[@]}"; do i=$((i+1)); "$CC" $AF $INC "${CFLAGS[@]}" -c "$s" -o "
   -o "$OUT"
 rc=$?; rm -rf "$tmp"; exit $rc
 RVEOF
-  sed -i "s#__PREFIX__#$PREFIX#g" "$BINDIR/musl-gcc-$ARCH"
+  GCCINC="$($CCBIN -print-file-name=include)"
+  sed -i "s#__PREFIX__#$PREFIX#g; s#__GCCINC__#$GCCINC#g" "$BINDIR/musl-gcc-$ARCH"
 fi
 
 chmod +x "$BINDIR/musl-gcc-$ARCH"

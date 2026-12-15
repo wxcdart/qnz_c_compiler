@@ -28,6 +28,11 @@ __attribute__((weak)) void __atomic_store_16(void *dst,
                                              unsigned __int128 v, int model) {
     (void)model; memcpy(dst, &v, 16);
 }
+__attribute__((weak)) unsigned __int128 __atomic_exchange_16(
+    void *ptr, unsigned __int128 v, int model) {
+    unsigned __int128 old; (void)model;
+    memcpy(&old, ptr, 16); memcpy(ptr, &v, 16); return old;
+}
 __attribute__((weak)) _Bool __atomic_compare_exchange_16(
     void *ptr, void *expected, unsigned __int128 desired, _Bool weak,
     int success, int failure) {
