@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-15T15:23:03Z
+timestamp: 2026-12-15T16:16:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -2931,3 +2931,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 578: SVE tranche 1, arm_sve.h 97 -> 812 names (complete existing families across widths/predication + compare/while/sel/reinterpret/reductions/predicate logic/runtime svpattern), exclusions recorded for core-math/memory/conversion tranches.
+
+## 2026-12-15: Updated `build-and-verification.md`
+- Sprint 576: supply a static AArch64 math library to the hosted NEON execution step.

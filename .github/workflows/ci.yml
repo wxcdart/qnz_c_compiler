@@ -162,7 +162,15 @@ jobs:
           python3 tools/verify/runperf.py --check --size-only --runs 1
 
       - name: NEON execution gate (qemu-user, aarch64)
-        run: make test-neon-qemu
+        # The NEON wrappers call libm; freestanding zero_rt does not provide it.
+        # Expose the unversioned driver name only within this step.
+        run: |
+          sudo apt-get install -y --no-install-recommends gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross
+          neon_bin=$(mktemp -d)
+          trap 'rm -rf "$neon_bin"' EXIT
+          printf '%s\n' '#!/bin/sh' 'exec /usr/bin/aarch64-linux-gnu-gcc-13 "$@"' > "$neon_bin/aarch64-linux-gnu-gcc"
+          chmod +x "$neon_bin/aarch64-linux-gnu-gcc"
+          PATH="$neon_bin:$PATH" make test-neon-qemu
 
       - name: SVE execution gate (qemu-user, VL 128/256/512)
         run: make test-sve-qemu

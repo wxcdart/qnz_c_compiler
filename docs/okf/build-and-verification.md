@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-15T12:47:32Z
+timestamp: 2026-12-15T14:31:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -725,3 +725,5 @@ This keeps paths correct regardless of nesting depth or future moves to the
 - Sprint 552: `alloc_hint_coalesce.c` uses unsigned word arithmetic for its intentional rolling checksum and frees the test-owned input buffer. The stock GCC host sanitizer suite retains the allocator regression and its assertions.
 
 Sprint 569: SIZ001 size baselines in `tools/verify/style_baseline.json` bumped (disclosed) for dwarf.c, decl_struct.c, type_parser.h, zero_cc_declarator_stack.h, compile.c, compile_unit.c, decl_local.c, asm_emitter.c and aarch32.c after Sprint 569 growth; style_check 0 errors.
+
+- Sprint 576: the hosted AArch64 NEON execution step uses a step-local cross GCC driver with static target libm. The freestanding archive alone does not provide the rounding and square-root libc functions the NEON fixtures reference.
