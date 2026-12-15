@@ -184,12 +184,12 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 /* 32-bit int semantics: extend narrow int locals to full
                  * 64-bit width (sign/zero per type) so overflowed values
                  * compare and store correctly. No-op for ptr/8-byte. */
-                zero_cc_emit_int_extend(c, temp, &sym->type);
                 if (c->opts.sanitize_bool && sym->type.tag == TYPE_BOOL) {
                     ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)temp,
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                         .imm = ZC_OVF_OP_BOOL_ENUM, .label_idx = 0, .width = 4});
                 }
+                zero_cc_emit_int_extend(c, temp, &sym->type);
                 if (sym->is_restrict && sym->type.tag == TYPE_PTR && temp < 256) {
                     /* Each restrict pointer gets its own alias group (locals index + 1) */
                     c->lowering.temp_alias_group[temp] = (uint8_t)((sym - c->loc.syms) + 1);
@@ -281,12 +281,12 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 else ir_emit_deref(c, val_temp, addr_temp);
                 /* Width-aware loads zero-extend; complete sign extension
                  * for signed narrow ints (e.g. `int g=-1`). */
-                zero_cc_emit_int_extend(c, val_temp, &gv->type);
                 if (c->opts.sanitize_bool && gv->type.tag == TYPE_BOOL) {
                     ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)val_temp,
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                         .imm = ZC_OVF_OP_BOOL_ENUM, .label_idx = 0, .width = 4});
                 }
+                zero_cc_emit_int_extend(c, val_temp, &gv->type);
                 c->expr.is_float = 0;
                 return val_temp;
             }

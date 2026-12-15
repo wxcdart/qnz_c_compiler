@@ -1076,12 +1076,12 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     return result_temp;
                 }
                 else ir_emit_deref(c, result_temp, operand_temp);
-                lower_extend_narrow(c, result_temp, ti);
                 if (c->opts.sanitize_bool && ti && ti->kind == TYPE_KIND_BOOL) {
                     ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)result_temp,
                         .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                         .imm = ZC_OVF_OP_BOOL_ENUM, .label_idx = 0, .width = 4});
                 }
+                lower_extend_narrow(c, result_temp, ti);
                 break;
             }
             case TK_MINUS:  /* Negation */
@@ -1405,3 +1405,27 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         return result_temp;
 }
 
+/* Integer local initialization stores the converted value. Test both
+ * limbs for wide inputs before reducing to the byte-sized bool. */
+int lower_local_init_value(ZeroCCCompiler *c, int src,
+                           const ZeroCCType *type, int is128) {
+    if (type->tag != TYPE_BOOL) return src;
+    int val = zc_alloc_temp(c);
+    if (is128) {
+        int lo = zc_alloc_temp(c), hi = zc_alloc_temp(c);
+        ir_emit_trunc128_64(c, lo, src);
+        ir_emit_hi128(c, hi, src);
+        ir_emit_or(c, val, lo, hi);
+    } else if (zc_target_is_32bit(c) && c->expr.is_64) {
+        int lo = zc_alloc_temp(c), hi = zc_alloc_temp(c);
+        ir_emit_trunc64_32(c, lo, src);
+        ir_emit_hi64(c, hi, src);
+        ir_emit_or(c, val, lo, hi);
+    } else {
+        ir_emit_mov_reg(c, val, src);
+    }
+    lower_bool_normalize(c, val);
+    c->expr.is_64 = 0;
+    c->expr.is_128 = 0;
+    return val;
+}

@@ -77,12 +77,12 @@ void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]);
 int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr, int rhs);
 int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, int res);
 int zc_emit_128_to_fp(ZeroCCCompiler *c, int src128, bool is_unsigned, bool to_f32);
+int lower_local_init_value(ZeroCCCompiler *c, int src, const ZeroCCType *type, int is128);
 /* True when AST node `n` has type float (single precision). */
 bool zc_node_is_f32(ZeroCCCompiler *c, const ZeroCCASTNode *n);
 /* True when AST node `n` has an 8-byte type. */
 bool zc_node_is_64bit(ZeroCCCompiler *c, const ZeroCCASTNode *n);
 bool zc_node_int_fits_32(ZeroCCCompiler *c, const ZeroCCASTNode *n);
-
 /* Same, for the integer value of AST expression `ref`: takes the source type
  * from the node (a ULL/UL literal counts as unsigned 64-bit). */
 int zc_emit_int_to_double_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int src_temp, bool to_f32);

@@ -1850,7 +1850,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                     ir_emit_lea(c, sa, BE(c)->fp_reg, -src_sym->stack_offset);
                                     zc_copy_object_words32(c, sa, sym->stack_offset, sym->type.size);
                                 } else {
-                                    ir_emit_store(c, result_temp, BE(c)->fp_reg, -sym->stack_offset);
+                                    ir_emit_store(c, lower_local_init_value(c, result_temp, &sym->type, result_is128), BE(c)->fp_reg, -sym->stack_offset);
                                     if (zc_target_is_32bit(c) && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) && sym->type.size > 4 && sym->type.size <= 8) {
                                         /* RV32 ILP32 / AAPCS32 ABI: second 4-byte chunk returned in a1/r1 (VREG_2) */
                                         ir_emit_store(c, VREG_2, BE(c)->fp_reg, -(sym->stack_offset - 4));

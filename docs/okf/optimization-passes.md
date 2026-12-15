@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-15T03:23:44Z
+timestamp: 2026-12-15T03:39:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -447,3 +447,5 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - Sprint 548: `OP_OVF_TRAP` reads `temp_dest`; it does not define it or stop the reaching-use count. Whole-function counts agree with CFG counts. Early and late local promotion stop forwarding the checked load at the guard, keeping the operand and its following consumers on the same temp. The IR accounting unit test and the existing null and 64-bit shift fixtures cover this path.
 
 - Sprint 549: DCE treats `OP_OVF_TRAP` as a side-effect root. The guard reads `temp_dest` and any explicit sources, keeping its checked arithmetic live even when the result has no ordinary consumer.
+
+- Sprint 550: existing bool-load sanitizer checks observe the raw byte before normalization. The local scalar initializer emits the boolean conversion before storage; wide integer inputs test both halves. Ordinary loads still normalize their result.
