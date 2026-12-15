@@ -958,9 +958,9 @@ static inline bool zc_type_has_ld_member(const ZeroCCType *t) {
     return zc_ld_offsets_walk(t, 0, offs, 0, 8) != 0;
 }
 
-/* Convert every LD slot of the struct object at addr_temp in place.
- * outbound: internal double-model -> SysV 80-bit; inbound: reverse.
- * x86-64 SysV only; no-op elsewhere (LD is double-width there). */
+static inline void zc_x87_ld_out(ZeroCCCompiler *c, int32_t src, int32_t dst);
+static inline void zc_x87_ld_in(ZeroCCCompiler *c, int32_t src, int32_t dst);
+/* Convert every LD slot in place; x86-64 SysV only. */
 static inline void zc_convert_ld_members(ZeroCCCompiler *c, int addr_temp,
                                          const ZeroCCType *t, bool outbound) {
     if (!t || addr_temp == TEMP_NONE) return;
@@ -991,8 +991,7 @@ static inline void zc_convert_ld_members(ZeroCCCompiler *c, int addr_temp,
         if (outbound) {
             ir_emit_deref(c, v, aoff);
             ir_emit_store(c, v, BE(c)->fp_reg, -scr_off);
-            ir_emit_fld_m64real(c, -scr_off);
-            ir_emit_fstp_m80real(c, -scr_off);
+            zc_x87_ld_out(c, -scr_off, -scr_off);
             ir_emit_deref(c, v, scr);
             ir_emit_store_64(c, v, aoff);
             ir_emit_deref(c, v, scr8);
@@ -1002,8 +1001,7 @@ static inline void zc_convert_ld_members(ZeroCCCompiler *c, int addr_temp,
             ir_emit_store(c, v, BE(c)->fp_reg, -scr_off);
             ir_emit_deref(c, v, aoff8);
             ir_emit_store(c, v, BE(c)->fp_reg, -(scr_off - 8));
-            ir_emit_fld_m80real(c, -scr_off);
-            ir_emit_fstp_m64real(c, -scr_off);
+            zc_x87_ld_in(c, -scr_off, -scr_off);
             ir_emit_deref(c, v, scr);
             ir_emit_store_64(c, v, aoff);
             ir_emit_mov_imm(c, v, 0);
@@ -1516,5 +1514,5 @@ int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_
 int zc_complex_to_scalar(ZeroCCCompiler *c, int addr, const TypeInfo *src_ti,
                          bool dst_is_fp, bool dst_is_bool,
                          size_t dst_size, bool dst_unsigned);
-
+#include "zero_cc/ir/lowering/x87_ld_convert.h"
 #endif /* ZERO_CC_PARSER_AST_LOWERING_INTERNAL_H */

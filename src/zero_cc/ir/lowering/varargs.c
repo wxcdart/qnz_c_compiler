@@ -7,7 +7,7 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
-#include "zero_cc/ir/lowering/call_fp_slots.h"
+#include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
@@ -546,10 +546,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         ir_emit_deref(c, w, src);
                         ir_emit_store(c, w, BE(c)->fp_reg, -(scr_off - ch * 8));
                     }
-                    ir_emit_fld_m80real(c, -scr_off);
-                    ir_emit_fstp_m64real(c, -obj_off);
-                    ir_emit_fld_m80real(c, -(scr_off - 16));
-                    ir_emit_fstp_m64real(c, -(obj_off - 16));
+                    zc_x87_ld_in(c, -scr_off, -obj_off);
+                    zc_x87_ld_in(c, -(scr_off - 16), -(obj_off - 16));
                     int t32 = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, t32, 32);
                     int new_ovf = zc_alloc_temp(c);
@@ -642,8 +640,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_deref(c, w, src);
                     ir_emit_store(c, w, BE(c)->fp_reg, -(scr_off - ch * 8));
                 }
-                ir_emit_fld_m80real(c, -scr_off);
-                ir_emit_fstp_m64real(c, -dbl_off);
+                zc_x87_ld_in(c, -scr_off, -dbl_off);
                 ir_emit_fload(c, (uint32_t)result_temp, TEMP_NONE, -dbl_off);
                 int t16 = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, t16, 16);

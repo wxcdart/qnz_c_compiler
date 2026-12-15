@@ -1,5 +1,5 @@
-#ifndef ZERO_CC_X87_NAMED_ARG_H
-#define ZERO_CC_X87_NAMED_ARG_H
+#ifndef ZERO_CC_X87_LD_CONVERT_H
+#define ZERO_CC_X87_LD_CONVERT_H
 
 #include "zero_cc/ir/lowering/internal.h"
 
@@ -9,10 +9,10 @@ static inline int zc_x87_imm(ZeroCCCompiler *c, int64_t value) {
     return t;
 }
 
-/* SysV named scalar long double arguments: preserve signaling NaNs when
- * crossing between the internal binary64 model and the x87 stack slot.
+/* SysV long double boundary conversion: preserve signaling NaNs when
+ * crossing between the internal binary64 model and an x87 m80 slot.
  * The ordinary x87 conversion applies to all other inputs. */
-static inline void zc_x87_named_out(ZeroCCCompiler *c, int32_t src, int32_t dst) {
+static inline void zc_x87_ld_out(ZeroCCCompiler *c, int32_t src, int32_t dst) {
     uint16_t normal = c->ir.next_label++, done = c->ir.next_label++;
     int bits = zc_alloc_temp(c), mag = zc_alloc_temp(c);
     ir_emit_load(c, bits, BE(c)->fp_reg, src);
@@ -36,8 +36,9 @@ static inline void zc_x87_named_out(ZeroCCCompiler *c, int32_t src, int32_t dst)
     ir_emit_label(c, done);
 }
 
-/* Call after all named and variadic argument registers have been saved. */
-static inline void zc_x87_named_in(ZeroCCCompiler *c, int32_t src, int32_t dst) {
+/* Inbound conversion temps may reuse argument registers, so parameter
+ * conversion is deferred until those registers have been saved. */
+static inline void zc_x87_ld_in(ZeroCCCompiler *c, int32_t src, int32_t dst) {
     uint16_t normal = c->ir.next_label++, done = c->ir.next_label++;
     int sig = zc_alloc_temp(c), se = zc_alloc_temp(c), exp = zc_alloc_temp(c);
     int high_addr = zc_alloc_temp(c);
@@ -71,5 +72,31 @@ static inline void zc_x87_named_in(ZeroCCCompiler *c, int32_t src, int32_t dst) 
     ir_emit_fld_m80real(c, src);
     ir_emit_fstp_m64real(c, dst);
     ir_emit_label(c, done);
+}
+
+/* Same-width x87 load/store preserves a signaling NaN; only the width
+ * conversion above would quiet it. Scratch is a 16-byte frame slot. */
+static inline void zc_x87_ld_to_st0(ZeroCCCompiler *c, int32_t src, int32_t scratch) {
+    zc_x87_ld_out(c, src, scratch);
+    ir_emit_fld_m80real(c, scratch);
+}
+
+static inline void zc_x87_ld_from_st0(ZeroCCCompiler *c, int32_t scratch, int32_t dst) {
+    ir_emit_fstp_m80real(c, scratch);
+    zc_x87_ld_in(c, scratch, dst);
+}
+
+/* _Complex long double return: stage both model halves, convert them to
+ * m80 scratch slots, then load imaginary first so real ends in ST0. */
+static inline void zc_x87_complex_ld_return(ZeroCCCompiler *c, int real, int imag) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 64;
+    int32_t model = c->loc.stack_frame;
+    int32_t scratch = model - 32;
+    ir_emit_fstore(c, (uint32_t)real, TEMP_NONE, -model);
+    ir_emit_fstore(c, (uint32_t)imag, TEMP_NONE, -(model - 16));
+    zc_x87_ld_out(c, -model, -scratch);
+    zc_x87_ld_out(c, -(model - 16), -(scratch - 16));
+    ir_emit_fld_m80real(c, -(scratch - 16));
+    ir_emit_fld_m80real(c, -scratch);
 }
 #endif

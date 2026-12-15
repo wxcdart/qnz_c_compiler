@@ -6,7 +6,7 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
-#include "zero_cc/ir/lowering/x87_named_arg.h"
+#include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -827,11 +827,10 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
              * AMD64 ABI) for internal and external callees alike
              * (Sprint 526; internal xmm0:xmm1 before). */
             if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
-                /* ST0 (real) at [fp - cres_off], ST1 (imag) at
-                 * [fp - cres_off + 8] (8 bytes above real since the
-                 * frame grows downward). */
-                ir_emit_fstp_m64real(c, -cres_off);           /* real */
-                ir_emit_fstp_m64real(c, -(cres_off - 16));    /* imag at +16 */
+                c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
+                int32_t scr_off = c->loc.stack_frame;
+                zc_x87_ld_from_st0(c, -scr_off, -cres_off);
+                zc_x87_ld_from_st0(c, -(scr_off - 16), -(cres_off - 16));
                 c->expr.is_float = 0;
                 *out_temp = caddr;
                 return true;
@@ -898,15 +897,12 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
 
 /* Sprint 400: 9-16 byte struct return: SSE-class pairs are materialized into a stack object and returned by address, integer pairs stay in the register pair. Stores the result temp in *out_temp and returns true when it applies. */
 static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, int *out_temp) {
-    /* Sprint 527: struct { long double x; } returns in x87 ST0 (SysV
-     * X87/X87UP eightbytes). Materialize the double-model object:
-     * fstp m64 into a frame buffer, zero the top half. */
+    /* Sprint 527: struct { long double x; } returns in x87 ST0. */
     if (!callee_uses_sret && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
         zc_abi_struct_x87_return(&call_ret_type)) {
-        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-        c->loc.stack_frame += 16;
+        c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
         int32_t res_off = c->loc.stack_frame;
-        ir_emit_fstp_m64real(c, -res_off);
+        zc_x87_ld_from_st0(c, -(res_off - 16), -res_off);
         int z8 = zc_alloc_temp(c);
         ir_emit_mov_imm(c, z8, 0);
         ir_emit_store(c, z8, BE(c)->fp_reg, -res_off + 8);
@@ -1255,8 +1251,8 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
                 int32_t arg_slot = c->loc.stack_frame; int z8 = zc_alloc_temp(c); ir_emit_mov_imm(c, z8, 0);
                 for (int ch = 0; ch < 4; ch++) ir_emit_store(c, z8, BE(c)->fp_reg, -(arg_slot - ch * 8));
-                ir_emit_fld_m64real(c, -half_slot[0]); ir_emit_fstp_m80real(c, -arg_slot);
-                ir_emit_fld_m64real(c, -half_slot[1]); ir_emit_fstp_m80real(c, -(arg_slot - 16));
+                zc_x87_ld_out(c, -half_slot[0], -arg_slot);
+                zc_x87_ld_out(c, -half_slot[1], -(arg_slot - 16));
                 if ((*stack_arg_count) & 1) (*stack_arg_count)++;
                 for (int ch = 0; ch < 4 && (*int_arg_idx) < IR_CALL_MAX_ARGS; ch++) {
                     int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
@@ -3081,11 +3077,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_mov_imm(c, z8, 0);
                     ir_emit_store(c, z8, BE(c)->fp_reg, -arg_slot);
                     ir_emit_store(c, z8, BE(c)->fp_reg, -(arg_slot - 8));
-                    if (param_idx <= eff_param_count && eff_params[param_idx - 1].is_long_double) {
-                        zc_x87_named_out(c, -double_slot, -arg_slot);
-                    } else {
-                        ir_emit_fld_m64real(c, -double_slot); ir_emit_fstp_m80real(c, -arg_slot);
-                    }
+                    zc_x87_ld_out(c, -double_slot, -arg_slot);
 
                     if (stack_arg_count & 1) stack_arg_count++; /* 16B slot alignment */
                     for (int ch = 0; ch < 2 && int_arg_idx < IR_CALL_MAX_ARGS; ch++) {
@@ -3684,14 +3676,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * is consumed. */
                 int fp_res = zc_alloc_temp(c);
                 if ((call_ret_type.is_long_double || builtin_x87_ret) && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) { /* 524: ST0 any callee */
-                    /* SysV AMD64: a scalar `long double` return from an
-                     * external (host libm/libc) callee arrives in x87 ST0,
-                     * not xmm0. Pop it as a 64-bit real into a frame slot
-                     * and reload it as the model double. */
-                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                    c->loc.stack_frame += 8;
+                    /* Scalar long double returns in ST0; capture through
+                     * an m80 scratch so signaling NaNs are not quieted. */
+                    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
                     int32_t ld_slot = c->loc.stack_frame;
-                    ir_emit_fstp_m64real(c, -ld_slot);
+                    zc_x87_ld_from_st0(c, -(ld_slot - 16), -ld_slot);
                     ir_emit_fload(c, (uint32_t)fp_res, TEMP_NONE, -ld_slot);
                 } else if (call_ret_type.tag == TYPE_FLOAT) {
                     /* Sprint 115m: a `float` return arrives with the float

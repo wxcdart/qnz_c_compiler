@@ -14,7 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc/ir/lowering/internal.h"
-#include "zero_cc/ir/lowering/x87_named_arg.h"
+#include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/parser/vla_struct.h"
@@ -715,8 +715,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int big_param_copy_count = 0;
         /* Defer caller-stack FP loads and x87 conversions until all
          * argument registers have been saved or spilled. */
-        int32_t ld_scalar_src[ZERO_CC_MAX_PARAMS], ld_scalar_dst[ZERO_CC_MAX_PARAMS];
-        int ld_scalar_count = 0;
+        int32_t ld_convert_src[2 * ZERO_CC_MAX_PARAMS], ld_convert_dst[2 * ZERO_CC_MAX_PARAMS];
+        int ld_convert_count = 0;
         const ZeroCCType *ld_param_type[64];
         int32_t ld_param_off[64];
         int ld_param_count = 0;
@@ -811,12 +811,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
                 int32_t caller_off = 16 + 8 * stack_idx;
-                if (cx) {
-                    ir_emit_fld_m80real(c, caller_off); ir_emit_fstp_m64real(c, -sym->stack_offset);
-                    ir_emit_fld_m80real(c, caller_off + 16); ir_emit_fstp_m64real(c, -(sym->stack_offset - 16));
-                } else {
-                    ld_scalar_src[ld_scalar_count] = caller_off;
-                    ld_scalar_dst[ld_scalar_count++] = -sym->stack_offset;
+                for (int half = 0; half < (cx ? 2 : 1); half++) {
+                    ld_convert_src[ld_convert_count] = caller_off + 16 * half;
+                    ld_convert_dst[ld_convert_count++] = -(sym->stack_offset - 16 * half);
                 }
                 stack_idx += cx ? 4 : 2;
             } else if (is_64_scalar) {
@@ -1295,8 +1292,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             zc_emit_mem_copy(c, pt, dst_addr, big_param_size[bp]);
         }
 
-        for (int ld = 0; ld < ld_scalar_count; ld++)
-            zc_x87_named_in(c, ld_scalar_src[ld], ld_scalar_dst[ld]);
+        for (int ld = 0; ld < ld_convert_count; ld++)
+            zc_x87_ld_in(c, ld_convert_src[ld], ld_convert_dst[ld]);
 
         /* Reload deferred caller-stack FP parameters. */
         for (int fs = 0; fs < fpstack_copy_count; fs++) {

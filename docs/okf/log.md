@@ -5,6 +5,7 @@ description: Sequential changelog tracking how and when the ZeroCC OKF knowledge
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
 timestamp: 2026-12-15T23:06:47Z
+timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
 verified: engineering-lead
@@ -2975,3 +2976,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Updated `isa-backends.md`
 - Sprint 590: stream AArch32 named scalar VFP lane and stack placement, eliminating the 64-argument cutoff without increasing the FP register metadata; GCC split-TU and text large-frame regressions.
+## 2026-12-15 — Updated `abi-sysv-x86_64.md`
+- Sprint 588: preserve signaling NaNs through unnamed long-double arguments and long-double returns
