@@ -125,6 +125,7 @@ jobs:
         run: |
           export PATH="$HOME/bin-sys:$PATH"
           python3 tools/verify/zir_parity.py --targets x86-64
+          python3 tools/verify/zir_python_gate.py
 
       - name: Emitter diff (JIT vs -S)
         run: make test-emitter-diff

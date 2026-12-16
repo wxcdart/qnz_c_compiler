@@ -1,7 +1,8 @@
 # ZeroCC Textual IR Format (`zir`) — Specification
 
-Status: **M1 slices 1–4 (Sprints 630–631, 634, 636): specification,
-opcode registry, canonical printer, loader, and backend entry.**
+Status: **M1 slices 1–6 (Sprints 630–631, 634, 636, 639–640):
+specification, opcode registry, canonical printer, loader, backend
+entry, round-trip/parity gate, and Python bindings.**
 `zerocc file.zir -c|-S|-o exe` loads a module (`zc_zir_load_text`) and
 compiles it through `zc_zir_compile_module`
 (`src/zero_cc/ir/zir_backend.c`), which registers globals/rodata/
@@ -287,6 +288,18 @@ already `ptr` values; only the call form is missing).
    byte identity, all-59 producer-op corpus coverage, and C/ZIR/
    canonical execution parity at -O0/-O2/-O3 on x86-64, AArch64,
    and RISC-V64 (cross under qemu-user when available).
-6. Python bindings generated from the registry.
+6. **Python bindings generated from the registry (Sprint 640).**
+   `tools/verify/gen_zir_python_bindings.py` emits
+   `python/zerocc_zir.py` from `hosted_ir_registry.tsv`: a
+   `Module`/`Function` builder with one method per producer opcode
+   (`and_`/`or_`/`not_` for the Python keywords), no methods for
+   loader-internal ops, dest-override for variable temps, exact
+   `f64:` immediates, and `!loc` support. The checked-in module is
+   never hand-edited; `make test-zir-python`
+   (`tools/verify/zir_python_gate.py`, CI) gates generator freshness,
+   method coverage, and builder-vs-handwritten fib execution parity
+   at -O0/-O2/-O3. The Python frontend's `pyc.py --emit-zir` lowers
+   its int subset through this builder (one example wide; M2
+   retargets the full frontend).
 7. Hardening: operand-class and call-signature checks, version-compat
    fixture.

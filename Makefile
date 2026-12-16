@@ -236,7 +236,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-zir-parity test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -605,6 +605,13 @@ test-driver: $(ZC_BIN)
 # targets execute under qemu-user when available (reported skips).
 test-zir-parity: $(ZC_BIN)
 	@python3 tools/verify/zir_parity.py
+
+# M1 slice 6 Python bindings gate (Sprint 640): generated builder
+# freshness vs the hosted registry, producer-method coverage with
+# loader-internal ops refused, builder-vs-handwritten fib execution
+# parity at -O0/-O2/-O3.
+test-zir-python: $(ZC_BIN)
+	@python3 tools/verify/zir_python_gate.py
 
 # Own-linker (T2) tests: link zerocc-emitted .o files (and .a archives) with
 # zero_cc_link_exec into a directly-executable static ET_EXEC, diffing

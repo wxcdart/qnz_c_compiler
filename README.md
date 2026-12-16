@@ -127,6 +127,7 @@ make test-abi-interop   # Bidirectional zerocc.o <-> gcc.o external ABI interop
 make test-project-diff  # cJSON / zlib / sqlite3.c compile gate at -O0/-O2
 make test-driver        # Multi-TU driver, JIT/AOT + per-input -c/-S
 make test-zir-parity    # M1 zir round-trip + C/ZIR execution parity gate
+make test-zir-python    # M1 Python zir builder freshness + execution parity gate
 make test-linker        # Own linker & archiver across all ISAs
 make test-pe             # Windows PE/COFF native output battery
 make test-macho          # macOS Mach-O 64-bit native output battery
