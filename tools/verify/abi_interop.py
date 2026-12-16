@@ -107,18 +107,20 @@ def scenarios():
 # is skipped, printed, and counted -- never a silent pass (Sprint 532,
 # wiring this gate into CI where runner CPUs vary: Zen 4 has AVX-512F
 # but no FP16, older runners have no AVX-512 at all).
-FLAG_CPU_FEATURE = {
-    "-mavx": "avx",
-    "-mavx512f": "avx512f",
-    "-mavx512fp16": "avx512fp16",
+FLAG_CPU_FEATURES = {
+    "-mavx": ("avx",),
+    "-mavx512f": ("avx512f",),
+    # Linux /proc/cpuinfo uses the underscore; also accept the compiler spelling.
+    "-mavx512fp16": ("avx512fp16", "avx512_fp16"),
 }
 
 
 def host_cpu_flags():
     try:
-        for line in open("/proc/cpuinfo"):
-            if line.startswith("flags"):
-                return set(line.split(":", 1)[1].split())
+        with open("/proc/cpuinfo") as cpuinfo:
+            for line in cpuinfo:
+                if line.startswith("flags"):
+                    return set(line.split(":", 1)[1].split())
     except OSError:
         pass
     return None  # unknown host: run everything, failures stay loud
@@ -134,7 +136,8 @@ def scenario_skip_reason(paths, gcc):
     src = ""
     flags = []
     for path in paths:
-        text = open(path).read(4000)
+        with open(path) as scenario:
+            text = scenario.read(4000)
         src += text
         m = FLAGS_RE.search(text)
         if m:
@@ -144,9 +147,9 @@ def scenario_skip_reason(paths, gcc):
     cpu = host_cpu_flags()
     if cpu is not None:
         for tok in flags:
-            feat = FLAG_CPU_FEATURE.get(tok)
-            if feat and feat not in cpu:
-                return f"host CPU lacks {feat} (scenario flags: {' '.join(flags)})"
+            names = FLAG_CPU_FEATURES.get(tok)
+            if names and cpu.isdisjoint(names):
+                return f"host CPU lacks {names[0]} (scenario flags: {' '.join(flags)})"
     if "_Decimal" in src:
         # The pinned Bootlin gcc 15 is --disable-decimal-float; a
         # reference compiler that cannot parse _Decimal32 cannot

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 608: recognize Linux `avx512_fp16` in the stock ABI interop runner as well as `avx512fp16`. FP16-capable hosts run `s21_float16`; unsupported hosts still report a counted skip. No compiler or ABI change.
 - Sprint 607: pass the high word of a small RV32 struct compound literal from its initialized backing object, rather than from the unused secondary value register. Covers register, split register/stack and stack placements; leaves other targets and named-object arguments unchanged. Split-TU GCC coverage: `test/abi_interop/riscv32/compound_literal/`.
 - Sprint 605: explicitly zero every VLA element in generated differential-fuzz C before random initializer expressions run, matching the Python model. Seed 20261216107 read `va1[3]` before its first write. Test generator only; seed policy and baselines unchanged.
 - Sprint 604: keep RV32 5-8 byte by-value aggregate parameters on the two-word frame path instead of promoting them into one GPR. A leaf returning its struct argument now preserves both words. Split-TU GCC coverage: `test/abi_interop/riscv32/small_aggregate/`.

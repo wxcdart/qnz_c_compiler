@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 608 recognize Linux AVX-512 FP16 flag
+- The ABI interop runner accepts both spellings of the exact FP16 CPU token. The `s21_float16` scenario now executes on Linux FP16-capable hosts without changing the skip for unsupported hosts. Runner only.
+
 ## 2026-12-16: Sprint 607 RV32 compound literal arguments
 - Read the second argument word of a 5-8 byte compound literal from the backing object after initialization. Partial tails load only their object bytes, and the initializer runs once. Existing argument slot placement is unchanged.
 
