@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 620: emit AArch32 file-scope function pointer relocations as 32-bit words in `-S` output, matching raw ELF. GNU as can now assemble the references without losing adjacent data. Split-TU GCC regression: `test/abi_interop/aarch32/fnptr_init/`.
 - Sprint 618: preserve exact AArch32 `_Float16` bits in scalar initialization and simple assignment when the source is already binary16. This keeps received signaling-NaN payloads unchanged without changing arithmetic conversions or calling conventions. Split-TU GCC coverage: `test/abi_interop/aarch32/fp16_receive_payload/`.
 
 - Sprint 617: make loop peeling require the detected step destination to be the counter tested by the header. Fix the RV32 `-O3` initialization skip exposed by the single-load and stencil fixtures; add `79_loop_peel_counter.c`.

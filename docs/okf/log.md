@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 620 AArch32 text function pointer relocations
+- Emit `.long` for file-scope function-symbol references on AArch32, consuming only the four bytes occupied by the raw ELF `R_ARM_ABS32` relocation. Test external and TU-local targets through GNU as and GCC.
+
 ## 2026-12-16 - Sprint 618 AArch32 binary16 receive payload
 - Scalar initialization and simple assignment preserve the original half bits instead of narrowing the paired double-model value again. Covered in `test/abi_interop/aarch32/fp16_receive_payload/`.
 

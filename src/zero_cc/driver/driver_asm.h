@@ -97,7 +97,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             size_t byte_pos = gv->data_offset;
 
             while (byte_pos < var_end) {
-                /* Check if there is a 64-bit pointer relocation at byte_pos */
+                /* Check if there is a relocation at byte_pos. */
                 ZeroCCDataReloc *matching_reloc = NULL;
                 for (size_t r = 0; r < comp->out.data_reloc_count; r++) {
                     if (comp->out.data_relocs[r].data_patch_offset == byte_pos) {
@@ -107,6 +107,12 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                 }
 
                 size_t rel_sz = (matching_reloc && matching_reloc->target_kind == 6 && matching_reloc->rodata_offset == 4) ? 4 : 8;
+                /* AArch32 raw ELF uses R_ARM_ABS32 for function addresses.
+                 * Consume only the relocated bytes, not any following padding. */
+                if (matching_reloc && matching_reloc->target_kind == 3 &&
+                    comp->tgt.isa == ISA_AARCH32) {
+                    rel_sz = (size_t)zc_target_ptr_size(comp);
+                }
                 if (matching_reloc && byte_pos + rel_sz <= var_end) {
                     if (matching_reloc->target_kind == 0) {
                         fprintf(comp->asm_st.out, "\t.quad\t.Lrodata+%zu\n",
@@ -137,7 +143,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                         /* Function symbol - a function pointer initializer
                          * (`int (*fp)(void) = foo;` / `{&f}`) needs a
                          * reloc against the function, not a literal 0. */
-                        fprintf(comp->asm_st.out, "\t.quad\t%s\n",
+                        fprintf(comp->asm_st.out, "\t%s\t%s\n",
+                                rel_sz == 4 ? ".long" : ".quad",
                                 matching_reloc->target_extern_name);
                     } else if (matching_reloc->target_kind == 5 &&
                                matching_reloc->target_extern_name[0] != '\0') {

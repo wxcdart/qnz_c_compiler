@@ -159,3 +159,13 @@ The fixture checks initialization from fixed and variadic returns, simple
 assignment, and copying a received named or anonymous parameter. It checks
 exact object bits, including signed signaling NaNs, and retains conversion
 and compound-arithmetic controls. Every combination should exit zero.
+
+## GNU assembly of file-scope function pointers
+
+Run `sh test/abi_interop/aarch32/fnptr_init/run.sh` with an armhf GNU
+assembler and GCC plus QEMU. Set `AARCH32_CC`, `AARCH32_READELF`,
+`AARCH32_QEMU`, or `ZEROCC` to override their paths. At `-O0` through
+`-O3` a separate GCC caller checks the addresses and indirect calls of
+external and file-local function targets, plus an adjacent data marker.
+The runner requires GNU as to accept `-S` output and compares it with
+raw ZeroCC and GCC objects. Both ZeroCC paths must use `R_ARM_ABS32`.
