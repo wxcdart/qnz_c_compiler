@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 627 scoped ILP32 apt sources
+- Use only the Ubuntu source configuration for the ILP32 runner's dependency install. This keeps package-signature checks and the existing dependency set, while avoiding unrelated third-party feed failures.
+
 ## 2026-12-16: Sprint 626 QEMU guest preflight
 - Before either cross differential sweep, run a freestanding assembly guest through the selected emulator and CPU configuration. Abort on a failed marker or exit status; preserve genuine guest return codes and the existing differential baselines.
 

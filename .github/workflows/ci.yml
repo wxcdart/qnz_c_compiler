@@ -239,8 +239,14 @@ jobs:
 
       - name: Install cross compilers and QEMU
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static \
+          # This job only needs signed Ubuntu packages, not the runner's third-party feeds.
+          ubuntu_apt() {
+            sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources \
+              -o Dir::Etc::sourceparts=- "$@"
+          }
+          test -r /etc/apt/sources.list.d/ubuntu.sources
+          ubuntu_apt update
+          ubuntu_apt install -y --no-install-recommends make binutils python3 qemu-user-static \
             gcc-arm-linux-gnueabihf libc6-dev-armhf-cross gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf \
             gcc-aarch64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
 

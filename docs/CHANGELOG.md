@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 627: limit the ILP32 job's apt commands to signed Ubuntu sources so failures from unrelated runner feeds do not block the cross tests. Dependencies and gate coverage are unchanged.
+
 - Sprint 626: require an independently assembled QEMU smoke guest to print its known marker and exit zero before either cross differential sweep. Matching emulator startup failures can no longer count as matches or update the emitter baseline.
 
 - Sprint 623: run the installed NEON package check offline in a pinned Python slim image, with the runner's static AArch64 QEMU staged beside the artifacts. No apt access inside the consumer; its unprivileged account, empty compiler PATH, and 16 checks are unchanged.
