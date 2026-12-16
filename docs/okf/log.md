@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-16T19:53:49Z
+timestamp: 2026-12-16T20:55:00Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3105,5 +3105,8 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Updated `optimization-passes.md`
 - Sprint 637: promote one proven call-free x86-64 scalar double accumulator after vectorization.
+
+## 2026-12-16 — Updated `optimization-passes.md`
+- Sprint 638: isolate a proven single-use same-block double load feeding a scalar multiply's first operand onto a fresh tagged temp, then apply the Sprint 561 register preference unchanged.
 ## 2026-12-16 — Updated `ir-text-format.md`
 - Sprint 636: M1 slice 4 zir backend entry (symbol/frame/rodata synthesis, driver .zir -c/-S/-o, 64-bit targets; fib+mixed execution fixtures)

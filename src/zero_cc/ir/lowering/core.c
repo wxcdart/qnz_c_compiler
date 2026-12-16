@@ -23,6 +23,7 @@
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/opt/opt_temp_renumber.h"
+#include "zero_cc/opt/opt_fmul_isolate.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/dwarf/dwarf.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
@@ -1586,12 +1587,10 @@ void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_m
     opt_run_passes(c);
     opt_shutdown();
 
-    /* Debug: dump the post-optimization IR (before register allocation),
-     * e.g. to inspect loop-unroll / LICM output: ZC_DUMP_IR_OPT=1 zerocc ... */
-    if (getenv("ZC_DUMP_IR_OPT")) {
-        ir_dump(c, stderr);
-    }
+    /* Dump optimized IR before the allocation-only input isolation. */
+    if (getenv("ZC_DUMP_IR_OPT")) ir_dump(c, stderr);
 
+    opt_fmul_isolate_single_use_loads(c);
     /* 2. Compute live ranges and allocate registers on optimized IR */
     LiveRangeAnalyzer lra;
     live_range_init(&lra);

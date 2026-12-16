@@ -737,6 +737,12 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
      *    dest is born there: dest prefers src1's register (the emitter's
      *    mov dest,src1 elides; src2 is never hinted - the mov would
      *    overwrite it before the op reads it);
+     *  - x86-64 -O2/-O3 scalar double multiply dest = src1 * src2 under
+     *    the same death/birth proof (Sprint 638): dest prefers src1's
+     *    register so the two-address mulsd's leading movsd elides.
+     *    OP_FMUL is binary64 semantics (single-precision results compute
+     *    double-width and round); other FP ops, vector ops, other
+     *    targets and -O0/-O1 are untouched.
      * Call-argument ABI-slot hints are deliberately absent: emitters
      * move argument temps into place sequentially, so an argument temp
      * sitting in another argument's destination register is clobbered
@@ -815,6 +821,24 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
                                temp_last_use[s1] == i &&
                                temp_ext_end[s1] == i &&
                                lra->temp_reg_class[d] == lra->temp_reg_class[s1]) {
+                        regalloc_set_hint_temp(ra, ra->temp_to_interval[d], (int)s1);
+                    } else if (ins->op == OP_FMUL &&
+                               ra->target_isa == ISA_X86_64 &&
+                               c && c->opts.opt_level >= OPT_LEVEL_O2 &&
+                               d_user && s1_user && d != s1 &&
+                               lra->temp_def_pos[d] == i &&
+                               temp_first_use[d] >= i &&
+                               temp_last_use[s1] == i &&
+                               temp_ext_end[s1] == i &&
+                               temp_first_use[s1] >= lra->temp_def_pos[s1] &&
+                               lra->temp_reg_class[d] == REG_CLASS_XMM &&
+                               lra->temp_reg_class[s1] == REG_CLASS_XMM) {
+                        /* Sprint 638: scalar double multiply prefers the
+                         * proven-dead first operand's register, so the
+                         * x86-64 two-address mulsd's leading movsd
+                         * elides. Same death/birth proof as the integer
+                         * two-address site above; operand order is
+                         * unchanged and src2 is never hinted. */
                         regalloc_set_hint_temp(ra, ra->temp_to_interval[d], (int)s1);
                     }
                 }
