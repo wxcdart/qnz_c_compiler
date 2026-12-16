@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 604 RV32 small aggregate pass-through
+- Gate frameless parameter promotion on the RV32 one-GPR aggregate size limit. The existing frame path preserves both words of a 5-8 byte aggregate. Mixed GCC regression covers the two-word pass-through, its five-byte lower edge, and a one-word control. RV32 struct replay seed 20261216000 passes all 40 cases.
+
 ## 2026-12-15 — Sprint 600 AArch32 variadic binary16 base-PCS placement
 - Variadic calls route `_Float16`/`__bf16` arguments through the core register/stack word stream (caller marshalling, named-parameter save and the va_start mirror), `va_arg` reads the half's low 2 bytes of its word slot on the ARM32 layout, and variadic `_Float16`/`__bf16` results travel in r0 on both sides of the call. Fixed prototypes keep S-lane placement. Regression `test/abi_interop/aarch32/fp16_variadic/`.
 ## 2026-12-15 — Sprint 602 AArch32 r9 callee-save

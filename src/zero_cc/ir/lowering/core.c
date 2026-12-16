@@ -601,9 +601,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         if (chk_fp >= BE(c)->conv->fp_arg_reg_count) { can_promote_params = false; break; }
                         chk_fp++;
                     } else {
-                        if (((sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) && sym->type.size > 8) ||
+                        /* RV32 aggregates larger than XLEN need both incoming words.
+                         * The frameless parameter promotion holds only one GPR. */
+                        size_t max_agg_reg_size = c->tgt.isa == ISA_RISCV32 ? 4 : 8;
+                        if ((zero_cc_type_is_struct_or_union(&sym->type) && sym->type.size > max_agg_reg_size) ||
                             (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) {
-                            /* Structs >8B and vectors of any size: the value
+                            /* Multiword aggregates and vectors of any size: the value
                              * in a register has no addressable object; the
                              * per-lane / copy machinery needs the frame slot. */
                             can_promote_params = false; break;
