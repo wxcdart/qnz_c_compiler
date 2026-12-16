@@ -166,6 +166,139 @@ int detect_loop_diamonds(ZeroCCCompiler *c, int start, int end, int test_idx,
     return count;
 }
 
+/* Sprint 603: base identity of an indexed address, for the single-load
+ * overlap check. kind: 0 unknown temp, 1 global/rodata, 2 stack array
+ * (LEA slot: distinct slots are disjoint objects), 3 pointer slot
+ * (same slot = same pointer; distinct slots prove nothing). */
+typedef struct {
+    int kind;
+    int64_t id;
+    const char *name;
+    int64_t off;
+} VecBaseId;
+
+/* Constant byte offset inside an indexed operand: (i + 1) * esz, (i + 1) << 2. */
+static int64_t vec_index_const_off(ZeroCCCompiler *c, int start, int pos,
+                                   const uint8_t *skip_mask, uint32_t t, int depth) {
+    if (depth > 8 || t == TEMP_NONE) return 0;
+    int def = find_def_backward_in_loop(c, start, pos, skip_mask, t);
+    if (def < 0) return 0;
+    const Instr *d = ir_get(c, def);
+    if (!d) return 0;
+    if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE)
+        return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1);
+    if (d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
+        d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32)
+        return vec_index_const_off(c, start, def, skip_mask,
+                                   (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
+                                   depth + 1);
+    if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
+        uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
+                            d->temp_src2 };
+        int64_t sum = 0;
+        for (int oi = 0; oi < 2; oi++) {
+            if (ops[oi] == TEMP_NONE) continue;
+            int64_t cv = 0;
+            if (resolve_const(c, def, ops[oi], &cv)) sum += cv;
+            else sum += vec_index_const_off(c, start, def, skip_mask, ops[oi], depth + 1);
+        }
+        return sum;
+    }
+    if (d->op == OP_SHL) {
+        int64_t sh = 0;
+        if (resolve_const(c, def, d->temp_src2, &sh) && sh >= 0 && sh <= 4)
+            return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) << sh;
+        return 0;
+    }
+    if (d->op == OP_MUL) {
+        int64_t m = 0;
+        if (resolve_const(c, def, d->temp_src2, &m) && m > 0 && m <= 16)
+            return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) * m;
+        if (resolve_const(c, def, d->temp_src1, &m) && m > 0 && m <= 16)
+            return vec_index_const_off(c, start, def, skip_mask, d->temp_src2, depth + 1) * m;
+        return 0;
+    }
+    return 0;
+}
+
+static VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int pos,
+                                   const uint8_t *skip_mask, uint32_t addr,
+                                   int loop_var, int32_t counter_slot) {
+    VecBaseId r = { 0, (int64_t)addr, NULL, 0 };
+    uint32_t t = addr;
+    int p = pos;
+    for (int depth = 0; depth < 16; depth++) {
+        int def = find_def_backward_in_loop(c, start, p, skip_mask, t);
+        const Instr *d = NULL;
+        if (def >= 0) {
+            d = ir_get(c, def);
+        } else {
+            int scan = (start > 256) ? (start - 256) : 0;
+            for (int k = start - 1; k >= scan; k--) {
+                const Instr *pre = ir_get(c, k);
+                if (!pre || pre->op == OP_DEAD || pre->op == OP_NOP) continue;
+                if ((int)pre->temp_dest == (int)t) { d = pre; def = k; break; }
+            }
+            if (!d) { r.id = (int64_t)t; return r; }
+        }
+        if (!d) return r;
+        if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE) {
+            t = d->temp_src1; p = def; continue;
+        }
+        if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
+            uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
+                                d->temp_src2 };
+            uint32_t next = TEMP_NONE;
+            bool bad = false;
+            for (int oi = 0; oi < 2; oi++) {
+                if (ops[oi] == TEMP_NONE) continue;
+                int64_t cv = 0;
+                if (resolve_const(c, def, ops[oi], &cv)) { r.off += cv; continue; }
+                int sc = 0;
+                int cls = classify_addr_temp(c, start, end, def, skip_mask, ops[oi],
+                                             loop_var, counter_slot, 0, &sc, NULL, NULL);
+                if (cls == 1 || cls == 2) { /* indexed part: keep its const offset */
+                    r.off += vec_index_const_off(c, start, def, skip_mask, ops[oi], 0);
+                    continue;
+                }
+                if (next != TEMP_NONE) bad = true;
+                next = ops[oi];
+            }
+            if (bad || next == TEMP_NONE) { r.kind = 0; r.id = (int64_t)t; return r; }
+            t = next; p = def; continue;
+        }
+        if (d->op == OP_MOV_GLOBAL) {
+            const char *sym = (const char *)(intptr_t)d->imm64;
+            r.kind = 1; r.name = (sym && (uintptr_t)sym > 0x10000) ? sym : "?";
+            return r;
+        }
+        if (d->op == OP_LEA_RIP) { r.kind = 1; r.name = ".Lrodata"; r.off += d->imm64; return r; }
+        if (d->op == OP_LEA) { r.kind = 2; r.id = d->imm64 ? d->imm64 : d->imm; return r; }
+        if (d->op == OP_MOV && d->temp_src1 == TEMP_NONE) {
+            r.kind = 3; r.id = d->imm; return r;
+        }
+        if (d->op == OP_PARAM_LOAD) { r.kind = 3; r.id = d->imm; return r; }
+        r.kind = 0; r.id = (int64_t)t; return r;
+    }
+    return r;
+}
+
+/* 0 unknown, 1 disjoint, 2 identical element, 3 same base shifted */
+static int vec_base_relation(VecBaseId a, VecBaseId b) {
+    if (a.kind == 1 && b.kind == 1 && a.name && b.name) {
+        if (strcmp(a.name, b.name) != 0) return 1;
+        return (a.off == b.off) ? 2 : 3;
+    }
+    if (a.kind == 2 && b.kind == 2) {
+        if (a.id != b.id) return 1;
+        return (a.off == b.off) ? 2 : 3;
+    }
+    if (a.kind == b.kind && a.kind != 0 && a.id == b.id)
+        return (a.off == b.off) ? 2 : 3;
+    if (a.kind == 0 && b.kind == 0 && a.id == b.id && a.off == b.off) return 2;
+    return 0;
+}
+
 /**
  * Analyze a single loop for vectorization opportunities
  */
@@ -776,7 +909,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         return;
     }
 
-    if (!vinfo->is_reduction && (store_count < 1 || load_count < 2)) {
+    /* Single-load loops (copy, scale, add-constant: Sprint 603) are
+     * admitted: the transform is per-load generic, the store value chain
+     * check below validates the one load feeds the store (directly or
+     * through arithmetic / a constant splat), and the alias assumption
+     * is the same one multi-load loops already make (opt_vectorize.c).
+     * Zero-load store-constant loops stay refused: no chain to check. */
+    if (!vinfo->is_reduction && (store_count < 1 || load_count < 1)) {
         if (skip_mask != skip_buf) free(skip_mask);
         ZC_VEC_REFUSE("analysis: too few loads or stores");
         return;
@@ -786,6 +925,15 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     bool strides_ok = true;
     bool has_indexed_store = false;
     unsigned gather_cls = 0, store_cls = 0;  /* TBAA class bitmasks of gathers / stores */
+    /* Sprint 603 single-load overlap check inputs */
+    uint32_t sl_load_addr = TEMP_NONE;
+    int sl_load_pos = -1;
+    uint8_t sl_load_group = 0;
+    uint32_t sl_store_addr[64];
+    uint32_t sl_store_val[64];
+    int sl_store_pos[64];
+    uint8_t sl_store_group[64];
+    int sl_store_n = 0;
     bool chains_ok = true;
     vc.saw_neg = false;
     bool all_aligned = true;
@@ -807,6 +955,17 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
 
         uint32_t addr = is_store ? a->temp_src2 : a->temp_src1;
         uint32_t val  = is_store ? a->temp_src1 : a->temp_src2;
+        if (is_load && sl_load_pos < 0) {
+            sl_load_addr = addr;
+            sl_load_pos = i; sl_load_group = a->alias_group;
+        }
+        if ((is_store || is_storef) && sl_store_n < 64) {
+            sl_store_addr[sl_store_n] = addr;
+            sl_store_val[sl_store_n] = val;
+            sl_store_pos[sl_store_n] = i;
+            sl_store_group[sl_store_n] = a->alias_group;
+            sl_store_n++;
+        }
         int scale = 0;
         int32_t base_off = 0;
         bool have_base = false;
@@ -877,6 +1036,57 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     if (vc.saw_neg && diamond_count == 0) chains_ok = false;
 
     if (vec_gather_aliases_store(gather_cls, store_cls)) strides_ok = false;  /* see vec_alias.c */
+
+    /* Sprint 603: a forward single-load loop over overlapping pointers
+     * (dst = src + 1) has sequential semantics a vector chunk breaks.
+     * Pure copy is the memmove idiom shape (test/isa_qemu/61/62), so it
+     * needs proven disjoint/identical bases or distinct restrict
+     * groups; scale/add-constant keep the vectorizer's standing
+     * non-overlap assumption (opt_vectorize.c) but a provably shifted
+     * same-base store is refused in both cases. */
+    if (strides_ok && chains_ok && !vinfo->is_reduction && load_count == 1 &&
+        sl_load_pos >= 0) {
+        /* Pure copy: every stored value is the load itself (through
+         * register moves only). arith_count cannot say this: address
+         * arithmetic counts as vec arith. */
+        bool sl_pure_copy = sl_store_n > 0;
+        for (int si = 0; si < sl_store_n && sl_pure_copy; si++) {
+            /* Trace the stored value's definition: scalar FP arithmetic
+             * is in-place (dest == load temp), so temp equality alone
+             * would call scale a pure copy. */
+            uint32_t v = sl_store_val[si];
+            int p = sl_store_pos[si];
+            bool is_copy = false;
+            for (int depth = 0; depth < 8; depth++) {
+                int def = find_def_backward_in_loop(c, start, p, skip_mask, v);
+                if (def == sl_load_pos) { is_copy = true; break; }
+                const Instr *d = (def >= 0) ? ir_get(c, def) : NULL;
+                if (!d || (d->op != OP_MOV_REG && d->op != OP_FMOV) ||
+                    d->temp_src1 == TEMP_NONE) break;
+                v = d->temp_src1; p = def;
+            }
+            if (!is_copy) sl_pure_copy = false;
+        }
+        VecBaseId lb = vec_base_identity(c, start, end, sl_load_pos, skip_mask,
+                                         sl_load_addr, loop_var, counter_slot);
+        for (int si = 0; si < sl_store_n; si++) {
+            int rel;
+            if (sl_load_group && sl_store_group[si] &&
+                sl_load_group != sl_store_group[si]) {
+                rel = 1;
+            } else {
+                VecBaseId sb = vec_base_identity(c, start, end, sl_store_pos[si],
+                                                 skip_mask, sl_store_addr[si],
+                                                 loop_var, counter_slot);
+                rel = vec_base_relation(lb, sb);
+            }
+            if (rel == 3 || (sl_pure_copy && rel == 0)) {
+                strides_ok = false;
+                break;
+            }
+        }
+        if (sl_pure_copy && store_count > sl_store_n) strides_ok = false;
+    }
     if (skip_mask != skip_buf) free(skip_mask);
 
     if (!strides_ok || !chains_ok) {
