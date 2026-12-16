@@ -804,7 +804,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             bool cap_byref = (p < fn->nested_captured_count && fn->nested_capture_byref &&
                               fn->nested_capture_byref[p]);
             bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
-                               !cap_byref && zc_a32_base_fp_param(&sym->type);
+                               !cap_byref && zc_a32_base_fp_scalar(&sym->type);
             bool is_fp = !cap_byref && !a32_base_fp &&
                          (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
             /* A _Float16 parameter arrives in an FP register (gcc ABI
@@ -1555,6 +1555,24 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
         ir_emit_load(c, VREG_2, BE(c)->fp_reg, -c->lowering.static_local_rt2_off);
         ir_emit_load(c, VREG_0, BE(c)->fp_reg, -c->lowering.static_local_rt_off);
+    }
+
+    if (c->tgt.isa == ISA_AARCH32 && lowering_fn && lowering_fn->is_variadic &&
+        !is_ms_fn && !lowering_fn->is_nested && zc_a32_base_fp_scalar(&lowering_fn->return_type)) {
+        /* Every return has staged its ABI-width value in s0/d0. Move the
+         * raw bits to r0 or r0:r1 for base PCS at the common exit. */
+        c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+        int32_t slot = c->loc.stack_frame;
+        bool single = lowering_fn->return_type.tag == TYPE_FLOAT;
+        if (single) {
+            int addr = zc_alloc_temp(c);
+            ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
+            ir_emit_vstoress_raw(c, addr, VREG_F0);
+        } else {
+            ir_emit_fstore(c, VREG_F0, TEMP_NONE, -slot);
+            ir_emit_load(c, VREG_2, BE(c)->fp_reg, -slot + 4);
+        }
+        ir_emit_load(c, VREG_0, BE(c)->fp_reg, -slot);
     }
 
     /* Sprint 151 (plan item 9): temp-ID renumbering by liveness.

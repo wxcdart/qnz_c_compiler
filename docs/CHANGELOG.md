@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 612: return AArch32 variadic `float` and `double` in `r0` and `r0:r1`, respectively, including calls through variadic function pointers. Fixed-signature VFP returns and binary16 results keep their existing conventions. Mixed GCC coverage: `test/abi_interop/aarch32/variadic_fp_result/`.
 - Sprint 611: pass named AArch32 variadic `float` and `double` in the AAPCS core-word stream instead of VFP lanes. Mirror register and stack alignment in the callee and `va_start`, including calls through variadic function pointers. Fixed prototypes, binary16 and floating returns are unchanged. Mixed GCC regression: `test/abi_interop/aarch32/variadic_named_fp/`.
 - Sprint 610: in SVE emulation, up-counting 32-bit `svwhilelt`/`svwhilele` wrap their operands at 32 bits and stop setting lanes after the first failed comparison. Covers signed and unsigned maximum bounds. Hardware emitters and other `svwhile` forms are unchanged. Regression: `test/sve_qemu/sve_while_wrap.c`.
 - Sprint 609: make SVE emulated float min/max reductions propagate NaNs and order signed zeros like native SVE with default FP controls. Preserve quiet payloads and quiet signaling inputs using the native pairwise reduction order. Regression: `test/sve_qemu/sve_minmax_nan.c`.

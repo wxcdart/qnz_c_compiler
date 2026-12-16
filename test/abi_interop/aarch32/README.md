@@ -138,3 +138,12 @@ variadic call and an anonymous float promoted to double. Run the fixed
 mixed VFP matrix above with `s=test/abi_interop/aarch32/variadic_named_fp`
 and link with `build/lib/zero_rt_aarch32.a`. The functions return integer
 status to isolate parameter placement from floating-point return ABI.
+
+## Float and double results of variadic calls
+
+`variadic_fp_result/` checks `float` in `r0` and `double` in `r0:r1`,
+for both direct calls and calls through variadic function pointers.
+Variadic callees take only an integer argument here so argument placement
+cannot mask a return failure. Fixed-signature float/double and variadic
+integer returns are controls. Use the fixed mixed VFP matrix above with
+`s=test/abi_interop/aarch32/variadic_fp_result`.

@@ -69,11 +69,12 @@ static inline void zc_rv64_call_spill_fp(ZeroCCCompiler *c, int temp, bool f32, 
     (*gp_stream)++;
 }
 
-/* Plain named f32/f64 parameters use the core-word stream in AArch32
- * variadic signatures. Wider, complex and decimal types stay separate. */
-static inline bool zc_a32_base_fp_param(const ZeroCCType *t) {
+/* Plain f32/f64 use the core-word stream in AArch32 variadic signatures.
+ * Half, wider, complex and decimal types stay separate. */
+static inline bool zc_a32_base_fp_scalar(const ZeroCCType *t) {
     return (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) &&
-           !t->is_complex && !t->is_long_double && !t->is_float128 && !t->is_decimal;
+           !t->is_half && !t->is_bf16 && !t->is_complex && !t->is_long_double &&
+           !t->is_float128 && !t->is_decimal;
 }
 
 /* Pass a named float's single word through the integer argument stream

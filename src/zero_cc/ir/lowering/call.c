@@ -3024,7 +3024,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
                 bool a32_named_fp = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
                     !is_var_arg && !(callee_fn && callee_fn->is_nested) &&
-                    param_idx <= eff_param_count && zc_a32_base_fp_param(&eff_params[param_idx - 1]);
+                    param_idx <= eff_param_count && zc_a32_base_fp_scalar(&eff_params[param_idx - 1]);
                 if (c->expr.is_float && a32_named_fp && abi_float_arg) {
                     zc_ilp32_call_spill_float(c, temp, gp_regs_avail, &gp_stream, &stack_arg_count,
                                               &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
@@ -3738,7 +3738,23 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * expression) to xmm0 and clobber the result before it
                  * is consumed. */
                 int fp_res = zc_alloc_temp(c);
-                if ((call_ret_type.is_long_double || builtin_x87_ret) && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) { /* 524: ST0 any callee */
+                if (c->tgt.isa == ISA_AARCH32 && (is_callee_variadic || abi_sig_variadic) &&
+                    !callee_is_ms_abi && !(callee_fn && callee_fn->is_nested) &&
+                    zc_a32_base_fp_scalar(&call_ret_type)) {
+                    /* Base PCS returns a float in r0 or a double in r0:r1.
+                     * Save both raw words before allocating an address temp. */
+                    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+                    int32_t slot = c->loc.stack_frame;
+                    ir_emit_store(c, VREG_0, BE(c)->fp_reg, -slot);
+                    if (call_ret_type.tag == TYPE_FLOAT) {
+                        int addr = zc_alloc_temp(c);
+                        ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
+                        ir_emit_vloadss(c, fp_res, addr);
+                    } else {
+                        ir_emit_store(c, VREG_2, BE(c)->fp_reg, -slot + 4);
+                        ir_emit_fload(c, fp_res, TEMP_NONE, -slot);
+                    }
+                } else if ((call_ret_type.is_long_double || builtin_x87_ret) && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) { /* 524: ST0 any callee */
                     /* Scalar long double returns in ST0; capture through
                      * an m80 scratch so signaling NaNs are not quieted. */
                     c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;

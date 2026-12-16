@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 612 AArch32 variadic floating returns
+- Move plain `float` and `double` variadic results between core registers and the internal FP value model at AArch32 call and return boundaries. Split-TU GCC controls cover direct and indirect calls, fixed VFP results and integer results.
+
 ## 2026-12-16: Sprint 611 AArch32 variadic named float/double
 - Route plain named float/double parameters of variadic signatures through the base-PCS GP/stack stream in direct and indirect calls. Mirror widths and alignment in parameter saves and `va_start`. Existing fixed-prototype VFP, binary16 placement and floating return behavior are unchanged.
 

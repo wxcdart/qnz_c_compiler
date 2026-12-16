@@ -70,7 +70,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                  * ABI, so the FP stream starts past it - matching the
                  * prologue's param-save loop.) */
                 if (c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
-                    zc_a32_base_fp_param(&ps->type)) pfp = false; /* use core-word accounting */
+                    zc_a32_base_fp_scalar(&ps->type)) pfp = false; /* use core-word accounting */
                 /* Aggregates above the reference threshold take ONE
                  * hidden-pointer slot (psABI; 9-16B on the 32-bit
                  * targets, >16B elsewhere), not one slot per chunk. */
