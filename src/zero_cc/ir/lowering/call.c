@@ -3013,8 +3013,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 bool is_var_arg = is_callee_variadic && (param_idx > named_params); /* same value lower_call_arg_complex saw */
 
-                if (c->expr.is_float && zc_target_traits(c)->vararg_floats_in_gpr && is_var_arg) {
-                    /* In RISC-V psABI and ARM AAPCS, variadic FP arguments are passed in integer registers/stack. */
+                if (c->expr.is_float && zc_target_traits(c)->vararg_floats_in_gpr && is_var_arg &&
+                    !(c->tgt.isa == ISA_AARCH32 && (arg_is_half_fp || arg_is_bf16_fp))) {
+                    /* In RISC-V psABI and ARM AAPCS, variadic FP arguments are passed in integer registers/stack.
+                     * (AArch32 _Float16/__bf16 is NOT widened: it takes one core word via the half branch below.) */
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     int32_t slot = c->loc.stack_frame;
@@ -3136,13 +3138,31 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         temp = hbits;
                         c->expr.is_float = 0;
                     }
-                    fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
-                    fp_stream++;
-                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                    c->loc.stack_frame += 8;
-                    fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
-                    ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
-                    fp_arg_idx++;
+                    if (c->tgt.isa == ISA_AARCH32 &&
+                        (is_callee_variadic || abi_sig_variadic)) {
+                        /* AAPCS base PCS: in a variadic call every
+                         * argument, _Float16/__bf16 included, travels in
+                         * the core register/stack word stream - the VFP
+                         * (S-lane) variant applies to fixed prototypes
+                         * only. The bits temp is a clean zero-extended
+                         * u16, so one 4-byte word carries the argument,
+                         * exactly like an int. */
+                        int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
+                        gp_stream++;
+                        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                        c->loc.stack_frame += 8;
+                        int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
+                        ir_emit_store(c, temp, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
+                        int_arg_idx++;
+                    } else {
+                        fp_spill_stack_pos[fp_arg_idx] = (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
+                        fp_stream++;
+                        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                        c->loc.stack_frame += 8;
+                        fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
+                        ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
+                        fp_arg_idx++;
+                    }
                 } else if (arg_is_f128 || arg_is_dec128) {
                     /* __float128 argument (quad model): under gcc's
                      * System V ABI the whole 16-byte value rides ONE
@@ -3576,6 +3596,24 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             {
                 int ret_temp_rt = 0;
                 if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi, &ret_temp_rt)) return ret_temp_rt; /* 526: ST0:ST1 any callee */
+            }
+
+            if ((call_ret_type.is_half || call_ret_type.is_bf16) &&
+                call_ret_type.size == 2 && c->tgt.isa == ISA_AARCH32 &&
+                (is_callee_variadic || abi_sig_variadic) && !callee_is_ms_abi &&
+                !(callee_fn && callee_fn->is_nested)) {
+                /* _Float16/__bf16 result of a variadic call (AAPCS base
+                 * PCS): the bits arrive in the low 16 bits of r0, not
+                 * s0 - the VFP variant applies to fixed prototypes only.
+                 * The upper half of r0 is unspecified, so mask it. */
+                int hres = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, hres, VREG_0);
+                int hmask = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, hmask, 0xFFFF);
+                int hres16 = zc_alloc_temp(c);
+                ir_emit_and(c, hres16, hres, hmask);
+                c->expr.is_float = 0;
+                return hres16;
             }
 
             if (call_ret_type.is_half && call_ret_type.size == 2 &&

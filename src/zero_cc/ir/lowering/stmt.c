@@ -2092,7 +2092,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
                 }
                 if (zc_half_fp_abi(c, &cur_fn2->return_type) &&
-                    !cur_fn2->is_ms_abi && !cur_fn2->is_nested) {
+                    !cur_fn2->is_ms_abi && !cur_fn2->is_nested &&
+                    !(c->tgt.isa == ISA_AARCH32 && cur_fn2->is_variadic)) {
                     /* No GPR->XMM move in the IR: round-trip the bits
                      * through a frame slot into xmm0 (the same trick
                      * as the _Complex float return). */
@@ -2135,7 +2136,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)res);
                 }
                 if (zc_bf16_fp_abi(c, &cur_fn2->return_type) &&
-                    !cur_fn2->is_ms_abi && !cur_fn2->is_nested) {
+                    !cur_fn2->is_ms_abi && !cur_fn2->is_nested &&
+                    !(c->tgt.isa == ISA_AARCH32 && cur_fn2->is_variadic)) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     int32_t hb_off = c->loc.stack_frame;

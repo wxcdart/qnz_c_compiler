@@ -106,3 +106,18 @@ subnormal, overflow and exact midpoint rounding, tests a half in an aligned
 hole before a double, an indirect call and an exhausted VFP register set,
 and verifies signaling-NaN payload bits across the fixed named call boundary.
 It does not test variadic or half return placement.
+
+## Variadic binary16 arguments and returns
+
+`fp16_variadic/` checks the AAPCS base PCS for `_Float16` in variadic
+calls: an anonymous half in a register save slot and another in the
+overflow area after a double, a named half parameter followed by
+anonymous arguments, halves past r0-r3 on the caller stack, and a
+variadic function's half result in r0. Run the fixed mixed VFP matrix
+above with `s=test/abi_interop/aarch32/fp16_variadic`, adding
+`-mfp16-format=ieee` to GCC's C compile command and linking each pair
+with `build/lib/zero_rt_aarch32.a`. The caller probes materialize their
+arguments immediately before each call because ZeroCC's AArch32 backend
+currently clobbers r9 (callee-saved under the AAPCS) - a separate,
+pre-existing bug. Fixed-prototype placement (`fp16/`) and the
+signaling-NaN payload behavior of received half values are out of scope.

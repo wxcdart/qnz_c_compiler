@@ -123,6 +123,12 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     for (int w = 0; w < 2; w++) {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
+                } else if (c->tgt.isa == ISA_AARCH32 &&
+                           (zc_half_fp_abi(c, &ps->type) || zc_bf16_fp_abi(c, &ps->type))) {
+                    /* AAPCS base PCS: a named _Float16/__bf16 parameter of
+                     * a variadic AArch32 function consumes one core word
+                     * (register, then caller-stack), never an S lane. */
+                    if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                 } else if (pfp && a32_plain &&
                            (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE)) {
                     unsigned lanes = ps->type.tag == TYPE_FLOAT ? 1 : 2;
@@ -788,6 +794,13 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                             (t_t && type_size(t_t) == 8 &&
                              t_t->kind != TYPE_KIND_STRUCT &&
                              t_t->kind != TYPE_KIND_UNION);
+            /* AAPCS32 base PCS: an anonymous _Float16/__bf16 argument
+             * occupies one 4-byte word (register save slot or overflow
+             * word) with the bits in its low half; the upper half is
+             * unspecified, so read 2 bytes, not the whole word. */
+            bool is_half32 = t_t && (t_t->is_half || t_t->is_bf16) &&
+                             type_size(t_t) == 2 &&
+                             zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_ARM32;
             if (ap_addr != TEMP_NONE) {
                 int off_gp_end = 4;
                 int off_ovf = 16;
@@ -942,6 +955,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     /* Load from gp */
                     if (is_fp) {
                         ir_emit_vloadss(c, (uint32_t)result_temp, (uint32_t)gp_val);
+                    } else if (is_half32) {
+                        ir_emit_load_16(c, result_temp, gp_val);
                     } else {
                         ir_emit_deref(c, result_temp, gp_val);
                     }
@@ -955,6 +970,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_deref(c, ovf_val, addr_ovf);
                     if (is_fp) {
                         ir_emit_vloadss(c, (uint32_t)result_temp, (uint32_t)ovf_val);
+                    } else if (is_half32) {
+                        ir_emit_load_16(c, result_temp, ovf_val);
                     } else {
                         ir_emit_deref(c, result_temp, ovf_val);
                     }

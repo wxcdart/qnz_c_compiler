@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-15 — Sprint 600 AArch32 variadic binary16 base-PCS placement
+- Variadic calls route `_Float16`/`__bf16` arguments through the core register/stack word stream (caller marshalling, named-parameter save and the va_start mirror), `va_arg` reads the half's low 2 bytes of its word slot on the ARM32 layout, and variadic `_Float16`/`__bf16` results travel in r0 on both sides of the call. Fixed prototypes keep S-lane placement. Regression `test/abi_interop/aarch32/fp16_variadic/`.
+
 ## 2026-12-15 — Sprint 597 runtime-bound vectorization cross-ISA
 - Runtime-trip-count fixed-width vectorization ungated from x86-64 to every SIMD target (AArch64 NEON / RISC-V64 default loops were scalar); nonnegative constant init and `<=` bounds accepted with exact negative-trip handling; runtime mask uses final emitted width. Audit remainders recorded in optimization-passes.md (stencil offsets, single-load, mixed widths, non-x86 splats, -O2 promotion ordering, SLP latent hazards). Regression `test/isa_qemu/74_vec_runtime_bound.c`.
 
