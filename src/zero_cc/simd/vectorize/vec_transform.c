@@ -24,8 +24,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         int pre_defs[VEC_MAX_SPLATS];
         int pre_n = collect_splat_defs(c, vinfo, vinfo->body_start_idx,
                                        vinfo->body_end_idx, pre_defs);
-        if (pre_n != 0 && (pre_n < 0 || vinfo->is_scalable ||
-                           vinfo->has_cond_select)) {
+        if (pre_n != 0 && (pre_n < 0 || vinfo->is_scalable)) {
             ZC_VEC_REFUSE("transform: prologue peel not supported here");
             return false;
         }
@@ -266,7 +265,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     int splat_def[VEC_MAX_SPLATS];
     int splat_vec[VEC_MAX_SPLATS];
     int splat_n = 0;
-    if (!vinfo->is_scalable && !vinfo->has_cond_select) {
+    if (!vinfo->is_scalable) {
         splat_n = collect_splat_defs(c, vinfo, start_idx, end_idx, splat_def);
         if (splat_n < 0) splat_n = 0;
         for (int z = 0; z < splat_n; z++) {
@@ -520,6 +519,10 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         ir_insert_at(c, (size_t)start_idx, z_ins);
         start_idx++;
         end_idx++;
+        /* Sprint 616: the zero-vector insert shifts the body; splat
+         * definition indices collected earlier must shift with it
+         * (masked while diamond loops refused constant splats). */
+        for (int z = 0; z < splat_n; z++) splat_def[z]++;
         if (vinfo->inc_instr_idx >= start_idx - 1) vinfo->inc_instr_idx++;
         if (vinfo->test_instr_idx >= start_idx - 1) vinfo->test_instr_idx++;
         if (vinfo->cmp_instr_idx >= start_idx - 1) vinfo->cmp_instr_idx++;
@@ -804,7 +807,8 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         }
 
         /* Forward mapped vector values through casts and copies */
-        if (instr->op == OP_CVTSS2SD || instr->op == OP_CVTSD2SS || instr->op == OP_MOV_REG) {
+        if (instr->op == OP_CVTSS2SD || instr->op == OP_CVTSD2SS ||
+            instr->op == OP_MOV_REG || instr->op == OP_FMOV) {
             if (zc_temp_is_user(instr->temp_src1) && instr->temp_src1 < 65536 &&
                 scalar_to_vec_map[instr->temp_src1] >= 0 &&
                 zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536) {

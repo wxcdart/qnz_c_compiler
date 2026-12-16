@@ -437,9 +437,15 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     }
 
     bool is_pure_copy = (store_count >= 1 && load_count >= 1);
+    /* Sprint 616: zero-load store-constant loops (o[i] = 1.5f) are
+     * admitted; the store value-chain check below validates the stored
+     * value is an in-body constant splat (an invariant non-constant
+     * still refuses there), and there is no load to alias the store. */
+    bool is_store_const = (store_count >= 1 && load_count == 0);
     int mem_kind_count = (has_int8_mem ? 1 : 0) + (has_int16_mem ? 1 : 0) + (has_int32_mem ? 1 : 0) + (has_f32_mem ? 1 : 0) + (has_f64_mem ? 1 : 0);
     if (has_call || has_int_divmod || (mem_kind_count > 1) ||
-        load_count < 1 || (arith_count < 1 && !is_pure_copy)) {
+        (load_count < 1 && !is_store_const) ||
+        (arith_count < 1 && !is_pure_copy && !is_store_const)) {
         if (skip_mask != skip_buf) free(skip_mask);
         ZC_VEC_REFUSE("analysis: call, int divmod, mixed element widths, or no load/arith");
         return;
@@ -926,8 +932,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * check below validates the one load feeds the store (directly or
      * through arithmetic / a constant splat), and the alias assumption
      * is the same one multi-load loops already make (opt_vectorize.c).
-     * Zero-load store-constant loops stay refused: no chain to check. */
-    if (!vinfo->is_reduction && (store_count < 1 || load_count < 1)) {
+     * Zero-load store-constant loops (Sprint 616) need only the store;
+     * the chain check below proves a splattable constant value. */
+    if (!vinfo->is_reduction && (store_count < 1 || (load_count < 1 && !is_store_const))) {
         if (skip_mask != skip_buf) free(skip_mask);
         ZC_VEC_REFUSE("analysis: too few loads or stores");
         return;
@@ -1014,7 +1021,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             all_aligned = false;
         }
         if (!vinfo->is_reduction && (is_store || is_storef)) {
-            vc.allow_const_splat = !vinfo->is_scalable && diamond_count == 0;
+            /* Sprint 616: constant splats also feed diamond arithmetic
+             * and compares; collect_splat_defs gathers store/cmp-fed
+             * constants and the transform materializes before the loop. */
+            vc.allow_const_splat = !vinfo->is_scalable;
             bool chain_ok_here = value_is_vec_chain(c, start, i, skip_mask, val, 0, &vc);
             vc.allow_const_splat = false;
             if (!chain_ok_here) chains_ok = false;
@@ -1022,7 +1032,12 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     }
 
     /* Each arm of a conditional diamond must be a vectorizable chain or 0: the select
-     * codegen silently substitutes the zero vector for an unmapped arm (`x < 0 ? -x : x`). */
+     * codegen silently substitutes the zero vector for an unmapped arm (`x < 0 ? -x : x`).
+     * Sprint 616: arm arithmetic and compare operands may use constant
+     * splats (collect_splat_defs gathers arith/cmp-fed constants), but a
+     * pure-constant nonzero arm is not collected and stays refused. */
+    vc.allow_const_splat = !vinfo->is_scalable;
+    if (diamond_count > 0 && load_count == 0) chains_ok = false;
     for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
         LoopCondDiamond *dm = &diamonds[dd];
         int arm_val[2] = { dm->then_val, dm->else_val };
@@ -1031,7 +1046,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         for (int ai = 0; ai < 2; ai++) {
             if (arm_val[ai] < 0 || arm_pos[ai] < 0) continue; /* single-arm: else is the old value */
             int64_t cv = 0; int dk = -1;
-            if (resolve_const_at(c, arm_pos[ai], (uint32_t)arm_val[ai], &cv, &dk) && cv == 0) continue;
+            if (resolve_const_at(c, arm_pos[ai], (uint32_t)arm_val[ai], &cv, &dk)) {
+                if (cv == 0) continue;
+                chains_ok = false; /* pure-constant arm: not splat-collected */
+                break;
+            }
             if (!value_is_vec_chain(c, start, arm_pos[ai], skip_mask, (uint32_t)arm_val[ai], 0, &vc)) {
                 chains_ok = false;
                 break;
@@ -1052,6 +1071,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             }
         }
     }
+    vc.allow_const_splat = false;
     if (vc.saw_neg && diamond_count == 0) chains_ok = false;
 
     if (vec_gather_aliases_store(gather_cls, store_cls)) strides_ok = false;  /* see vec_alias.c */
@@ -1127,6 +1147,17 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
 
     if (!strides_ok || !chains_ok) {
         ZC_VEC_REFUSE("analysis: stride or chain check failed");
+        return;
+    }
+
+    /* Sprint 616: leave provable fixed-trip x86 byte fills for the
+     * post-promotion rep stosb idiom matcher (the Sprint 613 lesson:
+     * vectorizing ahead of it breaks the driver shape gate). Runtime
+     * byte fills and non-x86 targets vectorize. */
+    if (is_store_const && elem_size == 1 && byte_idiom_trip > 0 &&
+        store_count == 1 && !vinfo->has_strided_access && !has_indexed_store &&
+        state->target_isa == ISA_X86_64) {
+        ZC_VEC_REFUSE("analysis: preserve x86 byte-fill loop idiom");
         return;
     }
 
