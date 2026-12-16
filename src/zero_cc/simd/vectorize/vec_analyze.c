@@ -205,6 +205,13 @@ static int64_t vec_index_const_off(ZeroCCCompiler *c, int start, int pos,
         }
         return sum;
     }
+    if (d->op == OP_SUB) {
+        /* Sprint 606: stencil index i - 1 contributes -esz. */
+        int64_t cv = 0;
+        int64_t sub = resolve_const(c, def, d->temp_src2, &cv) ? cv
+                    : vec_index_const_off(c, start, def, skip_mask, d->temp_src2, depth + 1);
+        return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) - sub;
+    }
     if (d->op == OP_SHL) {
         int64_t sh = 0;
         if (resolve_const(c, def, d->temp_src2, &sh) && sh >= 0 && sh <= 4)
@@ -931,9 +938,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     bool has_indexed_store = false;
     unsigned gather_cls = 0, store_cls = 0;  /* TBAA class bitmasks of gathers / stores */
     /* Sprint 603 single-load overlap check inputs */
-    uint32_t sl_load_addr = TEMP_NONE;
     int sl_load_pos = -1;
-    uint8_t sl_load_group = 0;
+    uint32_t sl_load_addrs[64];
+    int sl_load_poss[64];
+    uint8_t sl_load_groups[64];
+    int sl_load_n = 0;
     uint32_t sl_store_addr[64];
     uint32_t sl_store_val[64];
     int sl_store_pos[64];
@@ -961,8 +970,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         uint32_t addr = is_store ? a->temp_src2 : a->temp_src1;
         uint32_t val  = is_store ? a->temp_src1 : a->temp_src2;
         if (is_load && sl_load_pos < 0) {
-            sl_load_addr = addr;
-            sl_load_pos = i; sl_load_group = a->alias_group;
+            sl_load_pos = i;
+        }
+        if (is_load && sl_load_n < 64) {
+            sl_load_addrs[sl_load_n] = addr;
+            sl_load_poss[sl_load_n] = i;
+            sl_load_groups[sl_load_n] = a->alias_group;
+            sl_load_n++;
         }
         if ((is_store || is_storef) && sl_store_n < 64) {
             sl_store_addr[sl_store_n] = addr;
@@ -1049,8 +1063,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * groups; scale/add-constant keep the vectorizer's standing
      * non-overlap assumption (opt_vectorize.c) but a provably shifted
      * same-base store is refused in both cases. */
-    if (strides_ok && chains_ok && !vinfo->is_reduction && load_count == 1 &&
-        sl_load_pos >= 0) {
+    if (strides_ok && chains_ok && !vinfo->is_reduction && sl_load_pos >= 0) {
         /* Pure copy: every stored value is the load itself (through
          * register moves only). arith_count cannot say this: address
          * arithmetic counts as vec arith. */
@@ -1072,35 +1085,40 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             }
             if (!is_copy) sl_pure_copy = false;
         }
-        VecBaseId lb = vec_base_identity(c, start, end, sl_load_pos, skip_mask,
-                                         sl_load_addr, loop_var, counter_slot);
-        for (int si = 0; si < sl_store_n; si++) {
-            int rel;
-            if (sl_load_group && sl_store_group[si] &&
-                sl_load_group != sl_store_group[si]) {
-                rel = 1;
-            } else {
-                VecBaseId sb = vec_base_identity(c, start, end, sl_store_pos[si],
-                                                 skip_mask, sl_store_addr[si],
-                                                 loop_var, counter_slot);
-                rel = vec_base_relation(lb, sb);
-                /* The idiom matcher needs the counter promoted, but the
-                 * run-once vectorizer runs before promote_locals_late.
-                 * Leave this byte-copy candidate for the next idiom round.
-                 * The matcher still proves the complete loop before lowering. */
-                if (sl_pure_copy && store_count == 1 && elem_size == 1 && byte_idiom_trip > 0 &&
-                    !vinfo->has_cond_select && !vinfo->has_strided_access && !has_indexed_store &&
-                    end - start <= 64 && ir_get(c, end)->op == OP_JMP &&
-                    lb.kind == 1 && sb.kind == 1 && !lb.off && !sb.off &&
-                    opt_loop_idiom_byte_copy_candidate(c, lb.name, sb.name, (uint64_t)byte_idiom_trip)) {
-                    if (skip_mask != skip_buf) free(skip_mask);
-                    ZC_VEC_REFUSE("analysis: preserve x86 byte-copy loop idiom");
-                    return;
+        /* Sprint 606: provably shifted same-base load/store pairs refuse
+         * at any load count (in-place stencil `a[i] = a[i-1] + a[i]` has
+         * sequential semantics a chunk breaks); identical-element and
+         * disjoint pairs are fine, unknown pairs keep the standing
+         * non-overlap assumption except for pure copy. */
+        for (int li = 0; li < sl_load_n && strides_ok; li++) {
+            VecBaseId lb = vec_base_identity(c, start, end, sl_load_poss[li], skip_mask,
+                                             sl_load_addrs[li], loop_var, counter_slot);
+            for (int si = 0; si < sl_store_n; si++) {
+                int rel;
+                if (sl_load_groups[li] && sl_store_group[si] &&
+                    sl_load_groups[li] != sl_store_group[si]) {
+                    rel = 1;
+                } else {
+                    VecBaseId sb = vec_base_identity(c, start, end, sl_store_pos[si],
+                                                     skip_mask, sl_store_addr[si],
+                                                     loop_var, counter_slot);
+                    rel = vec_base_relation(lb, sb);
+                    /* Sprint 613: leave provable fixed-trip x86 byte copies
+                     * for the post-promotion rep movsb idiom matcher. */
+                    if (sl_pure_copy && store_count == 1 && elem_size == 1 && byte_idiom_trip > 0 &&
+                        !vinfo->has_cond_select && !vinfo->has_strided_access && !has_indexed_store &&
+                        end - start <= 64 && ir_get(c, end)->op == OP_JMP &&
+                        lb.kind == 1 && sb.kind == 1 && !lb.off && !sb.off &&
+                        opt_loop_idiom_byte_copy_candidate(c, lb.name, sb.name, (uint64_t)byte_idiom_trip)) {
+                        if (skip_mask != skip_buf) free(skip_mask);
+                        ZC_VEC_REFUSE("analysis: preserve x86 byte-copy loop idiom");
+                        return;
+                    }
                 }
-            }
-            if (rel == 3 || (sl_pure_copy && rel == 0)) {
-                strides_ok = false;
-                break;
+                if (rel == 3 || (sl_pure_copy && rel == 0)) {
+                    strides_ok = false;
+                    break;
+                }
             }
         }
         if (sl_pure_copy && store_count > sl_store_n) strides_ok = false;

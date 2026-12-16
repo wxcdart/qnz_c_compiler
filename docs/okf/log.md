@@ -3043,3 +3043,4 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Updated `optimization-passes.md`
 - Sprint 603 single-load vectorization: load_count guard lifted to one load; copy/scale/add-const vectorize, regression test/isa_qemu/77_vec_single_load.c.
+- Sprint 606 stencil negative-offset + i<n-1 bound vectorization: OP_SUB affine classification, invariant-plus-constant bound temps, shifted same-base refusal at any load count; regression test/isa_qemu/78_vec_stencil_bound.c.

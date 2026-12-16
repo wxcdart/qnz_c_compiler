@@ -187,6 +187,49 @@ bool is_temp_or_slot_invariant_bound(ZeroCCCompiler *c, int start, int end, int 
     int def_idx = find_def_backward_in_loop(c, start, cmp_idx, skip_mask, t);
     if (def_idx >= start) {
         const Instr *ld = ir_get(c, def_idx);
+        /* Sprint 606: bound computed in the header from an invariant
+         * plus/minus a constant (`i < n - 1`): the temp's value is the
+         * bound itself, recomputed identically every iteration, and the
+         * scalar clone keeps the computation. Every write must share that shape. */
+        if (ld && (ld->op == OP_ADD || ld->op == OP_SUB || ld->op == OP_ADD_IMM || ld->op == OP_AND ||
+                   ld->op == OP_MOV_REG)) {
+            /* The bound temp may be recomputed identically (e.g. shared
+             * with an a[i+1] address temp): every write must be the same
+             * invariant-plus-constant shape, checked below per write by
+             * requiring the defining write's operands invariant and no
+             * other pre-compare write of a different shape (later writes
+             * are temp reuse; the bound is recomputed before the compare). */
+            bool shape_ok = true;
+            for (int k = start; k < cmp_idx; k++) {
+                if (skip_mask && skip_mask[k - start]) continue;
+                const Instr *ins = ir_get(c, k);
+                if (!ins || is_inplace_ext_on(ins, t) || !instr_writes_temp(ins, t)) continue;
+                if (ins->op != ld->op || ins->temp_src1 != ld->temp_src1 ||
+                    ins->temp_src2 != ld->temp_src2) shape_ok = false;
+            }
+            if (shape_ok) {
+                uint32_t ops[2] = { ld->temp_src1, ld->temp_src2 };
+                bool ok = false;
+                if (ld->op == OP_MOV_REG) {
+                    ok = ops[0] != TEMP_NONE &&
+                         is_temp_or_slot_invariant_bound(c, start, end, def_idx, skip_mask, ops[0], NULL);
+                } else if (ld->op == OP_ADD_IMM) {
+                    uint32_t o = (ops[0] != TEMP_NONE) ? ops[0] : ld->temp_dest;
+                    ok = o != t && is_temp_or_slot_invariant_bound(c, start, end, def_idx, skip_mask, o, NULL);
+                } else {
+                    int64_t cv = 0;
+                    /* width-mask operand of the AND is a folded constant
+                     * temp (not a user temp): also constant here */
+                    if (ops[0] != TEMP_NONE && ops[1] != TEMP_NONE &&
+                        (resolve_const(c, def_idx, ops[1], &cv) || !zc_temp_is_user(ops[1])))
+                        ok = is_temp_or_slot_invariant_bound(c, start, end, def_idx, skip_mask, ops[0], NULL);
+                    else if ((ld->op == OP_ADD || ld->op == OP_AND) && ops[0] != TEMP_NONE && ops[1] != TEMP_NONE &&
+                             (resolve_const(c, def_idx, ops[0], &cv) || !zc_temp_is_user(ops[0])))
+                        ok = is_temp_or_slot_invariant_bound(c, start, end, def_idx, skip_mask, ops[1], NULL);
+                }
+                if (ok) return true;
+            }
+        }
         if (ld && ld->op == OP_MOV && ld->temp_src1 == TEMP_NONE && ld->imm < 0) {
             int32_t slot = ld->imm;
             bool written = false;
@@ -419,6 +462,19 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
                                          NULL, NULL);
             if (cls == 1) { *scale_out = sc1 * (int)cs; return 1; }
             if (cls == 0) return 0;
+            return -1;
+        }
+        case OP_SUB: {
+            /* Sprint 606: stencil index `i - 1` (affine minus invariant). */
+            int cls1 = classify_addr_temp(c, start, end, def_idx, skip_mask, s1,
+                                          loop_var, counter_slot, depth + 1, &sc1,
+                                          out_base, have_base);
+            if (cls1 != 1) return -1;
+            if (s2 == TEMP_NONE) { *scale_out = sc1; return 1; }
+            int cls2 = classify_addr_temp(c, start, end, def_idx, skip_mask, s2,
+                                          loop_var, counter_slot, depth + 1, &sc2,
+                                          NULL, NULL);
+            if (cls2 == 0) { *scale_out = sc1; return 1; }
             return -1;
         }
         case OP_ADD:
