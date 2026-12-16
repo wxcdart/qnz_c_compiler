@@ -446,7 +446,13 @@ static bool find_peel_candidate(ZeroCCCompiler *c, int start, int end, PeelPlan 
     if (cmp_idx < 0) return false;
 
     Instr *cmp_ins = ir_get(c, cmp_idx);
-    uint32_t bound_temp = (cmp_ins->temp_src1 == var_temp) ? cmp_ins->temp_src2 : cmp_ins->temp_src1;
+    /* The guard emits CMP(init, bound), so require that same operand
+     * order in the header. The last ADD can write a scratch temp that
+     * is copied to the actual counter; do not use the counter as the
+     * bound when the step destination is unrelated to this comparison. */
+    if (cmp_ins->temp_src1 != var_temp || cmp_ins->temp_src2 == var_temp)
+        return false;
+    uint32_t bound_temp = cmp_ins->temp_src2;
     plan->cmp_idx = cmp_idx;
 
     /* A bound defined inside the header (`MOV_IMM r, 19` between the label and

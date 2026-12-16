@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 617: make loop peeling require the detected step destination to be the counter tested by the header. Fix the RV32 `-O3` initialization skip exposed by the single-load and stencil fixtures; add `79_loop_peel_counter.c`.
 - Sprint 614: repair the in-flight Markdown table, document the five-target standalone linker and current 520-opcode IR, and refresh README build, linker and verification references. Docs only.
 - Sprint 615: skip main-branch push CI when every changed path ends in `.md`. Mixed changes still run CI; pull-request CI, nightly and release triggers are unchanged.
 - Sprint 613: preserve the x86-64 `cld; rep movsb` idiom for large fixed-trip byte copies between internal arrays. The run-once vectorizer leaves those candidates for the existing post-promotion proof; Sprint 603's other single-load loops still vectorize.

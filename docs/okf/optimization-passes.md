@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-16T10:56:14Z
+timestamp: 2026-12-16T14:35:20Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -103,6 +103,7 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
    - Adds unswitch markers (`UNSWITCH_MARKER = 0x5EE7`) to prevent redundant re-unswitching across pass iterations.
    - **Guard must recompute the condition (Sprint 305)**: the preheader test copies the whole compare sequence (CMP, the COND_SET producing the branch's tested temp, the retargeted branch). Copying only CMP + branch left the branch testing a stale temp from before the loop, so every call took the same clone (c-torture `20100416-1`). The loop-peel 0-trip guard had the same shape and replays the test's COND_SET chain after its guard CMP the same way.
 9. **Loop Peeling (`opt_loop_peel` in `opt_loop_unswitch.c`, Sprint 216)**
+   - **Counter proof (Sprint 617):** the peeled guard compares `(init, bound)`. Require the header compare to use the chosen step destination on the left and a distinct bound on the right. An ADD to a scratch temp is not enough to identify a counter. Refuse unproven shapes instead of skipping the original loop.
    - Registered at priority 66 (`OPT_LEVEL_O3`), executing before Loop Fusion.
    - Identifies countable loops with initial boundary conditions (e.g. `if (i == 0)` or `if (i == init)`).
    - Peels the first iteration ($i = \text{init}$) into the preheader, guarded against 0-trip loops.

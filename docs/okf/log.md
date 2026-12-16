@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 617 loop-peel counter proof
+- Reject scratch step destinations that do not match the header comparison, preserving the scalar initialization that RV32 `-O3` previously skipped in the 77 and 78 fixtures.
+
 ## 2026-12-16: Sprint 614 documentation refresh
 - Repair the in-flight table, document the five supported ELF targets and current linker gate, and sync live IR and README references with the 520-opcode registry.
 
