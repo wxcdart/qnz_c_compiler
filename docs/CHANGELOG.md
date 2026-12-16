@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 601: in-body constant splats in the auto-vectorizer on every fixed-width SIMD target, not just x86-64. A loop-invariant constant in a vector chain (`o[i] = a[i] + b[i] * 2.0f`) previously refused vectorization on AArch64 NEON and RISC-V64; analysis now keys `allow_const_splat` on fixed-width instead of ISA and the transform materializes the rodata splat through the already-generic `OP_LEA_RIP` + `OP_VLOAD` both twins. Scalable SVE/RVV loops and conditional diamonds still refuse splats. Regression `test/isa_qemu/76_vec_const_splat.c`.
 - Sprint 598: use an AArch32 double/core-word runtime boundary for `_Float16` conversion, retaining direct round-to-nearest-even and signaling-NaN handling. Fixed mixed prototypes use a single VFP lane for named half arguments and raw bits for both register and stack copies. Variadic and return placement are unchanged. Split-TU GCC coverage: `test/abi_interop/aarch32/fp16/`.
 - Sprint 599: enable auto-vectorization and SLP at -O2. `promote_locals` moves late at -O2 as at -O3 (early promotion rewrites the counter-slot shape vectorizer analysis keys on), so the -O2 pipeline is 18 passes. Cheap cost guard: a known-trip loop needs at least two vector iterations at -O2 (scalable: more than two minimum vectors); runtime trips keep the scalar-clone fallback. Runperf -O2 text shrinks (copy_loop 862->846, sieve 479->471, sum_count 1187->1163), compile time flat. Regression `test/isa_qemu/75_vec_o2_enablement.c`. Exhausts the develop 580-599 block.
 

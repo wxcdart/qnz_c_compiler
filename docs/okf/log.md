@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-15 — Sprint 601 non-x86 constant splats
+- allow_const_splat keys on fixed-width, not x86-64; NEON/RISC-V64 in-body-constant loops vectorize. Regression `test/isa_qemu/76_vec_const_splat.c`.
+
 ## 2026-12-15 — Sprint 599 vectorizer -O2 enablement
 - auto_vectorize/SLP/promote_locals_late at -O2, promote_locals O1-only; cheap cost guard (known trip >= two vector widths at -O2). Regression `test/isa_qemu/75_vec_o2_enablement.c`. Exhausts develop 580-599 block.
 

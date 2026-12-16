@@ -836,7 +836,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             all_aligned = false;
         }
         if (!vinfo->is_reduction && (is_store || is_storef)) {
-            vc.allow_const_splat = (c->tgt.isa == ISA_X86_64) && diamond_count == 0;
+            vc.allow_const_splat = !vinfo->is_scalable && diamond_count == 0;
             bool chain_ok_here = value_is_vec_chain(c, start, i, skip_mask, val, 0, &vc);
             vc.allow_const_splat = false;
             if (!chain_ok_here) chains_ok = false;

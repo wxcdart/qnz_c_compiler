@@ -22,15 +22,10 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     bool is_256 = !vinfo->is_scalable && !is_512 && (total_bytes >= 32);
     {
         int pre_defs[VEC_MAX_SPLATS];
-        int pre_n = (c->tgt.isa == ISA_X86_64)
-            ? collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, pre_defs) : 0;
-        if (c->tgt.isa != ISA_X86_64) {
-            /* constants are only splatted on x86-64: check there are none */
-            int dummy[VEC_MAX_SPLATS];
-            pre_n = collect_splat_defs(c, vinfo, vinfo->body_start_idx, vinfo->body_end_idx, dummy);
-        }
+        int pre_n = collect_splat_defs(c, vinfo, vinfo->body_start_idx,
+                                       vinfo->body_end_idx, pre_defs);
         if (pre_n != 0 && (pre_n < 0 || vinfo->is_scalable ||
-                           c->tgt.isa != ISA_X86_64 || vinfo->has_cond_select)) {
+                           vinfo->has_cond_select)) {
             ZC_VEC_REFUSE("transform: prologue peel not supported here");
             return false;
         }
@@ -271,7 +266,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     int splat_def[VEC_MAX_SPLATS];
     int splat_vec[VEC_MAX_SPLATS];
     int splat_n = 0;
-    if (!vinfo->is_scalable && c->tgt.isa == ISA_X86_64 && !vinfo->has_cond_select) {
+    if (!vinfo->is_scalable && !vinfo->has_cond_select) {
         splat_n = collect_splat_defs(c, vinfo, start_idx, end_idx, splat_def);
         if (splat_n < 0) splat_n = 0;
         for (int z = 0; z < splat_n; z++) {
