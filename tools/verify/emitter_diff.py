@@ -33,14 +33,17 @@ import argparse, concurrent.futures, glob, json, os, shutil, subprocess
 import sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, ROOT)
+from tools.verify.qemu_smoke import QemuSmokeError, qemu_env, verify_guest
+
 ZC = os.path.join(ROOT, "build", "bin", "zerocc")
 BASELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                         "emitter_diff_baseline.json")
 INC = ["-Iinclude", "-Isrc"]
 
-# Cross targets: zerocc --target value, qemu runner, and the cross gcc
-# used only to assemble the -S output (linking is zerocc's own linker,
-# so no cross libc is needed on any target, riscv32 included).
+# Cross targets: zerocc --target value, QEMU runner, and cross GCC.
+# GCC links only the freestanding smoke guest; test assembly is linked
+# with ZeroCC's own linker. No cross libc is needed, riscv32 included.
 CROSS = {
     "aarch64": dict(target="aarch64", qemu="qemu-aarch64-static",
                     asm=["aarch64-linux-gnu-gcc"]),
@@ -128,10 +131,7 @@ def one_cross(isa, src, lvl, tmp, timeout):
     gap = KNOWN_TEXT_GAPS.get(src) or KNOWN_TEXT_GAPS.get(isa + ":" + src)
     if gap:
         return "skip", "known-text-gap: " + gap
-    env = dict(os.environ)
-    if isa == "riscv64":
-        # zerocc's riscv64 vector paths emit RVV; default qemu CPU has no V
-        env.setdefault("QEMU_CPU", "rv64,v=true,vlen=128")
+    env = qemu_env(isa)
     stem = "%s_%s.O%d" % (isa, os.path.basename(src)[:-2], lvl)
     raw_exe = os.path.join(tmp, stem + ".raw")
     if run([ZC, "--target", cfg["target"], "-O%d" % lvl] + INC +
@@ -185,6 +185,17 @@ def main():
                     print("emitter_diff: missing %s (needed for %s)"
                           % (tool, isa))
                     return 2
+
+    try:
+        cross_isas = [isa for isa in dict.fromkeys(a.isa) if isa in CROSS]
+        if cross_isas:
+            with tempfile.TemporaryDirectory(prefix="emitter_qemu_smoke_") as smoke:
+                for isa in cross_isas:
+                    cfg = CROSS[isa]
+                    verify_guest(isa, cfg["asm"], cfg["qemu"], smoke, a.timeout)
+    except QemuSmokeError as exc:
+        print(f"emitter_diff: QEMU guest preflight failed: {exc}", file=sys.stderr)
+        return 2
 
     tasks = []  # (isa, file, level, baseline key)
     for isa in a.isa:

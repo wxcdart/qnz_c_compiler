@@ -28,6 +28,7 @@ from pathlib import Path
 # Make the tools package importable so we can use find_repo_root.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
+from tools.verify.qemu_smoke import QemuSmokeError, qemu_env, verify_guest
 import argparse
 import os
 import shutil
@@ -95,12 +96,8 @@ def run_exe(cfg, exe, timeout=15):
     """Run an executable under the matching QEMU; return (stdout, exit, timed_out).
     stdout is RAW BYTES (a broken emitter can emit non-UTF8, so no text decode)."""
     try:
-        env = dict(os.environ)
-        if cfg["target"] == "riscv64":
-            # zerocc's riscv64 vector paths emit RVV; the default qemu rv64 CPU has no V
-            env.setdefault("QEMU_CPU", "rv64,v=true,vlen=128")
         r = subprocess.run([cfg["qemu"], str(exe)], capture_output=True,
-                           timeout=timeout, env=env)
+                           timeout=timeout, env=qemu_env(cfg["target"]))
         return r.stdout, r.returncode, False
     except subprocess.TimeoutExpired:
         return b"", None, True
@@ -176,6 +173,15 @@ def main():
             print(f"  - {m}")
         print("\nInstall QEMU (qemu-user-static) and the per-ISA static-musl")
         print("reference via tools/setup_musl_cross.sh (see lines above) and re-run.")
+        return 2
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="isa_qemu_smoke_") as smoke:
+            for isa in dict.fromkeys(args.isas):
+                cfg = ISAS[isa]
+                verify_guest(isa, [cfg["ref"]], cfg["qemu"], smoke, args.timeout)
+    except QemuSmokeError as exc:
+        print(f"[error] QEMU guest preflight failed: {exc}", file=sys.stderr)
         return 2
 
     total = pass_ = fail = timeout = buildfail = 0

@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 626 QEMU guest preflight
+- Before either cross differential sweep, run a freestanding assembly guest through the selected emulator and CPU configuration. Abort on a failed marker or exit status; preserve genuine guest return codes and the existing differential baselines.
+
 ## 2026-12-16: Sprint 623 offline package NEON consumer
 - Stage only a static QEMU from the runner. The pinned Python consumer needs no package install or network, runs unprivileged, and keeps the complete installed-package checks.
 
