@@ -2999,3 +2999,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15: Updated `isa-backends.md`
 - Sprint 596: distinguish the one-word AArch32 homogeneous float argument's value and address forms; preserve VFP placement and cover the exact ILP32 smoke case plus GCC split-TU controls.
+
+## 2026-12-15: Updated `isa-backends.md`
+- Sprint 598: fix AArch32 binary16 conversion helper boundaries and named VFP argument placement; test fixed GCC/ZeroCC calls, exact rounding and stack overflow.

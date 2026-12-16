@@ -723,6 +723,28 @@ static double zc_extendhfdf2_bits(uint16_t h) {
     return u2d((sign << 63) | (dexp << 52) | ((uint64_t)frac << 42));
 }
 
+#if defined(__arm__)
+/* Private AAPCS32 entry points: pass the half's bits in a core register
+ * and use the ordinary double ABI at the other end. Keeping the signaling
+ * bit fixup with the 64-bit arithmetic avoids word-sized IR bitcasts. */
+uint32_t zc_a32_trunc_f16_bits(double a) {
+    uint32_t bits = zc_truncdfhf2_bits(a);
+    uint64_t x = d2u(a);
+    uint64_t frac = x & 0x000FFFFFFFFFFFFFULL;
+    if ((x & 0x7FF0000000000000ULL) == 0x7FF0000000000000ULL && frac && !(frac & DF_QNAN_BIT))
+        bits = (bits & ~0x0200u) | 1;
+    return bits;
+}
+
+double zc_a32_extend_f16_bits(uint32_t bits) {
+    uint16_t h = (uint16_t)bits;
+    double d = zc_extendhfdf2_bits(h);
+    if ((h & 0x7C00u) == 0x7C00u && (h & 0x03FFu) && !(h & 0x0200u))
+        return u2d(d2u(d) & ~DF_QNAN_BIT);
+    return d;
+}
+#endif
+
 /* Return-path helper: __truncdfhf2 must NOT construct its result by
  * loading a _Float16 union member in its own body - the compiler's
  * value model widens the load to double and narrows it back for the

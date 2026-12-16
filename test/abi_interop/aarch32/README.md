@@ -92,3 +92,17 @@ cross-compiler test of structure returns. Each run should exit zero.
 
 Re-run the hosted smoke case unchanged with
 `python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4` (80 cases).
+
+## Binary16 conversions and fixed named arguments
+
+Run the fixed mixed VFP matrix with `s=test/abi_interop/aarch32/fp16`.
+Add `-mfp16-format=ieee` to GCC's C compile command and link each pair
+with `build/lib/zero_rt_aarch32.a` after the two objects. Build the archive
+with `make build/lib/zero_rt_aarch32.a` if it is not current.
+
+The fixture separates a double-to-half cast and the widening of supplied
+binary16 bits from the mixed argument registers. It checks signed zero,
+subnormal, overflow and exact midpoint rounding, tests a half in an aligned
+hole before a double, an indirect call and an exhausted VFP register set,
+and verifies signaling-NaN payload bits across the fixed named call boundary.
+It does not test variadic or half return placement.

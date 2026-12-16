@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 598: use an AArch32 double/core-word runtime boundary for `_Float16` conversion, retaining direct round-to-nearest-even and signaling-NaN handling. Fixed mixed prototypes use a single VFP lane for named half arguments and raw bits for both register and stack copies. Variadic and return placement are unchanged. Split-TU GCC coverage: `test/abi_interop/aarch32/fp16/`.
+
 - Sprint 596: spill a one-word AArch32 homogeneous float struct directly when its expression is already in value form; load from memory only for address-form expressions. VFP lane and stack rules are unchanged. Restores deterministic ILP32 smoke seed 1, struct case 7, and adds split-TU GCC coverage in `test/abi_interop/aarch32/hfa_word/`.
 - Sprint 597: runtime-bound auto-vectorization on every fixed-width SIMD target (was x86-64 only; default AArch64 NEON and RISC-V64 runtime loops stayed scalar), with nonnegative constant counter inits and `<=` bounds; runtime mask uses the final emitted width so AVX strided/cond-select tails shrink. Regression `test/isa_qemu/74_vec_runtime_bound.c`.
 

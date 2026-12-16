@@ -393,29 +393,40 @@ static void zc_cvth2d_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) 
     ir_emit_label(c, (uint32_t)lab_skip);
 }
 
+/* The AArch32 private helpers use double and an ordinary core word;
+ * other targets keep the HFmode helper boundary. */
+static void zc_call_binary16_helper(ZeroCCCompiler *c, const char *fn, uint32_t src,
+                                    bool fp_arg, int32_t slot, uint8_t kind) {
+    zc_register_half_helper(c, fn);
+    ir_emit_call(c, fn);
+    if (ir_get_count(c) > 0) {
+        Instr *li = (Instr *)&ir_get_buffer(c)[ir_get_count(c) - 1];
+        li->temp_dest = 1;
+        li->temp_src1 = src;
+        li->temp_src2 = TEMP_NONE;
+        li->imm = 255;
+        li->cond = fp_arg;
+        li->width = 0;
+        li->call_fp_regs = fp_arg;
+    }
+    if (fp_arg) zc_note_fp_arg_helper_call(c, slot | ((int)kind << 24));
+}
+
 void zc_emit_cvtd2h(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
     if (c->tgt.isa == ISA_AARCH64) {
         ir_emit_cvtd2h(c, dst, src);
         zc_cvtd2h_snan_fixup(c, dst, src);
         return;
     }
-    zc_register_half_helper(c, "__truncdfhf2");
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
+    bool a32 = c->tgt.isa == ISA_AARCH32;
+    int32_t slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
     ir_emit_fstore(c, src, TEMP_NONE, -slot);
-    ir_emit_call(c, "__truncdfhf2");
-    if (ir_get_count(c) > 0) {
-        Instr *li = (Instr *)&ir_get_buffer(c)[ir_get_count(c) - 1];
-        li->temp_dest = 1;          /* one argument */
-        li->temp_src1 = src;
-        li->temp_src2 = TEMP_NONE;
-        li->imm = 255;              /* arg0 travels via the spill slot */
-        li->cond = 1;               /* arg0 is FP */
-        li->width = 0;
-        li->call_fp_regs = 1;          /* FP register-arg count (%al) */
+    zc_call_binary16_helper(c, a32 ? "zc_a32_trunc_f16_bits" : "__truncdfhf2",
+                            src, true, slot, a32 ? ZC_FPSLOT_F64 : 0);
+    if (a32) {
+        ir_emit_mov_reg(c, dst, VREG_0);
+        return;
     }
-    zc_note_fp_arg_helper_call(c, slot);
     /* The result is an HFmode value in the FP return register (libgcc
      * signature) - materialize the bits into an integer temp via a
      * memory round-trip, like a _Float16 call result. */
@@ -435,28 +446,15 @@ void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
         c->expr.half_value_temp = (int)dst;
         return;
     }
-    /* __extendhfdf2 takes an HFmode argument (libgcc signature): the
-     * binary16 bits travel in an FP register, so spill them into an FP
-     * argument slot exactly like a _Float16 call argument. */
-    zc_register_half_helper(c, "__extendhfdf2");
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
-    ir_emit_store(c, src, BE(c)->fp_reg, -slot);
-    ir_emit_call(c, "__extendhfdf2");
-    if (ir_get_count(c) > 0) {
-        Instr *li = (Instr *)&ir_get_buffer(c)[ir_get_count(c) - 1];
-        li->temp_dest = 1;          /* one argument */
-        li->temp_src1 = src;
-        li->temp_src2 = TEMP_NONE;
-        li->imm = 255;              /* arg0 travels via the spill slot */
-        li->cond = 1;               /* arg0 is FP */
-        li->width = 0;
-        li->call_fp_regs = 1;          /* FP register-arg count (%al) */
+    bool a32 = c->tgt.isa == ISA_AARCH32;
+    int32_t slot = 0;
+    if (!a32) {
+        slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+        ir_emit_store(c, src, BE(c)->fp_reg, -slot);
     }
-    zc_note_fp_arg_helper_call(c, slot);
+    zc_call_binary16_helper(c, a32 ? "zc_a32_extend_f16_bits" : "__extendhfdf2", src, !a32, slot, 0);
     ir_emit_fmov(c, dst, VREG_F0);
-    zc_cvth2d_snan_fixup(c, dst, src);
+    if (!a32) zc_cvth2d_snan_fixup(c, dst, src);
     c->expr.half_bits_temp = (int)src;
     c->expr.half_value_temp = (int)dst;
 }

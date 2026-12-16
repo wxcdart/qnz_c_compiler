@@ -6,7 +6,7 @@
 #include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 
-typedef enum { A32_VFP_NONE, A32_VFP_SCALAR, A32_VFP_COMPLEX, A32_VFP_OBJECT } A32VfpKind;
+typedef enum { A32_VFP_NONE, A32_VFP_SCALAR, A32_VFP_HALF, A32_VFP_COMPLEX, A32_VFP_OBJECT } A32VfpKind;
 typedef struct {
     A32VfpKind kind;
     unsigned units;     /* number of contiguous registers, not independent args */
@@ -15,8 +15,9 @@ typedef struct {
 } A32VfpShape;
 
 static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
-    if (t->is_long_double || t->is_decimal || t->is_float128 || t->is_bf16 || t->is_half)
+    if (t->is_long_double || t->is_decimal || t->is_float128 || t->is_bf16)
         return (A32VfpShape){0};
+    if (t->is_half) return t->size == 2 ? (A32VfpShape){A32_VFP_HALF, 1, 1, 1} : (A32VfpShape){0};
     if (zero_cc_type_is_complex(t)) {
         if (t->base && !t->base->is_long_double &&
             (t->base->tag == TYPE_FLOAT || t->base->tag == TYPE_DOUBLE)) {
@@ -98,6 +99,8 @@ static inline int zc_a32_vfp_spill(ZeroCCCompiler *c, A32VfpShape shape, int tem
     if (shape.kind == A32_VFP_OBJECT) {
         if (word_value) ir_emit_store(c, temp, BE(c)->fp_reg, -slot);
         else zc_a32_spill_stack_words(c, temp, slot, shape.words * shape.units);
+    } else if (shape.kind == A32_VFP_HALF) {
+        ir_emit_store(c, temp, BE(c)->fp_reg, -slot);
     } else if (shape.kind == A32_VFP_SCALAR) {
         if (shape.words == 2) ir_emit_fstore(c, temp, TEMP_NONE, -slot);
         else {
@@ -145,6 +148,15 @@ static inline int zc_a32_vfp_spill(ZeroCCCompiler *c, A32VfpShape shape, int tem
         }
     }
     return slot;
+}
+
+/* Reuse named half bits rather than widening and narrowing them again. */
+static inline int zc_call_half_bits(ZeroCCCompiler *c, int temp, bool a32_group_mode) {
+    if (a32_group_mode && c->expr.half_value_temp == temp && c->expr.half_bits_temp != TEMP_NONE)
+        return c->expr.half_bits_temp;
+    int bits = zc_alloc_temp(c);
+    zc_emit_cvtd2h(c, bits, temp);
+    return bits;
 }
 
 static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,

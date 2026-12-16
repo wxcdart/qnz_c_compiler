@@ -2919,9 +2919,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             ir_emit_cvtsi2sd(c, (uint32_t)fconv, (uint32_t)temp);
                             temp = fconv;
                         }
-                        int hbits = zc_alloc_temp(c);
-                        zc_emit_cvtd2h(c, (uint32_t)hbits, (uint32_t)temp);
-                        temp = hbits;
+                        temp = zc_call_half_bits(c, temp, a32_group_mode);
                         c->expr.is_float = 0;
                         half_bits_ready = true;
                     } else if (pt->is_bf16 && pt->size == 2) {
