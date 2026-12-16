@@ -5,7 +5,93 @@
 ZeroCC is a multi-ISA C99/C11/C23 compiler targeting x86-64, AArch64, AArch32, RISC-V 64, and RISC-V 32 with both an in-memory `W^X` JIT (`--run`) and AOT assembly/ELF backends (`-S`, `-c`, `-o`).
 
 - **Knowledge Graph Navigator**: [`docs/okf/index.md`](./okf/index.md)
-- **Full Changelog**: [`docs/CHANGELOG.md`](./CHANGELOG.md) — per-sprint entries through Sprint 289
+- **Full Changelog**: [`docs/CHANGELOG.md`](./CHANGELOG.md) — per-sprint entries, current through the latest landed sprint
+- **In-flight claims**: [`IN-FLIGHT.md`](../IN-FLIGHT.md) — the shared sprint registry; this plan is the board, not the claim list
+
+## Current board (2026-12-16, Sprint 633)
+
+This section records where the project stands and which items are
+decisions versus open menu choices. It makes no new commitments:
+anything under "Menu" needs an explicit maintainer pick before it is
+claimed in `IN-FLIGHT.md`.
+
+### Landed recently
+
+- **SIMD tranches**: NEON (Sprint 567), SVE core math (578/580), and
+  RVV LMUL/masking/widening/narrowing (582) landed with their
+  exclusions recorded in the OKF bundle.
+- **Auto-vectorizer tranches**: runtime-bound loops on every
+  fixed-width target (597), `-O2` enablement with cost guard (599),
+  non-x86 constant splats (601), single-load loops (603), stencil
+  negative-offset and `i<n-1` bounds (606), store-constant and
+  diamond splats (616), mixed element widths and integer div/mod
+  shapes (619; strided access already vectorized, regression added),
+  and outer-loop collapse with an emitted-width cost model (624).
+  Shapes that stay refused are recorded with evidence in
+  `docs/okf/optimization-passes.md` (for example narrow-store
+  remainder clones, general fixed-width integer div/mod by constant,
+  scalable splats, runtime outer bounds).
+- **Nightly heavy tier green**: the scheduled full c-torture sweep
+  against the checked-in baseline plus rotating-seed differential and
+  ILP32 fuzz (`.github/workflows/nightly.yml`) completed success on
+  Sprint 627's tree after repeated failures on the pre-existing
+  torture/fuzz set. The torture regressions that opened that red are
+  closed; the baseline ratchet discipline is unchanged.
+- **M1 textual IR, slices 1–2**: `zir 1.0` specification and the
+  68-op hosted registry (630, `docs/ir_text_format.md`), then the
+  canonical printer over the hosted module model (631). No loader or
+  backend entry yet; the loader slice is next in the M1 sequence.
+
+### Decisions (standing)
+
+- **Production direction**: ZeroCC is a production compiler; the
+  Python frontend lowers to IR text and the C kernel optimizes and
+  generates code. No full Python port.
+- **M1 frame model**: the loader synthesizes parameter saves/loads,
+  frame slots, the call-argument stream, and the return convention
+  from declared signatures; producer text never names frame offsets.
+  `!noalias`/`!drop`/`!loc` metadata syntax is reserved now, consumed
+  by later milestones.
+- **Opcode stability contract**: opcode names are frozen by the
+  append-only baseline (`tools/verify/opcode_names_baseline.txt`) —
+  names are never removed, renamed, or reused; enum numbers are not
+  part of the textual format. New opcodes append (520 → 523 in Sprint
+  619) with a signature row and registry entry where hosted;
+  changing an existing opcode's meaning is a breaking change, adding
+  one is not. `zir` versioning is major-reject / minor-additive.
+- **zero_rt libm held**: a full libm for `zero_rt` was decided in
+  principle and audited (vendored musl favored), then explicitly
+  held. It resumes only on a maintainer pick, and the accuracy bar
+  (correctly-rounded versus bounded-ulp) is still undecided.
+- **32-bit targets parked**: AArch32/RV32 stay as they are as long as
+  work there does not hurt the 64-bit targets; known 32-bit residuals
+  are fixed opportunistically when a gate exposes them, not as a
+  dedicated program.
+- **Gate list**: develop landings run clean build, `make test`,
+  `make test-driver`, style, and OKF lint at minimum, plus the
+  change-class gates in `AGENTS.md` §6 (optimizer: `test-opt`;
+  vectorizer: `test-simd`; emitters: isa-qemu and emitter-diff;
+  opcode/registry: `test-opcode-table`). `make test-driver` joined
+  the standing list after Sprint 603 reached main red on the driver
+  shape gate that the develop chain had not run.
+
+### Menu (no commitment until picked)
+
+- **M1 slices 3–7**: loader parser + verifier integration (negative
+  corpus, parser fuzz), backend entry with frame/symbol synthesis,
+  round-trip + parity gate, Python bindings generated from the
+  registry, hardening. Sequenced in `docs/ir_text_format.md` §11.
+- **Windows/macOS execution**: PE/COFF and Mach-O writers exist and
+  are structurally validated, and the foreign loader executes both
+  image kinds on a Linux host; native execution on Windows and
+  macOS hardware/CI is still unverified.
+- **zero_rt libm**: held (see Decisions); resuming needs the
+  accuracy-bar decision first.
+- **Vectorizer residuals**: refused shapes recorded in the OKF
+  bundle; each is its own scoped tranche if picked.
+- **Hermetic toolchain stream 7** below: partly done; remaining
+  items (32-bit no-toolchain gate, scorecard rows) are menu items,
+  not scheduled work.
 
 ## ✅ Completed Features (summary)
 
@@ -19,7 +105,7 @@ ZeroCC is feature-complete for a freestanding C99/C11/C23 compiler with GNU exte
 - GNU extensions: statement expressions, labels-as-values/computed goto, nested functions + trampolines, K&R definitions, `__builtin_*`, `__attribute__((aligned/section/alias/vector_size/ms_abi/sysv_abi))`, asm labels, digit separators
 
 ### IR, optimization & codegen
-- 520-opcode flat `Instr` IR (non-SSA, lazy versioned CFG + dominators), call args and inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL` (side tables removed)
+- 523-opcode flat `Instr` IR (non-SSA, lazy versioned CFG + dominators), call args and inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL` (side tables removed); opcode names frozen append-only (see Current board)
 - `-O0`…`-O3` (default `-O1`): constant folding, DCE, copy propagation, mem2reg, CSE, GVN (TBAA), SCCP, LICM, branchless, strength reduction, branch simplify, loop unroll (full + partial w/ remainder peel), auto-vectorize, small-function inlining
 - `-flto`: cross-TU inlining, IPCP, global constant propagation, dead branch/function/global elimination
 - SIMD auto-vectorization & vendor intrinsics: SSE2/SSE4.1, AVX2, AVX-512 (F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16, incl. scalar `_sh` EVEX, complex, conversions, compares, embedded rounding), NEON, SVE/SVE2, RVV 1.0; SysV `__m128`/`__m256`/`__m512` pass/return + stack-overflow + `va_arg` (16/32/64B), size-aligned vector frames, per-function `vzeroupper`; `<immintrin.h>`, `<arm_neon.h>`
@@ -69,6 +155,8 @@ Exact per-case counts ratchet in baseline files (`test/*/baseline.json`); status
 | ABI interop (zerocc.o ↔ gcc.o) | `make test-abi-interop` | ✅ Pass |
 | Loop unroll verifier | `make test-loop-unroll` | ✅ Pass |
 | Type-tag verifier (I1–I10) | `tools/verify/type_tag_verifier.py --verify-all` | ✅ Pass |
+| Opcode table + hosted registry | `make test-opcode-table` | ✅ Pass |
+| Nightly heavy tier (full c-torture vs baseline + rotating fuzz) | `.github/workflows/nightly.yml` | ✅ Green on Sprint 627 tree |
 | C style checker | `tools/verify/style_check.py` | ✅ Pass |
 | OKF graph lint | `tools/okf/okf.py lint` | ✅ Pass |
 
@@ -91,17 +179,25 @@ See [`docs/okf/architecture-pipeline.md`](./okf/architecture-pipeline.md), [`doc
 
 ## 🚀 Future Roadmap
 
-Remaining active work streams (architectural detail in `docs/okf/`):
+Menu items, not commitments (see Current board; architectural detail
+in `docs/okf/`). Picked items are claimed in `IN-FLIGHT.md` before work
+starts.
 
-1. **Advanced optimizer**: tail-call optimization, ADCE, SROA/DSE, loop unswitching/peeling/fusion refinements
-2. **SIMD vendor intrinsics & wider vectors**: `<arm_neon.h>` / RVV parity, remaining SVE builtins and remaining AVX-512 / half-float gaps. SVE status: predicate-register operand roles are verified (Sprint 312), the aarch64 SVE emitters honor `pd`/`pg` (313), the pass pipeline is resolved per opt level and ISA (314), predicates can spill (315), cmp encodings and predicate logic builtins are fixed or added (316, 317), and the auto-vectorizer's scalable path has a qemu corpus plus a short-trip cost model (318 to 320, `make test-sve-qemu`):
-   - Extended vector register file (`zmm16–zmm31` / `ymm16–ymm31` / `xmm16–xmm31`) in the register allocator (`EVEX.R'`/`V'`/`X`)
-   - Remaining AVX-512 / half-float details: `vpermt2b` and `__bf16` scalar type
-3. **Cross-platform portability**: Windows PE/COFF & macOS Mach-O backends are complete; continued hardening of the Linux-host verification harness
-4. **GPU compute**: standalone `zero_gpu` repository (PTX & SPIR-V), driven by ZeroCC host binaries via GPU runtime APIs (`libcuda.so`, `libvulkan.so`, `libOpenCL.so`)
-5. **Toolchain independence burn-down**: flip x86-64 default to `--zerocc-link`, pin the reference gcc oracle as a build artifact, complete the remaining `zero_san` phases only if the goal shifts to a production toolchain
-6. **Type system hardening**: prototype unification, type tags on the IR `Instr` stream (see OKF `frontend-and-types.md`)
-7. **Developer ergonomics & hermetic toolchain** (expands item 5): see the detailed task list below
+1. **M1 textual IR completion**: loader, backend entry, round-trip
+   parity, generated Python bindings, hardening (slices 3–7).
+2. **Advanced optimizer**: ADCE, SROA/DSE, loop
+   unswitching/peeling/fusion refinements; vectorizer refused shapes
+   recorded in `docs/okf/optimization-passes.md`.
+3. **SIMD vendor intrinsics & wider vectors**: remaining SVE/RVV/NEON
+   families and AVX-512 gaps as recorded per-tranche in the OKF
+   bundle (NEON 567, SVE 578/580, RVV 582 landed with exclusions).
+4. **Cross-platform portability**: Windows PE/COFF & macOS Mach-O
+   writers are complete and Linux-host verified; native Windows/macOS
+   execution remains unverified.
+5. **GPU compute**: standalone `zero_gpu` repository (PTX & SPIR-V), driven by ZeroCC host binaries via GPU runtime APIs (`libcuda.so`, `libvulkan.so`, `libOpenCL.so`)
+6. **Toolchain independence burn-down**: flip x86-64 default to `--zerocc-link`, pin the reference gcc oracle as a build artifact, complete the remaining `zero_san` phases only if the goal shifts to a production toolchain
+7. **Type system hardening**: prototype unification, type tags on the IR `Instr` stream (see OKF `frontend-and-types.md`)
+8. **Developer ergonomics & hermetic toolchain** (expands item 6): see the detailed task list below
 
 ### Roadmap Stream 7 — Developer Ergonomics & Hermetic Toolchain
 
@@ -218,7 +314,8 @@ Audit method: (1) compiled the whole `test/jit` corpus with zerocc at `-O0`/`-O2
 - **ELF shared-library output**: own linker produces static `ET_EXEC` only; no `ET_DYN` (PE `.dll` and Mach-O `.dylib` writers exist; runtime `dlopen` works via `dynlink.c`)
 - **Linker script grammar subset**: `MEMORY`, `ENTRY`, `SECTIONS` placement, `PROVIDE`/`PROVIDE_HIDDEN`, boundary symbols; no GNU `ld` `PHDRS`, overlays, input-section sorting, or wildcards
 - **Object formats**: ELF64/ELF32 natively; PE/COFF and Mach-O via dedicated writers (not yet in ZeroCC's own generic linker)
-- **zero_rt surface**: freestanding runtime only; heavyweight POSIX APIs (signals, locale, BSD sockets, robust thread attributes) require host musl libc
+- **zero_rt surface**: freestanding runtime only, no libm (held, see Current board); heavyweight POSIX APIs (signals, locale, BSD sockets, robust thread attributes) require host musl libc
+- **Windows/macOS native execution**: PE/COFF and Mach-O output is structurally validated and executed via the Linux foreign loader; running on native Windows/macOS is unverified
 - **Non-SSA linear IR**: flat `Instr` array with lazy CFG/dominators — SCCP (Sprint 237) and PRE (Sprint 226) are implemented, but full SSA-dependent global transformations are not; conservative inlining/unrolling filters apply
 
 ## License

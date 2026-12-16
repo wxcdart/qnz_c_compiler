@@ -3093,3 +3093,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Updated `ir-text-format.md`
 - Sprint 631: M1 slice 2 canonical zir printer landed
+
+## 2026-12-16 — Development plan board update
+- Sprint 633: `docs/ZEROCC_Development_Plan.md` refreshed to the current board (vectorizer tranches through 624, nightly green, M1 slices 1-2 with loader next, held libm, Windows/macOS native execution open, parked 32-bit, test-driver in standing gates, opcode stability contract); decisions separated from menu, no new commitments.
