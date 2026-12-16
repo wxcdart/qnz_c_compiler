@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 629: emit RV32 symbolic data references as `.long` in `-S` output, matching raw `R_RISCV_32` relocations and preserving adjacent fields. Keep integer label-difference widths unchanged. Split-TU GNU regression: `test/abi_interop/riscv32/data_reloc/`.
 - Sprint 628: pass explicit `-nostdlib` requests through the generated RV32 musl wrapper as ELF32, so the freestanding QEMU probe builds in CI. Ordinary musl C compilation and startup files are unchanged.
 
 - Sprint 627: limit the ILP32 job's apt commands to signed Ubuntu sources so failures from unrelated runner feeds do not block the cross tests. Dependencies and gate coverage are unchanged.

@@ -62,7 +62,7 @@ JIT memory layout is `[text][rodata]` on the code page (made RX after copy) and 
 - **Kind 0** (rodata): `R_X86_64_64` at `.data + data_patch_offset` against the `.rodata` section symbol with addend `rodata_offset`.
 - **Kind 1** (`&global`): `R_X86_64_64` against the target global's `STT_OBJECT` symbol (value = its `data_offset`), addend 0.
 - The ELF writer supports **multiple relocation sections**: `elf_writer_add_relocation(ctx, section_idx, ...)` records the target section per entry; at write time entries are grouped into one `.rela.<sec>` section per distinct target (`.rela..text`, `.rela..data`, ...), each with `sh_info` = its target section index. The section-index convention is ELF 1-based over `ctx->sections[]` (index 0 is the null section).
-- The `-S` path emits `.data` and symbolic relocation directives. For AArch32 function pointers (kind 3), Sprint 620 emits `.long symbol` and advances four bytes, matching `R_ARM_ABS32` in raw ELF. Remaining bytes are emitted at their existing offsets. Other relocation kinds and targets are unchanged.
+- The `-S` path emits `.data` and symbolic relocation directives. For AArch32 function pointers (kind 3), Sprint 620 emits `.long symbol` and advances four bytes, matching `R_ARM_ABS32` in raw ELF. Remaining bytes are emitted at their existing offsets. Sprint 629 uses `.long` for absolute RV32 references, matching `R_RISCV_32`. That consumes only the relocated word, keeping adjacent data intact. Integer label differences retain their recorded widths.
 
 ## Companion Conventions
 

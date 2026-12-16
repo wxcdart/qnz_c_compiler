@@ -9,6 +9,18 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 
+static inline size_t zc_asm_data_reloc_size(const ZeroCCCompiler *comp,
+                                           const ZeroCCDataReloc *reloc) {
+    /* A difference of two labels is an integer, not an absolute address. */
+    if (reloc->target_kind == 6) return reloc->rodata_offset == 4 ? 4 : 8;
+    /* Match R_RISCV_32 on RV32 and preserve the AArch32 function-address case. */
+    if (comp->tgt.isa == ISA_RISCV32 ||
+        (comp->tgt.isa == ISA_AARCH32 && reloc->target_kind == 3)) {
+        return (size_t)zc_target_ptr_size(comp);
+    }
+    return 8;
+}
+
 static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
     if (!comp->asm_st.out) return;
 
@@ -106,16 +118,11 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                     }
                 }
 
-                size_t rel_sz = (matching_reloc && matching_reloc->target_kind == 6 && matching_reloc->rodata_offset == 4) ? 4 : 8;
-                /* AArch32 raw ELF uses R_ARM_ABS32 for function addresses.
-                 * Consume only the relocated bytes, not any following padding. */
-                if (matching_reloc && matching_reloc->target_kind == 3 &&
-                    comp->tgt.isa == ISA_AARCH32) {
-                    rel_sz = (size_t)zc_target_ptr_size(comp);
-                }
+                size_t rel_sz = matching_reloc ? zc_asm_data_reloc_size(comp, matching_reloc) : 0;
                 if (matching_reloc && byte_pos + rel_sz <= var_end) {
+                    const char *directive = rel_sz == 4 ? ".long" : ".quad";
                     if (matching_reloc->target_kind == 0) {
-                        fprintf(comp->asm_st.out, "\t.quad\t.Lrodata+%zu\n",
+                        fprintf(comp->asm_st.out, "\t%s\t.Lrodata+%zu\n", directive,
                                 matching_reloc->rodata_offset + matching_reloc->target_data_offset);
                     } else if (matching_reloc->target_kind == 1 &&
                                matching_reloc->target_global_idx >= 0 &&
@@ -130,39 +137,33 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                                        matching_reloc->target_data_offset -
                                        comp->syms.global_vars[matching_reloc->target_global_idx].data_offset;
                         if (extra > 0)
-                            fprintf(comp->asm_st.out, "\t.quad\t%s+%zu\n", tgt_name, extra);
+                            fprintf(comp->asm_st.out, "\t%s\t%s+%zu\n", directive, tgt_name, extra);
                         else
-                            fprintf(comp->asm_st.out, "\t.quad\t%s\n", tgt_name);
+                            fprintf(comp->asm_st.out, "\t%s\t%s\n", directive, tgt_name);
                     } else if (matching_reloc->target_kind == 2 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* External symbol (undefined in this TU). */
-                        fprintf(comp->asm_st.out, "\t.quad\t%s\n",
+                        fprintf(comp->asm_st.out, "\t%s\t%s\n", directive,
                                 matching_reloc->target_extern_name);
                     } else if (matching_reloc->target_kind == 3 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* Function symbol - a function pointer initializer
                          * (`int (*fp)(void) = foo;` / `{&f}`) needs a
                          * reloc against the function, not a literal 0. */
-                        fprintf(comp->asm_st.out, "\t%s\t%s\n",
-                                rel_sz == 4 ? ".long" : ".quad",
+                        fprintf(comp->asm_st.out, "\t%s\t%s\n", directive,
                                 matching_reloc->target_extern_name);
                     } else if (matching_reloc->target_kind == 5 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* Code label symbol (&&label) */
-                        fprintf(comp->asm_st.out, "\t.quad\t%s\n",
+                        fprintf(comp->asm_st.out, "\t%s\t%s\n", directive,
                                 matching_reloc->target_extern_name);
                     } else if (matching_reloc->target_kind == 6 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* Code label difference (.L1 - .L2) */
-                        if (rel_sz == 4) {
-                            fprintf(comp->asm_st.out, "\t.long\t%s\n",
-                                    matching_reloc->target_extern_name);
-                        } else {
-                            fprintf(comp->asm_st.out, "\t.quad\t%s\n",
-                                    matching_reloc->target_extern_name);
-                        }
+                        fprintf(comp->asm_st.out, "\t%s\t%s\n", directive,
+                                matching_reloc->target_extern_name);
                     } else {
-                        fprintf(comp->asm_st.out, "\t.quad\t0\n");
+                        fprintf(comp->asm_st.out, "\t%s\t0\n", directive);
                     }
                     byte_pos += rel_sz;
                 } else if (byte_pos < data_len) {
@@ -189,10 +190,11 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                         break;
                     }
                 }
-                if (mr4 && b + 8 <= data_len) {
-                    fprintf(comp->asm_st.out, "\t.quad\t.Lzc_data_start+%zu\n",
-                            mr4->target_data_offset);
-                    b += 7;
+                size_t rel_sz = mr4 ? zc_asm_data_reloc_size(comp, mr4) : 0;
+                if (mr4 && b + rel_sz <= data_len) {
+                    fprintf(comp->asm_st.out, "\t%s\t.Lzc_data_start+%zu\n",
+                            rel_sz == 4 ? ".long" : ".quad", mr4->target_data_offset);
+                    b += rel_sz - 1;
                     continue;
                 }
                 fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", data_buf[b]);

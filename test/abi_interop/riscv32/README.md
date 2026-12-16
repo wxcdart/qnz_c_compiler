@@ -17,3 +17,15 @@ not caller-side compound literal lowering.
 named-object control, a direct two-word literal, a five-byte literal,
 register/stack split and full stack placement. An initializer with a
 side effect also checks that the caller evaluates it exactly once.
+
+## Symbolic data relocations in text assembly
+
+Run `sh test/abi_interop/riscv32/data_reloc/run.sh` from the repo root.
+Set `CROSS_CC`, `CROSS_READELF`, `QEMU`, or `ZEROCC` to override the
+default tools. At `-O0` through `-O3`, a GCC-built caller reads a string
+plus an offset, an array element, an external data symbol and an
+external function pointer. Each pointer shares a record with a nonzero
+tag that must survive linking. The runner requires `R_RISCV_32` for
+all four pointer slots and compares GCC, ZeroCC raw and GNU-assembled
+ZeroCC text. Separate label-difference controls preserve both integer
+widths.

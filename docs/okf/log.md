@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 629 RV32 symbolic data relocation width
+- Emit one 32-bit word per symbolic pointer relocation in RV32 text output. Keep offsets, following bytes, raw ELF and label-difference widths as before.
+
 ## 2026-12-16: Sprint 628 freestanding RV32 smoke link
 - The generated CI RV32 wrapper dispatches explicit `-nostdlib` requests directly to its GNU driver in ELF32 mode, while retaining the normal musl C/CRT link path. This lets the existing startup guard run unchanged.
 

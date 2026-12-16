@@ -9,7 +9,6 @@ At each optimization level from `-O0` to `-O3`, the all-GCC control
 must pass. Then each mixed build has one GCC object and one ZeroCC
 object, with roles swapped for the second build. The caller checks
 record size, the adjacent scalar's offset and value, the typedef
-control, and the initialized pointers' indirect calls. AArch32 runs
-both raw and text; RV32 uses raw ELF for this symbolic-initializer
-check. `test/isa_qemu/81_fnptr_member_layout.c` checks raw and text
+control, and the initialized pointers' indirect calls. Both targets run
+raw ELF and GNU-assembled text. `test/isa_qemu/81_fnptr_member_layout.c` checks raw and text
 record layout without symbolic data relocations on every ISA.

@@ -19,15 +19,12 @@ for opt in 0 1 2 3; do
     for unit in caller definitions; do
         "$cc" -O"$opt" -c "$src/$unit.c" -o "$work/$unit-gcc.o"
         "$zc" --target "$target" -O"$opt" -c "$src/$unit.c" -o "$work/$unit-raw.o"
-        if [ "$target" = aarch32 ]; then
-            "$zc" --target "$target" -O"$opt" -S "$src/$unit.c" -o "$work/$unit.s"
-            "$cc" -c "$work/$unit.s" -o "$work/$unit-text.o"
-        fi
+        "$zc" --target "$target" -O"$opt" -S "$src/$unit.c" -o "$work/$unit.s"
+        "$cc" -c "$work/$unit.s" -o "$work/$unit-text.o"
     done
     "$cc" -static "$work/caller-gcc.o" "$work/definitions-gcc.o" -o "$work/control"
     "$qemu" "$work/control"
-    if [ "$target" = aarch32 ]; then set -- raw text; else set -- raw; fi
-    for mode do
+    for mode in raw text; do
         "$cc" -static "$work/caller-gcc.o" "$work/definitions-$mode.o" -o "$work/gcc-caller"
         "$qemu" "$work/gcc-caller"
         echo "PASS $target -O$opt $mode definitions"
