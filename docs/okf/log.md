@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 610 SVE 32-bit while emulation
+- Up-counting W-operand `svwhilelt`/`svwhilele` now truncate each emulated increment to 32 bits, interpret it with the selected signedness, and stop after the first failed comparison. With an inclusive maximum bound, the comparison never fails, even after wrap. Signed and unsigned boundary controls run against GCC at `-O0` and native SVE; 64-bit and descending forms are unchanged.
+
 ## 2026-12-16: Sprint 609 SVE emulated floating min/max reduction
 - Emulate f32/f64 FMINV/FMAXV using native adjacent-pair order and raw bits: signaling NaNs take priority within a pair and are quieted, quiet payloads are preserved, and `-0` sorts below `+0`. Masked lanes use the infinity identity. This covers returned bits under default FP controls, not host FP exception flags or non-default FPCR modes. Native SVE is unchanged.
 

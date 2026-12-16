@@ -442,11 +442,20 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int res = zc_alloc_temp(c);
         int max_lanes = 64 / (1 << esz);
         ir_emit_mov_imm(c, res, 0);
+        /* Up-counting W forms wrap at 32 bits and stop at the first false
+         * comparison, even if a later lane would compare true after wrap. */
+        bool prefix_w = opw == 2 && (kind == 0 || kind == 1 || kind == 4 || kind == 5);
+        int word_mask = prefix_w && kind >= 4 ? zc_sve_imm(c, UINT32_MAX) : TEMP_NONE;
+        uint16_t l_done = prefix_w ? (uint16_t)c->ir.next_label++ : 0;
         for (int i = 0; i < max_lanes; i++) {
             int t_i = zc_alloc_temp(c);
             ir_emit_mov_imm(c, t_i, i);
             int sum_t = zc_alloc_temp(c);
             ir_emit_add(c, sum_t, t1, t_i);
+            if (prefix_w) {
+                if (kind >= 4) ir_emit_and(c, sum_t, sum_t, word_mask);
+                else sum_t = zc_sve_lane_sext(c, sum_t, 2);
+            }
             ir_emit_cmp(c, sum_t, t2);
             int cc = (kind == 0) ? CC_LT : (kind == 1) ? CC_LE :
                      (kind == 2) ? CC_GT : (kind == 3) ? CC_GE :
@@ -454,13 +463,14 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                      (kind == 6) ? CC_FLT_GT : CC_FLT_GE;
             int c_res = zc_alloc_temp(c);
             ir_emit_cond_set(c, c_res, cc);
-            uint16_t l_skip = (uint16_t)c->ir.next_label++;
+            uint16_t l_skip = prefix_w ? l_done : (uint16_t)c->ir.next_label++;
             ir_emit_je(c, (uint32_t)c_res, l_skip);
             int bit_val = zc_alloc_temp(c);
             ir_emit_mov_imm(c, bit_val, (int64_t)(1ULL << i));
             ir_emit_or(c, res, res, bit_val);
-            ir_emit_label(c, l_skip);
+            if (!prefix_w) ir_emit_label(c, l_skip);
         }
+        if (prefix_w) ir_emit_label(c, l_done);
         *out_temp = res;
         return true;
     }

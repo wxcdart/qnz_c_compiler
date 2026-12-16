@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 610: in SVE emulation, up-counting 32-bit `svwhilelt`/`svwhilele` wrap their operands at 32 bits and stop setting lanes after the first failed comparison. Covers signed and unsigned maximum bounds. Hardware emitters and other `svwhile` forms are unchanged. Regression: `test/sve_qemu/sve_while_wrap.c`.
 - Sprint 609: make SVE emulated float min/max reductions propagate NaNs and order signed zeros like native SVE with default FP controls. Preserve quiet payloads and quiet signaling inputs using the native pairwise reduction order. Regression: `test/sve_qemu/sve_minmax_nan.c`.
 - Sprint 608: recognize Linux `avx512_fp16` in the stock ABI interop runner as well as `avx512fp16`. FP16-capable hosts run `s21_float16`; unsupported hosts still report a counted skip. No compiler or ABI change.
 - Sprint 607: pass the high word of a small RV32 struct compound literal from its initialized backing object, rather than from the unused secondary value register. Covers register, split register/stack and stack placements; leaves other targets and named-object arguments unchanged. Split-TU GCC coverage: `test/abi_interop/riscv32/compound_literal/`.
