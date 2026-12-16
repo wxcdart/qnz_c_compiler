@@ -13,7 +13,7 @@ status: active
 # Textual IR Format (`zir`) & Hosted Registry
 
 M1 (Python frontend lowers to IR text; loader + verifier are the trust
-boundary) slices 1–3 landed Sprints 630–631 and 634: specification,
+boundary) slices 1–4 landed Sprints 630–631, 634, and 636: specification,
 registry, canonical printer (`zc_zir_print_module` over the hosted
 module model in `src/zero_cc/ir/zir_print.h`, golden corpus
 `test/unit/zir_print_test.c` covering all 59 producer ops), and loader
@@ -23,7 +23,17 @@ storage, enforces exactness and call/return class checks, rejects
 loader-internal opcodes/unknown metadata, and verifies each function
 with `zc_ir_verify` HOSTED_V1 on a synthesized stream. Golden corpus
 round-trips byte-identically; negative corpus + mutation fuzz in
-`test/unit/zir_load_test.c`. No backend entry yet (slice 4). Normative spec: `docs/ir_text_format.md`.
+`test/unit/zir_load_test.c`. Backend entry (`zc_zir_compile_module`,
+`src/zero_cc/ir/zir_backend.c`): registers globals/rodata/externs/
+functions, synthesizes parameter saves, call streams (int-stream
+first, caller-stack positions in signature order, RISC-V64 named-FP
+overflow into the integer stream), and return staging, then emits
+through the shared backend tail extracted from C lowering
+(`zero_cc_backend_emit_ir`). Driver: `zerocc file.zir -c|-S|-o exe`,
+64-bit targets only; JIT/`-E`/LTO/PE/Mach-O/sanitizers reject `.zir`
+with a diagnostic. Rodata blobs are `is_rodata` globals whose symbol
+lands in `.rodata`. Fixtures `test/driver/fib.zir`/`mixed.zir` execute
+under `make test-driver`. Normative spec: `docs/ir_text_format.md`.
 Machine-readable table: `tools/verify/hosted_ir_registry.tsv`, checked by
 `tools/verify/hosted_ir_registry_check.py` against
 `tools/verify/hosted_v1_ops.txt` and `ir_opcode_sig.h` in
@@ -56,7 +66,6 @@ Machine-readable table: `tools/verify/hosted_ir_registry.tsv`, checked by
 
 ## Remaining M1 slices
 
-Backend entry with frame/symbol
-synthesis → round-trip + parity acceptance gate → Python bindings
+Round-trip + parity acceptance gate → Python bindings
 generated from the registry → hardening (operand-class/call checks,
 version-compat fixture). See `docs/ir_text_format.md` §11.

@@ -1,0 +1,44 @@
+zir 1.0
+module "fib"
+extern @puts : fn(ptr) -> i32
+rodata @msg : bytes = "fib(20) = 6765" align 1
+global @counter : i64 = 6765
+
+func @fib(i64 %n) -> i64 {
+entry:
+  CMP_ZERO %n
+  %c = COND_SET lt
+  JNE %c, base
+  %one = MOV_IMM 1
+  %d = SUB %n, %one
+  CMP_ZERO %d
+  %c = COND_SET le
+  JNE %c, base
+  %a = SUB %n, %one
+  %x = CALL @fib(%a)
+  %two = MOV_IMM 2
+  %b = SUB %n, %two
+  %y = CALL @fib(%b)
+  %r = ADD %x, %y
+  RET %r
+base:
+  RET %n
+}
+
+func @main() -> i32 {
+entry:
+  %n = MOV_IMM 20
+  %r = CALL @fib(%n)
+  %want = MOV_GLOBAL @counter
+  %bad = SUB %r, %want
+  CMP_ZERO %bad
+  %c = COND_SET eq
+  JNE %c, good
+  %one = MOV_IMM 1
+  RET %one
+good:
+  %p = LEA_RIP @msg
+  %ignored = CALL @puts(%p)
+  %z = MOV_IMM 0
+  RET %z
+}

@@ -55,7 +55,8 @@ bool zc_ast_const_eval(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                        ASTRef ref, int64_t *out);
 
 void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset);
-
+void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t fn_idx, bool is_ms_fn, const ISACallingConvention *orig_conv); /* Sprint 636 */
+void zero_cc_reset_func_state(ZeroCCCompiler *c, size_t fn_idx);
 /* C99 6.3.1.5: integer -> floating conversion. cvtsi2sd reads 64-bit
  * *unsigned* sources (unsigned long / pointers) as signed, so values with
  * the high bit set come out as (v - 2^64); the u64-aware path computes

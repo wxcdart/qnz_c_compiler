@@ -1,22 +1,38 @@
 # ZeroCC Textual IR Format (`zir`) — Specification
 
-Status: **M1 slices 1–2 (Sprints 630–631): specification, opcode registry,
-and canonical printer.** No loader or backend entry exists yet; they are
-M1 slices 3–4. The printer (`src/zero_cc/ir/zir_print.c`,
-`zc_zir_print_module`) renders the hosted module model defined in
-`zir_print.h` — the model the loader will build — in canonical form:
-`zir 1.0` header, declarations in model order separated by blank lines,
-labels `L<idx>`, temps `%t<id>` (parameters under their declared names),
-width operand omitted for `w64`, FP immediates and initializers in exact
-`f64:0x...`/`f32:0x...` bit form, rodata bytes C-escaped, `!noalias` /
-`!loc` metadata from the alias group and source position. It refuses
-streams with no producer text form (loader-internal or non-hosted
-opcodes, broken CMP/COND_SET adjacency, non-in-place ADD_IMM/SUB_IMM,
-call argument-stream mismatch, out-of-range width/cond) instead of
-printing text the loader would reject. Golden corpus:
-`test/unit/zir_print_test.c`, covering every producer opcode; the
-registry checker fails if a producer op is missing from printer or
-corpus.
+Status: **M1 slices 1–4 (Sprints 630–631, 634, 636): specification,
+opcode registry, canonical printer, loader, and backend entry.**
+`zerocc file.zir -c|-S|-o exe` loads a module (`zc_zir_load_text`) and
+compiles it through `zc_zir_compile_module`
+(`src/zero_cc/ir/zir_backend.c`), which registers globals/rodata/
+externs/functions, synthesizes parameter saves, call-argument streams,
+and the return convention from the declared signatures, and emits each
+function through the shared backend tail (`zero_cc_backend_emit_ir`,
+extracted from C lowering in Sprint 636). 64-bit targets only in this
+slice (x86-64, AArch64, RISC-V64); AArch32/RISC-V32, JIT (`--run`),
+`-E`, `-flto`, PE/Mach-O, sanitizers, stack protector, and profiling
+reject `.zir` input with a diagnostic. Producer `MOV_GLOBAL @g` loads
+the 64-bit word at `@g`; `LEA_RIP @name` is the address of the named
+symbol; `FMOV_IMM` carries exact binary64 bits, interned in `.rodata`
+by the backend; `f32` temps hold doubles rounded to binary32, so
+producer `CVTSD2SS` rounds (and widens back) and `CVTSS2SD` is a move.
+The printer (`src/zero_cc/ir/zir_print.c`, `zc_zir_print_module`)
+renders the hosted module model defined in `zir_print.h` in canonical
+form: `zir 1.0` header, declarations in model order separated by blank
+lines, labels `L<idx>`, temps `%t<id>` (parameters under their declared
+names), width operand omitted for `w64`, FP immediates and
+initializers in exact `f64:0x...`/`f32:0x...` bit form, rodata bytes
+C-escaped, `!noalias` / `!loc` metadata from the alias group and
+source position. It refuses streams with no producer text form
+(loader-internal or non-hosted opcodes, broken CMP/COND_SET adjacency,
+non-in-place ADD_IMM/SUB_IMM, call argument-stream mismatch,
+out-of-range width/cond) instead of printing text the loader would
+reject. Golden corpus: `test/unit/zir_print_test.c`, covering every
+producer opcode; the registry checker fails if a producer op is
+missing from printer or corpus. Execution fixtures:
+`test/driver/fib.zir` and `test/driver/mixed.zir` (stack arguments in
+both streams, f32 parameter/argument, private symbols), run by
+`make test-driver`.
 Nothing in this document is a stability promise until the M1 acceptance
 gate (round-trip + execution parity) passes. The machine-readable opcode
 table is `tools/verify/hosted_ir_registry.tsv`, kept consistent with

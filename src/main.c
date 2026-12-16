@@ -22,6 +22,7 @@
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/ir/ir_arena.h"
+#include "zero_cc/ir/zir_backend.h"
 #include "zero_cc/jit/elf_writer.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/parser/decl_struct.h"  /* zero_cc_parse_struct_body (Sprint 114: was transitive via compile.h) */
@@ -590,7 +591,13 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     return comp;
 }
 
+static bool is_zir_input /* Sprint 636: .zir via loader+backend in compile_object_single */(const char *in) { size_t n = in ? strlen(in) : 0; return n >= 4 && !strcmp(in + n - 4, ".zir"); }
+static int reject_zir(CompileOptions *o, const char *what) {
+    for (int i = 0; i < o->input_count; i++) if (is_zir_input(o->input_files[i])) {
+        fprintf(stderr, "zerocc: error: %s: textual IR input %s\n", o->input_files[i], what); return 1; } return 0; }
+
 static int compile_jit(CompileOptions *opts) {
+    if (reject_zir(opts, "is not supported in JIT mode; use -c, -S, or -o")) return 1;
     if (opts->lto) {
         ZeroCCLTOContext lto;
         zero_cc_lto_init(&lto);
@@ -779,6 +786,7 @@ static int compile_preprocess(CompileOptions *opts) {
     int rc = 0;
     for (int i = 0; i < opts->input_count; i++) {
         const char *input = opts->input_files[i];
+        if (is_zir_input(input)) { fprintf(stderr, "zerocc: error: %s: textual IR input cannot be preprocessed\n", input); return 1; }
         char *source = read_file(input);
         if (!source) {
             perror(input);
@@ -1008,6 +1016,10 @@ int compile_object_single(CompileOptions *opts, const char *input,
         comp->lex.comp_dir = cwd_buf;
     }
 
+    if (is_zir_input(input)) { /* Sprint 636: load + backend entry, no C parsing */
+        static char zir_buf[512];
+        const char *asm_path = opts->emit_asm ? derive_default_output(input, output, ".s", zir_buf, sizeof(zir_buf)) : NULL;
+        return zc_zir_compile_input(comp, opts, input, asm_path, output_path, source, write_compiled_object); }
     /* Preprocess (with -I include dirs, -D defines, and -MMD/-MF/-MT) */
     char *prep = preprocess_with_options(source, opts, input, dep_target);
     free(source);
@@ -1133,7 +1145,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     if (comp->opts.data_sections) {
         for (size_t i = 0; i < comp->syms.global_var_count; i++) {
             ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
-            if (gv->name[0] && !gv->alias_target[0] && !gv->is_tls && !gv->lto_eliminated) {
+            if (gv->name[0] && !gv->alias_target[0] && !gv->is_tls && !gv->is_rodata && !gv->lto_eliminated) {
                 if (!gv->section[0]) {
                     if (gv->is_bss) {
                         snprintf(gv->section, sizeof(gv->section), ".bss.%.58s", gv->name);
@@ -1181,7 +1193,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     bool has_default_data = false;
     for (size_t gi = 0; gi < comp->syms.global_var_count; gi++) {
         ZeroCCGlobalVar *gv = &comp->syms.global_vars[gi];
-        if (gv->is_bss || gv->is_tls || gv->lto_eliminated) continue;
+        if (gv->is_bss || gv->is_tls || gv->is_rodata || gv->lto_eliminated) continue;
         if (!gv->section[0]) has_default_data = true;
         size_t ga = gv->type.align > 0 ? gv->type.align : 8;
         if (ga > data_align) data_align = ga;
@@ -1542,6 +1554,16 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                           gv->data_offset - tdata_len,
                                           gv->size);
                 }
+                continue;
+            }
+            if (gv->is_rodata) {
+                /* Sprint 636: zir rodata blob; data_offset is the
+                 * .rodata offset of the blob. */
+                elf_writer_add_symbol(&elf_ctx, gv->name,
+                                      binding, ELF_STT_OBJECT,
+                                      rodata_idx,
+                                      gv->data_offset,
+                                      gv->size);
                 continue;
             }
             if (gv->section[0]) {

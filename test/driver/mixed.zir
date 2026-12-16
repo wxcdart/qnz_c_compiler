@@ -1,0 +1,132 @@
+zir 1.0
+module "mixed"
+private global @seed : i64 = 100
+private rodata @hidden : bytes = "hidden" align 8
+global @pi : f64 = 3.5
+
+private func @sum10(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i64 %h, i64 %i, i64 %j) -> i64 {
+entry:
+  %s = ADD %a, %b
+  %s = ADD %s, %c
+  %s = ADD %s, %d
+  %s = ADD %s, %e
+  %s = ADD %s, %f
+  %s = ADD %s, %g
+  %s = ADD %s, %h
+  %s = ADD %s, %i
+  %s = ADD %s, %j
+  RET %s
+}
+
+private func @fmix(f64 %a, f64 %b, f64 %c, f64 %d, f64 %e, f64 %f, f64 %g, f64 %h, f64 %i, f64 %j) -> f64 {
+entry:
+  %s = FADD %a, %b
+  %s = FADD %s, %c
+  %s = FADD %s, %d
+  %s = FADD %s, %e
+  %s = FADD %s, %f
+  %s = FADD %s, %g
+  %s = FADD %s, %h
+  %s = FADD %s, %i
+  %s = FADD %s, %j
+  RET %s
+}
+
+private func @mix(i64 %a, f64 %b, i64 %c, f32 %d, i64 %e, f64 %f, i64 %g, f64 %h, i64 %i, f64 %j, i64 %k, f64 %l) -> f64 {
+entry:
+  %ai = CVTSI2SD %a
+  %ci = CVTSI2SD %c
+  %ei = CVTSI2SD %e
+  %gi = CVTSI2SD %g
+  %ii = CVTSI2SD %i
+  %ki = CVTSI2SD %k
+  %dd = CVTSS2SD %d
+  %s = FADD %ai, %b
+  %s = FADD %s, %ci
+  %s = FADD %s, %dd
+  %s = FADD %s, %ei
+  %s = FADD %s, %f
+  %s = FADD %s, %gi
+  %s = FADD %s, %h
+  %s = FADD %s, %ii
+  %s = FADD %s, %j
+  %s = FADD %s, %ki
+  %s = FADD %s, %l
+  RET %s
+}
+
+func @main() -> i32 {
+entry:
+  %v1 = MOV_IMM 1
+  %v2 = MOV_IMM 2
+  %v3 = MOV_IMM 3
+  %v4 = MOV_IMM 4
+  %v5 = MOV_IMM 5
+  %v6 = MOV_IMM 6
+  %v7 = MOV_IMM 7
+  %v8 = MOV_IMM 8
+  %v9 = MOV_IMM 9
+  %v10 = MOV_IMM 10
+  %isum = CALL @sum10(%v1, %v2, %v3, %v4, %v5, %v6, %v7, %v8, %v9, %v10)
+  %want = MOV_IMM 55
+  %bad = SUB %isum, %want
+  CMP_ZERO %bad
+  %c = COND_SET eq
+  JNE %c, step2
+  RET %v1
+step2:
+  %f1 = FMOV_IMM 1.0
+  %f2 = FMOV_IMM 2.0
+  %f3 = FMOV_IMM 3.0
+  %f4 = FMOV_IMM 4.0
+  %f5 = FMOV_IMM 5.0
+  %f6 = FMOV_IMM 6.0
+  %f7 = FMOV_IMM 7.0
+  %f8 = FMOV_IMM 8.0
+  %f9 = FMOV_IMM 9.0
+  %f10 = FMOV_IMM 10.0
+  %fsum = CALL @fmix(%f1, %f2, %f3, %f4, %f5, %f6, %f7, %f8, %f9, %f10)
+  %fwant = FMOV_IMM 55.0
+  %fdiff = FSUB %fsum, %fwant
+  %fzero = FMOV_IMM 0.0
+  %fdi = CVTTSD2SI %fdiff
+  CMP_ZERO %fdi
+  %feq = COND_SET eq
+  JNE %feq, step3
+  %two = MOV_IMM 2
+  RET %two
+step3:
+  %half = FMOV_IMM 0.5
+  %single = CVTSD2SS %half
+  %msum = CALL @mix(%v1, %f2, %v3, %single, %v5, %f6, %v7, %f8, %v9, %f10, %v2, %f4)
+  %mwant = FMOV_IMM 57.5
+  %mdiff = FSUB %msum, %mwant
+  %mdi = CVTTSD2SI %mdiff
+  CMP_ZERO %mdi
+  %meq = COND_SET eq
+  JNE %meq, step4
+  %three = MOV_IMM 3
+  RET %three
+step4:
+  %seed = MOV_GLOBAL @seed
+  %swant = MOV_IMM 100
+  %sbad = SUB %seed, %swant
+  CMP_ZERO %sbad
+  %sc = COND_SET eq
+  JNE %sc, step5
+  %four = MOV_IMM 4
+  RET %four
+step5:
+  %p = LEA_RIP @hidden
+  %ch = LOAD_BYTE %p
+  %hwant = MOV_IMM 104
+  %hbad = SUB %ch, %hwant
+  CMP_ZERO %hbad
+  %hc = COND_SET eq
+  JNE %hc, done
+  %five = MOV_IMM 5
+  RET %five
+done:
+  %z = MOV_IMM 0
+  RET %z
+}

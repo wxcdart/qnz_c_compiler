@@ -1249,6 +1249,56 @@ def main():
             ok = "setb" in text and all(w not in text for w in ("jae", "ja\t", "jbe"))
         check("o0_no_fuse_shape", ok, "-O0 fused a compare/branch pair")
 
+        # Sprint 636 (M1 slice 4): textual IR backend entry.  fib
+        # exercises recursion, rodata, a global load, and an extern
+        # call; mixed exercises stack arguments in both streams, an
+        # f32 parameter/argument, private symbols, and FMOV_IMM.
+        for name, want in (("zir-fib", "fib(20) = 6765"), ("zir-mixed", None)):
+            fixture = src(name[4:] + ".zir")
+            for opt in ("-O0", "-O2"):
+                exe = os.path.join(tmp, name + opt)
+                rc, out, err = run_zerocc([opt, fixture, "-o", exe])
+                ok = rc == 0
+                detail = f"link rc={rc} err={err!r}"
+                if ok:
+                    r = run_exe(exe)
+                    ok = r.returncode == 0 and (want is None or want in r.stdout)
+                    detail = f"run rc={r.returncode} out={r.stdout!r}"
+                check(name + opt, ok, detail)
+        obj = os.path.join(tmp, "fib_zir.o")
+        rc, out, err = run_zerocc(["-c", src("fib.zir"), "-o", obj])
+        ok = rc == 0 and os.path.exists(obj)
+        if ok and shutil.which("nm"):
+            nm = subprocess.run(["nm", obj], capture_output=True, text=True)
+            ok = " T fib" in nm.stdout and " R msg" in nm.stdout \
+                and " D counter" in nm.stdout and " U puts" in nm.stdout
+        check("zir-object-symbols", ok, f"rc={rc} err={err!r}")
+        asm = os.path.join(tmp, "fib_zir.s")
+        rc, out, err = run_zerocc(["-S", src("fib.zir"), "-o", asm])
+        ok = rc == 0 and os.path.exists(asm)
+        if ok:
+            with open(asm) as fh:
+                text = fh.read()
+            ok = "fib:" in text and "main:" in text
+        check("zir-asm", ok, f"rc={rc} err={err!r}")
+        for name, args in (
+                ("zir-jit-rejected", [src("fib.zir"), "--run"]),
+                ("zir-preprocess-rejected", ["-E", src("fib.zir")]),
+                ("zir-lto-rejected", ["-flto", src("fib.zir"), "-o",
+                                      os.path.join(tmp, "zir_lto")]),
+                ("zir-32bit-rejected", ["--target", "aarch32", "-c",
+                                        src("fib.zir"), "-o",
+                                        os.path.join(tmp, "zir32.o")])):
+            rc, out, err = run_zerocc(args)
+            check(name, rc != 0 and "zir" in err.lower(),
+                  f"rc={rc} err={err!r}")
+        bad = os.path.join(tmp, "bad.zir")
+        open(bad, "w").write("zir 1.0\nfunc @main() -> i32 {\nentry:\n"
+                             "  %x = BOGUS 1\n  RET %x\n}\n")
+        rc, out, err = run_zerocc(["-c", bad, "-o", os.path.join(tmp, "bad.o")])
+        check("zir-invalid-diagnostic", rc != 0 and "BOGUS" in err,
+              f"rc={rc} err={err!r}")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

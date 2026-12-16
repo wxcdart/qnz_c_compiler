@@ -368,7 +368,7 @@ static bool zero_cc_any_byref_capture(const ZeroCCCompiler *c, const ZeroCCFunct
 }
 
 /* Single canonical reset owner for all paired [FUNC] state on ZeroCCCompiler. */
-static void zc_reset_func_state(ZeroCCCompiler *c, size_t current_fn_idx) {
+void zero_cc_reset_func_state(ZeroCCCompiler *c, size_t current_fn_idx) {
     memset(&c->lowering, 0, sizeof(c->lowering));
     c->lowering.current_func_idx = current_fn_idx;
     memset(&c->label_patcher, 0, sizeof(c->label_patcher));
@@ -411,9 +411,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     c->syms.has_pending_lowering_fn = false;
     ZeroCCFunction *lowering_fn = (c->syms.function_count > 0)
         ? &c->syms.functions[current_fn_idx] : NULL;
-
     /* Reset all paired [FUNC] state in one place */
-    zc_reset_func_state(c, current_fn_idx);
+    zero_cc_reset_func_state(c, current_fn_idx);
 
     const ISACallingConvention *orig_conv = BE(c) ? BE(c)->conv : NULL;
     bool is_ms_fn = (c->tgt.isa == ISA_X86_64) && lowering_fn && (lowering_fn->is_ms_abi || c->is_win64_abi);
@@ -1574,8 +1573,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
         ir_emit_load(c, VREG_0, BE(c)->fp_reg, -slot);
     }
-
-    /* Sprint 151 (plan item 9): temp-ID renumbering by liveness.
+    zero_cc_backend_emit_ir(c, current_fn_idx, is_ms_fn, orig_conv); }
+void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn, const ISACallingConvention *orig_conv) {
+    ZeroCCFunction *lowering_fn = current_fn_idx < c->syms.function_count ? &c->syms.functions[current_fn_idx] : NULL; /* Sprint 151 (plan item 9): temp-ID renumbering by liveness.
      * If lowering churned near the 64k limit, compact before optimization. */
     if (!opt_temp_renumber(c, lowering_fn ? lowering_fn->name : "<anon>")) {
         return;

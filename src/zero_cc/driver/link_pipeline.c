@@ -658,6 +658,13 @@ static int pipeline_compile_inputs(CompileOptions *opts, ZcLinkPipeline *pipe) {
                 continue;
             }
 
+            if (len >= 4 && strcmp(in + len - 4, ".zir") == 0) {
+                fprintf(stderr, "zerocc: error: %s: textual IR input is "
+                                "not supported with -flto yet\n", in);
+                zero_cc_lto_cleanup(&lto);
+                for (int k = 0; k < obj_count; k++) if (obj_temp[k]) unlink(obj_paths[k]);
+                return 1;
+            }
             char *source = read_file(in);
             if (!source) {
                 zero_cc_lto_cleanup(&lto);

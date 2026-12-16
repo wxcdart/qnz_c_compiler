@@ -3105,3 +3105,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Updated `optimization-passes.md`
 - Sprint 637: promote one proven call-free x86-64 scalar double accumulator after vectorization.
+## 2026-12-16 — Updated `ir-text-format.md`
+- Sprint 636: M1 slice 4 zir backend entry (symbol/frame/rodata synthesis, driver .zir -c/-S/-o, 64-bit targets; fib+mixed execution fixtures)
