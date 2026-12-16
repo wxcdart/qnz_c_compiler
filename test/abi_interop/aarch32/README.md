@@ -121,3 +121,10 @@ arguments immediately before each call because ZeroCC's AArch32 backend
 currently clobbers r9 (callee-saved under the AAPCS) - a separate,
 pre-existing bug. Fixed-prototype placement (`fp16/`) and the
 signaling-NaN payload behavior of received half values are out of scope.
+## r9 callee-save (AAPCS v6)
+
+`r9_save/` checks that a ZeroCC callee which uses r9 as scratch saves and
+restores it: the GCC caller pins a sentinel in r9 with a global register
+variable across a variadic va_list reload and a large-displacement
+halfword-store callee. Run the fixed mixed VFP matrix above with
+`s=test/abi_interop/aarch32/r9_save`. Every combination should exit zero.

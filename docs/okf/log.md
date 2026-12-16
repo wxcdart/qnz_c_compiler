@@ -24,6 +24,8 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-15 — Sprint 600 AArch32 variadic binary16 base-PCS placement
 - Variadic calls route `_Float16`/`__bf16` arguments through the core register/stack word stream (caller marshalling, named-parameter save and the va_start mirror), `va_arg` reads the half's low 2 bytes of its word slot on the ARM32 layout, and variadic `_Float16`/`__bf16` results travel in r0 on both sides of the call. Fixed prototypes keep S-lane placement. Regression `test/abi_interop/aarch32/fp16_variadic/`.
+## 2026-12-15 — Sprint 602 AArch32 r9 callee-save
+- AArch32 target traits add r9 to the initial used-callee-saved mask (previously r8 and r10 only), so functions whose emitters allocate r9 as the second scratch GPR save and restore it; r9's frame slot 28 and its reserve were already in place, and both the asm and MC emitters honor the mask. A caller's r9 (AAPCS v6) now survives va_list reloads, large-displacement halfword addressing and 128-bit high-word scratch. Regression `test/abi_interop/aarch32/r9_save/`.
 
 ## 2026-12-15 — Sprint 597 runtime-bound vectorization cross-ISA
 - Runtime-trip-count fixed-width vectorization ungated from x86-64 to every SIMD target (AArch64 NEON / RISC-V64 default loops were scalar); nonnegative constant init and `<=` bounds accepted with exact negative-trip handling; runtime mask uses final emitted width. Audit remainders recorded in optimization-passes.md (stencil offsets, single-load, mixed widths, non-x86 splats, -O2 promotion ordering, SLP latent hazards). Regression `test/isa_qemu/74_vec_runtime_bound.c`.

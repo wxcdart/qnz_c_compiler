@@ -337,7 +337,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .allocatable_gpr_mask = 0x000000FFu,
                     .callee_saved_gpr_mask = 0x000000F0u,
                     .reserved_gpr_mask = 0xFFFFFF00u,
-                    .initial_used_callee_saved_mask = (1u << 8) | (1u << 10),
+                    .initial_used_callee_saved_mask = (1u << 8) | (1u << 9) | (1u << 10),
                     .scratch_gpr1 = 12,
                     .scratch_gpr2 = 9,
                     .op_scratch_gpr = -1,
