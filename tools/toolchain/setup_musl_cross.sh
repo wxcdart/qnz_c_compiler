@@ -208,6 +208,13 @@ SHIM_EOF
 # musl libc + the rv32 libgcc shim + musl crtn, in the correct order.
 P=__PREFIX__
 CC="riscv64-linux-gnu-gcc"; AF="-march=rv32gc -mabi=ilp32"; INC="-nostdinc -isystem __GCCINC__ -isystem $P/include"
+# Explicitly freestanding guests (QEMU smoke) link without musl startup
+# objects or libc. Use the same GNU driver and RV32 link emulation.
+for arg in "$@"; do
+  if [[ "$arg" == -nostdlib ]]; then
+    exec "$CC" $AF -Wl,-m,elf32lriscv "$@"
+  fi
+done
 CFLAGS=(); SRCS=(); OUT=""; prev=""
 for a in "$@"; do
   if [ "$prev" = "-o" ]; then OUT="$a"; prev=""; continue; fi

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 628: pass explicit `-nostdlib` requests through the generated RV32 musl wrapper as ELF32, so the freestanding QEMU probe builds in CI. Ordinary musl C compilation and startup files are unchanged.
+
 - Sprint 627: limit the ILP32 job's apt commands to signed Ubuntu sources so failures from unrelated runner feeds do not block the cross tests. Dependencies and gate coverage are unchanged.
 
 - Sprint 626: require an independently assembled QEMU smoke guest to print its known marker and exit zero before either cross differential sweep. Matching emulator startup failures can no longer count as matches or update the emitter baseline.

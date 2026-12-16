@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 628 freestanding RV32 smoke link
+- The generated CI RV32 wrapper dispatches explicit `-nostdlib` requests directly to its GNU driver in ELF32 mode, while retaining the normal musl C/CRT link path. This lets the existing startup guard run unchanged.
+
 ## 2026-12-16: Sprint 627 scoped ILP32 apt sources
 - Use only the Ubuntu source configuration for the ILP32 runner's dependency install. This keeps package-signature checks and the existing dependency set, while avoiding unrelated third-party feed failures.
 
