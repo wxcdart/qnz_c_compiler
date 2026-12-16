@@ -568,6 +568,7 @@ static inline bool zc_bf16_fp_abi(ZeroCCCompiler *c, const ZeroCCType *t) {
  * at value-semantics sites. */
 void zc_emit_cvtd2h(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
 void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
+int zc_a32_reuse_half_store_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int value);
 
 /* __bf16 <-> double conversion emission (defined in
  * lowering/expr.c): narrowing calls the zero_rt helper

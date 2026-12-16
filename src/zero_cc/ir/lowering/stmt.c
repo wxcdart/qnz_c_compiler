@@ -1525,14 +1525,16 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 return;
             }
             if (sym->type.is_half && sym->type.size == 2) {
-                /* _Float16 scalar initializer: convert to binary16 bits. */
-                int hv = result_temp;
-                if (!c->expr.is_float) {
-                    hv = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)hv, (uint32_t)result_temp);
+                int hb = zc_a32_reuse_half_store_bits(c, arena, node->left, result_temp);
+                if (hb == TEMP_NONE) {
+                    int hv = result_temp;
+                    if (!c->expr.is_float) {
+                        hv = zc_alloc_temp(c);
+                        ir_emit_cvtsi2sd(c, (uint32_t)hv, (uint32_t)result_temp);
+                    }
+                    hb = zc_alloc_temp(c);
+                    zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)hv);
                 }
-                int hb = zc_alloc_temp(c);
-                zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)hv);
                 int ha = zc_alloc_temp(c);
                 ir_emit_lea(c, ha, BE(c)->fp_reg, -sym->stack_offset);
                 ir_emit_store_16(c, (uint32_t)hb, (uint32_t)ha);

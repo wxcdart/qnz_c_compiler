@@ -147,3 +147,15 @@ Variadic callees take only an integer argument here so argument placement
 cannot mask a return failure. Fixed-signature float/double and variadic
 integer returns are controls. Use the fixed mixed VFP matrix above with
 `s=test/abi_interop/aarch32/variadic_fp_result`.
+
+## Received binary16 payloads
+
+Run the fixed mixed VFP matrix with `s=test/abi_interop/aarch32/fp16_receive_payload`.
+Add `-mfp16-format=ieee -DGCC_CALLS_ZEROCC` to GCC's C compile command
+and link `build/lib/zero_rt_aarch32.a` after the two objects. The macro
+makes the GCC caller exercise anonymous half arguments as well, so the
+ZeroCC caller's argument conversion cannot mask the receive-side check.
+The fixture checks initialization from fixed and variadic returns, simple
+assignment, and copying a received named or anonymous parameter. It checks
+exact object bits, including signed signaling NaNs, and retains conversion
+and compound-arithmetic controls. Every combination should exit zero.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 618: preserve exact AArch32 `_Float16` bits in scalar initialization and simple assignment when the source is already binary16. This keeps received signaling-NaN payloads unchanged without changing arithmetic conversions or calling conventions. Split-TU GCC coverage: `test/abi_interop/aarch32/fp16_receive_payload/`.
+
 - Sprint 617: make loop peeling require the detected step destination to be the counter tested by the header. Fix the RV32 `-O3` initialization skip exposed by the single-load and stencil fixtures; add `79_loop_peel_counter.c`.
 - Sprint 614: repair the in-flight Markdown table, document the five-target standalone linker and current 520-opcode IR, and refresh README build, linker and verification references. Docs only.
 - Sprint 615: skip main-branch push CI when every changed path ends in `.md`. Mixed changes still run CI; pull-request CI, nightly and release triggers are unchanged.

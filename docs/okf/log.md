@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16 - Sprint 618 AArch32 binary16 receive payload
+- Scalar initialization and simple assignment preserve the original half bits instead of narrowing the paired double-model value again. Covered in `test/abi_interop/aarch32/fp16_receive_payload/`.
+
 ## 2026-12-15 — Sprint 601 non-x86 constant splats
 - allow_const_splat keys on fixed-width, not x86-64; NEON/RISC-V64 in-body-constant loops vectorize. Regression `test/isa_qemu/76_vec_const_splat.c`.
 

@@ -180,6 +180,17 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
 
 
+/* AArch32 binary16 stores can use the bits paired with the double-model
+ * temp. Renarrowing a received payload can change its representation. Do
+ * not reuse a different expression's bits or substitute for a conversion. */
+int zc_a32_reuse_half_store_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int value) {
+    if (c->tgt.isa != ISA_AARCH32 || !c->expr.is_float || value == TEMP_NONE ||
+        c->expr.half_value_temp != value || c->expr.half_bits_temp == TEMP_NONE) return TEMP_NONE;
+    ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
+    TypeInfo *ti = node ? ast_node_get_typeinfo(c, node) : NULL;
+    return ti && ti->kind == TYPE_KIND_SHORT && ti->is_half ? c->expr.half_bits_temp : TEMP_NONE;
+}
+
 /* _Float16 lvalue assignment (x86-64). The rvalue model is a double holding an
  * exactly representable binary16 value; storage is the 2-byte bit pattern.
  * Handles `=`, `+=`, `-=`, `*=`, `/=`. Returns TEMP_NONE when the operator is
@@ -234,8 +245,11 @@ int lower_half_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         else if (op == TK_MUL_ASSIGN) ir_emit_fmul(c, (uint32_t)val, (uint32_t)old_val, (uint32_t)rv);
         else ir_emit_fdiv(c, (uint32_t)val, (uint32_t)old_val, (uint32_t)rv);
     }
-    int bits = zc_alloc_temp(c);
-    zc_emit_cvtd2h(c, (uint32_t)bits, (uint32_t)val);
+    int bits = is_compound ? TEMP_NONE : zc_a32_reuse_half_store_bits(c, arena, node->right, rv);
+    if (bits == TEMP_NONE) {
+        bits = zc_alloc_temp(c);
+        zc_emit_cvtd2h(c, (uint32_t)bits, (uint32_t)val);
+    }
     ir_emit_store_16(c, (uint32_t)bits, (uint32_t)target);
     int res = zc_alloc_temp(c);
     zc_emit_cvth2d(c, (uint32_t)res, (uint32_t)bits);
