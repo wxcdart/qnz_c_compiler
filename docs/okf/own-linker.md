@@ -351,3 +351,7 @@ sprint: the emitter now produces the correct object shape — a `.rela..data`
 and all three paths (own linker, system linker, JIT merge) resolve it.
 See [multi-tu.md](./multi-tu.md); the `cross_ptr` / `cross_ptr_gccobj` battery cases
 cover both object shapes.)
+
+### Offline installed-package CI consumer
+
+The `package-neon` job stages the two checksummed release artifacts and the runner's static AArch64 QEMU in an unprivileged, network-disabled Python slim container. The pinned image already has Python, so no package installation or mirror access takes place inside the consumer. The gate still excludes GCC, the system assembler and linker, and any cross-toolchain directories. The installed compiler runs with an empty PATH, links against the separately packaged musl sysroot with ZeroCC's own linker, and runs all 16 NEON and stdio checks.

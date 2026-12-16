@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 623 offline package NEON consumer
+- Stage only a static QEMU from the runner. The pinned Python consumer needs no package install or network, runs unprivileged, and keeps the complete installed-package checks.
+
 ## 2026-12-16: Sprint 621 ILP32 function pointer member layout
 - Use target pointer width for parenthesized function pointer members, including arrays, while preserving the pointer-to-array path. Compare sizes, alignment and offsets, then call through initialized pointers across GCC/ZeroCC translation units.
 

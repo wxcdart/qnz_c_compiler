@@ -220,7 +220,7 @@ jobs:
       - name: Build native package and separate AArch64 musl artifact
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross
+          sudo apt-get install -y --no-install-recommends gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user-static
           make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt.a build/lib/zero_rt_aarch64.a
           make sysroot-aarch64 AARCH64_SYSROOT_CC="aarch64-linux-gnu-gcc-13 -static"
           sh tools/toolchain/build_sysroot.sh --arch x86_64 --cc "gcc -static"

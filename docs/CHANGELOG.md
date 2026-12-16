@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 623: run the installed NEON package check offline in a pinned Python slim image, with the runner's static AArch64 QEMU staged beside the artifacts. No apt access inside the consumer; its unprivileged account, empty compiler PATH, and 16 checks are unchanged.
+
 - Sprint 621: use target pointer width when laying out directly declared function pointer members in structs and unions. AArch32 and RV32 keep the following fields at the offsets GCC expects. Covers array members, packed records and mixed-GCC initialized-data readers; LP64 behavior is unchanged.
 - Sprint 622: keep fixed-width diamond loops scalar when a nonzero constant arm, such as a negated comparison mask, has no vector value. This fixes wrong all-zero masks at `-O3` without removing load-fed diamond or store-constant splats. Regression: `test/isa_qemu/82_vec_diamond_mask.c`.
 
