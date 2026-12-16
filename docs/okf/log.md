@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 632 static PIE with no relocations
+- The linker selects a startup branch that skips the empty relocation table, then restores RX protection before calling `main`. The own-linker gate verifies empty and non-empty no-runtime images.
+
 ## 2026-12-16: Sprint 629 RV32 symbolic data relocation width
 - Emit one 32-bit word per symbolic pointer relocation in RV32 text output. Keep offsets, following bytes, raw ELF and label-difference widths as before.
 

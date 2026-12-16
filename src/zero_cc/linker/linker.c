@@ -2265,17 +2265,9 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
              *   +0x11 .rela.dyn rip-relative disp32   (lea at 0x0e, next-ip 0x15)
              *   +0x16 entry count (imm32)             (mov ecx at 0x15)
              *   +0x52 call rel32                      (call at 0x51, next-ip 0x56)
-             * Bytes:
-             *   lea rdi,[rip-7]        rdi = image base
-             *   mov r9, RX_LEN
-             *   lea rsi,[.rela.dyn]
-             *   mov ecx, N
-             *   loop: mov rax,[rsi]; mov rbx,[rsi+16];
-             *         lea r8,[rdi+rbx]; mov [rdi+rax],r8; add rsi,24; loop
-             *   mov eax,10; mov rsi,r9; mov edx,5; mov r10,0; syscall
-             *        mprotect(base, RX_LEN, RX)
-             *   mov rdi,[rsp]; mov rsi,[rsp+8]; xor rbp,rbp
-             *   call <target>; mov edi,eax; mov eax,60; syscall
+             * Decode the image base, then apply the table unless it is empty.
+             * Restore RX with mprotect before forwarding argc/argv to the
+             * entry function and exiting with its return value.
              */
             static const uint8_t pie_stub[ZC_PIE_STUB_SIZE] = {
                 0x48, 0x8d, 0x3d, 0xf9, 0xff, 0xff, 0xff, 0x49, 0xc7, 0xc1,
@@ -2300,14 +2292,18 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             /* +0x0a: RX_LEN */
             uint32_t rxlen = (uint32_t)rx_filesz;
             memcpy(st + 0x0a, &rxlen, 4);
-            /* +0x11: .rela.dyn disp32 (lea at 0x0e, next-ip 0x15) */
-            int32_t d_list = L->rela_dyn_count > 0
-                ? (int32_t)(L->rela_dyn_vma - (text->vma + 0x15))
-                : 0; /* self-ref; count 0 skips the loop */
-            memcpy(st + 0x11, &d_list, 4);
-            /* +0x16: entry count */
-            uint32_t cnt = (uint32_t)L->rela_dyn_count;
-            memcpy(st + 0x16, &cnt, 4);
+            if (L->rela_dyn_count != 0) {
+                /* +0x11: .rela.dyn disp32 (lea at 0x0e, next-ip 0x15). */
+                int32_t d_list = (int32_t)(L->rela_dyn_vma - (text->vma + 0x15));
+                memcpy(st + 0x11, &d_list, 4);
+                uint32_t cnt = (uint32_t)L->rela_dyn_count;
+                memcpy(st + 0x16, &cnt, 4);
+            } else {
+                /* No table: jump from its lea to the mprotect setup. */
+                enum { RELOC_ENTRY = 0x0e, REPROTECT = 0x2f };
+                st[RELOC_ENTRY] = 0xeb;  /* jmp rel8 */
+                st[RELOC_ENTRY + 1] = REPROTECT - (RELOC_ENTRY + 2);
+            }
             /* +0x52: call rel32 (call at 0x51, next-ip 0x56) */
             int32_t rel = (int32_t)(main_vma - (text->vma + 0x56));
             memcpy(st + 0x52, &rel, 4);

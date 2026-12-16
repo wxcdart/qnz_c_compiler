@@ -224,6 +224,7 @@ Mechanism, all in `src/zero_cc/linker/linker.c`:
    ```
    lea rdi,[rip-7]         ; rdi = image base
    mov r9, RX_LEN          ; mprotect length (link-time immediate)
+   jmp reprotect              ; emitted instead of loading the table when N = 0
    lea rsi,[.rela.dyn]
    mov ecx, N
    loop: mov rax,[rsi]; mov rbx,[rsi+16];
@@ -249,6 +250,9 @@ the reference output, the PIE build is a real `ET_DYN` carrying a
 non-empty `SHT_RELA` `.rela.dyn`, and prints byte-identical output —
 which only happens if every absolute reference (including the function
 pointer the call goes through) was fixed up at load time.
+`make test-linker` also verifies two no-runtime PIE builds, one with
+zero relocations and one with an initialized data pointer. Both must
+restore the normal startup path and reach `main`.
 
 ## What the differential gate covers
 

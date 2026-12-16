@@ -814,6 +814,27 @@ def case_lto_fat_tests():
               f"rc={lp.returncode} run_ok={run_ok} syms_ok={syms_ok} err={lp.stderr!r}")
 
 
+def case_static_pie_no_runtime():
+    """Both sides of the startup branch, without zero_rt pulling in relocations."""
+    for label, have_reloc in (("empty", False), ("nonempty", True)):
+        name = f"pie_no_rt_{label}"
+        with tempfile.TemporaryDirectory(prefix=f"zerocc_{name}_") as work:
+            obj, = compile_objs(work, [f"{name}.c"])
+            exe = os.path.join(work, name)
+            rc, _, err = zc(["--zerocc-link-pie", "--no-zerocc-rt", obj, "-o", exe])
+            if rc != 0:
+                check(name, False, f"PIE link failed: {err.strip()}")
+                continue
+            elf_type = int.from_bytes(Path(exe).read_bytes()[16:18], "little")
+            relocs = subprocess.run(["readelf", "-Wr", exe], capture_output=True, text=True)
+            has_relative = "R_X86_64_RELATIVE" in relocs.stdout
+            status, out = run_exe(exe)
+            check(name, elf_type == 3 and relocs.returncode == 0 and
+                  has_relative == have_reloc and (status, out) == (37, ""),
+                  f"e_type={elf_type}, readelf rc={relocs.returncode}, "
+                  f"relative={has_relative}, run rc={status}, out={out!r}")
+
+
 def main():
     if not os.path.exists(BIN):
         print("build/bin/zerocc missing - run `make build/bin/zerocc` first")
@@ -835,6 +856,9 @@ def main():
     case_link_run("big", ["big_main.c", "big_impl.c"])
     case_link_run("str2", ["str2_main.c", "str2_impl.c"])
     case_link_run("chain3", ["c3_top.c", "c3_mid.c", "c3_leaf.c"])
+
+    print("-- x86-64 static PIE without zero_rt --")
+    case_static_pie_no_runtime()
 
     print("-- archives (member extraction) --")
     case_link_run("ar_str2", ["str2_main.c", "str2_impl.c"], archives_of=(1,))
