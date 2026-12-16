@@ -1,10 +1,10 @@
 ---
 type: Concept
 title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (all 5 ISAs)
-description: ZeroCC's own static linker - the ELF object reader, the classic ar archive reader with greedy member extraction, symbol resolution, section layout at conventional x86-64/AArch64/AArch32/RISC-V64/RISC-V32 bases, the x86-64 far-rel32 detour-thunk pool, supported relocation sets, and per-ISA generated _start stubs. Gate: make test-linker (57/57).
+description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-01T16:01:10Z
+timestamp: 2026-12-16T14:28:37Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -12,28 +12,29 @@ status: active
 
 # ZeroCC Own Linker (T2)
 
-`zerocc a.c b.c --zerocc-link -o app` links the per-TU objects with
-ZeroCC's own linker instead of the system linker. The result is a
-directly-executable **static ET_EXEC** (no libc, no crt files): two
-`PT_LOAD` segments (RX, RW at the next page), a rebuilt
-`.symtab`/`.strtab`/`.shstrtab`, and a linker-generated `_start` stub.
+`zerocc a.c b.c --zerocc-link -o app` uses ZeroCC's own linker to produce
+a static ELF executable (`ET_EXEC`). By default it links the matching
+freestanding [zero_rt](./zero-rt.md) archive without requiring a host C
+library. If the inputs do not supply `_start`, the linker generates one.
+`--no-zerocc-rt` omits the automatic runtime archive; the inputs must then
+provide any runtime symbols they use.
 
-**Supported ISAs:** x86-64, **AArch64** (`--target aarch64`), and **RISC-V64** (`--target riscv64`). Inputs
-must share one `e_machine` (mixed-architecture link is an error). The
-per-ISA differences: text base (`0x401000` x86-64, `0x400000` AArch64, `0x10000` RISC-V64 —
-standard static conventions), the relocation sets, and the `_start` stub
-bytes. `--zerocc-link` auto-links the matching freestanding [Zero_RT](./zero-rt.md) archive
-(`zero_rt.a` for x86-64, `zero_rt_aarch64.a` for AArch64, `zero_rt_riscv64.a` for RISC-V64;
-pass `--no-zerocc-rt` to link against the raw `_start` stub alone).
+| Target | ELF class | Default text address | Runtime archive |
+| --- | --- | --- | --- |
+| `x86-64` | ELF64 | `0x400000` | `zero_rt.a` |
+| `aarch64` | ELF64 | `0x400000` | `zero_rt_aarch64.a` |
+| `aarch32` | ELF32 | `0x8000` | `zero_rt_aarch32.a` |
+| `riscv64` | ELF64 | `0x10000` | `zero_rt_riscv64.a` |
+| `riscv32` | ELF32 | `0x10000` | `zero_rt_riscv32.a` |
 
-This is the next step on the zero_rt critical path (T1 driver → **T2 own
-linker** → T3 runtime): zero_rt Phase 0 is its first customer.
+Inputs must agree on ELF class and machine type. The `--zerocc-link-pie`
+option selects the [x86-64 static PIE variant](#static-pie-on-x86-64).
 
 ## Components (`src/zero_cc/linker/`)
 
 | File | Role |
 |---|---|
-| `elf_reader.{h,c}` | Minimal ELF64-LE **ET_REL** parser: section headers (name-resolved), `.symtab` + strtab, `SHT_RELA` sections bound to their target via `sh_info`. Accepts `e_machine` `EM_X86_64`, `EM_AARCH64`, `EM_RISCV` (243) and records it; all copies are bounds-checked; little-endian loads are explicit. |
+| `elf_reader.{h,c}` | Little-endian ELF32/ELF64 **ET_REL** reader: section headers, symbol and string tables, and relocation sections associated with their target via `sh_info`. Supports `EM_X86_64`, `EM_AARCH64`, `EM_ARM` and `EM_RISCV`; ELF32 is used for ARM and RV32. |
 | `ar_reader.{h,c}` | Classic `ar` archive reader (GNU/BSD/LLVM ar): 60-byte member headers, long-name (`#1/NNN` BSD and `/offset` GNU via `//` member), index-member skipping (`//`, `__.SYMDEF`, `Sym64 Table`). Members are returned as views into the archive image. |
 | `ar_writer.{h,c}` | Native `ar` archive writer (Sprint 148): creates standard deterministic GNU-format `.a` static archives with `/` ELF symbol index table (big-endian symbol count, offset array, and symbol names) and `//` long filename table for names > 15 characters. CLI driver `--ar` (`rcs`, `t`, `x`). Replaces host system `ar` in runtime archive generation (`zero_rt*.a`). |
 | `pe_writer.{h,c}` | Windows PE/COFF native output writer (Sprint 246 & 249): standalone PE32+ console/GUI executables (`.exe`), dynamic link libraries (`.dll`, `-shared`) with `.edata` export table, relocatable COFF objects (`.obj`, `-c`), multi-DLL `.idata` dynamic imports (`KERNEL32.dll`, `msvcrt.dll`), and IAT indirect jump thunks. |
@@ -82,8 +83,8 @@ through), or `.a` (archive extraction).
      `.data.<name>`, `.bss.<name>`, `.rodata.<name>`), routing relocation sections
      (`.rela.text.<fn_sym>`, `.rela.data.<name>`) with offsets normalized to the individual
      section. `ELF_MAX_SECTIONS` scaled to 4096 to support fine-grained modular sections.
-6. **Layout**: `.text` at `0x401000` (x86-64), `0x400000` (AArch64), or `0x10000` (RISC-V64);
-   `.rodata` packed 8-aligned after it, `.data` page-aligned (RW segment), `.bss` after
+6. **Layout**: `.text` starts at the target's default address listed above unless a linker script or static PIE selects a different layout.
+   `.rodata` follows it, `.data` is page-aligned (RW segment), and `.bss` follows
    `.data` (page-aligned when `.data` is empty). Input sections are
    merged **by name family** (`.text*`/`.rodata*`/`.data*`/`.bss*` —
    gcc-style `.data.rel.ro`, `.rodata.str1.1` fold in; `.eh_frame` is
@@ -137,6 +138,7 @@ through), or `.a` (archive extraction).
      `R_ARM_THM_MOVW_ABS_NC` (47) / `R_ARM_THM_MOVT_ABS` (48) (Thumb-2 `movw`/`movt`),
      and `R_ARM_THM_CALL` (10) / `R_ARM_THM_JUMP24` (30) (Thumb-2 `bl`/`b.w`).
      The 16-byte `_start` stub supports ARM/Thumb interworking (`blx` when `main_vma & 1`, else `bl`).
+
    Unknown types are a hard error. Section symbols resolve to the final
    section VMA (+ value); UND symbols must be resolved or the link fails
    with `undefined symbol`.
@@ -189,7 +191,7 @@ image (falling back to the normal auto-detect when absent) — e.g.
 report first. See [Zero_RT](./zero-rt.md) and
 [sanitizer-roadmap](./sanitizer-roadmap.md) §4h.
 
-## Static PIE (x86-64, `--zerocc-link-pie`)
+## Static PIE on x86-64
 
 `zero_cc_link_exec_pie` (CLI: `--zerocc-link-pie`) emits a **static
 PIE** — an `ET_DYN` image with no `.dynamic` section that the kernel
@@ -250,27 +252,21 @@ pointer the call goes through) was fixed up at load time.
 
 ## What the differential gate covers
 
-`make test-linker` (`tools/linker_tests.py`, `test/linker/`), 21 cases, plus two self-contained
+`make test-linker` runs the [linker battery](../../tools/verify/linker_tests.py)
+using fixtures in [`test/linker/`](../../test/linker/). It passed 57/57 on
+Sprint 614's base. The main regression suite also runs two self-contained
 driver tests built and run by the normal test suite (`test/linker/far_thunk.c`
 for the far-rel32 thunk pool, `test/linker/pie_test.c` for the static-PIE
-link):
-- **x86-64 (14)**: functional cases (cross-TU call/int global/double,
-  uninitialized globals, 3-file chain, `.rodata` string from TU2, a
-  ~40-instruction fib program), each **differentially compared against a
-  `gcc -no-pie` link of the same objects**; 2 archive cases (member
-  extraction); 3 error cases (multiple definition, missing `main`,
-  undefined symbol).
-- **AArch64 (3)**: cross-TU call, `.data`-only globals+string case (adrp/add pairs),
-  and archive case — each linked with `--target aarch64 --zerocc-link`, run under
-  `qemu-aarch64-static`, and differentially compared against `musl-gcc-aarch64 -static`.
-- **RISC-V64 (3)**: `rv64_hi` cross-TU call, `rv64_data` global data/pointer access
-  (pcrel_hi20/lo12_i pairs), and `rv64_ar` archive case — each linked with
-  `--target riscv64 --zerocc-link`, run under `qemu-riscv64-static`, and differentially
-  compared against `musl-gcc-riscv64 -static`.
-- **RISC-V32 (3)**: `rv32_hi` cross-TU call, `rv32_data` global data/pointer access
-  (pcrel_hi20/lo12_i pairs), and `rv32_ar` archive case — each linked with
-  `--target riscv32 --zerocc-link`, run under `qemu-riscv32-static`, and differentially
-  compared against `musl-gcc-riscv32 -static`.
+link). The battery covers:
+
+- **Native x86-64:** cross-TU calls and data, archive extraction, static
+  runtime behavior and errors such as duplicate or undefined symbols.
+  Differential cases compare with a system `gcc -no-pie` link.
+- **Cross-target:** call, data and archive cases for AArch64, RV64 and
+  RV32 run under target QEMU and compare with static-musl references.
+  The cross-ISA runtime checks also cover AArch32.
+- **Other linker paths:** native archiver, section garbage collection,
+  Fat-LTO objects and archives, stack protector and leak reporting.
 
 ## Latent emitter bug found by T2 (fixed)
 
@@ -343,10 +339,11 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
 
 ## Known limitations (documented, not bugs)
 
-- **zero_rt cross targets (Sprint 55, Sprint 143)**: `--zerocc-link` auto-links the per-target runtime archive (`zero_rt.a` x86-64, `zero_rt_aarch64.a`, `zero_rt_riscv64.a`, `zero_rt_riscv32.a`), built by `make all` via zerocc self-compilation.
-- No dynamic symbols/PLT stubs, no `GOTPCRELX`/`GOT32` materialization,
-  no interposition/weak-alias lattice — correct for a fully static link
-  of zeroc objects (and zero_rt), which is the intended customer.
+- The own ELF linker emits static executables, including the x86-64
+  static PIE path. It does not produce ELF shared libraries or provide
+  a dynamic PLT or runtime symbol interposition.
+- Support is limited to the implemented relocations and linker-script
+  grammar. Unsupported relocations are rejected rather than ignored.
 
 (The earlier cross-TU `int *p = &x;` limitation is closed in the same
 sprint: the emitter now produces the correct object shape — a `.rela..data`

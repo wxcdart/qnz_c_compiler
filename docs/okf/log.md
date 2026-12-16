@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 614 documentation refresh
+- Repair the in-flight table, document the five supported ELF targets and current linker gate, and sync live IR and README references with the 520-opcode registry.
+
 ## 2026-12-16: Sprint 615 Markdown-only push CI
 - Main-branch push CI ignores changes confined to `.md` paths. Mixed pushes, pull requests, nightly and release triggers keep their existing behavior.
 

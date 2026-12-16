@@ -19,7 +19,7 @@ ZeroCC is feature-complete for a freestanding C99/C11/C23 compiler with GNU exte
 - GNU extensions: statement expressions, labels-as-values/computed goto, nested functions + trampolines, K&R definitions, `__builtin_*`, `__attribute__((aligned/section/alias/vector_size/ms_abi/sysv_abi))`, asm labels, digit separators
 
 ### IR, optimization & codegen
-- 504-opcode flat `Instr` IR (non-SSA, lazy versioned CFG + dominators), call args and inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL` (side tables removed)
+- 520-opcode flat `Instr` IR (non-SSA, lazy versioned CFG + dominators), call args and inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL` (side tables removed)
 - `-O0`…`-O3` (default `-O1`): constant folding, DCE, copy propagation, mem2reg, CSE, GVN (TBAA), SCCP, LICM, branchless, strength reduction, branch simplify, loop unroll (full + partial w/ remainder peel), auto-vectorize, small-function inlining
 - `-flto`: cross-TU inlining, IPCP, global constant propagation, dead branch/function/global elimination
 - SIMD auto-vectorization & vendor intrinsics: SSE2/SSE4.1, AVX2, AVX-512 (F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16, incl. scalar `_sh` EVEX, complex, conversions, compares, embedded rounding), NEON, SVE/SVE2, RVV 1.0; SysV `__m128`/`__m256`/`__m512` pass/return + stack-overflow + `va_arg` (16/32/64B), size-aligned vector frames, per-function `vzeroupper`; `<immintrin.h>`, `<arm_neon.h>`

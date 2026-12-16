@@ -1,6 +1,6 @@
 # zero_cc — Standalone Embeddable C99/C11/C23 Compiler
 
-ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: a flat IR is lowered, optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
+ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, 520-opcode IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
 
 **Developing ZeroCC?** Start with [Contributing](#contributing).
 
@@ -9,12 +9,12 @@ ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) u
 - **C99/C11/C23** freestanding compiler with GNU extensions; optional `zero_rt` standard library
 - **Multi-ISA**: x86-64, AArch64, AArch32, RISC-V 64, RISC-V 32; assembly (`-S`) and raw binary (`-c`) emitters, differential-tested under QEMU
 - **JIT** (`--run`, W^X, self-hosting dynamic loader) and **AOT** (`-o`, `-S`, `-c`) backends
-- **Own ELF64/ELF32 linker & `ar` archiver** (`--zerocc-link`, `--ar`) producing static `ET_EXEC` binaries with no host libc
+- **Own ELF64/ELF32 linker & `ar` archiver** (`--zerocc-link`, `--ar`) producing static ELF executables without host libc, with an x86-64 static PIE option
 - **zero_rt**: freestanding runtime (heap, strings, stdio, C11/POSIX threads, int128, complex division) compiled by zerocc itself
 - **Inline assembly** (GNU extended asm, Phases 1–3), **AddressSanitizer / UBSan** target-side traps, **stack protector**
 - **Optimization levels** `-O0`…`-O3` (constant folding, DCE, copy propagation, mem2reg, CSE, GVN, LICM, branchless, strength reduction, loop unroll, auto-vectorization, small-function inlining); `-flto` cross-TU LTO/IPCP
-- **__int128**, `__float128`, `_Float16` (x86-64), `_Complex`, `_Thread_local`, `_Atomic`, `_Generic`, `_Alignas`, VLAs, designated initializers, statement expressions, nested functions, computed goto, GNU vectors (`__m128`/`__m256`/`__m512`, SysV ABI & `va_arg`, AVX-512 F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16)
-- Full C23: `true`/`false`, `nullptr`, `constexpr`, `typeof`/`typeof_unqual`, `#embed`, `#warning`, `#error`, empty `{}` initializers, `[[attr]]` attributes
+- **__int128**, `__float128`, `_Float16` (including x86-64 and AArch32), `_Complex`, `_Thread_local`, `_Atomic`, `_Generic`, `_Alignas`, VLAs, designated initializers, statement expressions, nested functions, computed goto, GNU vectors (`__m128`/`__m256`/`__m512`, SysV ABI & `va_arg`, AVX-512 F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16)
+- C23 features include `true`/`false`, `nullptr`, `constexpr`, `typeof`/`typeof_unqual`, `#embed`, `#warning`, `#error`, empty `{}` initializers, `[[attr]]` attributes
 - **Hermetic static-musl host** binary; **in-process ELF dynamic loader** (`dynlink.c`) so statically-linked JIT code can `dlopen()` real `.so` libraries
 
 Full design detail lives in the OKF knowledge graph (`docs/okf/`); see the [documentation map](#documentation--knowledge-graph) below.
@@ -63,6 +63,9 @@ zerocc [options] <source.c> [more.c ...]
   -mconsole         Windows console subsystem (default)
   -fsanitize=undefined  Target-side UB traps (signed overflow, div/rem by zero, shift bounds)
   --zerocc-link     Link with ZeroCC's own linker (+ zero_rt); opt out: --no-zerocc-rt
+  --zerocc-link-pie Link a self-relocating static PIE (x86-64)
+  --bundled-sysroot Use the target sysroot bundled next to the binary
+  --sysroot=<dir>   Use a specific target sysroot
   --ar <cmd> <lib.a> [objs...]  Built-in GNU ar archiver
   -MMD / -MF <file> / -MT <target>   Dependency-file generation
   -dump-ir / -dump-cfg   Dump IR / control-flow graph
@@ -71,7 +74,7 @@ zerocc [options] <source.c> [more.c ...]
   --version / -h, --help
 ```
 
-Common gcc flags such as `-g`, `-Wall`, `-fPIC`, `-pthread`, and `-static` are accepted for build-system compatibility (noted with `-v`).
+Use `-g` to emit debug information and `-gdwarf-5` to select DWARF 5. Some other GCC-compatible flags are accepted for build-system compatibility; `-v` reports passthrough or ignored options.
 
 ## Directory Structure
 
@@ -119,7 +122,7 @@ make test-c23           # C23 differential gate vs gcc-15
 make test-preproc       # Preprocessor (-E) differential gate vs gcc-15
 make test-fuzz          # Differential fuzzing gate vs gcc-15
 make test-perf          # Compile-performance budget gate
-make test-asm           # Inline-asm gate: test/asm/*.c across -S text, JIT, raw AOT
+make test-asm           # Assemble and run the -S output; compare with host GCC
 make test-abi-interop   # Bidirectional zerocc.o <-> gcc.o external ABI interop
 make test-project-diff  # cJSON / zlib / sqlite3.c compile gate at -O0/-O2
 make test-driver        # Multi-TU driver, JIT/AOT + per-input -c/-S
@@ -128,7 +131,8 @@ make test-pe             # Windows PE/COFF native output battery
 make test-macho          # macOS Mach-O 64-bit native output battery
 make test-isa-qemu      # Raw-emitter QEMU gate (all ISAs; needs cross toolchains + QEMU)
 make test-isa128        # Cross-ISA __int128 gate
-make test-avx512        # AVX-512 EVEX encoding differential gate
+make test-simd          # Vector corpora, AVX-512, and NEON/SVE/RVV QEMU gates
+make test-avx512        # AVX-512 encoding and hardware checks (GCC 15)
 make sysroot-aarch64    # Build the pinned AArch64 musl sysroot (cross GCC, producer only)
 make test-neon-qemu     # NEON on QEMU with bundled musl and the built-in linker
 make test-neon-qemu-gnu # Separate GNU cross-link NEON interop check
@@ -136,6 +140,7 @@ make test-release-neon  # Package, install and test NEON with an empty compiler 
 make test-sve-qemu      # SVE execution gate (hardware predicate path, VL 128/256/512 under qemu-user)
 make test-rvv-qemu      # RVV execution gate under qemu-riscv64 (VLEN 128/256/512)
 make test-dlfcn-isa     # Cross-ISA dynamic loading gate (all ISAs under QEMU)
+make test-opcode-table  # Verify IR opcode names and operand signatures
 make audit-self-host    # Self-hosting compilation audit of stage-1 source TUs with zerocc -c
 make test-self-host     # 3-stage self-hosting fixed-point bootstrap gate
 make test-self-host-ownlink # Own-linker 3-stage self-hosting fixed-point bootstrap gate
@@ -148,29 +153,17 @@ For AArch64 hosted cross-compilation from the x86-64 Linux release, extract the 
 
 ## Test Results
 
-| Suite | Status |
-|-------|--------|
-| Main regression suite (`make test`) | ✅ Pass |
-| Optimizer sweep (`make test-opt`) | ✅ Pass |
-| Preprocessor differential (`make test-preproc`) | ✅ Pass |
-| C23 differential (`make test-c23`) | ✅ Pass |
-| Differential fuzzing (`make test-fuzz`) | ✅ Pass |
-| Compile-performance budget (`make test-perf`) | ✅ Pass |
-| Inline-asm gate (`make test-asm`) | ✅ Pass |
-| Project-differential (`make test-project-diff`) | ✅ Pass |
-| Baremetal CPU gate (`make test-baremetal`) | ✅ Pass |
-| Self-hosting bootstrap (`make test-self-host*`) | ✅ Pass |
-| Own linker & archiver (`make test-linker`) | ✅ Pass |
-| Cross-ISA raw-emitter QEMU (`make test-isa-qemu`) | ✅ Pass |
-| Cross-ISA `__int128` (`make test-isa128`) | ✅ Pass |
-| AVX-512 EVEX encoding differential (`make test-avx512`) | ✅ Pass |
-| Cross-ISA dynamic loading (`make test-dlfcn-isa`) | ✅ Pass |
-| GCC c-torture conformance (`make test-torture`) | ✅ Pass |
-| Type-tag / loop-unroll / sret verifiers | ✅ Pass |
-| C11 / VLA / diagnostics / style checks | ✅ Pass |
-| ASan/UBSan rebuild (`make asan`) | ✅ Pass |
+The [changelog](docs/CHANGELOG.md) records per-sprint results. These are
+snapshots, not a claim that every suite passed on the current revision:
 
-Per-sprint counts live in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
+| Verification | Verified result |
+| --- | --- |
+| Own linker and archiver (`make test-linker`) | 57/57 on the Sprint 614 base |
+| IR opcode registry (`make test-opcode-table`) | 520 opcodes; each has a frozen name and reviewed operand signature |
+
+See [the workflow definitions](.github/workflows/) for the hosted gates.
+Main push CI skips `.md`-only changes; PR CI, nightly and release triggers
+keep their existing behavior.
 
 ## C23 Support
 
@@ -200,7 +193,7 @@ Per-sprint counts live in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 | `<threads.h>` / `pthread_*` | ✅ Complete |
 | `_Complex` (C99 + GNU integer complex) | ✅ Implemented |
 
-## Documentation & Knowledge Graph (`docs/okf/`)
+## Documentation & Knowledge Graph
 
 ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`docs/okf/`](docs/okf/index.md); historical design notes are preserved in [`docs/archive/`](docs/archive/).
 
@@ -238,7 +231,7 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | GNU Make 4.0+, GCC ≥ 13 / Clang ≥ 14 | Build `zerocc` + host test binaries | **Core** |
 | Python 3.8+ | Test runners, ABI verifiers, OKF graph | **Core** |
 | Git | Source control | **Core** |
-| GCC 15 | Mandatory c-torture + C23 differential reference | **Differential (required)** |
+| GCC 15 | Reference for c-torture, C23 and AVX-512 gates | **Differential (required)** |
 | GCC 14 / 13 | Multi-version baseline probes | **Differential** |
 | QEMU user static + cross gcc (aarch64/riscv64) | Cross-ISA execution & reference | **Cross-ISA** |
 | Static musl cross-wrappers (`tools/toolchain/setup_musl_cross.sh`) | Raw-emitter differential gate | **Cross-ISA** |
@@ -268,7 +261,7 @@ ZeroCC is a single static binary linked against in-tree vendored musl (`third_pa
 
 ```bash
 # One-command dev environment setup
-./tools/setup_dev_env.sh
+./tools/toolchain/setup_dev_env.sh
 
 # Or manually build:
 make -j$(nproc) build/bin/zerocc
@@ -302,16 +295,16 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 | Target ISA | Status | How Verified | Notes |
 |------------|--------|--------------|-------|
-| **x86-64 (Linux)** | **Verified (Alpha)** | GCC `c-torture` (`make test-torture`, 3,811 PASS of 3,940; `EXPECTED-REJECT: 4`, no `MISCOMPILE`/`REJECT` category), `make test-opt`, `make test-abi-interop` (16/16), `make test-self-host`, `make test-sysroot`, `make test-no-toolchain` | Static ELF (`ET_EXEC` / static-PIE) via own linker + bundled musl sysroot; system linker fallback for `-shared` / dynamic glibc |
-| **AArch64 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` (3/3 under QEMU) | Cross-ISA `c-torture` not yet run |
-| **RISC-V 64 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` (3/3 under QEMU) | Cross-ISA `c-torture` not yet run |
-| **AArch32 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-dlfcn-isa`, `make test-linker` | `no-toolchain` musl link blocked on `R_ARM_TLS_GOTDESC` (task 7.11) |
-| **RISC-V 32 (Linux)** | **Experimental** | `make test-isa-qemu` (16/16), `make test-dlfcn-isa`, `make test-linker` | `no-toolchain` `multi_tu` passes; `hello_stdio` (`%.2f` binary128) hits `SIGILL` in `soft_quad.o` |
+| **x86-64 (Linux)** | **Verified (Alpha)** | [GCC c-torture](docs/okf/c-torture-gate.md), `make test-opt`, `make test-abi-interop`, `make test-self-host`, `make test-sysroot`, `make test-no-toolchain` | Static ELF (`ET_EXEC` / static-PIE) via own linker + bundled musl sysroot; system linker fallback for `-shared` / dynamic glibc |
+| **AArch64 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` | Static ELF64 output via the own linker |
+| **RISC-V 64 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` | Static ELF64 output via the own linker |
+| **AArch32 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-dlfcn-isa`, `make test-linker`, [GCC ABI interop](test/abi_interop/aarch32/README.md) | Static ELF32 output; AAPCS core-register and VFP interop coverage |
+| **RISC-V 32 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-dlfcn-isa`, `make test-linker` | Static ELF32 output; see [cross-target verification](docs/okf/build-and-verification.md) for coverage |
 | **Windows PE/COFF & macOS Mach-O** | **Experimental** | `make test-pe`, `make test-macho` | Dedicated writers; not in ZeroCC's generic linker |
 
 ## Known Limitations (summary)
 
-- **Shared-library output (ELF)**: ZeroCC's own ELF linker produces static `ET_EXEC` only; no ELF `ET_DYN` / shared-library linking at link time (PE `.dll` and Mach-O `.dylib` writers exist, and runtime `dlopen` works via `dynlink.c`).
+- **Shared-library output (ELF)**: ZeroCC's own ELF linker produces static `ET_EXEC` and x86-64 static PIE (`ET_DYN`), but not ELF shared libraries (PE `.dll` and Mach-O `.dylib` writers exist, and runtime `dlopen` works via `dynlink.c`).
 - **Linker script grammar subset**: `MEMORY` regions (`ORIGIN`/`LENGTH`), `ENTRY`, recursive arithmetic expressions, `PROVIDE`/`PROVIDE_HIDDEN`, `SECTIONS` placement with `>`/`AT>`/`(NOLOAD)`/`ALIGN`/`SUBALIGN`, and boundary symbols; no GNU `ld` `PHDRS`, overlays, input-section sorting, or wildcards.
 - **zero_rt surface**: freestanding runtime only; heavyweight POSIX APIs (signals, locale, BSD sockets, robust thread attributes) require host musl libc.
 - **Non-SSA linear IR**: flat `Instr` array with a lazy, versioned CFG/dominator tree — not a global SSA form. SCCP (Sprint 237) and PRE (Sprint 226) are implemented, but full SSA-dependent global transformations are not. Conservative inlining/unrolling filters apply.
