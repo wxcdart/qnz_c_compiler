@@ -1,6 +1,6 @@
 /* PASS: auto_vectorize   FILE: src/zero_cc/simd/vectorize/opt_vectorize.c
  * Loop auto-vectorizer: turns countable array loops (element-wise ops and
- * reductions) into SIMD loops with a scalar remainder loop. Runs at -O3.
+ * reductions) into SIMD loops with a scalar remainder loop. Runs at -O2/-O3 (Sprint 599; -O2 known trips need two vector widths).
  * REQUIRES:   a backend with 128-bit SIMD load, store and add hooks and a
  *             target with SIMD support; a countable loop of at most 2048
  *             instructions with matching element widths. Vector width comes

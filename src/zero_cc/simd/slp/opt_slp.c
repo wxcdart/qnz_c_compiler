@@ -1,7 +1,7 @@
 /* PASS: slp_vectorize   FILE: src/zero_cc/simd/slp/opt_slp.c
  * Superword-level parallelism: packs adjacent scalar loads, arithmetic and
  * stores of 4 or 8 byte elements inside a straight-line block into vector
- * operations. Runs at -O3, after auto_vectorize.
+ * operations. Runs at -O2/-O3, after auto_vectorize (Sprint 599).
  * REQUIRES:   a basic block of more than 5 instructions between boundaries
  *             (labels, jumps, calls) and adjacent addresses with a common
  *             base (temp, stack slot or global) and consecutive offsets.

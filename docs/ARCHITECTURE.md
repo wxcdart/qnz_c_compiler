@@ -66,8 +66,8 @@ cache is invalidated after every pass.
 | 65 | branch_simplify | O3 |
 | 66 | loop_peel | O3 |
 | 67 | loop_fusion, loop_collapse | O3 |
-| 68 | auto_vectorize | O3 |
-| 69 | slp_vectorize | O3 |
+| 68 | auto_vectorize | O2 |
+| 69 | slp_vectorize, promote_locals_late | O2 |
 | 70 | loop_unroll | O3 |
 
 (The table in `opt_pass.c` is the source of truth. A generated version of

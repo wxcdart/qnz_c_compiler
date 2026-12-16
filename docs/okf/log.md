@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-15 — Sprint 599 vectorizer -O2 enablement
+- auto_vectorize/SLP/promote_locals_late at -O2, promote_locals O1-only; cheap cost guard (known trip >= two vector widths at -O2). Regression `test/isa_qemu/75_vec_o2_enablement.c`. Exhausts develop 580-599 block.
+
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
 ## 2026-12-15 — Sprint 597 runtime-bound vectorization cross-ISA

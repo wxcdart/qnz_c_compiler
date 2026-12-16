@@ -82,6 +82,18 @@ typedef struct {
  * iteration at any length. WHILELT, CNT and the predicated body then only add overhead. */
 static inline bool zc_sve_short_trip(bool is_sve, int64_t trip, int esz) { return is_sve && trip <= 16 / esz; }
 
+/* Sprint 599 -O2 cost guard: a known-trip loop must fill at least two
+ * vector iterations before the vector loop setup (and any scalar peel)
+ * is worthwhile at the cheap cost level. -O3 keeps the one-vector
+ * threshold. Runtime trips are not guarded here: the transform already
+ * falls back to the scalar clone below one whole vector chunk. */
+static inline bool zc_vec_cheap_trip_ok(bool cheap, int64_t trip, int width) {
+    return !cheap || trip >= 2 * (int64_t)width;
+}
+static inline bool zc_scalable_cheap_trip_ok(bool cheap, int64_t trip, int esz) {
+    return !cheap || trip > 32 / esz;
+}
+
 /* Instructions inserted ahead of a loop body also move the recorded reduction indices. */
 static inline void zc_vec_shift_red(VectorizationInfo *v, int from, int n) {
     if (v->red_load_idx >= from) v->red_load_idx += n;

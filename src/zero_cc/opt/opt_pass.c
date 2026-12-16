@@ -17,7 +17,7 @@
  *             CI also validates the catalog in unit tests. Fixpoint is judged by
  *             instruction count only, so a pass that rewrites in place
  *             without changing the count does not trigger another round.
- *             run_once passes (the -O3 vectorizers and promote_locals_late)
+ *             run_once passes (the -O2/-O3 vectorizers and promote_locals_late)
  *             run on iteration 1 only, so a second fixpoint round can never
  *             re-run the vectorizers on already-promoted IR (the M1 class).
  * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff,
@@ -142,7 +142,7 @@ static const char *const promote_locals_late_before[] = { "loop_unroll", NULL };
 static const OptPass g_opt_passes[] = {
     /* name, run, enabled, priority, min_level, max_level, isa_mask,
      * run_once, must_precede, before_in_round, order_note */
-    { "promote_locals", opt_pass_promote_locals, 1, 5, OPT_LEVEL_O1, OPT_LEVEL_O2, 0, 0, NULL, promote_locals_before,
+    { "promote_locals", opt_pass_promote_locals, 1, 5, OPT_LEVEL_O1, OPT_LEVEL_O1, 0, 0, NULL, promote_locals_before,
       "declared: whole-function promotion first; mem2reg then handles the slots it refused" },
     { "constant_fold", opt_pass_constant_fold, 1, 10, OPT_LEVEL_O1, 0, 0, 0, NULL, constant_fold_before,
       "declared: folded MOV_IMM sizes are what escape traces for malloc(constant)" },
@@ -190,15 +190,15 @@ static const OptPass g_opt_passes[] = {
       "declared: fusion precedes collapse (Sprint 490)" },
     { "loop_collapse", opt_pass_loop_collapse, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_collapse_before,
       "declared: collapse precedes auto-vectorization (Sprint 490)" },
-    /* Sprint 488 ordering contracts: the -O3 vectorizers must see the
+    /* Sprint 488/599 ordering contracts: the -O2/-O3 vectorizers must see the
      * unpromoted IR shape (Sprint 469), so they must precede
      * promote_locals_late, and all three are run_once so a second fixpoint
      * round can never re-run a vectorizer on already-promoted IR. */
-    { "auto_vectorize", opt_pass_auto_vectorize, 1, 68, OPT_LEVEL_O3, 0, 0, 1, "promote_locals_late", auto_vectorize_before,
+    { "auto_vectorize", opt_pass_auto_vectorize, 1, 68, OPT_LEVEL_O2, 0, 0, 1, "promote_locals_late", auto_vectorize_before,
       "declared: run-once, must precede promote_locals_late (Sprint 488) and slp/unroll" },
-    { "slp_vectorize", opt_pass_slp_vectorize, 1, 69, OPT_LEVEL_O3, 0, 0, 1, "promote_locals_late", slp_vectorize_before,
+    { "slp_vectorize", opt_pass_slp_vectorize, 1, 69, OPT_LEVEL_O2, 0, 0, 1, "promote_locals_late", slp_vectorize_before,
       "declared: run-once, must precede promote_locals_late (Sprint 488) and unroll" },
-    { "promote_locals_late", opt_pass_promote_locals_late, 1, 69, OPT_LEVEL_O3, 0, 0, 1, NULL, promote_locals_late_before,
+    { "promote_locals_late", opt_pass_promote_locals_late, 1, 69, OPT_LEVEL_O2, 0, 0, 1, NULL, promote_locals_late_before,
       "declared: promoted counter temp is the shape loop_unroll unrolls in the same round" },
     { "loop_unroll", opt_pass_loop_unroll, 1, 70, OPT_LEVEL_O3, 0, 0, 0, NULL, NULL,
       "insensitive: last in round; cleanup reruns next fixpoint round, predecessors run-once" },
@@ -376,14 +376,14 @@ static void opt_pass_mem2reg(OptContext *ctx) {
     opt_promote_mem2reg(ctx->c);
     opt_promote_mem2reg_join(ctx->c);
 }
-/* Sprint 469: at -O3 promote_locals runs after the vectorizers instead
- * (promote_locals_late): auto_vectorize's analysis keys the loop counter on
- * its stack-slot load/store shape, which promotion rewrites to register
- * moves. Keeping the 467 IR shape into the vectorizer preserves SVE/RVV/AVX
- * vectorization; scalar passes at -O1/-O2 are unaffected. Sprint 488 makes
- * the -O3 exclusion declarative: promote_locals carries max_level=O2, so
- * the pipeline builder (not a runtime level check here) keeps it out of
- * the -O3 pipeline. */
+/* Sprint 469/599: at -O2/-O3 promote_locals runs after the vectorizers
+ * instead (promote_locals_late): auto_vectorize's analysis keys the loop
+ * counter on its stack-slot load/store shape, which promotion rewrites to
+ * register moves. Keeping the unpromoted IR shape into the vectorizer
+ * preserves SVE/RVV/AVX vectorization; scalar passes after it see
+ * registers. Sprint 488 makes the exclusion declarative: promote_locals
+ * carries max_level=O1, so the pipeline builder (not a runtime level
+ * check here) keeps it out of the -O2/-O3 pipelines. */
 static void opt_pass_promote_locals(OptContext *ctx) {
     opt_promote_locals(ctx->c);
 }

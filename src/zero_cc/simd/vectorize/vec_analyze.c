@@ -1,5 +1,6 @@
 /* vec_analyze.c: loop analysis for the auto-vectorizer (diamond detection, per-loop legality, vectorization_analyze_full), split out of opt_vectorize.c */
 #include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
+#include "zero_cc/opt/opt_pass.h"
 
 int detect_loop_diamonds(ZeroCCCompiler *c, int start, int end, int test_idx,
                                 const uint8_t *skip_mask, LoopCondDiamond *diamonds, int max_diamonds) {
@@ -487,7 +488,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     has_fp = r_fp;
                 }
 
-                if (target_supports_scalable && trip > 0 && !zc_sve_short_trip(has_sve, trip, has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4)) {
+                int scalable_esz = has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4;
+                if (target_supports_scalable && trip > 0 && !zc_sve_short_trip(has_sve, trip, scalable_esz) &&
+                    zc_scalable_cheap_trip_ok(opt_get_level() == OPT_LEVEL_O2, trip, scalable_esz)) {
                     bound_ok = true;
                     vinfo->is_scalable = true;
                     vinfo->is_rvv = has_rvv;
@@ -512,7 +515,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                 (elem_size_pre == 2 ? (has_avx2 ? 16 : 8) : state->vector_width)));
                     int64_t v_trip = trip;
                     bool needs_peel = false;
-                    if (trip >= width) {
+                    if (trip >= width && zc_vec_cheap_trip_ok(opt_get_level() == OPT_LEVEL_O2, trip, width)) {
                         if ((trip % width) == 0) {
                             bound_ok = true;
                             v_trip = trip;

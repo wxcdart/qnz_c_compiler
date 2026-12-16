@@ -184,25 +184,25 @@ int main(void) {
     opt_pipeline_build(OPT_LEVEL_O1, ISA_X86_64, &o1);
     opt_pipeline_build(OPT_LEVEL_O2, ISA_X86_64, &o2);
     opt_pipeline_build(OPT_LEVEL_O3, ISA_X86_64, &o3);
-    if (o1.count != 9 || o2.count != 16 || o3.count != 27) {
-        printf("  FAIL built-in pass counts O1=%zu O2=%zu O3=%zu, want 9/16/27\n", o1.count, o2.count, o3.count);
+    if (o1.count != 9 || o2.count != 18 || o3.count != 27) {
+        printf("  FAIL built-in pass counts O1=%zu O2=%zu O3=%zu, want 9/18/27\n", o1.count, o2.count, o3.count);
         failures++;
     } else {
-        printf("  ok built-in pass counts 9/16/27\n");
+        printf("  ok built-in pass counts 9/18/27\n");
     }
     if (strcmp(o3.passes[0]->name, "constant_fold") != 0 || strcmp(o3.passes[o3.count - 1]->name, "loop_unroll") != 0) {
         printf("  FAIL built-in order\n"); failures++;
     }
-    /* Sprint 488 built-in contracts: promote_locals is O1/O2-only, the -O3
-     * vectorizers and promote_locals_late are run-once, and the vectorizers
-     * precede promote_locals_late (enforced above by the builder too). */
-    check("promote_locals in O1/O2 pipelines", find_pass(&o1, "promote_locals") && find_pass(&o2, "promote_locals"));
-    check("promote_locals excluded at O3", find_pass(&o3, "promote_locals") == NULL);
-    check("promote_locals_late only at O3", !find_pass(&o2, "promote_locals_late") && find_pass(&o3, "promote_locals_late"));
+    /* Sprint 488/599 built-in contracts: promote_locals is O1-only, the
+     * -O2/-O3 vectorizers and promote_locals_late are run-once, and the
+     * vectorizers precede promote_locals_late (builder-enforced too). */
+    check("promote_locals only in O1 pipeline", find_pass(&o1, "promote_locals") && !find_pass(&o2, "promote_locals") && !find_pass(&o3, "promote_locals"));
+    check("promote_locals_late at O2/O3", !find_pass(&o1, "promote_locals_late") && find_pass(&o2, "promote_locals_late") && find_pass(&o3, "promote_locals_late"));
+    check("vectorizers at O2/O3 only", !find_pass(&o1, "auto_vectorize") && find_pass(&o2, "auto_vectorize") && !find_pass(&o1, "slp_vectorize") && find_pass(&o2, "slp_vectorize"));
     const OptPass *av = find_pass(&o3, "auto_vectorize");
     const OptPass *slp = find_pass(&o3, "slp_vectorize");
     const OptPass *pll = find_pass(&o3, "promote_locals_late");
-    check("O3 vectorizers and promote_locals_late are run-once",
+    check("O2/O3 vectorizers and promote_locals_late are run-once",
           av && slp && pll && av->run_once && slp->run_once && pll->run_once);
     check("loop_unroll stays fixpoint-eligible", find_pass(&o3, "loop_unroll") && !find_pass(&o3, "loop_unroll")->run_once);
     check("flag cleanup precedes general DCE in the same round", has_round_edge(&o1, "flag_dce", "dce"));
