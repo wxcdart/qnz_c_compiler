@@ -119,6 +119,13 @@ jobs:
           export PATH="$HOME/bin-sys:$PATH"
           make test-driver
 
+      - name: ZIR round-trip and C parity gate (M1 acceptance)
+        # Sprint 639: x86-64 in CI; AArch64/RISC-V64 execute under
+        # qemu-user in the local gate when cross linkers are present.
+        run: |
+          export PATH="$HOME/bin-sys:$PATH"
+          python3 tools/verify/zir_parity.py --targets x86-64
+
       - name: Emitter diff (JIT vs -S)
         run: make test-emitter-diff
 

@@ -49,4 +49,10 @@ int zc_zir_compile_input(struct ZeroCCCompiler *comp, CompileOptions *opts,
                          const char *input, const char *asm_path,
                          const char *output_path, char *source, ZcZirWriteFn write_fn);
 
+/* Driver entry for --emit-zir: load one .zir input and print its
+ * canonical printer form to opts->output_file (or stdout).  This is
+ * the external round-trip surface used by the M1 parity gate; C
+ * inputs are rejected because C lowering is not a zir producer. */
+int zc_zir_emit_canonical(CompileOptions *opts);
+
 #endif /* ZERO_CC_IR_ZIR_BACKEND_H */

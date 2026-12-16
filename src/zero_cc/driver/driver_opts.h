@@ -18,6 +18,7 @@ typedef struct {
     int emit_object;      /* -c */
     int emit_asm;         /* -S */
     int emit_preproc;     /* -E */
+    int emit_zir;         /* --emit-zir: canonicalize .zir input */
     int run_mode;         /* --run */
     int verbose;          /* -v */
     int debug_info;       /* -g */
@@ -174,6 +175,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  -include <file> Force-include a file before the main source\n");
     fprintf(stderr, "  -run, --run     Run in JIT mode (default)\n");
     fprintf(stderr, "  -dump-ir        Dump IR before optimization\n");
+    fprintf(stderr, "  --emit-zir      Print canonical zir for a .zir input\n");
     fprintf(stderr, "  -v, --verbose   Verbose output\n");
     fprintf(stderr, "  --version       Print version\n");
     fprintf(stderr, "  -h, --help      Show this help\n");
@@ -738,6 +740,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-dump-ir") == 0) {
             opts->dump_ir = 1;
+        }
+        else if (strcmp(arg, "--emit-zir") == 0) {
+            opts->emit_zir = 1;
         }
         else if (strcmp(arg, "-dump-cfg") == 0) {
             opts->dump_cfg = 1;

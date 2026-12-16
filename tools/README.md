@@ -31,6 +31,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`torture_run.py`](./verify/torture_run.py) | GCC `gcc.c-torture` differential conformance gate | `python3 tools/verify/torture_run.py --quick` |
 | [`diag_battery.py`](./verify/diag_battery.py) | Differential diagnostics vs gcc on `test/diag/*.c` | `python3 tools/verify/diag_battery.py` |
 | [`driver_tests.py`](./verify/driver_tests.py) | Multi-file driver tests (JIT, AOT, duplicate-def, missing-main) | `python3 tools/verify/driver_tests.py` |
+| [`zir_parity.py`](./verify/zir_parity.py) | M1 zir canonical round-trip, producer-op coverage, C/ZIR execution parity | `python3 tools/verify/zir_parity.py` / `make test-zir-parity` |
 | [`linker_tests.py`](./verify/linker_tests.py) | Own-linker (T2) differential battery | `python3 tools/verify/linker_tests.py` |
 | [`lto_tests.py`](./verify/lto_tests.py) | Cross-TU Link-Time Optimization (-flto) battery | `python3 tools/verify/lto_tests.py` / `make test-lto` |
 | [`pgo_tests.py`](./verify/pgo_tests.py) | Profile-Guided Optimization (-fprofile-generate/-use) battery | `python3 tools/verify/pgo_tests.py` / `make test-pgo` |

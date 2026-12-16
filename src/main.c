@@ -2224,7 +2224,7 @@ int main(int argc, char **argv) {
                 "(--zerocc-link): the host allocator cannot be inspected, "
                 "so the atexit leak report is disabled for this build\n");
     }
-    if (opts.emit_preproc) {
+    if (opts.emit_zir) rc = zc_zir_emit_canonical(&opts); else if (opts.emit_preproc) {
         rc = compile_preprocess(&opts);
     } else if (opts.emit_object || opts.emit_asm) {
         /* When ZC_TEXT_AOT=1 is set for cross targets, route -c through the text

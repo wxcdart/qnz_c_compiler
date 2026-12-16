@@ -1,0 +1,215 @@
+zir 1.0
+module "int_ops"
+extern @puts : fn(ptr) -> i32
+rodata @msg : bytes = "int_ops checksum=110531" align 1
+rodata @bytes : bytes = "ABCDEFGH" align 8
+global @cell : i64 = 41
+private global @scratch : i64 = 0 align 8
+
+private func @twice(i64 %x) -> i64 {
+entry:
+  %y = ADD %x, %x
+  RET %y
+}
+
+func @main() -> i32 {
+entry:
+  NOP
+  DEAD
+  %acc = MOV_IMM 0
+  %b0 = MOV_IMM 123456789
+  %b = MOV_REG %b0
+  %b = ADD_IMM %b, %b, 11
+  %b = SUB_IMM %b, %b, 800
+  %scale = MOV_IMM 1000000
+  %v = DIV %b, %scale
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 100
+  %c = MOV_IMM 23
+  %v = ADD %a, %c
+  %acc = ADD %acc, %v
+  %v = SUB %a, %c
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 12
+  %c = MOV_IMM 9
+  %v = MUL %a, %c
+  %acc = ADD %acc, %v
+  %a = MOV_IMM -100
+  %c = MOV_IMM 7
+  %v = DIV %a, %c
+  %off = MOV_IMM 100
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %v = MOD %a, %c
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 45
+  %v = NEG %a
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 90
+  %c = MOV_IMM 60
+  %v = AND %a, %c
+  %acc = ADD %acc, %v
+  %v = OR %a, %c
+  %acc = ADD %acc, %v
+  %v = XOR %a, %c
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 15
+  %v = NOT %a, w8
+  %off = MOV_IMM 32
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 3
+  %c = MOV_IMM 5
+  %v = SHL %a, %c
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 256
+  %c = MOV_IMM 4
+  %v = SHR %a, %c
+  %acc = ADD %acc, %v
+  %a = MOV_IMM -256
+  %v = SAR %a, %c
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %cond = MOV_IMM 0
+  %a = MOV_IMM 7
+  %c = MOV_IMM 9
+  CMP %a, %c
+  %bit = COND_SET lt
+  %w = MOV_IMM 1
+  %bit = MUL %bit, %w
+  %cond = ADD %cond, %bit
+  CMP %a, %c
+  %bit = COND_SET le
+  %w = MOV_IMM 2
+  %bit = MUL %bit, %w
+  %cond = ADD %cond, %bit
+  CMP %a, %c
+  %bit = COND_SET gt
+  %w = MOV_IMM 4
+  %bit = MUL %bit, %w
+  %cond = ADD %cond, %bit
+  CMP %a, %c
+  %bit = COND_SET ge
+  %w = MOV_IMM 8
+  %bit = MUL %bit, %w
+  %cond = ADD %cond, %bit
+  CMP %a, %c
+  %bit = COND_SET eq
+  %w = MOV_IMM 16
+  %bit = MUL %bit, %w
+  %cond = ADD %cond, %bit
+  CMP %a, %c
+  %bit = COND_SET ne
+  %w = MOV_IMM 32
+  %bit = MUL %bit, %w
+  %cond = ADD %cond, %bit
+  %acc = ADD %acc, %cond
+  %a = MOV_IMM 128
+  %v = SEXT8 %a
+  %off = MOV_IMM 256
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 32769
+  %v = SEXT16 %a
+  %off = MOV_IMM 40000
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 2147483649
+  %v = SEXT32 %a
+  %c = MOV_IMM 28
+  %v = SAR %v, %c
+  %off = MOV_IMM 16
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %a = MOV_IMM -1
+  %v = ZEXT8 %a
+  %acc = ADD %acc, %v
+  %v = ZEXT16 %a
+  %acc = ADD %acc, %v
+  %v = ZEXT32 %a
+  %c = MOV_IMM 28
+  %v = SHR %v, %c
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 120
+  %c = MOV_IMM 20
+  %v = ADD %a, %c, w8
+  %off = MOV_IMM 256
+  %v = ADD %v, %off
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 65530
+  %c = MOV_IMM 10
+  %v = ADD %a, %c, wu16
+  %acc = ADD %acc, %v
+  %p = LEA_RIP @scratch
+  %word = MOV_IMM 1234605616436508552
+  STORE_64 %p, %word
+  %loaded = DEREF %p
+  %c = MOV_IMM 56
+  %v = SHR %loaded, %c
+  %acc = ADD %acc, %v
+  %v = LOAD_BYTE %p
+  %acc = ADD %acc, %v
+  %v = LOAD_16 %p
+  %acc = ADD %acc, %v
+  %loaded = LOAD_32 %p
+  %c = MOV_IMM 24
+  %v = SHR %loaded, %c
+  %acc = ADD %acc, %v
+  %byte = MOV_IMM 90
+  STORE_BYTE %p, %byte
+  %v = LOAD_BYTE %p
+  %acc = ADD %acc, %v
+  %half = MOV_IMM 4660
+  STORE_16 %p, %half
+  %v = LOAD_16 %p
+  %acc = ADD %acc, %v
+  %quad = MOV_IMM 2309737967
+  STORE_32 %p, %quad
+  %loaded = LOAD_32 %p
+  %c = MOV_IMM 24
+  %v = SHR %loaded, %c
+  %acc = ADD %acc, %v
+  %v = LOAD_BYTE %p
+  %acc = ADD %acc, %v
+  %v = MOV_GLOBAL @cell
+  %acc = ADD %acc, %v
+  %p = LEA_RIP @bytes
+  %v = LOAD_BYTE %p
+  %acc = ADD %acc, %v
+  %a = MOV_IMM 21
+  %v = CALL @twice(%a)
+  %acc = ADD %acc, %v
+  %zero = MOV_IMM 0
+  JE %zero, je_taken
+  %bad = MOV_IMM 100000
+  %acc = ADD %acc, %bad
+je_taken:
+  JMP jmp_taken
+  %bad = MOV_IMM 100000
+  %acc = ADD %acc, %bad
+jmp_taken:
+  %one = MOV_IMM 1
+  JNE %one, jne_taken
+  %bad = MOV_IMM 100000
+  %acc = ADD %acc, %bad
+jne_taken:
+  JE %one, bad_path
+  JNE %zero, bad_path
+  JMP check
+bad_path:
+  %bad = MOV_IMM 100000
+  %acc = ADD %acc, %bad
+check:
+  %want = MOV_IMM 110531
+  %diff = SUB %acc, %want
+  CMP_ZERO %diff
+  %ok = COND_SET eq
+  JNE %ok, good
+  RET %one
+good:
+  %p = LEA_RIP @msg
+  %ignored = CALL @puts(%p)
+  RET %zero
+}

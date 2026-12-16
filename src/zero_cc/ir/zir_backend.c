@@ -25,6 +25,9 @@
  *   - RET stages to VREG_0 / VREG_F0 and jumps to a synthesized
  *     epilogue label at the end of the stream.
  *
+ * Producer integer stores are address-first (registry order); the
+ * internal STORE_* stream is value-first, so translation swaps the
+ * two temps.  FP stores already agree (address, value).
  * Symbol operands translate to the internal forms: LEA_RIP @name is
  * the address of the named symbol (OP_MOV_GLOBAL, whose internal
  * meaning is address-of), MOV_GLOBAL @g is the 64-bit load at @g
@@ -251,7 +254,7 @@ static bool zir_emit_params(ZirFunc *f) {
         copy_fp = malloc(d->param_count * sizeof(bool));
         copy_single = malloc(d->param_count * sizeof(bool));
         if (!copy_slot || !copy_pos || !copy_fp || !copy_single) {
-            free(copy_slot); free(copy_pos); free(copy_fp); free(copy_single); free(copy_single);
+            free(copy_slot); free(copy_pos); free(copy_fp); free(copy_single);
             return zir_fail(b, "out of memory in parameter synthesis");
         }
     }
@@ -537,9 +540,11 @@ static bool zir_emit_body(ZirFunc *f) {
             ir_emit_deref(c, (int)in->temp_dest, addr);
             break;
         }
-        case OP_CVTSD2SS: {
+        case OP_CVTSD2SS: case OP_CVTTSD2SS: {
             /* Producer f32 temps hold doubles rounded to binary32
-             * (spec section 3): round, then widen back. */
+             * (spec section 3): round, then widen back.  The internal
+             * CVTTSD2SS form instead leaves an ABI float in the low
+             * 32 bits, so both producer forms take this path. */
             int rounded = zc_alloc_temp(c);
             ir_emit_cvtsd2ss(c, (uint32_t)rounded, in->temp_src1);
             ir_emit_cvtss2sd(c, in->temp_dest, (uint32_t)rounded);
@@ -564,6 +569,23 @@ static bool zir_emit_body(ZirFunc *f) {
             } else {
                 ir_emit(c, out);
             }
+            break;
+        case OP_LOAD_32: {
+            /* Registry LOAD_32 zero-extends; the internal form is
+             * the signed-int load (RISC-V lw sign-extends). */
+            ir_emit(c, out);
+            Instr zext = out;
+            zext.op = OP_ZEXT32;
+            zext.temp_src1 = in->temp_dest;
+            zext.temp_src2 = TEMP_NONE;
+            ir_emit(c, zext);
+            break;
+        }
+        case OP_STORE_BYTE: case OP_STORE_16:
+        case OP_STORE_32: case OP_STORE_64:
+            out.temp_src1 = in->temp_src2;
+            out.temp_src2 = in->temp_src1;
+            ir_emit(c, out);
             break;
         case OP_FMOV_IMM:
             out.imm64 = zir_intern_f64(b, (uint64_t)in->imm64);
@@ -738,4 +760,123 @@ int zc_zir_compile_input(ZeroCCCompiler *comp, CompileOptions *opts, const char 
     }
     int rc = write_fn(comp, opts, output_path, NULL);
     zero_cc_compiler_free(comp); return rc;
+}
+
+/* ---- --emit-zir canonicalizer (M1 slice 5, Sprint 639) ---- */
+
+static bool zir_has_suffix(const char *path, const char *suffix) {
+    size_t n = path ? strlen(path) : 0;
+    size_t m = strlen(suffix);
+    return n >= m && strcmp(path + n - m, suffix) == 0;
+}
+
+static char *zir_read_input(const char *path, size_t *len_out) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    size_t cap = 65536, len = 0;
+    char *buf = malloc(cap);
+    if (!buf) {
+        fclose(f);
+        return NULL;
+    }
+    for (;;) {
+        if (len + 1 >= cap) {
+            cap *= 2;
+            char *next = realloc(buf, cap);
+            if (!next) {
+                free(buf);
+                fclose(f);
+                return NULL;
+            }
+            buf = next;
+        }
+        size_t got = fread(buf + len, 1, cap - len - 1, f);
+        len += got;
+        if (got == 0) break;
+    }
+    bool bad = ferror(f) != 0;
+    fclose(f);
+    if (bad) {
+        free(buf);
+        return NULL;
+    }
+    buf[len] = '\0';
+    *len_out = len;
+    return buf;
+}
+
+int zc_zir_emit_canonical(CompileOptions *opts) {
+    if (!opts || opts->input_count != 1) {
+        fprintf(stderr, "zerocc: error: --emit-zir requires exactly one .zir input\n");
+        return 1;
+    }
+    const char *input = opts->input_files[0];
+    if (!zir_has_suffix(input, ".zir")) {
+        fprintf(stderr, "zerocc: error: %s: --emit-zir requires a .zir input; "
+                        "C lowering is not a zir producer\n", input);
+        return 1;
+    }
+    if (opts->emit_object || opts->emit_asm || opts->emit_preproc ||
+        opts->run_mode || opts->lto || opts->is_pe || opts->is_macho ||
+        opts->is_shared) {
+        fprintf(stderr, "zerocc: error: --emit-zir cannot be combined with "
+                        "-c, -S, -E, --run, -flto, PE/Mach-O, or -shared\n");
+        return 1;
+    }
+    size_t len = 0;
+    char *source = zir_read_input(input, &len);
+    if (!source) {
+        perror(input);
+        return 1;
+    }
+    ZcZirLoadedModule loaded;
+    char err[512];
+    bool ok = zc_zir_load_text(source, len, input, &loaded, err, sizeof(err));
+    free(source);
+    if (!ok) {
+        fprintf(stderr, "zerocc: error: %s\n", err);
+        return 1;
+    }
+    /* Print to a scratch stream first: the printer may write partial
+     * output before refusing, and canonical output is all-or-nothing. */
+    FILE *scratch = tmpfile();
+    if (!scratch) {
+        perror("tmpfile");
+        zc_zir_loaded_free(&loaded);
+        return 1;
+    }
+    ok = zc_zir_print_module(&loaded.module, scratch, err, sizeof(err));
+    zc_zir_loaded_free(&loaded);
+    if (!ok) {
+        fprintf(stderr, "zerocc: error: %s: %s\n", input, err);
+        fclose(scratch);
+        return 1;
+    }
+    FILE *out = stdout;
+    if (opts->output_file && strcmp(opts->output_file, "-") != 0) {
+        out = fopen(opts->output_file, "wb");
+        if (!out) {
+            perror(opts->output_file);
+            fclose(scratch);
+            return 1;
+        }
+    }
+    rewind(scratch);
+    char chunk[8192];
+    size_t got;
+    bool write_ok = true;
+    while ((got = fread(chunk, 1, sizeof(chunk), scratch)) > 0) {
+        if (fwrite(chunk, 1, got, out) != got) {
+            write_ok = false;
+            break;
+        }
+    }
+    if (ferror(scratch) || fflush(out) != 0) write_ok = false;
+    fclose(scratch);
+    if (out != stdout) fclose(out);
+    if (!write_ok) {
+        fprintf(stderr, "zerocc: error: failed writing canonical zir\n");
+        return 1;
+    }
+    return 0;
 }

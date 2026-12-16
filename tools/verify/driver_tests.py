@@ -1292,6 +1292,19 @@ def main():
             rc, out, err = run_zerocc(args)
             check(name, rc != 0 and "zir" in err.lower(),
                   f"rc={rc} err={err!r}")
+        # Sprint 639: --emit-zir canonicalizes producer text and the
+        # canonical form is a fixed point; C input is rejected.
+        canon = os.path.join(tmp, "fib_canon.zir")
+        canon2 = os.path.join(tmp, "fib_canon2.zir")
+        rc, out, err = run_zerocc(["--emit-zir", src("fib.zir"), "-o", canon])
+        ok = rc == 0 and os.path.exists(canon)
+        if ok:
+            rc, out, err = run_zerocc(["--emit-zir", canon, "-o", canon2])
+            ok = rc == 0 and open(canon, "rb").read() == open(canon2, "rb").read()
+        check("zir-emit-canonical-roundtrip", ok, f"rc={rc} err={err!r}")
+        rc, out, err = run_zerocc(["--emit-zir", src("hello_main.c")])
+        check("zir-emit-c-rejected", rc != 0 and "zir" in err.lower(),
+              f"rc={rc} err={err!r}")
         bad = os.path.join(tmp, "bad.zir")
         open(bad, "w").write("zir 1.0\nfunc @main() -> i32 {\nentry:\n"
                              "  %x = BOGUS 1\n  RET %x\n}\n")

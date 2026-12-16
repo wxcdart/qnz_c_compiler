@@ -119,7 +119,8 @@ listed in the refactor plan; centralizing them is stage B2.
 See `AGENTS.md` section 6 (change class to gate). SIMD-specific gates today:
 `tools/verify/vec_corpus.py`, `vec_corpus_int.py`, `make test-avx512`,
 `make test-neon-qemu`, `make test-sve-qemu`, `make test-rvv-qemu`; a single
-`make test-simd` target is planned (stage B).
+`make test-simd` target is planned (stage B). Textual-IR M1 acceptance:
+`make test-zir-parity` (canonical round-trip + C/ZIR execution parity).
 
 ## 9. Debugging
 

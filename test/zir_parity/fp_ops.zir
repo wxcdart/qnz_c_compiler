@@ -1,0 +1,75 @@
+zir 1.0
+module "fp_ops"
+extern @puts : fn(ptr) -> i32
+rodata @msg : bytes = "fp_ops checksum=496" align 1
+global @fcell : f64 = 2.5
+global @scell : f32 = 1.5
+private global @scratch : i64 = 0 align 8
+
+private func @fscale(f64 %x) -> f64 {
+entry:
+  %two = FMOV_IMM 2.0
+  %y = FMUL %x, %two
+  RET %y
+}
+
+func @main() -> i32 {
+entry:
+  %a = FMOV_IMM 6.25
+  %b = FMOV %a
+  %c = FMOV_IMM 2.5
+  %total = FMOV_IMM 0.0
+  %v = FADD %b, %c
+  %total = FADD %total, %v
+  %v = FSUB %b, %c
+  %total = FADD %total, %v
+  %v = FMUL %b, %c
+  %total = FADD %total, %v
+  %v = FDIV %b, %c
+  %total = FADD %total, %v
+  %seven = MOV_IMM 7
+  %v = CVTSI2SD %seven
+  %total = FADD %total, %v
+  %v = FMOV_IMM 1.5
+  %v = CVTSD2SS %v
+  %v = CVTSS2SD %v
+  %total = FADD %total, %v
+  %v = FMOV_IMM 2.5
+  %v = CVTTSD2SS %v
+  %v = CVTSS2SD %v
+  %total = FADD %total, %v
+  %p = LEA_RIP @scratch
+  VSTORESD %p, %a
+  %v = VLOADSD %p
+  %total = FADD %total, %v
+  VSTORESS %p, %c
+  %v = VLOADSS %p
+  %total = FADD %total, %v
+  %p = LEA_RIP @fcell
+  %v = VLOADSD %p
+  %total = FADD %total, %v
+  %p = LEA_RIP @scell
+  %v = VLOADSS %p
+  %total = FADD %total, %v
+  %arg = FMOV_IMM 3.25
+  %v = CALL @fscale(%arg)
+  %total = FADD %total, %v
+  %eight = FMOV_IMM 8.0
+  %scaled = FMUL %total, %eight
+  %checksum = CVTTSD2SI %scaled
+  %nine = FMOV_IMM 9.75
+  %extra = CVTTSD2SI %nine
+  %checksum = ADD %checksum, %extra
+  %want = MOV_IMM 496
+  %diff = SUB %checksum, %want
+  CMP_ZERO %diff
+  %ok = COND_SET eq
+  JNE %ok, good
+  %one = MOV_IMM 1
+  RET %one
+good:
+  %p = LEA_RIP @msg
+  %ignored = CALL @puts(%p)
+  %zero = MOV_IMM 0
+  RET %zero
+}

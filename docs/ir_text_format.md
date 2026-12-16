@@ -279,7 +279,14 @@ already `ptr` values; only the call form is missing).
    fuzz (Sprint 634).**
 4. Backend entry: constructor + frame/symbol synthesis (section 4),
    hand-written modules execute per target.
-5. Round-trip + parity gate (M1 acceptance).
+5. **Round-trip + parity gate (M1 acceptance, Sprint 639).**
+   `zerocc --emit-zir file.zir [-o out]` loads producer text and
+   prints the canonical form (C input is rejected: C lowering is not
+   a zir producer). `make test-zir-parity`
+   (`tools/verify/zir_parity.py`) gates printer->loader->printer
+   byte identity, all-59 producer-op corpus coverage, and C/ZIR/
+   canonical execution parity at -O0/-O2/-O3 on x86-64, AArch64,
+   and RISC-V64 (cross under qemu-user when available).
 6. Python bindings generated from the registry.
 7. Hardening: operand-class and call-signature checks, version-compat
    fixture.

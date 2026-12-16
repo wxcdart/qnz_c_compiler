@@ -22,7 +22,10 @@ it from drifting from the two existing sources of truth:
     version header and names only producer opcodes;
   * the canonical printer (src/zero_cc/ir/zir_print.c, Sprint 631) and
     its golden test name every producer opcode, so a registry addition
-    cannot land without printer + corpus coverage.
+    cannot land without printer + corpus coverage;
+  * the M1 parity corpus (test/driver/*.zir + test/zir_parity/*.zir,
+    Sprint 639) names every producer opcode, so execution coverage
+    cannot silently shrink.
 
 Exit 1 with the list of problems.
 """
@@ -134,6 +137,21 @@ def main():
         named = set(re.findall(r"\bOP_([A-Z0-9_]+)\b", path.read_text()))
         for op in sorted(producer - named):
             problems.append("%s does not name producer opcode OP_%s" % (rel, op))
+    corpus = ""
+    for rel in ("test/driver/fib.zir", "test/driver/mixed.zir",
+                "test/zir_parity/int_ops.zir", "test/zir_parity/fp_ops.zir"):
+        path = REPO / rel
+        if not path.exists():
+            problems.append("%s is missing (M1 parity corpus, Sprint 639)" % rel)
+        else:
+            corpus += path.read_text() + "\n"
+    for op in sorted(producer):
+        if op == "LABEL":
+            covered = re.search(r"(?m)^[A-Za-z_][A-Za-z0-9_]*:\s*$", corpus)
+        else:
+            covered = re.search(r"(?m)(?:^|\s|=)" + op + r"(?:\s|$)", corpus)
+        if not covered:
+            problems.append("parity corpus does not cover producer opcode %s" % op)
     if problems:
         print("hosted_ir_registry_check: %d problem(s)" % len(problems))
         for p in problems:
