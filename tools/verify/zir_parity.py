@@ -8,6 +8,10 @@ For every C/ZIR equivalent pair in the corpus this gate checks:
   * round-trip identity: ``zerocc --emit-zir`` canonicalizes each
     module, and canonicalizing the canonical form is byte-identical
     (printer -> loader -> printer);
+  * backend mutation fuzz (Sprint 641): deterministic mutations of
+    the corpus that the loader accepts must also compile (-O2 -c);
+    a loader-accepted module the backend rejects or crashes on is a
+    hardening failure;
   * execution parity: the C path, the producer ZIR path, and the
     canonical ZIR path produce the same exit code and stdout at
     -O0/-O2/-O3 on x86-64, AArch64, and RISC-V64 (cross targets run
@@ -18,6 +22,7 @@ The C programs are the differential oracle: they compute and print
 the same checksums the ZIR modules verify internally before printing.
 """
 import argparse
+import random
 import re
 import shutil
 import subprocess
@@ -34,6 +39,8 @@ PAIRS = (
     ("mixed", "test/zir_parity/mixed.c", "test/driver/mixed.zir"),
     ("int_ops", "test/zir_parity/int_ops.c", "test/zir_parity/int_ops.zir"),
     ("fp_ops", "test/zir_parity/fp_ops.c", "test/zir_parity/fp_ops.zir"),
+    ("stack_args", "test/zir_parity/stack_args.c",
+     "test/zir_parity/stack_args.zir"),
 )
 CROSS = {
     "aarch64": ("qemu-aarch64-static", "aarch64-linux-gnu-gcc"),
@@ -66,6 +73,69 @@ def corpus_ops():
             elif re.search(r"(?m)(?:^|\s|=)" + op + r"(?:\s|$)", text):
                 used.add(op)
     return used
+
+
+def backend_fuzz(zerocc, tmp, failures, iterations=600):
+    """Mutated corpus text: loader-accepted => backend must compile."""
+    rng = random.Random(641641)
+    seeds = [(ROOT / zir).read_bytes() for _, _, zir in PAIRS]
+    accepted = rejected = 0
+    for it in range(iterations):
+        data = bytearray(rng.choice(seeds))
+        for _ in range(rng.randint(1, 4)):
+            if not data:
+                break
+            at = rng.randrange(len(data))
+            kind = rng.randrange(5)
+            if kind == 0:
+                data[at] = rng.randint(32, 126)
+            elif kind == 1 and len(data) > 1:
+                del data[at]
+            elif kind == 2:
+                data.insert(at, rng.randint(32, 126))
+            elif kind == 3:
+                # Digit/letter tweak: often stays loadable, exercising
+                # the backend on changed constants and temp ids.
+                spots = [i for i, b in enumerate(data)
+                         if 48 <= b <= 57 or 97 <= b <= 122]
+                if spots:
+                    at = rng.choice(spots)
+                    data[at] = rng.choice(b"0123456789abcdefxyz_")
+            else:
+                lines = bytes(data).split(b"\n")
+                if len(lines) > 2:
+                    del lines[rng.randrange(len(lines))]
+                    data = bytearray(b"\n".join(lines))
+        src = tmp / "fuzz.zir"
+        src.write_bytes(bytes(data))
+        try:
+            r = run([zerocc, "--emit-zir", str(src), "-o",
+                     str(tmp / "fuzz.canon.zir")], timeout=10)
+        except subprocess.TimeoutExpired:
+            failures.append("backend fuzz %d: loader timed out" % it)
+            continue
+        if r.returncode != 0:
+            if r.returncode < 0:
+                failures.append("backend fuzz %d: loader crashed rc=%d"
+                                % (it, r.returncode))
+            rejected += 1
+            continue
+        accepted += 1
+        for label, path in (("mutated", src),
+                            ("canonical", tmp / "fuzz.canon.zir")):
+            try:
+                r = run([zerocc, "-O2", "-c", str(path), "-o",
+                         str(tmp / "fuzz.o")], timeout=10)
+            except subprocess.TimeoutExpired:
+                failures.append("backend fuzz %d: %s compile timed out"
+                                % (it, label))
+                continue
+            if r.returncode != 0:
+                failures.append(
+                    "backend fuzz %d: loader accepted but %s compile "
+                    "failed rc=%d: %s" % (it, label, r.returncode,
+                                           r.stderr.strip()[:200]))
+    return accepted, rejected
 
 
 def main():
@@ -104,6 +174,7 @@ def main():
 
     roundtrips = 0
     comparisons = 0
+    fuzz_accepted = fuzz_rejected = 0
     with tempfile.TemporaryDirectory(prefix="zir-parity-") as tmp:
         tmp = Path(tmp)
         canonical = {}
@@ -125,6 +196,8 @@ def main():
             canonical[name] = first
             roundtrips += 1
 
+        fuzz_accepted, fuzz_rejected = backend_fuzz(args.zerocc, tmp,
+                                                    failures)
         for target in active:
             qemu = CROSS[target][0] if target in CROSS else None
             for level in levels:
@@ -160,9 +233,10 @@ def main():
     for failure in failures:
         print("FAIL: " + failure)
     print("zir_parity: %d/%d producer ops covered, %d/%d round-trips, "
-          "%d execution comparisons (%s; levels %s)%s"
+          "%d execution comparisons, backend fuzz %d accepted/%d rejected "
+          "(%s; levels %s)%s"
           % (len(want) - len(missing), len(want), roundtrips, len(PAIRS),
-             comparisons, ",".join(active),
+             comparisons, fuzz_accepted, fuzz_rejected, ",".join(active),
              ",".join("O%d" % level for level in levels),
              "; skipped " + "; ".join(skipped) if skipped else ""))
     return 1 if failures else 0

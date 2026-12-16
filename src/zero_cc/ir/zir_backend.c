@@ -62,6 +62,33 @@ static bool zir_is_fp(ZcZirType t) {
     return t == ZC_ZIR_F32 || t == ZC_ZIR_F64;
 }
 
+static bool zir_type_valid(ZcZirType t) {
+    return t >= ZC_ZIR_VOID && t <= ZC_ZIR_PTR;
+}
+
+/* Narrow integer values are canonical in temps: sign-extended from
+ * their declared width at every signature boundary (parameter
+ * definition, call argument/result, RET), mirroring f32 rounding.
+ * Without this a caller that only sets the low byte/word would leak
+ * garbage upper bits into the callee temp. */
+static void zir_canonical_int(ZeroCCCompiler *c, uint32_t temp, ZcZirType t) {
+    if (t == ZC_ZIR_I8) ir_emit_sext(c, (int)temp, 1);
+    else if (t == ZC_ZIR_I16) ir_emit_sext(c, (int)temp, 2);
+    else if (t == ZC_ZIR_I32) ir_emit_sext(c, (int)temp, 4);
+}
+
+static bool zir_memory_op(uint16_t op) {
+    switch (op) {
+        case OP_DEREF: case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
+        case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32:
+        case OP_STORE_64: case OP_VLOADSS: case OP_VLOADSD:
+        case OP_VSTORESS: case OP_VSTORESD:
+            return true;
+        default:
+            return false;
+    }
+}
+
 static size_t zir_type_size(ZcZirType t) {
     switch (t) {
     case ZC_ZIR_I8: return 1;
@@ -125,6 +152,12 @@ static bool zir_register_decls(ZirBackend *b) {
         if (d->kind == ZC_ZIR_DECL_GLOBAL) {
             size_t size = zir_type_size(d->type);
             if (size == 0) return zir_fail_name(b, "global has void type", d->name);
+            if (d->align != 0 && d->align < size) {
+                return zir_fail_name(b, "global alignment below type size for", d->name);
+            }
+            if (d->type == ZC_ZIR_PTR && d->has_init && d->init_i64 != 0) {
+                return zir_fail_name(b, "ptr global initializer must be 0 for", d->name);
+            }
             ZeroCCType type = zir_cc_type(d->type);
             size_t align = d->align ? d->align : size;
             if (align > type.align) type.align = align;
@@ -158,6 +191,23 @@ static bool zir_register_decls(ZirBackend *b) {
             ZeroCCGlobalVar *gv = find_global_var(c, d->name);
             if (gv) gv->is_rodata = true;
         } else {
+            if (!zir_type_valid(d->type)) {
+                return zir_fail_name(b, "function has invalid return type", d->name);
+            }
+            if (d->kind == ZC_ZIR_DECL_EXTERN && d->is_private) {
+                return zir_fail_name(b, "extern cannot be private", d->name);
+            }
+            for (size_t pp = 0; pp < d->param_count; pp++) {
+                if (!zir_type_valid(d->params[pp].type) ||
+                    d->params[pp].type == ZC_ZIR_VOID) {
+                    return zir_fail_name(b, "parameter has invalid type on", d->name);
+                }
+                if (d->kind == ZC_ZIR_DECL_FUNC &&
+                    (!d->params[pp].name ||
+                     strlen(d->params[pp].name) >= 128)) {
+                    return zir_fail_name(b, "parameter name missing or too long on", d->name);
+                }
+            }
             if (c->syms.function_count >= ZERO_CC_MAX_FUNCTIONS) {
                 return zir_fail(b, "too many functions");
             }
@@ -318,6 +368,7 @@ static bool zir_emit_params(ZirFunc *f) {
             ir_emit_fload(c, temp, TEMP_NONE, -f->param_slots[p]);
         } else {
             ir_emit_load(c, (int)temp, BE(c)->fp_reg, -f->param_slots[p]);
+            zir_canonical_int(c, temp, d->params[p].type);
         }
     }
     return true;
@@ -412,7 +463,15 @@ static bool zir_emit_call(ZirFunc *f, const Instr *in, size_t *consumed) {
                 fp_stream++;
             } else {
                 int32_t slot = zir_frame_slot(f);
-                ir_emit_store(c, (int)arg_temps[a], BE(c)->fp_reg, -slot);
+                uint32_t value = arg_temps[a];
+                if (callee->params[a].type == ZC_ZIR_I8 ||
+                    callee->params[a].type == ZC_ZIR_I16 ||
+                    callee->params[a].type == ZC_ZIR_I32) {
+                    value = (uint32_t)zc_alloc_temp(c);
+                    ir_emit_mov_reg(c, (int)value, (int)arg_temps[a]);
+                    zir_canonical_int(c, value, callee->params[a].type);
+                }
+                ir_emit_store(c, (int)value, BE(c)->fp_reg, -slot);
                 int_pos[int_count] = int_stream < int_cap
                     ? 255 : (uint8_t)stack_count++;
                 int_slots[int_count++] = slot;
@@ -481,6 +540,7 @@ static bool zir_emit_call(ZirFunc *f, const Instr *in, size_t *consumed) {
             }
         } else {
             ir_emit_mov_reg(c, (int)in->temp_dest, VREG_0);
+            zir_canonical_int(c, in->temp_dest, callee->type);
         }
     }
     ok = true;
@@ -497,6 +557,11 @@ static bool zir_emit_body(ZirFunc *f) {
     for (size_t i = 0; i < d->body_count; i++) {
         const Instr *in = &d->body[i];
         Instr out = *in;
+        /* alias_group is a restrict assertion only on memory ops;
+         * on OP_CALL the same byte encodes internal call flags, so a
+         * producer !noalias must never reach the synthesized stream
+         * anywhere else. */
+        if (!zir_memory_op(in->op)) out.alias_group = 0;
         switch (in->op) {
         case OP_CALL: {
             size_t consumed = 0;
@@ -514,6 +579,12 @@ static bool zir_emit_body(ZirFunc *f) {
                     } else {
                         ir_emit_fmov(c, (uint32_t)VREG_F0, in->temp_src1);
                     }
+                } else if (d->type == ZC_ZIR_I8 || d->type == ZC_ZIR_I16 ||
+                           d->type == ZC_ZIR_I32) {
+                    int value = zc_alloc_temp(c);
+                    ir_emit_mov_reg(c, value, (int)in->temp_src1);
+                    zir_canonical_int(c, (uint32_t)value, d->type);
+                    ir_emit_mov_reg(c, VREG_0, value);
                 } else {
                     ir_emit_mov_reg(c, VREG_0, (int)in->temp_src1);
                 }
@@ -532,8 +603,9 @@ static bool zir_emit_body(ZirFunc *f) {
         case OP_MOV_GLOBAL: {
             const char *name = (const char *)(intptr_t)in->imm64;
             const ZcZirDecl *target = name ? zir_find_decl(b, name, NULL) : NULL;
-            if (!target || target->kind != ZC_ZIR_DECL_GLOBAL) {
-                return zir_fail_name(b, "MOV_GLOBAL target is not a global", name);
+            if (!target || target->kind != ZC_ZIR_DECL_GLOBAL ||
+                zir_type_size(target->type) != 8) {
+                return zir_fail_name(b, "MOV_GLOBAL target is not an 8-byte global", name);
             }
             int addr = zc_alloc_temp(c);
             ir_emit_mov_global(c, (uint32_t)addr, name);

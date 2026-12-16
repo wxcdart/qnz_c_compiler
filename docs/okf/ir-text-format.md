@@ -4,7 +4,7 @@ title: Textual IR Format (zir) & Hosted Registry
 description: M1 producer-facing textual IR spec, hosted 68-op registry, loader frame-synthesis contract, and reserved ownership metadata.
 resource: middleend/ir-text-format
 tags: [ir, textual-ir, hosted, m1, python-frontend]
-timestamp: 2026-12-16T21:38:43Z
+timestamp: 2026-12-16T21:51:18Z
 generated: develop-agent
 verified: engineering-lead
 status: active
@@ -13,7 +13,7 @@ status: active
 # Textual IR Format (`zir`) & Hosted Registry
 
 M1 (Python frontend lowers to IR text; loader + verifier are the trust
-boundary) slices 1–6 landed Sprints 630–631, 634, 636, 639, and 640: specification,
+boundary) slices 1–7 landed Sprints 630–631, 634, 636, 639–641: specification,
 registry, canonical printer (`zc_zir_print_module` over the hosted
 module model in `src/zero_cc/ir/zir_print.h`, golden corpus
 `test/unit/zir_print_test.c` covering all 59 producer ops), and loader
@@ -85,7 +85,25 @@ loader-internal ops, dest-override, exact FP immediates, `!loc`.
 execution parity; `pyc.py --emit-zir` lowers the frontend int subset
 through it. Never hand-edit the generated module.
 
-## Remaining M1 slices
+## Hardening (Sprint 641) and stability
 
-Hardening (operand-class/call checks, version-compat fixture). See
-`docs/ir_text_format.md` §11.
+Loader rejects metadata misplacement/duplicates (`!noalias` only on
+`ptr` parameters and load/store instructions — on `CALL` the internal
+byte encodes call flags), invalid `!drop` (undefined/FP/duplicate),
+`MOV_GLOBAL` on narrow globals, `private extern`, nonzero `ptr`
+initializers, sub-size global alignment, and FP-literal overflow;
+resource limits match backend capacities (256 params, 16,384
+functions, 1M instructions/module, temp ids 2^20, 65,534 labels,
+127-char identifiers). Backend canonicalizes narrow integers
+(sign-extend) at parameter/call/RET boundaries, mirroring f32
+rounding, and contains `alias_group` to memory ops. Verifier
+HOSTED_V1 checks cond/width placement, call-stream encoding,
+`CALL_ARG` sequence, and symbol immediates; class/signature/RET
+checks stay in the loader (they need declared signatures). Gates:
+18-parameter mixed stack-argument parity pair, backend mutation fuzz
+(loader-accepted ⇒ compiles) in `make test-zir-parity`, and
+`test/driver/compat_v1.zir` as the version-compat canary. Stability
+criteria are normative in `docs/ir_text_format.md` §12: major-1
+grammar/semantics/limits stable, additions minor-only, tightening
+only for previously-undefined/miscompiled text. M1 is complete; M2
+(full Python frontend retarget) and M3 (ownership/noalias) remain.

@@ -95,6 +95,38 @@ static int width_is_arith(uint16_t op) {
 }
 static int width_ok(uint8_t w) { return w == 0 || w == 1 || w == 2 || w == 4 || w == 9 || w == 10 || w == 12; }
 
+static int hosted_width_op(uint16_t op) {
+    return width_is_arith(op) || op == OP_CMP || op == OP_CMP_ZERO;
+}
+
+static int hosted_memory_op(uint16_t op) {
+    switch (op) {
+        case OP_DEREF: case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
+        case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32:
+        case OP_STORE_64: case OP_VLOADSS: case OP_VLOADSD:
+        case OP_VSTORESS: case OP_VSTORESD:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+/* Hosted symbol operands carry a name pointer in imm64 (loader model).
+ * Validate it without trusting it: non-null, identifier characters,
+ * at most 127 chars.  Existence/kind is the loader's symbol table. */
+static int hosted_symbol_ok(int64_t imm64) {
+    const char *name = (const char *)(uintptr_t)imm64;
+    if (!name || !*name) return 0;
+    for (size_t i = 0; name[i]; i++) {
+        unsigned char c = (unsigned char)name[i];
+        int alpha = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                    c == '_' || c == '.' || c == '$';
+        int digit = c >= '0' && c <= '9';
+        if (i >= 127 || (!alpha && !(digit && i > 0))) return 0;
+    }
+    return 1;
+}
+
 static void diag_add(ZcIrDiagList *l, size_t max_store, const Instr *buf, size_t i,
                      ZcIrCheck chk, ZcIrSlot slot, const char *fmt, ...) {
     l->total_errors++;
@@ -192,6 +224,50 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
             if (width_is_arith(in->op) && !width_ok(in->width))
                 REPORT(i, ZC_V_WIDTH_RANGE, ZC_VSLOT_NONE, "%s: width %u is not 0, 1, 2, 4, 9, 10 or 12",
                        ir_opcode_name((Opcode)in->op), (unsigned)in->width);
+            if (opts->mode == ZC_VMODE_HOSTED_V1) {
+                const char *name = ir_opcode_name((Opcode)in->op);
+                if (in->op == OP_COND_SET && in->cond > CC_NE)
+                    REPORT(i, ZC_V_COND_RANGE, ZC_VSLOT_NONE,
+                           "COND_SET: condition %u is outside 0..5", (unsigned)in->cond);
+                else if (in->op != OP_COND_SET && in->cond != 0)
+                    REPORT(i, ZC_V_COND_RANGE, ZC_VSLOT_NONE,
+                           "%s: cond field must be 0 in hosted IR", name);
+                if (!hosted_width_op(in->op) && in->width != 0)
+                    REPORT(i, ZC_V_WIDTH_RANGE, ZC_VSLOT_NONE,
+                           "%s: width mark is only valid on arithmetic/compare ops", name);
+                else if (hosted_width_op(in->op) && !width_ok(in->width) &&
+                         !width_is_arith(in->op))
+                    REPORT(i, ZC_V_WIDTH_RANGE, ZC_VSLOT_NONE,
+                           "%s: width %u is not 0, 1, 2, 4, 9, 10 or 12",
+                           name, (unsigned)in->width);
+                if (in->alias_group != 0 && !hosted_memory_op(in->op))
+                    REPORT(i, ZC_V_IMM_RANGE, ZC_VSLOT_NONE,
+                           "%s: alias_group is only valid on load/store ops", name);
+                if (in->call_fp_regs != 0 || in->call_ret_size != 0)
+                    REPORT(i, ZC_V_IMM_RANGE, ZC_VSLOT_NONE,
+                           "%s: call encoding fields must be 0 in hosted IR", name);
+                if ((in->op == OP_LEA_RIP || in->op == OP_MOV_GLOBAL ||
+                     in->op == OP_CALL) && !hosted_symbol_ok(in->imm64))
+                    REPORT(i, ZC_V_SYMBOL, ZC_VSLOT_NONE,
+                           "%s: symbol immediate is not a valid symbol name", name);
+                if (in->op == OP_CALL &&
+                    (in->imm < 0 || in->imm > IR_CALL_MAX_ARGS ||
+                     (uint32_t)in->imm != in->temp_dest))
+                    REPORT(i, ZC_V_IMM_RANGE, ZC_VSLOT_DEST,
+                           "CALL: imm %d disagrees with packed argument count %u",
+                           (int)in->imm, (unsigned)in->temp_dest);
+                if (in->op == OP_PARAM_LOAD &&
+                    (in->imm < 0 || in->imm >= 256))
+                    REPORT(i, ZC_V_IMM_RANGE, ZC_VSLOT_NONE,
+                           "PARAM_LOAD: parameter index %d is outside 0..255",
+                           (int)in->imm);
+                if ((in->op == OP_PARAM_SAVE_INT || in->op == OP_PARAM_SAVE_FP ||
+                     in->op == OP_MOV || in->op == OP_MOV_MEM ||
+                     in->op == OP_LEA || in->op == OP_FLOAD ||
+                     in->op == OP_FSTORE) && in->imm < 0)
+                    REPORT(i, ZC_V_IMM_RANGE, ZC_VSLOT_NONE,
+                           "%s: frame offset %d is negative", name, (int)in->imm);
+            }
         }
     }
 
@@ -230,6 +306,16 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
             if (got != want)
                 REPORT(i, ZC_V_CALL_ARGS, ZC_VSLOT_DEST, "CALL: %u arguments need %u CALL_ARG instructions, found %u",
                        (unsigned)cnt, (unsigned)want, (unsigned)got);
+            if (opts->mode == ZC_VMODE_HOSTED_V1) {
+                for (size_t a = 0; a < got && a < want; a++) {
+                    const Instr *arg = &buf[i + 1 + a];
+                    if (arg->imm != (int16_t)(a + 2) || arg->cond != 0 ||
+                        arg->width != 0 || arg->alias_group != 0)
+                        REPORT(i + 1 + a, ZC_V_IMM_RANGE, ZC_VSLOT_NONE,
+                               "CALL_ARG: hosted stream entry %zu must carry imm=%zu "
+                               "and zero cond/width/alias_group", a + 2, a + 2);
+                }
+            }
             size_t meta_end = i + 1 + (got < want ? got : want);
             while (meta_end < n && (buf[meta_end].op == OP_CALL_FPSLOT || buf[meta_end].op == OP_CALL_RANGE))
                 meta_end++;

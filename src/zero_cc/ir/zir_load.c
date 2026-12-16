@@ -1,60 +1,25 @@
 /* zir 1.0 loader (M1 slice 3, Sprint 634).  See zir_load.h for the
  * contract; docs/ir_text_format.md is the normative spec and
  * tools/verify/hosted_ir_registry.tsv fixes operand shapes. */
-#include "zero_cc/ir/zir_load.h"
+#include "zero_cc/ir/zir_load_internal.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "zero_cc/ir/ir_verify.h"
 #include "zero_cc/ir/zir_ops.h"
 
 #define ZIR_MAX_TEXT (16u * 1024u * 1024u)
 #define ZIR_MAX_DECLS 100000u
-#define ZIR_MAX_INSTRS 1000000u
-#define ZIR_MAX_TEMP_ID (1u << 24)
-#define ZIR_MAX_PARAMS 1024u
+#define ZIR_MAX_FUNCS 16384u
+#define ZIR_MAX_PARAMS 256u
+#define ZIR_MAX_LABELS 65534u
+#define ZIR_MAX_IDENT 127u
 
-typedef struct {
-    ZcZirDecl v;
-    ZcZirParam *params;
-    size_t params_cap;
-    Instr *body;
-    size_t body_cap;
-    uint32_t *body_lines;
-    uint8_t *bytes;
-    uint8_t *temp_classes; /* by temp id, ZC_* (0 = unknown) */
-    size_t temp_classes_cap;
-    uint32_t max_temp_id;
-} ZirDeclImpl;
-
-typedef struct {
-    ZirDeclImpl *decls;
-    size_t decl_count, decl_cap;
-    ZcZirDecl *views;
-    char **strings;
-    size_t string_count, string_cap;
-    char *module_name;
-    char *target;
-    char *source_file;
-    size_t drop_count;
-} ZirImpl;
-
-typedef struct {
-    const char *cur;
-    const char *end;
-    const char *filename;
-    uint32_t line, col;
-    char *err;
-    size_t err_cap;
-    bool failed;
-    ZirImpl *impl;
-} ZirParser;
-
-static bool zir_fail_at(ZirParser *p, uint32_t line, uint32_t col,
+bool zir_fail_at(ZirParser *p, uint32_t line, uint32_t col,
                         const char *fmt, ...) {
     if (!p->failed && p->err && p->err_cap > 0) {
         char detail[256];
@@ -78,7 +43,7 @@ static bool zir_fail(ZirParser *p, const char *fmt, ...) {
     return zir_fail_at(p, p->line, p->col, "%s", detail);
 }
 
-static bool zir_oom(ZirParser *p) {
+bool zir_oom(ZirParser *p) {
     return zir_fail(p, "out of memory");
 }
 
@@ -187,6 +152,10 @@ static char *zir_parse_ident(ZirParser *p) {
     }
     const char *start = p->cur;
     while (zir_is_ident_char(zir_peek(p))) zir_advance(p);
+    if ((size_t)(p->cur - start) > ZIR_MAX_IDENT) {
+        zir_fail(p, "identifier exceeds %u characters", ZIR_MAX_IDENT);
+        return NULL;
+    }
     return zir_own_string(p, start, (size_t)(p->cur - start));
 }
 
@@ -307,8 +276,11 @@ static bool zir_parse_fimm(ZirParser *p, uint64_t *bits, bool *is_f32_form) {
     memcpy(buf, start, n);
     buf[n] = '\0';
     char *tail = NULL;
+    errno = 0;
     double d = strtod(buf, &tail);
     if (!tail || *tail != '\0') return zir_fail(p, "malformed FP literal");
+    if (errno == ERANGE && (d == HUGE_VAL || d == -HUGE_VAL))
+        return zir_fail(p, "FP literal out of binary64 range");
     while (p->cur < scan) zir_advance(p);
     memcpy(bits, &d, sizeof d);
     return true;
@@ -434,6 +406,10 @@ typedef struct {
     size_t label_count, label_cap;
     uint32_t next_named_id;
     uint16_t prev_op; /* previous instruction opcode, 0xFFFF = none */
+    uint32_t *drops;
+    size_t drop_count, drop_cap;
+    uint32_t *defined;
+    size_t defined_count, defined_cap;
 } ZirFuncCtx;
 
 static bool zir_temp_class_ensure(ZirParser *p, ZirFuncCtx *ctx, uint32_t id) {
@@ -534,7 +510,7 @@ static bool zir_label_id(ZirParser *p, ZirFuncCtx *ctx, const char *name,
             return true;
         }
     }
-    if (ctx->label_count >= 65536u)
+    if (ctx->label_count >= ZIR_MAX_LABELS)
         return zir_fail(p, "label limit exceeded");
     if (ctx->label_count == ctx->label_cap) {
         size_t cap = ctx->label_cap ? ctx->label_cap * 2 : 16;
@@ -553,10 +529,24 @@ static bool zir_label_id(ZirParser *p, ZirFuncCtx *ctx, const char *name,
     return true;
 }
 
+static bool zir_track_temp(ZirParser *p, uint32_t **items, size_t *count,
+                           size_t *cap, uint32_t temp) {
+    if (*count == *cap) {
+        size_t grown_cap = *cap ? *cap * 2 : 16;
+        uint32_t *grown = realloc(*items, grown_cap * sizeof *grown);
+        if (!grown) return zir_oom(p);
+        *items = grown;
+        *cap = grown_cap;
+    }
+    (*items)[(*count)++] = temp;
+    return true;
+}
+
 static bool zir_emit(ZirParser *p, ZirFuncCtx *ctx, const Instr *in,
                      uint32_t src_line) {
     ZirDeclImpl *d = ctx->decl;
-    if (d->v.body_count >= ZIR_MAX_INSTRS)
+    if (d->v.body_count >= ZIR_MAX_INSTRS ||
+        p->impl->total_instrs >= ZIR_MAX_INSTRS)
         return zir_fail(p, "instruction limit exceeded in @%s", d->v.name);
     if (d->v.body_count == d->body_cap) {
         size_t cap = d->body_cap ? d->body_cap * 2 : 64;
@@ -571,12 +561,30 @@ static bool zir_emit(ZirParser *p, ZirFuncCtx *ctx, const Instr *in,
     d->body[d->v.body_count] = *in;
     d->body_lines[d->v.body_count] = src_line;
     d->v.body_count++;
+    p->impl->total_instrs++;
+    if (in->temp_dest != TEMP_NONE && in->op != OP_CALL_ARG &&
+        !zir_track_temp(p, &ctx->defined, &ctx->defined_count,
+                        &ctx->defined_cap, in->temp_dest))
+        return false;
     ctx->prev_op = in->op;
     return true;
 }
 
+static bool zir_noalias_op(uint16_t op) {
+    switch (op) {
+        case OP_DEREF: case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
+        case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32:
+        case OP_STORE_64: case OP_VLOADSS: case OP_VLOADSD:
+        case OP_VSTORESS: case OP_VSTORESD:
+            return true;
+        default:
+            return false;
+    }
+}
+
 /* Trailing metadata; unknown keys rejected (spec section 8). */
 static bool zir_parse_metadata(ZirParser *p, Instr *in) {
+    bool seen_loc = false, seen_noalias = false;
     for (;;) {
         zir_skip_inline(p);
         if (zir_peek(p) != '!') return true;
@@ -584,6 +592,8 @@ static bool zir_parse_metadata(ZirParser *p, Instr *in) {
         char *key = zir_parse_ident(p);
         if (!key) return false;
         if (strcmp(key, "loc") == 0) {
+            if (seen_loc) return zir_fail(p, "duplicate !loc metadata");
+            seen_loc = true;
             if (!zir_expect_char(p, '(')) return false;
             uint8_t *file = NULL;
             size_t file_len = 0;
@@ -608,6 +618,10 @@ static bool zir_parse_metadata(ZirParser *p, Instr *in) {
             in->line = (uint32_t)line;
             in->col = (uint16_t)col;
         } else if (strcmp(key, "noalias") == 0) {
+            if (seen_noalias) return zir_fail(p, "duplicate !noalias metadata");
+            seen_noalias = true;
+            if (!zir_noalias_op(in->op))
+                return zir_fail(p, "!noalias is only valid on a load/store instruction");
             if (!zir_expect_char(p, '(')) return false;
             int64_t group = 0;
             if (!zir_parse_int(p, &group) || !zir_expect_char(p, ')')) return false;
@@ -672,6 +686,13 @@ static bool zir_parse_instr(ZirParser *p, ZirFuncCtx *ctx, bool *closed) {
         uint32_t temp = TEMP_NONE;
         if (!zir_parse_temp(p, ctx, &temp) || !zir_expect_char(p, ')')) return false;
         if (!zir_expect_eol(p, "!drop")) return false;
+        for (size_t i = 0; i < ctx->drop_count; i++) {
+            if (ctx->drops[i] == temp)
+                return zir_fail(p, "duplicate !drop of temp %%t%u", temp);
+        }
+        if (!zir_track_temp(p, &ctx->drops, &ctx->drop_count,
+                            &ctx->drop_cap, temp))
+            return false;
         p->impl->drop_count++;
         return true;
     }
@@ -914,6 +935,10 @@ static bool zir_decl_append(ZirParser *p, ZirDeclImpl *decl) {
     }
     if (im->decl_count >= ZIR_MAX_DECLS)
         return zir_fail(p, "declaration limit exceeded");
+    if ((decl->v.kind == ZC_ZIR_DECL_FUNC ||
+         decl->v.kind == ZC_ZIR_DECL_EXTERN) &&
+        im->func_count >= ZIR_MAX_FUNCS)
+        return zir_fail(p, "function declaration limit exceeded");
     if (im->decl_count == im->decl_cap) {
         size_t cap = im->decl_cap ? im->decl_cap * 2 : 16;
         ZirDeclImpl *grown = realloc(im->decls, cap * sizeof *grown);
@@ -922,6 +947,9 @@ static bool zir_decl_append(ZirParser *p, ZirDeclImpl *decl) {
         im->decl_cap = cap;
     }
     im->decls[im->decl_count++] = *decl;
+    if (decl->v.kind == ZC_ZIR_DECL_FUNC ||
+        decl->v.kind == ZC_ZIR_DECL_EXTERN)
+        im->func_count++;
     return true;
 }
 
@@ -1082,8 +1110,25 @@ static bool zir_parse_func_body(ZirParser *p, ZirDeclImpl *decl) {
                              "label '%s' is referenced but never defined in @%s",
                              ctx.labels[i].name, decl->v.name);
     }
+    for (size_t i = 0; ok && i < ctx.drop_count; i++) {
+        uint32_t temp = ctx.drops[i];
+        bool known = false;
+        for (size_t j = 0; j < decl->v.param_count; j++)
+            if (decl->params[j].temp == temp) known = true;
+        for (size_t j = 0; j < ctx.defined_count; j++)
+            if (ctx.defined[j] == temp) known = true;
+        if (!known)
+            ok = zir_fail(p, "!drop temp %%t%u is never defined in @%s",
+                          temp, decl->v.name);
+        else if (temp < decl->temp_classes_cap &&
+                 decl->temp_classes[temp] == ZC_FP)
+            ok = zir_fail(p, "!drop temp %%t%u is FP-class, expected a handle",
+                          temp);
+    }
     free(ctx.temps);
     free(ctx.labels);
+    free(ctx.drops);
+    free(ctx.defined);
     return ok;
 }
 
@@ -1168,6 +1213,23 @@ static bool zir_parse_decl(ZirParser *p) {
             }
         }
         if (!zir_parse_align(p, &decl)) goto done;
+        {
+            size_t size = decl.v.type == ZC_ZIR_I8 ? 1
+                        : decl.v.type == ZC_ZIR_I16 ? 2
+                        : decl.v.type == ZC_ZIR_I32 || decl.v.type == ZC_ZIR_F32 ? 4 : 8;
+            if (decl.v.align != 0 && decl.v.align < size) {
+                zir_fail(p, "global @%s align %u is below its type size %zu",
+                         decl.v.name, decl.v.align, size);
+                goto done;
+            }
+            if (decl.v.type == ZC_ZIR_PTR && decl.v.has_init &&
+                decl.v.init_i64 != 0) {
+                zir_fail(p, "ptr global @%s initializer must be 0 "
+                            "(address constants are not relocatable)",
+                         decl.v.name);
+                goto done;
+            }
+        }
         if (!zir_expect_eol(p, "global declaration")) goto done;
         ok = true;
     } else if (zir_consume_word(p, "rodata")) {
@@ -1184,6 +1246,10 @@ static bool zir_parse_decl(ZirParser *p) {
         if (!zir_expect_eol(p, "rodata declaration")) goto done;
         ok = true;
     } else if (zir_consume_word(p, "extern")) {
+        if (is_private) {
+            zir_fail(p, "extern declaration cannot be private");
+            goto done;
+        }
         decl.v.kind = ZC_ZIR_DECL_EXTERN;
         if (!zir_parse_symbol(p, (char **)&decl.v.name)) goto done;
         if (!zir_expect_char(p, ':') || !zir_consume_word(p, "fn")) {
@@ -1220,182 +1286,6 @@ done:
 }
 
 /* ---- cross-declaration validation + verifier integration ---- */
-
-static const ZirDeclImpl *zir_find_decl(ZirImpl *im, const char *name) {
-    for (size_t i = 0; i < im->decl_count; i++)
-        if (strcmp(im->decls[i].v.name, name) == 0) return &im->decls[i];
-    return NULL;
-}
-
-static bool zir_validate_refs(ZirParser *p) {
-    ZirImpl *im = p->impl;
-    for (size_t di = 0; di < im->decl_count; di++) {
-        ZirDeclImpl *decl = &im->decls[di];
-        if (decl->v.kind != ZC_ZIR_DECL_FUNC) continue;
-        for (size_t i = 0; i < decl->v.body_count; i++) {
-            const Instr *in = &decl->body[i];
-            if (in->op != OP_LEA_RIP && in->op != OP_MOV_GLOBAL &&
-                in->op != OP_CALL)
-                continue;
-            const char *name = (const char *)(uintptr_t)in->imm64;
-            const ZirDeclImpl *target = zir_find_decl(im, name);
-            uint32_t line = decl->body_lines[i];
-            if (!target)
-                return zir_fail_at(p, line, 1,
-                                   "@%s references undeclared symbol '@%s' "
-                                   "(no implicit declarations)",
-                                   decl->v.name, name);
-            if (in->op == OP_MOV_GLOBAL && target->v.kind != ZC_ZIR_DECL_GLOBAL)
-                return zir_fail_at(p, line, 1,
-                                   "MOV_GLOBAL target '@%s' is not a global", name);
-            if (in->op != OP_CALL) continue;
-            if (target->v.kind != ZC_ZIR_DECL_FUNC &&
-                target->v.kind != ZC_ZIR_DECL_EXTERN)
-                return zir_fail_at(p, line, 1,
-                                   "CALL target '@%s' is not a function", name);
-            size_t argc = (size_t)in->imm;
-            if (argc != target->v.param_count)
-                return zir_fail_at(p, line, 1,
-                                   "CALL @%s takes %zu argument(s), got %zu",
-                                   name, target->v.param_count, argc);
-            bool void_ret = target->v.type == ZC_ZIR_VOID;
-            if (void_ret && in->temp_dest != TEMP_NONE)
-                return zir_fail_at(p, line, 1,
-                                   "CALL @%s returns void but has a destination", name);
-            if (!void_ret && in->temp_dest == TEMP_NONE)
-                return zir_fail_at(p, line, 1,
-                                   "CALL @%s returns a value but has no destination", name);
-            if (!void_ret) {
-                uint32_t dest = in->temp_dest;
-                int want = zir_type_class(target->v.type);
-                uint8_t have = dest < decl->temp_classes_cap
-                                   ? decl->temp_classes[dest] : ZC_NONE;
-                if (have != ZC_NONE && have != (uint8_t)want)
-                    return zir_fail_at(p, line, 1,
-                                       "CALL @%s result temp %%t%u has the wrong class",
-                                       name, dest);
-                if (dest < decl->temp_classes_cap)
-                    decl->temp_classes[dest] = (uint8_t)want;
-            }
-            for (size_t a = 0; a < argc; a++) {
-                uint32_t arg = a == 0 ? in->temp_src1
-                               : a == 1 ? in->temp_src2
-                                        : decl->body[i + 1 + (a - 2)].temp_src1;
-                int want = zir_type_class(target->params[a].type);
-                uint8_t have = arg < decl->temp_classes_cap
-                                   ? decl->temp_classes[arg] : ZC_NONE;
-                if (have != ZC_NONE && have != (uint8_t)want)
-                    return zir_fail_at(p, line, 1,
-                                       "CALL @%s argument %zu temp %%t%u has the wrong class",
-                                       name, a, arg);
-                if (arg < decl->temp_classes_cap && have == ZC_NONE)
-                    decl->temp_classes[arg] = (uint8_t)want;
-            }
-        }
-    }
-    return true;
-}
-
-/* Run zc_ir_verify (HOSTED_V1) per function on a synthesized stream:
- * PARAM_LOAD definitions for parameters, CALL temp_dest packed with
- * the argument count (internal convention) plus a materialized result
- * definition after the CALL_ARG stream, RET value cleared (loader
- * already checked presence/class).  Diagnostics map back to source
- * lines through the index map. */
-static bool zir_verify_funcs(ZirParser *p) {
-    ZirImpl *im = p->impl;
-    for (size_t di = 0; di < im->decl_count; di++) {
-        ZirDeclImpl *decl = &im->decls[di];
-        if (decl->v.kind != ZC_ZIR_DECL_FUNC) continue;
-        size_t cap = decl->v.param_count + decl->v.body_count * 2 + 4;
-        Instr *buf = malloc(cap * sizeof *buf);
-        size_t *index_map = malloc(cap * sizeof *index_map);
-        if (!buf || !index_map) {
-            free(buf);
-            free(index_map);
-            return zir_oom(p);
-        }
-        size_t n = 0;
-        for (size_t i = 0; i < decl->v.param_count; i++) {
-            Instr in = zir_instr(OP_PARAM_LOAD);
-            in.temp_dest = decl->params[i].temp;
-            in.imm = (int16_t)i;
-            buf[n] = in;
-            index_map[n] = 0;
-            n++;
-        }
-        for (size_t i = 0; i < decl->v.body_count; i++) {
-            Instr in = decl->body[i];
-            uint32_t call_dest = TEMP_NONE;
-            int call_dest_class = ZC_NONE;
-            if (in.op == OP_CALL) {
-                call_dest = in.temp_dest;
-                if (call_dest != TEMP_NONE &&
-                    call_dest < decl->temp_classes_cap)
-                    call_dest_class = decl->temp_classes[call_dest];
-                in.temp_dest = (uint32_t)in.imm; /* packed argc */
-            }
-            if (in.op == OP_RET && in.temp_src1 != TEMP_NONE) {
-                /* Preserve the return-value read for definite
-                 * assignment: RET's sig src1 slot is NONE. */
-                Instr read = zir_instr(OP_MOV_REG);
-                read.temp_dest = decl->max_temp_id + 1;
-                read.temp_src1 = in.temp_src1;
-                buf[n] = read;
-                index_map[n] = i;
-                n++;
-                in.temp_src1 = TEMP_NONE;
-            }
-            buf[n] = in;
-            index_map[n] = i;
-            n++;
-            if (in.op == OP_CALL && call_dest != TEMP_NONE) {
-                /* Skip the CALL_ARG stream, then materialize result. */
-                size_t stream = (size_t)in.imm > 2 ? (size_t)in.imm - 2 : 0;
-                for (size_t s = 0; s < stream && i + 1 < decl->v.body_count; s++) {
-                    i++;
-                    buf[n] = decl->body[i];
-                    index_map[n] = i;
-                    n++;
-                }
-                Instr def = zir_instr(call_dest_class == ZC_FP
-                                          ? OP_FMOV_IMM : OP_MOV_IMM);
-                def.temp_dest = call_dest;
-                buf[n] = def;
-                index_map[n] = i;
-                n++;
-            }
-        }
-        ZcIrDiag diags[16];
-        ZcIrDiagList list;
-        memset(&list, 0, sizeof list);
-        list.items = diags;
-        list.cap = sizeof diags / sizeof diags[0];
-        ZcIrVerifyOpts opts;
-        memset(&opts, 0, sizeof opts);
-        opts.next_temp_id = decl->max_temp_id + 2; /* + RET read scratch */
-        opts.mode = ZC_VMODE_HOSTED_V1;
-        opts.max_instrs = ZIR_MAX_INSTRS;
-        opts.max_temps = ZIR_MAX_TEMP_ID;
-        int rc = zc_ir_verify(buf, n, &opts, &list);
-        if (rc != 0) {
-            uint32_t line = decl->v.body_count ? decl->body_lines[0] : 1;
-            const char *message = "verifier rejected the function";
-            if (list.count > 0) {
-                size_t at = list.items[0].instr_index;
-                if (at < n) line = decl->body_lines[index_map[at]];
-                message = list.items[0].message;
-            }
-            bool ok = zir_fail_at(p, line, 1, "@%s: %s", decl->v.name, message);
-            free(buf);
-            free(index_map);
-            return ok;
-        }
-        free(buf);
-        free(index_map);
-    }
-    return true;
-}
 
 bool zc_zir_load_text(const char *text, size_t len, const char *filename,
                       ZcZirLoadedModule *out, char *err, size_t err_cap) {

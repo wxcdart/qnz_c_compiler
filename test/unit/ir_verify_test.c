@@ -317,6 +317,39 @@ int main(void) {
         vcheck("shape: MOV_REG without src1 is allowed (pr68249)", zc_ir_verify(movreg, 1, &aot, &l) == 0);
         Instr okc[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0), mk(OP_ADD, 21, 20, 20, 0) };
         vcheck("shape: well-formed code passes in AOT_FULL", zc_ir_verify(okc, 2, &aot, &l) == 0);
+        /* Sprint 641: HOSTED_V1 payload encodings. */
+        Instr badcc[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0),
+                          mk(OP_CMP_ZERO, TEMP_NONE, 20, TEMP_NONE, 0),
+                          mk(OP_COND_SET, 21, TEMP_NONE, TEMP_NONE, 0),
+                          mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0) };
+        badcc[2].cond = 9;
+        r = zc_ir_verify(badcc, 4, &hv1, &l);
+        vcheck("hosted: COND_SET cond out of range", r == 1 && l.items[0].check_id == ZC_V_COND_RANGE);
+        Instr badwidth[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0),
+                             mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0) };
+        badwidth[0].width = 4;
+        r = zc_ir_verify(badwidth, 2, &hv1, &l);
+        vcheck("hosted: width mark on MOV_IMM", r == 1 && l.items[0].check_id == ZC_V_WIDTH_RANGE);
+        Instr badcall[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0),
+                            mk(OP_CALL, 3, 20, 20, 0),
+                            mk(OP_CALL_ARG, TEMP_NONE, 20, TEMP_NONE, 0),
+                            mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0) };
+        badcall[1].imm = 3;
+        badcall[1].imm64 = (int64_t)(uintptr_t)"helper";
+        badcall[2].imm = 7;
+        r = zc_ir_verify(badcall, 4, &hv1, &l);
+        vcheck("hosted: CALL_ARG stream index out of sequence",
+               r == 1 && l.items[0].check_id == ZC_V_IMM_RANGE && l.items[0].instr_index == 2);
+        badcall[2].imm = 2;
+        badcall[1].alias_group = 1;
+        r = zc_ir_verify(badcall, 4, &hv1, &l);
+        vcheck("hosted: alias_group on CALL is an internal flag, not noalias",
+               r == 1 && l.items[0].check_id == ZC_V_IMM_RANGE);
+        badcall[1].alias_group = 0;
+        badcall[1].imm64 = 0;
+        r = zc_ir_verify(badcall, 4, &hv1, &l);
+        vcheck("hosted: CALL symbol immediate must be a name",
+               r == 1 && l.items[0].check_id == ZC_V_SYMBOL);
     }
 
     /* Address-taken labels (Sprint 413): an indirect jump reaches only labels whose

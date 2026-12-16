@@ -180,12 +180,12 @@ static const char *const GOLDEN_TEXT =
     "  %t29 = CVTTSD2SI %t31\n"
     "  %t31 = CVTSI2SD %t29\n"
     "  %t32 = VLOADSS %p\n"
-    "  %t32 = VLOADSD %p\n"
+    "  %t32 = VLOADSD %p !noalias(3)\n"
     "  VSTORESS %p, %t32\n"
     "  VSTORESD %p, %t32\n"
     "  %t32 = CVTSS2SD %t32\n"
     "  %t32 = CVTSD2SS %t32 !loc(\"golden.c\", 7, 3)\n"
-    "  %t32 = CVTTSD2SS %t32 !noalias(3)\n"
+    "  %t32 = CVTTSD2SS %t32\n"
     "  RET %t29\n"
     "}\n"
     "\n"
@@ -350,6 +350,34 @@ int main(void) {
     negative("integer literal overflow",
              "zir 1.0\nfunc @f() -> i64 {\n"
              "  %r = MOV_IMM 99999999999999999999\n  RET %r\n}\n");
+    negative("noalias on call",
+             "zir 1.0\nextern @g : fn(ptr) -> i64\n"
+             "func @f(ptr %p) -> i64 {\n  %r = CALL @g(%p) !noalias(1)\n  RET %r\n}\n");
+    negative("noalias on arithmetic",
+             "zir 1.0\nfunc @f(i64 %n) -> i64 {\n"
+             "  %r = ADD %n, %n !noalias(2)\n  RET %r\n}\n");
+    negative("duplicate metadata",
+             "zir 1.0\nfunc @f() -> void {\n"
+             "  NOP !loc(\"a.c\", 1, 1) !loc(\"a.c\", 2, 2)\n  RET\n}\n");
+    negative("mov_global narrow global",
+             "zir 1.0\nglobal @g : i8 = 7\n"
+             "func @f() -> i64 {\n  %r = MOV_GLOBAL @g\n  RET %r\n}\n");
+    negative("drop undefined temp",
+             "zir 1.0\nfunc @f() -> void {\n  !drop(%ghost)\n  RET\n}\n");
+    negative("drop twice",
+             "zir 1.0\nfunc @f(ptr %p) -> void {\n"
+             "  !drop(%p)\n  !drop(%p)\n  RET\n}\n");
+    negative("private extern",
+             "zir 1.0\nprivate extern @g : fn() -> void\n");
+    negative("ptr global nonzero initializer",
+             "zir 1.0\nglobal @g : ptr = 12345\n");
+    negative("global align below type size",
+             "zir 1.0\nglobal @g : i64 align 1\n");
+    negative("fp literal overflow",
+             "zir 1.0\nfunc @f() -> void {\n  %x = FMOV_IMM 1e9999\n  RET\n}\n");
+    negative("temp id over limit",
+             "zir 1.0\nfunc @f() -> i64 {\n"
+             "  %t1048577 = MOV_IMM 1\n  RET %t1048577\n}\n");
     negative("unknown target",
              "zir 1.0\ntarget sparc\nfunc @f() -> void {\n  RET\n}\n");
 

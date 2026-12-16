@@ -82,6 +82,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/ir.o \
 	src/zero_cc/ir/zir_print.o \
 	src/zero_cc/ir/zir_load.o \
+	src/zero_cc/ir/zir_load_validate.o \
 	src/zero_cc/ir/zir_backend.o \
 	src/zero_cc/ir/lowering/core.o \
 	src/zero_cc/ir/lowering/stmt.o \

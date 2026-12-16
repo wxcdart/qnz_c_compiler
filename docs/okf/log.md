@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-16T21:38:43Z
+timestamp: 2026-12-16T21:51:18Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3116,3 +3116,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Updated `ir-text-format.md`
 - Sprint 640: M1 slice 6 Python bindings generated from registry
+
+## 2026-12-16 — Updated `ir-text-format.md`
+- Sprint 641 M1 hardening and stability criteria

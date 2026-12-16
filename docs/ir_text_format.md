@@ -1,8 +1,10 @@
 # ZeroCC Textual IR Format (`zir`) — Specification
 
-Status: **M1 slices 1–6 (Sprints 630–631, 634, 636, 639–640):
+Status: **M1 slices 1–7 (Sprints 630–631, 634, 636, 639–641):
 specification, opcode registry, canonical printer, loader, backend
-entry, round-trip/parity gate, and Python bindings.**
+entry, round-trip/parity gate, Python bindings, and hardening.**
+The format is stable within major version 1 under the criteria in
+section 12.
 `zerocc file.zir -c|-S|-o exe` loads a module (`zc_zir_load_text`) and
 compiles it through `zc_zir_compile_module`
 (`src/zero_cc/ir/zir_backend.c`), which registers globals/rodata/
@@ -34,8 +36,9 @@ missing from printer or corpus. Execution fixtures:
 `test/driver/fib.zir` and `test/driver/mixed.zir` (stack arguments in
 both streams, f32 parameter/argument, private symbols), run by
 `make test-driver`.
-Nothing in this document is a stability promise until the M1 acceptance
-gate (round-trip + execution parity) passes. The machine-readable opcode
+The M1 acceptance gate (round-trip + execution parity, Sprint 639)
+and the hardening slice (Sprint 641) have passed; section 12 states
+the stability promise and its limits. The machine-readable opcode
 table is `tools/verify/hosted_ir_registry.tsv`, kept consistent with
 `tools/verify/hosted_v1_ops.txt` and `src/zero_cc/ir/ir_opcode_sig.h` by
 `tools/verify/hosted_ir_registry_check.py` (run by `make test-opcode-table`
@@ -110,8 +113,12 @@ type     := "void" | "i8" | "i16" | "i32" | "i64" | "f32" | "f64" | "ptr"
   `f32` values are carried in FP temps rounded to binary32 precision
   (the internal scalar-FP model holds doubles).
 - Linkage: definitions are externally visible unless prefixed `private`
-  (`private func`, `private global`); the loader maps this to symbol
-  binding. Duplicate symbol definitions are an error.
+  (`private func`, `private global`, `private rodata`); the loader maps
+  this to symbol binding. Duplicate symbol definitions are an error,
+  and `private extern` is rejected (an extern is by definition
+  external). A `ptr` global initializer must be `0`: address constants
+  are not relocatable in v1. A global `align` below its type size is
+  rejected.
 
 ## 4. Function model and frame synthesis
 
@@ -187,8 +194,11 @@ Exactness rules the loader enforces beyond the internal signature table
 ## 6. Globals, rodata, and strings
 
 `MOV_GLOBAL %t = ...` is written `%t = MOV_GLOBAL @counter` and loads the
-64-bit word at the symbol; narrower globals are read via `LEA_RIP` plus
-`LOAD_BYTE/16/32`, and written via `LEA_RIP` plus `STORE_*`. There is no
+64-bit word at the symbol; the target must be an 8-byte global
+(`i64`/`ptr`/`f64`, the last as raw bits). Narrower globals are read
+via `LEA_RIP` plus `LOAD_BYTE/16/32`, and written via `LEA_RIP` plus
+`STORE_*`; `MOV_GLOBAL` on a narrow global is rejected rather than
+reading adjacent storage. There is no
 store-to-global opcode. Rodata addresses come from `LEA_RIP @msg`; a
 string literal in a producer language is a rodata blob plus its length
 passed to a runtime constructor — strings-as-handles, per the M1 scope.
@@ -237,14 +247,19 @@ entry:
 Metadata trails an instruction (or a parameter, for `!noalias`) as
 `!key` or `!key(value, ...)` items. Unknown keys are rejected, never
 ignored, so a newer producer cannot silently lose semantics on an older
-loader. Reserved in v1 syntax, consumed by later slices:
+loader. Duplicate `!loc`/`!noalias` items on one instruction are
+rejected. Reserved in v1 syntax, consumed by later slices:
 
 - `!loc("file", line, col)` — source provenance; the loader stamps
   `Instr.line/col`. Producers should emit it from day one.
-- `!noalias(group)` — on a `ptr` parameter or a call argument: the
-  pointer does not alias pointers of other groups (maps to the internal
-  `alias_group`; group 0 means unconstrained and is not written).
-  Syntax reserved now; M3 consumes it for ownership/noalias checking.
+- `!noalias(group)` — on a `ptr` parameter, or trailing a load/store
+  instruction: the pointer does not alias pointers of other groups
+  (maps to the internal `alias_group`; group 0 means unconstrained and
+  is not written). Anywhere else it is rejected: on `CALL` the same
+  internal byte encodes call flags, so a producer assertion must never
+  reach the synthesized stream there. M3 consumes it for
+  ownership/noalias checking; until then it is a trusted assertion
+  with `restrict` semantics.
 - `!drop(%temp)` — ownership drop point for a handle temp, written as
   its own pseudo-instruction line. Reserved now; M3 defines validity
   (use-after-drop is an error there). A v1 loader accepts and records
@@ -257,10 +272,16 @@ The format is target-neutral. An optional `target` declaration
 (`target x86_64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`) constrains
 which backends may compile the module; absent means any. ABI placement
 differences (FP lanes, stack slots) are entirely the loader's synthesis
-problem. Loader resource limits (instructions, temps, labels per
-function; module size) reuse the verifier's limit fields and are
-reported as diagnostics, not aborts. All loader errors are
-error-returning with file/line, matching the verifier contract.
+problem. Loader resource limits are diagnostics, not aborts: module
+text 16 MiB, 100,000 declarations, 16,384 function declarations,
+1,000,000 instructions per module, 256 parameters/arguments per
+signature, temp ids up to 2^20, 65,534 labels per function (the
+synthesized entry/epilogue labels share the 16-bit label space), and
+identifiers up to 127 characters. A module that loads within these
+limits must compile on every supported 64-bit target: loader-accepted
+but backend-rejected is a bug, gated by the backend mutation fuzz in
+`make test-zir-parity`. All loader errors are error-returning with
+file/line, matching the verifier contract.
 
 ## 10. Non-goals for v1
 
@@ -301,5 +322,31 @@ already `ptr` values; only the call form is missing).
    at -O0/-O2/-O3. The Python frontend's `pyc.py --emit-zir` lowers
    its int subset through this builder (one example wide; M2
    retargets the full frontend).
-7. Hardening: operand-class and call-signature checks, version-compat
-   fixture.
+7. **Hardening (Sprint 641).** Loader: metadata placement/duplicates,
+   `!drop` validity, `MOV_GLOBAL` 8-byte targets, `private extern`,
+   `ptr` initializers, global alignment floor, FP-literal overflow,
+   and the section 9 resource limits aligned with backend capacities.
+   Backend: narrow-integer canonicalization at signature boundaries
+   and `alias_group` containment. Verifier HOSTED_V1: cond/width
+   placement, call-stream encoding fields and `CALL_ARG` sequence,
+   symbol-immediate validity. Gates: mixed stack-argument parity pair
+   (18 parameters, both streams past the register windows),
+   backend mutation fuzz in `make test-zir-parity`, and the
+   `test/driver/compat_v1.zir` version-compat fixture.
+
+## 12. Stability criteria
+
+Within major version 1, the following are stable and will not change
+meaning: the grammar and module model above; every producer opcode's
+operand shape and semantics as recorded in the registry; the
+frame-synthesis contract; reserved metadata syntax; and the resource
+limits in section 9 as minimums (a loader may raise them, never lower
+them below the stated values for a module that previously loaded).
+Additions arrive as minor-version constructs (new opcodes through the
+registry, new metadata keys, new declaration forms) that an older
+loader rejects individually rather than misinterpreting. Tightening
+that rejects previously-accepted text is permitted only for text that
+was already undefined or miscompiled (the Sprint 641 class), and must
+be recorded in the changelog with a regression. The compat fixture
+`test/driver/compat_v1.zir` is the canary: it must keep loading,
+compiling, and running unchanged.

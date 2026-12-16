@@ -1,0 +1,100 @@
+zir 1.0
+module "stack_args"
+extern @printf : fn(ptr, i64) -> i32
+rodata @fmt : bytes = "stack_args=%lld\n" align 1
+
+func @mix(i64 %a0, f64 %a1, i8 %a2, f32 %a3, i64 %a4, f64 %a5, i16 %a6, f64 %a7, i64 %a8, f32 %a9, i64 %a10, f64 %a11, i32 %a12, f64 %a13, i64 %a14, f64 %a15, i64 %a16, f64 %a17) -> i64 {
+  %sum = MOV_IMM 0
+  %w0 = MOV_IMM 1
+  %p0 = MUL %a0, %w0
+  %sum = ADD %sum, %p0
+  %v1 = CVTTSD2SI %a1
+  %w1 = MOV_IMM 2
+  %p1 = MUL %v1, %w1
+  %sum = ADD %sum, %p1
+  %w2 = MOV_IMM 3
+  %p2 = MUL %a2, %w2
+  %sum = ADD %sum, %p2
+  %v3 = CVTTSD2SI %a3
+  %w3 = MOV_IMM 4
+  %p3 = MUL %v3, %w3
+  %sum = ADD %sum, %p3
+  %w4 = MOV_IMM 5
+  %p4 = MUL %a4, %w4
+  %sum = ADD %sum, %p4
+  %v5 = CVTTSD2SI %a5
+  %w5 = MOV_IMM 6
+  %p5 = MUL %v5, %w5
+  %sum = ADD %sum, %p5
+  %w6 = MOV_IMM 7
+  %p6 = MUL %a6, %w6
+  %sum = ADD %sum, %p6
+  %v7 = CVTTSD2SI %a7
+  %w7 = MOV_IMM 8
+  %p7 = MUL %v7, %w7
+  %sum = ADD %sum, %p7
+  %w8 = MOV_IMM 9
+  %p8 = MUL %a8, %w8
+  %sum = ADD %sum, %p8
+  %v9 = CVTTSD2SI %a9
+  %w9 = MOV_IMM 10
+  %p9 = MUL %v9, %w9
+  %sum = ADD %sum, %p9
+  %w10 = MOV_IMM 11
+  %p10 = MUL %a10, %w10
+  %sum = ADD %sum, %p10
+  %v11 = CVTTSD2SI %a11
+  %w11 = MOV_IMM 12
+  %p11 = MUL %v11, %w11
+  %sum = ADD %sum, %p11
+  %w12 = MOV_IMM 13
+  %p12 = MUL %a12, %w12
+  %sum = ADD %sum, %p12
+  %v13 = CVTTSD2SI %a13
+  %w13 = MOV_IMM 14
+  %p13 = MUL %v13, %w13
+  %sum = ADD %sum, %p13
+  %w14 = MOV_IMM 15
+  %p14 = MUL %a14, %w14
+  %sum = ADD %sum, %p14
+  %v15 = CVTTSD2SI %a15
+  %w15 = MOV_IMM 16
+  %p15 = MUL %v15, %w15
+  %sum = ADD %sum, %p15
+  %w16 = MOV_IMM 17
+  %p16 = MUL %a16, %w16
+  %sum = ADD %sum, %p16
+  %v17 = CVTTSD2SI %a17
+  %w17 = MOV_IMM 18
+  %p17 = MUL %v17, %w17
+  %sum = ADD %sum, %p17
+  RET %sum
+}
+
+func @main() -> i32 {
+  %x0 = MOV_IMM 11
+  %x1 = FMOV_IMM 2.0
+  %x2 = MOV_IMM 3
+  %x3 = FMOV_IMM 4.0
+  %x4 = MOV_IMM 5
+  %x5 = FMOV_IMM 6.0
+  %x6 = MOV_IMM 7
+  %x7 = FMOV_IMM 8.0
+  %x8 = MOV_IMM 9
+  %x9 = FMOV_IMM 10.0
+  %x10 = MOV_IMM 12
+  %x11 = FMOV_IMM 13.0
+  %x12 = MOV_IMM 14
+  %x13 = FMOV_IMM 15.0
+  %x14 = MOV_IMM 16
+  %x15 = FMOV_IMM 17.0
+  %x16 = MOV_IMM 18
+  %x17 = FMOV_IMM 19.0
+  %r = CALL @mix(%x0, %x1, %x2, %x3, %x4, %x5, %x6, %x7, %x8, %x9, %x10, %x11, %x12, %x13, %x14, %x15, %x16, %x17)
+  %fmt = LEA_RIP @fmt
+  %ignored = CALL @printf(%fmt, %r)
+  %want = MOV_IMM 2235
+  CMP %r, %want
+  %bad = COND_SET ne
+  RET %bad
+}

@@ -53,7 +53,10 @@ typedef enum {
     ZC_V_CALL_ARG_ORPHAN,     /* OP_CALL_ARG not owned by a preceding OP_CALL (not INTERNAL mode) */
     ZC_V_OP_NOT_IN_MODE,      /* opcode is outside the HOSTED_V1 subset (HOSTED_V1 mode only) */
     ZC_V_FALLS_OFF_END,       /* control can run past the last instruction (HOSTED_V1 mode only) */
-    ZC_V_WIDTH_RANGE         /* arithmetic op carries a width outside 0,1,2,4,9,10,12 (not INTERNAL mode) */
+    ZC_V_WIDTH_RANGE,        /* arithmetic op carries a width outside 0,1,2,4,9,10,12 (not INTERNAL mode) */
+    ZC_V_COND_RANGE,         /* COND_SET condition outside 0..5, or cond set on another hosted op */
+    ZC_V_IMM_RANGE,          /* hosted immediate/encoding field out of range (HOSTED_V1 only) */
+    ZC_V_SYMBOL              /* hosted symbol immediate is not a valid symbol name (HOSTED_V1 only) */
 } ZcIrCheck;
 
 typedef enum { ZC_VSLOT_NONE = 0, ZC_VSLOT_DEST, ZC_VSLOT_SRC1, ZC_VSLOT_SRC2 } ZcIrSlot;
@@ -61,7 +64,11 @@ typedef enum { ZC_VSLOT_NONE = 0, ZC_VSLOT_DEST, ZC_VSLOT_SRC1, ZC_VSLOT_SRC2 } 
 /* INTERNAL keeps today's relaxed rules (what -fverify-ir runs). AOT_FULL and
  * HOSTED_V1 also check operand shape against ir_opcode_sig.h (Sprint 408): an
  * opcode below OP__COUNT, REQ operands present, NONE operands TEMP_NONE. The
- * HOSTED_V1 opcode subset itself arrives with the scalar-core sprint. */
+ * HOSTED_V1 additionally checks producer payload encodings (cond/width
+ * placement, call-stream fields, symbol immediates, alias-group
+ * containment); operand class, call-signature and RET-class checks need
+ * declared signatures and live in the zir loader, which runs this
+ * verifier on the synthesized stream. */
 typedef enum { ZC_VMODE_INTERNAL = 0, ZC_VMODE_AOT_FULL, ZC_VMODE_HOSTED_V1 } ZcIrMode;
 
 typedef struct {

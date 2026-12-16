@@ -1,0 +1,19 @@
+zir 1.0
+module "compat_v1"
+global @counter : i64 = 41
+
+func @bump(i8 %x) -> i64 {
+  %one = MOV_IMM 1
+  %r = ADD %x, %one
+  RET %r
+}
+
+func @main() -> i32 {
+  %seed = MOV_GLOBAL @counter
+  %arg = MOV_IMM 1000
+  %r = CALL @bump(%arg)
+  %want = MOV_IMM -23
+  CMP %r, %want
+  %bad = COND_SET ne
+  RET %bad
+}

@@ -120,7 +120,22 @@ static bool zir_print_width(ZirPrinter *p, const Instr *in) {
     }
 }
 
-static void zir_print_metadata(ZirPrinter *p, const Instr *in) {
+static bool zir_memory_op(uint16_t op) {
+    switch (op) {
+        case OP_DEREF: case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
+        case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32:
+        case OP_STORE_64: case OP_VLOADSS: case OP_VLOADSD:
+        case OP_VSTORESS: case OP_VSTORESD:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool zir_print_metadata(ZirPrinter *p, const Instr *in) {
+    if (in->alias_group != 0 && !zir_memory_op(in->op)) {
+        return zir_fail(p, "!noalias is only valid on a load/store instruction");
+    }
     if (in->alias_group != 0) fprintf(p->out, " !noalias(%u)", in->alias_group);
     if (p->module->source_file && in->line != 0) {
         fputs(" !loc(", p->out);
@@ -128,6 +143,7 @@ static void zir_print_metadata(ZirPrinter *p, const Instr *in) {
                           strlen(p->module->source_file));
         fprintf(p->out, ", %u, %u)", in->line, in->col);
     }
+    return true;
 }
 
 static const char *zir_symbol_name(ZirPrinter *p, const Instr *in) {
@@ -366,7 +382,7 @@ static size_t zir_print_instr(ZirPrinter *p, size_t idx) {
             zir_fail(p, "unprintable shape");
             return 0;
     }
-    zir_print_metadata(p, in);
+    if (!zir_print_metadata(p, in)) return 0;
     fputc('\n', p->out);
     return consumed;
 }

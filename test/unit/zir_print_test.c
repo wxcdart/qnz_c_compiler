@@ -121,7 +121,7 @@ static size_t build_body(Instr *b) {
     b[i++] = mk(OP_CVTSS2SD, 32, 32, TEMP_NONE);
     b[i++] = mk(OP_CVTSD2SS, 32, 32, TEMP_NONE);
     b[i++] = mk(OP_CVTTSD2SS, 32, 32, TEMP_NONE);
-    b[i - 1].alias_group = 3; /* !noalias on the CVTTSD2SS line */
+    b[i - 6].alias_group = 3; /* !noalias on the VLOADSD line */
     b[i - 2].line = 7; b[i - 2].col = 3;
     b[i++] = mk(OP_RET, TEMP_NONE, 29, TEMP_NONE);
     return i;
@@ -196,12 +196,12 @@ static const char *const GOLDEN =
     "  %t29 = CVTTSD2SI %t31\n"
     "  %t31 = CVTSI2SD %t29\n"
     "  %t32 = VLOADSS %p\n"
-    "  %t32 = VLOADSD %p\n"
+    "  %t32 = VLOADSD %p !noalias(3)\n"
     "  VSTORESS %p, %t32\n"
     "  VSTORESD %p, %t32\n"
     "  %t32 = CVTSS2SD %t32\n"
     "  %t32 = CVTSD2SS %t32 !loc(\"golden.c\", 7, 3)\n"
-    "  %t32 = CVTTSD2SS %t32 !noalias(3)\n"
+    "  %t32 = CVTTSD2SS %t32\n"
     "  RET %t29\n"
     "}\n"
     "\n"

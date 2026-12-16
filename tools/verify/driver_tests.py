@@ -1305,6 +1305,16 @@ def main():
         rc, out, err = run_zerocc(["--emit-zir", src("hello_main.c")])
         check("zir-emit-c-rejected", rc != 0 and "zir" in err.lower(),
               f"rc={rc} err={err!r}")
+        # Sprint 641: version-compat fixture (zir 1.0 as first shipped,
+        # narrow-parameter canonicalization) compiles and runs.
+        compat_exe = os.path.join(tmp, "compat_v1")
+        rc, out, err = run_zerocc(["-O2", src("compat_v1.zir"),
+                                   "-o", compat_exe])
+        ok = rc == 0 and os.path.exists(compat_exe)
+        if ok:
+            r = run_exe(compat_exe)
+            ok = r.returncode == 0
+        check("zir-compat-v1", ok, f"rc={rc} err={err!r}")
         bad = os.path.join(tmp, "bad.zir")
         open(bad, "w").write("zir 1.0\nfunc @main() -> i32 {\nentry:\n"
                              "  %x = BOGUS 1\n  RET %x\n}\n")
