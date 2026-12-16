@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Sprint 596: spill a one-word AArch32 homogeneous float struct directly when its expression is already in value form; load from memory only for address-form expressions. VFP lane and stack rules are unchanged. Restores deterministic ILP32 smoke seed 1, struct case 7, and adds split-TU GCC coverage in `test/abi_interop/aarch32/hfa_word/`.
+- Sprint 597: runtime-bound auto-vectorization on every fixed-width SIMD target (was x86-64 only; default AArch64 NEON and RISC-V64 runtime loops stayed scalar), with nonnegative constant counter inits and `<=` bounds; runtime mask uses the final emitted width so AVX strided/cond-select tails shrink. Regression `test/isa_qemu/74_vec_runtime_bound.c`.
 
 - Sprint 593: publish the AArch64 target sysroot as a separate, checksummed companion to the x86-64 host package. Its vendored musl provides math from `libc.a`; `libm.a` is empty. Instead of shipping `libgcc.a`, compile ZeroCC's existing binary128 and complex helpers with the producer's AArch64 ABI and put them in `libzerort.a`. The installed-package gate exercises all 12 NEON cases and four floating `printf` controls in a clean consumer; GNU cross-link interop remains separate.
 - Sprint 591: triaged the reported -O2 atomic-complex isa-qemu mismatch; root was the AArch32 MOVW/MOVT literal-relocation carry fixed by Sprint 589, not atomic lowering. Fixture verified correct on all five ISAs at -O0..-O3 (raw) and both twins via emitter-diff; no code change.

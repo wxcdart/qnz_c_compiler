@@ -188,6 +188,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->bound_slot = 0x7fffffff;
     vinfo->counter_slot = 0x7fffffff;
     vinfo->has_strided_access = false;
+    vinfo->rt_bound = false;
+    vinfo->rt_bound_temp = TEMP_NONE;
+    vinfo->rt_width = 0;
+    vinfo->rt_init = 0;
+    vinfo->rt_le = false;
 
     int start = loop->header_idx;
     int end = loop->exit_idx;
@@ -536,17 +541,25 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                         vinfo->bound_is_src2 = bound_is_src2;
                     }
                 }
-            } else if (!c1 && !c2 && !target_supports_scalable && state->target_isa == ISA_X86_64 &&
+            } else if (!c1 && !c2 && !target_supports_scalable &&
                        test_idx < end && ir_get(c, end) && ir_get(c, end)->op == OP_JMP) {
-                /* Runtime trip count on fixed-width x86: the vector loop runs to
-                 * n & ~(width-1) and the cloned scalar loop handles the rest. */
+                /* Runtime trip count on a fixed-width SIMD target (Sprint 597:
+                 * was x86-64 only, so default AArch64 NEON and RISC-V64 loops
+                 * with a runtime bound stayed scalar while constant-bound
+                 * twins vectorized). The vector loop runs over whole vector
+                 * chunks from the constant initial value and the cloned scalar
+                 * loop handles the rest. */
                 int32_t slot1 = 0x7fffffff, slot2 = 0x7fffffff;
                 bool o1_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o1, &slot1);
                 bool o2_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o2, &slot2);
                 uint32_t ctr_t = TEMP_NONE, bound_t = TEMP_NONE;
                 bool b_src2 = false;
-                if (!o1_inv && o2_inv && cs->cond == CC_LT) { ctr_t = o1; bound_t = o2; b_src2 = true; }
-                else if (o1_inv && !o2_inv && cs->cond == CC_GT) { ctr_t = o2; bound_t = o1; b_src2 = false; }
+                bool rt_le = false;
+                if (!o1_inv && o2_inv && (cs->cond == CC_LT || cs->cond == CC_LE)) {
+                    ctr_t = o1; bound_t = o2; b_src2 = true; rt_le = (cs->cond == CC_LE);
+                } else if (o1_inv && !o2_inv && (cs->cond == CC_GT || cs->cond == CC_GE)) {
+                    ctr_t = o2; bound_t = o1; b_src2 = false; rt_le = (cs->cond == CC_GE);
+                }
                 if (ctr_t != TEMP_NONE) {
                     int def_ctr = find_def_backward_in_loop(c, start, cmp_idx, skip_mask, ctr_t);
                     int32_t cslot = 0x7fffffff;
@@ -554,8 +567,15 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                         const Instr *ld = ir_get(c, def_ctr);
                         if (ld && ld->op == OP_MOV && ld->temp_src1 == TEMP_NONE && ld->imm < 0) cslot = ld->imm;
                     }
-                    /* Require the counter to start at constant 0 right before the header. */
-                    bool init_zero = false;
+                    /* Require a nonnegative constant counter init right before
+                     * the header (Sprint 597: was 0 only, refusing stencil and
+                     * from-1 reduction shapes). The bound arithmetic in the
+                     * transform is exact for negative trip counts too: the
+                     * masked vector bound lands at or below init, so the vector
+                     * loop is zero-trip and the scalar clone runs the original
+                     * test. */
+                    bool init_ok = false;
+                    int64_t init_val = 0;
                     if (cslot != 0x7fffffff) {
                         for (int k = start - 1; k >= 0; k--) {
                             const Instr *pp = ir_get(c, k);
@@ -566,12 +586,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                 pp->op == OP_CALL_INDIRECT) break;
                             if (pp->op == OP_MOV_MEM && pp->imm == cslot) {
                                 int64_t iv = -1;
-                                init_zero = resolve_const(c, k, pp->temp_src1, &iv) && iv == 0;
+                                init_ok = resolve_const(c, k, pp->temp_src1, &iv) && iv >= 0 && iv <= 1048576;
+                                init_val = init_ok ? iv : 0;
                                 break;
                             }
                         }
                     }
-                    if (init_zero) {
+                    if (init_ok) {
                         bool is_red_rt = false;
                         bool r_dbl_rt = false;
                         {
@@ -596,9 +617,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                 has_fp = rfp;
                             }
                         }
-                        bool has_avx = state->comp && state->comp->tgt.has_avx;
-                        bool has_avx2 = state->comp && state->comp->tgt.has_avx2;
-                        bool has_avx512 = state->comp && state->comp->tgt.has_avx512f;
+                        bool has_avx = state->comp && state->comp->tgt.has_avx && (state->target_isa == ISA_X86_64);
+                        bool has_avx2 = state->comp && state->comp->tgt.has_avx2 && (state->target_isa == ISA_X86_64);
+                        bool has_avx512 = state->comp && state->comp->tgt.has_avx512f && (state->target_isa == ISA_X86_64);
                         int esz = has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4;
                         int width = is_red_rt ? (r_dbl_rt ? 2 : 4) :
                                     has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
@@ -611,6 +632,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                         vinfo->rt_bound = true;
                         vinfo->rt_bound_temp = bound_t;
                         vinfo->rt_width = width;
+                        vinfo->rt_init = init_val;
+                        vinfo->rt_le = rt_le;
                         vinfo->test_instr_idx = test_idx;
                         vinfo->cmp_instr_idx = cmp_idx;
                         vinfo->bound_is_src2 = b_src2;
@@ -920,6 +943,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             vinfo->array_stride = 4;
         }
     }
+    /* Cost: mask the runtime bound by the width actually emitted. The
+     * provisional rt_width can exceed it (strided/cond/reduction loops are
+     * pinned to 128 bits above), which left up to rt_width-1 scalar tail
+     * iterations instead of vector_width-1. */
+    if (vinfo->rt_bound) vinfo->rt_width = vinfo->vector_width;
     state->loop_count++;
 }
 

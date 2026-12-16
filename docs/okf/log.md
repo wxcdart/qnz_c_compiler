@@ -16,6 +16,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-15 — Sprint 597 runtime-bound vectorization cross-ISA
+- Runtime-trip-count fixed-width vectorization ungated from x86-64 to every SIMD target (AArch64 NEON / RISC-V64 default loops were scalar); nonnegative constant init and `<=` bounds accepted with exact negative-trip handling; runtime mask uses final emitted width. Audit remainders recorded in optimization-passes.md (stencil offsets, single-load, mixed widths, non-x86 splats, -O2 promotion ordering, SLP latent hazards). Regression `test/isa_qemu/74_vec_runtime_bound.c`.
+
 ## 2026-12-15: Sprint 595 reduction operand reaching definitions
 - `detect_loop_reduction` checks that the indexed load reaches the add operand directly or through one supported forwarding instruction. A reused temp is not proof of data flow. The existing vec256 and vec512 ABI fixtures exercise the weighted sums at `-O3`.
 

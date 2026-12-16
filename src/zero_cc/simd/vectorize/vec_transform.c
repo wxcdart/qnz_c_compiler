@@ -140,28 +140,64 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         /* Insert v_bound definition right before CMP in vector loop */
         int v_bound_temp = zc_alloc_temp(c);
         if (vinfo->rt_bound) {
-            int mask_temp = zc_alloc_temp(c);
-            Instr mov_mask = {
-                .op = OP_MOV_IMM, .temp_dest = (uint32_t)mask_temp,
-                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                .flags_out = 0xFF, .flags_in = 0xFF,
-                .imm = (int16_t)(-vinfo->rt_width), .imm64 = -(int64_t)vinfo->rt_width,
-                .label_idx = 0
-            };
-            Instr and_b = {
-                .op = OP_AND, .temp_dest = (uint32_t)v_bound_temp,
-                .temp_src1 = vinfo->rt_bound_temp, .temp_src2 = (uint32_t)mask_temp,
-                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0
-            };
-            ir_insert_at(c, (size_t)vinfo->cmp_instr_idx, mov_mask);
-            ir_insert_at(c, (size_t)vinfo->cmp_instr_idx + 1, and_b);
-            end_idx += 2;
-            if (vinfo->test_instr_idx >= vinfo->cmp_instr_idx) vinfo->test_instr_idx += 2;
-            if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx += 2;
-            if (vinfo->red_load_idx >= vinfo->cmp_instr_idx) vinfo->red_load_idx += 2;
-            if (vinfo->red_store_idx >= vinfo->cmp_instr_idx) vinfo->red_store_idx += 2;
-            if (vinfo->red_arith_idx >= vinfo->cmp_instr_idx) vinfo->red_arith_idx += 2;
-            vinfo->cmp_instr_idx += 2;
+            /* v_bound = init + ((bound - init + (le ? 1 : 0)) & -width)
+             *           - (le ? 1 : 0)
+             * so the vector loop covers whole chunks starting at init and
+             * the scalar clone resumes at the first uncovered counter value
+             * under the original test. Negative trip counts mask to a bound
+             * at or below init (zero vector iterations). Width-unmarked
+             * arithmetic: no new overflow trap (bound == INT_MAX with <=
+             * computes trip in the full register width). */
+            Instr seq[6];
+            int seq_n = 0;
+            uint32_t cur = vinfo->rt_bound_temp;
+            int64_t delta = (vinfo->rt_le ? 1 : 0) - vinfo->rt_init;
+            int64_t adjust = vinfo->rt_init - (vinfo->rt_le ? 1 : 0);
+            if (delta != 0) {
+                int const_temp = zc_alloc_temp(c);
+                int trip_temp = zc_alloc_temp(c);
+                seq[seq_n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)const_temp,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                    .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = (int16_t)delta, .imm64 = delta, .label_idx = 0};
+                seq[seq_n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)trip_temp,
+                    .temp_src1 = cur, .temp_src2 = (uint32_t)const_temp,
+                    .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+                cur = (uint32_t)trip_temp;
+            }
+            {
+                int mask_temp = zc_alloc_temp(c);
+                int masked_temp = (adjust != 0) ? zc_alloc_temp(c) : v_bound_temp;
+                seq[seq_n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)mask_temp,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                    .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = (int16_t)(-vinfo->rt_width), .imm64 = -(int64_t)vinfo->rt_width,
+                    .label_idx = 0};
+                seq[seq_n++] = (Instr){.op = OP_AND, .temp_dest = (uint32_t)masked_temp,
+                    .temp_src1 = cur, .temp_src2 = (uint32_t)mask_temp,
+                    .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+                cur = (uint32_t)masked_temp;
+            }
+            if (adjust != 0) {
+                int const_temp = zc_alloc_temp(c);
+                seq[seq_n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)const_temp,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                    .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = (int16_t)adjust, .imm64 = adjust, .label_idx = 0};
+                seq[seq_n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)v_bound_temp,
+                    .temp_src1 = cur, .temp_src2 = (uint32_t)const_temp,
+                    .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            }
+            for (int q = 0; q < seq_n; q++) {
+                ir_insert_at(c, (size_t)vinfo->cmp_instr_idx + (size_t)q, seq[q]);
+            }
+            end_idx += seq_n;
+            if (vinfo->test_instr_idx >= vinfo->cmp_instr_idx) vinfo->test_instr_idx += seq_n;
+            if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx += seq_n;
+            if (vinfo->red_load_idx >= vinfo->cmp_instr_idx) vinfo->red_load_idx += seq_n;
+            if (vinfo->red_store_idx >= vinfo->cmp_instr_idx) vinfo->red_store_idx += seq_n;
+            if (vinfo->red_arith_idx >= vinfo->cmp_instr_idx) vinfo->red_arith_idx += seq_n;
+            vinfo->cmp_instr_idx += seq_n;
             Instr *cmp_rt = ir_get(c, vinfo->cmp_instr_idx);
             if (cmp_rt) {
                 if (vinfo->bound_is_src2) cmp_rt->temp_src2 = (uint32_t)v_bound_temp;
