@@ -387,7 +387,10 @@ static void opt_pass_mem2reg(OptContext *ctx) {
 static void opt_pass_promote_locals(OptContext *ctx) {
     opt_promote_locals(ctx->c);
 }
-static void opt_pass_promote_locals_late(OptContext *ctx) { opt_promote_locals(ctx->c); }
+static void opt_pass_promote_locals_late(OptContext *ctx) {
+    opt_promote_locals(ctx->c);
+    opt_promote_fp_accumulator(ctx->c);
+}
 static void opt_pass_dse(OptContext *ctx) { opt_dse(ctx->c); }
 static void opt_pass_escape(OptContext *ctx) { opt_escape(ctx->c); }
 static void opt_pass_cse(OptContext *ctx) { opt_eliminate_cse(ctx->c); }

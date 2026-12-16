@@ -379,3 +379,166 @@ bool opt_promote_locals(ZeroCCCompiler *c) {
     }
     return true;
 }
+
+/* Sprint 637: recognize one strict binary64 recurrence in the late pass.
+ * A scalar SSE arithmetic result is already a double; copying its low 64
+ * bits through an XMM temp does not change precision or operation order. */
+typedef struct {
+    size_t init, load, add, update, exit_alias, result;
+} PlFpAccum;
+
+static bool pl_fp_eligible(const ZeroCCSym *s) {
+    return s->type.tag == TYPE_DOUBLE && s->type.size == 8 &&
+           !s->type.is_decimal && !s->type.is_complex && !s->type.is_long_double &&
+           !s->type.is_float128 && !s->type.is_atomic && !s->type.is_volatile &&
+           !s->is_param && !s->is_static_local && !s->is_extern && !s->is_sroa &&
+           !s->is_promoted && !s->addr_taken && !s->is_atomic && !s->is_volatile &&
+           s->stack_offset > 0;
+}
+
+static size_t pl_fp_next(ZeroCCCompiler *c, size_t i, size_t count) {
+    while (++i < count) {
+        const Instr *ins = ir_get(c, i);
+        if (ins->op != OP_NOP && ins->op != OP_DEAD) break;
+    }
+    return i;
+}
+
+static bool pl_fp_single_use(ZeroCCCompiler *c, size_t def, size_t use) {
+    size_t first;
+    int first_as_src1;
+    return cfg_temp_reaching_use_count(c, def, ir_get(c, def)->temp_dest,
+                                     &first, &first_as_src1) == 1 &&
+           first == use && first_as_src1;
+}
+
+/* Require a header test, one linear body/latch and one exit edge. The
+ * preheader owns the init, so zero trips still produce the exact init bits.
+ * Inner loops can match even when the enclosing function has outer loops. */
+static bool pl_fp_loop(const ZeroCCCFG *cfg, const PlFpAccum *p) {
+    for (int l = 0; l < cfg->loop_count; l++) {
+        int h = cfg->loops[l].header, latch = cfg->loops[l].backedge_from;
+        const ZeroCCBlock *head = &cfg->blocks[h];
+        if (!head->reachable || latch <= h || latch + 1 >= cfg->block_count ||
+            head->succ_count != 2 || head->pred_count != 2) continue;
+        int exit = latch + 1;
+        if (!((head->succ[0] == h + 1 && head->succ[1] == exit) ||
+              (head->succ[1] == h + 1 && head->succ[0] == exit))) continue;
+        int pre = head->preds[0] == latch ? head->preds[1] : head->preds[0];
+        if (pre < 0 || pre >= h || (head->preds[0] != latch && head->preds[1] != latch)) continue;
+        const ZeroCCBlock *init = &cfg->blocks[pre], *out = &cfg->blocks[exit];
+        if (init->succ_count != 1 || init->succ[0] != h ||
+            p->init < init->start || p->init >= init->end ||
+            out->pred_count != 1 || out->preds[0] != h ||
+            p->result < out->start || p->result >= out->end ||
+            (p->exit_alias != (size_t)-1 && p->exit_alias < out->start)) continue;
+        bool linear = true, has_update = false;
+        for (int b = h + 1; b <= latch; b++) {
+            const ZeroCCBlock *body = &cfg->blocks[b];
+            if (body->pred_count != 1 || body->preds[0] != b - 1 ||
+                body->succ_count != 1 || body->succ[0] != (b == latch ? h : b + 1)) {
+                linear = false;
+                break;
+            }
+            if (p->load >= body->start && p->update < body->end) has_update = true;
+        }
+        if (linear && has_update) return true;
+    }
+    return false;
+}
+
+/* Every direct touch of this frame offset must be one of the recognized
+ * accesses. The only accepted LEA is a same-block, sole-use double reload.
+ * As in integer promotion, bump-only allocation keeps other slots disjoint. */
+static bool pl_fp_match(ZeroCCCompiler *c, int64_t off, size_t count, PlFpAccum *p) {
+    const size_t none = (size_t)-1;
+    *p = (PlFpAccum){none, none, none, none, none, none};
+    for (size_t i = 0; i < count; i++) {
+        const Instr *ins = ir_get(c, i);
+        if ((ins->op == OP_FLOAD || ins->op == OP_FSTORE) && ins->imm64 == off) {
+            if (ins->temp_src2 != TEMP_NONE) return false;
+            if (ins->op == OP_FSTORE) {
+                if (!zc_temp_is_user(ins->temp_src1)) return false;
+                if (p->init == none) p->init = i;
+                else if (p->update == none) p->update = i;
+                else return false;
+            } else {
+                if (ins->temp_src1 != TEMP_NONE || !zc_temp_is_user(ins->temp_dest)) return false;
+                if (p->load == none) p->load = i;
+                else if (p->result == none) p->result = i;
+                else return false;
+            }
+        } else if (ins->op == OP_LEA && ins->imm64 == off) {
+            if (p->result != none || ins->temp_src1 != TEMP_NONE || ins->temp_src2 != TEMP_NONE)
+                return false;
+            size_t next = pl_fp_next(c, i, count);
+            if (next == count) return false;
+            const Instr *read = ir_get(c, next);
+            if (read->op != OP_VLOADSD || read->imm || read->imm64 ||
+                read->temp_src1 != ins->temp_dest || read->temp_src2 != TEMP_NONE ||
+                !zc_temp_is_user(read->temp_dest) || !pl_fp_single_use(c, i, next)) return false;
+            p->exit_alias = i;
+            p->result = next;
+        } else if (pl_instr_off_matches(ins, off) &&
+                   (pl_is_other_access(ins) || ins->op == OP_MOV_MEM ||
+                    (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE))) return false;
+    }
+    if (!(p->init < p->load && p->load < p->update && p->update < p->result && p->result < count))
+        return false;
+    p->add = pl_fp_next(c, p->load, count);
+    if (p->add >= p->update || pl_fp_next(c, p->add, count) != p->update) return false;
+    const Instr *add = ir_get(c, p->add);
+    return add->op == OP_FADD && add->temp_src1 == ir_get(c, p->load)->temp_dest &&
+           add->temp_dest == ir_get(c, p->update)->temp_src1 &&
+           pl_fp_loop(&c->ir.cfg, p) && pl_fp_single_use(c, p->load, p->add) &&
+           pl_fp_single_use(c, p->add, p->update);
+}
+
+bool opt_promote_fp_accumulator(ZeroCCCompiler *c) {
+    if (!c || c->tgt.isa != ISA_X86_64 || c->lowering.has_setjmp || c->lowering.has_capture_mirror ||
+        c->lowering.vla.has_runtime_vla || c->dwarf.enabled || c->opts.sanitize_address) return false;
+    size_t count = ir_get_count(c);
+    if (!count || count > 20000) return false;
+    size_t first = 0;
+    while (first < c->loc.count && !pl_fp_eligible(&c->loc.syms[first])) first++;
+    if (first == c->loc.count || !cfg_build(c) || !c->ir.cfg.loop_count) return false;
+    for (size_t i = 0; i < count; i++) {
+        Opcode op = ir_get(c, i)->op;
+        if (ir_op_has_flags(op, IR_OPF_ASM | IR_OPF_CALL | IR_OPF_SETJMP | IR_OPF_NLGOTO) ||
+            op == OP_JMP_INDIRECT) return false;
+    }
+    for (size_t i = first; i < c->loc.count; i++) {
+        const ZeroCCSym *s = &c->loc.syms[i];
+        if (!pl_fp_eligible(s)) continue;
+        bool shared = false;
+        for (size_t j = 0; j < c->loc.count; j++) {
+            if (j != i && c->loc.syms[j].stack_offset == s->stack_offset) {
+                shared = true;
+                break;
+            }
+        }
+        if (shared) continue;
+        PlFpAccum p;
+        if (!pl_fp_match(c, -(int64_t)s->stack_offset, count, &p)) continue;
+        uint32_t accum = (uint32_t)zc_alloc_temp(c);
+        zc_temp_tag_set(c, accum, ZC_TAG_FLOAT(ZC_TAGW_8));
+        Instr *init = ir_get(c, p.init), *add = ir_get(c, p.add), *result = ir_get(c, p.result);
+        init->op = OP_FMOV;
+        init->temp_dest = accum;
+        init->imm = 0;
+        init->imm64 = 0;
+        ir_get(c, p.load)->op = OP_NOP;
+        add->temp_dest = accum;
+        add->temp_src1 = accum;
+        ir_get(c, p.update)->op = OP_NOP;
+        if (p.exit_alias != (size_t)-1) ir_get(c, p.exit_alias)->op = OP_NOP;
+        result->op = OP_FMOV;
+        result->temp_src1 = accum;
+        result->temp_src2 = TEMP_NONE;
+        result->imm = 0;
+        result->imm64 = 0;
+        zero_cc_cfg_bump_version(c);
+        return true;
+    }
+    return false;
+}

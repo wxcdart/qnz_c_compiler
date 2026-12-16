@@ -33,4 +33,7 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
  */
 bool opt_promote_locals(ZeroCCCompiler *c);
 
+/* Late x86-64 promotion for one proven, call-free scalar double recurrence. */
+bool opt_promote_fp_accumulator(ZeroCCCompiler *c);
+
 #endif /* ZERO_CC_PARSER_OPT_PROMOTE_LOCALS_H */
