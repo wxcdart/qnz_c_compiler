@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 607 RV32 compound literal arguments
+- Read the second argument word of a 5-8 byte compound literal from the backing object after initialization. Partial tails load only their object bytes, and the initializer runs once. Existing argument slot placement is unchanged.
+
 ## 2026-12-16: Sprint 605 fuzz VLA initialization
 - Emit zero stores to each VLA element before any random initializer can read it, matching the model. Regression checks seed 20261216107, whose first random initializer reads `va1[3]`. The random expressions and expected output are unchanged.
 

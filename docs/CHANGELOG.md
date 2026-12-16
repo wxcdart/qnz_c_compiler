@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 607: pass the high word of a small RV32 struct compound literal from its initialized backing object, rather than from the unused secondary value register. Covers register, split register/stack and stack placements; leaves other targets and named-object arguments unchanged. Split-TU GCC coverage: `test/abi_interop/riscv32/compound_literal/`.
 - Sprint 605: explicitly zero every VLA element in generated differential-fuzz C before random initializer expressions run, matching the Python model. Seed 20261216107 read `va1[3]` before its first write. Test generator only; seed policy and baselines unchanged.
 - Sprint 604: keep RV32 5-8 byte by-value aggregate parameters on the two-word frame path instead of promoting them into one GPR. A leaf returning its struct argument now preserves both words. Split-TU GCC coverage: `test/abi_interop/riscv32/small_aggregate/`.
 - Sprint 601: in-body constant splats in the auto-vectorizer on every fixed-width SIMD target, not just x86-64. A loop-invariant constant in a vector chain (`o[i] = a[i] + b[i] * 2.0f`) previously refused vectorization on AArch64 NEON and RISC-V64; analysis now keys `allow_const_splat` on fixed-width instead of ISA and the transform materializes the rodata splat through the already-generic `OP_LEA_RIP` + `OP_VLOAD` both twins. Scalable SVE/RVV loops and conditional diamonds still refuse splats. Regression `test/isa_qemu/76_vec_const_splat.c`.

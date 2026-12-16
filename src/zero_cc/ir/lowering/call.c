@@ -1734,8 +1734,17 @@ static void lower_call_arg_struct_tail(ZeroCCCompiler *c, bool arg_is_struct_u, 
          * word went out as the first slot, the second is its own register or
          * stack word (like the 32-bit integer complex). */
         int w1 = zc_alloc_temp(c);
-        if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-            zc_sym_load(c, arg_struct_sym, 4, w1);
+        /* RV32 compound literal lowering already filled its backing object,
+         * but returned only the first word. Read the second from that object
+         * rather than from VREG_2, without evaluating the initializer again. */
+        ZeroCCSym *word_sym = arg_node && arg_node->tag == NODE_IDENT ? arg_struct_sym : NULL;
+        if (c->tgt.isa == ISA_RISCV32 && arg_is_struct_u && arg_node && arg_node->tag == NODE_COMPOUND_LIT)
+            word_sym = lowering_local_sym(c, arg_node, arg_node->s.str);
+        if (word_sym && arg_node->tag == NODE_COMPOUND_LIT && arg_struct_sz < 8) {
+            int addr = zc_sym_addr(c, word_sym, 4);
+            w1 = zc_bf_load_bytes(c, addr, 0, (int)(arg_struct_sz - 4) * 8, false);
+        } else if (word_sym) {
+            zc_sym_load(c, word_sym, 4, w1);
         } else if (is_mem_struct) {
             int o4 = zc_alloc_temp(c);
             ir_emit_mov_imm(c, o4, 4);
