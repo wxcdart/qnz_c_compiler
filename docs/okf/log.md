@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 622 fixed-width diamond masks
+- Refuse constant-only diamond arms unless proven zero, and require a vectorizable load-fed operand for negate. Preserve supported Sprint 616 splats. Cover the signed-mask loop and the original GNU NEON interop failure.
+
 ## 2026-12-16: Sprint 620 AArch32 text function pointer relocations
 - Emit `.long` for file-scope function-symbol references on AArch32, consuming only the four bytes occupied by the raw ELF `R_ARM_ABS32` relocation. Test external and TU-local targets through GNU as and GCC.
 

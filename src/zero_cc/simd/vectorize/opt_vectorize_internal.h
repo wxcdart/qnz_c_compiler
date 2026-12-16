@@ -115,6 +115,7 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
 typedef struct {
     bool saw_neg;           /* set when a chain contains an OP_NEG (needs the zero vector) */
     bool allow_const_splat; /* fixed-width: loop-invariant constants in a chain are splatted */
+    bool saw_load;          /* this value chain has an array-load leaf */
 } VecChainCtx;
 bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
                                const uint8_t *skip_mask, uint32_t t, int depth, VecChainCtx *vc);

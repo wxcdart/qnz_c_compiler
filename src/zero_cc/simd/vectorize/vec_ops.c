@@ -208,7 +208,7 @@ int get_vec_op(int scalar_op, bool is_double, bool is_int32, bool is_int16, bool
 int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
                               int start, int end, int *defs) {
     int n = 0;
-    VecChainCtx vc = { false, true };
+    VecChainCtx vc = { .allow_const_splat = true };
     int result = 0;
     int span = end - start + 1;
     if (span <= 0) return 0;

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 622: keep fixed-width diamond loops scalar when a nonzero constant arm, such as a negated comparison mask, has no vector value. This fixes wrong all-zero masks at `-O3` without removing load-fed diamond or store-constant splats. Regression: `test/isa_qemu/82_vec_diamond_mask.c`.
+
 - Sprint 620: emit AArch32 file-scope function pointer relocations as 32-bit words in `-S` output, matching raw ELF. GNU as can now assemble the references without losing adjacent data. Split-TU GCC regression: `test/abi_interop/aarch32/fnptr_init/`.
 - Sprint 618: preserve exact AArch32 `_Float16` bits in scalar initialization and simple assignment when the source is already binary16. This keeps received signaling-NaN payloads unchanged without changing arithmetic conversions or calling conventions. Split-TU GCC coverage: `test/abi_interop/aarch32/fp16_receive_payload/`.
 

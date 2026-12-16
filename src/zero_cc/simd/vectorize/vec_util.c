@@ -534,6 +534,7 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
     if (d->op == OP_LOAD_BYTE || d->op == OP_LOAD_16 ||
         d->op == OP_LOAD_32 || d->op == OP_FLOAD ||
         d->op == OP_VLOADSS || d->op == OP_VLOADSD) {
+        vc->saw_load = true;
         return true;
     }
     if (d->op == OP_MOV_REG || d->op == OP_CVTSS2SD || d->op == OP_CVTSD2SS) {
@@ -544,11 +545,16 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
         return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc);
     }
 
-    /* Integer negate (`-x`, 32-bit scalar op, also covers narrower
-     * elements held sign-extended): vectorized as 0 - x. */
+    /* Integer negate becomes 0 - x only when x has a vector mapping.
+     * NEG is not a splat consumer, so a constant-only operand is not
+     * sufficient even if another part of the same arm reads a load. */
     if (d->op == OP_NEG && d->width == 4) {
-        vc->saw_neg = true;
-        return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc);
+        VecChainCtx operand = *vc;
+        operand.saw_load = false;
+        if (!value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1,
+                                depth + 1, &operand) || !operand.saw_load) return false;
+        vc->saw_neg = vc->saw_load = true;
+        return true;
     }
 
     /* A constant defined in the body is a loop-invariant splat operand. */

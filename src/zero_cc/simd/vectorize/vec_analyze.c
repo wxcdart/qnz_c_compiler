@@ -314,7 +314,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     if (state->loop_count >= state->capacity) return;
     ZeroCCCompiler *c = state->comp;
 
-    VecChainCtx vc = { false, false };
+    VecChainCtx vc = {0};
     VectorizationInfo *vinfo = &state->loops[state->loop_count];
     vinfo->is_vectorizable = false;
     vinfo->body_start_idx = loop->header_idx;
@@ -1031,11 +1031,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         }
     }
 
-    /* Each arm of a conditional diamond must be a vectorizable chain or 0: the select
-     * codegen silently substitutes the zero vector for an unmapped arm (`x < 0 ? -x : x`).
-     * Sprint 616: arm arithmetic and compare operands may use constant
-     * splats (collect_splat_defs gathers arith/cmp-fed constants), but a
-     * pure-constant nonzero arm is not collected and stays refused. */
+    /* Each arm must be a load-fed vector chain or a proven zero. The
+     * select uses a zero vector when an arm has no vector mapping.
+     * Keep constant-only arms scalar even if the constant resolver
+     * cannot see through their arithmetic, e.g. the NEG of 1 in a mask. */
     vc.allow_const_splat = !vinfo->is_scalable;
     if (diamond_count > 0 && load_count == 0) chains_ok = false;
     for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
@@ -1051,7 +1050,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                 chains_ok = false; /* pure-constant arm: not splat-collected */
                 break;
             }
-            if (!value_is_vec_chain(c, start, arm_pos[ai], skip_mask, (uint32_t)arm_val[ai], 0, &vc)) {
+            vc.saw_load = false;
+            if (!value_is_vec_chain(c, start, arm_pos[ai], skip_mask,
+                                    (uint32_t)arm_val[ai], 0, &vc) || !vc.saw_load) {
                 chains_ok = false;
                 break;
             }
