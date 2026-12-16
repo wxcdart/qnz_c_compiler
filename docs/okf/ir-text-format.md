@@ -4,7 +4,7 @@ title: Textual IR Format (zir) & Hosted Registry
 description: M1 producer-facing textual IR spec, hosted 68-op registry, loader frame-synthesis contract, and reserved ownership metadata.
 resource: middleend/ir-text-format
 tags: [ir, textual-ir, hosted, m1, python-frontend]
-timestamp: 2026-12-16T18:45:00Z
+timestamp: 2026-12-16T18:55:49Z
 generated: develop-agent
 verified: engineering-lead
 status: active
@@ -13,8 +13,11 @@ status: active
 # Textual IR Format (`zir`) & Hosted Registry
 
 M1 (Python frontend lowers to IR text; loader + verifier are the trust
-boundary) slice 1 landed Sprint 630: specification and registry only, no
-loader/printer/backend entry yet. Normative spec: `docs/ir_text_format.md`.
+boundary) slices 1–2 landed Sprints 630–631: specification, registry,
+and canonical printer (`zc_zir_print_module` over the hosted module
+model in `src/zero_cc/ir/zir_print.h`, golden corpus
+`test/unit/zir_print_test.c` covering all 59 producer ops, refusal of
+streams with no producer text form). No loader/backend entry yet. Normative spec: `docs/ir_text_format.md`.
 Machine-readable table: `tools/verify/hosted_ir_registry.tsv`, checked by
 `tools/verify/hosted_ir_registry_check.py` against
 `tools/verify/hosted_v1_ops.txt` and `ir_opcode_sig.h` in
@@ -47,7 +50,7 @@ Machine-readable table: `tools/verify/hosted_ir_registry.tsv`, checked by
 
 ## Remaining M1 slices
 
-Canonical printer (golden files) → loader parser + verifier integration
+Loader parser + verifier integration
 (negative corpus, parser fuzz) → backend entry with frame/symbol
 synthesis → round-trip + parity acceptance gate → Python bindings
 generated from the registry → hardening (operand-class/call checks,

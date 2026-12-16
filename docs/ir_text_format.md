@@ -1,7 +1,22 @@
 # ZeroCC Textual IR Format (`zir`) — Specification
 
-Status: **M1 slice 1 (Sprint 630): specification and opcode registry only.**
-No loader, printer, or backend entry exists yet; they are M1 slices 2–4.
+Status: **M1 slices 1–2 (Sprints 630–631): specification, opcode registry,
+and canonical printer.** No loader or backend entry exists yet; they are
+M1 slices 3–4. The printer (`src/zero_cc/ir/zir_print.c`,
+`zc_zir_print_module`) renders the hosted module model defined in
+`zir_print.h` — the model the loader will build — in canonical form:
+`zir 1.0` header, declarations in model order separated by blank lines,
+labels `L<idx>`, temps `%t<id>` (parameters under their declared names),
+width operand omitted for `w64`, FP immediates and initializers in exact
+`f64:0x...`/`f32:0x...` bit form, rodata bytes C-escaped, `!noalias` /
+`!loc` metadata from the alias group and source position. It refuses
+streams with no producer text form (loader-internal or non-hosted
+opcodes, broken CMP/COND_SET adjacency, non-in-place ADD_IMM/SUB_IMM,
+call argument-stream mismatch, out-of-range width/cond) instead of
+printing text the loader would reject. Golden corpus:
+`test/unit/zir_print_test.c`, covering every producer opcode; the
+registry checker fails if a producer op is missing from printer or
+corpus.
 Nothing in this document is a stability promise until the M1 acceptance
 gate (round-trip + execution parity) passes. The machine-readable opcode
 table is `tools/verify/hosted_ir_registry.tsv`, kept consistent with
@@ -242,7 +257,8 @@ already `ptr` values; only the call form is missing).
 ## 11. M1 slice status
 
 1. **Spec + registry — this document (Sprint 630).**
-2. Canonical printer for the hosted subset, golden-file gated.
+2. **Canonical printer for the hosted subset, golden-file gated
+   (Sprint 631).**
 3. Loader parser + verifier integration, negative corpus + parser fuzz.
 4. Backend entry: constructor + frame/symbol synthesis (section 4),
    hand-written modules execute per target.

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-16T17:53:02Z
+timestamp: 2026-12-16T18:55:49Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3090,3 +3090,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Added `ir-text-format.md`
 - Sprint 630 M1 slice 1: zir 1.0 textual IR spec (docs/ir_text_format.md) + hosted 68-op registry (59 producer / 9 loader-internal) CI-checked vs hosted list and sig table; loader synthesizes frame/param/return model; reserved !noalias/!drop/!loc metadata. Spec only, no loader yet.
+
+## 2026-12-16 — Updated `ir-text-format.md`
+- Sprint 631: M1 slice 2 canonical zir printer landed

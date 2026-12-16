@@ -19,7 +19,10 @@ it from drifting from the two existing sources of truth:
     FLOAD/FSTORE/MOV_MEM, CALL_ARG) are marked internal, so producer
     text can never name a frame offset or parameter slot;
   * every ```zir example in docs/ir_text_format.md starts with the
-    version header and names only producer opcodes.
+    version header and names only producer opcodes;
+  * the canonical printer (src/zero_cc/ir/zir_print.c, Sprint 631) and
+    its golden test name every producer opcode, so a registry addition
+    cannot land without printer + corpus coverage.
 
 Exit 1 with the list of problems.
 """
@@ -121,6 +124,15 @@ def main():
             for token in re.findall(r"\b[A-Z][A-Z0-9_]{2,}\b", block):
                 if token in rows and token not in producer:
                     problems.append("spec example uses internal opcode %s" % token)
+    producer = {op for op, r in rows.items() if r[0] == "producer"}
+    for rel in ("src/zero_cc/ir/zir_print.c", "test/unit/zir_print_test.c"):
+        path = REPO / rel
+        if not path.exists():
+            problems.append("%s is missing (canonical printer, Sprint 631)" % rel)
+            continue
+        named = set(re.findall(r"\bOP_([A-Z0-9_]+)\b", path.read_text()))
+        for op in sorted(producer - named):
+            problems.append("%s does not name producer opcode OP_%s" % (rel, op))
     if problems:
         print("hosted_ir_registry_check: %d problem(s)" % len(problems))
         for p in problems:
