@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 609 SVE emulated floating min/max reduction
+- Emulate f32/f64 FMINV/FMAXV using native adjacent-pair order and raw bits: signaling NaNs take priority within a pair and are quieted, quiet payloads are preserved, and `-0` sorts below `+0`. Masked lanes use the infinity identity. This covers returned bits under default FP controls, not host FP exception flags or non-default FPCR modes. Native SVE is unchanged.
+
 ## 2026-12-16: Sprint 608 recognize Linux AVX-512 FP16 flag
 - The ABI interop runner accepts both spellings of the exact FP16 CPU token. The `s21_float16` scenario now executes on Linux FP16-capable hosts without changing the skip for unsupported hosts. Runner only.
 

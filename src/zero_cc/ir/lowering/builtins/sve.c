@@ -247,6 +247,103 @@ static int zc_sve_emu_isnan_bits(ZeroCCCompiler *c, int bits, int esz) {
     return r;
 }
 
+/* Default Arm FP ordering for a reduction pair: signaling NaNs precede
+ * quiet NaNs, with the left operand first within each NaN class. */
+static int zc_sve_red_nan_rank(ZeroCCCompiler *c, int word, int abs_mask,
+                               int inf, int quiet) {
+    int abs = zc_alloc_temp(c), nan = zc_alloc_temp(c);
+    ir_emit_and(c, abs, word, abs_mask);
+    ir_emit_cmp(c, abs, inf);
+    ir_emit_cond_set(c, nan, CC_GT);
+    int q = zc_alloc_temp(c), s = zc_alloc_temp(c), rank = zc_alloc_temp(c);
+    ir_emit_and(c, q, word, quiet);
+    ir_emit_cmp_zero(c, q);
+    ir_emit_cond_set(c, s, CC_EQ);
+    ir_emit_and(c, s, s, nan);
+    ir_emit_add(c, rank, nan, s);
+    return rank;
+}
+
+/* A signed compare of these keys orders non-NaN IEEE values and places
+ * -0 below +0. Keep all pair intermediates as bits, not widened floats. */
+static int zc_sve_red_order_key(ZeroCCCompiler *c, int word, int abs_mask, int esz) {
+    int signed_word = zc_sve_lane_sext(c, word, esz);
+    int sign = zc_alloc_temp(c), flip = zc_alloc_temp(c), key = zc_alloc_temp(c);
+    ir_emit_sar(c, sign, signed_word, zc_sve_imm(c, 63));
+    ir_emit_and(c, flip, sign, abs_mask);
+    ir_emit_xor(c, key, signed_word, flip);
+    return key;
+}
+
+static int zc_sve_red_fp_pair(ZeroCCCompiler *c, int left, int right, int esz,
+                              int abs_mask, int inf, int quiet, bool is_max) {
+    int a = zc_sve_red_nan_rank(c, left, abs_mask, inf, quiet);
+    int b = zc_sve_red_nan_rank(c, right, abs_mask, inf, quiet);
+    int either = zc_alloc_temp(c), pick = zc_alloc_temp(c), result = zc_alloc_temp(c);
+    uint16_t l_number = (uint16_t)c->ir.next_label++;
+    uint16_t l_quiet = (uint16_t)c->ir.next_label++;
+    uint16_t l_done = (uint16_t)c->ir.next_label++;
+    ir_emit_mov_reg(c, result, left);
+    ir_emit_or(c, either, a, b);
+    ir_emit_je(c, either, l_number);
+    ir_emit_cmp(c, b, a);
+    ir_emit_cond_set(c, pick, CC_GT);
+    ir_emit_je(c, pick, l_quiet);
+    ir_emit_mov_reg(c, result, right);
+    ir_emit_label(c, l_quiet);
+    ir_emit_or(c, result, result, quiet);
+    ir_emit_jmp(c, l_done);
+    ir_emit_label(c, l_number);
+    int ka = zc_sve_red_order_key(c, left, abs_mask, esz);
+    int kb = zc_sve_red_order_key(c, right, abs_mask, esz);
+    ir_emit_cmp(c, kb, ka);
+    ir_emit_cond_set(c, pick, is_max ? CC_GT : CC_LT);
+    ir_emit_je(c, pick, l_done);
+    ir_emit_mov_reg(c, result, right);
+    ir_emit_label(c, l_done);
+    return result;
+}
+
+static int zc_sve_emu_fp_minmaxv(ZeroCCCompiler *c, int pg, int addr, int esz,
+                                 bool is_max) {
+    int lanes = 64 >> esz;
+    uint64_t inf_bits = esz == 2 ? 0x7f800000ULL : 0x7ff0000000000000ULL;
+    uint64_t sign = esz == 2 ? 0x80000000ULL : 0x8000000000000000ULL;
+    int abs_mask = zc_sve_imm(c, (int64_t)(sign - 1));
+    int inf = zc_sve_imm(c, (int64_t)inf_bits);
+    int quiet = zc_sve_imm(c, esz == 2 ? 0x400000 : (1LL << 51));
+    int identity = zc_sve_imm(c, (int64_t)(inf_bits | (is_max ? sign : 0)));
+    int words[16];
+    for (int i = 0; i < lanes; i++) {
+        int bit = zc_alloc_temp(c);
+        ir_emit_and(c, bit, pg, zc_sve_imm(c, 1LL << i));
+        words[i] = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, words[i], identity);
+        uint16_t l_masked = (uint16_t)c->ir.next_label++;
+        ir_emit_je(c, bit, l_masked);
+        ir_emit_mov_reg(c, words[i], zc_sve_lane_load(c, addr, i, esz));
+        ir_emit_label(c, l_masked);
+    }
+    /* FMINV/FMAXV reduce adjacent pairs recursively; a serial fold can
+     * select a different payload when multiple lanes contain NaNs. */
+    for (int step = 1; step < lanes; step *= 2) {
+        for (int i = 0; i < lanes; i += 2 * step) {
+            words[i] = zc_sve_red_fp_pair(c, words[i], words[i + step], esz,
+                                          abs_mask, inf, quiet, is_max);
+        }
+    }
+    int slot = zc_simd_alloc_res128(c, NULL);
+    int res = zc_alloc_temp(c);
+    if (esz == 2) {
+        ir_emit_store_32(c, words[0], slot);
+        ir_emit_vloadss(c, res, slot);
+    } else {
+        ir_emit_store_64(c, words[0], slot);
+        ir_emit_vloadsd(c, res, slot);
+    }
+    return res;
+}
+
 /* Lower `__builtin_zerocc_sve_*` ARM SVE / SVE2 intrinsic helpers. */
 bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                  ZeroCCASTNode *node, const char *sve_name,
@@ -847,22 +944,19 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             }
             return true;
         }
+        if (kind == 7 || kind == 8) {
+            *out_temp = zc_sve_emu_fp_minmaxv(c, pg, a_addr, esz, kind == 7);
+            c->expr.is_float = 1;
+            return true;
+        }
         /* Emulation over the 64-bit lane mask, reduction identities for
          * empty predicates. */
         int elem_size = 1 << esz;
         int lanes = 64 / elem_size;
         int res = zc_alloc_temp(c);
         if (is_fp) {
-            int zero_i = zc_alloc_temp(c);
             int slot = zc_simd_alloc_res128(c, NULL);
-            if (kind == 6) {
-                ir_emit_mov_imm(c, zero_i, 0);
-                ir_emit_store_64(c, zero_i, slot);
-            } else {
-                ir_emit_mov_imm(c, zero_i, (int64_t)(kind == 7 ? 0xFFF0000000000000ULL
-                                                                : 0x7FF0000000000000ULL));
-                ir_emit_store_64(c, zero_i, slot);
-            }
+            ir_emit_store_64(c, zc_sve_imm(c, 0), slot);
             ir_emit_vloadsd(c, res, slot);
             if (esz == 2) {
                 int cvt = zc_alloc_temp(c);
@@ -896,17 +990,7 @@ bool zc_lower_sve_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             if (is_fp) {
                 if (elem_size == 4) ir_emit_vloadss(c, val_t, la);
                 else ir_emit_vloadsd(c, val_t, la);
-                if (kind == 6) {
-                    ir_emit_fadd(c, res, res, val_t);
-                } else {
-                    ir_emit_cmp(c, (uint32_t)val_t, (uint32_t)res);
-                    int c_res = zc_alloc_temp(c);
-                    ir_emit_cond_set(c, c_res, kind == 7 ? CC_FLT_GT : CC_FLT_LT);
-                    uint16_t l_keep = (uint16_t)c->ir.next_label++;
-                    ir_emit_je(c, (uint32_t)c_res, l_keep);
-                    ir_emit_fmov(c, (uint32_t)res, (uint32_t)val_t);
-                    ir_emit_label(c, l_keep);
-                }
+                ir_emit_fadd(c, res, res, val_t);
             } else {
                 if (elem_size == 1) ir_emit_load_byte(c, val_t, la);
                 else if (elem_size == 2) ir_emit_load_16(c, val_t, la);
