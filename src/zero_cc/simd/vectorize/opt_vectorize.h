@@ -74,6 +74,8 @@ typedef struct {
     bool has_indexed_access;   /* True if loop contains indirect array accesses (gather/scatter) */
     /* Conditional Vectorization (Predication / Blend) (Sprint 219) */
     bool has_cond_select;      /* True if loop contains conditional diamonds for SIMD blend */
+    bool has_mixed_width;      /* Sprint 619: narrow (8/16-bit) accesses with 32-bit compute */
+    int narrow_esz;            /* Sprint 619: narrow element size when has_mixed_width */
     int cond_diamond_count;    /* Number of detected conditional diamonds */
 } VectorizationInfo;
 

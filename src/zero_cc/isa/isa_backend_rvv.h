@@ -16,6 +16,7 @@ typedef struct ZeroCCBackendRVV {
     void (*emit_rvv_vsub_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
     void (*emit_rvv_vmul_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
     void (*emit_rvv_vdiv_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
+    void (*emit_rvv_vrem_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
     void (*emit_rvv_vand_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
     void (*emit_rvv_vor_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
     void (*emit_rvv_vxor_asm)(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
@@ -40,6 +41,7 @@ typedef struct ZeroCCBackendRVV {
     void (*emit_rvv_vsub)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
     void (*emit_rvv_vmul)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
     void (*emit_rvv_vdiv)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
+    void (*emit_rvv_vrem)(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
     void (*emit_rvv_vand)(ZeroCCCompiler *c, int vd, int vs1, int vs2);
     void (*emit_rvv_vor)(ZeroCCCompiler *c, int vd, int vs1, int vs2);
     void (*emit_rvv_vxor)(ZeroCCCompiler *c, int vd, int vs1, int vs2);

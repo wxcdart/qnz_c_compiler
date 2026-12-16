@@ -111,6 +111,14 @@ int zc_mc_emit_rvv(ZeroCCCompiler *c, MCEmitCtx *m) {
                 }
                 break;
 
+            case OP_RVV_VREM:
+                if (c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vrem_asm)) {
+                    BE(c)->rvv->emit_rvv_vrem_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vrem)) {
+                    BE(c)->rvv->emit_rvv_vrem(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64);
+                }
+                break;
+
             case OP_RVV_VAND:
                 if (c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vand_asm)) {
                     BE(c)->rvv->emit_rvv_vand_asm(c, phys_dst, phys_src1, phys_src2, c->asm_st.out);

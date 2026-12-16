@@ -41,7 +41,7 @@ Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural 
 ## 2. IR, Register Allocation & Optimization Passes
 
 - **[Two-Pass IR & Register Allocation](./ir-and-regalloc.md)**
-  - `Instr` 520-opcode representation (call args / inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL`; `IRCallArgs`/`IRAsmArgs` side tables removed), virtual-to-physical register mapping, reserved registers (`%rsp`/`%rbp` (stack), `%rdx` (struct returns), `%rcx` (shift count/`cl`); `%r10`/`%r11` are allocatable), and loop live-range extensions.
+  - `Instr` 523-opcode representation (call args / inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL`; `IRCallArgs`/`IRAsmArgs` side tables removed), virtual-to-physical register mapping, reserved registers (`%rsp`/`%rbp` (stack), `%rdx` (struct returns), `%rcx` (shift count/`cl`); `%r10`/`%r11` are allocatable), and loop live-range extensions.
 - **[Optimization Passes & Safety Invariants](./optimization-passes.md)**
   - Active passes (`constant_fold`, `peephole`, `flag_dce`, `dce`, `copy_prop`, `dse`, `escape`, `cse`, `sccp`, `gvn`, `adce`, `licm`, `loop_unswitch`, `loop_idiom`, `loop_delete`, `branchless`, `strength_reduction`, `branch_simplify`, `loop_peel`, `loop_fusion`, `loop_collapse`, `auto_vectorize`, `slp_vectorize`, `loop_unroll`), the `OP_ASM` inline-asm barrier contract (CSE/copy-prop reset, GVN `mf_reset`, clobber spill + operand `forbidden_mask`), sub-8-byte stack store invalidation in `mem2reg`, and two-pass `IRArena` rebuild in `licm`.
 

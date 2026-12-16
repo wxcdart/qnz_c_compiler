@@ -294,6 +294,55 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         }
     }
 
+    /* Sprint 619: unsigned mod-by-power-of-two lowers to AND with a
+     * mask splat (divisor - 1), materialized before the loop like the
+     * constant splats above. Keyed by the divisor scalar temp. */
+    int mask_temp[VEC_MAX_SPLATS];
+    int mask_vec[VEC_MAX_SPLATS];
+    int mask_n = 0;
+    bool need_zero_vec = false;
+    if (!vinfo->is_scalable) {
+        for (int i = start_idx; i <= end_idx; i++) {
+            const Instr *d = ir_get(c, i);
+            if (!d || (d->op != OP_DIV && d->op != OP_MOD)) continue;
+            int64_t cv = 0;
+            if (!resolve_const(c, i, d->temp_src2, &cv)) continue;
+            if (d->op == OP_MOD && cv == 1) need_zero_vec = true;
+            if (d->op != OP_MOD || d->width != 12 || cv < 2 || (cv & (cv - 1)) != 0) continue;
+            bool dup = false;
+            for (int z = 0; z < mask_n; z++) if (mask_temp[z] == (int)d->temp_src2) dup = true;
+            if (dup || mask_n >= VEC_MAX_SPLATS) continue;
+            Instr fake = *d;
+            fake.op = OP_MOV_IMM;
+            fake.imm = (int16_t)(cv - 1);
+            fake.imm64 = cv - 1;
+            size_t off = splat_rodata(c, vinfo, &fake, is_512 ? 64 : (is_256 ? 32 : 16));
+            int addr_t = zc_alloc_temp(c);
+            int vec_t = zc_alloc_temp(c);
+            mask_temp[mask_n] = (int)d->temp_src2;
+            mask_vec[mask_n] = vec_t;
+            mask_n++;
+            Instr lea = {.op = OP_LEA_RIP, .temp_dest = (uint32_t)addr_t, .temp_src1 = TEMP_NONE,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = (int64_t)off, .label_idx = 0};
+            Instr vld = {.op = is_512 ? OP_V512_LOAD : (is_256 ? OP_V256_LOAD : OP_VLOAD), .temp_dest = (uint32_t)vec_t, .temp_src1 = (uint32_t)addr_t,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = 0, .label_idx = 0};
+            ir_insert_at(c, (size_t)start_idx, vld);
+            ir_insert_at(c, (size_t)start_idx, lea);
+            start_idx += 2;
+            end_idx += 2;
+            for (int z2 = 0; z2 < splat_n; z2++) splat_def[z2] += 2;
+            if (vinfo->inc_instr_idx >= start_idx - 2) vinfo->inc_instr_idx += 2;
+            if (vinfo->test_instr_idx >= start_idx - 2) vinfo->test_instr_idx += 2;
+            if (vinfo->cmp_instr_idx >= start_idx - 2) vinfo->cmp_instr_idx += 2;
+            if (vinfo->red_load_idx >= start_idx - 2) vinfo->red_load_idx += 2;
+            if (vinfo->red_store_idx >= start_idx - 2) vinfo->red_store_idx += 2;
+            if (vinfo->red_arith_idx >= start_idx - 2) vinfo->red_arith_idx += 2;
+            i += 2;
+        }
+    }
+
     /* 2. Rewrite loop increment */
     if (vinfo->is_scalable) {
         uint32_t bound_t = vinfo->bound_temp;
@@ -502,7 +551,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     LoopCondDiamond diamonds[16];
     int diamond_count = 0;
     int v_zero = -1;
-    if (vinfo->has_cond_select) {
+    if (vinfo->has_cond_select || need_zero_vec) {
         v_zero = zc_alloc_temp(c);
         Instr z_ins = {
             .op = OP_VXORPS,
@@ -526,7 +575,8 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         if (vinfo->inc_instr_idx >= start_idx - 1) vinfo->inc_instr_idx++;
         if (vinfo->test_instr_idx >= start_idx - 1) vinfo->test_instr_idx++;
         if (vinfo->cmp_instr_idx >= start_idx - 1) vinfo->cmp_instr_idx++;
-        diamond_count = detect_loop_diamonds(c, start_idx, end_idx, vinfo->test_instr_idx, NULL, diamonds, 16);
+        if (vinfo->has_cond_select)
+            diamond_count = detect_loop_diamonds(c, start_idx, end_idx, vinfo->test_instr_idx, NULL, diamonds, 16);
     }
 
     /* Track scalar temp -> fresh untagged vector temp mapping so REG_CLASS_VEC
@@ -751,8 +801,26 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             int cls = addr_info[rel].cls;
             int scale = addr_info[rel].scale;
             bool is_strided = (cls == 1 && scale > vinfo->elem_size);
+            int load_esz = (instr->op == OP_LOAD_BYTE) ? 1 : (instr->op == OP_LOAD_16) ? 2 : vinfo->elem_size;
 
-            if (cls == 2) {
+            if (vinfo->has_mixed_width && load_esz < 4) {
+                /* Sprint 619 widening load; sign from the scalar extend
+                 * consuming the load (none = zero-extended value). */
+                int sign = 0;
+                for (int k = i + 1; k <= end_idx; k++) {
+                    const Instr *e = ir_get(c, k);
+                    if (!e) continue;
+                    if ((e->op == OP_SEXT8 || e->op == OP_SEXT16) &&
+                        (e->temp_src1 == old_dest || e->temp_dest == old_dest)) { sign = 1; break; }
+                    if ((e->op == OP_ZEXT8 || e->op == OP_ZEXT16) &&
+                        (e->temp_src1 == old_dest || e->temp_dest == old_dest)) { sign = 0; break; }
+                }
+                instr->op = OP_V128_LOAD_WIDEN;
+                instr->temp_dest = (uint32_t)vec_temp;
+                instr->temp_src2 = TEMP_NONE;
+                instr->imm = (int16_t)scale;
+                instr->imm64 = (int64_t)(load_esz | (sign << 8));
+            } else if (cls == 2) {
                 int base_t = addr_info[rel].base_t;
                 int idx_t = addr_info[rel].idx_t;
                 int vec_idx = (idx_t >= 0 && idx_t < 65536) ? scalar_to_vec_map[idx_t] : -1;
@@ -887,11 +955,32 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 zc_temp_is_user(instr->temp_src2) && instr->temp_src2 < 65536) {
                 int vec_src1 = scalar_to_vec_map[instr->temp_src1];
                 int vec_src2 = scalar_to_vec_map[instr->temp_src2];
+                /* Sprint 619 fixed-width div/mod shapes (analysis-validated):
+                 * div by 1 is a copy, mod by 1 is zero, unsigned mod by a
+                 * power of two is AND with the mask splat. */
+                if ((instr->op == OP_DIV || instr->op == OP_MOD) && !vinfo->is_scalable &&
+                    vec_src1 >= 0) {
+                    int64_t cv = 0;
+                    if (resolve_const(c, i, instr->temp_src2, &cv) && cv == 1) {
+                        scalar_to_vec_map[instr->temp_dest] =
+                            (instr->op == OP_DIV) ? vec_src1 : v_zero;
+                        instr->op = OP_NOP;
+                        continue;
+                    }
+                    if (instr->op == OP_MOD && instr->width == 12 && cv >= 2 &&
+                        (cv & (cv - 1)) == 0) {
+                        for (int z = 0; z < mask_n; z++)
+                            if (mask_temp[z] == (int)instr->temp_src2) vec_src2 = mask_vec[z];
+                    }
+                }
                 if (vec_src1 >= 0 && vec_src2 >= 0) {
                     bool is_fp = (instr->op == OP_FADD || instr->op == OP_FSUB || instr->op == OP_FMUL || instr->op == OP_FDIV);
+                    bool is_uns_divmod = (instr->op == OP_DIV || instr->op == OP_MOD) && instr->width == 12;
                     int vec_op;
                     if (vinfo->is_scalable) {
                         vec_op = vinfo->is_rvv ? get_rvv_op(instr->op) : get_sve_op(instr->op);
+                    } else if (instr->op == OP_MOD) {
+                        vec_op = get_vec_op(OP_AND, vinfo->is_double, vinfo->is_int32, vinfo->is_int16, vinfo->is_int8, is_256, is_512);
                     } else {
                         vec_op = get_vec_op(instr->op, vinfo->is_double, vinfo->is_int32, vinfo->is_int16, vinfo->is_int8, is_256, is_512);
                     }
@@ -913,7 +1002,8 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                     instr->temp_src1 = (uint32_t)vec_src1;
                     instr->temp_src2 = (uint32_t)vec_src2;
                     instr->imm = vinfo->is_scalable ? (int16_t)esz : 0;
-                    instr->imm64 = vinfo->is_scalable ? (is_fp ? 1 : 0) : 0;
+                    instr->imm64 = vinfo->is_scalable ?
+                        (is_fp ? 1 : is_uns_divmod ? 2 : 0) : 0;
                     instr->label_idx = 0;
                     instr->cond = 0;
                     instr->width = 0;
@@ -942,8 +1032,16 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             int cls = addr_info[rel].cls;
             int scale = addr_info[rel].scale;
             bool is_strided = (cls == 1 && scale > vinfo->elem_size);
+            int store_esz = (instr->op == OP_STORE_BYTE) ? 1 : (instr->op == OP_STORE_16) ? 2 : vinfo->elem_size;
 
-            if (cls == 2) {
+            if (vinfo->has_mixed_width && store_esz < 4) {
+                instr->op = OP_V128_STORE_NARROW;
+                instr->temp_dest = TEMP_NONE;
+                instr->temp_src1 = scalar_addr_temp;
+                instr->temp_src2 = (uint32_t)vec_value;
+                instr->imm = (int16_t)scale;
+                instr->imm64 = (int64_t)store_esz;
+            } else if (cls == 2) {
                 int base_t = addr_info[rel].base_t;
                 int idx_t = addr_info[rel].idx_t;
                 int vec_idx = (idx_t >= 0 && idx_t < 65536) ? scalar_to_vec_map[idx_t] : -1;

@@ -27,6 +27,8 @@ bool is_vec_arith(Instr *instr) {
         case OP_FSUB:
         case OP_FMUL:
         case OP_FDIV:
+        case OP_DIV:  /* Sprint 619: shape-validated in analysis */
+        case OP_MOD:
             return true;
         default:
             return false;
@@ -567,7 +569,8 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
     bool arith = (d->op == OP_ADD || d->op == OP_SUB || d->op == OP_MUL ||
                   d->op == OP_AND || d->op == OP_OR || d->op == OP_XOR ||
                   d->op == OP_FADD || d->op == OP_FSUB || d->op == OP_FMUL ||
-                  d->op == OP_FDIV);
+                  d->op == OP_FDIV ||
+                  (vc->allow_divmod && (d->op == OP_DIV || d->op == OP_MOD)));
     if (!arith) return false;
 
     return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc) &&

@@ -7,6 +7,7 @@ int get_rvv_op(int scalar_op) {
         case OP_SUB:  case OP_FSUB: return OP_RVV_VSUB;
         case OP_MUL:  case OP_FMUL: return OP_RVV_VMUL;
         case OP_DIV:  case OP_FDIV: return OP_RVV_VDIV;
+        case OP_MOD:  return OP_RVV_VREM;
         case OP_AND:  return OP_RVV_VAND;
         case OP_OR:   return OP_RVV_VOR;
         case OP_XOR:  return OP_RVV_VXOR;
@@ -208,7 +209,7 @@ int get_vec_op(int scalar_op, bool is_double, bool is_int32, bool is_int16, bool
 int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
                               int start, int end, int *defs) {
     int n = 0;
-    VecChainCtx vc = { .allow_const_splat = true };
+    VecChainCtx vc = { .allow_const_splat = true, .allow_divmod = true };
     int result = 0;
     int span = end - start + 1;
     if (span <= 0) return 0;

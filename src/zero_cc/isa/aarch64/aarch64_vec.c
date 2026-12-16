@@ -481,6 +481,39 @@ void aarch64_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int s
     }
 }
 
+
+/* Sprint 619: unit-stride narrow load widened to dword lanes.
+ * esz_sign = esz | sign<<8. ld1 {v.4h}/{v.8b} then sxtl/uxtl (twice for bytes). */
+void aarch64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign) {
+    (void)stride; /* analysis admits unit stride only */
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    if (esz == 2) {
+        arm64_emit_u32(c, 0x0C407400u | ((base & 0x1F) << 5) | (dst & 0x1F)); /* ld1 {v.4h},[x] */
+        arm64_emit_u32(c, (sign ? 0x0F10A400u : 0x2F10A400u) | ((dst & 0x1F) << 5) | (dst & 0x1F)); /* sxtl/uxtl v.4s,v.4h */
+    } else {
+        arm64_emit_u32(c, 0x0C407000u | ((base & 0x1F) << 5) | (dst & 0x1F)); /* ld1 {v.8b},[x] */
+        arm64_emit_u32(c, (sign ? 0x0F08A400u : 0x2F08A400u) | ((dst & 0x1F) << 5) | (dst & 0x1F)); /* sxtl/uxtl v.8h,v.8b */
+        arm64_emit_u32(c, (sign ? 0x0F10A400u : 0x2F10A400u) | ((dst & 0x1F) << 5) | (dst & 0x1F)); /* sxtl/uxtl v.4s,v.4h */
+    }
+}
+
+/* Sprint 619: store low esz bytes of each dword lane via lane st1. */
+void aarch64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
+    static const uint32_t st1_h[4] = { 0x0D004000u, 0x0D005000u, 0x4D004000u, 0x4D005000u };
+    static const uint32_t st1_b[4] = { 0x0D000000u, 0x0D001000u, 0x4D000000u, 0x4D001000u };
+    for (int lane = 0; lane < 4; lane++) {
+        uint32_t op = (esz == 2) ? st1_h[lane] : st1_b[lane];
+        if (lane == 0) {
+            arm64_emit_u32(c, op | ((base & 0x1F) << 5) | (src & 0x1F));
+        } else {
+            uint32_t off = (uint32_t)(lane * stride);
+            arm64_emit_u32(c, 0x91000000u | ((off & 0xFFF) << 10) | ((base & 0x1F) << 5) | 16);
+            arm64_emit_u32(c, op | (16 << 5) | (src & 0x1F));
+        }
+    }
+}
+
 void aarch64_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz) {
     int lanes = (esz == 8) ? 2 : 4;
     static const uint32_t ld1_s[4] = { 0x0D408000u, 0x0D409000u, 0x4D408000u, 0x4D409000u };

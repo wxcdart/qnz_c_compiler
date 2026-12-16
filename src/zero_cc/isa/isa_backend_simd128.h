@@ -55,6 +55,8 @@ typedef struct ZeroCCBackendSIMD128 {
     /* Strided & Indexed Gather/Scatter SIMD Vector Operations */
     void (*emit_v128_load_strided_asm)(ZeroCCCompiler *c, int dst, int base, int stride, int esz, FILE *out);
     void (*emit_v128_store_strided_asm)(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out);
+    void (*emit_v128_load_widen_asm)(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign, FILE *out);
+    void (*emit_v128_store_narrow_asm)(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out);
     void (*emit_v128_gather_asm)(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out);
     void (*emit_v128_scatter_asm)(ZeroCCCompiler *c, int src, int base, int idx, int esz, FILE *out);
     /* Conditional Vectorization (Predication / Blend) (Sprint 219) */
@@ -83,6 +85,8 @@ typedef struct ZeroCCBackendSIMD128 {
     /* Strided & Indexed Gather/Scatter SIMD Vector Operations */
     void (*emit_v128_load_strided)(ZeroCCCompiler *c, int dst, int base, int stride, int esz);
     void (*emit_v128_store_strided)(ZeroCCCompiler *c, int src, int base, int stride, int esz);
+    void (*emit_v128_load_widen)(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign);
+    void (*emit_v128_store_narrow)(ZeroCCCompiler *c, int src, int base, int stride, int esz);
     void (*emit_v128_gather)(ZeroCCCompiler *c, int dst, int base, int idx, int esz);
     void (*emit_v128_scatter)(ZeroCCCompiler *c, int src, int base, int idx, int esz);
     /* Conditional Vectorization (Predication / Blend) (Sprint 219) */

@@ -739,13 +739,13 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB:
             case OP_SVE_SMINV: case OP_SVE_SMAXV: case OP_SVE_UMAXV: case OP_SVE_UMINV: case OP_SVE_FMINV: case OP_SVE_FMAXV:
             case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VSE:
-            case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV:
+            case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VREM:
             case OP_RVV_VAND: case OP_RVV_VOR: case OP_RVV_VXOR:
             case OP_RVV_VCMP: case OP_RVV_VREDSUM: case OP_RVV_VREDMIN: case OP_RVV_VREDMAX:
             case OP_RVV_VMV_V_X: case OP_RVV_VFMV_V_F: case OP_RVV_VMV_X_S: case OP_RVV_VFMV_F_S:
             case OP_RVV_VLSE: case OP_RVV_VSSE: case OP_RVV_VLUXEI: case OP_RVV_VSUXEI:
             case OP_V128_HADD: case OP_V128_HMIN: case OP_V128_HMAX:
-            case OP_V128_LOAD_STRIDED: case OP_V128_STORE_STRIDED:
+            case OP_V128_LOAD_STRIDED: case OP_V128_LOAD_WIDEN: case OP_V128_STORE_STRIDED: case OP_V128_STORE_NARROW:
             case OP_V128_GATHER: case OP_V128_SCATTER:
             case OP_V512_GATHERDPS: case OP_V512_SCATTERDPS:
             case OP_V512_PGATHERDD: case OP_V512_PSCATTERDD:

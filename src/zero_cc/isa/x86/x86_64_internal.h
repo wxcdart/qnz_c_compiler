@@ -248,6 +248,8 @@ void x86_emit_v128_hmin(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp)
 void x86_emit_v128_hmax(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
 void x86_xmm_lane_mem(ZeroCCCompiler *c, bool three_byte, uint8_t op, int xmm, int base, int32_t disp, uint8_t lane);
 void x86_emit_v128_load_strided(ZeroCCCompiler *c, int dst, int base, int stride, int esz);
+void x86_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign);
+void x86_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz);
 void x86_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int stride, int esz);
 void x86_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz);
 void x86_emit_v128_scatter(ZeroCCCompiler *c, int src, int base, int idx, int esz);

@@ -1139,7 +1139,7 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     be->simd128->emit_v128_hmin_asm = aarch64_emit_v128_hmin_asm;
     be->simd128->emit_v128_hmax_asm = aarch64_emit_v128_hmax_asm;
     be->simd128->emit_v128_load_strided_asm = aarch64_emit_v128_load_strided_asm;
-    be->simd128->emit_v128_store_strided_asm = aarch64_emit_v128_store_strided_asm;
+    be->simd128->emit_v128_store_strided_asm = aarch64_emit_v128_store_strided_asm; be->simd128->emit_v128_load_widen_asm = aarch64_emit_v128_load_widen_asm; be->simd128->emit_v128_store_narrow_asm = aarch64_emit_v128_store_narrow_asm;
     be->simd128->emit_v128_gather_asm = aarch64_emit_v128_gather_asm;
     be->simd128->emit_v128_scatter_asm = aarch64_emit_v128_scatter_asm;
     be->simd128->emit_v128_cmp_asm = aarch64_emit_v128_cmp_asm;

@@ -60,6 +60,7 @@ void riscv_emit_rvv_vadd_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int es
 void riscv_emit_rvv_vsub_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
 void riscv_emit_rvv_vmul_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
 void riscv_emit_rvv_vdiv_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
+void riscv_emit_rvv_vrem_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
 void riscv_emit_rvv_vand_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
 void riscv_emit_rvv_vor_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
 void riscv_emit_rvv_vxor_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out);
@@ -67,6 +68,8 @@ void riscv_emit_rvv_vcmp_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int es
 void riscv_emit_rvv_vredsum_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out);
 void riscv_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out);
 void riscv_emit_v128_load_strided_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz, FILE *out);
+void riscv_emit_v128_load_widen_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign, FILE *out);
+void riscv_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out);
 void riscv_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out);
 void riscv_emit_v128_gather_asm(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out);
 void riscv_emit_v128_scatter_asm(ZeroCCCompiler *c, int src, int base, int idx, int esz, FILE *out);
@@ -90,6 +93,7 @@ void riscv64_emit_rvv_vadd(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz,
 void riscv64_emit_rvv_vsub(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
 void riscv64_emit_rvv_vmul(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
 void riscv64_emit_rvv_vdiv(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
+void riscv64_emit_rvv_vrem(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp);
 void riscv64_emit_rvv_vand(ZeroCCCompiler *c, int vd, int vs1, int vs2);
 void riscv64_emit_rvv_vor(ZeroCCCompiler *c, int vd, int vs1, int vs2);
 void riscv64_emit_rvv_vxor(ZeroCCCompiler *c, int vd, int vs1, int vs2);
@@ -101,6 +105,8 @@ void riscv64_emit_rvv_vmv_x_s(ZeroCCCompiler *c, int rd, int vs2, int esz);
 void riscv64_emit_rvv_vfmv_f_s(ZeroCCCompiler *c, int fd, int vs2, int esz);
 void riscv64_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp);
 void riscv64_emit_v128_load_strided(ZeroCCCompiler *c, int dst, int base, int stride, int esz);
+void riscv64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign);
+void riscv64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz);
 void riscv64_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int stride, int esz);
 void riscv64_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz);
 void riscv64_emit_v128_scatter(ZeroCCCompiler *c, int src, int base, int idx, int esz);

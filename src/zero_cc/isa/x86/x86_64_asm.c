@@ -608,6 +608,8 @@ void x86_init_asm_emission(ZeroCCISABackend *be) {
     be->simd128->emit_v128_hmax_asm = x86_emit_v128_hmax_asm;
     be->simd128->emit_v128_load_strided_asm = x86_emit_v128_load_strided_asm;
     be->simd128->emit_v128_store_strided_asm = x86_emit_v128_store_strided_asm;
+    be->simd128->emit_v128_load_widen_asm = x86_emit_v128_load_widen_asm;
+    be->simd128->emit_v128_store_narrow_asm = x86_emit_v128_store_narrow_asm;
     be->simd128->emit_v128_gather_asm = x86_emit_v128_gather_asm;
     be->simd128->emit_v128_scatter_asm = x86_emit_v128_scatter_asm;
     be->simd128->emit_v128_cmp_asm = x86_emit_v128_cmp_asm;

@@ -420,6 +420,37 @@ void aarch64_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base, i
     }
 }
 
+
+void aarch64_emit_v128_load_widen_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign, FILE *out) {
+    (void)stride;
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *bname = BE(c)->core.get_hw_reg_name(base);
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    if (esz == 2) {
+        fprintf(out, "\tld1\t{%s.4h}, [%s]\n", dst_name, bname);
+        fprintf(out, "\t%s\t%s.4s, %s.4h\n", sign ? "sxtl" : "uxtl", dst_name, dst_name);
+    } else {
+        fprintf(out, "\tld1\t{%s.8b}, [%s]\n", dst_name, bname);
+        fprintf(out, "\t%s\t%s.8h, %s.8b\n", sign ? "sxtl" : "uxtl", dst_name, dst_name);
+        fprintf(out, "\t%s\t%s.4s, %s.4h\n", sign ? "sxtl" : "uxtl", dst_name, dst_name);
+    }
+}
+
+void aarch64_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out) {
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    const char *bname = BE(c)->core.get_hw_reg_name(base);
+    for (int lane = 0; lane < 4; lane++) {
+        int sub_lane = (esz == 2) ? lane * 2 : lane * 4;
+        if (lane == 0) {
+            fprintf(out, "\tst1\t{%s.%c}[%d], [%s]\n", src_name, esz == 2 ? 'h' : 'b', sub_lane, bname);
+        } else {
+            fprintf(out, "\tadd\tx16, %s, #%d\n", bname, lane * stride);
+            fprintf(out, "\tst1\t{%s.%c}[%d], [x16]\n", src_name, esz == 2 ? 'h' : 'b', sub_lane);
+        }
+    }
+}
+
 void aarch64_emit_v128_gather_asm(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out) {
     const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
     const char *idx_name = BE(c)->core.get_vec_reg_name(idx);

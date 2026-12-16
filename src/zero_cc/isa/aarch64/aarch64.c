@@ -1328,7 +1328,7 @@ static ZeroCCBackendSIMD128 aarch64_simd128 = {
     .emit_v128_hmin = aarch64_emit_v128_hmin,
     .emit_v128_hmax = aarch64_emit_v128_hmax,
     .emit_v128_load_strided = aarch64_emit_v128_load_strided,
-    .emit_v128_store_strided = aarch64_emit_v128_store_strided,
+    .emit_v128_store_strided = aarch64_emit_v128_store_strided, .emit_v128_load_widen = aarch64_emit_v128_load_widen, .emit_v128_store_narrow = aarch64_emit_v128_store_narrow,
     .emit_v128_gather = aarch64_emit_v128_gather,
     .emit_v128_scatter = aarch64_emit_v128_scatter,
     .emit_v128_cmp = aarch64_emit_v128_cmp,

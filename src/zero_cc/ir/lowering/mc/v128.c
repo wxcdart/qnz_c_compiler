@@ -161,6 +161,22 @@ int zc_mc_emit_v128(ZeroCCCompiler *c, MCEmitCtx *m) {
                 }
                 break;
 
+            case OP_V128_LOAD_WIDEN:
+                if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_load_widen_asm)) {
+                    BE(c)->simd128->emit_v128_load_widen_asm(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_load_widen)) {
+                    BE(c)->simd128->emit_v128_load_widen(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64);
+                }
+                break;
+
+            case OP_V128_STORE_NARROW:
+                if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_store_narrow_asm)) {
+                    BE(c)->simd128->emit_v128_store_narrow_asm(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_store_narrow)) {
+                    BE(c)->simd128->emit_v128_store_narrow(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64);
+                }
+                break;
+
             case OP_V128_GATHER:
                 if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_gather_asm)) {
                     BE(c)->simd128->emit_v128_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_st.out);

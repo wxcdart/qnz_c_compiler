@@ -330,6 +330,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->bound_slot = 0x7fffffff;
     vinfo->counter_slot = 0x7fffffff;
     vinfo->has_strided_access = false;
+    vinfo->has_mixed_width = false;
+    vinfo->narrow_esz = 0;
     vinfo->rt_bound = false;
     vinfo->rt_bound_temp = TEMP_NONE;
     vinfo->rt_width = 0;
@@ -361,7 +363,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     bool has_fp = false;
     bool has_call = false;
     bool has_mid_body_cond = false;
-    bool has_int_divmod = false;
+    int int_divmod_count = 0;
+    bool has_narrow_store = false;
 
     for (int idx = start; idx <= end; idx++) {
         if (skip_mask[idx - start]) continue;
@@ -408,9 +411,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         if (instr->op == OP_STORE_BYTE) {
             store_count++;
             has_int8_mem = true;
+            has_narrow_store = true;
         } else if (instr->op == OP_STORE_16) {
             store_count++;
             has_int16_mem = true;
+            has_narrow_store = true;
         } else if (instr->op == OP_STORE_32 || instr->op == OP_FSTORE ||
                    instr->op == OP_VSTORESS || instr->op == OP_VSTORESD) {
             store_count++;
@@ -426,10 +431,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             instr->op == OP_FMUL || instr->op == OP_FDIV) {
             has_fp = true;
         }
-        if (instr->op == OP_DIV || instr->op == OP_MOD ||
-            instr->op == OP_DIV64 || instr->op == OP_MOD64 ||
-            instr->op == OP_UDIV64 || instr->op == OP_UMOD64) {
-            has_int_divmod = true;
+        if (instr->op == OP_DIV || instr->op == OP_MOD) {
+            int_divmod_count++;
+        } else if (instr->op == OP_DIV64 || instr->op == OP_MOD64 ||
+                   instr->op == OP_UDIV64 || instr->op == OP_UMOD64) {
+            int_divmod_count += 1000; /* 64-bit div/mod: never admitted */
         }
         if (is_vec_arith(instr)) {
             arith_count++;
@@ -443,13 +449,31 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * still refuses there), and there is no load to alias the store. */
     bool is_store_const = (store_count >= 1 && load_count == 0);
     int mem_kind_count = (has_int8_mem ? 1 : 0) + (has_int16_mem ? 1 : 0) + (has_int32_mem ? 1 : 0) + (has_f32_mem ? 1 : 0) + (has_f64_mem ? 1 : 0);
-    if (has_call || has_int_divmod || (mem_kind_count > 1) ||
+    /* Sprint 619 mixed widths: one narrow integer kind (8 or 16-bit)
+     * alongside 32-bit integer accesses, computed in dword lanes
+     * (widening loads / narrowing stores, unit stride in each access's
+     * own elements). FP mixes and 8+16 mixes stay refused: there is no
+     * generic pack/unpack or FP-convert vocabulary for them. */
+    bool mixed_width = false;
+    int narrow_esz = 0;
+    if (mem_kind_count > 1 && !has_fp && !has_double && has_int32_mem &&
+        !(has_int8_mem && has_int16_mem) && (has_int8_mem || has_int16_mem)) {
+        mixed_width = true;
+        narrow_esz = has_int8_mem ? 1 : 2;
+    }
+    if (has_call || int_divmod_count >= 1000 ||
+        (mem_kind_count > 1 && !mixed_width) ||
         (load_count < 1 && !is_store_const) ||
         (arith_count < 1 && !is_pure_copy && !is_store_const)) {
         if (skip_mask != skip_buf) free(skip_mask);
-        ZC_VEC_REFUSE("analysis: call, int divmod, mixed element widths, or no load/arith");
+        ZC_VEC_REFUSE("analysis: call, 64-bit divmod, mixed element widths, or no load/arith");
         return;
     }
+    vinfo->has_mixed_width = mixed_width;
+    vinfo->narrow_esz = narrow_esz;
+    /* Compute element size: mixed loops compute in dword lanes. */
+    int compute_esz = mixed_width ? 4 :
+        (has_double ? 8 : (has_int8_mem ? 1 : (has_int16_mem ? 2 : 4)));
 
     /* Locate loop exit test (header exit JE or conditional backedge) and check
      * that there are no non-sNaN mid-body conditional branches. */
@@ -639,7 +663,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     has_fp = r_fp;
                 }
 
-                int scalable_esz = has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4;
+                int scalable_esz = compute_esz;
                 if (target_supports_scalable && trip > 0 && !zc_sve_short_trip(has_sve, trip, scalable_esz) &&
                     zc_scalable_cheap_trip_ok(opt_get_level() == OPT_LEVEL_O2, trip, scalable_esz)) {
                     bound_ok = true;
@@ -656,10 +680,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     bool has_avx = state->comp && state->comp->tgt.has_avx && (state->target_isa == ISA_X86_64);
                     bool has_avx2 = state->comp && state->comp->tgt.has_avx2 && (state->target_isa == ISA_X86_64);
                     bool has_avx512 = state->comp && state->comp->tgt.has_avx512f && (state->target_isa == ISA_X86_64);
-                    int elem_size_pre = 4;
-                    if (has_double) elem_size_pre = 8;
-                    else if (has_int8_mem) elem_size_pre = 1;
-                    else if (has_int16_mem) elem_size_pre = 2;
+                    int elem_size_pre = compute_esz;
                     int width = is_red ? (r_dbl ? 2 : 4) :
                                 (has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
                                 (elem_size_pre == 1 ? (has_avx2 ? 32 : 16) :
@@ -774,7 +795,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                         bool has_avx = state->comp && state->comp->tgt.has_avx && (state->target_isa == ISA_X86_64);
                         bool has_avx2 = state->comp && state->comp->tgt.has_avx2 && (state->target_isa == ISA_X86_64);
                         bool has_avx512 = state->comp && state->comp->tgt.has_avx512f && (state->target_isa == ISA_X86_64);
-                        int esz = has_double ? 8 : has_int8_mem ? 1 : has_int16_mem ? 2 : 4;
+                        int esz = compute_esz;
                         int width = is_red_rt ? (r_dbl_rt ? 2 : 4) :
                                     has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
                                     esz == 1 ? (has_avx2 ? 32 : 16) :
@@ -940,7 +961,60 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         return;
     }
 
-    int elem_size = has_double ? 8 : (has_int8_mem ? 1 : (has_int16_mem ? 2 : 4));
+    int elem_size = compute_esz;
+    /* Sprint 619 integer div/mod admission. Fixed-width targets have no
+     * integer vector divide and no generic mulhi/shift vocabulary for
+     * magic-number division, so only shapes that lower to existing ops
+     * are admitted there: div/mod by 1 (copy / zero) and unsigned
+     * mod by a power of two (AND with a mask splat). RVV scalable loops
+     * admit any 32-bit div/mod whose operands are vector chains
+     * (vdiv/vrem/vdivu/vremu); a constant divisor is not splatted on
+     * the scalable path, so the chain check refuses it. SVE has no
+     * integer divide. 64-bit div/mod was refused above. */
+    if (int_divmod_count > 0) {
+        bool divmod_ok = !vinfo->is_reduction && elem_size == 4 && !has_fp;
+        if (divmod_ok && mixed_width && vinfo->is_scalable) divmod_ok = false;
+        for (int i = start; i <= end && divmod_ok; i++) {
+            if (skip_mask[i - start]) continue;
+            const Instr *d = ir_get(c, i);
+            if (!d || (d->op != OP_DIV && d->op != OP_MOD)) continue;
+            bool uns = (d->width == 12);
+            if (d->width != 4 && !uns) { divmod_ok = false; break; }
+            if (vinfo->is_scalable) {
+                if (!vinfo->is_rvv) divmod_ok = false;
+                continue;
+            }
+            int64_t cv = 0;
+            if (!resolve_const(c, i, d->temp_src2, &cv)) { divmod_ok = false; break; }
+            if (cv == 1) continue;
+            if (d->op == OP_MOD && uns && cv >= 2 && (cv & (cv - 1)) == 0) continue;
+            divmod_ok = false;
+        }
+        if (!divmod_ok) {
+            if (skip_mask != skip_buf) free(skip_mask);
+            ZC_VEC_REFUSE("analysis: integer div/mod shape not admitted");
+            return;
+        }
+        vc.allow_divmod = true;
+    }
+    /* Sprint 619: a mixed narrow-store loop with a scalar remainder
+     * clone miscompiles in the clone: the counter temp id is recycled
+     * by the value chain (SEXT16/ZEXT8 truncation), and late local
+     * promotion forwards the promoted counter into the clone's store
+     * address shift after that id was redefined, so the tail stores
+     * through a value-derived address. Exact-trip narrow-store loops
+     * (no clone) and widening-load loops are unaffected. Refuse the
+     * clone shape until promotion forwarding is fixed. */
+    if (mixed_width && has_narrow_store && vinfo->needs_peel) {
+        if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: mixed narrow store with scalar remainder clone");
+        return;
+    }
+    if (mixed_width && vinfo->is_scalable) {
+        if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: mixed element widths on scalable path");
+        return;
+    }
     bool strides_ok = true;
     bool has_indexed_store = false;
     unsigned gather_cls = 0, store_cls = 0;  /* TBAA class bitmasks of gathers / stores */
@@ -998,7 +1072,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         int cls = classify_addr_temp(c, start, end, i, skip_mask, addr,
                                      loop_var, counter_slot, 0, &scale,
                                      &base_off, &have_base);
+        /* Sprint 619: a mixed-width access strides in its own elements. */
+        int access_esz = (a->op == OP_LOAD_BYTE || a->op == OP_STORE_BYTE) ? 1 :
+                         (a->op == OP_LOAD_16 || a->op == OP_STORE_16) ? 2 : elem_size;
         if (cls == 2) {
+            if (mixed_width) { strides_ok = false; continue; }
             int bt2 = -1, it2 = -1, sc2 = 0;  /* unmapped idx temp would degrade to contiguous access: refuse instead */
             get_indexed_info(c, start, end, i, skip_mask, addr, loop_var, counter_slot, &bt2, &it2, &sc2);
             if (scale <= 0 || (scale % elem_size) != 0 || it2 < 0 || it2 >= 65536 ||
@@ -1006,12 +1084,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             vinfo->has_indexed_access = true;
             if (is_store || is_storef) has_indexed_store = true;
             if (is_load) gather_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
-        } else if (cls != 1 || scale <= 0 || (scale % elem_size) != 0) {
+        } else if (cls != 1 || scale <= 0 || (scale % access_esz) != 0 ||
+                   (mixed_width && scale != access_esz)) {
             strides_ok = false;
             continue;
         }
         if (is_store || is_storef) store_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
-        if (cls == 1 && scale > elem_size) {
+        if (cls == 1 && !mixed_width && scale > elem_size) {
             vinfo->has_strided_access = true;
         }
         if (cls == 1 && have_base) {
@@ -1180,8 +1259,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->is_vectorizable = true;
     vinfo->is_double = has_double;
     vinfo->is_int32 = (elem_size == 4 && !has_fp);
-    vinfo->is_int16 = (elem_size == 2);
-    vinfo->is_int8 = (elem_size == 1);
+    vinfo->is_int16 = (elem_size == 2 && !mixed_width);
+    vinfo->is_int8 = (elem_size == 1 && !mixed_width);
     vinfo->loop_var_temp = loop_var;
     vinfo->array_base_temp = base_temp;
     vinfo->inc_instr_idx = inc_idx;
@@ -1202,7 +1281,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
          * wider data and computed only the low lanes. Keep such loops at
          * 128 bits. */
         if (vinfo->is_reduction || vinfo->has_strided_access || vinfo->has_indexed_access ||
-            vinfo->has_cond_select) {
+            vinfo->has_cond_select || vinfo->has_mixed_width) {
             vinfo->vector_width = (elem_size == 8) ? 2 : (elem_size == 2) ? 8 : (elem_size == 1) ? 16 : 4;
             vinfo->elem_size = elem_size;
             vinfo->array_stride = elem_size;

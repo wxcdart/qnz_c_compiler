@@ -1494,8 +1494,7 @@ void riscv64_init_asm_emission(ZeroCCISABackend *be) {
     be->rvv->emit_rvv_vse_asm = riscv_emit_rvv_vse_asm;
     be->rvv->emit_rvv_vadd_asm = riscv_emit_rvv_vadd_asm;
     be->rvv->emit_rvv_vsub_asm = riscv_emit_rvv_vsub_asm;
-    be->rvv->emit_rvv_vmul_asm = riscv_emit_rvv_vmul_asm;
-    be->rvv->emit_rvv_vdiv_asm = riscv_emit_rvv_vdiv_asm;
+    be->rvv->emit_rvv_vmul_asm = riscv_emit_rvv_vmul_asm; be->rvv->emit_rvv_vdiv_asm = riscv_emit_rvv_vdiv_asm; be->rvv->emit_rvv_vrem_asm = riscv_emit_rvv_vrem_asm;
     be->rvv->emit_rvv_vand_asm = riscv_emit_rvv_vand_asm;
     be->rvv->emit_rvv_vor_asm = riscv_emit_rvv_vor_asm;
     be->rvv->emit_rvv_vxor_asm = riscv_emit_rvv_vxor_asm;
@@ -1511,7 +1510,7 @@ void riscv64_init_asm_emission(ZeroCCISABackend *be) {
     be->rvv->emit_rvv_vsuxei_asm = riscv_emit_rvv_vsuxei_asm;
     be->simd128->emit_v128_hadd_asm = riscv_emit_v128_hadd_asm;
     be->simd128->emit_v128_load_strided_asm = riscv_emit_v128_load_strided_asm;
-    be->simd128->emit_v128_store_strided_asm = riscv_emit_v128_store_strided_asm;
+    be->simd128->emit_v128_store_strided_asm = riscv_emit_v128_store_strided_asm; be->simd128->emit_v128_load_widen_asm = riscv_emit_v128_load_widen_asm; be->simd128->emit_v128_store_narrow_asm = riscv_emit_v128_store_narrow_asm;
     be->simd128->emit_v128_gather_asm = riscv_emit_v128_gather_asm;
     be->simd128->emit_v128_scatter_asm = riscv_emit_v128_scatter_asm;
     be->simd128->emit_v128_cmp_asm = riscv_emit_v128_cmp_asm;

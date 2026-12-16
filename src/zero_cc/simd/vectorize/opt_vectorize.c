@@ -92,6 +92,8 @@ void vectorization_init(VectorizationState *state, int target_isa) {
         state->loops[i].bound_slot = 0x7fffffff;
         state->loops[i].counter_slot = 0x7fffffff;
         state->loops[i].has_strided_access = false;
+        state->loops[i].has_mixed_width = false;
+        state->loops[i].narrow_esz = 0;
     }
 }
 

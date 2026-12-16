@@ -487,7 +487,7 @@ static ZeroCCBackendSIMD128 x86_64_simd128 = {
     .emit_v128_hmin = x86_emit_v128_hmin,
     .emit_v128_hmax = x86_emit_v128_hmax,
     .emit_v128_load_strided = x86_emit_v128_load_strided,
-    .emit_v128_store_strided = x86_emit_v128_store_strided,
+    .emit_v128_store_strided = x86_emit_v128_store_strided, .emit_v128_load_widen = x86_emit_v128_load_widen, .emit_v128_store_narrow = x86_emit_v128_store_narrow,
     .emit_v128_gather = x86_emit_v128_gather,
     .emit_v128_scatter = x86_emit_v128_scatter,
     .emit_v128_cmp = x86_emit_v128_cmp,

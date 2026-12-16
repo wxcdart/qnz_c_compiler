@@ -2256,9 +2256,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_RVV_VMUL:
             if ((BE(c)->rvv && BE(c)->rvv->emit_rvv_vmul_asm)) BE(c)->rvv->emit_rvv_vmul_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
-        case OP_RVV_VDIV:
-            if ((BE(c)->rvv && BE(c)->rvv->emit_rvv_vdiv_asm)) BE(c)->rvv->emit_rvv_vdiv_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
-            return;
+        case OP_RVV_VDIV: if (BE(c)->rvv && BE(c)->rvv->emit_rvv_vdiv_asm) BE(c)->rvv->emit_rvv_vdiv_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out); return;
+        case OP_RVV_VREM: if (BE(c)->rvv && BE(c)->rvv->emit_rvv_vrem_asm) BE(c)->rvv->emit_rvv_vrem_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out); return;
         case OP_RVV_VAND:
             if ((BE(c)->rvv && BE(c)->rvv->emit_rvv_vand_asm)) BE(c)->rvv->emit_rvv_vand_asm(c, phys_dst, phys_src1, phys_src2, out);
             return;
@@ -2300,9 +2299,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_V128_LOAD_STRIDED:
             if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_load_strided_asm)) BE(c)->simd128->emit_v128_load_strided_asm(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64, out);
             return;
-        case OP_V128_STORE_STRIDED:
-            if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_store_strided_asm)) BE(c)->simd128->emit_v128_store_strided_asm(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64, out);
-            return;
+        case OP_V128_STORE_STRIDED: if (BE(c)->simd128 && BE(c)->simd128->emit_v128_store_strided_asm) BE(c)->simd128->emit_v128_store_strided_asm(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64, out); return;
+        case OP_V128_LOAD_WIDEN: if (BE(c)->simd128 && BE(c)->simd128->emit_v128_load_widen_asm) BE(c)->simd128->emit_v128_load_widen_asm(c, phys_dst, phys_src1, (int)instr->imm, (int)instr->imm64, out); return;
+        case OP_V128_STORE_NARROW: if (BE(c)->simd128 && BE(c)->simd128->emit_v128_store_narrow_asm) BE(c)->simd128->emit_v128_store_narrow_asm(c, phys_src2, phys_src1, (int)instr->imm, (int)instr->imm64, out); return;
         case OP_V128_GATHER:
             if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_gather_asm)) BE(c)->simd128->emit_v128_gather_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
             return;

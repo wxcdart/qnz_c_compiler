@@ -368,6 +368,9 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_RVV_VSUB: return "RVV_VSUB";
         case OP_RVV_VMUL: return "RVV_VMUL";
         case OP_RVV_VDIV: return "RVV_VDIV";
+        case OP_RVV_VREM: return "RVV_VREM";
+        case OP_V128_LOAD_WIDEN: return "V128_LOAD_WIDEN";
+        case OP_V128_STORE_NARROW: return "V128_STORE_NARROW";
         case OP_RVV_VAND: return "RVV_VAND";
         case OP_RVV_VOR: return "RVV_VOR";
         case OP_RVV_VXOR: return "RVV_VXOR";

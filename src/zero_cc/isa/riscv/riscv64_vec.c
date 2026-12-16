@@ -93,7 +93,17 @@ void riscv64_emit_rvv_vmul(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz,
 
 void riscv64_emit_rvv_vdiv(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp) {
     riscv64_emit_rvv_vsetivli_default(c, esz);
-    uint32_t base = is_fp ? 0x82001057u : 0x86002057u;
+    /* is_fp: 1 = vfdiv, 2 = vdivu (Sprint 619), else vdiv */
+    uint32_t base = (is_fp == 1) ? 0x82001057u : (is_fp == 2) ? 0x82002057u : 0x86002057u;
+    uint32_t insn = base | ((RV_REG(vs1) & 0x1Fu) << 20) | ((RV_REG(vs2) & 0x1Fu) << 15) | ((RV_REG(vd) & 0x1Fu) << 7);
+    riscv_emit_u32(c, insn);
+}
+
+
+/* Sprint 619: vrem (is_fp 0) / vremu (is_fp 2). */
+void riscv64_emit_rvv_vrem(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp) {
+    riscv64_emit_rvv_vsetivli_default(c, esz);
+    uint32_t base = (is_fp == 2) ? 0x8A002057u : 0x8E002057u;
     uint32_t insn = base | ((RV_REG(vs1) & 0x1Fu) << 20) | ((RV_REG(vs2) & 0x1Fu) << 15) | ((RV_REG(vd) & 0x1Fu) << 7);
     riscv_emit_u32(c, insn);
 }
@@ -183,6 +193,53 @@ void riscv64_emit_v128_load_strided(ZeroCCCompiler *c, int dst, int base, int st
 void riscv64_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
     riscv64_emit_mov_imm(c, 30, stride);  /* x30 = t5 */
     riscv64_emit_rvv_vsse(c, src, base, 30, (esz == 8 ? 3 : 2));
+}
+
+
+/* Sprint 619: unit-stride narrow load widened to 4 dword lanes via the
+ * reserved v31 scratch (widening dest must not overlap the narrow source
+ * group). esz_sign = esz | sign<<8. */
+void riscv64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign) {
+    (void)stride;
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    if (esz == 2) {
+        riscv_emit_u32(c, 0xcc847057u); /* vsetivli zero,4,e16,m1 */
+        riscv_emit_u32(c, 0x02005007u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vle16.v v31,(base) */
+        riscv64_emit_rvv_vsetivli_default(c, 2);
+        riscv_emit_u32(c, 0x4A002057u | (31u << 20) | ((sign ? 7u : 6u) << 15) | ((RV_REG(dst) & 0x1Fu) << 7)); /* vsext/vzext.vf2 v31 */
+    } else {
+        riscv_emit_u32(c, 0xcc027057u); /* vsetivli zero,4,e8,m1 */
+        riscv_emit_u32(c, 0x02000007u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vle8.v v31,(base) */
+        riscv64_emit_rvv_vsetivli_default(c, 2);
+        riscv_emit_u32(c, 0x4A002057u | (31u << 20) | ((sign ? 5u : 4u) << 15) | ((RV_REG(dst) & 0x1Fu) << 7)); /* vsext/vzext.vf4 v31 */
+    }
+    riscv64_emit_rvv_vsetivli_default(c, 2);
+}
+
+/* Sprint 619: truncating store of the low esz bytes per dword lane.
+ * vsse16/vsse8 would store the register's narrow-element layout, not
+ * truncated dword lanes, and vnsrl narrowing needs an even source
+ * register group; extract each lane through the reserved v31/x30
+ * scratch instead. */
+void riscv64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
+    riscv64_emit_rvv_vsetivli_default(c, 2);
+    for (int lane = 0; lane < 4; lane++) {
+        if (lane > 0) {
+            /* vslidedown.vi v31, src, lane */
+            riscv_emit_u32(c, 0x3E003057u | ((RV_REG(src) & 0x1Fu) << 20) |
+                              ((uint32_t)lane << 15) | (31u << 7));
+            /* vmv.x.s x30, v31 */
+            riscv_emit_u32(c, 0x42002057u | (31u << 20) | (30u << 7));
+        } else {
+            riscv_emit_u32(c, 0x42002057u | ((RV_REG(src) & 0x1Fu) << 20) | (30u << 7));
+        }
+        int32_t off = lane * stride;
+        uint32_t f3 = (esz == 2) ? 1u : 0u; /* sh / sb */
+        riscv_emit_u32(c, (((uint32_t)off >> 5) << 25) | (30u << 20) |
+                          ((base & 0x1Fu) << 15) | (f3 << 12) |
+                          (((uint32_t)off & 0x1Fu) << 7) | 0x23u);
+    }
 }
 
 void riscv64_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz) {

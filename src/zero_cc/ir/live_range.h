@@ -1066,6 +1066,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_V512_MASK_LOAD ||
                     instr->op == OP_V128_MASK_LOAD || instr->op == OP_V256_MASK_LOAD ||
                     instr->op == OP_V128_LOAD_STRIDED || instr->op == OP_V128_STORE_STRIDED ||
+                    instr->op == OP_V128_LOAD_WIDEN || instr->op == OP_V128_STORE_NARROW ||
                     instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
                     instr->op == OP_V512_GATHERDPS || instr->op == OP_V512_SCATTERDPS ||
                     instr->op == OP_V512_PGATHERDD || instr->op == OP_V512_PSCATTERDD ||
@@ -1139,7 +1140,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* base pointer */
                 } else if (instr->op == OP_RVV_VLSE) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* stride */
-                } else if (instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE || instr->op == OP_V512_MASK_STORE || instr->op == OP_V128_MASK_STORE || instr->op == OP_V256_MASK_STORE || instr->op == OP_SVE_ST1 || instr->op == OP_RVV_VSE || instr->op == OP_V128_STORE_STRIDED || instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
+                } else if (instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE || instr->op == OP_V512_MASK_STORE || instr->op == OP_V128_MASK_STORE || instr->op == OP_V256_MASK_STORE || instr->op == OP_SVE_ST1 || instr->op == OP_RVV_VSE || instr->op == OP_V128_STORE_STRIDED || instr->op == OP_V128_STORE_NARROW || instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
                            instr->op == OP_V512_GATHERDPS || instr->op == OP_V512_SCATTERDPS ||
                            instr->op == OP_V512_PGATHERDD || instr->op == OP_V512_PSCATTERDD ||
                            instr->op == OP_V512_GATHERQPD || instr->op == OP_V512_SCATTERQPD ||

@@ -340,6 +340,33 @@ void x86_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int strid
     }
 }
 
+
+/* Sprint 619: load 4 narrow elements (esz 1/2, spaced stride) into the low
+ * byte/word lanes, then pmovsx/pmovzx to dword lanes. esz_sign = esz | sign<<8. */
+void x86_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign) {
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    for (int lane = 0; lane < 4; lane++) {
+        if (esz == 2) x86_xmm_lane_mem(c, false, 0xC4, dst, base, lane * stride, (uint8_t)lane);
+        else x86_xmm_lane_mem(c, true, 0x20, dst, base, lane * stride, (uint8_t)lane);
+    }
+    /* pmovsxwd/zxwd (23/33) or pmovsxbd/zxbd (21/31): 66 0F 38 op /r */
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, (dst >> 3) & 1, 0, (dst >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0x38);
+    me_emit_u8(c, (uint8_t)(esz == 2 ? (sign ? 0x23 : 0x33) : (sign ? 0x21 : 0x31)));
+    me_emit_u8(c, (uint8_t)(0xC0 | ((dst & 7) << 3) | (dst & 7)));
+}
+
+/* Sprint 619: store the low esz bytes of each dword lane, spaced stride. */
+void x86_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
+    for (int lane = 0; lane < 4; lane++) {
+        int sub_lane = (esz == 2) ? lane * 2 : lane * 4;
+        x86_xmm_lane_mem(c, true, esz == 2 ? 0x15 : 0x14, src, base, lane * stride, (uint8_t)sub_lane);
+    }
+}
+
 void x86_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz) {
     /* r10 is this emitter's address scratch. A spilled base is reloaded into
      * r10 by the caller, so copy it to r11 first or the lane address math

@@ -469,8 +469,18 @@ void riscv_emit_rvv_vdiv_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int es
     const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
     const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
     const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
-    if (is_fp) fprintf(out, "\tvfdiv.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    if (is_fp == 1) fprintf(out, "\tvfdiv.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+    else if (is_fp == 2) fprintf(out, "\tvdivu.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
     else       fprintf(out, "\tvdiv.vv\t%s, %s, %s\n", vd_name, vs1_name, vs2_name);
+}
+
+
+void riscv_emit_rvv_vrem_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int esz, int is_fp, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *vs1_name = BE(c)->core.get_vec_reg_name(vs1);
+    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    fprintf(out, "\t%s.vv\t%s, %s, %s\n", is_fp == 2 ? "vremu" : "vrem", vd_name, vs1_name, vs2_name);
 }
 
 void riscv_emit_rvv_vand_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, FILE *out) {
@@ -546,6 +556,42 @@ void riscv_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base, int
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
     fprintf(out, "\tli\tt5, %d\n", stride);
     fprintf(out, "\tvsse%d.v\t%s, (%s), t5\n", (esz == 8 ? 64 : 32), src_name, base_name);
+}
+
+
+void riscv_emit_v128_load_widen_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign, FILE *out) {
+    (void)stride;
+    const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    if (esz == 2) {
+        fprintf(out, "\tvsetivli\tzero, 4, e16, m1, ta, ma\n");
+        fprintf(out, "\tvle16.v\tv31, (%s)\n", base_name);
+        riscv_emit_rvv_vsetivli_default(c, 2, out);
+        fprintf(out, "\t%s.vf2\t%s, v31\n", sign ? "vsext" : "vzext", dst_name);
+    } else {
+        fprintf(out, "\tvsetivli\tzero, 4, e8, m1, ta, ma\n");
+        fprintf(out, "\tvle8.v\tv31, (%s)\n", base_name);
+        riscv_emit_rvv_vsetivli_default(c, 2, out);
+        fprintf(out, "\t%s.vf4\t%s, v31\n", sign ? "vsext" : "vzext", dst_name);
+    }
+    riscv_emit_rvv_vsetivli_default(c, 2, out);
+}
+
+void riscv_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, 2, out);
+    const char *src_name = BE(c)->core.get_vec_reg_name(src);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    for (int lane = 0; lane < 4; lane++) {
+        if (lane > 0) {
+            fprintf(out, "\tvslidedown.vi\tv31, %s, %d\n", src_name, lane);
+            fprintf(out, "\tvmv.x.s\tt5, v31\n");
+        } else {
+            fprintf(out, "\tvmv.x.s\tt5, %s\n", src_name);
+        }
+        fprintf(out, "\t%s\tt5, %d(%s)\n", esz == 2 ? "sh" : "sb", lane * stride, base_name);
+    }
 }
 
 void riscv_emit_v128_gather_asm(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out) {
