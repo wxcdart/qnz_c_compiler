@@ -1,8 +1,7 @@
-/* PASS: row_base, late x86-64 LICM for a static double array row.
- * Match a same-block, single-use row address chain after IR optimization.
- * Hoist only its five pure instructions into a unique fallthrough preheader.
- * Fresh IDs keep unrelated incarnations of recycled temps in place. No
- * address reassociation, load motion, new induction variables or CFG edits. */
+/* PASS: row_base, late x86-64 LICM for scalar double array addresses.
+ * Hoist a proven row base and, for the matching dot-product shape only,
+ * the second load's invariant column base. Use fresh IDs for new lifetimes.
+ * Keep plain loads, ordered FP, the varying stride and the original CFG. */
 #include "zero_cc/opt/opt_row_base.h"
 
 #include "zero_cc/ir/ir.h"
@@ -110,33 +109,35 @@ static bool row_single_use(ZeroCCCompiler *c, size_t def, size_t use) {
     return cfg_temp_reaching_use_count(c, def, t, &first, NULL) == 1 && first == use;
 }
 
-static bool row_match(ZeroCCCompiler *c, int h, int latch, RowBasePlan *plan) {
-    const ZeroCCCFG *cfg = &c->ir.cfg;
+static bool row_scan_load(ZeroCCCompiler *c, size_t start, size_t end, size_t at[ROW_LOAD_OPS]) {
     static const Opcode ops[ROW_LOAD_OPS] = {
         OP_MOV_GLOBAL, OP_SEXT32, OP_MOV_IMM, OP_MUL, OP_ADD,
         OP_SEXT32, OP_MOV_IMM, OP_SHL, OP_ADD, OP_VLOADSD
     };
     const Instr *x[ROW_LOAD_OPS];
     size_t n = 0;
-    /* Only the first body computation qualifies. The column offset stays
-     * after the row sum. In particular B[k][j] has the reverse dependency
-     * and cannot satisfy the invariant row-index test. */
-    for (size_t i = cfg->blocks[h + 1].start; i < cfg->blocks[h + 1].end && n < ROW_LOAD_OPS; i++) {
+    for (size_t i = start; i < end && n < ROW_LOAD_OPS; i++) {
         const Instr *ins = ir_get(c, i);
         if (ins->op == OP_NOP || ins->op == OP_DEAD || ins->op == OP_LABEL) continue;
         if (ins->op != ops[n] || !zc_temp_is_user(ins->temp_dest) ||
             (n != 1 && n != 5 && ins->width)) return false;
-        plan->at[n] = i;
+        at[n] = i;
         x[n++] = ins;
     }
-    if (n != ROW_LOAD_OPS || x[3]->temp_src1 != x[1]->temp_dest ||
-        x[3]->temp_src2 != x[2]->temp_dest || x[4]->temp_src1 != x[0]->temp_dest ||
-        x[4]->temp_src2 != x[3]->temp_dest || x[7]->temp_src1 != x[5]->temp_dest ||
-        x[7]->temp_src2 != x[6]->temp_dest || x[8]->temp_src1 != x[4]->temp_dest ||
-        x[8]->temp_src2 != x[7]->temp_dest || x[9]->temp_src1 != x[8]->temp_dest ||
-        x[6]->imm64 != 3 || x[5]->temp_src1 == x[1]->temp_src1 ||
-        !row_static_stride(c, x[0], x[2]->imm64) ||
-        !row_index_available(c, h, latch, x[1]->temp_src1)) return false;
+    return n == ROW_LOAD_OPS && x[3]->temp_src1 == x[1]->temp_dest &&
+           x[3]->temp_src2 == x[2]->temp_dest && x[4]->temp_src1 == x[0]->temp_dest &&
+           x[4]->temp_src2 == x[3]->temp_dest && x[7]->temp_src1 == x[5]->temp_dest &&
+           x[7]->temp_src2 == x[6]->temp_dest && x[8]->temp_src1 == x[4]->temp_dest &&
+           x[8]->temp_src2 == x[7]->temp_dest && x[9]->temp_src1 == x[8]->temp_dest &&
+           x[6]->imm64 == 3 && x[5]->temp_src1 != x[1]->temp_src1 &&
+           row_static_stride(c, x[0], x[2]->imm64);
+}
+
+static bool row_match(ZeroCCCompiler *c, int h, int latch, RowBasePlan *plan) {
+    const ZeroCCCFG *cfg = &c->ir.cfg;
+    const ZeroCCBlock *body = &cfg->blocks[h + 1];
+    if (!row_scan_load(c, body->start, body->end, plan->at) ||
+        !row_index_available(c, h, latch, ir_get(c, plan->at[1])->temp_src1)) return false;
     static const size_t uses[ROW_BASE_OPS] = {4, 3, 3, 4, 8};
     for (size_t i = 0; i < ROW_BASE_OPS; i++)
         if (!row_single_use(c, plan->at[i], plan->at[uses[i]])) return false;
@@ -144,30 +145,111 @@ static bool row_match(ZeroCCCompiler *c, int h, int latch, RowBasePlan *plan) {
     return true;
 }
 
-static void row_apply(ZeroCCCompiler *c, const RowBasePlan *p) {
+/* Match the complementary B[k][j] immediately after a proven A[i][k].
+ * The same k feeds both loads; only B's column j is loop-invariant.
+ * Restrict the rest of the body to the scalar multiply/add, so no reader
+ * can see flags from the reassociated address. The latch recomputes its
+ * counter; the header overwrites flags at the next comparison. */
+static bool column_match(ZeroCCCompiler *c, int h, int latch, const RowBasePlan *row,
+                         size_t at[ROW_LOAD_OPS]) {
+    const ZeroCCCFG *cfg = &c->ir.cfg;
+    const ZeroCCBlock *body = &cfg->blocks[h + 1], *tail = &cfg->blocks[latch];
+    if (!row_scan_load(c, row->at[9] + 1, body->end, at)) return false;
+    const uint32_t ak = ir_get(c, row->at[5])->temp_src1;
+    const uint32_t bk = ir_get(c, at[1])->temp_src1;
+    const uint32_t bj = ir_get(c, at[5])->temp_src1;
+    if (ak != bk || !row_index_available(c, h, latch, bj)) return false;
+    const uint32_t lhs = ir_get(c, row->at[9])->temp_dest;
+    const uint32_t rhs = ir_get(c, at[9])->temp_dest;
+    uint32_t product = TEMP_NONE;
+    bool add = false;
+    for (size_t i = at[9] + 1; i < body->end; i++) {
+        const Instr *x = ir_get(c, i);
+        if (x->op == OP_NOP || x->op == OP_DEAD) continue;
+        if (product == TEMP_NONE && x->op == OP_FMUL && x->temp_src1 == lhs && x->temp_src2 == rhs &&
+            zc_temp_is_user(x->temp_dest)) product = x->temp_dest;
+        else if (!add && product != TEMP_NONE && x->op == OP_FADD && x->temp_src2 == product) add = true;
+        else return false;
+    }
+    if (!add) return false;
+    for (size_t i = tail->start; i < tail->end; i++) {
+        Opcode op = ir_get(c, i)->op;
+        if (op != OP_LABEL && op != OP_NOP && op != OP_DEAD && op != OP_MOV_IMM &&
+            op != OP_MOV_REG && op != OP_SEXT32 && op != OP_ADD && op != OP_JMP)
+            return false;
+    }
+    static const size_t uses[ROW_LOAD_OPS - 1] = {4, 3, 3, 4, 8, 7, 7, 8, 9};
+    for (size_t i = 0; i < ROW_LOAD_OPS - 1; i++)
+        if (!row_single_use(c, at[i], at[uses[i]])) return false;
+    return true;
+}
+
+static uint32_t row_temp(ZeroCCCompiler *c, uint8_t tag) {
+    uint32_t t = (uint32_t)zc_alloc_temp(c);
+    zc_temp_tag_set(c, t, tag);
+    return t;
+}
+
+static void column_preheader(ZeroCCCompiler *c, const size_t *at, Instr *col) {
+    static const size_t moved[ROW_BASE_OPS] = {0, 5, 6, 7, 8};
+    for (size_t i = 0; i < ROW_BASE_OPS; i++) {
+        col[i] = *ir_get(c, at[moved[i]]);
+        col[i].temp_dest = row_temp(c, i == 0 || i == 4 ? ZC_TAG_PTR : ZC_TAG_INT(ZC_TAGW_8));
+    }
+    col[3].temp_src1 = col[1].temp_dest;
+    col[3].temp_src2 = col[2].temp_dest;
+    col[4].temp_src1 = col[0].temp_dest;
+    col[4].temp_src2 = col[3].temp_dest;
+}
+
+static bool column_rewrite(size_t i, const size_t *at, uint32_t base, uint32_t off, Instr *x) {
+    if (i == at[0] || i == at[5] || i == at[6] || i == at[7] || i == at[8]) return false;
+    if (i == at[3]) x->temp_dest = off;
+    if (i == at[4]) {
+        x->temp_dest = off;
+        x->temp_src1 = off;
+        x->temp_src2 = base;
+    }
+    if (i == at[9]) x->temp_src1 = off;
+    return true;
+}
+
+static void row_apply(ZeroCCCompiler *c, const RowBasePlan *p, const size_t *column) {
     const size_t count = ir_get_count(c);
     IRArena arena;
-    if (!ir_arena_init(&arena, count + ROW_BASE_OPS)) return;
+    if (!ir_arena_init(&arena, count + 2 * ROW_BASE_OPS)) return;
     Instr row[ROW_BASE_OPS];
     for (size_t i = 0; i < ROW_BASE_OPS; i++) {
         row[i] = *ir_get(c, p->at[i]);
-        row[i].temp_dest = (uint32_t)zc_alloc_temp(c);
-        zc_temp_tag_set(c, row[i].temp_dest, i == 0 || i == 4 ? ZC_TAG_PTR : ZC_TAG_INT(ZC_TAGW_8));
+        row[i].temp_dest = row_temp(c, i == 0 || i == 4 ? ZC_TAG_PTR : ZC_TAG_INT(ZC_TAGW_8));
     }
     row[3].temp_src1 = row[1].temp_dest;
     row[3].temp_src2 = row[2].temp_dest;
     row[4].temp_src1 = row[0].temp_dest;
     row[4].temp_src2 = row[3].temp_dest;
+    Instr col[ROW_BASE_OPS];
+    uint32_t off = TEMP_NONE;
+    if (column) {
+        column_preheader(c, column, col);
+        /* The old scaled-row value has exactly one use, at the address
+         * add. The new lifetime is local, with a plain load as its only
+         * final use. Keeping the ADD in-place needs no allocator hint. */
+        off = row_temp(c, ZC_TAG_PTR);
+    }
     size_t omit = 0;
     for (size_t i = 0; i < count; i++) {
-        if (i == p->header)
+        if (i == p->header) {
             for (size_t j = 0; j < ROW_BASE_OPS; j++) ir_arena_emit(&arena, row[j]);
+            if (column)
+                for (size_t j = 0; j < ROW_BASE_OPS; j++) ir_arena_emit(&arena, col[j]);
+        }
         if (omit < ROW_BASE_OPS && i == p->at[omit]) {
             omit++;
             continue;
         }
         Instr x = *ir_get(c, i);
         if (i == p->at[8]) x.temp_src1 = row[4].temp_dest;
+        if (column && !column_rewrite(i, column, col[4].temp_dest, off, &x)) continue;
         ir_arena_emit(&arena, x);
     }
     ir_arena_free(&c->ir.arena);
@@ -191,8 +273,10 @@ void opt_hoist_static_row_base(ZeroCCCompiler *c) {
         int h = cfg->loops[i].header, latch = cfg->loops[i].backedge_from;
         RowBasePlan p;
         if (row_loop_shape(c, h, latch) && row_match(c, h, latch, &p)) {
-            /* At most one extra loop-live value per function in this slice. */
-            row_apply(c, &p);
+            size_t column[ROW_LOAD_OPS];
+            const bool pair = (uint32_t)c->ir.next_temp_id < 65535 - (2 * ROW_BASE_OPS + 1) &&
+                              column_match(c, h, latch, &p, column);
+            row_apply(c, &p, pair ? column : NULL);
             return;
         }
     }

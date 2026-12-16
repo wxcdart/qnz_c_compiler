@@ -3,7 +3,7 @@
 
 typedef struct ZeroCCCompiler ZeroCCCompiler;
 
-/* Late, scoped LICM for scalar double rows of static two-dimensional arrays. */
+/* Late, scoped LICM for scalar double row/column bases of static arrays. */
 void opt_hoist_static_row_base(ZeroCCCompiler *c);
 
 #endif

@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 645 scalar matmul column base
+- Precompute the second load's static double column base when it complements an already proven row load. Add the base to the dead scaled-row offset and keep a plain load. Cover rectangular products, zero-trip, varying columns, side entry and register pressure.
+
 ## 2026-12-16: Sprint 643 loop-peel counter identity
 - Reject packed scratch reloads and unproven advances before peeling. The nested-loop regression now sums each row once at O3; direct IR checks verify that proven register-carried +1 loops still peel with the existing initial trip check.
 
