@@ -128,3 +128,13 @@ restores it: the GCC caller pins a sentinel in r9 with a global register
 variable across a variadic va_list reload and a large-displacement
 halfword-store callee. Run the fixed mixed VFP matrix above with
 `s=test/abi_interop/aarch32/r9_save`. Every combination should exit zero.
+
+## Named float and double in variadic calls
+
+`variadic_named_fp/` checks single core words, even double register pairs,
+stack alignment after an odd word, the unused `r3` slot before a stacked
+double, and `va_start` after each placement. It also covers an indirect
+variadic call and an anonymous float promoted to double. Run the fixed
+mixed VFP matrix above with `s=test/abi_interop/aarch32/variadic_named_fp`
+and link with `build/lib/zero_rt_aarch32.a`. The functions return integer
+status to isolate parameter placement from floating-point return ABI.

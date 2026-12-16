@@ -2794,7 +2794,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                       (c->tgt.isa == ISA_RISCV64 && is_indirect_call && !callee_fn))
                 ? zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left)) : NULL;
             bool abi_sig_variadic = abi_sig && abi_sig->details.function.is_variadic;
-            if (c->tgt.isa == ISA_RISCV64 && abi_sig_variadic) {
+            if ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_AARCH32) && abi_sig_variadic) {
                 is_callee_variadic = true;
                 named_params = eff_param_count;
             }
@@ -3022,8 +3022,16 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 bool is_var_arg = is_callee_variadic && (param_idx > named_params); /* same value lower_call_arg_complex saw */
 
-                if (c->expr.is_float && zc_target_traits(c)->vararg_floats_in_gpr && is_var_arg &&
-                    !(c->tgt.isa == ISA_AARCH32 && (arg_is_half_fp || arg_is_bf16_fp))) {
+                bool a32_named_fp = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
+                    !is_var_arg && !(callee_fn && callee_fn->is_nested) &&
+                    param_idx <= eff_param_count && zc_a32_base_fp_param(&eff_params[param_idx - 1]);
+                if (c->expr.is_float && a32_named_fp && abi_float_arg) {
+                    zc_ilp32_call_spill_float(c, temp, gp_regs_avail, &gp_stream, &stack_arg_count,
+                                              &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
+                    c->expr.is_float = 0;
+                } else if (c->expr.is_float && zc_target_traits(c)->vararg_floats_in_gpr &&
+                           (is_var_arg || a32_named_fp) &&
+                           !(c->tgt.isa == ISA_AARCH32 && (arg_is_half_fp || arg_is_bf16_fp))) {
                     /* In RISC-V psABI and ARM AAPCS, variadic FP arguments are passed in integer registers/stack.
                      * (AArch32 _Float16/__bf16 is NOT widened: it takes one core word via the half branch below.) */
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;

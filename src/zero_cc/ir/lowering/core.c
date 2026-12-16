@@ -803,7 +803,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
              * the stub's GPR-pointer placement would not match. */
             bool cap_byref = (p < fn->nested_captured_count && fn->nested_capture_byref &&
                               fn->nested_capture_byref[p]);
-            bool is_fp = !cap_byref && (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
+            bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
+                               !cap_byref && zc_a32_base_fp_param(&sym->type);
+            bool is_fp = !cap_byref && !a32_base_fp &&
+                         (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
             /* A _Float16 parameter arrives in an FP register (gcc ABI
              * on every target), not a GPR - see the is_half_fp branch
              * in the save chain below. Nested functions keep the internal
@@ -827,7 +830,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     ld_convert_dst[ld_convert_count++] = -(sym->stack_offset - 16 * half);
                 }
                 stack_idx += cx ? 4 : 2;
-            } else if (is_64_scalar) {
+            } else if (is_64_scalar || (a32_base_fp && sym->type.tag == TYPE_DOUBLE)) {
                 if (int_idx & 1) int_idx++; /* 2*XLEN arg aligns to an even argument register */
                 if (int_idx + 1 < BE(c)->conv->int_arg_reg_count) {
                     ir_emit_param_save_int(c, int_idx, sym->stack_offset);

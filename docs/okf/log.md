@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 611 AArch32 variadic named float/double
+- Route plain named float/double parameters of variadic signatures through the base-PCS GP/stack stream in direct and indirect calls. Mirror widths and alignment in parameter saves and `va_start`. Existing fixed-prototype VFP, binary16 placement and floating return behavior are unchanged.
+
 ## 2026-12-16: Sprint 610 SVE 32-bit while emulation
 - Up-counting W-operand `svwhilelt`/`svwhilele` now truncate each emulated increment to 32 bits, interpret it with the selected signedness, and stop after the first failed comparison. With an inclusive maximum bound, the comparison never fails, even after wrap. Signed and unsigned boundary controls run against GCC at `-O0` and native SVE; 64-bit and descending forms are unchanged.
 
