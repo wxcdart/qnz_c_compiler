@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 613 x86-64 byte-copy idiom priority
+- Defer large zero-based fixed-trip byte copies of distinct internal arrays to the existing loop idiom pass. Keep the exact `rep movsb` shape gate and check that Sprint 603's fixed and runtime-bound vectorization paths still lower to SIMD.
+
 ## 2026-12-16: Sprint 612 AArch32 variadic floating returns
 - Move plain `float` and `double` variadic results between core registers and the internal FP value model at AArch32 call and return boundaries. Split-TU GCC controls cover direct and indirect calls, fixed VFP results and integer results.
 

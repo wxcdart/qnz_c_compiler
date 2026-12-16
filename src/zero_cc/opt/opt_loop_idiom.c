@@ -74,11 +74,8 @@ static bool idiom_counter_ref(ZeroCCCompiler *c, int h, int pos, uint32_t t, uin
 /* Restrict the first revived matcher to known arrays, with no alias,
  * linkage interposition, named section or qualified elements. An arbitrary
  * pointer (even one with a different temp id) cannot prove non-overlap. */
-static ZeroCCGlobalVar *idiom_array(ZeroCCCompiler *c, int def, int width) {
-    if (def < 0) return NULL;
-    const Instr *x = ir_get(c, def);
-    if (x->op != OP_MOV_GLOBAL) return NULL;
-    ZeroCCGlobalVar *gv = find_global_var(c, (const char *)(intptr_t)x->imm64);
+static ZeroCCGlobalVar *idiom_array_named(ZeroCCCompiler *c, const char *name, int width) {
+    ZeroCCGlobalVar *gv = find_global_var(c, name);
     if (!gv || !gv->is_static || gv->is_weak || gv->is_tls || gv->alias_target[0] ||
         gv->section[0] || gv->type.tag != TYPE_ARRAY || !gv->type.base ||
         (gv->type.is_const || gv->type.is_volatile || gv->type.is_atomic) ||
@@ -87,6 +84,14 @@ static ZeroCCGlobalVar *idiom_array(ZeroCCCompiler *c, int def, int width) {
         gv->type.base->size != (size_t)width) return NULL;
     return gv;
 }
+
+static ZeroCCGlobalVar *idiom_array(ZeroCCCompiler *c, int def, int width) {
+    if (def < 0) return NULL;
+    const Instr *x = ir_get(c, def);
+    return x->op == OP_MOV_GLOBAL ? idiom_array_named(c, (const char *)(intptr_t)x->imm64, width) : NULL;
+}
+
+#define IDIOM_MIN_BYTES 128u
 
 static int idiom_base(ZeroCCCompiler *c, int h, int pos, uint32_t t, uint32_t counter, int width) {
     t = idiom_trace(c, h, &pos, t, false);
@@ -309,7 +314,7 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, const LoopInfo *loop, IdiomPla
     ZeroCCGlobalVar *dst = idiom_array(c, p->dest_base_def, p->elem_size);
     /* Skip small loops and do not widen the known address footprint. */
     uint64_t bytes = (uint64_t)p->bound_const * p->elem_size;
-    if (bytes < 128 || bytes > dst->size) return false;
+    if (bytes < IDIOM_MIN_BYTES || bytes > dst->size) return false;
     if (dst->type.is_const || dst->type.base->is_const) return false;
     if (load >= 0) {
         Instr *l = ir_get(c, load);
@@ -405,10 +410,24 @@ static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *p) {
     return true;
 }
 
+static bool idiom_enabled(const ZeroCCCompiler *c) {
+    return c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !c->lowering.has_setjmp &&
+           !c->label_patcher.user_label_count && !c->opts.no_builtin_all && !c->opts.sanitize_address &&
+           !c->opts.sanitize_overflow && !c->opts.sanitize_null && !c->opts.sanitize_ptr_overflow &&
+           !c->opts.profile_generate;
+}
+
+bool opt_loop_idiom_byte_copy_candidate(ZeroCCCompiler *c, const char *src_name,
+                                       const char *dst_name, uint64_t bytes) {
+    if (!idiom_enabled(c) || bytes < IDIOM_MIN_BYTES || bytes > INT32_MAX) return false;
+    ZeroCCGlobalVar *src = idiom_array_named(c, src_name, 1);
+    ZeroCCGlobalVar *dst = idiom_array_named(c, dst_name, 1);
+    return src && dst && src != dst && !dst->type.base->is_const && bytes <= src->size &&
+           bytes <= dst->size && idiom_unqualified_source(c);
+}
+
 void opt_loop_idiom(ZeroCCCompiler *c) {
-    if (!c || c->tgt.isa != ISA_X86_64 || c->is_win64_abi || c->lowering.has_setjmp || c->label_patcher.user_label_count ||
-        c->opts.no_builtin_all || c->opts.sanitize_address || c->opts.sanitize_overflow ||
-        c->opts.sanitize_null || c->opts.sanitize_ptr_overflow || c->opts.profile_generate) return;
+    if (!idiom_enabled(c)) return;
 
     LoopAnalysisState state;
     loop_analysis_init(&state);

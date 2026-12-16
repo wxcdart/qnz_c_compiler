@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 613: preserve the x86-64 `cld; rep movsb` idiom for large fixed-trip byte copies between internal arrays. The run-once vectorizer leaves those candidates for the existing post-promotion proof; Sprint 603's other single-load loops still vectorize.
 - Sprint 612: return AArch32 variadic `float` and `double` in `r0` and `r0:r1`, respectively, including calls through variadic function pointers. Fixed-signature VFP returns and binary16 results keep their existing conventions. Mixed GCC coverage: `test/abi_interop/aarch32/variadic_fp_result/`.
 - Sprint 611: pass named AArch32 variadic `float` and `double` in the AAPCS core-word stream instead of VFP lanes. Mirror register and stack alignment in the callee and `va_start`, including calls through variadic function pointers. Fixed prototypes, binary16 and floating returns are unchanged. Mixed GCC regression: `test/abi_interop/aarch32/variadic_named_fp/`.
 - Sprint 610: in SVE emulation, up-counting 32-bit `svwhilelt`/`svwhilele` wrap their operands at 32 bits and stop setting lanes after the first failed comparison. Covers signed and unsigned maximum bounds. Hardware emitters and other `svwhile` forms are unchanged. Regression: `test/sve_qemu/sve_while_wrap.c`.

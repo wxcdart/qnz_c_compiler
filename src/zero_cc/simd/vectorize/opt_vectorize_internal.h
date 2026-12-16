@@ -78,6 +78,7 @@ typedef struct {
     int vec_else;       /* allocated or mapped vector else temp */
 } LoopCondDiamond;
 
+void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo *loop, bool nested);
 void vectorization_analyze_full(VectorizationStateFull *state);
 
 #define VEC_MAX_SPLATS 8
@@ -140,7 +141,6 @@ bool detect_loop_reduction(
 );
 int detect_loop_diamonds(ZeroCCCompiler *c, int start, int end, int test_idx,
                                 const uint8_t *skip_mask, LoopCondDiamond *diamonds, int max_diamonds);
-void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo *loop);
 int get_rvv_op(int scalar_op);
 int get_sve_op(int scalar_op);
 int get_vec_op(int scalar_op, bool is_double, bool is_int32, bool is_int16, bool is_int8, bool is_256, bool is_512);

@@ -1,6 +1,7 @@
 /* vec_analyze.c: loop analysis for the auto-vectorizer (diamond detection, per-loop legality, vectorization_analyze_full), split out of opt_vectorize.c */
 #include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
 #include "zero_cc/opt/opt_pass.h"
+#include "zero_cc/opt/opt_loop_idiom.h"
 
 int detect_loop_diamonds(ZeroCCCompiler *c, int start, int end, int test_idx,
                                 const uint8_t *skip_mask, LoopCondDiamond *diamonds, int max_diamonds) {
@@ -302,7 +303,7 @@ static int vec_base_relation(VecBaseId a, VecBaseId b) {
 /**
  * Analyze a single loop for vectorization opportunities
  */
-void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo *loop) {
+void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo *loop, bool nested) {
     if (state->loop_count >= state->capacity) return;
     ZeroCCCompiler *c = state->comp;
 
@@ -338,6 +339,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     if (!skip_mask) { ZC_VEC_REFUSE("analysis: allocation failed"); return; }
     mark_snan_fixup_ranges(c, start, end, skip_mask);
 
+    int64_t byte_idiom_trip = 0;
     int load_count = 0;
     int store_count = 0;
     int arith_count = 0;
@@ -580,6 +582,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                 }
                 /* If counter has an unambiguous constant init right before header, adjust trip */
                 int64_t init = 0;
+                bool known_zero_init = false;
                 if (counter_slot != 0x7fffffff && trip > 0) {
                     for (int k = start - 1; k >= 0; k--) {
                         const Instr *p = ir_get(c, k);
@@ -594,12 +597,14 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                             int64_t init_v = 0;
                             if (resolve_const(c, k, p->temp_src1, &init_v)) {
                                 if (init_v < 0) trip = -1;
-                                else { init = init_v; trip -= init_v; }
+                                else { init = init_v; trip -= init_v; known_zero_init = init_v == 0; }
                             }
                             break;
                         }
                     }
                 }
+                if (!nested && known_zero_init && !c1 && cs->cond == CC_LT && !cm->cond)
+                    byte_idiom_trip = trip;
                 bool is_red = false;
                 int red_arr_load = -1, red_ld = -1, red_st = -1, red_ar = -1;
                 int32_t r_slot = 0x7fffffff;
@@ -1079,6 +1084,19 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                                  skip_mask, sl_store_addr[si],
                                                  loop_var, counter_slot);
                 rel = vec_base_relation(lb, sb);
+                /* The idiom matcher needs the counter promoted, but the
+                 * run-once vectorizer runs before promote_locals_late.
+                 * Leave this byte-copy candidate for the next idiom round.
+                 * The matcher still proves the complete loop before lowering. */
+                if (sl_pure_copy && store_count == 1 && elem_size == 1 && byte_idiom_trip > 0 &&
+                    !vinfo->has_cond_select && !vinfo->has_strided_access && !has_indexed_store &&
+                    end - start <= 64 && ir_get(c, end)->op == OP_JMP &&
+                    lb.kind == 1 && sb.kind == 1 && !lb.off && !sb.off &&
+                    opt_loop_idiom_byte_copy_candidate(c, lb.name, sb.name, (uint64_t)byte_idiom_trip)) {
+                    if (skip_mask != skip_buf) free(skip_mask);
+                    ZC_VEC_REFUSE("analysis: preserve x86 byte-copy loop idiom");
+                    return;
+                }
             }
             if (rel == 3 || (sl_pure_copy && rel == 0)) {
                 strides_ok = false;
@@ -1211,7 +1229,7 @@ void vectorization_analyze_full(VectorizationStateFull *state) {
         int target = backedges[b].target;
         int i = backedges[b].backedge_idx;
 
-        bool has_inner_backedge = false;
+        bool has_inner_backedge = false, has_outer_backedge = false;
         for (int ob = 0; ob < num_backedges; ob++) {
             if (ob == b) continue;
             int t2 = backedges[ob].target;
@@ -1220,12 +1238,13 @@ void vectorization_analyze_full(VectorizationStateFull *state) {
                 has_inner_backedge = true;
                 break;
             }
+            if (t2 <= target && i2 >= i) has_outer_backedge = true;
         }
         if (has_inner_backedge) continue;
 
         LoopInfo loop = {0};
         loop.header_idx = target;
         loop.exit_idx = i;
-        analyze_loop_for_vectorization_full(state, &loop);
+        analyze_loop_for_vectorization_full(state, &loop, has_outer_backedge);
     }
 }

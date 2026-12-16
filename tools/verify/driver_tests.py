@@ -1100,7 +1100,44 @@ def main():
                 expected = 1 if target == "x86-64" else 0
                 ok &= text.count("rep stosb") == expected and text.count("rep movsb") == expected
                 ok &= all(name not in text for name in ("memcpy", "memset"))
-        check("loop_idiom_inline_shape", ok, "missing inline loop idiom or unexpected helper call")
+        # Sprint 613: the idiom should take priority without turning off
+        # unrelated single-load loops (including fixed and runtime copies).
+        detail = "missing inline loop idiom or unexpected helper call"
+        controls = {
+            "f_copy": r"\bmov(?:ups|dqu)\b", "f_rt_copy": r"\bmov(?:ups|dqu)\b",
+            "f_scale": r"\bmulps\b", "f_add_const": r"\baddps\b",
+            "f_rt_scale": r"\bmulps\b", "d_scale": r"\bmulpd\b",
+            "i_scale": r"\b(?:pmulld|pmuludq|pslld|paddd)\b", "i_rt_add": r"\bpaddd\b",
+        }
+        if ok:
+            bounds = Path(tmp) / "byte_copy_bounds.c"
+            bounds.write_text(
+                "static unsigned char a[256], b[256];\n"
+                "void small(void) { for (int i = 0; i < 96; i++) b[i] = a[i]; }\n"
+                "void dynamic(int n) { for (int i = 0; i < n; i++) b[i] = a[i]; }\n"
+                "void shifted(void) { for (int i = 16; i < 256; i++) b[i] = a[i]; }\n"
+                "void nested(int n) { for (int k = 0; k < n; k++) { "
+                "for (int i = 0; i < 256; i++) b[i] = a[i]; a[k & 255]++; } }\n"
+            )
+            byte_controls = dict.fromkeys(("small", "dynamic", "shifted", "nested"), controls["f_copy"])
+            single_load = Path(ROOT) / "test" / "isa_qemu" / "77_vec_single_load.c"
+            for source, functions in ((single_load, controls), (bounds, byte_controls)):
+                for level in ("-O2", "-O3"):
+                    rc, _, err = run_zerocc(["--target", "x86-64", level, "-S", str(source), "-o", assembly])
+                    if rc != 0:
+                        ok, detail = False, f"{source.name} compilation failed at {level}: {err}"
+                        break
+                    text = Path(assembly).read_text()
+                    for name, opcode in functions.items():
+                        body = re.search(rf"^{name}:\n(.*?)(?=^[A-Za-z_]\w*:|\Z)", text, re.M | re.S)
+                        if not body or not re.search(opcode, body[1]):
+                            ok, detail = False, f"{name} lost its vector shape at {level}"
+                            break
+                    if not ok:
+                        break
+                if not ok:
+                    break
+        check("loop_idiom_inline_shape", ok, detail)
 
     # Exercise the same proven idioms through native execution, not just -S.
     source = Path(ROOT) / "test" / "isa_qemu" / "62_loop_idiom_proof.c"
