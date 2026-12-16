@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 615: skip main-branch push CI when every changed path ends in `.md`. Mixed changes still run CI; pull-request CI, nightly and release triggers are unchanged.
 - Sprint 613: preserve the x86-64 `cld; rep movsb` idiom for large fixed-trip byte copies between internal arrays. The run-once vectorizer leaves those candidates for the existing post-promotion proof; Sprint 603's other single-load loops still vectorize.
 - Sprint 612: return AArch32 variadic `float` and `double` in `r0` and `r0:r1`, respectively, including calls through variadic function pointers. Fixed-signature VFP returns and binary16 results keep their existing conventions. Mixed GCC coverage: `test/abi_interop/aarch32/variadic_fp_result/`.
 - Sprint 606: stencil negative-offset and `i<n-1` bound auto-vectorization. `o[i] = a[i-1] + a[i]` from `i=1` and `for (i=0;i<n-1;i++)` loops stayed scalar on every target: address classification had no `OP_SUB` affine case and a header-computed `n-1` bound temp was not recognized as invariant. Both shapes now vectorize with the existing alias/runtime-bound/cost guards; provably shifted same-base load/store pairs (in-place stencil) are refused at any load count so sequential semantics are preserved. Regression `test/isa_qemu/78_vec_stencil_bound.c`.

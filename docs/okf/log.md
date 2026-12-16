@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 615 Markdown-only push CI
+- Main-branch push CI ignores changes confined to `.md` paths. Mixed pushes, pull requests, nightly and release triggers keep their existing behavior.
+
 ## 2026-12-16: Sprint 613 x86-64 byte-copy idiom priority
 - Defer large zero-based fixed-trip byte copies of distinct internal arrays to the existing loop idiom pass. Keep the exact `rep movsb` shape gate and check that Sprint 603's fixed and runtime-bound vectorization paths still lower to SIMD.
 

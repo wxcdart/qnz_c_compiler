@@ -14,6 +14,8 @@ status: active
 
 Follow these workflows whenever modifying ZeroCC.
 
+
+Main-branch push CI ignores changes confined to `*.md` files (Sprint 615). A push that includes a non-Markdown path still runs CI. Pull-request CI, nightly schedules/manual dispatch, and release triggers are unchanged.
 ## 1. Building ZeroCC
 
 > **Note**: The Makefile target is `make all` or `make build/bin/zerocc` (there is no `make build` target). Incremental builds track header dependencies automatically via `-MMD -MP`.
