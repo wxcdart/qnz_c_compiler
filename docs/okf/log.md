@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-16T18:55:49Z
+timestamp: 2026-12-16T19:23:33Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3099,3 +3099,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Development plan board update
 - Sprint 633: `docs/ZEROCC_Development_Plan.md` refreshed to the current board (vectorizer tranches through 624, nightly green, M1 slices 1-2 with loader next, held libm, Windows/macOS native execution open, parked 32-bit, test-driver in standing gates, opcode stability contract); decisions separated from menu, no new commitments.
+
+## 2026-12-16 — Updated `ir-text-format.md`
+- Sprint 634: M1 slice 3 zir loader with verifier integration, negative corpus and mutation fuzz

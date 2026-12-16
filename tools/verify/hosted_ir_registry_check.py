@@ -125,10 +125,11 @@ def main():
                 if token in rows and token not in producer:
                     problems.append("spec example uses internal opcode %s" % token)
     producer = {op for op, r in rows.items() if r[0] == "producer"}
-    for rel in ("src/zero_cc/ir/zir_print.c", "test/unit/zir_print_test.c"):
+    for rel in ("src/zero_cc/ir/zir_print.c", "test/unit/zir_print_test.c",
+                "src/zero_cc/ir/zir_ops.h"):
         path = REPO / rel
         if not path.exists():
-            problems.append("%s is missing (canonical printer, Sprint 631)" % rel)
+            problems.append("%s is missing (printer/loader, Sprints 631/634)" % rel)
             continue
         named = set(re.findall(r"\bOP_([A-Z0-9_]+)\b", path.read_text()))
         for op in sorted(producer - named):

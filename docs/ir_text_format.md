@@ -259,7 +259,8 @@ already `ptr` values; only the call form is missing).
 1. **Spec + registry — this document (Sprint 630).**
 2. **Canonical printer for the hosted subset, golden-file gated
    (Sprint 631).**
-3. Loader parser + verifier integration, negative corpus + parser fuzz.
+3. **Loader parser + verifier integration, negative corpus + parser
+   fuzz (Sprint 634).**
 4. Backend entry: constructor + frame/symbol synthesis (section 4),
    hand-written modules execute per target.
 5. Round-trip + parity gate (M1 acceptance).
