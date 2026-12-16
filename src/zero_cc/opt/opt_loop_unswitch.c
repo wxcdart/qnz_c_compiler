@@ -375,13 +375,72 @@ typedef struct {
     uint32_t var_temp;
     uint32_t bound_temp;
     int64_t init_val;
-    bool has_const_init;
     int cmp_idx;
     int bound_def_idx;   /* MOV_IMM in the header that defines bound_temp, or -1 */
 } PeelPlan;
 
+/* Prove the suffix's MOV_IMM really advances the state read at the
+ * remainder header. With packed IDs, header reload and latch ADD can
+ * name the same scratch temp while their real state lives in a slot. */
+static bool peel_counter_init(ZeroCCCompiler *c, int h, int latch,
+                              int step_idx, uint32_t t, int64_t *init) {
+    const ZeroCCCFG *cfg = &c->ir.cfg;
+    const ZeroCCBlock *head = &cfg->blocks[h], *tail = &cfg->blocks[latch];
+    if (h <= 0 || !zc_temp_is_user(t) || step_idx < (int)tail->start || head->pred_count != 2)
+        return false;
+    const ZeroCCBlock *pre = &cfg->blocks[h - 1];
+    if (!pre->reachable || pre->end != head->start || pre->succ_count != 1 || pre->succ[0] != h ||
+        !((head->preds[0] == h - 1 && head->preds[1] == latch) ||
+          (head->preds[1] == h - 1 && head->preds[0] == latch)) ||
+        ir_op_has_flags(ir_get(c, pre->end - 1)->op, IR_OPF_JMP | IR_OPF_CBRANCH | IR_OPF_RET))
+        return false;
+
+    /* The only write to the tested value in [header, backedge] must be
+     * the latch advance itself. This rejects reloads, casts into recycled
+     * scratch IDs, a condition result overwriting the ID, and side writes. */
+    for (size_t i = head->start; i < tail->end; i++) {
+        const Instr *x = ir_get(c, i);
+        if ((int)i != step_idx && x->op != OP_NOP && x->op != OP_DEAD && x->temp_dest == t)
+            return false;
+    }
+
+    const Instr *step = ir_get(c, step_idx);
+    if (step->op == OP_ADD_IMM) {
+        if ((step->temp_src1 != TEMP_NONE && step->temp_src1 != t) || step->imm != 1)
+            return false;
+    } else {
+        uint32_t one = step->temp_src1 == t ? step->temp_src2 :
+                       step->temp_src2 == t ? step->temp_src1 : TEMP_NONE;
+        if (!zc_temp_is_user(one) || one == t) return false;
+        bool plus_one = false;
+        for (int i = step_idx - 1; i >= (int)tail->start; i--) {
+            const Instr *x = ir_get(c, i);
+            if (x->op == OP_NOP || x->op == OP_DEAD || x->temp_dest != one) continue;
+            plus_one = x->op == OP_MOV_IMM && (x->imm64 ? x->imm64 : x->imm) == 1;
+            break;
+        }
+        if (!plus_one) return false;
+    }
+
+    for (int i = (int)pre->end - 1; i >= (int)pre->start; i--) {
+        const Instr *x = ir_get(c, i);
+        if (x->op == OP_NOP || x->op == OP_DEAD || x->temp_dest != t) continue;
+        if (x->op != OP_MOV_IMM || x->width) return false;
+        *init = x->imm64 ? x->imm64 : x->imm;
+        if (*init == INT64_MAX) return false;
+        if (step->width == 0) return true;
+        if (step->width == 4) return *init >= INT32_MIN && *init < INT32_MAX;
+        if (step->width == 12) return *init >= 0 && *init < UINT32_MAX;
+        return false;
+    }
+    return false;
+}
+
 /* Scan for a peelable loop candidate */
-static bool find_peel_candidate(ZeroCCCompiler *c, int start, int end, PeelPlan *plan) {
+static bool find_peel_candidate(ZeroCCCompiler *c, int h, int latch, PeelPlan *plan) {
+    const ZeroCCCFG *cfg = &c->ir.cfg;
+    const int start = (int)cfg->blocks[h].start;
+    const int end = (int)cfg->blocks[latch].end - 1;
     if (end - start < 4 || end - start > MAX_PEEL_BODY) return false;
 
     Instr *hdr = ir_get(c, start);
@@ -469,18 +528,8 @@ static bool find_peel_candidate(ZeroCCCompiler *c, int start, int end, PeelPlan 
         }
     }
 
-    /* Find initial value of induction variable before loop */
-    int64_t init_val = 0;
-    bool has_const_init = false;
-    for (int i = start - 1; i >= 0 && i >= start - 16; i--) {
-        Instr *ins = ir_get(c, i);
-        if (ins && ins->temp_dest == var_temp && ins->op == OP_MOV_IMM) {
-            init_val = ins->imm64 ? ins->imm64 : ins->imm;
-            has_const_init = true;
-            break;
-        }
-    }
-    if (!has_const_init) return false;
+    int64_t init_val;
+    if (!peel_counter_init(c, h, latch, step_idx, var_temp, &init_val)) return false;
 
     /* Check if loop body has conditions testing var_temp against init_val (e.g. i == 0) */
     bool beneficial = false;
@@ -504,7 +553,6 @@ static bool find_peel_candidate(ZeroCCCompiler *c, int start, int end, PeelPlan 
     plan->var_temp = var_temp;
     plan->bound_temp = bound_temp;
     plan->init_val = init_val;
-    plan->has_const_init = has_const_init;
     return true;
 }
 
@@ -629,11 +677,8 @@ void opt_loop_peel(ZeroCCCompiler *c) {
         int u = cfg->loops[l].backedge_from;
         if (h < 0 || h >= cfg->block_count || u < 0 || u >= cfg->block_count) continue;
 
-        int start = (int)cfg->blocks[h].start;
-        int end = (int)cfg->blocks[u].end - 1;
-
         PeelPlan plan;
-        if (find_peel_candidate(c, start, end, &plan)) {
+        if (find_peel_candidate(c, h, u, &plan)) {
             if (peel_loop(c, &plan)) {
                 break;
             }
