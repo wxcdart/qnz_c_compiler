@@ -1,0 +1,252 @@
+# ZeroCC Textual IR Format (`zir`) — Specification
+
+Status: **M1 slice 1 (Sprint 630): specification and opcode registry only.**
+No loader, printer, or backend entry exists yet; they are M1 slices 2–4.
+Nothing in this document is a stability promise until the M1 acceptance
+gate (round-trip + execution parity) passes. The machine-readable opcode
+table is `tools/verify/hosted_ir_registry.tsv`, kept consistent with
+`tools/verify/hosted_v1_ops.txt` and `src/zero_cc/ir/ir_opcode_sig.h` by
+`tools/verify/hosted_ir_registry_check.py` (run by `make test-opcode-table`
+and CI). Where this prose and the registry disagree, the registry wins for
+operand shapes and this document wins for everything else; either way it is
+a bug to fix in the same commit.
+
+Design decisions recorded by Walter (2026-12-16): **the loader synthesizes
+the frame model** — parameter saves, frame slots, and the return convention
+are never written by a producer — and the spec/registry slice lands before
+the backend-entry prototype.
+
+## 1. Versioning
+
+A module is UTF-8 text, conventionally in a `.zir` file. The first
+non-comment line is the version header:
+
+```
+zir 1.0
+```
+
+- **Major** (`1`): the loader rejects any major it does not implement.
+  A major bump may remove or change the meaning of existing syntax.
+- **Minor** (`0`): additive only. A minor bump may add opcodes (through
+  the registry), metadata keys, and module-level declarations. It may not
+  change the meaning of anything a previous minor accepted. A loader
+  accepts any minor of a major it implements and rejects unknown
+  constructs individually, so a producer targeting an older minor simply
+  does not emit newer constructs.
+- Opcode names are the enumerator names minus `OP_` and are frozen by the
+  append-only baseline (`tools/verify/opcode_names_baseline.txt`): names
+  are never removed, renamed, or reused, and enum numbers are not part of
+  the format.
+
+## 2. Lexical rules
+
+- `;` starts a comment to end of line.
+- Identifiers: `[A-Za-z_.$][A-Za-z0-9_.$]*`. Symbols are written `@name`,
+  temps `%name`, labels `name:` at definition and `name` at use.
+- Integer literals: decimal or `0x` hex, optionally negated; range is
+  signed 64-bit. FP literals: decimal with `.` or exponent, or the exact
+  bit form `f64:0x...` / `f32:0x...` (the canonical printer will emit the
+  bit form; producers should too when exactness matters).
+- String literals: double-quoted, C escapes, used only for rodata bytes.
+- One instruction per line. Metadata follows the instruction after `!`
+  (section 8). Source provenance is metadata, not syntax position.
+
+## 3. Module model
+
+```
+module   := header decl*
+header   := "zir" MAJOR "." MINOR
+decl     := "module" STRING
+          | "target" IDENT              ; optional constraint, section 9
+          | global | rodata | extern | func
+global   := "global" "@"IDENT ":" type ("=" literal)? ("align" INT)?
+rodata   := "rodata" "@"IDENT ":" "bytes" "=" STRING ("align" INT)?
+extern   := "extern" "@"IDENT ":" "fn" "(" params? ")" "->" type
+func     := "func" "@"IDENT "(" params? ")" "->" type "{" body "}"
+params   := param ("," param)*
+param    := type "%"IDENT ("!noalias" "(" INT ")")?
+type     := "void" | "i8" | "i16" | "i32" | "i64" | "f32" | "f64" | "ptr"
+```
+
+- A module declares globals (mutable, zero-initialized without `=`),
+  rodata byte blobs (immutable; string handles are rodata addresses),
+  extern function signatures, and function definitions. Every symbol a
+  function references must be declared in the module; there are no
+  implicit declarations.
+- Types are scalar only in v1: no aggregates, vectors, atomics, or
+  128-bit values. `ptr` is an opaque address carried in an integer temp.
+  `f32` values are carried in FP temps rounded to binary32 precision
+  (the internal scalar-FP model holds doubles).
+- Linkage: definitions are externally visible unless prefixed `private`
+  (`private func`, `private global`); the loader maps this to symbol
+  binding. Duplicate symbol definitions are an error.
+
+## 4. Function model and frame synthesis
+
+A function body is a sequence of labels and instructions. Temps are
+function-scoped, may be redefined (this is not SSA), and must be
+definitely assigned before use on every path — the existing verifier's
+definite-assignment check is the enforcement mechanism. Parameters are
+temps bound by the signature; the entry block is the first label, or the
+first instruction if no label precedes it.
+
+**The producer never describes a frame.** Specifically, the loader
+synthesizes, per target ABI:
+
+| Producer writes | Loader synthesizes |
+| :--- | :--- |
+| `func @f(i64 %n, f64 %x) -> i64` | parameter placement, `PARAM_SAVE_INT/FP` into frame slots, `PARAM_LOAD` at first use of each parameter temp |
+| temp definitions/uses | frame slots / register allocation inputs; spilling is the backend's problem |
+| `%r = CALL @g(%a, %b)` | the `CALL_ARG` stream with per-argument class/stack position from `@g`'s declared signature, FP-register count, result capture |
+| `RET %v` / `RET` | move to the return convention (reserved temp/register), epilogue, `OP_RET` |
+| `@name` symbol operands | symbol-table entries and relocations (`LEA_RIP`/`MOV_GLOBAL`/`CALL` immediates) |
+| rodata/global declarations | data-section layout, alignment, relocations |
+
+Consequently the registry marks `PARAM_SAVE_INT`, `PARAM_SAVE_FP`,
+`PARAM_LOAD`, `MOV`, `MOV_MEM`, `LEA`, `FLOAD`, `FSTORE`, and `CALL_ARG`
+**internal**: they are in the hosted subset because the loader emits them
+into the verified stream, but producer text naming one is rejected. There
+are no addressable locals in v1 — values live in temps, addressable
+storage is globals/rodata, and anything richer (structs, arrays, string
+objects) is a runtime handle passed as `ptr` and manipulated through
+calls. Addressable locals, if ever needed, arrive as a minor-version
+addition with their own declaration form, not as exposed frame offsets.
+
+## 5. Instruction syntax
+
+```
+instr := ("%"IDENT "=")? OPCODE operands? metadata?
+```
+
+Operands are positional, comma-separated, exactly as the registry row
+lists them. Operand kinds:
+
+| Kind | Syntax | Meaning |
+| :--- | :--- | :--- |
+| `temp` | `%name` | integer or FP temp per the row's dest/operand class |
+| `imm` | integer literal | signed 64-bit immediate |
+| `fimm` | FP literal or `f64:0x...` | double immediate, exact bits |
+| `label` | identifier | branch target in this function |
+| `symbol` | `@name` | declared global/rodata/function |
+| `cc` | `lt le gt ge eq ne` | signed condition for `COND_SET` |
+| `width` | `w8 w16 w32 w64` or `wu8 wu16 wu32` | result canonicalization: sign-/zero-extend from that width; omitted means `w64` |
+| `callargs` | `(%t, ...)` | argument temps, classes from the callee signature |
+
+Exactness rules the loader enforces beyond the internal signature table
+(whose `OPT` slots record lowering shapes, not producer freedom):
+
+- Every registry operand is required and no others are accepted.
+- `ADD_IMM`/`SUB_IMM` are in-place: dest, src1, and src2 are the same
+  temp (`%i = ADD_IMM %i, %i, 1`).
+- `CMP`/`CMP_ZERO` set flags consumed by the immediately following
+  `COND_SET`; no other instruction may intervene, and flags do not
+  survive a label. (A compare-and-branch producer emits `CMP`,
+  `COND_SET`, then `JNE`/`JE` on the result temp.)
+- `CALL` dest is present iff the callee returns non-void, and its class
+  matches the declared return type; argument count and classes match the
+  declared signature exactly. Variadic callees are not expressible in v1.
+- `RET` operand is present iff the function returns non-void, class
+  matching. Control must not fall off the end of a function.
+- Integer division/modulo by zero and `INT64_MIN / -1` are undefined
+  behavior, matching the internal IR. Shift counts are masked to 6 bits.
+- Loads/stores through `ptr` temps are naturally aligned for their size;
+  unaligned access is UB in v1. `DEREF`/`STORE_64` are the 64-bit forms.
+
+## 6. Globals, rodata, and strings
+
+`MOV_GLOBAL %t = ...` is written `%t = MOV_GLOBAL @counter` and loads the
+64-bit word at the symbol; narrower globals are read via `LEA_RIP` plus
+`LOAD_BYTE/16/32`, and written via `LEA_RIP` plus `STORE_*`. There is no
+store-to-global opcode. Rodata addresses come from `LEA_RIP @msg`; a
+string literal in a producer language is a rodata blob plus its length
+passed to a runtime constructor — strings-as-handles, per the M1 scope.
+
+## 7. Example
+
+```zir
+zir 1.0
+module "fib"
+extern @puts : fn(ptr) -> i32
+rodata @msg : bytes = "fib(20) = 6765\n" align 1
+global @counter : i64 = 0
+
+func @fib(i64 %n) -> i64 {
+entry:
+  CMP_ZERO %n
+  %c = COND_SET lt
+  JNE %c, base
+  %one = MOV_IMM 1
+  %d = SUB %n, %one
+  CMP_ZERO %d
+  %c = COND_SET le
+  JNE %c, base
+  %a = SUB %n, %one
+  %x = CALL @fib(%a)
+  %two = MOV_IMM 2
+  %b = SUB %n, %two
+  %y = CALL @fib(%b)
+  %r = ADD %x, %y
+  RET %r
+base:
+  RET %n
+}
+
+func @main() -> i32 {
+entry:
+  %p = LEA_RIP @msg
+  %ignored = CALL @puts(%p)
+  %z = MOV_IMM 0
+  RET %z
+}
+```
+
+## 8. Reserved metadata
+
+Metadata trails an instruction (or a parameter, for `!noalias`) as
+`!key` or `!key(value, ...)` items. Unknown keys are rejected, never
+ignored, so a newer producer cannot silently lose semantics on an older
+loader. Reserved in v1 syntax, consumed by later slices:
+
+- `!loc("file", line, col)` — source provenance; the loader stamps
+  `Instr.line/col`. Producers should emit it from day one.
+- `!noalias(group)` — on a `ptr` parameter or a call argument: the
+  pointer does not alias pointers of other groups (maps to the internal
+  `alias_group`; group 0 means unconstrained and is not written).
+  Syntax reserved now; M3 consumes it for ownership/noalias checking.
+- `!drop(%temp)` — ownership drop point for a handle temp, written as
+  its own pseudo-instruction line. Reserved now; M3 defines validity
+  (use-after-drop is an error there). A v1 loader accepts and records
+  it but performs no drop action.
+- `!width(...)` is **not** metadata; width is an operand (section 5).
+
+## 9. Targets and limits
+
+The format is target-neutral. An optional `target` declaration
+(`target x86_64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`) constrains
+which backends may compile the module; absent means any. ABI placement
+differences (FP lanes, stack slots) are entirely the loader's synthesis
+problem. Loader resource limits (instructions, temps, labels per
+function; module size) reuse the verifier's limit fields and are
+reported as diagnostics, not aborts. All loader errors are
+error-returning with file/line, matching the verifier contract.
+
+## 10. Non-goals for v1
+
+Vectors/SIMD, atomics, aggregates and by-value structs, variadics,
+setjmp/longjmp, inline asm, TLS, x87/long double, 128-bit integers,
+indirect calls, and addressable locals. Each arrives, if at all, as a
+registry addition plus verifier-mode change — never as ad-hoc syntax.
+Indirect calls are the expected first addition (function pointers are
+already `ptr` values; only the call form is missing).
+
+## 11. M1 slice status
+
+1. **Spec + registry — this document (Sprint 630).**
+2. Canonical printer for the hosted subset, golden-file gated.
+3. Loader parser + verifier integration, negative corpus + parser fuzz.
+4. Backend entry: constructor + frame/symbol synthesis (section 4),
+   hand-written modules execute per target.
+5. Round-trip + parity gate (M1 acceptance).
+6. Python bindings generated from the registry.
+7. Hardening: operand-class and call-signature checks, version-compat
+   fixture.

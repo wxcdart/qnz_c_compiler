@@ -3087,3 +3087,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Updated `optimization-passes.md`
 - Sprint 624 outer-loop collapse and vectorizer cost model
+
+## 2026-12-16 — Added `ir-text-format.md`
+- Sprint 630 M1 slice 1: zir 1.0 textual IR spec (docs/ir_text_format.md) + hosted 68-op registry (59 producer / 9 loader-internal) CI-checked vs hosted list and sig table; loader synthesizes frame/param/return model; reserved !noalias/!drop/!loc metadata. Spec only, no loader yet.

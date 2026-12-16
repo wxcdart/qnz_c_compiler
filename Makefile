@@ -1414,6 +1414,7 @@ test-avx512-sde: $(ZC_BIN)
 # tools/verify/opcode_names_baseline.txt freezes the names; removal or rename fails.
 test-opcode-table:
 	@python3 tools/verify/opcode_table_check.py
+	@python3 tools/verify/hosted_ir_registry_check.py
 
 # Vectorizer corpora: generated loops compared against gcc at -O3 (float/int).
 test-vec-corpus: $(ZC_BIN)

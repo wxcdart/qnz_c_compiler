@@ -58,7 +58,9 @@ jobs:
         run: python3 tools/verify/style_check.py
 
       - name: Opcode table check
-        run: python3 tools/verify/opcode_table_check.py
+        run: |
+          python3 tools/verify/opcode_table_check.py
+          python3 tools/verify/hosted_ir_registry_check.py
 
       - name: Build
         # Bootlin gcc (PATH-first reference compiler) is configured

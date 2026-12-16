@@ -1,0 +1,83 @@
+# Hosted textual-IR opcode registry (Sprint 630, M1 slice 1).
+# One row per HOSTED_V1 opcode; tools/verify/hosted_ir_registry_check.py keeps
+# this set equal to tools/verify/hosted_v1_ops.txt and every row consistent
+# with the ir_opcode_sig.h signature row. Columns (tab-separated):
+#   op          opcode name (enumerator minus OP_; the text-format spelling)
+#   exposure    producer = may appear in .zir text; internal = loader-synthesized
+#               only, rejected in producer text
+#   dest        none | int | fp   (class of the destination temp)
+#   operands    comma-separated kind:slot pairs, in syntax order; "-" for none.
+#               kinds: temp imm fimm label symbol cc width callargs
+#               slots: src1 src2 label imm cond width (Instr fields; symbol and
+#               callargs ride imm64 / the CALL_ARG stream; ret is the
+#               producer return value the loader moves to the convention)
+#   semantics   one line; the spec (docs/ir_text_format.md) is normative prose
+op	exposure	dest	operands	semantics
+NOP	producer	none	-	no operation
+MOV_IMM	producer	int	imm:imm	dest = sign-extended 64-bit immediate
+MOV_MEM	internal	none	temp:src1,imm:imm	store temp to frame slot at imm offset (loader frame model)
+MOV	internal	int	imm:imm	dest = load frame slot at imm offset (loader frame model)
+MOV_REG	producer	int	temp:src1	dest = src1 (integer temp copy)
+LEA	internal	int	imm:imm	dest = address of frame slot at imm offset (loader frame model)
+LEA_RIP	producer	int	symbol:imm	dest = address of named global/rodata/function symbol
+MOV_GLOBAL	producer	int	symbol:imm	dest = load 64-bit word at named global symbol
+ADD_IMM	producer	int	temp:src1,temp:src2,imm:imm	dest = src1 + imm (in-place form: dest, src1 and src2 must be the same temp)
+SUB_IMM	producer	int	temp:src1,temp:src2,imm:imm	dest = src1 - imm (in-place form: dest, src1 and src2 must be the same temp)
+ADD	producer	int	temp:src1,temp:src2,width:width	dest = src1 + src2, canonicalized to width
+SUB	producer	int	temp:src1,temp:src2,width:width	dest = src1 - src2, canonicalized to width
+MUL	producer	int	temp:src1,temp:src2,width:width	dest = low 64 bits of src1 * src2, canonicalized to width
+DIV	producer	int	temp:src1,temp:src2,width:width	dest = signed src1 / src2 truncated toward zero; divisor zero is UB
+MOD	producer	int	temp:src1,temp:src2,width:width	dest = signed src1 % src2 (sign of dividend); divisor zero is UB
+NEG	producer	int	temp:src1,width:width	dest = -src1, canonicalized to width
+AND	producer	int	temp:src1,temp:src2,width:width	dest = src1 & src2, canonicalized to width
+OR	producer	int	temp:src1,temp:src2,width:width	dest = src1 | src2, canonicalized to width
+XOR	producer	int	temp:src1,temp:src2,width:width	dest = src1 ^ src2, canonicalized to width
+NOT	producer	int	temp:src1,width:width	dest = ~src1, canonicalized to width
+SHL	producer	int	temp:src1,temp:src2,width:width	dest = src1 << (src2 & 63), canonicalized to width
+SHR	producer	int	temp:src1,temp:src2,width:width	dest = logical src1 >> (src2 & 63), canonicalized to width
+SAR	producer	int	temp:src1,temp:src2,width:width	dest = arithmetic src1 >> (src2 & 63), canonicalized to width
+CMP	producer	none	temp:src1,temp:src2,width:width	set comparison flags from src1 - src2 for the next COND_SET
+CMP_ZERO	producer	none	temp:src1,width:width	set comparison flags from src1 - 0 for the next COND_SET
+COND_SET	producer	int	cc:cond	dest = 1 if flags satisfy cc (lt/le/gt/ge/eq/ne, signed), else 0
+SEXT8	producer	int	temp:src1	dest = sign-extend low 8 bits of src1
+SEXT16	producer	int	temp:src1	dest = sign-extend low 16 bits of src1
+SEXT32	producer	int	temp:src1	dest = sign-extend low 32 bits of src1
+ZEXT8	producer	int	temp:src1	dest = zero-extend low 8 bits of src1
+ZEXT16	producer	int	temp:src1	dest = zero-extend low 16 bits of src1
+ZEXT32	producer	int	temp:src1	dest = zero-extend low 32 bits of src1
+DEREF	producer	int	temp:src1	dest = load 64-bit word at address src1
+LOAD_BYTE	producer	int	temp:src1	dest = zero-extended byte load at address src1
+LOAD_16	producer	int	temp:src1	dest = zero-extended 16-bit load at address src1
+LOAD_32	producer	int	temp:src1	dest = zero-extended 32-bit load at address src1
+STORE_BYTE	producer	none	temp:src1,temp:src2	store low byte of src2 at address src1
+STORE_16	producer	none	temp:src1,temp:src2	store low 16 bits of src2 at address src1
+STORE_32	producer	none	temp:src1,temp:src2	store low 32 bits of src2 at address src1
+STORE_64	producer	none	temp:src1,temp:src2	store 64-bit src2 at address src1
+LABEL	producer	none	label:label	define branch target label in this function
+JMP	producer	none	label:label	unconditional branch to label
+JE	producer	none	temp:src1,label:label	branch to label if src1 == 0
+JNE	producer	none	temp:src1,label:label	branch to label if src1 != 0
+CALL	producer	int	symbol:imm,callargs:imm	dest = call named function; argument temps in callargs, classes from the declared signature; dest omitted for void callees
+CALL_ARG	internal	none	temp:src1,imm:imm	one call argument in the stream before CALL (loader-synthesized from callargs)
+RET	producer	none	temp:ret	return src1 (or nothing for void); loader synthesizes the return convention
+DEAD	producer	none	-	liveness hint: no value is live across this point
+PARAM_SAVE_INT	internal	none	imm:imm	save integer parameter imm into its frame slot (loader frame model)
+PARAM_SAVE_FP	internal	none	imm:imm	save FP parameter imm into its frame slot (loader frame model)
+PARAM_LOAD	internal	int	imm:imm	dest = parameter imm from its frame slot (loader frame model)
+FMOV_IMM	producer	fp	fimm:imm	dest = double immediate (exact bit pattern in text form)
+FMOV	producer	fp	temp:src1	dest = src1 (FP temp copy)
+FLOAD	internal	fp	imm:imm	dest = load double from frame slot at imm offset (loader frame model)
+FSTORE	internal	none	temp:src1,imm:imm	store double src1 to frame slot at imm offset (loader frame model)
+FADD	producer	fp	temp:src1,temp:src2	dest = src1 + src2 (binary64; binary32 values carried rounded)
+FSUB	producer	fp	temp:src1,temp:src2	dest = src1 - src2
+FMUL	producer	fp	temp:src1,temp:src2	dest = src1 * src2
+FDIV	producer	fp	temp:src1,temp:src2	dest = src1 / src2
+CVTTSD2SI	producer	int	temp:src1	dest = truncate double src1 to signed 64-bit integer
+CVTSI2SD	producer	fp	temp:src1	dest = convert signed 64-bit integer src1 to double
+VLOADSS	producer	fp	temp:src1	dest = load binary32 at address src1, widened to double
+VLOADSD	producer	fp	temp:src1	dest = load binary64 at address src1
+VSTORESS	producer	none	temp:src1,temp:src2	store src2 rounded to binary32 at address src1
+VSTORESD	producer	none	temp:src1,temp:src2	store binary64 src2 at address src1
+CVTSS2SD	producer	fp	temp:src1	dest = widen binary32 value in src1 to double
+CVTSD2SS	producer	fp	temp:src1	dest = round double src1 to binary32 precision
+CVTTSD2SS	producer	fp	temp:src1	dest = round double src1 to binary32 precision (truncating form)

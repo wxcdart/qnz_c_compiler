@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 630: M1 slice 1, textual IR spec and hosted-op registry. `docs/ir_text_format.md` specifies the `zir 1.0` module/function/globals model with loader-synthesized frame/parameter/return conventions (producer text never names frame offsets), reserved `!noalias`/`!drop`/`!loc` metadata, and major-reject/minor-additive versioning. `tools/verify/hosted_ir_registry.tsv` gives all 68 HOSTED_V1 ops exposure (59 producer / 9 loader-internal), dest class, operand kinds, and semantics; `hosted_ir_registry_check.py` keeps it equal to the hosted list and sig-consistent, wired into `make test-opcode-table` and CI. Spec only: no loader, printer, or backend entry yet.
 - Sprint 629: emit RV32 symbolic data references as `.long` in `-S` output, matching raw `R_RISCV_32` relocations and preserving adjacent fields. Keep integer label-difference widths unchanged. Split-TU GNU regression: `test/abi_interop/riscv32/data_reloc/`.
 - Sprint 628: pass explicit `-nostdlib` requests through the generated RV32 musl wrapper as ELF32, so the freestanding QEMU probe builds in CI. Ordinary musl C compilation and startup files are unchanged.
 
