@@ -1539,7 +1539,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * used for the finalization wraps.
              * (previously the `(` after the `*` star was never handled and
              * the member loop spun forever on it). The declarator is
-             * consumed here; the member is a plain 8-byte pointer. */
+             * consumed here; the member uses the target pointer layout. */
             /* Sprint 531: `int (*fp[2])(void)` dims sit in-group. */
             size_t fnptr_dims[8] = {0};
             int fnptr_ndims = 0;
@@ -1646,7 +1646,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     }
                 }
                 is_ptr = true;
-                base_size = ptr_array_type.tag == TYPE_PTR ? ptr_array_type.size : 8;
+                base_size = ptr_array_type.tag == TYPE_PTR ? ptr_array_type.size
+                            : (size_t)zc_target_ptr_size(c);
                 base_align = base_size;
                 effective_align = member_align > base_align ? member_align : base_align;
                 if (c->default_pack > 0 && effective_align > (size_t)c->default_pack) effective_align = (size_t)c->default_pack;

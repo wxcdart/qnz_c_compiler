@@ -32,6 +32,16 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
 
    - **Bit-field layout (Sprint 450, `parser/decl_struct.c` `zc_bitfield_place`)**: gcc bit-position model — fields pack at the next free bit and move only to avoid straddling a boundary of their declared type; packed structs and any `#pragma pack` drop the straddle rule; zero-width fields align to the declared-type boundary; unnamed bit-fields contribute struct alignment on ARM targets only (x86/RISC-V: no). Access (`ir/lowering/bitfield.c`): a 64-bit container on a 32-bit target is a GPR64 pair end-to-end in the RMW; a field of at most 64 bits crossing the 64-bit boundary (packed) uses byte-window access touching only its own bytes.
 
+## Function pointer member layout
+
+Direct function pointer members such as `int (*call)(int)` occupy one
+target-width pointer, as do typedef-based members. Member arrays such
+as `int (*call[2])(int)` use that width per element. AArch32 and RV32
+therefore put the next 32-bit member at byte 4 for a single pointer,
+not byte 8. Struct and union layout still honor member alignment and
+packing. Sprint 621 verifies both emitters without data relocations and
+uses mixed GCC/ZeroCC objects to check initialized members.
+
 ## Pointer-to-array members
 
 A parenthesized member declarator with an outer array suffix, such as
