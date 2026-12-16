@@ -660,10 +660,14 @@ class Gen:
         vaty = arr_ty(TY_INT, None)
         env[vn] = vaty
         stmts.append(("decl", vn, vaty, ("id", nv, TY_INT)))
-        for i in range(vdim):
+        slots = [("sub", ("id", vn, vaty), ("lit", TY_INT, i))
+                 for i in range(vdim)]
+        # The model starts arrays at zero. Match that in emitted C before
+        # random RHS expressions can read this or a later VLA element.
+        stmts.extend(("assign", slot, ("lit", TY_INT, 0)) for slot in slots)
+        for slot in slots:
             e, _ = self.gen_expr(env, allow_call=False)
-            stmts.append(("assign", ("sub", ("id", vn, vaty),
-                                     ("lit", TY_INT, i)), e))
+            stmts.append(("assign", slot, e))
         # struct local + member read
         if self.structs and self.rng.random() < 0.7:
             nm = "S0"

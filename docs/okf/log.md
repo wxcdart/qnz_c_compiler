@@ -22,6 +22,9 @@ status: active
 
 This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.md).
 
+## 2026-12-16: Sprint 605 fuzz VLA initialization
+- Emit zero stores to each VLA element before any random initializer can read it, matching the model. Regression checks seed 20261216107, whose first random initializer reads `va1[3]`. The random expressions and expected output are unchanged.
+
 ## 2026-12-16: Sprint 604 RV32 small aggregate pass-through
 - Gate frameless parameter promotion on the RV32 one-GPR aggregate size limit. The existing frame path preserves both words of a 5-8 byte aggregate. Mixed GCC regression covers the two-word pass-through, its five-byte lower edge, and a one-word control. RV32 struct replay seed 20261216000 passes all 40 cases.
 
