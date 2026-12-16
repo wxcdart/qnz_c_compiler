@@ -53,6 +53,7 @@
 #include "zero_cc/opt/opt_branchless.h"
 #include "zero_cc/opt/opt_copy_prop.h"
 #include "zero_cc/opt/opt_extend.h"
+#include "zero_cc/opt/opt_row_base.h"
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/ir/ir.h"
@@ -361,6 +362,10 @@ void opt_run_passes(ZeroCCCompiler *c) {
         .scratch = scratch
     };
     opt_run_passes_ctx(&ctx);
+    if (ctx.level >= OPT_LEVEL_O2 && !opt_pass_skipped("row_base")) {
+        opt_hoist_static_row_base(c);
+        if (ir_verify_enabled()) ir_verify(c, "row_base");
+    }
     if (scratch) arena_destroy(scratch);
 }
 void opt_shutdown(void) { g_opt_level = OPT_LEVEL_NONE; }

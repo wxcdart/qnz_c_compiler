@@ -17,6 +17,9 @@ status: active
 ## 2026-12-16: Sprint 643 loop-peel counter identity
 - Reject packed scratch reloads and unproven advances before peeling. The nested-loop regression now sums each row once at O3; direct IR checks verify that proven register-carried +1 loops still peel with the existing initial trip check.
 
+## 2026-12-16: Sprint 642 scalar matmul row base
+- Hoist a proven static double array row base into an inner loop preheader on x86-64 at O2/O3. Match the same-block address chain and leave memory, floating-point and loop behavior in place. Cover an executing row load, an empty inner trip, side entry, varying row indexes and register pressure.
+
 ## 2026-12-16: Sprint 632 static PIE with no relocations
 - The linker selects a startup branch that skips the empty relocation table, then restores RX protection before calling `main`. The own-linker gate verifies empty and non-empty no-runtime images.
 
