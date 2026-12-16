@@ -188,7 +188,7 @@ static const OptPass g_opt_passes[] = {
       "declared: first iteration peeled before fusion pairs the remainder loops" },
     { "loop_fusion", opt_pass_loop_fusion, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_fusion_before,
       "declared: fusion precedes collapse (Sprint 490)" },
-    { "loop_collapse", opt_pass_loop_collapse, 1, 67, OPT_LEVEL_O3, 0, 0, 0, NULL, loop_collapse_before,
+    { "loop_collapse", opt_pass_loop_collapse, 1, 67, OPT_LEVEL_O2, 0, 0, 0, NULL, loop_collapse_before,
       "declared: collapse precedes auto-vectorization (Sprint 490)" },
     /* Sprint 488/599 ordering contracts: the -O2/-O3 vectorizers must see the
      * unpromoted IR shape (Sprint 469), so they must precede

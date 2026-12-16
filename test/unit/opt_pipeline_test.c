@@ -184,11 +184,11 @@ int main(void) {
     opt_pipeline_build(OPT_LEVEL_O1, ISA_X86_64, &o1);
     opt_pipeline_build(OPT_LEVEL_O2, ISA_X86_64, &o2);
     opt_pipeline_build(OPT_LEVEL_O3, ISA_X86_64, &o3);
-    if (o1.count != 9 || o2.count != 18 || o3.count != 27) {
-        printf("  FAIL built-in pass counts O1=%zu O2=%zu O3=%zu, want 9/18/27\n", o1.count, o2.count, o3.count);
+    if (o1.count != 9 || o2.count != 19 || o3.count != 27) {
+        printf("  FAIL built-in pass counts O1=%zu O2=%zu O3=%zu, want 9/19/27\n", o1.count, o2.count, o3.count);
         failures++;
     } else {
-        printf("  ok built-in pass counts 9/18/27\n");
+        printf("  ok built-in pass counts 9/19/27 (Sprint 624: loop_collapse at -O2)\n");
     }
     if (strcmp(o3.passes[0]->name, "constant_fold") != 0 || strcmp(o3.passes[o3.count - 1]->name, "loop_unroll") != 0) {
         printf("  FAIL built-in order\n"); failures++;

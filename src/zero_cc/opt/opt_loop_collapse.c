@@ -1,6 +1,8 @@
 /* PASS: loop_collapse   FILE: src/zero_cc/opt/opt_loop_collapse.c
- * Collapses a perfectly nested pair of countable loops into one flat loop so
- * the vectorizer sees one long trip count. Runs at -O3, before auto_vectorize.
+ * Collapses perfectly nested countable loops into one flat loop so
+ * the vectorizer sees one long trip count. Runs at -O2/-O3, before
+ * auto_vectorize, iterating so sibling and triple nests all flatten
+ * before the run-once vectorizer (Sprint 624).
  * REQUIRES:   cfg_build() succeeds with at least 2 loops (first 32 examined);
  *             both loops have a header label, a backedge JMP to it, an exit
  *             jump within 10 instructions of the header, a CMP against a
@@ -10,11 +12,14 @@
  *             in 1..0x7FFFFFFF; the inner body has an index MUL by the inner
  *             bound feeding the outer counter.
  * PRESERVES:  edits in place: the outer bound becomes N*M, inner init, header,
- *             test, step, backedge and exit label are marked OP_NOP. Only one
- *             pair is collapsed per call.
+ *             test, step, backedge and exit label are marked OP_NOP.
  * REFUSES:    functions with setjmp; non-unit steps (a vectorized inner loop
- *             steps by the vector width); jumps or calls in the inner body or
- *             between the loops other than exit/continue labels.
+ *             steps by the vector width); calls or non-internal jumps in the
+ *             inner body (forward diamonds wholly inside the body, e.g. the
+ *             float sNaN canonicalization, are fine: they stay internal to
+ *             the flat loop); counter final values read after the outer loop
+ *             or counter slots address-taken (the flat counter ends at N*M
+ *             and the inner counter is never maintained, Sprint 624).
  * ASSUMES:    runs after loop_fusion and before auto_vectorize in the pass table.
  * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
  */
@@ -219,11 +224,14 @@ typedef struct {
     int mul_idx;
     int add_idx;
     uint32_t m_const_temp;
+    uint32_t add_src_temp; /* mul dest, or offset-add dest (Sprint 624) */
 } IndexMatch;
 
 static bool is_counter_reg(ZeroCCCompiler *c, int from_idx, int start_idx, uint32_t t,
                             int counter_slot, uint32_t var_temp) {
-    if (t == var_temp) return true;
+    /* Temp ids are recycled: the header counter temp may since have been
+     * redefined as a constant (400 + i*5 matched as mul + inner counter,
+     * Sprint 624). Trust the id only if no nearer definition intervenes. */
     for (int k = from_idx - 1; k >= start_idx && k >= from_idx - 8; k--) {
         Instr *ins = ir_get(c, k);
         if (!ins) continue;
@@ -237,7 +245,7 @@ static bool is_counter_reg(ZeroCCCompiler *c, int from_idx, int start_idx, uint3
             return false;
         }
     }
-    return false;
+    return t == var_temp;
 }
 
 static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, NestedLoopCandidate *in) {
@@ -272,11 +280,60 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
         return false;
     }
 
-    /* Verify inner loop body has no branches or calls */
+    /* Verify inner loop body has no calls and no jumps leaving the body.
+     * Forward jumps to a label inside the body (conditional diamonds, e.g.
+     * float sNaN canonicalization on every load) stay internal to the flat
+     * loop and are admitted (Sprint 624: they blocked every float nest).
+     * A jump to the inner header/exit/continue, or any backward jump,
+     * would change iteration semantics once the inner loop is gone. */
     for (int i = in->test_idx + 1; i < in->step_start_idx; i++) {
         Instr *ins = ir_get(c, i);
-        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
-        if (is_jump_or_call(ins->op)) return false;
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD || ins->op == OP_LABEL) continue;
+        if (!is_jump_or_call(ins->op)) continue;
+        if (ins->op == OP_JMP || ins->op == OP_JE || ins->op == OP_JNE ||
+            ins->op == OP_JL || ins->op == OP_JLE || ins->op == OP_JG ||
+            ins->op == OP_JCOND) {
+            int tgt = find_label_index(c, (int)ins->label_idx);
+            if (tgt > i && tgt < in->step_start_idx) continue;
+        }
+        return false;
+    }
+
+    /* Final-value legality (Sprint 624): after the collapse the outer
+     * counter ends at N*M (not N) and the inner counter slot is never
+     * maintained, so reading either counter after the outer loop would
+     * observe a wrong value (probe: `for(i..)for(j..)` then printing i,j
+     * gave 192,0 instead of 64,3 at -O3). Refuse when a counter slot is
+     * loaded after the outer backedge before being overwritten, when a
+     * register counter temp is used there before redefinition, or when
+     * either counter slot's address is taken anywhere. */
+    {
+        int slots[2] = {out->counter_slot, in->counter_slot};
+        uint32_t vars[2] = {out->var_temp, in->var_temp};
+        bool slot_dead[2] = {slots[0] == 0, slots[1] == 0};
+        bool var_dead[2] = {slots[0] != 0, slots[1] != 0};
+        int total = (int)ir_get_count(c);
+        for (int i = 0; i < total; i++) {
+            Instr *ins = ir_get(c, i);
+            if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+            for (int q = 0; q < 2; q++) {
+                if (slots[q] != 0 && ins->op == OP_LEA && (int)ins->imm64 == slots[q])
+                    return false;
+            }
+            if (i <= out->backedge_idx) continue;
+            for (int q = 0; q < 2; q++) {
+                if (!slot_dead[q]) {
+                    if (ins->op == OP_MOV_MEM && ins->imm == slots[q]) slot_dead[q] = true;
+                    else if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE &&
+                             ins->imm == slots[q]) return false;
+                }
+                if (!var_dead[q] && vars[q] != TEMP_NONE) {
+                    if (ins->temp_dest == vars[q]) var_dead[q] = true;
+                    else if (ins->temp_src1 == vars[q] || ins->temp_src2 == vars[q])
+                        return false;
+                }
+            }
+        }
     }
 
     /* Check product bound fits within signed 32-bit int */
@@ -286,6 +343,8 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
     /* Scan inner loop body for 2D index calculations:
      *   t_mul = out_var * M
      *   t_idx = t_mul + in_var  (or in_var + t_mul)
+     *   t_idx = (C + t_mul) + in_var  (constant-offset base, Sprint 624:
+     *           the C + t_mul add survives as C + flat after the rewrite)
      */
     int match_count = 0;
     IndexMatch matches[16];
@@ -293,53 +352,74 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
     for (int i = in->test_idx + 1; i < in->step_start_idx; i++) {
         Instr *ins = ir_get(c, i);
         if (!ins || ins->op != OP_ADD) continue;
-
         uint32_t s1 = ins->temp_src1;
         uint32_t s2 = ins->temp_src2;
-
-        /* Look for preceding MUL that produces s1 or s2 */
-        for (int k = i - 1; k >= in->test_idx && k >= i - 16; k--) {
-            Instr *d = ir_get(c, k);
-            if (!d || d->op != OP_MUL) continue;
-            if (d->temp_dest == s1 || d->temp_dest == s2) {
-                /* Check if the other operand of ADD is the inner loop counter */
-                uint32_t other_add_op = (d->temp_dest == s1) ? s2 : s1;
-                if (!is_counter_reg(c, i, in->test_idx, other_add_op, in->counter_slot, in->var_temp)) {
-                    continue;
+        /* Candidate MUL producers: direct operand, or operand of a
+         * constant-offset ADD feeding this ADD. */
+        for (int layer = 0; layer < 2 && match_count < 16; layer++) {
+            bool matched = false;
+            for (int k = i - 1; k >= in->test_idx && k >= i - 24 && !matched; k--) {
+                Instr *d = ir_get(c, k);
+                if (!d || d->op != OP_MUL) continue;
+                uint32_t other_add_op = TEMP_NONE;
+                uint32_t add_src_temp = d->temp_dest;
+                if (layer == 0) {
+                    if (d->temp_dest == s1) other_add_op = s2;
+                    else if (d->temp_dest == s2) other_add_op = s1;
+                    else continue;
+                } else {
+                    /* ins = (C + mul) + in_var: find the offset ADD. */
+                    uint32_t off_op = TEMP_NONE;
+                    if (is_counter_reg(c, i, in->test_idx, s1, in->counter_slot, in->var_temp)) off_op = s2;
+                    else if (is_counter_reg(c, i, in->test_idx, s2, in->counter_slot, in->var_temp)) off_op = s1;
+                    else continue;
+                    bool off_ok = false;
+                    for (int a3 = i - 1; a3 >= in->test_idx && a3 >= i - 24; a3--) {
+                        Instr *ad = ir_get(c, a3);
+                        if (!ad || ad->temp_dest != off_op) continue;
+                        if (ad->op == OP_ADD &&
+                            (ad->temp_src1 == d->temp_dest || ad->temp_src2 == d->temp_dest)) {
+                            uint32_t c_op = (ad->temp_src1 == d->temp_dest) ? ad->temp_src2 : ad->temp_src1;
+                            for (int m = a3 - 1; m >= in->test_idx && m >= a3 - 8; m--) {
+                                Instr *mi = ir_get(c, m);
+                                if (mi && mi->op == OP_MOV_IMM && mi->temp_dest == c_op) off_ok = true;
+                            }
+                        }
+                        break;
+                    }
+                    if (!off_ok) continue;
+                    other_add_op = (off_op == s1) ? s2 : s1;
+                    add_src_temp = off_op;
                 }
-
-                /* Check if one operand of MUL is constant in->bound_const */
+                if (!is_counter_reg(c, i, in->test_idx, other_add_op, in->counter_slot, in->var_temp))
+                    continue;
                 uint32_t m1 = d->temp_src1;
                 uint32_t m2 = d->temp_src2;
                 uint32_t const_temp = TEMP_NONE;
-
                 for (int m = k - 1; m >= in->test_idx && m >= k - 8; m--) {
                     Instr *mi = ir_get(c, m);
                     if (mi && mi->op == OP_MOV_IMM && (mi->temp_dest == m1 || mi->temp_dest == m2)) {
                         int64_t mval = mi->imm64 ? mi->imm64 : mi->imm;
-                        if (mval == in->bound_const) {
-                            const_temp = mi->temp_dest;
-                            break;
-                        }
+                        if (mval == in->bound_const) { const_temp = mi->temp_dest; break; }
                     }
                 }
-
                 if (const_temp == TEMP_NONE) continue;
-
-                /* Check if the other operand of MUL is the outer loop counter */
                 uint32_t other_mul_op = (m1 == const_temp) ? m2 : m1;
-                if (!is_counter_reg(c, k, in->test_idx, other_mul_op, out->counter_slot, out->var_temp)) {
+                if (!is_counter_reg(c, k, in->test_idx, other_mul_op, out->counter_slot, out->var_temp))
                     continue;
-                }
-
-                if (match_count < 16) {
-                    matches[match_count].mul_idx = k;
-                    matches[match_count].add_idx = i;
-                    matches[match_count].m_const_temp = const_temp;
-                    match_count++;
-                    break;
-                }
+                /* Avoid recording the same MUL twice (direct + offset). */
+                bool dup = false;
+                for (int a2 = 0; a2 < match_count; a2++)
+                    if (matches[a2].mul_idx == k && matches[a2].add_idx == i) dup = true;
+                if (dup) { matched = true; break; }
+                matches[match_count].mul_idx = k;
+                matches[match_count].add_idx = i;
+                matches[match_count].m_const_temp = const_temp;
+                matches[match_count].add_src_temp = add_src_temp;
+                match_count++;
+                matched = true;
             }
+            if (matched) break;
         }
     }
 
@@ -419,7 +499,7 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
         m_ins->temp_src2 = TEMP_NONE;
 
         a_ins->op = OP_MOV_REG;
-        a_ins->temp_src1 = m_ins->temp_dest;
+        a_ins->temp_src1 = matches[a].add_src_temp;
         a_ins->temp_src2 = TEMP_NONE;
     }
 
@@ -450,41 +530,44 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
 
 void opt_loop_collapse(ZeroCCCompiler *c) {
     if (!c || c->lowering.has_setjmp) return;
-    if (!cfg_build(c)) return;
-
-    ZeroCCCFG *cfg = &c->ir.cfg;
-    if (cfg->loop_count < 2) return;
-
-    NestedLoopCandidate candidates[32];
-    int cand_count = 0;
-
-    int nloops = cfg->loop_count > 32 ? 32 : cfg->loop_count;
-    for (int l = 0; l < nloops; l++) {
-        int h = cfg->loops[l].header;
-        int u = cfg->loops[l].backedge_from;
-        if (h < 0 || h >= cfg->block_count || u < 0 || u >= cfg->block_count) continue;
-
-        int start = (int)cfg->blocks[h].start;
-        int end = (int)cfg->blocks[u].end - 1;
-
-        NestedLoopCandidate cand;
-        if (analyze_candidate_loop(c, start, end, &cand)) {
-            candidates[cand_count++] = cand;
+    /* Iterate (Sprint 624): sibling nests and triple nests flatten one
+     * pair at a time, all before the run-once vectorizer in the same
+     * round; previously only the first pair collapsed and later pairs
+     * flattened in a fixpoint round the vectorizer never revisited.
+     * Each collapse NOPs an inner header, so progress is guaranteed;
+     * the cap only bounds pathological candidate counts. */
+    for (int iter = 0; iter < 16; iter++) {
+        if (!cfg_build(c)) return;
+        ZeroCCCFG *cfg = &c->ir.cfg;
+        if (cfg->loop_count < 2) return;
+        NestedLoopCandidate candidates[32];
+        int cand_count = 0;
+        int nloops = cfg->loop_count > 32 ? 32 : cfg->loop_count;
+        for (int l = 0; l < nloops; l++) {
+            int h = cfg->loops[l].header;
+            int u = cfg->loops[l].backedge_from;
+            if (h < 0 || h >= cfg->block_count || u < 0 || u >= cfg->block_count) continue;
+            int start = (int)cfg->blocks[h].start;
+            int end = (int)cfg->blocks[u].end - 1;
+            NestedLoopCandidate cand;
+            if (analyze_candidate_loop(c, start, end, &cand)) {
+                candidates[cand_count++] = cand;
+            }
         }
-    }
-
-    if (cand_count < 2) return;
-
-    /* Search for nested pairs */
-    for (int i = 0; i < cand_count; i++) {
-        for (int j = 0; j < cand_count; j++) {
-            if (i == j) continue;
-            if (candidates[i].start_idx < candidates[j].start_idx &&
-                candidates[j].backedge_idx < candidates[i].backedge_idx) {
-                if (try_collapse_pair(c, &candidates[i], &candidates[j])) {
-                    return;
+        if (cand_count < 2) return;
+        bool collapsed = false;
+        for (int i = 0; i < cand_count && !collapsed; i++) {
+            for (int j = 0; j < cand_count; j++) {
+                if (i == j) continue;
+                if (candidates[i].start_idx < candidates[j].start_idx &&
+                    candidates[j].backedge_idx < candidates[i].backedge_idx) {
+                    if (try_collapse_pair(c, &candidates[i], &candidates[j])) {
+                        collapsed = true;
+                        break;
+                    }
                 }
             }
         }
+        if (!collapsed) return;
     }
 }

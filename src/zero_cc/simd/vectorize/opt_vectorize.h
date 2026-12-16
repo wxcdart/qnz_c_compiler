@@ -77,6 +77,7 @@ typedef struct {
     bool has_mixed_width;      /* Sprint 619: narrow (8/16-bit) accesses with 32-bit compute */
     int narrow_esz;            /* Sprint 619: narrow element size when has_mixed_width */
     int cond_diamond_count;    /* Number of detected conditional diamonds */
+    int64_t known_trip;        /* Sprint 624: constant trip count, 0 if runtime */
 } VectorizationInfo;
 
 /* SVE cost model: the vector length is unknown at compile time but at least 128 bits, so a
@@ -94,6 +95,24 @@ static inline bool zc_vec_cheap_trip_ok(bool cheap, int64_t trip, int width) {
 }
 static inline bool zc_scalable_cheap_trip_ok(bool cheap, int64_t trip, int esz) {
     return !cheap || trip > 32 / esz;
+}
+
+/* Sprint 624 cross-ISA cost model: minimum whole emitted-width iterations
+ * for a known-trip loop, by expense class. The early cheap guard keys on
+ * the provisional (possibly AVX-widened) width, but reduction/strided/
+ * indexed/cond/mixed loops emit at 128 bits, so the deciding check runs
+ * late against the emitted width. Gather/indexed lane assembly showed no
+ * win at 8 widths on x86-64 (bench624: gather32 vector ~= scalar) and is
+ * worse on NEON lane inserts; reduction exit (hadd + setup) showed no
+ * win at 4 widths; mixed-width lane widen/narrow costs per iteration.
+ * Plain and strided loops win big even at 2 widths (stride8 8x). */
+static inline int zc_vec_min_iters(bool cheap, bool indexed, bool reduction,
+                                   bool mixed, bool cond) {
+    if (indexed) return 16;
+    if (reduction) return cheap ? 8 : 4;
+    if (mixed) return cheap ? 4 : 2;
+    if (cond) return cheap ? 2 : 1;
+    return cheap ? 2 : 1;
 }
 
 /* Instructions inserted ahead of a loop body also move the recorded reduction indices. */

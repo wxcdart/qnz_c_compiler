@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-16T14:39:31Z
+timestamp: 2026-12-16T17:53:02Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3084,3 +3084,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-16 — Updated `optimization-passes.md`
 - Sprint 616 store-constant and diamond splats: zero-load fill loops and diamond in-body constants vectorize on fixed-width targets. Regression test/isa_qemu/80_vec_store_const.c.
 - Sprint 619 mixed widths + integer div/mod + strided regression: OP_V128_LOAD_WIDEN/STORE_NARROW and OP_RVV_VREM (opcodes 520->523); narrow-store remainder clone refused (promotion forwarding hazard). Regression test/isa_qemu/83_vec_mixed_divmod_stride.c.
+
+## 2026-12-16 — Updated `optimization-passes.md`
+- Sprint 624 outer-loop collapse and vectorizer cost model

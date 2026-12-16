@@ -642,6 +642,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                 }
                 if (!nested && known_zero_init && !c1 && cs->cond == CC_LT && !cm->cond)
                     byte_idiom_trip = trip;
+                if (trip > 0) vinfo->known_trip = trip;
                 bool is_red = false;
                 int red_arr_load = -1, red_ld = -1, red_st = -1, red_ar = -1;
                 int32_t r_slot = 0x7fffffff;
@@ -687,7 +688,14 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                 (elem_size_pre == 2 ? (has_avx2 ? 16 : 8) : state->vector_width)));
                     int64_t v_trip = trip;
                     bool needs_peel = false;
-                    if (trip >= width && zc_vec_cheap_trip_ok(opt_get_level() == OPT_LEVEL_O2, trip, width)) {
+                    /* Sprint 624: cheap guard on the 128-bit width; loops
+                     * pinned to 128 bits at emission (cond/strided/etc.)
+                     * were over-refused on AVX targets, and the late
+                     * emitted-width cost check decides plain loops. */
+                    int cheap_width = width;
+                    int w128 = 16 / (elem_size_pre ? elem_size_pre : 4);
+                    if (cheap_width > w128) cheap_width = w128;
+                    if (trip >= width && zc_vec_cheap_trip_ok(opt_get_level() == OPT_LEVEL_O2, trip, cheap_width)) {
                         if ((trip % width) == 0) {
                             bound_ok = true;
                             v_trip = trip;
@@ -1307,6 +1315,19 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * provisional rt_width can exceed it (strided/cond/reduction loops are
      * pinned to 128 bits above), which left up to rt_width-1 scalar tail
      * iterations instead of vector_width-1. */
+    /* Sprint 624 late cost check against the emitted width. */
+    if (vinfo->known_trip > 0 && !vinfo->is_scalable && vinfo->vector_width > 0) {
+        int min_iters = zc_vec_min_iters(opt_get_level() == OPT_LEVEL_O2,
+                                         vinfo->has_indexed_access,
+                                         vinfo->is_reduction,
+                                         vinfo->has_mixed_width,
+                                         vinfo->has_cond_select);
+        if (vinfo->known_trip / vinfo->vector_width < min_iters) {
+            vinfo->is_vectorizable = false;
+            ZC_VEC_REFUSE("analysis: cost model: too few emitted-width iterations");
+            return;
+        }
+    }
     if (vinfo->rt_bound) vinfo->rt_width = vinfo->vector_width;
     state->loop_count++;
 }

@@ -8,6 +8,7 @@
 - Sprint 627: limit the ILP32 job's apt commands to signed Ubuntu sources so failures from unrelated runner feeds do not block the cross tests. Dependencies and gate coverage are unchanged.
 
 - Sprint 626: require an independently assembled QEMU smoke guest to print its known marker and exit zero before either cross differential sweep. Matching emulator startup failures can no longer count as matches or update the emitter baseline.
+- Sprint 624: outer-loop auto-vectorization and vectorizer cost model. Loop collapse runs at -O2/-O3, iterates sibling nests, admits float nests (inner sNaN diamonds) and constant-offset indices, and refuses when counter final values are read after the nest (previously miscompiled to N*M/0 at -O3). Known-trip cost checks now key on the emitted width with expense-class minimum iterations (gather 16, reduction 8/4, mixed 4/2 at -O2/-O3). Regression `test/isa_qemu/84_vec_outer_cost.c`.
 
 - Sprint 623: run the installed NEON package check offline in a pinned Python slim image, with the runner's static AArch64 QEMU staged beside the artifacts. No apt access inside the consumer; its unprivileged account, empty compiler PATH, and 16 checks are unchanged.
 
