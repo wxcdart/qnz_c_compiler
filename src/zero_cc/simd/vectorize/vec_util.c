@@ -373,6 +373,15 @@ bool get_indexed_info(ZeroCCCompiler *c, int start, int end, int pos,
  *   0  = loop-invariant (constant, or invariant pointer/base defined before loop)
  *   1  = affine loop index expression loop_var * S (*scale_out = S)
  *  <0  = not affine
+ *
+ * Sprint 671 (leading-dimension rows): a pure expression over invariant
+ * operands is invariant, so the row base of `a[i][j]` -- global/pointer
+ * plus `i * row_bytes`, or `i * ld` for a runtime leading dimension --
+ * classifies 0 and the inner access is unit-stride in `j`. The row term
+ * is recomputed per vector chunk from the same invariant inputs, exactly
+ * as the scalar loop recomputes it per element; a slot feeding it must
+ * therefore not be written inside the loop (checked at the OP_MOV leaf),
+ * or later elements of a chunk would see a stale row.
  */
 int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
                               const uint8_t *skip_mask, uint32_t t,
@@ -432,7 +441,19 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
                 *scale_out = 1;
                 return 1;
             }
-            return 0;  /* loop-invariant local pointer reload */
+            /* A non-counter slot reload is invariant only if the slot is
+             * not written in the loop: `for (j) { c[i][j] = ...; i++; }`
+             * changes row per element, and a vector chunk computed from
+             * the first row would store every lane there (Sprint 671).
+             * The same guard covers a pointer slot advanced in the body. */
+            if (s1 == TEMP_NONE) {
+                for (int k = start; k <= end; k++) {
+                    if (skip_mask && skip_mask[k - start]) continue;
+                    const Instr *w = ir_get(c, k);
+                    if (w && w->op == OP_MOV_MEM && w->imm == d->imm) return -1;
+                }
+            }
+            return 0;  /* loop-invariant local pointer/index reload */
         case OP_LEA:
             if (out_base) *out_base = (int32_t)d->imm64;
             if (have_base) *have_base = true;
@@ -440,16 +461,37 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
         case OP_MOV_IMM:
         case OP_LEA_RIP:
         case OP_MOV_GLOBAL:
+        case OP_PARAM_LOAD:
             return 0;
-        case OP_SHL: {
-            int64_t cval = 0;
-            if (!resolve_const(c, def_idx, s2, &cval)) return -1;
-            if (cval < 0 || cval > 30) return -1;
+        case OP_SEXT8: case OP_SEXT16: case OP_SEXT32:
+        case OP_ZEXT8: case OP_ZEXT16: case OP_ZEXT32: {
+            /* Copy-form extend (the in-place form is skipped by the def
+             * search): invariant stays invariant; an extended counter is
+             * still unit-scale. An extend of a scaled affine value can
+             * wrap at a width boundary inside a chunk, so refuse it. */
+            if (s1 == TEMP_NONE || s1 == t) return -1;
             int cls = classify_addr_temp(c, start, end, def_idx, skip_mask, s1,
                                          loop_var, counter_slot, depth + 1, &sc1,
                                          NULL, NULL);
-            if (cls == 1) { *scale_out = sc1 << (int)cval; return 1; }
             if (cls == 0) return 0;
+            if (cls == 1 && sc1 == 1) { *scale_out = 1; return 1; }
+            return -1;
+        }
+        case OP_SHL: {
+            int cls = classify_addr_temp(c, start, end, def_idx, skip_mask, s1,
+                                         loop_var, counter_slot, depth + 1, &sc1,
+                                         NULL, NULL);
+            if (cls == 0) {
+                /* Invariant shifted by an invariant amount (`i << k`). */
+                int cls2 = classify_addr_temp(c, start, end, def_idx, skip_mask, s2,
+                                              loop_var, counter_slot, depth + 1, &sc2,
+                                              NULL, NULL);
+                return (cls2 == 0) ? 0 : -1;
+            }
+            int64_t cval = 0;
+            if (!resolve_const(c, def_idx, s2, &cval)) return -1;
+            if (cval < 0 || cval > 30) return -1;
+            if (cls == 1) { *scale_out = sc1 << (int)cval; return 1; }
             return -1;
         }
         case OP_MUL: {
@@ -458,25 +500,53 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
             int64_t cval = 0;
             if (resolve_const(c, def_idx, s1, &cval)) { cs = cval; other = s2; }
             else if (resolve_const(c, def_idx, s2, &cval)) { cs = cval; other = s1; }
-            if (cs < 0 || cs > (1LL << 20) || other == TEMP_NONE) return -1;
-            int cls = classify_addr_temp(c, start, end, def_idx, skip_mask, other,
-                                         loop_var, counter_slot, depth + 1, &sc1,
-                                         NULL, NULL);
-            if (cls == 1) { *scale_out = sc1 * (int)cs; return 1; }
-            if (cls == 0) return 0;
-            return -1;
-        }
-        case OP_SUB: {
-            /* Sprint 606: stencil index `i - 1` (affine minus invariant). */
+            if (cs >= 0 && cs <= (1LL << 20) && other != TEMP_NONE) {
+                int cls = classify_addr_temp(c, start, end, def_idx, skip_mask, other,
+                                             loop_var, counter_slot, depth + 1, &sc1,
+                                             NULL, NULL);
+                if (cls == 1) { *scale_out = sc1 * (int)cs; return 1; }
+                if (cls == 0) return 0;
+                return -1;
+            }
+            /* Runtime leading dimension: `i * ld`, both invariant. An
+             * affine value times a runtime factor is a runtime stride,
+             * which the transform cannot emit, so only 0*0 is admitted. */
             int cls1 = classify_addr_temp(c, start, end, def_idx, skip_mask, s1,
                                           loop_var, counter_slot, depth + 1, &sc1,
-                                          out_base, have_base);
-            if (cls1 != 1) return -1;
-            if (s2 == TEMP_NONE) { *scale_out = sc1; return 1; }
+                                          NULL, NULL);
             int cls2 = classify_addr_temp(c, start, end, def_idx, skip_mask, s2,
                                           loop_var, counter_slot, depth + 1, &sc2,
                                           NULL, NULL);
-            if (cls2 == 0) { *scale_out = sc1; return 1; }
+            return (cls1 == 0 && cls2 == 0) ? 0 : -1;
+        }
+        case OP_AND:
+        case OP_OR:
+        case OP_XOR: {
+            /* Masked/wrapped row index (`a[i & 7][j]`): invariant only. */
+            int cls1 = classify_addr_temp(c, start, end, def_idx, skip_mask, s1,
+                                          loop_var, counter_slot, depth + 1, &sc1,
+                                          NULL, NULL);
+            int cls2 = classify_addr_temp(c, start, end, def_idx, skip_mask, s2,
+                                          loop_var, counter_slot, depth + 1, &sc2,
+                                          NULL, NULL);
+            return (cls1 == 0 && cls2 == 0) ? 0 : -1;
+        }
+        case OP_SUB: {
+            /* Sprint 606: stencil index `i - 1` (affine minus invariant).
+             * Sprint 671: invariant minus invariant is a row base too
+             * (`base - i * row_bytes` style offsets). */
+            int cls1 = classify_addr_temp(c, start, end, def_idx, skip_mask, s1,
+                                          loop_var, counter_slot, depth + 1, &sc1,
+                                          out_base, have_base);
+            if (s2 == TEMP_NONE) {
+                if (cls1 == 1) { *scale_out = sc1; return 1; }
+                return (cls1 == 0) ? 0 : -1;
+            }
+            int cls2 = classify_addr_temp(c, start, end, def_idx, skip_mask, s2,
+                                          loop_var, counter_slot, depth + 1, &sc2,
+                                          NULL, NULL);
+            if (cls1 == 1 && cls2 == 0) { *scale_out = sc1; return 1; }
+            if (cls1 == 0 && cls2 == 0) return 0;
             return -1;
         }
         case OP_ADD:
@@ -495,6 +565,10 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
                                           out_base, have_base);
             if (cls1 == 1 && cls2 == 0) { *scale_out = sc1; return 1; }
             if (cls2 == 1 && cls1 == 0) { *scale_out = sc2; return 1; }
+            /* Sprint 671: invariant + invariant is the row base itself
+             * (`A + i * 256`); refusing it kept every leading-dimension
+             * row loop scalar even though the access is unit-stride. */
+            if (cls1 == 0 && cls2 == 0) return 0;
             int b_t = -1, i_t = -1, sc_idx = 0;
             if (is_indexed_add(c, start, end, def_idx, skip_mask, loop_var, counter_slot, &b_t, &i_t, &sc_idx)) {
                 *scale_out = sc_idx;
@@ -505,6 +579,128 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
         default:
             return -1;
     }
+}
+
+/* ---- Sprint 671: invariant-part identity of an address expression ----
+ * The overlap check must tell `a[i][j]` from `a[i][j + 1]` and from
+ * `a[i + 1][j]` on the same base: the first pair is a shifted in-place
+ * access a vector chunk breaks, the second has an unknown row shift.
+ * This hashes the invariant part of the address tree (row base, leading
+ * dimension term) canonically -- slot/global/constant leaves, commutative
+ * operands sorted -- so syntactically equal row terms match across the
+ * load and the store even though each access recomputes them into fresh
+ * temps. A pure counter part contributes 0. Anything unrecognized sets
+ * *unknown; the caller treats that as no proven identity. */
+static uint64_t vec_inv_mix(uint64_t h, uint64_t v) {
+    h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    return h ? h : 1;
+}
+
+static uint64_t vec_inv_part_rec(ZeroCCCompiler *c, int start, int end, int pos,
+                                 const uint8_t *skip_mask, uint32_t t,
+                                 int loop_var, int32_t counter_slot,
+                                 int depth, bool *unknown) {
+    if (depth > 12 || t == TEMP_NONE) { *unknown = true; return 0; }
+    int scale = 0;
+    int cls = classify_addr_temp(c, start, end, pos, skip_mask, t,
+                                 loop_var, counter_slot, 0, &scale, NULL, NULL);
+    if (cls < 0 || cls == 2) { *unknown = true; return 0; }
+    int def_idx = find_def_backward_in_loop(c, start, pos, skip_mask, t);
+    if (def_idx < 0) {
+        if (loop_var >= 0 && (int)t == loop_var) return 0;  /* counter leaf */
+        if (t < 65536 && ir_is_constant((int)t))
+            return vec_inv_mix(0xC0ULL, (uint64_t)ir_get_constant((int)t));
+        if (temp_redefined_in_span(c, start, end, skip_mask, t)) {
+            *unknown = true;
+            return 0;
+        }
+        /* Hoisted invariant temp: identify by its pre-loop definition when
+         * visible, else by the shared temp id itself. */
+        int scan = (start > 256) ? (start - 256) : 0;
+        for (int k = start - 1; k >= scan; k--) {
+            const Instr *pre = ir_get(c, k);
+            if (!pre || is_inplace_ext_on(pre, t)) continue;
+            if (!instr_writes_temp(pre, t)) continue;
+            if (pre->op == OP_LEA) return vec_inv_mix(0x1EAULL, (uint64_t)pre->imm64);
+            if (pre->op == OP_MOV && pre->temp_src1 == TEMP_NONE)
+                return vec_inv_mix(0x5107ULL, (uint64_t)(int64_t)pre->imm);
+            if (pre->op == OP_MOV_GLOBAL) {
+                const char *sym = (const char *)(intptr_t)pre->imm64;
+                uint64_t h = 0x610BULL;
+                if (sym && (uintptr_t)sym > 0x10000)
+                    for (const char *p = sym; *p; p++) h = vec_inv_mix(h, (uint8_t)*p);
+                return h;
+            }
+            if (pre->op == OP_MOV_IMM) return vec_inv_mix(0xC0ULL, (uint64_t)pre->imm64);
+            if (pre->op == OP_PARAM_LOAD) return vec_inv_mix(0x9A9ULL, (uint64_t)(int64_t)pre->imm);
+            break;
+        }
+        return vec_inv_mix(0x7E99ULL, t);
+    }
+    const Instr *d = ir_get(c, def_idx);
+    uint32_t s1 = d->temp_src1;
+    uint32_t s2 = d->temp_src2;
+    switch (d->op) {
+        case OP_MOV_REG:
+            return vec_inv_part_rec(c, start, end, def_idx, skip_mask, s1,
+                                    loop_var, counter_slot, depth + 1, unknown);
+        case OP_MOV:
+            if (s1 == TEMP_NONE && d->imm == counter_slot) return 0;
+            return vec_inv_mix(0x5107ULL, (uint64_t)(int64_t)d->imm);
+        case OP_LEA:
+            return vec_inv_mix(0x1EAULL, (uint64_t)d->imm64);
+        case OP_LEA_RIP:
+            return vec_inv_mix(0x819ULL, (uint64_t)d->imm64);
+        case OP_MOV_IMM:
+            return vec_inv_mix(0xC0ULL, (uint64_t)d->imm64);
+        case OP_PARAM_LOAD:
+            return vec_inv_mix(0x9A9ULL, (uint64_t)(int64_t)d->imm);
+        case OP_MOV_GLOBAL: {
+            const char *sym = (const char *)(intptr_t)d->imm64;
+            uint64_t h = 0x610BULL;
+            if (sym && (uintptr_t)sym > 0x10000)
+                for (const char *p = sym; *p; p++) h = vec_inv_mix(h, (uint8_t)*p);
+            else
+                *unknown = true;
+            return h;
+        }
+        case OP_SEXT8: case OP_SEXT16: case OP_SEXT32:
+        case OP_ZEXT8: case OP_ZEXT16: case OP_ZEXT32: {
+            uint64_t a = vec_inv_part_rec(c, start, end, def_idx, skip_mask, s1,
+                                          loop_var, counter_slot, depth + 1, unknown);
+            return a ? vec_inv_mix(0xE57ULL + (uint64_t)d->op, a) : 0;
+        }
+        case OP_ADD: case OP_ADD_IMM: case OP_SUB: case OP_MUL:
+        case OP_AND: case OP_OR: case OP_XOR: case OP_SHL: {
+            uint32_t op1 = (s1 != TEMP_NONE) ? s1 : d->temp_dest;
+            uint64_t a = vec_inv_part_rec(c, start, end, def_idx, skip_mask, op1,
+                                          loop_var, counter_slot, depth + 1, unknown);
+            uint64_t b = 0;
+            if (s2 != TEMP_NONE)
+                b = vec_inv_part_rec(c, start, end, def_idx, skip_mask, s2,
+                                     loop_var, counter_slot, depth + 1, unknown);
+            else if (d->op == OP_ADD_IMM)
+                b = vec_inv_mix(0xC0ULL, (uint64_t)d->imm64);
+            if (!a && !b) return 0;  /* pure counter arithmetic */
+            bool comm = (d->op == OP_ADD || d->op == OP_MUL || d->op == OP_AND ||
+                         d->op == OP_OR || d->op == OP_XOR);
+            if (comm && a > b) { uint64_t tmp = a; a = b; b = tmp; }
+            return vec_inv_mix(vec_inv_mix(0xB10ULL + (uint64_t)d->op, a), b);
+        }
+        default:
+            *unknown = true;
+            return 0;
+    }
+}
+
+uint64_t vec_invariant_part_id(ZeroCCCompiler *c, int start, int end, int pos,
+                               const uint8_t *skip_mask, uint32_t t,
+                               int loop_var, int32_t counter_slot, bool *unknown) {
+    bool unk = false;
+    uint64_t id = vec_inv_part_rec(c, start, end, pos, skip_mask, t,
+                                   loop_var, counter_slot, 0, &unk);
+    if (unknown) *unknown = unk;
+    return unk ? 0 : id;
 }
 
 /*

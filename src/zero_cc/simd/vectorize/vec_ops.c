@@ -275,11 +275,20 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
         if (!is_const[0] && !is_const[1]) continue;
         /* Only consumers whose operands are all vector-chain values count
          * (this excludes address math on the induction variable and the
-         * loop test compare, whose counter operand is not a chain). */
+         * loop test compare, whose counter operand is not a chain).
+         * Sprint 671: an arithmetic/compare consumer must also be
+         * load-fed. A constant-by-constant operation is invariant
+         * scalar math -- the row term `3 * 256` of a constant-cloned
+         * `a[i][j]` reduction -- and splatting both operands let the
+         * transform vectorize it, so the scalar row offset feeding
+         * the address was never written. A store consumer may still
+         * be a pure constant fill (Sprint 616). */
+        vc.saw_load = false;
         bool chains = value_is_vec_chain(c, start, i, sk, srcs[0], 0, &vc);
         if (chains && nsrc == 2)
             chains = value_is_vec_chain(c, start, i, sk, srcs[1], 0, &vc);
         if (!chains) continue;
+        if (!is_store && !vc.saw_load) continue;
         for (int q = 0; q < 2; q++) {
             if (!is_const[q]) continue;
             const Instr *d = ir_get(c, cdef[q]);

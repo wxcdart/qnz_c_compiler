@@ -170,12 +170,18 @@ int detect_loop_diamonds(ZeroCCCompiler *c, int start, int end, int test_idx,
 /* Sprint 603: base identity of an indexed address, for the single-load
  * overlap check. kind: 0 unknown temp, 1 global/rodata, 2 stack array
  * (LEA slot: distinct slots are disjoint objects), 3 pointer slot
- * (same slot = same pointer; distinct slots prove nothing). */
+ * (same slot = same pointer; distinct slots prove nothing).
+ * Sprint 671: `inv` identifies the invariant part of the address (the
+ * row base of `a[i][j]`); on the same base, a different or unknown row
+ * term is a shifted access of unknown magnitude and refuses like a
+ * constant shift, while distinct objects stay disjoint regardless. */
 typedef struct {
     int kind;
     int64_t id;
     const char *name;
     int64_t off;
+    uint64_t inv;
+    bool inv_unknown;
 } VecBaseId;
 
 /* Constant byte offset inside an indexed operand: (i + 1) * esz, (i + 1) << 2. */
@@ -229,13 +235,16 @@ static int64_t vec_index_const_off(ZeroCCCompiler *c, int start, int pos,
     return 0;
 }
 
-static VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int pos,
-                                   const uint8_t *skip_mask, uint32_t addr,
-                                   int loop_var, int32_t counter_slot) {
-    VecBaseId r = { 0, (int64_t)addr, NULL, 0 };
+static VecBaseId vec_base_identity_rec(ZeroCCCompiler *c, int start, int end, int pos,
+                                       const uint8_t *skip_mask, uint32_t addr,
+                                       int loop_var, int32_t counter_slot, int depth) {
+    VecBaseId r = { 0, (int64_t)addr, NULL, 0, 0, false };
+    if (depth > 8) { r.inv_unknown = true; return r; }
+    r.inv = vec_invariant_part_id(c, start, end, pos, skip_mask, addr,
+                                  loop_var, counter_slot, &r.inv_unknown);
     uint32_t t = addr;
     int p = pos;
-    for (int depth = 0; depth < 16; depth++) {
+    for (int hop = 0; hop < 16; hop++) {
         int def = find_def_backward_in_loop(c, start, p, skip_mask, t);
         const Instr *d = NULL;
         if (def >= 0) {
@@ -256,7 +265,12 @@ static VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int po
         if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
             uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
                                 d->temp_src2 };
-            uint32_t next = TEMP_NONE;
+            /* Sprint 671: an invariant operand may itself be a row base
+             * (`A + i * 256`): the base carrier is whichever invariant
+             * operand resolves to a global/stack/pointer identity; a
+             * pure row term resolves to kind 0 and only contributes its
+             * constant offset. Two carriers prove nothing. */
+            VecBaseId carrier = { 0, 0, NULL, 0, 0, false };
             bool bad = false;
             for (int oi = 0; oi < 2; oi++) {
                 if (ops[oi] == TEMP_NONE) continue;
@@ -269,11 +283,21 @@ static VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int po
                     r.off += vec_index_const_off(c, start, def, skip_mask, ops[oi], 0);
                     continue;
                 }
-                if (next != TEMP_NONE) bad = true;
-                next = ops[oi];
+                if (cls != 0) { bad = true; continue; }
+                VecBaseId sub = vec_base_identity_rec(c, start, end, def, skip_mask,
+                                                      ops[oi], loop_var, counter_slot,
+                                                      depth + 1);
+                r.off += sub.off;
+                if (sub.kind != 0) {
+                    if (carrier.kind != 0) bad = true;
+                    else carrier = sub;
+                }
             }
-            if (bad || next == TEMP_NONE) { r.kind = 0; r.id = (int64_t)t; return r; }
-            t = next; p = def; continue;
+            if (bad || carrier.kind == 0) { r.kind = 0; r.id = (int64_t)t; return r; }
+            r.kind = carrier.kind;
+            r.id = carrier.id;
+            r.name = carrier.name;
+            return r;
         }
         if (d->op == OP_MOV_GLOBAL) {
             const char *sym = (const char *)(intptr_t)d->imm64;
@@ -291,19 +315,29 @@ static VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int po
     return r;
 }
 
-/* 0 unknown, 1 disjoint, 2 identical element, 3 same base shifted */
+static VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int pos,
+                                   const uint8_t *skip_mask, uint32_t addr,
+                                   int loop_var, int32_t counter_slot) {
+    return vec_base_identity_rec(c, start, end, pos, skip_mask, addr,
+                                 loop_var, counter_slot, 0);
+}
+
+/* 0 unknown, 1 disjoint, 2 identical element, 3 same base shifted.
+ * Sprint 671: on the same base, differing/unknown invariant row terms
+ * are a shift of unknown magnitude (3), never identical. */
 static int vec_base_relation(VecBaseId a, VecBaseId b) {
+    bool same_row = !a.inv_unknown && !b.inv_unknown && a.inv == b.inv;
     if (a.kind == 1 && b.kind == 1 && a.name && b.name) {
         if (strcmp(a.name, b.name) != 0) return 1;
-        return (a.off == b.off) ? 2 : 3;
+        return (same_row && a.off == b.off) ? 2 : 3;
     }
     if (a.kind == 2 && b.kind == 2) {
         if (a.id != b.id) return 1;
-        return (a.off == b.off) ? 2 : 3;
+        return (same_row && a.off == b.off) ? 2 : 3;
     }
     if (a.kind == b.kind && a.kind != 0 && a.id == b.id)
-        return (a.off == b.off) ? 2 : 3;
-    if (a.kind == 0 && b.kind == 0 && a.id == b.id && a.off == b.off) return 2;
+        return (same_row && a.off == b.off) ? 2 : 3;
+    if (a.kind == 0 && b.kind == 0 && a.id == b.id && a.off == b.off && same_row) return 2;
     return 0;
 }
 

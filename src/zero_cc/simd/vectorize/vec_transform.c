@@ -1021,6 +1021,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 scalar_to_vec_map[instr->temp_src1] >= 0 &&
                 zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536) {
                 scalar_to_vec_map[instr->temp_dest] = scalar_to_vec_map[instr->temp_src1];
+                splat_flag[instr->temp_dest] = splat_flag[instr->temp_src1];
                 if (diamond_count > 0) {
                     for (int d = 0; d < diamond_count; d++) {
                         if (i >= diamonds[d].then_start && i <= diamonds[d].then_end) {
@@ -1040,6 +1041,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             }
             if (zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536) {
                 scalar_to_vec_map[instr->temp_dest] = -1;
+            splat_flag[instr->temp_dest] = 0;
             }
             continue;
         }
@@ -1052,6 +1054,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 if (instr->temp_dest != TEMP_NONE && instr->temp_src1 != TEMP_NONE &&
                     instr->temp_dest < 65536 && instr->temp_dest != instr->temp_src1) {
                     scalar_to_vec_map[instr->temp_dest] = scalar_to_vec_map[instr->temp_src1];
+                    splat_flag[instr->temp_dest] = splat_flag[instr->temp_src1];
                 }
                 instr->op = OP_NOP;
             }
@@ -1185,7 +1188,12 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                         }
                     }
                 }
-                if (vec_src1 >= 0 && vec_src2 >= 0) {
+                /* Sprint 671: splat-by-splat arithmetic is invariant
+                 * scalar math (a constant row term), not a value chain:
+                 * vectorizing it leaves the scalar destination feeding
+                 * the address computation unwritten. */
+                if (vec_src1 >= 0 && vec_src2 >= 0 &&
+                    !(splat_flag[instr->temp_src1] && splat_flag[instr->temp_src2])) {
                     bool is_fp = (instr->op == OP_FADD || instr->op == OP_FSUB || instr->op == OP_FMUL || instr->op == OP_FDIV);
                     bool is_uns_divmod = (instr->op == OP_DIV || instr->op == OP_MOD) && instr->width == 12;
                     int vec_op;
@@ -1226,6 +1234,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             }
             if (zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536) {
                 scalar_to_vec_map[instr->temp_dest] = -1;
+            splat_flag[instr->temp_dest] = 0;
             }
             continue;
         }
@@ -1304,6 +1313,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         if (zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536 &&
             instr_writes_temp(instr, instr->temp_dest)) {
             scalar_to_vec_map[instr->temp_dest] = -1;
+            splat_flag[instr->temp_dest] = 0;
         }
     }
 

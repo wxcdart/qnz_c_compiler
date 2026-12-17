@@ -8,7 +8,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Develop | 671 | Develop lead | Leading-dimension row vectorization: inner loops over `a[i][j]` / `i*LD+j` with row stride LD different from the inner trip vectorize unit-stride in the inner counter (invariant row-base address classification in the vectorizer, regression in isa_qemu); no collapse flattening across row gaps. Excludes Sprint 670 scalar matmul nest and column/strided shapes. Long-accumulator widening-reduction probe reported separately, bugs-first if confirmed. | `15175d2c7` | Investigating | Independent of 670; overnight queue push-on-green |
 
 Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after Sprint 667 (`302cd2013`, hash64).
 

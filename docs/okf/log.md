@@ -3224,3 +3224,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `optimization-passes.md`
 - Sprint 673: two independent SSE2 output columns, unaligned access, scalar odd tail and live MXCSR fallback.
+
+## 2026-12-17 — Updated `optimization-passes.md`
+- Sprint 671 leading-dimension row vectorization

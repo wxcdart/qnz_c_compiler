@@ -111,6 +111,11 @@ int classify_addr_temp(ZeroCCCompiler *c, int start, int end, int pos,
                               const uint8_t *skip_mask, uint32_t t,
                               int loop_var, int32_t counter_slot, int depth,
                               int *scale_out, int32_t *out_base, bool *have_base);
+/* Sprint 671: canonical identity of an address expression's invariant
+ * part (the row base of `a[i][j]`), 0 when there is none. */
+uint64_t vec_invariant_part_id(ZeroCCCompiler *c, int start, int end, int pos,
+                               const uint8_t *skip_mask, uint32_t t,
+                               int loop_var, int32_t counter_slot, bool *unknown);
 /* Per-analysis state for value_is_vec_chain (was two file-scope globals). */
 typedef struct {
     bool saw_neg;           /* set when a chain contains an OP_NEG (needs the zero vector) */
