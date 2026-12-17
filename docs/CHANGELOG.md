@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 669: lower the closed x86-64 SysV O2/O3 signed 64-bit three-way comparator to two direct loads, one compare, and a register select. Preserve signed extremes, equality and load order; other shapes and instrumented modes fall back. No benchmark or cap changes.
+
 - Sprint 668: x86-64 O2/O3 branches directly on an already loaded byte when its zero-test boolean has no other use. Remove redundant test/setcc/test work in the sieve gate while preserving the memory access, branch polarity, other uses and existing runperf ceilings.
 
 - Sprint 667: x86-64 SysV O2/O3 keeps state, bound and index in registers for the proven closed unsigned 64-bit hash mix and emits one rotate for complementary shifts. Preserve zero-trip return, wrap-defined arithmetic, volatile/nonmatching fallbacks and current runperf ceilings.

@@ -334,6 +334,45 @@ def check_byte_zero_branch(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_signed_comparator(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "94_signed_comparator.c")
+    obj, asm = str(scratch / "threeway.o"), str(scratch / "threeway.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("threeway-tools", False, "requires gcc and GNU objdump")
+        return
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("debug", ["-O2", "-g"], False), ("san", ["-O2", "-fsanitize=undefined"], False),
+              ("frame", ["-O2", "-fno-omit-frame-pointer"], False)]
+    for label, flags, matched in modes:
+        # Debug GNU assembly already has a baseline .file/.loc issue.
+        for path in ("raw",) if label == "debug" else ("raw", "text"):
+            name = f"threeway-{path}-{label}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([*flags, *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for fn in ("exact", "typed", "unsigned", "volatile", "alternate", "reversed", "effect"):
+                sym = f"compare_{fn}"
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={sym}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                text = p.stdout
+                cmov = bool(re.search(r"\bcmovg\s", text))
+                hits = matched and fn in ("exact", "typed")
+                if p.returncode or f"<{sym}>:" not in text or cmov != hits:
+                    errors.append(f"{sym}: cmov={cmov}, expected={hits}")
+                elif hits and (len(re.findall(r"\bcmp\s", text)) != 1 or "%rsp" in text or "%rbp" in text or
+                               re.findall(r"\bmov\s+\((%r[ds]i)\),", text) != ["%rdi", "%rsi"] or
+                               re.search(r"\b(j[a-z]+|call)\s", text)):
+                    errors.append(f"{sym}: expected two direct loads and one compare, no spills or branches")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -350,6 +389,7 @@ def main():
         check_scan_byte_mul33(scratch)
         check_unsigned_mix(scratch)
         check_byte_zero_branch(scratch)
+        check_signed_comparator(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"

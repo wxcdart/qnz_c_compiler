@@ -3198,3 +3198,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `optimization-passes.md`
 - Sprint 668: keep the byte load and branch directly on its zero test when the boolean dies.
+
+## 2026-12-17 — Updated `optimization-passes.md`
+- Sprint 669: lower a closed signed qsort-style comparator to two direct loads and one compare with no parameter stack round trips.

@@ -31,6 +31,7 @@ STRICT_AOT_FIXTURES = (
     "test/isa_qemu/90_scalar_reduce.c",
     "test/isa_qemu/92_unsigned_hash_mix.c",
     "test/isa_qemu/93_byte_zero_branch.c",
+    "test/isa_qemu/94_signed_comparator.c",
 )
 
 # (file, stage) pairs that are real, understood findings. Currently none.

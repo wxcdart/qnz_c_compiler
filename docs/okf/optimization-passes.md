@@ -283,6 +283,10 @@ At x86-64 SysV O2/O3, recognize the complete zero-based unsigned 64-bit XOR/mult
 
 After x86-64 register allocation at O2/O3, recognize adjacent byte load, zero test, equal/not-equal materialization and JE/JNE. If reaching uses show the boolean dies at that branch, retest the original allocated byte with one direct condition, accounting for the branch polarity. No change to the memory load or associated checks, no early IR changes and no effect on booleans used elsewhere. The original general compare/branch fusion stays in place. Tests include the sieve marking shape, forward and backward conditional branches, and an escaping boolean.
 
+### Closed x86 signed three-way comparator (Sprint 669)
+
+At SysV O2/O3, a complete leaf with two private signed 64-bit locals loaded from distinct incoming pointer parameters and a final `x < y ? -1 : x > y` can keep both pointers in their ABI registers. Prove both parameter saves and the only reads, preserve the two loads in declaration order, and use one signed compare followed by SETL and CMOVG. No subtraction of operand values or rereading the pointers. Volatile, atomic, address-taken, instrumented, and unproven shapes use the normal lowering. The five-ISA fixture checks both signed extremes and fallback results; x86 object tests check raw and GNU text shape.
+
 ### 12. Function Cloning & Inter-Procedural Constant Propagation (IPCP, Sprint 217)
 - Enabled at `-O2`, `-O3`, and whole-program `-flto`.
 - Analyzes call sites calling static/internal functions with compile-time known constant arguments (`p_is_const`).
