@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 656 mixed-width ILP32 integer ternary
+- Both selected operands now define the full 64-bit join value, with source-signedness extension shared with constant-condition lowering. Cross-corpus regression covers both arm orders and the narrow high bit.
+
 ## 2026-12-16: Sprint 653 scalar copy runtime-bound counter
 - Reuse the closed scalar copy match and require a zero preheader initialization, signed runtime bound and sole +1 latch update. Drop the redundant header sign extension and latch copy chain only for allocated, unspilled operands.
 

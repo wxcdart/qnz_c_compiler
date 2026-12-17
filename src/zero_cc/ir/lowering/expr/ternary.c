@@ -102,6 +102,24 @@ static int zc_ternary_complex_result_obj(ZeroCCCompiler *c, const TypeInfo *res_
     return addr;
 }
 
+/* An ILP32 integer conditional with a 64-bit common type defines both
+ * words on each incoming edge. Widen a 32-bit source using its own
+ * signedness: unsigned int -> signed long long still zero-extends, and
+ * signed int -> unsigned long long still sign-extends modulo 2^64. */
+static bool zc_ternary_ilp32_i64(ZeroCCCompiler *c, const TypeInfo *t) {
+    return zc_target_is_32bit(c) && t && t->kind == TYPE_KIND_LONG && type_size(t) == 8;
+}
+
+static int zc_ternary_widen_i64(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                 ASTRef ref, int src) {
+    ZeroCCASTNode *arm = zero_cc_ast_get(arena, ref);
+    const TypeInfo *t = arm ? ast_node_get_typeinfo(c, arm) : NULL;
+    int dst = zc_alloc_temp(c);
+    if (t && (t->modifiers & TYPE_MOD_UNSIGNED)) ir_emit_zext32_64(c, dst, src);
+    else ir_emit_sext32_64(c, dst, src);
+    return dst;
+}
+
 int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
     (void)ref;
     (void)arena;
@@ -237,13 +255,9 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 res_t = conv;
                 c->expr.is_float = 1;
             }
-            if (!is_struct_tern && tern_ti && !c->expr.is_float &&
-                zc_target_is_32bit(c) &&
-                (tern_ti->kind == TYPE_KIND_LONG && type_size(tern_ti) == 8) && !c->expr.is_64) {
-                int c64 = zc_alloc_temp(c);
-                if (tern_ti->modifiers & TYPE_MOD_UNSIGNED) ir_emit_zext32_64(c, c64, res_t);
-                else ir_emit_sext32_64(c, c64, res_t);
-                res_t = c64;
+            if (!is_struct_tern && !c->expr.is_float && !c->expr.is_64 &&
+                zc_ternary_ilp32_i64(c, tern_ti)) {
+                res_t = zc_ternary_widen_i64(c, arena, chosen, res_t);
                 c->expr.is_64 = 1;
             }
             /* Sprint 533: normalize to the common type (see the
@@ -349,6 +363,7 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
             TypeInfo *rti = rn ? ast_node_get_typeinfo(c, rn) : NULL;
             if (type_is_struct_or_union(rti)) is_struct_tern = true;
         }
+        const bool tern_i64 = !is_struct_tern && zc_ternary_ilp32_i64(c, tern_ti);
 
         ZcExprVal tv = {0};
         int then_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->right) : (int)TEMP_NONE;
@@ -383,7 +398,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 conv = zc_emit_int_to_double_node(c, arena, node->right, then_temp, zc_node_is_f32(c, node));
                 ir_emit_fmov(c, (uint32_t)res_temp, (uint32_t)conv);
             }
-        } else if (then_64) {
+        } else if (then_64 || tern_i64) {
+            if (!then_64) then_temp = zc_ternary_widen_i64(c, arena, node->right, then_temp);
             ir_emit_mov64(c, res_temp, then_temp);
         } else {
             ir_emit_mov_reg(c, res_temp, then_temp);
@@ -398,7 +414,7 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
         int else_64 = (zc_target_is_32bit(c) && ev.is_64);
         int else_128 = is_struct_tern ? 0 : ev.is_128;
         int fp_result = is_struct_tern ? 0 : (then_fp || else_fp || else_may_be_fp);
-        int is_64_result = (then_64 || else_64);
+        int is_64_result = (tern_i64 || then_64 || else_64);
         int is_128_result = !tern_fp && (tern_is_128 || else_128);
 
         if (is_128_result) {
@@ -421,9 +437,13 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
             }
         } else if (is_64_result) {
             if (!else_64) {
-                int c64 = zc_alloc_temp(c);
-                ir_emit_sext32_64(c, c64, else_temp);
-                else_temp = c64;
+                if (tern_i64) {
+                    else_temp = zc_ternary_widen_i64(c, arena, node->aux.alt, else_temp);
+                } else {
+                    int c64 = zc_alloc_temp(c);
+                    ir_emit_sext32_64(c, c64, else_temp);
+                    else_temp = c64;
+                }
             }
             ir_emit_mov64(c, res_temp, else_temp);
         } else {
