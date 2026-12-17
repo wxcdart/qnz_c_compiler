@@ -100,7 +100,7 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 
 ## Loop idiom coverage (Sprint 489)
 
-- `make test-driver` gates loop idiom assembly shape on five targets and native x86-64 JIT behavior at `-O2` and `-O3`.
+- `make test-driver` gates loop idiom assembly shape on five targets and native x86-64 JIT behavior at `-O2` and `-O3`. Sprint 660 adds x86-64 member read-width checks in raw objects and GNU-assembled text at `-O0` through `-O3`, with GCC execution comparison and corresponding five-ISA coverage.
 - The cross-ISA job also runs `tools/verify/isa_qemu_diff.py --strict --opt-level 2 --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c` and repeats it at level 3. All 20 comparisons must pass. Missing tools, missing cases, build failures, timeouts, crashes and output or exit-status differences block CI. (Superseded by Sprint 532 full-corpus wiring below; the -O3 loop-idiom pair is kept.)
 
 ## Gate-width wiring (Sprint 532)

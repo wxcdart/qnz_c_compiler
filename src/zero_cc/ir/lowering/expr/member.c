@@ -7,6 +7,29 @@
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
 
+/* Narrow the memory access, not just the result. A final scalar member
+ * may have no readable bytes beyond its declared object width. Bit-fields
+ * still use their own allocation-unit path; register extension stays in
+ * the common member tail. */
+static void emit_member_scalar(ZeroCCCompiler *c, int dst, int addr, size_t width) {
+    switch (width) {
+        case 1: ir_emit_load_byte(c, dst, addr); break;
+        case 2: ir_emit_load_16(c, dst, addr); break;
+        case 4: ir_emit_load_32(c, dst, addr); break;
+        default: ir_emit_deref(c, dst, addr); break;
+    }
+}
+
+static void emit_member_frame_scalar(ZeroCCCompiler *c, int dst, int32_t offset, size_t width) {
+    if (!width) {
+        ir_emit_load(c, dst, BE(c)->fp_reg, offset);
+        return;
+    }
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, offset);
+    emit_member_scalar(c, dst, addr, width);
+}
+
 int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
     (void)ref;
     (void)arena;
@@ -224,6 +247,11 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 }
             }
         }
+        size_t scalar_width = 0;
+        if (!(node->flags & NODE_MEMBER_IS_BITFIELD) && type_is_integer(member_ti) &&
+            (member_sz == 1 || member_sz == 2 || member_sz == 4)) {
+            scalar_width = member_sz;
+        }
         int32_t base_stack_offset = 0;
         int val_temp = zc_alloc_temp(c);
         /* Multi-segment chains (o.p->v, a.b.c, p->a->b): the flat
@@ -250,9 +278,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     ir_emit_load64(c, val_temp, multi_addr, 0);
                     c->expr.is_64 = 1;
                 } else {
-                    /* 64-bit load; the shared width-narrowing tail below
-                     * fixes up sub-8-byte members. */
-                    ir_emit_deref(c, val_temp, multi_addr);
+                    emit_member_scalar(c, val_temp, multi_addr, scalar_width);
                 }
             }
         }
@@ -287,17 +313,12 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                         c->expr.is_float = 0;
                         return val_temp;
                     }
-                    /* Plain scalar member: 64-bit deref, then fall through
-                     * to the width-narrowing below (the struct layout may
-                     * pack smaller members - e.g. `int a; float f;` - so
-                     * the upper bytes of the load are not zero and an
-                     * early return would leak them into the value). */
                     if (member_is_128) { ir_emit_load128(c, val_temp, gaddr2); c->expr.is_128 = 1; }
                     else if (member_is_wide_bf) ir_emit_load128(c, val_temp, gaddr2);
                     else if (zc_target_is_32bit(c) && (member_sz == 8 || member_bf64)) {
                         ir_emit_load64(c, val_temp, gaddr2, 0);
                         c->expr.is_64 = 1;
-                    } else ir_emit_deref(c, val_temp, gaddr2);
+                    } else emit_member_scalar(c, val_temp, gaddr2, scalar_width);
             } else if (sym && base_is_ptr) {
                 /* Unknown identifier falls through to the local-style
                  * load below with base_stack_offset 0. */
@@ -328,7 +349,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     else if (zc_target_is_32bit(c) && (member_sz == 8 || member_bf64)) {
                         ir_emit_load64(c, val_temp, addr_temp, 0);
                         c->expr.is_64 = 1;
-                    } else ir_emit_deref(c, val_temp, addr_temp);
+                    } else emit_member_scalar(c, val_temp, addr_temp, scalar_width);
                 }
             } else if (sym && sym->is_vla_struct) {
                 /* GNU VLA struct local/param: the frame slot holds the
@@ -373,7 +394,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     else if (zc_target_is_32bit(c) && (member_sz == 8 || member_bf64)) {
                         ir_emit_load64(c, val_temp, addr_temp, 0);
                         c->expr.is_64 = 1;
-                    } else ir_emit_deref(c, val_temp, addr_temp);
+                    } else emit_member_scalar(c, val_temp, addr_temp, scalar_width);
                 }
             } else if (sym && sym->is_capture_mirror) {
                 /* Sprint 579: captured aggregate lives in the enclosing
@@ -396,7 +417,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     else if (zc_target_is_32bit(c) && (member_sz == 8 || member_bf64)) {
                         ir_emit_load64(c, val_temp, addr_temp, 0);
                         c->expr.is_64 = 1;
-                    } else ir_emit_deref(c, val_temp, addr_temp);
+                    } else emit_member_scalar(c, val_temp, addr_temp, scalar_width);
                 }
             } else if (sym) {
                 if (sym->is_sroa) {
@@ -468,7 +489,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     ir_emit_load64(c, val_temp, waddr, 0);
                     c->expr.is_64 = 1;
                 } else {
-                    ir_emit_load(c, val_temp, BE(c)->fp_reg, total_offset);
+                    emit_member_frame_scalar(c, val_temp, total_offset, scalar_width);
                 }
             } else {
                 /* Base is a plain identifier that is neither a local
@@ -506,7 +527,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     else if (zc_target_is_32bit(c) && (member_sz == 8 || member_bf64)) {
                         ir_emit_load64(c, val_temp, addr_temp, 0);
                         c->expr.is_64 = 1;
-                    } else ir_emit_deref(c, val_temp, addr_temp);
+                    } else emit_member_scalar(c, val_temp, addr_temp, scalar_width);
                 }
             }
         } else if (multi_addr == TEMP_NONE && base_node && base_node->tag == NODE_COMPOUND_LIT) {
@@ -546,7 +567,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 ir_emit_load64(c, val_temp, waddr, 0);
                 c->expr.is_64 = 1;
             } else {
-                ir_emit_load(c, val_temp, BE(c)->fp_reg, total_offset);
+                emit_member_frame_scalar(c, val_temp, total_offset, scalar_width);
             }
         } else if (multi_addr == TEMP_NONE) {
             /* General expression returning struct (e.g. NODE_CALL returning buffer pointer) */
@@ -596,7 +617,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 else if (zc_target_is_32bit(c) && (member_sz == 8 || member_bf64)) {
                     ir_emit_load64(c, val_temp, addr_temp, 0);
                     c->expr.is_64 = 1;
-                } else ir_emit_deref(c, val_temp, addr_temp);
+                } else emit_member_scalar(c, val_temp, addr_temp, scalar_width);
             }
         }
 

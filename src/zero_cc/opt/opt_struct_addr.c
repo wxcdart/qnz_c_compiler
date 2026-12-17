@@ -109,7 +109,7 @@ static bool struct_addr_body(ZeroCCCompiler *c, const ZeroCCBlock *body, int64_t
         const Instr *x = ir_get(c, i);
         switch (x->op) {
         case OP_NOP: case OP_DEAD: case OP_LABEL: case OP_MOV_IMM: case OP_MOV_REG:
-        case OP_MOV_MEM: case OP_SEXT32: case OP_DEREF: case OP_ADD: case OP_MUL:
+        case OP_MOV_MEM: case OP_SEXT32: case OP_DEREF: case OP_LOAD_32: case OP_ADD: case OP_MUL:
         case OP_SAR: case OP_XOR: case OP_AND: case OP_STORE_64:
             break;
         case OP_MOV:

@@ -51,6 +51,10 @@ pointer. It does not mark the member as a function pointer or lay out the
 pointee array inline. This also lets the same declaration be assigned from
 a compatible local pointer during self-hosting (`parser/ast_expr.c`).
 
+## Scalar member load widths
+
+Sprint 660 separates the physical memory read from signed or unsigned register extension. Plain 1-, 2- and 4-byte integer members use the corresponding sized load through shared expression lowering, including pointer, indexed, global and ordinary frame-backed member addresses. SROA spill slots and bit-field allocation units keep their existing treatment. This keeps a final narrow member access within its object instead of loading a pointer-sized word and discarding the excess bytes.
+
 ## Completed record pointees in member expressions
 
 When a member's semantic field type still points to an incomplete record

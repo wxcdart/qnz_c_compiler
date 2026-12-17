@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 660 physical scalar member load widths
+- Plain narrow integer member reads now load their actual storage width before the existing value extension. Keep the bit-field and other special cases; admit the corrected 32-bit load in the existing x86 struct address reuse shape without removing or moving a memory operation.
+
 ## 2026-12-17: Sprint 659 scalar struct element addresses
 - Reuse one element pointer within the proven hot block, reducing duplicate 24-byte scaling without changing memory access widths/order, scalar values, or the conditional path.
 

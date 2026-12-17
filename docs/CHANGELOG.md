@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 660: load plain 1-, 2- and 4-byte integer struct/union members at their physical width before the existing signed or unsigned result extension. Shared expression lowering fixes both emitters. Keep bit-field allocation-unit paths, pointers, floating and wide/aggregate values unchanged. The x86-64 member-width regression compares raw and GNU text at O0 through O3, and the five-ISA fixture checks values against GCC.
+
 - Sprint 659: reuse the same proven 24-byte struct element base across four duplicate addresses in the straight-line hot block on x86-64 `-O2`/`-O3`. Require the first pointer argument's spill slot to remain private and unchanged, one common signed index with no intervening write, the same stride, and sole reaching uses for removed arithmetic. Keep every field load/store, value arithmetic and branch in its original order; the conditional element address remains independent.
 
 - Sprint 658: hold both pointers, signed bound and signed multiplier in caller-saved registers on the proven closed x86-64 scalar copy path at `-O2`/`-O3`. Replace the four private parameter spill/reload pairs with four entry moves or extensions only when the complete leaf shape, sole uses and allocated registers prove they are safe. Keep scaled memory, arithmetic widths, access order and branches unchanged.

@@ -83,6 +83,60 @@ def expect_program(name, sources, expect_out=None, expect_rc=0):
         os.unlink(exe)
 
 
+
+def check_member_load_width(scratch):
+    """Compare x86-64 memory widths in raw and GNU-assembled member reads."""
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "88_scalar_member_load_width.c")
+    expected = {"read_flags": "DWORD", "masked_flags": "DWORD",
+                "indexed_flags": "DWORD", "read_tag": "WORD",
+                "read_code": "BYTE", "read_byte": "BYTE"}
+    env = dict(os.environ, LC_ALL="C")
+    gcc = shutil.which("gcc")
+    objdump = shutil.which("objdump")
+    if not gcc or not objdump:
+        check("member-load-width-tools", False, "requires gcc and GNU objdump")
+        return
+
+    def tool(args):
+        return subprocess.run(args, capture_output=True, text=True, timeout=45, env=env)
+
+    ref = str(scratch / "members-gcc")
+    p = tool([gcc, "-O2", fixture, "-o", ref])
+    result = run_exe(ref) if p.returncode == 0 else p
+    if not (p.returncode == result.returncode == 0 and result.stdout == "scalar member widths ok\n"):
+        check("member-load-width-gcc", False, f"rc={result.returncode} err={result.stderr!r}")
+        return
+    for level in range(4):
+        opt = f"-O{level}"
+        for path in ("raw", "text"):
+            name = f"member-load-width-{path}-{opt}"
+            asm = str(scratch / "members.s")
+            obj = str(scratch / "members.o")
+            exe = str(scratch / "members")
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([opt, *args])
+            if path == "text" and rc == 0:
+                p = tool([gcc, "-c", asm, "-o", obj])
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            missing = []
+            for fn, want in expected.items():
+                insns = tool([objdump, "-d", "-Mintel", f"--disassemble={fn}", obj])
+                # The small leaf functions only touch the frame spills and
+                # one member. Ignore frame traffic when finding the latter.
+                mem = re.findall(r"\b(BYTE|WORD|DWORD|QWORD) PTR \[([^\]]+)\]", insns.stdout)
+                widths = [w for w, addr in mem if not re.search(r"\b(?:[er][bs]p)\b", addr)]
+                if insns.returncode or widths != [want]:
+                    missing.append(f"{fn}: {widths!r} != {[want]!r}")
+            p = tool([gcc, "-no-pie", obj, "-o", exe])
+            actual = run_exe(exe) if p.returncode == 0 else p
+            ok = (not missing and p.returncode == 0 and
+                  (actual.returncode, actual.stdout) == (result.returncode, result.stdout))
+            check(name, ok, "; ".join(missing) or f"rc={actual.returncode} err={actual.stderr!r}")
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -93,6 +147,7 @@ def main():
         # @file storage must survive argument parsing, vector growth and
         # dispatch; help and parse-error exits must release it too.
         scratch = Path(tmp)
+        check_member_load_width(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"
