@@ -52,6 +52,8 @@ typedef struct {
     int64_t bound_const; /* constant loop bound */
     int counter_slot;    /* stack slot if counter is in slot, else 0 */
     uint32_t var_temp;   /* induction variable virtual register */
+    int exit_cc;         /* Sprint 646: JCOND cc of the exit test, -1 if not JCOND */
+    bool bound_is_src2;  /* Sprint 646: bound is CMP temp_src2 (counter < bound) */
 } NestedLoopCandidate;
 
 static int find_label_index(ZeroCCCompiler *c, int label_idx) {
@@ -136,6 +138,11 @@ static bool analyze_candidate_loop(ZeroCCCompiler *c, int start, int end, Nested
 
     info->bound_imm_idx = bound_imm_idx;
     info->bound_const = bound_val;
+    info->bound_is_src2 = (bound_temp == op2);
+    {
+        Instr *tj = ir_get(c, test_idx);
+        info->exit_cc = (tj && tj->op == OP_JCOND) ? (int)tj->cond : -1;
+    }
 
     uint32_t ctr_reg = (bound_temp == op1) ? op2 : op1;
 
@@ -236,7 +243,11 @@ static bool is_counter_reg(ZeroCCCompiler *c, int from_idx, int start_idx, uint3
         Instr *ins = ir_get(c, k);
         if (!ins) continue;
         if (ins->temp_dest == t) {
-            if (ins->op == OP_SEXT32 || ins->op == OP_ZEXT32) {
+            if (ins->op == OP_SEXT32 || ins->op == OP_ZEXT32 ||
+                ins->op == OP_MOV_REG || ins->op == OP_FMOV) {
+                /* Sprint 646: copies too -- after collapsing i+j the
+                 * index temp is a MOV_REG of the flat counter, and the
+                 * second iteration must trace it for triple nests. */
                 return is_counter_reg(c, k, start_idx, ins->temp_src1, counter_slot, var_temp);
             }
             if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE && counter_slot != 0 && ins->imm == counter_slot) {
@@ -260,6 +271,51 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
           out->step_start_idx <= out->step_idx &&
           out->step_idx < out->backedge_idx)) {
         return false;
+    }
+
+    /* Sprint 646: the rewrite sets the outer bound to N*M, which is
+     * exact only for `for (i = 0; i < N; i++)`. A nonzero outer init
+     * (i=5..63 collapsed to flat 5..191 instead of 15..191) and a
+     * <= test (bound 189 instead of 192) were live miscompiles.
+     * Require the signed counter<bound exit form on both loops and a
+     * provable zero outer init. */
+    {
+        NestedLoopCandidate *both[2] = {out, in};
+        for (int q = 0; q < 2; q++) {
+            bool lt_form = (both[q]->bound_is_src2 && both[q]->exit_cc == CC_GE) ||
+                           (!both[q]->bound_is_src2 && both[q]->exit_cc == CC_LE);
+            if (!lt_form) return false;
+        }
+        bool zero_init = false;
+        for (int i = out->start_idx - 1; i >= 0 && i >= out->start_idx - 24; i--) {
+            Instr *ins = ir_get(c, i);
+            if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+            if (ins->op == OP_LABEL || ins->op == OP_JMP || ins->op == OP_JE ||
+                ins->op == OP_JNE || ins->op == OP_JL || ins->op == OP_JLE ||
+                ins->op == OP_JG || ins->op == OP_JCOND || ins->op == OP_CALL ||
+                ins->op == OP_CALL_INDIRECT) break;
+            if (out->counter_slot != 0 && ins->op == OP_MOV_MEM &&
+                ins->imm == out->counter_slot) {
+                int64_t v = -1;
+                /* resolve via a preceding MOV_IMM of the stored temp */
+                for (int k = i - 1; k >= 0 && k >= i - 8; k--) {
+                    Instr *m = ir_get(c, k);
+                    if (m && m->temp_dest == ins->temp_src1) {
+                        if (m->op == OP_MOV_IMM) v = m->imm64 ? m->imm64 : m->imm;
+                        break;
+                    }
+                }
+                zero_init = (v == 0);
+                break;
+            }
+            if (out->counter_slot == 0 && ins->temp_dest == out->var_temp &&
+                ins->op != OP_LABEL) {
+                zero_init = (ins->op == OP_MOV_IMM &&
+                             (ins->imm64 ? ins->imm64 : ins->imm) == 0);
+                break;
+            }
+        }
+        if (!zero_init) return false;
     }
 
     /* Verify instructions between out->test_idx and in->start_idx only init inner counter */
@@ -289,12 +345,24 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
     for (int i = in->test_idx + 1; i < in->step_start_idx; i++) {
         Instr *ins = ir_get(c, i);
         if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD || ins->op == OP_LABEL) continue;
+        /* Sprint 646: a direct write to either counter slot in the
+         * body (plausible once internal loops are admitted) has no
+         * flat equivalent. */
+        if (ins->op == OP_MOV_MEM &&
+            ((out->counter_slot != 0 && ins->imm == out->counter_slot) ||
+             (in->counter_slot != 0 && ins->imm == in->counter_slot))) return false;
         if (!is_jump_or_call(ins->op)) continue;
         if (ins->op == OP_JMP || ins->op == OP_JE || ins->op == OP_JNE ||
             ins->op == OP_JL || ins->op == OP_JLE || ins->op == OP_JG ||
             ins->op == OP_JCOND) {
             int tgt = find_label_index(c, (int)ins->label_idx);
-            if (tgt > i && tgt < in->step_start_idx) continue;
+            /* Sprint 646: any jump wholly inside the inner body --
+             * including a nested loop's backedge (triple nests) --
+             * executes iteration-for-iteration identically in the flat
+             * loop. Jumps to the inner header/test (tgt <= test_idx),
+             * continue label (= step_start_idx) or exit/break label
+             * (after the backedge) stay refused. */
+            if (tgt > in->test_idx && tgt < in->step_start_idx) continue;
         }
         return false;
     }

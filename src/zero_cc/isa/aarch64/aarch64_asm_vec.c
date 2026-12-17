@@ -348,7 +348,7 @@ void aarch64_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int esz, in
         const char *src_name = BE(c)->core.get_vec_reg_name(src);
         const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
         fprintf(out, "\taddv\ts16, v%s.4s\n", src_name + 1);
-        fprintf(out, "\tfmov\tw%s, s16\n", dst_name + 1);
+        fprintf(out, "\tfmov\tw%s, s16\n\tsxtw\tx%s, w%s\n", dst_name + 1, dst_name + 1, dst_name + 1);
     }
 }
 
@@ -366,7 +366,7 @@ void aarch64_emit_v128_hmin_asm(ZeroCCCompiler *c, int dst, int src, int esz, in
         const char *src_name = BE(c)->core.get_vec_reg_name(src);
         const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
         fprintf(out, "\tsminv\ts16, v%s.4s\n", src_name + 1);
-        fprintf(out, "\tfmov\tw%s, s16\n", dst_name + 1);
+        fprintf(out, "\tfmov\tw%s, s16\n\tsxtw\tx%s, w%s\n", dst_name + 1, dst_name + 1, dst_name + 1);
     }
 }
 
@@ -384,7 +384,7 @@ void aarch64_emit_v128_hmax_asm(ZeroCCCompiler *c, int dst, int src, int esz, in
         const char *src_name = BE(c)->core.get_vec_reg_name(src);
         const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
         fprintf(out, "\tsmaxv\ts16, v%s.4s\n", src_name + 1);
-        fprintf(out, "\tfmov\tw%s, s16\n", dst_name + 1);
+        fprintf(out, "\tfmov\tw%s, s16\n\tsxtw\tx%s, w%s\n", dst_name + 1, dst_name + 1, dst_name + 1);
     }
 }
 
@@ -422,11 +422,35 @@ void aarch64_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base, i
 
 
 void aarch64_emit_v128_load_widen_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign, FILE *out) {
-    (void)stride;
     const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
     const char *bname = BE(c)->core.get_hw_reg_name(base);
     int esz = esz_sign & 0xFF;
     int sign = (esz_sign >> 8) & 1;
+    if (esz == 4) {
+        if (stride == 4) {
+            fprintf(out, "\tldr\td%d, [%s]\n", dst, bname);
+        } else {
+            fprintf(out, "\tld1\t{%s.s}[0], [%s]\n", dst_name, bname);
+            fprintf(out, "\tadd\tx16, %s, #%d\n", bname, stride);
+            fprintf(out, "\tld1\t{%s.s}[1], [x16]\n", dst_name);
+        }
+        fprintf(out, "\tfcvtl\t%s.2d, %s.2s\n", dst_name, dst_name);
+        return;
+    }
+    if (stride != esz) {
+        for (int lane = 0; lane < 4; lane++) {
+            if (lane == 0) {
+                fprintf(out, "\tld1\t{%s.%c}[%d], [%s]\n", dst_name, esz == 2 ? 'h' : 'b', lane, bname);
+            } else {
+                fprintf(out, "\tadd\tx16, %s, #%d\n", bname, lane * stride);
+                fprintf(out, "\tld1\t{%s.%c}[%d], [x16]\n", dst_name, esz == 2 ? 'h' : 'b', lane);
+            }
+        }
+        if (esz == 1)
+            fprintf(out, "\t%s\t%s.8h, %s.8b\n", sign ? "sxtl" : "uxtl", dst_name, dst_name);
+        fprintf(out, "\t%s\t%s.4s, %s.4h\n", sign ? "sxtl" : "uxtl", dst_name, dst_name);
+        return;
+    }
     if (esz == 2) {
         fprintf(out, "\tld1\t{%s.4h}, [%s]\n", dst_name, bname);
         fprintf(out, "\t%s\t%s.4s, %s.4h\n", sign ? "sxtl" : "uxtl", dst_name, dst_name);
@@ -437,9 +461,21 @@ void aarch64_emit_v128_load_widen_asm(ZeroCCCompiler *c, int dst, int base, int 
     }
 }
 
-void aarch64_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out) {
+void aarch64_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz_in, FILE *out) {
     const char *src_name = BE(c)->core.get_vec_reg_name(src);
     const char *bname = BE(c)->core.get_hw_reg_name(base);
+    int esz = esz_in & 0xFF;
+    if (esz == 4) {
+        fprintf(out, "\tfcvtn\tv15.2s, %s.2d\n", src_name);
+        if (stride == 4) {
+            fprintf(out, "\tstr\td15, [%s]\n", bname);
+        } else {
+            fprintf(out, "\tst1\t{v15.s}[0], [%s]\n", bname);
+            fprintf(out, "\tadd\tx16, %s, #%d\n", bname, stride);
+            fprintf(out, "\tst1\t{v15.s}[1], [x16]\n");
+        }
+        return;
+    }
     for (int lane = 0; lane < 4; lane++) {
         int sub_lane = (esz == 2) ? lane * 2 : lane * 4;
         if (lane == 0) {
@@ -878,6 +914,18 @@ void aarch64_emit_sve_unary_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int e
 
 void aarch64_emit_sve_mulh_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind, FILE *out) {
     aarch64_emit_sve_bin_pred_asm(c, kind ? "umulh" : "smulh", zd, pg, zn, zm, esz, esz, out);
+}
+
+void aarch64_emit_sve_dup_asm(ZeroCCCompiler *c, int zd, int src, int esz, int is_fp, FILE *out) {
+    static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
+    const char *zd_name = BE(c)->core.get_vec_reg_name(zd);
+    if (is_fp) {
+        fprintf(out, "\tcpy\tz%s%s, p0/m, %c%d\n",
+                zd_name + 1, sz_suf[esz & 3], esz == 3 ? 'd' : 's', src & 0x1F);
+    } else {
+        fprintf(out, "\tdup\tz%s%s, %c%d\n",
+                zd_name + 1, sz_suf[esz & 3], esz == 3 ? 'x' : 'w', src & 0x1F);
+    }
 }
 
 void aarch64_emit_sve_rev_asm(ZeroCCCompiler *c, int zd, int zn, int esz, FILE *out) {

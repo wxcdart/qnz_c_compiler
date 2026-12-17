@@ -127,7 +127,7 @@ void mark_snan_fixup_ranges(ZeroCCCompiler *c, int start, int end, uint8_t *skip
                 const Instr *lb = ir_get(c, idx + 8);
                 if (ld && je && fs && fl && lb &&
                     ld->op == OP_LOAD_32 && ld->temp_src1 == ins->temp_src1 &&
-                    je->op == OP_JE &&
+                    (je->op == OP_JE || je->op == OP_JCOND) &&
                     fs->op == OP_FSTORE && fs->temp_src1 == ins->temp_dest &&
                     fl->op == OP_FLOAD && fl->temp_dest == ins->temp_dest &&
                     lb->op == OP_LABEL && lb->label_idx == je->label_idx) {
@@ -145,7 +145,7 @@ void mark_snan_fixup_ranges(ZeroCCCompiler *c, int start, int end, uint8_t *skip
                 if (fs && ld && je && st && lb &&
                     fs->op == OP_FSTORE && fs->temp_src1 == ins->temp_src2 &&
                     ld->op == OP_LOAD_32 && ld->temp_src1 == ins->temp_src1 &&
-                    je->op == OP_JE &&
+                    (je->op == OP_JE || je->op == OP_JCOND) &&
                     st->op == OP_STORE_32 && st->temp_src2 == ins->temp_src1 &&
                     lb->op == OP_LABEL && lb->label_idx == je->label_idx) {
                     for (int k = idx + 1; k <= idx + 31; k++) skip_mask[k - start] = 1;
@@ -530,7 +530,14 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
         }
         if (instr_writes_temp(d, t)) { def_idx = k; break; }
     }
-    if (def_idx < 0) return false;
+    if (def_idx < 0) {
+        /* Sprint 646: a constant defined before the loop (LICM-hoisted
+         * divisor/splat operand) is a loop-invariant splat operand. */
+        int64_t cv = 0;
+        return vc->allow_const_splat &&
+               resolve_const_at(c, pos, t, &cv, NULL) &&
+               cv >= INT32_MIN && cv <= INT32_MAX;
+    }
 
     const Instr *d = ir_get(c, def_idx);
     if (d->op == OP_LOAD_BYTE || d->op == OP_LOAD_16 ||

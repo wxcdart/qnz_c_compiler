@@ -376,6 +376,15 @@ void aarch64_emit_sve_mulh(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, in
     aarch64_emit_sve_bin_pred(c, kind ? 0x04130000u : 0x04120000u, zd, pg, zn, zm, esz);
 }
 
+/* Sprint 646: broadcast a scalar register to every SVE lane.
+ * Integer source: dup (mov) z.<sz>, w/x; FP source: cpy z.<sz>, p0/m,
+ * s/d (p0 is the vectorizer's loop predicate). */
+void aarch64_emit_sve_dup(ZeroCCCompiler *c, int zd, int src, int esz, int is_fp) {
+    uint32_t base = is_fp ? 0x05208000u : 0x05203800u;
+    arm64_emit_u32(c, base | ((uint32_t)(esz & 3) << 22) |
+                   ((src & 0x1F) << 5) | (zd & 0x1F));
+}
+
 void aarch64_emit_sve_rev(ZeroCCCompiler *c, int zd, int zn, int esz) {
     arm64_emit_u32(c, 0x05383800u | ((uint32_t)(esz & 3) << 22) |
                    ((zn & 0x1F) << 5) | (zd & 0x1F));
@@ -398,8 +407,10 @@ void aarch64_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is
     } else {
         /* addv s16, v<src>.4s */
         arm64_emit_u32(c, 0x4EB1B800 | ((src & 0x1F) << 5) | 16);
-        /* fmov w<dst>, s16 */
+        /* fmov w<dst>, s16; sxtw x<dst>, w<dst> (Sprint 646: sign-extend
+         * like x86 movslq, else a 64-bit accumulator zero-extends) */
         arm64_emit_u32(c, 0x1E260000 | (16 << 5) | (dst & 0x1F));
+        arm64_emit_u32(c, 0x93407C00 | ((dst & 0x1F) << 5) | (dst & 0x1F));
     }
 }
 
@@ -417,8 +428,10 @@ void aarch64_emit_v128_hmin(ZeroCCCompiler *c, int dst, int src, int esz, int is
     } else {
         /* sminv s16, v<src>.4s */
         arm64_emit_u32(c, 0x4EB1A800 | ((src & 0x1F) << 5) | 16);
-        /* fmov w<dst>, s16 */
+        /* fmov w<dst>, s16; sxtw x<dst>, w<dst> (Sprint 646: sign-extend
+         * like x86 movslq, else a 64-bit accumulator zero-extends) */
         arm64_emit_u32(c, 0x1E260000 | (16 << 5) | (dst & 0x1F));
+        arm64_emit_u32(c, 0x93407C00 | ((dst & 0x1F) << 5) | (dst & 0x1F));
     }
 }
 
@@ -436,8 +449,10 @@ void aarch64_emit_v128_hmax(ZeroCCCompiler *c, int dst, int src, int esz, int is
     } else {
         /* smaxv s16, v<src>.4s */
         arm64_emit_u32(c, 0x4EB16800 | ((src & 0x1F) << 5) | 16);
-        /* fmov w<dst>, s16 */
+        /* fmov w<dst>, s16; sxtw x<dst>, w<dst> (Sprint 646: sign-extend
+         * like x86 movslq, else a 64-bit accumulator zero-extends) */
         arm64_emit_u32(c, 0x1E260000 | (16 << 5) | (dst & 0x1F));
+        arm64_emit_u32(c, 0x93407C00 | ((dst & 0x1F) << 5) | (dst & 0x1F));
     }
 }
 
@@ -482,12 +497,47 @@ void aarch64_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int s
 }
 
 
-/* Sprint 619: unit-stride narrow load widened to dword lanes.
+/* Sprint 619: narrow load widened to dword lanes; Sprint 646 admits
+ * strided narrow accesses (ld1 lane inserts at lane*stride).
  * esz_sign = esz | sign<<8. ld1 {v.4h}/{v.8b} then sxtl/uxtl (twice for bytes). */
 void aarch64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign) {
-    (void)stride; /* analysis admits unit stride only */
     int esz = esz_sign & 0xFF;
     int sign = (esz_sign >> 8) & 1;
+    if (esz == 4) { /* Sprint 646 FP: 2 float lanes -> 2 double lanes */
+        if (stride == 4) {
+            arm64_emit_u32(c, 0xFD400000u | ((base & 0x1F) << 5) | (dst & 0x1F)); /* ldr d,[x] */
+        } else {
+            static const uint32_t ld1_s[2] = { 0x0D408000u, 0x0D409000u };
+            for (int lane = 0; lane < 2; lane++) {
+                if (lane == 0) {
+                    arm64_emit_u32(c, ld1_s[0] | ((base & 0x1F) << 5) | (dst & 0x1F));
+                } else {
+                    arm64_emit_u32(c, 0x91000000u | (((uint32_t)stride & 0xFFF) << 10) | ((base & 0x1F) << 5) | 16);
+                    arm64_emit_u32(c, ld1_s[1] | (16 << 5) | (dst & 0x1F));
+                }
+            }
+        }
+        arm64_emit_u32(c, 0x0E617800u | ((dst & 0x1F) << 5) | (dst & 0x1F)); /* fcvtl v.2d,v.2s */
+        return;
+    }
+    if (stride != esz) {
+        static const uint32_t ld1_h[4] = { 0x0D404000u, 0x0D404800u, 0x0D405000u, 0x0D405800u };
+        static const uint32_t ld1_b[4] = { 0x0D400000u, 0x0D400400u, 0x0D400800u, 0x0D400C00u };
+        for (int lane = 0; lane < 4; lane++) {
+            uint32_t op = (esz == 2) ? ld1_h[lane] : ld1_b[lane];
+            if (lane == 0) {
+                arm64_emit_u32(c, op | ((base & 0x1F) << 5) | (dst & 0x1F));
+            } else {
+                uint32_t off = (uint32_t)(lane * stride);
+                arm64_emit_u32(c, 0x91000000u | ((off & 0xFFF) << 10) | ((base & 0x1F) << 5) | 16);
+                arm64_emit_u32(c, op | (16 << 5) | (dst & 0x1F));
+            }
+        }
+        if (esz == 1)
+            arm64_emit_u32(c, (sign ? 0x0F08A400u : 0x2F08A400u) | ((dst & 0x1F) << 5) | (dst & 0x1F));
+        arm64_emit_u32(c, (sign ? 0x0F10A400u : 0x2F10A400u) | ((dst & 0x1F) << 5) | (dst & 0x1F));
+        return;
+    }
     if (esz == 2) {
         arm64_emit_u32(c, 0x0C407400u | ((base & 0x1F) << 5) | (dst & 0x1F)); /* ld1 {v.4h},[x] */
         arm64_emit_u32(c, (sign ? 0x0F10A400u : 0x2F10A400u) | ((dst & 0x1F) << 5) | (dst & 0x1F)); /* sxtl/uxtl v.4s,v.4h */
@@ -499,7 +549,20 @@ void aarch64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stri
 }
 
 /* Sprint 619: store low esz bytes of each dword lane via lane st1. */
-void aarch64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
+void aarch64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz_in) {
+    int esz = esz_in & 0xFF;
+    if (esz == 4) { /* Sprint 646 FP via v15 scratch */
+        arm64_emit_u32(c, 0x0E616800u | ((src & 0x1F) << 5) | 15); /* fcvtn v15.2s,v.2d */
+        if (stride == 4) {
+            arm64_emit_u32(c, 0xFD000000u | ((base & 0x1F) << 5) | 15); /* str d15,[x] */
+        } else {
+            static const uint32_t st1_s[2] = { 0x0D008000u, 0x0D009000u };
+            arm64_emit_u32(c, st1_s[0] | ((base & 0x1F) << 5) | 15);
+            arm64_emit_u32(c, 0x91000000u | (((uint32_t)stride & 0xFFF) << 10) | ((base & 0x1F) << 5) | 16);
+            arm64_emit_u32(c, st1_s[1] | (16 << 5) | 15);
+        }
+        return;
+    }
     static const uint32_t st1_h[4] = { 0x0D004000u, 0x0D005000u, 0x4D004000u, 0x4D005000u };
     static const uint32_t st1_b[4] = { 0x0D000000u, 0x0D001000u, 0x4D000000u, 0x4D001000u };
     for (int lane = 0; lane < 4; lane++) {

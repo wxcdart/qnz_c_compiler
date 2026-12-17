@@ -245,8 +245,12 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
             int pos = i;
             for (int depth = 0; depth < 8 && t != TEMP_NONE; depth++) {
                 int def = -1;
-                for (int k = pos - 1; k >= start; k--) {
-                    if (sk[k - start]) continue;
+                /* Sprint 646: the constant definition may sit before
+                 * the loop (LICM-hoisted); search the preheader too,
+                 * bounded like resolve_const_at. */
+                int limit = start > 512 ? start - 512 : 0;
+                for (int k = pos - 1; k >= limit; k--) {
+                    if (k >= start && sk[k - start]) continue;
                     const Instr *d = ir_get(c, k);
                     if (!d || d->op == OP_NOP || d->op == OP_DEAD) continue;
                     if (instr_writes_temp(d, t)) { def = k; break; }

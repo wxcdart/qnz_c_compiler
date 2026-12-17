@@ -422,7 +422,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             if (instr->op == OP_VSTORESD || instr->op == OP_FSTORE) {
                 has_double = true; has_fp = true; has_f64_mem = true;
             } else if (instr->op == OP_VSTORESS) {
-                has_fp = true; has_f32_mem = true;
+                has_fp = true; has_f32_mem = true; has_narrow_store = true;
             } else {
                 has_int32_mem = true;
             }
@@ -449,17 +449,57 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * still refuses there), and there is no load to alias the store. */
     bool is_store_const = (store_count >= 1 && load_count == 0);
     int mem_kind_count = (has_int8_mem ? 1 : 0) + (has_int16_mem ? 1 : 0) + (has_int32_mem ? 1 : 0) + (has_f32_mem ? 1 : 0) + (has_f64_mem ? 1 : 0);
-    /* Sprint 619 mixed widths: one narrow integer kind (8 or 16-bit)
-     * alongside 32-bit integer accesses, computed in dword lanes
-     * (widening loads / narrowing stores, unit stride in each access's
-     * own elements). FP mixes and 8+16 mixes stay refused: there is no
-     * generic pack/unpack or FP-convert vocabulary for them. */
+    /* Sprint 619 mixed widths, widened Sprint 646: narrow integer
+     * kinds (8 and/or 16-bit, with or without 32-bit accesses) compute
+     * in dword lanes (per-access widening loads / narrowing stores,
+     * each access striding in its own elements, strided narrow
+     * accesses included). FP mixes stay refused: there is no generic
+     * FP-convert vocabulary for them. */
     bool mixed_width = false;
+    bool fp_mixed = false;
     int narrow_esz = 0;
-    if (mem_kind_count > 1 && !has_fp && !has_double && has_int32_mem &&
-        !(has_int8_mem && has_int16_mem) && (has_int8_mem || has_int16_mem)) {
+    if (mem_kind_count > 1 && !has_fp && !has_double &&
+        (has_int8_mem || has_int16_mem)) {
         mixed_width = true;
         narrow_esz = has_int8_mem ? 1 : 2;
+    } else if (has_f32_mem && has_f64_mem && !has_int8_mem &&
+               !has_int16_mem && !has_int32_mem) {
+        /* Sprint 646 FP width mix: compute in double lanes, float
+         * accesses are the narrow accesses (widening load cvtps2pd /
+         * fcvtl / vfwcvt, narrowing store cvtpd2ps / fcvtn /
+         * vfncvt, via the 619 widen/narrow ops with an FP bit). */
+        mixed_width = true;
+        fp_mixed = true;
+        narrow_esz = 4;
+    }
+    if (fp_mixed) {
+        /* Rounding guard: CVTSD2SS copy-forwarding is exact only
+         * when it feeds a float store (the narrowing store rounds).
+         * A CVTSD2SS feeding arithmetic is a real intermediate
+         * rounding; refuse. Reduction/diamond shapes also refuse
+         * (accumulator/cmp lane widths differ). */
+        for (int i = start; i <= end; i++) {
+            if (skip_mask[i - start]) continue;
+            const Instr *d = ir_get(c, i);
+            if (!d || d->op != OP_CVTSD2SS) continue;
+            bool store_fed = false;
+            for (int k = i + 1; k <= end; k++) {
+                if (skip_mask[k - start]) continue;
+                const Instr *u = ir_get(c, k);
+                if (!u) continue;
+                if (u->op == OP_VSTORESS &&
+                    (u->temp_src2 == d->temp_dest)) { store_fed = true; break; }
+                if ((u->op == OP_MOV_REG || u->op == OP_FMOV) &&
+                    u->temp_src1 == d->temp_dest) continue;
+                if (u->temp_src1 == d->temp_dest ||
+                    u->temp_src2 == d->temp_dest) break;
+            }
+            if (!store_fed) {
+                if (skip_mask != skip_buf) free(skip_mask);
+                ZC_VEC_REFUSE("analysis: FP mix intermediate rounding");
+                return;
+            }
+        }
     }
     if (has_call || int_divmod_count >= 1000 ||
         (mem_kind_count > 1 && !mixed_width) ||
@@ -472,7 +512,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->has_mixed_width = mixed_width;
     vinfo->narrow_esz = narrow_esz;
     /* Compute element size: mixed loops compute in dword lanes. */
-    int compute_esz = mixed_width ? 4 :
+    int compute_esz = fp_mixed ? 8 : mixed_width ? 4 :
         (has_double ? 8 : (has_int8_mem ? 1 : (has_int16_mem ? 2 : 4)));
 
     /* Locate loop exit test (header exit JE or conditional backedge) and check
@@ -682,7 +722,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     bool has_avx2 = state->comp && state->comp->tgt.has_avx2 && (state->target_isa == ISA_X86_64);
                     bool has_avx512 = state->comp && state->comp->tgt.has_avx512f && (state->target_isa == ISA_X86_64);
                     int elem_size_pre = compute_esz;
-                    int width = is_red ? (r_dbl ? 2 : 4) :
+                    int width = fp_mixed ? 2 : is_red ? (r_dbl ? 2 : 4) :
                                 (has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
                                 (elem_size_pre == 1 ? (has_avx2 ? 32 : 16) :
                                 (elem_size_pre == 2 ? (has_avx2 ? 16 : 8) : state->vector_width)));
@@ -804,7 +844,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                         bool has_avx2 = state->comp && state->comp->tgt.has_avx2 && (state->target_isa == ISA_X86_64);
                         bool has_avx512 = state->comp && state->comp->tgt.has_avx512f && (state->target_isa == ISA_X86_64);
                         int esz = compute_esz;
-                        int width = is_red_rt ? (r_dbl_rt ? 2 : 4) :
+                        int width = fp_mixed ? 2 : is_red_rt ? (r_dbl_rt ? 2 : 4) :
                                     has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
                                     esz == 1 ? (has_avx2 ? 32 : 16) :
                                     esz == 2 ? (has_avx2 ? 16 : 8) : state->vector_width;
@@ -1005,22 +1045,28 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         }
         vc.allow_divmod = true;
     }
-    /* Sprint 619: a mixed narrow-store loop with a scalar remainder
-     * clone miscompiles in the clone: the counter temp id is recycled
-     * by the value chain (SEXT16/ZEXT8 truncation), and late local
-     * promotion forwards the promoted counter into the clone's store
-     * address shift after that id was redefined, so the tail stores
-     * through a value-derived address. Exact-trip narrow-store loops
-     * (no clone) and widening-load loops are unaffected. Refuse the
-     * clone shape until promotion forwarding is fixed. */
-    if (mixed_width && has_narrow_store && vinfo->needs_peel) {
-        if (skip_mask != skip_buf) free(skip_mask);
-        ZC_VEC_REFUSE("analysis: mixed narrow store with scalar remainder clone");
-        return;
-    }
+    /* Sprint 619/646: a mixed narrow-store loop with a scalar remainder
+     * clone miscompiled when the clone shared temp ids with the vector
+     * loop (recycled counter id redefined by the truncation chain, late
+     * promotion forwarding across it). The transform now renames temps
+     * first defined in the clone to fresh ids, so the shape is admitted. */
+    (void)has_narrow_store;
     if (mixed_width && vinfo->is_scalable) {
         if (skip_mask != skip_buf) free(skip_mask);
         ZC_VEC_REFUSE("analysis: mixed element widths on scalable path");
+        return;
+    }
+    if (fp_mixed && (state->target_isa == ISA_RISCV64 ||
+                     state->target_isa == ISA_RISCV32)) {
+        /* vfwcvt.f.f.v / vfncvt.f.f.w are Zvfhmin, not base V: they
+         * SIGILL on a plain RVV target (QEMU 8.2 verified). */
+        if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: FP mix needs Zvfhmin on RISC-V");
+        return;
+    }
+    if (fp_mixed && (vinfo->is_reduction || diamond_count > 0)) {
+        if (skip_mask != skip_buf) free(skip_mask);
+        ZC_VEC_REFUSE("analysis: FP mix reduction/diamond");
         return;
     }
     bool strides_ok = true;
@@ -1082,9 +1128,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                      &base_off, &have_base);
         /* Sprint 619: a mixed-width access strides in its own elements. */
         int access_esz = (a->op == OP_LOAD_BYTE || a->op == OP_STORE_BYTE) ? 1 :
-                         (a->op == OP_LOAD_16 || a->op == OP_STORE_16) ? 2 : elem_size;
+                         (a->op == OP_LOAD_16 || a->op == OP_STORE_16) ? 2 :
+                         (a->op == OP_VLOADSS || a->op == OP_VSTORESS) ? 4 : elem_size;
         if (cls == 2) {
-            if (mixed_width) { strides_ok = false; continue; }
+            /* Sprint 646: indexed 32-bit accesses may gather/scatter in
+             * a mixed loop; indexed narrow accesses have no widening
+             * gather / narrowing scatter lowering and stay refused. */
+            if (mixed_width && access_esz < elem_size) { strides_ok = false; continue; }
             int bt2 = -1, it2 = -1, sc2 = 0;  /* unmapped idx temp would degrade to contiguous access: refuse instead */
             get_indexed_info(c, start, end, i, skip_mask, addr, loop_var, counter_slot, &bt2, &it2, &sc2);
             if (scale <= 0 || (scale % elem_size) != 0 || it2 < 0 || it2 >= 65536 ||
@@ -1092,13 +1142,12 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             vinfo->has_indexed_access = true;
             if (is_store || is_storef) has_indexed_store = true;
             if (is_load) gather_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
-        } else if (cls != 1 || scale <= 0 || (scale % access_esz) != 0 ||
-                   (mixed_width && scale != access_esz)) {
+        } else if (cls != 1 || scale <= 0 || (scale % access_esz) != 0) {
             strides_ok = false;
             continue;
         }
         if (is_store || is_storef) store_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
-        if (cls == 1 && !mixed_width && scale > elem_size) {
+        if (cls == 1 && scale > access_esz) {
             vinfo->has_strided_access = true;
         }
         if (cls == 1 && have_base) {
@@ -1111,7 +1160,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             /* Sprint 616: constant splats also feed diamond arithmetic
              * and compares; collect_splat_defs gathers store/cmp-fed
              * constants and the transform materializes before the loop. */
-            vc.allow_const_splat = !vinfo->is_scalable;
+            vc.allow_const_splat = true; /* Sprint 646: scalable splats materialize in-loop */
             bool chain_ok_here = value_is_vec_chain(c, start, i, skip_mask, val, 0, &vc);
             vc.allow_const_splat = false;
             if (!chain_ok_here) chains_ok = false;
@@ -1122,7 +1171,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * select uses a zero vector when an arm has no vector mapping.
      * Keep constant-only arms scalar even if the constant resolver
      * cannot see through their arithmetic, e.g. the NEG of 1 in a mask. */
-    vc.allow_const_splat = !vinfo->is_scalable;
+    vc.allow_const_splat = true; /* Sprint 646: scalable splats materialize in-loop */
     if (diamond_count > 0 && load_count == 0) chains_ok = false;
     for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
         LoopCondDiamond *dm = &diamonds[dd];
@@ -1234,7 +1283,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     if (skip_mask != skip_buf) free(skip_mask);
 
     if (!strides_ok || !chains_ok) {
-        ZC_VEC_REFUSE("analysis: stride or chain check failed");
+        ZC_VEC_REFUSE(strides_ok ? "analysis: value chain check failed"
+                                 : "analysis: stride check failed");
         return;
     }
 

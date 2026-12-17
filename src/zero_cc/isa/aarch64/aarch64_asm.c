@@ -1173,5 +1173,5 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     be->sve->emit_sve_mla_asm = aarch64_emit_sve_mla_asm;
     be->sve->emit_sve_unary_asm = aarch64_emit_sve_unary_asm;
     be->sve->emit_sve_mulh_asm = aarch64_emit_sve_mulh_asm;
-    be->sve->emit_sve_rev_asm = aarch64_emit_sve_rev_asm;
+    be->sve->emit_sve_rev_asm = aarch64_emit_sve_rev_asm; be->sve->emit_sve_dup_asm = aarch64_emit_sve_dup_asm;
 }

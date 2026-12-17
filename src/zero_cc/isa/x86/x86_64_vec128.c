@@ -128,6 +128,12 @@ void x86_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp)
         x86_emit_phaddd_rr(c, scratch, scratch);
         x86_emit_phaddd_rr(c, scratch, scratch);
         x86_emit_movd_xmm_to_gpr(c, dst, scratch);
+        /* Sprint 646: sign-extend like the asm twin's movslq; movd
+         * alone zero-extends, corrupting a 64-bit accumulator whose
+         * 32-bit lane sum is negative. */
+        x86_rex(c, 1, (dst >> 3) & 1, 0, (dst >> 3) & 1);
+        me_emit_u8(c, 0x63);
+        x86_modrm(c, 3, dst & 7, dst & 7);
     }
 }
 
@@ -346,6 +352,14 @@ void x86_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int strid
 void x86_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign) {
     int esz = esz_sign & 0xFF;
     int sign = (esz_sign >> 8) & 1;
+    if (esz == 4) { /* Sprint 646 FP: 2 float lanes -> 2 double lanes */
+        for (int lane = 0; lane < 2; lane++)
+            x86_xmm_lane_mem(c, true, 0x22, dst, base, lane * stride, (uint8_t)lane); /* pinsrd */
+        x86_rex(c, 0, (dst >> 3) & 1, 0, (dst >> 3) & 1);
+        me_emit_u8(c, 0x0F); me_emit_u8(c, 0x5A); /* cvtps2pd */
+        me_emit_u8(c, (uint8_t)(0xC0 | ((dst & 7) << 3) | (dst & 7)));
+        return;
+    }
     for (int lane = 0; lane < 4; lane++) {
         if (esz == 2) x86_xmm_lane_mem(c, false, 0xC4, dst, base, lane * stride, (uint8_t)lane);
         else x86_xmm_lane_mem(c, true, 0x20, dst, base, lane * stride, (uint8_t)lane);
@@ -360,7 +374,17 @@ void x86_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, 
 }
 
 /* Sprint 619: store the low esz bytes of each dword lane, spaced stride. */
-void x86_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
+void x86_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz_in) {
+    int esz = esz_in & 0xFF;
+    if (esz == 4) { /* Sprint 646 FP: 2 double lanes -> 2 float lanes via xmm15 */
+        me_emit_u8(c, 0x66);
+        x86_rex(c, 0, 1, 0, (src >> 3) & 1);
+        me_emit_u8(c, 0x0F); me_emit_u8(c, 0x5A); /* cvtpd2ps xmm15, src */
+        me_emit_u8(c, (uint8_t)(0xC0 | (7 << 3) | (src & 7)));
+        for (int lane = 0; lane < 2; lane++)
+            x86_xmm_lane_mem(c, true, 0x16, 15, base, lane * stride, (uint8_t)lane); /* pextrd */
+        return;
+    }
     for (int lane = 0; lane < 4; lane++) {
         int sub_lane = (esz == 2) ? lane * 2 : lane * 4;
         x86_xmm_lane_mem(c, true, esz == 2 ? 0x15 : 0x14, src, base, lane * stride, (uint8_t)sub_lane);

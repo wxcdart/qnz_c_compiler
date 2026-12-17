@@ -1,6 +1,6 @@
 # zero_cc — Standalone Embeddable C99/C11/C23 Compiler
 
-ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, 523-opcode IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
+ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, 524-opcode IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
 
 **Developing ZeroCC?** Start with [Contributing](#contributing).
 
@@ -161,7 +161,7 @@ snapshots, not a claim that every suite passed on the current revision:
 | Verification | Verified result |
 | --- | --- |
 | Own linker and archiver (`make test-linker`) | 57/57 on the Sprint 614 base |
-| IR opcode registry (`make test-opcode-table`) | 523 opcodes; each has a frozen name and reviewed operand signature |
+| IR opcode registry (`make test-opcode-table`) | 524 opcodes; each has a frozen name and reviewed operand signature |
 
 See [the workflow definitions](.github/workflows/) for the hosted gates.
 Main push CI skips `.md`-only changes; PR CI, nightly and release triggers

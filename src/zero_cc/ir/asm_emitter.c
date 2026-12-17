@@ -2221,6 +2221,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_SVE_MULH:
             if ((BE(c)->sve && BE(c)->sve->emit_sve_mulh_asm)) BE(c)->sve->emit_sve_mulh_asm(c, phys_dst, instr->cond & 7, phys_src1, phys_src2, instr->imm, (int)instr->imm64, out);
             return;
+        case OP_SVE_DUP: if (BE(c)->sve && BE(c)->sve->emit_sve_dup_asm) BE(c)->sve->emit_sve_dup_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out); break;
         case OP_SVE_REV:
             if ((BE(c)->sve && BE(c)->sve->emit_sve_rev_asm)) BE(c)->sve->emit_sve_rev_asm(c, phys_dst, phys_src1, instr->imm, out);
             return;

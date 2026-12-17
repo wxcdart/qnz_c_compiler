@@ -485,6 +485,12 @@ void x86_emit_v128_load_widen_asm(ZeroCCCompiler *c, int dst, int base, int stri
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
     int esz = esz_sign & 0xFF;
     int sign = (esz_sign >> 8) & 1;
+    if (esz == 4) {
+        for (int lane = 0; lane < 2; lane++)
+            fprintf(out, "\tpinsrd\t$%d,%d(%%%s),%%%s\n", lane, lane * stride, base_name, dst_name);
+        fprintf(out, "\tcvtps2pd\t%%%s,%%%s\n", dst_name, dst_name);
+        return;
+    }
     for (int lane = 0; lane < 4; lane++)
         fprintf(out, "\t%s\t$%d,%d(%%%s),%%%s\n", esz == 2 ? "pinsrw" : "pinsrb", lane, lane * stride, base_name, dst_name);
     fprintf(out, "\t%s\t%%%s,%%%s\n",
@@ -492,9 +498,16 @@ void x86_emit_v128_load_widen_asm(ZeroCCCompiler *c, int dst, int base, int stri
             dst_name, dst_name);
 }
 
-void x86_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out) {
+void x86_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz_in, FILE *out) {
     const char *src_name = BE(c)->core.get_vec_reg_name(src);
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    int esz = esz_in & 0xFF;
+    if (esz == 4) {
+        fprintf(out, "\tcvtpd2ps\t%%%s,%%xmm15\n", src_name);
+        for (int lane = 0; lane < 2; lane++)
+            fprintf(out, "\tpextrd\t$%d,%%xmm15,%d(%%%s)\n", lane, lane * stride, base_name);
+        return;
+    }
     for (int lane = 0; lane < 4; lane++)
         fprintf(out, "\t%s\t$%d,%%%s,%d(%%%s)\n", esz == 2 ? "pextrw" : "pextrb",
                 (esz == 2) ? lane * 2 : lane * 4, src_name, lane * stride, base_name);

@@ -200,17 +200,35 @@ void riscv64_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int s
  * reserved v31 scratch (widening dest must not overlap the narrow source
  * group). esz_sign = esz | sign<<8. */
 void riscv64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stride, int esz_sign) {
-    (void)stride;
     int esz = esz_sign & 0xFF;
     int sign = (esz_sign >> 8) & 1;
+    if (esz == 4) { /* Sprint 646 FP: vfwcvt 2 float -> 2 double via v31 */
+        if (stride != 4) riscv64_emit_mov_imm(c, 30, stride);
+        riscv_emit_u32(c, 0xcd717057u); /* vsetivli zero,2,e32,mf2 */
+        if (stride != 4)
+            riscv_emit_u32(c, 0x0A006007u | (30u << 20) | ((base & 0x1Fu) << 15) | (31u << 7)); /* vlse32 */
+        else
+            riscv_emit_u32(c, 0x02006007u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vle32 */
+        riscv_emit_u32(c, 0xcd817057u); /* vsetivli zero,2,e64,m1 */
+        riscv_emit_u32(c, 0x4A061057u | (31u << 20) | ((RV_REG(dst) & 0x1Fu) << 7)); /* vfwcvt.f.f.v */
+        riscv64_emit_rvv_vsetivli_default(c, 2);
+        return;
+    }
+    if (stride != esz) riscv64_emit_mov_imm(c, 30, stride); /* x30 = t5, vlse stride */
     if (esz == 2) {
         riscv_emit_u32(c, 0xcc847057u); /* vsetivli zero,4,e16,m1 */
-        riscv_emit_u32(c, 0x02005007u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vle16.v v31,(base) */
+        if (stride != esz)
+            riscv_emit_u32(c, 0x0A005007u | (30u << 20) | ((base & 0x1Fu) << 15) | (31u << 7)); /* vlse16.v v31,(base),x30 */
+        else
+            riscv_emit_u32(c, 0x02005007u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vle16.v v31,(base) */
         riscv64_emit_rvv_vsetivli_default(c, 2);
         riscv_emit_u32(c, 0x4A002057u | (31u << 20) | ((sign ? 7u : 6u) << 15) | ((RV_REG(dst) & 0x1Fu) << 7)); /* vsext/vzext.vf2 v31 */
     } else {
         riscv_emit_u32(c, 0xcc027057u); /* vsetivli zero,4,e8,m1 */
-        riscv_emit_u32(c, 0x02000007u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vle8.v v31,(base) */
+        if (stride != esz)
+            riscv_emit_u32(c, 0x0A000007u | (30u << 20) | ((base & 0x1Fu) << 15) | (31u << 7)); /* vlse8.v v31,(base),x30 */
+        else
+            riscv_emit_u32(c, 0x02000007u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vle8.v v31,(base) */
         riscv64_emit_rvv_vsetivli_default(c, 2);
         riscv_emit_u32(c, 0x4A002057u | (31u << 20) | ((sign ? 5u : 4u) << 15) | ((RV_REG(dst) & 0x1Fu) << 7)); /* vsext/vzext.vf4 v31 */
     }
@@ -222,7 +240,20 @@ void riscv64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stri
  * truncated dword lanes, and vnsrl narrowing needs an even source
  * register group; extract each lane through the reserved v31/x30
  * scratch instead. */
-void riscv64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
+void riscv64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz_in) {
+    int esz = esz_in & 0xFF;
+    if (esz == 4) { /* Sprint 646 FP: vfncvt via v31 */
+        if (stride != 4) riscv64_emit_mov_imm(c, 30, stride);
+        riscv_emit_u32(c, 0xcd817057u); /* vsetivli zero,2,e64,m1 */
+        riscv_emit_u32(c, 0x4A0A1057u | ((RV_REG(src) & 0x1Fu) << 20) | (31u << 7)); /* vfncvt.f.f.w v31,src */
+        riscv_emit_u32(c, 0xcd717057u); /* vsetivli zero,2,e32,mf2 */
+        if (stride != 4)
+            riscv_emit_u32(c, 0x0A006027u | (30u << 20) | ((base & 0x1Fu) << 15) | (31u << 7)); /* vsse32 */
+        else
+            riscv_emit_u32(c, 0x02006027u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vse32 */
+        riscv64_emit_rvv_vsetivli_default(c, 2);
+        return;
+    }
     riscv64_emit_rvv_vsetivli_default(c, 2);
     for (int lane = 0; lane < 4; lane++) {
         if (lane > 0) {

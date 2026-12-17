@@ -1,6 +1,51 @@
 /* vec_transform.c: the loop transform for the auto-vectorizer (vectorization_transform), split out of opt_vectorize.c */
 #include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
 
+/* Sprint 646: rename temps first defined inside the scalar remainder
+ * clone to fresh ids. The clone otherwise shares temp ids with the
+ * vector loop, and a recycled id (counter load redefined by a narrow
+ * truncation chain) lets late local promotion forward a promoted value
+ * across that redefinition in the clone, miscompiling narrow-store
+ * tails. Temps first used (live-in invariants, in-place extends) keep
+ * their ids; a renamed temp is indistinguishable from one in a
+ * separately written remainder loop. */
+static bool vec_clone_inplace_op(Opcode op) {
+    switch (op) {
+        case OP_SEXT8: case OP_SEXT16: case OP_SEXT32:
+        case OP_ZEXT8: case OP_ZEXT16: case OP_ZEXT32:
+        case OP_INC: case OP_DEC:
+            return true;
+        default:
+            return false;
+    }
+}
+
+typedef struct {
+    uint32_t orig;
+    uint32_t fresh; /* TEMP_NONE: live-in, keep orig */
+} VecCloneTemp;
+
+static uint32_t vec_clone_map_temp(ZeroCCCompiler *c, VecCloneTemp *map,
+                                   int *map_n, int map_cap, uint32_t id,
+                                   bool is_def) {
+    if (id == TEMP_NONE || id < 16) return id;
+    for (int i = 0; i < *map_n; i++) {
+        if (map[i].orig == id) {
+            return map[i].fresh == TEMP_NONE ? id : map[i].fresh;
+        }
+    }
+    if (*map_n >= map_cap) return id;
+    uint32_t fresh = TEMP_NONE;
+    if (is_def) {
+        fresh = (uint32_t)zc_alloc_temp(c);
+        zc_temp_tag_set(c, fresh, zc_temp_tag(c, id));
+    }
+    map[*map_n].orig = id;
+    map[*map_n].fresh = fresh;
+    (*map_n)++;
+    return fresh == TEMP_NONE ? id : fresh;
+}
+
 /**
  * Transform a vectorizable loop to use SIMD instructions
  */
@@ -24,7 +69,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         int pre_defs[VEC_MAX_SPLATS];
         int pre_n = collect_splat_defs(c, vinfo, vinfo->body_start_idx,
                                        vinfo->body_end_idx, pre_defs);
-        if (pre_n != 0 && (pre_n < 0 || vinfo->is_scalable)) {
+        if (pre_n < 0) {
             ZC_VEC_REFUSE("transform: prologue peel not supported here");
             return false;
         }
@@ -88,8 +133,31 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         Instr *rem_instrs = (Instr *)malloc(orig_len * sizeof(Instr));
         if (!rem_instrs) { ZC_VEC_REFUSE("transform: allocation failed"); return false; }
 
+        VecCloneTemp *clone_map = (VecCloneTemp *)malloc(
+            (orig_len * 3 + 1) * sizeof(VecCloneTemp));
+        if (!clone_map) {
+            free(rem_instrs);
+            ZC_VEC_REFUSE("transform: allocation failed");
+            return false;
+        }
+        int clone_map_n = 0;
+        int clone_map_cap = (int)(orig_len * 3 + 1);
+
         for (size_t k = 0; k < orig_len; k++) {
             Instr ins = *ir_get(c, start_idx + (int)k);
+            bool pure_def = ins.temp_dest != TEMP_NONE &&
+                ins.temp_dest != ins.temp_src1 &&
+                ins.temp_dest != ins.temp_src2 &&
+                !vec_clone_inplace_op(ins.op);
+            ins.temp_src1 = vec_clone_map_temp(c, clone_map, &clone_map_n,
+                                               clone_map_cap, ins.temp_src1,
+                                               false);
+            ins.temp_src2 = vec_clone_map_temp(c, clone_map, &clone_map_n,
+                                               clone_map_cap, ins.temp_src2,
+                                               false);
+            ins.temp_dest = vec_clone_map_temp(c, clone_map, &clone_map_n,
+                                               clone_map_cap, ins.temp_dest,
+                                               pure_def);
             if (ins.op == OP_LABEL) {
                 if (ins.label_idx < VEC_LABEL_MAP_CAP && rem_label_map[ins.label_idx] >= 0) {
                     ins.label_idx = (uint16_t)rem_label_map[ins.label_idx];
@@ -103,6 +171,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             }
             rem_instrs[k] = ins;
         }
+        free(clone_map);
 
         /* Insert remainder loop instructions right after end_idx */
         for (size_t k = 0; k < orig_len; k++) {
@@ -264,8 +333,62 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
      *     from rodata once, before the loop, and map the scalar constant to it. */
     int splat_def[VEC_MAX_SPLATS];
     int splat_vec[VEC_MAX_SPLATS];
+    int splat_scalar[VEC_MAX_SPLATS];
+    int splat_is_fp[VEC_MAX_SPLATS];
     int splat_n = 0;
-    if (!vinfo->is_scalable) {
+    if (vinfo->is_scalable) {
+        /* Sprint 646 scalable splats: materialize the scalar constant
+         * before the loop; the broadcast itself (SVE dup/cpy, RVV
+         * vmv.v.x/vfmv.v.f) is emitted inside the loop after the
+         * whilelt/vsetvli control below, so it covers exactly the
+         * active lanes. Float constants convert double->float first:
+         * the scalar model holds them as doubles. */
+        splat_n = collect_splat_defs(c, vinfo, start_idx, end_idx, splat_def);
+        if (splat_n < 0) splat_n = 0;
+        for (int z = 0; z < splat_n; z++) {
+            const Instr *cd = ir_get(c, splat_def[z]);
+            splat_is_fp[z] = (cd->op == OP_FMOV_IMM);
+            int scalar_t = zc_alloc_temp(c);
+            splat_vec[z] = zc_alloc_temp(c);
+            Instr mk = *cd;
+            mk.temp_dest = (uint32_t)scalar_t;
+            mk.temp_src1 = TEMP_NONE;
+            mk.temp_src2 = TEMP_NONE;
+            mk.label_idx = 0;
+            mk.cond = 0;
+            mk.flags_out = 0xFF;
+            mk.flags_in = 0xFF;
+            ir_insert_at(c, (size_t)start_idx, mk);
+            start_idx++;
+            end_idx++;
+            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2] >= start_idx - 1) splat_def[z2]++;
+            if (vinfo->inc_instr_idx >= start_idx - 1) vinfo->inc_instr_idx++;
+            if (vinfo->test_instr_idx >= start_idx - 1) vinfo->test_instr_idx++;
+            if (vinfo->cmp_instr_idx >= start_idx - 1) vinfo->cmp_instr_idx++;
+            if (vinfo->red_load_idx >= start_idx - 1) vinfo->red_load_idx++;
+            if (vinfo->red_store_idx >= start_idx - 1) vinfo->red_store_idx++;
+            if (vinfo->red_arith_idx >= start_idx - 1) vinfo->red_arith_idx++;
+            if (splat_is_fp[z] && !vinfo->is_double) {
+                int f32_t = zc_alloc_temp(c);
+                Instr cvt = {.op = OP_CVTSD2SS, .temp_dest = (uint32_t)f32_t,
+                             .temp_src1 = (uint32_t)scalar_t, .temp_src2 = TEMP_NONE,
+                             .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                             .imm = 0, .imm64 = 0, .label_idx = 0};
+                ir_insert_at(c, (size_t)start_idx, cvt);
+                start_idx++;
+                end_idx++;
+                for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2] >= start_idx - 1) splat_def[z2]++;
+                if (vinfo->inc_instr_idx >= start_idx - 1) vinfo->inc_instr_idx++;
+                if (vinfo->test_instr_idx >= start_idx - 1) vinfo->test_instr_idx++;
+                if (vinfo->cmp_instr_idx >= start_idx - 1) vinfo->cmp_instr_idx++;
+                if (vinfo->red_load_idx >= start_idx - 1) vinfo->red_load_idx++;
+                if (vinfo->red_store_idx >= start_idx - 1) vinfo->red_store_idx++;
+                if (vinfo->red_arith_idx >= start_idx - 1) vinfo->red_arith_idx++;
+                scalar_t = f32_t;
+            }
+            splat_scalar[z] = scalar_t;
+        }
+    } else {
         splat_n = collect_splat_defs(c, vinfo, start_idx, end_idx, splat_def);
         if (splat_n < 0) splat_n = 0;
         for (int z = 0; z < splat_n; z++) {
@@ -284,7 +407,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             ir_insert_at(c, (size_t)start_idx, lea);
             start_idx += 2;
             end_idx += 2;
-            for (int z2 = 0; z2 < splat_n; z2++) splat_def[z2] += 2;
+            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2] >= start_idx - 2) splat_def[z2] += 2;
             if (vinfo->inc_instr_idx >= start_idx - 2) vinfo->inc_instr_idx += 2;
             if (vinfo->test_instr_idx >= start_idx - 2) vinfo->test_instr_idx += 2;
             if (vinfo->cmp_instr_idx >= start_idx - 2) vinfo->cmp_instr_idx += 2;
@@ -332,7 +455,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             ir_insert_at(c, (size_t)start_idx, lea);
             start_idx += 2;
             end_idx += 2;
-            for (int z2 = 0; z2 < splat_n; z2++) splat_def[z2] += 2;
+            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2] >= start_idx - 2) splat_def[z2] += 2;
             if (vinfo->inc_instr_idx >= start_idx - 2) vinfo->inc_instr_idx += 2;
             if (vinfo->test_instr_idx >= start_idx - 2) vinfo->test_instr_idx += 2;
             if (vinfo->cmp_instr_idx >= start_idx - 2) vinfo->cmp_instr_idx += 2;
@@ -362,6 +485,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 .label_idx = 0
             };
             ir_insert_at(c, (size_t)vinfo->cmp_instr_idx, mov_b);
+            for (int z = 0; z < splat_n; z++) if (splat_def[z] >= vinfo->cmp_instr_idx) splat_def[z]++;
             end_idx++;
             if (vinfo->test_instr_idx >= vinfo->cmp_instr_idx) vinfo->test_instr_idx++;
             zc_vec_shift_red(vinfo, vinfo->cmp_instr_idx, 1); if (vinfo->inc_instr_idx >= vinfo->cmp_instr_idx) vinfo->inc_instr_idx++;
@@ -388,6 +512,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 .label_idx = 0
             };
             ir_insert_at(c, (size_t)insert_pos, mov_b);
+            for (int z = 0; z < splat_n; z++) if (splat_def[z] >= insert_pos) splat_def[z]++;
             insert_pos++;
             end_idx++;
             zc_vec_shift_red(vinfo, insert_pos - 1, 1); if (vinfo->inc_instr_idx >= insert_pos - 1) vinfo->inc_instr_idx++;
@@ -410,6 +535,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 .label_idx = 0
             };
             ir_insert_at(c, (size_t)insert_pos, mov_c);
+            for (int z = 0; z < splat_n; z++) if (splat_def[z] >= insert_pos) splat_def[z]++;
             insert_pos++;
             end_idx++;
             zc_vec_shift_red(vinfo, insert_pos - 1, 1); if (vinfo->inc_instr_idx >= insert_pos - 1) vinfo->inc_instr_idx++;
@@ -448,6 +574,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             };
             ir_insert_at(c, (size_t)insert_pos, sub_rem);
             ir_insert_at(c, (size_t)(insert_pos + 1), setvl);
+            for (int z = 0; z < splat_n; z++) if (splat_def[z] >= insert_pos) splat_def[z] += 2;
             end_idx += 2;
             zc_vec_shift_red(vinfo, insert_pos, 2); if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
             step_t = vl_t;
@@ -479,9 +606,33 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             };
             ir_insert_at(c, (size_t)insert_pos, whilelt);
             ir_insert_at(c, (size_t)(insert_pos + 1), get_cnt);
+            for (int z = 0; z < splat_n; z++) if (splat_def[z] >= insert_pos) splat_def[z] += 2;
             end_idx += 2;
             zc_vec_shift_red(vinfo, insert_pos, 2); if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
             step_t = cnt_t;
+        }
+
+        /* Sprint 646: scalable splat broadcasts, after whilelt/vsetvli
+         * so the active lane count/predicate is established. */
+        {
+            int esz_code = (vinfo->elem_size == 8) ? 3 : (vinfo->elem_size == 4) ? 2 :
+                           (vinfo->elem_size == 2) ? 1 : 0;
+            for (int z = 0; z < splat_n; z++) {
+                int op = vinfo->is_rvv ? (splat_is_fp[z] ? OP_RVV_VFMV_V_F : OP_RVV_VMV_V_X)
+                                       : OP_SVE_DUP;
+                Instr bc = {.op = (uint16_t)op, .temp_dest = (uint32_t)splat_vec[z],
+                            .temp_src1 = (uint32_t)splat_scalar[z], .temp_src2 = TEMP_NONE,
+                            .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                            .imm = (int16_t)esz_code,
+                            .imm64 = splat_is_fp[z] ? 1 : 0, .label_idx = 0};
+                int pos = insert_pos + 2 + z;
+                ir_insert_at(c, (size_t)pos, bc);
+                end_idx++;
+                zc_vec_shift_red(vinfo, pos, 1);
+                if (vinfo->inc_instr_idx >= pos) vinfo->inc_instr_idx++;
+                for (int z2 = 0; z2 < splat_n; z2++)
+                    if (splat_def[z2] >= pos) splat_def[z2]++;
+            }
         }
 
         int inc_idx = vinfo->inc_instr_idx;
@@ -571,7 +722,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         /* Sprint 616: the zero-vector insert shifts the body; splat
          * definition indices collected earlier must shift with it
          * (masked while diamond loops refused constant splats). */
-        for (int z = 0; z < splat_n; z++) splat_def[z]++;
+        for (int z = 0; z < splat_n; z++) if (splat_def[z] >= start_idx - 1) splat_def[z]++;
         if (vinfo->inc_instr_idx >= start_idx - 1) vinfo->inc_instr_idx++;
         if (vinfo->test_instr_idx >= start_idx - 1) vinfo->test_instr_idx++;
         if (vinfo->cmp_instr_idx >= start_idx - 1) vinfo->cmp_instr_idx++;
@@ -655,6 +806,16 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
 
     static uint8_t splat_flag[65536];
     memset(splat_flag, 0, sizeof(splat_flag));
+    /* Sprint 646: a splat constant defined before the loop never gets
+     * visited by the body rewrite below; seed its scalar->vector map. */
+    for (int z = 0; z < splat_n; z++) {
+        if (splat_def[z] >= start_idx) continue;
+        uint32_t dt = ir_get(c, splat_def[z])->temp_dest;
+        if (dt < 65536) {
+            scalar_to_vec_map[dt] = splat_vec[z];
+            splat_flag[dt] = 1;
+        }
+    }
     int esz = (vinfo->elem_size == 8) ? 3 : (vinfo->elem_size == 4) ? 2 : (vinfo->elem_size == 2) ? 1 : 0;
 
     for (int i = start_idx; i <= end_idx; i++) {
@@ -801,9 +962,9 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             int cls = addr_info[rel].cls;
             int scale = addr_info[rel].scale;
             bool is_strided = (cls == 1 && scale > vinfo->elem_size);
-            int load_esz = (instr->op == OP_LOAD_BYTE) ? 1 : (instr->op == OP_LOAD_16) ? 2 : vinfo->elem_size;
+            int load_esz = (instr->op == OP_LOAD_BYTE) ? 1 : (instr->op == OP_LOAD_16) ? 2 : (instr->op == OP_VLOADSS) ? 4 : vinfo->elem_size;
 
-            if (vinfo->has_mixed_width && load_esz < 4) {
+            if (vinfo->has_mixed_width && load_esz < vinfo->elem_size) {
                 /* Sprint 619 widening load; sign from the scalar extend
                  * consuming the load (none = zero-extended value). */
                 int sign = 0;
@@ -819,7 +980,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 instr->temp_dest = (uint32_t)vec_temp;
                 instr->temp_src2 = TEMP_NONE;
                 instr->imm = (int16_t)scale;
-                instr->imm64 = (int64_t)(load_esz | (sign << 8));
+                instr->imm64 = (int64_t)(load_esz | (sign << 8) | (load_esz == 4 ? (1 << 9) : 0)); /* FP bit: float->double */
             } else if (cls == 2) {
                 int base_t = addr_info[rel].base_t;
                 int idx_t = addr_info[rel].idx_t;
@@ -1032,15 +1193,15 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             int cls = addr_info[rel].cls;
             int scale = addr_info[rel].scale;
             bool is_strided = (cls == 1 && scale > vinfo->elem_size);
-            int store_esz = (instr->op == OP_STORE_BYTE) ? 1 : (instr->op == OP_STORE_16) ? 2 : vinfo->elem_size;
+            int store_esz = (instr->op == OP_STORE_BYTE) ? 1 : (instr->op == OP_STORE_16) ? 2 : (instr->op == OP_VSTORESS) ? 4 : vinfo->elem_size;
 
-            if (vinfo->has_mixed_width && store_esz < 4) {
+            if (vinfo->has_mixed_width && store_esz < vinfo->elem_size) {
                 instr->op = OP_V128_STORE_NARROW;
                 instr->temp_dest = TEMP_NONE;
                 instr->temp_src1 = scalar_addr_temp;
                 instr->temp_src2 = (uint32_t)vec_value;
                 instr->imm = (int16_t)scale;
-                instr->imm64 = (int64_t)store_esz;
+                instr->imm64 = (int64_t)(store_esz | (store_esz == 4 ? (1 << 8) : 0)); /* FP bit: double->float */
             } else if (cls == 2) {
                 int base_t = addr_info[rel].base_t;
                 int idx_t = addr_info[rel].idx_t;

@@ -3146,3 +3146,4 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Updated `ir-text-format.md`
 - Sprint 644: M2 Python frontend retarget to zir (full v0 subset, str handles, InOut slots, checker ahead, CPython/C/zir parity gate 54/54)
+- Sprint 646 vectorizer residuals: 8+16 mixes, mixed strided/gather, FP width mixes (double-lane compute), scalable splats (OP_SVE_DUP, opcodes 523->524), triple-nest collapse, narrow-store remainder clone via fresh clone temp renaming; collapse outer-init/<= miscompiles and x86/AArch64 hadd zero-extension fixed. Regression test/isa_qemu/85_vec_residuals.c.
