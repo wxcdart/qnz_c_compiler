@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| x86-64 optimizer | 670 | Scalar matmul lead | Lower a proven closed fixed-bound double matrix multiply nest as one x86-64 SysV O2/O3 scalar unit: disjoint matrices, carried row and column addresses, both inner pointers seeded, one inner backedge, original range, load/store order and separate FP operations. All other shapes and modes fall back. No packing, benchmark or cap changes. | `2d8646094` | Investigating | After 669 and independent of landed 666; packed follow-up is separate |
 
 Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after Sprint 667 (`302cd2013`, hash64).
 
