@@ -699,3 +699,63 @@ void x86_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int cond,
         }
     }
 }
+
+/* Sprint 657: dword-lane multiply-high / shift-right-immediate.
+ * xmm13 is reserved emitter scratch (target_traits); xmm14/15 are the
+ * spill-reload regs, so one of them is free once dst is excluded. */
+static void x86_emit_pmul_dq_rr(ZeroCCCompiler *c, int dst, int src, int is_unsigned) {
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, (dst >> 3) & 1, 0, (src >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    if (is_unsigned) {
+        me_emit_u8(c, 0xF4); /* pmuludq */
+    } else {
+        me_emit_u8(c, 0x38);
+        me_emit_u8(c, 0x28); /* pmuldq */
+    }
+    x86_modrm(c, 3, dst & 7, src & 7);
+}
+
+static void x86_emit_punpckldq_rr(ZeroCCCompiler *c, int dst, int src) {
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, (dst >> 3) & 1, 0, (src >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0x62);
+    x86_modrm(c, 3, dst & 7, src & 7);
+}
+
+void x86_emit_v128_mulhi(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned) {
+    int t1 = 13;
+    int t2 = (dst == 14) ? 15 : 14;
+    if (src1 == src2) {
+        x86_emit_pshufd_rr(c, t1, src1, 0xB1);
+        if (dst != src1) x86_emit_vmovaps(c, dst, src1);
+        x86_emit_pmul_dq_rr(c, dst, src1, is_unsigned);
+        x86_emit_pmul_dq_rr(c, t1, t1, is_unsigned);
+    } else if (dst == src1 || dst == src2) {
+        int other = (dst == src1) ? src2 : src1;
+        x86_emit_pshufd_rr(c, t1, dst, 0xB1);
+        x86_emit_pshufd_rr(c, t2, other, 0xB1);
+        x86_emit_pmul_dq_rr(c, dst, other, is_unsigned);
+        x86_emit_pmul_dq_rr(c, t1, t2, is_unsigned);
+    } else {
+        x86_emit_pshufd_rr(c, t1, src1, 0xB1);
+        x86_emit_pshufd_rr(c, t2, src2, 0xB1);
+        x86_emit_vmovaps(c, dst, src1);
+        x86_emit_pmul_dq_rr(c, dst, src2, is_unsigned);
+        x86_emit_pmul_dq_rr(c, t1, t2, is_unsigned);
+    }
+    x86_emit_pshufd_rr(c, dst, dst, 0x0D);
+    x86_emit_pshufd_rr(c, t1, t1, 0x0D);
+    x86_emit_punpckldq_rr(c, dst, t1);
+}
+
+void x86_emit_v128_shr_imm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith) {
+    if (dst != src) x86_emit_vmovaps(c, dst, src);
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, 0, 0, (dst >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0x72);
+    x86_modrm(c, 3, is_arith ? 4 : 2, dst & 7); /* psrad / psrld */
+    me_emit_u8(c, (uint8_t)shift);
+}

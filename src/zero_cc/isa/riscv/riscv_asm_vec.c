@@ -724,3 +724,17 @@ void riscv_emit_rvv_vfmv_f_s_asm(ZeroCCCompiler *c, int fd, int vs2, int esz, FI
     }
 }
 
+
+/* Sprint 657: text twins of riscv64_emit_v128_mulhi / _shr_imm. */
+void riscv_emit_v128_mulhi_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, 2, out);
+    fprintf(out, "\t%s\t%s, %s, %s\n", is_unsigned ? "vmulhu.vv" : "vmulh.vv",
+            BE(c)->core.get_vec_reg_name(dst), BE(c)->core.get_vec_reg_name(src1),
+            BE(c)->core.get_vec_reg_name(src2));
+}
+
+void riscv_emit_v128_shr_imm_asm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith, FILE *out) {
+    riscv_emit_rvv_vsetivli_default(c, 2, out);
+    fprintf(out, "\t%s\t%s, %s, %d\n", is_arith ? "vsra.vi" : "vsrl.vi",
+            BE(c)->core.get_vec_reg_name(dst), BE(c)->core.get_vec_reg_name(src), shift);
+}

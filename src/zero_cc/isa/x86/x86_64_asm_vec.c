@@ -813,3 +813,42 @@ void x86_emit_v256_pxor_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE
     (void)c;
     fprintf(out, "\tvpxor\t%%%s,%%%s,%%%s\n", x86_get_ymm_reg_name(src2), x86_get_ymm_reg_name(src1), x86_get_ymm_reg_name(dst));
 }
+
+/* Sprint 657: text twins of x86_emit_v128_mulhi / _shr_imm. */
+void x86_emit_v128_mulhi_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned, FILE *out) {
+    const char *ins = is_unsigned ? "pmuludq" : "pmuldq";
+    int t1 = 13;
+    int t2 = (dst == 14) ? 15 : 14;
+    const char *d = BE(c)->core.get_vec_reg_name(dst);
+    const char *s1 = BE(c)->core.get_vec_reg_name(src1);
+    const char *s2 = BE(c)->core.get_vec_reg_name(src2);
+    const char *n1 = BE(c)->core.get_vec_reg_name(t1);
+    const char *n2 = BE(c)->core.get_vec_reg_name(t2);
+    if (src1 == src2) {
+        fprintf(out, "\tpshufd\t$0xb1,%%%s,%%%s\n", s1, n1);
+        if (dst != src1) fprintf(out, "\tmovaps\t%%%s,%%%s\n", s1, d);
+        fprintf(out, "\t%s\t%%%s,%%%s\n", ins, s1, d);
+        fprintf(out, "\t%s\t%%%s,%%%s\n", ins, n1, n1);
+    } else if (dst == src1 || dst == src2) {
+        const char *other = (dst == src1) ? s2 : s1;
+        fprintf(out, "\tpshufd\t$0xb1,%%%s,%%%s\n", d, n1);
+        fprintf(out, "\tpshufd\t$0xb1,%%%s,%%%s\n", other, n2);
+        fprintf(out, "\t%s\t%%%s,%%%s\n", ins, other, d);
+        fprintf(out, "\t%s\t%%%s,%%%s\n", ins, n2, n1);
+    } else {
+        fprintf(out, "\tpshufd\t$0xb1,%%%s,%%%s\n", s1, n1);
+        fprintf(out, "\tpshufd\t$0xb1,%%%s,%%%s\n", s2, n2);
+        fprintf(out, "\tmovaps\t%%%s,%%%s\n", s1, d);
+        fprintf(out, "\t%s\t%%%s,%%%s\n", ins, s2, d);
+        fprintf(out, "\t%s\t%%%s,%%%s\n", ins, n2, n1);
+    }
+    fprintf(out, "\tpshufd\t$0x0d,%%%s,%%%s\n", d, d);
+    fprintf(out, "\tpshufd\t$0x0d,%%%s,%%%s\n", n1, n1);
+    fprintf(out, "\tpunpckldq\t%%%s,%%%s\n", n1, d);
+}
+
+void x86_emit_v128_shr_imm_asm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith, FILE *out) {
+    const char *d = BE(c)->core.get_vec_reg_name(dst);
+    if (dst != src) fprintf(out, "\tmovaps\t%%%s,%%%s\n", BE(c)->core.get_vec_reg_name(src), d);
+    fprintf(out, "\t%s\t$%d,%%%s\n", is_arith ? "psrad" : "psrld", shift, d);
+}

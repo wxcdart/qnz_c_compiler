@@ -474,6 +474,8 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_SVE_MULH: return "SVE_MULH";
         case OP_SVE_REV: return "SVE_REV";
         case OP_SVE_DUP: return "SVE_DUP";
+        case OP_V128_MULHI: return "V128_MULHI";
+        case OP_V128_SHR_IMM: return "V128_SHR_IMM";
         case OP_SVE_UMAXV: return "SVE_UMAXV";
         case OP_SVE_UMINV: return "SVE_UMINV";
         case OP_SVE_FMINV: return "SVE_FMINV";

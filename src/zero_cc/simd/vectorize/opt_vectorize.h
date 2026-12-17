@@ -76,6 +76,7 @@ typedef struct {
     bool has_cond_select;      /* True if loop contains conditional diamonds for SIMD blend */
     bool has_mixed_width;      /* Sprint 619: narrow (8/16-bit) accesses with 32-bit compute */
     int narrow_esz;            /* Sprint 619: narrow element size when has_mixed_width */
+    bool has_general_divmod;   /* Sprint 657: magic-division div/mod, pinned to 128 bits */
     int cond_diamond_count;    /* Number of detected conditional diamonds */
     int64_t known_trip;        /* Sprint 624: constant trip count, 0 if runtime */
 } VectorizationInfo;

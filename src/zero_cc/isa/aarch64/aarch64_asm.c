@@ -1142,8 +1142,8 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     be->simd128->emit_v128_store_strided_asm = aarch64_emit_v128_store_strided_asm; be->simd128->emit_v128_load_widen_asm = aarch64_emit_v128_load_widen_asm; be->simd128->emit_v128_store_narrow_asm = aarch64_emit_v128_store_narrow_asm;
     be->simd128->emit_v128_gather_asm = aarch64_emit_v128_gather_asm;
     be->simd128->emit_v128_scatter_asm = aarch64_emit_v128_scatter_asm;
-    be->simd128->emit_v128_cmp_asm = aarch64_emit_v128_cmp_asm;
-    be->simd128->emit_v128_select_asm = aarch64_emit_v128_select_asm;
+    be->simd128->emit_v128_cmp_asm = aarch64_emit_v128_cmp_asm; be->simd128->emit_v128_mulhi_asm = aarch64_emit_v128_mulhi_asm;
+    be->simd128->emit_v128_shr_imm_asm = aarch64_emit_v128_shr_imm_asm; be->simd128->emit_v128_select_asm = aarch64_emit_v128_select_asm;
 
     /* SVE */
     be->sve->emit_sve_ptrue_asm = aarch64_emit_sve_ptrue_asm;

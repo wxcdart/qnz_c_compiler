@@ -96,7 +96,7 @@ static bool cfg_is_terminal(int op) {
         case OP_CMP64: case OP_MOV64: case OP_LOAD64: case OP_STORE64: case OP_ZEXT32_64: case OP_SEXT32_64:
         case OP_TRUNC64_32: case OP_HI64: case OP_MK64: case OP_MOV64_IMM: case OP_DIV64: case OP_MOD64:
         case OP_UDIV64: case OP_UMOD64: case OP_VLOADSS_RAW: case OP_VSTORESS_RAW: case OP_CVTTSD2SS: case OP_ASM:
-        case OP_ASM_ARG: case OP_ASM_LABEL: case OP_V128_HADD: case OP_V128_HMIN: case OP_V128_HMAX: case OP_V128_LOAD_STRIDED: case OP_V128_LOAD_WIDEN:
+        case OP_ASM_ARG: case OP_ASM_LABEL: case OP_V128_HADD: case OP_V128_HMIN: case OP_V128_HMAX: case OP_V128_LOAD_STRIDED: case OP_V128_LOAD_WIDEN: case OP_V128_MULHI: case OP_V128_SHR_IMM:
         case OP_V128_STORE_STRIDED: case OP_V128_STORE_NARROW: case OP_V128_GATHER: case OP_V128_SCATTER: case OP_V128_CMP: case OP_V128_SELECT: case OP_VMINPS:
         case OP_VMAXPS: case OP_VMINPD: case OP_VMAXPD: case OP_VPMINSD: case OP_VPMAXSD: case OP_RVV_VREDMIN:
         case OP_RVV_VREDMAX: case OP_SVE_SMINV: case OP_SVE_SMAXV: case OP_SVE_UMAXV: case OP_SVE_UMINV: case OP_SVE_FMINV: case OP_SVE_FMAXV: case OP_SVE_PSTORE:
@@ -196,7 +196,7 @@ static bool cfg_is_branch(int op) {
         case OP_LOAD64: case OP_STORE64: case OP_ZEXT32_64: case OP_SEXT32_64: case OP_TRUNC64_32: case OP_HI64:
         case OP_MK64: case OP_MOV64_IMM: case OP_DIV64: case OP_MOD64: case OP_UDIV64: case OP_UMOD64:
         case OP_VLOADSS_RAW: case OP_VSTORESS_RAW: case OP_CVTTSD2SS: case OP_ASM: case OP_ASM_ARG: case OP_ASM_LABEL:
-        case OP_V128_HADD: case OP_V128_HMIN: case OP_V128_HMAX: case OP_V128_LOAD_STRIDED: case OP_V128_LOAD_WIDEN: case OP_V128_STORE_STRIDED: case OP_V128_STORE_NARROW: case OP_V128_GATHER:
+        case OP_V128_HADD: case OP_V128_HMIN: case OP_V128_HMAX: case OP_V128_LOAD_STRIDED: case OP_V128_LOAD_WIDEN: case OP_V128_MULHI: case OP_V128_SHR_IMM: case OP_V128_STORE_STRIDED: case OP_V128_STORE_NARROW: case OP_V128_GATHER:
         case OP_V128_SCATTER: case OP_V128_CMP: case OP_V128_SELECT: case OP_VMINPS: case OP_VMAXPS: case OP_VMINPD:
         case OP_VMAXPD: case OP_VPMINSD: case OP_VPMAXSD: case OP_RVV_VREDMIN: case OP_RVV_VREDMAX: case OP_SVE_SMINV:
         case OP_SVE_SMAXV: case OP_SVE_FMINV: case OP_SVE_FMAXV: case OP_SVE_PSTORE: case OP_SVE_PLOAD: case OP_ASAN_CHECK:

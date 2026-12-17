@@ -62,6 +62,8 @@ typedef struct ZeroCCBackendSIMD128 {
     /* Conditional Vectorization (Predication / Blend) (Sprint 219) */
     void (*emit_v128_cmp_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp, FILE *out);
     void (*emit_v128_select_asm)(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz, FILE *out);
+    void (*emit_v128_mulhi_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned, FILE *out);
+    void (*emit_v128_shr_imm_asm)(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith, FILE *out);
     void (*emit_mov128)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi);
     void (*emit_mov128_imm)(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm);
     void (*emit_mov128_asm)(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi, FILE *out);
@@ -92,6 +94,8 @@ typedef struct ZeroCCBackendSIMD128 {
     /* Conditional Vectorization (Predication / Blend) (Sprint 219) */
     void (*emit_v128_cmp)(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp);
     void (*emit_v128_select)(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz);
+    void (*emit_v128_mulhi)(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned);
+    void (*emit_v128_shr_imm)(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith);
 
     size_t (*patch_jmp)(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset);
     void (*resolve_labels)(ZeroCCCompiler *c);  /* Resolve all label patches */

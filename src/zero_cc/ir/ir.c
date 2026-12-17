@@ -748,7 +748,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_RVV_VMV_V_X: case OP_RVV_VFMV_V_F: case OP_RVV_VMV_X_S: case OP_RVV_VFMV_F_S:
             case OP_RVV_VLSE: case OP_RVV_VSSE: case OP_RVV_VLUXEI: case OP_RVV_VSUXEI:
             case OP_V128_HADD: case OP_V128_HMIN: case OP_V128_HMAX:
-            case OP_V128_LOAD_STRIDED: case OP_V128_LOAD_WIDEN: case OP_V128_STORE_STRIDED: case OP_V128_STORE_NARROW:
+            case OP_V128_LOAD_STRIDED: case OP_V128_LOAD_WIDEN: case OP_V128_MULHI: case OP_V128_SHR_IMM: case OP_V128_STORE_STRIDED: case OP_V128_STORE_NARROW:
             case OP_V128_GATHER: case OP_V128_SCATTER:
             case OP_V512_GATHERDPS: case OP_V512_SCATTERDPS:
             case OP_V512_PGATHERDD: case OP_V512_PSCATTERDD:

@@ -46,6 +46,8 @@ static uint32_t vec_clone_map_temp(ZeroCCCompiler *c, VecCloneTemp *map,
     return fresh == TEMP_NONE ? id : fresh;
 }
 
+
+
 /**
  * Transform a vectorizable loop to use SIMD instructions
  */
@@ -417,54 +419,29 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         }
     }
 
-    /* Sprint 619: unsigned mod-by-power-of-two lowers to AND with a
-     * mask splat (divisor - 1), materialized before the loop like the
-     * constant splats above. Keyed by the divisor scalar temp. */
+    /* Sprint 619/657: synthetic splats materialized before the loop,
+     * keyed by the divisor scalar temp + width: unsigned mod-by-power-
+     * of-two mask (divisor - 1), general-division magic constant, and
+     * the divisor itself for mod-via-quotient. */
     int mask_temp[VEC_MAX_SPLATS];
+    uint32_t mask_val[VEC_MAX_SPLATS];
     int mask_vec[VEC_MAX_SPLATS];
     int mask_n = 0;
+    int magic_temp[VEC_MAX_SPLATS];
+    int magic_width[VEC_MAX_SPLATS];
+    uint32_t magic_val[VEC_MAX_SPLATS];
+    int magic_vec[VEC_MAX_SPLATS];
+    int magic_n = 0;
+    int divs_temp[VEC_MAX_SPLATS];
+    int divs_width[VEC_MAX_SPLATS];
+    uint32_t divs_val[VEC_MAX_SPLATS];
+    int divs_vec[VEC_MAX_SPLATS];
+    int divs_n = 0;
     bool need_zero_vec = false;
-    if (!vinfo->is_scalable) {
-        for (int i = start_idx; i <= end_idx; i++) {
-            const Instr *d = ir_get(c, i);
-            if (!d || (d->op != OP_DIV && d->op != OP_MOD)) continue;
-            int64_t cv = 0;
-            if (!resolve_const(c, i, d->temp_src2, &cv)) continue;
-            if (d->op == OP_MOD && cv == 1) need_zero_vec = true;
-            if (d->op != OP_MOD || d->width != 12 || cv < 2 || (cv & (cv - 1)) != 0) continue;
-            bool dup = false;
-            for (int z = 0; z < mask_n; z++) if (mask_temp[z] == (int)d->temp_src2) dup = true;
-            if (dup || mask_n >= VEC_MAX_SPLATS) continue;
-            Instr fake = *d;
-            fake.op = OP_MOV_IMM;
-            fake.imm = (int16_t)(cv - 1);
-            fake.imm64 = cv - 1;
-            size_t off = splat_rodata(c, vinfo, &fake, is_512 ? 64 : (is_256 ? 32 : 16));
-            int addr_t = zc_alloc_temp(c);
-            int vec_t = zc_alloc_temp(c);
-            mask_temp[mask_n] = (int)d->temp_src2;
-            mask_vec[mask_n] = vec_t;
-            mask_n++;
-            Instr lea = {.op = OP_LEA_RIP, .temp_dest = (uint32_t)addr_t, .temp_src1 = TEMP_NONE,
-                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
-                         .imm = 0, .imm64 = (int64_t)off, .label_idx = 0};
-            Instr vld = {.op = is_512 ? OP_V512_LOAD : (is_256 ? OP_V256_LOAD : OP_VLOAD), .temp_dest = (uint32_t)vec_t, .temp_src1 = (uint32_t)addr_t,
-                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
-                         .imm = 0, .imm64 = 0, .label_idx = 0};
-            ir_insert_at(c, (size_t)start_idx, vld);
-            ir_insert_at(c, (size_t)start_idx, lea);
-            start_idx += 2;
-            end_idx += 2;
-            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2] >= start_idx - 2) splat_def[z2] += 2;
-            if (vinfo->inc_instr_idx >= start_idx - 2) vinfo->inc_instr_idx += 2;
-            if (vinfo->test_instr_idx >= start_idx - 2) vinfo->test_instr_idx += 2;
-            if (vinfo->cmp_instr_idx >= start_idx - 2) vinfo->cmp_instr_idx += 2;
-            if (vinfo->red_load_idx >= start_idx - 2) vinfo->red_load_idx += 2;
-            if (vinfo->red_store_idx >= start_idx - 2) vinfo->red_store_idx += 2;
-            if (vinfo->red_arith_idx >= start_idx - 2) vinfo->red_arith_idx += 2;
-            i += 2;
-        }
-    }
+    vec_collect_divmod_splats(c, vinfo, &start_idx, &end_idx, splat_def, splat_n, is_256, is_512,
+                              mask_temp, mask_val, mask_vec, &mask_n,
+                              magic_temp, magic_width, magic_val, magic_vec, &magic_n,
+                              divs_temp, divs_width, divs_val, divs_vec, &divs_n, &need_zero_vec);
 
     /* 2. Rewrite loop increment */
     if (vinfo->is_scalable) {
@@ -772,10 +749,12 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         int idx_t;
     } LoopAddrInfo;
     LoopAddrInfo addr_info_buf[256];
-    LoopAddrInfo *addr_info = (loop_span <= 256)
-        ? addr_info_buf
-        : (LoopAddrInfo *)calloc((size_t)loop_span, sizeof(LoopAddrInfo));
-    if (loop_span <= 256) memset(addr_info_buf, 0, sizeof(addr_info_buf));
+    /* Sprint 657: div/mod expansion inserts up to 11 extra instrs per
+     * body instr; addr_info entries shift with them. */
+    LoopAddrInfo *addr_info = (LoopAddrInfo *)calloc(
+        (size_t)loop_span * 13 + 64, sizeof(LoopAddrInfo));
+    if (!addr_info) addr_info = addr_info_buf;
+    memset(addr_info_buf, 0, sizeof(addr_info_buf));
 
     for (int i = start_idx; i <= end_idx; i++) {
         Instr *ins = ir_get(c, i);
@@ -1131,7 +1110,79 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                     if (instr->op == OP_MOD && instr->width == 12 && cv >= 2 &&
                         (cv & (cv - 1)) == 0) {
                         for (int z = 0; z < mask_n; z++)
-                            if (mask_temp[z] == (int)instr->temp_src2) vec_src2 = mask_vec[z];
+                            if (mask_temp[z] == (int)instr->temp_src2 &&
+                                mask_val[z] == (uint32_t)cv) vec_src2 = mask_vec[z];
+                    }
+                }
+                /* Sprint 657 general div/mod by constant: expand to a
+                 * magic-division sequence (signed via absolute value,
+                 * mod via quotient r = n - q*d). Analysis pinned the
+                 * loop to 128 bits and capped distinct divisors. */
+                if ((instr->op == OP_DIV || instr->op == OP_MOD) && !vinfo->is_scalable &&
+                    vec_src1 >= 0 && (instr->width == 4 || instr->width == 12)) {
+                    int64_t cv = 0;
+                    uint32_t d32 = 0;
+                    bool general = resolve_const(c, i, instr->temp_src2, &cv) &&
+                        (d32 = (uint32_t)cv) > 1 &&
+                        !(instr->op == OP_MOD && instr->width == 12 && (d32 & (d32 - 1)) == 0);
+                    if (general) {
+                        bool uns = (instr->width == 12);
+                        uint32_t ad = uns ? d32 : (d32 & 0x80000000u) ? (uint32_t)(0u - d32) : d32;
+                        int magic_v = -1, divisor_v = -1;
+                        for (int z = 0; z < magic_n; z++)
+                            if (magic_temp[z] == (int)instr->temp_src2 && magic_width[z] == instr->width &&
+                                magic_val[z] == d32) magic_v = magic_vec[z];
+                        for (int z = 0; z < divs_n; z++)
+                            if (divs_temp[z] == (int)instr->temp_src2 && divs_width[z] == instr->width &&
+                                divs_val[z] == d32) divisor_v = divs_vec[z];
+                        bool need_magic = ad > 1 && (ad & (ad - 1)) != 0;
+                        if ((!need_magic || magic_v >= 0) &&
+                            (instr->op == OP_DIV || divisor_v >= 0) &&
+                            (uns || v_zero >= 0)) {
+                            Instr seq[16]; int sn = 0;
+                            int result = vec_build_magic_divmod(c, vec_src1, d32, uns,
+                                instr->op == OP_MOD, magic_v, divisor_v, v_zero, seq, &sn);
+                            scalar_to_vec_map[instr->temp_dest] = result;
+                            for (int d = 0; d < diamond_count; d++) {
+                                if (i >= diamonds[d].then_start && i <= diamonds[d].then_end &&
+                                    instr->temp_dest == (uint32_t)diamonds[d].then_val) diamonds[d].vec_then = result;
+                                if (diamonds[d].else_start >= 0 && i >= diamonds[d].else_start && i <= diamonds[d].else_end &&
+                                    instr->temp_dest == (uint32_t)diamonds[d].else_val) diamonds[d].vec_else = result;
+                            }
+                            int extra = sn - 1;
+                            if (extra > 0) {
+                                for (int q2 = 1; q2 < sn; q2++)
+                                    ir_insert_at(c, (size_t)(i + q2), seq[q2]);
+                                end_idx += extra;
+                                int rel = i - start_idx;
+                                memmove(&addr_info[rel + 1 + extra], &addr_info[rel + 1],
+                                        (size_t)(end_idx - extra - i) * sizeof(LoopAddrInfo));
+                                memset(&addr_info[rel + 1], 0, (size_t)extra * sizeof(LoopAddrInfo));
+                                for (int z = 0; z < splat_n; z++) if (splat_def[z] > i) splat_def[z] += extra;
+                                if (vinfo->inc_instr_idx > i) vinfo->inc_instr_idx += extra;
+                                if (vinfo->test_instr_idx > i) vinfo->test_instr_idx += extra;
+                                if (vinfo->cmp_instr_idx > i) vinfo->cmp_instr_idx += extra;
+                                if (vinfo->red_load_idx > i) vinfo->red_load_idx += extra;
+                                if (vinfo->red_store_idx > i) vinfo->red_store_idx += extra;
+                                if (vinfo->red_arith_idx > i) vinfo->red_arith_idx += extra;
+                                for (int d = 0; d < diamond_count; d++) {
+                                    LoopCondDiamond *dm = &diamonds[d];
+                                    if (dm->cmp_idx > i) dm->cmp_idx += extra;
+                                    if (dm->condset_idx > i) dm->condset_idx += extra;
+                                    if (dm->je_idx > i) dm->je_idx += extra;
+                                    if (dm->then_start > i) dm->then_start += extra;
+                                    if (dm->then_end >= i) dm->then_end += extra;
+                                    if (dm->jmp_idx > i) dm->jmp_idx += extra;
+                                    if (dm->else_label_idx > i) dm->else_label_idx += extra;
+                                    if (dm->else_start > i) dm->else_start += extra;
+                                    if (dm->else_end >= i && dm->else_end >= 0) dm->else_end += extra;
+                                    if (dm->end_label_idx > i) dm->end_label_idx += extra;
+                                }
+                            }
+                            *ir_get(c, i) = seq[0]; /* inserts may realloc */
+                            i += extra;
+                            continue;
+                        }
                     }
                 }
                 if (vec_src1 >= 0 && vec_src2 >= 0) {

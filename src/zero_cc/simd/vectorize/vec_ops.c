@@ -294,7 +294,7 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
                  * lane arithmetic modulo 2^8 / 2^16. */
                 int64_t v = d->imm64 ? d->imm64 : d->imm;
                 if ((!vinfo->is_int32 && !vinfo->is_int16 && !vinfo->is_int8) ||
-                    v < INT32_MIN || v > INT32_MAX) { result = -1; break; }
+                    v < INT32_MIN || v > (int64_t)UINT32_MAX) { result = -1; break; } /* Sprint 657: lane bits exact up to UINT32_MAX */
             }
             bool dup = false;
             for (int z = 0; z < n; z++) if (defs[z] == cdef[q]) dup = true;
@@ -327,4 +327,182 @@ size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, const Ins
     size_t off = c->out.rodata_section.length;
     zero_cc_buf_put_bytes(&c->out.rodata_section, b, (size_t)bytes);
     return off;
+}
+
+/* Sprint 657: Granlund-Montgomery unsigned magic division parameters
+ * for a non-power-of-two divisor ad > 1: q = mulhu(n, magic) >> shift,
+ * or with add set, q = (((n - mulhu(n, magic)) >> 1) + mulhu) >>
+ * (shift - 1). Verified against scalar division over boundary and
+ * random dividends/divisors. */
+static void vec_magic_params(uint32_t ad, uint32_t *magic, int *shift, int *add) {
+    int l = 32 - __builtin_clz(ad - 1); /* ceil(log2(ad)) */
+    unsigned __int128 num = (unsigned __int128)1 << (32 + l);
+    uint64_t m = (uint64_t)((num + ad - 1) / ad);
+    *add = 0;
+    if (m > 0xFFFFFFFFull) { m -= 0x100000000ull; *add = 1; }
+    *magic = (uint32_t)m;
+    *shift = l;
+}
+
+/* Sprint 657: materialize synthetic div/mod splats before the loop
+ * (mask / magic / divisor), keyed by divisor scalar temp + width. */
+void vec_collect_divmod_splats(ZeroCCCompiler *c, VectorizationInfo *vinfo,
+                               int *start_idx, int *end_idx, int *splat_def, int splat_n,
+                               bool is_256, bool is_512,
+                               int *mask_temp, uint32_t *mask_val, int *mask_vec, int *mask_n,
+                               int *magic_temp, int *magic_width, uint32_t *magic_val,
+                               int *magic_vec, int *magic_n,
+                               int *divs_temp, int *divs_width, uint32_t *divs_val,
+                               int *divs_vec, int *divs_n, bool *need_zero_vec) {
+    if (vinfo->is_scalable) return;
+    for (int i = (*start_idx); i <= (*end_idx); i++) {
+        const Instr *dptr = ir_get(c, i);
+        if (!dptr || (dptr->op != OP_DIV && dptr->op != OP_MOD)) continue;
+        Instr dcopy = *dptr; /* inserts below may realloc the IR array */
+        const Instr *d = &dcopy;
+        int64_t cv = 0;
+        if (!resolve_const(c, i, d->temp_src2, &cv)) continue;
+        uint32_t d32 = (uint32_t)cv;
+        if (d->op == OP_MOD && d32 == 1) *need_zero_vec = true;
+        /* want[k]: 0 = mask, 1 = magic, 2 = divisor; value = splat bits */
+        int want_kind[2];
+        uint32_t want_val[2];
+        int want_n = 0;
+        if (d->op == OP_MOD && d->width == 12 && d32 >= 2 && (d32 & (d32 - 1)) == 0) {
+            want_kind[want_n] = 0; want_val[want_n++] = d32 - 1;
+        } else if (d32 > 1 && (d->width == 4 || d->width == 12)) {
+            bool uns = (d->width == 12);
+            uint32_t ad = uns ? d32 : (d32 & 0x80000000u) ? (uint32_t)(0u - d32) : d32;
+            if (!uns) *need_zero_vec = true;
+            if (ad > 1 && (ad & (ad - 1)) != 0) {
+                uint32_t magic; int shift, add;
+                vec_magic_params(ad, &magic, &shift, &add);
+                want_kind[want_n] = 1; want_val[want_n++] = magic;
+            }
+            if (d->op == OP_MOD) {
+                want_kind[want_n] = 2; want_val[want_n++] = d32;
+            }
+        }
+        int inserted = 0;
+        for (int w = 0; w < want_n; w++) {
+            int *temps = want_kind[w] == 0 ? mask_temp : want_kind[w] == 1 ? magic_temp : divs_temp;
+            int *widths = want_kind[w] == 0 ? NULL : want_kind[w] == 1 ? magic_width : divs_width;
+            uint32_t *vals = want_kind[w] == 0 ? mask_val : want_kind[w] == 1 ? magic_val : divs_val;
+            int *vecs = want_kind[w] == 0 ? mask_vec : want_kind[w] == 1 ? magic_vec : divs_vec;
+            int *np = want_kind[w] == 0 ? mask_n : want_kind[w] == 1 ? magic_n : divs_n;
+            bool dup = false;
+            for (int z = 0; z < *np; z++)
+                if (temps[z] == (int)d->temp_src2 && vals[z] == d32 &&
+                    (!widths || widths[z] == d->width)) dup = true;
+            if (dup || *np >= VEC_MAX_SPLATS) continue;
+            Instr fake = *d;
+            fake.op = OP_MOV_IMM;
+            fake.imm = (int16_t)(int32_t)want_val[w];
+            fake.imm64 = (int64_t)(int32_t)want_val[w];
+            size_t off = splat_rodata(c, vinfo, &fake, is_512 ? 64 : (is_256 ? 32 : 16));
+            int addr_t = zc_alloc_temp(c);
+            int vec_t = zc_alloc_temp(c);
+            temps[*np] = (int)d->temp_src2;
+            vals[*np] = d32;
+            if (widths) widths[*np] = d->width;
+            vecs[*np] = vec_t;
+            (*np)++;
+            Instr lea = {.op = OP_LEA_RIP, .temp_dest = (uint32_t)addr_t, .temp_src1 = TEMP_NONE,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = (int64_t)off, .label_idx = 0};
+            Instr vld = {.op = is_512 ? OP_V512_LOAD : (is_256 ? OP_V256_LOAD : OP_VLOAD), .temp_dest = (uint32_t)vec_t, .temp_src1 = (uint32_t)addr_t,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = 0, .label_idx = 0};
+            ir_insert_at(c, (size_t)(*start_idx), vld);
+            ir_insert_at(c, (size_t)(*start_idx), lea);
+            (*start_idx) += 2;
+            (*end_idx) += 2;
+            inserted += 2;
+            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2] >= (*start_idx) - 2) splat_def[z2] += 2;
+            if (vinfo->inc_instr_idx >= (*start_idx) - 2) vinfo->inc_instr_idx += 2;
+            if (vinfo->test_instr_idx >= (*start_idx) - 2) vinfo->test_instr_idx += 2;
+            if (vinfo->cmp_instr_idx >= (*start_idx) - 2) vinfo->cmp_instr_idx += 2;
+            if (vinfo->red_load_idx >= (*start_idx) - 2) vinfo->red_load_idx += 2;
+            if (vinfo->red_store_idx >= (*start_idx) - 2) vinfo->red_store_idx += 2;
+            if (vinfo->red_arith_idx >= (*start_idx) - 2) vinfo->red_arith_idx += 2;
+        }
+        i += inserted;
+    }
+}
+
+/* Sprint 657: build the magic-division instruction sequence for one
+ * div/mod by constant (signed via absolute value, mod via quotient
+ * r = n - q*d) into seq[]; returns the result vector temp. */
+int vec_build_magic_divmod(ZeroCCCompiler *c, int vec_src1, uint32_t d32, bool uns,
+                           bool is_mod, int magic_v, int divisor_v, int v_zero,
+                           Instr *seq, int *out_sn) {
+    uint32_t ad = uns ? d32 : (d32 & 0x80000000u) ? (uint32_t)(0u - d32) : d32;
+    int sn = 0;
+    int vadd = get_vec_op(OP_ADD, false, true, false, false, false, false);
+    int vsub = get_vec_op(OP_SUB, false, true, false, false, false, false);
+    int vmul = get_vec_op(OP_MUL, false, true, false, false, false, false);
+    int vxor = get_vec_op(OP_XOR, false, true, false, false, false, false);
+    #define VEC657_EMIT(op_, d_, s1_, s2_, imm_) \
+    seq[sn++] = (Instr){.op = (uint16_t)(op_), .temp_dest = (uint32_t)(d_), \
+        .temp_src1 = (uint32_t)(s1_), .temp_src2 = (uint32_t)(s2_), \
+        .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF, \
+        .imm = (int16_t)(imm_), .imm64 = 0, .label_idx = 0, .width = 0}
+    int cur = vec_src1;
+    int sign_v = -1;
+    if (!uns) {
+        sign_v = zc_alloc_temp(c);
+        VEC657_EMIT(OP_V128_SHR_IMM, sign_v, cur, TEMP_NONE, 31 | (1 << 8));
+        int t = zc_alloc_temp(c);
+        VEC657_EMIT(vxor, t, cur, sign_v, 0);
+        cur = zc_alloc_temp(c);
+        VEC657_EMIT(vsub, cur, t, sign_v, 0);
+    }
+    int qu;
+    if (ad == 1) {
+        qu = cur;
+    } else if ((ad & (ad - 1)) == 0) {
+        int sh = __builtin_ctz(ad);
+        qu = zc_alloc_temp(c);
+        VEC657_EMIT(OP_V128_SHR_IMM, qu, cur, TEMP_NONE, sh);
+    } else {
+        uint32_t magic; int shift, add;
+        vec_magic_params(ad, &magic, &shift, &add);
+        int t = zc_alloc_temp(c);
+        VEC657_EMIT(OP_V128_MULHI, t, cur, magic_v, 1);
+        if (add) {
+            int t2 = zc_alloc_temp(c);
+            VEC657_EMIT(vsub, t2, cur, t, 0);
+            int t3 = zc_alloc_temp(c);
+            VEC657_EMIT(OP_V128_SHR_IMM, t3, t2, TEMP_NONE, 1);
+            int t4 = zc_alloc_temp(c);
+            VEC657_EMIT(vadd, t4, t3, t, 0);
+            qu = zc_alloc_temp(c);
+            VEC657_EMIT(OP_V128_SHR_IMM, qu, t4, TEMP_NONE, shift - 1);
+        } else {
+            qu = zc_alloc_temp(c);
+            VEC657_EMIT(OP_V128_SHR_IMM, qu, t, TEMP_NONE, shift);
+        }
+    }
+    int q = qu;
+    if (!uns) {
+        int t = zc_alloc_temp(c);
+        VEC657_EMIT(vxor, t, qu, sign_v, 0);
+        q = zc_alloc_temp(c);
+        VEC657_EMIT(vsub, q, t, sign_v, 0);
+        if (d32 & 0x80000000u) {
+            int nq = zc_alloc_temp(c);
+            VEC657_EMIT(vsub, nq, v_zero, q, 0);
+            q = nq;
+        }
+    }
+    int result = q;
+    if (is_mod) {
+        int prod = zc_alloc_temp(c);
+        VEC657_EMIT(vmul, prod, q, divisor_v, 0);
+        result = zc_alloc_temp(c);
+        VEC657_EMIT(vsub, result, vec_src1, prod, 0);
+    }
+    #undef VEC657_EMIT
+    *out_sn = sn;
+    return result;
 }

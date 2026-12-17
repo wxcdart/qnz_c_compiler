@@ -2325,12 +2325,11 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 }
                 phys_mask = BE(c)->fp_scratch_reg2;
             }
-            if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_select_asm)) {
-                BE(c)->simd128->emit_v128_select_asm(c, phys_dst, phys_src1, phys_src2, phys_mask, (int)instr->imm, out);
-            }
+            if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_select_asm)) BE(c)->simd128->emit_v128_select_asm(c, phys_dst, phys_src1, phys_src2, phys_mask, (int)instr->imm, out);
             return;
         }
-
+        case OP_V128_MULHI: if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_mulhi_asm)) BE(c)->simd128->emit_v128_mulhi_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out); return;
+        case OP_V128_SHR_IMM: if ((BE(c)->simd128 && BE(c)->simd128->emit_v128_shr_imm_asm)) BE(c)->simd128->emit_v128_shr_imm_asm(c, phys_dst, phys_src1, (int)instr->imm & 31, ((int)instr->imm >> 8) & 1, out); return;
         case OP_VSTORESS: {
             const char *val_name = BE(c)->core.get_vec_reg_name(phys_src2);
             const char *addr_name = BE(c)->core.get_hw_reg_name(phys_src1);

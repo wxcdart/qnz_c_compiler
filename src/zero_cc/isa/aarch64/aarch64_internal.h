@@ -77,6 +77,8 @@ void aarch64_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int
 void aarch64_emit_v128_scatter(ZeroCCCompiler *c, int src, int base, int idx, int esz);
 void aarch64_emit_v128_select(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz);
 void aarch64_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp);
+void aarch64_emit_v128_mulhi(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned);
+void aarch64_emit_v128_shr_imm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith);
 
 void aarch64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
 
@@ -131,6 +133,8 @@ void aarch64_emit_v128_gather_asm(ZeroCCCompiler *c, int dst, int base, int idx,
 void aarch64_emit_v128_scatter_asm(ZeroCCCompiler *c, int src, int base, int idx, int esz, FILE *out);
 void aarch64_emit_v128_select_asm(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz, FILE *out);
 void aarch64_emit_v128_cmp_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp, FILE *out);
+void aarch64_emit_v128_mulhi_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned, FILE *out);
+void aarch64_emit_v128_shr_imm_asm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith, FILE *out);
 void aarch64_emit_sve_ptrue_asm(ZeroCCCompiler *c, int pd, int esz, int pat, FILE *out);
 void aarch64_emit_sve_pfalse_asm(ZeroCCCompiler *c, int pd, FILE *out);
 void aarch64_emit_sve_pstr_asm(ZeroCCCompiler *c, int pn, int base, FILE *out);

@@ -514,3 +514,18 @@ void riscv64_emit_mov128_imm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm) {
     riscv64_emit_mov_imm(c, dhi, 0);
 }
 
+
+/* Sprint 657: dword-lane multiply-high / shift-right-immediate (RVV). */
+void riscv64_emit_v128_mulhi(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned) {
+    riscv64_emit_rvv_vsetivli_default(c, 2);
+    uint32_t base = is_unsigned ? 0x92002057u : 0x9E002057u; /* vmulhu.vv / vmulh.vv */
+    riscv_emit_u32(c, base | ((RV_REG(src1) & 0x1Fu) << 20) |
+                      ((RV_REG(src2) & 0x1Fu) << 15) | ((uint32_t)(dst & 0x1F) << 7));
+}
+
+void riscv64_emit_v128_shr_imm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith) {
+    riscv64_emit_rvv_vsetivli_default(c, 2);
+    uint32_t base = is_arith ? 0xA6003057u : 0xA2003057u; /* vsra.vi / vsrl.vi */
+    riscv_emit_u32(c, base | ((RV_REG(src) & 0x1Fu) << 20) |
+                      ((uint32_t)(shift & 31) << 15) | ((uint32_t)(dst & 0x1F) << 7));
+}

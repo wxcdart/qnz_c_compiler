@@ -331,6 +331,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->counter_slot = 0x7fffffff;
     vinfo->has_strided_access = false;
     vinfo->has_mixed_width = false;
+    vinfo->has_general_divmod = false;
     vinfo->narrow_esz = 0;
     vinfo->rt_bound = false;
     vinfo->rt_bound_temp = TEMP_NONE;
@@ -1010,18 +1011,21 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     }
 
     int elem_size = compute_esz;
-    /* Sprint 619 integer div/mod admission. Fixed-width targets have no
-     * integer vector divide and no generic mulhi/shift vocabulary for
-     * magic-number division, so only shapes that lower to existing ops
-     * are admitted there: div/mod by 1 (copy / zero) and unsigned
-     * mod by a power of two (AND with a mask splat). RVV scalable loops
-     * admit any 32-bit div/mod whose operands are vector chains
-     * (vdiv/vrem/vdivu/vremu); a constant divisor is not splatted on
-     * the scalable path, so the chain check refuses it. SVE has no
-     * integer divide. 64-bit div/mod was refused above. */
+    /* Sprint 619/657 integer div/mod admission. RVV scalable loops admit
+     * any 32-bit div/mod whose operands are vector chains
+     * (vdiv/vrem/vdivu/vremu); a constant divisor is not splatted on the
+     * scalable path, so the chain check refuses it. SVE has no integer
+     * divide. Fixed-width loops admit div/mod by a nonzero 32-bit
+     * constant: div/mod by 1 (copy / zero), unsigned mod by a power of
+     * two (AND mask), and the general case via magic-number division
+     * (OP_V128_MULHI + OP_V128_SHR_IMM, mod via quotient), pinned to
+     * 128 bits. At most VEC_MAX_SPLATS distinct general divisors (one
+     * magic splat each). 64-bit div/mod was refused above. */
     if (int_divmod_count > 0) {
         bool divmod_ok = !vinfo->is_reduction && elem_size == 4 && !has_fp;
         if (divmod_ok && mixed_width && vinfo->is_scalable) divmod_ok = false;
+        uint64_t general_keys[VEC_MAX_SPLATS];
+        int general_n = 0;
         for (int i = start; i <= end && divmod_ok; i++) {
             if (skip_mask[i - start]) continue;
             const Instr *d = ir_get(c, i);
@@ -1034,9 +1038,18 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             }
             int64_t cv = 0;
             if (!resolve_const(c, i, d->temp_src2, &cv)) { divmod_ok = false; break; }
-            if (cv == 1) continue;
-            if (d->op == OP_MOD && uns && cv >= 2 && (cv & (cv - 1)) == 0) continue;
-            divmod_ok = false;
+            uint32_t d32 = (uint32_t)cv;
+            if (d32 == 0) { divmod_ok = false; break; }
+            if (d32 == 1) continue;
+            if (d->op == OP_MOD && uns && (d32 & (d32 - 1)) == 0) continue;
+            vinfo->has_general_divmod = true;
+            uint64_t key = (uint64_t)d32 | ((uint64_t)d->width << 32);
+            bool dup = false;
+            for (int z = 0; z < general_n; z++) if (general_keys[z] == key) dup = true;
+            if (!dup) {
+                if (general_n >= VEC_MAX_SPLATS) { divmod_ok = false; break; }
+                general_keys[general_n++] = key;
+            }
         }
         if (!divmod_ok) {
             if (skip_mask != skip_buf) free(skip_mask);
@@ -1339,7 +1352,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
          * wider data and computed only the low lanes. Keep such loops at
          * 128 bits. */
         if (vinfo->is_reduction || vinfo->has_strided_access || vinfo->has_indexed_access ||
-            vinfo->has_cond_select || vinfo->has_mixed_width) {
+            vinfo->has_cond_select || vinfo->has_mixed_width || vinfo->has_general_divmod) {
             vinfo->vector_width = (elem_size == 8) ? 2 : (elem_size == 2) ? 8 : (elem_size == 1) ? 16 : 4;
             vinfo->elem_size = elem_size;
             vinfo->array_stride = elem_size;
@@ -1370,7 +1383,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         int min_iters = zc_vec_min_iters(opt_get_level() == OPT_LEVEL_O2,
                                          vinfo->has_indexed_access,
                                          vinfo->is_reduction,
-                                         vinfo->has_mixed_width,
+                                         vinfo->has_mixed_width || vinfo->has_general_divmod,
                                          vinfo->has_cond_select);
         if (vinfo->known_trip / vinfo->vector_width < min_iters) {
             vinfo->is_vectorizable = false;

@@ -1203,6 +1203,7 @@ static ZeroCCBackendSIMD128 riscv64_simd128 = {
     .emit_v128_gather = riscv64_emit_v128_gather,
     .emit_v128_scatter = riscv64_emit_v128_scatter,
     .emit_v128_cmp = riscv64_emit_v128_cmp,
+    .emit_v128_mulhi = riscv64_emit_v128_mulhi, .emit_v128_shr_imm = riscv64_emit_v128_shr_imm,
     .emit_v128_select = riscv64_emit_v128_select,
     .emit_v128_hadd_asm = riscv_emit_v128_hadd_asm,
     .emit_cvtss2sd = riscv64_emit_fp_cvtss2sd,

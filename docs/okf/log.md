@@ -3186,3 +3186,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `optimization-passes.md`
 - Sprint 664: reuse canonical byte values and expand a scalar x86 64-bit multiply by 33 into shift/add.
+## 2026-12-17 — Updated `optimization-passes.md`, `ir-and-regalloc.md`, `architecture-pipeline.md`, `index.md`
+- Sprint 657 general div/mod by constant vectorization: OP_V128_MULHI + OP_V128_SHR_IMM (opcodes 526->528), magic division both twins x86-64/AArch64/RISC-V64, xmm13/v13 emitter scratch reserved. Regression test/isa_qemu/88_vec_divmod_magic.c.
+- Sprint 657 probe fix: refuse widening integer reductions (64-bit accumulator over 32-bit elements wrapped mod 2^32 in lanes); regression test/isa_qemu/89_vec_widening_reduction.c.

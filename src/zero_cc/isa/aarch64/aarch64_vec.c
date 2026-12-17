@@ -682,3 +682,25 @@ void aarch64_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int c
         }
     }
 }
+
+/* Sprint 657: dword-lane multiply-high / shift-right-immediate.
+ * v13 is reserved emitter scratch (target_traits). */
+void aarch64_emit_v128_mulhi(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned) {
+    int d = dst & 0x1F, s1 = src1 & 0x1F, s2 = src2 & 0x1F, tmp = 13;
+    uint32_t lo = is_unsigned ? 0x2EA0C000u : 0x0EA0C000u; /* umull/smull .2d,.2s,.2s */
+    uint32_t hi = is_unsigned ? 0x6EA0C000u : 0x4EA0C000u; /* umull2/smull2 .2d,.4s,.4s */
+    arm64_emit_u32(c, hi | (s2 << 16) | (s1 << 5) | tmp);
+    arm64_emit_u32(c, lo | (s2 << 16) | (s1 << 5) | d);
+    arm64_emit_u32(c, 0x0F208400u | (d << 5) | d);   /* shrn d.2s, d.2d, #32 */
+    arm64_emit_u32(c, 0x4F208400u | (tmp << 5) | d); /* shrn2 d.4s, tmp.2d, #32 */
+}
+
+void aarch64_emit_v128_shr_imm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith) {
+    int d = dst & 0x1F, s = src & 0x1F;
+    if (shift == 0) {
+        if (d != s) arm64_emit_u32(c, 0x4EA01C00u | (s << 16) | (s << 5) | d); /* orr d.16b,s.16b,s.16b */
+        return;
+    }
+    uint32_t base = is_arith ? 0x4F000400u : 0x6F000400u; /* sshr/ushr .4s */
+    arm64_emit_u32(c, base | ((uint32_t)(64 - shift) << 16) | (s << 5) | d);
+}

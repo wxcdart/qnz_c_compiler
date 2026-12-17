@@ -41,7 +41,7 @@ Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural 
 ## 2. IR, Register Allocation & Optimization Passes
 
 - **[Two-Pass IR & Register Allocation](./ir-and-regalloc.md)**
-  - `Instr` 524-opcode representation (call args / inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL`; `IRCallArgs`/`IRAsmArgs` side tables removed), virtual-to-physical register mapping, reserved registers (`%rsp`/`%rbp` (stack), `%rdx` (struct returns), `%rcx` (shift count/`cl`); `%r10`/`%r11` are allocatable), and loop live-range extensions.
+  - `Instr` 528-opcode representation (call args / inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL`; `IRCallArgs`/`IRAsmArgs` side tables removed), virtual-to-physical register mapping, reserved registers (`%rsp`/`%rbp` (stack), `%rdx` (struct returns), `%rcx` (shift count/`cl`); `%r10`/`%r11` are allocatable), and loop live-range extensions.
 - **[Textual IR Format (zir) & Hosted Registry](./ir-text-format.md)**
   - M1 producer-facing IR: `zir 1.0` spec in `docs/ir_text_format.md`, 68-op hosted registry (59 producer / 9 loader-internal), loader-synthesized frame model, reserved noalias/drop metadata.
 - **[Optimization Passes & Safety Invariants](./optimization-passes.md)**

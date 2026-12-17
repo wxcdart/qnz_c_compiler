@@ -748,6 +748,31 @@ bool detect_loop_reduction(
     if (red_arith_idx < 0) { ZC_VEC_REFUSE("reduction: no accumulating arithmetic"); return false; }
     if (!acc_operand_is_plain(c, start, red_arith_idx, skip_mask, acc_in_temp, 0)) { ZC_VEC_REFUSE("reduction: accumulator operand not plain"); return false; }
 
+    /* Widening integer reduction (Sprint 657 probe): a 64-bit accumulator
+     * over 32-bit elements cannot accumulate in 32-bit lanes -- the lane
+     * sums and the horizontal total wrap mod 2^32 while the scalar loop
+     * keeps the full 64-bit sum, so totals outside int32 come back off by
+     * a multiple of 2^32 (test/isa_qemu/89_vec_widening_reduction.c).
+     * Refuse until a widening (i64-lane) reduction exists. The widening
+     * shows either as an OP_SEXT32/OP_ZEXT32 between the element load and
+     * the add, or as an 8/16-byte integer tag on the accumulator temps. */
+    if (red_op == OP_ADD) {
+        const Instr *add = ir_get(c, red_arith_idx);
+        uint32_t elem_temp = (add->temp_src1 == acc_in_temp) ? add->temp_src2 : add->temp_src1;
+        int elem_def = find_def_backward_in_loop(c, start, red_arith_idx, skip_mask, elem_temp);
+        bool widened = false;
+        if (elem_def > arr_load_idx) {
+            const Instr *ed = ir_get(c, elem_def);
+            if (ed && (ed->op == OP_SEXT32 || ed->op == OP_ZEXT32)) widened = true;
+        }
+        uint8_t acc_tag = zc_temp_tag(c, acc_out_temp);
+        if (zc_tag_width_bytes(acc_tag) > 4 &&
+            (zc_tag_class(acc_tag) == ZC_TAGCLS_INT || zc_tag_class(acc_tag) == ZC_TAGCLS_UINT ||
+             zc_tag_class(acc_tag) == ZC_TAGCLS_INT128 || zc_tag_class(acc_tag) == ZC_TAGCLS_UINT128))
+            widened = true;
+        if (widened) { ZC_VEC_REFUSE("reduction: widening integer accumulator"); return false; }
+    }
+
     /* 3. Find accumulator store and load */
     int red_store_idx = -1;
     int32_t red_slot = 0x7fffffff;

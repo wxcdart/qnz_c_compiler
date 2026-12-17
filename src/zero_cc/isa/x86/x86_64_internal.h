@@ -261,6 +261,8 @@ void x86_emit_cmpps_rr(ZeroCCCompiler *c, int dst, int src, uint8_t pred);
 void x86_emit_cmppd_rr(ZeroCCCompiler *c, int dst, int src, uint8_t pred);
 void x86_emit_v128_select(ZeroCCCompiler *c, int dst, int src_true, int src_false, int mask, int esz);
 void x86_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int cond, int esz, int is_fp);
+void x86_emit_v128_mulhi(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned);
+void x86_emit_v128_shr_imm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith);
 
 void x86_emit_fp_cvtss2sd(ZeroCCCompiler *c, int fp_dst, int fp_src);
 

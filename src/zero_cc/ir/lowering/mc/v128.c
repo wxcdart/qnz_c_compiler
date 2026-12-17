@@ -221,6 +221,14 @@ int zc_mc_emit_v128(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
             }
 
+            case OP_V128_MULHI:
+                if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_mulhi_asm)) BE(c)->simd128->emit_v128_mulhi_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_st.out);
+                else if (!c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_mulhi)) BE(c)->simd128->emit_v128_mulhi(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
+                break;
+            case OP_V128_SHR_IMM:
+                if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_shr_imm_asm)) BE(c)->simd128->emit_v128_shr_imm_asm(c, phys_dst, phys_src1, (int)instr->imm & 31, ((int)instr->imm >> 8) & 1, c->asm_st.out);
+                else if (!c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_v128_shr_imm)) BE(c)->simd128->emit_v128_shr_imm(c, phys_dst, phys_src1, (int)instr->imm & 31, ((int)instr->imm >> 8) & 1);
+                break;
             default:
                 return 0;
         }

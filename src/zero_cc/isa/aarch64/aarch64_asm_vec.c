@@ -935,3 +935,24 @@ void aarch64_emit_sve_rev_asm(ZeroCCCompiler *c, int zd, int zn, int esz, FILE *
     fprintf(out, "\trev\tz%s%s, z%s%s\n",
             zd_name + 1, sz_suf[esz & 3], zn_name + 1, sz_suf[esz & 3]);
 }
+
+/* Sprint 657: text twins of aarch64_emit_v128_mulhi / _shr_imm. */
+void aarch64_emit_v128_mulhi_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned, FILE *out) {
+    const char *d = BE(c)->core.get_vec_reg_name(dst);
+    const char *s1 = BE(c)->core.get_vec_reg_name(src1);
+    const char *s2 = BE(c)->core.get_vec_reg_name(src2);
+    fprintf(out, "\t%s2\tv13.2d, %s.4s, %s.4s\n", is_unsigned ? "umull" : "smull", s1, s2);
+    fprintf(out, "\t%s\t%s.2d, %s.2s, %s.2s\n", is_unsigned ? "umull" : "smull", d, s1, s2);
+    fprintf(out, "\tshrn\t%s.2s, %s.2d, #32\n", d, d);
+    fprintf(out, "\tshrn2\t%s.4s, v13.2d, #32\n", d);
+}
+
+void aarch64_emit_v128_shr_imm_asm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith, FILE *out) {
+    const char *d = BE(c)->core.get_vec_reg_name(dst);
+    const char *s = BE(c)->core.get_vec_reg_name(src);
+    if (shift == 0) {
+        if (dst != src) fprintf(out, "\torr\t%s.16b, %s.16b, %s.16b\n", d, s, s);
+        return;
+    }
+    fprintf(out, "\t%s\t%s.4s, %s.4s, #%d\n", is_arith ? "sshr" : "ushr", d, s, shift);
+}

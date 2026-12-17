@@ -150,4 +150,16 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
                               int start, int end, int *defs);
 size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, const Instr *d, int bytes);
 
+void vec_collect_divmod_splats(ZeroCCCompiler *c, VectorizationInfo *vinfo,
+                               int *start_idx, int *end_idx, int *splat_def, int splat_n,
+                               bool is_256, bool is_512,
+                               int *mask_temp, uint32_t *mask_val, int *mask_vec, int *mask_n,
+                               int *magic_temp, int *magic_width, uint32_t *magic_val,
+                               int *magic_vec, int *magic_n,
+                               int *divs_temp, int *divs_width, uint32_t *divs_val,
+                               int *divs_vec, int *divs_n, bool *need_zero_vec);
+int vec_build_magic_divmod(ZeroCCCompiler *c, int vec_src1, uint32_t d32, bool uns,
+                           bool is_mod, int magic_v, int divisor_v, int v_zero,
+                           Instr *seq, int *out_sn);
+
 #endif

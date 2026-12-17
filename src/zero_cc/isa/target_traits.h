@@ -205,7 +205,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .num_gprs = 16,
                     .num_fp_regs = 8,
                     .num_vec_regs = 32,
-                    .reserved_vec_mask = (1u << 31),  /* zmm31: emitter scratch (complex PH #UD avoidance) */
+                    .reserved_vec_mask = (1u << 31) | (1u << 13),  /* zmm31 + xmm13: emitter scratch */
                     .vec_aliases_xmm = true,
                     .vec_reg_names = s_vec_regs_x86,
                     .fp_scratch_reg1 = 15,
@@ -277,6 +277,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .num_gprs = 32,
                     .num_fp_regs = 32,
                     .num_vec_regs = 32,
+                    .reserved_vec_mask = (1u << 13),  /* v13: emitter scratch */
                     .vec_aliases_xmm = true,
                     .vec_reg_names = s_vec_regs_aarch64,
                     .fp_scratch_reg1 = 15,
