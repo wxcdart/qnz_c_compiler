@@ -422,6 +422,42 @@ def check_scalar_matmul_nest(scratch):
 
 
 
+def check_aarch64_call_stage(scratch):
+    readelf = shutil.which("readelf")
+    if not readelf:
+        check("aarch64-call-stage-tools", False, "requires readelf for raw AArch64 ELF")
+        return
+    obj = scratch / "aarch64-call-stage.o"
+    fixture = src("arm64_call_stage.c")
+    for level in range(4):
+        name = f"aarch64-call-stage-raw-O{level}"
+        p = subprocess.run([BIN, "--target", "aarch64", f"-O{level}", "-fverify-ir", "-c", fixture, "-o", obj],
+                           env={**os.environ, "ZC_RAW_AOT": "1", "ZC_VERIFY_IR_MODE": "aot"},
+                           capture_output=True, text=True, timeout=120)
+        if p.returncode:
+            check(name, False, p.stderr)
+            continue
+        p = subprocess.run([readelf, "-W", "-S", obj], capture_output=True, text=True, timeout=30)
+        section = re.search(r"\]\s+\.text\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)", p.stdout)
+        if p.returncode or not section:
+            check(name, False, "no .text section for AArch64 object")
+            continue
+        offset, size = (int(v, 16) for v in section.groups())
+        data = obj.read_bytes()[offset:offset + size]
+        insns = [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data), 4)]
+        # The prologue/epilogue legitimately adjust SP by aligned amounts.
+        # Reject the old 8-byte register staging and any unaligned SP
+        # immediate adjustment; require both direct and indirect calls.
+        legacy = {0xf81f8fe0, 0xf84087e0}
+        bad = [w for w in insns if (w & ~31) in legacy or
+               ((w & 0xff8003ff) in (0x910003ff, 0xd10003ff)
+                and not (w & (1 << 22)) and ((w >> 10) & 15))]
+        direct = any((w & 0xfc000000) == 0x94000000 for w in insns)
+        indirect = any((w & 0xfffffc1f) == 0xd63f0000 for w in insns)
+        check(name, not bad and direct and indirect,
+              f"misaligned words: {[hex(w) for w in bad]}, BL={direct}, BLR={indirect}")
+
+
 def check_aarch64_matmul(scratch):
     fixture = os.path.join(ROOT, "test", "isa_qemu", "96_scalar_matmul_nest.c")
     asm = scratch / "arm64-matmul-nest.s"
@@ -560,6 +596,7 @@ def main():
         check_signed_comparator(scratch)
         check_scalar_matmul_nest(scratch)
         check_aarch64_matmul(scratch)
+        check_aarch64_call_stage(scratch)
         check_matmul_packed_env(scratch)
         check_struct_conditional_addr(scratch)
         source = scratch / "response.c"

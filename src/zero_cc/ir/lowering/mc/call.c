@@ -22,6 +22,29 @@ bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, const IRCallMeta *meta) {
     return true;
 }
 
+/* Keep SP aligned even while materializing a call. AArch64's immediate
+ * SP add/sub uses a 12-bit byte count; split large areas at an aligned
+ * boundary instead of silently truncating. */
+static void aarch64_adjust_call_stack(ZeroCCCompiler *c, int delta) {
+    const int chunk = 4080;
+    while (delta > chunk || delta < -chunk) {
+        int step = delta > 0 ? chunk : -chunk;
+        BE(c)->core.emit_stack_adjust(c, step);
+        delta -= step;
+    }
+    BE(c)->core.emit_stack_adjust(c, delta);
+}
+
+static void stage_outgoing_slot(ZeroCCCompiler *c, bool aligned_aarch64, int reg,
+                                int pos, int slot_sz, int32_t *extra_sp) {
+    if (aligned_aarch64) {
+        BE(c)->core.emit_store(c, reg, BE(c)->sp_reg, pos * slot_sz);
+    } else {
+        BE(c)->core.emit_push_reg(c, reg);
+        *extra_sp += slot_sz;
+    }
+}
+
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                   int32_t spill_base_offset) {
     IRCallMeta meta;
@@ -314,9 +337,15 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
      * (a past-window vector's callee may use an aligned vector load). */
     int out_align = (c->lowering.frame_align > 16) ? (int)c->lowering.frame_align : 16;
     int stack_pad = ((stack_bytes + out_align - 1) & ~(out_align - 1)) - stack_bytes;
+    bool aligned_aarch64 = c->tgt.isa == ISA_AARCH64 && !c->asm_st.emit && !is_ms_call;
     int32_t extra_sp = 0;
     if (n_stack > 0) {
-        if (stack_pad) {
+        if (aligned_aarch64) {
+            /* AAPCS stack arguments still occupy contiguous 8-byte slots;
+             * changing each push to 16 bytes would move every other arg. */
+            extra_sp = stack_bytes + stack_pad;
+            aarch64_adjust_call_stack(c, -extra_sp);
+        } else if (stack_pad) {
             BE(c)->core.emit_stack_adjust(c, -stack_pad);
             extra_sp += stack_pad;
         }
@@ -336,15 +365,16 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                     BE(c)->core.emit_load(c, BE(c)->scratch_reg1,
                                      zero_cc_frame_base_reg(c),
                                      zero_cc_frame_disp_at(c, -range_off + 8 * ch, extra_sp));
-                BE(c)->core.emit_push_reg(c, BE(c)->scratch_reg1);
-                extra_sp += slot_sz;
+                stage_outgoing_slot(c, aligned_aarch64, BE(c)->scratch_reg1, pos, slot_sz, &extra_sp);
                 continue;
             }
             if (pos >= IR_CALL_MAX_ARGS) continue; /* range-only span slot */
             if (!stack_meta_set[pos]) {
-                /* Unassigned/padding slot: adjust stack to keep slot indexing aligned */
-                BE(c)->core.emit_stack_adjust(c, -slot_sz);
-                extra_sp += slot_sz;
+                /* The preallocated area already reserves every gap. */
+                if (!aligned_aarch64) {
+                    BE(c)->core.emit_stack_adjust(c, -slot_sz);
+                    extra_sp += slot_sz;
+                }
                 continue;
             }
             if (stack_meta_fp[pos] >= 0) {
@@ -377,9 +407,12 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                              * the -S emitter's FP stack args). */
                             int phys = regalloc_get_reg_for_temp(&c->regalloc, t);
                             if (phys >= 0 && BE(c)->core.emit_store_fp) {
-                                BE(c)->core.emit_store_fp(c, phys, BE(c)->sp_reg, -slot_sz);
-                                BE(c)->core.emit_stack_adjust(c, -slot_sz);
-                                extra_sp += slot_sz;
+                                int off = aligned_aarch64 ? pos * slot_sz : -slot_sz;
+                                BE(c)->core.emit_store_fp(c, phys, BE(c)->sp_reg, off);
+                                if (!aligned_aarch64) {
+                                    BE(c)->core.emit_stack_adjust(c, -slot_sz);
+                                    extra_sp += slot_sz;
+                                }
                                 fp_stack_done = true;
                             }
                         }
@@ -395,9 +428,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                     r = BE(c)->scratch_reg1;
                 }
             }
-            if (fp_stack_done) continue; /* slot already claimed via [rsp-8] store */
-            BE(c)->core.emit_push_reg(c, r);
-            extra_sp += slot_sz;
+            if (fp_stack_done) continue;
+            stage_outgoing_slot(c, aligned_aarch64, r, pos, slot_sz, &extra_sp);
         }
     }
 
@@ -435,7 +467,14 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
         }
     } else {
         int n_args = (arg_count < int_arg_count) ? arg_count : int_arg_count;
-        int src_regs[8];
+        /* The scratch area lives below the outgoing stack arguments and
+         * is removed before the call. Snapshot all register inputs before
+         * any destination register can overwrite another argument. */
+        int staging = aligned_aarch64 ? (n_args * slot_sz + 15) & ~15 : 0;
+        if (staging) {
+            aarch64_adjust_call_stack(c, -staging);
+            extra_sp += staging;
+        }
         for (int a = 0; a < n_args; a++) {
             int r = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[a]);
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[a]);
@@ -444,9 +483,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp));
                 r = BE(c)->scratch_reg1;
             }
-            src_regs[a] = r;
-            BE(c)->core.emit_push_reg(c, src_regs[a]);
-            extra_sp += slot_sz;
+            stage_outgoing_slot(c, aligned_aarch64, r, a, slot_sz, &extra_sp);
         }
         for (int a = n_args - 1; a >= 0; a--) {
             int dst_reg = backend_get_int_arg_reg(BE(c), a);
@@ -454,8 +491,16 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 /* Argument is stack-passed, skip register assignment */
                 continue;
             }
-            BE(c)->core.emit_pop_reg(c, dst_reg);
-            extra_sp -= slot_sz;
+            if (aligned_aarch64) {
+                BE(c)->core.emit_load(c, dst_reg, BE(c)->sp_reg, a * slot_sz);
+            } else {
+                BE(c)->core.emit_pop_reg(c, dst_reg);
+                extra_sp -= slot_sz;
+            }
+        }
+        if (staging) {
+            aarch64_adjust_call_stack(c, staging);
+            extra_sp -= staging;
         }
     }
 
@@ -553,7 +598,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             BE(c)->core.emit_stack_adjust(c, total_cleanup);
         }
     } else if (n_stack > 0) {
-        BE(c)->core.emit_stack_adjust(c, stack_bytes + stack_pad);
+        if (aligned_aarch64) aarch64_adjust_call_stack(c, stack_bytes + stack_pad);
+        else BE(c)->core.emit_stack_adjust(c, stack_bytes + stack_pad);
     }
 
     /* Handle struct return (9-16 bytes) unpacking */

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 676: raw AArch64 call staging keeps SP 16-byte aligned at every argument access. Allocate outgoing ABI slots as one aligned block, keep their 8-byte spacing, and snapshot register arguments in a separate aligned area before loading ABI registers. This prevents SIGBUS with stack alignment checks enabled. GNU assembly, other ISAs and general push/pop behavior are unchanged.
+
 - Sprint 675: AArch64 O2/O3 uses two independent binary64 NEON lanes for adjacent output columns in the proven closed matmul nest. Structured element loads/stores preserve double alignment; the last odd column stays scalar. Read FPCR once and use the full scalar nest for trap-enabled or alternative FP modes. Preserve ascending multiply/add (no FMA), FP controls and sticky status. No other target or ceiling changes.
 
 - Sprint 674: AArch64 O2/O3 uses the proven closed scalar binary64 matmul nest, with two carried dot-product pointers and one backedge, no inner stack spills, and the original ascending multiply/add and output stores. Keep x86 code, SIMD coverage, nonmatching and instrumented fallbacks, benchmark sources and size ceilings unchanged.

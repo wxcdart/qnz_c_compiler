@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 676 align raw AArch64 call staging
+- Reserve the aligned outgoing stack area before saving any ABI slots, and make parallel register moves via a separate aligned snapshot block. Keep 8-byte stack argument spacing and the GNU path unchanged.
+
 ## 2026-12-17: Sprint 675 guarded AArch64 matmul pairs
 - Pack adjacent binary64 outputs with structured element loads/stores, independent ascending multiply/add and a scalar tail. Read FPCR once and use the full scalar path on any trap-enable or alternative FP mode. Test both emitters and leave other ISAs unchanged.
 
