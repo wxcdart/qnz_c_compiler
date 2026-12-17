@@ -140,7 +140,7 @@ def check_member_load_width(scratch):
 
 def check_fib_edge_loop(scratch):
     fixture = os.path.join(ROOT, "test", "isa_qemu", "89_fib_one_edge.c")
-    obj, asm = str(scratch / "fib-edge.o"), str(scratch / "fib-edge.s")
+    obj, asm, exe = scratch / "fib-edge.o", scratch / "fib-edge.s", scratch / "fib-edge"
     gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
     if not gcc or not objdump:
         check("fib-edge-tools", False, "requires gcc and GNU objdump")
@@ -148,27 +148,52 @@ def check_fib_edge_loop(scratch):
     modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
     modes += [("pic", ["-O2", "-fPIC"], False),
               ("interpose", ["-O2", "-fsemantic-interposition"], False),
-              ("no-sibling", ["-O2", "-fno-optimize-sibling-calls"], False)]
+              ("no-sibling", ["-O2", "-fno-optimize-sibling-calls"], False),
+              ("san", ["-O2", "-fsanitize=undefined"], False),
+              ("frame", ["-O2", "-fno-omit-frame-pointer"], False)]
+    hot = re.compile(r"lea\s+-0x1\(%r\w+\),%edi\ncall\s+[^\n]+\nadd\s+%rax,%r\w+\n"
+                     r"sub\s+\$0x2,(%e\w+|%r\d+d)\ncmp\s+\$0x2,\1\njge\s+([0-9a-f]+)\b")
     for label, flags, transform in modes:
         for path in ("raw", "text"):
             name = f"fib-edge-{path}-{label}"
             args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
-            rc, _, err = run_zerocc([*flags, *args])
-            if path == "text" and rc == 0:
+            env = {**os.environ, "ZC_RAW_AOT": "1", "ZC_VERIFY_IR_MODE": "aot"}
+            p = subprocess.run([BIN, *flags, "-Dmain=fib_fixture_main", "-fverify-ir", *args],
+                               env=env, capture_output=True, text=True, timeout=60)
+            if path == "text" and p.returncode == 0:
                 p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
-                rc, err = p.returncode, p.stderr
-            if rc:
-                check(name, False, f"compile rc={rc} err={err!r}")
+            if p.returncode:
+                check(name, False, p.stderr[:1200])
                 continue
             errors = []
             for fn, match in (("loop_fib", transform), ("other_stride", False), ("weak_fib", False)):
                 p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={fn}", obj],
                                    capture_output=True, text=True, timeout=30)
-                calls = len(re.findall(r"\bcallq?\s", p.stdout))
-                jumps = re.findall(r"^\s*([0-9a-f]+):\s+jmpq?\s+([0-9a-f]+)\b", p.stdout, re.M)
-                loop = any(int(dst, 16) < int(at, 16) for at, dst in jumps)
-                if p.returncode or calls != (1 if match else 2) or loop != match:
-                    errors.append(f"{fn}: {calls} calls, backedge={loop}")
+                ins = [(int(pc, 16), op.strip()) for pc, op in re.findall(r"(?m)^\s*([0-9a-f]+):\s+([^\n]+)", p.stdout)]
+                ops = "\n".join(op for _, op in ins)
+                calls = len(re.findall(r"(?m)^callq?\s", ops))
+                jumps = [(pc, int(j[1], 16)) for pc, op in ins if (j := re.match(r"j\w+\s+([0-9a-f]+)\b", op))]
+                loops = [(pc, dst) for pc, dst in jumps if dst < pc]
+                if p.returncode or calls != (1 if match else 2) or len(loops) != int(match):
+                    errors.append(f"{fn}: {calls} calls, {len(loops)} backedges")
+                    continue
+                if match:
+                    leaf = re.match(r"cmp\s+\$0x2,%edi\njge\s+([0-9a-f]+)[^\n]*\nmovslq\s+%edi,%rax\nret\s*\n"
+                                    r"sub\s+\$0x([0-9a-f]+),%rsp\n", ops)
+                    edge = hot.search(ops)
+                    if (not leaf or int(leaf[1], 16) != ins[4][0] or int(leaf[2], 16) % 16 != 8 or
+                            not edge or int(edge[2], 16) != loops[0][1] or
+                            ins[ops.count("\n", 0, edge.start())][0] != loops[0][1]):
+                        errors.append(f"{fn}: no signed fast leaf, aligned frame, or direct staged dword backedge")
+            if transform:
+                p = subprocess.run([gcc, "-O2", "-Wl,-z,noexecstack", "-no-pie", src("fib_compact_oracle.c"),
+                                    src("fib_compact_abi.S"), obj, "-o", exe], capture_output=True, text=True, timeout=30)
+                if p.returncode:
+                    errors.append(p.stderr[:1200])
+                else:
+                    p = run_exe(exe)
+                    if p.returncode or p.stdout != "compact fib: 77 numerical and SysV ABI probes ok\n":
+                        errors.append(f"oracle rc={p.returncode} stdout={p.stdout!r} stderr={p.stderr!r}")
             check(name, not errors, "; ".join(errors))
 
 

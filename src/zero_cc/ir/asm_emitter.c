@@ -17,6 +17,7 @@
 #include "zero_cc/isa/isa_backend_int128.h"
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
+#include "zero_cc/ir/lowering/x86_fib_stage.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 /* Get physical register for a temporary */
 static inline int asm_get_phys_reg(RegAllocator *ra, int temp) {
@@ -105,9 +106,7 @@ static void emit_store_sized_asm(ZeroCCCompiler *c, int phys_val, int phys_addr,
 }
 
 static void emit_test_zero_asm(ZeroCCCompiler *c, int phys_reg, FILE *out) {
-    if (BE(c)->core.emit_test_zero_asm) {
-        BE(c)->core.emit_test_zero_asm(c, phys_reg, out);
-    }
+    if (BE(c)->core.emit_test_zero_asm) BE(c)->core.emit_test_zero_asm(c, phys_reg, out);
 }
 
 static void emit_cmp_regs_asm(ZeroCCCompiler *c, int phys_reg1, int phys_reg2, FILE *out) {
@@ -121,6 +120,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                                       int g128_dhi, int g128_s1hi, int g128_s2hi,
                                       int g64_dhi, int g64_s1hi, int g64_s2hi, FILE *out) {
     if (zc_lp64_emit_field(c, instr, phys_dst, phys_src1, phys_src2, out)) return;
+    if (instr->op == OP_SUB && x86_fib_emit_counter32(c, instr, phys_src1, out)) return;
     if (c->tgt.isa == ISA_X86_64 && instr->imm == X86_COPY_LOW32 &&
         (instr->op == OP_MUL || instr->op == OP_ADD))
         return x86_emit_copy_low32_asm(phys_dst, phys_src2, instr->op == OP_MUL, out);
@@ -138,7 +138,6 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             return;
 
-        /* Data Movement */
         case OP_MOV_IMM:
             if (BE(c)->core.emit_mov_imm_asm) {
                 BE(c)->core.emit_mov_imm_asm(c, phys_dst, instr->imm64, out);
@@ -207,7 +206,6 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             emit_store_sized_asm(c, phys_src1, phys_src2, 1, out);
             return;
 
-        /* Arithmetic */
         case OP_ADD:
             if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm_asm) {
                 BE(c)->core.emit_alu_imm_asm(c, instr->op, phys_dst, phys_src1, instr->imm64, out);
@@ -773,10 +771,11 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 BE(c)->core.emit_jle_asm || BE(c)->core.emit_jgt_asm || BE(c)->core.emit_jge_asm) {
                 char lbl_buf[64];
                 snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
-                if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_cmp_imm_asm)
-                    BE(c)->core.emit_cmp_imm_asm(c, phys_src1, instr->imm64, out);
-                else
-                    emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
+                if (!x86_fib_emit_counter32(c, instr, phys_src1, out)) {
+                    if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_cmp_imm_asm)
+                        BE(c)->core.emit_cmp_imm_asm(c, phys_src1, instr->imm64, out);
+                    else emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
+                }
                 switch (instr->cond) {
                     case 0: if (BE(c)->core.emit_jlt_asm) BE(c)->core.emit_jlt_asm(c, lbl_buf, out); break;
                     case 1: if (BE(c)->core.emit_jle_asm) BE(c)->core.emit_jle_asm(c, lbl_buf, out); break;
@@ -1058,6 +1057,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
 
             if (BE(c)->core.emit_call_asm) {
+                if (c->tgt.isa == ISA_X86_64 && (instr->alias_group & X86_FIB_LEA_ARG)) {
+                    x86_fib_emit_arg(c, instr, out);
+                    n = 0;
+                }
                 c->lowering.current_call_is_sibling = ((instr->alias_group & ZC_CALL_FLAG_SIBLING) != 0);
                 c->lowering.current_call_is_ms_abi = ((instr->alias_group & ZC_CALL_FLAG_MS_ABI) != 0);
                 IRCallMeta meta;
@@ -1243,7 +1246,6 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             return;
 
-        /* Parameter saving */
         case OP_PARAM_SAVE_INT:
             if (BE(c)->core.emit_param_save_int_asm) {
                 BE(c)->core.emit_param_save_int_asm(c, (int)instr->imm, (int32_t)instr->imm64, out);

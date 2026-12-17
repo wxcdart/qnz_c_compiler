@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 686 compact the existing one-edge Fibonacci loop
+
+Reuse the signed pre-frame leaf return for the proven loop. Keep the recurrence and ordinary SysV slow frame, stage the argument directly in EDI, and carry the nonnegative dword counter to the signed backedge. Test exact branch/call shape and the caller's registers and stack across signed leaf and recursive inputs.
+
 ## 2026-12-17: Sprint 685 compact the closed x86 scalar copy loop
 
 Retain explicit forward overlap behavior and signed-count entry guard. Strength-reduce scaled addresses from the same index and use dword-only multiply/add when the proven loop stores the result without other consumers.

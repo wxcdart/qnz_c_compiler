@@ -42,7 +42,7 @@
 
 static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn,
                             const ISACallingConvention *orig_conv, bool struct_loop,
-                            bool scalar_copy);
+                            bool scalar_copy, bool fib_loop);
 
 /* =========================================================================
  * Sprint 37: static-local mirror
@@ -691,7 +691,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     bool struct_loop_unsigned = false;
     bool struct_loop = struct_loop_match(c, arena, root, lowering_fn, is_ms_fn, &struct_loop_unsigned);
     bool scalar_copy = x86_copy_match(c, arena, root, lowering_fn, is_ms_fn);
-    if (can_promote_params || struct_loop || scalar_copy) {
+    bool fib_loop = x86_fib_match(c, arena, root, lowering_fn, is_ms_fn);
+    if (can_promote_params || struct_loop || scalar_copy || fib_loop) {
         c->loc.stack_frame = 0;
         ZeroCCFunction *fn = lowering_fn;
         int int_idx = 0;
@@ -1534,8 +1535,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     /* Lower AST to IR (instruction selection). */
     if (struct_loop) struct_loop_emit(c, struct_loop_unsigned);
     else if (scalar_copy) x86_copy_emit(c);
-    else if (!x86_lower_fib_loop(c, arena, root, lowering_fn, is_ms_fn) &&
-        !x86_lower_scalar_reduce(c, arena, root, lowering_fn, is_ms_fn) &&
+    else if (fib_loop) x86_fib_emit(c, lowering_fn);
+    else if (!x86_lower_scalar_reduce(c, arena, root, lowering_fn, is_ms_fn) &&
         !x86_lower_unsigned_mix(c, arena, root, lowering_fn, is_ms_fn) &&
         !x86_lower_threeway_cmp(c, arena, root, lowering_fn, is_ms_fn) &&
         !lower_matmul_nest(c, arena, root, lowering_fn, is_ms_fn)) lower_node(c, arena, root);
@@ -1591,16 +1592,20 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
         ir_emit_load(c, VREG_0, BE(c)->fp_reg, -slot);
     }
-    emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, struct_loop, scalar_copy); }
+    emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, struct_loop, scalar_copy, fib_loop); }
 void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn, const ISACallingConvention *orig_conv) {
-    emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, false, false);
+    emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, false, false, false);
 }
 static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn,
                             const ISACallingConvention *orig_conv, bool struct_loop,
-                            bool scalar_copy) {
+                            bool scalar_copy, bool fib_loop) {
     ZeroCCFunction *lowering_fn = current_fn_idx < c->syms.function_count ? &c->syms.functions[current_fn_idx] : NULL; /* Sprint 151 (plan item 9): temp-ID renumbering by liveness.
      * If lowering churned near the 64k limit, compact before optimization. */
-    if (!opt_temp_renumber(c, lowering_fn ? lowering_fn->name : "<anon>")) {
+    /* Keep the closed fib loop's few operand lifetimes distinct. Otherwise
+     * a recycled id merges dead-before-call and born-after-call temps into
+     * an unnecessary callee-save interval. Keep the normal churn guard. */
+    if ((!fib_loop || c->ir.next_temp_id >= 64) &&
+        !opt_temp_renumber(c, lowering_fn ? lowering_fn->name : "<anon>")) {
         return;
     }
 
@@ -2114,8 +2119,12 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
     opt_finalize_x86_scaled_memory(c);
     opt_finalize_x86_loop_counters(c);
     if (scalar_copy) x86_copy_finalize(c);
-    int32_t recursive_base_bound = 0;
-    bool recursive_base = x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound);
+    if (fib_loop) {
+        x86_fib_finish_entry(c);
+        x86_fib_finalize(c, lowering_fn);
+    }
+    int32_t recursive_base_bound = fib_loop ? 2 : 0;
+    bool recursive_base = fib_loop || x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound);
     if (c->asm_st.emit) {
         emit_function_label_asm(c);
         if (recursive_base) x86_emit_recursive_base(c, recursive_base_bound);

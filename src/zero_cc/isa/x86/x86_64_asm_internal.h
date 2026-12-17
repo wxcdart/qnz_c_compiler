@@ -179,7 +179,6 @@ const char *x86_get_vec_reg_name(int vec_reg_idx);
 const char *x86_get_ymm_reg_name(int vec_reg_idx);
 const char *x86_get_zmm_reg_name(int vec_reg_idx);
 const char *x86_reg8_name(int r);
-const char *x86_reg32_name(int r);
 
 void x86_emit_vaddps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);
 void x86_emit_vsubps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);

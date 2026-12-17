@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 686: compact the existing x86-64 SysV one-edge Fibonacci loop at O2/O3. Signed base cases return before frame setup. The remaining self call gets its sole argument directly in EDI, with two persistent callee-saved values and one dword counter backedge. Recurrence, ordinary slow-frame ABI and fallbacks are unchanged.
+
 - Sprint 685: compact the proven closed x86-64 SysV scalar copy/scale loop at O2/O3. Use one index, scaled dword loads and stores, dword multiply/add and one backedge; keep the original access order for overlapping ranges. Other shapes, targets and instrumented code retain their prior paths.
 
 - Sprint 684: emit one non-writeback AArch64 LDP for the existing adjacent x/y reads in the proven closed LP64 struct-update loop at O2/O3. Require two distinct mapped GPRs and the original 8-byte element alignment. Stores, arithmetic, fallbacks and the other targets are unchanged.

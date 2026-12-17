@@ -5,6 +5,7 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/ir/lowering/x86_fib_stage.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
@@ -465,6 +466,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             BE(c)->core.emit_pop_reg(c, dst_reg);
             extra_sp -= slot_sz;
         }
+    } else if (c->tgt.isa == ISA_X86_64 && (instr->alias_group & X86_FIB_LEA_ARG)) {
+        x86_fib_emit_arg(c, instr, NULL);
     } else {
         int n_args = (arg_count < int_arg_count) ? arg_count : int_arg_count;
         /* The scratch area lives below the outgoing stack arguments and

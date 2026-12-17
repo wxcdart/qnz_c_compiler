@@ -23,6 +23,7 @@
 void x86_emit_copy_low32(ZeroCCCompiler *c, int dst, int src, bool mul);
 void x86_emit_copy_low32_asm(int dst, int src, bool mul, FILE *out);
 
+const char *x86_reg32_name(int r);
 const ISACallingConvention *x86_64_get_win64_conv(void);
 const ISACallingConvention *x86_64_get_sysv_conv(void);
 void x86_emit_rol64_imm(ZeroCCCompiler *c, int dst, int src, unsigned count);
