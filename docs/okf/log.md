@@ -3153,3 +3153,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `build-and-verification.md`
 - Sprint 652 bundled musl math coverage: installed-artifact math smoke and coverage matrix, sysroot math/errno header precedence
+
+## 2026-12-17 — Updated `zero-rt.md`
+- Sprint 655: remove duplicated RV32 `__floatunsitf` soft-quad export breaking the riscv32 sysroot link (`make test-sysroot` 16/17 -> 17/17)

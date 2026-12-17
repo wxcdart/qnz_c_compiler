@@ -537,7 +537,6 @@ int __gttf2(const tf_t *a, const tf_t *b) { return tf_cmp_core(*a, *b, -1); }
 int __getf2(const tf_t *a, const tf_t *b) { return tf_cmp_core(*a, *b, -1); }
 void __floatunsitf(tf_t *out, uint32_t a) { *out = sq_floatunsitf(a); }
 void __floatsitf(tf_t *out, int32_t a) { *out = sq_floatsitf(a); }
-void __floatunsitf(tf_t *out, uint32_t a) { *out = sq_floatunsitf(a); }
 void __floatunditf(tf_t *out, uint64_t a) { *out = sq_floatunditf(a); }
 void __floatditf(tf_t *out, int64_t a) { *out = sq_floatditf(a); }
 uint64_t __fixunstfdi(const tf_t *a) { return sq_fixunstfdi(*a); }
