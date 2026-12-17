@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 653: simplify the x86-64 scalar `copy_loop` counter at `-O2`/`-O3` when a closed loop starts at zero, compares against a sign-extended runtime 32-bit bound and increments by one on its sole backedge. Every executed increment fits signed 32 bits. Compare and increment the allocated full-width counter directly, keeping the scale-four memory operands, bound load, multiply/add and branches unchanged.
+
 - Sprint 650: fold the two single-use scale-four address calculations in the supported scalar `copy_loop` shape into the existing 32-bit x86-64 load and store at `-O2`/`-O3`. Retain the signed index conversion, argument loads, arithmetic, test and backedge. Require the closed loop to have no flags readers before its next compare and all resulting operands to fit without a copy or spill. Preserve overlap and zero-trip behavior.
 
 - Sprint 651: AArch32 raw and GNU assembly now compare directly against the encodable `INT32_MIN` immediate. Using `cmn` with the negated immediate gave different signed overflow flags and could enter a zero-trip loop. Other immediates and targets are unchanged. Add a standard five-ISA signed-bound regression.

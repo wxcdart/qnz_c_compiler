@@ -798,6 +798,90 @@ static bool scaled_copy_loop(ZeroCCCompiler *c, int h, int latch, ScaledCopyAddr
     return ir_get(c, tail->end - 1)->op == OP_JMP && scaled_copy_body(c, body, p);
 }
 
+/* Sprint 653: the scaled copy matcher already proves one straight-line
+ * body, one latch and a fresh signed compare. Further require one zero
+ * initialization and no side entry or counter writes. The bound is the
+ * result of a sign extension from 32 bits, even when loaded at runtime.
+ * A body iteration therefore implies 0 <= i < n <= INT32_MAX, so i+1
+ * is exact and both counter sign extensions are redundant. */
+static bool copy_counter_entry(const ZeroCCCFG *cfg, int h, int latch) {
+    const ZeroCCBlock *head = &cfg->blocks[h], *pre = &cfg->blocks[h - 1];
+    return pre->reachable && pre->succ_count == 1 && pre->succ[0] == h &&
+           head->pred_count == 2 &&
+           ((head->preds[0] == h - 1 && head->preds[1] == latch) ||
+            (head->preds[1] == h - 1 && head->preds[0] == latch)) &&
+           ((head->succ[0] == h + 1 && head->succ[1] > latch) ||
+            (head->succ[1] == h + 1 && head->succ[0] > latch));
+}
+
+static size_t copy_counter_header(ZeroCCCompiler *c, const ZeroCCBlock *head,
+                                  uint32_t ctr, size_t cmpi) {
+    size_t i = head->start;
+    if (ir_get(c, i)->op != OP_LABEL) return SIZE_MAX;
+    size_t ci = counter_next(c, i);
+    if (ci == SIZE_MAX || ci >= cmpi) return SIZE_MAX;
+    size_t li = counter_next(c, ci);
+    if (li == SIZE_MAX || li >= cmpi) return SIZE_MAX;
+    size_t bi = counter_next(c, li);
+    if (bi == SIZE_MAX || bi >= cmpi || counter_next(c, bi) != cmpi) return SIZE_MAX;
+    const Instr *sx = ir_get(c, ci), *load = ir_get(c, li);
+    const Instr *bound = ir_get(c, bi), *cmp = ir_get(c, cmpi);
+    if (sx->op != OP_SEXT32 || sx->imm64 || sx->temp_src1 != ctr || sx->temp_dest == ctr ||
+        load->op != OP_MOV || bound->op != OP_SEXT32 || bound->temp_src1 != load->temp_dest ||
+        bound->temp_dest != load->temp_dest || cmp->width || cmp->temp_src1 != sx->temp_dest ||
+        cmp->temp_src2 != bound->temp_dest || cmp->temp_src2 == sx->temp_dest) return SIZE_MAX;
+    const RegAllocator *ra = &c->regalloc;
+    const int count = column_phys(ra, ctr, REG_CLASS_GPR);
+    const int limit = column_phys(ra, bound->temp_dest, REG_CLASS_GPR);
+    if (count < 0 || count == X86_RSP || limit < 0 || count == limit ||
+        column_phys(ra, sx->temp_dest, REG_CLASS_GPR) < 0) return SIZE_MAX;
+    size_t first;
+    if (cfg_temp_reaching_use_count(c, ci, sx->temp_dest, &first, NULL) != 2 || first != cmpi)
+        return SIZE_MAX;
+    return ci;
+}
+
+static size_t copy_counter_latch(ZeroCCCompiler *c, const ZeroCCBlock *pre,
+                                 const ZeroCCBlock *tail, uint32_t ctr) {
+    size_t mi = counter_prev(c, tail->end - 1);
+    if (mi == SIZE_MAX || mi <= tail->start) return SIZE_MAX;
+    size_t si = counter_prev(c, mi);
+    if (si == SIZE_MAX || si <= tail->start) return SIZE_MAX;
+    size_t ai = counter_prev(c, si);
+    if (ai == SIZE_MAX || ai <= tail->start || ir_get(c, tail->start)->op != OP_LABEL ||
+        counter_next(c, tail->start) != ai) return SIZE_MAX;
+    const Instr *add = ir_get(c, ai), *sx = ir_get(c, si), *move = ir_get(c, mi);
+    if (add->op != OP_ADD || add->width || add->temp_src1 != ctr ||
+        add->temp_src2 != TEMP_NONE || add->imm64 != 1 || add->temp_dest == ctr ||
+        sx->op != OP_SEXT32 || sx->imm64 || sx->temp_dest != add->temp_dest ||
+        sx->temp_src1 != add->temp_dest || move->op != OP_MOV_REG ||
+        move->temp_src1 != add->temp_dest || move->temp_dest != ctr ||
+        column_phys(&c->regalloc, add->temp_dest, REG_CLASS_GPR) < 0) return SIZE_MAX;
+    size_t init;
+    if (!counter_init_zero(c, ctr, mi, &init) || init < pre->start || init >= pre->end ||
+        !counter_only_defs(c, ctr, init, mi)) return SIZE_MAX;
+    if (ir_get(c, init)->op == OP_MOV_REG) {
+        const size_t zero = counter_prev(c, init);
+        if (zero == SIZE_MAX || zero < pre->start) return SIZE_MAX;
+    }
+    return si;
+}
+
+static void copy_counter_fold(ZeroCCCompiler *c, int h, int latch, uint32_t ctr) {
+    const ZeroCCCFG *cfg = &c->ir.cfg;
+    if (!copy_counter_entry(cfg, h, latch)) return;
+    const ZeroCCBlock *head = &cfg->blocks[h];
+    const size_t branch = head->end - 1, cmp = counter_prev(c, branch);
+    if (cmp == SIZE_MAX) return;
+    size_t ci = copy_counter_header(c, head, ctr, cmp);
+    if (ci == SIZE_MAX) return;
+    size_t si = copy_counter_latch(c, &cfg->blocks[h - 1], &cfg->blocks[latch], ctr);
+    if (si == SIZE_MAX || !counter_fold_inc(c, ir_get(c, si), si)) return;
+    ir_get(c, cmp)->temp_src1 = ctr;
+    ir_get(c, branch)->temp_src1 = ctr;
+    ir_get(c, ci)->op = OP_DEAD;
+}
+
 void opt_finalize_x86_copy_load_store(ZeroCCCompiler *c) {
     if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2 ||
         c->lowering.has_setjmp) return;
@@ -812,7 +896,9 @@ void opt_finalize_x86_copy_load_store(ZeroCCCompiler *c) {
     const ZeroCCCFG *cfg = &c->ir.cfg;
     for (int i = 0; i < cfg->loop_count; i++) {
         ScaledCopyAddr p[2];
-        if (!scaled_copy_loop(c, cfg->loops[i].header, cfg->loops[i].backedge_from, p)) continue;
+        const int h = cfg->loops[i].header, latch = cfg->loops[i].backedge_from;
+        if (!scaled_copy_loop(c, h, latch, p)) continue;
+        copy_counter_fold(c, h, latch, p[0].counter);
         for (int k = 0; k < 2; k++) {
             Instr *mem = ir_get(c, p[k].mem);
             if (k == 0) mem->temp_src1 = p[k].base;

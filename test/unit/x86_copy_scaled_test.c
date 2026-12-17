@@ -10,9 +10,11 @@
 
 static ZeroCCCompiler fixture;
 static uint8_t code[32];
-enum { BASE = 16, INDEX, OFFSET, ADDR, VAL, CTR, BOUND, K, PRODUCT, RESULT };
+enum { BASE = 16, INDEX, OFFSET, ADDR, VAL, CTR, BOUND, K, PRODUCT, RESULT, CMPIDX, LATCHIDX };
 enum { FOLD, BAD_SCALE, EXTRA_USE, FLAG_USER, SPILL_BASE, SPILL_INDEX, SPILL_VALUE,
-       RSP_INDEX, ALIAS_BASE, WRONG_COUNTER, OTHER_ISA, LOW_OPT };
+       RSP_INDEX, ALIAS_BASE, WRONG_COUNTER, OTHER_ISA, LOW_OPT,
+       COUNT, NONZERO_INIT, WIDE_BOUND, STEP_TWO, THIRD_DEF, SPILL_COUNTER,
+       SPILL_LATCH, EXTRA_COMPARE_USE, SIDE_ENTRY };
 
 static int bytes(const char *name, int reg, int base, int ix, bool store, const uint8_t *want, size_t n) {
     fixture.out.text_section.data = code;
@@ -36,12 +38,12 @@ static int fixture_init(int kind) {
     memset(&fixture, 0, sizeof fixture);
     fixture.tgt.isa = kind == OTHER_ISA ? ISA_AARCH64 : ISA_X86_64;
     fixture.opts.opt_level = kind == LOW_OPT ? OPT_LEVEL_O1 : OPT_LEVEL_O3;
-    fixture.ir.next_label = 4;
+    fixture.ir.next_label = 5;
     if (!ir_arena_init(&fixture.ir.arena, 40)) return 0;
     regalloc_init(&fixture.regalloc);
     RegAllocator *ra = &fixture.regalloc;
-    const int phys[] = {8, 7, 0, 9, 7, 6, 12, 13, 11, 2};
-    for (uint32_t t = BASE; t <= RESULT; t++) {
+    const int phys[] = {8, 7, 0, 9, 7, 6, 12, 13, 11, 2, 0, 3};
+    for (uint32_t t = BASE; t <= LATCHIDX; t++) {
         if (regalloc_add_interval(ra, t, 0, 25, REG_CLASS_GPR) < 0) {
             regalloc_destroy(ra);
             ir_arena_free(&fixture.ir.arena);
@@ -50,7 +52,8 @@ static int fixture_init(int kind) {
         LiveInterval *iv = &ra->intervals[ra->temp_to_interval[t]];
         iv->assigned_reg = phys[t - BASE];
         iv->is_spilled = (t == BASE && kind == SPILL_BASE) || (t == INDEX && kind == SPILL_INDEX) ||
-                         (t == RESULT && kind == SPILL_VALUE);
+                         (t == RESULT && kind == SPILL_VALUE) || (t == CTR && kind == SPILL_COUNTER) ||
+                         (t == LATCHIDX && kind == SPILL_LATCH);
         if (t == INDEX && kind == RSP_INDEX) iv->assigned_reg = X86_RSP;
         if (t == INDEX && kind == ALIAS_BASE) iv->assigned_reg = phys[0];
     }
@@ -60,11 +63,22 @@ static int fixture_init(int kind) {
 static int check(const char *name, int kind) {
     const uint32_t no = TEMP_NONE;
     if (!fixture_init(kind)) return 0;
-    emit(OP_MOV_IMM, CTR, no, no, 0, 0);
-    emit(OP_MOV_IMM, BOUND, no, no, 12, 0);
+    bool dynamic = kind >= COUNT;
+    if (kind == SIDE_ENTRY) emit(OP_JNE, no, K, no, 0, 4);
+    emit(OP_MOV_IMM, CTR, no, no, kind == NONZERO_INIT ? 1 : 0, 0);
+    if (!dynamic) emit(OP_MOV_IMM, BOUND, no, no, 12, 0);
     emit(OP_LABEL, no, no, no, 0, 1);
-    emit(OP_CMP, no, CTR, BOUND, 0, 0);
-    ir_get(&fixture, emit(OP_JCOND, no, CTR, BOUND, 0, 3))->cond = CC_GE;
+    size_t header_sext = SIZE_MAX;
+    if (dynamic) {
+        header_sext = emit(OP_SEXT32, CMPIDX, CTR, no, 0, 0);
+        emit(OP_MOV, BOUND, no, no, -32, 0);
+        if (kind != WIDE_BOUND) emit(OP_SEXT32, BOUND, BOUND, no, 0, 0);
+    }
+    size_t cmp = emit(OP_CMP, no, dynamic ? CMPIDX : CTR, BOUND, 0, 0);
+    size_t branch = emit(OP_JCOND, no, dynamic ? CMPIDX : CTR, BOUND, 0, 3);
+    ir_get(&fixture, branch)->cond = CC_GE;
+    if (kind == SIDE_ENTRY) emit(OP_LABEL, no, no, no, 0, 4);
+    if (kind == EXTRA_COMPARE_USE) emit(OP_MOV_REG, K, CMPIDX, no, 0, 0);
     emit(OP_MOV, BASE, no, no, -16, 0);
     emit(OP_SEXT32, INDEX, CTR, no, 0, 0);
     size_t sh1 = emit(OP_SHL, OFFSET, INDEX, no, kind == BAD_SCALE ? 3 : 2, 0);
@@ -81,8 +95,14 @@ static int check(const char *name, int kind) {
     size_t sh2 = emit(OP_SHL, OFFSET, INDEX, no, 2, 0);
     size_t a2 = emit(OP_ADD, ADDR, BASE, OFFSET, 0, 0);
     size_t st = emit(OP_STORE_32, no, RESULT, ADDR, 0, 0);
+    if (kind == THIRD_DEF) emit(OP_MOV_IMM, CTR, no, no, 0, 0);
     emit(OP_LABEL, no, no, no, 0, 2);
-    emit(OP_ADD, CTR, CTR, no, 1, 0);
+    size_t step = emit(OP_ADD, dynamic ? LATCHIDX : CTR, CTR, no, kind == STEP_TWO ? 2 : 1, 0);
+    size_t latch_sext = SIZE_MAX, copy = SIZE_MAX;
+    if (dynamic) {
+        latch_sext = emit(OP_SEXT32, LATCHIDX, LATCHIDX, no, 0, 0);
+        copy = emit(OP_MOV_REG, CTR, LATCHIDX, no, 0, 0);
+    }
     emit(OP_JMP, no, no, no, 0, 1);
     emit(OP_LABEL, no, no, no, 0, 3);
     emit(OP_RET, no, no, no, 0, 0);
@@ -90,11 +110,27 @@ static int check(const char *name, int kind) {
     const size_t n = ir_get_count(&fixture) * sizeof(Instr);
     memcpy(saved, ir_get_buffer(&fixture), n);
     opt_finalize_x86_copy_load_store(&fixture);
-    int ok = kind == FOLD ? ir_get(&fixture, sh1)->op == OP_DEAD &&
+    int ok = (kind == FOLD || (dynamic && kind != SIDE_ENTRY)) ? ir_get(&fixture, sh1)->op == OP_DEAD &&
             ir_get(&fixture, a1)->op == OP_DEAD && ir_get(&fixture, sh2)->op == OP_DEAD &&
             ir_get(&fixture, a2)->op == OP_DEAD && ir_get(&fixture, ld)->temp_src1 == BASE &&
             ir_get(&fixture, st)->temp_src2 == BASE && ir_get(&fixture, ld)->imm == 8 &&
             ir_get(&fixture, st)->imm == 8 : !memcmp(saved, ir_get_buffer(&fixture), n);
+    if (dynamic) {
+        const Instr *out = ir_get(&fixture, step);
+        if (kind == COUNT) {
+            ok &= ir_get(&fixture, header_sext)->op == OP_DEAD &&
+                  ir_get(&fixture, cmp)->temp_src1 == CTR && ir_get(&fixture, branch)->temp_src1 == CTR &&
+                  out->temp_dest == CTR && ir_get(&fixture, latch_sext)->op == OP_DEAD &&
+                  ir_get(&fixture, copy)->op == OP_DEAD;
+        } else {
+            ok &= !memcmp(&saved[header_sext], ir_get(&fixture, header_sext), sizeof(Instr)) &&
+                  !memcmp(&saved[cmp], ir_get(&fixture, cmp), sizeof(Instr)) &&
+                  !memcmp(&saved[branch], ir_get(&fixture, branch), sizeof(Instr)) &&
+                  !memcmp(&saved[step], out, sizeof(Instr)) &&
+                  !memcmp(&saved[latch_sext], ir_get(&fixture, latch_sext), sizeof(Instr)) &&
+                  !memcmp(&saved[copy], ir_get(&fixture, copy), sizeof(Instr));
+        }
+    }
     printf("%s %s\n", ok ? "ok" : "FAIL", name);
     regalloc_destroy(&fixture.regalloc);
     zero_cc_cfg_cache_free(&fixture.ir.cfg);
@@ -119,6 +155,15 @@ int main(void) {
     ok &= check("base/index physical alias", ALIAS_BASE);
     ok &= check("different source/destination counters", WRONG_COUNTER);
     ok &= check("other ISA", OTHER_ISA);
+    ok &= check("dynamic signed bound counter folds without changing scaled loads", COUNT);
+    ok &= check("nonzero initialization preserves counter chain", NONZERO_INIT);
+    ok &= check("unproven bound width preserves counter chain", WIDE_BOUND);
+    ok &= check("step two preserves counter chain", STEP_TWO);
+    ok &= check("third counter write prevents cleanup", THIRD_DEF);
+    ok &= check("spilled counter prevents cleanup", SPILL_COUNTER);
+    ok &= check("spilled latch value prevents cleanup", SPILL_LATCH);
+    ok &= check("extra compare value use prevents cleanup", EXTRA_COMPARE_USE);
+    ok &= check("side entry prevents cleanup", SIDE_ENTRY);
     ok &= check("below O2", LOW_OPT);
     return ok ? 0 : 1;
 }

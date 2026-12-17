@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 653 scalar copy runtime-bound counter
+- Reuse the closed scalar copy match and require a zero preheader initialization, signed runtime bound and sole +1 latch update. Drop the redundant header sign extension and latch copy chain only for allocated, unspilled operands.
+
 ## 2026-12-16: Sprint 650 scalar copy scaled addresses
 - Keep the scalar loop and replace only the allocated, sole-use shift/add address chains with scale-four MOVL operands when both addresses qualify. Cover raw/text encoding, pressure fallback, overlap in both directions, and nonpositive counts.
 
