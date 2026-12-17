@@ -421,6 +421,45 @@ def check_scalar_matmul_nest(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+
+def check_aarch64_scalar_matmul(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "96_scalar_matmul_nest.c")
+    asm = scratch / "arm64-matmul-nest.s"
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("san", ["-O2", "-fsanitize=undefined"], False),
+              ("frame", ["-O2", "-fno-omit-frame-pointer"], False),
+              ("debug", ["-O2", "-g"], False)]
+    for label, flags, matched in modes:
+        name = f"matmul-nest-aarch64-{label}"
+        rc, _, err = run_zerocc(["--target", "aarch64", *flags, "-S", fixture, "-o", str(asm)])
+        if rc:
+            check(name, False, f"compile rc={rc} err={err!r}")
+            continue
+        text = asm.read_text()
+        errors = []
+        for fn in ("exact", "one", "volatile", "alias", "short", "zero"):
+            sym = f"matmul_{fn}"
+            body = re.search(rf"(?ms)^{sym}:\n(.*?)(?=^\s*\.globl\s|\Z)", text)
+            if not body:
+                errors.append(f"{sym}: no assembly")
+                continue
+            code = body[1]
+            dots = []
+            for edge in re.finditer(r"(?m)^\s*b\.ne\s+(\.L\w+)\s*$", code):
+                start = re.search(rf"(?m)^{re.escape(edge[1])}:$", code[:edge.start()])
+                if start:
+                    loop = code[start.end():edge.start()]
+                    ops = re.findall(r"(?m)^\s+([a-z.]+)\s", loop)
+                    if ops == ["ldr", "ldr", "fmul", "add", "add", "fadd", "cmp"] and "[sp" not in loop:
+                        dots.append(loop)
+            expect = int(matched and fn in ("exact", "one"))
+            if len(dots) != expect:
+                errors.append(f"{sym}: expected {expect} spill-free scalar dot, saw {len(dots)}")
+            if expect and re.search(r"\b(?:fmadd|fmla|f(?:mul|add)\s+v[0-9]+)\b", code):
+                errors.append(f"{sym}: unexpected fused or vector arithmetic")
+        check(name, not errors, "; ".join(errors))
+
+
 def check_matmul_packed_env(scratch):
     if not sys.platform.startswith("linux"):
         return  # this test uses Linux SIGFPE/SysV x86-64
@@ -503,6 +542,7 @@ def main():
         check_byte_zero_branch(scratch)
         check_signed_comparator(scratch)
         check_scalar_matmul_nest(scratch)
+        check_aarch64_scalar_matmul(scratch)
         check_matmul_packed_env(scratch)
         check_struct_conditional_addr(scratch)
         source = scratch / "response.c"

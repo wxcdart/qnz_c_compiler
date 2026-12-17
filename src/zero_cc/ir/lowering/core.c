@@ -35,7 +35,7 @@
 #include "zero_cc/ir/lowering/x86_scalar_reduce.h"
 #include "zero_cc/ir/lowering/x86_hash_mix.h"
 #include "zero_cc/ir/lowering/x86_threeway_cmp.h"
-#include "zero_cc/ir/lowering/x86_matmul_nest.h"
+#include "zero_cc/ir/lowering/matmul_nest.h"
 #include "zero_cc/ir/lowering/late_branch_tests.h"
 
 /* =========================================================================
@@ -1527,7 +1527,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         !x86_lower_scalar_reduce(c, arena, root, lowering_fn, is_ms_fn) &&
         !x86_lower_unsigned_mix(c, arena, root, lowering_fn, is_ms_fn) &&
         !x86_lower_threeway_cmp(c, arena, root, lowering_fn, is_ms_fn) &&
-        !x86_lower_matmul_nest(c, arena, root, lowering_fn, is_ms_fn)) lower_node(c, arena, root);
+        !lower_matmul_nest(c, arena, root, lowering_fn, is_ms_fn)) lower_node(c, arena, root);
     /* C99 5.1.2.2.3p1: reaching the '}' that terminates main returns 0.
      * Test the captured entry-time identity: lowering the body may have
      * appended extern entries after main (builtins mapped to libc symbols),

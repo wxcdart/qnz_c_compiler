@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 674: AArch64 O2/O3 uses the proven closed scalar binary64 matmul nest, with two carried dot-product pointers and one backedge, no inner stack spills, and the original ascending multiply/add and output stores. Keep x86 code, SIMD coverage, nonmatching and instrumented fallbacks, benchmark sources and size ceilings unchanged.
+
 - Sprint 673: x86-64 SysV O2/O3 packs adjacent output columns in the proven closed matmul nest using two independent binary64 lanes. Preserve per-lane ascending multiply/add, use unaligned memory and reuse the scalar dot for odd tails or any unmasked SSE FP exception. No FMA, wider packing, benchmark edits, or ceiling changes.
 
 - Sprint 672: x86-64 O2/O3 shares the proven private stride-24 element address through the conditional ID block and accepts the corresponding logical-shift loop. Preserve memory access width/order, both shift forms, overflow traps, bounds and branches. No benchmark or size ceiling changes.

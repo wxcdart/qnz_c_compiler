@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 674 AArch64 scalar matmul pointers
+- Reuse the complete static-shape proof and scalar lowering on AArch64. Carry both input pointers through the dot with one backedge, preserving scalar binary64 operation and result-store order. x86 packing and other ISA behavior stay unchanged.
+
 ## 2026-12-17: Sprint 662 loop one scalar Fibonacci edge
 - Match the complete typed signed recurrence before lowering, preserve the `n-1` direct call and accumulate while stepping `n-2`. Other bodies and unsafe link or instrumentation modes keep normal lowering.
 

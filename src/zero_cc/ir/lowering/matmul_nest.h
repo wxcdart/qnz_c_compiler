@@ -1,5 +1,5 @@
-#ifndef ZERO_CC_X86_MATMUL_NEST_H
-#define ZERO_CC_X86_MATMUL_NEST_H
+#ifndef ZERO_CC_MATMUL_NEST_H
+#define ZERO_CC_MATMUL_NEST_H
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/ir_emit_inline.h"
@@ -282,9 +282,10 @@ static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n) {
     matmul_backedge(c, arow, astop, row);
 }
 
-static bool x86_lower_matmul_nest(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef root,
-                                  const ZeroCCFunction *fn, bool is_ms_fn) {
-    if (!fn || is_ms_fn || c->is_win64_abi || c->tgt.isa != ISA_X86_64 ||
+static bool lower_matmul_nest(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef root,
+                              const ZeroCCFunction *fn, bool is_ms_fn) {
+    bool x86 = c->tgt.isa == ISA_X86_64;
+    if (!fn || is_ms_fn || c->is_win64_abi || (!x86 && c->tgt.isa != ISA_AARCH64) ||
         c->opts.opt_level < OPT_LEVEL_O2 || c->opts.omit_frame_pointer == 0 || c->dwarf.enabled ||
         c->lto_mode || c->lowering.inlining.active_depth || c->opts.stack_protector ||
         c->opts.profile_generate || c->opts.profile_use || c->opts.sanitize_overflow ||
@@ -298,7 +299,9 @@ static bool x86_lower_matmul_nest(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef r
     if (entry->op != OP_LABEL || entry->label_idx != c->lowering.tail_call_entry_label) return false;
     ZcMatmulNest nest;
     if (!matmul_match(c, a, root, &nest)) return false;
-    if (nest.cols >= 2) matmul_emit_packed(c, &nest);
+    /* Both scalar emitters preserve binary64 operation and store order.
+     * The packed form still relies on x86 MXCSR and its SSE2 emitter. */
+    if (x86 && nest.cols >= 2) matmul_emit_packed(c, &nest);
     else matmul_emit(c, &nest);
     return true;
 }
