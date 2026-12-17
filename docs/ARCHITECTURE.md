@@ -74,6 +74,10 @@ cache is invalidated after every pass.
 this table with each pass's requires/preserves/refuses fields is planned,
 stage B.)
 
+After the table-driven passes, x86-64 `-O2`/`-O3` can reuse a proven
+same-element scalar struct address (`opt_struct_addr.c`) before scalar FP
+use isolation and register allocation. No memory operations move.
+
 ## 4. IR invariants that have caused bugs
 
 - `ir_emit_je(cond)` jumps when `cond` is 0.

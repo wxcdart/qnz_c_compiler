@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 659 scalar struct element addresses
+- Reuse one element pointer within the proven hot block, reducing duplicate 24-byte scaling without changing memory access widths/order, scalar values, or the conditional path.
+
 ## 2026-12-16: Sprint 658 scalar copy invariant arguments
 - Kept four proven private copy_loop arguments in caller-saved registers after the existing closed copy/counter match. Both scaled element operations, arithmetic widths and control flow remain intact.
 

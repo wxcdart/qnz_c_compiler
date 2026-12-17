@@ -24,6 +24,7 @@
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/opt/opt_temp_renumber.h"
 #include "zero_cc/opt/opt_fmul_isolate.h"
+#include "zero_cc/opt/opt_struct_addr.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/dwarf/dwarf.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
@@ -1590,7 +1591,7 @@ void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_m
 
     /* Dump optimized IR before the allocation-only input isolation. */
     if (getenv("ZC_DUMP_IR_OPT")) ir_dump(c, stderr);
-
+    opt_reuse_x86_struct_element_addr(c);
     opt_fmul_isolate_single_use_loads(c);
     /* 2. Compute live ranges and allocate registers on optimized IR */
     LiveRangeAnalyzer lra;
@@ -2163,7 +2164,6 @@ void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_m
 
     /* Emit return jumps after IR-to-MC */
     emit_return_jumps(c);
-
     /* Resolve all label patches */
     if ((BE(c)->simd128 && BE(c)->simd128->resolve_labels)) {
         BE(c)->simd128->resolve_labels(c);

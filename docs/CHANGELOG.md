@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 659: reuse the same proven 24-byte struct element base across four duplicate addresses in the straight-line hot block on x86-64 `-O2`/`-O3`. Require the first pointer argument's spill slot to remain private and unchanged, one common signed index with no intervening write, the same stride, and sole reaching uses for removed arithmetic. Keep every field load/store, value arithmetic and branch in its original order; the conditional element address remains independent.
+
 - Sprint 658: hold both pointers, signed bound and signed multiplier in caller-saved registers on the proven closed x86-64 scalar copy path at `-O2`/`-O3`. Replace the four private parameter spill/reload pairs with four entry moves or extensions only when the complete leaf shape, sole uses and allocated registers prove they are safe. Keep scaled memory, arithmetic widths, access order and branches unchanged.
 
 - Sprint 654: before the x86-64 SysV frame at `-O2`/`-O3`, return a sign-extended `int` argument for a proven signed base case of a two-self-call `long long` or equivalent signed-64 return shape. The guard adds a compare on the slow path but leaves its frame and both recursive calls unchanged. No recurrence transform. Unsupported entry and exit effects, debug, instrumentation, protected/realigned frames and other ABIs keep the original path.

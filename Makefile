@@ -176,6 +176,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/opt/opt_loop_unroll.o \
 	src/zero_cc/opt/opt_temp_renumber.o \
 	src/zero_cc/opt/opt_fmul_isolate.o \
+	src/zero_cc/opt/opt_struct_addr.o \
 	src/zero_cc/opt/opt_row_base.o \
 	src/zero_cc/simd/vectorize/opt_vectorize.o \
 	src/zero_cc/simd/vectorize/vec_alias.o \
