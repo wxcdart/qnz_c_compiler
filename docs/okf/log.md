@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 687 guard and compact the x86 scalar string scan
+
+Keep the closed scalar scanner's bound, separator, hash and word state in registers. Advance the cursor only after a positive-length guard; preserve one ordered byte read per iteration and full signed-int separator matching. Add an independent modulo and defined-signed oracle for both emitted paths.
+
 ## 2026-12-17: Sprint 686 compact the existing one-edge Fibonacci loop
 
 Reuse the signed pre-frame leaf return for the proven loop. Keep the recurrence and ordinary SysV slow frame, stage the argument directly in EDI, and carry the nonnegative dword counter to the signed backedge. Test exact branch/call shape and the caller's registers and stack across signed leaf and recursive inputs.

@@ -274,9 +274,62 @@ def check_scan_byte_mul33(scratch):
                 want_shift = int(matched and fn not in ("scale_other", "scale_narrow"))
                 shape_ok = shifts == want_shift and mul == int(not want_shift) + int(fn == "scan_mix")
                 if matched and fn == "scan_mix":
-                    shape_ok &= sext == 1 and loads == 1
+                    signed_load = len(re.findall(r"\bmovsbq\s+\(", text))
+                    shape_ok &= sext == signed_load == 1 and loads == 0
                 if p.returncode or f"<{fn}>:" not in text or not shape_ok:
                     errors.append(f"{fn}: shift5={shifts}, mul={mul}, byte extensions={sext}, loads={loads}")
+            check(name, not errors, "; ".join(errors))
+
+
+def check_scan_cursor_oracle(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "103_scan_cursor.c")
+    obj, asm, exe = scratch / "scan-cursor.o", scratch / "scan-cursor.s", scratch / "scan-cursor"
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("scan-cursor-tools", False, "requires gcc and GNU objdump")
+        return
+    expected = "scan cursor: 87720 modulo, 1020 defined signed\n"
+    for opt in (2, 3):
+        for path in ("raw", "text"):
+            name = f"scan-cursor-oracle-{path}-O{opt}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            env = {**os.environ, "ZC_RAW_AOT": "1", "ZC_VERIFY_IR_MODE": "aot"}
+            p = subprocess.run([BIN, f"-O{opt}", "-fverify-ir", *args], env=env,
+                               capture_output=True, text=True, timeout=60)
+            if path == "text" and p.returncode == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+            if p.returncode:
+                check(name, False, p.stderr[:1200])
+                continue
+            errors = []
+            for fn in ("signed", "wrap", "unsigned_byte", "volatile", "near"):
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble=cursor_{fn}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                ins = [(int(pc, 16), op.strip()) for pc, op in re.findall(r"(?m)^\s*([0-9a-f]+):\s+([^\n]+)", p.stdout)]
+                edges = [(pc, int(j[1], 16)) for pc, op in ins if
+                         (j := re.match(r"jne\s+([0-9a-f]+)\b", op)) and int(j[1], 16) < pc]
+                matched = fn not in ("volatile", "near")
+                if p.returncode or not ins or len(edges) != int(matched):
+                    errors.append(f"{fn}: unexpected cursor backedge")
+                elif matched:
+                    hi, lo = edges[0]
+                    hot = "\n".join(op for pc, op in ins if lo <= pc <= hi)
+                    load = "movzbq" if fn == "unsigned_byte" else "movsbq"
+                    entry = re.match(rf"{load}\s+\((%r\w+)\),(%r\w+)", hot)
+                    if (not entry or not re.search(rf"\bcmp\s+%r\w+,{entry[2]}\b", hot) or
+                            not re.search(rf"\badd\s+\$0x1,{entry[1]}\n"
+                                          rf"cmp\s+%r\w+,{entry[1]}\njne\s+", hot) or
+                            re.search(r"\(%r(?:sp|bp)\)", hot) or
+                            len(re.findall(r"\bmov[sz]bq\s", hot)) != 1 or len(re.findall(r"\([^\n]+\)", hot)) != 1):
+                        errors.append(f"{fn}: hot loop does not contain exactly one register-based byte load")
+            p = subprocess.run([gcc, "-Wl,-z,noexecstack", "-no-pie", obj, "-o", exe],
+                               capture_output=True, text=True, timeout=30)
+            if p.returncode:
+                errors.append(p.stderr[:1200])
+            else:
+                p = run_exe(exe)
+                if p.returncode or p.stdout != expected:
+                    errors.append(f"oracle rc={p.returncode} stdout={p.stdout!r} stderr={p.stderr!r}")
             check(name, not errors, "; ".join(errors))
 
 
@@ -769,6 +822,7 @@ def main():
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)
         check_scan_byte_mul33(scratch)
+        check_scan_cursor_oracle(scratch)
         check_unsigned_mix(scratch)
         check_byte_zero_branch(scratch)
         check_signed_comparator(scratch)

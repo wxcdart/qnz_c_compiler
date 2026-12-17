@@ -18,6 +18,7 @@
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
 #include "zero_cc/ir/lowering/x86_fib_stage.h"
+#include "zero_cc/ir/lowering/x86_scan_byte.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 /* Get physical register for a temporary */
 static inline int asm_get_phys_reg(RegAllocator *ra, int temp) {
@@ -121,11 +122,11 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                                       int g64_dhi, int g64_s1hi, int g64_s2hi, FILE *out) {
     if (zc_lp64_emit_field(c, instr, phys_dst, phys_src1, phys_src2, out)) return;
     if (instr->op == OP_SUB && x86_fib_emit_counter32(c, instr, phys_src1, out)) return;
+    if (x86_scan_load_byte(c, instr, phys_dst, phys_src1, out)) return;
     if (c->tgt.isa == ISA_X86_64 && instr->imm == X86_COPY_LOW32 &&
         (instr->op == OP_MUL || instr->op == OP_ADD))
         return x86_emit_copy_low32_asm(phys_dst, phys_src2, instr->op == OP_MUL, out);
     switch (instr->op) {
-        /* Trap (__builtin_trap / __builtin_unreachable) */
         case OP_TRAP:
             if (BE(c)->core.emit_trap_asm) {
                 BE(c)->core.emit_trap_asm(c, out);
@@ -1238,7 +1239,6 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
         }
 
-        /* VLA */
         case OP_VLA_ALLOC:
             c->lowering.vla.cur_sp_slot_disp = instr->imm;
             if (BE(c)->core.emit_vla_alloc_asm) {

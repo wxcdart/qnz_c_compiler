@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 687: keep the proven x86-64 SysV scalar string scan in registers at O2/O3. Guard the cursor/end loop on positive length, retain the full int separator and word transitions, and combine the signed byte load with its extension. No change to debug, instrumented, or unproven scan shapes.
+
 - Sprint 686: compact the existing x86-64 SysV one-edge Fibonacci loop at O2/O3. Signed base cases return before frame setup. The remaining self call gets its sole argument directly in EDI, with two persistent callee-saved values and one dword counter backedge. Recurrence, ordinary slow-frame ABI and fallbacks are unchanged.
 
 - Sprint 685: compact the proven closed x86-64 SysV scalar copy/scale loop at O2/O3. Use one index, scaled dword loads and stores, dword multiply/add and one backedge; keep the original access order for overlapping ranges. Other shapes, targets and instrumented code retain their prior paths.

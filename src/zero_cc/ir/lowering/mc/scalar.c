@@ -11,6 +11,7 @@
 #include "zero_cc/isa/isa_backend_simd256.h"
 #include "zero_cc/isa/isa_backend_sve.h"
 #include "zero_cc/ir/lowering/x86_fib_stage.h"
+#include "zero_cc/ir/lowering/x86_scan_byte.h"
 #include "zero_cc/ir/lowering/mc/internal.h"
 
 /* Sprint 372: opcode groups split out of emit_ir_to_machine_code. */
@@ -36,6 +37,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
     int g64_s1hi = m->g64_s1hi;
     int g64_s2hi = m->g64_s2hi;
     if (x86_fib_emit_counter32(c, instr, phys_src1, NULL)) return 1;
+    if (x86_scan_load_byte(c, instr, phys_dst, phys_src1, NULL)) return 1;
     switch (instr->op) {
             /* Parameter saving */
             case OP_PARAM_SAVE_INT:
