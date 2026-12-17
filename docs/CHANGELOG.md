@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 683: omit a redundant full-width reload of a compiler-owned spill when an immediately preceding scalar AOT instruction stored the same temporary from the same scratch register into the same directly encodable slot. Keep the store and the register assignment. Limited to uninstrumented x86-64 SysV, AArch64 and RV64 O2/O3, with no ordinary-memory, control-flow, paired/wide register or ABI changes.
+
 - Sprint 682: tile four adjacent AArch64 matmul output columns with two independent NEON accumulators and one shared A broadcast per ascending reduction step. Use 8-byte-element structured vector accesses, keep pair and odd scalar tails, and retain the existing full scalar route for trapping or alternative FP modes. No FMA, new opcodes, alignment promise, other-target or size-ceiling change.
 
 - Sprint 681: process four adjacent x86-64 matmul outputs with two SSE2 accumulators and one shared A broadcast per ascending reduction step. Keep existing unaligned-safe pair and scalar tails, exact operand order, separate multiply/add, and the MXCSR guard that takes the original scalar route when any exception can trap. No FMA, new ISA requirements, alignment, AArch64 or size-cap changes.

@@ -35,6 +35,7 @@ STRICT_AOT_FIXTURES = (
     "test/isa_qemu/96_scalar_matmul_nest.c",
     "test/isa_qemu/97_struct_conditional_addr.c",
     "test/isa_qemu/100_struct_scalar_refusals.c",
+    "test/isa_qemu/101_adjacent_spill.c",
     "test/driver/matmul_packed_kernel.c",
     "test/driver/matmul_quad_kernel.c",
 )

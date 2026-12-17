@@ -1,5 +1,6 @@
 /* AST Lowering - IR to Machine Code Emission */
 #include "zero_cc/ir/lowering/lp64_field_disp.h"
+#include "zero_cc/ir/lowering/adjacent_spill.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/sve_pred_emit.h"
@@ -154,8 +155,10 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
         .count = label_count,
     };
     c->mc_label_state = &ls;
-
+    ZcAdjacentSpill written = {0};
     for (size_t i = 0; i < count; i++) {
+        ZcAdjacentSpill previous = written;
+        written.valid = false;
         const Instr *instr = &instrs[i];
         if (instr->op == OP_DEAD || instr->op == OP_NOP ||
             instr->op == OP_CALL_ARG || instr->op == OP_CALL_FPSLOT ||
@@ -640,9 +643,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             }
         }
 
-        /* Reload spilled sources into scratch registers (64-bit / FP). FP-class values
-         * use the FP scratch XMMs with movsd (emit_load_fp); GPR values use
-         * r10/r11 (C8). GPR128 operands are handled above (skipped here). */
+        /* Reload scalar/FP spills into their scratches; wide pairs were handled above. */
         if (spill_src1 >= 0 && !s128_sp && !s164_sp) {
             int32_t slot_off = spill_base_offset + (spill_src1 + 1) * 8;
             RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src1);
@@ -662,9 +663,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                 }
                 phys_src1 = BE(c)->fp_scratch_reg1;
             } else {
-                if (BE(c)->core.emit_load) {
-                    BE(c)->core.emit_load(c, BE(c)->scratch_reg1 /* r10 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
-                }
+                if (BE(c)->core.emit_load)
+                    zc_adjacent_spill_load(c, previous, instr, rc, spill_src1, spill_src2, -slot_off, NULL);
                 phys_src1 = BE(c)->scratch_reg1;
             }
         }
@@ -828,7 +828,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                     BE(c)->core.emit_store_fp(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
                 }
             } else if (BE(c)->core.emit_store) {
-                BE(c)->core.emit_store(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off));
+                written = zc_adjacent_spill_store(c, instr, spill_dst, -slot_off, NULL);
             }
         }
     }

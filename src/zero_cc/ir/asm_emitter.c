@@ -6,6 +6,7 @@
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/ir/lowering/lp64_field_disp.h"
+#include "zero_cc/ir/lowering/adjacent_spill.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/sve_pred_emit.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -2659,7 +2660,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
 }
 
 /* Emit a single IR instruction as assembly */
-void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, size_t func_idx) {
+static void asm_emit_instruction_with_spill(ZeroCCCompiler *c, const Instr *instr, size_t idx,
+                                            size_t func_idx, ZcAdjacentSpill *written) {
+    ZcAdjacentSpill previous = *written;
+    written->valid = false;
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
 
     /* Skip DEAD, NOP, and in-stream argument/label payload pseudo-instructions */
@@ -2692,7 +2696,6 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         return;
     }
 
-    /* Get physical registers */
     int phys_dst = instr->temp_dest== TEMP_NONE ? BE(c)->fp_reg : asm_get_phys_reg(&c->regalloc, instr->temp_dest);
     int phys_src1 = instr->temp_src1== TEMP_NONE ? BE(c)->fp_reg : asm_get_phys_reg(&c->regalloc, instr->temp_src1);
     int phys_src2 = instr->temp_src2== TEMP_NONE ? BE(c)->fp_reg : asm_get_phys_reg(&c->regalloc, instr->temp_src2);
@@ -3113,9 +3116,7 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         }
     }
 
-    /* Reload spilled sources into scratch registers. FP-class values use
-     * the FP scratch XMMs (emit_load_fp_asm); GPR values use the GPR
-     * scratches (C8). GPR128 operands are handled above (skipped here). */
+    /* Reload scalar/FP spills into their scratches; wide pairs were handled above. */
     if (spill_src1 >= 0 && !s128_sp && !s164_sp) {
         int32_t slot_off = spill_base_offset + (spill_src1 + 1) * 8;
         RegClass rc = regalloc_get_class_for_temp(&c->regalloc, instr->temp_src1);
@@ -3135,9 +3136,8 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
             }
             phys_src1 = BE(c)->fp_scratch_reg1;
         } else {
-            if (BE(c)->core.emit_load_asm) {
-                BE(c)->core.emit_load_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
-            }
+            if (BE(c)->core.emit_load_asm)
+                zc_adjacent_spill_load(c, previous, instr, rc, spill_src1, spill_src2, -slot_off, out);
             phys_src1 = BE(c)->scratch_reg1;
         }
     }
@@ -3241,12 +3241,8 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
         }
     }
 
-    /* If destination temp was spilled, store the scratch register back to
-     * the frame spill slot (FP scratch for FP-class). A spilled GPR128 dst
-     * stores BOTH halves to the two slots.
-     * OP_OVF_TRAP is a pure check: the preceding op's own store-back
-     * already persisted the value, so re-storing here would overwrite the
-     * slot with scratch-register garbage on ISAs where the check is skipped. */
+    /* Persist the result (both halves for a wide spill). OP_OVF_TRAP has
+     * no new result; its predecessor already persisted the value. */
     if (spill_dst >= 0 && instr->op != OP_OVF_TRAP && instr->op != OP_RVV_VSSE && instr->op != OP_RVV_VSUXEI && instr->op != OP_V128_SCATTER) {
         int32_t slot_off = spill_base_offset + (spill_dst + 1) * 8;
         if (d128_sp) {
@@ -3271,9 +3267,14 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
                 BE(c)->core.emit_store_fp_asm(c, BE(c)->fp_scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
             }
         } else if (BE(c)->core.emit_store_asm) {
-            BE(c)->core.emit_store_asm(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot_off), out);
+            *written = zc_adjacent_spill_store(c, instr, spill_dst, -slot_off, out);
         }
     }
+}
+
+void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, size_t func_idx) {
+    ZcAdjacentSpill written = {0};
+    asm_emit_instruction_with_spill(c, instr, idx, func_idx, &written);
 }
 
 /* Emit all IR instructions as assembly */
@@ -3287,13 +3288,13 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     c->lowering.fn_dirty_upper = ir_buffer_dirties_upper(instrs, count);
     size_t func_idx = c->lowering.current_func_idx;
 
-    /* Emit all IR instructions */
+    ZcAdjacentSpill written = {0};
     for (size_t i = 0; i < count; i++) {
         if (c->dwarf.enabled && instrs[i].line > 0) {
             FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
             fprintf(out, "\t.loc 1 %u %u\n", (unsigned)instrs[i].line, (unsigned)instrs[i].col);
         }
-        asm_emit_instruction(c, &instrs[i], i, func_idx);
+        asm_emit_instruction_with_spill(c, &instrs[i], i, func_idx, &written);
     }
 
     /* Emit epilogue */

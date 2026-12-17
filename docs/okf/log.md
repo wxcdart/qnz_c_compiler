@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 683 omit exact adjacent spill reloads
+
+Record the generic full-register spill at emission and skip a physically redundant next same-slot reload in the shared LP64 predicate. Keep compiler spill stores and refuse oversized displacements, additional scratch sources, boundaries, ordinary memory and special-width paths. Add a high-register-pressure scalar run with a defined unsigned result oracle.
+
 ## 2026-12-17: Sprint 682 four AArch64 matmul columns
 
 Reuse the exact closed-nest matcher and guarded tail dispatch for a four-column AArch64 NEON tile. Two noncontracted accumulators share one broadcast with existing 8-byte-element LD1/ST1 accesses. Check alignment traps in system-mode QEMU and use an independent scalar FP oracle across all tails and both emitters. Other targets, unsafe-state fallback, benchmark input and size ceilings are unchanged.
