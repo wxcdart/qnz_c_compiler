@@ -91,6 +91,19 @@ void x86_emit_vloadsd(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
     else if (mod == 2) me_emit_u32(c, (uint32_t)offset);
 }
 
+/* movsd xmm, [base + index], byte scale and zero displacement. The
+ * finalizer rejects RSP as index; R12 uses the distinct REX.X encoding. */
+void x86_emit_vloadsd_indexed(ZeroCCCompiler *c, int dst, int base, int index) {
+    me_emit_u8(c, 0xF2);
+    x86_rex(c, 0, (dst >> 3) & 1, (index >> 3) & 1, (base >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0x10);
+    const int mod = (base & 7) == X86_RBP ? 1 : 0;
+    x86_modrm(c, mod, dst, X86_RSP);
+    me_emit_u8(c, ((index & 7) << 3) | (base & 7));
+    if (mod) me_emit_u8(c, 0);
+}
+
 /* Scalar 4-byte float store: the register holds a 64-bit double (ZeroCC's
  * scalar FP model), so narrow via the xmm15 scratch (in-register cvttsd2ss,
  * F2 0F 5A /r) without clobbering the source, then movss [base + offset],

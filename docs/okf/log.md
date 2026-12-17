@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 647 indexed scalar matmul B load
+- Replace only the existing B byte-offset add and plain scalar double load with a base-plus-index load after allocation proves the operands fit. Retain the old pair for spills, unsuitable registers, extra address uses or flags consumers.
+
 ## 2026-12-16: Sprint 645 scalar matmul column base
 - Precompute the second load's static double column base when it complements an already proven row load. Add the base to the dead scaled-row offset and keep a plain load. Cover rectangular products, zero-trip, varying columns, side entry and register pressure.
 

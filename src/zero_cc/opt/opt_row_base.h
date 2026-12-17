@@ -1,6 +1,12 @@
 #ifndef ZERO_CC_OPT_ROW_BASE_H
 #define ZERO_CC_OPT_ROW_BASE_H
 
+#include <stdint.h>
+
+/* Register RHS OP_ADD does not use imm64. Private 645-column mark passed
+ * to late, allocated x86 emission without changing fallback liveness. */
+#define X86_COLUMN_LOAD_ADD INT64_C(0x645647)
+
 typedef struct ZeroCCCompiler ZeroCCCompiler;
 
 /* Late, scoped LICM for scalar double row/column bases of static arrays. */

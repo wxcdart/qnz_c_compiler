@@ -46,7 +46,9 @@ int zc_mc_emit_sse(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_VLOADSD:
-                if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
+                if (c->tgt.isa == ISA_X86_64 && instr->temp_src2 != TEMP_NONE) {
+                    x86_emit_vloadsd_indexed(c, phys_dst, phys_src1, phys_src2);
+                } else if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_vload_asm)) {
                     BE(c)->simd128->emit_vload_asm(c, phys_dst, phys_src1, instr->imm, c->asm_st.out);
                 } else if (!c->asm_st.emit && BE(c)->core.emit_vloadsd) {
                     /* Scalar 8-byte float load (movsd) */

@@ -103,6 +103,8 @@ void opt_run_pipeline_ctx(OptContext *ctx, const OptPipeline *pipe);
  * Shutdown optimization system
  */
 void opt_shutdown(void);
+/* Finalize proven 645 B loads after allocation, preserving plain fallback. */
+void opt_finalize_x86_column_loads(ZeroCCCompiler *c);
 
 /**
  * Get current optimization level

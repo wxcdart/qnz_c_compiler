@@ -2139,7 +2139,7 @@ void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_m
         }
     }
 
-    /* Emit machine code or assembly from IR with allocated registers */
+    opt_finalize_x86_column_loads(c);
     if (c->asm_st.emit) {
         /* For assembly: emit function label, then prologue, then IR (param saves in IR) */
         emit_function_label_asm(c);

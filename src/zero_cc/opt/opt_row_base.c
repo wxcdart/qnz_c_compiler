@@ -8,6 +8,7 @@
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/opt/opt_pass.h"
+#include "zero_cc/isa/x86/x86_64_common.h"
 
 #define ROW_BASE_OPS 5
 #define ROW_LOAD_OPS 10
@@ -209,6 +210,9 @@ static bool column_rewrite(size_t i, const size_t *at, uint32_t base, uint32_t o
         x->temp_dest = off;
         x->temp_src1 = off;
         x->temp_src2 = base;
+        /* column_match proved there is no observer of the old address
+         * flags: scalar load/FP only, then the closed latch and CMP. */
+        x->imm64 = X86_COLUMN_LOAD_ADD;
     }
     if (i == at[9]) x->temp_src1 = off;
     return true;
@@ -279,5 +283,64 @@ void opt_hoist_static_row_base(ZeroCCCompiler *c) {
             row_apply(c, &p, pair ? column : NULL);
             return;
         }
+    }
+}
+
+/* Unlike regalloc_get_reg_for_temp, do not substitute a default physical
+ * register for a missing/spilled interval. Index/base/dest must fit as-is. */
+static int column_phys(const RegAllocator *ra, uint32_t t, RegClass klass) {
+    if (!zc_temp_is_user(t) || t >= 65536) return -1;
+    const int32_t i = ra->temp_to_interval[t];
+    if (i < 0 || (size_t)i >= ra->interval_count) return -1;
+    const LiveInterval *iv = &ra->intervals[i];
+    return !iv->is_spilled && iv->reg_class == klass &&
+           iv->assigned_reg >= 0 && iv->assigned_reg < 16 ? iv->assigned_reg : -1;
+}
+
+/* The marker already proves the backedge returns to a fresh compare.
+ * Recheck the intervening allocated tail so a later pass cannot insert
+ * a flag consumer between the folded load and that backedge. */
+static bool column_tail_no_flags(ZeroCCCompiler *c, size_t j, size_t n) {
+    for (size_t i = j + 1; i < n; i++) {
+        switch (ir_get(c, i)->op) {
+            case OP_NOP: case OP_DEAD: case OP_LABEL:
+            case OP_FMUL: case OP_FADD:
+            case OP_MOV_IMM: case OP_MOV_REG: case OP_ADD: case OP_SEXT32:
+                break;
+            case OP_JMP: return true;
+            default: return false;
+        }
+    }
+    return false;
+}
+
+void opt_finalize_x86_column_loads(ZeroCCCompiler *c) {
+    if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2) return;
+    const size_t n = ir_get_count(c);
+    for (size_t i = 0; i < n; i++) {
+        Instr *add = ir_get(c, i);
+        if (add->op != OP_ADD || add->imm64 != X86_COLUMN_LOAD_ADD || add->width ||
+            add->temp_src1 != add->temp_dest || add->temp_src2 == TEMP_NONE) continue;
+        /* A fallthrough-only edge: no label or emitted instruction may
+         * intervene after allocation. This is where the two inputs are
+         * both live, and the XMM destination cannot clobber a GPR. */
+        size_t j = i + 1;
+        while (j < n && (ir_get(c, j)->op == OP_NOP || ir_get(c, j)->op == OP_DEAD)) j++;
+        if (j == n) continue;
+        Instr *load = ir_get(c, j);
+        if (load->op != OP_VLOADSD || load->imm || load->temp_src1 != add->temp_dest ||
+            load->temp_src2 != TEMP_NONE || !column_tail_no_flags(c, j, n)) continue;
+        const int base = column_phys(&c->regalloc, add->temp_src2, REG_CLASS_GPR);
+        const int index = column_phys(&c->regalloc, add->temp_src1, REG_CLASS_GPR);
+        const int dest = column_phys(&c->regalloc, load->temp_dest, REG_CLASS_XMM);
+        if (base < 0 || index < 0 || dest < 0 || base == index || index == X86_RSP) continue;
+        size_t use;
+        if (cfg_temp_reaching_use_count(c, i, add->temp_dest, &use, NULL) != 1 || use != j) continue;
+        /* The late x86 emitter uses src2 as byte index for this finalized
+         * VLOADSD only. All optimizer passes and register allocation saw
+         * the plain load plus ADD, so the fallback remains identical. */
+        load->temp_src1 = add->temp_src2;
+        load->temp_src2 = add->temp_src1;
+        add->op = OP_DEAD;
     }
 }
