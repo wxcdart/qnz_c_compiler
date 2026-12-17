@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-16T20:55:00Z
+timestamp: 2026-12-17T12:28:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -263,6 +263,10 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
 ### One-edge scalar Fibonacci recurrence (Sprint 662)
 
 Before standard IR optimization, x86-64 SysV O2/O3 lowering recognizes an entire single-return body with one signed i32 argument and signed i64 result: `n < 2 ? n : self(n-1) + self(n-2)`. The matcher checks both resolved calls and typed constants. The lowered loop accumulates `self(n-1)` and reuses the frame for `n-2`. For an entered iteration all terms are nonnegative, so a defined original signed result also bounds the accumulator. Negative base inputs bypass the recurrence. Weak and interposable modes, PIC/shared, disabled sibling calls, protected/debug/instrumented functions and other body shapes keep their old lowering. Both emitters share the new IR; `make test-driver` checks one true self call plus a backedge for the match and two calls for refusal cases.
+
+### Closed x86 scalar reductions (Sprint 663)
+
+At O2/O3, match two complete scalar loops: signed 64-bit `if (a[i] > key) sum += 2*a[i]` and unsigned-byte equality tally with signed 32-bit bound, index, and key. Require one local accumulator, one induction variable, three plain typed arguments, and no escaping, volatile, or atomic state. Guard the pointer walk with `n > 0`. The signed sum uses one load and a flags-consuming register CMOV; any wrapped unselected candidate is discarded and sanitizer/debug/profile/protected or other ABI paths use ordinary lowering. The byte count preserves the full signed key and removes per-iteration extensions because the tally cannot exceed the signed bound. `test/isa_qemu/90_scalar_reduce.c` checks boundary values and driver tests check both machine emitters. No size limit changes.
 
 ### 12. Function Cloning & Inter-Procedural Constant Propagation (IPCP, Sprint 217)
 - Enabled at `-O2`, `-O3`, and whole-program `-flto`.

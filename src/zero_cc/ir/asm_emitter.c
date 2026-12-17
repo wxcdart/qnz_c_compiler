@@ -26,7 +26,6 @@
 static inline int asm_get_phys_reg(RegAllocator *ra, int temp) {
     return regalloc_get_reg_for_temp(ra, temp);
 }
-
 /* zero_san -fsanitize-trap (Sprint 167): the report block on the x86-64
  * trap path - the checked value (in `reg`), the op code and the check
  * width go into the ABI arg registers (%rdi/%rsi/%rdx), then
@@ -631,6 +630,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
         }
 
+        case OP_X86_CMOV_GT: x86_emit_cmov_gt_asm(c, phys_dst, phys_src1, phys_src2, out); return;
         case OP_COND_SET:
             if (BE(c)->core.emit_cond_set_asm) {
                 BE(c)->core.emit_cond_set_asm(c, phys_dst, instr->cond, out);

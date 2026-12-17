@@ -351,6 +351,32 @@ void x86_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
     }
 }
 
+/* No scratch register and no flag clobber. If the destination already
+ * holds the true value, select its opposite with the inverse condition. */
+void x86_emit_cmov_gt(ZeroCCCompiler *c, int dst, int no, int yes) {
+    bool invert = dst == yes;
+    int src = invert ? no : yes;
+    if (!invert) x86_mov_rr(c, dst, no);
+    if (src == dst) return;
+    x86_rex(c, 1, (dst >> 3) & 1, 0, (src >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, invert ? 0x4E : 0x4F);
+    x86_modrm(c, 3, dst, src);
+}
+
+void x86_emit_cmov_gt_asm(ZeroCCCompiler *c, int dst, int no, int yes, FILE *out) {
+    bool invert = dst == yes;
+    int src = invert ? no : yes;
+    const char *d = BE(c)->core.get_hw_reg_name(dst);
+    if (!invert && dst != no) {
+        fprintf(out, "\tmovq\t%%%s,%%%s\n", BE(c)->core.get_hw_reg_name(no), d);
+    }
+    if (src != dst) {
+        fprintf(out, "\tcmov%s\t%%%s,%%%s\n", invert ? "le" : "g",
+                BE(c)->core.get_hw_reg_name(src), d);
+    }
+}
+
 /* COND_SET: setcc into the low byte of the destination register itself,
  * then zero-extend. Using a fixed scratch (e.g. %al) corrupts any live
  * value held in the scratch register (e.g. a LICM-hoisted operand in RAX). */

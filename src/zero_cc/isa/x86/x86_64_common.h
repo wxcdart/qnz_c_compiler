@@ -19,6 +19,8 @@
 
 const ISACallingConvention *x86_64_get_win64_conv(void);
 const ISACallingConvention *x86_64_get_sysv_conv(void);
+void x86_emit_cmov_gt(ZeroCCCompiler *c, int dst, int no, int yes);
+void x86_emit_cmov_gt_asm(ZeroCCCompiler *c, int dst, int no, int yes, FILE *out);
 void x86_emit_movl_indexed(ZeroCCCompiler *c, int reg, int base, int index, bool store);
 void x86_emit_movl_indexed_asm(ZeroCCCompiler *c, int reg, int base, int index, bool store, FILE *out);
 void x86_emit_vloadsd_indexed(ZeroCCCompiler *c, int dst, int base, int index, int scale_bits);

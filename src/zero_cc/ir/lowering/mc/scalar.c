@@ -431,6 +431,10 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
             }
 
+            case OP_X86_CMOV_GT:
+                x86_emit_cmov_gt(c, phys_dst, phys_src1, phys_src2);
+                break;
+
             case OP_COND_SET:
                 /* set dst based on flags and condition code */
                 if (BE(c)->core.emit_cond_set) {

@@ -172,6 +172,46 @@ def check_fib_edge_loop(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_scalar_reduce(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "90_scalar_reduce.c")
+    obj, asm = str(scratch / "reduce.o"), str(scratch / "reduce.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("scalar-reduce-tools", False, "requires gcc and GNU objdump")
+        return
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("san", ["-O2", "-fsanitize=undefined"], False)]
+    for label, flags, matched in modes:
+        for path in ("raw", "text"):
+            name = f"scalar-reduce-{path}-{label}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([*flags, *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for fn in ("reduce_scale2", "reduce_volatile", "reduce_byte"):
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={fn}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                text = p.stdout
+                cmov = len(re.findall(r"\bcmov(?:g|le)\s", text))
+                data_loads = len(re.findall(r"\bmov\s+\([^\n]*\),%", text))
+                branches = len(re.findall(r"\bj(?!mp)[a-z]+\s", text))
+                signs = len(re.findall(r"\bmovslq\s", text))
+                want_cmov = int(matched and fn == "reduce_scale2")
+                shape_ok = cmov == want_cmov
+                if want_cmov:
+                    shape_ok &= data_loads == 1 and branches == 2
+                if matched and fn == "reduce_byte":
+                    shape_ok &= signs <= 2 and bool(re.search(r"\bmovzbq\s+\(", text))
+                if p.returncode or f"<{fn}>:" not in text or not shape_ok:
+                    errors.append(f"{fn}: cmov={cmov}, loads={data_loads}, branches={branches}, sext={signs}")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -184,6 +224,7 @@ def main():
         scratch = Path(tmp)
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
+        check_scalar_reduce(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"

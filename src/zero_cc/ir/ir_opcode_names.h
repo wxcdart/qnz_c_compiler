@@ -313,6 +313,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_DPWSSD: return "V512_DPWSSD";
         case OP_V512_DPBUSDS: return "V512_DPBUSDS";
         case OP_V512_DPBUSD: return "V512_DPBUSD";
+        case OP_X86_CMOV_GT: return "X86_CMOV_GT";
         case OP_V512_MADD52LO: return "V512_MADD52LO";
         case OP_V512_POPCNTQ: return "V512_POPCNTQ";
         case OP_V512_POPCNTD: return "V512_POPCNTD";
