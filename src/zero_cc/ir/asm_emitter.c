@@ -1522,7 +1522,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
                 fprintf(out, "\tfld\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
             } else if (c->tgt.isa == ISA_X86_64 && instr->temp_src2 != TEMP_NONE) {
-                fprintf(out, "\tmovsd\t(%%%s,%%%s),%%%s\n", addr_name, BE(c)->core.get_hw_reg_name(phys_src2), dst_name);
+                fprintf(out, "\tmovsd\t(%%%s,%%%s%s),%%%s\n", addr_name, BE(c)->core.get_hw_reg_name(phys_src2), instr->imm64 == 3 ? ",8" : "", dst_name);
             } else fprintf(out, "\tmovsd\t%d(%%%s),%%%s\n", instr->imm, addr_name, dst_name);
             return;
         }

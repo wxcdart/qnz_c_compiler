@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 649 scalar matmul A scaled load
+- Join the existing dot-product and counted-loop proofs to use one scale-eight A load, leaving the original chain as the fallback. Both raw and text paths select the same address.
+
 ## 2026-12-16: Sprint 648 in-range loop-counter cleanup
 - Mark a proven counted loop's compare and increment sign-extends before allocation; finalize after allocation only when the counter holds a register, the compare is fused, and the increment temp dies at the copy-back. Fallback keeps the original chain.
 

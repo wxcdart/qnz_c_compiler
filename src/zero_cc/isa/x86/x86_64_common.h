@@ -19,7 +19,7 @@
 
 const ISACallingConvention *x86_64_get_win64_conv(void);
 const ISACallingConvention *x86_64_get_sysv_conv(void);
-void x86_emit_vloadsd_indexed(ZeroCCCompiler *c, int dst, int base, int index);
+void x86_emit_vloadsd_indexed(ZeroCCCompiler *c, int dst, int base, int index, int scale_bits);
 
 /* Helper: emit ModR/M byte for x86-64 */
 static inline void x86_modrm(ZeroCCCompiler *c, int mod, int reg, int rm) {

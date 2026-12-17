@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 649: fold the scalar matmul A address into one x86-64 scale-eight `movsd` at `-O2`/`-O3`, only in the closed two-load dot product with Sprint 648 proof for the same counter. The address chain must have sole reaching uses, the removed flags must be dead, and the allocated base, counter and result must already fit. Keep B, branches, FP order and other targets unchanged.
+
 - Sprint 648: on x86-64 at `-O2`/`-O3`, prove an int counted loop (zero init, step one, constant bound below `INT32_MAX`, no other counter writes) keeps its counter in range, then drop the redundant sign-extensions and move chain: the fused compare and the increment use the 64-bit counter directly. Branch shape, addresses, loads, register allocation and FP order are unchanged; any unproven shape, unfused compare or spilled counter keeps the original code. `test/unit/x86_counter_cleanup_test.c` covers the proof edges and fallbacks.
 
 - Sprint 647: fold the proven Sprint 645 single-use byte-offset add into its B scalar `movsd` on x86-64 at `-O2`/`-O3`. Finalize only after allocation, if the base, index and XMM result already have suitable registers and no flag consumer intervenes. Keep the add and plain load on all fallbacks. Preserve A-side addressing, row stride, load and FP order, loop control and all other targets. `test/unit/x86_indexed_column_test.c` checks GNU-equivalent SIB/REX encoding and pressure/legality fallbacks.

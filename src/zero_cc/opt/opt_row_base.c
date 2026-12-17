@@ -252,7 +252,11 @@ static void row_apply(ZeroCCCompiler *c, const RowBasePlan *p, const size_t *col
             continue;
         }
         Instr x = *ir_get(c, i);
-        if (i == p->at[8]) x.temp_src1 = row[4].temp_dest;
+        if (i == p->at[8]) {
+            x.temp_src1 = row[4].temp_dest;
+            /* Restrict scaled loads to the closed two-load dot product. */
+            if (column) x.imm64 = X86_ROW_LOAD_ADD;
+        }
         if (column && !column_rewrite(i, column, col[4].temp_dest, off, &x)) continue;
         ir_arena_emit(&arena, x);
     }
@@ -591,4 +595,98 @@ void opt_finalize_x86_loop_counters(ZeroCCCompiler *c) {
         if (x->imm64 == X86_COUNTER_INC) counter_fold_inc(c, x, i);
         else if (x->imm64 == X86_COUNTER_CMP) counter_fold_cmp(c, x, i);
     }
+}
+
+/* The 648 proof must apply to this exact counter and header. Only the
+ * immediate, fused compare followed by the straight-line load is accepted. */
+static bool scaled_row_header(ZeroCCCompiler *c, size_t sext, uint16_t *label) {
+    size_t j = counter_prev(c, sext);
+    if (j == SIZE_MAX) return false;
+    const Instr *branch = ir_get(c, j);
+    if (branch->op != OP_JCOND || branch->cond != CC_GE ||
+        branch->temp_src2 != TEMP_NONE || branch->imm64 < 1 || branch->imm64 >= INT32_MAX)
+        return false;
+    size_t p = counter_prev(c, j);
+    if (p == SIZE_MAX) return false;
+    const Instr *cmp = ir_get(c, p);
+    if (cmp->op != OP_CMP || cmp->temp_src1 != branch->temp_src1 ||
+        cmp->temp_src2 != TEMP_NONE || cmp->imm64 != branch->imm64) return false;
+    p = counter_prev(c, p);
+    if (p == SIZE_MAX) return false;
+    const Instr *proof = ir_get(c, p);
+    if (proof->op != OP_SEXT32 || proof->imm64 != X86_COUNTER_CMP ||
+        proof->temp_dest != cmp->temp_src1 || proof->temp_src1 != ir_get(c, sext)->temp_src1)
+        return false;
+    p = counter_prev(c, p);
+    if (p == SIZE_MAX || ir_get(c, p)->op != OP_LABEL) return false;
+    *label = ir_get(c, p)->label_idx;
+    return true;
+}
+
+/* No reader of the removed SHL/ADD flags before the fresh header CMP.
+ * The row marker already proves the CFG (no side entry or alternate exit). */
+static bool scaled_row_flag_safe(ZeroCCCompiler *c, size_t load, uint16_t header) {
+    for (size_t i = load + 1; i < ir_get_count(c); i++) {
+        const Instr *x = ir_get(c, i);
+        switch (x->op) {
+            case OP_NOP: case OP_DEAD: case OP_LABEL:
+            case OP_SEXT32: case OP_MOV_IMM: case OP_MOV_REG:
+            case OP_MUL: case OP_ADD: case OP_VLOADSD: case OP_FMUL: case OP_FADD:
+                break;
+            case OP_JMP: return x->label_idx == header;
+            default: return false;
+        }
+    }
+    return false;
+}
+
+static void scaled_row_fold(ZeroCCCompiler *c, size_t add_at) {
+    Instr *add = ir_get(c, add_at);
+    const size_t load_at = counter_next(c, add_at), shift_at = counter_prev(c, add_at);
+    if (load_at == SIZE_MAX || shift_at == SIZE_MAX || add->width) return;
+    Instr *load = ir_get(c, load_at), *shift = ir_get(c, shift_at);
+    if (load->op != OP_VLOADSD || load->imm || load->imm64 ||
+        load->temp_src1 != add->temp_dest || load->temp_src2 != TEMP_NONE ||
+        shift->op != OP_SHL || shift->width || shift->temp_dest != add->temp_src2) return;
+    size_t sext_at = counter_prev(c, shift_at), three_at = SIZE_MAX;
+    if (sext_at == SIZE_MAX) return;
+    if (shift->temp_src2 == TEMP_NONE) {
+        if (shift->imm64 != 3) return;
+    } else {
+        three_at = sext_at;
+        const Instr *three = ir_get(c, three_at);
+        if (three->op != OP_MOV_IMM || three->imm64 != 3 ||
+            three->temp_dest != shift->temp_src2 || !row_single_use(c, three_at, shift_at)) return;
+        sext_at = counter_prev(c, three_at);
+        if (sext_at == SIZE_MAX) return;
+    }
+    Instr *sext = ir_get(c, sext_at);
+    uint16_t header;
+    if (sext->op != OP_SEXT32 || sext->imm64 || sext->temp_dest != shift->temp_src1 ||
+        !scaled_row_header(c, sext_at, &header) || !scaled_row_flag_safe(c, load_at, header) ||
+        !row_single_use(c, sext_at, shift_at) || !row_single_use(c, shift_at, add_at) ||
+        !row_single_use(c, add_at, load_at)) return;
+    const RegAllocator *ra = &c->regalloc;
+    const int base = column_phys(ra, add->temp_src1, REG_CLASS_GPR);
+    const int index = column_phys(ra, sext->temp_src1, REG_CLASS_GPR);
+    if (base < 0 || index < 0 || base == index || index == X86_RSP ||
+        column_phys(ra, load->temp_dest, REG_CLASS_XMM) < 0) return;
+    load->temp_src1 = add->temp_src1;
+    load->temp_src2 = sext->temp_src1;
+    load->imm64 = 3;  /* SIB scale bits: element index times eight. */
+    sext->op = shift->op = add->op = OP_DEAD;
+    if (three_at != SIZE_MAX) ir_get(c, three_at)->op = OP_DEAD;
+}
+
+void opt_finalize_x86_scaled_row_loads(ZeroCCCompiler *c) {
+    if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2) return;
+    for (size_t i = 0; i < ir_get_count(c); i++) {
+        const Instr *x = ir_get(c, i);
+        if (x->op == OP_ADD && x->imm64 == X86_ROW_LOAD_ADD) scaled_row_fold(c, i);
+    }
+}
+
+void opt_finalize_x86_matmul_loads(ZeroCCCompiler *c) {
+    opt_finalize_x86_scaled_row_loads(c);
+    opt_finalize_x86_column_loads(c);
 }
