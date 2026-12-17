@@ -366,6 +366,10 @@ void opt_run_passes(ZeroCCCompiler *c) {
         opt_hoist_static_row_base(c);
         if (ir_verify_enabled()) ir_verify(c, "row_base");
     }
+    if (ctx.level >= OPT_LEVEL_O2 && !opt_pass_skipped("loop_counter")) {
+        opt_mark_x86_loop_counters(c);
+        if (ir_verify_enabled()) ir_verify(c, "loop_counter");
+    }
     if (scratch) arena_destroy(scratch);
 }
 void opt_shutdown(void) { g_opt_level = OPT_LEVEL_NONE; }

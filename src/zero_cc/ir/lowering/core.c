@@ -2140,6 +2140,7 @@ void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_m
     }
 
     opt_finalize_x86_column_loads(c);
+    opt_finalize_x86_loop_counters(c);
     if (c->asm_st.emit) {
         /* For assembly: emit function label, then prologue, then IR (param saves in IR) */
         emit_function_label_asm(c);

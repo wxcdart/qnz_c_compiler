@@ -344,3 +344,251 @@ void opt_finalize_x86_column_loads(ZeroCCCompiler *c) {
         add->op = OP_DEAD;
     }
 }
+
+/* Sprint 648: prove a counted int loop stays in range, then mark only its
+ * latch-increment and header-compare sign-extends. The loop keeps its
+ * original branch structure, addresses and allocation; the marked ops are
+ * resolved after allocation with a plain-codegen fallback. */
+static size_t counter_prev(ZeroCCCompiler *c, size_t i) {
+    while (i > 0) {
+        i--;
+        const Opcode op = ir_get(c, i)->op;
+        if (op != OP_NOP && op != OP_DEAD) return i;
+    }
+    return SIZE_MAX;
+}
+
+static size_t counter_next(ZeroCCCompiler *c, size_t i) {
+    const size_t n = ir_get_count(c);
+    for (i++; i < n; i++) {
+        const Opcode op = ir_get(c, i)->op;
+        if (op != OP_NOP && op != OP_DEAD) return i;
+    }
+    return SIZE_MAX;
+}
+
+static int counter_block_of(const ZeroCCCFG *cfg, size_t i) {
+    for (int b = 0; b < cfg->block_count; b++)
+        if (cfg->blocks[b].start <= i && i < cfg->blocks[b].end) return b;
+    return -1;
+}
+
+static bool counter_only_defs(ZeroCCCompiler *c, uint32_t t, size_t a, size_t b) {
+    const size_t n = ir_get_count(c);
+    for (size_t i = 0; i < n; i++) {
+        const Instr *x = ir_get(c, i);
+        if (x->op != OP_NOP && x->op != OP_DEAD && x->temp_dest == t &&
+            i != a && i != b) return false;
+    }
+    return true;
+}
+
+/* init is the non-latch def of ctr and must produce constant 0. */
+static bool counter_init_zero(ZeroCCCompiler *c, uint32_t ctr, size_t latch_mov,
+                              size_t *init) {
+    const size_t n = ir_get_count(c);
+    for (size_t i = 0; i < n; i++) {
+        const Instr *x = ir_get(c, i);
+        if (x->op == OP_NOP || x->op == OP_DEAD || x->temp_dest != ctr ||
+            i == latch_mov) continue;
+        if (x->op == OP_MOV_IMM && x->imm64 == 0) { *init = i; return true; }
+        if (x->op == OP_MOV_REG) {
+            /* Adjacent def: the copied temp holds 0 at the move, on every
+             * path, whatever value it had before. */
+            const size_t d = counter_prev(c, i);
+            if (d == SIZE_MAX) return false;
+            const Instr *u = ir_get(c, d);
+            if (u->op != OP_MOV_IMM || u->temp_dest != x->temp_src1 || u->imm64 != 0)
+                return false;
+            *init = i; return true;
+        }
+        return false;
+    }
+    return false;
+}
+
+static void counter_mark_loop(ZeroCCCompiler *c, size_t lpos, size_t jpos,
+                              size_t *marked) {
+    /* Latch: MOV_IMM t1,1; ADD tinc,ctr,t1; SEXT32 tinc; MOV_REG ctr,tinc;
+     * JMP header. The compare at the header exits on ctr >= bound. */
+    size_t at[4];
+    size_t p = jpos;
+    for (int k = 3; k >= 0; k--) {
+        p = counter_prev(c, p);
+        if (p == SIZE_MAX) return;
+        at[k] = p;
+    }
+    const Instr *mi = ir_get(c, at[0]), *add = ir_get(c, at[1]);
+    const Instr *sx = ir_get(c, at[2]), *mv = ir_get(c, at[3]);
+    if (mi->op != OP_MOV_IMM || mi->imm64 != 1 || mi->width ||
+        add->op != OP_ADD || add->width || add->temp_src2 != mi->temp_dest ||
+        sx->op != OP_SEXT32 || sx->width || sx->imm64 ||
+        sx->temp_dest != add->temp_dest || sx->temp_src1 != add->temp_dest ||
+        mv->op != OP_MOV_REG || mv->width || mv->temp_src1 != add->temp_dest ||
+        mv->temp_dest != add->temp_src1) return;
+    const uint32_t ctr = add->temp_src1;
+    if (!zc_temp_is_user(ctr)) return;
+    /* Header: LABEL; SEXT32 tcmp,ctr; MOV_IMM tb,bound; CMP tcmp,tb;
+     * COND_SET r,CC_GE; JE r,exit with exit past the latch. */
+    static const Opcode hdr[6] = {OP_SEXT32, OP_MOV_IMM, OP_CMP, OP_COND_SET, OP_JE};
+    size_t h[5];
+    size_t q = lpos;
+    for (int k = 0; k < 5; k++) {
+        q = counter_next(c, q);
+        if (q == SIZE_MAX) return;
+        h[k] = q;
+        const Instr *x = ir_get(c, q);
+        if (x->op != hdr[k] || (k < 2 && x->width)) return;
+    }
+    const Instr *csx = ir_get(c, h[0]), *cb = ir_get(c, h[1]);
+    const Instr *ccmp = ir_get(c, h[2]), *ccs = ir_get(c, h[3]), *cje = ir_get(c, h[4]);
+    /* Continue-while-less shape: COND_SET boolean is CC_LT and JE exits
+     * when it is false, so the loop exits exactly on ctr >= bound. */
+    if (csx->temp_src1 != ctr || csx->imm64 || !zc_temp_is_user(csx->temp_dest) ||
+        cb->imm64 < 1 || cb->imm64 > INT32_MAX - 1 ||
+        ccmp->temp_src1 != csx->temp_dest || ccmp->temp_src2 != cb->temp_dest ||
+        ccmp->width || ccs->cond != CC_LT || cje->temp_src1 != ccs->temp_dest) return;
+    size_t exit = SIZE_MAX;
+    const size_t n = ir_get_count(c);
+    for (size_t i = 0; i < n; i++)
+        if (ir_get(c, i)->op == OP_LABEL && ir_get(c, i)->label_idx == cje->label_idx) exit = i;
+    if (exit == SIZE_MAX || exit <= jpos) return;
+    /* Value proof: ctr starts at 0 from a dominating def, is written only
+     * by the latch move, and the header admits no other entry. Then every
+     * iteration runs with 0 <= ctr <= bound <= INT32_MAX-1, so ctr+1 never
+     * wraps and sign-extending ctr or ctr+1 is the identity. */
+    /* Only the counter itself needs globally unique defs: the scratch
+     * temps are reused elsewhere, and their reaching uses are re-checked
+     * against the CFG at finalization. The compare sext must write a
+     * distinct temp so the counter's other uses are untouched. */
+    size_t init;
+    if (csx->temp_dest == ctr ||
+        !counter_init_zero(c, ctr, at[3], &init) ||
+        !counter_only_defs(c, ctr, init, at[3])) return;
+    if (!cfg_build(c)) return;
+    const ZeroCCCFG *cfg = &c->ir.cfg;
+    if (!cfg_idom(c)) return;
+    const int hb = counter_block_of(cfg, lpos), ib = counter_block_of(cfg, init);
+    const int lb = counter_block_of(cfg, at[3]);
+    if (hb < 0 || ib < 0 || lb < 0 || !cfg_block_dominates(cfg, ib, hb)) return;
+    const ZeroCCBlock *blk = &cfg->blocks[hb];
+    if (blk->pred_count != 2 || !(blk->preds[0] == lb || blk->preds[1] == lb)) return;
+    ir_get(c, at[2])->imm64 = X86_COUNTER_INC;
+    ir_get(c, h[0])->imm64 = X86_COUNTER_CMP;
+    (*marked)++;
+}
+
+void opt_mark_x86_loop_counters(ZeroCCCompiler *c) {
+    if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2 ||
+        c->lowering.has_setjmp) return;
+    const size_t n = ir_get_count(c);
+    bool jumps = false;
+    for (size_t i = 0; i < n; i++) {
+        const Opcode op = ir_get(c, i)->op;
+        if (row_unsupported(op)) return;
+        jumps |= op == OP_JMP;
+    }
+    if (!jumps) return;
+    /* Candidate backedge: JMP to an earlier label. */
+    size_t marked = 0;
+    for (size_t j = 0; j < n; j++) {
+        const Instr *jmp = ir_get(c, j);
+        if (jmp->op != OP_JMP) continue;
+        size_t lpos = SIZE_MAX;
+        for (size_t i = 0; i < j; i++)
+            if (ir_get(c, i)->op == OP_LABEL && ir_get(c, i)->label_idx == jmp->label_idx)
+                lpos = i;
+        if (lpos != SIZE_MAX) counter_mark_loop(c, lpos, j, &marked);
+    }
+    if (marked && c->opts.dump_ir)
+        fprintf(stderr, "counter-mark: %zu loops proven in range\n", marked);
+}
+
+static bool counter_reg_ok(ZeroCCCompiler *c, uint32_t ctr) {
+    return column_phys(&c->regalloc, ctr, REG_CLASS_GPR) >= 0;
+}
+
+/* Remove a marked increment's SEXT32 and copy-back: the ADD writes the
+ * counter directly. With a register counter this emits one addq. */
+static bool counter_fold_inc(ZeroCCCompiler *c, Instr *sx, size_t i) {
+    const size_t a = counter_prev(c, i), m = counter_next(c, i);
+    if (a == SIZE_MAX || m == SIZE_MAX) return false;
+    Instr *add = ir_get(c, a), *mv = ir_get(c, m);
+    if (add->op != OP_ADD || add->temp_dest != sx->temp_src1 ||
+        add->temp_src1 == add->temp_dest || mv->op != OP_MOV_REG ||
+        mv->temp_dest != add->temp_src1 || mv->temp_src1 != add->temp_dest) return false;
+    size_t one = SIZE_MAX;
+    if (add->temp_src2 == TEMP_NONE) {
+        if (add->imm64 != 1) return false;
+    } else {
+        for (size_t d = 0; d < ir_get_count(c); d++) {
+            const Instr *u = ir_get(c, d);
+            if (u->op != OP_NOP && u->op != OP_DEAD && u->temp_dest == add->temp_src2) {
+                if (one != SIZE_MAX || u->op != OP_MOV_IMM || u->imm64 != 1) return false;
+                one = d;
+            }
+        }
+        if (one == SIZE_MAX || !row_single_use(c, one, a)) return false;
+    }
+    if (sx->temp_dest != sx->temp_src1) return false;
+    /* The copy-back must be the increment temp's last reaching use: the
+     * ADD no longer writes it. */
+    if (cfg_temp_reaching_use_count(c, m, add->temp_dest, NULL, NULL) != 0) return false;
+    size_t init;
+    if (!counter_init_zero(c, add->temp_src1, m, &init) ||
+        !counter_only_defs(c, add->temp_src1, init, m)) return false;
+    if (!counter_reg_ok(c, add->temp_src1)) return false;
+    add->temp_dest = add->temp_src1;
+    if (one != SIZE_MAX) {
+        add->temp_src2 = TEMP_NONE;
+        add->imm64 = 1;
+        ir_get(c, one)->op = OP_DEAD;
+    }
+    sx->op = OP_DEAD;
+    sx->imm64 = 0;
+    mv->op = OP_DEAD;
+    return true;
+}
+
+/* Remove a marked compare sign-extend: the fused CMP/JCOND reads the
+ * counter directly. Both must carry the same operands, or emission would
+ * print a second compare. */
+static bool counter_fold_cmp(ZeroCCCompiler *c, Instr *sx, size_t i) {
+    const uint32_t t = sx->temp_dest, ctr = sx->temp_src1;
+    size_t cmpi = counter_next(c, i);
+    if (cmpi == SIZE_MAX) return false;
+    Instr *cmp = ir_get(c, cmpi);
+    if (cmp->op == OP_MOV_IMM) {  /* imm not folded yet: bound move, then CMP */
+        cmpi = counter_next(c, cmpi);
+        if (cmpi == SIZE_MAX) return false;
+        cmp = ir_get(c, cmpi);
+    }
+    if (cmp->op != OP_CMP || cmp->temp_src1 != t) return false;
+    const size_t ji = counter_next(c, cmpi);
+    if (ji == SIZE_MAX) return false;
+    Instr *j = ir_get(c, ji);
+    if (j->op != OP_JCOND || j->temp_src1 != t || j->temp_src2 != cmp->temp_src2 ||
+        (j->temp_src2 == TEMP_NONE && j->imm64 != cmp->imm64)) return false;
+    /* Exactly the compare and its fused branch may read the sext result;
+     * anything else would observe the removed write. */
+    size_t first;
+    if (cfg_temp_reaching_use_count(c, i, t, &first, NULL) != 2 || first != cmpi)
+        return false;
+    if (!counter_reg_ok(c, ctr)) return false;
+    cmp->temp_src1 = ctr;
+    j->temp_src1 = ctr;
+    sx->op = OP_DEAD;
+    sx->imm64 = 0;
+    return true;
+}
+
+void opt_finalize_x86_loop_counters(ZeroCCCompiler *c) {
+    if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2) return;
+    const size_t n = ir_get_count(c);
+    for (size_t i = 0; i < n; i++) {
+        Instr *x = ir_get(c, i);
+        if (x->op != OP_SEXT32) continue;
+        if (x->imm64 == X86_COUNTER_INC) counter_fold_inc(c, x, i);
+        else if (x->imm64 == X86_COUNTER_CMP) counter_fold_cmp(c, x, i);
+    }
+}

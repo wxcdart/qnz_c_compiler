@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 648 in-range loop-counter cleanup
+- Mark a proven counted loop's compare and increment sign-extends before allocation; finalize after allocation only when the counter holds a register, the compare is fused, and the increment temp dies at the copy-back. Fallback keeps the original chain.
+
 ## 2026-12-16: Sprint 647 indexed scalar matmul B load
 - Replace only the existing B byte-offset add and plain scalar double load with a base-plus-index load after allocation proves the operands fit. Retain the old pair for spills, unsuitable registers, extra address uses or flags consumers.
 

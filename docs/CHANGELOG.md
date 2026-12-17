@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 648: on x86-64 at `-O2`/`-O3`, prove an int counted loop (zero init, step one, constant bound below `INT32_MAX`, no other counter writes) keeps its counter in range, then drop the redundant sign-extensions and move chain: the fused compare and the increment use the 64-bit counter directly. Branch shape, addresses, loads, register allocation and FP order are unchanged; any unproven shape, unfused compare or spilled counter keeps the original code. `test/unit/x86_counter_cleanup_test.c` covers the proof edges and fallbacks.
+
 - Sprint 647: fold the proven Sprint 645 single-use byte-offset add into its B scalar `movsd` on x86-64 at `-O2`/`-O3`. Finalize only after allocation, if the base, index and XMM result already have suitable registers and no flag consumer intervenes. Keep the add and plain load on all fallbacks. Preserve A-side addressing, row stride, load and FP order, loop control and all other targets. `test/unit/x86_indexed_column_test.c` checks GNU-equivalent SIB/REX encoding and pressure/legality fallbacks.
 
 - Sprint 645: on x86-64 at `-O2`/`-O3`, precompute the proven invariant column base of the second scalar double load in a matched row/column dot product. The changing row-scale result has one reaching use and becomes the in-place plain-load address without a copy. Keep the Sprint 642 row hoist, load and FP order, loop control and other targets unchanged. No indexed-address folding or pointer induction. Regression: `test/jit/column_base_hoist.c`.
