@@ -38,6 +38,8 @@ typedef struct ZeroCCBackendSVE {
     void (*emit_sve_mulh_asm)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind, FILE *out);
     void (*emit_sve_rev_asm)(ZeroCCCompiler *c, int zd, int zn, int esz, FILE *out);
     void (*emit_sve_dup_asm)(ZeroCCCompiler *c, int zd, int src, int esz, int is_fp, FILE *out);
+    void (*emit_sve_ld1_widen_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int esz_sign, FILE *out);
+    void (*emit_sve_st1_narrow_asm)(ZeroCCCompiler *c, int zt, int pg, int base, int esz, FILE *out);
     /* ARM SVE Scalable Vector Extension (Sprint 203) */
     void (*emit_sve_ptrue)(ZeroCCCompiler *c, int pd, int esz, int pat);
     void (*emit_sve_pfalse)(ZeroCCCompiler *c, int pd);
@@ -68,6 +70,8 @@ typedef struct ZeroCCBackendSVE {
     void (*emit_sve_mulh)(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int kind);
     void (*emit_sve_rev)(ZeroCCCompiler *c, int zd, int zn, int esz);
     void (*emit_sve_dup)(ZeroCCCompiler *c, int zd, int src, int esz, int is_fp);
+    void (*emit_sve_ld1_widen)(ZeroCCCompiler *c, int zt, int pg, int base, int esz_sign);
+    void (*emit_sve_st1_narrow)(ZeroCCCompiler *c, int zt, int pg, int base, int esz);
 } ZeroCCBackendSVE;
 
 #endif

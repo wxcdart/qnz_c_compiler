@@ -83,10 +83,10 @@ static inline bool ir_opcode_is_float(Opcode op) {
         case OP_V512_BROADCASTSD: case OP_V512_ADDPS_ROUND: case OP_V512_SUBPS_ROUND: case OP_V512_MULPS_ROUND: case OP_V512_DIVPS_ROUND: case OP_V512_ADDPD_ROUND:
         case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND: case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST:
         case OP_V512_DIVPS_BCAST: case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: case OP_SVE_PTRUE:
-        case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_ADD:
+        case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_LD1_WIDEN: case OP_SVE_ST1: case OP_SVE_ST1_NARROW: case OP_SVE_ADD:
         case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_DUP:
-        case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE:
-        case OP_RVV_VSE: case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VREM: case OP_RVV_VAND:
+        case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VLE_WIDEN:
+        case OP_RVV_VSE: case OP_RVV_VSE_NARROW: case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VREM: case OP_RVV_VAND:
         case OP_RVV_VOR: case OP_RVV_VXOR: case OP_RVV_VCMP: case OP_RVV_VREDSUM: case OP_RVV_VMV_V_X: case OP_RVV_VFMV_V_F:
         case OP_RVV_VMV_X_S: case OP_RVV_VFMV_F_S: case OP_RVV_VLSE: case OP_RVV_VSSE: case OP_RVV_VLUXEI: case OP_RVV_VSUXEI:
         case OP_LEA_RIP: case OP_MOV_GLOBAL: case OP_SEXT8: case OP_SEXT16: case OP_SEXT32: case OP_ZEXT8:
@@ -249,12 +249,12 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_ADDPD_ROUND: case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND:
         case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST:
         case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST:
-        case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_PSTORE: case OP_SVE_PLOAD:
+        case OP_SVE_LD1: case OP_SVE_LD1_WIDEN: case OP_SVE_ST1: case OP_SVE_ST1_NARROW: case OP_SVE_PSTORE: case OP_SVE_PLOAD:
         case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV:
         case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_DUP:
         case OP_SVE_CMP: case OP_SVE_ADDV:
         case OP_SVE_QADD: case OP_SVE_QSUB:
-        case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VSE:
+        case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VLE_WIDEN: case OP_RVV_VSE: case OP_RVV_VSE_NARROW:
         case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VREM:
         case OP_RVV_VAND: case OP_RVV_VOR: case OP_RVV_VXOR:
         case OP_RVV_VCMP: case OP_RVV_VREDSUM:
@@ -394,9 +394,9 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_V256_PMULLD: case OP_V256_PADDQ: case OP_V256_PSUBQ: case OP_V256_PAND: case OP_V256_POR: case OP_V256_PXOR:
         case OP_KMOVW_TO_K1: case OP_KMOVW_FROM_K1: case OP_KMOVW_TO_K: case OP_KMOVW_FROM_K: case OP_KMOVW_KK: case OP_KANDW:
         case OP_KORW: case OP_KXORW: case OP_KNOTW: case OP_KORTESTW: case OP_SVE_PTRUE: case OP_SVE_PFALSE:
-        case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_ADD: case OP_SVE_SUB:
+        case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_LD1_WIDEN: case OP_SVE_ST1: case OP_SVE_ST1_NARROW: case OP_SVE_ADD: case OP_SVE_SUB:
         case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_DUP: case OP_SVE_CMP:
-        case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VSE:
+        case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VLE_WIDEN: case OP_RVV_VSE: case OP_RVV_VSE_NARROW:
         case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VREM: case OP_RVV_VAND: case OP_RVV_VOR:
         case OP_RVV_VXOR: case OP_RVV_VCMP: case OP_RVV_VREDSUM: case OP_RVV_VMV_V_X: case OP_RVV_VFMV_V_F: case OP_RVV_VMV_X_S:
         case OP_RVV_VFMV_F_S: case OP_RVV_VLSE: case OP_RVV_VSSE: case OP_RVV_VLUXEI: case OP_RVV_VSUXEI: case OP_FMOV_IMM:
@@ -494,8 +494,8 @@ static inline uint32_t ir_op_flags(Opcode op) {
         case OP_V128_SCATTER:
         case OP_V512_SCATTERDPS: case OP_V512_PSCATTERDD:
         case OP_V512_SCATTERQPD: case OP_V512_PSCATTERQQ:
-        case OP_SVE_ST1: case OP_SVE_PSTORE:
-        case OP_RVV_VSE: case OP_RVV_VSSE: case OP_RVV_VSUXEI:
+        case OP_SVE_ST1: case OP_SVE_ST1_NARROW: case OP_SVE_PSTORE:
+        case OP_RVV_VSE: case OP_RVV_VSE_NARROW: case OP_RVV_VSSE: case OP_RVV_VSUXEI:
             return IR_OPF_MEM_WRITE_EXT;
 
         case OP_STORE64: return IR_OPF_STORE64;
@@ -646,11 +646,11 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_V512_DIVPS_BCAST: case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: case OP_SVE_PTRUE:
 
-        case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_ADD: case OP_SVE_SUB:
+        case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_LD1_WIDEN: case OP_SVE_ADD: case OP_SVE_SUB:
 
         case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_DUP: case OP_SVE_CMP:
 
-        case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VLE: case OP_RVV_VADD:
+        case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VLE: case OP_RVV_VLE_WIDEN: case OP_RVV_VADD:
 
         case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VREM: case OP_RVV_VAND: case OP_RVV_VOR: case OP_RVV_VXOR:
 

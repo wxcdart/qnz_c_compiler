@@ -359,7 +359,9 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_SVE_WHILELT: return "SVE_WHILELT";
         case OP_SVE_CNT: return "SVE_CNT";
         case OP_SVE_LD1: return "SVE_LD1";
+        case OP_SVE_LD1_WIDEN: return "SVE_LD1_WIDEN";
         case OP_SVE_ST1: return "SVE_ST1";
+        case OP_SVE_ST1_NARROW: return "SVE_ST1_NARROW";
         case OP_SVE_ADD: return "SVE_ADD"; case OP_SVE_SUB: return "SVE_SUB";
         case OP_SVE_MUL: return "SVE_MUL"; case OP_SVE_DIV: return "SVE_DIV";
         case OP_SVE_AND: return "SVE_AND";
@@ -371,7 +373,9 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_SVE_QSUB: return "SVE_QSUB";
         case OP_RVV_VSETVLI: return "RVV_VSETVLI";
         case OP_RVV_VLE: return "RVV_VLE";
+        case OP_RVV_VLE_WIDEN: return "RVV_VLE_WIDEN";
         case OP_RVV_VSE: return "RVV_VSE";
+        case OP_RVV_VSE_NARROW: return "RVV_VSE_NARROW";
         case OP_RVV_VADD: return "RVV_VADD";
         case OP_RVV_VSUB: return "RVV_VSUB";
         case OP_RVV_VMUL: return "RVV_VMUL";

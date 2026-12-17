@@ -3276,3 +3276,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `optimization-passes.md`
 - Sprint 671 leading-dimension row vectorization
+
+## 2026-12-17 — Updated `optimization-passes.md`
+- Sprint 680 scalable mixed-width vectorization

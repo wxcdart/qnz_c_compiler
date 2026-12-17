@@ -370,7 +370,10 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             if (vinfo->red_load_idx >= start_idx - 1) vinfo->red_load_idx++;
             if (vinfo->red_store_idx >= start_idx - 1) vinfo->red_store_idx++;
             if (vinfo->red_arith_idx >= start_idx - 1) vinfo->red_arith_idx++;
-            if (splat_is_fp[z] && !vinfo->is_double) {
+            /* SVE cpy takes the float in an s register; the RVV
+             * vfmv.v.f emitters convert the double-model scalar
+             * themselves, so pre-converting here double-converted. */
+            if (splat_is_fp[z] && !vinfo->is_double && vinfo->is_sve) {
                 int f32_t = zc_alloc_temp(c);
                 Instr cvt = {.op = OP_CVTSD2SS, .temp_dest = (uint32_t)f32_t,
                              .temp_src1 = (uint32_t)scalar_t, .temp_src2 = TEMP_NONE,
@@ -955,7 +958,12 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                     if ((e->op == OP_ZEXT8 || e->op == OP_ZEXT16) &&
                         (e->temp_src1 == old_dest || e->temp_dest == old_dest)) { sign = 0; break; }
                 }
-                instr->op = OP_V128_LOAD_WIDEN;
+                /* Sprint 680: scalable widening load (unit stride only;
+                 * strided/indexed mixed scalable loops refuse in
+                 * analysis), fixed-width keeps the 4-lane widen. */
+                instr->op = vinfo->is_scalable
+                    ? (vinfo->is_rvv ? OP_RVV_VLE_WIDEN : OP_SVE_LD1_WIDEN)
+                    : OP_V128_LOAD_WIDEN;
                 instr->temp_dest = (uint32_t)vec_temp;
                 instr->temp_src2 = TEMP_NONE;
                 instr->imm = (int16_t)scale;
@@ -1256,7 +1264,9 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             int store_esz = (instr->op == OP_STORE_BYTE) ? 1 : (instr->op == OP_STORE_16) ? 2 : (instr->op == OP_VSTORESS) ? 4 : vinfo->elem_size;
 
             if (vinfo->has_mixed_width && store_esz < vinfo->elem_size) {
-                instr->op = OP_V128_STORE_NARROW;
+                instr->op = vinfo->is_scalable
+                    ? (vinfo->is_rvv ? OP_RVV_VSE_NARROW : OP_SVE_ST1_NARROW)
+                    : OP_V128_STORE_NARROW;
                 instr->temp_dest = TEMP_NONE;
                 instr->temp_src1 = scalar_addr_temp;
                 instr->temp_src2 = (uint32_t)vec_value;

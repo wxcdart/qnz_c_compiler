@@ -68,10 +68,10 @@ static int sve_role(uint16_t op, int *pred_def, int *pred_use) {
     *pred_def = *pred_use = 0;
     switch ((Opcode)op) {
     case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT: *pred_def = 1; return 0;
-    case OP_SVE_ST1: *pred_use = 1; return 0;
+    case OP_SVE_ST1: case OP_SVE_ST1_NARROW: *pred_use = 1; return 0;
     case OP_SVE_PSTORE: *pred_use = 1; return 0;
     case OP_SVE_PLOAD: *pred_def = 1; return 0;
-    case OP_SVE_LD1: case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV:
+    case OP_SVE_LD1: case OP_SVE_LD1_WIDEN: case OP_SVE_ADD: case OP_SVE_SUB: case OP_SVE_MUL: case OP_SVE_DIV:
     case OP_SVE_CMP: case OP_SVE_ADDV: case OP_SVE_SMINV: case OP_SVE_SMAXV:
     case OP_SVE_UMAXV: case OP_SVE_UMINV:
     case OP_SVE_FMINV: case OP_SVE_FMAXV: *pred_use = 1; return 1;

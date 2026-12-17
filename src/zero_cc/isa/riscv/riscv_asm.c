@@ -1490,8 +1490,8 @@ void riscv64_init_asm_emission(ZeroCCISABackend *be) {
 
     /* RISC-V Vector Extension (RVV 1.0 - Sprint 204) */
     be->rvv->emit_rvv_vsetvli_asm = riscv_emit_rvv_vsetvli_asm;
-    be->rvv->emit_rvv_vle_asm = riscv_emit_rvv_vle_asm;
-    be->rvv->emit_rvv_vse_asm = riscv_emit_rvv_vse_asm;
+    be->rvv->emit_rvv_vle_asm = riscv_emit_rvv_vle_asm; be->rvv->emit_rvv_vse_asm = riscv_emit_rvv_vse_asm;
+    be->rvv->emit_rvv_vle_widen_asm = riscv_emit_rvv_vle_widen_asm; be->rvv->emit_rvv_vse_narrow_asm = riscv_emit_rvv_vse_narrow_asm;
     be->rvv->emit_rvv_vadd_asm = riscv_emit_rvv_vadd_asm;
     be->rvv->emit_rvv_vsub_asm = riscv_emit_rvv_vsub_asm;
     be->rvv->emit_rvv_vmul_asm = riscv_emit_rvv_vmul_asm; be->rvv->emit_rvv_vdiv_asm = riscv_emit_rvv_vdiv_asm; be->rvv->emit_rvv_vrem_asm = riscv_emit_rvv_vrem_asm;

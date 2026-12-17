@@ -2155,10 +2155,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
         case OP_SVE_CNT:
             if ((BE(c)->sve && BE(c)->sve->emit_sve_cnt_asm)) { BE(c)->sve->emit_sve_cnt_asm(c, phys_dst, instr->imm, (int)instr->imm64, out); } return;
-        case OP_SVE_LD1:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_ld1_asm)) { BE(c)->sve->emit_sve_ld1_asm(c, phys_dst, instr->cond & 7, phys_src1, 0, instr->imm, out); } return;
-        case OP_SVE_ST1:
-            if ((BE(c)->sve && BE(c)->sve->emit_sve_st1_asm)) { BE(c)->sve->emit_sve_st1_asm(c, phys_src2, instr->cond & 7, phys_src1, 0, instr->imm, out); } return;
+        case OP_SVE_LD1: if (BE(c)->sve && BE(c)->sve->emit_sve_ld1_asm) BE(c)->sve->emit_sve_ld1_asm(c, phys_dst, instr->cond & 7, phys_src1, 0, instr->imm, out); return;
+        case OP_SVE_ST1: if (BE(c)->sve && BE(c)->sve->emit_sve_st1_asm) BE(c)->sve->emit_sve_st1_asm(c, phys_src2, instr->cond & 7, phys_src1, 0, instr->imm, out); return;
+        case OP_SVE_LD1_WIDEN: if (BE(c)->sve && BE(c)->sve->emit_sve_ld1_widen_asm) BE(c)->sve->emit_sve_ld1_widen_asm(c, phys_dst, instr->cond & 7, phys_src1, (int)instr->imm64, out); return;
+        case OP_SVE_ST1_NARROW: if (BE(c)->sve && BE(c)->sve->emit_sve_st1_narrow_asm) BE(c)->sve->emit_sve_st1_narrow_asm(c, phys_src2, instr->cond & 7, phys_src1, (int)instr->imm64, out); return;
         case OP_SVE_PSTORE: case OP_SVE_PLOAD:
             zc_sve_pred_mem_emit(c, instr, phys_src1, out);
             return;
@@ -2232,12 +2232,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_RVV_VSETVLI:
             if ((BE(c)->rvv && BE(c)->rvv->emit_rvv_vsetvli_asm)) BE(c)->rvv->emit_rvv_vsetvli_asm(c, phys_dst, phys_src1, instr->imm, (int)instr->imm64, out);
             return;
-        case OP_RVV_VLE:
-            if ((BE(c)->rvv && BE(c)->rvv->emit_rvv_vle_asm)) BE(c)->rvv->emit_rvv_vle_asm(c, phys_dst, phys_src1, instr->imm, out);
-            return;
-        case OP_RVV_VSE:
-            if ((BE(c)->rvv && BE(c)->rvv->emit_rvv_vse_asm)) BE(c)->rvv->emit_rvv_vse_asm(c, phys_src2, phys_src1, instr->imm, out);
-            return;
+        case OP_RVV_VLE: if (BE(c)->rvv && BE(c)->rvv->emit_rvv_vle_asm) BE(c)->rvv->emit_rvv_vle_asm(c, phys_dst, phys_src1, instr->imm, out); return;
+        case OP_RVV_VSE: if (BE(c)->rvv && BE(c)->rvv->emit_rvv_vse_asm) BE(c)->rvv->emit_rvv_vse_asm(c, phys_src2, phys_src1, instr->imm, out); return;
+        case OP_RVV_VLE_WIDEN: if (BE(c)->rvv && BE(c)->rvv->emit_rvv_vle_widen_asm) BE(c)->rvv->emit_rvv_vle_widen_asm(c, phys_dst, phys_src1, (int)instr->imm64, out); return;
+        case OP_RVV_VSE_NARROW: if (BE(c)->rvv && BE(c)->rvv->emit_rvv_vse_narrow_asm) BE(c)->rvv->emit_rvv_vse_narrow_asm(c, phys_src2, phys_src1, (int)instr->imm64, out); return;
         case OP_RVV_VLSE:
             if ((BE(c)->rvv && BE(c)->rvv->emit_rvv_vlse_asm)) BE(c)->rvv->emit_rvv_vlse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, out);
             return;

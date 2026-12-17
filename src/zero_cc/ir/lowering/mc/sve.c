@@ -63,6 +63,20 @@ int zc_mc_emit_sve(ZeroCCCompiler *c, MCEmitCtx *m) {
                     BE(c)->sve->emit_sve_st1(c, phys_src2, instr->cond & 7, phys_src1, 0, instr->imm);
                 }
                 break;
+            case OP_SVE_LD1_WIDEN:
+                if (c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_ld1_widen_asm)) {
+                    BE(c)->sve->emit_sve_ld1_widen_asm(c, phys_dst, instr->cond & 7, phys_src1, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_ld1_widen)) {
+                    BE(c)->sve->emit_sve_ld1_widen(c, phys_dst, instr->cond & 7, phys_src1, (int)instr->imm64);
+                }
+                break;
+            case OP_SVE_ST1_NARROW:
+                if (c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_st1_narrow_asm)) {
+                    BE(c)->sve->emit_sve_st1_narrow_asm(c, phys_src2, instr->cond & 7, phys_src1, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->sve && BE(c)->sve->emit_sve_st1_narrow)) {
+                    BE(c)->sve->emit_sve_st1_narrow(c, phys_src2, instr->cond & 7, phys_src1, (int)instr->imm64);
+                }
+                break;
             case OP_SVE_PSTORE: case OP_SVE_PLOAD:
                 zc_sve_pred_mem_emit(c, instr, phys_src1, c->asm_st.emit ? c->asm_st.out : NULL);
                 break;

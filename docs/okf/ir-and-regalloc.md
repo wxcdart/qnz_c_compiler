@@ -36,7 +36,7 @@ Each `Instr` in `c->ir_arena` has:
 ### Opcode name table, stage 1 of registration completeness (Sprint 346)
 
 - `ir_opcode_name()` moved to `src/zero_cc/ir/ir_opcode_names.h`: one `case` row per `Opcode`, no `default:`, so `-Wswitch` (in `-Wall`) warns when a new opcode has no row. The enum ends with an `OP__COUNT` sentinel (not an opcode). Five opcodes had no row and printed as `UNKNOWN` in IR dumps and verifier messages (`OP_PARAM_LOAD`, `OP_CALLEE_SAVE_STORES`, `OP_CALLEE_SAVE_LOADS`, `OP_CALL_ARG`, `OP_TLS_LEA`); they now have names.
-- `tools/verify/opcode_table_check.py` (`make test-opcode-table`, CI step) checks enum and table agree: one row per opcode, name equals the enumerator without `OP_`, no stale rows, no `default:`, `OP__COUNT` last. The current enum has 526 opcodes; the sentinel is excluded from the count. Later stages (per-opcode arity/flags rows, `_Static_assert` on the table, exhaustive switches in the backends) are not done.
+- `tools/verify/opcode_table_check.py` (`make test-opcode-table`, CI step) checks enum and table agree: one row per opcode, name equals the enumerator without `OP_`, no stale rows, no `default:`, `OP__COUNT` last. The current enum has 538 opcodes; the sentinel is excluded from the count. Later stages (per-opcode arity/flags rows, `_Static_assert` on the table, exhaustive switches in the backends) are not done.
 
 ### Opcode classifiers, stage 2 of registration completeness (Sprint 347)
 

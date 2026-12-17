@@ -683,6 +683,23 @@ void aarch64_emit_sve_st1_asm(ZeroCCCompiler *c, int zt, int pg, int base, int32
     }
 }
 
+/* Sprint 680 text twins of the widening load / narrowing store. */
+void aarch64_emit_sve_ld1_widen_asm(ZeroCCCompiler *c, int zt, int pg, int base, int esz_sign, FILE *out) {
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    const char *op = (esz == 2) ? (sign ? "ld1sh" : "ld1h") : (sign ? "ld1sb" : "ld1b");
+    const char *zt_name = BE(c)->core.get_vec_reg_name(zt);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    fprintf(out, "\t%s\t{z%s.s}, p%d/z, [%s]\n", op, zt_name + 1, pg & 7, base_name);
+}
+
+void aarch64_emit_sve_st1_narrow_asm(ZeroCCCompiler *c, int zt, int pg, int base, int esz, FILE *out) {
+    const char *op = (esz == 2) ? "st1h" : "st1b";
+    const char *zt_name = BE(c)->core.get_vec_reg_name(zt);
+    const char *base_name = BE(c)->core.get_hw_reg_name(base);
+    fprintf(out, "\t%s\t{z%s.s}, p%d, [%s]\n", op, zt_name + 1, pg & 7, base_name);
+}
+
 void aarch64_emit_sve_add_asm(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp, FILE *out) {
     static const char *const sz_suf[] = {".b", ".h", ".s", ".d"};
     const char *zd_name = BE(c)->core.get_vec_reg_name(zd);

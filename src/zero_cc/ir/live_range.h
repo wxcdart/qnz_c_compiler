@@ -1104,15 +1104,19 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_KMOVW_TO_K1 ||
                     instr->op == OP_KMOVW_TO_K ||
                     instr->op == OP_SVE_LD1 || instr->op == OP_SVE_ST1 ||
+                    instr->op == OP_SVE_LD1_WIDEN || instr->op == OP_SVE_ST1_NARROW ||
                     instr->op == OP_SVE_PSTORE || instr->op == OP_SVE_PLOAD ||
                     instr->op == OP_RVV_VLE || instr->op == OP_RVV_VSE ||
+                    instr->op == OP_RVV_VLE_WIDEN || instr->op == OP_RVV_VSE_NARROW ||
                     instr->op == OP_RVV_VLSE || instr->op == OP_RVV_VLUXEI ||
                     instr->op == OP_RVV_VSETVLI || instr->op == OP_RVV_VMV_V_X ||
+                    (instr->op == OP_SVE_DUP && !instr->imm64) ||
                     instr->op == OP_VLOADSS || instr->op == OP_VLOADSD ||
                     instr->op == OP_VSTORESS || instr->op == OP_VSTORESD ||
                     instr->op == OP_VLOADSS_RAW || instr->op == OP_VSTORESS_RAW) {
                     lra->temp_reg_class[instr->temp_src1] = REG_CLASS_GPR;
-                } else if (instr->op == OP_RVV_VFMV_V_F) {
+                } else if (instr->op == OP_RVV_VFMV_V_F ||
+                           (instr->op == OP_SVE_DUP && instr->imm64)) {
                     lra->temp_reg_class[instr->temp_src1] = REG_CLASS_XMM;
                 } else if (instr->op == OP_CVTTSD2SI || instr->op == OP_FSTORE || instr->op == OP_FMOV ||
                     instr->op == OP_CVTSS2SD || instr->op == OP_CVTSD2SS ||
@@ -1165,7 +1169,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* base pointer */
                 } else if (instr->op == OP_RVV_VLSE) {
                     lra->temp_reg_class[instr->temp_src2] = REG_CLASS_GPR; /* stride */
-                } else if (instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE || instr->op == OP_V512_MASK_STORE || instr->op == OP_V128_MASK_STORE || instr->op == OP_V256_MASK_STORE || instr->op == OP_SVE_ST1 || instr->op == OP_RVV_VSE || instr->op == OP_V128_STORE_STRIDED || instr->op == OP_V128_STORE_NARROW || instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
+                } else if (instr->op == OP_VSTORE || instr->op == OP_V256_STORE || instr->op == OP_V512_STORE || instr->op == OP_V512_MASK_STORE || instr->op == OP_V128_MASK_STORE || instr->op == OP_V256_MASK_STORE || instr->op == OP_SVE_ST1 || instr->op == OP_SVE_ST1_NARROW || instr->op == OP_RVV_VSE || instr->op == OP_RVV_VSE_NARROW || instr->op == OP_V128_STORE_STRIDED || instr->op == OP_V128_STORE_NARROW || instr->op == OP_V128_GATHER || instr->op == OP_V128_SCATTER ||
                            instr->op == OP_V512_GATHERDPS || instr->op == OP_V512_SCATTERDPS ||
                            instr->op == OP_V512_PGATHERDD || instr->op == OP_V512_PSCATTERDD ||
                            instr->op == OP_V512_GATHERQPD || instr->op == OP_V512_SCATTERQPD ||

@@ -200,6 +200,24 @@ void aarch64_emit_sve_st1(ZeroCCCompiler *c, int zt, int pg, int base, int32_t o
     arm64_emit_u32(c, base_enc | (((uint32_t)offset & 0xF) << 16) | (((uint32_t)pg & 7) << 10) | ((base & 0x1F) << 5) | (zt & 0x1F));
 }
 
+/* Sprint 680: widening contiguous load into dword lanes under the
+ * whilelt predicate (esz_sign = esz | sign<<8, esz 1 or 2). Bases
+ * assembler-verified: ld1b/ld1sb/ld1h/ld1sh {z.s}, p0/z, [x]. */
+void aarch64_emit_sve_ld1_widen(ZeroCCCompiler *c, int zt, int pg, int base, int esz_sign) {
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    uint32_t base_enc = (esz == 2) ? (sign ? 0xa520a000u : 0xa4c0a000u)
+                                   : (sign ? 0xa5a0a000u : 0xa440a000u);
+    arm64_emit_u32(c, base_enc | (((uint32_t)pg & 7) << 10) | ((base & 0x1F) << 5) | (zt & 0x1F));
+}
+
+/* Sprint 680: narrowing contiguous store of the low esz bytes of each
+ * dword lane (st1b/st1h {z.s}, p0, [x]). */
+void aarch64_emit_sve_st1_narrow(ZeroCCCompiler *c, int zt, int pg, int base, int esz) {
+    uint32_t base_enc = (esz == 2) ? 0xe4c0e000u : 0xe440e000u;
+    arm64_emit_u32(c, base_enc | (((uint32_t)pg & 7) << 10) | ((base & 0x1F) << 5) | (zt & 0x1F));
+}
+
 void aarch64_emit_sve_add(ZeroCCCompiler *c, int zd, int pg, int zn, int zm, int esz, int is_fp) {
     if (zd != zn) {
         arm64_emit_u32(c, 0x04603000 | ((zn & 0x1F) << 16) | ((zn & 0x1F) << 5) | (zd & 0x1F));

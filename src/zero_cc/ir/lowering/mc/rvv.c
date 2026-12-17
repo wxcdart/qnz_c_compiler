@@ -47,6 +47,22 @@ int zc_mc_emit_rvv(ZeroCCCompiler *c, MCEmitCtx *m) {
                 }
                 break;
 
+            case OP_RVV_VLE_WIDEN:
+                if (c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vle_widen_asm)) {
+                    BE(c)->rvv->emit_rvv_vle_widen_asm(c, phys_dst, phys_src1, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vle_widen)) {
+                    BE(c)->rvv->emit_rvv_vle_widen(c, phys_dst, phys_src1, (int)instr->imm64);
+                }
+                break;
+
+            case OP_RVV_VSE_NARROW:
+                if (c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vse_narrow_asm)) {
+                    BE(c)->rvv->emit_rvv_vse_narrow_asm(c, phys_src2, phys_src1, (int)instr->imm64, c->asm_st.out);
+                } else if (!c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vse_narrow)) {
+                    BE(c)->rvv->emit_rvv_vse_narrow(c, phys_src2, phys_src1, (int)instr->imm64);
+                }
+                break;
+
             case OP_RVV_VLSE:
                 if (c->asm_st.emit && (BE(c)->rvv && BE(c)->rvv->emit_rvv_vlse_asm)) {
                     BE(c)->rvv->emit_rvv_vlse_asm(c, phys_dst, phys_src1, phys_src2, instr->imm, c->asm_st.out);

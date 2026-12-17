@@ -813,6 +813,10 @@ typedef enum {
     OP_AARCH64_READ_FPCR, /* AArch64 read current FP control register to GPR. */
     OP_AARCH64_LD1_F64X2, /* Load two binary64 lanes, or broadcast one if imm=1. */
     OP_AARCH64_ST1_F64X2, /* Store two binary64 elements, 8-byte alignment. */
+    OP_SVE_LD1_WIDEN,  /* Sprint 680: ld1b/ld1sb/ld1h/ld1sh {z.s}, p0/z: narrow load widened to dword lanes (imm64=esz|sign<<8) */
+    OP_SVE_ST1_NARROW, /* Sprint 680: st1b/st1h {z.s}, p0: store low bytes of dword lanes (imm64=esz) */
+    OP_RVV_VLE_WIDEN,  /* Sprint 680: fractional-LMUL vle8/vle16 + vsext/vzext.vf4/vf2 to dword lanes (imm64=esz|sign<<8) */
+    OP_RVV_VSE_NARROW, /* Sprint 680: vnsrl narrowing + vse8/vse16 of dword lanes (imm64=esz) */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -1118,9 +1122,9 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_V512_ADDPS_ROUND: case OP_V512_SUBPS_ROUND: case OP_V512_MULPS_ROUND: case OP_V512_DIVPS_ROUND: case OP_V512_ADDPD_ROUND: case OP_V512_SUBPD_ROUND:
         case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND: case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST: case OP_V512_DIVPS_BCAST:
         case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: case OP_SVE_PTRUE: case OP_SVE_PFALSE:
-        case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_ST1: case OP_SVE_ADD: case OP_SVE_SUB:
+        case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_LD1_WIDEN: case OP_SVE_ST1: case OP_SVE_ST1_NARROW: case OP_SVE_ADD: case OP_SVE_SUB:
         case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_DUP: case OP_SVE_CMP:
-        case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VSE:
+        case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VSETVLI: case OP_RVV_VLE: case OP_RVV_VLE_WIDEN: case OP_RVV_VSE: case OP_RVV_VSE_NARROW:
         case OP_RVV_VADD: case OP_RVV_VSUB: case OP_RVV_VMUL: case OP_RVV_VDIV: case OP_RVV_VREM: case OP_RVV_VAND: case OP_RVV_VOR:
         case OP_RVV_VXOR: case OP_RVV_VCMP: case OP_RVV_VREDSUM: case OP_RVV_VMV_V_X: case OP_RVV_VFMV_V_F: case OP_RVV_VMV_X_S:
         case OP_RVV_VFMV_F_S: case OP_RVV_VLSE: case OP_RVV_VSSE: case OP_RVV_VLUXEI: case OP_RVV_VSUXEI: case OP_FMOV_IMM:

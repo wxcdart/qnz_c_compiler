@@ -357,21 +357,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->inc_use_src2 = false;
     vinfo->is_aligned = false;
     vinfo->stride_bytes = 0;
-    vinfo->is_scalable = false;
-    vinfo->is_rvv = false;
-    vinfo->is_sve = false;
-    vinfo->bound_temp = TEMP_NONE;
-    vinfo->bound_slot = 0x7fffffff;
-    vinfo->counter_slot = 0x7fffffff;
-    vinfo->has_strided_access = false;
-    vinfo->has_mixed_width = false;
-    vinfo->has_general_divmod = false;
-    vinfo->narrow_esz = 0;
-    vinfo->rt_bound = false;
-    vinfo->rt_bound_temp = TEMP_NONE;
-    vinfo->rt_width = 0;
-    vinfo->rt_init = 0;
-    vinfo->rt_le = false;
+    vinfo->is_scalable = false; vinfo->is_rvv = false; vinfo->is_sve = false;
+    vinfo->bound_temp = TEMP_NONE; vinfo->bound_slot = 0x7fffffff;
+    vinfo->counter_slot = 0x7fffffff; vinfo->has_strided_access = false;
+    vinfo->has_mixed_width = false; vinfo->has_general_divmod = false;
+    vinfo->narrow_esz = 0; vinfo->rt_bound = false;
+    vinfo->rt_bound_temp = TEMP_NONE; vinfo->rt_width = 0;
+    vinfo->rt_init = 0; vinfo->rt_le = false;
 
     int start = loop->header_idx;
     int end = loop->exit_idx;
@@ -1098,9 +1090,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * promotion forwarding across it). The transform now renames temps
      * first defined in the clone to fresh ids, so the shape is admitted. */
     (void)has_narrow_store;
-    if (mixed_width && vinfo->is_scalable) {
+    /* Sprint 680: integer mixed widths vectorize scalable too; FP mixes refuse (lane count halves). */
+    if (fp_mixed && vinfo->is_scalable) {
         if (skip_mask != skip_buf) free(skip_mask);
-        ZC_VEC_REFUSE("analysis: mixed element widths on scalable path");
+        ZC_VEC_REFUSE("analysis: FP mixed widths on scalable path");
         return;
     }
     if (fp_mixed && (state->target_isa == ISA_RISCV64 ||
@@ -1360,6 +1353,14 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     if (vinfo->has_cond_select && (elem_size == 1 || elem_size == 2)) {
         ZC_VEC_REFUSE("analysis: conditional select over 8/16-bit elements");
         return;
+    }
+    /* Sprint 680 guards (VL > 128 miscompiles): scalable strided and SVE
+     * indexed/cond-select lowered 4-lane under a full-VL increment; mixed
+     * scalable indexed/reduction unproven. RVV indexed/cond stay admitted. */
+    if ((vinfo->is_scalable && vinfo->has_strided_access) ||
+        (vinfo->is_sve && (vinfo->has_indexed_access || vinfo->has_cond_select)) ||
+        (mixed_width && vinfo->is_scalable && (vinfo->has_indexed_access || vinfo->is_reduction))) {
+        ZC_VEC_REFUSE("analysis: strided/indexed/cond/reduction on scalable path"); return;
     }
     vinfo->is_vectorizable = true;
     vinfo->is_double = has_double;

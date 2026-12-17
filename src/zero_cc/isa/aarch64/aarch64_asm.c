@@ -1152,8 +1152,8 @@ void aarch64_init_asm_emission(ZeroCCISABackend *be) {
     be->sve->emit_sve_pldr_asm = aarch64_emit_sve_pldr_asm;
     be->sve->emit_sve_whilelt_asm = aarch64_emit_sve_whilelt_asm;
     be->sve->emit_sve_cnt_asm = aarch64_emit_sve_cnt_asm;
-    be->sve->emit_sve_ld1_asm = aarch64_emit_sve_ld1_asm;
-    be->sve->emit_sve_st1_asm = aarch64_emit_sve_st1_asm;
+    be->sve->emit_sve_ld1_asm = aarch64_emit_sve_ld1_asm; be->sve->emit_sve_st1_asm = aarch64_emit_sve_st1_asm;
+    be->sve->emit_sve_ld1_widen_asm = aarch64_emit_sve_ld1_widen_asm; be->sve->emit_sve_st1_narrow_asm = aarch64_emit_sve_st1_narrow_asm;
     be->sve->emit_sve_add_asm = aarch64_emit_sve_add_asm;
     be->sve->emit_sve_sub_asm = aarch64_emit_sve_sub_asm;
     be->sve->emit_sve_mul_asm = aarch64_emit_sve_mul_asm;

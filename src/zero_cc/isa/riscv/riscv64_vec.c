@@ -42,6 +42,45 @@ void riscv64_emit_rvv_vse(ZeroCCCompiler *c, int vs3, int rs1, int esz) {
     riscv_emit_u32(c, insn);
 }
 
+/* Sprint 680: scalable widening load. The loop runs e32/m1 with vl set
+ * by vsetvli; vsetvli x0,x0 with the same SEW/LMUL ratio (e8/mf4 or
+ * e16/mf2) keeps vl and VLMAX, so the narrow load fills exactly the
+ * active lanes into the reserved v31 scratch, then vsext/vzext.vf4/vf2
+ * widens to dword lanes and e32/m1 is restored. esz_sign = esz|sign<<8. */
+void riscv64_emit_rvv_vle_widen(ZeroCCCompiler *c, int vd, int rs1, int esz_sign) {
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    if (esz == 2) {
+        riscv_emit_u32(c, 0x0cf07057u); /* vsetvli zero,zero,e16,mf2,ta,ma */
+        riscv_emit_u32(c, 0x02005007u | ((RV_REG(rs1) & 0x1Fu) << 15) | (31u << 7)); /* vle16.v v31,(rs1) */
+        riscv_emit_u32(c, 0x0d007057u); /* vsetvli zero,zero,e32,m1,ta,ma */
+        riscv_emit_u32(c, 0x4A002057u | (31u << 20) | ((sign ? 7u : 6u) << 15) | ((RV_REG(vd) & 0x1Fu) << 7)); /* vsext/vzext.vf2 */
+    } else {
+        riscv_emit_u32(c, 0x0c607057u); /* vsetvli zero,zero,e8,mf4,ta,ma */
+        riscv_emit_u32(c, 0x02000007u | ((RV_REG(rs1) & 0x1Fu) << 15) | (31u << 7)); /* vle8.v v31,(rs1) */
+        riscv_emit_u32(c, 0x0d007057u); /* vsetvli zero,zero,e32,m1,ta,ma */
+        riscv_emit_u32(c, 0x4A002057u | (31u << 20) | ((sign ? 5u : 4u) << 15) | ((RV_REG(vd) & 0x1Fu) << 7)); /* vsext/vzext.vf4 */
+    }
+}
+
+/* Sprint 680: scalable narrowing store. Copy the dword lanes to the
+ * reserved even v16 (vnsrl source group), narrow through v31 with
+ * vsetvli x0,x0 ratio-preserving vtype changes (vl kept), store the
+ * narrow elements, restore e32/m1. Byte stores narrow twice. */
+void riscv64_emit_rvv_vse_narrow(ZeroCCCompiler *c, int vs3, int rs1, int esz) {
+    riscv_emit_u32(c, 0x2A000057u | ((RV_REG(vs3) & 0x1Fu) << 20) | ((RV_REG(vs3) & 0x1Fu) << 15) | (16u << 7)); /* vor.vv v16,vs3,vs3 */
+    riscv_emit_u32(c, 0x0cf07057u); /* vsetvli zero,zero,e16,mf2,ta,ma */
+    riscv_emit_u32(c, 0xB2003057u | (16u << 20) | (31u << 7)); /* vnsrl.wi v31,v16,0 */
+    if (esz == 2) {
+        riscv_emit_u32(c, 0x02005027u | ((RV_REG(rs1) & 0x1Fu) << 15) | (31u << 7)); /* vse16.v v31,(rs1) */
+    } else {
+        riscv_emit_u32(c, 0x0c607057u); /* vsetvli zero,zero,e8,mf4,ta,ma */
+        riscv_emit_u32(c, 0xB2003057u | (31u << 20) | (16u << 7)); /* vnsrl.wi v16,v31,0 */
+        riscv_emit_u32(c, 0x02000027u | ((RV_REG(rs1) & 0x1Fu) << 15) | (16u << 7)); /* vse8.v v16,(rs1) */
+    }
+    riscv_emit_u32(c, 0x0d007057u); /* vsetvli zero,zero,e32,m1,ta,ma */
+}
+
 void riscv64_emit_rvv_vlse(ZeroCCCompiler *c, int vd, int rs1, int rs2, int esz) {
     riscv64_emit_rvv_vsetivli_default(c, esz);
     uint32_t w = (esz == 0) ? 0 : (esz == 1) ? 5 : (esz == 2) ? 6 : 7;

@@ -1215,8 +1215,8 @@ static ZeroCCBackendSIMD128 riscv64_simd128 = {
 /* rvv capability group for riscv64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */
 static ZeroCCBackendRVV riscv64_rvv = {
     .emit_rvv_vsetvli = riscv64_emit_rvv_vsetvli,
-    .emit_rvv_vle = riscv64_emit_rvv_vle,
-    .emit_rvv_vse = riscv64_emit_rvv_vse,
+    .emit_rvv_vle = riscv64_emit_rvv_vle, .emit_rvv_vse = riscv64_emit_rvv_vse,
+    .emit_rvv_vle_widen = riscv64_emit_rvv_vle_widen, .emit_rvv_vse_narrow = riscv64_emit_rvv_vse_narrow,
     .emit_rvv_vadd = riscv64_emit_rvv_vadd,
     .emit_rvv_vsub = riscv64_emit_rvv_vsub,
     .emit_rvv_vmul = riscv64_emit_rvv_vmul, .emit_rvv_vdiv = riscv64_emit_rvv_vdiv, .emit_rvv_vrem = riscv64_emit_rvv_vrem,

@@ -401,6 +401,42 @@ void riscv_emit_rvv_vse_asm(ZeroCCCompiler *c, int vs3, int rs1, int esz, FILE *
     fprintf(out, "\tvse%s.v\t%s, (%s)\n", sz_str, vs3_name, rs1_name);
 }
 
+/* Sprint 680 text twins of the scalable widening load / narrowing
+ * store: ratio-preserving vsetvli zero,zero keeps vl (see raw twin). */
+void riscv_emit_rvv_vle_widen_asm(ZeroCCCompiler *c, int vd, int rs1, int esz_sign, FILE *out) {
+    int esz = esz_sign & 0xFF;
+    int sign = (esz_sign >> 8) & 1;
+    const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    if (esz == 2) {
+        fprintf(out, "\tvsetvli\tzero, zero, e16, mf2, ta, ma\n");
+        fprintf(out, "\tvle16.v\tv31, (%s)\n", rs1_name);
+        fprintf(out, "\tvsetvli\tzero, zero, e32, m1, ta, ma\n");
+        fprintf(out, "\t%s.vf2\t%s, v31\n", sign ? "vsext" : "vzext", vd_name);
+    } else {
+        fprintf(out, "\tvsetvli\tzero, zero, e8, mf4, ta, ma\n");
+        fprintf(out, "\tvle8.v\tv31, (%s)\n", rs1_name);
+        fprintf(out, "\tvsetvli\tzero, zero, e32, m1, ta, ma\n");
+        fprintf(out, "\t%s.vf4\t%s, v31\n", sign ? "vsext" : "vzext", vd_name);
+    }
+}
+
+void riscv_emit_rvv_vse_narrow_asm(ZeroCCCompiler *c, int vs3, int rs1, int esz, FILE *out) {
+    const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
+    const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    fprintf(out, "\tvor.vv\tv16, %s, %s\n", vs3_name, vs3_name);
+    fprintf(out, "\tvsetvli\tzero, zero, e16, mf2, ta, ma\n");
+    fprintf(out, "\tvnsrl.wi\tv31, v16, 0\n");
+    if (esz == 2) {
+        fprintf(out, "\tvse16.v\tv31, (%s)\n", rs1_name);
+    } else {
+        fprintf(out, "\tvsetvli\tzero, zero, e8, mf4, ta, ma\n");
+        fprintf(out, "\tvnsrl.wi\tv16, v31, 0\n");
+        fprintf(out, "\tvse8.v\tv16, (%s)\n", rs1_name);
+    }
+    fprintf(out, "\tvsetvli\tzero, zero, e32, m1, ta, ma\n");
+}
+
 void riscv_emit_rvv_vlse_asm(ZeroCCCompiler *c, int vd, int rs1, int rs2, int esz, FILE *out) {
     riscv_emit_rvv_vsetivli_default(c, esz, out);
     const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
