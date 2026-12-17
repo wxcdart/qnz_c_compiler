@@ -484,7 +484,7 @@ def check_aarch64_matmul(scratch):
                 continue
             code = body[1]
             dots = []
-            packed = 0
+            packed = quad = 0
             for edge in re.finditer(r"(?m)^\s*b\.ne\s+(\.L\w+)\s*$", code):
                 start = re.search(rf"(?m)^{re.escape(edge[1])}:$", code[:edge.start()])
                 if start:
@@ -494,13 +494,23 @@ def check_aarch64_matmul(scratch):
                         dots.append(loop)
                     if ops == ["ld1r", "ld1", "fmul", "add", "add", "fadd", "cmp"] and "[sp" not in loop:
                         packed += 1
+                    if (ops == ["ld1r", "ld1", "add", "ld1", "fmul", "fmul",
+                                "add", "add", "fadd", "fadd", "cmp"] and "[sp" not in loop):
+                        quad += 1
+                        if not re.match(r"\s*st1\s+\{v[0-9]+\.2d\}[^\n]+\n"
+                                        r"\s*add[^\n]+\n\s*st1\s+\{v[0-9]+\.2d\}", code[edge.end():]):
+                            errors.append(f"{sym}: quad exit must store two 8-byte-element pairs")
             expect_packed = int(matched and fn == "exact")
             expect_scalar = 2 if expect_packed else int(matched and fn == "one")
-            if len(dots) != expect_scalar or packed != expect_packed:
-                errors.append(f"{sym}: scalar dots {len(dots)}/{expect_scalar}, packed {packed}/{expect_packed}")
+            if len(dots) != expect_scalar or packed != expect_packed or quad != expect_packed:
+                errors.append(f"{sym}: scalar dots {len(dots)}/{expect_scalar}, "
+                              f"pair dots {packed}/{expect_packed}, quad dots {quad}/{expect_packed}")
             guard = re.findall(r"(?m)^\s*mrs\s+x[0-9]+, fpcr$", code)
-            if len(guard) != expect_packed or len(re.findall(r"\bst1\s+\{v[0-9]+\.2d\}", code)) != expect_packed:
-                errors.append(f"{sym}: expected {expect_packed} FPCR reads and structured pair stores")
+            stores = re.findall(r"\bst1\s+\{v[0-9]+\.2d\}", code)
+            if len(guard) != expect_packed or len(stores) != 3 * expect_packed:
+                errors.append(f"{sym}: expected {expect_packed} FPCR reads and {3 * expect_packed} structured pair stores")
+            if expect_packed and re.search(r"\b(?:ldr|str)\s+q[0-9]+", code):
+                errors.append(f"{sym}: 16-byte element access would need extra alignment")
             if expect_packed:
                 gate = re.search(r"mrs\s+(x[0-9]+), fpcr\s+movz\s+(x[0-9]+), #40711\s+"
                                  r"and\s+\1, \1, \2\s+cmp\s+\1, #0\s+b\.ne\s+(\.L\w+)", code)

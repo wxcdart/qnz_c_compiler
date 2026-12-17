@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 682 four AArch64 matmul columns
+
+Reuse the exact closed-nest matcher and guarded tail dispatch for a four-column AArch64 NEON tile. Two noncontracted accumulators share one broadcast with existing 8-byte-element LD1/ST1 accesses. Check alignment traps in system-mode QEMU and use an independent scalar FP oracle across all tails and both emitters. Other targets, unsafe-state fallback, benchmark input and size ceilings are unchanged.
+
 ## 2026-12-17: Sprint 681 four x86 matmul columns
 - Share the A broadcast and loop control between two ordered SSE2 output pairs, retaining the pair and scalar tails and the MXCSR scalar route. The driver checks 4–11 columns through both emitters, including exact output bits, FP flags and the SIGFPE store cutoff for each column.
 

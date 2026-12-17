@@ -262,11 +262,45 @@ static void matmul_x86_four_dot(ZeroCCCompiler *c, int ap, int bp, int aend,
                        .flags_in = 0xFF, .flags_out = 0xFF});
 }
 
+/* Use three-operand NEON FMUL to keep one shared A broadcast. Keep
+ * element-size LD1/ST1 (8-byte alignment even with alignment checks).
+ * LDR/STR Q would require 16-byte alignment on such targets. */
+static void matmul_aarch64_four_dot(ZeroCCCompiler *c, int ap, int bp, int aend,
+                                    int cptr, int zaddr, int cell, int stride, uint16_t dot) {
+    int lo = zc_alloc_temp(c), hi = zc_alloc_temp(c);
+    int x = zc_alloc_temp(c), ylo = zc_alloc_temp(c), yhi = zc_alloc_temp(c);
+    int pair_bytes = zc_alloc_temp(c), second = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, pair_bytes, 16);
+    matmul_aarch64_ld1(c, lo, zaddr, true);
+    matmul_aarch64_ld1(c, hi, zaddr, true);
+    ir_emit_label(c, dot);
+    matmul_aarch64_ld1(c, x, ap, true);
+    matmul_aarch64_ld1(c, ylo, bp, false);
+    ir_emit_add(c, second, bp, pair_bytes);
+    matmul_aarch64_ld1(c, yhi, second, false);
+    ir_emit(c, (Instr){.op = OP_VMULPD, .temp_dest = ylo, .temp_src1 = x,
+                       .temp_src2 = ylo, .flags_in = 0xFF, .flags_out = 0xFF});
+    ir_emit(c, (Instr){.op = OP_VMULPD, .temp_dest = yhi, .temp_src1 = x,
+                       .temp_src2 = yhi, .flags_in = 0xFF, .flags_out = 0xFF});
+    ir_emit_add(c, ap, ap, cell);
+    ir_emit_add(c, bp, bp, stride);
+    matmul_packed_alu(c, OP_VADDPD, lo, ylo);
+    matmul_packed_alu(c, OP_VADDPD, hi, yhi);
+    matmul_backedge(c, ap, aend, dot);
+    ir_emit(c, (Instr){.op = OP_AARCH64_ST1_F64X2, .temp_dest = TEMP_NONE,
+                       .temp_src1 = cptr, .temp_src2 = lo,
+                       .flags_in = 0xFF, .flags_out = 0xFF});
+    ir_emit_add(c, second, cptr, pair_bytes);
+    ir_emit(c, (Instr){.op = OP_AARCH64_ST1_F64X2, .temp_dest = TEMP_NONE,
+                       .temp_src1 = second, .temp_src2 = hi,
+                       .flags_in = 0xFF, .flags_out = 0xFF});
+}
+
 /* Each lane is an independent output with the original scalar operand order.
  * Both targets keep the odd-column dot scalar. AArch64 branches once to
  * the full original scalar nest if its FP environment requires it. */
 static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n, bool x86) {
-    const bool four = x86 && n->cols >= 4;
+    const bool four = n->cols >= 4;
     const bool pair_tail = four && (n->cols & 2);
     uint16_t row = c->ir.next_label++, col = c->ir.next_label++, dot = c->ir.next_label++;
     uint16_t scalar = c->ir.next_label++, sd = c->ir.next_label++, next = c->ir.next_label++;
@@ -331,7 +365,8 @@ static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n, bool x8
             ir_emit_cond_set(c, at_tail, CC_EQ);
             ir_emit_jne(c, at_tail, tail);
         }
-        matmul_x86_four_dot(c, ap, bp, aend, cptr, zaddr, cell, stride, dot);
+        if (x86) matmul_x86_four_dot(c, ap, bp, aend, cptr, zaddr, cell, stride, dot);
+        else matmul_aarch64_four_dot(c, ap, bp, aend, cptr, zaddr, cell, stride, dot);
         ir_emit_add(c, cptr, cptr, four_step);
         ir_emit_add(c, bcol, bcol, four_step);
         if (pair_tail) {
@@ -381,6 +416,8 @@ static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n, bool x8
         ir_emit_vstoresd(c, cptr, ss);
         ir_emit_add(c, cptr, cptr, cell);
         ir_emit_add(c, bcol, bcol, cell);
+        ir_emit_label(c, next);
+    } else if (pair_tail) {
         ir_emit_label(c, next);
     }
     matmul_backedge(c, cptr, cend, col);

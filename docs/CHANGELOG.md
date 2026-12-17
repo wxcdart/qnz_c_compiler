@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 682: tile four adjacent AArch64 matmul output columns with two independent NEON accumulators and one shared A broadcast per ascending reduction step. Use 8-byte-element structured vector accesses, keep pair and odd scalar tails, and retain the existing full scalar route for trapping or alternative FP modes. No FMA, new opcodes, alignment promise, other-target or size-ceiling change.
+
 - Sprint 681: process four adjacent x86-64 matmul outputs with two SSE2 accumulators and one shared A broadcast per ascending reduction step. Keep existing unaligned-safe pair and scalar tails, exact operand order, separate multiply/add, and the MXCSR guard that takes the original scalar route when any exception can trap. No FMA, new ISA requirements, alignment, AArch64 or size-cap changes.
 
 - Sprint 679: lower the proven closed LP64 struct field-update loop at O2/O3 to one cursor and invariant end pointer, fixed field offsets and same-element value forwarding on x86-64, AArch64 and RV64. Preserve signed/unsigned shift behavior, store order, conditional increment and zero trips. Volatile/atomic, other indices, additional effects and instrumented modes keep ordinary lowering. No ILP32, SIMD, benchmark-source or ceiling changes.
