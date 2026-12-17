@@ -8,7 +8,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Runtime | 678 | Instinct runtime lane | Fix AArch32 by-value homogeneous double aggregate call/return lowering exposed by nightly ILP32 seed 20261217000 (#12/#21), with GCC ABI and raw/GNU proof. No other ISA or optimizer changes. | `5aedb169` | Implementing | Bugs first, before any new struct optimization |
 
 Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after Sprint 667 (`302cd2013`, hash64).
 

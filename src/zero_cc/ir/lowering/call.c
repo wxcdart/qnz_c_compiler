@@ -2810,12 +2810,12 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     arg = arg_node->next;
                     continue;
                 }
-                int temp = lower_expr(c, arena, arg);
+                int temp = (a32_group_mode && param_idx < eff_param_count)
+                    ? zc_a32_group_local_arg_addr(c, arena, arg, &eff_params[param_idx]) : TEMP_NONE;
+                if (temp == (int)TEMP_NONE) temp = lower_expr(c, arena, arg);
                 bool abi_float_arg = false; /* Sprint 115m: set below */
                 bool arg_is_long_double = false; /* long double args ride the stack as 80-bit extended */
-                /* FP-register ABI (all targets): a _Float16 argument
-                 * travels in an FP register (binary16 bits in the low
-                 * 16 bits), sharing the single FP stream with
+                /* _Float16 travels as low binary16 bits in the FP stream with
                  * float/double. The declared parameter type governs
                  * named arguments; for unnamed (variadic / no-prototype)
                  * arguments the argument's own type governs - _Float16

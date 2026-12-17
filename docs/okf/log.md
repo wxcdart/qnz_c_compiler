@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 678 copy AArch32 local VFP aggregate arguments
+- Supply the storage address for multiword homogeneous local struct arguments in fixed calls, not their generic identifier value bits. Both emitters share the fix; the rest of the ABI is unchanged.
+
 ## 2026-12-17: Sprint 677 share AArch64 and RV64 struct element addresses
 - Reuse the existing private-base, unchanged-index and closed conditional proof for both target backends. Allow only the exact RV64 spill/forwarded copy pair, preserving field order, type widths, and declined neighbors.
 

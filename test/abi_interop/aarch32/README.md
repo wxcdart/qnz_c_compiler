@@ -93,6 +93,18 @@ cross-compiler test of structure returns. Each run should exit zero.
 Re-run the hosted smoke case unchanged with
 `python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4` (80 cases).
 
+## Multiword homogeneous struct arguments from locals
+
+Repeat the fixed mixed VFP matrix above with
+`s=test/abi_interop/aarch32/hfa_local`. One- and two-double locals reproduce
+nightly seed 20261217000, struct cases #12 and #21. The pair also arrives
+through a parameter, through a comma expression with a once-only side
+effect and on the stack after eight doubles. A two-float local covers the
+smaller multiword case; globals, indexed objects, dereferences and call
+results are controls. Producer and aggregate-returning functions stay in
+the caller TU. The split calls exercise GCC argument interoperability,
+not a change to the aggregate return convention.
+
 ## Binary16 conversions and fixed named arguments
 
 Run the fixed mixed VFP matrix with `s=test/abi_interop/aarch32/fp16`.

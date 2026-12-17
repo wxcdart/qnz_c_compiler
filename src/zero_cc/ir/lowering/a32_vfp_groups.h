@@ -159,6 +159,35 @@ static inline int zc_call_half_bits(ZeroCCCompiler *c, int temp, bool a32_group_
     return bits;
 }
 
+/* A multiword local struct identifier lowers to its first value word,
+ * not its address. Take its storage address before evaluating the value
+ * when the VFP argument copy needs the entire homogeneous object. */
+static inline int zc_a32_group_local_arg_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                               ASTRef ref, const ZeroCCType *param) {
+    if (param->tag != TYPE_STRUCT || param->size <= 4 ||
+        zc_a32_vfp_shape(param).kind != A32_VFP_OBJECT || c->lowering.inlining.active_depth)
+        return TEMP_NONE;
+    ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
+    while (node && node->tag == NODE_COMMA) node = zero_cc_ast_get(arena, node->right);
+    if (!node || node->tag != NODE_IDENT) return TEMP_NONE;
+    const ZeroCCSym *sym = zero_cc_find_local(c, node->s.str);
+    if (!sym || sym->is_extern || sym->is_promoted || sym->type.tag != TYPE_STRUCT ||
+        sym->type.size != param->size) return TEMP_NONE;
+
+    /* Comma operands to the left still run once, before the object copy. */
+    for (ZeroCCASTNode *arg = zero_cc_ast_get(arena, ref); arg != node;
+         arg = zero_cc_ast_get(arena, arg->right))
+        lower_expr(c, arena, arg->left);
+    /* The prefix can lower statement-expression locals and grow the table. */
+    sym = zero_cc_find_local(c, node->s.str);
+    if (node->line > 0) {
+        c->lex.current_line = node->line;
+        c->lex.current_col = (uint16_t)node->col;
+    }
+    c->expr.is_float = c->expr.is_128 = c->expr.is_64 = c->expr.cx_valid = 0;
+    return zc_sym_addr(c, sym, 0);
+}
+
 static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
         const ZeroCCType *param, int temp, uint32_t *used, int *stack, int *fp_stream,
         int *ni, int32_t *ioff, uint8_t *ipos, int *nf, int32_t *foff, uint8_t *fpos) {
