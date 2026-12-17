@@ -415,6 +415,40 @@ def check_scalar_matmul_nest(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_struct_conditional_addr(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "97_struct_conditional_addr.c")
+    obj, asm = str(scratch / "struct-addr.o"), str(scratch / "struct-addr.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("struct-addr-tools", False, "requires gcc and GNU objdump")
+        return
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("san", ["-O2", "-fsanitize=undefined"], False)]
+    for label, flags, matched in modes:
+        for path in ("raw", "text"):
+            name = f"struct-addr-{path}-{label}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([*flags, *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for fn, shift in (("signed", "sar"), ("unsigned", "shr"), ("neighbor", "shr"), ("two_arms", "shr")):
+                sym = f"struct_{fn}"
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={sym}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                imuls = len(re.findall(r"\bimul\s", p.stdout))
+                hits = matched and fn in ("signed", "unsigned")
+                if p.returncode or f"<{sym}>:" not in p.stdout or not re.search(r"\b" + shift + r"\s", p.stdout):
+                    errors.append(f"{sym}: expected {shift} in {path} object")
+                elif (hits and imuls != 1) or (not hits and imuls < 2):
+                    errors.append(f"{sym}: address multiplies={imuls}, expected {'one' if hits else 'at least two'}")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -433,6 +467,7 @@ def main():
         check_byte_zero_branch(scratch)
         check_signed_comparator(scratch)
         check_scalar_matmul_nest(scratch)
+        check_struct_conditional_addr(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"

@@ -1,4 +1,4 @@
-/* Sprint 659: compiler-produced evidence and refusal controls. */
+/* Sprints 659 and 672: element address reuse and refusal controls. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,8 +49,8 @@ static int check(const char *name, const char *src, int level, int want) {
 }
 
 int main(void) {
-    int ok = check("O2 shares the unconditional element base", matched, 2, 2);
-    ok &= check("O3 shares the unconditional element base", matched, 3, 2);
+    int ok = check("O2 shares the element base through the conditional ID update", matched, 2, 1);
+    ok &= check("O3 shares the element base through the conditional ID update", matched, 3, 1);
     ok &= check("lower optimization keeps the old addressing", matched, 1, 6);
     ok &= check("different stride refused", different_stride, 2, 6);
     ok &= check("volatile pointer refused", volatile_base, 2, 6);

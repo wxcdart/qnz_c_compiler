@@ -1,5 +1,7 @@
-/* PASS: struct_addr, Sprint 659 late scalar element address reuse.
- * REQUIRES: x86-64 O2/O3, five exact private-base chains in one loop block.
+/* PASS: struct_addr, Sprint 659/672 late scalar element address reuse.
+ * REQUIRES: x86-64 O2/O3, five exact private-base chains in one loop block;
+ *           extend into its conditional arm only when the diamond and index
+ *           stability prove that the same address reaches that arm.
  * PRESERVES: memory access widths/order, scalar arithmetic and control flow.
  * REFUSES: mutable/escaped slots, changed indices, extra uses and flag readers.
  * GATES: native, optimizer, five-ISA, struct_element_reuse.c.
@@ -53,8 +55,17 @@ static bool struct_addr_private_slot(ZeroCCCompiler *c, int64_t *offset) {
         }
         switch (x->op) {
         case OP_NOP: case OP_DEAD: case OP_LABEL: case OP_MOV_IMM: case OP_MOV_REG:
-        case OP_SEXT32: case OP_ADD: case OP_MUL: case OP_XOR: case OP_AND: case OP_SAR:
-        case OP_CMP: case OP_COND_SET: case OP_JE: case OP_JMP:
+        case OP_SEXT32: case OP_ADD: case OP_MUL: case OP_XOR: case OP_AND: case OP_SAR: case OP_SHR:
+        case OP_CMP: case OP_JE: case OP_JMP:
+            break;
+        case OP_COND_SET: {
+            /* Every flags reader in this closed function must have a fresh
+             * compare. JE tests its explicit GPR operand in both emitters. */
+            size_t p = i;
+            while (p > 0 && dead_or_nop(ir_get(c, p - 1)->op)) --p;
+            if (!p || ir_get(c, p - 1)->op != OP_CMP) return false;
+            break;
+        }
         case OP_DEREF: case OP_LOAD_32: case OP_STORE_32: case OP_STORE_64:
             break;
         case OP_MOV:
@@ -110,7 +121,7 @@ static bool struct_addr_body(ZeroCCCompiler *c, const ZeroCCBlock *body, int64_t
         switch (x->op) {
         case OP_NOP: case OP_DEAD: case OP_LABEL: case OP_MOV_IMM: case OP_MOV_REG:
         case OP_MOV_MEM: case OP_SEXT32: case OP_DEREF: case OP_LOAD_32: case OP_ADD: case OP_MUL:
-        case OP_SAR: case OP_XOR: case OP_AND: case OP_STORE_64:
+        case OP_SAR: case OP_SHR: case OP_XOR: case OP_AND: case OP_STORE_64:
             break;
         case OP_MOV:
             if (x->imm64 == off) {
@@ -136,6 +147,64 @@ static bool struct_addr_body(ZeroCCCompiler *c, const ZeroCCBlock *body, int64_t
     return use->op == OP_MOV_MEM && use->temp_src1 == ir_get(c, first_add)->temp_dest;
 }
 
+/* The only route into the conditional ID arm is the nonzero edge of
+ * the already-proven hot block. The zero edge is label-only and both
+ * edges rejoin immediately before the latch. No load or store in the arm
+ * moves: only its address prefix is replaced. */
+static bool struct_addr_if_arm(ZeroCCCompiler *c, const ZeroCCCFG *cfg, int bb,
+                               int64_t off, const StructAddrChain *last, StructAddrChain *out) {
+    const ZeroCCBlock *body = &cfg->blocks[bb];
+    int arm_idx = bb + 1;
+    if (arm_idx >= cfg->block_count || body->succ_count != 2) return false;
+    int skip_idx = body->succ[0] == arm_idx ? body->succ[1] : body->succ[0];
+    if ((body->succ[0] != arm_idx && body->succ[1] != arm_idx) ||
+        skip_idx <= arm_idx || skip_idx >= cfg->block_count) return false;
+    const ZeroCCBlock *arm = &cfg->blocks[arm_idx], *skip = &cfg->blocks[skip_idx];
+    if (!arm->reachable || !skip->reachable || arm->start != body->end ||
+        arm->pred_count != 1 || arm->preds[0] != bb || skip->pred_count != 1 || skip->preds[0] != bb ||
+        arm->succ_count != 1 || skip->succ_count != 1 || arm->succ[0] != skip->succ[0] ||
+        arm->succ[0] <= skip_idx || arm->succ[0] >= cfg->block_count) return false;
+    const ZeroCCBlock *join = &cfg->blocks[arm->succ[0]];
+    if (join->pred_count != 2 || skip->start != arm->end || join->start != skip->end) return false;
+    for (size_t i = skip->start; i < skip->end; ++i) {
+        Opcode op = ir_get(c, i)->op;
+        if (op != OP_LABEL && !dead_or_nop(op)) return false;
+    }
+    bool got = false;
+    size_t loads = 0, stores = 0;
+    for (size_t i = arm->start; i < arm->end; ++i) {
+        const Instr *x = ir_get(c, i);
+        switch (x->op) {
+        case OP_NOP: case OP_DEAD: case OP_LABEL: case OP_MOV_IMM: case OP_MOV_REG:
+        case OP_SEXT32: case OP_ADD: case OP_MUL: case OP_JMP:
+            break;
+        case OP_LOAD_32: ++loads; break;
+        case OP_STORE_32: ++stores; break;
+        case OP_MOV:
+            if (got || x->imm64 != off || !struct_addr_chain(c, i, arm->end, off, out) ||
+                out->index != last->index) return false;
+            got = true;
+            break;
+        default: return false;
+        }
+    }
+    if (!got || loads != 1 || stores != 1) return false;
+    for (size_t i = last->add + 1; i < out->extend; ++i) {
+        const Instr *x = ir_get(c, i);
+        if (!dead_or_nop(x->op) && x->temp_dest == last->index) return false;
+    }
+    return true;
+}
+
+static void struct_addr_share(ZeroCCCompiler *c, const StructAddrChain *p, uint32_t saved) {
+    Instr *add = ir_get(c, p->add);
+    add->op = OP_MOV_REG;
+    add->temp_src1 = saved;
+    add->temp_src2 = TEMP_NONE;
+    ir_get(c, p->load)->op = ir_get(c, p->extend)->op = OP_DEAD;
+    ir_get(c, p->stride)->op = ir_get(c, p->mul)->op = OP_DEAD;
+}
+
 size_t opt_reuse_x86_struct_element_addr(ZeroCCCompiler *c) {
     if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2 ||
         c->is_win64_abi || c->dwarf.enabled || c->opts.profile_generate ||
@@ -156,21 +225,16 @@ size_t opt_reuse_x86_struct_element_addr(ZeroCCCompiler *c) {
         StructAddrChain chains[STRUCT_ADDR_CHAINS];
         size_t first;
         if (!struct_addr_body(c, body, off, chains, &first)) continue;
+        StructAddrChain tail;
+        bool share_tail = struct_addr_if_arm(c, cfg, bb, off, &chains[STRUCT_ADDR_CHAINS - 1], &tail);
         uint32_t saved = (uint32_t)zc_alloc_temp(c);
         zc_temp_tag_set(c, saved, ZC_TAG_PTR);
         ir_get(c, chains[0].add)->temp_dest = saved;
         ir_get(c, first)->temp_src1 = saved;
-        for (size_t k = 1; k < STRUCT_ADDR_CHAINS; ++k) {
-            StructAddrChain *p = &chains[k];
-            Instr *add = ir_get(c, p->add);
-            add->op = OP_MOV_REG;
-            add->temp_src1 = saved;
-            add->temp_src2 = TEMP_NONE;
-            ir_get(c, p->load)->op = ir_get(c, p->extend)->op = OP_DEAD;
-            ir_get(c, p->stride)->op = ir_get(c, p->mul)->op = OP_DEAD;
-        }
+        for (size_t k = 1; k < STRUCT_ADDR_CHAINS; ++k) struct_addr_share(c, &chains[k], saved);
+        if (share_tail) struct_addr_share(c, &tail, saved);
         cfg_invalidate(c);
-        return STRUCT_ADDR_CHAINS - 1;
+        return STRUCT_ADDR_CHAINS - 1 + (share_tail ? 1 : 0);
     }
     return 0;
 }

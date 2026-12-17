@@ -33,6 +33,7 @@ STRICT_AOT_FIXTURES = (
     "test/isa_qemu/93_byte_zero_branch.c",
     "test/isa_qemu/94_signed_comparator.c",
     "test/isa_qemu/96_scalar_matmul_nest.c",
+    "test/isa_qemu/97_struct_conditional_addr.c",
 )
 
 # (file, stage) pairs that are real, understood findings. Currently none.
