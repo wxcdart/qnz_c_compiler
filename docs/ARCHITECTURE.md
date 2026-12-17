@@ -35,6 +35,8 @@ Outside src: `zero_rt/` (runtime library), `test/` (tests by category),
 
 ## 3. Optimizer pass order
 
+The closed scalar matrix-multiply producer uses ordinary pointer, scalar floating-point, and branch IR for the entire proven nest. It takes no alternate arithmetic or packed-lane path.
+
 The last branch-shape pass runs after register allocation. `late_branch_tests.h` preserves the ordinary compare/branch fusion and lets x86 branch directly on an already loaded byte when the intermediate boolean has no other use.
 
 An instruction-selection fast path in `src/zero_cc/ir/lowering/x86_fib_loop.h` matches the exact signed Fibonacci body and emits an accumulator/backedge before the existing passes. It does not add a pass or change their order. The same lowering stage matches two closed scalar reductions in `x86_scalar_reduce.h`; the signed sum uses an internal x86 register select shared by the raw/JIT and text emitters. The scalar `x86_mul33.h` helper expands a typed 64-bit constant product into shift/add before the same passes. A closed unsigned hash recurrence lowers in `x86_hash_mix.h`, using explicit scalar IR and an internal x86 rotate in both emitters.

@@ -373,6 +373,48 @@ def check_signed_comparator(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_scalar_matmul_nest(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "96_scalar_matmul_nest.c")
+    obj, asm = str(scratch / "matmul-nest.o"), str(scratch / "matmul-nest.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("matmul-nest-tools", False, "requires gcc and GNU objdump")
+        return
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("san", ["-O2", "-fsanitize=undefined"], False),
+              ("frame", ["-O2", "-fno-omit-frame-pointer"], False)]
+    for label, flags, matched in modes:
+        for path in ("raw", "text"):
+            name = f"matmul-nest-{path}-{label}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([*flags, *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for fn in ("exact", "one", "volatile", "alias", "short", "zero"):
+                sym = f"matmul_{fn}"
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={sym}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                insns = [(int(pc, 16), op) for pc, op in re.findall(r"^\s*([0-9a-f]+):\s+([^\n]+)", p.stdout, re.M)]
+                branches = [(pc, m.group(1)) for pc, op in insns if (m := re.match(r"jne\s+([0-9a-f]+)", op))]
+                hits = len(branches) == 3 and all(int(dest, 16) < pc for pc, dest in branches)
+                wants = matched and fn in ("exact", "one")
+                if p.returncode or f"<{sym}>:" not in p.stdout or hits != wants:
+                    errors.append(f"{sym}: pointer nest={hits}, expected={wants}")
+                elif hits:
+                    pc, start = branches[0]
+                    dot = [op for ip, op in insns if int(start, 16) <= ip <= pc]
+                    mnemonics = [op.split()[0] for op in dot]
+                    if mnemonics != ["movsd", "movsd", "mulsd", "add", "add", "addsd", "cmp", "jne"] or any(
+                            "%rsp" in op or "%rbp" in op for op in dot):
+                        errors.append(f"{sym}: expected two loads, separate FP operations and a single pointer backedge")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -390,6 +432,7 @@ def main():
         check_unsigned_mix(scratch)
         check_byte_zero_branch(scratch)
         check_signed_comparator(scratch)
+        check_scalar_matmul_nest(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"

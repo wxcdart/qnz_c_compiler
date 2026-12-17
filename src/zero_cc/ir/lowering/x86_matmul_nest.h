@@ -1,0 +1,205 @@
+#ifndef ZERO_CC_X86_MATMUL_NEST_H
+#define ZERO_CC_X86_MATMUL_NEST_H
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/ir_emit_inline.h"
+
+/* A complete no-argument leaf, not a rewrite of individual instructions.
+ * Rows, columns and reduction length are all positive signed int constants.
+ * Bound the accepted objects and byte steps independently of host size_t. */
+enum { ZC_MATMUL_MAX_DIM = 512, ZC_MATMUL_DOUBLE_BYTES = 8 };
+
+typedef struct {
+    const ZeroCCSym *index;
+    const ZeroCCASTNode *body;
+    int extent;
+} ZcMatmulLoop;
+
+typedef struct {
+    const ZeroCCGlobalVar *a, *b, *out;
+    int rows, cols, depth;
+} ZcMatmulNest;
+
+static bool matmul_name(const ZeroCCASTNode *n, const ZeroCCSym *s) {
+    return n && n->tag == NODE_IDENT && n->s.str && !strcmp(n->s.str, s->name);
+}
+
+static bool matmul_i32(ZeroCCCompiler *c, ZeroCCASTNode *n) {
+    const TypeInfo *t = n ? ast_node_get_typeinfo(c, n) : NULL;
+    return n && n->tag == NODE_INT && t && t->kind == TYPE_KIND_INT &&
+        !(t->modifiers & TYPE_MOD_UNSIGNED);
+}
+
+static const ZeroCCSym *matmul_local(ZeroCCCompiler *c, const ZeroCCASTNode *decl,
+                                     ZeroTypeTag tag, size_t bytes) {
+    if (!decl || decl->tag != NODE_DECL || decl->right || !decl->s.str) return NULL;
+    const ZeroCCSym *s = zero_cc_find_local(c, decl->s.str);
+    if (!s || s->is_param || s->is_extern || s->is_static_local || s->addr_taken ||
+        s->is_const || s->is_atomic || s->is_volatile || s->is_vla || s->is_vla_struct ||
+        s->type.is_const || s->type.is_volatile || s->type.is_atomic || s->type.is_long_double ||
+        s->type.is_float128 || s->type.is_decimal || s->type.tag != tag || s->type.size != bytes)
+        return NULL;
+    return s;
+}
+
+/* Unwrap one ordinary compound statement. Its caller checks the entire
+ * enclosed list, including whether any statement follows the accepted body. */
+static const ZeroCCASTNode *matmul_stmt(ZeroCCASTArena *a, ASTRef r) {
+    const ZeroCCASTNode *n = zero_cc_ast_get(a, r);
+    if (!n || n->next) return NULL;
+    return n->tag == NODE_BLOCK ? zero_cc_ast_get(a, n->left) : n;
+}
+
+static bool matmul_loop(ZeroCCCompiler *c, ZeroCCASTArena *a,
+                        const ZeroCCASTNode *n, ZcMatmulLoop *out) {
+    if (!n || n->tag != NODE_FOR) return false;
+    const ZeroCCASTNode *decl = zero_cc_ast_get(a, n->left);
+    const ZeroCCSym *s = matmul_local(c, decl, TYPE_INT32, 4);
+    if (!s || decl->next) return false;
+    ZeroCCASTNode *init = zero_cc_ast_get(a, decl->left);
+    const ZeroCCASTNode *test = zero_cc_ast_get(a, n->right);
+    const ZeroCCASTNode *step = zero_cc_ast_get(a, n->aux.step);
+    if (!matmul_i32(c, init) || init->int_val != 0 || !test || test->tag != NODE_BINOP ||
+        test->aux.op != TK_LT || !matmul_name(zero_cc_ast_get(a, test->left), s) ||
+        !step || step->tag != NODE_UNOP || step->aux.op != TK_INC ||
+        !matmul_name(zero_cc_ast_get(a, step->left), s)) return false;
+    ZeroCCASTNode *bound = zero_cc_ast_get(a, test->right);
+    if (!matmul_i32(c, bound) || bound->int_val <= 0 || bound->int_val > ZC_MATMUL_MAX_DIM)
+        return false;
+    *out = (ZcMatmulLoop){s, matmul_stmt(a, n->aux.alt), (int)bound->int_val};
+    return out->body != NULL;
+}
+
+static bool matmul_plain_type(const ZeroCCType *t, ZeroTypeTag tag, size_t bytes) {
+    return t && t->tag == tag && t->size == bytes && !t->is_vla && !t->is_volatile &&
+        !t->is_atomic && !t->is_long_double && !t->is_float128 && !t->is_decimal;
+}
+
+static const ZeroCCGlobalVar *matmul_matrix(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                          const ZeroCCASTNode *ref, const ZcMatmulLoop *row,
+                                          const ZcMatmulLoop *col) {
+    if (!ref || ref->tag != NODE_INDEX || !matmul_name(zero_cc_ast_get(arena, ref->right), col->index))
+        return NULL;
+    const ZeroCCASTNode *r = zero_cc_ast_get(arena, ref->left);
+    if (!r || r->tag != NODE_INDEX || !matmul_name(zero_cc_ast_get(arena, r->right), row->index))
+        return NULL;
+    const ZeroCCASTNode *base = zero_cc_ast_get(arena, r->left);
+    if (!base || base->tag != NODE_IDENT || !base->s.str || zero_cc_find_local(c, base->s.str)) return NULL;
+    const ZeroCCGlobalVar *g = find_global_var(c, base->s.str);
+    size_t row_bytes = (size_t)col->extent * ZC_MATMUL_DOUBLE_BYTES;
+    size_t bytes = (size_t)row->extent * row_bytes;
+    if (!g || !g->is_static || g->is_tls || g->is_rodata || g->alias_target[0] || g->section[0] ||
+        g->is_weak || g->is_dllimport || g->is_dllexport || g->size != bytes ||
+        !matmul_plain_type(&g->type, TYPE_ARRAY, bytes) || g->type.array_len != (size_t)row->extent)
+        return NULL;
+    const ZeroCCType *rt = g->type.base;
+    if (!matmul_plain_type(rt, TYPE_ARRAY, row_bytes) || rt->array_len != (size_t)col->extent ||
+        !matmul_plain_type(rt->base, TYPE_DOUBLE, ZC_MATMUL_DOUBLE_BYTES)) return NULL;
+    return g;
+}
+
+static const ZeroCCASTNode *matmul_assign(ZeroCCASTArena *a, const ZeroCCASTNode *s,
+                                          ZeroCCTokType op) {
+    const ZeroCCASTNode *n = s && s->tag == NODE_EXPR_STMT ? zero_cc_ast_get(a, s->left) : NULL;
+    return n && n->tag == NODE_ASSIGN && n->aux.op == op ? n : NULL;
+}
+
+static bool matmul_match(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef root, ZcMatmulNest *nest) {
+    ZcMatmulLoop i, j, k;
+    const ZeroCCASTNode *block = zero_cc_ast_get(a, root);
+    const ZeroCCASTNode *outer = block && block->tag == NODE_BLOCK ? zero_cc_ast_get(a, block->left) : NULL;
+    if (!outer || outer->next || !matmul_loop(c, a, outer, &i) || i.body->next ||
+        !matmul_loop(c, a, i.body, &j)) return false;
+    const ZeroCCSym *s = matmul_local(c, j.body, TYPE_DOUBLE, ZC_MATMUL_DOUBLE_BYTES);
+    if (!s) return false;
+    ZeroCCASTNode *zero = zero_cc_ast_get(a, j.body->left);
+    const ZeroCCASTNode *dot = zero_cc_ast_get(a, j.body->next);
+    if (!matmul_i32(c, zero) || zero->int_val != 0 || !matmul_loop(c, a, dot, &k) ||
+        k.body->next || i.index == j.index || i.index == k.index || j.index == k.index) return false;
+    const ZeroCCASTNode *sum = matmul_assign(a, k.body, TK_ADD_ASSIGN);
+    const ZeroCCASTNode *mul = sum ? zero_cc_ast_get(a, sum->right) : NULL;
+    if (!sum || !matmul_name(zero_cc_ast_get(a, sum->left), s) || !mul ||
+        mul->tag != NODE_BINOP || mul->aux.op != TK_STAR) return false;
+    const ZeroCCASTNode *write = zero_cc_ast_get(a, dot->next);
+    const ZeroCCASTNode *put = write && !write->next ? matmul_assign(a, write, TK_ASSIGN) : NULL;
+    if (!put || !matmul_name(zero_cc_ast_get(a, put->right), s)) return false;
+    const ZeroCCGlobalVar *ga = matmul_matrix(c, a, zero_cc_ast_get(a, mul->left), &i, &k);
+    const ZeroCCGlobalVar *gb = matmul_matrix(c, a, zero_cc_ast_get(a, mul->right), &k, &j);
+    const ZeroCCGlobalVar *gc = matmul_matrix(c, a, zero_cc_ast_get(a, put->left), &i, &j);
+    if (!ga || !gb || !gc || ga == gb || ga == gc || gb == gc ||
+        gc->type.is_const || gc->type.base->is_const || gc->type.base->base->is_const) return false;
+    *nest = (ZcMatmulNest){ga, gb, gc, i.extent, j.extent, k.extent};
+    return true;
+}
+
+static void matmul_backedge(ZeroCCCompiler *c, int ptr, int end, uint16_t label) {
+    int more = zc_alloc_temp(c);
+    ir_emit_cmp(c, ptr, end);
+    ir_emit_cond_set(c, more, CC_NE);
+    ir_emit_jne(c, more, label);
+}
+
+/* Each dereferenced address is inside its own declared matrix. Reduction
+ * and stores are still i/j/k ascending. ap and bp are seeded per result;
+ * only ap's one-past-row address is compared, never dereferenced. The final
+ * transient bp increment is numeric address arithmetic with no later use. */
+static void matmul_emit(ZeroCCCompiler *c, const ZcMatmulNest *n) {
+    uint16_t row = c->ir.next_label++, col = c->ir.next_label++, dot = c->ir.next_label++;
+    int arow = zc_alloc_temp(c), aend = zc_alloc_temp(c), astop = zc_alloc_temp(c);
+    int bcol = zc_alloc_temp(c);
+    int cptr = zc_alloc_temp(c), cend = zc_alloc_temp(c);
+    int ap = zc_alloc_temp(c), bp = zc_alloc_temp(c);
+    int cell = zc_alloc_temp(c), da = zc_alloc_temp(c), db = zc_alloc_temp(c), total = zc_alloc_temp(c);
+    int sum = zc_alloc_temp(c), x = zc_alloc_temp(c), y = zc_alloc_temp(c), prod = zc_alloc_temp(c);
+    ir_emit_global_addr(c, arow, n->a);
+    ir_emit_global_addr(c, cptr, n->out);
+    ir_emit_mov_imm(c, cell, ZC_MATMUL_DOUBLE_BYTES);
+    ir_emit_mov_imm(c, da, n->depth * ZC_MATMUL_DOUBLE_BYTES);
+    ir_emit_mov_imm(c, db, n->cols * ZC_MATMUL_DOUBLE_BYTES);
+    ir_emit_mov_imm(c, total, n->rows * n->depth * ZC_MATMUL_DOUBLE_BYTES);
+    ir_emit_add(c, astop, arow, total);
+    ir_emit_label(c, row);
+    ir_emit_add(c, aend, arow, da);
+    ir_emit_add(c, cend, cptr, db);
+    ir_emit_global_addr(c, bcol, n->b);
+    ir_emit_label(c, col);
+    ir_emit_mov_reg(c, ap, arow);
+    ir_emit_mov_reg(c, bp, bcol);
+    ir_emit_fmov_imm(c, sum, zc_rodata_double_offset(c, 0.0));
+    ir_emit_label(c, dot);
+    ir_emit_vloadsd(c, x, ap);
+    ir_emit_vloadsd(c, y, bp);
+    ir_emit_fmul(c, prod, x, y);
+    ir_emit_add(c, ap, ap, cell);
+    ir_emit_add(c, bp, bp, db);
+    ir_emit_fadd(c, sum, sum, prod);
+    matmul_backedge(c, ap, aend, dot);
+    ir_emit_vstoresd(c, cptr, sum);
+    ir_emit_add(c, cptr, cptr, cell);
+    ir_emit_add(c, bcol, bcol, cell);
+    matmul_backedge(c, cptr, cend, col);
+    ir_emit_mov_reg(c, arow, aend);
+    matmul_backedge(c, arow, astop, row);
+}
+
+static bool x86_lower_matmul_nest(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef root,
+                                  const ZeroCCFunction *fn, bool is_ms_fn) {
+    if (!fn || is_ms_fn || c->is_win64_abi || c->tgt.isa != ISA_X86_64 ||
+        c->opts.opt_level < OPT_LEVEL_O2 || c->opts.omit_frame_pointer == 0 || c->dwarf.enabled ||
+        c->lto_mode || c->lowering.inlining.active_depth || c->opts.stack_protector ||
+        c->opts.profile_generate || c->opts.profile_use || c->opts.sanitize_overflow ||
+        c->opts.sanitize_address || c->opts.sanitize_null || c->opts.sanitize_ptr_overflow ||
+        c->opts.sanitize_vla_bound || c->opts.sanitize_bool || fn->is_external || fn->is_prototype ||
+        fn->is_inline || fn->is_nested || fn->is_interrupt || fn->is_variadic || fn->noreturn ||
+        fn->returns_struct || fn->nl_label_count || fn->param_count || fn->return_type.tag != TYPE_VOID ||
+        c->loc.count != 4 || c->lowering.has_frame_address || c->lowering.frame_align || ir_get_count(c) != 1)
+        return false;
+    const Instr *entry = ir_get(c, 0);
+    if (entry->op != OP_LABEL || entry->label_idx != c->lowering.tail_call_entry_label) return false;
+    ZcMatmulNest nest;
+    if (!matmul_match(c, a, root, &nest)) return false;
+    matmul_emit(c, &nest);
+    return true;
+}
+
+#endif

@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-17T14:13:31Z
+timestamp: 2026-12-17T16:47:16Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -287,6 +287,10 @@ After x86-64 register allocation at O2/O3, recognize adjacent byte load, zero te
 ### Closed x86 signed three-way comparator (Sprint 669)
 
 At SysV O2/O3, a complete leaf with two private signed 64-bit locals loaded from distinct incoming pointer parameters and a final `x < y ? -1 : x > y` can keep both pointers in their ABI registers. Prove both parameter saves and the only reads, preserve the two loads in declaration order, and use one signed compare followed by SETL and CMOVG. No subtraction of operand values or rereading the pointers. Volatile, atomic, address-taken, instrumented, and unproven shapes use the normal lowering. The five-ISA fixture checks both signed extremes and fallback results; x86 object tests check raw and GNU text shape.
+
+### Closed x86 scalar matmul nest (Sprint 670)
+
+For a complete x86-64 SysV O2/O3 leaf, require three positive bounded signed counted loops, a zero-initialized private double accumulator, and three distinct internal ordinary double matrices whose full extents match those loops. Carry row and column addresses, seed both inner pointers for each output, and reuse a single loop backedge. Keep both scalar loads and the separate binary64 multiply and add in the original ascending reduction. Other shapes, instrumented/debug modes, aliases and nonordinary arrays use the generic path. The five-ISA fixture checks rectangular and one-cell cases, rounding order, and fallbacks; raw/GNU text checks pin the spill-free dot product.
 
 ### 12. Function Cloning & Inter-Procedural Constant Propagation (IPCP, Sprint 217)
 - Enabled at `-O2`, `-O3`, and whole-program `-flto`.
