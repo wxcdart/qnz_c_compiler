@@ -8,7 +8,7 @@ ZeroCC is a multi-ISA C99/C11/C23 compiler targeting x86-64, AArch64, AArch32, R
 - **Full Changelog**: [`docs/CHANGELOG.md`](./CHANGELOG.md) — per-sprint entries, current through the latest landed sprint
 - **In-flight claims**: [`IN-FLIGHT.md`](../IN-FLIGHT.md) — the shared sprint registry; this plan is the board, not the claim list
 
-## Current board (2026-12-16, Sprint 633)
+## Current board (2026-12-16, Sprint 644)
 
 This section records where the project stands and which items are
 decisions versus open menu choices. It makes no new commitments:
@@ -37,10 +37,15 @@ claimed in `IN-FLIGHT.md`.
   Sprint 627's tree after repeated failures on the pre-existing
   torture/fuzz set. The torture regressions that opened that red are
   closed; the baseline ratchet discipline is unchanged.
-- **M1 textual IR, slices 1–2**: `zir 1.0` specification and the
-  68-op hosted registry (630, `docs/ir_text_format.md`), then the
-  canonical printer over the hosted module model (631). No loader or
-  backend entry yet; the loader slice is next in the M1 sequence.
+- **M1 textual IR complete**: `zir 1.0` specification and the 68-op
+  hosted registry (630, `docs/ir_text_format.md`), canonical printer
+  (631), loader + verifier integration (634), backend entry (636),
+  round-trip/parity gate (639), generated Python bindings (640), and
+  hardening with stability criteria (641).
+- **M2 Python frontend retarget (644)**: `pyc.py --emit-zir` lowers
+  the full v0 subset through the generated builder (str as opaque
+  runtime handles, InOut slots, borrow checker ahead); frontend gate
+  54/54 with CPython/C/zir parity and ASan on both paths.
 
 ### Decisions (standing)
 
@@ -77,10 +82,11 @@ claimed in `IN-FLIGHT.md`.
 
 ### Menu (no commitment until picked)
 
-- **M1 slices 3–7**: loader parser + verifier integration (negative
-  corpus, parser fuzz), backend entry with frame/symbol synthesis,
-  round-trip + parity gate, Python bindings generated from the
-  registry, hardening. Sequenced in `docs/ir_text_format.md` §11.
+- **M3 ownership/noalias in the IR**: the borrow checker emits
+  `!noalias`/`!drop` facts the passes consume, measured against the
+  C path. Sequenced after M2 in `docs/ir_text_format.md` §11.
+- **Typed lists in the Python frontend**: the frontend's next data
+  structure; list syntax currently refuses cleanly on both paths.
 - **Windows/macOS execution**: PE/COFF and Mach-O writers exist and
   are structurally validated, and the foreign loader executes both
   image kinds on a Linux host; native execution on Windows and
@@ -183,8 +189,9 @@ Menu items, not commitments (see Current board; architectural detail
 in `docs/okf/`). Picked items are claimed in `IN-FLIGHT.md` before work
 starts.
 
-1. **M1 textual IR completion**: loader, backend entry, round-trip
-   parity, generated Python bindings, hardening (slices 3–7).
+1. **M3 ownership/noalias IR facts + typed lists**: checker-emitted
+   `!noalias`/`!drop` consumption in the passes, and the Python
+   frontend's first data structure lowered once, against IR.
 2. **Advanced optimizer**: ADCE, SROA/DSE, loop
    unswitching/peeling/fusion refinements; vectorizer refused shapes
    recorded in `docs/okf/optimization-passes.md`.

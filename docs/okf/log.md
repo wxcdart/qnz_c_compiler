@@ -3125,3 +3125,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-16 — Updated `ir-text-format.md`
 - Sprint 641 M1 hardening and stability criteria
+
+## 2026-12-16 — Updated `ir-text-format.md`
+- Sprint 644: M2 Python frontend retarget to zir (full v0 subset, str handles, InOut slots, checker ahead, CPython/C/zir parity gate 54/54)

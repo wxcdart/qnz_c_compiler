@@ -320,8 +320,10 @@ already `ptr` values; only the call form is missing).
    (`tools/verify/zir_python_gate.py`, CI) gates generator freshness,
    method coverage, and builder-vs-handwritten fib execution parity
    at -O0/-O2/-O3. The Python frontend's `pyc.py --emit-zir` lowers
-   its int subset through this builder (one example wide; M2
-   retargets the full frontend).
+   through this builder (int subset in Sprint 640; the full v0
+   subset in M2, Sprint 644: `str` as an opaque `ptr` handle to a
+   heap runtime box, InOut targets in runtime slots, borrow checker
+   ahead of lowering, CPython/C/zir gate parity).
 7. **Hardening (Sprint 641).** Loader: metadata placement/duplicates,
    `!drop` validity, `MOV_GLOBAL` 8-byte targets, `private extern`,
    `ptr` initializers, global alignment floor, FP-literal overflow,
