@@ -21,7 +21,7 @@
 #include "zero_cc/isa/isa_backend_rvv.h"
 #include "zero_cc/isa/isa_backend_int128.h"
 #include "zero_cc/isa/isa_backend_avx512.h"
-
+#include "zero_cc/isa/x86/x86_64_common.h"
 /* Get physical register for a temporary */
 static inline int asm_get_phys_reg(RegAllocator *ra, int temp) {
     return regalloc_get_reg_for_temp(ra, temp);
@@ -185,7 +185,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
 
         case OP_LOAD_32:
-            emit_load_sized_asm(c, phys_dst, phys_src1, 4, out);
+            if (c->tgt.isa == ISA_X86_64 && instr->imm) x86_emit_movl_indexed_asm(c, phys_dst, phys_src1, instr->imm - 1, false, out); else emit_load_sized_asm(c, phys_dst, phys_src1, 4, out);
             return;
 
         case OP_LOAD_16:
@@ -201,7 +201,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
 
         case OP_STORE_32:
-            emit_store_sized_asm(c, phys_src1, phys_src2, 4, out);
+            if (c->tgt.isa == ISA_X86_64 && instr->imm) x86_emit_movl_indexed_asm(c, phys_src1, phys_src2, instr->imm - 1, true, out); else emit_store_sized_asm(c, phys_src1, phys_src2, 4, out);
             return;
 
         case OP_STORE_16:

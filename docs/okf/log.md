@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 650 scalar copy scaled addresses
+- Keep the scalar loop and replace only the allocated, sole-use shift/add address chains with scale-four MOVL operands when both addresses qualify. Cover raw/text encoding, pressure fallback, overlap in both directions, and nonpositive counts.
+
 ## 2026-12-16: Sprint 651 AArch32 signed minimum compare
 - Select the same direct CMP in raw and GNU assembly for `INT32_MIN`. Ordinary negative immediates still use CMN. Execution regression exercises a specialized constant-bound branch.
 

@@ -785,3 +785,13 @@ bool x86_alu_imm_encodable(ZeroCCCompiler *c, uint16_t op, int64_t imm) {
         return false;
     }
 }
+
+/* Sprint 650: movl with a scale-four SIB and no displacement. */
+void x86_emit_movl_indexed(ZeroCCCompiler *c, int reg, int base, int index, bool store) {
+    x86_rex(c, 0, (reg >> 3) & 1, (index >> 3) & 1, (base >> 3) & 1);
+    me_emit_u8(c, store ? 0x89 : 0x8b);
+    const int mod = (base & 7) == X86_RBP ? 1 : 0;
+    x86_modrm(c, mod, reg, X86_RSP);
+    me_emit_u8(c, 0x80 | ((index & 7) << 3) | (base & 7));
+    if (mod) me_emit_u8(c, 0);
+}

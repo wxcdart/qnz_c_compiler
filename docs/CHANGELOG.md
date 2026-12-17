@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 650: fold the two single-use scale-four address calculations in the supported scalar `copy_loop` shape into the existing 32-bit x86-64 load and store at `-O2`/`-O3`. Retain the signed index conversion, argument loads, arithmetic, test and backedge. Require the closed loop to have no flags readers before its next compare and all resulting operands to fit without a copy or spill. Preserve overlap and zero-trip behavior.
+
 - Sprint 651: AArch32 raw and GNU assembly now compare directly against the encodable `INT32_MIN` immediate. Using `cmn` with the negated immediate gave different signed overflow flags and could enter a zero-trip loop. Other immediates and targets are unchanged. Add a standard five-ISA signed-bound regression.
 
 - Sprint 649: fold the scalar matmul A address into one x86-64 scale-eight `movsd` at `-O2`/`-O3`, only in the closed two-load dot product with Sprint 648 proof for the same counter. The address chain must have sole reaching uses, the removed flags must be dead, and the allocated base, counter and result must already fit. Keep B, branches, FP order and other targets unchanged.

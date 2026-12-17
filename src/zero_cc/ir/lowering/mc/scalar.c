@@ -468,7 +468,9 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_LOAD_32:
-                if (BE(c)->core.emit_load_32) {
+                if (c->tgt.isa == ISA_X86_64 && instr->imm) {
+                    x86_emit_movl_indexed(c, phys_dst, phys_src1, instr->imm - 1, false);
+                } else if (BE(c)->core.emit_load_32) {
                     BE(c)->core.emit_load_32(c, phys_dst, phys_src1);
                 }
                 break;
@@ -486,7 +488,9 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_STORE_32:
-                if (BE(c)->core.emit_store_32) {
+                if (c->tgt.isa == ISA_X86_64 && instr->imm) {
+                    x86_emit_movl_indexed(c, phys_src1, phys_src2, instr->imm - 1, true);
+                } else if (BE(c)->core.emit_store_32) {
                     BE(c)->core.emit_store_32(c, phys_src1, phys_src2);
                 }
                 break;

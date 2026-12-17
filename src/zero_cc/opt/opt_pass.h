@@ -104,7 +104,8 @@ void opt_run_pipeline_ctx(OptContext *ctx, const OptPipeline *pipe);
  */
 void opt_shutdown(void);
 /* Finalize proven 645 B loads after allocation, preserving plain fallback. */
-void opt_finalize_x86_matmul_loads(ZeroCCCompiler *c);
+void opt_finalize_x86_scaled_memory(ZeroCCCompiler *c);
+void opt_finalize_x86_copy_load_store(ZeroCCCompiler *c);
 void opt_finalize_x86_column_loads(ZeroCCCompiler *c);
 void opt_finalize_x86_scaled_row_loads(ZeroCCCompiler *c);
 /* Mark and finalize proven in-range x86-64 loop counters (Sprint 648). */

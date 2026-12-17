@@ -686,7 +686,149 @@ void opt_finalize_x86_scaled_row_loads(ZeroCCCompiler *c) {
     }
 }
 
-void opt_finalize_x86_matmul_loads(ZeroCCCompiler *c) {
+/* Sprint 650: retain the sign extension and parameter loads. Only turn
+ * the single-use scale-four shift+add into an allocated memory operand. */
+typedef struct {
+    size_t shift, add, mem;
+    uint32_t base, counter;
+    int index;
+} ScaledCopyAddr;
+
+static bool scaled_copy_addr(ZeroCCCompiler *c, size_t at, bool store, ScaledCopyAddr *p) {
+    const Instr *mem = ir_get(c, at);
+    if (mem->imm || mem->imm64 || mem->width) return false;
+    size_t ai = counter_prev(c, at);
+    if (ai == SIZE_MAX) return false;
+    size_t si = counter_prev(c, ai);
+    if (si == SIZE_MAX) return false;
+    const Instr *add = ir_get(c, ai), *shift = ir_get(c, si);
+    if (add->op != OP_ADD || add->width || add->imm64 ||
+        add->temp_dest != (store ? mem->temp_src2 : mem->temp_src1) ||
+        shift->op != OP_SHL || shift->width || shift->temp_src2 != TEMP_NONE ||
+        shift->imm64 != 2 || shift->temp_dest != add->temp_src2) return false;
+    size_t sx = counter_prev(c, si);
+    if (sx == SIZE_MAX) return false;
+    size_t bi = counter_prev(c, sx);
+    if (bi == SIZE_MAX) return false;
+    const Instr *sext = ir_get(c, sx), *base = ir_get(c, bi);
+    if (sext->op != OP_SEXT32 || sext->temp_dest != shift->temp_src1 ||
+        base->op != OP_MOV || base->temp_dest != add->temp_src1 ||
+        !row_single_use(c, si, ai) || !row_single_use(c, ai, at)) return false;
+    /* The base and sign-extended index already coexist at the shift.
+     * Only removed instructions separate that point from the memory op. */
+    const RegAllocator *ra = &c->regalloc;
+    const int breg = column_phys(ra, add->temp_src1, REG_CLASS_GPR);
+    const int index = column_phys(ra, sext->temp_dest, REG_CLASS_GPR);
+    const int value = column_phys(ra, store ? mem->temp_src1 : mem->temp_dest, REG_CLASS_GPR);
+    if (breg < 0 || index < 0 || value < 0 || breg == index || index == X86_RSP ||
+        (store && (value == breg || value == index))) return false;
+    *p = (ScaledCopyAddr){si, ai, at, add->temp_src1, sext->temp_src1, index};
+    return true;
+}
+
+static bool scaled_copy_body(ZeroCCCompiler *c, const ZeroCCBlock *body, ScaledCopyAddr p[2]) {
+    int stage = 0;
+    size_t mul = SIZE_MAX, plus = SIZE_MAX;
+    for (size_t i = body->start; i < body->end; i++) {
+        const Instr *x = ir_get(c, i);
+        switch (x->op) {
+            case OP_NOP: case OP_DEAD: case OP_MOV: case OP_MOV_IMM:
+            case OP_MOV_REG: case OP_SEXT32: case OP_SHL:
+                break;
+            case OP_ADD:
+                if (stage == 2 && x->width == 4) {
+                    if (plus != SIZE_MAX || x->temp_src1 != ir_get(c, mul)->temp_dest ||
+                        x->temp_src2 != TEMP_NONE || x->imm64 != 1) return false;
+                    plus = i;
+                }
+                break;
+            case OP_LOAD_32:
+                if (stage != 0 || !scaled_copy_addr(c, i, false, p)) return false;
+                stage = 1;
+                break;
+            case OP_MUL:
+                if (stage != 1 || x->width != 4) return false;
+                const size_t extend = counter_next(c, p[0].mem);
+                if (extend == SIZE_MAX || extend >= i) return false;
+                const Instr *sx = ir_get(c, extend);
+                if (sx->op != OP_SEXT32 || sx->temp_src1 != ir_get(c, p[0].mem)->temp_dest ||
+                    sx->temp_dest != x->temp_src1 || !row_single_use(c, extend, i)) return false;
+                mul = i;
+                stage = 2;
+                break;
+            case OP_STORE_32:
+                if (stage != 2 || plus == SIZE_MAX || x->temp_src1 != ir_get(c, plus)->temp_dest ||
+                    !row_single_use(c, plus, i) || !scaled_copy_addr(c, i, true, p + 1)) return false;
+                stage = 3;
+                break;
+            default: return false;
+        }
+    }
+    return stage == 3 && p[0].counter == p[1].counter;
+}
+
+static bool scaled_copy_loop(ZeroCCCompiler *c, int h, int latch, ScaledCopyAddr p[2]) {
+    const ZeroCCCFG *cfg = &c->ir.cfg;
+    if (h < 1 || latch != h + 2) return false;
+    const ZeroCCBlock *head = &cfg->blocks[h], *body = &cfg->blocks[h + 1];
+    const ZeroCCBlock *tail = &cfg->blocks[latch];
+    if (!head->reachable || head->succ_count != 2 || body->pred_count != 1 ||
+        body->preds[0] != h || body->succ_count != 1 || body->succ[0] != latch ||
+        tail->pred_count != 1 || tail->preds[0] != h + 1 || tail->succ_count != 1 ||
+        tail->succ[0] != h) return false;
+    const Instr *j = ir_get(c, head->end - 1);
+    const size_t cmpi = counter_prev(c, head->end - 1);
+    if (j->op != OP_JCOND || j->cond != CC_GE || cmpi == SIZE_MAX || cmpi < head->start)
+        return false;
+    const Instr *cmp = ir_get(c, cmpi);
+    if (cmp->op != OP_CMP || cmp->temp_src1 != j->temp_src1 || cmp->temp_src2 != j->temp_src2 ||
+        (cmp->temp_src2 == TEMP_NONE && cmp->imm64 != j->imm64)) return false;
+    /* Closed body/latch, no flags consumers until the header compare.
+     * The prefix to that compare must not read stale flags either. */
+    for (size_t i = head->start; i < cmpi; i++) {
+        Opcode op = ir_get(c, i)->op;
+        if (op != OP_LABEL && op != OP_NOP && op != OP_DEAD && op != OP_SEXT32 &&
+            op != OP_MOV && op != OP_MOV_IMM && op != OP_MOV_REG) return false;
+    }
+    for (size_t i = tail->start; i + 1 < tail->end; i++) {
+        Opcode op = ir_get(c, i)->op;
+        if (op != OP_LABEL && op != OP_NOP && op != OP_DEAD && op != OP_SEXT32 &&
+            op != OP_MOV_IMM && op != OP_MOV_REG && op != OP_ADD) return false;
+    }
+    return ir_get(c, tail->end - 1)->op == OP_JMP && scaled_copy_body(c, body, p);
+}
+
+void opt_finalize_x86_copy_load_store(ZeroCCCompiler *c) {
+    if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2 ||
+        c->lowering.has_setjmp) return;
+    bool load = false, store = false;
+    for (size_t i = 0; i < ir_get_count(c); i++) {
+        Opcode op = ir_get(c, i)->op;
+        if (row_unsupported(op)) return;
+        load |= op == OP_LOAD_32;
+        store |= op == OP_STORE_32;
+    }
+    if (!load || !store || !cfg_build(c)) return;
+    const ZeroCCCFG *cfg = &c->ir.cfg;
+    for (int i = 0; i < cfg->loop_count; i++) {
+        ScaledCopyAddr p[2];
+        if (!scaled_copy_loop(c, cfg->loops[i].header, cfg->loops[i].backedge_from, p)) continue;
+        for (int k = 0; k < 2; k++) {
+            Instr *mem = ir_get(c, p[k].mem);
+            if (k == 0) mem->temp_src1 = p[k].base;
+            else mem->temp_src2 = p[k].base;
+            /* Fixed physical index, already allocated and unspilled.
+             * This was unused on the ordinary zero-displacement MOVL. */
+            mem->imm = p[k].index + 1;
+            ir_get(c, p[k].shift)->op = OP_DEAD;
+            ir_get(c, p[k].add)->op = OP_DEAD;
+        }
+        return;
+    }
+}
+
+void opt_finalize_x86_scaled_memory(ZeroCCCompiler *c) {
     opt_finalize_x86_scaled_row_loads(c);
     opt_finalize_x86_column_loads(c);
+    opt_finalize_x86_copy_load_store(c);
 }

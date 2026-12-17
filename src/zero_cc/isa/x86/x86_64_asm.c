@@ -615,3 +615,14 @@ void x86_init_asm_emission(ZeroCCISABackend *be) {
     be->simd128->emit_v128_cmp_asm = x86_emit_v128_cmp_asm;
     be->simd128->emit_v128_select_asm = x86_emit_v128_select_asm;
 }
+
+void x86_emit_movl_indexed_asm(ZeroCCCompiler *c, int reg, int base, int index,
+                                bool store, FILE *out) {
+    static const char *const r32[] = {
+        "eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi",
+        "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"
+    };
+    const char *b = BE(c)->core.get_hw_reg_name(base), *i = BE(c)->core.get_hw_reg_name(index);
+    if (store) fprintf(out, "\tmovl\t%%%s,(%%%s,%%%s,4)\n", r32[reg], b, i);
+    else fprintf(out, "\tmovl\t(%%%s,%%%s,4),%%%s\n", b, i, r32[reg]);
+}
