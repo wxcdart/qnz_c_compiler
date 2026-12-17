@@ -299,6 +299,41 @@ def check_unsigned_mix(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_byte_zero_branch(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "93_byte_zero_branch.c")
+    obj, asm = str(scratch / "byte-branch.o"), str(scratch / "byte-branch.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("byte-branch-tools", False, "requires gcc and GNU objdump")
+        return
+    for level in range(4):
+        for path in ("raw", "text"):
+            name = f"byte-branch-{path}-O{level}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([f"-O{level}", *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for fn, direct in (("count_unmarked", "jne"), ("until_marked", "je"),
+                               ("keep_boolean", ""), ("count_primes", "jne")):
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={fn}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                text = p.stdout
+                materialized = bool(re.search(r"\bset(?:e|ne)\s", text))
+                if level >= 2 and direct:
+                    shape = (not materialized and bool(re.search(r"\bmovzbq\s+\([^\n]*\),(%[a-z0-9]+)\s*\n"
+                             r"\s*[a-f0-9]+:\s*test\s+\1,\1\s*\n\s*[a-f0-9]+:\s*" + direct + r"\s", text)))
+                else:
+                    shape = materialized
+                if p.returncode or f"<{fn}>:" not in text or not shape:
+                    errors.append(f"{fn}: materialized={materialized}, expected direct={direct or 'none'}")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -314,6 +349,7 @@ def main():
         check_scalar_reduce(scratch)
         check_scan_byte_mul33(scratch)
         check_unsigned_mix(scratch)
+        check_byte_zero_branch(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"

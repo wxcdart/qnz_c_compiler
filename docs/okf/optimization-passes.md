@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-17T13:52:38Z
+timestamp: 2026-12-17T14:13:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -278,6 +278,10 @@ At x86-64 O2/O3, `extend_elide` can reuse an already canonical 8-bit value when 
 ### Closed unsigned hash mix (Sprint 667)
 
 At x86-64 SysV O2/O3, recognize the complete zero-based unsigned 64-bit XOR/multiply/complementary-shift/XOR-shift recurrence over mutable parameter state and a read-only bound. Load both once before the loop, keep the state and index register-resident, and use an internal register rotate in both emitters. Count zero returns the input; increment reaches the bound without overflow even at `UINT64_MAX`, and all state arithmetic is modulo 64 bits. Reject volatile, instrumented, wrong-width and non-complementary forms. The early operands are ordinary strict IR, and `92_unsigned_hash_mix.c` is in the default strict AOT scan.
+
+### Direct branch on a loaded byte (Sprint 668)
+
+After x86-64 register allocation at O2/O3, recognize adjacent byte load, zero test, equal/not-equal materialization and JE/JNE. If reaching uses show the boolean dies at that branch, retest the original allocated byte with one direct condition, accounting for the branch polarity. No change to the memory load or associated checks, no early IR changes and no effect on booleans used elsewhere. The original general compare/branch fusion stays in place. Tests include the sieve marking shape, forward and backward conditional branches, and an escaping boolean.
 
 ### 12. Function Cloning & Inter-Procedural Constant Propagation (IPCP, Sprint 217)
 - Enabled at `-O2`, `-O3`, and whole-program `-flto`.

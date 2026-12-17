@@ -9,9 +9,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 666 | Develop lead | Runtime-bound outer-loop collapse vectorization: perfectly nested zero-init signed `<` loops with a runtime outer and/or inner bound (slot-loaded int bound, index `i*M+j` or `i*m+j`) flatten to a clamped product bound computed in the preheader, with negative-trip clamp, bound-slot alias/address-taken and direct-write refusal, signed-32 index overflow basis, and header-test recognition for the CMP/COND_SET/JE shape; regression in `test/isa_qemu/`. Excludes leading-dimension rows, nonzero init, `<=` tests, counter final-value reads, global/computed bounds, and other streams' files | `0798cea3` | Investigating | Overnight queue after Sprint 657; independent of Sprint 665 |
-| x86-64 optimizer | 668 | Scalar sieve lead | Branch directly on the loaded byte when the intermediate zero-test boolean dies at the branch. Preserve memory access, branch polarity, other uses, non-x86 paths, and current caps. Measure the unchanged sieve benchmark against its predecessor. | `302cd2013` | Validating; independent board green, second lane pending | Queue item 4b; after 667 and before qsort_cmp |
 
-Latest landing in the runtime queue: Sprint 667 (`302cd2013`, hash64). Sprint 668 is the next landing in that queue.
+Runtime-queue reference: Sprint 668 (sieve byte branch) follows landed Sprint 667 (`302cd2013`, hash64).
 
 <details>
 <summary>Landed reference (53 prior rows)</summary>

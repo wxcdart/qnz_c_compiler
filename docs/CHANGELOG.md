@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 668: x86-64 O2/O3 branches directly on an already loaded byte when its zero-test boolean has no other use. Remove redundant test/setcc/test work in the sieve gate while preserving the memory access, branch polarity, other uses and existing runperf ceilings.
+
 - Sprint 667: x86-64 SysV O2/O3 keeps state, bound and index in registers for the proven closed unsigned 64-bit hash mix and emits one rotate for complementary shifts. Preserve zero-trip return, wrap-defined arithmetic, volatile/nonmatching fallbacks and current runperf ceilings.
 
 - Sprint 665: fix strict AOT verification for the Sprint 662 Fibonacci and Sprint 663 scalar reduction producers by emitting normal constant-source compare, shift, add and subtract IR before late x86 immediate folding. Add both fixtures to the default strict AOT corpus; no verifier or size-ceiling changes.
