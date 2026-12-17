@@ -422,7 +422,7 @@ def check_scalar_matmul_nest(scratch):
 
 
 
-def check_aarch64_scalar_matmul(scratch):
+def check_aarch64_matmul(scratch):
     fixture = os.path.join(ROOT, "test", "isa_qemu", "96_scalar_matmul_nest.c")
     asm = scratch / "arm64-matmul-nest.s"
     modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
@@ -445,18 +445,35 @@ def check_aarch64_scalar_matmul(scratch):
                 continue
             code = body[1]
             dots = []
+            packed = 0
             for edge in re.finditer(r"(?m)^\s*b\.ne\s+(\.L\w+)\s*$", code):
                 start = re.search(rf"(?m)^{re.escape(edge[1])}:$", code[:edge.start()])
                 if start:
                     loop = code[start.end():edge.start()]
-                    ops = re.findall(r"(?m)^\s+([a-z.]+)\s", loop)
+                    ops = re.findall(r"(?m)^\s+([a-z0-9.]+)\s", loop)
                     if ops == ["ldr", "ldr", "fmul", "add", "add", "fadd", "cmp"] and "[sp" not in loop:
                         dots.append(loop)
-            expect = int(matched and fn in ("exact", "one"))
-            if len(dots) != expect:
-                errors.append(f"{sym}: expected {expect} spill-free scalar dot, saw {len(dots)}")
-            if expect and re.search(r"\b(?:fmadd|fmla|f(?:mul|add)\s+v[0-9]+)\b", code):
-                errors.append(f"{sym}: unexpected fused or vector arithmetic")
+                    if ops == ["ld1r", "ld1", "fmul", "add", "add", "fadd", "cmp"] and "[sp" not in loop:
+                        packed += 1
+            expect_packed = int(matched and fn == "exact")
+            expect_scalar = 2 if expect_packed else int(matched and fn == "one")
+            if len(dots) != expect_scalar or packed != expect_packed:
+                errors.append(f"{sym}: scalar dots {len(dots)}/{expect_scalar}, packed {packed}/{expect_packed}")
+            guard = re.findall(r"(?m)^\s*mrs\s+x[0-9]+, fpcr$", code)
+            if len(guard) != expect_packed or len(re.findall(r"\bst1\s+\{v[0-9]+\.2d\}", code)) != expect_packed:
+                errors.append(f"{sym}: expected {expect_packed} FPCR reads and structured pair stores")
+            if expect_packed:
+                gate = re.search(r"mrs\s+(x[0-9]+), fpcr\s+movz\s+(x[0-9]+), #40711\s+"
+                                 r"and\s+\1, \1, \2\s+cmp\s+\1, #0\s+b\.ne\s+(\.L\w+)", code)
+                if not gate:
+                    errors.append(f"{sym}: expected all trap-enable and alternative-FP bits in the entry guard")
+                else:
+                    slow = re.search(rf"(?m)^{re.escape(gate[3])}:$", code[gate.end():])
+                    tail = code[gate.end() + slow.end():] if slow else ""
+                    if not tail or re.search(r"\b(?:ld1r?|st1)\b", tail) or "fadd" not in tail:
+                        errors.append(f"{sym}: guarded path must run the full scalar nest")
+            if (expect_scalar and re.search(r"\b(?:fmadd|fmla)\b", code)) or re.search(r"\bmsr\s+fpcr\b", code):
+                errors.append(f"{sym}: unexpected fused arithmetic or FPCR write")
         check(name, not errors, "; ".join(errors))
 
 
@@ -542,7 +559,7 @@ def main():
         check_byte_zero_branch(scratch)
         check_signed_comparator(scratch)
         check_scalar_matmul_nest(scratch)
-        check_aarch64_scalar_matmul(scratch)
+        check_aarch64_matmul(scratch)
         check_matmul_packed_env(scratch)
         check_struct_conditional_addr(scratch)
         source = scratch / "response.c"

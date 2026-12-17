@@ -5,6 +5,21 @@
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
 
+void aarch64_emit_read_fpcr(ZeroCCCompiler *c, int dst) {
+    arm64_emit_u32(c, 0xd53b4400u | (dst & 31));  /* mrs xD, fpcr */
+}
+
+/* Structured element accesses retain the original 8-byte alignment even
+ * when either row begins eight bytes off a 16-byte boundary. */
+void aarch64_emit_ld1_f64x2(ZeroCCCompiler *c, int dst, int base, bool replicate) {
+    uint32_t op = replicate ? 0x4d40cc00u : 0x4c407c00u;
+    arm64_emit_u32(c, op | ((base & 31) << 5) | (dst & 31));
+}
+
+void aarch64_emit_st1_f64x2(ZeroCCCompiler *c, int src, int base) {
+    arm64_emit_u32(c, 0x4c007c00u | ((base & 31) << 5) | (src & 31));
+}
+
 void aarch64_emit_vload(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
     /* 128-bit vector load (LDR Q / LDUR Q) */
     if (offset >= 0 && offset <= 65520 && (offset % 16) == 0) {

@@ -12,6 +12,19 @@
  * Vector Instruction Emission (NEON)
  * ========================================================================= */
 
+void aarch64_emit_read_fpcr_asm(ZeroCCCompiler *c, int dst, FILE *out) {
+    fprintf(out, "\tmrs\t%s, fpcr\n", BE(c)->core.get_hw_reg_name(dst));
+}
+
+void aarch64_emit_ld1_f64x2_asm(ZeroCCCompiler *c, int dst, int base, bool replicate, FILE *out) {
+    fprintf(out, "\t%s\t{%s.2d}, [%s]\n", replicate ? "ld1r" : "ld1",
+            BE(c)->core.get_vec_reg_name(dst), BE(c)->core.get_hw_reg_name(base));
+}
+
+void aarch64_emit_st1_f64x2_asm(ZeroCCCompiler *c, int src, int base, FILE *out) {
+    fprintf(out, "\tst1\t{%s.2d}, [%s]\n", BE(c)->core.get_vec_reg_name(src), BE(c)->core.get_hw_reg_name(base));
+}
+
 /* Vector load (128-bit) - ldr q */
 void aarch64_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
     const char *dst_name = BE(c)->core.get_vec_reg_name(dst);

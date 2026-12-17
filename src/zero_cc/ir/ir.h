@@ -810,6 +810,9 @@ typedef enum {
     OP_X86_ROL64_IMM, /* x86 GPR dst = rotate-left src1 by imm (1..63). */
     OP_X86_STMXCSR,   /* x86 store of current MXCSR to private m32 at src1. */
     OP_X86_DUP_F64,   /* x86 broadcast low binary64 bits into two lanes. */
+    OP_AARCH64_READ_FPCR, /* AArch64 read current FP control register to GPR. */
+    OP_AARCH64_LD1_F64X2, /* Load two binary64 lanes, or broadcast one if imm=1. */
+    OP_AARCH64_ST1_F64X2, /* Store two binary64 elements, 8-byte alignment. */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -1065,7 +1068,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_ADD_IMM: case OP_SUB_IMM: case OP_INC: case OP_DEC:
             return 1;
         case OP_NOP: case OP_MOV_IMM: case OP_MOV_MEM: case OP_MOV: case OP_MOV_REG: case OP_LEA:
-        case OP_PUSH: case OP_POP: case OP_OVF_TRAP: case OP_LNOT: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64:
+        case OP_PUSH: case OP_POP: case OP_OVF_TRAP: case OP_LNOT: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2:
         case OP_JMP: case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG:
         case OP_JCOND: case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE:
         case OP_EPILOGUE: case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL:

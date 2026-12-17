@@ -15,6 +15,12 @@ static inline void arm64_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
     me_emit_u8(c, (insn >> 24) & 0xFF);
 }
 
+void aarch64_emit_read_fpcr(ZeroCCCompiler *c, int dst);
+void aarch64_emit_read_fpcr_asm(ZeroCCCompiler *c, int dst, FILE *out);
+void aarch64_emit_ld1_f64x2(ZeroCCCompiler *c, int dst, int base, bool replicate);
+void aarch64_emit_ld1_f64x2_asm(ZeroCCCompiler *c, int dst, int base, bool replicate, FILE *out);
+void aarch64_emit_st1_f64x2(ZeroCCCompiler *c, int src, int base);
+void aarch64_emit_st1_f64x2_asm(ZeroCCCompiler *c, int src, int base, FILE *out);
 void aarch64_emit_vload(ZeroCCCompiler *c, int dst, int base, int32_t offset);
 void aarch64_emit_vstore(ZeroCCCompiler *c, int src, int base, int32_t offset);
 void aarch64_emit_vaddps(ZeroCCCompiler *c, int dst, int src1, int src2);

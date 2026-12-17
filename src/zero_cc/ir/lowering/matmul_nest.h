@@ -206,22 +206,53 @@ static void matmul_packed_alu(ZeroCCCompiler *c, Opcode op, int acc, int rhs) {
                        .flags_in = 0xFF, .flags_out = 0xFF});
 }
 
-/* Each lane is an independent output with the same scalar operand order.
- * All loads/stores are unaligned-safe; on the last odd column use the
- * same scalar dot that handles an unmasked FP environment. The enclosing
- * loops and pointer seeds are shared by both dot paths. */
-static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n) {
+static void matmul_aarch64_ld1(ZeroCCCompiler *c, int dst, int addr, bool replicate) {
+    ir_emit(c, (Instr){.op = OP_AARCH64_LD1_F64X2, .temp_dest = dst, .temp_src1 = addr,
+                       .temp_src2 = TEMP_NONE, .imm = replicate,
+                       .flags_in = 0xFF, .flags_out = 0xFF});
+}
+
+/* Sample FPCR before the first output. IDE and IXE/UFE/OFE/DZE/IOE
+ * can expose store order via a synchronous trap. FEAT_AFP modes
+ * (NEP/AH/FIZ) are conservatively kept on the ordinary scalar nest.
+ * Leave FPCR and FPSR untouched. */
+static void matmul_aarch64_guard(ZeroCCCompiler *c, uint16_t scalar) {
+    int fpcr = zc_alloc_temp(c), mask = zc_alloc_temp(c);
+    ir_emit(c, (Instr){.op = OP_AARCH64_READ_FPCR, .temp_dest = fpcr,
+                       .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                       .flags_in = 0xFF, .flags_out = 0xFF});
+    ir_emit_mov_imm(c, mask, 0x9f07);
+    ir_emit_and(c, fpcr, fpcr, mask);
+    ir_emit_jne(c, fpcr, scalar);
+}
+
+/* Each lane is an independent output with the original scalar operand order.
+ * Both targets keep the odd-column dot scalar. AArch64 branches once to
+ * the full original scalar nest if its FP environment requires it. */
+static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n, bool x86) {
     uint16_t row = c->ir.next_label++, col = c->ir.next_label++, dot = c->ir.next_label++;
     uint16_t scalar = c->ir.next_label++, sd = c->ir.next_label++, next = c->ir.next_label++;
-    int packed = matmul_masked(c);
+    uint16_t fallback = 0, done = 0;
+    int packed = 0;
+    if (x86) packed = matmul_masked(c);
+    else {
+        fallback = c->ir.next_label++;
+        done = c->ir.next_label++;
+        matmul_aarch64_guard(c, fallback);
+    }
     int arow = zc_alloc_temp(c), aend = zc_alloc_temp(c), astop = zc_alloc_temp(c);
     int bcol = zc_alloc_temp(c), cptr = zc_alloc_temp(c), cend = zc_alloc_temp(c);
     int ap = zc_alloc_temp(c), bp = zc_alloc_temp(c);
     int cell = zc_alloc_temp(c), pair = zc_alloc_temp(c), stride = zc_alloc_temp(c);
     int limit = zc_alloc_temp(c), zaddr = zc_alloc_temp(c);
-    const unsigned char zeros[16] = {0};
-    size_t zoff = c->out.rodata_section.length;
-    zero_cc_buf_put_bytes(&c->out.rodata_section, zeros, sizeof zeros);
+    size_t zoff;
+    if (x86) {
+        const unsigned char zeros[16] = {0};
+        zoff = c->out.rodata_section.length;
+        zero_cc_buf_put_bytes(&c->out.rodata_section, zeros, sizeof zeros);
+    } else {
+        zoff = zc_rodata_double_offset(c, 0.0);
+    }
     ir_emit_lea_rip(c, zaddr, (int64_t)zoff);
     ir_emit_global_addr(c, arow, n->a);
     ir_emit_global_addr(c, cptr, n->out);
@@ -238,7 +269,7 @@ static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n) {
     ir_emit_label(c, col);
     ir_emit_mov_reg(c, ap, arow);
     ir_emit_mov_reg(c, bp, bcol);
-    ir_emit_je(c, packed, scalar);
+    if (x86) ir_emit_je(c, packed, scalar);
     if (n->cols & 1) {
         int one_past = zc_alloc_temp(c), last = zc_alloc_temp(c);
         ir_emit_add(c, one_past, cptr, cell);
@@ -247,39 +278,56 @@ static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n) {
         ir_emit_jne(c, last, scalar);
     }
     int sum = zc_alloc_temp(c), x = zc_alloc_temp(c), y = zc_alloc_temp(c);
-    ir_emit_vload(c, sum, zaddr);
+    if (x86) ir_emit_vload(c, sum, zaddr);
+    else matmul_aarch64_ld1(c, sum, zaddr, true);
     ir_emit_label(c, dot);
-    ir_emit_vloadsd(c, x, ap);
-    ir_emit(c, (Instr){.op = OP_X86_DUP_F64, .temp_dest = x, .temp_src1 = x,
-                       .temp_src2 = TEMP_NONE, .flags_in = 0xFF, .flags_out = 0xFF});
-    ir_emit_vload(c, y, bp);
+    if (x86) {
+        ir_emit_vloadsd(c, x, ap);
+        ir_emit(c, (Instr){.op = OP_X86_DUP_F64, .temp_dest = x, .temp_src1 = x,
+                           .temp_src2 = TEMP_NONE, .flags_in = 0xFF, .flags_out = 0xFF});
+        ir_emit_vload(c, y, bp);
+    } else {
+        matmul_aarch64_ld1(c, x, ap, true);
+        matmul_aarch64_ld1(c, y, bp, false);
+    }
     matmul_packed_alu(c, OP_VMULPD, x, y);
     ir_emit_add(c, ap, ap, cell);
     ir_emit_add(c, bp, bp, stride);
     matmul_packed_alu(c, OP_VADDPD, sum, x);
     matmul_backedge(c, ap, aend, dot);
-    ir_emit_vstore(c, cptr, sum);
+    if (x86) ir_emit_vstore(c, cptr, sum);
+    else ir_emit(c, (Instr){.op = OP_AARCH64_ST1_F64X2, .temp_dest = TEMP_NONE,
+                            .temp_src1 = cptr, .temp_src2 = sum,
+                            .flags_in = 0xFF, .flags_out = 0xFF});
     ir_emit_add(c, cptr, cptr, pair);
     ir_emit_add(c, bcol, bcol, pair);
-    ir_emit_jmp(c, next);
-    ir_emit_label(c, scalar);
-    int sx = zc_alloc_temp(c), sy = zc_alloc_temp(c), prod = zc_alloc_temp(c), ss = zc_alloc_temp(c);
-    ir_emit_fmov_imm(c, ss, (int64_t)zoff);
-    ir_emit_label(c, sd);
-    ir_emit_vloadsd(c, sx, ap);
-    ir_emit_vloadsd(c, sy, bp);
-    ir_emit_fmul(c, prod, sx, sy);
-    ir_emit_add(c, ap, ap, cell);
-    ir_emit_add(c, bp, bp, stride);
-    ir_emit_fadd(c, ss, ss, prod);
-    matmul_backedge(c, ap, aend, sd);
-    ir_emit_vstoresd(c, cptr, ss);
-    ir_emit_add(c, cptr, cptr, cell);
-    ir_emit_add(c, bcol, bcol, cell);
-    ir_emit_label(c, next);
+    if (x86 || (n->cols & 1)) {
+        ir_emit_jmp(c, next);
+        ir_emit_label(c, scalar);
+        int sx = zc_alloc_temp(c), sy = zc_alloc_temp(c), prod = zc_alloc_temp(c), ss = zc_alloc_temp(c);
+        ir_emit_fmov_imm(c, ss, (int64_t)zoff);
+        ir_emit_label(c, sd);
+        ir_emit_vloadsd(c, sx, ap);
+        ir_emit_vloadsd(c, sy, bp);
+        ir_emit_fmul(c, prod, sx, sy);
+        ir_emit_add(c, ap, ap, cell);
+        ir_emit_add(c, bp, bp, stride);
+        ir_emit_fadd(c, ss, ss, prod);
+        matmul_backedge(c, ap, aend, sd);
+        ir_emit_vstoresd(c, cptr, ss);
+        ir_emit_add(c, cptr, cptr, cell);
+        ir_emit_add(c, bcol, bcol, cell);
+        ir_emit_label(c, next);
+    }
     matmul_backedge(c, cptr, cend, col);
     ir_emit_mov_reg(c, arow, aend);
     matmul_backedge(c, arow, astop, row);
+    if (!x86) {
+        ir_emit_jmp(c, done);
+        ir_emit_label(c, fallback);
+        matmul_emit(c, n);
+        ir_emit_label(c, done);
+    }
 }
 
 static bool lower_matmul_nest(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef root,
@@ -299,9 +347,7 @@ static bool lower_matmul_nest(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef root,
     if (entry->op != OP_LABEL || entry->label_idx != c->lowering.tail_call_entry_label) return false;
     ZcMatmulNest nest;
     if (!matmul_match(c, a, root, &nest)) return false;
-    /* Both scalar emitters preserve binary64 operation and store order.
-     * The packed form still relies on x86 MXCSR and its SSE2 emitter. */
-    if (x86 && nest.cols >= 2) matmul_emit_packed(c, &nest);
+    if (nest.cols >= 2) matmul_emit_packed(c, &nest, x86);
     else matmul_emit(c, &nest);
     return true;
 }

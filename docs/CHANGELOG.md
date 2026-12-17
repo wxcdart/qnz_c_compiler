@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 675: AArch64 O2/O3 uses two independent binary64 NEON lanes for adjacent output columns in the proven closed matmul nest. Structured element loads/stores preserve double alignment; the last odd column stays scalar. Read FPCR once and use the full scalar nest for trap-enabled or alternative FP modes. Preserve ascending multiply/add (no FMA), FP controls and sticky status. No other target or ceiling changes.
+
 - Sprint 674: AArch64 O2/O3 uses the proven closed scalar binary64 matmul nest, with two carried dot-product pointers and one backedge, no inner stack spills, and the original ascending multiply/add and output stores. Keep x86 code, SIMD coverage, nonmatching and instrumented fallbacks, benchmark sources and size ceilings unchanged.
 
 - Sprint 673: x86-64 SysV O2/O3 packs adjacent output columns in the proven closed matmul nest using two independent binary64 lanes. Preserve per-lane ascending multiply/add, use unaligned memory and reuse the scalar dot for odd tails or any unmasked SSE FP exception. No FMA, wider packing, benchmark edits, or ceiling changes.

@@ -2,6 +2,7 @@
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/sve_pred_emit.h"
 #include "zero_cc/dwarf/dwarf.h"
+#include "zero_cc/isa/aarch64/aarch64_internal.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/isa_backend_int128.h"
@@ -441,6 +442,21 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
 
             case OP_X86_DUP_F64:
                 x86_emit_dup_f64(c, phys_dst, phys_src1);
+                break;
+
+            case OP_AARCH64_READ_FPCR:
+                if (c->asm_st.emit) aarch64_emit_read_fpcr_asm(c, phys_dst, c->asm_st.out);
+                else aarch64_emit_read_fpcr(c, phys_dst);
+                break;
+
+            case OP_AARCH64_LD1_F64X2:
+                if (c->asm_st.emit) aarch64_emit_ld1_f64x2_asm(c, phys_dst, phys_src1, instr->imm != 0, c->asm_st.out);
+                else aarch64_emit_ld1_f64x2(c, phys_dst, phys_src1, instr->imm != 0);
+                break;
+
+            case OP_AARCH64_ST1_F64X2:
+                if (c->asm_st.emit) aarch64_emit_st1_f64x2_asm(c, phys_src2, phys_src1, c->asm_st.out);
+                else aarch64_emit_st1_f64x2(c, phys_src2, phys_src1);
                 break;
 
             case OP_X86_CMOV_GT:

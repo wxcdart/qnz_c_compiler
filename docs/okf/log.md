@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 675 guarded AArch64 matmul pairs
+- Pack adjacent binary64 outputs with structured element loads/stores, independent ascending multiply/add and a scalar tail. Read FPCR once and use the full scalar path on any trap-enable or alternative FP mode. Test both emitters and leave other ISAs unchanged.
+
 ## 2026-12-17: Sprint 674 AArch64 scalar matmul pointers
 - Reuse the complete static-shape proof and scalar lowering on AArch64. Carry both input pointers through the dot with one backedge, preserving scalar binary64 operation and result-store order. x86 packing and other ISA behavior stay unchanged.
 

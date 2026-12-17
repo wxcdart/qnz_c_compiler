@@ -1087,6 +1087,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
             if (zc_temp_is_user(instr->temp_src1) && (size_t)instr->temp_src1 < lra->temp_capacity) {
                 if (instr->op == OP_CVTSI2SD || instr->op == OP_VCVT_SI2SS || instr->op == OP_VCVT_SI2SD ||
                     instr->op == OP_VLOAD || instr->op == OP_V256_LOAD || instr->op == OP_V512_LOAD ||
+                    instr->op == OP_AARCH64_LD1_F64X2 || instr->op == OP_AARCH64_ST1_F64X2 ||
                     instr->op == OP_V512_MASK_LOAD ||
                     instr->op == OP_V128_MASK_LOAD || instr->op == OP_V256_MASK_LOAD ||
                     instr->op == OP_V128_LOAD_STRIDED || instr->op == OP_V128_STORE_STRIDED ||
