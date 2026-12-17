@@ -4,13 +4,15 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-17T03:32:50Z
+timestamp: 2026-12-17T13:13:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # Build, Test & Verification Guide for Agents
+
+Sprint 665: the default strict AOT `verify_ir_scan.py --mode aot` corpus also compiles `test/isa_qemu/89_fib_one_edge.c` and `90_scalar_reduce.c` at its standard O0/O2/O3 levels. They cover operand-shape checks for their lowering fast paths; an explicit custom glob retains its own selection.
 
 Follow these workflows whenever modifying ZeroCC.
 

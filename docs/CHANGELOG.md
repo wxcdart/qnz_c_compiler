@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 665: fix strict AOT verification for the Sprint 662 Fibonacci and Sprint 663 scalar reduction producers by emitting normal constant-source compare, shift, add and subtract IR before late x86 immediate folding. Add both fixtures to the default strict AOT corpus; no verifier or size-ceiling changes.
+
 - Sprint 657: general fixed-width 32-bit integer div/mod by constant auto-vectorization. Signed/unsigned div/mod by a nonzero constant lowers to Granlund-Montgomery magic division (signed via absolute value, mod via quotient), pinned to 128 bits, via new `OP_V128_MULHI` + `OP_V128_SHR_IMM` (IR opcodes 526 -> 528) with raw and text emitters on x86-64 (pmuldq/pmuludq, psrad/psrld), AArch64 NEON (smull/umull + shrn, sshr/ushr) and RISC-V64 RVV (vmulh/vmulhu, vsra/vsrl); xmm13/v13 are reserved emitter scratch. Regression `test/isa_qemu/88_vec_divmod_magic.c`. Bugs-first probe fix in the same sprint: widening integer reductions (64-bit accumulator over 32-bit elements) are now refused by the vectorizer -- 32-bit lane accumulation wrapped mod 2^32, so `-O2`/`-O3` sums outside int32 returned off by a multiple of 2^32; regression `test/isa_qemu/89_vec_widening_reduction.c`.
 
 - Sprint 664: at x86-64 O2/O3, reuse a proven canonical byte across separate widen destinations, emit single-instruction signed qword extension, and lower typed 64-bit multiplication by a literal 33 to a machine shift and add. Keep signed-overflow instrumentation, other widths/targets, and checked-in benchmark sources and ceilings unchanged.

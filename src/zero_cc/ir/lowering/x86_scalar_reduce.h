@@ -134,8 +134,9 @@ static bool x86_lower_scalar_reduce(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     ir_emit_cond_set(c, cond, CC_GT);
     ir_emit_je(c, cond, done);
     if (!byte) {
-        ir_emit(c, (Instr){.op = OP_SHL, .temp_dest = n, .temp_src1 = n, .temp_src2 = TEMP_NONE,
-                           .imm64 = 3, .flags_in = 0xFF, .flags_out = 0xFF});
+        int scale = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, scale, 3);
+        ir_emit_shl(c, n, n, scale);
     }
     ir_emit_add(c, end, cur, n);
     ir_emit_label(c, again);
@@ -152,7 +153,9 @@ static bool x86_lower_scalar_reduce(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         ir_emit(c, (Instr){.op = OP_X86_CMOV_GT, .temp_dest = res, .temp_src1 = res, .temp_src2 = t,
                            .flags_in = REG_FLAGS, .flags_out = 0xFF});
     }
-    ir_emit_add_imm(c, cur, byte ? 1 : 8);
+    int stride = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, stride, byte ? 1 : 8);
+    ir_emit_add(c, cur, cur, stride);
     reduce_compare(c, cur, end);
     ir_emit_cond_set(c, cond, CC_NE);
     ir_emit_jne(c, cond, again);

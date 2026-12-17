@@ -4,13 +4,15 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-17T12:47:51Z
+timestamp: 2026-12-17T13:13:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # Optimization Passes & Safety Invariants
+
+Sprint 665 fix-forward: the fib CMP/decrements and the reduction stride shift/add use explicit constant-source temporaries in initial IR and only fold into x86 immediates after the strict verifier. The custom producer match conditions and semantics are unchanged.
 
 Optimization passes are registered in `src/zero_cc/opt/opt_pass.c` (`g_opt_passes`) and execute sequentially over `ZeroCCCompiler`'s `IRArena`. The pipeline runs the resolved table to a fixpoint (at most 10 rounds, judged by instruction count); ordering between passes is a declared contract, not a table-position convention (Sprint 488, see below).
 

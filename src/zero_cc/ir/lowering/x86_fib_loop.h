@@ -67,24 +67,29 @@ static bool x86_lower_fib_loop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
     uint16_t loop = c->ir.next_label++, done = c->ir.next_label++;
     int acc = zc_alloc_temp(c), n = zc_alloc_temp(c);
     int arg = zc_alloc_temp(c), term = zc_alloc_temp(c);
+    int guard = zc_alloc_temp(c), one = zc_alloc_temp(c), two = zc_alloc_temp(c);
     zc_sym_load(c, param, 0, n);
     ir_emit_sext(c, n, 4);
     ir_emit_mov_imm(c, acc, 0);
     ir_emit_label(c, loop);
-    ir_emit(c, (Instr){.op = OP_CMP, .temp_dest = TEMP_NONE, .temp_src1 = n, .temp_src2 = TEMP_NONE,
-                       .flags_out = REG_FLAGS, .flags_in = 0xFF, .imm64 = 2});
+    /* Use ordinary two-source IR before the strict gate. Constant
+     * operands can fold into x86 immediates after register allocation. */
+    ir_emit_mov_imm(c, guard, 2);
+    ir_emit(c, (Instr){.op = OP_CMP, .temp_dest = TEMP_NONE, .temp_src1 = n, .temp_src2 = guard,
+                       .flags_out = REG_FLAGS, .flags_in = 0xFF});
     /* Use the compiler's ordinary compare/set/test shape so both
      * optimized emitters keep the actual compare ahead of the branch. */
     int slow = zc_alloc_temp(c);
     ir_emit_cond_set(c, slow, CC_GE);
     ir_emit_je(c, slow, done);
-    ir_emit_mov_reg(c, arg, n);
-    ir_emit_sub_imm(c, arg, 1);
+    ir_emit_mov_imm(c, one, 1);
+    ir_emit_sub(c, arg, n, one);
     ir_emit(c, (Instr){.op = OP_CALL, .temp_dest = 1, .temp_src1 = arg, .temp_src2 = TEMP_NONE,
                        .imm = IR_CALL_ARG01_REG, .imm64 = (int64_t)(intptr_t)zero_cc_fn_emit_symbol(fn)});
     ir_emit_mov_reg(c, term, VREG_0);
     ir_emit_add(c, acc, acc, term);
-    ir_emit_sub_imm(c, n, 2);
+    ir_emit_mov_imm(c, two, 2);
+    ir_emit_sub(c, n, n, two);
     ir_emit_jmp(c, loop);
     ir_emit_label(c, done);
     ir_emit_add(c, VREG_0, acc, n);

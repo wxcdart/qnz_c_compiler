@@ -22,6 +22,15 @@ import subprocess
 import sys
 import tempfile
 
+# These lowering fixtures live in the five-ISA execution corpus, not in
+# test/jit. Include them in the default strict AOT sweep so their producer
+# shapes are directly checked even if no native fixture matches the idiom.
+DEFAULT_GLOB = "test/jit/*.c"
+STRICT_AOT_FIXTURES = (
+    "test/isa_qemu/89_fib_one_edge.c",
+    "test/isa_qemu/90_scalar_reduce.c",
+)
+
 # (file, stage) pairs that are real, understood findings. Currently none.
 KNOWN = set()
 
@@ -76,7 +85,7 @@ def scan_one(job):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--glob", default="test/jit/*.c",
+    ap.add_argument("--glob", default=DEFAULT_GLOB,
                     help="test file glob (default: test/jit/*.c)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1,
                     help="parallel compiles (default: CPU count)")
@@ -89,7 +98,10 @@ def main():
 
     # Largest first: file size is the cost proxy that keeps one shard
     # from inheriting every heavy TU.
-    files = sorted(glob.glob(args.glob), key=lambda f: -os.path.getsize(f))
+    files = glob.glob(args.glob)
+    if args.mode == "aot" and args.glob == DEFAULT_GLOB:
+        files.extend(STRICT_AOT_FIXTURES)
+    files.sort(key=lambda f: -os.path.getsize(f))
     jobs = [(f, opt, args.timeout, args.mode) for f in files for opt in ("-O0", "-O2", "-O3")]
     bad = 0
     notes = 0
