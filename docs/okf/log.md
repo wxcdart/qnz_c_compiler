@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 662 loop one scalar Fibonacci edge
+- Match the complete typed signed recurrence before lowering, preserve the `n-1` direct call and accumulate while stepping `n-2`. Other bodies and unsafe link or instrumentation modes keep normal lowering.
+
 ## 2026-12-17: Sprint 661 AVX-512 IFMA low-half intrinsic
 - Added the opt-in unmasked 512-bit low-half multiply-accumulate, with an appended internal IR opcode, paired EVEX emitters, and a native eight-lane oracle. No masked, high-half, or VL APIs.
 

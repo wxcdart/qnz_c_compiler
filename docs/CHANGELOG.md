@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 662: on x86-64 SysV at O2/O3, loop the `n-2` edge of a proven signed i32/i64 `n < 2 ? n : self(n-1) + self(n-2)` body, retaining the direct `n-1` call and every signed base return. Refuse other recurrence shapes, weak or interposable builds, PIC/shared output, disabled sibling calls and protected or instrumented modes. No benchmark or size ceiling changes.
+
 - Sprint 661: expose unmasked `_mm512_madd52lo_epu64` with `-mavx512ifma`, emitting `vpmadd52luq` in both x86-64 backends. The test checks unsigned lane results against a scalar oracle and verifies the opcode and raw/text parity at O0 through O3. No high-half, mask or VL forms.
 
 - Sprint 660: load plain 1-, 2- and 4-byte integer struct/union members at their physical width before the existing signed or unsigned result extension. Shared expression lowering fixes both emitters. Keep bit-field allocation-unit paths, pointers, floating and wide/aggregate values unchanged. The x86-64 member-width regression compares raw and GNU text at O0 through O3, and the five-ISA fixture checks values against GCC.

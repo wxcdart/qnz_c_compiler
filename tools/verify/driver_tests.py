@@ -137,6 +137,41 @@ def check_member_load_width(scratch):
             check(name, ok, "; ".join(missing) or f"rc={actual.returncode} err={actual.stderr!r}")
 
 
+
+def check_fib_edge_loop(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "89_fib_one_edge.c")
+    obj, asm = str(scratch / "fib-edge.o"), str(scratch / "fib-edge.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("fib-edge-tools", False, "requires gcc and GNU objdump")
+        return
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("pic", ["-O2", "-fPIC"], False),
+              ("interpose", ["-O2", "-fsemantic-interposition"], False),
+              ("no-sibling", ["-O2", "-fno-optimize-sibling-calls"], False)]
+    for label, flags, transform in modes:
+        for path in ("raw", "text"):
+            name = f"fib-edge-{path}-{label}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([*flags, *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for fn, match in (("loop_fib", transform), ("other_stride", False), ("weak_fib", False)):
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={fn}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                calls = len(re.findall(r"\bcallq?\s", p.stdout))
+                jumps = re.findall(r"^\s*([0-9a-f]+):\s+jmpq?\s+([0-9a-f]+)\b", p.stdout, re.M)
+                loop = any(int(dst, 16) < int(at, 16) for at, dst in jumps)
+                if p.returncode or calls != (1 if match else 2) or loop != match:
+                    errors.append(f"{fn}: {calls} calls, backedge={loop}")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -148,6 +183,7 @@ def main():
         # dispatch; help and parse-error exits must release it too.
         scratch = Path(tmp)
         check_member_load_width(scratch)
+        check_fib_edge_loop(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"

@@ -260,6 +260,10 @@ IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `
       - Vectorizes contiguous array loads/stores (`OP_RVV_VLE`/`OP_RVV_VSE` or `OP_SVE_LD1`/`OP_SVE_ST1`) and arithmetic (`+`, `-`, `*`, `&`, `/`).
       - **SIMD Remainder & Epilogue Vectorization (Sprint 217)**: Loop vectorization correctly handles non-multiple trip counts ($N = 7, 9, 14, 15, 33, 38$) across integer addition, float addition, float multiplication, and reductions without regressing scalar epilogues.
 
+### One-edge scalar Fibonacci recurrence (Sprint 662)
+
+Before standard IR optimization, x86-64 SysV O2/O3 lowering recognizes an entire single-return body with one signed i32 argument and signed i64 result: `n < 2 ? n : self(n-1) + self(n-2)`. The matcher checks both resolved calls and typed constants. The lowered loop accumulates `self(n-1)` and reuses the frame for `n-2`. For an entered iteration all terms are nonnegative, so a defined original signed result also bounds the accumulator. Negative base inputs bypass the recurrence. Weak and interposable modes, PIC/shared, disabled sibling calls, protected/debug/instrumented functions and other body shapes keep their old lowering. Both emitters share the new IR; `make test-driver` checks one true self call plus a backedge for the match and two calls for refusal cases.
+
 ### 12. Function Cloning & Inter-Procedural Constant Propagation (IPCP, Sprint 217)
 - Enabled at `-O2`, `-O3`, and whole-program `-flto`.
 - Analyzes call sites calling static/internal functions with compile-time known constant arguments (`p_is_const`).

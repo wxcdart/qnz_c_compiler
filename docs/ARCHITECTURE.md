@@ -35,6 +35,8 @@ Outside src: `zero_rt/` (runtime library), `test/` (tests by category),
 
 ## 3. Optimizer pass order
 
+An instruction-selection fast path in `src/zero_cc/ir/lowering/x86_fib_loop.h` matches the exact signed Fibonacci body and emits an accumulator/backedge before the existing passes. It does not add a pass or change their order.
+
 `opt_run_passes` (`src/zero_cc/opt/opt_pass.c`) walks the table
 `g_opt_passes` in order and repeats the whole walk until no pass changes the
 instruction count, at most 10 iterations. A pass that depends on another

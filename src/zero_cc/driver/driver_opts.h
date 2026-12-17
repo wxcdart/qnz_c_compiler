@@ -94,6 +94,7 @@ typedef struct {
     int is_macho;           /* --macho / -mmacho / macOS Mach-O 64-bit output */
     int is_fat;             /* --fat / --macho-fat / --universal: package Mach-O slices into universal binary (Sprint 270) */
     int is_shared;          /* -shared: emit dynamic library (.so / .dll / .dylib) */
+    bool disable_fib_loop;   /* -fPIC/-fPIE or -fno-optimize-sibling-calls */
     int is_thumb;           /* -mthumb: generate ARM Thumb / Thumb-2 code (Sprint 275) */
     int is_windows_gui;     /* -mwindows: Windows GUI subsystem (subsystem = 2) */
     int is_win64_abi;       /* -mabi=ms / -mabi=win64: Microsoft x64 Calling Convention */
@@ -787,6 +788,12 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (arg[0] == '-' && arg[1] == 'W' && arg[2]) {
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (warning controls not implemented yet)\n", arg);
+        }
+        else if (strcmp(arg, "-fPIC") == 0 || strcmp(arg, "-fpic") == 0 ||
+                 strcmp(arg, "-fPIE") == 0 || strcmp(arg, "-fpie") == 0 ||
+                 strcmp(arg, "-fsemantic-interposition") == 0 ||
+                 strcmp(arg, "-fno-optimize-sibling-calls") == 0) {
+            opts->disable_fib_loop = true;
         }
         else if (arg[0] == '-' && arg[1] == 'f' && arg[2]) {
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (flag not implemented yet)\n", arg);

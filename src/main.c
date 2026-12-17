@@ -431,7 +431,6 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
         return NULL;
     }
     comp->tu_index = tu_index;
-
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
     comp->tgt.is_thumb = (opts->is_thumb != 0);
@@ -440,6 +439,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
     comp->opts.opt_level = (OptLevel)opts->opt_level;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
+    comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -525,9 +525,9 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
-
     comp->opts.opt_level = (OptLevel)opts->opt_level;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
+    comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -973,10 +973,10 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
-
     /* Store optimization level in compiler for use by AST lowering */
     comp->opts.opt_level = (OptLevel)opts->opt_level;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
+    comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {

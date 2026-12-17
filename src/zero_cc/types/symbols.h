@@ -239,6 +239,7 @@ typedef struct ZeroCCOptionsState {
      *  0 = always keep the frame pointer,
      *  1 = always omit when the frame is static. */
     int omit_frame_pointer;
+    bool disable_fib_loop; /* Keep recursive calls for PIC/shared or explicit no-sibling-call builds. */
 
     /* Standard dialect (from -std=): drives __STDC_VERSION__ and dialect-gated
      * keywords (true/false/constexpr under c23/gnu23).  ZeroCC's unified

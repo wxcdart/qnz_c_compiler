@@ -31,7 +31,7 @@
 #include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/ir/lowering/x86_recursive_base.h"
-
+#include "zero_cc/ir/lowering/x86_fib_loop.h"
 /* =========================================================================
  * Main Entry Point
  * ========================================================================= */
@@ -1522,8 +1522,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
     }
 
-    /* Lower AST to IR (instruction selection) */
-    lower_node(c, arena, root);
+    /* Lower AST to IR (instruction selection). */
+    if (!x86_lower_fib_loop(c, arena, root, lowering_fn, is_ms_fn)) lower_node(c, arena, root);
     /* C99 5.1.2.2.3p1: reaching the '}' that terminates main returns 0.
      * Test the captured entry-time identity: lowering the body may have
      * appended extern entries after main (builtins mapped to libc symbols),
