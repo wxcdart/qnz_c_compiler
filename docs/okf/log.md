@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 654 recursive scalar base case
+- Added a proven frameless early return for the signed base edge of a narrow two-self-call shape on x86-64 SysV. The framed slow path, call structure and other targets are unchanged.
+
 ## 2026-12-16: Sprint 656 mixed-width ILP32 integer ternary
 - Both selected operands now define the full 64-bit join value, with source-signedness extension shared with constant-condition lowering. Cross-corpus regression covers both arm orders and the narrow high bit.
 

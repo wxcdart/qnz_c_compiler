@@ -29,6 +29,7 @@
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
+#include "zero_cc/ir/lowering/x86_recursive_base.h"
 
 /* =========================================================================
  * Main Entry Point
@@ -2141,23 +2142,24 @@ void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_m
 
     opt_finalize_x86_scaled_memory(c);
     opt_finalize_x86_loop_counters(c);
+    int32_t recursive_base_bound = 0;
+    bool recursive_base = x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound);
     if (c->asm_st.emit) {
-        /* For assembly: emit function label, then prologue, then IR (param saves in IR) */
         emit_function_label_asm(c);
+        if (recursive_base) x86_emit_recursive_base(c, recursive_base_bound);
         emit_prologue_asm(c, alloc_frame_size);
         emit_ir_to_asm(c, spill_base_offset);
     } else {
-        /* For machine code: emit prologue first, then IR (param saves in IR) */
         if (c->dwarf.enabled && lowering_fn && lowering_fn->line > 0) {
             zero_cc_dwarf_add_line(c, c->out.text_section.length, lowering_fn->line, lowering_fn->col, true);
         }
+        if (recursive_base) x86_emit_recursive_base(c, recursive_base_bound);
         emit_prologue_mc(c, alloc_frame_size);
         if (c->dwarf.enabled) {
             zero_cc_dwarf_mark_prologue_end(c);
         }
         emit_ir_to_machine_code(c, spill_base_offset);
     }
-
 
     /* Emit return jumps after IR-to-MC */
     emit_return_jumps(c);
@@ -2166,8 +2168,6 @@ void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_m
     if ((BE(c)->simd128 && BE(c)->simd128->resolve_labels)) {
         BE(c)->simd128->resolve_labels(c);
     }
-
-    /* Callee-saved register loads are now handled by OP_CALLEE_SAVE_LOADS IR instruction */
 
     /* Emit epilogue */
     if (c->opts.sanitize_address && alloc_frame_size > 0) {
