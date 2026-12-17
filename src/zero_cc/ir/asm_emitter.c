@@ -3281,23 +3281,22 @@ void asm_emit_instruction(ZeroCCCompiler *c, const Instr *instr, size_t idx, siz
 void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     c->regalloc.spill_base_offset = spill_base_offset;
     c->asm_st.cur_call_meta = NULL;
-
-    /* Get IR from buffer */
     const Instr *instrs = ir_get_buffer(c);
     size_t count = ir_get_count(c);
     c->lowering.fn_dirty_upper = ir_buffer_dirties_upper(instrs, count);
     size_t func_idx = c->lowering.current_func_idx;
-
+    FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     ZcAdjacentSpill written = {0};
     for (size_t i = 0; i < count; i++) {
+        if (i + 1 < count && zc_a64_struct_ldp(c, &instrs[i], &instrs[i + 1], out)) {
+            written.valid = false; ++i; continue;
+        }
         if (c->dwarf.enabled && instrs[i].line > 0) {
-            FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
             fprintf(out, "\t.loc 1 %u %u\n", (unsigned)instrs[i].line, (unsigned)instrs[i].col);
         }
         asm_emit_instruction_with_spill(c, &instrs[i], i, func_idx, &written);
     }
 
-    /* Emit epilogue */
     if (c->opts.sanitize_address && c->loc.stack_frame > 0) {
         FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
         size_t fsize = (size_t)c->loc.stack_frame;

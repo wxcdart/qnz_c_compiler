@@ -160,6 +160,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
         ZcAdjacentSpill previous = written;
         written.valid = false;
         const Instr *instr = &instrs[i];
+        if (i + 1 < count && zc_a64_struct_ldp(c, instr, instr + 1, NULL)) { ++i; continue; }
         if (instr->op == OP_DEAD || instr->op == OP_NOP ||
             instr->op == OP_CALL_ARG || instr->op == OP_CALL_FPSLOT ||
             instr->op == OP_CALL_RANGE || instr->op == OP_ASM_ARG ||
@@ -179,7 +180,6 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             continue;
         }
 
-        /* Frame pointer (0xFF) should NOT be allocated - use actual FP register */
         int phys_dst = (instr->temp_dest== TEMP_NONE) ? BE(c)->fp_reg : regalloc_get_reg_for_temp(&c->regalloc, instr->temp_dest);
         int phys_src1 = (instr->temp_src1== TEMP_NONE) ? BE(c)->fp_reg : regalloc_get_reg_for_temp(&c->regalloc, instr->temp_src1);
         int phys_src2 = (instr->temp_src2== TEMP_NONE) ? BE(c)->fp_reg : regalloc_get_reg_for_temp(&c->regalloc, instr->temp_src2);

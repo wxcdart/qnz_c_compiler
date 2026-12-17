@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 684: emit one non-writeback AArch64 LDP for the existing adjacent x/y reads in the proven closed LP64 struct-update loop at O2/O3. Require two distinct mapped GPRs and the original 8-byte element alignment. Stores, arithmetic, fallbacks and the other targets are unchanged.
+
 - Sprint 683: omit a redundant full-width reload of a compiler-owned spill when an immediately preceding scalar AOT instruction stored the same temporary from the same scratch register into the same directly encodable slot. Keep the store and the register assignment. Limited to uninstrumented x86-64 SysV, AArch64 and RV64 O2/O3, with no ordinary-memory, control-flow, paired/wide register or ABI changes.
 
 - Sprint 682: tile four adjacent AArch64 matmul output columns with two independent NEON accumulators and one shared A broadcast per ascending reduction step. Use 8-byte-element structured vector accesses, keep pair and odd scalar tails, and retain the existing full scalar route for trapping or alternative FP modes. No FMA, new opcodes, alignment promise, other-target or size-ceiling change.

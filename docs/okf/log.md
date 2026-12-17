@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 684 pair AArch64 struct loads only
+
+Use the existing field-displacement proof to combine the adjacent x/y loads in one non-writeback AArch64 LDP. Retain exact stores and arithmetic; verify signed and wrapping unsigned data with hardware alignment checks and 8-byte-only alignment.
+
 ## 2026-12-17: Sprint 683 omit exact adjacent spill reloads
 
 Record the generic full-register spill at emission and skip a physically redundant next same-slot reload in the shared LP64 predicate. Keep compiler spill stores and refuse oversized displacements, additional scratch sources, boundaries, ordinary memory and special-width paths. Add a high-register-pressure scalar run with a defined unsigned result oracle.

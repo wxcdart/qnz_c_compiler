@@ -652,6 +652,14 @@ def check_lp64_cross_struct_addr(scratch):
                     continue
                 muls = len(re.findall(r"(?m)^\s*mul\s", body[1]))
                 same_element = matched and fn in ("signed", "unsigned")
+                if target == "aarch64":
+                    pairs = re.findall(r"(?m)^\s*ldp\s+x[0-9]+, x[0-9]+, \[x[0-9]+\]$", body[1])
+                    if len(pairs) != int(same_element):
+                        errors.append(f"{sym}: expected {int(same_element)} non-writeback LDPs")
+                    if same_element and (re.search(r"(?m)^\s*stp\s", body[1]) or
+                                         not re.search(r"str\s+x[0-9]+, \[x[0-9]+\].*?"
+                                                       r"str\s+x[0-9]+, \[x[0-9]+, #8\]", body[1], re.S)):
+                        errors.append(f"{sym}: expected unpaired ordered x/y stores")
                 if (same_element and muls != 1) or (not same_element and muls < 2):
                     errors.append(f"{sym}: address multiplies={muls}, expected {'one' if same_element else 'at least two'}")
                 elif same_element:

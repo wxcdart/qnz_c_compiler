@@ -63,4 +63,37 @@ static inline bool zc_lp64_emit_field(ZeroCCCompiler *c, const Instr *in, int ds
     return true;
 }
 
+/* The generic lookup returns a default register for spills or missing
+ * intervals. A combined load cannot use that fallback. */
+static inline int zc_a64_struct_mapped_gpr(RegAllocator *ra, int temp) {
+    if ((unsigned)temp >= 65536 || zc_temp_is_vreg((uint32_t)temp)) return -1;
+    int idx = ra->temp_to_interval[temp];
+    if (idx < 0 || (size_t)idx >= ra->interval_count) return -1;
+    const LiveInterval *iv = &ra->intervals[idx];
+    return iv->is_spilled || iv->reg_class != REG_CLASS_GPR ? -1 : iv->assigned_reg;
+}
+
+/* Only the closed struct loop stamps this private +8 field operand. Pair
+ * its adjacent 0/8 reads after allocation, with no writeback and no new
+ * alignment requirement: each LDP element has the original 8-byte width.
+ * Leaving IR intact keeps both def/use intervals and strict AOT checking. */
+static inline bool zc_a64_struct_ldp(ZeroCCCompiler *c, const Instr *hi,
+                                      const Instr *lo, FILE *out) {
+    if (c->tgt.isa != ISA_AARCH64 || c->dwarf.enabled ||
+        hi->op != OP_DEREF || hi->imm != ZC_LP64_FIELD_DISP || hi->imm64 != 8 ||
+        lo->op != OP_DEREF || lo->imm || lo->imm64 || hi->width || lo->width ||
+        hi->temp_src1 == TEMP_NONE || hi->temp_src1 != lo->temp_src1 ||
+        hi->temp_src2 != TEMP_NONE || lo->temp_src2 != TEMP_NONE ||
+        hi->temp_dest == TEMP_NONE || lo->temp_dest == TEMP_NONE) return false;
+    RegAllocator *ra = &c->regalloc;
+    int x = zc_a64_struct_mapped_gpr(ra, lo->temp_dest);
+    int y = zc_a64_struct_mapped_gpr(ra, hi->temp_dest);
+    int base = zc_a64_struct_mapped_gpr(ra, hi->temp_src1);
+    if ((unsigned)x >= 31 || (unsigned)y >= 31 || (unsigned)base >= 31 ||
+        x == y || x == base || y == base) return false;
+    if (out) fprintf(out, "\tldp\tx%d, x%d, [x%d]\n", x, y, base);
+    else arm64_emit_u32(c, 0xa9400000u | ((unsigned)y << 10) | ((unsigned)base << 5) | (unsigned)x);
+    return true;
+}
+
 #endif
