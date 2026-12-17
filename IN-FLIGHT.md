@@ -2,8 +2,6 @@
 
 Fetch `origin/main` before claiming or updating work. This file is the shared snapshot at that commit. Publish the claim before editing code, through the maintainer or an authorized fast-forward update. If Git rejects the push, refetch and recheck numbers and scope before retrying. Update the row when scope, status, or queue position changes, including when work moves to validation. On landing, move the row into the collapsed landed history and record the product commit SHA in the same push or an immediate board-only fast-forward.
 
-**Transition:** Unused sprints 522–539 are reserved for the `develop` agent until that crew has rebased onto the version with this registry and switched to claiming here. Keep its already-used sprint numbers; never reuse them. The maintainer coordinates claims out of band until the switch.
-
 ## Active claims
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
