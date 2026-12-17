@@ -867,20 +867,23 @@ static size_t copy_counter_latch(ZeroCCCompiler *c, const ZeroCCBlock *pre,
     return si;
 }
 
-static void copy_counter_fold(ZeroCCCompiler *c, int h, int latch, uint32_t ctr) {
+static bool copy_counter_fold(ZeroCCCompiler *c, int h, int latch, uint32_t ctr) {
     const ZeroCCCFG *cfg = &c->ir.cfg;
-    if (!copy_counter_entry(cfg, h, latch)) return;
+    if (!copy_counter_entry(cfg, h, latch)) return false;
     const ZeroCCBlock *head = &cfg->blocks[h];
     const size_t branch = head->end - 1, cmp = counter_prev(c, branch);
-    if (cmp == SIZE_MAX) return;
+    if (cmp == SIZE_MAX) return false;
     size_t ci = copy_counter_header(c, head, ctr, cmp);
-    if (ci == SIZE_MAX) return;
+    if (ci == SIZE_MAX) return false;
     size_t si = copy_counter_latch(c, &cfg->blocks[h - 1], &cfg->blocks[latch], ctr);
-    if (si == SIZE_MAX || !counter_fold_inc(c, ir_get(c, si), si)) return;
+    if (si == SIZE_MAX || !counter_fold_inc(c, ir_get(c, si), si)) return false;
     ir_get(c, cmp)->temp_src1 = ctr;
     ir_get(c, branch)->temp_src1 = ctr;
     ir_get(c, ci)->op = OP_DEAD;
+    return true;
 }
+
+#include "zero_cc/opt/x86_copy_reloads.h"
 
 void opt_finalize_x86_copy_load_store(ZeroCCCompiler *c) {
     if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2 ||
@@ -898,7 +901,7 @@ void opt_finalize_x86_copy_load_store(ZeroCCCompiler *c) {
         ScaledCopyAddr p[2];
         const int h = cfg->loops[i].header, latch = cfg->loops[i].backedge_from;
         if (!scaled_copy_loop(c, h, latch, p)) continue;
-        copy_counter_fold(c, h, latch, p[0].counter);
+        bool counted = copy_counter_fold(c, h, latch, p[0].counter);
         for (int k = 0; k < 2; k++) {
             Instr *mem = ir_get(c, p[k].mem);
             if (k == 0) mem->temp_src1 = p[k].base;
@@ -909,6 +912,7 @@ void opt_finalize_x86_copy_load_store(ZeroCCCompiler *c) {
             ir_get(c, p[k].shift)->op = OP_DEAD;
             ir_get(c, p[k].add)->op = OP_DEAD;
         }
+        if (counted) copy_reload_apply(c);
         return;
     }
 }

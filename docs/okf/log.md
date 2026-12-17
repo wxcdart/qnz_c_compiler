@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 658 scalar copy invariant arguments
+- Kept four proven private copy_loop arguments in caller-saved registers after the existing closed copy/counter match. Both scaled element operations, arithmetic widths and control flow remain intact.
+
 ## 2026-12-16: Sprint 654 recursive scalar base case
 - Added a proven frameless early return for the signed base edge of a narrow two-self-call shape on x86-64 SysV. The framed slow path, call structure and other targets are unchanged.
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 658: hold both pointers, signed bound and signed multiplier in caller-saved registers on the proven closed x86-64 scalar copy path at `-O2`/`-O3`. Replace the four private parameter spill/reload pairs with four entry moves or extensions only when the complete leaf shape, sole uses and allocated registers prove they are safe. Keep scaled memory, arithmetic widths, access order and branches unchanged.
+
 - Sprint 654: before the x86-64 SysV frame at `-O2`/`-O3`, return a sign-extended `int` argument for a proven signed base case of a two-self-call `long long` or equivalent signed-64 return shape. The guard adds a compare on the slow path but leaves its frame and both recursive calls unchanged. No recurrence transform. Unsupported entry and exit effects, debug, instrumentation, protected/realigned frames and other ABIs keep the original path.
 
 - Sprint 656: fix mixed 32/64-bit integer ternary lowering on AArch32 and RV32. Determine the 64-bit common type before emitting either arm, extending a narrower operand by its source signedness and defining both words before the merge. Use the same widening for a constant condition under LTO. Regression: signed, unsigned, reversed-arm and both-wide cases in the five-ISA corpus.
