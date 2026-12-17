@@ -36,6 +36,7 @@ STRICT_AOT_FIXTURES = (
     "test/isa_qemu/97_struct_conditional_addr.c",
     "test/isa_qemu/100_struct_scalar_refusals.c",
     "test/driver/matmul_packed_kernel.c",
+    "test/driver/matmul_quad_kernel.c",
 )
 
 # (file, stage) pairs that are real, understood findings. Currently none.

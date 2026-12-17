@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 681: process four adjacent x86-64 matmul outputs with two SSE2 accumulators and one shared A broadcast per ascending reduction step. Keep existing unaligned-safe pair and scalar tails, exact operand order, separate multiply/add, and the MXCSR guard that takes the original scalar route when any exception can trap. No FMA, new ISA requirements, alignment, AArch64 or size-cap changes.
+
 - Sprint 679: lower the proven closed LP64 struct field-update loop at O2/O3 to one cursor and invariant end pointer, fixed field offsets and same-element value forwarding on x86-64, AArch64 and RV64. Preserve signed/unsigned shift behavior, store order, conditional increment and zero trips. Volatile/atomic, other indices, additional effects and instrumented modes keep ordinary lowering. No ILP32, SIMD, benchmark-source or ceiling changes.
 
 - Sprint 678: copy multiword homogeneous AArch32 struct arguments from the local object, not its first payload word interpreted as an address. Fixed VFP argument and stack placement, one-word and already-addressed sources, aggregate return conventions, and other targets are unchanged. Covers nightly ILP32 seed 20261217000 struct cases #12 and #21 in both emitters.

@@ -407,16 +407,19 @@ def check_scalar_matmul_nest(scratch):
                         if not any("%rsp" in op or "%rbp" in op for op in body)]
                 scalar = ["movsd", "movsd", "mulsd", "add", "add", "addsd", "cmp", "jne"]
                 packed = ["movsd", "shufps", "movups", "mulpd", "add", "add", "addpd", "cmp", "jne"]
+                four = ["movsd", "shufps", "movaps" if path == "raw" else "movapd",
+                        "movups", "mulpd", "movups", "mulpd",
+                        "add", "add", "addpd", "addpd", "cmp", "jne"]
                 mxc = bool(re.search(r"\bstmxcsr\s", p.stdout))
                 if p.returncode or f"<{sym}>:" not in p.stdout:
                     errors.append(f"{sym}: no disassembly")
                 elif matched and fn == "exact":
-                    if dots.count(scalar) != 1 or dots.count(packed) != 1 or not mxc:
-                        errors.append(f"{sym}: expected masked packed dot and scalar tail/fallback")
+                    if dots.count(scalar) != 1 or dots.count(packed) != 1 or dots.count(four) != 1 or not mxc:
+                        errors.append(f"{sym}: expected masked four-column dot, pair tail and scalar tail/fallback")
                 elif matched and fn == "one":
-                    if dots.count(scalar) != 1 or packed in dots or mxc:
+                    if dots.count(scalar) != 1 or packed in dots or four in dots or mxc:
                         errors.append(f"{sym}: expected scalar-only pointer nest for one column")
-                elif scalar in dots or packed in dots or mxc:
+                elif scalar in dots or packed in dots or four in dots or mxc:
                     errors.append(f"{sym}: expected generic lowering")
             check(name, not errors, "; ".join(errors))
 
@@ -543,6 +546,37 @@ def check_matmul_packed_env(scratch):
                   f"rc={p.returncode} stdout={p.stdout!r} stderr={p.stderr!r}")
 
 
+def check_matmul_quad_env(scratch):
+    if not sys.platform.startswith("linux"):
+        return  # this test uses Linux SIGFPE/SysV x86-64
+    gcc = shutil.which("gcc")
+    if not gcc:
+        check("matmul-quad-env-tools", False, "requires GCC for the independent SSE2 and signal oracle")
+        return
+    obj, asm, exe = (str(scratch / f"matmul-quad.{ext}") for ext in ("o", "s", "run"))
+    for cols in range(4, 12):
+        for level in range(4):
+            for path in ("raw", "text"):
+                name = f"matmul-quad-env-cols{cols}-{path}-O{level}"
+                define = f"-DMATMUL_COLS={cols}"
+                outfile = ["-c", "-o", obj] if path == "raw" else ["-S", "-o", asm]
+                rc, _, err = run_zerocc([f"-O{level}", define, *outfile, src("matmul_quad_kernel.c")])
+                if not rc and path == "text":
+                    p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                    rc, err = p.returncode, p.stderr
+                if not rc:
+                    p = subprocess.run([gcc, "-O2", "-ffp-contract=off", "-no-pie", define,
+                                        src("matmul_quad_env.c"), obj, "-o", exe],
+                                       capture_output=True, text=True, timeout=30)
+                    rc, err = p.returncode, p.stderr
+                if rc:
+                    check(name, False, f"compile/link rc={rc} err={err!r}")
+                    continue
+                p = subprocess.run([exe], capture_output=True, text=True, timeout=30)
+                check(name, p.returncode == 0 and p.stdout == "four-column matmul environment ok\n",
+                      f"rc={p.returncode} stdout={p.stdout!r} stderr={p.stderr!r}")
+
+
 def check_struct_conditional_addr(scratch):
     fixture = os.path.join(ROOT, "test", "isa_qemu", "97_struct_conditional_addr.c")
     obj, asm = str(scratch / "struct-addr.o"), str(scratch / "struct-addr.s")
@@ -640,6 +674,7 @@ def main():
         check_aarch64_matmul(scratch)
         check_aarch64_call_stage(scratch)
         check_matmul_packed_env(scratch)
+        check_matmul_quad_env(scratch)
         check_struct_conditional_addr(scratch)
         check_lp64_cross_struct_addr(scratch)
         source = scratch / "response.c"

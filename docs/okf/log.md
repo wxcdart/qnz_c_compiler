@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 681 four x86 matmul columns
+- Share the A broadcast and loop control between two ordered SSE2 output pairs, retaining the pair and scalar tails and the MXCSR scalar route. The driver checks 4–11 columns through both emitters, including exact output bits, FP flags and the SIGFPE store cutoff for each column.
+
 ## 2026-12-17: Sprint 679 LP64 scalar struct update loop
 - Prove the loop and layout before selecting shared scalar cursor lowering. Only the proven loop enables the late fixed-field address fold. Regression checks preserve signed and wrapping forms, zero trips, and declined neighbors.
 
