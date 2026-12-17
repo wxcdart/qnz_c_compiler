@@ -20,7 +20,7 @@ target=$(basename "$2")
 cp "$repo/tools/toolchain/install.sh" "$stage/tools/toolchain/"
 cp "$repo/tools/verify/installed_neon_gate.py" "$stage/tools/verify/"
 cp "$repo"/test/neon_qemu/*.c "$stage/test/neon_qemu/"
-cp "$repo/test/sysroot/hello_stdio.c" "$stage/test/sysroot/"
+cp "$repo/test/sysroot/hello_stdio.c" "$repo/test/sysroot/math_smoke.c" "$stage/test/sysroot/"
 chmod -R a+rX "$stage"
 chmod 755 "$stage"
 

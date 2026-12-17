@@ -1,8 +1,20 @@
 #!/usr/bin/env python3
-"""Install a checksummed tarball and test its AArch64 NEON path, without a toolchain."""
+"""Install checksummed tarballs and test the no-GCC consumer paths.
+
+Sprint 652 adds bundled musl math coverage to the installed-package
+gate: a math-only smoke against the x86-64 native artifact's bundled
+sysroot and the AArch64 companion, both linked by ZeroCC's own linker
+with an empty PATH, plus a declared-vs-defined coverage matrix for
+math.h/complex.h/fenv.h in each shipped sysroot.  The GNU cross-link
+interop gate is separate; a green GNU run never stands in for this
+path.  AArch64 long-double libm calls are a recorded exclusion (the
+internal value model is double-width, musl expects binary128).
+"""
 import argparse
 import hashlib
 import os
+import re
+import struct
 from pathlib import Path
 import shutil
 import subprocess
@@ -30,6 +42,77 @@ def checked_archive(path):
     if expected != actual:
         raise RuntimeError(f"Checksum mismatch: {path.name}")
     return checksum
+
+
+def archive_defined_symbols(path):
+    """Defined global/weak symbols in an ar archive of ELF64 objects.
+
+    Pure Python: the clean consumer has no nm/binutils, by design.
+    """
+    data = path.read_bytes()
+    if not data.startswith(b"!<arch>\n"):
+        raise RuntimeError(f"Not an ar archive: {path}")
+    symbols = set()
+    pos = 8
+    while pos + 60 <= len(data):
+        header = data[pos:pos + 60]
+        try:
+            size = int(header[48:58].decode("ascii").strip() or "0")
+        except ValueError:
+            break
+        body = data[pos + 60:pos + 60 + size]
+        pos += 60 + size + (size & 1)
+        if len(body) < 64 or body[:4] != b"\x7fELF" or body[4] != 2 or body[5] != 1:
+            continue
+        shoff, = struct.unpack_from("<Q", body, 0x28)
+        shentsize, shnum, shstrndx = struct.unpack_from("<HHH", body, 0x3A)
+        sections = []
+        for i in range(shnum):
+            off = shoff + i * shentsize
+            if off + 64 > len(body):
+                break
+            sections.append(struct.unpack_from("<IIQQQQIIQQ", body, off))
+        for sh in sections:
+            if sh[1] != 2:  # SHT_SYMTAB
+                continue
+            link = sh[6]
+            if link >= len(sections):
+                continue
+            strtab = body[sections[link][4]:sections[link][4] + sections[link][5]]
+            for off in range(sh[4], sh[4] + sh[5] - 23, 24):
+                name_off, info, _other, shndx = struct.unpack_from("<IBBH", body, off)
+                if shndx == 0 or info >> 4 not in (1, 2):  # defined GLOBAL/WEAK
+                    continue
+                end = strtab.find(b"\0", name_off)
+                if 0 <= name_off < end:
+                    symbols.add(strtab[name_off:end].decode("ascii", "replace"))
+    return symbols
+
+
+def declared_functions(header):
+    text = header.read_text(errors="replace")
+    if header.name == "math.h":
+        return set(re.findall(r"^(?:double|float|long double)\s+([A-Za-z_]\w*)\s*\(",
+                              text, re.M))
+    return set(re.findall(r"^[\w ]+?\b([A-Za-z_]\w*)\s*\([^;]*\);", text, re.M))
+
+
+def math_coverage_matrix(target, sysroot):
+    """Print declared-vs-defined counts; return failure count."""
+    defined = archive_defined_symbols(sysroot / "lib/libc.a")
+    failures = 0
+    for name in ("math.h", "complex.h", "fenv.h"):
+        declared = declared_functions(sysroot / "include" / name)
+        missing = sorted(declared - defined)
+        print(f"coverage {target} {name}: {len(declared) - len(missing)}/{len(declared)} "
+              f"declared symbols defined in musl libc.a")
+        if missing:
+            print(f"FAIL coverage {target} {name} missing: {', '.join(missing)}")
+            failures += 1
+    if target == "aarch64":
+        print("coverage aarch64 long-double libm calls: excluded "
+              "(double-width internal model vs musl binary128 ABI)")
+    return failures
 
 
 def check(tarball, sysroot_tarball, work):
@@ -76,7 +159,46 @@ def check(tarball, sysroot_tarball, work):
     if not (sysroot / "COPYRIGHT.musl").is_file():
         raise RuntimeError("Target sysroot musl COPYRIGHT notice missing")
 
-    failures = 0
+    native_sysroot = prefix / "sysroot/x86_64"
+    for relative in ("include/math.h", "include/errno.h", "lib/libc.a",
+                     "lib/crt1.o", "lib/libzerort.a"):
+        if not (native_sysroot / relative).is_file():
+            raise RuntimeError(f"Bundled x86-64 sysroot is missing {relative}")
+    if (native_sysroot / "lib/libm.a").read_bytes() != b"!<arch>\n":
+        raise RuntimeError("Bundled x86-64 libm.a must be an empty compatibility archive")
+
+    failures = math_coverage_matrix("x86_64", native_sysroot)
+    failures += math_coverage_matrix("aarch64", sysroot)
+
+    # Math-only smoke on each shipped target: installed compiler, empty
+    # PATH, own linker, musl libc.a as the math provider (-lm resolves
+    # to the empty compatibility archive).
+    math_fixture = ROOT / "test/sysroot/math_smoke.c"
+    math_cases = [
+        ("x86_64", ["--bundled-sysroot"], None, "math-smoke: all ok (64 checks)"),
+        ("aarch64", ["--target", "aarch64", f"--sysroot={sysroot}"], qemu,
+         "math-smoke: all ok (58 checks)"),
+    ]
+    math_total = 0
+    for target, flags, runner, expected in math_cases:
+        for opt in range(4):
+            math_total += 1
+            label = f"math_smoke {target} -O{opt}"
+            exe = work / f"math-{target}-O{opt}"
+            try:
+                log = run([prefix / "bin/zerocc", "-v", f"-O{opt}"] + flags +
+                          [math_fixture, "-lm", "-o", exe], env=env, cwd=work)
+                if OWN_LINKER not in log or "Linking with system linker" in log:
+                    raise RuntimeError(f"Not linked through ZeroCC's own linker:\n{log}")
+                output = run(([runner, exe] if runner else [exe]), env=env, cwd=work)
+                if output.strip() != expected:
+                    raise RuntimeError(f"Unexpected math output:\n{output}")
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                print(f"FAIL {label}: {exc}")
+                failures += 1
+            else:
+                print(f"ok   {label} (installed ZeroCC, bundled musl math, own linker, empty PATH)")
+
     # NEON's integer-only output cannot catch ABI errors in binary128 helpers
     # used by musl's floating vfprintf. Keep a formatted-float regression.
     cases = [(fixture, None) for fixture in fixtures]
@@ -100,8 +222,9 @@ def check(tarball, sysroot_tarball, work):
                 failures += 1
             else:
                 print(f"ok   {label} (installed ZeroCC, separate musl, own linker, empty PATH)")
-    total = len(cases) * 4
-    print(f"installed_neon_gate: {total - failures}/{total} passed")
+    total = len(cases) * 4 + math_total
+    print(f"installed_neon_gate: {total - failures}/{total} passed "
+          f"(incl. {math_total} bundled musl math runs)")
     return 1 if failures else 0
 
 

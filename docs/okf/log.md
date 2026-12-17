@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-16T21:51:18Z
+timestamp: 2026-12-17T03:32:50Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3150,3 +3150,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-16 — Updated `ir-text-format.md`
 - Sprint 644: M2 Python frontend retarget to zir (full v0 subset, str handles, InOut slots, checker ahead, CPython/C/zir parity gate 54/54)
 - Sprint 646 vectorizer residuals: 8+16 mixes, mixed strided/gather, FP width mixes (double-lane compute), scalable splats (OP_SVE_DUP, opcodes 523->524), triple-nest collapse, narrow-store remainder clone via fresh clone temp renaming; collapse outer-init/<= miscompiles and x86/AArch64 hadd zero-extension fixed. Regression test/isa_qemu/85_vec_residuals.c.
+
+## 2026-12-17 — Updated `build-and-verification.md`
+- Sprint 652 bundled musl math coverage: installed-artifact math smoke and coverage matrix, sysroot math/errno header precedence

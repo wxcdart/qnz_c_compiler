@@ -238,7 +238,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
 	test-project-diff test-project-runs \
-	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon test-release-math doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -678,6 +678,11 @@ test-release-neon: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a sysroot-aarch64
 		sh tools/toolchain/package_aarch64_sysroot.sh neon-test "$$out" "$(BUILD_DIR)"; \
 		python3 tools/verify/installed_neon_gate.py "$$out/zerocc-neon-test-linux-x86_64.tar.gz" \
 			"$$out/zerocc-neon-test-linux-aarch64-sysroot.tar.gz"
+
+# Bundled musl math coverage (Sprint 652): same installed-artifact gate;
+# it now also runs the math-only smoke and coverage matrix for the
+# x86-64 native and AArch64 companion sysroots.  GNU interop is separate.
+test-release-math: test-release-neon
 
 # Contributor environment doctor (task 7.7).
 doctor:

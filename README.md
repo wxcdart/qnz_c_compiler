@@ -139,6 +139,7 @@ make sysroot-aarch64    # Build the pinned AArch64 musl sysroot (cross GCC, prod
 make test-neon-qemu     # NEON on QEMU with bundled musl and the built-in linker
 make test-neon-qemu-gnu # Separate GNU cross-link NEON interop check
 make test-release-neon  # Package, install and test NEON with an empty compiler PATH
+make test-release-math  # Same installed artifacts: bundled musl math smoke + coverage matrix
 make test-sve-qemu      # SVE execution gate (hardware predicate path, VL 128/256/512 under qemu-user)
 make test-rvv-qemu      # RVV execution gate under qemu-riscv64 (VLEN 128/256/512)
 make test-dlfcn-isa     # Cross-ISA dynamic loading gate (all ISAs under QEMU)
@@ -149,7 +150,7 @@ make test-self-host-ownlink # Own-linker 3-stage self-hosting fixed-point bootst
 make asan               # ASan+UBSan build of the compiler itself (run after core-pipeline changes)
 ```
 
-For AArch64 hosted cross-compilation from the x86-64 Linux release, extract the separately checksummed, version-matched AArch64 sysroot and run `zerocc --target aarch64 --sysroot=/path/to/extracted/sysroot input.c -o output`. The native tarball does not carry the target sysroot. The companion uses musl `libc.a` for math and includes no `libgcc.a`.
+For AArch64 hosted cross-compilation from the x86-64 Linux release, extract the separately checksummed, version-matched AArch64 sysroot and run `zerocc --target aarch64 --sysroot=/path/to/extracted/sysroot input.c -o output`. The native tarball does not carry the target sysroot. The companion uses musl `libc.a` for math (`libm.a` is an empty compatibility archive) and includes no `libgcc.a`. Sprint 652 gates bundled musl math coverage on both shipped artifacts: a math-only smoke through the own linker with an empty PATH, plus a declared-vs-defined matrix for `math.h`/`complex.h`/`fenv.h` (183/183, 66/66, 11/11 on x86-64 and AArch64). AArch64 long-double libm calls are excluded (double-width internal model vs musl binary128 ABI); the GNU cross-link check remains separate.
 
 **Rules of thumb:** `make test` builds its test binaries with host `gcc`, so it does *not* exercise zerocc's optimizer or codegen — verify parser/IR/ABI changes directly with `./build/bin/zerocc` in both AOT and JIT modes, and run `make test-opt` after any optimizer change. Never rebuild `build/bin/zerocc` while a long gate is running. See [`AGENTS.md`](AGENTS.md) and [`docs/okf/build-and-verification.md`](docs/okf/build-and-verification.md).
 

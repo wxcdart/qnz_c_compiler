@@ -64,10 +64,16 @@ claimed in `IN-FLIGHT.md`.
   619) with a signature row and registry entry where hosted;
   changing an existing opcode's meaning is a breaking change, adding
   one is not. `zir` versioning is major-reject / minor-additive.
-- **zero_rt libm held**: a full libm for `zero_rt` was decided in
-  principle and audited (vendored musl favored), then explicitly
-  held. It resumes only on a maintainer pick, and the accuracy bar
-  (correctly-rounded versus bounded-ulp) is still undecided.
+- **Bundled musl math coverage**: the shipped no-GCC path already
+  uses musl as the math library (`libc.a`; `libm.a` is an empty
+  compatibility archive) with ZeroCC's own linker, verified for the
+  installed AArch64 package. This is tracked as coverage of the
+  bundled artifacts, not a `zero_rt` libm build. Sprint 652 adds a
+  math-only smoke against the installed x86-64 and AArch64 artifacts
+  and a declared-vs-defined coverage matrix; GNU interop stays a
+  separate check and never stands in for the no-GCC consumer path.
+  AArch64 long-double libm calls remain excluded (double-width
+  internal model vs musl binary128 ABI).
 - **32-bit targets parked**: AArch32/RV32 stay as they are as long as
   work there does not hurt the 64-bit targets; known 32-bit residuals
   are fixed opportunistically when a gate exposes them, not as a
@@ -91,8 +97,9 @@ claimed in `IN-FLIGHT.md`.
   are structurally validated, and the foreign loader executes both
   image kinds on a Linux host; native execution on Windows and
   macOS hardware/CI is still unverified.
-- **zero_rt libm**: held (see Decisions); resuming needs the
-  accuracy-bar decision first.
+- **AArch64 long-double external ABI**: convert the double-width
+  internal model to/from musl binary128 at external call boundaries
+  so long-double libm calls join the bundled coverage matrix.
 - **Vectorizer residuals**: refused shapes recorded in the OKF
   bundle; each is its own scoped tranche if picked.
 - **Hermetic toolchain stream 7** below: partly done; remaining
