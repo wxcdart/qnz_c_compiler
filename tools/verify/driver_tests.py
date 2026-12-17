@@ -577,6 +577,34 @@ def check_struct_conditional_addr(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_lp64_cross_struct_addr(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "97_struct_conditional_addr.c")
+    asm = scratch / "struct-addr-lp64.s"
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("san", ["-O2", "-fsanitize=undefined"], False), ("debug", ["-O2", "-g"], False)]
+    for target in ("aarch64", "riscv64"):
+        for label, flags, matched in modes:
+            name = f"struct-addr-{target}-{label}"
+            rc, _, err = run_zerocc(["--target", target, *flags, "-S", fixture, "-o", str(asm)])
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            text = asm.read_text()
+            errors = []
+            for fn, arith in (("signed", True), ("unsigned", False), ("neighbor", False), ("two_arms", False)):
+                sym = f"struct_{fn}"
+                body = re.search(rf"(?ms)^{sym}:\n(.*?)(?=^\s*\.globl\s|\Z)", text)
+                shift = ("asr" if arith else "lsr") if target == "aarch64" else ("srai?" if arith else "srli?")
+                if not body or not re.search(rf"\b{shift}\s", body[1]):
+                    errors.append(f"{sym}: no body or expected shift {shift}")
+                    continue
+                muls = len(re.findall(r"(?m)^\s*mul\s", body[1]))
+                same_element = matched and fn in ("signed", "unsigned")
+                if (same_element and muls != 1) or (not same_element and muls < 2):
+                    errors.append(f"{sym}: address multiplies={muls}, expected {'one' if same_element else 'at least two'}")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -599,6 +627,7 @@ def main():
         check_aarch64_call_stage(scratch)
         check_matmul_packed_env(scratch)
         check_struct_conditional_addr(scratch)
+        check_lp64_cross_struct_addr(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"

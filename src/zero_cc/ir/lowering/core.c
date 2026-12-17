@@ -1595,7 +1595,7 @@ void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_m
 
     /* Dump optimized IR before the allocation-only input isolation. */
     if (getenv("ZC_DUMP_IR_OPT")) ir_dump(c, stderr);
-    opt_reuse_x86_struct_element_addr(c);
+    opt_reuse_struct_element_addr(c);
     opt_fmul_isolate_single_use_loads(c);
     /* 2. Compute live ranges and allocate registers on optimized IR */
     LiveRangeAnalyzer lra;

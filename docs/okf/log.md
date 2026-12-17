@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 677 share AArch64 and RV64 struct element addresses
+- Reuse the existing private-base, unchanged-index and closed conditional proof for both target backends. Allow only the exact RV64 spill/forwarded copy pair, preserving field order, type widths, and declined neighbors.
+
 ## 2026-12-17: Sprint 676 align raw AArch64 call staging
 - Reserve the aligned outgoing stack area before saving any ABI slots, and make parallel register moves via a separate aligned snapshot block. Keep 8-byte stack argument spacing and the GNU path unchanged.
 

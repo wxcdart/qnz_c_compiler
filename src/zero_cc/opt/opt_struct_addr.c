@@ -1,5 +1,5 @@
-/* PASS: struct_addr, Sprint 659/672 late scalar element address reuse.
- * REQUIRES: x86-64 O2/O3, five exact private-base chains in one loop block;
+/* PASS: struct_addr, Sprints 659/672/677 late scalar element address reuse.
+ * REQUIRES: x86-64, AArch64 or RV64 O2/O3; five exact private-base chains in one loop block;
  *           extend into its conditional arm only when the diamond and index
  *           stability prove that the same address reaches that arm.
  * PRESERVES: memory access widths/order, scalar arithmetic and control flow.
@@ -110,10 +110,10 @@ static bool struct_addr_chain(ZeroCCCompiler *c, size_t at, size_t end, int64_t 
 }
 
 /* There are no interposed control edges or flag readers. OP_JE at the
- * end of this block tests its explicit operand and sets fresh flags in
- * both x86 emitters. No memory operation is moved or removed. */
+ * end of this block tests its explicit operand on all enabled targets.
+ * No field memory operation is moved or removed. */
 static bool struct_addr_body(ZeroCCCompiler *c, const ZeroCCBlock *body, int64_t off,
-                             StructAddrChain chains[STRUCT_ADDR_CHAINS], size_t *first_use) {
+                             StructAddrChain chains[STRUCT_ADDR_CHAINS], size_t first_uses[2]) {
     size_t n = 0;
     if (body->end <= body->start || ir_get(c, body->end - 1)->op != OP_JE) return false;
     for (size_t i = body->start; i < body->end - 1; ++i) {
@@ -141,10 +141,25 @@ static bool struct_addr_body(ZeroCCCompiler *c, const ZeroCCBlock *body, int64_t
         if (!dead_or_nop(x->op) && x->temp_dest == index) return false;
     }
     size_t first_add = chains[0].add;
-    if (cfg_temp_reaching_use_count(c, first_add, ir_get(c, first_add)->temp_dest,
-                                    first_use, NULL) != 1 || *first_use >= body->end) return false;
-    const Instr *use = ir_get(c, *first_use);
-    return use->op == OP_MOV_MEM && use->temp_src1 == ir_get(c, first_add)->temp_dest;
+    uint32_t addr = ir_get(c, first_add)->temp_dest;
+    int uses = cfg_temp_reaching_use_count(c, first_add, addr, &first_uses[0], NULL);
+    first_uses[1] = SIZE_MAX;
+    if (uses < 1 || uses > 2 || first_uses[0] >= body->end) return false;
+    const Instr *use = ir_get(c, first_uses[0]);
+    if (use->op != OP_MOV_MEM || use->temp_src1 != addr) return false;
+    if (uses == 1) return true;
+    /* RV64 can forward the just-stored address into the following MOV_REG.
+     * Admit exactly these two same-block reads of the first ADD, and keep
+     * the slot store and the forwarded copy. Reject every other extra use. */
+    if (c->tgt.isa != ISA_RISCV64) return false;
+    size_t next = first_uses[0] + 1;
+    while (next < body->end && dead_or_nop(ir_get(c, next)->op)) ++next;
+    if (next == body->end) return false;
+    const Instr *copy = ir_get(c, next);
+    if (copy->op != OP_MOV_REG || copy->temp_src1 != addr || copy->temp_src2 != TEMP_NONE)
+        return false;
+    first_uses[1] = next;
+    return true;
 }
 
 /* The only route into the conditional ID arm is the nonzero edge of
@@ -205,8 +220,9 @@ static void struct_addr_share(ZeroCCCompiler *c, const StructAddrChain *p, uint3
     ir_get(c, p->stride)->op = ir_get(c, p->mul)->op = OP_DEAD;
 }
 
-size_t opt_reuse_x86_struct_element_addr(ZeroCCCompiler *c) {
-    if (!c || c->tgt.isa != ISA_X86_64 || c->opts.opt_level < OPT_LEVEL_O2 ||
+size_t opt_reuse_struct_element_addr(ZeroCCCompiler *c) {
+    if (!c || (c->tgt.isa != ISA_X86_64 && c->tgt.isa != ISA_AARCH64 && c->tgt.isa != ISA_RISCV64) ||
+        c->opts.opt_level < OPT_LEVEL_O2 ||
         c->is_win64_abi || c->dwarf.enabled || c->opts.profile_generate ||
         c->opts.sanitize_address || c->opts.sanitize_overflow || c->opts.sanitize_null ||
         c->opts.sanitize_ptr_overflow || c->opts.sanitize_vla_bound || c->opts.sanitize_bool ||
@@ -223,14 +239,15 @@ size_t opt_reuse_x86_struct_element_addr(ZeroCCCompiler *c) {
         if (!body->reachable || body->pred_count != 1 || body->preds[0] != h ||
             !head->reachable || head->succ_count != 2 || head->end != body->start || body->succ_count != 2) continue;
         StructAddrChain chains[STRUCT_ADDR_CHAINS];
-        size_t first;
-        if (!struct_addr_body(c, body, off, chains, &first)) continue;
+        size_t first_uses[2];
+        if (!struct_addr_body(c, body, off, chains, first_uses)) continue;
         StructAddrChain tail;
         bool share_tail = struct_addr_if_arm(c, cfg, bb, off, &chains[STRUCT_ADDR_CHAINS - 1], &tail);
         uint32_t saved = (uint32_t)zc_alloc_temp(c);
         zc_temp_tag_set(c, saved, ZC_TAG_PTR);
         ir_get(c, chains[0].add)->temp_dest = saved;
-        ir_get(c, first)->temp_src1 = saved;
+        ir_get(c, first_uses[0])->temp_src1 = saved;
+        if (first_uses[1] != SIZE_MAX) ir_get(c, first_uses[1])->temp_src1 = saved;
         for (size_t k = 1; k < STRUCT_ADDR_CHAINS; ++k) struct_addr_share(c, &chains[k], saved);
         if (share_tail) struct_addr_share(c, &tail, saved);
         cfg_invalidate(c);

@@ -9,7 +9,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 671 | Develop lead | Leading-dimension row vectorization: inner loops over `a[i][j]` / `i*LD+j` with row stride LD different from the inner trip vectorize unit-stride in the inner counter (invariant row-base address classification in the vectorizer, regression in isa_qemu); no collapse flattening across row gaps. Excludes Sprint 670 scalar matmul nest and column/strided shapes. Long-accumulator widening-reduction probe reported separately, bugs-first if confirmed. | `15175d2c7` | Investigating | Independent of 670; overnight queue push-on-green |
-| Runtime | 677 | Instinct runtime lane | AArch64/RV64 O2/O3 private stride-24 struct element address reuse with closed conditional tail proof; no x86/32-bit changes, cap edits or claim of native runtime speed. | `4a183eb9` | Implementing | Phase 3 after 675 and bugs-first 676 |
 
 Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after Sprint 667 (`302cd2013`, hash64).
 

@@ -5,6 +5,6 @@
 
 typedef struct ZeroCCCompiler ZeroCCCompiler;
 
-size_t opt_reuse_x86_struct_element_addr(ZeroCCCompiler *c);
+size_t opt_reuse_struct_element_addr(ZeroCCCompiler *c);
 
 #endif

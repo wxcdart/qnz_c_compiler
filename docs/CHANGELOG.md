@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 677: AArch64 and RV64 O2/O3 share the private stride-24 struct element address through the closed loop body and proven same-index conditional update. Accept only the exact RV64 spill-and-forward first-use pair when present. Keep all signed/unsigned arithmetic, field accesses, guards and fallback shapes. No x86 or 32-bit output or size-ceiling changes.
+
 - Sprint 676: raw AArch64 call staging keeps SP 16-byte aligned at every argument access. Allocate outgoing ABI slots as one aligned block, keep their 8-byte spacing, and snapshot register arguments in a separate aligned area before loading ABI registers. This prevents SIGBUS with stack alignment checks enabled. GNU assembly, other ISAs and general push/pop behavior are unchanged.
 
 - Sprint 675: AArch64 O2/O3 uses two independent binary64 NEON lanes for adjacent output columns in the proven closed matmul nest. Structured element loads/stores preserve double alignment; the last odd column stays scalar. Read FPCR once and use the full scalar nest for trap-enabled or alternative FP modes. Preserve ascending multiply/add (no FMA), FP controls and sticky status. No other target or ceiling changes.
