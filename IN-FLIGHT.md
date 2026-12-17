@@ -9,6 +9,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
+| Runtime | 682 | Instinct runtime lane | AArch64 O2/O3 four-column NEON matmul tile, existing loads/stores and FP operations, exact FPCR fallback and pair/odd tails; no FMA, new opcode, cap, or other-target change. | `cc566820` | Implementing | Queue item 2 after 681, independent of Develop 680 |
 
 Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after Sprint 667 (`302cd2013`, hash64).
 
