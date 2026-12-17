@@ -1086,8 +1086,8 @@ static void aarch32_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst,
 
 static void aarch32_emit_cmp_imm_asm(ZeroCCCompiler *c, int src1, int64_t imm, FILE *out) {
     const char *s = BE(c)->core.get_hw_reg_name(src1);
-    if (imm >= 0) fprintf(out, "\tcmp\t%s, #%lld\n", s, (long long)imm);
-    else fprintf(out, "\tcmn\t%s, #%lld\n", s, (long long)-imm);
+    if (aarch32_cmp_uses_cmn(imm)) fprintf(out, "\tcmn\t%s, #%lld\n", s, (long long)-imm);
+    else fprintf(out, "\tcmp\t%s, #%u\n", s, (uint32_t)imm);
 }
 
 void aarch32_init_asm_emission(ZeroCCISABackend *be) {

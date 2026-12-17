@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-16: Sprint 651 AArch32 signed minimum compare
+- Select the same direct CMP in raw and GNU assembly for `INT32_MIN`. Ordinary negative immediates still use CMN. Execution regression exercises a specialized constant-bound branch.
+
 ## 2026-12-16: Sprint 649 scalar matmul A scaled load
 - Join the existing dot-product and counted-loop proofs to use one scale-eight A load, leaving the original chain as the fallback. Both raw and text paths select the same address.
 

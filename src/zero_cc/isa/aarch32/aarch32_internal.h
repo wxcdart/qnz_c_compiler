@@ -3,6 +3,7 @@
 /* Shared declarations for the AArch32 raw (machine-code) emitter files:
  * aarch32.c, aarch32_fp64.c and aarch32_syscall_trap.c. Private to src/zero_cc/isa. */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include "zero_cc/isa/isa_backend.h"
@@ -277,5 +278,11 @@ void aarch32_emit_xor(ZeroCCCompiler *c, int dst, int src1, int src2);
 void aarch32_emit_and(ZeroCCCompiler *c, int dst, int src1, int src2);
 size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset);
 void aarch32_emit_cmp(ZeroCCCompiler *c, int src1, int src2);
+
+static inline bool aarch32_cmp_uses_cmn(int64_t imm) {
+    /* INT32_MIN is directly encodable for CMP. Its negation has the
+     * same 32-bit pattern, but CMN sets a different signed overflow flag. */
+    return imm < 0 && imm != INT32_MIN;
+}
 
 #endif

@@ -431,11 +431,11 @@ static void aarch32_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst,
 }
 
 static void aarch32_emit_cmp_imm(ZeroCCCompiler *c, int src1, int64_t imm) {
+    const bool cmn = aarch32_cmp_uses_cmn(imm);
     uint32_t enc = 0;
-    aarch32_modified_imm((uint32_t)(imm >= 0 ? imm : -imm), &enc);
-    /* cmp rn, #-k == cmn rn, #k */
+    aarch32_modified_imm((uint32_t)(cmn ? -imm : imm), &enc);
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM |
-                   ARM_OPCODE(imm >= 0 ? ARM_OP_CMP : ARM_OP_CMN) |
+                   ARM_OPCODE(cmn ? ARM_OP_CMN : ARM_OP_CMP) |
                    ARM_S_BIT | ARM_RN(src1) | enc);
 }
 

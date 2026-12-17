@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 651: AArch32 raw and GNU assembly now compare directly against the encodable `INT32_MIN` immediate. Using `cmn` with the negated immediate gave different signed overflow flags and could enter a zero-trip loop. Other immediates and targets are unchanged. Add a standard five-ISA signed-bound regression.
+
 - Sprint 649: fold the scalar matmul A address into one x86-64 scale-eight `movsd` at `-O2`/`-O3`, only in the closed two-load dot product with Sprint 648 proof for the same counter. The address chain must have sole reaching uses, the removed flags must be dead, and the allocated base, counter and result must already fit. Keep B, branches, FP order and other targets unchanged.
 
 - Sprint 648: on x86-64 at `-O2`/`-O3`, prove an int counted loop (zero init, step one, constant bound below `INT32_MAX`, no other counter writes) keeps its counter in range, then drop the redundant sign-extensions and move chain: the fused compare and the increment use the 64-bit counter directly. Branch shape, addresses, loads, register allocation and FP order are unchanged; any unproven shape, unfused compare or spilled counter keeps the original code. `test/unit/x86_counter_cleanup_test.c` covers the proof edges and fallbacks.
