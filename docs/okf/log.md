@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 685 compact the closed x86 scalar copy loop
+
+Retain explicit forward overlap behavior and signed-count entry guard. Strength-reduce scaled addresses from the same index and use dword-only multiply/add when the proven loop stores the result without other consumers.
+
 ## 2026-12-17: Sprint 684 pair AArch64 struct loads only
 
 Use the existing field-displacement proof to combine the adjacent x/y loads in one non-writeback AArch64 LDP. Retain exact stores and arithmetic; verify signed and wrapping unsigned data with hardware alignment checks and 8-byte-only alignment.

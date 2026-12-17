@@ -34,13 +34,15 @@
 #include "zero_cc/ir/lowering/x86_fib_loop.h"
 #include "zero_cc/ir/lowering/x86_scalar_reduce.h"
 #include "zero_cc/ir/lowering/struct_scalar_loop.h"
+#include "zero_cc/ir/lowering/x86_scalar_copy.h"
 #include "zero_cc/ir/lowering/x86_hash_mix.h"
 #include "zero_cc/ir/lowering/x86_threeway_cmp.h"
 #include "zero_cc/ir/lowering/matmul_nest.h"
 #include "zero_cc/ir/lowering/late_branch_tests.h"
 
 static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn,
-                            const ISACallingConvention *orig_conv, bool struct_loop);
+                            const ISACallingConvention *orig_conv, bool struct_loop,
+                            bool scalar_copy);
 
 /* =========================================================================
  * Sprint 37: static-local mirror
@@ -688,7 +690,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (a32_group_mode) can_promote_params = false;
     bool struct_loop_unsigned = false;
     bool struct_loop = struct_loop_match(c, arena, root, lowering_fn, is_ms_fn, &struct_loop_unsigned);
-    if (can_promote_params || struct_loop) {
+    bool scalar_copy = x86_copy_match(c, arena, root, lowering_fn, is_ms_fn);
+    if (can_promote_params || struct_loop || scalar_copy) {
         c->loc.stack_frame = 0;
         ZeroCCFunction *fn = lowering_fn;
         int int_idx = 0;
@@ -1530,6 +1533,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
     /* Lower AST to IR (instruction selection). */
     if (struct_loop) struct_loop_emit(c, struct_loop_unsigned);
+    else if (scalar_copy) x86_copy_emit(c);
     else if (!x86_lower_fib_loop(c, arena, root, lowering_fn, is_ms_fn) &&
         !x86_lower_scalar_reduce(c, arena, root, lowering_fn, is_ms_fn) &&
         !x86_lower_unsigned_mix(c, arena, root, lowering_fn, is_ms_fn) &&
@@ -1587,12 +1591,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
         ir_emit_load(c, VREG_0, BE(c)->fp_reg, -slot);
     }
-    emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, struct_loop); }
+    emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, struct_loop, scalar_copy); }
 void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn, const ISACallingConvention *orig_conv) {
-    emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, false);
+    emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, false, false);
 }
 static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn,
-                            const ISACallingConvention *orig_conv, bool struct_loop) {
+                            const ISACallingConvention *orig_conv, bool struct_loop,
+                            bool scalar_copy) {
     ZeroCCFunction *lowering_fn = current_fn_idx < c->syms.function_count ? &c->syms.functions[current_fn_idx] : NULL; /* Sprint 151 (plan item 9): temp-ID renumbering by liveness.
      * If lowering churned near the 64k limit, compact before optimization. */
     if (!opt_temp_renumber(c, lowering_fn ? lowering_fn->name : "<anon>")) {
@@ -2108,6 +2113,7 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
 
     opt_finalize_x86_scaled_memory(c);
     opt_finalize_x86_loop_counters(c);
+    if (scalar_copy) x86_copy_finalize(c);
     int32_t recursive_base_bound = 0;
     bool recursive_base = x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound);
     if (c->asm_st.emit) {

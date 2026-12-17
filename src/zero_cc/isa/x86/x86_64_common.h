@@ -17,6 +17,12 @@
 #define X86_RBP 5
 #define X86_R11 11
 
+/* Private late emission mark for the closed scalar copy's in-place low
+ * dword MUL and ADD $1. Not an IR width/type or a serialized operand. */
+#define X86_COPY_LOW32 (-685)
+void x86_emit_copy_low32(ZeroCCCompiler *c, int dst, int src, bool mul);
+void x86_emit_copy_low32_asm(int dst, int src, bool mul, FILE *out);
+
 const ISACallingConvention *x86_64_get_win64_conv(void);
 const ISACallingConvention *x86_64_get_sysv_conv(void);
 void x86_emit_rol64_imm(ZeroCCCompiler *c, int dst, int src, unsigned count);

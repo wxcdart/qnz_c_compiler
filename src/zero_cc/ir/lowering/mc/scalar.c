@@ -98,6 +98,10 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_ADD:
+                if (c->tgt.isa == ISA_X86_64 && instr->imm == X86_COPY_LOW32) {
+                    x86_emit_copy_low32(c, phys_dst, 0, false);
+                    break;
+                }
                 if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_alu_imm) {
                     BE(c)->core.emit_alu_imm(c, instr->op, phys_dst, phys_src1, instr->imm64);
                     break;
@@ -342,7 +346,9 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
 
             case OP_MUL:
-                BE(c)->core.emit_mul(c, phys_dst, phys_src1, phys_src2);
+                if (c->tgt.isa == ISA_X86_64 && instr->imm == X86_COPY_LOW32)
+                    x86_emit_copy_low32(c, phys_dst, phys_src2, true);
+                else BE(c)->core.emit_mul(c, phys_dst, phys_src1, phys_src2);
                 break;
 
             case OP_DIV:

@@ -843,3 +843,22 @@ void x86_emit_movl_indexed(ZeroCCCompiler *c, int reg, int base, int index, bool
     me_emit_u8(c, 0x80 | ((index & 7) << 3) | (base & 7));
     if (mod) me_emit_u8(c, 0);
 }
+
+void x86_emit_copy_low32(ZeroCCCompiler *c, int dst, int src, bool mul) {
+    if (mul) {
+        x86_rex(c, 0, (dst >> 3) & 1, 0, (src >> 3) & 1);
+        me_emit_u8(c, 0x0f);
+        me_emit_u8(c, 0xaf);
+        x86_modrm(c, 3, dst, src);
+    } else {
+        x86_rex(c, 0, 0, 0, (dst >> 3) & 1);
+        me_emit_u8(c, 0x83);
+        x86_modrm(c, 3, 0, dst);
+        me_emit_u8(c, 1);
+    }
+}
+
+void x86_emit_copy_low32_asm(int dst, int src, bool mul, FILE *out) {
+    if (mul) fprintf(out, "\timull\t%%%s,%%%s\n", x86_reg32_name(src), x86_reg32_name(dst));
+    else fprintf(out, "\taddl\t$1,%%%s\n", x86_reg32_name(dst));
+}

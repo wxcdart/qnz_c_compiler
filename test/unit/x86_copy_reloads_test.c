@@ -1,4 +1,4 @@
-/* Sprint 658: check the compiler-produced x86-64 text, not just the matcher. */
+/* Check register-only hot output from the closed x86-64 scalar copy loop. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,13 +37,17 @@ static int check(const char *name, const char *src, int level, bool expected) {
     }
     fclose(c->asm_st.out);
     c->asm_st.out = NULL;
-    bool found = asm_text && strstr(asm_text, "movq\t%rdi,%r9") &&
-                 strstr(asm_text, "movq\t%rsi,%r8") &&
-                 strstr(asm_text, "movslq\t%edx,%rax") &&
-                 strstr(asm_text, "movslq\t%ecx,%rcx") &&
-                 strstr(asm_text, "cmpq\t%rax, %rsi") &&
-                 strstr(asm_text, "imulq\t%rcx,%rbx") &&
-                 strstr(asm_text, "(%r8,%rdi,4)") && strstr(asm_text, "(%r9,%rbx,4)");
+    /* Prologue/epilogue may save registers. No frame access or redundant
+     * parameter copies can interrupt this complete hot-loop sequence. */
+    static const char loop[] =
+        "\tmovl\t(%rsi,%r9,4),%r15d\n"
+        "\timull\t%r8d,%r15d\n"
+        "\taddl\t$1,%r15d\n"
+        "\tmovl\t%r15d,(%rdi,%r9,4)\n"
+        "\taddq\t$1,%r9\n"
+        "\tcmpq\t%rdx, %r9\n"
+        "\tjl\t.L";
+    bool found = asm_text && strstr(asm_text, "movslq\t%edx,%rdx\n") && strstr(asm_text, loop);
     int ok = len && !c->diag.had_error && found == expected;
     printf("%s %s\n", ok ? "ok" : "FAIL", name);
     free(asm_text);

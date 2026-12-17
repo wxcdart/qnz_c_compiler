@@ -116,15 +116,14 @@ static void emit_cmp_regs_asm(ZeroCCCompiler *c, int phys_reg1, int phys_reg2, F
     }
 }
 
-/* =========================================================================
- * Core Emission Functions - Delegate to Backend
- * ========================================================================= */
-
 static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, size_t idx, size_t func_idx,
                                       int phys_dst, int phys_src1, int phys_src2,
                                       int g128_dhi, int g128_s1hi, int g128_s2hi,
                                       int g64_dhi, int g64_s1hi, int g64_s2hi, FILE *out) {
     if (zc_lp64_emit_field(c, instr, phys_dst, phys_src1, phys_src2, out)) return;
+    if (c->tgt.isa == ISA_X86_64 && instr->imm == X86_COPY_LOW32 &&
+        (instr->op == OP_MUL || instr->op == OP_ADD))
+        return x86_emit_copy_low32_asm(phys_dst, phys_src2, instr->op == OP_MUL, out);
     switch (instr->op) {
         /* Trap (__builtin_trap / __builtin_unreachable) */
         case OP_TRAP:

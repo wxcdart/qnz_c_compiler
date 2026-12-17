@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 685: compact the proven closed x86-64 SysV scalar copy/scale loop at O2/O3. Use one index, scaled dword loads and stores, dword multiply/add and one backedge; keep the original access order for overlapping ranges. Other shapes, targets and instrumented code retain their prior paths.
+
 - Sprint 684: emit one non-writeback AArch64 LDP for the existing adjacent x/y reads in the proven closed LP64 struct-update loop at O2/O3. Require two distinct mapped GPRs and the original 8-byte element alignment. Stores, arithmetic, fallbacks and the other targets are unchanged.
 
 - Sprint 683: omit a redundant full-width reload of a compiler-owned spill when an immediately preceding scalar AOT instruction stored the same temporary from the same scratch register into the same directly encodable slot. Keep the store and the register assignment. Limited to uninstrumented x86-64 SysV, AArch64 and RV64 O2/O3, with no ordinary-memory, control-flow, paired/wide register or ABI changes.

@@ -671,6 +671,65 @@ def check_lp64_cross_struct_addr(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_x86_scalar_copy(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "102_scalar_copy_overlap.c")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("x86-scalar-copy-tools", False, "requires gcc and GNU objdump")
+        return
+    asm, obj, exe = scratch / "copy.s", scratch / "copy.o", scratch / "copy"
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("san", ["-O2", "-fsanitize=undefined"], False),
+              ("frame", ["-O2", "-fno-omit-frame-pointer"], False),
+              ("debug", ["-O2", "-g"], False)]
+    # One scaled dword load, multiply/add/store in that order, then the
+    # same index advances and the one signed backedge returns to the load.
+    hot = re.compile(r"mov\s+\(%r\w+,(%r\w+),4\),(%e\w+|%r\d+d)\n"
+                     r"imul\s+(?:%e\w+|%r\d+d),\2\nadd\s+\$0x1,\2\n"
+                     r"mov\s+\2,\(%r\w+,\1,4\)\nadd\s+\$0x1,\1\n"
+                     r"cmp\s+%r\w+,\1\njl\s+([0-9a-f]+)\b")
+    for label, flags, enabled in modes:
+        for path in ("raw", "text"):
+            name = f"x86-scalar-copy-{path}-{label}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            env = {**os.environ, "ZC_RAW_AOT": "1", "ZC_VERIFY_IR_MODE": "aot"}
+            p = subprocess.run([BIN, "--target", "x86-64", *flags, "-fverify-ir", *args],
+                               env=env, capture_output=True, text=True, timeout=60)
+            if path == "text" and p.returncode == 0:
+                if label == "debug":
+                    # Check debug GNU emission directly: the preexisting
+                    # debug .file/.loc formatting is not accepted by gas.
+                    text = asm.read_text()
+                    ok = all(f"scalar_copy_{s}:" in text for s in ("s", "u", "neighbor", "volatile", "ms"))
+                    check(name, ok and "\timull\t" not in text, "debug text took the compact path")
+                    continue
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+            if p.returncode:
+                check(name, False, p.stderr[:1200])
+                continue
+            errors = []
+            for suffix in ("s", "u", "neighbor", "volatile", "ms"):
+                sym = f"scalar_copy_{suffix}"
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={sym}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                ins = re.findall(r"(?m)^\s*([0-9a-f]+):\s+([^\n]+)", p.stdout)
+                ops = "\n".join(op for _, op in ins)
+                hits = [m for m in hot.finditer(ops) if
+                        int(m[3], 16) == int(ins[ops.count("\n", 0, m.start())][0], 16)]
+                if p.returncode or not ins or len(hits) != int(enabled and suffix in ("s", "u")):
+                    errors.append(f"{sym}: unexpected loop shape")
+            if enabled:
+                p = subprocess.run([gcc, "-no-pie", obj, "-o", exe], capture_output=True, text=True, timeout=30)
+                if p.returncode:
+                    errors.append(p.stderr)
+                else:
+                    p = run_exe(exe)
+                    expected = "scalar copy: 9430 defined signed, 11830 unsigned whole buffers\n"
+                    if p.returncode or p.stdout != expected:
+                        errors.append(f"oracle rc={p.returncode} stdout={p.stdout!r} stderr={p.stderr!r}")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -694,6 +753,7 @@ def main():
         check_matmul_packed_env(scratch)
         check_matmul_quad_env(scratch)
         check_struct_conditional_addr(scratch)
+        check_x86_scalar_copy(scratch)
         check_lp64_cross_struct_addr(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
