@@ -1912,7 +1912,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "static inline __m512i _mm512_popcnt_epi64(__m512i __a) { __v8di __x = (__v8di)__a; __v8di __r; for (int i = 0; i < 8; i++) __r[i] = __builtin_popcountll((unsigned long long)__x[i]); return (__m512i)__r; }\n"
             "static inline __m512i _mm512_mask_popcnt_epi64(__m512i __s, __mmask8 __k, __m512i __a) { __v8di __r = (__v8di)_mm512_popcnt_epi64(__a), __o = (__v8di)__s; for (int i = 0; i < 8; i++) if (!((__k >> i) & 1)) __r[i] = __o[i]; return (__m512i)__r; }\n"
             "static inline __m512i _mm512_maskz_popcnt_epi64(__mmask8 __k, __m512i __a) { __v8di __r = (__v8di)_mm512_popcnt_epi64(__a); for (int i = 0; i < 8; i++) if (!((__k >> i) & 1)) __r[i] = 0; return (__m512i)__r; }\n"
-            "#endif\n"
+            "#endif\n" "#if defined(__AVX512IFMA__)\n" "static inline __m512i _mm512_madd52lo_epu64(__m512i __acc, __m512i __a, __m512i __b) { return __builtin_zerocc_v512_madd52lo(__acc, __a, __b); }\n" "#endif\n"
             "#if defined(__AVX512VNNI__)\n"
             "static inline __m512i _mm512_dpbusd_epi32(__m512i __s, __m512i __a, __m512i __b) { return __builtin_zerocc_v512_dpbusd(__s, __a, __b); }\n"
             "static inline __m512i _mm512_mask_dpbusd_epi32(__m512i __s, __mmask16 __k, __m512i __a, __m512i __b) { return __builtin_zerocc_v512_mask_dpbusd(__s, __k, __a, __b); }\n"

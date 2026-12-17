@@ -803,6 +803,7 @@ typedef enum {
     OP_V128_LOAD_WIDEN,  /* Sprint 619: load 4 narrow ints (imm=stride, imm64=esz|sign<<8), extend to dword lanes */
     OP_V128_STORE_NARROW,/* Sprint 619: store low bytes of 4 dword lanes (imm=stride, imm64=esz) */
     OP_SVE_DUP,        /* Sprint 646: sve broadcast scalar to all lanes (imm=esz code, imm64=1 fp source) */
+    OP_V512_MADD52LO,  /* Sprint 661: AVX-512IFMA vpmadd52luq, dest is accumulator */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -1101,7 +1102,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_V512_CVTW2PH: case OP_V512_CVTPH2W: case OP_V512_CVTTPH2W: case OP_V512_MAXPH: case OP_V512_MINPH: case OP_V512_DIVPH:
         case OP_V512_MULPH: case OP_V512_SUBPH: case OP_V512_ADDPH: case OP_V512_CVTNE2PS2BF16: case OP_V512_CVTNEPS2BF16: case OP_V512_DPBF16PS:
         case OP_V512_COMPRESSW: case OP_V512_COMPRESSB: case OP_V512_PERMI2B: case OP_V512_PERMT2B: case OP_V512_EXPANDW: case OP_V512_EXPANDB:
-        case OP_V512_MULTISHIFTQB: case OP_V512_PERMB: case OP_V512_DPWSSDS: case OP_V512_DPWSSD: case OP_V512_DPBUSDS: case OP_V512_DPBUSD:
+        case OP_V512_MULTISHIFTQB: case OP_V512_PERMB: case OP_V512_DPWSSDS: case OP_V512_DPWSSD: case OP_V512_DPBUSDS: case OP_V512_MADD52LO: case OP_V512_DPBUSD:
         case OP_V512_POPCNTQ: case OP_V512_POPCNTD: case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ: case OP_V512_EXPANDD: case OP_V512_EXPANDQ:
         case OP_V512_COMPRESSD: case OP_V512_COMPRESSQ: case OP_V512_GATHERDPS: case OP_V512_SCATTERDPS: case OP_V512_PGATHERDD: case OP_V512_PSCATTERDD:
         case OP_V512_GATHERQPD: case OP_V512_SCATTERQPD: case OP_V512_PGATHERQQ: case OP_V512_PSCATTERQQ: case OP_V512_BROADCASTSS: case OP_V512_BROADCASTSD:

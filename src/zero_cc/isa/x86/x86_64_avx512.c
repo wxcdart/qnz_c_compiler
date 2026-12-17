@@ -833,6 +833,11 @@ void x86_emit_v512_dpbusd(ZeroCCCompiler *c, int dst, int src1, int src2, int ma
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x50);
 }
 
+void x86_emit_v512_madd52lo(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
+    (void)mask_mode;
+    x86_emit_v512_int_binop(c, dst, src1, src2, 0, 2, 1, 1, 0xB4);
+}
+
 void x86_emit_v512_psrlvd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x45);
 }

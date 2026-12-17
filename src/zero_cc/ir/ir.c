@@ -715,6 +715,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_V512_DPWSSD:
             case OP_V512_DPBUSDS:
             case OP_V512_DPBUSD:
+            case OP_V512_MADD52LO:
                 fprintf(f, "%s zmm%u, zmm%u, zmm%u%s", ir_opcode_name(instr->op), instr->temp_dest, instr->temp_src1, instr->temp_src2, instr->cond == 2 ? "{k1}{z}" : (instr->cond == 1 ? "{k1}" : ""));
                 break;
             case OP_V512_CONFLICTD: case OP_V512_CONFLICTQ:

@@ -326,6 +326,7 @@ int zc_mc_emit_avx512(ZeroCCCompiler *c, MCEmitCtx *m) {
             LOWER_V512_BINOP(OP_V512_DPWSSD, v512_dpwssd)
             LOWER_V512_BINOP(OP_V512_DPBUSDS, v512_dpbusds)
             LOWER_V512_BINOP(OP_V512_DPBUSD, v512_dpbusd)
+            LOWER_V512_BINOP(OP_V512_MADD52LO, v512_madd52lo)
 #undef LOWER_V512_BINOP
 
 #define LOWER_V512_UNOP(OPCODE, FN) \

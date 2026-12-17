@@ -72,6 +72,10 @@ def main():
     for pn in names:
         P = PROFILES[pn]
         for t in tests:
+            # IFMA is exercised by the dedicated hardware/encoding gate;
+            # the pinned SDE profiles here do not opt into this fixture.
+            if t.name == "avx512_ifma52_test.c":
+                skipped += 1; continue
             src = t.read_text(errors="ignore")
             need = {f for f in ("avx512bf16", "avx512fp16") if f in src}
             if need - P["has"]:

@@ -1967,8 +1967,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         LOWER_V512_ASM(OP_V512_DPWSSD, v512_dpwssd)
         LOWER_V512_ASM(OP_V512_DPBUSDS, v512_dpbusds)
         LOWER_V512_ASM(OP_V512_DPBUSD, v512_dpbusd)
+        LOWER_V512_ASM(OP_V512_MADD52LO, v512_madd52lo)
 #undef LOWER_V512_ASM
-
 #define LOWER_V512_UNOP_ASM(OPCODE, FN) \
         case OPCODE: \
             if ((BE(c)->avx512 && BE(c)->avx512->emit_##FN##_asm)) { \

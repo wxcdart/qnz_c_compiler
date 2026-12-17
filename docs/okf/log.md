@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 661 AVX-512 IFMA low-half intrinsic
+- Added the opt-in unmasked 512-bit low-half multiply-accumulate, with an appended internal IR opcode, paired EVEX emitters, and a native eight-lane oracle. No masked, high-half, or VL APIs.
+
 ## 2026-12-17: Sprint 660 physical scalar member load widths
 - Plain narrow integer member reads now load their actual storage width before the existing value extension. Keep the bit-field and other special cases; admit the corrected 32-bit load in the existing x86 struct address reuse shape without removing or moving a memory operation.
 

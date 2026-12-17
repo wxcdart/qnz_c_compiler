@@ -97,6 +97,13 @@ def have_avx512_bf16():
     return " avx512_bf16" in flags or " avx512bf16" in flags
 
 
+def have_avx512_ifma():
+    try:
+        return "avx512ifma" in Path("/proc/cpuinfo").read_text().split()
+    except OSError:
+        return False
+
+
 def host_cpu_summary():
     """One line naming the host CPU model and its avx512 flags, so a hardware-exec failure on CI says which runner CPU it hit."""
     try:
@@ -159,10 +166,12 @@ def main():
     hw = have_avx512_hw()
     fp16 = have_avx512_fp16()
     bf16 = have_avx512_bf16()
+    ifma = have_avx512_ifma()
     fp16_tests = {t.name for t in tests
                   if "avx512fp16" in t.read_text(encoding="utf-8", errors="ignore")}
     bf16_tests = {t.name for t in tests
                   if "avx512bf16" in t.read_text(encoding="utf-8", errors="ignore")}
+    ifma_tests = {t.name for t in tests if t.name == "avx512_ifma52_test.c"}
     fails, total, all_mn = 0, 0, set()
     print(f"AVX-512 gate: {len(tests)} tests x {len(a.levels)} levels | "
           f"hardware exec: {'yes' if hw else 'skipped (no AVX-512 host; TCG lacks it)'}")
@@ -172,15 +181,18 @@ def main():
     if hw and not bf16 and bf16_tests:
         print(f"  note: host lacks AVX512-BF16; hardware exec skipped for "
               f"{sorted(bf16_tests)} (encoding checks still run)")
+    if hw and not ifma and ifma_tests:
+        print("  note: host lacks AVX512-IFMA; IFMA execution skipped (encoding checks still run)")
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         for t in tests:
+            fixture_flags = ["-mavx512ifma"] if t.name in ifma_tests else []
             for lv in a.levels:
                 total += 1
                 tag = f"{t.name} -O{lv}"
                 raw, s, txt = td / "raw.o", td / "t.s", td / "txt.o"
-                r1 = run([str(ZEROC), f"-O{lv}", *FLAGS, "-c", str(t), "-o", str(raw)])
-                r2 = run([str(ZEROC), f"-O{lv}", *FLAGS, "-S", str(t), "-o", str(s)])
+                r1 = run([str(ZEROC), f"-O{lv}", *FLAGS, *fixture_flags, "-c", str(t), "-o", str(raw)])
+                r2 = run([str(ZEROC), f"-O{lv}", *FLAGS, *fixture_flags, "-S", str(t), "-o", str(s)])
                 if r1.returncode or r2.returncode:
                     print(f"  FAIL {tag}: zerocc rc raw={r1.returncode} text={r2.returncode} "
                           f"{(r1.stderr or r2.stderr)[:160]}")
@@ -205,7 +217,12 @@ def main():
                           f"text={lb[d] if d < len(lb) else '<end>'!r}; {len(la)} vs {len(lb)} lines)")
                     fails += 1
                     continue
-                if hw and (fp16 or t.name not in fp16_tests) and (bf16 or t.name not in bf16_tests):
+                if t.name in ifma_tests and "vpmadd52luq" not in mn:
+                    print(f"  FAIL {tag}: vpmadd52luq did not reach the emitted object")
+                    fails += 1
+                    continue
+                if (hw and (fp16 or t.name not in fp16_tests) and (bf16 or t.name not in bf16_tests)
+                        and (ifma or t.name not in ifma_tests)):
                     exe, ref = td / "z.exe", td / "g.exe"
                     # zerocc's own link step emits a PE32+ image on Linux, which
                     # cannot run natively: link the ELF object with the host gcc.
@@ -221,18 +238,23 @@ def main():
                     # (rc -4) while the zerocc binary runs fine.
                     ref_flags = [f for f in GCC_FLAGS
                                  if (fp16 or f != "-mavx512fp16") and (bf16 or f != "-mavx512bf16")]
-                    rc_ref = run(["gcc-15", "-O2", *ref_flags, "-static", str(t), "-o", str(ref)])
+                    rc_ref = run(["gcc-15", "-O2", *ref_flags, *fixture_flags, "-static", str(t), "-o", str(ref)])
                     if rc_ref.returncode:
                         print(f"  FAIL {tag}: gcc reference build failed: {rc_ref.stderr[:200]}")
                         fails += 1
                         continue
                     ra, rb = run([str(exe)]), run([str(ref)])
+                    if t.name in ifma_tests and (rb.returncode, rb.stdout.strip()) != (0, "ifma52lo: 8 lanes ok"):
+                        print(f"  FAIL {tag}: IFMA scalar oracle failed under GCC")
+                        fails += 1
+                        continue
                     if (ra.returncode, ra.stdout) != (rb.returncode, rb.stdout):
                         print(f"  FAIL {tag}: exec diff rc {ra.returncode} vs {rb.returncode}")
                         fails += 1
                         continue
                 print(f"  ok   {tag} ({len(la)} EVEX insns)")
-    missing = sorted(REQUIRED_MNEMONICS - all_mn)
+    required = {"vpmadd52luq"} if len(tests) == 1 and ifma_tests else REQUIRED_MNEMONICS
+    missing = sorted(required - all_mn)
     if missing:
         print(f"  FAIL coverage: required mnemonics never emitted: {missing}")
         fails += 1

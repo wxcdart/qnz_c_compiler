@@ -126,6 +126,7 @@ static const ZcAvx512Ext zc_avx512_exts[] = {
     {"vnni", "__AVX512VNNI__", 1}, {"vpopcntdq", "__AVX512VPOPCNTDQ__", 2},
     {"vbmi", "__AVX512VBMI__", 4}, {"vbmi2", "__AVX512VBMI2__", 8},
     {"bf16", "__AVX512BF16__", 16}, {"fp16", "__AVX512FP16__", 32},
+    {"ifma", "__AVX512IFMA__", 64},
 };
 
 static int zc_parse_avx512_ext_flag(const char *arg, CompileOptions *opts) {

@@ -82,6 +82,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 {"dpwssd", OP_V512_DPWSSD, 3, 0},
                 {"dpbusds", OP_V512_DPBUSDS, 3, 0},
                 {"dpbusd", OP_V512_DPBUSD, 3, 0},
+                {"madd52lo", OP_V512_MADD52LO, 3, 0},
                 {"popcntq", OP_V512_POPCNTQ, 1, 0},
                 {"popcntd", OP_V512_POPCNTD, 1, 0},
             };
@@ -104,6 +105,7 @@ bool zc_simd_lower_avx512(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             for (size_t k = 0; k < sizeof(hwops512) / sizeof(hwops512[0]); k++) {
                 if (strcmp(hw_name, hwops512[k].suffix) != 0) continue;
                 if (!zc_simd_has_hw512(c)) return false;
+                if (hwops512[k].vop == OP_V512_MADD52LO && (hw_mask || hw_maskz || hw_rnd)) return false;
                 int nin = hwops512[k].nin;
                 /* arg order: plain (a[,b]); mask_ (src,k,a[,b]); maskz_ (a[,b],k) */
                 ASTRef refs[4] = {arg0_ref, arg1_ref, arg2_ref, arg3_ref};

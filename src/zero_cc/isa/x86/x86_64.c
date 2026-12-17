@@ -587,7 +587,6 @@ static ZeroCCBackendSIMD256 x86_64_simd256 = {
     .emit_v256_por_asm = x86_emit_v256_por_asm,
     .emit_v256_pxor_asm = x86_emit_v256_pxor_asm,
 };
-
 /* avx512 capability group for x86_64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */
 static ZeroCCBackendAVX512 x86_64_avx512 = {
     .emit_v512_load = x86_emit_v512_load,
@@ -706,6 +705,7 @@ static ZeroCCBackendAVX512 x86_64_avx512 = {
     .emit_v512_dpwssd = x86_emit_v512_dpwssd,
     .emit_v512_dpbusds = x86_emit_v512_dpbusds,
     .emit_v512_dpbusd = x86_emit_v512_dpbusd,
+    .emit_v512_madd52lo = x86_emit_v512_madd52lo,
     .emit_v512_psrlvd = x86_emit_v512_psrlvd,
     .emit_v512_psravd = x86_emit_v512_psravd,
     .emit_v512_psllvq = x86_emit_v512_psllvq,
@@ -823,6 +823,7 @@ static ZeroCCBackendAVX512 x86_64_avx512 = {
     .emit_v512_dpwssd_asm = x86_emit_v512_dpwssd_asm,
     .emit_v512_dpbusds_asm = x86_emit_v512_dpbusds_asm,
     .emit_v512_dpbusd_asm = x86_emit_v512_dpbusd_asm,
+    .emit_v512_madd52lo_asm = x86_emit_v512_madd52lo_asm,
     .emit_v512_psrlvd_asm = x86_emit_v512_psrlvd_asm,
     .emit_v512_psravd_asm = x86_emit_v512_psravd_asm,
     .emit_v512_psllvq_asm = x86_emit_v512_psllvq_asm,
@@ -911,7 +912,6 @@ static ZeroCCBackendAVX512 x86_64_avx512 = {
     .emit_vl_mask_store_asm = x86_emit_vl_mask_store_asm,
     .emit_vl_bcast_arith_asm = x86_emit_vl_bcast_arith_asm,
 };
-
 /* rvv capability group for x86_64_backend (NULL-able: absent capability leaves the backend's pointer NULL) */
 static ZeroCCBackendRVV x86_64_rvv = {
     .emit_vshufps_asm = x86_emit_vshufps_asm,

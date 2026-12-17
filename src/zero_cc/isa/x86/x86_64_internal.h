@@ -133,6 +133,7 @@ void x86_emit_v512_dpwssds(ZeroCCCompiler *c, int dst, int src1, int src2, int m
 void x86_emit_v512_dpwssd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_dpbusds(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_dpbusd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+void x86_emit_v512_madd52lo(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_psrlvd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_psravd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_psllvq(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);

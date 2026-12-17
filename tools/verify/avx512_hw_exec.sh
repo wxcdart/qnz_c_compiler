@@ -23,8 +23,15 @@ for src in test/jit/avx512_*.c; do
     if grep -q avx512bf16 "$src" && ! grep -qw avx512_bf16 /proc/cpuinfo; then
         echo "skip $n (host has no AVX512-BF16)"; continue
     fi
+    ifma_flag=
+    if [ "$n" = avx512_ifma52_test ]; then
+        if ! grep -qw avx512ifma /proc/cpuinfo; then
+            echo "skip $n (host has no AVX512-IFMA)"; continue
+        fi
+        ifma_flag=-mavx512ifma
+    fi
     for O in -O0 -O2; do
-        if ! "$ZC" -mavx512f -mavx512dq -mavx512bw -mavx512vl -mavx512cd -mavx512vnni -mavx512vpopcntdq -mavx512vbmi -mavx512vbmi2 -mavx512bf16 -mavx512fp16 $O -c "$src" -o "$T/$n.o" ||
+        if ! "$ZC" -mavx512f -mavx512dq -mavx512bw -mavx512vl -mavx512cd -mavx512vnni -mavx512vpopcntdq -mavx512vbmi -mavx512vbmi2 -mavx512bf16 -mavx512fp16 $ifma_flag $O -c "$src" -o "$T/$n.o" ||
            ! gcc -static "$T/$n.o" -o "$T/$n" -lm; then
             echo "FAIL build $n $O"; fail=1; continue
         fi

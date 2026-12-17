@@ -570,6 +570,10 @@ void x86_emit_v512_dpbusds_asm(ZeroCCCompiler *c, int dst, int src1, int src2, i
 void x86_emit_v512_dpbusd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpdpbusd", dst, src1, src2, mask_mode, out);
 }
+void x86_emit_v512_madd52lo_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
+    (void)mask_mode;
+    x86_emit_v512_int_binop_asm(c, "vpmadd52luq", dst, src1, src2, 0, out);
+}
 void x86_emit_v512_psrlvd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpsrlvd", dst, src1, src2, mask_mode, out);
 }

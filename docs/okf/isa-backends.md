@@ -840,6 +840,10 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
   - Built into both `zero_rt_riscv32.a` and `zero_rt_baremetal_rv32.a`.
 - **Verification**: 2,512 test vectors covering basic arithmetic, edge cases (subnormals, NaNs, infinities, zeroes), conversions, and comparisons; executed natively and under `qemu-riscv32-static`.
 
+### AVX-512 IFMA low-half (Sprint 661)
+
+`-mavx512ifma` enables `__AVX512IFMA__` and the unmasked 512-bit low-half `_mm512_madd52lo_epu64`. Its accumulator is read and written, with a 52-bit masked product added modulo 2^64. The raw and GNU text twins both emit `vpmadd52luq`; high-half, mask and VL forms stay out of this tranche. The IFMA fixture checks all eight lanes and only runs instructions on a host with IFMA.
+
 ### AVX-512 Verification Gate & Coverage Extensions (Sprint 277, Sprint 278)
 
 - **Verification Gate (`tools/verify/avx512_diff.py` / `make test-avx512`)**: QEMU TCG does not implement AVX-512 and the dev host lacks it. `make test-avx512` diffs the `objdump -d` of the raw EVEX object against the GNU-as assembly of the `-S` output (EVEX-bearing lines only), rejects `(bad)` decodes, and enforces a mnemonic coverage floor across 72 required mnemonics. On a host with real `avx512f` it also runs and diffs against `gcc-15 -O2`.
