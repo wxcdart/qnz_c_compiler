@@ -7,12 +7,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
-| Runtime | 682 | Instinct runtime lane | AArch64 O2/O3 four-column NEON matmul tile, existing loads/stores and FP operations, exact FPCR fallback and pair/odd tails; no FMA, new opcode, cap, or other-target change. | `cc566820` | Validating | Queue item 2 after 681, independent of Develop 680 |
-
-Runtime-queue reference: Sprint 681 (`cc566820`, four-column x86-64 matmul) landed after Sprint 679 (`ca960c98`, LP64 struct update). Sprint 682 is the next runtime claim.
 
 <details>
-<summary>Landed history (56 rows)</summary>
+<summary>Landed history (57 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -72,5 +69,6 @@ Runtime-queue reference: Sprint 681 (`cc566820`, four-column x86-64 matmul) land
 | Runtime | 678 | Instinct runtime lane | Fix AArch32 by-value homogeneous double aggregate call/return lowering exposed by nightly ILP32 seed 20261217000 (#12/#21), with GCC ABI and raw/GNU proof. No other ISA or optimizer changes. | `5aedb169` | Landed as `30024cb95bfc2c3fbcccd409800005239409ddf9` | Bugs first, before any new struct optimization |
 | Runtime | 679 | Instinct runtime lane | Closed LP64 struct field update loop at O2/O3: guarded scalar cursor and invariant bound, constant field offsets and same-element value forwarding on x86-64, AArch64 and RV64. Refuse alias uncertainty, volatile/atomic effects, calls, escapes and nonclosed control flow; no ILP32 or SIMD changes. | `30024cb9` | Landed as `ca960c98a6433a8d5ba374f7773c657af47a5b24` | After the 678 ABI bug fix |
 | Runtime | 681 | Instinct runtime lane | Guarded x86-64 four-column matmul using two SSE2 accumulators, unaligned-safe accesses and pair/odd tails; preserve the MXCSR trap-ordered scalar route. No FMA, new ISA, alignment, cap or other-target changes. | `faf18a09` | Landed as `cc5668200a3d46c16d703cb2f34c64151c687a58` | Queue item 1 after 679; independent of Develop 680 |
+| Runtime | 682 | Instinct runtime lane | AArch64 O2/O3 four-column NEON matmul tile, existing loads/stores and FP operations, exact FPCR fallback and pair/odd tails; no FMA, new opcode, cap, or other-target change. | `cc566820` | Landed as `b7512f8fdc78f85bc8215d1c40f203e60419e873` | Queue item 2 after 681, independent of Develop 680 |
 
 </details>
