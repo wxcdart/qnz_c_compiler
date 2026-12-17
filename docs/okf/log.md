@@ -17,6 +17,9 @@ status: active
 ## 2026-12-16: Sprint 658 scalar copy invariant arguments
 - Kept four proven private copy_loop arguments in caller-saved registers after the existing closed copy/counter match. Both scaled element operations, arithmetic widths and control flow remain intact.
 
+## 2026-12-17: Sprint 654 runperf ceiling follow-up
+- Accept the measured 9-byte `fib_calls` text growth of the recursive base-case fast path. Only this x86-64 `-O2` CI ceiling changes (314 to 323); checksum checks, other ceilings and the historical baseline remain intact.
+
 ## 2026-12-16: Sprint 654 recursive scalar base case
 - Added a proven frameless early return for the signed base edge of a narrow two-self-call shape on x86-64 SysV. The framed slow path, call structure and other targets are unchanged.
 

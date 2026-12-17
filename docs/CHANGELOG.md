@@ -6,6 +6,8 @@
 
 - Sprint 654: before the x86-64 SysV frame at `-O2`/`-O3`, return a sign-extended `int` argument for a proven signed base case of a two-self-call `long long` or equivalent signed-64 return shape. The guard adds a compare on the slow path but leaves its frame and both recursive calls unchanged. No recurrence transform. Unsupported entry and exit effects, debug, instrumentation, protected/realigned frames and other ABIs keep the original path.
 
+- Sprint 654 follow-up: raise only the x86-64 `-O2` CI `fib_calls` text ceiling from 314 to the measured 323 bytes for the recursive fast path. All checksum checks, other ceilings and the historical comparison baseline remain unchanged.
+
 - Sprint 656: fix mixed 32/64-bit integer ternary lowering on AArch32 and RV32. Determine the 64-bit common type before emitting either arm, extending a narrower operand by its source signedness and defining both words before the merge. Use the same widening for a constant condition under LTO. Regression: signed, unsigned, reversed-arm and both-wide cases in the five-ISA corpus.
 
 - Sprint 655: remove the duplicated `__floatunsitf` definition from the RV32 (`SQ_RV32_REF`) soft-quad reference exports in `zero_rt/core/soft_quad.c`. The identical second definition made every riscv32 sysroot link that pulled `soft_quad.o` fail with a multiple-definition error (`make test-sysroot` 16/17); the remaining definition is unchanged, as are the LP64 exports.

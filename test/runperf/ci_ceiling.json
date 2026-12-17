@@ -4,7 +4,7 @@
   "isa": "x86-64",
   "text": {
     "copy_loop": 862,
-    "fib_calls": 314,
+    "fib_calls": 323,
     "hash64": 319,
     "matmul": 1238,
     "qsort_cmp": 870,
