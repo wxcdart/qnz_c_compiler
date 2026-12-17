@@ -1,6 +1,6 @@
 # In-flight work
 
-Fetch `origin/main` before claiming or updating work. This file is the shared snapshot at that commit. Publish the claim before editing code, through the maintainer or an authorized fast-forward update. If Git rejects the push, refetch and recheck numbers and scope before retrying. Update the row when scope, status, or queue position changes; on landing, record the commit if another sprint depends on it, otherwise remove the row.
+Fetch `origin/main` before claiming or updating work. This file is the shared snapshot at that commit. Publish the claim before editing code, through the maintainer or an authorized fast-forward update. If Git rejects the push, refetch and recheck numbers and scope before retrying. Update the row when scope, status, or queue position changes, including when work moves to validation. On landing, move the row into the collapsed landed history and record the product commit SHA in the same push or an immediate board-only fast-forward.
 
 **Transition:** Unused sprints 522–539 are reserved for the `develop` agent until that crew has rebased onto the version with this registry and switched to claiming here. Keep its already-used sprint numbers; never reuse them. The maintainer coordinates claims out of band until the switch.
 
@@ -11,10 +11,10 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
 | Runtime | 682 | Instinct runtime lane | AArch64 O2/O3 four-column NEON matmul tile, existing loads/stores and FP operations, exact FPCR fallback and pair/odd tails; no FMA, new opcode, cap, or other-target change. | `cc566820` | Implementing | Queue item 2 after 681, independent of Develop 680 |
 
-Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after Sprint 667 (`302cd2013`, hash64).
+Runtime-queue reference: Sprint 681 (`cc566820`, four-column x86-64 matmul) landed after Sprint 679 (`ca960c98`, LP64 struct update). Sprint 682 is the next runtime claim.
 
 <details>
-<summary>Landed reference (53 prior rows)</summary>
+<summary>Landed history (56 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -71,5 +71,8 @@ Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after
 | Cross verification | 626 | QEMU smoke lead | Before the raw-vs-GCC and cross raw-vs-text QEMU sweeps compare any cases, run an independently assembled, freestanding Linux guest for each selected ISA through the exact emulator and CPU environment used by that sweep. Require the expected stdout marker and exit zero; treat build/startup/timeout/wrong-output failures as a harness error before any matches, skips, or baseline writes. Add regressions for identical launch failures and legitimate nonzero guest results. Preserve existing corpus, opt-outs, baselines, native x86 emitter mode, and compiler/runtime behavior. | `c0fb8688` | Landed as `d5b56970a` | Independent of RV32 text relocations |
 | Native linker | 632 | Static PIE startup lead | For no-runtime static PIE, skip the startup relocation loop when the relocation table is empty. Preserve final RX protection and the non-empty path. Add regressions for both paths. | `f184176f` | Landed as `c703631c2` | Before the 64-bit performance tranche; independent of Develop 631 |
 | x86-64 optimizer | 653 | Scalar copy_loop counter lead | At O2/O3 prove zero init, signed-32 top bound, one step at the sole backedge, no other writes or side entry in the existing scalar copy loop. Remove only its header and latch counter-width round trips; preserve memory, arithmetic, parameters and branches. Require raw/text parity, runtime zero/negative/overlap and paired compiler improvement. | `61613243` | Landed as `0a532ea91` | After Sprint 650; independent of Develop 652 |
+| Runtime | 678 | Instinct runtime lane | Fix AArch32 by-value homogeneous double aggregate call/return lowering exposed by nightly ILP32 seed 20261217000 (#12/#21), with GCC ABI and raw/GNU proof. No other ISA or optimizer changes. | `5aedb169` | Landed as `30024cb95bfc2c3fbcccd409800005239409ddf9` | Bugs first, before any new struct optimization |
+| Runtime | 679 | Instinct runtime lane | Closed LP64 struct field update loop at O2/O3: guarded scalar cursor and invariant bound, constant field offsets and same-element value forwarding on x86-64, AArch64 and RV64. Refuse alias uncertainty, volatile/atomic effects, calls, escapes and nonclosed control flow; no ILP32 or SIMD changes. | `30024cb9` | Landed as `ca960c98a6433a8d5ba374f7773c657af47a5b24` | After the 678 ABI bug fix |
+| Runtime | 681 | Instinct runtime lane | Guarded x86-64 four-column matmul using two SSE2 accumulators, unaligned-safe accesses and pair/odd tails; preserve the MXCSR trap-ordered scalar route. No FMA, new ISA, alignment, cap or other-target changes. | `faf18a09` | Landed as `cc5668200a3d46c16d703cb2f34c64151c687a58` | Queue item 1 after 679; independent of Develop 680 |
 
 </details>
