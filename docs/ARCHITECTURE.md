@@ -35,7 +35,7 @@ Outside src: `zero_rt/` (runtime library), `test/` (tests by category),
 
 ## 3. Optimizer pass order
 
-The closed scalar matrix-multiply producer uses ordinary pointer, scalar floating-point, and branch IR for the entire proven nest. It takes no alternate arithmetic or packed-lane path.
+The closed matrix-multiply producer uses ordinary pointer and branch IR for the proven nest. The x86 two-column path uses SSE2 packed multiply/add with a live exception-mask check, unaligned accesses, and a shared scalar dot for odd tails or an unmasked exception environment.
 
 The last branch-shape pass runs after register allocation. `late_branch_tests.h` preserves the ordinary compare/branch fusion and lets x86 branch directly on an already loaded byte when the intermediate boolean has no other use.
 

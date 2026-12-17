@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-17T16:59:40Z
+timestamp: 2026-12-17T17:20:09Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -291,6 +291,10 @@ At SysV O2/O3, a complete leaf with two private signed 64-bit locals loaded from
 ### Closed x86 scalar matmul nest (Sprint 670)
 
 For a complete x86-64 SysV O2/O3 leaf, require three positive bounded signed counted loops, a zero-initialized private double accumulator, and three distinct internal ordinary double matrices whose full extents match those loops. Carry row and column addresses, seed both inner pointers for each output, and reuse a single loop backedge. Keep both scalar loads and the separate binary64 multiply and add in the original ascending reduction. Other shapes, instrumented/debug modes, aliases and nonordinary arrays use the generic path. The five-ISA fixture checks rectangular and one-cell cases, rounding order, and fallbacks; raw/GNU text checks pin the spill-free dot product.
+
+### Two-column x86 matmul packing (Sprint 673)
+
+Under the same complete-nest proof, evaluate two adjacent columns with one binary64 lane per output. Keep each lane in ascending k with separate multiply/add and unchanged operand roles. Use unaligned B/C accesses, no access across a row end, and the shared scalar dot for an odd column. Read MXCSR once; if any exception is unmasked, the whole nest uses the scalar dot and preserves when an output store becomes visible before a trap. Rounding, DAZ/FTZ and sticky flags are not changed by the guard. The SSE2 duplicate-low and MXCSR store are internal raw/GNU twin ops, with no hosted IR registry change. GCC-linked x86 checks verify results and flags in all rounding modes and store-before-trap order.
 
 ### 12. Function Cloning & Inter-Procedural Constant Propagation (IPCP, Sprint 217)
 - Enabled at `-O2`, `-O3`, and whole-program `-flto`.

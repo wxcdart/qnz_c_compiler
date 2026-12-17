@@ -182,6 +182,106 @@ static void matmul_emit(ZeroCCCompiler *c, const ZcMatmulNest *n) {
     matmul_backedge(c, arow, astop, row);
 }
 
+/* Packed path is used only with every SSE exception masked. Interleaving
+ * the two k chains can otherwise trap before stores made by the scalar
+ * column-first execution. MXCSR bits 7..12 are the six exception masks;
+ * the guard does not test or change rounding, DAZ, FTZ or sticky flags. */
+static int matmul_masked(ZeroCCCompiler *c) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int addr = zc_alloc_temp(c), csr = zc_alloc_temp(c), mask = zc_alloc_temp(c), packed = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    ir_emit(c, (Instr){.op = OP_X86_STMXCSR, .temp_dest = TEMP_NONE,
+                       .temp_src1 = addr, .temp_src2 = TEMP_NONE,
+                       .flags_in = 0xFF, .flags_out = 0xFF});
+    ir_emit_load_32(c, csr, addr);
+    ir_emit_mov_imm(c, mask, 0x1f80);
+    ir_emit_and(c, csr, csr, mask);
+    ir_emit_cmp(c, csr, mask);
+    ir_emit_cond_set(c, packed, CC_EQ);
+    return packed;
+}
+
+static void matmul_packed_alu(ZeroCCCompiler *c, Opcode op, int acc, int rhs) {
+    ir_emit(c, (Instr){.op = op, .temp_dest = acc, .temp_src1 = acc, .temp_src2 = rhs,
+                       .flags_in = 0xFF, .flags_out = 0xFF});
+}
+
+/* Each lane is an independent output with the same scalar operand order.
+ * All loads/stores are unaligned-safe; on the last odd column use the
+ * same scalar dot that handles an unmasked FP environment. The enclosing
+ * loops and pointer seeds are shared by both dot paths. */
+static void matmul_emit_packed(ZeroCCCompiler *c, const ZcMatmulNest *n) {
+    uint16_t row = c->ir.next_label++, col = c->ir.next_label++, dot = c->ir.next_label++;
+    uint16_t scalar = c->ir.next_label++, sd = c->ir.next_label++, next = c->ir.next_label++;
+    int packed = matmul_masked(c);
+    int arow = zc_alloc_temp(c), aend = zc_alloc_temp(c), astop = zc_alloc_temp(c);
+    int bcol = zc_alloc_temp(c), cptr = zc_alloc_temp(c), cend = zc_alloc_temp(c);
+    int ap = zc_alloc_temp(c), bp = zc_alloc_temp(c);
+    int cell = zc_alloc_temp(c), pair = zc_alloc_temp(c), stride = zc_alloc_temp(c);
+    int limit = zc_alloc_temp(c), zaddr = zc_alloc_temp(c);
+    const unsigned char zeros[16] = {0};
+    size_t zoff = c->out.rodata_section.length;
+    zero_cc_buf_put_bytes(&c->out.rodata_section, zeros, sizeof zeros);
+    ir_emit_lea_rip(c, zaddr, (int64_t)zoff);
+    ir_emit_global_addr(c, arow, n->a);
+    ir_emit_global_addr(c, cptr, n->out);
+    ir_emit_mov_imm(c, cell, 8);
+    ir_emit_mov_imm(c, pair, 16);
+    ir_emit_mov_imm(c, stride, n->cols * 8);
+    ir_emit_mov_imm(c, limit, n->rows * n->depth * 8);
+    ir_emit_add(c, astop, arow, limit);
+    ir_emit_label(c, row);
+    ir_emit_mov_imm(c, limit, n->depth * 8);
+    ir_emit_add(c, aend, arow, limit);
+    ir_emit_add(c, cend, cptr, stride);
+    ir_emit_global_addr(c, bcol, n->b);
+    ir_emit_label(c, col);
+    ir_emit_mov_reg(c, ap, arow);
+    ir_emit_mov_reg(c, bp, bcol);
+    ir_emit_je(c, packed, scalar);
+    if (n->cols & 1) {
+        int one_past = zc_alloc_temp(c), last = zc_alloc_temp(c);
+        ir_emit_add(c, one_past, cptr, cell);
+        ir_emit_cmp(c, one_past, cend);
+        ir_emit_cond_set(c, last, CC_EQ);
+        ir_emit_jne(c, last, scalar);
+    }
+    int sum = zc_alloc_temp(c), x = zc_alloc_temp(c), y = zc_alloc_temp(c);
+    ir_emit_vload(c, sum, zaddr);
+    ir_emit_label(c, dot);
+    ir_emit_vloadsd(c, x, ap);
+    ir_emit(c, (Instr){.op = OP_X86_DUP_F64, .temp_dest = x, .temp_src1 = x,
+                       .temp_src2 = TEMP_NONE, .flags_in = 0xFF, .flags_out = 0xFF});
+    ir_emit_vload(c, y, bp);
+    matmul_packed_alu(c, OP_VMULPD, x, y);
+    ir_emit_add(c, ap, ap, cell);
+    ir_emit_add(c, bp, bp, stride);
+    matmul_packed_alu(c, OP_VADDPD, sum, x);
+    matmul_backedge(c, ap, aend, dot);
+    ir_emit_vstore(c, cptr, sum);
+    ir_emit_add(c, cptr, cptr, pair);
+    ir_emit_add(c, bcol, bcol, pair);
+    ir_emit_jmp(c, next);
+    ir_emit_label(c, scalar);
+    int sx = zc_alloc_temp(c), sy = zc_alloc_temp(c), prod = zc_alloc_temp(c), ss = zc_alloc_temp(c);
+    ir_emit_fmov_imm(c, ss, (int64_t)zoff);
+    ir_emit_label(c, sd);
+    ir_emit_vloadsd(c, sx, ap);
+    ir_emit_vloadsd(c, sy, bp);
+    ir_emit_fmul(c, prod, sx, sy);
+    ir_emit_add(c, ap, ap, cell);
+    ir_emit_add(c, bp, bp, stride);
+    ir_emit_fadd(c, ss, ss, prod);
+    matmul_backedge(c, ap, aend, sd);
+    ir_emit_vstoresd(c, cptr, ss);
+    ir_emit_add(c, cptr, cptr, cell);
+    ir_emit_add(c, bcol, bcol, cell);
+    ir_emit_label(c, next);
+    matmul_backedge(c, cptr, cend, col);
+    ir_emit_mov_reg(c, arow, aend);
+    matmul_backedge(c, arow, astop, row);
+}
+
 static bool x86_lower_matmul_nest(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef root,
                                   const ZeroCCFunction *fn, bool is_ms_fn) {
     if (!fn || is_ms_fn || c->is_win64_abi || c->tgt.isa != ISA_X86_64 ||
@@ -198,7 +298,8 @@ static bool x86_lower_matmul_nest(ZeroCCCompiler *c, ZeroCCASTArena *a, ASTRef r
     if (entry->op != OP_LABEL || entry->label_idx != c->lowering.tail_call_entry_label) return false;
     ZcMatmulNest nest;
     if (!matmul_match(c, a, root, &nest)) return false;
-    matmul_emit(c, &nest);
+    if (nest.cols >= 2) matmul_emit_packed(c, &nest);
+    else matmul_emit(c, &nest);
     return true;
 }
 

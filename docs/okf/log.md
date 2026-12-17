@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-17T16:59:40Z
+timestamp: 2026-12-17T17:20:09Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3209,3 +3209,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `optimization-passes.md`
 - Sprint 672: share one proven stride-24 element base across signed/unsigned hot paths and the conditional ID update.
+
+## 2026-12-17 — Updated `optimization-passes.md`
+- Sprint 673: two independent SSE2 output columns, unaligned access, scalar odd tail and live MXCSR fallback.

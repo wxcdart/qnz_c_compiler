@@ -631,12 +631,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         }
         case OP_X86_ROL64_IMM: x86_emit_rol64_imm_asm(c, phys_dst, phys_src1, (uint16_t)instr->imm, out); return;
         case OP_X86_CMOV_GT: x86_emit_cmov_gt_asm(c, phys_dst, phys_src1, phys_src2, out); return;
+        case OP_X86_STMXCSR: x86_emit_stmxcsr_asm(c, phys_src1, out); return;
+        case OP_X86_DUP_F64: x86_emit_dup_f64_asm(c, phys_dst, phys_src1, out); return;
         case OP_COND_SET:
             if (BE(c)->core.emit_cond_set_asm) {
                 BE(c)->core.emit_cond_set_asm(c, phys_dst, instr->cond, out);
             }
             return;
-
         /* CMP_ZERO: compare reg against 0 - sets the condition for the
          * following OP_COND_SET. Used by !expr / expr==0 / expr!=0 / && / ||.
          * ISA-specific: x86 `testq`, aarch64 `cmp r,#0` (flags for cset),

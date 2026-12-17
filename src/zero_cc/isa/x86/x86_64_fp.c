@@ -8,6 +8,33 @@
 #include "zero_cc/isa/x86/x86_64_asm_internal.h"
 #include "zero_cc/ir/abi_classify.h"
 
+/* Store the live FP environment without touching GPR or FLAGS. */
+void x86_emit_stmxcsr(ZeroCCCompiler *c, int base) {
+    x86_rex(c, 0, 0, 0, (base >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0xAE);
+    int mod = (base & 7) == X86_RBP;
+    x86_modrm(c, mod, 3, base & 7);
+    if ((base & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    if (mod) me_emit_u8(c, 0);
+}
+
+void x86_emit_stmxcsr_asm(ZeroCCCompiler *c, int base, FILE *out) {
+    fprintf(out, "\tstmxcsr\t(%%%s)\n", BE(c)->core.get_hw_reg_name(base));
+}
+
+/* Duplicate the low 64-bit bit pattern without quieting signaling NaNs. */
+void x86_emit_dup_f64(ZeroCCCompiler *c, int dst, int src) {
+    if (dst != src) BE(c)->core.emit_fp_mov(c, dst, src);
+    x86_emit_shufps_rr(c, dst, dst, 0x44);
+}
+
+void x86_emit_dup_f64_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
+    const char *d = BE(c)->core.get_vec_reg_name(dst);
+    if (dst != src) fprintf(out, "\tmovsd\t%%%s,%%%s\n", BE(c)->core.get_vec_reg_name(src), d);
+    fprintf(out, "\tshufps\t$68,%%%s,%%%s\n", d, d);
+}
+
 /* Vector operations for JIT binary emission (SSE2) */
 void x86_emit_vload(ZeroCCCompiler *c, int dst, int base, int32_t offset) {
     /* movups xmm_dest, [base + offset] - unaligned move (works for any alignment) */

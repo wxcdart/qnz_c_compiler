@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 673: x86-64 SysV O2/O3 packs adjacent output columns in the proven closed matmul nest using two independent binary64 lanes. Preserve per-lane ascending multiply/add, use unaligned memory and reuse the scalar dot for odd tails or any unmasked SSE FP exception. No FMA, wider packing, benchmark edits, or ceiling changes.
+
 - Sprint 672: x86-64 O2/O3 shares the proven private stride-24 element address through the conditional ID block and accepts the corresponding logical-shift loop. Preserve memory access width/order, both shift forms, overflow traps, bounds and branches. No benchmark or size ceiling changes.
 
 - Sprint 670: lower the proven closed x86-64 SysV O2/O3 scalar double matmul nest with carried row/column addresses, two seeded dot-product pointers and one inner backedge. Preserve load/store order and separate multiply/add operations. No packing, benchmark changes or size ceiling changes.

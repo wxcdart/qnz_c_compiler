@@ -400,19 +400,55 @@ def check_scalar_matmul_nest(scratch):
                 p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={sym}", obj],
                                    capture_output=True, text=True, timeout=30)
                 insns = [(int(pc, 16), op) for pc, op in re.findall(r"^\s*([0-9a-f]+):\s+([^\n]+)", p.stdout, re.M)]
-                branches = [(pc, m.group(1)) for pc, op in insns if (m := re.match(r"jne\s+([0-9a-f]+)", op))]
-                hits = len(branches) == 3 and all(int(dest, 16) < pc for pc, dest in branches)
-                wants = matched and fn in ("exact", "one")
-                if p.returncode or f"<{sym}>:" not in p.stdout or hits != wants:
-                    errors.append(f"{sym}: pointer nest={hits}, expected={wants}")
-                elif hits:
-                    pc, start = branches[0]
-                    dot = [op for ip, op in insns if int(start, 16) <= ip <= pc]
-                    mnemonics = [op.split()[0] for op in dot]
-                    if mnemonics != ["movsd", "movsd", "mulsd", "add", "add", "addsd", "cmp", "jne"] or any(
-                            "%rsp" in op or "%rbp" in op for op in dot):
-                        errors.append(f"{sym}: expected two loads, separate FP operations and a single pointer backedge")
+                branches = [(pc, int(m.group(1), 16)) for pc, op in insns
+                            if (m := re.match(r"jne\s+([0-9a-f]+)", op)) and int(m.group(1), 16) < pc]
+                bodies = [[op for ip, op in insns if start <= ip <= pc] for pc, start in branches]
+                dots = [[op.split()[0] for op in body] for body in bodies
+                        if not any("%rsp" in op or "%rbp" in op for op in body)]
+                scalar = ["movsd", "movsd", "mulsd", "add", "add", "addsd", "cmp", "jne"]
+                packed = ["movsd", "shufps", "movups", "mulpd", "add", "add", "addpd", "cmp", "jne"]
+                mxc = bool(re.search(r"\bstmxcsr\s", p.stdout))
+                if p.returncode or f"<{sym}>:" not in p.stdout:
+                    errors.append(f"{sym}: no disassembly")
+                elif matched and fn == "exact":
+                    if dots.count(scalar) != 1 or dots.count(packed) != 1 or not mxc:
+                        errors.append(f"{sym}: expected masked packed dot and scalar tail/fallback")
+                elif matched and fn == "one":
+                    if dots.count(scalar) != 1 or packed in dots or mxc:
+                        errors.append(f"{sym}: expected scalar-only pointer nest for one column")
+                elif scalar in dots or packed in dots or mxc:
+                    errors.append(f"{sym}: expected generic lowering")
             check(name, not errors, "; ".join(errors))
+
+
+def check_matmul_packed_env(scratch):
+    if not sys.platform.startswith("linux"):
+        return  # this test uses Linux SIGFPE/SysV x86-64
+    gcc = shutil.which("gcc")
+    if not gcc:
+        check("matmul-env-tools", False, "requires GCC for the independent SSE2 and signal oracle")
+        return
+    obj, asm = str(scratch / "matmul-env.o"), str(scratch / "matmul-env.s")
+    exe = str(scratch / "matmul-env")
+    for level in range(4):
+        for path in ("raw", "text"):
+            name = f"matmul-env-{path}-O{level}"
+            fixture = src("matmul_packed_kernel.c")
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([f"-O{level}", *args])
+            if not rc and path == "text":
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if not rc:
+                p = subprocess.run([gcc, "-O2", "-ffp-contract=off", "-no-pie", src("matmul_packed_env.c"), obj,
+                                    "-o", exe], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile/link rc={rc} err={err!r}")
+                continue
+            p = subprocess.run([exe], capture_output=True, text=True, timeout=30)
+            check(name, p.returncode == 0 and p.stdout == "packed matmul environment ok\n",
+                  f"rc={p.returncode} stdout={p.stdout!r} stderr={p.stderr!r}")
 
 
 def check_struct_conditional_addr(scratch):
@@ -467,6 +503,7 @@ def main():
         check_byte_zero_branch(scratch)
         check_signed_comparator(scratch)
         check_scalar_matmul_nest(scratch)
+        check_matmul_packed_env(scratch)
         check_struct_conditional_addr(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
