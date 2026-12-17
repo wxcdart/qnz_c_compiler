@@ -629,7 +629,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             return;
         }
-
+        case OP_X86_ROL64_IMM: x86_emit_rol64_imm_asm(c, phys_dst, phys_src1, (uint16_t)instr->imm, out); return;
         case OP_X86_CMOV_GT: x86_emit_cmov_gt_asm(c, phys_dst, phys_src1, phys_src2, out); return;
         case OP_COND_SET:
             if (BE(c)->core.emit_cond_set_asm) {

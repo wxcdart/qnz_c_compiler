@@ -349,6 +349,8 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
                              break;
             case OP_MOV_MEM: fprintf(f, "MOV_MEM [fp%+lld], r%u", (long long)instr->imm64, instr->temp_src1);
                              break;
+            case OP_X86_ROL64_IMM: fprintf(f, "X86_ROL64_IMM r%u, r%u, %u", instr->temp_dest, instr->temp_src1, (unsigned)instr->imm);
+                break;
             case OP_X86_CMOV_GT: fprintf(f, "X86_CMOV_GT r%u, r%u, r%u", instr->temp_dest, instr->temp_src1, instr->temp_src2);
                 break;
             case OP_ADD: fprintf(f, "ADD r%u, r%u, r%u", instr->temp_dest, instr->temp_src1, instr->temp_src2);

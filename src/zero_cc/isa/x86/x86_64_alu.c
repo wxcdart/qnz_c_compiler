@@ -351,6 +351,20 @@ void x86_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
     }
 }
 
+void x86_emit_rol64_imm(ZeroCCCompiler *c, int dst, int src, unsigned count) {
+    x86_mov_rr(c, dst, src);
+    x86_rex(c, 1, 0, 0, (dst >> 3) & 1);
+    me_emit_u8(c, 0xC1);
+    x86_modrm(c, 3, 0, dst);
+    me_emit_u8(c, (uint8_t)count);
+}
+
+void x86_emit_rol64_imm_asm(ZeroCCCompiler *c, int dst, int src, unsigned count, FILE *out) {
+    const char *d = BE(c)->core.get_hw_reg_name(dst);
+    if (dst != src) fprintf(out, "\tmovq\t%%%s,%%%s\n", BE(c)->core.get_hw_reg_name(src), d);
+    fprintf(out, "\trolq\t$%u,%%%s\n", count, d);
+}
+
 /* No scratch register and no flag clobber. If the destination already
  * holds the true value, select its opposite with the inverse condition. */
 void x86_emit_cmov_gt(ZeroCCCompiler *c, int dst, int no, int yes) {

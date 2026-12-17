@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-17T12:47:51Z
+timestamp: 2026-12-17T13:52:38Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3192,3 +3192,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `optimization-passes.md`, `build-and-verification.md`
 - Sprint 665: emit complete strict IR in the Fibonacci and scalar reduction producers before x86 immediate folding.
+
+## 2026-12-17 — Updated `optimization-passes.md`
+- Sprint 667: lower the proven unsigned closed hash mix to a register recurrence with matching x86 rotate emitters.

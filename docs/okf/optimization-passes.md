@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-17T13:13:55Z
+timestamp: 2026-12-17T13:52:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -274,6 +274,10 @@ At O2/O3, match two complete scalar loops: signed 64-bit `if (a[i] > key) sum +=
 ### Scalar byte scan and constant 33 (Sprint 664)
 
 At x86-64 O2/O3, `extend_elide` can reuse an already canonical 8-bit value when a widen writes a separate result: convert that exact operation to a copy only when the incoming CFG dataflow proof holds. The first signed byte extension uses a single qword MOVSX in both emitters. Independently, typed 64-bit integer multiplication by a literal 33 uses a five-bit machine shift plus add; the operands are not evaluated again. Signed-overflow instrumentation retains the original multiply; narrow operands and other factors retain the existing lowering. The checked-in `str_scan` benchmark has signed overflow; keep it and its gate unchanged and use a modulo-unsigned control when measuring. Regression: `test/isa_qemu/91_scan_byte_mul33.c` and raw/GNU shape checks.
+
+### Closed unsigned hash mix (Sprint 667)
+
+At x86-64 SysV O2/O3, recognize the complete zero-based unsigned 64-bit XOR/multiply/complementary-shift/XOR-shift recurrence over mutable parameter state and a read-only bound. Load both once before the loop, keep the state and index register-resident, and use an internal register rotate in both emitters. Count zero returns the input; increment reaches the bound without overflow even at `UINT64_MAX`, and all state arithmetic is modulo 64 bits. Reject volatile, instrumented, wrong-width and non-complementary forms. The early operands are ordinary strict IR, and `92_unsigned_hash_mix.c` is in the default strict AOT scan.
 
 ### 12. Function Cloning & Inter-Procedural Constant Propagation (IPCP, Sprint 217)
 - Enabled at `-O2`, `-O3`, and whole-program `-flto`.

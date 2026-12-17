@@ -37,7 +37,7 @@ static inline bool ir_opcode_is_float(Opcode op) {
         case OP_PUSH: case OP_POP: case OP_ADD_IMM: case OP_SUB_IMM: case OP_ADD: case OP_SUB:
         case OP_MUL: case OP_OVF_TRAP: case OP_DIV: case OP_MOD: case OP_NEG: case OP_INC:
         case OP_DEC: case OP_AND: case OP_OR: case OP_XOR: case OP_NOT: case OP_LNOT:
-        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_CMOV_GT: case OP_JMP:
+        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_JMP:
         case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG: case OP_JCOND:
         case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE: case OP_EPILOGUE:
         case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL: case OP_LABEL:
@@ -273,7 +273,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_PUSH: case OP_POP: case OP_ADD_IMM: case OP_SUB_IMM: case OP_ADD: case OP_SUB:
         case OP_MUL: case OP_OVF_TRAP: case OP_DIV: case OP_MOD: case OP_NEG: case OP_INC:
         case OP_DEC: case OP_AND: case OP_OR: case OP_XOR: case OP_NOT: case OP_LNOT:
-        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_CMOV_GT: case OP_JMP:
+        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_JMP:
         case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG: case OP_JCOND:
         case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE: case OP_EPILOGUE:
         case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL: case OP_LABEL:
@@ -371,7 +371,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_PUSH: case OP_POP: case OP_ADD_IMM: case OP_SUB_IMM: case OP_ADD: case OP_SUB:
         case OP_MUL: case OP_OVF_TRAP: case OP_DIV: case OP_MOD: case OP_NEG: case OP_INC:
         case OP_DEC: case OP_AND: case OP_OR: case OP_XOR: case OP_NOT: case OP_LNOT:
-        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_CMOV_GT: case OP_JMP:
+        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_JMP:
         case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG: case OP_JCOND:
         case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE: case OP_EPILOGUE:
         case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL: case OP_LABEL:
@@ -548,6 +548,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
         case OP_CMP: case OP_CMP_ZERO: case OP_COND_SET:
             return IR_OPF_FLAGS_WRITE;
 
+        case OP_X86_ROL64_IMM: return 0;
         case OP_X86_CMOV_GT: return 0; /* Reads flags via Instr.flags_in; pure GPR select. */
         case OP_DEAD: return IR_OPF_DEAD;
 

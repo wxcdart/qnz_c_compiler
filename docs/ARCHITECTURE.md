@@ -35,7 +35,7 @@ Outside src: `zero_rt/` (runtime library), `test/` (tests by category),
 
 ## 3. Optimizer pass order
 
-An instruction-selection fast path in `src/zero_cc/ir/lowering/x86_fib_loop.h` matches the exact signed Fibonacci body and emits an accumulator/backedge before the existing passes. It does not add a pass or change their order. The same lowering stage matches two closed scalar reductions in `x86_scalar_reduce.h`; the signed sum uses an internal x86 register select shared by the raw/JIT and text emitters. The scalar `x86_mul33.h` helper expands a typed 64-bit constant product into shift/add before the same passes.
+An instruction-selection fast path in `src/zero_cc/ir/lowering/x86_fib_loop.h` matches the exact signed Fibonacci body and emits an accumulator/backedge before the existing passes. It does not add a pass or change their order. The same lowering stage matches two closed scalar reductions in `x86_scalar_reduce.h`; the signed sum uses an internal x86 register select shared by the raw/JIT and text emitters. The scalar `x86_mul33.h` helper expands a typed 64-bit constant product into shift/add before the same passes. A closed unsigned hash recurrence lowers in `x86_hash_mix.h`, using explicit scalar IR and an internal x86 rotate in both emitters.
 
 `opt_run_passes` (`src/zero_cc/opt/opt_pass.c`) walks the table
 `g_opt_passes` in order and repeats the whole walk until no pass changes the

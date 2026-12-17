@@ -431,6 +431,10 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 break;
             }
 
+            case OP_X86_ROL64_IMM:
+                x86_emit_rol64_imm(c, phys_dst, phys_src1, (uint16_t)instr->imm);
+                break;
+
             case OP_X86_CMOV_GT:
                 x86_emit_cmov_gt(c, phys_dst, phys_src1, phys_src2);
                 break;

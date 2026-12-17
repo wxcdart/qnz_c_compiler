@@ -255,6 +255,50 @@ def check_scan_byte_mul33(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_unsigned_mix(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "92_unsigned_hash_mix.c")
+    obj, asm = str(scratch / "hash-mix.o"), str(scratch / "hash-mix.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("hash-mix-tools", False, "requires gcc and GNU objdump")
+        return
+    for level in (2, 3):
+        env = dict(os.environ, ZC_VERIFY_IR_MODE="aot")
+        p = subprocess.run([BIN, f"-O{level}", "-fverify-ir", "-c", fixture, "-o", obj],
+                           env=env, capture_output=True, text=True, timeout=30)
+        check(f"hash-mix-strict-aot-O{level}", p.returncode == 0, p.stderr)
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("san", ["-O2", "-fsanitize=undefined"], False)]
+    for label, flags, matched in modes:
+        for path in ("raw", "text"):
+            name = f"hash-mix-{path}-{label}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([*flags, *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for fn, imm in (("mix_exact", "1b"), ("mix_edge", "3f"), ("mix_near", ""), ("mix_volatile", "")):
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={fn}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                text = p.stdout
+                rotates = re.findall(r"\brol\s+\$0x([0-9a-f]+),", text)
+                want_rotate = matched and imm
+                if p.returncode or f"<{fn}>:" not in text or rotates != ([imm] if want_rotate else []):
+                    errors.append(f"{fn}: rotates={rotates!r}")
+                    continue
+                if want_rotate:
+                    insns = re.findall(r"^\s*([0-9a-f]+):\s+([^\n]+)", text, re.M)
+                    back = [(int(pc, 16), int(m.group(1), 16)) for pc, op in insns
+                            if (m := re.match(r"jne\s+([0-9a-f]+)", op)) and int(m.group(1), 16) < int(pc, 16)]
+                    if len(back) != 1 or any("(" in op for pc, op in insns if back[0][1] <= int(pc, 16) <= back[0][0]):
+                        errors.append(f"{fn}: expected a register-only loop")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -269,6 +313,7 @@ def main():
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)
         check_scan_byte_mul33(scratch)
+        check_unsigned_mix(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"
