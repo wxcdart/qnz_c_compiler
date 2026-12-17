@@ -574,6 +574,14 @@ def check_struct_conditional_addr(scratch):
                     errors.append(f"{sym}: expected {shift} in {path} object")
                 elif (hits and imuls != 1) or (not hits and imuls < 2):
                     errors.append(f"{sym}: address multiplies={imuls}, expected {'one' if hits else 'at least two'}")
+                elif hits:
+                    insns = [(int(pc, 16), op) for pc, op in re.findall(r"^\s*([0-9a-f]+):\s+([^\n]+)", p.stdout, re.M)]
+                    backedges = [(pc, int(j.group(1), 16)) for pc, op in insns
+                                 if (j := re.match(r"jne\s+([0-9a-f]+)", op)) and int(j.group(1), 16) < pc]
+                    loop = "\n".join(op for ip, op in insns if len(backedges) == 1 and backedges[0][1] <= ip <= backedges[0][0])
+                    if not loop or re.search(r"%r(?:sp|bp)|\bimul\b", loop) or any(
+                            not re.search(rf"0x{off}\(%r[a-z0-9]+\)", loop) for off in ("8", "10", "14")):
+                        errors.append(f"{sym}: expected register-only cursor with folded field offsets")
             check(name, not errors, "; ".join(errors))
 
 
@@ -602,6 +610,12 @@ def check_lp64_cross_struct_addr(scratch):
                 same_element = matched and fn in ("signed", "unsigned")
                 if (same_element and muls != 1) or (not same_element and muls < 2):
                     errors.append(f"{sym}: address multiplies={muls}, expected {'one' if same_element else 'at least two'}")
+                elif same_element:
+                    code = body[1]
+                    offsets = all(re.search(rf", #{off}\]" if target == "aarch64" else
+                                            rf"\b{off}\([a-z0-9]+\)", code) for off in (8, 16, 20))
+                    if not offsets or re.search(r"\[sp[\],]|\(sp\)", code):
+                        errors.append(f"{sym}: expected all three displacements with no frame traffic")
             check(name, not errors, "; ".join(errors))
 
 

@@ -8,7 +8,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Runtime | 679 | Instinct runtime lane | Closed LP64 struct field update loop at O2/O3: guarded scalar cursor and invariant bound, constant field offsets and same-element value forwarding on x86-64, AArch64 and RV64. Refuse alias uncertainty, volatile/atomic effects, calls, escapes and nonclosed control flow; no ILP32 or SIMD changes. | `30024cb9` | Implementing | After the 678 ABI bug fix |
 
 Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after Sprint 667 (`302cd2013`, hash64).
 

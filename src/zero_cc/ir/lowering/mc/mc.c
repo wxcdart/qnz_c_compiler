@@ -1,5 +1,5 @@
 /* AST Lowering - IR to Machine Code Emission */
-
+#include "zero_cc/ir/lowering/lp64_field_disp.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/sve_pred_emit.h"
@@ -729,7 +729,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             .i = i,
             .spill_base_offset = spill_base_offset,
         };
-        (void)(zc_mc_emit_scalar(c, &m) ||
+        (void)(zc_lp64_emit_field(c, instr, phys_dst, phys_src1, phys_src2, NULL) || zc_mc_emit_scalar(c, &m) ||
             zc_mc_emit_wide(c, &m) ||
             zc_mc_emit_atomic(c, &m) ||
             zc_mc_emit_fp(c, &m) ||

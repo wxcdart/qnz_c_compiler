@@ -14,6 +14,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 679 LP64 scalar struct update loop
+- Prove the loop and layout before selecting shared scalar cursor lowering. Only the proven loop enables the late fixed-field address fold. Regression checks preserve signed and wrapping forms, zero trips, and declined neighbors.
+
 ## 2026-12-17: Sprint 678 copy AArch32 local VFP aggregate arguments
 - Supply the storage address for multiword homogeneous local struct arguments in fixed calls, not their generic identifier value bits. Both emitters share the fix; the rest of the ABI is unchanged.
 

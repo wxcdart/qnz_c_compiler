@@ -5,6 +5,7 @@
 #include <string.h>
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emit_inline.h"
+#include "zero_cc/ir/lowering/lp64_field_disp.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/sve_pred_emit.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -122,6 +123,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                                       int phys_dst, int phys_src1, int phys_src2,
                                       int g128_dhi, int g128_s1hi, int g128_s2hi,
                                       int g64_dhi, int g64_s1hi, int g64_s2hi, FILE *out) {
+    if (zc_lp64_emit_field(c, instr, phys_dst, phys_src1, phys_src2, out)) return;
     switch (instr->op) {
         /* Trap (__builtin_trap / __builtin_unreachable) */
         case OP_TRAP:
