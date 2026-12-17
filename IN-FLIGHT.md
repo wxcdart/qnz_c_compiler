@@ -7,10 +7,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
-| Runtime | 685 | Instinct runtime lane | x86-64 SysV O2/O3 closed scalar copy/scale: one index and backedge, 32-bit arithmetic, element-order loads/stores preserved including overlaps; no vectorization, other targets, or instrumented paths. | `e95a5180d` | Validating | First benchmark kernel after 684 |
 
 <details>
-<summary>Landed history (59 rows)</summary>
+<summary>Landed history (60 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -73,5 +72,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Runtime | 682 | Instinct runtime lane | AArch64 O2/O3 four-column NEON matmul tile, existing loads/stores and FP operations, exact FPCR fallback and pair/odd tails; no FMA, new opcode, cap, or other-target change. | `cc566820` | Landed as `b7512f8fdc78f85bc8215d1c40f203e60419e873` | Queue item 2 after 681, independent of Develop 680 |
 | Runtime | 683 | Instinct runtime lane | O2/O3 LP64 compiler-owned adjacent full-width spill reload forwarding, same scratch register and straight-line path; preserve stores, exclude ordinary memory, volatile/atomics, calls, prologue and SIMD paths. | `a0f0b50f` | Landed as `098f30399cb78f7daa6c7dab512871e474ff9c94` | Queue item 3 first cut after 682; keep pair load/store separate |
 | Runtime | 684 | Instinct runtime lane | AArch64 O2/O3 pair adjacent x/y loads with LDP only in the existing proven closed LP64 struct loop; keep all stores and other targets unchanged; strict-alignment regression. | `229c71ed` | Landed as `4e03249797afd5e17bca4cb480ba0eef6762996f` | Queue item 4 after 683 |
+| Runtime | 685 | Instinct runtime lane | x86-64 SysV O2/O3 closed scalar copy/scale: one index and backedge, 32-bit arithmetic, element-order loads/stores preserved including overlaps; no vectorization, other targets, or instrumented paths. | `e95a5180d` | Landed as `24e185200b45710dcbaee205d5dc00df4bba2857` | First benchmark kernel after 684 |
 
 </details>
