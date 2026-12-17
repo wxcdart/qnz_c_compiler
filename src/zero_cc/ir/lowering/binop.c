@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/x86_mul33.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
@@ -2184,7 +2184,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp);
                 break;
             case TK_STAR:
-                ir_emit_mul(c, result_temp, left_temp, right_temp);
+                if (!x86_lower_mul33(c, arena, node, result_temp, left_temp, right_temp)) ir_emit_mul(c, result_temp, left_temp, right_temp);
                 zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)result_temp,
                                        left_temp, right_temp, ZC_OVF_OP_MUL);
                 result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp);

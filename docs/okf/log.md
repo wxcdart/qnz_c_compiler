@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-17T12:28:08Z
+timestamp: 2026-12-17T12:47:51Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3183,3 +3183,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `optimization-passes.md`
 - Sprint 663: lower two closed x86-64 scalar reductions with one traversal load, a register conditional sum, and a bounded byte tally.
+
+## 2026-12-17 — Updated `optimization-passes.md`
+- Sprint 664: reuse canonical byte values and expand a scalar x86 64-bit multiply by 33 into shift/add.

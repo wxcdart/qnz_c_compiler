@@ -484,7 +484,13 @@ void x86_emit_extend(ZeroCCCompiler *c, int dst, int src, int width, int sign) {
         int rex_x = byte_rex_x[src];
         int rex_b = byte_rex_b[src];
         int rex_r = (dst >> 3) & 1;
-        if (sign) {
+        if (sign && c->opts.opt_level >= OPT_LEVEL_O2) {
+            /* REX.W selects the low-byte register and extends directly to qword. */
+            x86_rex(c, 1, rex_r, 0, rex_b);
+            me_emit_u8(c, 0x0F);
+            me_emit_u8(c, 0xBE);
+            x86_modrm(c, 3, dst, rm);
+        } else if (sign) {
             /* movsx r32, r/m8 (byte-mapped rm), then movsxd r64, r32
              * (32-bit register operand: normal modrm index). */
             x86_rex(c, 0, rex_r, rex_x, rex_b);
@@ -540,7 +546,9 @@ void x86_emit_extend_asm(ZeroCCCompiler *c, int dst, int src, int width, int sig
         return;
     }
     if (width == 1) {
-        if (sign) {
+        if (sign && c->opts.opt_level >= OPT_LEVEL_O2) {
+            fprintf(out, "\tmovsbq\t%%%s,%%%s\n", x86_reg8_name(src), dst_name);
+        } else if (sign) {
             fprintf(out, "\tmovsbl\t%%%s,%%%s\n", x86_reg8_name(src), x86_reg32_name(dst));
             fprintf(out, "\tmovslq\t%%%s,%%%s\n", x86_reg32_name(dst), dst_name);
         } else {

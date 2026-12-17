@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 664: at x86-64 O2/O3, reuse a proven canonical byte across separate widen destinations, emit single-instruction signed qword extension, and lower typed 64-bit multiplication by a literal 33 to a machine shift and add. Keep signed-overflow instrumentation, other widths/targets, and checked-in benchmark sources and ceilings unchanged.
+
 - Sprint 663: on x86-64 SysV at O2/O3, use one element load and a signed register CMOV in a proven conditional sum, and remove repeated sign extensions in the paired unsigned-byte count idiom. Keep signed bounds, full-width keys, volatile and instrumented fallback paths, and existing size ceilings.
 
 - Sprint 662: on x86-64 SysV at O2/O3, loop the `n-2` edge of a proven signed i32/i64 `n < 2 ? n : self(n-1) + self(n-2)` body, retaining the direct `n-1` call and every signed base return. Refuse other recurrence shapes, weak or interposable builds, PIC/shared output, disabled sibling calls and protected or instrumented modes. No benchmark or size ceiling changes.

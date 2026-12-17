@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-17T12:28:08Z
+timestamp: 2026-12-17T12:47:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -267,6 +267,10 @@ Before standard IR optimization, x86-64 SysV O2/O3 lowering recognizes an entire
 ### Closed x86 scalar reductions (Sprint 663)
 
 At O2/O3, match two complete scalar loops: signed 64-bit `if (a[i] > key) sum += 2*a[i]` and unsigned-byte equality tally with signed 32-bit bound, index, and key. Require one local accumulator, one induction variable, three plain typed arguments, and no escaping, volatile, or atomic state. Guard the pointer walk with `n > 0`. The signed sum uses one load and a flags-consuming register CMOV; any wrapped unselected candidate is discarded and sanitizer/debug/profile/protected or other ABI paths use ordinary lowering. The byte count preserves the full signed key and removes per-iteration extensions because the tally cannot exceed the signed bound. `test/isa_qemu/90_scalar_reduce.c` checks boundary values and driver tests check both machine emitters. No size limit changes.
+
+### Scalar byte scan and constant 33 (Sprint 664)
+
+At x86-64 O2/O3, `extend_elide` can reuse an already canonical 8-bit value when a widen writes a separate result: convert that exact operation to a copy only when the incoming CFG dataflow proof holds. The first signed byte extension uses a single qword MOVSX in both emitters. Independently, typed 64-bit integer multiplication by a literal 33 uses a five-bit machine shift plus add; the operands are not evaluated again. Signed-overflow instrumentation retains the original multiply; narrow operands and other factors retain the existing lowering. The checked-in `str_scan` benchmark has signed overflow; keep it and its gate unchanged and use a modulo-unsigned control when measuring. Regression: `test/isa_qemu/91_scan_byte_mul33.c` and raw/GNU shape checks.
 
 ### 12. Function Cloning & Inter-Procedural Constant Propagation (IPCP, Sprint 217)
 - Enabled at `-O2`, `-O3`, and whole-program `-flto`.

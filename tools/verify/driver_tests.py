@@ -212,6 +212,49 @@ def check_scalar_reduce(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_scan_byte_mul33(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "91_scan_byte_mul33.c")
+    obj, asm = str(scratch / "scan.o"), str(scratch / "scan.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("scan-byte-tools", False, "requires gcc and GNU objdump")
+        return
+    for level in (2, 3):
+        strict_env = dict(os.environ, ZC_VERIFY_IR_MODE="aot")
+        p = subprocess.run([BIN, f"-O{level}", "-fverify-ir", "-c", fixture, "-o", obj],
+                           env=strict_env, capture_output=True, text=True, timeout=30)
+        check(f"scan-byte-strict-aot-O{level}", p.returncode == 0, p.stderr)
+    modes = [(f"O{lv}", [f"-O{lv}"], lv >= 2) for lv in range(4)]
+    modes += [("san", ["-O2", "-fsanitize=undefined"], False)]
+    for label, flags, matched in modes:
+        for path in ("raw", "text"):
+            name = f"scan-byte-{path}-{label}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([*flags, *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for fn in ("scan_mix", "scale_signed", "scale_unsigned", "scale_other", "scale_narrow"):
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={fn}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                text = p.stdout
+                shifts = len(re.findall(r"\bshl\s+\$0x5,", text))
+                mul = len(re.findall(r"\bimul\s", text))
+                sext = len(re.findall(r"\bmovsb[ql]\s", text))
+                loads = len(re.findall(r"\bmovzbq\s+\(", text))
+                want_shift = int(matched and fn not in ("scale_other", "scale_narrow"))
+                shape_ok = shifts == want_shift and mul == int(not want_shift) + int(fn == "scan_mix")
+                if matched and fn == "scan_mix":
+                    shape_ok &= sext == 1 and loads == 1
+                if p.returncode or f"<{fn}>:" not in text or not shape_ok:
+                    errors.append(f"{fn}: shift5={shifts}, mul={mul}, byte extensions={sext}, loads={loads}")
+            check(name, not errors, "; ".join(errors))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -225,6 +268,7 @@ def main():
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)
+        check_scan_byte_mul33(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"
@@ -1353,7 +1397,7 @@ def main():
             "__attribute__((noinline)) unsigned int f_uc(void) { return uc; }\n"
             "__attribute__((noinline)) int f_sc(void) { return sc; }\n")
         shapes = {
-            "x86-64": ("movsbl", ("movzbl", "uxtb")),
+            "x86-64": ("movsbq", ("movsbl", "movzbl", "uxtb")),
             "aarch64": ("sxtb", ("uxtb",)),
             "aarch32": ("sxtb", ("uxtb",)),
             "riscv64": ("srai", ("andi",)),

@@ -14,9 +14,9 @@
  *             predecessor guarantees, so a fact must hold on every
  *             path (Sprint 528/529 join-use lesson); loops iterate to
  *             a fixpoint before anything is rewritten.  Only then are
- *             explicit SEXT/ZEXT ops whose extension is already
- *             proven NOPed and width marks whose canonicalization is
- *             already proven cleared.
+ *             redundant in-place SEXT/ZEXT ops become NOPs; x86-64
+ *             O2/O3 redundant byte extends to a distinct result are
+ *             replaced by copies, and proven width marks are cleared.
  * ASSUMES:    byte/halfword loads zero-extend on all five backends;
  *             OP_LOAD_32 zero-extends except on riscv64, where lw
  *             sign-extends (gated by the cross emitter diff since
@@ -239,6 +239,13 @@ static void ext_transfer(ExtCtx *x, size_t idx, uint8_t *state, int rewrite) {
             case OP_ZEXT16: bytes = 2; sign = 0; break;
             case OP_ZEXT32: bytes = 4; sign = 0; break;
             default: break;
+        }
+        if (bytes == 1 && in->temp_src1 != in->temp_dest && x->c->tgt.isa == ISA_X86_64 &&
+            x->c->opts.opt_level >= OPT_LEVEL_O2 && ext_proves(ext_state_of(x, state, in->temp_src1), bytes, sign)) {
+            /* The incoming byte is already canonical at this use. Keep
+             * the separate destination definition, but reuse the value. */
+            in->op = OP_MOV_REG;
+            in->width = 0;
         }
         if (bytes && in->temp_src1 == in->temp_dest) {
             /* On a 32-bit target a 32-bit in-place extend is the
