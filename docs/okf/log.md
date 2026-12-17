@@ -3194,6 +3194,8 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 665: emit complete strict IR in the Fibonacci and scalar reduction producers before x86 immediate folding.
 
 ## 2026-12-17 — Updated `optimization-passes.md`
+- Sprint 666 runtime-bound outer-loop collapse
+
 - Sprint 667: lower the proven unsigned closed hash mix to a register recurrence with matching x86 rotate emitters.
 
 ## 2026-12-17 — Updated `optimization-passes.md`

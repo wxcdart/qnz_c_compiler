@@ -5,21 +5,29 @@
  * before the run-once vectorizer (Sprint 624).
  * REQUIRES:   cfg_build() succeeds with at least 2 loops (first 32 examined);
  *             both loops have a header label, a backedge JMP to it, an exit
- *             jump within 10 instructions of the header, a CMP against a
- *             MOV_IMM positive constant bound, and a UNIT-step counter
- *             (OP_ADD_IMM 1 or ADD with constant 1); the inner loop is
- *             strictly nested inside the outer; the product of the bounds is
- *             in 1..0x7FFFFFFF; the inner body has an index MUL by the inner
- *             bound feeding the outer counter.
- * PRESERVES:  edits in place: the outer bound becomes N*M, inner init, header,
- *             test, step, backedge and exit label are marked OP_NOP.
+ *             jump within 10 instructions of the header, a signed counter <
+ *             bound CMP (CMP/COND_SET/JE or JCOND shape), and a UNIT-step
+ *             counter (OP_ADD_IMM 1 or ADD with constant 1); the inner loop
+ *             is strictly nested inside the outer; the inner body has an
+ *             index MUL by the inner bound plus the inner counter. Each
+ *             bound is a positive MOV_IMM constant or (Sprint 666) a
+ *             runtime int loaded from a non-volatile, non-atomic,
+ *             non-address-taken stack slot; a constant product must be in
+ *             1..0x7FFFFFFF.
+ * PRESERVES:  edits in place: the outer bound becomes N*M (a clamped
+ *             product computed in the preheader for runtime bounds),
+ *             inner init, header, test, step, backedge and exit label are
+ *             marked OP_NOP.
  * REFUSES:    functions with setjmp; non-unit steps (a vectorized inner loop
  *             steps by the vector width); calls or non-internal jumps in the
  *             inner body (forward diamonds wholly inside the body, e.g. the
  *             float sNaN canonicalization, are fine: they stay internal to
  *             the flat loop); counter final values read after the outer loop
  *             or counter slots address-taken (the flat counter ends at N*M
- *             and the inner counter is never maintained, Sprint 624).
+ *             and the inner counter is never maintained, Sprint 624);
+ *             runtime bounds that are global/computed, written or
+ *             address-taken in the nest, or whose index arithmetic is not
+ *             unconditional signed-32 (Sprint 666).
  * ASSUMES:    runs after loop_fusion and before auto_vectorize in the pass table.
  * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
  */
@@ -48,12 +56,16 @@ typedef struct {
     int step_idx;        /* induction variable increment instruction index */
     int backedge_idx;    /* unconditional jump back to header */
     int exit_idx;        /* position of exit label in IR */
-    int bound_imm_idx;   /* instruction index of MOV_IMM bound */
-    int64_t bound_const; /* constant loop bound */
+    int cmp_idx;         /* header OP_CMP instruction index */
+    int bound_imm_idx;   /* instruction index of MOV_IMM bound, -1 if runtime */
+    int64_t bound_const; /* constant loop bound, 0 if runtime */
+    int bound_slot;      /* Sprint 666: stack slot of a runtime bound, else 0 */
+    uint32_t bound_temp; /* CMP operand temp holding the bound */
+    bool bound_runtime;  /* Sprint 666: bound is a runtime slot load */
     int counter_slot;    /* stack slot if counter is in slot, else 0 */
     uint32_t var_temp;   /* induction variable virtual register */
-    int exit_cc;         /* Sprint 646: JCOND cc of the exit test, -1 if not JCOND */
-    bool bound_is_src2;  /* Sprint 646: bound is CMP temp_src2 (counter < bound) */
+    bool bound_is_src2;  /* bound is CMP temp_src2 (counter < bound) */
+    bool lt_form;        /* exit test is exactly signed counter < bound */
 } NestedLoopCandidate;
 
 static int find_label_index(ZeroCCCompiler *c, int label_idx) {
@@ -65,6 +77,58 @@ static int find_label_index(ZeroCCCompiler *c, int label_idx) {
         }
     }
     return -1;
+}
+
+/* Sprint 666: trace a header CMP operand back through an in-place
+ * SEXT32 / copy chain to the stack slot it was loaded from. Returns the
+ * slot offset (negative) or 0. *is_sext records a signed-32 extension on
+ * the chain, which is how an int counter/bound reaches the CMP. */
+static int trace_operand_slot(ZeroCCCompiler *c, int start, int cmp_idx,
+                              uint32_t t, bool *is_sext) {
+    *is_sext = false;
+    for (int i = cmp_idx - 1; i >= start; i--) {
+        Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (ins->temp_dest != t) continue;
+        if (ins->op == OP_SEXT32) {
+            *is_sext = true;
+            if (ins->temp_src1 != TEMP_NONE && ins->temp_src1 != t)
+                t = ins->temp_src1;
+            continue;
+        }
+        if (ins->op == OP_MOV_REG || ins->op == OP_FMOV) {
+            t = ins->temp_src1;
+            continue;
+        }
+        if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE && ins->imm < 0)
+            return ins->imm;
+        return 0;
+    }
+    return 0;
+}
+
+/* Sprint 666: a slot whose value the collapse snapshots in the
+ * preheader (a runtime bound) or stops maintaining (a counter) must be
+ * an ordinary local/parameter int: volatile/atomic accesses are
+ * observable, an address-taken or capture-mirror slot can be written
+ * through a pointer in the body, and a static-local mirror aliases the
+ * data-section object. Fail closed when no symbol matches the slot. */
+static bool slot_snapshot_safe(ZeroCCCompiler *c, int slot) {
+    if (slot >= 0) return false;
+    bool found = false;
+    for (size_t i = 0; i < c->loc.count; i++) {
+        ZeroCCSym *sym = &c->loc.syms[i];
+        if (sym->stack_offset != -slot) continue;
+        /* Every symbol ever assigned this offset must be safe: slot
+         * reuse across scopes must not let an ordinary first match
+         * vouch for a volatile/atomic/address-taken later one. */
+        if (sym->is_volatile || sym->is_atomic || sym->addr_taken ||
+            sym->is_static_local || sym->is_capture_mirror || sym->is_vla ||
+            sym->is_vla_struct || sym->is_sroa || sym->is_label_value)
+            return false;
+        found = true;
+    }
+    return found;
 }
 
 static bool analyze_candidate_loop(ZeroCCCompiler *c, int start, int end, NestedLoopCandidate *info) {
@@ -118,49 +182,20 @@ static bool analyze_candidate_loop(ZeroCCCompiler *c, int start, int end, Nested
     Instr *cmp_ins = ir_get(c, cmp_idx);
     uint32_t op1 = cmp_ins->temp_src1;
     uint32_t op2 = cmp_ins->temp_src2;
+    if (op1 == TEMP_NONE || op2 == TEMP_NONE) return false;
+    info->cmp_idx = cmp_idx;
+    info->bound_imm_idx = -1;
+    info->bound_const = 0;
+    info->bound_slot = 0;
+    info->bound_temp = TEMP_NONE;
+    info->bound_runtime = false;
+    info->bound_is_src2 = false;
+    info->lt_form = false;
 
-    /* Determine bound temp and counter temp */
-    uint32_t bound_temp = TEMP_NONE;
-    int bound_imm_idx = -1;
-    int64_t bound_val = 0;
-
-    for (int i = cmp_idx - 1; i >= 0 && i >= start - 8; i--) {
-        Instr *ins = ir_get(c, i);
-        if (!ins) continue;
-        if (ins->op == OP_MOV_IMM && (ins->temp_dest == op1 || ins->temp_dest == op2)) {
-            bound_imm_idx = i;
-            bound_temp = ins->temp_dest;
-            bound_val = ins->imm64 ? ins->imm64 : ins->imm;
-            break;
-        }
-    }
-    if (bound_imm_idx < 0 || bound_val <= 0) return false;
-
-    info->bound_imm_idx = bound_imm_idx;
-    info->bound_const = bound_val;
-    info->bound_is_src2 = (bound_temp == op2);
-    {
-        Instr *tj = ir_get(c, test_idx);
-        info->exit_cc = (tj && tj->op == OP_JCOND) ? (int)tj->cond : -1;
-    }
-
-    uint32_t ctr_reg = (bound_temp == op1) ? op2 : op1;
-
-    /* Find counter slot if loaded from memory */
-    for (int i = cmp_idx - 1; i >= start; i--) {
-        Instr *ins = ir_get(c, i);
-        if (!ins) continue;
-        if (ins->temp_dest == ctr_reg && ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE && ins->imm < 0) {
-            info->counter_slot = ins->imm;
-            break;
-        }
-        if (ins->temp_dest == ctr_reg && (ins->op == OP_SEXT32 || ins->op == OP_ZEXT32)) {
-            ctr_reg = ins->temp_src1;
-        }
-    }
-    info->var_temp = ctr_reg;
-
-    /* Find step increment right before backedge */
+    /* Find step increment right before backedge. This runs before bound
+     * classification (Sprint 666): with a runtime bound both CMP
+     * operands are slot loads, and the slot the step stores back is
+     * what identifies the counter operand. */
     int step_idx = -1;
     for (int i = end - 1; i > test_idx; i--) {
         Instr *ins = ir_get(c, i);
@@ -213,6 +248,113 @@ static bool analyze_candidate_loop(ZeroCCCompiler *c, int start, int end, Nested
             }
             if (!found1) return false;
         }
+    }
+
+    /* Slot the step stores the incremented counter back to, if any. */
+    int step_counter_slot = 0;
+    for (int i = step_idx; i < end; i++) {
+        Instr *ins = ir_get(c, i);
+        if (ins && ins->op == OP_MOV_MEM && ins->imm < 0) {
+            step_counter_slot = ins->imm;
+            break;
+        }
+    }
+
+    /* Constant bound: a MOV_IMM defining one CMP operand. The nearest
+     * definition wins; a MOV_IMM for a recycled temp id that the header
+     * reloads from a slot is not the bound. */
+    uint32_t bound_temp = TEMP_NONE;
+    int bound_imm_idx = -1;
+    int64_t bound_val = 0;
+    {
+        uint32_t ops[2] = {op1, op2};
+        for (int q = 0; q < 2; q++) {
+            for (int i = cmp_idx - 1; i >= 0 && i >= start - 8; i--) {
+                Instr *ins = ir_get(c, i);
+                if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+                if (ins->temp_dest != ops[q]) continue;
+                if (ins->op == OP_MOV_IMM) {
+                    if (bound_imm_idx >= 0) return false; /* const vs const */
+                    bound_imm_idx = i;
+                    bound_temp = ops[q];
+                    bound_val = ins->imm64 ? ins->imm64 : ins->imm;
+                }
+                break;
+            }
+        }
+    }
+
+    uint32_t ctr_reg;
+    if (bound_imm_idx >= 0) {
+        if (bound_val <= 0) return false;
+        info->bound_imm_idx = bound_imm_idx;
+        info->bound_const = bound_val;
+        info->bound_temp = bound_temp;
+        info->bound_is_src2 = (bound_temp == op2);
+        ctr_reg = (bound_temp == op1) ? op2 : op1;
+        bool ctr_sext = false;
+        info->counter_slot = trace_operand_slot(c, start, cmp_idx, ctr_reg, &ctr_sext);
+    } else {
+        /* Runtime bound (Sprint 666): both operands are int slot loads
+         * with a SEXT32 chain; the counter is the operand whose slot
+         * the step stores back, the other operand is the bound. */
+        bool sext1 = false, sext2 = false;
+        int slot1 = trace_operand_slot(c, start, cmp_idx, op1, &sext1);
+        int slot2 = trace_operand_slot(c, start, cmp_idx, op2, &sext2);
+        if (!sext1 || !sext2 || slot1 == 0 || slot2 == 0 || slot1 == slot2)
+            return false;
+        if (step_counter_slot == slot1 && step_counter_slot != slot2) {
+            ctr_reg = op1;
+            info->counter_slot = slot1;
+            info->bound_slot = slot2;
+            info->bound_temp = op2;
+            info->bound_is_src2 = true;
+        } else if (step_counter_slot == slot2 && step_counter_slot != slot1) {
+            ctr_reg = op2;
+            info->counter_slot = slot2;
+            info->bound_slot = slot1;
+            info->bound_temp = op1;
+            info->bound_is_src2 = false;
+        } else {
+            return false;
+        }
+        /* Signed-32 counter and bound only: the clamp/product argument
+         * in try_collapse_pair is stated for int bounds. */
+        if (zc_temp_tag(c, ctr_reg) != ZC_TAG_INT(ZC_TAGW_4) ||
+            zc_temp_tag(c, info->bound_temp) != ZC_TAG_INT(ZC_TAGW_4))
+            return false;
+        if (!slot_snapshot_safe(c, info->bound_slot)) return false;
+        info->bound_runtime = true;
+    }
+    info->var_temp = ctr_reg;
+
+    /* Exit-test form. The header shape at this point in the pipeline is
+     * CMP + COND_SET + JE/JNE (the JCOND fusion runs after regalloc);
+     * Sprint 646 read only a JCOND cond, which refused every such
+     * header and silently disabled collapse. Derive the exit condition
+     * from either shape: JE exits when the COND_SET cc is false, JNE
+     * when it is true, JCOND carries the exit cc directly. */
+    {
+        Instr *tj = ir_get(c, test_idx);
+        int exit_cc = -1;
+        if (tj->op == OP_JCOND) {
+            exit_cc = (int)tj->cond;
+        } else if (tj->op == OP_JE || tj->op == OP_JNE) {
+            for (int i = test_idx - 1; i > cmp_idx; i--) {
+                Instr *cs = ir_get(c, i);
+                if (!cs || cs->op == OP_NOP || cs->op == OP_DEAD) continue;
+                if (cs->op == OP_COND_SET && cs->temp_dest == tj->temp_src1) {
+                    static const int invert_cc[6] = {CC_GE, CC_GT, CC_LE,
+                                                     CC_LT, CC_NE, CC_EQ};
+                    if (cs->cond <= CC_NE)
+                        exit_cc = (tj->op == OP_JE) ? invert_cc[cs->cond]
+                                                    : (int)cs->cond;
+                }
+                break;
+            }
+        }
+        info->lt_form = info->bound_is_src2 ? (exit_cc == CC_GE)
+                                            : (exit_cc == CC_LE);
     }
 
     return true;
@@ -280,12 +422,7 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
      * Require the signed counter<bound exit form on both loops and a
      * provable zero outer init. */
     {
-        NestedLoopCandidate *both[2] = {out, in};
-        for (int q = 0; q < 2; q++) {
-            bool lt_form = (both[q]->bound_is_src2 && both[q]->exit_cc == CC_GE) ||
-                           (!both[q]->bound_is_src2 && both[q]->exit_cc == CC_LE);
-            if (!lt_form) return false;
-        }
+        if (!out->lt_form || !in->lt_form) return false;
         bool zero_init = false;
         for (int i = out->start_idx - 1; i >= 0 && i >= out->start_idx - 24; i--) {
             Instr *ins = ir_get(c, i);
@@ -345,6 +482,10 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
     for (int i = in->test_idx + 1; i < in->step_start_idx; i++) {
         Instr *ins = ir_get(c, i);
         if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD || ins->op == OP_LABEL) continue;
+        /* Sprint 666: a zero_san overflow trap in the body checks the
+         * index arithmetic the rewrite removes; keep sanitizer shapes
+         * scalar-nested so trap points are preserved. */
+        if (ins->op == OP_OVF_TRAP) return false;
         /* Sprint 646: a direct write to either counter slot in the
          * body (plausible once internal loops are admitted) has no
          * flat equivalent. */
@@ -404,9 +545,65 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
         }
     }
 
-    /* Check product bound fits within signed 32-bit int */
+    /* Sprint 666 runtime-bound alias guards. The flat bound snapshots
+     * each runtime bound once in the preheader, so a bound slot must
+     * not be written anywhere in the nest (directly, or through a
+     * pointer: slot_snapshot_safe already refused address-taken,
+     * volatile, atomic, static-mirror and capture-mirror slots, and a
+     * body store through an unrelated pointer cannot legally reach a
+     * slot whose address was never taken; calls in the body are
+     * refused above). It must also differ from both counter slots.
+     * Counter slots get the same snapshot check: a volatile/atomic
+     * counter's accesses are observable and the flat loop does not
+     * reproduce the inner counter's. */
+    {
+        NestedLoopCandidate *both[2] = {out, in};
+        for (int q = 0; q < 2; q++) {
+            if (both[q]->counter_slot != 0 &&
+                !slot_snapshot_safe(c, both[q]->counter_slot))
+                return false;
+            if (!both[q]->bound_runtime) continue;
+            int bs = both[q]->bound_slot;
+            if (bs == out->counter_slot || bs == in->counter_slot)
+                return false;
+            int total = (int)ir_get_count(c);
+            for (int i = 0; i < total; i++) {
+                Instr *ins = ir_get(c, i);
+                if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+                if (ins->op == OP_LEA && (int)ins->imm64 == bs) return false;
+                if (i >= out->start_idx && i <= out->backedge_idx &&
+                    ins->op == OP_MOV_MEM && ins->imm == bs)
+                    return false;
+            }
+        }
+        /* The preheader product sequence is inserted immediately before
+         * the outer header label and must dominate it: no jump other
+         * than the outer backedge may target that label. */
+        if (out->bound_runtime || in->bound_runtime) {
+            int total = (int)ir_get_count(c);
+            for (int i = 0; i < total; i++) {
+                if (i == out->backedge_idx) continue;
+                Instr *ins = ir_get(c, i);
+                if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+                if ((ins->op == OP_JMP || ins->op == OP_JE ||
+                     ins->op == OP_JNE || ins->op == OP_JL ||
+                     ins->op == OP_JLE || ins->op == OP_JG ||
+                     ins->op == OP_JCOND) &&
+                    (int)ins->label_idx == out->header_label)
+                    return false;
+            }
+            if (c->ir.next_temp_id > 60000) return false;
+        }
+    }
+
+    /* Constant product must fit within signed 32-bit int. A runtime
+     * product is clamped per factor in the preheader (negative bounds
+     * give a zero flat trip, matching the nest) and the signed-32
+     * index check below bounds the positive case. */
     int64_t total_bound = out->bound_const * in->bound_const;
-    if (total_bound <= 0 || total_bound > 0x7FFFFFFF) return false;
+    if (!out->bound_runtime && !in->bound_runtime &&
+        (total_bound <= 0 || total_bound > 0x7FFFFFFF))
+        return false;
 
     /* Scan inner loop body for 2D index calculations:
      *   t_mul = out_var * M
@@ -464,14 +661,31 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
                 uint32_t m1 = d->temp_src1;
                 uint32_t m2 = d->temp_src2;
                 uint32_t const_temp = TEMP_NONE;
-                for (int m = k - 1; m >= in->test_idx && m >= k - 8; m--) {
-                    Instr *mi = ir_get(c, m);
-                    if (mi && mi->op == OP_MOV_IMM && (mi->temp_dest == m1 || mi->temp_dest == m2)) {
-                        int64_t mval = mi->imm64 ? mi->imm64 : mi->imm;
-                        if (mval == in->bound_const) { const_temp = mi->temp_dest; break; }
+                if (in->bound_runtime) {
+                    /* Sprint 666: the MUL factor must be a fresh load of
+                     * the inner bound slot (i*m+j), traced through its
+                     * SEXT32/copy chain; any other factor (a constant
+                     * stride, a different variable) is not the row
+                     * length and does not flatten. */
+                    uint32_t ops[2] = {m1, m2};
+                    for (int q = 0; q < 2; q++) {
+                        bool fsext = false;
+                        int fslot = trace_operand_slot(c, in->test_idx + 1, k,
+                                                       ops[q], &fsext);
+                        if (fsext && fslot == in->bound_slot)
+                            const_temp = ops[q];
                     }
+                    if (const_temp == TEMP_NONE) continue;
+                } else {
+                    for (int m = k - 1; m >= in->test_idx && m >= k - 8; m--) {
+                        Instr *mi = ir_get(c, m);
+                        if (mi && mi->op == OP_MOV_IMM && (mi->temp_dest == m1 || mi->temp_dest == m2)) {
+                            int64_t mval = mi->imm64 ? mi->imm64 : mi->imm;
+                            if (mval == in->bound_const) { const_temp = mi->temp_dest; break; }
+                        }
+                    }
+                    if (const_temp == TEMP_NONE) continue;
                 }
-                if (const_temp == TEMP_NONE) continue;
                 uint32_t other_mul_op = (m1 == const_temp) ? m2 : m1;
                 if (!is_counter_reg(c, k, in->test_idx, other_mul_op, out->counter_slot, out->var_temp))
                     continue;
@@ -492,6 +706,82 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
     }
 
     if (match_count == 0) return false;
+
+    /* Sprint 666: inner-header temps die with the inner header. A body
+     * use of a temp defined in the inner header, before any body
+     * redefinition of that temp id, would read an undefined value in
+     * the flat loop (the runtime inner bound temp and the header
+     * COND_SET boolean are the plausible cases). Matched index uses
+     * are rewritten away below and are exempt. */
+    {
+        uint32_t hdr_temps[16];
+        int nhdr = 0;
+        for (int i = in->start_idx; i <= in->test_idx && nhdr < 16; i++) {
+            Instr *ins = ir_get(c, i);
+            if (!ins || ins->temp_dest == TEMP_NONE) continue;
+            bool seen = false;
+            for (int q = 0; q < nhdr; q++)
+                if (hdr_temps[q] == ins->temp_dest) seen = true;
+            if (!seen) hdr_temps[nhdr++] = ins->temp_dest;
+        }
+        bool redefined[16] = {false};
+        for (int i = in->test_idx + 1; i < in->step_start_idx; i++) {
+            Instr *ins = ir_get(c, i);
+            if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+            bool is_match = false;
+            for (int a2 = 0; a2 < match_count; a2++)
+                if (matches[a2].mul_idx == i || matches[a2].add_idx == i)
+                    is_match = true;
+            if (!is_match) {
+                uint32_t srcs[2] = {ins->temp_src1, ins->temp_src2};
+                for (int q = 0; q < nhdr; q++) {
+                    if (redefined[q]) continue;
+                    if (srcs[0] == hdr_temps[q] || srcs[1] == hdr_temps[q])
+                        return false;
+                }
+            }
+            for (int q = 0; q < nhdr; q++)
+                if (ins->temp_dest == hdr_temps[q]) redefined[q] = true;
+        }
+    }
+
+    /* Sprint 666 overflow basis for a runtime product. The flat
+     * counter is the outer int counter, so a product above INT_MAX
+     * would wrap it. That case is already undefined in the nest when
+     * every iteration unconditionally computes the signed-32 index
+     * i*M+j (or i*m+j): the index itself overflows signed int before
+     * the nest can finish. Require exactly that shape -- width-4
+     * (sign-extending) MUL and ADD with int tags, and no body jump
+     * that skips a matched index computation or loops around it
+     * (an internal loop could run zero times and never compute the
+     * index). Diamond jumps that converge before the index, like the
+     * float sNaN canonicalization, do not skip it. */
+    if (out->bound_runtime || in->bound_runtime) {
+        for (int a = 0; a < match_count; a++) {
+            Instr *m_ins = ir_get(c, matches[a].mul_idx);
+            Instr *a_ins = ir_get(c, matches[a].add_idx);
+            if (m_ins->width != 4 || a_ins->width != 4) return false;
+            if (zc_temp_tag(c, m_ins->temp_dest) != ZC_TAG_INT(ZC_TAGW_4) ||
+                zc_temp_tag(c, a_ins->temp_dest) != ZC_TAG_INT(ZC_TAGW_4))
+                return false;
+        }
+        for (int i = in->test_idx + 1; i < in->step_start_idx; i++) {
+            Instr *ins = ir_get(c, i);
+            if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+            if (ins->op != OP_JMP && ins->op != OP_JE && ins->op != OP_JNE &&
+                ins->op != OP_JL && ins->op != OP_JLE && ins->op != OP_JG &&
+                ins->op != OP_JCOND)
+                continue;
+            int tgt = find_label_index(c, (int)ins->label_idx);
+            for (int a = 0; a < match_count; a++) {
+                int lo = matches[a].mul_idx;
+                int hi = matches[a].add_idx;
+                if (i < lo && tgt > hi) return false;  /* skips the index */
+                if (i > hi && tgt <= lo) return false; /* loops around it */
+                if (i > lo && i < hi) return false;    /* inside it */
+            }
+        }
+    }
 
     /* Legality: after the collapse neither counter is maintained any more (the
      * inner loop is gone and the outer counter runs over the flat range), so every
@@ -547,11 +837,106 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
     }
 
     /* Perform the loop collapse!
-     * 1. Update outer loop bound to total_bound (N * M).
+     * 1. Update the outer loop bound to N * M. A constant product
+     *    rewrites the bound MOV_IMM in place. A runtime product
+     *    (Sprint 666) is computed once in the preheader, immediately
+     *    before the outer header label, and the header CMP is pointed
+     *    at it; the product temp is never redefined in the flat loop,
+     *    so the vectorizer sees an invariant runtime bound and its
+     *    whole-chunk + scalar-remainder transform keeps sub-width and
+     *    negative totals scalar-exact (the cost guard for runtime
+     *    trips). Each runtime factor is clamped to max(bound, 0) with
+     *    a mask (bound & -(bound > 0)): a negative outer or inner
+     *    bound makes the nest zero-trip, and the clamped product is
+     *    then zero instead of the positive product of two negatives
+     *    or a 32-bit-wrapped negative product on ILP32 targets.
      */
-    Instr *b_ins = ir_get(c, out->bound_imm_idx);
-    b_ins->imm = (int16_t)total_bound;
-    b_ins->imm64 = total_bound;
+    if (!out->bound_runtime && !in->bound_runtime) {
+        Instr *b_ins = ir_get(c, out->bound_imm_idx);
+        b_ins->imm = (int16_t)total_bound;
+        b_ins->imm64 = total_bound;
+    } else {
+        Instr seq[20];
+        int seq_n = 0;
+        uint32_t factor[2];
+        NestedLoopCandidate *both[2] = {out, in};
+        for (int q = 0; q < 2; q++) {
+            if (!both[q]->bound_runtime) {
+                int tc = zc_alloc_temp(c);
+                seq[seq_n++] = (Instr){.op = OP_MOV_IMM,
+                    .temp_dest = (uint32_t)tc, .temp_src1 = TEMP_NONE,
+                    .temp_src2 = TEMP_NONE, .flags_out = 0xFF,
+                    .flags_in = 0xFF, .imm = (int16_t)both[q]->bound_const,
+                    .imm64 = both[q]->bound_const, .label_idx = 0};
+                factor[q] = (uint32_t)tc;
+                continue;
+            }
+            int t_load = zc_alloc_temp(c);
+            int t_zero = zc_alloc_temp(c);
+            int t_gt = zc_alloc_temp(c);
+            int t_mask = zc_alloc_temp(c);
+            int t_clamp = zc_alloc_temp(c);
+            seq[seq_n++] = (Instr){.op = OP_MOV,
+                .temp_dest = (uint32_t)t_load, .temp_src1 = TEMP_NONE,
+                .temp_src2 = TEMP_NONE, .flags_out = 0xFF,
+                .flags_in = 0xFF, .imm = (int16_t)both[q]->bound_slot,
+                .imm64 = both[q]->bound_slot, .label_idx = 0};
+            seq[seq_n++] = (Instr){.op = OP_SEXT32,
+                .temp_dest = (uint32_t)t_load, .temp_src1 = (uint32_t)t_load,
+                .temp_src2 = TEMP_NONE, .flags_out = 0xFF,
+                .flags_in = 0xFF, .label_idx = 0};
+            seq[seq_n++] = (Instr){.op = OP_MOV_IMM,
+                .temp_dest = (uint32_t)t_zero, .temp_src1 = TEMP_NONE,
+                .temp_src2 = TEMP_NONE, .flags_out = 0xFF,
+                .flags_in = 0xFF, .imm = 0, .imm64 = 0, .label_idx = 0};
+            seq[seq_n++] = (Instr){.op = OP_CMP,
+                .temp_dest = TEMP_NONE, .temp_src1 = (uint32_t)t_load,
+                .temp_src2 = (uint32_t)t_zero, .flags_out = 0xFF,
+                .flags_in = 0xFF, .label_idx = 0};
+            seq[seq_n++] = (Instr){.op = OP_COND_SET,
+                .temp_dest = (uint32_t)t_gt, .temp_src1 = TEMP_NONE,
+                .temp_src2 = TEMP_NONE, .cond = CC_GT,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            seq[seq_n++] = (Instr){.op = OP_SUB,
+                .temp_dest = (uint32_t)t_mask, .temp_src1 = (uint32_t)t_zero,
+                .temp_src2 = (uint32_t)t_gt, .flags_out = 0xFF,
+                .flags_in = 0xFF, .label_idx = 0};
+            seq[seq_n++] = (Instr){.op = OP_AND,
+                .temp_dest = (uint32_t)t_clamp, .temp_src1 = (uint32_t)t_load,
+                .temp_src2 = (uint32_t)t_mask, .flags_out = 0xFF,
+                .flags_in = 0xFF, .label_idx = 0};
+            factor[q] = (uint32_t)t_clamp;
+        }
+        int t_prod = zc_alloc_temp(c);
+        seq[seq_n++] = (Instr){.op = OP_MUL,
+            .temp_dest = (uint32_t)t_prod, .temp_src1 = factor[0],
+            .temp_src2 = factor[1], .flags_out = 0xFF, .flags_in = 0xFF,
+            .label_idx = 0};
+        int insert_at = out->start_idx;
+        for (int q = 0; q < seq_n; q++)
+            ir_insert_at(c, (size_t)(insert_at + q), seq[q]);
+        /* Every recorded index at or after the insertion point shifts. */
+        int *idx_fields[2][9] = {
+            {&out->start_idx, &out->test_idx, &out->step_start_idx,
+             &out->step_idx, &out->backedge_idx, &out->exit_idx,
+             &out->cmp_idx, &out->bound_imm_idx, NULL},
+            {&in->start_idx, &in->test_idx, &in->step_start_idx,
+             &in->step_idx, &in->backedge_idx, &in->exit_idx,
+             &in->cmp_idx, &in->bound_imm_idx, NULL},
+        };
+        for (int q = 0; q < 2; q++)
+            for (int f = 0; idx_fields[q][f]; f++)
+                if (*idx_fields[q][f] >= insert_at)
+                    *idx_fields[q][f] += seq_n;
+        for (int a = 0; a < match_count; a++) {
+            if (matches[a].mul_idx >= insert_at) matches[a].mul_idx += seq_n;
+            if (matches[a].add_idx >= insert_at) matches[a].add_idx += seq_n;
+        }
+        Instr *cmp_ins = ir_get(c, out->cmp_idx);
+        if (out->bound_is_src2) cmp_ins->temp_src2 = (uint32_t)t_prod;
+        else cmp_ins->temp_src1 = (uint32_t)t_prod;
+        c->ir.cfg.valid = false;
+    }
 
     /* 2. In inner body, replace 2D index calculations with outer induction var */
     for (int a = 0; a < match_count; a++) {

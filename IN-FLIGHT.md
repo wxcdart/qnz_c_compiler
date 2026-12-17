@@ -8,7 +8,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Develop | 666 | Develop lead | Runtime-bound outer-loop collapse vectorization: perfectly nested zero-init signed `<` loops with a runtime outer and/or inner bound (slot-loaded int bound, index `i*M+j` or `i*m+j`) flatten to a clamped product bound computed in the preheader, with negative-trip clamp, bound-slot alias/address-taken and direct-write refusal, signed-32 index overflow basis, and header-test recognition for the CMP/COND_SET/JE shape; regression in `test/isa_qemu/`. Excludes leading-dimension rows, nonzero init, `<=` tests, counter final-value reads, global/computed bounds, and other streams' files | `0798cea3` | Investigating | Overnight queue after Sprint 657; independent of Sprint 665 |
 
 Runtime-queue reference: Sprint 668 (`637b8ba5`, sieve byte branch) landed after Sprint 667 (`302cd2013`, hash64).
 

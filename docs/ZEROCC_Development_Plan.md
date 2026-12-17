@@ -28,10 +28,11 @@ claimed in `IN-FLIGHT.md`.
   shapes (619; strided access already vectorized, regression added),
   and outer-loop collapse with an emitted-width cost model (624).
   Shapes that stay refused are recorded with evidence in
-  `docs/okf/optimization-passes.md` (for example runtime-bound outer
-  collapse, leading-dimension rows, scalable mixed widths). Sprint
-  646 landed the vectorizer residuals and Sprint 657 general
-  fixed-width integer div/mod by constant (magic division).
+  `docs/okf/optimization-passes.md` (for example leading-dimension
+  rows, scalable mixed widths). Sprint 646 landed the vectorizer
+  residuals, Sprint 657 general fixed-width integer div/mod by
+  constant (magic division), and Sprint 666 runtime-bound
+  outer-loop collapse (clamped product bound).
 - **Nightly heavy tier green**: the scheduled full c-torture sweep
   against the checked-in baseline plus rotating-seed differential and
   ILP32 fuzz (`.github/workflows/nightly.yml`) completed success on
