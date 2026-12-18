@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 689: tighten the nine x86-64 `-O2` runperf CI text ceilings to the measured current output (7,492 to 6,457 bytes total). Keep the Sprint 467 recovery baseline and checksum gate unchanged.
+
 - Sprint 688: refresh the README, OKF verification and benchmark records, and the development plan through Sprint 687. Move the old dependency graph snapshot beside its retired tooling. No compiler or build changes.
 
 - Sprint 687: keep the proven x86-64 SysV scalar string scan in registers at O2/O3. Guard the cursor/end loop on positive length, retain the full int separator and word transitions, and combine the signed byte load with its extension. No change to debug, instrumented, or unproven scan shapes.

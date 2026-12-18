@@ -1,16 +1,16 @@
 {
-  "source_commit": "c4fb3086",
+  "source_commit": "0c21d029",
   "level": "O2",
   "isa": "x86-64",
   "text": {
-    "copy_loop": 862,
-    "fib_calls": 323,
-    "hash64": 319,
-    "matmul": 1238,
-    "qsort_cmp": 870,
-    "sieve": 479,
-    "str_scan": 959,
-    "struct_update": 1255,
-    "sum_count": 1187
+    "copy_loop": 783,
+    "fib_calls": 202,
+    "hash64": 257,
+    "matmul": 1177,
+    "qsort_cmp": 806,
+    "sieve": 448,
+    "str_scan": 799,
+    "struct_update": 961,
+    "sum_count": 1024
   }
 }
