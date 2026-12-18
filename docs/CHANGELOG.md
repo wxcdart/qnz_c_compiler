@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 736: fix AArch32 indirect-call HFA struct arguments reading garbage. Indirect-call parameter types come from the function-pointer pointee TypeInfo, whose struct conversion drops the member list, so VFP group placement never fired for the caller; `zero_cc_effective_call_params` now reattaches the registered struct/typedef layout. Regression: `test/isa_qemu/110_a32_indirect_hfa.c`.
+
 - Sprint 735: launch dynamic c-torture references from the pinned GCC with its matching glibc, fail explicitly on reference startup errors, and honor declared compile-only timeout factors. No corpus, compiler, test exclusions or baseline change.
 - Sprint 730: preserve explicit `_Decimal32/64/128` width on scalar leaves through the semantic type bridge. Typedef, pointer and array paths keep the underlying width, including the pointee type of direct decimal pointer members. Object layout, ABI and encoding are unchanged.
 - Sprint 734: fix constant `_Complex long double` variadic arguments reading zero on x86-64. `1.0iL` was typed `_Complex double` (semantic twins and literal materialization) and `1.0L + _Complex double` kept the complex operand's type instead of the usual-arithmetic-conversion result, so callers marshalled FP-stream slots while `va_arg(_Complex long double)` reads the SysV MEMORY-class stack object. Regression: `test/isa_qemu/109_const_cld_variadic.c`.

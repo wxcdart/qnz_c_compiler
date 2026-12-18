@@ -611,8 +611,23 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
     if (pf) {
         size_t pc = pf->details.function.param_cnt;
         n = (int)(pc < (size_t)max_params ? pc : (size_t)max_params);
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < n; i++) {
             params_out[i] = typeinfo_to_zero_cc_type(pf->details.function.params[i]);
+            /* Sprint 736: the TypeInfo->ZeroCCType struct conversion
+             * drops members, so an indirect call's HFA parameter had
+             * no member list and AArch32 group placement never fired
+             * (direct calls use the function table, which has them).
+             * Reattach the registered layout by tag/typedef name. */
+            if ((params_out[i].tag == TYPE_STRUCT || params_out[i].tag == TYPE_UNION) &&
+                !params_out[i].members && params_out[i].struct_name[0]) {
+                ZeroCCType *st = zero_cc_find_struct(c, params_out[i].struct_name);
+                if (!st) st = zero_cc_find_typedef(c, params_out[i].struct_name);
+                if (st && st->members) {
+                    params_out[i].members = st->members;
+                    params_out[i].member_count = st->member_count;
+                }
+            }
+        }
     }
     return n;
 }

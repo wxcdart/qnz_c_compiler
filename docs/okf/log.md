@@ -3408,3 +3408,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 735: use the paired reference runtime; fail explicitly on startup errors and honor the declared compile-only timeout factor
 ## 2026-12-18 — Updated `isa-backends.md`
 - Sprint 734: constant _Complex long double typing (1.0iL, LD + complex usual conversions) for variadic marshalling.
+
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 736: AArch32 indirect-call HFA placement via reattached struct members in effective call params.
