@@ -97,6 +97,34 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                            ps->type.base && ps->type.base->is_long_double) {
                     if (stack_named & 1) stack_named++;
                     stack_named += 4;
+                } else if (!zc_target_traits(c)->is_32bit &&
+                           zero_cc_type_is_complex(&ps->type) && ps->type.base) {
+                    /* Sprint 729: a named _Complex parameter consumes its
+                     * real stream slots, mirroring the caller marshal
+                     * (lower_call_arg_complex): floating complex rides
+                     * one FP slot per half (one total for _Complex float
+                     * in a single FP register), integer complex rides
+                     * one GP slot per 8 bytes. Counting one GP slot
+                     * left va_start one slot early for _Complex
+                     * double/long double and _Complex long long, so the
+                     * first variadic read returned the named value's
+                     * second half. x86-64 _Complex long double is the
+                     * stack case above. */
+                    const ZeroCCType *el = ps->type.base;
+                    bool el_fp = el->tag == TYPE_FLOAT || el->tag == TYPE_DOUBLE ||
+                                 el->is_long_double;
+                    if (el_fp) {
+                        int slots = (el->size == 4 &&
+                                     zc_target_complex_float_in_single_fp_reg(c)) ? 1 : 2;
+                        for (int sl = 0; sl < slots; sl++) {
+                            if (fp_idx < fp_regs) fp_idx++; else stack_named++;
+                        }
+                    } else {
+                        int slots = ps->type.size > 8 ? 2 : 1;
+                        for (int sl = 0; sl < slots; sl++) {
+                            if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                        }
+                    }
                 } else if (phidden) {
                     if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                         /* Sprint 158 (System V): a >16B named struct

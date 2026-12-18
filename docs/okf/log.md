@@ -3391,5 +3391,7 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-18 — Updated `isa-backends.md`
 - Sprint 728: lift the 16-entry FP call-metadata cap; FP args 17+ pass correctly on all targets.
 
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 729: named _Complex parameters consume their real GP/FP stream slots in va_start accounting.
 ## 2026-12-18 — Updated `build-and-verification.md`
 - Sprint 731: parallelize distinct x86 emitter fixtures in hosted CI without overlapping optimization levels.

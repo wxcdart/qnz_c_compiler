@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 729: fix `va_start` stream accounting for named `_Complex` parameters on 64-bit targets. The named-parameter walk counted one GP slot for every complex type; floating complex rides one FP slot per half (one total for `_Complex float` in a single FP register) and integer complex one GP slot per 8 bytes, so the first variadic read after a named `_Complex double`/`long double` returned the named value's second half and after `_Complex long long` skipped a GP slot. Regression: `test/isa_qemu/107_named_complex_va_start.c`.
 - Sprint 731: run the hosted x86 emitter diff with two workers across distinct fixtures at each optimization level. Levels stay sequential to prevent fixed-filename races; the full gate still reports failures from any level. No corpus or baseline change.
 
 - Sprint 728: fix FP arguments past the 16th reading as zero/garbage on x86-64/AArch64. `IRCallMeta` and the `OP_CALL_FPSLOT` producer capped the FP stream at 16 entries while the MC stack-arg consumer indexed it by FP-stream position, an out-of-bounds read in the compiler itself. The metadata is now sized to `IR_CALL_MAX_ARGS`, producer/collector caps are lifted (including the zir backend), and AArch32 VFP placement keeps register args in s0..s15 with later plain FP args on the stack in both emitters. Regression: `test/isa_qemu/106_fp_args_past16.c`.
