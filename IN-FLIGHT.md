@@ -7,10 +7,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
-| Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Validating | After 721; preserve active claims |
 
 <details>
-<summary>Landed history (98 rows)</summary>
+<summary>Landed history (99 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -136,6 +135,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32 via address-form ILP32 __int128 value model (wide32.c word helpers); correctly rounded signed/unsigned conversion, arithmetic/shifts/comparisons/assignment; div/mod and by-value ABI remain residuals. | `b14a5aca` | Landed as `f50296f0` | Landed |
+
+| Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Landed as `a81c8241` (one-time exception: SQLite JIT unverified) | After 721; preserve active claims |
 
 </details>
 
