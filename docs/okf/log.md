@@ -3433,3 +3433,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `ir-and-regalloc.md`
 - Sprint 747: machine-checkable IR contract ratchet, structural vs cleanup separation.
+
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 748: generated backend capabilities matrix, README target claims checked against registry.

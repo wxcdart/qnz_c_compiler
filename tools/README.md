@@ -36,6 +36,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`driver_tests.py`](./verify/driver_tests.py) | Multi-file driver tests (JIT, AOT, duplicate-def, missing-main) | `python3 tools/verify/driver_tests.py` |
 | [`readme_ir_counts.py`](./verify/readme_ir_counts.py) | Generate README IR opcode counts from the validated opcode registries | `python3 tools/verify/readme_ir_counts.py --write` / `make test-opcode-table` |
 | [`ir_contract_check.py`](./verify/ir_contract_check.py) | Ratchet structural IR contracts (opcode count, Instr layout, pseudo ops, temp-tag cap) and stale-claim cleanup items | `python3 tools/verify/ir_contract_check.py` / `make test-opcode-table` |
+| [`backend_matrix.py`](./verify/backend_matrix.py) | Generate/check the declarative backend capabilities matrix and README target claims from the backend registry | `python3 tools/verify/backend_matrix.py --write` / `make test-opcode-table` |
 | [`zir_parity.py`](./verify/zir_parity.py) | M1 zir canonical round-trip, producer-op coverage, C/ZIR execution parity | `python3 tools/verify/zir_parity.py` / `make test-zir-parity` |
 | [`gen_zir_python_bindings.py`](./verify/gen_zir_python_bindings.py) | Generate `python/zerocc_zir.py` builder from the hosted-op registry | `python3 tools/verify/gen_zir_python_bindings.py [--check]` |
 | [`zir_python_gate.py`](./verify/zir_python_gate.py) | M1 Python builder freshness, method coverage, fib execution parity | `python3 tools/verify/zir_python_gate.py` / `make test-zir-python` |

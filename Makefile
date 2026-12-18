@@ -1466,6 +1466,8 @@ test-opcode-table:
 	@python3 tools/verify/test_readme_ir_counts.py
 	@python3 tools/verify/ir_contract_check.py
 	@python3 tools/verify/test_ir_contract_check.py
+	@python3 tools/verify/backend_matrix.py --check
+	@python3 tools/verify/test_backend_matrix.py
 
 # Vectorizer corpora: generated loops compared against gcc at -O3 (float/int).
 test-vec-corpus: $(ZC_BIN)
