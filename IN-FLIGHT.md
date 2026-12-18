@@ -7,7 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
-| Verification | 689 | Instinct verification lane | Tighten only the nine x86-64 O2 runperf text ceilings to measured landed output; keep Sprint 467 baseline, checksums, benchmarks and compiler unchanged. | `44aecb142` | Implementing | After 688 |
+| Verification | 689 | Instinct verification lane | Tighten only the nine x86-64 O2 runperf text ceilings to measured landed output; keep Sprint 467 baseline, checksums, benchmarks and compiler unchanged. | `44aecb142` | Validating | After 688 |
 
 <details>
 <summary>Landed history (63 rows)</summary>
