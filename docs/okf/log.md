@@ -3454,3 +3454,7 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18: Updated `c-torture-gate.md`
 - Sprint 752: report signed compile-only exit, signal and stderr without changing gate results or baseline rows.
+
+## 2026-12-18: Sprint 754 scalar FP tag retention report
+
+- Count same-ID producer-tag retention at final scalar FP arithmetic source slots; report absent tags without changing existing enforcement. See `ir-and-regalloc.md`.

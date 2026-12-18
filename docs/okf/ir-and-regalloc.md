@@ -119,6 +119,10 @@ ZeroCC IR historically carried type information only through side-channels (C99 
 - **Verification Gate (`tools/type_tag_verifier.py`)**:
   - Cross-checks 148 corpus files at `-O0`, `-O2`, `-O3` across 8 invariants: I1 (width mark ↔ tag), I2 (`OP_OVF_TRAP` check width & ALU adjacency), I3 (FP ops & operands), I4 (128-bit ops & scalar views), I5 (in-place SEXT/ZEXT class consistency), I6 (tag ↔ defining-op class), I7 (`COND_SET` 0/1 int dest), I8 (unsigned DIV/MOD `[u]`).
 
+#### Report-only scalar FP tag retention (Sprint 754)
+
+`python3 tools/verify/type_tag_verifier.py --ci --jobs 4` reports per-level coverage for scalar FP add/sub/mul/div source slots on the existing strict corpus. It compares producer-tagged IDs captured after temp compaction with the final per-function tag table. A slot without an attested producer ID, an unverified snapshot, or an operand outside the user tag range does not count as retained. A missing final tag for an eligible ID is a finding, not a failure. Tag presence does not prove tag type, ID continuity, or a value lifetime. The existing I1/I2/I3 behavior is unchanged. A hard check would require a separate change after clean nonzero coverage at each level and proof of ID continuity for its enforced subset.
+
 ### Codegen Tag Readers (Sprint 119, Slice 2)
 
 Slice 2 transitions the codegen-side consumers of the type side channels to read the tags, with the marks retained as the per-instruction authority where they carry information the tag cannot:
