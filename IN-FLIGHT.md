@@ -129,7 +129,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Develop | 707 | Develop lead | M3 ownership/noalias: seed temp_alias_group from zir param !noalias groups, ir_emit fill-only + FP load/store tagging, frontend InOut groups after borrowcheck duplicate-inout fix. | `6143b839` | Landed as `f17894d3` | After 709 |
 
-| Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Landed as `4b958c1e` | Landed |
+| Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Landed as `ba45c77a` | Landed |
 
 </details>
 
