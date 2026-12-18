@@ -7,6 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
+| Develop | 727 | Develop lead | Refresh docs/ir_text_format.md to current implementation (702 JIT --run, 707 M3 noalias/drop, hosted registry vs internal opcode growth since 641); docs only, no code changes | `b9c953eb` | Implementing | Independent; preserve 712 |
 
 <details>
 <summary>Landed history (99 rows)</summary>
