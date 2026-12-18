@@ -7,10 +7,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
-| Docs | 688 | Instinct docs lane | Refresh README, OKF bundle and development plan to reflect recent landed work and separate current measurements from open roadmap items; Archive the stale dependency graph; keep live baselines and compiler unchanged. | `5413003d` | Validating | After 687 |
 
 <details>
-<summary>Landed history (62 rows)</summary>
+<summary>Landed history (63 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -76,5 +75,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Runtime | 685 | Instinct runtime lane | x86-64 SysV O2/O3 closed scalar copy/scale: one index and backedge, 32-bit arithmetic, element-order loads/stores preserved including overlaps; no vectorization, other targets, or instrumented paths. | `e95a5180d` | Landed as `24e185200b45710dcbaee205d5dc00df4bba2857` | First benchmark kernel after 684 |
 | Runtime | 686 | Instinct runtime lane | x86-64 SysV O2/O3 only: compact the existing proven one-edge Fibonacci loop, signed leaf return before frame setup and direct single-argument staging; preserve recurrence, calls, stack alignment, and refusal modes. | `c5049c195` | Landed as `30b3f660b6817acd5f17d547edc050b68c7f459b` | Second benchmark kernel after 685 |
 | Runtime | 687 | Instinct runtime lane | x86-64 SysV O2/O3 exact closed scalar string scan: guarded cursor/end and invariant full-width separator; preserve signed byte handling, hash and word transitions, and refusal paths. | `b94ae2b8` | Landed as `0c21d029c3df56bfc8360b0f7fe351d937b7b840` | Third benchmark kernel after 686 |
+| Docs | 688 | Instinct docs lane | Refresh README, OKF bundle and development plan to reflect recent landed work and separate current measurements from open roadmap items; Archive the stale dependency graph; keep live baselines and compiler unchanged. | `5413003d` | Landed as `4892d01d289d28009441fa06b8bb4006cc8f4d90` | After 687 |
 
 </details>
