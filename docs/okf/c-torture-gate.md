@@ -4,7 +4,7 @@ title: GCC c-torture Conformance Gate
 description: Differential conformance gate against the vendored GCC gcc.c-torture corpus (~3,940 tests), sweeping execute tests across -O0..-O3 in JIT and AOT and compile tests at -O0/-O2 with a ratcheting baseline.
 resource: workflows/c-torture-gate
 tags: [testing, verification, conformance, c-torture, gcc, differential, baseline]
-timestamp: 2026-12-07T10:30:38Z
+timestamp: 2026-12-18T18:21:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -142,6 +142,12 @@ infinite loop** — the `-O2` build succeeds, and the generated `test()` body sp
 `je`-backed loop (miscompile, not a compile-time hang).
 
 ---
+
+### Reference runtime and compile budgets
+
+Sprint 735 runs dynamic executables produced by the Bootlin x86-64 reference under the interpreter and library directory from that GCC's own sysroot. The compiler flags and reference inputs do not change; static executables and system-GCC references still launch directly. Loader/startup errors are `REF-ENV` failures, not ZeroCC miscompiles or new skips, and cannot be recorded into the baseline. A normal program exit of 1 is still a valid reference result. The pinned reference needs `readelf` to distinguish dynamic and static files.
+
+For a compile-only fixture, the ZeroCC build budget now honors that fixture's `dg-timeout-factor` just as the GCC reference build does. The defaults, run budgets and sources are unchanged. These corrections fix four false comparisons caused by the host's older glibc and a compile-only timeout that ignored the fixture's allowance. The checked-in baseline is not re-recorded.
 
 ## 4. Bugs Uncovered & Fixed in Sprint 57
 

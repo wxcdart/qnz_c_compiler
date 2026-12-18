@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T17:57:04Z
+timestamp: 2026-12-18T18:21:10Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3403,3 +3403,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `frontend-and-types.md`
 - Sprint 730: carry decimal width on scalar leaves; one-time carry only for the four unchanged c-torture failures and matching timeout. The recorded baseline and gate are unchanged.
+
+## 2026-12-18 — Updated `c-torture-gate.md`
+- Sprint 735: use the paired reference runtime; fail explicitly on startup errors and honor the declared compile-only timeout factor

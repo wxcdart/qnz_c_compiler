@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 735: launch dynamic c-torture references from the pinned GCC with its matching glibc, fail explicitly on reference startup errors, and honor declared compile-only timeout factors. No corpus, compiler, test exclusions or baseline change.
 - Sprint 730: preserve explicit `_Decimal32/64/128` width on scalar leaves through the semantic type bridge. Typedef, pointer and array paths keep the underlying width, including the pointee type of direct decimal pointer members. Object layout, ABI and encoding are unchanged.
 - Sprint 733: run advisory Intel SDE AVX-512 execution nightly and via manual dispatch, with an SDE-only option. The required push/PR codegen gate and its conditional hardware execution are unchanged.
 

@@ -20,6 +20,7 @@ Classification:
                     otherwise SKIP-C89 (obsolescent / GNU-extended).
   EXPECTED-REJECT — file carries dg-error (gcc itself rejects it).
   NO-REF          — gcc could not build the reference.
+  REF-ENV         — the reference could not be executed or timed out; fails the gate.
   REF-BUG         — the gcc reference binary itself crashes (test encodes
                     behavior fixed after the reference GCC version); every
                     ZeroCC config ran clean with the reference's surviving
@@ -71,6 +72,7 @@ import signal
 import subprocess
 import sys
 import time
+from functools import lru_cache
 from pathlib import Path
 
 REPO = find_repo_root()
@@ -532,6 +534,54 @@ def run(cmd, timeout):
         return "TIMEOUT", "", ""
 
 
+@lru_cache(maxsize=1)
+def reference_runtime(gcc, triple):
+    """Return the glibc interpreter and library path for the Bootlin build."""
+    if triple != "x86_64-buildroot-linux-gnu":
+        return None
+    rc, out, err = run([gcc, "-print-sysroot"], 10)
+    sysroot = Path(out.strip())
+    lib = sysroot / "lib"
+    loader = lib / "ld-linux-x86-64.so.2"
+    if (rc != 0 or not sysroot.is_absolute() or not loader.is_file()
+            or not os.access(loader, os.X_OK) or not (lib / "libc.so.6").is_file()):
+        raise RuntimeError("Bootlin GCC's matching glibc runtime is unavailable"
+                           + (": " + err.strip() if err.strip() else ""))
+    return loader, lib
+
+
+def reference_command(artifact):
+    argv = [str(artifact)]
+    if HOST_TRIPLE != "x86_64-buildroot-linux-gnu":
+        return argv
+    rc, headers, err = run(["readelf", "-W", "-l", str(artifact)], 10)
+    if rc != 0:
+        raise RuntimeError("cannot inspect GCC reference program headers: " + err.strip())
+    if not re.search(r"^\s*INTERP\s", headers, re.M):
+        return argv  # Static reference; no interpreter needed.
+    loader, lib = reference_runtime(GCC, HOST_TRIPLE)
+    return [str(loader), "--library-path", str(lib), *argv]
+
+
+def run_reference(artifact, timeout):
+    rc, out, err = run(reference_command(artifact), timeout)
+    if rc == "TIMEOUT":
+        raise RuntimeError("GCC reference run timed out")
+    # A genuine oracle exit of 1 is valid; recognize only diagnostics
+    # attributed to the artifact or ELF interpreter.
+    prefix = rf"(?:{re.escape(str(artifact))}|ld(?:-linux[^: ]*|\.so)(?:\.\d+)?)"
+    diagnostic = re.search(
+        rf"^{prefix}: .*?(?:error while loading shared libraries:|symbol lookup error:|"
+        r"version [`'][^']+' not found \(required by )[^\n]*", err, re.M)
+    if rc != 0 and diagnostic:
+        raise RuntimeError(diagnostic.group(0))
+    return rc, out
+
+
+def compile_only_budget(d):
+    return BUILD_TIMEOUT * d.get("timeout_factor", 1)
+
+
 def keep_or_unlink(p):
     """Remove a work artifact unless --keep is active (hang/miscompile retention)."""
     if KEEP:
@@ -685,7 +735,7 @@ def run_one(rel_path):
             fl = zc_flags(d, lvl)
             out = WORK / ("obj_%s_O%d.o" % (tid, lvl))
             rc, _o, err = run(
-                [str(ZEROC), *fl, "-c", str(path), "-o", str(out)], BUILD_TIMEOUT)
+                [str(ZEROC), *fl, "-c", str(path), "-o", str(out)], compile_only_budget(d))
             keep_or_unlink(out)
             if rc == "TIMEOUT":
                 res["configs"]["O%d-aot" % lvl] = "TIMEOUT"
@@ -698,7 +748,12 @@ def run_one(rel_path):
         return res
 
     # Run test: capture the reference output once.
-    rc_ref, out_ref, _e = run([str(art)], d["timeout"])
+    try:
+        rc_ref, out_ref = run_reference(art, d["timeout"])
+    except (OSError, RuntimeError) as exc:
+        res["class"] = "REF-ENV"
+        res["note"] = str(exc)
+        return res
     for lvl in RUN_LEVELS:
         fl = zc_flags(d, lvl)
         for mode in RUN_MODES:
@@ -1154,6 +1209,14 @@ def main():
             "totals": totals,
             "tests": compact,
         }, indent=1, sort_keys=True))
+
+    ref_environment = [(p, r["note"]) for p, r in sorted(results.items())
+                       if r["class"] == "REF-ENV"]
+    if ref_environment:
+        print(f"Reference environment failed: {len(ref_environment)} case(s)")
+        for p, note in ref_environment[:args.show]:
+            print(f"  {p}: {note}")
+        sys.exit(1)
 
     if args.ci_subset:
         unverified = [(p, r["class"]) for p, r in sorted(results.items()) if r["class"] != "PASS"]
