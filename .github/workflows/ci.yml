@@ -62,13 +62,31 @@ jobs:
           python3 tools/verify/opcode_table_check.py
           python3 tools/verify/hosted_ir_registry_check.py
 
-      - name: Build
-        # Bootlin gcc (PATH-first reference compiler) is configured
-        # --disable-decimal-float, so zero_rt/core/soft_decimal.c cannot
-        # build through it.  Compile that one object with the runner's
-        # DFP-capable system gcc against the same musl specs (created by
-        # the musl-gcc prerequisite before this object compiles).
-        run: make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+      - name: Cold driver regression tests (includes loop idiom shape and JIT)
+        # Run before any compiler build so the tests use the first link.
+        # Keep the pinned cc for the compiler build, but use system gcc
+        # for driver AOT links and for the decimal object (Bootlin lacks DFP).
+        run: |
+          if [ -e build ] || [ -L build ]; then
+            echo "Cold driver check requires an absent build directory" >&2
+            exit 1
+          fi
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          export PATH="$HOME/bin-sys:$PATH"
+          make -j"$(nproc)" test-driver ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+
+      - name: Verify the next compiler build is a no-op
+        run: |
+          dfp_cc="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+          make -q build/bin/zerocc ZC_DFP_CC="$dfp_cc" || {
+            echo "Compiler target is not up to date after the cold driver check" >&2
+            exit 1
+          }
+          before=$(stat -c '%i:%y:%z' build/bin/zerocc)
+          make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="$dfp_cc"
+          test "$before" = "$(stat -c '%i:%y:%z' build/bin/zerocc)"
 
       - name: gnu23 compile probe (warning-only, non-blocking)
         # Sprint 528: the project builds as gnu17; surface gnu23 blockers
@@ -109,15 +127,6 @@ jobs:
         env:
           ABI_INTEROP_GCC: /usr/bin/gcc
         run: make test-abi-interop
-
-      - name: Driver regression tests (includes loop idiom shape and JIT)
-        # Use the runner gcc for AOT linking, as in the optimizer sweep.
-        run: |
-          mkdir -p ~/bin-sys
-          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
-          chmod +x ~/bin-sys/gcc
-          export PATH="$HOME/bin-sys:$PATH"
-          make test-driver
 
       - name: ZIR round-trip and C parity gate (M1 acceptance)
         # Sprint 639: x86-64 in CI; AArch64/RISC-V64 execute under
