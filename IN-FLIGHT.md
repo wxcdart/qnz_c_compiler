@@ -6,10 +6,10 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
+| Develop | 693 | Develop lead | RISC-V FP mixed-width vectorization behind explicit Zvfhmin opt-in (-mzvfhmin / -march +zvfhmin): scalable+fixed f32<->f64 widen/narrow raw+text twins; plain V stays refused, SVE scalable FP mix stays refused, RV32 refused. | `3deaaa2f` | Implementing | Next free after 692 |
 
 <details>
-<summary>Landed history (67 rows)</summary>
+<summary>Landed history (68 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -80,5 +80,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Docs | 690 | Instinct docs lane | Compress the development plan into a current board, decisions and unclaimed roadmap; preserve detailed Stream 7 criteria separately. Markdown only. | `68597578` | Landed as `a1d0723a` | After 689 |
 | Cleanup | 691 | Instinct cleanup lane | Remove four tracked tools/__pycache__ bytecode files; retain ignore and source. | `8ae624d5` | Landed as `0e3e7738` | After 690 |
 | Docs | 692 | Instinct docs lane | Refresh OKF zero-rt.md against current runtime, packaging and coverage; Markdown only. | `0e45be40` | Landed as `aec0a17e` | After 691 |
+
+| Develop | 680 | Develop lead | Scalable mixed-width vectorization (SVE/RVV integer widen/narrow). | `ca960c98` | Landed as `3deaaa2f` | After 692 |
 
 </details>
