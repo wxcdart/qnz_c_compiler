@@ -7,7 +7,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 710 | Develop lead | Typed lists list[int] in Python frontend: literal/len/index, negative IndexError, borrowed/owned, PyList runtime, C+zir parity ASan. | `f17894d3` | Implementing | Next free after 709; preserve 708/709 |
-| Vectorizer | 708 | Instinct verification lane | AVX-512BW unsigned-byte max only: proved disjoint unit-stride arrays, guarded tails, native raw/text parity, unchanged general narrow-select refusal. | `c2a8c11a` | Implementing | After 705; preserve Develop 707 and blocked 696 |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Implementing | Bugs first; preserve 708, 710, 712-714 |
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
