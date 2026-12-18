@@ -7,7 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
-| Cleanup | 691 | Instinct cleanup lane | Remove four tracked tools/__pycache__ bytecode files; retain ignore and source. | `8ae624d5` | Implementing | After 690 |
+| Cleanup | 691 | Instinct cleanup lane | Remove four tracked tools/__pycache__ bytecode files; retain ignore and source. | `8ae624d5` | Validating | After 690 |
 
 <details>
 <summary>Landed history (65 rows)</summary>
