@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 710 typed lists (frontend)
+
+`list[int]` in the Python frontend with PyList runtime, C+zir parity, ASan clean. No compiler changes.
+
 ## 2026-12-17: Sprint 707 M3 ownership/noalias
 
 Param `!noalias` groups seed backend alias tagging; `ir_emit` fill-only + FP load/store tagging; frontend InOut groups after duplicate-inout borrowcheck fix. See `ir-text-format.md`.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 710: typed lists in the Python frontend (outside this repo): `list[int]` literal/len/index (negative index wraps, out-of-range is a runtime `IndexError` exit 1 on both paths), borrowed/owned/InOut parameters, `PyList` runtime value + zir handle box mirroring `PyStr`, C and zir lowering parity. Frontend gate 60 passed including ASan/UBSan on both paths; `list[float]` stays refused. No compiler changes.
+
 - Sprint 707: M3 ownership/noalias consumption. The zir backend seeds `temp_alias_group` from producer param `!noalias(group)` metadata (cleared per function), `ir_emit` tagging is fill-only so an explicit instruction group wins over the address temp's group, and FP load/store forms (`VLOADSS/SD`, `VSTORESS/SD`, raw variants, `FLOAD/FSTORE`) tag like the integer forms. The Python frontend (outside this repo) now emits a distinct `!noalias` group per InOut parameter, after fixing the borrow checker to reject one variable passed to two InOut parameters (the kinds set hid the duplicate). Regression: `test/driver/noalias.zir` driver runs at -O0/-O2.
 
 - Sprint 706: a 9-16B compound literal with an FP/SSE eightbyte is address-form, like the Sprint 158 call result. The value+VREG_2 GPR pair could not carry the SSE unit, so a by-value argument read 0.0 for the FP member (`f((struct{double,long}){2.5,4})`), a pointer in the second unit read the FP bits and segfaulted, and a returned literal duplicated the first unit. `ast_expr_is_struct_addr` and compound-literal lowering now agree on the address form when `struct_units_split_fp` and either unit is FP; all-integer literals keep the register-pair form. Regression: `test/jit/compound_literal_fp_struct.c`.
