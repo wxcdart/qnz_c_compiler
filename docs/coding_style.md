@@ -140,6 +140,11 @@ the prefix presence.
   (SIZ001, stage B) compares against a baseline file listing today's oversized
   files, so existing files do not fail; the baseline only ratchets down.
   New files must stay under the soft limit.
+  If growth hits the limit, move whole related functions into a module named
+  for what they do. Use a separate translation unit when there is a natural
+  API boundary; keep shared inline helpers in a small header. Do not pad,
+  reformat, or raise the baseline to make a file fit. Update the build list
+  when adding a translation unit and verify output parity for a pure move.
 - **Functions**: soft limit 150 lines, warning only, permanently (SIZ002,
   stage B). There is no ratchet: emitter and dispatch tables can be
   legitimately long. Very long functions (the lowering and emission entry

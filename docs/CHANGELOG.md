@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 719: restore the SIZ001 style gate by moving whole macro, parser, initializer and SysV classification functions to purpose-named modules. No baseline or compiler behavior change.
+
 - Sprint 718: keep the RV32 nested-function adapter's incoming integer and FP save slots disjoint and align the FP saves in both raw and text emitters. RV64's layout is unchanged.
 
 - Sprint 714: attribute missing I1/I2 IR type tags with a post-compaction producer snapshot. The strict gate fails when a surviving audited operand loses an observed producer tag; untracked and unattributed absences remain counts. Normal compilation and dumps are unchanged.

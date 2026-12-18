@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T05:05:36Z
+timestamp: 2026-12-18T12:37:23Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -19,6 +19,8 @@ Follow these workflows whenever modifying ZeroCC.
 
 Main-branch push CI ignores changes confined to `*.md` files (Sprint 615). A push that includes a non-Markdown path still runs CI. Pull-request CI, nightly schedules/manual dispatch, and release triggers are unchanged.
 ## 1. Building ZeroCC
+
+Sprint 719 split predefined macros into `preprocessor_builtins.c`, expression operators into `ast_expr_ops.c`, constant-value primitives into `const_value.c`, scalar FP initializers into `init_scalar_fp.c`, and shared SysV eightbyte classification into `sysv_eightbyte.h`. The local initializer leaf-count helper lives with initializer declarations. The existing SIZ001 ceilings remain unchanged; see [size and structure](../coding_style.md#41-size-and-structure-adopted-by-the-refactor-program-stage-a).
 
 > **Note**: The Makefile target is `make all` or `make build/bin/zerocc` (there is no `make build` target). Incremental builds track header dependencies automatically via `-MMD -MP`.
 

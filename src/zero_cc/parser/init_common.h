@@ -66,4 +66,28 @@ int zc_quad_const_bits(ZeroCCCompiler *c, uint64_t *lo_out, uint64_t *hi_out);
 int zc_dec_const_bits(ZeroCCCompiler *c, int width, uint64_t *lo_out, uint64_t *hi_out);
 void zc_dec_bits_from_double(int width, double dv, uint64_t *lo_out, uint64_t *hi_out);
 
+static inline size_t zc_init_base_leaf_count(const ZeroCCType *t) {
+    if (!t) return 1;
+    if (t->tag == TYPE_ARRAY) {
+        if (!t->base || t->array_len == 0) return 1;
+        return t->array_len * zc_init_base_leaf_count(t->base);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        size_t n = 0;
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (m->is_flexible) continue;
+            if (m->tag == TYPE_ARRAY && m->base && m->base->size > 0) {
+                n += (m->size / m->base->size) * zc_init_base_leaf_count(m->base);
+            } else if (m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) {
+                n += m->base ? zc_init_base_leaf_count(m->base) : 1;
+            } else {
+                n++;
+            }
+        }
+        return n ? n : 1;
+    }
+    return 1;
+}
+
 #endif /* ZERO_CC_PARSER_INIT_COMMON_H */

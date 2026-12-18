@@ -60,6 +60,7 @@ ZeroCCMacro* zero_cc_cpp_find_macro(ZeroCCPreprocessor *cpp, const char *name);
 void zero_cc_cpp_define_obj(ZeroCCPreprocessor *cpp, const char *name, const char *value);
 void zero_cc_cpp_undefine(ZeroCCPreprocessor *cpp, const char *name);
 void zero_cc_cpp_define_func1(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *value);
+void zero_cc_cpp_define_func1_var(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *value);
 void zero_cc_cpp_define_func2(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *p2, const char *value);
 void zero_cc_cpp_define_func3(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *p2, const char *p3, const char *value);
 void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_version);

@@ -60,6 +60,7 @@ TLS_OBJ = $(OBJ_DIR)/src/zero_cc/jit/tls_backend.o
 EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/core/compiler_free.o \
 	src/zero_cc/core/preprocessor.o \
+	src/zero_cc/core/preprocessor_builtins.o \
 	src/zero_cc/core/preprocessor_directives.o \
 	src/zero_cc/common/hash_table_tpht.o \
 	src/zero_cc/semantic/diagnostics.o \
@@ -75,9 +76,12 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/parser/decl_local.o \
 	src/zero_cc/parser/init_measure.o \
 	src/zero_cc/parser/const_eval.o \
+	src/zero_cc/parser/const_value.o \
 	src/zero_cc/parser/ctfe.o \
 	src/zero_cc/parser/init_common.o \
+	src/zero_cc/parser/init_scalar_fp.o \
 	src/zero_cc/parser/ast_expr.o \
+	src/zero_cc/parser/ast_expr_ops.o \
 	src/zero_cc/common/arena.o \
 	src/zero_cc/ir/ir.o \
 	src/zero_cc/ir/zir_print.o \

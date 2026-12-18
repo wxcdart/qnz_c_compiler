@@ -38,30 +38,6 @@ int64_t decl_align_spec = 0;
  * (included above); reused by the nested K&R path below. */
 static int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_names, ZeroCCType *out_types, int max);
 
-static inline size_t zero_cc_base_leaf_count(const ZeroCCType *t) {
-    if (!t) return 1;
-    if (t->tag == TYPE_ARRAY) {
-        if (!t->base || t->array_len == 0) return 1;
-        return t->array_len * zero_cc_base_leaf_count(t->base);
-    }
-    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
-        size_t n = 0;
-        for (size_t i = 0; i < t->member_count; i++) {
-            const ZeroCCStructMember *m = &t->members[i];
-            if (m->is_flexible) continue;
-            if (m->tag == TYPE_ARRAY && m->base && m->base->size > 0) {
-                n += (m->size / m->base->size) * zero_cc_base_leaf_count(m->base);
-            } else if (m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) {
-                n += m->base ? zero_cc_base_leaf_count(m->base) : 1;
-            } else {
-                n++;
-            }
-        }
-        return n ? n : 1;
-    }
-    return 1;
-}
-
 /* Static local registration & initializer patching -> init_common.c */
 
 bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl_local.c, called from ast_stmt.h (parser.c TU) */
@@ -1642,7 +1618,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             size_t total_leaves = (decl_init_cursor > elem_count) ? decl_init_cursor : elem_count;
                             size_t inferred_len = total_leaves;
                             if (decl_type.base) {
-                                size_t per_leaf = zero_cc_base_leaf_count(decl_type.base);
+                                size_t per_leaf = zc_init_base_leaf_count(decl_type.base);
                                 if (per_leaf > 1 && total_leaves >= per_leaf) {
                                     inferred_len = (total_leaves + per_leaf - 1) / per_leaf;
                                 }
@@ -1869,7 +1845,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                 size_t total_leaves = (next_init_cursor > elem_count) ? next_init_cursor : elem_count;
                                 size_t inferred_len = total_leaves;
                                 if (next_type.base) {
-                                    size_t per_leaf = zero_cc_base_leaf_count(next_type.base);
+                                    size_t per_leaf = zc_init_base_leaf_count(next_type.base);
                                     if (per_leaf > 1 && total_leaves >= per_leaf) {
                                         inferred_len = (total_leaves + per_leaf - 1) / per_leaf;
                                     }
