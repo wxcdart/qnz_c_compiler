@@ -10,6 +10,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 742 | Develop lead | Fix AArch32 legacy FP-competitor internal inconsistencies: __bf16 raw-emitter callee receive, _Complex _Float16 mixed placement; focused regression | `09c80cfb` | Implementing | Bugs first; preserve 712, 738, 739 |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
+| GNU asm parser | 743 | Instinct compiler lane | Restore pr43560.c for x86-64 empty GNU asm with a writable =r pointer output and explicit same-width numeric tied input differing only in pointee CV. Keep C qualifier diagnostics, other asm/ISAs, vendor fixture and baseline unchanged. | `b97bbd86` | Implementing | Independent of 738, 739 and Develop |
 
 <details>
 <summary>Landed history (112 rows)</summary>
