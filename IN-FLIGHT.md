@@ -8,10 +8,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 710 | Develop lead | Typed lists list[int] in Python frontend: literal/len/index, negative IndexError, borrowed/owned, PyList runtime, C+zir parity ASan. | `f17894d3` | Implementing | Next free after 709; preserve 708/709 |
 | Vectorizer | 708 | Instinct verification lane | AVX-512BW unsigned-byte max only: proved disjoint unit-stride arrays, guarded tails, native raw/text parity, unchanged general narrow-select refusal. | `c2a8c11a` | Implementing | After 705; preserve Develop 707 and blocked 696 |
-| Alpha | 711 | Instinct verification lane | Driver -L/-l own-linker archive resolution, object-to-fn macro alias rescan, and pinned bzip2 1.0.8 x86-64 O0/O2/O3 smoke gate (+ SQLite/zlib verification); no vendor/release/workflow changes. | `fb044925` | Implementing | After 709; preserve 708 and 710 |
 
 <details>
-<summary>Landed history (83 rows)</summary>
+<summary>Landed history (84 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -101,6 +100,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Toolchain | 705 | Instinct verification lane | Fix 703 CI build break by moving the CMake-only fixture sources below the host GCC test glob; preserve CMake assertions and existing gates. | `7aa5c612` | Landed as `8967d80e` | CI fix after 704; independent of 696 and Develop 702 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Landed as `158c8f99` | After 695; preserve 693 |
 | Alpha | 709 | Instinct verification lane | Vendored + upstream BearSSL 0.6 x86-64 O0/O2/O3 build + crypto/PEM/TLS/X.509 smoke gate; no vendor edits, release or hosted workflow changes. | `3ee7ca8f` | Landed as `76b19594` | After 696; preserve 707 and 708 |
+| Alpha | 711 | Instinct verification lane | Driver -L/-l own-linker archive resolution, object-to-fn macro alias rescan, and pinned bzip2 1.0.8 x86-64 O0/O2/O3 smoke gate (+ SQLite/zlib verification); no vendor/release/workflow changes. | `fb044925` | Landed as `7c9427ce` | After 709; preserve 708 and 710 |
 
 </details>
 
