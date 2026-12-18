@@ -603,7 +603,8 @@ test-target-asan: $(ZC_BIN)
 
 # Multi-file driver tests (T1): run build/bin/zerocc on multiple .c inputs
 # (JIT --run, AOT -o, per-input -c/-S, duplicate-def / missing-main errors).
-test-driver: $(ZC_BIN)
+# The -L/-l archive check uses --bundled-sysroot on a clean build.
+test-driver: $(ZC_BIN) sysroot-x86_64
 	@python3 tools/verify/driver_tests.py
 
 # M1 slice 5 acceptance gate (Sprint 639): C/ZIR equivalent corpus
@@ -636,9 +637,12 @@ SYSROOT_CC ?= $(HOST_GCC) -static
 SYSROOT_RT = $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_aarch64.a \
 	$(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a \
 	$(BUILD_DIR)/lib/zero_rt_riscv32.a
-sysroot: $(ZC_BIN) $(SYSROOT_RT)
+.PHONY: sysroot-x86_64
+sysroot-x86_64: $(BUILD_DIR)/lib/zero_rt.a
 	@sh tools/toolchain/build_sysroot.sh --arch x86_64 --cc "$(SYSROOT_CC)" \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+
+sysroot: $(ZC_BIN) $(SYSROOT_RT) sysroot-x86_64
 	@sh tools/toolchain/build_sysroot.sh --arch riscv32 \
 		--from-prefix third_party/vendor/musl-cross/riscv32 \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib

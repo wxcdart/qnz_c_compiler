@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 720: `make test-driver` stages the x86_64 bundled sysroot used by the existing `-L/-l` archive regression, without depending on earlier sysroot packaging. No fixture, compiler or CI workflow change.
+
 - Sprint 719: restore the SIZ001 style gate by moving whole macro, parser, initializer and SysV classification functions to purpose-named modules. No baseline or compiler behavior change.
 
 - Sprint 718: keep the RV32 nested-function adapter's incoming integer and FP save slots disjoint and align the FP saves in both raw and text emitters. RV64's layout is unchanged.
