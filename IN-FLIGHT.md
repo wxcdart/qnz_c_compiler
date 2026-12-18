@@ -11,13 +11,13 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | GNU asm parser | 743 | Instinct compiler lane | Restore pr43560.c for x86-64 empty GNU asm with a writable =r pointer output and explicit same-width numeric tied input differing only in pointee CV. Keep C qualifier diagnostics, other asm/ISAs, vendor fixture and baseline unchanged. | `b97bbd86` | Implementing | Independent of 738, 739 and Develop |
 | Develop | 744 | Develop lead | Fix remaining AArch32 legacy FP-competitor internal inconsistencies (vector, __int128, _Float128 exceed, nested FP shapes from Sprint 585 probe); focused regressions | `2ad7317f` | Implementing | Bugs first; preserve 712, 738, 739, 743 |
-| Documentation automation | 745 | Instinct documentation lane | Generate the two README IR opcode count passages from the validated opcode enum/frozen names and hosted registry; deterministic write/check and stale-output tests, wired beside existing opcode checks. No compiler, optimizer, backend, ABI, support-tier, baseline or CI trigger changes. | `ba8fe0f9` | Implementing | Independent of the current correctness claims |
 
 <details>
-<summary>Landed history (113 rows)</summary>
+<summary>Landed history (114 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Documentation automation | 745 | Instinct documentation lane | Generate the two README IR opcode count passages from the validated opcode enum/frozen names and hosted registry; deterministic write/check and stale-output tests, wired beside existing opcode checks. No compiler, optimizer, backend, ABI, support-tier, baseline or CI trigger changes. | `ba8fe0f9` | Landed as `b268319b` | Landed |
 | Decimal verification | 741 | Instinct verification lane | Add a separate required GCC 14 comparison for vendored Decimal64 signed-zero pr80692.c at O0 through O3 in ZeroCC JIT/AOT. No compiler, pinned Bootlin torture coverage, skip policy, or baseline changes. | `133f8ddc` | Landed as `e22927b7` | Landed |
 | Develop | 742 | Develop lead | Fix AArch32 legacy FP-competitor internal inconsistencies: __bf16 raw-emitter callee receive, _Complex _Float16 mixed placement; focused regression | `09c80cfb` | Landed as `2ad7317f` | Landed |
 | Scalar conversions | 493 | Sprint 493 lead | Float and complex to scalar conversions, including SROA | `1b5ccdb6` | Landed as `2fff57bd` | After 495 |
