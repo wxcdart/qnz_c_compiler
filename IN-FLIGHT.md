@@ -9,7 +9,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | Develop | 732 | Develop lead | Fix 32-bit _Complex va_arg/param shapes: riscv32 _Complex long double va_arg garbage/segfault, named _Complex float reads 0 on ILP32, riscv32 named cd late; focused regression | `7604655c` | Implementing | Bugs first; preserve 712 |
 | Decimal width | 730 | Instinct compiler lane | Canonical `_Decimal32/64/128` width on scalar leaves through ZeroCCType/TypeInfo, arrays and pointers; decimal lowering and DWARF read that width. Preserve layout, alignment, ABI and BID bytes; focused tests and docs only. | `b7acf8cd` | Validating | After active fixes; preserve 712 and 732 |
-| CI verification | 733 | Instinct CI lane | Move advisory Intel SDE execution (icl, zen4, spr) to the scheduled nightly workflow plus SDE-only manual dispatch; preserve required push/PR AVX-512 codegen and other gates. Workflow and docs only. | `a5031a4e` | Implementing | Independent of 730 and 732; preserve active claims |
+| CI verification | 733 | Instinct CI lane | Move advisory Intel SDE execution (icl, zen4, spr) to the scheduled nightly workflow plus SDE-only manual dispatch; preserve required push/PR AVX-512 codegen and other gates. Workflow and docs only. | `a5031a4e` | Validating | Independent of 730 and 732; preserve active claims |
 
 <details>
 <summary>Landed history (103 rows)</summary>
