@@ -8,7 +8,7 @@ and diffs stdout / stderr / exit code.  A case FAILS on any behavioral
 mismatch - this is the "runs" + "matches" phase of the plan.
 
 Projects (test/projects/*):
-  cjson   - test.c demo + every tests/*.c Unity suite (19 test programs).
+  cjson   - test.c demo + 20 selected Unity suites.
             Unity's setup stubs are __attribute__((weak)) in unity.c and
             overridden by tests/unity_setup.c - exercises weak-symbol
             resolution in both the AOT ELF objects and the JIT merge.
@@ -27,15 +27,15 @@ Modes:
   JIT     - zerocc --run <tus>    (in-process multi-TU merge; the merge
             applies the same weak/strong + internal-linkage rules)
 
-JIT scope: cjson (20 cases), 15-TU zlib (example + minigzip round-trip),
-and SQLite amalgamation (--version + full on-disk sql_suite.sql) all execute
-directly in memory via zerocc --run and match GCC byte-for-byte.
+JIT adds the same named cases: cJSON demo and Unity suites, zlib example
+and minigzip round trip, and SQLite version and SQL suite on disk and in
+memory. All selected cases must report exactly once.
 
 Usage:
-  python3 tools/project_runs.py                     # AOT, all projects
-  python3 tools/project_runs.py --jit               # AOT + JIT
-  python3 tools/project_runs.py --projects cjson zlib
-  python3 tools/project_runs.py --projects sqlite
+  python3 tools/verify/project_runs.py                     # AOT, all projects
+  python3 tools/verify/project_runs.py --jit               # AOT + JIT
+  python3 tools/verify/project_runs.py --projects cjson zlib
+  python3 tools/verify/project_runs.py --projects sqlite
 """
 import sys
 from pathlib import Path
@@ -44,9 +44,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
 import argparse
+from collections import defaultdict
 import os
 import subprocess
-import sys
 import tempfile
 
 ROOT = find_repo_root()
@@ -60,52 +60,6 @@ ZLIB_LIB = ["adler32.c", "compress.c", "crc32.c", "deflate.c", "infback.c",
             "uncompr.c", "gzlib.c", "gzread.c", "gzwrite.c", "gzclose.c"]
 
 
-def run(cmd, timeout=600, stdin_data=None, cwd=ROOT):
-    if cwd is None:
-        cwd = ROOT
-    try:
-        p = subprocess.run(cmd, capture_output=True, timeout=timeout,
-                           input=stdin_data, cwd=cwd)
-        return p.returncode, p.stdout, p.stderr
-    except subprocess.TimeoutExpired:
-        return -999, b"", b"TIMEOUT"
-
-
-def build_gcc(tus, out, flags=(), cwd=None):
-    cmd = ["gcc", "-O1"] + list(flags) + [t for t in tus] + ["-o", out, "-lm"]
-    rc, so, se = run(cmd, cwd=cwd)
-    return rc == 0, (so + se).decode(errors="replace")
-
-
-def build_zerocc_aot(tus, out, flags=(), cwd=None):
-    cmd = [ZEROC, "-O1"] + list(flags) + [t for t in tus] + ["-o", out]
-    rc, so, se = run(cmd, cwd=cwd)
-    errs = [l for l in (so + se).decode(errors="replace").splitlines()
-            if "error" in l.lower() and "warning" not in l.lower()]
-    return rc == 0, errs
-
-
-def run_bin(path, args=(), stdin_data=None, cwd=None):
-    rc, so, se = run([path] + list(args), stdin_data=stdin_data, cwd=cwd)
-    return rc, so, se
-
-
-def compare(label, g, z):
-    """g/z = (rc, stdout, stderr). Returns (ok, detail)."""
-    grc, gso, gse = g
-    zrc, zso, zse = z
-    if gso != zso:
-        return False, f"stdout differs (gcc {len(gso)}B vs zerocc {len(zso)}B)"
-    if gse != zse:
-        return False, f"stderr differs (gcc {len(gse)}B vs zerocc {len(zse)}B)"
-    if grc != zrc:
-        return False, f"exit code differs (gcc {grc} vs zerocc {zrc})"
-    return True, f"rc={grc} out={len(gso)}B"
-
-
-# ---------------------------------------------------------------------------
-# cjson
-# ---------------------------------------------------------------------------
 CJ_UNITY_TESTS = [
     "parse_number", "parse_array", "parse_string", "parse_object",
     "parse_value", "parse_examples", "parse_hex4", "parse_with_opts",
@@ -117,7 +71,117 @@ CJ_UNITY_TESTS = [
 # tests that need cJSON_Utils.c
 CJ_UTILS_TESTS = {"cjson_add", "compare_tests", "json_patch_tests",
                   "misc_utils_tests", "old_utils_tests"}
-CJ_JIT = set(CJ_UNITY_TESTS)  # all 20 Unity test suites under JIT
+# Keep selection separate from execution so a broken branch cannot quietly
+# reduce the denominator. There are no deliberately skipped cases today.
+PROJECT_CASES = {
+    "cjson": ("demo", *CJ_UNITY_TESTS),
+    "zlib": ("example", "minigzip"),
+    "sqlite": ("--version", "sql-suite", "in-memory"),
+}
+SKIP_REASONS = {}
+TIMEOUT = -999
+LAUNCH_ERROR = -998
+
+
+def labels(project, case, jit):
+    prefix = f"{project} {case}"
+    return (f"{prefix} [aot]", f"{prefix} [jit]") if jit else (f"{prefix} [aot]",)
+
+
+def expected_labels(project, jit):
+    return tuple(label for case in PROJECT_CASES[project]
+                 for label in labels(project, case, jit))
+
+
+def failed(labels_, detail):
+    return [(label, False, detail) for label in labels_]
+
+
+def run(cmd, timeout=600, stdin_data=None, cwd=ROOT):
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout,
+                           input=stdin_data, cwd=cwd or ROOT)
+        return p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired:
+        return TIMEOUT, b"", b""
+    except OSError as exc:
+        return LAUNCH_ERROR, b"", str(exc).encode(errors="replace")
+
+
+def command_failure(stage, outcome):
+    rc, out, err = outcome
+    if rc == 0:
+        return None
+    if rc == TIMEOUT:
+        return f"{stage} timed out"
+    reason = "could not start" if rc == LAUNCH_ERROR else f"exit {rc}"
+    diagnostic = (err or out).decode(errors="replace").strip().splitlines()
+    error_lines = [line.strip() for line in diagnostic
+                   if "error" in line.lower() and not line.lstrip().startswith("error here")]
+    excerpt = "; ".join(error_lines[:2]) if error_lines else (diagnostic[-1] if diagnostic else "")
+    return f"{stage}: {reason}" + (f": {excerpt[:300]}" if excerpt else "")
+
+
+def build_gcc(tus, out, flags=()):
+    cmd = ["gcc", "-O1", *flags, *tus, "-o", out, "-lm"]
+    return command_failure("GCC reference build", run(cmd))
+
+
+def build_zerocc_aot(tus, out, flags=()):
+    cmd = [ZEROC, "-O1", *flags, *tus, "-o", out]
+    return command_failure("ZeroCC AOT build", run(cmd))
+
+
+def run_bin(path, args=(), stdin_data=None, cwd=None):
+    return run([path, *args], stdin_data=stdin_data, cwd=cwd)
+
+
+def compare(gcc, zerocc):
+    """These are success-path project cases: identical failures do not pass."""
+    issues = [command_failure(stage, result) for stage, result in
+              (("GCC reference run", gcc), ("ZeroCC run", zerocc))]
+    if any(issues):
+        return False, "; ".join(issue for issue in issues if issue)
+    _, gso, gse = gcc
+    _, zso, zse = zerocc
+    if gso != zso:
+        return False, f"stdout differs (gcc {len(gso)}B vs zerocc {len(zso)}B)"
+    if gse != zse:
+        return False, f"stderr differs (gcc {len(gse)}B vs zerocc {len(zse)}B)"
+    return True, f"rc=0 out={len(gso)}B"
+
+
+def run_jit(tus, flags, args=(), stdin_data=None, cwd=None):
+    cmd = [ZEROC, "--run", "-O1", *flags, *tus]
+    if args:
+        cmd += ["--", *args]
+    rc, so, se = run(cmd, stdin_data=stdin_data, cwd=cwd)
+    if rc != 0:
+        return rc, so, se
+    # Filter compiler warnings from stderr so runtime output is compared.
+    lines = [line for line in se.splitlines()
+             if not (b": warning:" in line or b"<stdin>:" in line or
+                     b"type-tag check:" in line or line.strip() == b"^")]
+    return rc, so, b"\n".join(lines) + (b"\n" if lines else b"")
+
+
+def run_program(names, tus, flags, work, stem, cwd=None):
+    cwd = cwd or work
+    gcc_bin = os.path.join(work, stem + "_gcc")
+    zc_bin = os.path.join(work, stem + "_zc")
+    error = build_gcc(tus, gcc_bin, flags)
+    if error:
+        return failed(names, error)
+    gcc = run_bin(gcc_bin, cwd=cwd)
+    error = command_failure("GCC reference run", gcc)
+    if error:
+        return failed(names, error)
+    error = build_zerocc_aot(tus, zc_bin, flags)
+    aot = (False, error) if error else compare(gcc, run_bin(zc_bin, cwd=cwd))
+    out = [(names[0], *aot)]
+    if len(names) == 2:
+        out.append((names[1], *compare(gcc, run_jit(tus, flags, cwd=cwd))))
+    return out
 
 
 def cjson_case_tus(name):
@@ -129,251 +193,173 @@ def cjson_case_tus(name):
 
 
 def run_cjson(jit, work):
-    results = []
-    flags = ["-I", f"{CJ}/tests", "-I", f"{CJ}/tests/unity/src", "-I", CJ]
-    # standalone demo
-    tus = [f"{CJ}/test.c", f"{CJ}/cJSON.c"]
-    gb = os.path.join(work, "cj_demo_g")
-    ok, _ = build_gcc(tus, gb, flags)
-    if ok:
-        g = run_bin(gb)
-        if jit:
-            z = run_jit(tus, flags)
-            label = "cjson demo [jit]"
-        else:
-            zb = os.path.join(work, "cj_demo_z")
-            ok, errs = build_zerocc_aot(tus, zb, flags)
-            z = run_bin(zb) if ok else (-1, b"", ("build: " + "; ".join(errs)).encode())
-            label = "cjson demo [aot]"
-        ok, det = compare(label, g, z)
-        results.append((label, ok, det))
-    # unity suites
-    for name in CJ_UNITY_TESTS:
-        tus = cjson_case_tus(name)
-        gb = os.path.join(work, f"cj_{name}_g")
-        ok, _ = build_gcc(tus, gb, flags)
-        if not ok:
-            results.append((f"cjson {name} [aot]", False, "gcc reference build failed"))
-            continue
-        g = run_bin(gb)
-        zb = os.path.join(work, f"cj_{name}_z")
-        ok, errs = build_zerocc_aot(tus, zb, flags)
-        z = run_bin(zb) if ok else (-1, b"", ("build: " + "; ".join(errs)).encode())
-        ok, det = compare(f"cjson {name} [aot]", g, z)
-        results.append((f"cjson {name} [aot]", ok, det))
-        if jit and name in CJ_JIT:
-            zj = run_jit(tus, flags)
-            ok, det = compare(f"cjson {name} [jit]", g, zj)
-            results.append((f"cjson {name} [jit]", ok, det))
-    return results
+    flags = [part for directory in (f"{CJ}/tests", f"{CJ}/tests/unity/src", CJ)
+             for part in ("-I", os.path.join(ROOT, directory))]
+    rows = []
+    for case in PROJECT_CASES["cjson"]:
+        tus = ([f"{CJ}/test.c", f"{CJ}/cJSON.c"] if case == "demo" else cjson_case_tus(case))
+        rows.extend(run_program(labels("cjson", case, jit),
+                                [os.path.join(ROOT, t) for t in tus], flags, work, "cj_" + case,
+                                cwd=os.path.join(ROOT, CJ, "tests")))
+    return rows
 
 
-def run_jit(tus, flags, args=(), stdin_data=None):
-    cmd = [ZEROC, "--run", "-O1"] + list(flags) + list(tus)
-    if args:
-        cmd += ["--"] + list(args)
-    rc, so, se = run(cmd, stdin_data=stdin_data)
-    if rc == -999:
-        return rc, so, se
-    # Filter compiler warnings from stderr so runtime output is compared
-    se_clean = b"\n".join([line for line in se.splitlines()
-                           if not (b": warning:" in line or b"<stdin>:" in line or
-                                   b"type-tag check:" in line or line.strip() == b"^")])
-    if se and not se_clean.endswith(b"\n") and se_clean:
-        se_clean += b"\n"
-    return rc, so, se_clean
+def minigzip_roundtrip(invoke, side, work, source):
+    compressed = invoke(["-c", str(source)])
+    error = command_failure(f"{side} compression", compressed)
+    if error or not compressed[1]:
+        return None, error or f"{side} compression produced no output"
+    base = Path(work, f"minigzip_{side}")
+    base.with_suffix(".gz").write_bytes(compressed[1])
+    error = command_failure(f"{side} decompression", invoke(["-d", str(base)]))
+    if error or not base.is_file():
+        return None, error or f"{side} decompression produced no file"
+    return (compressed[1], base.read_bytes()), None
 
 
-# ---------------------------------------------------------------------------
-# zlib
-# ---------------------------------------------------------------------------
+def compare_roundtrips(reference, candidate, data):
+    gcc_comp, gcc_dec = reference
+    zc_comp, zc_dec = candidate
+    return (gcc_comp == zc_comp and gcc_dec == data and zc_dec == data,
+            f"compressed bytes match: {gcc_comp == zc_comp}; "
+            f"roundtrip matches input: gcc={gcc_dec == data} zerocc={zc_dec == data}")
+
+
 def run_zlib(jit, work):
-    results = []
-    zin = os.path.join(work, "zl_in.bin")
-    # deterministic input: the zlib README (text, compresses well)
-    readme = os.path.join(ROOT, ZL, "README")
-    data = open(readme, "rb").read() if os.path.exists(readme) else b"ZeroCC zlib round trip.\n" * 100
-    open(zin, "wb").write(data)
-
-    lib = [f"{ZL}/{f}" for f in ZLIB_LIB]
-    # example.c
-    tus = lib + [f"{ZL}/test/example.c"]
-    gb = os.path.join(work, "zl_ex_g")
-    ok, _ = build_gcc(tus, gb, ["-I", ZL])
-    if ok:
-        g = run_bin(gb)
-        zb = os.path.join(work, "zl_ex_z")
-        ok, errs = build_zerocc_aot(tus, zb, ["-I", ZL])
-        z = run_bin(zb) if ok else (-1, b"", ("build: " + "; ".join(errs)).encode())
-        results.append(("zlib example [aot]",) + compare(f"zlib example", g, z))
-        if jit:
-            zj = run_jit(tus, ["-I", ZL])
-            results.append(("zlib example [jit]",) + compare("zlib example", g, zj))
-
-    # minigzip: compress (to stdout) then decompress, byte-compare vs gcc's
-    def minigzip_pair(binpath, tag):
-        # -c <in> : compressed bytes go to stdout
-        rc, so, se = run([binpath, "-c", zin])
-        if rc != 0 or not so:
-            return None, (rc, so, se)
-        comp_bytes = so
-        # -d <base> : reads <base>.gz, writes <base>
-        base = os.path.join(work, f"zl_mg_{tag}x")
-        open(base + ".gz", "wb").write(comp_bytes)
-        rc2, so2, se2 = run([binpath, "-d", base])
-        out_bytes = open(base, "rb").read() if os.path.exists(base) else b""
-        return (comp_bytes, out_bytes), (rc2, so2, se2)
-
-    gb = os.path.join(work, "zl_mg_g")
-    zg = os.path.join(work, "zl_mg_z")
-    ok, _ = build_gcc(lib + [f"{ZL}/test/minigzip.c"], gb, ["-I", ZL])
-    okz, errs = build_zerocc_aot(lib + [f"{ZL}/test/minigzip.c"], zg, ["-I", ZL])
-    if ok and okz:
-        pair_g, run_g = minigzip_pair(gb, "g")
-        pair_z, run_z = minigzip_pair(zg, "z")
-        if pair_g and pair_z:
-            comp_g, dec_g = pair_g
-            comp_z, dec_z = pair_z
-            ok = (comp_g == comp_z) and (dec_g == data) and (dec_z == data)
-            det = (f"comp {len(comp_g)}B=={len(comp_z)}B:{comp_g==comp_z} "
-                   f"roundtrip gcc:{dec_g==data} zc:{dec_z==data}")
-            results.append(("zlib minigzip [aot]", ok, det))
-        if jit:
-            def minigzip_jit_pair(tag):
-                rc, so, se = run_jit(lib + [f"{ZL}/test/minigzip.c"], ["-I", ZL], args=["-c", zin])
-                if rc != 0 or not so:
-                    return None, (rc, so, se)
-                comp_bytes = so
-                base = os.path.join(work, f"zl_mg_{tag}x")
-                open(base + ".gz", "wb").write(comp_bytes)
-                rc2, so2, se2 = run_jit(lib + [f"{ZL}/test/minigzip.c"], ["-I", ZL], args=["-d", base])
-                out_bytes = open(base, "rb").read() if os.path.exists(base) else b""
-                return (comp_bytes, out_bytes), (rc2, so2, se2)
-
-            pair_zj, run_zj = minigzip_jit_pair("zj")
-            if pair_g and pair_zj:
-                comp_g, dec_g = pair_g
-                comp_zj, dec_zj = pair_zj
-                ok = (comp_g == comp_zj) and (dec_g == data) and (dec_zj == data)
-                det = (f"comp {len(comp_g)}B=={len(comp_zj)}B:{comp_g==comp_zj} "
-                       f"roundtrip gcc:{dec_g==data} zc_jit:{dec_zj==data}")
-                results.append(("zlib minigzip [jit]", ok, det))
-    elif not (ok and okz):
-        results.append(("zlib minigzip [aot]", False,
-                        "build failed" + ("" if ok and okz else f": {errs[:3]}")))
-    return results
-
-
-# ---------------------------------------------------------------------------
-# sqlite
-# ---------------------------------------------------------------------------
-def run_sqlite(jit, work):
-    results = []
-    tus = [f"{SQ}/shell.c", f"{SQ}/sqlite3.c"]
-    suite = os.path.join(ROOT, SQ, "sql_suite.sql")
-    gb = os.path.join(work, "sqlite_g")
-    zg = os.path.join(work, "sqlite_z")
-    okg, _ = build_gcc(tus, gb)
-    okz, errs = build_zerocc_aot(tus, zg)
-    if not (okg and okz):
-        results.append(("sqlite build [aot]", False,
-                        f"gcc_ok={okg} zc_ok={okz} {errs[:3]}"))
-        return results
-
-    # --version
-    g_ver = run_bin(gb, ["--version"])
-    z_ver = run_bin(zg, ["--version"])
-    results.append(("sqlite --version [aot]",) + compare("sqlite --version", g_ver, z_ver))
-
-    # SQL suite against a fresh on-disk db
-    def sql_pair(binpath, tag):
-        db = os.path.join(work, f"sql_{tag}.db")
-        if os.path.exists(db):
-            os.unlink(db)
-        with open(suite, "rb") as f:
-            suite_data = f.read()
-        return run_bin(binpath, [db], stdin_data=suite_data)
-
-    g_sql = sql_pair(gb, "g")
-    z_sql = sql_pair(zg, "z")
-    ok, det = compare("sqlite sql-suite", g_sql, z_sql)
-    results.append(("sqlite sql-suite [aot]", ok, det))
-
-    # SQL suite directly in RAM (:memory:)
-    with open(suite, "rb") as f:
-        suite_data = f.read()
-    g_mem = run_bin(gb, [":memory:"], stdin_data=suite_data)
-    z_mem = run_bin(zg, [":memory:"], stdin_data=suite_data)
-    ok_mem, det_mem = compare("sqlite in-memory [aot]", g_mem, z_mem)
-    results.append(("sqlite in-memory [aot]", ok_mem, det_mem))
-
+    src = Path(ROOT, ZL)
+    flags = ["-I", str(src)]
+    lib = [str(src / filename) for filename in ZLIB_LIB]
+    rows = run_program(labels("zlib", "example", jit),
+                       [*lib, str(src / "test/example.c")], flags, work, "zl_example")
+    names = labels("zlib", "minigzip", jit)
+    # Preserve the deterministic fallback for source bundles without a README.
+    readme = src / "README"
+    data = readme.read_bytes() if readme.exists() else b"ZeroCC zlib round trip.\n" * 100
+    source = Path(work, "zl_in.bin")
+    source.write_bytes(data)
+    tus = [*lib, str(src / "test/minigzip.c")]
+    gcc_bin = os.path.join(work, "zl_mg_g")
+    zc_bin = os.path.join(work, "zl_mg_z")
+    error = build_gcc(tus, gcc_bin, flags)
+    if error:
+        return rows + failed(names, error)
+    gcc, error = minigzip_roundtrip(lambda args: run_bin(gcc_bin, args, cwd=work),
+                                     "gcc", work, source)
+    if error:
+        return rows + failed(names, error)
+    error = build_zerocc_aot(tus, zc_bin, flags)
+    if not error:
+        aot, error = minigzip_roundtrip(lambda args: run_bin(zc_bin, args, cwd=work),
+                                        "aot", work, source)
+    aot_result = (False, error) if error else compare_roundtrips(gcc, aot, data)
+    rows.append((names[0], *aot_result))
     if jit:
-        zj_ver = run_jit(tus, [], args=["--version"])
-        results.append(("sqlite --version [jit]",) + compare("sqlite --version", g_ver, zj_ver))
-
-        def sql_jit_pair(tag):
-            db = os.path.join(work, f"sql_{tag}.db")
-            if os.path.exists(db):
-                os.unlink(db)
-            return run_jit(tus, [], args=[db], stdin_data=suite_data)
-
-        zj_sql = sql_jit_pair("zj")
-        ok_j, det_j = compare("sqlite sql-suite [jit]", g_sql, zj_sql)
-        results.append(("sqlite sql-suite [jit]", ok_j, det_j))
-
-        zj_mem = run_jit(tus, [], args=[":memory:"], stdin_data=suite_data)
-        ok_jm, det_jm = compare("sqlite in-memory [jit]", g_mem, zj_mem)
-        results.append(("sqlite in-memory [jit]", ok_jm, det_jm))
-
-    return results
+        jitted, error = minigzip_roundtrip(lambda args: run_jit(tus, flags, args=args, cwd=work),
+                                          "jit", work, source)
+        jit_result = (False, error) if error else compare_roundtrips(gcc, jitted, data)
+        rows.append((names[1], *jit_result))
+    return rows
 
 
-# ---------------------------------------------------------------------------
+def run_sqlite(jit, work):
+    tus = [f"{SQ}/shell.c", f"{SQ}/sqlite3.c"]
+    gcc_bin = os.path.join(work, "sqlite_g")
+    zc_bin = os.path.join(work, "sqlite_z")
+    suite = Path(ROOT, SQ, "sql_suite.sql").read_bytes()
+    error = build_gcc(tus, gcc_bin)
+    if error:
+        return failed(expected_labels("sqlite", jit), error)
+    aot_error = build_zerocc_aot(tus, zc_bin)
 
-def main():
+    def inputs(case, side):
+        if case == "--version":
+            return [case], None
+        if case == "in-memory":
+            return [":memory:"], suite
+        return [os.path.join(work, f"sqlite_{side}.db")], suite
+
+    rows = []
+    for case in PROJECT_CASES["sqlite"]:
+        names = labels("sqlite", case, jit)
+        args, data = inputs(case, "gcc")
+        gcc = run_bin(gcc_bin, args, data)
+        error = command_failure("GCC reference run", gcc)
+        if error:
+            rows.extend(failed(names, error))
+            continue
+        args, data = inputs(case, "aot")
+        aot = (False, aot_error) if aot_error else compare(gcc, run_bin(zc_bin, args, data))
+        rows.append((names[0], *aot))
+        if jit:
+            args, data = inputs(case, "jit")
+            rows.append((names[1], *compare(gcc, run_jit(tus, [], args=args, stdin_data=data))))
+    return rows
+
+
+def audit_results(expected, actual):
+    by_name = defaultdict(list)
+    for name, ok, detail in actual:
+        by_name[name].append((ok, detail))
+    rows = []
+    for name in dict.fromkeys(expected):
+        found = by_name.pop(name, [])
+        if not found:
+            rows.append((name, False, "missing result"))
+        elif len(found) != 1:
+            rows.append((name, False, f"duplicate result ({len(found)} rows)"))
+        else:
+            ok, detail = found[0]
+            if ok is None and (not detail or SKIP_REASONS.get(name) != detail):
+                ok, detail = False, "undeclared skip"
+            rows.append((name, ok, detail))
+    unexpected = [f"unexpected result {name!r}" for name in by_name]
+    return rows, unexpected
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--projects", nargs="*",
-                    default=["cjson", "zlib", "sqlite"])
+    ap.add_argument("--projects", nargs="+", choices=tuple(PROJECT_CASES),
+                    default=list(PROJECT_CASES))
     ap.add_argument("--jit", action="store_true",
                     help="also run the supported cases through zerocc --run")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    if len(set(args.projects)) != len(args.projects):
+        ap.error("each project may be selected only once")
 
-    if not os.path.exists(ZEROC):
-        print(f"missing {ZEROC} - run `make build/bin/zerocc` first")
-        return 2
+    runners = {"cjson": run_cjson, "zlib": run_zlib, "sqlite": run_sqlite}
+    rows = []
+    unexpected = []
+    try:
+        with tempfile.TemporaryDirectory(prefix="zcruns_") as work:
+            for proj in args.projects:
+                expected = expected_labels(proj, args.jit)
+                try:
+                    directory = Path(work, proj)
+                    directory.mkdir()
+                    actual = (runners[proj](args.jit, str(directory)) if os.path.exists(ZEROC)
+                              else failed(expected, f"missing {ZEROC}: build zerocc first"))
+                except OSError as exc:
+                    actual = failed(expected, f"project setup failed: {exc}")
+                checked, extra = audit_results(expected, actual)
+                rows.extend(checked)
+                unexpected.extend(extra)
+    except OSError as exc:
+        rows = [row for proj in args.projects
+                for row in failed(expected_labels(proj, args.jit), f"workspace failed: {exc}")]
+        unexpected = []
 
-    with tempfile.TemporaryDirectory(prefix="zcruns_") as work:
-        all_results = []
-        for proj in args.projects:
-            if proj == "cjson":
-                all_results += run_cjson(args.jit, work)
-            elif proj == "zlib":
-                all_results += run_zlib(args.jit, work)
-            elif proj == "sqlite":
-                all_results += run_sqlite(args.jit, work)
-            else:
-                print(f"unknown project {proj}")
-                return 2
-
-        print()
-        # Result rows are (label, ok, det); ok is True (match), False (fail),
-        # or None (SKIP - a case deliberately scoped out because of a known,
-        # separately-tracked zerocc bug; shown but not counted as a failure).
-        fail = 0
-        skip = 0
-        for label, ok, det in all_results:
-            if ok is None:
-                tag = "SKIP"
-                skip += 1
-            else:
-                tag = "ok  " if ok else "FAIL"
-                if not ok:
-                    fail += 1
-            print(f"  [{tag}] {label:32s} {det if not ok else ''}")
-        print()
-        print(f"project-runs: {len(all_results) - fail - skip}/{len(all_results)} "
-              f"behavior matches ({fail} failures, {skip} skipped)")
-        return 1 if fail else 0
+    fail = sum(ok is False for _, ok, _ in rows)
+    skip = sum(ok is None for _, ok, _ in rows)
+    print()
+    for label, ok, detail in rows:
+        tag = "SKIP" if ok is None else "ok  " if ok else "FAIL"
+        print(f"  [{tag}] {label:32s} {detail if not ok else ''}")
+    for detail in unexpected:
+        print(f"  [FAIL] {detail}")
+    print()
+    print(f"project-runs: {len(rows) - fail - skip}/{len(rows)} behavior matches "
+          f"({fail} failures, {skip} skipped, {len(unexpected)} unexpected)")
+    return 1 if fail or unexpected else 0
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 722: make the project behavior gate report every selected AOT/JIT case once. Invalid setup, build or execution results do not silently disappear or count as matches. No compiler change.
+
 - Sprint 726: add an offline validator for an existing SQLite JIT version result. It checks declared revision, version/source ID, exit status and completed JIT phases; missing or simulated evidence never passes. No gate or compiler change.
 
 - Sprint 725: native non-LTO JIT verbose mode reports compile, merge, and execution boundaries on stderr. Existing type-tag warnings now identify the translation unit and function. No code generation or runtime behavior change.
