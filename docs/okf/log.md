@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-18: Sprint 749 sizeof long-double literal sizing
+
+Type-of walker honors l/L literal suffix and usual arithmetic conversions; see `frontend-and-types.md`.
+
 ## 2026-12-18: Sprint 727 IR spec refresh
 
 `docs/ir_text_format.md` audited against loader/printer/registry/backend: 702 JIT `--run`, 707 M3 noalias consumption, 710 typed lists, `!drop` validity and printer non-retention, hosted registry unchanged since 630 while internal opcodes grew 523→538 since 641. Docs only, no format or code change. See `ir-text-format.md`.

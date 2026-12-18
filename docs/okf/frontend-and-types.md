@@ -730,6 +730,11 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 - Follow-up from the investigation reports: `typedef struct Pt Pt2[2];` (tag form, no body) was a parse error (array suffix/comma declarators not consumed); `typedef double long` specifier order; _Bool brace-init leaves converted by truncation (`{0.5}` read 0, `{256}` read 0) instead of != 0 normalization in both local init paths.
 - Regression: `test/jit/array_member_typedef_init.c`, decimal array-member shapes in `test/jit/decimal128_test.c`.
 
+### Sprint 749: long-double literal sizing in unevaluated contexts
+- The parser type-of walker (`zero_cc_type_of_primary`) ignored the l/L float-literal suffix, so `sizeof(7.5L)` was 8 and `sizeof(1.0iL)` was 16 where long double is a 16-byte object; `_Alignof`/`typeof`/constant-expression sizing shared the walker. The imaginary element follows f/l like the real literal, target-aware via `zc_long_double_is_double`.
+- Sibling: additive/multiplicative/conditional walkers defaulted arithmetic results to `int` (`sizeof(7.5L + 1)` was 4, `sizeof(1LL + 1)` was 4). `zc_type_arithmetic_result` applies the usual arithmetic conversions (long double/float128/decimal/double/float rank, then integer width/signedness; complex element rank likewise); pointer +/- integer and pointer difference keep pointer/ptrdiff types.
+- Regression: `test/jit/sizeof_long_double_literal.c` (target-relative static asserts).
+
 ## Related Concepts
 - Return to [Root Index](./index.md)
 - See [Compilation Pipeline & Two-Pass Architecture](./architecture-pipeline.md)
