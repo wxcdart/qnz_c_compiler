@@ -33,7 +33,10 @@ import re
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools import find_repo_root
+
+REPO = find_repo_root()
 KINDS = {"temp", "imm", "fimm", "label", "symbol", "cc", "width", "callargs"}
 SLOTS = {"src1", "src2", "label", "imm", "cond", "width", "ret"}
 INTERNAL = {"MOV_MEM", "MOV", "LEA", "CALL_ARG", "PARAM_SAVE_INT",
@@ -42,8 +45,8 @@ DEST_CLASS = {"none": "ZC_SIGC_NONE", "int": "ZC_SIGC_INT", "fp": "ZC_SIGC_FP"}
 DEST_CLASS_EXCEPTION = {"CVTTSD2SI"}  # sig hint classes the FP source
 
 
-def sig_rows():
-    text = (REPO / "src/zero_cc/ir/ir_opcode_sig.h").read_text()
+def sig_rows(repo):
+    text = (repo / "src/zero_cc/ir/ir_opcode_sig.h").read_text()
     rows = {}
     for op, body in re.findall(
             r"case (OP_[A-Z0-9_]+): return \(ZcOpSig\)\{([^}]*)\};", text):
@@ -51,15 +54,16 @@ def sig_rows():
     return rows
 
 
-def main():
+def check(repo):
+    """Run the normal checks and return (exit status, total/producer/internal counts)."""
     problems = []
     hosted = [l.strip() for l in
-              (REPO / "tools/verify/hosted_v1_ops.txt").read_text().splitlines()
+              (repo / "tools/verify/hosted_v1_ops.txt").read_text().splitlines()
               if l.strip() and not l.startswith("#")]
-    sig = sig_rows()
+    sig = sig_rows(repo)
     rows = {}
     for lineno, line in enumerate(
-            (REPO / "tools/verify/hosted_ir_registry.tsv")
+            (repo / "tools/verify/hosted_ir_registry.tsv")
             .read_text().splitlines(), 1):
         if not line.strip() or line.startswith("#") or line.startswith("op\t"):
             continue
@@ -114,7 +118,7 @@ def main():
             if slot not in covered and slot_sig[slot] == "ZC_SIG_REQ":
                 problems.append("%s: sig %s is REQ but registry has no operand "
                                 "for it" % (op, slot))
-    spec = REPO / "docs/ir_text_format.md"
+    spec = repo / "docs/ir_text_format.md"
     if not spec.exists():
         problems.append("docs/ir_text_format.md is missing")
     else:
@@ -130,7 +134,7 @@ def main():
     producer = {op for op, r in rows.items() if r[0] == "producer"}
     for rel in ("src/zero_cc/ir/zir_print.c", "test/unit/zir_print_test.c",
                 "src/zero_cc/ir/zir_ops.h"):
-        path = REPO / rel
+        path = repo / rel
         if not path.exists():
             problems.append("%s is missing (printer/loader, Sprints 631/634)" % rel)
             continue
@@ -140,7 +144,7 @@ def main():
     corpus = ""
     for rel in ("test/driver/fib.zir", "test/driver/mixed.zir",
                 "test/zir_parity/int_ops.zir", "test/zir_parity/fp_ops.zir"):
-        path = REPO / rel
+        path = repo / rel
         if not path.exists():
             problems.append("%s is missing (M1 parity corpus, Sprint 639)" % rel)
         else:
@@ -156,13 +160,17 @@ def main():
         print("hosted_ir_registry_check: %d problem(s)" % len(problems))
         for p in problems:
             print("  " + p)
-        return 1
+        return 1, None
+    counts = len(rows), len(producer), len(rows) - len(producer)
     print("hosted_ir_registry_check: %d hosted ops, registry == hosted list, "
           "all rows sig-consistent, %d producer / %d internal"
-          % (len(rows),
-             sum(1 for r in rows.values() if r[0] == "producer"),
-             sum(1 for r in rows.values() if r[0] == "internal")))
-    return 0
+          % counts)
+    return 0, counts
+
+
+def main():
+    status, _ = check(REPO)
+    return status
 
 
 if __name__ == "__main__":

@@ -30,7 +30,10 @@ Exit 1 with the list of problems. Usage: python3 tools/verify/opcode_table_check
 import re, sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools import find_repo_root
+
+REPO = find_repo_root()
 
 def sig_problems(real, ir_h):
     """Stage 3: ir_opcode_sig.h rows, one per opcode, consistent with the flags."""
@@ -91,21 +94,20 @@ def sig_problems(real, ir_h):
                 out.append("sig row %s has UNSEEN %s slot; classify it" % (c, slot))
     return out
 
-def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    path = Path(args[0]) if args else REPO / "src/zero_cc/ir/ir.h"
+def check(path, base_path, *, update_baseline=False):
+    """Run the normal checks and return (exit status, validated opcode count)."""
     text = path.read_text()
     names_path = path.with_name("ir_opcode_names.h")
     names_text = names_path.read_text() if names_path.exists() else text
     m = re.search(r"typedef enum \{\s*/\* Data Movement.*?\} Opcode;", text, re.S)
     if not m:
-        print("opcode_table_check: cannot find the Opcode enum"); return 2
+        print("opcode_table_check: cannot find the Opcode enum"); return 2, None
     body = re.sub(r"/\*.*?\*/", "", m.group(0), flags=re.S)
     body = re.sub(r"//[^\n]*", "", body)
     enums = re.findall(r"\b(OP_[A-Z0-9_]+)\s*(?:=\s*[^,\n}]+)?\s*(?=,|\n\s*\})", body)
     f = re.search(r"static inline const char\* ir_opcode_name\(Opcode op\) \{(.*?)\n\}\n", names_text, re.S)
     if not f:
-        print("opcode_table_check: cannot find ir_opcode_name"); return 2
+        print("opcode_table_check: cannot find ir_opcode_name"); return 2, None
     fn = re.sub(r"/\*.*?\*/", "", f.group(1), flags=re.S)
     cases = re.findall(r'case (OP_[A-Z0-9_]+): return "([^"]*)";', fn)
     problems = []
@@ -125,15 +127,14 @@ def main():
     if re.search(r"\bdefault\s*:", fn):
         problems.append("ir_opcode_name has a default: (hides missing rows from -Wswitch)")
     problems += sig_problems(real, path)
-    base_path = REPO / "tools/verify/opcode_names_baseline.txt"
     names = sorted(e[3:] for e in real)
-    if "--update-baseline" in sys.argv:
+    if update_baseline:
         old = base_path.read_text().split() if base_path.exists() else []
         gone = [n for n in old if n not in names]
         if gone:
-            print("opcode_table_check: refusing to update, removed or renamed: " + ", ".join(gone)); return 1
+            print("opcode_table_check: refusing to update, removed or renamed: " + ", ".join(gone)); return 1, None
         base_path.write_text("\n".join(sorted(set(old) | set(names))) + "\n")
-        print("opcode_table_check: baseline now has %d names" % len(set(old) | set(names))); return 0
+        print("opcode_table_check: baseline now has %d names" % len(set(old) | set(names))); return 0, None
     if base_path.exists():
         base = base_path.read_text().split()
         for n in base:
@@ -147,9 +148,18 @@ def main():
     if problems:
         print("opcode_table_check: %d problem(s)" % len(problems))
         for p in problems: print("  " + p)
-        return 1
+        return 1, None
     print("opcode_table_check: %d opcodes, all have one name row, all in the frozen name baseline, all have a signature row" % len(real))
-    return 0
+    return 0, len(real)
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    path = Path(args[0]) if args else REPO / "src/zero_cc/ir/ir.h"
+    status, _ = check(path, REPO / "tools/verify/opcode_names_baseline.txt",
+                      update_baseline="--update-baseline" in sys.argv)
+    return status
+
 
 if __name__ == "__main__":
     sys.exit(main())

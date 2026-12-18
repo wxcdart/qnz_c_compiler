@@ -1462,8 +1462,8 @@ test-avx512-sde: $(ZC_BIN)
 # name row in ir_opcode_name(), no default:, OP__COUNT last. Stage 2 (Sprint 405):
 # tools/verify/opcode_names_baseline.txt freezes the names; removal or rename fails.
 test-opcode-table:
-	@python3 tools/verify/opcode_table_check.py
-	@python3 tools/verify/hosted_ir_registry_check.py
+	@python3 tools/verify/readme_ir_counts.py --check
+	@python3 tools/verify/test_readme_ir_counts.py
 
 # Vectorizer corpora: generated loops compared against gcc at -O3 (float/int).
 test-vec-corpus: $(ZC_BIN)

@@ -57,10 +57,8 @@ jobs:
       - name: Style check
         run: python3 tools/verify/style_check.py
 
-      - name: Opcode table check
-        run: |
-          python3 tools/verify/opcode_table_check.py
-          python3 tools/verify/hosted_ir_registry_check.py
+      - name: Opcode registries and generated README counts
+        run: make test-opcode-table
 
       - name: Cold driver regression tests (includes loop idiom shape and JIT)
         # Run before any compiler build so the tests use the first link.

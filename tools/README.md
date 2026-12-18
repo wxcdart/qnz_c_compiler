@@ -34,6 +34,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`torture_run.py`](./verify/torture_run.py) | GCC `gcc.c-torture` differential conformance gate | `python3 tools/verify/torture_run.py --quick` |
 | [`diag_battery.py`](./verify/diag_battery.py) | Differential diagnostics vs gcc on `test/diag/*.c` | `python3 tools/verify/diag_battery.py` |
 | [`driver_tests.py`](./verify/driver_tests.py) | Multi-file driver tests (JIT, AOT, duplicate-def, missing-main) | `python3 tools/verify/driver_tests.py` |
+| [`readme_ir_counts.py`](./verify/readme_ir_counts.py) | Generate README IR opcode counts from the validated opcode registries | `python3 tools/verify/readme_ir_counts.py --write` / `make test-opcode-table` |
 | [`zir_parity.py`](./verify/zir_parity.py) | M1 zir canonical round-trip, producer-op coverage, C/ZIR execution parity | `python3 tools/verify/zir_parity.py` / `make test-zir-parity` |
 | [`gen_zir_python_bindings.py`](./verify/gen_zir_python_bindings.py) | Generate `python/zerocc_zir.py` builder from the hosted-op registry | `python3 tools/verify/gen_zir_python_bindings.py [--check]` |
 | [`zir_python_gate.py`](./verify/zir_python_gate.py) | M1 Python builder freshness, method coverage, fib execution parity | `python3 tools/verify/zir_python_gate.py` / `make test-zir-python` |

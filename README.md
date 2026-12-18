@@ -1,6 +1,6 @@
 # zero_cc — Standalone Embeddable C99/C11/C23 Compiler
 
-ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, 534-opcode IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
+ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, <!-- zc-ir-count:intro:start -->538-opcode<!-- zc-ir-count:intro:end --> IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
 
 **Developing ZeroCC?** Start with [Contributing](#contributing).
 
@@ -161,7 +161,7 @@ make test-release-math  # Same installed artifacts: bundled musl math smoke + co
 make test-sve-qemu      # SVE execution gate (hardware predicate path, VL 128/256/512 under qemu-user)
 make test-rvv-qemu      # RVV execution gate under qemu-riscv64 (VLEN 128/256/512)
 make test-dlfcn-isa     # Cross-ISA dynamic loading gate (all ISAs under QEMU)
-make test-opcode-table  # Verify IR opcode names and operand signatures
+make test-opcode-table  # Check IR registries and generated README counts
 make audit-self-host    # Self-hosting compilation audit of stage-1 source TUs with zerocc -c
 make test-self-host     # 3-stage self-hosting fixed-point bootstrap gate
 make test-self-host-ownlink # Own-linker 3-stage self-hosting fixed-point bootstrap gate
@@ -182,7 +182,7 @@ snapshots, not a claim that every suite passed on the current revision:
 | Own linker and archiver (`make test-linker`) | 57/57 on the Sprint 614 base |
 | Native regression and driver | 454/454 native and 324/324 driver on Sprint 687 |
 | Strict AOT IR and five-ISA raw differential | 1,131/1,131 strict IR; 529/529 raw tests at each of `-O2` and `-O3` on Sprint 687 |
-| IR opcode registry (`make test-opcode-table`) | 534 frozen opcode names and operand signatures; 68 hosted, including 59 producer ops |
+| IR opcode registry (`make test-opcode-table`) | <!-- zc-ir-count:registry:start -->538 frozen opcode names and operand signatures; 68 hosted (59 producer, 9 loader-internal)<!-- zc-ir-count:registry:end --> |
 
 See [the workflow definitions](.github/workflows/) for the hosted gates.
 Main push CI skips `.md`-only changes; PR CI, nightly and release triggers
