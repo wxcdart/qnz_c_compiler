@@ -7,10 +7,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
-| Docs | 692 | Instinct docs lane | Refresh OKF zero-rt.md against current runtime, packaging and coverage; Markdown only. | `0e45be40` | Validating | After 691 |
 
 <details>
-<summary>Landed history (66 rows)</summary>
+<summary>Landed history (67 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -80,5 +79,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Verification | 689 | Instinct verification lane | Tighten only the nine x86-64 O2 runperf text ceilings to measured landed output; keep Sprint 467 baseline, checksums, benchmarks and compiler unchanged. | `44aecb142` | Landed as `4e6cf0d1a8a0a54b533b2173be61c89bf8f6c375` | After 688 |
 | Docs | 690 | Instinct docs lane | Compress the development plan into a current board, decisions and unclaimed roadmap; preserve detailed Stream 7 criteria separately. Markdown only. | `68597578` | Landed as `a1d0723a` | After 689 |
 | Cleanup | 691 | Instinct cleanup lane | Remove four tracked tools/__pycache__ bytecode files; retain ignore and source. | `8ae624d5` | Landed as `0e3e7738` | After 690 |
+| Docs | 692 | Instinct docs lane | Refresh OKF zero-rt.md against current runtime, packaging and coverage; Markdown only. | `0e45be40` | Landed as `aec0a17e` | After 691 |
 
 </details>
