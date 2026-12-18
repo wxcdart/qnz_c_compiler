@@ -28,6 +28,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`opt_sweep.py`](./verify/opt_sweep.py) | Optimizer regression sweep: `-O0..-O3` x JIT + AOT via zerocc itself | `python3 tools/verify/opt_sweep.py` |
 | [`perf_budget.py`](./verify/perf_budget.py) | Compile-performance budget gate (Sprint 178): ratcheted compile-time budgets over an increasing-size corpus (bench, churn, cJSON, deflate.c, sqlite3.c, c-torture sample) — wall per `-O` level + per-pass via `--profile-opts` | `python3 tools/verify/perf_budget.py` / `make test-perf` |
 | [`quickjs_smoke.py`](./verify/quickjs_smoke.py) | Pinned QuickJS-NG 0.16.2 x86-64 `-O0`/`-O2` bundled-sysroot smoke gate (Sprint 696) | `python3 tools/verify/quickjs_smoke.py` / `make test-quickjs-smoke` |
+| [`bearssl_smoke.py`](./verify/bearssl_smoke.py) | Vendored + pinned upstream BearSSL 0.6 x86-64 `-O0`/`-O2`/`-O3` smoke gate (Sprint 709) | `python3 tools/verify/bearssl_smoke.py` / `make test-bearssl-smoke` |
 | [`san_sweep.py`](./verify/san_sweep.py) | `zero_san` (-fsanitize=undefined) flag-ON soundness sweep | `python3 tools/verify/san_sweep.py` |
 | [`torture_run.py`](./verify/torture_run.py) | GCC `gcc.c-torture` differential conformance gate | `python3 tools/verify/torture_run.py --quick` |
 | [`diag_battery.py`](./verify/diag_battery.py) | Differential diagnostics vs gcc on `test/diag/*.c` | `python3 tools/verify/diag_battery.py` |

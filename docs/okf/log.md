@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T03:08:53Z
+timestamp: 2026-12-18T03:50:34Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3338,3 +3338,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `build-and-verification.md`
 - Sprint 696: add pinned QuickJS-NG 0.16.2 O0/O2 x86-64 smoke gate and compiler/sysroot fixes
+
+## 2026-12-18 — Updated `build-and-verification.md`
+- Sprint 709: add vendored + upstream BearSSL 0.6 x86-64 O0/O2/O3 smoke gate and 4 parser/init fixes

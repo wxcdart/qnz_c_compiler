@@ -845,6 +845,14 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
         /* An identifier is not the whole parenthesized operand if a
          * binary or comma operator follows it. Let the type walker parse it. */
         if (has_paren && after != TK_RPAREN) return 0;
+        if (has_paren && after == TK_RPAREN && cur + 1 < c->lex.token_count) {
+            ZeroCCTokType next_after = c->lex.tokens[cur + 1].type;
+            if (next_after == TK_DOT || next_after == TK_ARROW ||
+                next_after == TK_LBRACKET || next_after == TK_INC ||
+                next_after == TK_DEC) {
+                return 0;
+            }
+        }
         if (after == TK_DOT || after == TK_ARROW || after == TK_LPAREN ||
             after == TK_INC || after == TK_DEC) {
             return 0;
@@ -923,6 +931,14 @@ size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos, bool has_paren
     if (cur < c->lex.token_count) {
         ZeroCCTokType after = c->lex.tokens[cur].type;
         if (has_paren && after != TK_RPAREN) return 0;
+        if (has_paren && after == TK_RPAREN && cur + 1 < c->lex.token_count) {
+            ZeroCCTokType next_after = c->lex.tokens[cur + 1].type;
+            if (next_after == TK_DOT || next_after == TK_ARROW ||
+                next_after == TK_LBRACKET || next_after == TK_INC ||
+                next_after == TK_DEC) {
+                return 0;
+            }
+        }
         if (after == TK_DOT || after == TK_ARROW || after == TK_LPAREN ||
             after == TK_INC || after == TK_DEC) {
             return 0;
@@ -940,10 +956,11 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)
         (*pos)++; /* consume '(' */
     }
     ZeroCCType ty;
+    bool is_type_operand = zero_cc_tok_is_type_start(c, *pos);
     /* `sizeof(type)` / `sizeof(type *)` / `sizeof(t arr[])`: a type name
      * (including pointer/array suffixes) needs the type parser; the
      * expression grammar treats `*` as multiplication and fails. */
-    if (zero_cc_tok_is_type_start(c, *pos)) {
+    if (is_type_operand) {
         ty = zero_cc_parse_type_name_at_pos(c, pos);
     } else {
         size_t id_sz = zero_cc_sizeof_ident_size(c, pos, has_paren, NULL, NULL);
@@ -992,6 +1009,9 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)
         }
     }
     if (has_paren && !sz_paren_done && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
+    if (!is_type_operand || sz_paren_done) {
+        ty = zc_type_symbol_postfix(c, pos, ty);
+    }
     return ty.size;
 }
 

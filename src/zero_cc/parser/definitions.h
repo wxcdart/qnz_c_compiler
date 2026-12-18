@@ -238,20 +238,25 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                     size_t q = ub + 2;
                                     int64_t cnt = 0;
                                     int depth = 0;
+                                    bool any = false;
                                     bool trailing = false;
                                     while (q < c->lex.token_count) {
                                         ZeroCCTokType qt = c->lex.tokens[q].type;
-                                        if (qt == TK_LBRACE) { depth++; if (depth == 1) trailing = false; }
-                                        else if (qt == TK_RBRACE) {
+                                        if (qt == TK_LBRACE) {
+                                            if (depth == 0) { any = true; trailing = false; }
+                                            depth++;
+                                        } else if (qt == TK_RBRACE) {
                                             if (depth == 0) break;
                                             depth--;
                                         } else if (depth == 0) {
                                             if (qt == TK_COMMA) { cnt++; trailing = true; }
-                                            else trailing = false;
+                                            else { any = true; trailing = false; }
                                         }
                                         q++;
                                     }
-                                    if (trailing) cnt--;
+                                    if (any && !trailing) cnt++;
+                                    int64_t dmax = zc_designator_max_index(c, ub + 1);
+                                    if (dmax >= 0 && dmax + 1 > cnt) cnt = dmax + 1;
                                     inferred = (cnt > 0) ? cnt : 1;
                                 }
                                 if (inferred < 0) {

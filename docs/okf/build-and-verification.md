@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T03:08:53Z
+timestamp: 2026-12-18T03:50:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -649,6 +649,12 @@ make test-project-runs
 # lre-test, api-test, function_source, qjs -e, and run-test262 -c tests.conf.
 make test-quickjs-smoke
 python3 tools/verify/quickjs_smoke.py --levels 0 2
+
+# Vendored + pinned upstream BearSSL 0.6 x86-64 O0/O2/O3 smoke gate (Sprint 709):
+# builds all 294 vendored BearSSL TUs + crypto/PEM/TLS harness (diffed vs GCC)
+# and upstream BearSSL 0.6 testx509 + testcrypto at -O0, -O2, and -O3.
+make test-bearssl-smoke
+python3 tools/verify/bearssl_smoke.py --levels 0 2 3
 python3 tools/verify/project_runs.py
 python3 tools/verify/project_runs.py --jit
 

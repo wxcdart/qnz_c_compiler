@@ -1231,9 +1231,10 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 pos++;
             }
             ZeroCCType ty;
+            bool is_type_operand = zero_cc_tok_is_type_start(c, pos);
             /* Type operand (incl. `*` suffix) needs the type parser; the
              * expression grammar treats `*` as multiplication. */
-            if (zero_cc_tok_is_type_start(c, pos)) {
+            if (is_type_operand) {
                 ty = zero_cc_parse_type_name_at_pos(c, &pos);
             } else {
                 int vla_local = -1;
@@ -1307,6 +1308,9 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 }
             }
             if (has_paren && !sz_paren_done && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
+            if (!is_type_operand || sz_paren_done) {
+                ty = zc_type_symbol_postfix(c, &pos, ty);
+            }
             c->lex.token_pos = pos;
             size_t sz = ty.size;
 

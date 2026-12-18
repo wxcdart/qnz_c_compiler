@@ -2192,6 +2192,30 @@ bool zc_probe_cast_amp(ZeroCCCompiler *c) {
               c->lex.tokens[cast_probe + 1].type == TK_IDENT)));
 }
 
+static bool zc_probe_cast_global_array(ZeroCCCompiler *c, size_t *out_ident_pos) {
+    size_t cast_probe = c->lex.token_pos;
+    while (cast_probe < c->lex.token_count && c->lex.tokens[cast_probe].type == TK_LPAREN &&
+           zero_cc_tok_is_type_start(c, cast_probe + 1)) {
+        size_t tp = cast_probe + 1;
+        (void)zero_cc_parse_type_name_at_pos(c, &tp);
+        while (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_STAR) tp++;
+        if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_RPAREN) {
+            cast_probe = tp + 1;
+        } else {
+            break;
+        }
+    }
+    if (cast_probe > c->lex.token_pos && cast_probe < c->lex.token_count &&
+        c->lex.tokens[cast_probe].type == TK_IDENT) {
+        ZeroCCGlobalVar *gv = find_global_var(c, c->lex.tokens[cast_probe].str_val);
+        if (gv && gv->type.tag == TYPE_ARRAY) {
+            if (out_ident_pos) *out_ident_pos = cast_probe;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Probe `( <pointer type> ) "string"` - a cast of a string literal to a
  * pointer at the start of a static-initializer element (e.g. `(u8 *)" "`).
  * On success *out_close receives the index of the closing ')' and the
@@ -2620,10 +2644,14 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             }
             }
         } else if (c->lex.token_pos < c->lex.token_count &&
-                   c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-                   find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val) &&
-                   (tgt.val_type.tag == TYPE_PTR || tgt.scalar_sz == 8 ||
-                    find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val)->type.tag == TYPE_ARRAY)) {
+                   ((c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                     find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val) &&
+                     (tgt.val_type.tag == TYPE_PTR || tgt.scalar_sz == 8 ||
+                      find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val)->type.tag == TYPE_ARRAY)) ||
+                    (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                     !zc_probe_clit_init(c, c->lex.token_pos, NULL, NULL) &&
+                     (tgt.val_type.tag == TYPE_PTR || tgt.scalar_sz == 8) &&
+                     zc_probe_cast_global_array(c, &c->lex.token_pos)))) {
             /* Global array or variable decay to pointer in aggregate initializer (C99 6.3.2.1p3) */
             char refn[128];
             snprintf(refn, sizeof(refn), "%s", c->lex.tokens[c->lex.token_pos].str_val);
@@ -3506,6 +3534,27 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                             c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
                         continue;
                     }
+                } else {
+                    ZeroCCFunction *afn = zero_cc_find_function(c, anm);
+                    if (afn &&
+                        (c->lex.token_pos >= c->lex.token_count ||
+                         c->lex.tokens[c->lex.token_pos].type == TK_COMMA ||
+                         c->lex.tokens[c->lex.token_pos].type == TK_RBRACE)) {
+                        if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                            ZeroCCDataReloc *adr = &c->out.data_relocs[c->out.data_reloc_count];
+                            memset(adr, 0, sizeof(*adr));
+                            adr->data_patch_offset = sym->static_data_offset + off;
+                            adr->target_kind = afn->is_object ? 2 : 3;
+                            adr->target_global_idx = -1;
+                            adr->target_data_offset = 0;
+                            snprintf(adr->target_extern_name, sizeof(adr->target_extern_name), "%s", anm);
+                            c->out.data_reloc_count++;
+                        }
+                        off += 8;
+                        if (c->lex.token_pos < c->lex.token_count &&
+                            c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
+                        continue;
+                    }
                 }
                 c->lex.token_pos = apos;
             }
@@ -3626,6 +3675,15 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                             dr->target_global_idx = (int)(gv - c->syms.global_vars);
                         }
                         ok = true;
+                    } else {
+                        ZeroCCFunction *fn = zero_cc_find_function(c, nm);
+                        if (fn) {
+                            if (dr) {
+                                dr->target_kind = fn->is_object ? 2 : 3;
+                                snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", nm);
+                            }
+                            ok = true;
+                        }
                     }
                 }
             } else if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
