@@ -1441,6 +1441,32 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     continue;
                 }
                 if (m->param_count < 0) {
+                    const char *ws_peek = p;
+                    while (*ws_peek && isspace((unsigned char)*ws_peek)) ws_peek++;
+                    if (*ws_peek == '(' && m->replacement) {
+                        ZeroCCMacro *cur = m;
+                        for (int ch_d = 0; ch_d < 8 && cur && cur->param_count < 0 && cur->replacement; ch_d++) {
+                            const char *rs = cur->replacement;
+                            while (*rs && isspace((unsigned char)*rs)) rs++;
+                            if (!(isalpha((unsigned char)*rs) || *rs == '_')) { cur = NULL; break; }
+                            const char *re = rs + 1;
+                            while (*re && (isalnum((unsigned char)*re) || *re == '_')) re++;
+                            const char *rt = re;
+                            while (*rt && isspace((unsigned char)*rt)) rt++;
+                            if (*rt != '\0' || (size_t)(re - rs) >= 128) { cur = NULL; break; }
+                            char alias[128];
+                            memcpy(alias, rs, (size_t)(re - rs));
+                            alias[re - rs] = '\0';
+                            ZeroCCMacro *next = zero_cc_cpp_find_macro(cpp, alias);
+                            if (!next) { cur = NULL; break; }
+                            cur = next;
+                        }
+                        if (cur && cur->param_count >= 0) {
+                            m = cur;
+                        }
+                    }
+                }
+                if (m->param_count < 0) {
                     if (cpp->expanding_top < 39) cpp->expanding_stack[++cpp->expanding_top] = (int)(m - cpp->macros);
                     cpp->expand_depth++;
                     {

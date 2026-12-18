@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 711: add driver `-L`/`-l` own-linker archive resolution (`driver_opts.h`, `link_pipeline.c`), object-to-function macro alias expansion (`preprocessor.c`), and pinned `bzip2` 1.0.8 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/bzip2_smoke.py`, `make test-bzip2-smoke`); verified `zlib` (`2/2`) and `sqlite` (`3/3`) in `project_runs.py`.
+
 - Sprint 710: typed lists in the Python frontend (outside this repo): `list[int]` literal/len/index (negative index wraps, out-of-range is a runtime `IndexError` exit 1 on both paths), borrowed/owned/InOut parameters, `PyList` runtime value + zir handle box mirroring `PyStr`, C and zir lowering parity. Frontend gate 60 passed including ASan/UBSan on both paths; `list[float]` stays refused. No compiler changes.
 
 - Sprint 709: add vendored + pinned upstream BearSSL 0.6 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/bearssl_smoke.py`, `make test-bearssl-smoke`) and fix 4 parser/initializer bugs exposed by BearSSL: `sizeof` parenthesized-expression postfix parsing (`const_eval.c`, `ast_expr.c`), unsized inline-struct array element counting (`definitions.h`), local `static` `&extern` address relocations (`init_common.c`), and cast-before-global-array decay in static initializers (`init_common.c`).

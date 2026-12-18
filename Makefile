@@ -238,7 +238,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 .PHONY: all test clean golden_test test-unit test-semantic test-abi test-jit test-tap benchmark \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
-	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke \
+	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke \
 	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon test-release-math doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
@@ -825,6 +825,10 @@ test-quickjs-smoke: sysroot
 # Vendored BearSSL x86-64 O0/O2/O3 build + crypto/PEM/TLS smoke gate.
 test-bearssl-smoke: sysroot
 	@python3 tools/verify/bearssl_smoke.py
+
+# Pinned bzip2 1.0.8 x86-64 O0/O2/O3 build + self-test smoke gate.
+test-bzip2-smoke: sysroot
+	@python3 tools/verify/bzip2_smoke.py
 
 # Project run + behavior-diff gate (Verification & Scale #2/#3): builds each
 # project's own test programs with gcc AND zerocc, runs both on identical

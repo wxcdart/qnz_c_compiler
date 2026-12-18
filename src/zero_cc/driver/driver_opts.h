@@ -58,6 +58,8 @@ typedef struct {
     int zerocc_rt_linked; /* Internal: compiling TU for a link that includes zero_rt */
     const char *libs[32]; /* -l<lib> */
     int lib_count;
+    const char *lib_paths[32]; /* -L<dir> */
+    int lib_path_count;
     const char *target_arch; /* --target */
     int gen_deps;           /* -MMD: generate dependency file */
     int emit_phony;         /* -MP: emit phony targets for each dependency */
@@ -771,6 +773,26 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         else if (strncmp(arg, "-include", 8) == 0 && arg[8]) {
             if (opts->force_include_count < 8) {
                 opts->force_includes[opts->force_include_count++] = strdup(arg + 8);
+            }
+        }
+        else if (strncmp(arg, "-L", 2) == 0 && arg[2] != '\0') {
+            if (opts->lib_path_count < 32) {
+                opts->lib_paths[opts->lib_path_count++] = arg + 2;
+            }
+        }
+        else if (strcmp(arg, "-L") == 0 && i + 1 < argc) {
+            if (opts->lib_path_count < 32) {
+                opts->lib_paths[opts->lib_path_count++] = argv[++i];
+            }
+        }
+        else if (strcmp(arg, "-l") == 0 && i + 1 < argc) {
+            if (opts->lib_count < 32) {
+                const char *nm = argv[++i];
+                char *buf = malloc(strlen(nm) + 3);
+                if (buf) {
+                    sprintf(buf, "-l%s", nm);
+                    opts->libs[opts->lib_count++] = buf;
+                }
             }
         }
         else if (strncmp(arg, "-l", 2) == 0) {

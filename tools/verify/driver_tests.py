@@ -1063,6 +1063,18 @@ def main():
         ok = rc == 2
         check("compat-flags-accepted", ok, f"rc={rc} err={err!r}")
 
+        # 11b. -L<dir> -l<name> own-linker archive resolution
+        lib_dir = Path(dep_dir) / "libtest"
+        lib_dir.mkdir(exist_ok=True)
+        (lib_dir / "libfn.c").write_text("int libfn_add(int a, int b) { return a + b; }\n")
+        (lib_dir / "main_l.c").write_text("int libfn_add(int, int);\nint main(void) { return libfn_add(19, 23); }\n")
+        rc1, _, e1 = run_zerocc(["--bundled-sysroot", "-c", "libfn.c", "-o", "libfn.o"], cwd=str(lib_dir))
+        rc2, _, e2 = run_zerocc(["--ar", "rcs", "libfn.a", "libfn.o"], cwd=str(lib_dir))
+        rc3, _, e3 = run_zerocc(["--bundled-sysroot", "main_l.c", "-L.", "-lfn", "-o", "main_l"], cwd=str(lib_dir))
+        rc4 = subprocess.run([str(lib_dir / "main_l")], check=False).returncode if rc3 == 0 else -1
+        check("lib-search-L-l-ownlink", rc1 == 0 and rc2 == 0 and rc3 == 0 and rc4 == 42,
+              f"rc={(rc1, rc2, rc3, rc4)} errs={(e1, e2, e3)}")
+
         # 12. -D/-U apply in command-line order (gcc semantics)
         rc_a, _, _ = run_zerocc(["-DFOO=1", "-UFOO", "compat.c", "--run"], cwd=dep_dir)
         rc_b, _, _ = run_zerocc(["-UFOO", "-DFOO=1", "compat.c", "--run"], cwd=dep_dir)

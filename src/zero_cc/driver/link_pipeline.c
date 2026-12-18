@@ -936,6 +936,41 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
         }
     }
 
+    static char resolved_libs[32][1024];
+    int resolved_lib_count = 0;
+    for (int li = 0; li < opts->lib_count; li++) {
+        const char *lflag = opts->libs[li];
+        const char *lname = (strncmp(lflag, "-l", 2) == 0) ? (lflag + 2) : lflag;
+        if (!lname || !lname[0]) continue;
+        bool found = false;
+        for (int pi = 0; pi < opts->lib_path_count; pi++) {
+            if (resolved_lib_count >= 32) break;
+            snprintf(resolved_libs[resolved_lib_count], sizeof(resolved_libs[0]),
+                     "%s/lib%s.a", opts->lib_paths[pi], lname);
+            if (access(resolved_libs[resolved_lib_count], R_OK) == 0) {
+                if (arch_count < 64) {
+                    arch_paths[arch_count++] = resolved_libs[resolved_lib_count];
+                }
+                resolved_lib_count++;
+                found = true;
+                break;
+            }
+        }
+        if (!found && opts->sysroot_path[0] &&
+            strcmp(lname, "c") != 0 && strcmp(lname, "m") != 0 &&
+            strcmp(lname, "pthread") != 0 && strcmp(lname, "dl") != 0 &&
+            strcmp(lname, "rt") != 0 && resolved_lib_count < 32) {
+            snprintf(resolved_libs[resolved_lib_count], sizeof(resolved_libs[0]),
+                     "%s/lib/lib%s.a", opts->sysroot_path, lname);
+            if (access(resolved_libs[resolved_lib_count], R_OK) == 0) {
+                if (arch_count < 64) {
+                    arch_paths[arch_count++] = resolved_libs[resolved_lib_count];
+                }
+                resolved_lib_count++;
+            }
+        }
+    }
+
     for (int k = 0; k < 3; k++)
         if (sys_archs[k] && arch_count < 64) arch_paths[arch_count++] = sys_archs[k];
 
@@ -1044,6 +1079,10 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
     }
 
     char lib_args[1024] = "";
+    for (int i = 0; i < opts->lib_path_count; i++) {
+        strncat(lib_args, " -L", sizeof(lib_args) - strlen(lib_args) - 1);
+        strncat(lib_args, opts->lib_paths[i], sizeof(lib_args) - strlen(lib_args) - 1);
+    }
     for (int i = 0; i < opts->lib_count; i++) {
         strncat(lib_args, " ", sizeof(lib_args) - strlen(lib_args) - 1);
         strncat(lib_args, opts->libs[i], sizeof(lib_args) - strlen(lib_args) - 1);
