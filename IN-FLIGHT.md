@@ -11,6 +11,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
 | Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Implementing | After 721; preserve active claims |
+| CI verification | 724 | Hosted driver build lane | Run the existing Linux driver suite before any compiler build, then require the ordinary compiler build to be a no-op; reuse output for later gates. CI and docs only; no compiler, Makefile, fixture, skip, SQLite or project-run harness changes. | `9bfa4f5b` | Implementing | After 721; independent of 722 and 723 |
 
 <details>
 <summary>Landed history (91 rows)</summary>
