@@ -1063,7 +1063,9 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 else if (p_size == 2) ir_emit_load_16(c, result_temp, operand_temp);
                 else if (p_size == 4) ir_emit_load_32(c, result_temp, operand_temp);
                 else if (!is_struct && (p_size == 16 || (ti && ti->kind == TYPE_KIND_INT128))) {
-                    ir_emit_load128(c, result_temp, operand_temp);
+                    if (zc_target_is_32bit(c) && ti && ti->kind == TYPE_KIND_INT128)
+                        ir_emit_mov_reg(c, result_temp, operand_temp);
+                    else ir_emit_load128(c, result_temp, operand_temp);
                     c->expr.is_float = 0;
                     c->expr.is_128 = 1;
                     return result_temp;
@@ -1181,7 +1183,10 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                      * (which only touches the low half and leaves hi = copy of lo). */
                     TypeInfo *neg128_ti = ast_node_get_typeinfo(c, node);
                     if (neg128_ti && neg128_ti->kind == TYPE_KIND_INT128) {
-                        ir_emit_neg128(c, result_temp, operand_temp);
+                        if (zc_target_is_32bit(c)) {
+                            int slot = zc_w32_i128_unop(c, TK_MINUS, operand_temp);
+                            ir_emit_mov_reg(c, result_temp, slot);
+                        } else ir_emit_neg128(c, result_temp, operand_temp);
                         c->expr.is_128 = 1;
                         break;
                     }
@@ -1356,7 +1361,10 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 {
                     TypeInfo *tilde128_ti = ast_node_get_typeinfo(c, node);
                     if (tilde128_ti && tilde128_ti->kind == TYPE_KIND_INT128) {
-                        ir_emit_not128(c, result_temp, operand_temp);
+                        if (zc_target_is_32bit(c)) {
+                            int slot = zc_w32_i128_unop(c, TK_TILDE, operand_temp);
+                            ir_emit_mov_reg(c, result_temp, slot);
+                        } else ir_emit_not128(c, result_temp, operand_temp);
                         c->expr.is_128 = 1;
                         break;
                     }

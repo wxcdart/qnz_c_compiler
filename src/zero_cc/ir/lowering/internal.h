@@ -72,6 +72,18 @@ int lower_int64_jam_for_float(ZeroCCCompiler *c, int v);
 int zc_wide32_int_to_fp(ZeroCCCompiler *c, int src, const TypeInfo *src_ti);
 int zc_wide32_fp_to_u32(ZeroCCCompiler *c, int d);
 int zc_wide32_fp_to_i64(ZeroCCCompiler *c, int d);
+/* Sprint 716: __int128 on 32-bit targets is address-form (the temp holds
+ * the address of a 16-byte object; there is no 4-word register class and
+ * the GPR128 pair emitters do not exist on AArch32/RISC-V32). Helpers in
+ * wide32.c operate on the object words. */
+int zc_w32_i128_slot(ZeroCCCompiler *c);
+void zc_w32_i128_copy(ZeroCCCompiler *c, int dst, int src);
+int zc_w32_i128_from_scalar(ZeroCCCompiler *c, int src, bool src_is64, bool src_unsigned);
+int zc_w32_i128_binop(ZeroCCCompiler *c, uint32_t op, int l, int r, bool unsigned_);
+int zc_w32_i128_shift(ZeroCCCompiler *c, uint32_t op, int l, int count, bool unsigned_);
+int zc_w32_i128_unop(ZeroCCCompiler *c, uint32_t op, int a);
+int zc_w32_i128_to_fp(ZeroCCCompiler *c, int addr, bool is_unsigned, bool to_f32);
+int zc_w32_i128_trunc64(ZeroCCCompiler *c, int addr);
 /* __int128 (GPR128 temp) -> float/double, correctly rounded (zero_rt helper). */
 void zc_register_rt_helper(ZeroCCCompiler *c, const char *fn);
 void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]);

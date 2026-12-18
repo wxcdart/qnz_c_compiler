@@ -172,6 +172,35 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     shift_const = (rc && rc->tag == NODE_INT);
                 }
                 bool supported = !is_compound || cop != 0;
+                if (zc_target_is_32bit(c) && (cop == TK_SLASH || cop == TK_PERCENT))
+                    supported = false;  /* no 32-bit div128 helper linkage yet */
+                if (supported && zc_target_is_32bit(c)) {
+                    /* Sprint 716: address-form __int128 store. */
+                    int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE) {
+                        int val;
+                        if (!is_compound) {
+                            ZcExprVal rv = lower_expr_val(c, arena, node->right);
+                            val = rv.is_128 ? rv.temp
+                                : zc_w32_i128_from_scalar(c, rv.temp, rv.is_64 != 0, unsigned_);
+                        } else if (shift_op) {
+                            int count = lower_expr(c, arena, node->right);
+                            val = zc_w32_i128_shift(c, cop, target, count, unsigned_);
+                        } else {
+                            ZcExprVal rv = lower_expr_val(c, arena, node->right);
+                            int r = rv.is_128 ? rv.temp
+                                : zc_w32_i128_from_scalar(c, rv.temp, rv.is_64 != 0, unsigned_);
+                            val = zc_w32_i128_binop(c, cop, target, r, unsigned_);
+                        }
+                        if (val != TEMP_NONE) {
+                            zc_w32_i128_copy(c, target, val);
+                            c->expr.is_float = 0;
+                            c->expr.is_128 = 1;
+                            *res = target;
+                            return true;
+                        }
+                    }
+                }
                 if (supported) {
                     int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
                     if (target != TEMP_NONE) {

@@ -40,7 +40,7 @@ static int zc_emit_int_to_fp_raw(ZeroCCCompiler *c, int src_temp, const TypeInfo
  * used in arithmetic, as C requires; the jam in the raw conversion keeps the
  * double step from double-rounding). */
 int zc_emit_int_to_fp(ZeroCCCompiler *c, int src_temp, const TypeInfo *src_ti, bool to_f32) {
-    if (src_ti && type_size(src_ti) == 16 && src_ti->kind == TYPE_KIND_INT128 && !zc_target_is_32bit(c))
+    if (src_ti && type_size(src_ti) == 16 && src_ti->kind == TYPE_KIND_INT128)
         return zc_emit_128_to_fp(c, src_temp, type_is_unsigned(src_ti), to_f32);
     int r = zc_emit_int_to_fp_raw(c, src_temp, src_ti, to_f32);
     if (!to_f32) return r;
@@ -755,6 +755,7 @@ void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]) {
  * FP return convention needed); the bits are moved into the FP model through
  * a stack slot. A raw cvtsi2sd on a GPR128 only read the low 64 bits. */
 int zc_emit_128_to_fp(ZeroCCCompiler *c, int src128, bool is_unsigned, bool to_f32) {
+    if (zc_target_is_32bit(c)) return zc_w32_i128_to_fp(c, src128, is_unsigned, to_f32);
     int alo = zc_alloc_temp(c); ir_emit_lo128(c, alo, src128);
     int ahi = zc_alloc_temp(c); ir_emit_hi128(c, ahi, src128);
     int fl = zc_alloc_temp(c);  ir_emit_mov_imm(c, fl, (is_unsigned ? 1 : 0) | (to_f32 ? 2 : 0));

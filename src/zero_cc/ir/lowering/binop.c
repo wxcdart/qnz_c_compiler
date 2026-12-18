@@ -571,6 +571,27 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         : (cr_ti && type_size(cr_ti) == 16) ? cr_ti : cl_ti;
     bool unsigned_ = common ? type_is_unsigned(common) : false;
 
+    if (zc_target_is_32bit(c)) {
+        /* Sprint 716: address-form __int128 (wide32.c). Div/mod has no
+         * 32-bit helper linkage yet and stays on the old path. */
+        if (divmod) return TEMP_NONE;
+        ZcExprVal lv = lower_expr_val(c, arena, node->left);
+        int l = lv.temp;
+        if (!lv.is_128)
+            l = zc_w32_i128_from_scalar(c, l, lv.is_64 != 0,
+                                        cl_ti ? type_is_unsigned(cl_ti) : unsigned_);
+        if (shift) {
+            int count = lower_expr(c, arena, node->right);
+            return zc_w32_i128_shift(c, op, l, count, unsigned_);
+        }
+        ZcExprVal rv = lower_expr_val(c, arena, node->right);
+        int r = rv.temp;
+        if (!rv.is_128)
+            r = zc_w32_i128_from_scalar(c, r, rv.is_64 != 0,
+                                        cr_ti ? type_is_unsigned(cr_ti) : unsigned_);
+        return zc_w32_i128_binop(c, op, l, r, unsigned_);
+    }
+
     if (shift) {
         ZcExprVal lv = lower_expr_val(c, arena, node->left);
         int l = lv.temp;
@@ -1126,7 +1147,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 bool l128 = zc_node_is_int128(c, cl_node);
                 bool r128 = zc_node_is_int128(c, cr_node);
                 /* int128 with a floating operand: use the generic float path */
-                bool mixed_fp = !zc_target_is_32bit(c) &&
+                bool mixed_fp =
                     ((l128 && cr_ti && type_is_floating(cr_ti) && type_size(cr_ti) <= 8) ||
                      (r128 && cl_ti && type_is_floating(cl_ti) && type_size(cl_ti) <= 8));
                 if ((l128 || r128) && !mixed_fp &&
@@ -2015,10 +2036,12 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         /* Evaluate left operand first */
         int left_temp = lower_expr(c, arena, node->left);
         bool left_is_float = c->expr.is_float;
+        bool left_is128 = c->expr.is_128 != 0;
 
         /* Evaluate right operand */
         int right_temp = lower_expr(c, arena, node->right);
         bool right_is_float = c->expr.is_float;
+        bool right_is128 = c->expr.is_128 != 0;
 
         /* Mixed float/int operands (e.g. `double_member * 2`, `d + 1`):
          * promote the integer operand to the FLOATING-POINT operand's
@@ -2045,11 +2068,17 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     int wid = zc_alloc_temp(c);
                     ir_emit_cvtss2sd(c, (uint32_t)wid, (uint32_t)conv_temp);
                     conv_temp = wid;
+                } else if (left_is128) {
+                    ZeroCCASTNode *ln = zero_cc_ast_get(arena, node->left);
+                    TypeInfo *lti = ln ? ast_node_get_typeinfo(c, ln) : NULL;
+                    conv_temp = zc_emit_128_to_fp(c, left_temp,
+                        lti && type_is_unsigned(lti), f_ti && f_ti->kind == TYPE_KIND_FLOAT);
                 } else {
                     conv_temp = zc_emit_int_to_double_node(c, arena, node->left, left_temp, f_ti && f_ti->kind == TYPE_KIND_FLOAT);
                 }
                 left_temp = conv_temp;
                 left_is_float = 1;
+                c->expr.is_128 = 0;
             } else {
                 int conv_temp = zc_alloc_temp(c);
                 if (fp_is_float) {
@@ -2059,11 +2088,17 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     int wid = zc_alloc_temp(c);
                     ir_emit_cvtss2sd(c, (uint32_t)wid, (uint32_t)conv_temp);
                     conv_temp = wid;
+                } else if (right_is128) {
+                    ZeroCCASTNode *rn = zero_cc_ast_get(arena, node->right);
+                    TypeInfo *rti = rn ? ast_node_get_typeinfo(c, rn) : NULL;
+                    conv_temp = zc_emit_128_to_fp(c, right_temp,
+                        rti && type_is_unsigned(rti), f_ti && f_ti->kind == TYPE_KIND_FLOAT);
                 } else {
                     conv_temp = zc_emit_int_to_double_node(c, arena, node->right, right_temp, f_ti && f_ti->kind == TYPE_KIND_FLOAT);
                 }
                 right_temp = conv_temp;
                 right_is_float = 1;
+                c->expr.is_128 = 0;
             }
         }
 

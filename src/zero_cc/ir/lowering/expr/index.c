@@ -208,7 +208,9 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             }
             c->expr.is_float = 1;
         } else if (elem_size == 16 || (elem_ti && elem_ti->kind == TYPE_KIND_INT128)) {
-            ir_emit_load128(c, result_temp, addr_temp);
+            if (zc_target_is_32bit(c) && elem_ti && elem_ti->kind == TYPE_KIND_INT128)
+                ir_emit_mov_reg(c, result_temp, addr_temp);
+            else ir_emit_load128(c, result_temp, addr_temp);
             c->expr.is_float = 0;
             c->expr.is_128 = 1;
         } else if (zc_target_is_32bit(c) &&

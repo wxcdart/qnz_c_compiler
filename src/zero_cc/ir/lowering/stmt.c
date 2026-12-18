@@ -1295,7 +1295,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             return;
         }
         int result_temp = lower_expr(c, arena, node->left);
-        int result_is128 = c->expr.is_128;  /* GNU __int128 (Sprint 109) */
+        int result_is128 = c->expr.is_128, result_is64 = c->expr.is_64;  /* Sprint 109 */
         if (sym && !zero_cc_type_is_complex(&sym->type) && node->left != AST_NULL) {
             /* Complex source, scalar local: convert before the cascade
              * reads the object's address as the value. */
@@ -1825,15 +1825,21 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                      * (fuzz seed 20261137). */
                                     int src_u = 0;
                                     zero_cc_expr_int_info(c, arena, node->left, &src_u);
-                                    if (!result_is128) {
-                                        int d = zc_alloc_temp(c);
-                                        if (src_u) ir_emit_zext64_128(c, d, result_temp);
-                                        else ir_emit_sext64_128(c, d, result_temp);
-                                        result_temp = d;
-                                    }
                                     int addr128 = zc_alloc_temp(c);
                                     ir_emit_lea(c, addr128, BE(c)->fp_reg, -sym->stack_offset);
-                                    ir_emit_store128(c, result_temp, addr128);
+                                    if (zc_target_is_32bit(c)) {
+                                        int slot = result_is128 ? result_temp
+                                            : zc_w32_i128_from_scalar(c, result_temp, result_is64 != 0, src_u != 0);
+                                        zc_w32_i128_copy(c, addr128, slot);
+                                    } else {
+                                        if (!result_is128) {
+                                            int d = zc_alloc_temp(c);
+                                            if (src_u) ir_emit_zext64_128(c, d, result_temp);
+                                            else ir_emit_sext64_128(c, d, result_temp);
+                                            result_temp = d;
+                                        }
+                                        ir_emit_store128(c, result_temp, addr128);
+                                    }
                                     c->expr.is_float = 0;
                                     return;
                                 }

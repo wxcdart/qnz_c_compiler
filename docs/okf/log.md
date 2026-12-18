@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-18: Sprint 716 __int128 -> FP on 32-bit targets
+
+Address-form __int128 value model on AArch32/RISC-V32 (wide32.c word helpers), correctly rounded conversion to float/double. Div/mod and by-value ABI on 32-bit remain residuals. Regression test/isa_qemu/105_ilp32_int128_fp.c.
+
 ## 2026-12-17: Sprint 710 typed lists (frontend)
 
 `list[int]` in the Python frontend with PyList runtime, C+zir parity, ASan clean. No compiler changes.

@@ -169,6 +169,11 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 /* GNU __int128 (Sprint 109): load the full 16 bytes into a
                  * GPR128 (lo,hi) temp. */
                 int addr = zc_sym_addr(c, sym, 0);
+                if (zc_target_is_32bit(c)) {
+                    c->expr.is_float = 0;
+                    c->expr.is_128 = 1;
+                    return addr;
+                }
                 int temp = zc_alloc_temp(c);
                 ir_emit_load128(c, temp, addr);
                 c->expr.is_float = 0;
@@ -270,7 +275,8 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 if (gv->type.tag == TYPE_INT128 || gv->type.tag == TYPE_UINT128) {
                     /* GNU __int128 (Sprint 109): load the full 16 bytes
                      * into a GPR128 (lo,hi) temp. */
-                    ir_emit_load128(c, val_temp, addr_temp);
+                    if (zc_target_is_32bit(c)) ir_emit_mov_reg(c, val_temp, addr_temp);
+                    else ir_emit_load128(c, val_temp, addr_temp);
                     c->expr.is_float = 0;
                     c->expr.is_128 = 1;
                     return val_temp;
