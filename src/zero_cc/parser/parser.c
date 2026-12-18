@@ -272,7 +272,8 @@ next_sibling:
  * TEMP_NONE and silently corrupt the call site. */
 static bool zero_cc_ast_pred_local_decl(ZeroCCASTNode *n, size_t ctx) {
     (void)ctx;
-    return n->tag == NODE_DECL && !(n->flags & NODE_DECL_FUNC_PROTO);
+    return (n->tag == NODE_DECL && !(n->flags & NODE_DECL_FUNC_PROTO)) ||
+           n->tag == NODE_COMPOUND_LIT;
 }
 bool zero_cc_ast_has_local_decl(ZeroCCASTArena *arena, ASTRef root) {
     return zero_cc_ast_walk(arena, root, 0, zero_cc_ast_pred_local_decl, 0);

@@ -1639,11 +1639,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                              * flattened brace list holds LEAF nodes; an element
                              * may span several leaves (char rows, struct
                              * members), so divide by the leaves-per-element. */
-                            size_t inferred_len = elem_count;
+                            size_t total_leaves = (decl_init_cursor > elem_count) ? decl_init_cursor : elem_count;
+                            size_t inferred_len = total_leaves;
                             if (decl_type.base) {
                                 size_t per_leaf = zero_cc_base_leaf_count(decl_type.base);
-                                if (per_leaf > 1 && elem_count >= per_leaf) {
-                                    inferred_len = elem_count / per_leaf;
+                                if (per_leaf > 1 && total_leaves >= per_leaf) {
+                                    inferred_len = (total_leaves + per_leaf - 1) / per_leaf;
                                 }
                             }
                             decl_type.array_len = inferred_len;
@@ -1664,7 +1665,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         ZeroCCASTNode *cn = zero_cc_ast_get(arena, comp_ref);
                         cn->left = head_expr;
                         if (sym) {
-                            cn->s.str = sym->name;
+                            cn->s.str = zero_cc_intern_string(c, sym->name);
                             cn->s_len = strlen(sym->name);
                             cn->aux.step = (uint32_t)((size_t)(sym - c->loc.syms)) + 1;
                         }
@@ -1865,11 +1866,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                                                          &next_init_cursor, &elem_count);
                             next_sym = &c->loc.syms[next_slot];
                             if (next_type.tag == TYPE_ARRAY && next_type.array_len == 0 && elem_count > 0) {
-                                size_t inferred_len = elem_count;
+                                size_t total_leaves = (next_init_cursor > elem_count) ? next_init_cursor : elem_count;
+                                size_t inferred_len = total_leaves;
                                 if (next_type.base) {
                                     size_t per_leaf = zero_cc_base_leaf_count(next_type.base);
-                                    if (per_leaf > 1 && elem_count >= per_leaf) {
-                                        inferred_len = elem_count / per_leaf;
+                                    if (per_leaf > 1 && total_leaves >= per_leaf) {
+                                        inferred_len = (total_leaves + per_leaf - 1) / per_leaf;
                                     }
                                 }
                                 next_type.array_len = inferred_len;
@@ -1890,7 +1892,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             ZeroCCASTNode *cn = zero_cc_ast_get(arena, comp_ref);
                             cn->left = head_expr;
                             if (next_sym) {
-                                cn->s.str = next_sym->name;
+                                cn->s.str = zero_cc_intern_string(c, next_sym->name);
                                 cn->s_len = strlen(next_sym->name);
                                 cn->aux.step = (uint32_t)((size_t)(next_sym - c->loc.syms)) + 1;
                             }

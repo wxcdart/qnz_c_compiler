@@ -282,8 +282,19 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
              * (0x12345678ABCDEF0LLU is unsigned long long, not int) — this
              * drives usual-arithmetic-conversion widths for the whole
              * enclosing expression. */
-            TypeInfo *el = type_int_literal(ctx->perm_arena,
-                                            (uint8_t)(node->flags & 7u), node->int_val);
+            TypeInfo *el;
+            if (node->flags & 32u) {
+                if (node->int_val >= INT32_MIN && node->int_val <= INT32_MAX) {
+                    el = type_int(ctx->perm_arena);
+                } else if (node->int_val > INT32_MAX && node->int_val <= INT64_C(0xFFFFFFFF)) {
+                    el = type_uint(ctx->perm_arena);
+                } else {
+                    el = type_long(ctx->perm_arena);
+                }
+            } else {
+                el = type_int_literal(ctx->perm_arena,
+                                      (uint8_t)(node->flags & 7u), node->int_val);
+            }
             if (node->flags & 8u) {
                 res = type_new(ctx->perm_arena);
                 if (res) {

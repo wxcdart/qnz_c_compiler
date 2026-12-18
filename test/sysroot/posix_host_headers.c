@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -21,6 +23,10 @@ int main(void) {
 
     struct stat info;
     if (stat(".", &info)) return 5;
+    if (setenv("ZEROCC_SYSROOT_TEST", "1", 1) != 0) return 6;
+    FILE *(*fn_fdopen)(int, const char *) = fdopen;
+    char *(*fn_mkdtemp)(char *) = mkdtemp;
+    if (!fn_fdopen || !fn_mkdtemp) return 7;
     return info.st_atim.tv_nsec < 0 || info.st_atim.tv_nsec > 999999999
         || info.st_mtim.tv_nsec < 0 || info.st_mtim.tv_nsec > 999999999
         || info.st_ctim.tv_nsec < 0 || info.st_ctim.tv_nsec > 999999999;

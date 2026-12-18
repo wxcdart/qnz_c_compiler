@@ -89,7 +89,63 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
              * flat initializers each, so those stay capped at 8. */
             bool elem_is_aggr = (elem->tag == TYPE_STRUCT || elem->tag == TYPE_UNION ||
                                  elem->tag == TYPE_ARRAY);
-            total += (elem_is_aggr && elem_sz >= 8) ? 8 : elem_sz;
+            bool is_whole_struct = false;
+            if ((elem->tag == TYPE_STRUCT || elem->tag == TYPE_UNION) && elem_sz > 8) {
+                if (tt == TK_IDENT && c->lex.tokens[q].str_val[0]) {
+                    const char *nm = c->lex.tokens[q].str_val;
+                    ZeroCCTokType nt = (q + 1 < c->lex.token_count) ? c->lex.tokens[q + 1].type : TK_EOF;
+                    if (nt == TK_LPAREN) {
+                        ZeroCCFunction *fn = zero_cc_find_function(c, nm);
+                        if (fn && (fn->return_type.tag == TYPE_STRUCT || fn->return_type.tag == TYPE_UNION)) {
+                            is_whole_struct = true;
+                        }
+                    } else if (nt == TK_LBRACKET) {
+                        ZeroCCSym *sym = zero_cc_find_local(c, nm);
+                        const ZeroCCType *bt = sym ? sym->type.base : NULL;
+                        if (!bt) {
+                            ZeroCCGlobalVar *gv = find_global_var(c, nm);
+                            if (gv) bt = gv->type.base;
+                        }
+                        if (bt && (bt->tag == TYPE_STRUCT || bt->tag == TYPE_UNION)) {
+                            is_whole_struct = true;
+                        }
+                    } else if (nt != TK_DOT && nt != TK_ARROW) {
+                        ZeroCCSym *sym = zero_cc_find_local(c, nm);
+                        if (sym && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION)) {
+                            is_whole_struct = true;
+                        } else if (!sym) {
+                            ZeroCCGlobalVar *gv = find_global_var(c, nm);
+                            if (gv && (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION)) {
+                                is_whole_struct = true;
+                            }
+                        }
+                    }
+                } else if (tt == TK_LPAREN) {
+                    int pd = 1;
+                    size_t qp = q + 1;
+                    while (qp < c->lex.token_count && pd > 0) {
+                        if (c->lex.tokens[qp].type == TK_LPAREN) pd++;
+                        else if (c->lex.tokens[qp].type == TK_RPAREN) pd--;
+                        qp++;
+                    }
+                    if (qp < c->lex.token_count && c->lex.tokens[qp].type == TK_LBRACE) {
+                        is_whole_struct = true;
+                    }
+                } else if (tt == TK_STAR && q + 1 < c->lex.token_count &&
+                           c->lex.tokens[q + 1].type == TK_IDENT && c->lex.tokens[q + 1].str_val[0]) {
+                    const char *nm = c->lex.tokens[q + 1].str_val;
+                    ZeroCCSym *sym = zero_cc_find_local(c, nm);
+                    const ZeroCCType *bt = sym ? sym->type.base : NULL;
+                    if (!bt) {
+                        ZeroCCGlobalVar *gv = find_global_var(c, nm);
+                        if (gv) bt = gv->type.base;
+                    }
+                    if (bt && (bt->tag == TYPE_STRUCT || bt->tag == TYPE_UNION)) {
+                        is_whole_struct = true;
+                    }
+                }
+            }
+            total += is_whole_struct ? elem_sz : ((elem_is_aggr && elem_sz >= 8) ? 8 : elem_sz);
             /* Skip the constant-expression tokens up to a top-level ',' or '}'. */
             int paren = 0, brace = 0;
             for (;;) {

@@ -91,9 +91,20 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
 
     switch (node->tag) {
         case NODE_INT: {
-            /* Suffix/value-driven literal type (C99 6.4.4.1) */
-            TypeInfo *el = type_int_literal(ctx->perm_arena,
-                                            (uint8_t)(node->flags & 7u), node->int_val);
+            /* Suffix/value-driven literal type (C99 6.4.4.1); enum constants (bit 5) are int when in range */
+            TypeInfo *el;
+            if (node->flags & 32u) {
+                if (node->int_val >= INT32_MIN && node->int_val <= INT32_MAX) {
+                    el = type_int(ctx->perm_arena);
+                } else if (node->int_val > INT32_MAX && node->int_val <= INT64_C(0xFFFFFFFF)) {
+                    el = type_uint(ctx->perm_arena);
+                } else {
+                    el = type_long(ctx->perm_arena);
+                }
+            } else {
+                el = type_int_literal(ctx->perm_arena,
+                                      (uint8_t)(node->flags & 7u), node->int_val);
+            }
             if (node->flags & 8u) {
                 res = type_new(ctx->perm_arena);
                 if (res) {

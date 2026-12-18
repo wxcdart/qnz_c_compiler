@@ -27,6 +27,8 @@ typedef struct {
     uint16_t ir_label;
 } UserLabel;
 
+#define ZERO_CC_MAX_USER_LABELS 1024
+
 /* Label Patcher State - unified label/patching management */
 typedef struct {
     /* Loop contexts for nested break/continue */
@@ -34,7 +36,7 @@ typedef struct {
     int loop_depth;
 
     /* User-defined labels (for goto) */
-    UserLabel user_labels[256];
+    UserLabel user_labels[ZERO_CC_MAX_USER_LABELS];
     int user_label_count;
 } LabelPatcherState;
 
@@ -85,7 +87,7 @@ static inline uint16_t label_patcher_find_or_create_user_label(LabelPatcherState
         }
     }
     /* Create new label */
-    if (st->user_label_count < 256) {
+    if (st->user_label_count < ZERO_CC_MAX_USER_LABELS) {
         int idx = st->user_label_count++;
         strncpy(st->user_labels[idx].name, name, 63);
         st->user_labels[idx].name[63] = '\0';

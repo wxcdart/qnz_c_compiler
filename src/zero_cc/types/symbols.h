@@ -435,7 +435,8 @@ typedef struct ZeroCCCompiler {
         size_t func_idx;
         uint16_t ir_label;
         size_t text_offset;
-    } user_label_offsets[256];
+#define ZERO_CC_MAX_USER_LABEL_OFFSETS 4096
+    } user_label_offsets[ZERO_CC_MAX_USER_LABEL_OFFSETS];
     size_t user_label_offset_count;
 
     /* Sprint 99: nonlocal goto absolute-jump relocations (AOT .o only):

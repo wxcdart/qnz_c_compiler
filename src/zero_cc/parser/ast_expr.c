@@ -130,6 +130,43 @@ static bool zc_init_elem_is_vector(ZeroCCCompiler *c, ZeroCCASTArena *arena,
  * offset (Sprint 44: fixes `.m = { .f = v }` / `.arr[i] = v` misplacement).
  * Positional elements advance *leaf_cursor (a shared cursor so transparent
  * grouping braces in array initializers continue the outer position). */
+static bool zc_init_elem_is_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int depth) {
+    if (!arena || ref == AST_NULL || depth > 8) return false;
+    ZeroCCASTNode *en = zero_cc_ast_get(arena, ref);
+    if (!en) return false;
+    TypeInfo *eti = ast_node_get_typeinfo(c, en);
+    if (eti && (eti->kind == TYPE_KIND_STRUCT || eti->kind == TYPE_KIND_UNION)) return true;
+    if (en->tag == NODE_IDENT && en->s.str) {
+        ZeroCCSym *esym = zero_cc_find_local(c, en->s.str);
+        if (esym) return esym->type.tag == TYPE_STRUCT || esym->type.tag == TYPE_UNION;
+        ZeroCCGlobalVar *egv = find_global_var(c, en->s.str);
+        if (egv) return egv->type.tag == TYPE_STRUCT || egv->type.tag == TYPE_UNION;
+        return false;
+    }
+    if (en->tag == NODE_COMPOUND_LIT || en->tag == NODE_CALL || en->tag == NODE_MEMBER) {
+        return true;
+    }
+    if (en->tag == NODE_INDEX || (en->tag == NODE_UNOP && en->aux.op == TK_STAR)) {
+        ZeroCCASTNode *base = zero_cc_ast_get(arena, en->left);
+        if (base && base->tag == NODE_IDENT && base->s.str) {
+            ZeroCCSym *esym = zero_cc_find_local(c, base->s.str);
+            if (esym && esym->type.base) {
+                return esym->type.base->tag == TYPE_STRUCT || esym->type.base->tag == TYPE_UNION;
+            }
+            ZeroCCGlobalVar *egv = find_global_var(c, base->s.str);
+            if (egv && egv->type.base) {
+                return egv->type.base->tag == TYPE_STRUCT || egv->type.base->tag == TYPE_UNION;
+            }
+        }
+        return false;
+    }
+    if (en->tag == NODE_TERNARY) {
+        return zc_init_elem_is_struct(c, arena, en->right, depth + 1) ||
+               zc_init_elem_is_struct(c, arena, (ASTRef)en->aux.alt, depth + 1);
+    }
+    return false;
+}
+
 ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                         ZeroCCType lit_type, size_t base_off,
                                         size_t *leaf_cursor, size_t *out_elem_count) {
@@ -342,22 +379,10 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     uint8_t boff = tgt.bit_offset;
                     uint8_t bw = tgt.bit_width;
                     bool lsso = false; /* bit-field unit stored big-endian (SSO) */
+                    bool is_float_leaf = false;
                     bool is_struct_val = false;
                     if (!tgt.is_scalar && (tgt.val_type.tag == TYPE_STRUCT || tgt.val_type.tag == TYPE_UNION)) {
-                        ZeroCCASTNode *en = zero_cc_ast_get(arena, elem);
-                        if (en) {
-                            if (en->tag == NODE_IDENT) {
-                                ZeroCCSym *esym = zero_cc_find_local(c, en->s.str);
-                                if (!esym) {
-                                    ZeroCCGlobalVar *egv = find_global_var(c, en->s.str);
-                                    if (egv && (egv->type.tag == TYPE_STRUCT || egv->type.tag == TYPE_UNION)) is_struct_val = true;
-                                } else if (esym->type.tag == TYPE_STRUCT || esym->type.tag == TYPE_UNION) {
-                                    is_struct_val = true;
-                                }
-                            } else if (en->tag == NODE_COMPOUND_LIT || en->tag == NODE_CALL || en->tag == NODE_MEMBER) {
-                                is_struct_val = true;
-                            }
-                        }
+                        is_struct_val = zc_init_elem_is_struct(c, arena, elem, 0);
                     }
                     /* Sprint 537: a whole-vector value into a vector
                      * member/element target consumes every lane (the
@@ -382,9 +407,13 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         zc_object_resolve_scalar_leaf_bf(&tgt.val_type, tgt.local_leaf,
                                                          &loff, &lsz, &is_bf, &boff, &bw, NULL,
                                                          &lsso, &lsso_unit);
+                        (void)zc_object_resolve_scalar_leaf(&tgt.val_type, tgt.local_leaf,
+                                                            &loff, &lsz, &is_float_leaf);
                         off += loff;
                         sz = lsz ? lsz : 4;
                         adv = 1;
+                    } else {
+                        is_float_leaf = (tgt.val_type.tag == TYPE_FLOAT || tgt.val_type.tag == TYPE_DOUBLE);
                     }
                     /* Sprint 522: a whole-complex initializer (complex
                      * or scalar) consumes both leaves; see OKF. */
@@ -412,6 +441,7 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         if (en) {
                             en->next = AST_NULL;
                             if (has_desig) en->flags |= NODE_FLAG_DESIGNATED;
+                            if (is_float_leaf) en->flags |= NODE_FLAG_ABS_FLOAT;
                             size_t e_off = off + (size_t)k * step;
                             en->desig_idx = wide_bf ? ZC_INIT_WIDE_BF_STAMP(e_off, boff, bw)
                               : (is_bf ? ZC_INIT_BF_STAMP(e_off, sz, boff, bw)
@@ -846,6 +876,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 n->line = (uint32_t)tok->line;
                 n->col = (uint32_t)tok->col;
                 n->int_val = ec->value;
+                n->flags = 32u; /* enum constant */
                 return ref;
             }
 
@@ -971,7 +1002,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     ZeroCCASTNode *cn = zero_cc_ast_get(arena, comp_ref);
                     cn->left = head_expr;
                     if (sym) {
-                        cn->s.str = sym->name;
+                        cn->s.str = zero_cc_intern_string(c, sym->name);
                         cn->s_len = strlen(sym->name);
                         cn->aux.step = (uint32_t)((size_t)(sym - c->loc.syms)) + 1;
                     }

@@ -350,23 +350,13 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     const char *cand = target_an->s.str;
                     if (zero_cc_resolve_callee(c, cand)) {
                         arg_fn_target = cand;
-                    } else {
-                        ZeroCCSym *asym = zero_cc_find_local(c, cand);
-                        if (asym && asym->fn_target_name[0]) {
-                            arg_fn_target = asym->fn_target_name;
-                        } else {
-                            ZeroCCGlobalVar *agv = find_global_var(c, cand);
-                            if (agv && agv->init_fn_target[0]) {
-                                arg_fn_target = agv->init_fn_target;
-                            } else if (c->lowering.inlining.active_depth > 0) {
-                                for (int ap = 0; ap < c->lowering.inlining.param_count; ap++) {
-                                    if (c->lowering.inlining.param_names[ap] &&
-                                        strcmp(cand, c->lowering.inlining.param_names[ap]) == 0 &&
-                                        c->lowering.inlining.param_fn_target[ap]) {
-                                        arg_fn_target = c->lowering.inlining.param_fn_target[ap];
-                                        break;
-                                    }
-                                }
+                    } else if (c->lowering.inlining.active_depth > 0) {
+                        for (int ap = 0; ap < c->lowering.inlining.param_count; ap++) {
+                            if (c->lowering.inlining.param_names[ap] &&
+                                strcmp(cand, c->lowering.inlining.param_names[ap]) == 0 &&
+                                c->lowering.inlining.param_fn_target[ap]) {
+                                arg_fn_target = c->lowering.inlining.param_fn_target[ap];
+                                break;
                             }
                         }
                     }
@@ -563,7 +553,8 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     c->lowering.inlining.param_temps[p] = inlined_param_temps[p];
                     c->lowering.inlining.param_is_func_ptr[p] =
                         (callee_fn->param_types &&
-                         callee_fn->param_types[p].is_func_ptr);
+                         (callee_fn->param_types[p].is_func_ptr ||
+                          callee_fn->param_types[p].tag == TYPE_PTR));
                     c->lowering.inlining.param_is_128[p] =
                         (callee_fn->param_types &&
                          (callee_fn->param_types[p].tag == TYPE_INT128 ||
@@ -2451,24 +2442,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 callee_gv = zero_cc_lto_find_global(c->lto_ctx, name);
             }
 
-            /* Devirtualize function pointer calls (Sprint 225) */
+            /* Devirtualize direct function-identifier arguments passed to
+             * inlined higher-order functions (Sprint 225). Local and
+             * global function-pointer variables are NOT devirtualized
+             * here because AST-order lowering is control-flow
+             * insensitive and mutable globals can be overwritten. */
             const char *devirt_target = NULL;
-            if (!callee_fn && callee_sym && callee_sym->fn_target_name[0]) {
-                devirt_target = callee_sym->fn_target_name;
-            } else if (!callee_fn && callee_gv) {
-                if (callee_gv->init_fn_target[0]) {
-                    devirt_target = callee_gv->init_fn_target;
-                } else {
-                    for (size_t ri = 0; ri < c->out.data_reloc_count; ri++) {
-                        if (c->out.data_relocs[ri].data_patch_offset == callee_gv->data_offset &&
-                            c->out.data_relocs[ri].target_kind == 3) {
-                            snprintf(callee_gv->init_fn_target, sizeof(callee_gv->init_fn_target), "%s", c->out.data_relocs[ri].target_extern_name);
-                            devirt_target = callee_gv->init_fn_target;
-                            break;
-                        }
-                    }
-                }
-            } else if (!callee_fn && callee_is_ident && c->lowering.inlining.active_depth > 0) {
+            if (!callee_fn && callee_is_ident && c->lowering.inlining.active_depth > 0) {
                 for (int p = 0; p < c->lowering.inlining.param_count; p++) {
                     if (c->lowering.inlining.param_names[p] &&
                         strcmp(name, c->lowering.inlining.param_names[p]) == 0 &&

@@ -38,6 +38,7 @@ typedef enum {
 #define NODE_MEMBER_IS_BITFIELD (1u << 1)
 #define NODE_FLAG_DESIGNATED    (1u << 15)  /* element has explicit designator (.field or [idx]) */
 #define NODE_FLAG_WIDE          (1u << 14)  /* wide character or string literal */
+#define NODE_FLAG_ABS_FLOAT     (1u << 13)  /* ABS-stamped leaf is float/double */
 /* Initializer elements carry their absolute placement in the HIGH BIT of
  * desig_idx (the flags field is only 16 bits):
  *   desig_idx = ZC_INIT_ABS_TAG | (offset << 3) | size_code

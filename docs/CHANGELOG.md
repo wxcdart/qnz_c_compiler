@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 696: add pinned QuickJS-NG 0.16.2 x86-64 `-O0`/`-O2` smoke gate (`tools/verify/quickjs_smoke.py`, `make test-quickjs-smoke`) and fix the compiler/sysroot bugs exposed by QuickJS-NG: SysV AMD64 eightbyte `INTEGER`>SSE union merge, driver `-rdynamic` no-op, `switch` promoted-type case conversion, negative enum constant typing, compound-literal AST-inlining guard & string-lifetime UAF, inlined typedef function-pointer parameter calls, computed-goto user-label table capacity/filtering, designated union float compound-literal (`JS_NAN`) & 9-16B struct brace initializers, bundled musl `stdio.h`/`stdlib.h` precedence in sysroot mode, and removal of unsound control-flow-insensitive function-pointer devirtualization.
+
 - Sprint 706: a 9-16B compound literal with an FP/SSE eightbyte is address-form, like the Sprint 158 call result. The value+VREG_2 GPR pair could not carry the SSE unit, so a by-value argument read 0.0 for the FP member (`f((struct{double,long}){2.5,4})`), a pointer in the second unit read the FP bits and segfaulted, and a returned literal duplicated the first unit. `ast_expr_is_struct_addr` and compound-literal lowering now agree on the address form when `struct_units_split_fp` and either unit is FP; all-integer literals keep the register-pair form. Regression: `test/jit/compound_literal_fp_struct.c`.
 
 - Sprint 705: isolate the CMake dialect smoke sources from the host-GCC `make test` glob. The CMake assertions and the native gate are unchanged.

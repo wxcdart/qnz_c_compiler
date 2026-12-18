@@ -362,7 +362,17 @@ void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
     c->lowering.vla.loop_depth--;
 }
 
-static void collect_switch_cases(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int cond_temp, uint16_t *default_label) {
+static void zc_switch_promote_temp(ZeroCCCompiler *c, int temp, int promote_mode) {
+    if (promote_mode == 1) {
+        ir_emit_zext(c, temp, 4);
+    } else if (promote_mode == 2) {
+        ir_emit_sext(c, temp, 4);
+    }
+}
+
+static void collect_switch_cases(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
+                                 int cond_temp, uint16_t *default_label,
+                                 int promote_mode, int cond_unsigned) {
     while (ref != AST_NULL) {
         ZeroCCASTNode *sn = zero_cc_ast_get(arena, ref);
         if (!sn) break;
@@ -376,12 +386,15 @@ static void collect_switch_cases(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
             if (sn->aux.step != 0) {
                 ZeroCCASTNode *low_n = zero_cc_ast_get(arena, sn->left);
                 ZeroCCASTNode *high_n = zero_cc_ast_get(arena, (ASTRef)sn->aux.step);
-                bool range_unsigned = zero_cc_binop_is_unsigned(c, arena, sn->left, (ASTRef)sn->aux.step) ||
+                bool range_unsigned = (cond_unsigned != 0) ||
+                                      zero_cc_binop_is_unsigned(c, arena, sn->left, (ASTRef)sn->aux.step) ||
                                       (low_n && high_n && low_n->tag == NODE_INT &&
                                        high_n->tag == NODE_INT &&
                                        low_n->int_val >= 0 && high_n->int_val < 0);
                 int low_temp = lower_expr(c, arena, sn->left);
+                zc_switch_promote_temp(c, low_temp, promote_mode);
                 int high_temp = lower_expr(c, arena, (ASTRef)sn->aux.step);
+                zc_switch_promote_temp(c, high_temp, promote_mode);
                 int flag_low = zc_alloc_temp(c);
                 ir_emit_cmp(c, cond_temp, low_temp);
                 ir_emit_cond_set(c, flag_low, range_unsigned ? CC_FLT_GE : CC_GE);
@@ -393,31 +406,32 @@ static void collect_switch_cases(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
                 ir_emit_jne(c, (uint32_t)in_range, case_label);
             } else {
                 int val_temp = lower_expr(c, arena, sn->left);
+                zc_switch_promote_temp(c, val_temp, promote_mode);
                 int flag_temp = zc_alloc_temp(c);
                 ir_emit_cmp(c, cond_temp, val_temp);
                 ir_emit_cond_set(c, flag_temp, CC_EQ);
                 ir_emit_jne(c, (uint32_t)flag_temp, case_label);
             }
             if (sn->right != AST_NULL) {
-                collect_switch_cases(c, arena, sn->right, cond_temp, default_label);
+                collect_switch_cases(c, arena, sn->right, cond_temp, default_label, promote_mode, cond_unsigned);
             }
         } else if (sn->tag == NODE_DEFAULT) {
             sn->aux.alt = c->ir.next_label++;
             *default_label = (uint32_t)sn->aux.alt;
             if (sn->left != AST_NULL) {
-                collect_switch_cases(c, arena, sn->left, cond_temp, default_label);
+                collect_switch_cases(c, arena, sn->left, cond_temp, default_label, promote_mode, cond_unsigned);
             }
         } else if (sn->tag == NODE_BLOCK) {
-            collect_switch_cases(c, arena, sn->left, cond_temp, default_label);
+            collect_switch_cases(c, arena, sn->left, cond_temp, default_label, promote_mode, cond_unsigned);
         } else if (sn->tag == NODE_IF) {
-            collect_switch_cases(c, arena, sn->right, cond_temp, default_label);
+            collect_switch_cases(c, arena, sn->right, cond_temp, default_label, promote_mode, cond_unsigned);
             if (sn->aux.alt != AST_NULL) {
-                collect_switch_cases(c, arena, (ASTRef)sn->aux.alt, cond_temp, default_label);
+                collect_switch_cases(c, arena, (ASTRef)sn->aux.alt, cond_temp, default_label, promote_mode, cond_unsigned);
             }
         } else if (sn->tag == NODE_WHILE || sn->tag == NODE_DO_WHILE || sn->tag == NODE_FOR) {
-            collect_switch_cases(c, arena, sn->right, cond_temp, default_label);
+            collect_switch_cases(c, arena, sn->right, cond_temp, default_label, promote_mode, cond_unsigned);
         } else if (sn->tag == NODE_LABEL) {
-            collect_switch_cases(c, arena, sn->left, cond_temp, default_label);
+            collect_switch_cases(c, arena, sn->left, cond_temp, default_label, promote_mode, cond_unsigned);
         }
         ref = sn->next;
     }
@@ -427,10 +441,21 @@ void lower_stmt_switch(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
     if (!node) return;
     uint16_t switch_exit = c->ir.next_label++;
     label_patcher_enter_loop(&c->label_patcher, switch_exit, 0);
+    int cond_unsigned = 0;
+    int cond_width = zero_cc_expr_int_info(c, arena, node->left, &cond_unsigned);
+    int promote_mode = 0;
+    if (!zc_target_is_32bit(c)) {
+        if (cond_width == 4 && cond_unsigned) {
+            promote_mode = 1;
+        } else if (cond_width > 0 && cond_width <= 4) {
+            promote_mode = 2;
+        }
+    }
     int cond_temp = lower_expr(c, arena, node->left);
+    zc_switch_promote_temp(c, cond_temp, promote_mode);
     uint16_t default_label = 0;
     if (node->right != AST_NULL) {
-        collect_switch_cases(c, arena, node->right, cond_temp, &default_label);
+        collect_switch_cases(c, arena, node->right, cond_temp, &default_label, promote_mode, cond_unsigned);
     }
     if (default_label) {
         ir_emit_jmp(c, default_label);

@@ -885,6 +885,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-pthread") == 0 || strcmp(arg, "-pipe") == 0 ||
                  strcmp(arg, "-pie") == 0 || strcmp(arg, "-no-pie") == 0 ||
+                 strcmp(arg, "-rdynamic") == 0 ||
                  strncmp(arg, "-Wl,", 4) == 0 ||
                  strncmp(arg, "--specs=", 8) == 0 || strncmp(arg, "-specs=", 7) == 0) {
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (not applicable to zerocc's static output)\n", arg);

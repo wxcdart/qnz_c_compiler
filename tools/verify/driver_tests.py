@@ -1058,7 +1058,7 @@ def main():
             f.write('#ifdef FOO\nint main(void) { return 1; }\n#else\nint main(void) { return 2; }\n#endif\n')
 
         # 11. ubiquitous gcc flags are accepted (harmless no-ops for zerocc)
-        rc, out, err = run_zerocc(["-g", "-Wall", "-O2", "-fPIC", "-pthread", "-static",
+        rc, out, err = run_zerocc(["-g", "-Wall", "-O2", "-fPIC", "-pthread", "-rdynamic", "-static",
                                    "-std=gnu11", "-m64", "-pipe", "compat.c", "--run"], cwd=dep_dir)
         ok = rc == 2
         check("compat-flags-accepted", ok, f"rc={rc} err={err!r}")

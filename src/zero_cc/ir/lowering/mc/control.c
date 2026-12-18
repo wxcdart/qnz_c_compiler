@@ -113,7 +113,14 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
                         BE(c)->simd128->patch_jmp(c, label_patches[label_idx][j], label_offsets[label_idx]);
                     }
                     label_patch_counts[label_idx] = 0;
-                    if (c->user_label_offset_count < 256) {
+                    bool is_user_lbl = false;
+                    for (int u = 0; u < c->label_patcher.user_label_count; u++) {
+                        if (c->label_patcher.user_labels[u].ir_label == (uint16_t)label_idx) {
+                            is_user_lbl = true;
+                            break;
+                        }
+                    }
+                    if (is_user_lbl && c->user_label_offset_count < ZERO_CC_MAX_USER_LABEL_OFFSETS) {
                         c->user_label_offsets[c->user_label_offset_count].func_idx = c->lowering.current_func_idx;
                         c->user_label_offsets[c->user_label_offset_count].ir_label = (uint16_t)label_idx;
                         c->user_label_offsets[c->user_label_offset_count].text_offset = label_offsets[label_idx];

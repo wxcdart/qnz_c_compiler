@@ -168,6 +168,18 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             ZeroCCASTNode *elem_node = zero_cc_ast_get(arena, cur_ref);
             if (!elem_node) break;
             int val_temp = lower_expr(c, arena, cur_ref);
+            TypeInfo *elem_reg_ti = ast_node_get_typeinfo(c, elem_node);
+            size_t elem_reg_sz = elem_reg_ti ? type_size(elem_reg_ti) : 0;
+            bool is_reg_struct16 = !zc_target_is_32bit(c) &&
+                elem_reg_ti &&
+                (elem_reg_ti->kind == TYPE_KIND_STRUCT || elem_reg_ti->kind == TYPE_KIND_UNION) &&
+                elem_reg_sz > 8 && elem_reg_sz <= 16 &&
+                !ast_expr_is_struct_addr(c, arena, cur_ref);
+            int struct16_hi = TEMP_NONE;
+            if (is_reg_struct16) {
+                struct16_hi = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, struct16_hi, VREG_2);
+            }
             /* Sprint 44: elements stamped with an absolute placement by
              * the brace-initializer parser (nested sub-aggregate
              * designators, .member[i], [i..j] ranges) bypass the
@@ -381,6 +393,15 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     cur_ref = elem_node->next;
                     continue;
                 }
+                if (is_reg_struct16) {
+                    ir_emit_store(c, val_temp, BE(c)->fp_reg, abs_store_off);
+                    int dst_hi = zc_alloc_temp(c);
+                    ir_emit_lea(c, dst_hi, TEMP_NONE, abs_store_off + 8);
+                    zc_store_low_bytes(c, struct16_hi, dst_hi, elem_reg_sz - 8);
+                    c->expr.is_float = 0;
+                    cur_ref = elem_node->next;
+                    continue;
+                }
                 if (abs_sz == 2 && zc_type_offset_is_half(&sym->type, abs_off))
                     val_temp = zc_half_init_bits(c, val_temp);
                 if (abs_sz == 2 && zc_type_offset_is_bf16(&sym->type, abs_off))
@@ -456,7 +477,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     cur_ref = elem_node->next;
                     continue;
                 }
-                bool abs_is_float = zc_type_offset_is_float(&sym->type, abs_off);
+                bool abs_is_float = ((elem_node->flags & NODE_FLAG_ABS_FLOAT) != 0) ||
+                                    (sym->type.tag != TYPE_UNION && zc_type_offset_is_float(&sym->type, abs_off));
                 {
                     /* Complex initializer element: the value is
                      * address-form. A complex leaf takes both parts
@@ -711,6 +733,16 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 int dst_t = zc_alloc_temp(c);
                 ir_emit_lea(c, dst_t, TEMP_NONE, store_offset);
                 zero_cc_emit_struct_copy_to_addr(c, arena, dst_t, elem_size, cur_ref, val_temp);
+                c->expr.is_float = 0;
+                idx++;
+                cur_ref = elem_node->next;
+                continue;
+            }
+            if (is_reg_struct16) {
+                ir_emit_store(c, val_temp, BE(c)->fp_reg, store_offset);
+                int dst_hi = zc_alloc_temp(c);
+                ir_emit_lea(c, dst_hi, TEMP_NONE, store_offset + 8);
+                zc_store_low_bytes(c, struct16_hi, dst_hi, elem_reg_sz - 8);
                 c->expr.is_float = 0;
                 idx++;
                 cur_ref = elem_node->next;
