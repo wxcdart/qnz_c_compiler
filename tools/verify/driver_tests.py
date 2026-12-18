@@ -2140,6 +2140,26 @@ def main():
         check("zir-invalid-diagnostic", rc != 0 and "BOGUS" in err,
               f"rc={rc} err={err!r}")
 
+    # Sprint 743: the narrow pointer-register tie is not a C assignment rule.
+    with tempfile.TemporaryDirectory(prefix="zerocc-asm-tie-") as tmp:
+        case = Path(tmp) / "bad.c"
+        for name, source, message in (
+            ("ordinary-const-discard", "void f(const int *p) { int *q; q = p; }",
+             "incompatible types in assignment"),
+            ("untied-asm-const-discard",
+             'void f(const int *p) { int *q; __asm__("" : "=r" (q) : "r" (p)); }',
+             "incompatible types in assignment"),
+            ("tied-asm-const-output",
+             'void f(const int *p) { int *const q = 0; __asm__("" : "=r" (q) : "0" (p)); }',
+             "cannot assign to const-qualified variable"),
+            ("tied-asm-different-pointees",
+             'void f(const int *p) { short *q; __asm__("" : "=r" (q) : "0" (p)); }',
+             "incompatible types in assignment"),
+        ):
+            case.write_text(source + "\n")
+            rc, _, err = run_zerocc(["-fsyntax-only", str(case)])
+            check(name, rc == 1 and message in err, f"rc={rc} err={err!r}")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

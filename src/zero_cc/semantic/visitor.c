@@ -610,7 +610,8 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                         }
                     }
                 }
-                if (!type_compatible_assign(lt, check_t)) {
+                if (!type_compatible_assign(lt, check_t) &&
+                    !(is_simple_assign && expr_empty_asm_pointer_tie(ctx, node, lt, rt))) {
                     sem_node_error(ctx, node, "incompatible types in assignment");
                 }
             }

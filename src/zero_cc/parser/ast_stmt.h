@@ -260,6 +260,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                 }
                 /* Find input matching output i */
                 ASTRef src_expr = AST_NULL;
+                bool exact_tie = false;
                 if (asm_is_fpatan && in_count >= 2 &&
                     in_exprs[0] != AST_NULL && in_exprs[1] != AST_NULL) {
                     ASTRef div_ref = zero_cc_ast_alloc_node(arena, NODE_BINOP);
@@ -276,6 +277,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                 for (int j = 0; src_expr == AST_NULL && j < in_count; j++) {
                     if (in_constraints[j][0] == ('0' + i)) {
                         src_expr = in_exprs[j];
+                        exact_tie = in_constraints[j][1] == '\0';
                         break;
                     }
                 }
@@ -291,6 +293,10 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                         an->left = out_exprs[i];
                         an->right = src_expr;
                         an->aux.op = (uint32_t)TK_ASSIGN;
+                        if (c->tgt.isa == ISA_X86_64 && !asm_goto && asm_tpl &&
+                            asm_tpl_len == 0 && exact_tie && strcmp(out_constraints[i], "=r") == 0) {
+                            an->flags |= NODE_ASSIGN_EMPTY_ASM_TIE;
+                        }
                         ASTRef es_ref = zero_cc_ast_alloc_node(arena, NODE_EXPR_STMT);
                         ZeroCCASTNode *esn = zero_cc_ast_get(arena, es_ref);
                         if (esn) {

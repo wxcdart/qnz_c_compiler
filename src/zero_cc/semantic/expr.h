@@ -120,6 +120,8 @@ TypeInfo *expr_handle_identifier(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_handle_unary(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_handle_binary(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_handle_assignment(SemContext *ctx, ZeroCCASTNode *node);
+bool expr_empty_asm_pointer_tie(SemContext *ctx, const ZeroCCASTNode *node,
+                               const TypeInfo *dst, const TypeInfo *src);
 TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_handle_cast(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_handle_va_start(SemContext *ctx, ZeroCCASTNode *node);

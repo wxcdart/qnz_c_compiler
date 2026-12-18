@@ -85,6 +85,43 @@ static bool expr_is_lvalue(SemContext *ctx, const ZeroCCASTNode *node) {
     }
 }
 
+/* A tied empty GNU asm register operand copies bits, not a C pointer
+ * assignment.  Only an immediate pointee CV difference is accepted here. */
+bool expr_empty_asm_pointer_tie(SemContext *ctx, const ZeroCCASTNode *node,
+                               const TypeInfo *dst, const TypeInfo *src) {
+    if (!(node->flags & NODE_ASSIGN_EMPTY_ASM_TIE) ||
+        !type_is_pointer(dst) || !type_is_pointer(src) || type_size(dst) != type_size(src) ||
+        (dst->modifiers & (TYPE_MOD_CONST | TYPE_MOD_ATOMIC)) ||
+        !expr_is_lvalue(ctx, expr_get_node(ctx, node->left))) return false;
+    const TypeInfo *d = dst->details.pointer.base;
+    const TypeInfo *s = src->details.pointer.base;
+    const uint32_t cv = TYPE_MOD_CONST | TYPE_MOD_VOLATILE;
+    if (!d || !s || d->kind != s->kind ||
+        ((d->modifiers ^ s->modifiers) & ~cv) != 0 ||
+        d->is_long_double != s->is_long_double || d->is_float128 != s->is_float128 ||
+        d->is_half != s->is_half || d->is_bf16 != s->is_bf16 || d->is_float32 != s->is_float32 ||
+        d->is_decimal != s->is_decimal || d->dec_width != s->dec_width) return false;
+    switch (d->kind) {
+        case TYPE_KIND_STRUCT:
+        case TYPE_KIND_UNION:
+        case TYPE_KIND_ENUM:
+            if (!d->details.record.tag || !s->details.record.tag) return false;
+            return type_equal(d, s);
+        case TYPE_KIND_VOID:
+        case TYPE_KIND_BOOL:
+        case TYPE_KIND_CHAR:
+        case TYPE_KIND_SHORT:
+        case TYPE_KIND_INT:
+        case TYPE_KIND_LONG:
+        case TYPE_KIND_INT128:
+        case TYPE_KIND_FLOAT:
+        case TYPE_KIND_DOUBLE:
+            return true;
+        default:
+            return false;
+    }
+}
+
 TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
     if (!ctx || !node) return NULL;
     TypeInfo *res = NULL;
@@ -462,7 +499,7 @@ TypeInfo *expr_handle_assignment(SemContext *ctx, ZeroCCASTNode *node) {
 
     if (op == EXPR_TK_ASSIGN || op == '=') {
         /* Simple assignment = */
-        if (!type_compatible_assign(lt, rt)) {
+        if (!type_compatible_assign(lt, rt) && !expr_empty_asm_pointer_tie(ctx, node, lt, rt)) {
             expr_error(ctx, node, "incompatible types in assignment");
             return NULL;
         }

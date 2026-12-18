@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-18T17:57:04Z
+timestamp: 2026-12-18T20:32:40Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -737,3 +737,14 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 
 
 - Sprint 485: the token-based unevaluated-expression walker (`zero_cc_type_of_unary`) consumes GNU `__real__` and `__imag__` at unary precedence and returns the complex component type. This handles `sizeof` and `__alignof__` without lowering the operand or executing its side effects, including when the operand contains a function call or subscript. Tests: `test/isa_qemu/60_complex_part_sizeof.c`.
+
+## Empty GNU asm pointer register ties (Sprint 743)
+
+On x86-64, an empty GNU asm template can tie a numeric input to a writable
+`=r` output. A same-width pointer tie can transfer the address bits even when
+the immediate pointee gains or loses `const` or `volatile`. The parser marks
+only this constraint shape. Semantic analysis checks both pointer types and
+the writable output before permitting the move; ordinary C assignments,
+other asm constraints, and other targets keep their previous checks.
+The original `execute/pr43560.c` and `test/jit/empty_asm_tied_pointer.c`
+exercise the transfer; driver tests guard against widening the exception.

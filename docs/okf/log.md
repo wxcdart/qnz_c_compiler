@@ -3425,3 +3425,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `build-and-verification.md`
 - Sprint 745: regenerate the two README IR count spans from the validated opcode registries and check freshness in make test-opcode-table. Existing CI triggers and historical snapshots are unchanged.
+
+## 2026-12-18: Updated `frontend-and-types.md`
+- Sprint 743: narrow x86-64 tied pointer register transfer in empty GNU asm.

@@ -30,6 +30,7 @@ typedef enum {
     NODE_UNOP,        /* op in aux.op, left = operand */
     NODE_BINOP,       /* op in aux.op, left = lhs, right = rhs */
     NODE_ASSIGN,      /* op in aux.op (=, +=, etc.), left = target, right = val */
+#define NODE_ASSIGN_EMPTY_ASM_TIE (1u << 0) /* exact x86-64 GNU register tie */
     NODE_TERNARY,     /* left = cond, right = then_expr, aux.alt = else_expr */
     NODE_CAST,        /* left = expr, aux.type_ref */
     NODE_MEMBER,      /* left = struct_expr, flags = NODE_MEMBER_*, s.str = member */
