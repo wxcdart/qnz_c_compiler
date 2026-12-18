@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-18T12:09:36Z
+timestamp: 2026-12-18T22:41:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -146,7 +146,9 @@ Extern function pointer (Sprint 740): an extern object declaration (`extern doub
 
 AArch32 bf16/chalf competitors (Sprint 742): `__bf16` has the same one-S-lane VFP group shape as `_Float16`; `_Complex _Float16` is a supported 4-byte core-word competitor in group signatures, so mixed plain FP neighbours place by S lane in caller and callee instead of the legacy window. Regression: isa_qemu 113. Residual: `_Complex _Float16` arithmetic construction (`(_Float16)2.5f + (_Float16)3.5f * 1.0iF`) still produces wrong local values.
 
-AArch32 competitors/nested (Sprint 744): vector sizes 4/32, `_Float128`, and `__int128` are group-signature competitors; `_Float128` claims four S lanes or four stack words, mirrored caller/callee. Nested plain FP uses full VFP lane placement. Regression: isa_qemu 114. Residual: large nested competitor signatures still segfault.
+AArch32 nested competitor group placement (Sprint 750): nested callees use VFP group placement in direct caller, callee save, and both trampoline twins (raw and text), which re-marshal group signatures at 4-byte word level including capture/goto core words, stack alignment padding, and the hidden sret word. Nested HFA parameters reattach registered struct members at registration (the TypeInfo conversion dropped them, so the group signature rejected the HFA), and by-ref FP captures are saved as the GPR pointers they are instead of consuming S lanes. The A32 VFP shape/signature classification is shared from `isa/tramp_stub.h` so lowering and trampolines agree by construction; registration counts the actual group plan words against the stub cap. Regression: isa_qemu 115 (12 floats + `_Complex float` + HFA + double + float + int direct/indirect, complex-double/HFA-double/typedef-HFA/vector siblings, sret return). Residual: by-value `__int128` arguments on 32-bit remain unsupported (Sprint 716).
+
+AArch32 competitors/nested (Sprint 744): vector sizes 4/32, `_Float128`, and `__int128` are group-signature competitors; `_Float128` claims four S lanes or four stack words, mirrored caller/callee. Nested plain FP uses full VFP lane placement. Regression: isa_qemu 114.
 
 Unnamed 8-byte GNU vectors (Sprint 577): AArch32 and RV32 pass both 32-bit words using the existing aligned variadic pair placement. `va_arg` advances the register or stack stream and returns the slot address. x86-64 SysV uses XMM for the normal vector class, and the overflow stack for a single-double vector or after XMM exhaustion. See [System V AMD64 ABI](./abi-sysv-x86_64.md).
 

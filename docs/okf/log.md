@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T21:30:21Z
+timestamp: 2026-12-18T22:41:05Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3446,3 +3446,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `build-and-verification.md`
 - Sprint 746: require GCC 14.4 or newer for development host ASan/UBSan; refuse older GCC before building.
+
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 750: AArch32 nested competitor group placement in caller, callee and trampolines.

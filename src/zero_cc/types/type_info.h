@@ -578,6 +578,23 @@ static inline const TypeInfo *zc_call_pointee_typeinfo(ZeroCCCompiler *c,
     return NULL;
 }
 
+/* Sprint 736/750: TypeInfo->ZeroCCType struct conversion drops members.
+ * Reattach the registered layout by tag/typedef name so ABI shape
+ * classification (AArch32 VFP HFA groups) sees the same type on every
+ * path: indirect calls, and nested-function registration (whose user
+ * params come from TypeInfo, unlike ordinary function-table entries). */
+static inline void zero_cc_reattach_struct_members(ZeroCCCompiler *c, ZeroCCType *t) {
+    if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+        !t->members && t->struct_name[0]) {
+        ZeroCCType *st = zero_cc_find_struct(c, t->struct_name);
+        if (!st) st = zero_cc_find_typedef(c, t->struct_name);
+        if (st && st->members) {
+            t->members = st->members;
+            t->member_count = st->member_count;
+        }
+    }
+}
+
 /* The parameter types a call marshals arguments against (single source of
  * truth for the call ABI's argument layout). The function table is
  * authoritative when the resolved callee declares a prototype; otherwise the
@@ -613,20 +630,7 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
         n = (int)(pc < (size_t)max_params ? pc : (size_t)max_params);
         for (int i = 0; i < n; i++) {
             params_out[i] = typeinfo_to_zero_cc_type(pf->details.function.params[i]);
-            /* Sprint 736: the TypeInfo->ZeroCCType struct conversion
-             * drops members, so an indirect call's HFA parameter had
-             * no member list and AArch32 group placement never fired
-             * (direct calls use the function table, which has them).
-             * Reattach the registered layout by tag/typedef name. */
-            if ((params_out[i].tag == TYPE_STRUCT || params_out[i].tag == TYPE_UNION) &&
-                !params_out[i].members && params_out[i].struct_name[0]) {
-                ZeroCCType *st = zero_cc_find_struct(c, params_out[i].struct_name);
-                if (!st) st = zero_cc_find_typedef(c, params_out[i].struct_name);
-                if (st && st->members) {
-                    params_out[i].members = st->members;
-                    params_out[i].member_count = st->member_count;
-                }
-            }
+            zero_cc_reattach_struct_members(c, &params_out[i]);
         }
     }
     return n;

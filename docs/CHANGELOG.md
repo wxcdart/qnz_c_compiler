@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 750: fix large nested AArch32 competitor signatures (744 residual: 12 floats + `_Complex float` + HFA + double + float + int). Nested callees were excluded from VFP group placement, nested HFA parameters lost struct members during registration so the group signature rejected them, by-ref FP captures were group-saved as S-lane values instead of GPR pointers, and trampoline stubs re-marshalled with legacy 8-byte units. Caller, callee, and both trampoline twins (raw/text) now share one word-level group placement, including capture/goto core words, stack padding, and the hidden sret word. Regression: `test/isa_qemu/115_a32_nested_competitor.c`.
+
 - Sprint 749: size long-double literals correctly in unevaluated contexts. The type-of walker ignored the l/L suffix, so `sizeof(7.5L)` was 8 and `sizeof(1.0iL)` was 16 on x86-64 (want 16/32); additive/multiplicative/conditional walkers also defaulted arithmetic results to `int` (`sizeof(7.5L + 1)` was 4). Usual arithmetic conversions now apply in the walker. Regression: `test/jit/sizeof_long_double_literal.c`.
 
 - Sprint 748: declarative backend capabilities matrix. `tools/verify/backend_matrix.py` derives core/simd128/simd256/avx512/sve/rvv/int128 group presence for the five backends from their initializer/assignment sites (riscv32 inherits riscv64), generates the marked matrix block in `docs/okf/isa-backends.md`, and checks it plus the README target list against the registry. Wired into `make test-opcode-table` with focused tests.
