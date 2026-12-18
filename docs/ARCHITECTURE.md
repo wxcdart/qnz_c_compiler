@@ -32,7 +32,7 @@ Outside `src`: `zero_rt/` is the freestanding runtime, `python/` holds the gener
 
 ## 3. Optimizer pass order
 
-[`g_opt_passes`](../src/zero_cc/opt/opt_pass.c) is the source of truth. `opt_pipeline_build` filters the catalog by level and target and validates its ordering contracts. The selected array retains catalog order; it is not sorted by priority number. The runner repeats only when instruction counts changed, up to ten rounds, and invalidates cached CFG data after each pass. `run_once` passes execute in the first round only.
+[`g_opt_passes`](../src/zero_cc/opt/opt_pass.c) is the source of truth. `opt_pipeline_build` filters the catalog by level and target. Every dependency must name a catalog pass, even when its declaring pass is filtered out; ordering and run-once constraints are checked only where both passes are selected. The selected array retains catalog order; it is not sorted by priority number. The runner repeats only when instruction counts changed, up to ten rounds, and invalidates cached CFG data after each pass. `run_once` passes execute in the first round only.
 
 - `-O1` has early `promote_locals`, followed by the regular cleanup and promotion passes. `extend_elide` is available from `-O1` upward.
 - `-O2` and `-O3` use the late promotion path. `loop_collapse` runs from `-O2`; auto-vectorization and SLP run before `promote_locals_late` so they see the original slot-backed counters. The two vectorizers and late promotion are first-round-only.

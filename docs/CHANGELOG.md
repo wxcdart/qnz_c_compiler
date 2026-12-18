@@ -6,6 +6,8 @@
 
 - Sprint 747: add `tools/verify/ir_contract_check.py`, a ratcheted machine-checkable inventory of structural IR contracts (538 opcodes, 39-byte packed `Instr` with 16 fields, 32-bit temp fields vs 65535 temp-tag cap, `REG_FLAGS` == flags-none 255, five pseudo-instructions with verifier adjacency references) separated from cleanup items (stale 51-opcode and 32-byte comments, one stale `TEMP_NONE (0xFFFF)` comment, duplicate `REG_FLAGS` definition). Wired into `make test-opcode-table` with focused tests; no IR layout change.
 
+- Sprint 746: reject unknown optimizer dependency names even on filtered-out passes. Pass selection, order and convergence are unchanged. Correct three stale or redundant declarations/comments in `ir.h` without changing IR layout.
+
 - Sprint 743: preserve the pointer bits of explicitly tied x86-64 register operands in empty GNU asm when only the immediate pointee CV qualifiers differ. Ordinary assignment diagnostics and the torture baseline are unchanged.
 
 - Sprint 745: generate the README’s current IR opcode counts from the validated opcode enum and hosted registry. `make test-opcode-table` and its CI step now reject count drift without writing. Update with `python3 tools/verify/readme_ir_counts.py --write`. No compiler, support-tier or baseline changes.
