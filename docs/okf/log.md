@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T18:21:10Z
+timestamp: 2026-12-18T19:32:54Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3414,3 +3414,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `isa-backends.md`
 - Sprint 737: RISC-V32 indirect variadic pointee-signature detection.
+
+## 2026-12-18: Updated `c-torture-gate.md`
+- Sprint 741: required GCC 14 companion for the original Decimal64 signed-zero fixture; pinned Bootlin unchanged.

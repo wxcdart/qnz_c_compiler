@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 741: require the original Decimal64 signed-zero torture fixture to pass with GCC 14 and match ZeroCC JIT/AOT at `-O0` through `-O3`. The pinned Bootlin suite, skip policy and baseline are unchanged.
+
 - Sprint 737: fix RISC-V32 indirect variadic call tails after named FP arguments. Pointee-signature variadic detection covered AArch32/RISC-V64 indirect calls but not RISC-V32, so the tail marshalled as named arguments. Regression: `test/isa_qemu/111_rv32_indirect_variadic.c`.
 
 - Sprint 736: fix AArch32 indirect-call HFA struct arguments reading garbage. Indirect-call parameter types come from the function-pointer pointee TypeInfo, whose struct conversion drops the member list, so VFP group placement never fired for the caller; `zero_cc_effective_call_params` now reattaches the registered struct/typedef layout. Regression: `test/isa_qemu/110_a32_indirect_hfa.c`.

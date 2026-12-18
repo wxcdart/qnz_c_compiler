@@ -4,7 +4,7 @@ title: GCC c-torture Conformance Gate
 description: Differential conformance gate against the vendored GCC gcc.c-torture corpus (~3,940 tests), sweeping execute tests across -O0..-O3 in JIT and AOT and compile tests at -O0/-O2 with a ratcheting baseline.
 resource: workflows/c-torture-gate
 tags: [testing, verification, conformance, c-torture, gcc, differential, baseline]
-timestamp: 2026-12-18T18:21:10Z
+timestamp: 2026-12-18T19:32:54Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -74,6 +74,23 @@ The aggregate `PASS` count is intentionally **not** enforced: a borderline JIT c
 ---
 
 ## 3. Running the Gate
+
+### Decimal64 signed-zero companion (Sprint 741)
+
+The x86-64 CI job separately runs the original vendored
+[`execute/pr80692.c`](../../third_party/vendor/c-torture/execute/pr80692.c)
+with the decimal-capable system GCC 14. The
+[companion check](../../tools/verify/decimal64_signed_zero.py) requires zero
+exit status from GCC, ZeroCC JIT, and ZeroCC AOT at each of `-O0` through
+`-O3`, and requires matching stdout. Missing tools, failed builds or runs,
+and timeouts fail the check; there are no skips. The pinned Bootlin gate
+still lacks DFP, so its corpus, exclusions, and baseline are unchanged.
+
+```bash
+python3 tools/verify/decimal64_signed_zero.py --gcc /usr/bin/gcc-14
+```
+
+### Pinned Bootlin corpus
 
 ```bash
 # Full sweep (~3.5 minutes at the adaptive parallel default), gated against test/torture/baseline.json

@@ -116,6 +116,12 @@ jobs:
           /usr/bin/gcc-14 -std=gnu17 -fsyntax-only test/jit/vector_member_test.c
           make test ZC_DFP_TEST_CC="/usr/bin/gcc-14 -specs $PWD/build/musl/lib/musl-gcc.specs"
 
+      - name: Decimal64 signed-zero comparison (GCC 14, ZeroCC JIT and AOT)
+        # Separate required fixture: the pinned Bootlin GCC has no DFP.
+        run: |
+          export PATH="$HOME/bin-sys:$PATH"
+          python3 tools/verify/decimal64_signed_zero.py --gcc /usr/bin/gcc-14
+
       - name: ABI interop gate (zerocc objects vs gcc objects, both directions)
         # Sprint 532: the external-oracle gate that caught the 524/526/527
         # long-double ABI bugs was not in CI.  Reference/link compiler is
