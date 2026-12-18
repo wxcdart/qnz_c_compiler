@@ -10,13 +10,13 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Develop | 753 | Develop lead | Fix _Complex _Float16 arithmetic construction wrong locals residual; sibling probe, focused regression | `289553b5` | Implementing | Bugs first; preserve 712, 738, 739 |
-| IR tag retention | 754 | Instinct contract lane | Report-only check for final scalar FP arithmetic source IDs with a producer tag but no final tag; extend existing type-tag verifier, tests and docs. No hard gate, compiler, ABI, inventory, baseline or CI changes. | `239061a9` | Validating | Independent; follows 747 |
 
 <details>
-<summary>Landed history (123 rows)</summary>
+<summary>Landed history (124 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| IR tag retention | 754 | Instinct contract lane | Report-only check for final scalar FP arithmetic source IDs with a producer tag but no final tag; extend existing type-tag verifier, tests and docs. No hard gate, compiler, ABI, inventory, baseline or CI changes. | `239061a9` | Landed as `d9becb41` | Landed |
 | Torture report telemetry | 752 | Instinct verification lane | Preserve signed ZeroCC exit, signal number if any, and stderr for nonzero compile-only exits in ignored last_run.json; tests and docs. No classifications, baseline schema/data, skips, timeouts, CI execution, or compiler changes. | `4bb9700e` | Landed as `d48f5dfd` | Landed |
 | Backend support evidence | 751 | Instinct contract lane | Extend the existing 748 matrix generator with a single manifest for README support claims and typed evidence; label vtable-group wiring separately. Pilot RV64 VSETVLI raw/text and x86-64/AArch64 negative controls. Keep release tiers and historical counts, dispatch, emitters, ABI, baselines, and CI triggers unchanged. | `d1a6b36` | Landed as `ffd45372` | Landed |
 | Develop | 750 | Develop lead | Fix large nested AArch32 competitor signature segfault residual from Sprint 744 (12 floats, _Complex float, HFA, double, float, int; direct and indirect); focused regression | `40ae1b44` | Landed as `05553057` | Landed |
