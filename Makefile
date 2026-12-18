@@ -1469,6 +1469,20 @@ test-avx512: $(ZC_BIN)
 test-avx512-sde: $(ZC_BIN)
 	@python3 tools/verify/avx512_sde.py --level $(or $(SDE_LEVEL),2)
 
+# Sprint 751: derive named test slots from the same manifest as the docs.
+BACKEND_CAPABILITY_HEADER := $(BUILD_DIR)/backend-support/backend_capability_slots.h
+$(BACKEND_CAPABILITY_HEADER): tools/verify/backend_support.json tools/verify/backend_matrix.py Makefile
+	@mkdir -p $(dir $@)
+	@python3 tools/verify/backend_matrix.py --probe-header > $@.tmp && mv $@.tmp $@
+
+$(TEST_BIN_DIR)/unit/backend_capability_test: private CFLAGS += -I$(dir $(BACKEND_CAPABILITY_HEADER))
+$(TEST_BIN_DIR)/unit/backend_capability_test: $(BACKEND_CAPABILITY_HEADER)
+
+.PHONY: test-backend-capability
+test-backend-capability: $(ZC_BIN) $(TEST_BIN_DIR)/unit/backend_capability_test $(BUILD_DIR)/lib/zero_rt_riscv64.a
+	@$(TEST_BIN_DIR)/unit/backend_capability_test
+	@python3 tools/verify/backend_capability_pilot.py --zerocc $(ZC_BIN)
+
 # Opcode registration completeness, stage 1 (Sprint 346): every Opcode has one
 # name row in ir_opcode_name(), no default:, OP__COUNT last. Stage 2 (Sprint 405):
 # tools/verify/opcode_names_baseline.txt freezes the names; removal or rename fails.

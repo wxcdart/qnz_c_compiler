@@ -20,6 +20,8 @@ Follow these workflows whenever modifying ZeroCC.
 Main-branch push CI ignores changes confined to `*.md` files (Sprint 615). A push that includes a non-Markdown path still runs CI. Pull-request CI, nightly schedules/manual dispatch, and release triggers are unchanged.
 
 `make test-opcode-table` validates the opcode registries and the generated README IR counts. After changing the opcode registry, run `python3 tools/verify/readme_ir_counts.py --write` to refresh the two marked README spans, then run the gate. Run the gate locally for README-only changes too; CI triggers are unchanged.
+
+`python3 tools/verify/backend_matrix.py --write` refreshes backend wiring and evidence-scoped support docs. Run `make test-backend-capability` for the RV64 VSETVLI pilot: initialized RV64 slots plus x86-64/AArch64 negatives, raw/text codegen and QEMU execution at VLEN 128. It needs RVV 1.0 QEMU and RV64 GNU cross tools and fails if they are absent. The README lists coverage, not results for the current revision or claims of native Windows/macOS execution.
 ## 1. Building ZeroCC
 
 Hosted x86 emitter diff (Sprint 731) runs two workers across fixtures, one optimization level at a time. The serial level order prevents a fixture that reuses a filename from running alongside another level of itself. The push/PR gate still runs every level and the cross emitter gate is unchanged.

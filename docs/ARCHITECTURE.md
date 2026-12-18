@@ -59,7 +59,7 @@ Sprint 680 shipped unit-stride scalable integer mixed-width loads/stores: 8/16-b
 
 ## 6. Backends
 
-The [backend registry](../src/zero_cc/isa/backend_registry.c) binds a target to `ZeroCCISABackend`, with a core vtable and optional groups. Target capability, calling convention, object format, and availability of a particular raw/text operation are distinct. Check both emitters when changing a shared IR operation.
+The [backend registry](../src/zero_cc/isa/backend_registry.c) binds a target to `ZeroCCISABackend`, with a core vtable and optional groups. Target capability, calling convention, object format, and availability of a particular raw/text operation are distinct. Check both emitters when changing a shared IR operation. The generated wiring inventory is separate from the evidence-scoped support manifest (`tools/verify/backend_support.json`). A wired group is not feature support.
 
 ## 7. Numeric model
 
