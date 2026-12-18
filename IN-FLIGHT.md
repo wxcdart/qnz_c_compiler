@@ -6,11 +6,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Develop | 702 | Develop lead | zir JIT gap: single-input host --run of .zir via loader+backend entry; multi-input/LTO/cross-target zir JIT stays refused. | `050657ba` | Implementing | Next free after 701 |
+| Develop | 706 | Develop lead | Compound-literal 9-16B FP-unit struct by value: address-form like Sprint 158 call results (narrow QuickJS-crash repro, no QuickJS code); conservative guard, regression both twins. | `88dbd5e0` | Implementing | Next free after 705; preserve 696 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Implementing | After 695; preserve 693 |
 
 <details>
-<summary>Landed history (78 rows)</summary>
+<summary>Landed history (79 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -100,3 +100,5 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Toolchain | 705 | Instinct verification lane | Fix 703 CI build break by moving the CMake-only fixture sources below the host GCC test glob; preserve CMake assertions and existing gates. | `7aa5c612` | Landed as `8967d80e` | CI fix after 704; independent of 696 and Develop 702 |
 
 </details>
+
+| Develop | 702 | Develop lead | zir JIT gap: single-input host --run of .zir via loader+backend entry; multi-input/LTO/cross-target zir JIT stays refused. | `050657ba` | Landed as `88dbd5e0` | After 705 |
