@@ -708,6 +708,20 @@ python3 tools/verify/bzip2_smoke.py --levels 0 2 3
 python3 tools/verify/project_runs.py
 python3 tools/verify/project_runs.py --jit
 
+# Pinned XZ Utils 5.6.4 x86-64 O0/O2/O3 smoke gate (Sprint 712):
+# builds liblzma with --bundled-sysroot at -O0, -O2, -O3 and links a small
+# consumer that exercises lzma_stream_buffer_bound and lzma_version_string.
+make test-xz-smoke
+python3 tools/verify/xz_smoke.py --levels 0 2 3
+
+# Pinned Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gate (Sprint 712):
+# builds the zstd command-line tool with --bundled-sysroot at -O0 and -O3
+# and runs a compress/decompress round-trip.  -O2 is skipped: a pre-existing
+# ZeroCC -O2 code-generation defect causes a SIGSEGV in zstd's file-reading
+# path (tracked separately).
+make test-zstd-smoke
+python3 tools/verify/zstd_smoke.py --levels 0 3
+
 # External ABI interop gate (Verification & Scale #5, Sprint 158):
 # bidirectional zerocc.o <-> gcc.o linking over 13 calling-convention
 # scenarios (test/abi_interop/), each with a gcc-only control, a zerocc-main

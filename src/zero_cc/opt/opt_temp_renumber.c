@@ -104,6 +104,7 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
     regalloc_set_isa(scratch, isa);
     live_range_compute(&lra, scratch, c);
 
+    unsigned char *is_asm_operand = NULL;
     size_t *r_start = (size_t *)malloc(max_id * sizeof(size_t));
     size_t *r_end = (size_t *)malloc(max_id * sizeof(size_t));
     int8_t *r_class = (int8_t *)malloc(max_id);
@@ -182,6 +183,19 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
         goto done_clean;
     }
 
+    /* Inline-asm operand temps keep a private id: the register allocator
+     * pins an operand id to its fixed register (a/b/c/d/S/D) and forbids the
+     * template's clobbers for the id's WHOLE extended range, so recycling the
+     * id for an unrelated later value (e.g. a second asm's output address)
+     * would carry the pin along and double-book the register (zstd cpu.h
+     * cpuid, Sprint 712). */
+    is_asm_operand = (unsigned char *)calloc(max_id, 1);
+    if (!is_asm_operand) goto oom;
+    for (size_t a = 0; a < c->asm_st.operand_count; a++) {
+        int ot = c->asm_st.operand_temps[a];
+        if (ot >= 0 && (uint32_t)ot < max_id) is_asm_operand[ot] = 1;
+    }
+
     /* ---- 2. linear scan: (class, tag) pools -------------------------- */
     uint32_t next_fresh = VREG_USER_START;
     for (size_t p = 0; p < n; p++) {
@@ -190,7 +204,9 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
             uint32_t t = ids[k];
             size_t pool = TR_POOL_KEY(r_class[t], r_tag[t]);
             uint32_t ni;
-            if (pool_head[pool] >= 0) {
+            if (is_asm_operand[t]) {
+                ni = next_fresh++;
+            } else if (pool_head[pool] >= 0) {
                 ni = (uint32_t)pool_head[pool];
                 pool_head[pool] = pool_next[ni];
             } else {
@@ -202,6 +218,7 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
         /* Free at this position AFTER (usable from p+1 on). */
         for (int32_t k = head_end[p]; k >= 0; k = next_end[k]) {
             uint32_t t = ids[k];
+            if (is_asm_operand[t]) continue;  /* private id: never recycled */
             uint32_t ni = new_id[t];
             size_t pool = TR_POOL_KEY(r_class[t], r_tag[t]);
             pool_next[ni] = pool_head[pool];
@@ -367,7 +384,7 @@ done_clean:
     free(r_start); free(r_end); free(r_class); free(r_tag);
     free(head_start); free(head_end);
     free(next_start); free(next_end);
-    free(ids); free(new_id);
+    free(ids); free(new_id); free(is_asm_operand);
     free(pool_next); free(pool_head); free(newid_pool);
     return 1;
 
@@ -377,7 +394,7 @@ oom:
     free(r_start); free(r_end); free(r_class); free(r_tag);
     free(head_start); free(head_end);
     free(next_start); free(next_end);
-    free(ids); free(new_id);
+    free(ids); free(new_id); free(is_asm_operand);
     free(pool_next); free(pool_head); free(newid_pool);
     return 0;
 
@@ -387,7 +404,7 @@ fail:
     free(r_start); free(r_end); free(r_class); free(r_tag);
     free(head_start); free(head_end);
     free(next_start); free(next_end);
-    free(ids); free(new_id);
+    free(ids); free(new_id); free(is_asm_operand);
     free(pool_next); free(pool_head); free(newid_pool);
     return 0;
 }

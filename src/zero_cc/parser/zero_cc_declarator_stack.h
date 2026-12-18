@@ -970,6 +970,12 @@ static inline bool zero_cc_ast_eval_const(ZeroCCASTArena *arena, ASTRef ref, int
             default: return false;
         }
     }
+    if (n->tag == NODE_CAST) {
+        int64_t val;
+        if (!zero_cc_ast_eval_const(arena, n->left, &val)) return false;
+        *out = val;
+        return true;
+    }
     if (n->tag == NODE_UNOP) {
         int64_t val;
         if (!zero_cc_ast_eval_const(arena, n->left, &val)) return false;

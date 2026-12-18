@@ -7,7 +7,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Preprocessor #if expression evaluator (C99 6.10.1) */
+/* Preprocessor #if expression evaluator (C99 6.10.1).
+ *
+ * All arithmetic is performed in uint64_t (uintmax_t-width) so that unsigned
+ * integer constants with `u`/`ul`/`ull` suffixes (and values > INT64_MAX)
+ * evaluate correctly, e.g. `#if 18446744073709551615ull / 4294967295ul == 4294967297ull`.
+ */
 
 static inline void zero_cc_cpp_skip_expr_ws(const char **p) {
     while (**p) {
@@ -26,28 +31,28 @@ static inline void zero_cc_cpp_skip_expr_ws(const char **p) {
     }
 }
 
-static inline int64_t zero_cc_cpp_eval_comma(const char **p);
-static inline int64_t zero_cc_cpp_eval_ternary(const char **p);
-static inline int64_t zero_cc_cpp_eval_lor(const char **p);
-static inline int64_t zero_cc_cpp_eval_land(const char **p);
-static inline int64_t zero_cc_cpp_eval_bor(const char **p);
-static inline int64_t zero_cc_cpp_eval_bxor(const char **p);
-static inline int64_t zero_cc_cpp_eval_band(const char **p);
-static inline int64_t zero_cc_cpp_eval_eq(const char **p);
-static inline int64_t zero_cc_cpp_eval_rel(const char **p);
-static inline int64_t zero_cc_cpp_eval_shift(const char **p);
-static inline int64_t zero_cc_cpp_eval_add(const char **p);
-static inline int64_t zero_cc_cpp_eval_mul(const char **p);
-static inline int64_t zero_cc_cpp_eval_unary(const char **p);
-static inline int64_t zero_cc_cpp_eval_primary(const char **p);
+static inline uint64_t zero_cc_cpp_eval_comma(const char **p);
+static inline uint64_t zero_cc_cpp_eval_ternary(const char **p);
+static inline uint64_t zero_cc_cpp_eval_lor(const char **p);
+static inline uint64_t zero_cc_cpp_eval_land(const char **p);
+static inline uint64_t zero_cc_cpp_eval_bor(const char **p);
+static inline uint64_t zero_cc_cpp_eval_bxor(const char **p);
+static inline uint64_t zero_cc_cpp_eval_band(const char **p);
+static inline uint64_t zero_cc_cpp_eval_eq(const char **p);
+static inline uint64_t zero_cc_cpp_eval_rel(const char **p);
+static inline uint64_t zero_cc_cpp_eval_shift(const char **p);
+static inline uint64_t zero_cc_cpp_eval_add(const char **p);
+static inline uint64_t zero_cc_cpp_eval_mul(const char **p);
+static inline uint64_t zero_cc_cpp_eval_unary(const char **p);
+static inline uint64_t zero_cc_cpp_eval_primary(const char **p);
 
-static inline int64_t zero_cc_cpp_eval_primary(const char **p) {
+static inline uint64_t zero_cc_cpp_eval_primary(const char **p) {
     zero_cc_cpp_skip_expr_ws(p);
     if (!**p) return 0;
 
     if (**p == '(') {
         (*p)++;
-        int64_t val = zero_cc_cpp_eval_comma(p);
+        uint64_t val = zero_cc_cpp_eval_comma(p);
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == ')') (*p)++;
         return val;
@@ -61,7 +66,7 @@ static inline int64_t zero_cc_cpp_eval_primary(const char **p) {
     }
     if (**p == '\'') {
         (*p)++;
-        int64_t val = 0;
+        uint64_t val = 0;
         while (**p && **p != '\'') {
             int ch = 0;
             if (**p == '\\') {
@@ -105,7 +110,7 @@ static inline int64_t zero_cc_cpp_eval_primary(const char **p) {
                 (*p)++;
             }
         }
-        return (int64_t)val;
+        return val;
     }
 
     /* Identifier: remaining identifiers in preprocessor expressions evaluate to 0 */
@@ -126,7 +131,7 @@ static inline int64_t zero_cc_cpp_eval_primary(const char **p) {
     return 0;
 }
 
-static inline int64_t zero_cc_cpp_eval_unary(const char **p) {
+static inline uint64_t zero_cc_cpp_eval_unary(const char **p) {
     zero_cc_cpp_skip_expr_ws(p);
     if (**p == '+') {
         (*p)++;
@@ -134,7 +139,7 @@ static inline int64_t zero_cc_cpp_eval_unary(const char **p) {
     }
     if (**p == '-') {
         (*p)++;
-        return -zero_cc_cpp_eval_unary(p);
+        return (uint64_t)(0 - zero_cc_cpp_eval_unary(p));
     }
     if (**p == '~') {
         (*p)++;
@@ -147,21 +152,21 @@ static inline int64_t zero_cc_cpp_eval_unary(const char **p) {
     return zero_cc_cpp_eval_primary(p);
 }
 
-static inline int64_t zero_cc_cpp_eval_mul(const char **p) {
-    int64_t left = zero_cc_cpp_eval_unary(p);
+static inline uint64_t zero_cc_cpp_eval_mul(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_unary(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '*' && (*p)[1] != '=') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_unary(p);
+            uint64_t right = zero_cc_cpp_eval_unary(p);
             left = left * right;
         } else if (**p == '/' && (*p)[1] != '/' && (*p)[1] != '*' && (*p)[1] != '=') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_unary(p);
+            uint64_t right = zero_cc_cpp_eval_unary(p);
             left = (right != 0) ? (left / right) : 0;
         } else if (**p == '%' && (*p)[1] != '=') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_unary(p);
+            uint64_t right = zero_cc_cpp_eval_unary(p);
             left = (right != 0) ? (left % right) : 0;
         } else {
             break;
@@ -170,17 +175,17 @@ static inline int64_t zero_cc_cpp_eval_mul(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_add(const char **p) {
-    int64_t left = zero_cc_cpp_eval_mul(p);
+static inline uint64_t zero_cc_cpp_eval_add(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_mul(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '+' && (*p)[1] != '+' && (*p)[1] != '=') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_mul(p);
+            uint64_t right = zero_cc_cpp_eval_mul(p);
             left = left + right;
         } else if (**p == '-' && (*p)[1] != '-' && (*p)[1] != '=' && (*p)[1] != '>') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_mul(p);
+            uint64_t right = zero_cc_cpp_eval_mul(p);
             left = left - right;
         } else {
             break;
@@ -189,18 +194,18 @@ static inline int64_t zero_cc_cpp_eval_add(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_shift(const char **p) {
-    int64_t left = zero_cc_cpp_eval_add(p);
+static inline uint64_t zero_cc_cpp_eval_shift(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_add(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '<' && (*p)[1] == '<') {
             *p += 2;
-            int64_t right = zero_cc_cpp_eval_add(p);
-            left = (right >= 0 && right < 64) ? (left << right) : 0;
+            uint64_t right = zero_cc_cpp_eval_add(p);
+            left = (right < 64) ? (left << right) : 0;
         } else if (**p == '>' && (*p)[1] == '>') {
             *p += 2;
-            int64_t right = zero_cc_cpp_eval_add(p);
-            left = (right >= 0 && right < 64) ? (left >> right) : 0;
+            uint64_t right = zero_cc_cpp_eval_add(p);
+            left = (right < 64) ? (left >> right) : 0;
         } else {
             break;
         }
@@ -208,26 +213,26 @@ static inline int64_t zero_cc_cpp_eval_shift(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_rel(const char **p) {
-    int64_t left = zero_cc_cpp_eval_shift(p);
+static inline uint64_t zero_cc_cpp_eval_rel(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_shift(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '<' && (*p)[1] == '=') {
             *p += 2;
-            int64_t right = zero_cc_cpp_eval_shift(p);
-            left = (left <= right);
+            uint64_t right = zero_cc_cpp_eval_shift(p);
+            left = (left <= right) ? 1 : 0;
         } else if (**p == '>' && (*p)[1] == '=') {
             *p += 2;
-            int64_t right = zero_cc_cpp_eval_shift(p);
-            left = (left >= right);
+            uint64_t right = zero_cc_cpp_eval_shift(p);
+            left = (left >= right) ? 1 : 0;
         } else if (**p == '<' && (*p)[1] != '<') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_shift(p);
-            left = (left < right);
+            uint64_t right = zero_cc_cpp_eval_shift(p);
+            left = (left < right) ? 1 : 0;
         } else if (**p == '>' && (*p)[1] != '>') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_shift(p);
-            left = (left > right);
+            uint64_t right = zero_cc_cpp_eval_shift(p);
+            left = (left > right) ? 1 : 0;
         } else {
             break;
         }
@@ -235,18 +240,18 @@ static inline int64_t zero_cc_cpp_eval_rel(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_eq(const char **p) {
-    int64_t left = zero_cc_cpp_eval_rel(p);
+static inline uint64_t zero_cc_cpp_eval_eq(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_rel(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '=' && (*p)[1] == '=') {
             *p += 2;
-            int64_t right = zero_cc_cpp_eval_rel(p);
-            left = (left == right);
+            uint64_t right = zero_cc_cpp_eval_rel(p);
+            left = (left == right) ? 1 : 0;
         } else if (**p == '!' && (*p)[1] == '=') {
             *p += 2;
-            int64_t right = zero_cc_cpp_eval_rel(p);
-            left = (left != right);
+            uint64_t right = zero_cc_cpp_eval_rel(p);
+            left = (left != right) ? 1 : 0;
         } else {
             break;
         }
@@ -254,13 +259,13 @@ static inline int64_t zero_cc_cpp_eval_eq(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_band(const char **p) {
-    int64_t left = zero_cc_cpp_eval_eq(p);
+static inline uint64_t zero_cc_cpp_eval_band(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_eq(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '&' && (*p)[1] != '&') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_eq(p);
+            uint64_t right = zero_cc_cpp_eval_eq(p);
             left = left & right;
         } else {
             break;
@@ -269,13 +274,13 @@ static inline int64_t zero_cc_cpp_eval_band(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_bxor(const char **p) {
-    int64_t left = zero_cc_cpp_eval_band(p);
+static inline uint64_t zero_cc_cpp_eval_bxor(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_band(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '^') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_band(p);
+            uint64_t right = zero_cc_cpp_eval_band(p);
             left = left ^ right;
         } else {
             break;
@@ -284,13 +289,13 @@ static inline int64_t zero_cc_cpp_eval_bxor(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_bor(const char **p) {
-    int64_t left = zero_cc_cpp_eval_bxor(p);
+static inline uint64_t zero_cc_cpp_eval_bor(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_bxor(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '|' && (*p)[1] != '|') {
             (*p)++;
-            int64_t right = zero_cc_cpp_eval_bxor(p);
+            uint64_t right = zero_cc_cpp_eval_bxor(p);
             left = left | right;
         } else {
             break;
@@ -299,14 +304,14 @@ static inline int64_t zero_cc_cpp_eval_bor(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_land(const char **p) {
-    int64_t left = zero_cc_cpp_eval_bor(p);
+static inline uint64_t zero_cc_cpp_eval_land(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_bor(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '&' && (*p)[1] == '&') {
             *p += 2;
-            int64_t right = zero_cc_cpp_eval_bor(p);
-            left = (left && right);
+            uint64_t right = zero_cc_cpp_eval_bor(p);
+            left = (left && right) ? 1 : 0;
         } else {
             break;
         }
@@ -314,14 +319,14 @@ static inline int64_t zero_cc_cpp_eval_land(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_lor(const char **p) {
-    int64_t left = zero_cc_cpp_eval_land(p);
+static inline uint64_t zero_cc_cpp_eval_lor(const char **p) {
+    uint64_t left = zero_cc_cpp_eval_land(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == '|' && (*p)[1] == '|') {
             *p += 2;
-            int64_t right = zero_cc_cpp_eval_land(p);
-            left = (left || right);
+            uint64_t right = zero_cc_cpp_eval_land(p);
+            left = (left || right) ? 1 : 0;
         } else {
             break;
         }
@@ -329,14 +334,14 @@ static inline int64_t zero_cc_cpp_eval_lor(const char **p) {
     return left;
 }
 
-static inline int64_t zero_cc_cpp_eval_ternary(const char **p) {
-    int64_t cond = zero_cc_cpp_eval_lor(p);
+static inline uint64_t zero_cc_cpp_eval_ternary(const char **p) {
+    uint64_t cond = zero_cc_cpp_eval_lor(p);
     zero_cc_cpp_skip_expr_ws(p);
     if (**p == '?') {
         (*p)++;
-        int64_t then_val = zero_cc_cpp_eval_comma(p);
+        uint64_t then_val = zero_cc_cpp_eval_comma(p);
         zero_cc_cpp_skip_expr_ws(p);
-        int64_t else_val = 0;
+        uint64_t else_val = 0;
         if (**p == ':') {
             (*p)++;
             else_val = zero_cc_cpp_eval_ternary(p);
@@ -346,8 +351,8 @@ static inline int64_t zero_cc_cpp_eval_ternary(const char **p) {
     return cond;
 }
 
-static inline int64_t zero_cc_cpp_eval_comma(const char **p) {
-    int64_t val = zero_cc_cpp_eval_ternary(p);
+static inline uint64_t zero_cc_cpp_eval_comma(const char **p) {
+    uint64_t val = zero_cc_cpp_eval_ternary(p);
     while (1) {
         zero_cc_cpp_skip_expr_ws(p);
         if (**p == ',') {

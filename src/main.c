@@ -2072,6 +2072,12 @@ int main(int argc, char **argv) {
             fprintf(stderr, "zerocc: using sysroot %s\n", opts.sysroot_path);
     }
 
+    /* gcc parity: when no -o is given and not in --run mode, default to a.out
+     * so autotools-style configure probes (which compile without -o) produce
+     * an executable instead of entering JIT mode. */
+    if (!opts.output_file && !opts.run_mode)
+        opts.output_file = "a.out";
+
     /* Determine mode: -E -> preprocess only, -c -> object file,
      * -S -> assembly, -o without -c -> executable, else JIT */
     if (opts.sanitize_leak && !opts.zerocc_link && !opts.emit_object &&

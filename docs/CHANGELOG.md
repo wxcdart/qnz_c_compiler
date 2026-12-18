@@ -79,6 +79,7 @@
 - Sprint 718: keep the RV32 nested-function adapter's incoming integer and FP save slots disjoint and align the FP saves in both raw and text emitters. RV64's layout is unchanged.
 
 - Sprint 714: attribute missing I1/I2 IR type tags with a post-compaction producer snapshot. The strict gate fails when a surviving audited operand loses an observed producer tag; untracked and unattributed absences remain counts. Normal compilation and dumps are unchanged.
+- Sprint 712: add `NODE_CAST` constant array-dimension evaluation (`zero_cc_declarator_stack.h`), `typedef __zc_aligned__` support (`jit/compile.c`, `parser/definitions.c`), pinned XZ Utils 5.6.4 and Zstandard 1.5.7 x86-64 smoke gates (`tools/verify/xz_smoke.py`, `tools/verify/zstd_smoke.py`, `make test-xz-smoke`, `make test-zstd-smoke`); fix preprocessor `#if` unsigned-integer arithmetic (`cpp_expr.h`) and default to `a.out` when no `-o` is given (`main.c`, gcc parity for autotools); fix inline-asm operand temp id recycling (`opt_temp_reumber.c`, zstd `cpuid`). Regressions: `test/jit/typedef_aligned_attr.c`, `test/jit/asm_operand_temp_pin_recycle.c`, `test/jit/static_array_cast_enum_dim.c`.
 
 - Sprint 711: add driver `-L`/`-l` own-linker archive resolution (`driver_opts.h`, `link_pipeline.c`), object-to-function macro alias expansion (`preprocessor.c`), and pinned `bzip2` 1.0.8 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/bzip2_smoke.py`, `make test-bzip2-smoke`); verified `zlib` (`2/2`) and `sqlite` (`3/3`) in `project_runs.py`.
 

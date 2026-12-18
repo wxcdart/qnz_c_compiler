@@ -1965,8 +1965,23 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
         while (tp < c->lex.token_count &&
                (c->lex.tokens[tp].type == TK_CONST ||
                 c->lex.tokens[tp].type == TK_VOLATILE ||
-                c->lex.tokens[tp].type == TK_RESTRICT)) {
-            tp++;
+                c->lex.tokens[tp].type == TK_RESTRICT ||
+                (c->lex.tokens[tp].type == TK_IDENT &&
+                 strcmp(c->lex.tokens[tp].str_val, "__zc_aligned__") == 0))) {
+            if (c->lex.tokens[tp].type == TK_IDENT) {
+                tp++;
+                if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_LPAREN) {
+                    int pd = 1;
+                    tp++;
+                    while (tp < c->lex.token_count && pd > 0) {
+                        if (c->lex.tokens[tp].type == TK_LPAREN) pd++;
+                        else if (c->lex.tokens[tp].type == TK_RPAREN) pd--;
+                        tp++;
+                    }
+                }
+            } else {
+                tp++;
+            }
         }
         if (tp < c->lex.token_count &&
             (c->lex.tokens[tp].type == TK_STRUCT ||

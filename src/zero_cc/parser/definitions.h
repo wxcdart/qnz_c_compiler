@@ -31,8 +31,15 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
         while (c->lex.token_pos < c->lex.token_count &&
                (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                 c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-                c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
-            c->lex.token_pos++;
+                c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
+                (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                 strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_aligned__") == 0))) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+                size_t dummy_align = 0;
+                (void)zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &dummy_align);
+            } else {
+                c->lex.token_pos++;
+            }
         }
     }
     bool is_union = (c->lex.tokens[c->lex.token_pos].type == TK_UNION);
@@ -678,6 +685,9 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
 /* Scalar Typedef */
 static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     c->lex.token_pos++; /* consume TK_TYPEDEF */
+    size_t td_align = 0;
+    (void)zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &td_align);
+    (void)td_align;
     ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
     ZeroCCType ttype; memset(&ttype, 0, sizeof(ttype));
     bool is_unsigned = false;
