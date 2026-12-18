@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 693 | Develop lead | RISC-V FP mixed-width vectorization behind explicit Zvfhmin opt-in (-mzvfhmin / -march +zvfhmin): scalable+fixed f32<->f64 widen/narrow raw+text twins; plain V stays refused, SVE scalable FP mix stays refused, RV32 refused. | `3deaaa2f` | Implementing | Next free after 692 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Implementing | After 695; preserve 693 |
+| Fix | 700 | Instinct parser lane | Adjust typedef function parameters to pointers; verify direct and GCC mixed-TU calls. | `4787af4c` | Implementing | Before resuming 696; preserve 693 |
 
 <details>
 <summary>Landed history (73 rows)</summary>
