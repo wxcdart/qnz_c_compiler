@@ -331,6 +331,16 @@ void ir_clear(ZeroCCCompiler *c) {
     }
 }
 
+/* Snapshot after temp compaction, while the original producer IDs are stable. */
+void ir_dump_producer_tag_ids(const ZeroCCCompiler *c, const char *name, FILE *f) {
+    if (!getenv("ZC_DUMP_TYPE_TAG_PROVENANCE")) return;
+    fprintf(f, "# producer temp IDs for '%s':", name);
+    for (uint32_t id = VREG_USER_START; id < c->ir.type_tags_hi && id < 65536u; id++) {
+        if (zc_temp_tag(c, id)) fprintf(f, " %u", (unsigned)id);
+    }
+    fputc('\n', f);
+}
+
 /* Debug: Dump IR to file */
 void ir_dump(const ZeroCCCompiler *c, FILE *f) {
     if (!c || !c->ir.arena.buffer) return;

@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T04:16:15Z
+timestamp: 2026-12-18T05:05:36Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -145,6 +145,7 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 
 - CI `test` job runs `python3 tools/verify/type_tag_verifier.py --ci --jobs 4`: the full sweep corpus (test/jit, test/aot, test/licm, test/inline_audit minus host-API embedding tests, plus test/san under `-fsanitize=undefined`) and the pinned extras (isa_qemu shapes and the embedding fixtures the sweep excludes) — 351 files x -O0/-O2/-O3 at introduction, replacing the 16-file sample. `--jobs N` parallelizes compiles; results and counts are order-deterministic.
 - Strict/fatal: compile failure, timeout, producer flag/tag mismatch (the in-compiler `type-tag check:` stderr line, warn-only in the compiler itself), missing tag dump, or any I1-I10 violation fails the gate with the file/level named; skips are counted in the summary and are always 0 in `--ci` mode. `--verify-all` keeps exploratory behavior (compile failures are SKIP lines) for local investigation.
+- Sprint 714: the verifier requests a tag-ID snapshot after compaction and before optimization. For I1/I2 missing tags, it separates IDs outside the tag table, user temps without producer evidence, and surviving operands whose known producer tag disappeared. Only the last category fails; strict mode refuses incomplete snapshots. This does not attribute missing tags from before compaction. Run `python3 tools/verify/type_tag_verifier_test.py` to verify the attribution and failure paths with synthetic dumps.
 - First strict full-corpus run (dev VM, 1.5 shared CPUs): 351 files, 40,784 functions, 192,439 tagged temps, RESULT OK, 0 skipped, 4m03s at `--jobs 4` (old sample 14s; sequential sweep 343 files 5m06s). No findings, so no compiler fix and no xfail/skip list was needed. Per-PR cost is acceptable inside the 60-minute test job; no nightly split needed.
 
 ## 2. Running the Test Suite

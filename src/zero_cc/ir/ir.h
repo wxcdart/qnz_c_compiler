@@ -896,6 +896,7 @@ void ir_clear(ZeroCCCompiler *c);
 
 /* Debug: Dump IR to file */
 void ir_dump(const ZeroCCCompiler *c, FILE *f);
+void ir_dump_producer_tag_ids(const ZeroCCCompiler *c, const char *name, FILE *f);
 
 /* Get instruction count */
 size_t ir_get_count(const ZeroCCCompiler *c);

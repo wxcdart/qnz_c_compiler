@@ -60,11 +60,11 @@ the backend's type conventions against the frontend's tags:
       resolved (float complex = 4, double complex = 8, vector lane =
       1/2/4/8/16), so the esz side channel is now a checkable tag.
 
-A tagged temp whose tag disagrees with the op that produced it is a
-violation; an UNtagged temp (the frontend attached no TypeInfo to the
-node) is counted in the coverage stats, not failed - the C-side
-per-expression flag check (lower_expr in lowering/expr.c) plus this
-gate together bound the coverage.
+A tag that disagrees with its producer is a violation. Missing I1/I2 tags
+are split into IDs outside the tag table, producer-backed losses, and
+unattributed user temps (including optimizer-generated or untyped temps).
+Only a loss backed by a tag snapshot after temp compaction fails the gate.
+This does not attribute gaps that already existed at the snapshot.
 
 Usage:
   python3 tools/verify/type_tag_verifier.py --verify-all
@@ -122,6 +122,7 @@ CI_CASES = [("test/jit/tag_driven_codegen.c", False),
 IR_LINE = re.compile(r"^\s*(\d+):\s+(\S+)\s*(.*)$")
 FN_LINE = re.compile(r"^=== IR for function '(.+)' ===\s*$")
 TAG_LINE = re.compile(r"^# temp tags:\s*(.*)$")
+PRODUCER_LINE = re.compile(r"^# producer temp IDs for '(.+)':((?: [0-9]+)*)$")
 TAG_ITEM = re.compile(r"r(\d+)=([a-z0-9_]+)(?:,(\d+))?\b")
 WIDTH_ANN = re.compile(r"\[w=(\d+)\]")
 UNSIGNED_ANN = re.compile(r"\[u\]")
@@ -235,10 +236,18 @@ def parse_dump(text):
     [(idx, op, rest, width_mark, unsigned_div)] and tags is {id: (cls, wb)}."""
     fns = []
     cur = None
+    pending = None
     for line in text.splitlines():
+        m = PRODUCER_LINE.match(line)
+        if m:
+            pending = (m.group(1), frozenset(map(int, m.group(2).split())))
+            continue
         m = FN_LINE.match(line)
         if m:
-            cur = {"fn": m.group(1), "ins": [], "tags": {}}
+            name = m.group(1)
+            provenance = pending[1] if pending and pending[0] == name else None
+            pending = None
+            cur = {"fn": name, "ins": [], "tags": {}, "producer_tags": provenance}
             fns.append(cur)
             continue
         if cur is None:
@@ -274,7 +283,20 @@ def is_128(cls):
     return cls in ("int128", "uint128")
 
 
-def check_function(fn, ins, tags, stats):
+def count_missing_tag(stats, check, temp, producer_tags):
+    """Only a previously tagged, still-used ID is evidence of tag loss."""
+    stats[f"{check}_untagged"] += 1
+    if temp is None or not 16 <= temp < 65536:  # vregs.h / ir.c tag table
+        kind = "untracked"
+    elif producer_tags is not None and temp in producer_tags:
+        kind = "lost"
+    else:
+        kind = "unattributed"
+    stats[f"{check}_{kind}"] += 1
+    return kind == "lost"
+
+
+def check_function(fn, ins, tags, stats, producer_tags=None):
     v = []
     by_idx = {i[0]: i for i in ins}
 
@@ -304,7 +326,8 @@ def check_function(fn, ins, tags, stats):
                 stats["i1_marks"] += 1
                 tag = tags.get(dest)
                 if tag is None:
-                    stats["i1_untagged"] += 1
+                    if count_missing_tag(stats, "i1", dest, producer_tags):
+                        v.append(f"I1 r{dest}: producer tag lost before final width check")
                 else:
                     want_cls = "int" if signed else "uint"
                     if cls_of(tag) != want_cls or tag[1] != nbytes:
@@ -324,7 +347,8 @@ def check_function(fn, ins, tags, stats):
                 v.append("I2 r%s: OVF_TRAP check width %d not in {4,8}"
                          % (t, cw))
             elif tag is None:
-                stats["i2_untagged"] += 1
+                if count_missing_tag(stats, "i2", t, producer_tags):
+                    v.append(f"I2 r{t}: producer tag lost before final trap check")
             elif ovf == 5:
                 # Shift-count: the checked temp is the COUNT - its type is
                 # the (integer-promoted) count expression, which may be
@@ -551,7 +575,8 @@ def run_one(src, level, zero_san, timeout=60, strict=False):
                "-c", "-o", os.path.join(tmp, "check.o")]
         if zero_san:
             cmd.insert(1, "-fsanitize=undefined")
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        env = dict(os.environ, ZC_DUMP_TYPE_TAG_PROVENANCE="1")
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
     if out.returncode != 0:
         raise RuntimeError("compile failed rc=%d: %s"
                            % (out.returncode, out.stderr[-300:]))
@@ -562,6 +587,8 @@ def run_one(src, level, zero_san, timeout=60, strict=False):
             raise RuntimeError(mismatch)
         if not any(f["tags"] for f in fns):
             raise RuntimeError("compiler emitted no tagged functions")
+        if any(f["producer_tags"] is None for f in fns):
+            raise RuntimeError("compiler omitted a function's producer-tag snapshot")
     return fns
 
 
@@ -589,7 +616,9 @@ def sweep_files():
 
 def _empty_stats():
     return {"i1_marks": 0, "i1_untagged": 0,
+            "i1_untracked": 0, "i1_unattributed": 0, "i1_lost": 0,
             "i2_traps": 0, "i2_untagged": 0,
+            "i2_untracked": 0, "i2_unattributed": 0, "i2_lost": 0,
             "i9_deferred": 0, "i9_precan": 0, "i9_discipline": 0,
             "i10_cxvec": 0, "fns": 0, "tags": 0}
 
@@ -611,7 +640,8 @@ def _check_one(task):
         stats["tags"] += len(fn["tags"])
         stats["i10_cxvec"] += sum(1 for t in fn["tags"].values()
                                   if t[0] in ("complex", "vector"))
-        fviol += check_function(fn["fn"], fn["ins"], fn["tags"], stats)
+        fviol += check_function(fn["fn"], fn["ins"], fn["tags"], stats,
+                                producer_tags=fn["producer_tags"])
     return (src, level, zero_san, None, fviol, stats)
 
 
@@ -696,6 +726,10 @@ def main():
              stats["i2_traps"], stats["i2_untagged"],
              stats["i9_deferred"], stats["i9_precan"],
              stats["i9_discipline"], stats["i10_cxvec"], skipped))
+    for check in ("i1", "i2"):
+        print(f"{check.upper()} missing tags: {stats[check + '_untracked']} outside table, "
+              f"{stats[check + '_unattributed']} without producer evidence, "
+              f"{stats[check + '_lost']} producer-backed losses")
     if failed or unverified:
         print("RESULT: FAIL (%d violations in %d file-runs, %d unverified)"
               % (total_v, failed, unverified))

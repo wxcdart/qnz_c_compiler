@@ -1612,6 +1612,7 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
         return;
     }
 
+    if (c->opts.dump_ir && lowering_fn) ir_dump_producer_tag_ids(c, lowering_fn->name, stderr);
     /* 1. Run IR optimization passes FIRST (before register allocation) */
     opt_init(c->opts.opt_level);
     opt_run_passes(c);
