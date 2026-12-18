@@ -521,7 +521,7 @@ static bool zir_emit_call(ZirFunc *f, const Instr *in, size_t *consumed) {
         for (int a = 2; a < total; a++) {
             ir_emit_call_arg(c, (uint32_t)all_temps[a], all_fp[a], all_pos[a]);
         }
-        for (int a = 0; a < fp_count && a < 16; a++) {
+        for (int a = 0; a < fp_count; a++) {
             /* RISC-V reloads float args with flw (NaN-boxed) via the
              * width tag, mirroring zc_call_spill_fp. */
             uint8_t kind = c->tgt.isa == ISA_RISCV64

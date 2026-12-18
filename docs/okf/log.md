@@ -3387,3 +3387,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `build-and-verification.md`
 - Sprint 722: account for every selected project-run case and report failed prerequisites and timeouts.
+
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 728: lift the 16-entry FP call-metadata cap; FP args 17+ pass correctly on all targets.

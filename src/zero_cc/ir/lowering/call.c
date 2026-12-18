@@ -3572,16 +3572,16 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * Unsupported shapes still use their previous whole-call path,
                  * as the callee decides the same way (lowering/core.c). */
                 bool all_scalar = fp_arg_idx > 0;
-                for (int f = 0; f < fp_arg_idx && f < 16; f++) {
+                for (int f = 0; f < fp_arg_idx; f++) {
                     int k = (fp_spill_offsets[f] >> 24) & 0xFF;
                     if (k != ZC_FPSLOT_F32 && k != ZC_FPSLOT_F64) all_scalar = false;
                 }
                 if (!all_scalar) {
-                    for (int f = 0; f < fp_arg_idx && f < 16; f++)
+                    for (int f = 0; f < fp_arg_idx; f++)
                         fp_spill_offsets[f] &= ZC_FPSLOT_OFF_MASK;
                 }
             }
-            for (int f = 0; f < fp_arg_idx && f < 16; f++) {
+            for (int f = 0; f < fp_arg_idx; f++) {
                 ir_emit_call_fpslot(c, (uint8_t)((fp_spill_offsets[f] >> 24) & 0xFF),
                                     fp_spill_offsets[f] & ZC_FPSLOT_OFF_MASK);
             }

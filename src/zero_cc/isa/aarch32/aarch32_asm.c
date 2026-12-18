@@ -580,25 +580,27 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
      * keeps FP temps the metadata does not describe (nested captures)
      * on the legacy sequential placement below. */
     const IRCallMeta *meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
-    int vfp_place[16];   /* d register, or 64 + s register for a single */
-    bool vfp_by_abi = meta && meta->fp_count > 0 && meta->fp_count <= 16 &&
+    int vfp_place[IR_CALL_MAX_ARGS];   /* d register, or 64 + s register for a single */
+    bool vfp_by_abi = meta && meta->fp_count > 0 &&
                       meta->fp_count == fp_arg_idx &&
                       meta->fp_kinds[0] >= ZC_FPSLOT_F32;
     if (vfp_by_abi && abi32_a32_fpslot_reg(meta->fp_kinds[0]) >= 0) {
         for (int f = 0; f < meta->fp_count; f++) vfp_place[f] = abi32_a32_fpslot_reg(meta->fp_kinds[f]);
     } else if (vfp_by_abi) {
-        Abi32Arg aa[16];
+        Abi32Arg aa[ABI32_MAX_ARGS];
         Abi32Assign as;
-        for (int f = 0; f < meta->fp_count; f++) {
+        int aa_count = meta->fp_count < ABI32_MAX_ARGS ? meta->fp_count : ABI32_MAX_ARGS;
+        for (int f = 0; f < aa_count; f++) {
             aa[f] = (Abi32Arg){ meta->fp_kinds[f] == ZC_FPSLOT_F32 ? ABI32_FP32 : ABI32_FP64, 0, 0 };
             if (meta->fp_kinds[f] != ZC_FPSLOT_F32 && meta->fp_kinds[f] != ZC_FPSLOT_F64)
                 vfp_by_abi = false;
         }
-        if (vfp_by_abi && abi32_assign(ABI32_ISA_AARCH32, aa, meta->fp_count, 0, 0, &as) == 0) {
+        if (vfp_by_abi && abi32_assign(ABI32_ISA_AARCH32, aa, aa_count, 0, 0, &as) == 0) {
             for (int f = 0; f < meta->fp_count; f++) {
-                if (as.locs[f].kind == ABI32_LOC_VFP_S) vfp_place[f] = 64 + as.locs[f].first;
+                if (f >= aa_count) vfp_place[f] = -1;   /* stack FP arg */
+                else if (as.locs[f].kind == ABI32_LOC_VFP_S) vfp_place[f] = 64 + as.locs[f].first;
                 else if (as.locs[f].kind == ABI32_LOC_VFP_D) vfp_place[f] = as.locs[f].first;
-                else vfp_by_abi = false;   /* stack FP arg: legacy path */
+                else vfp_place[f] = -1;   /* stack FP arg: stack_pos path */
             }
         } else {
             vfp_by_abi = false;
@@ -706,6 +708,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
          * far slots go through lr, as in the MC twin (lr is saved in
          * the prologue of any function that makes a call). */
         for (int f = 0; f < meta->fp_count; f++) {
+            if (vfp_place[f] < 0) continue;
             int32_t disp = zero_cc_frame_disp_at(c, -meta->fp_offsets[f], stack_alloc);
             int base = zero_cc_frame_base_reg(c);
             if (vfp_place[f] >= 64) {

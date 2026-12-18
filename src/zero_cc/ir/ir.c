@@ -970,7 +970,7 @@ void ir_call_meta_collect(const ZeroCCCompiler *c, size_t call_idx, IRCallMeta *
     while (k < n) {
         const Instr *in = &buf[k];
         if (in->op == OP_CALL_FPSLOT) {
-            if (out->fp_count < 16) {
+            if (out->fp_count < IR_CALL_MAX_ARGS) {
                 out->fp_offsets[out->fp_count] = (int32_t)in->imm64;
                 out->fp_kinds[out->fp_count] = in->cond;
                 out->fp_count++;

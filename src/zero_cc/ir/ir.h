@@ -118,8 +118,10 @@ const IRAsmArgs *ir_asm_args_collect(const ZeroCCCompiler *c,
 /* Per-call metadata collected from OP_CALL_FPSLOT and OP_CALL_RANGE
  * pseudo-instructions following OP_CALL (and its OP_CALL_ARG run). */
 typedef struct {
-    int32_t fp_offsets[16];
-    uint8_t fp_kinds[16];
+    /* Sprint 728: sized to IR_CALL_MAX_ARGS; the old 16-entry cap dropped
+     * FP args 17+ and the MC consumer read past the array. */
+    int32_t fp_offsets[IR_CALL_MAX_ARGS];
+    uint8_t fp_kinds[IR_CALL_MAX_ARGS];
     int fp_count;
     int range_count;
     int32_t range_off;

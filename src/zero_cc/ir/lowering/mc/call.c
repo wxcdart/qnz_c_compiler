@@ -16,7 +16,7 @@
  * destroy it). */
 bool zc_call_wants_vzeroupper(ZeroCCCompiler *c, const IRCallMeta *meta) {
     if (!c->lowering.fn_dirty_upper || !meta) return false;
-    for (int f = 0; f < meta->fp_count && f < 16; f++) {
+    for (int f = 0; f < meta->fp_count; f++) {
         int kind = meta->fp_kinds[f];
         if (kind == ZC_FPSLOT_V256 || kind == ZC_FPSLOT_V512) return false;
     }
@@ -160,21 +160,23 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
         /* AArch32 hard-float: use the lane chosen by grouped lowering, or
          * for plain scalar slots apply the same AAPCS-VFP allocation here.
          * The loader gets a D register, or 64 + the S register. */
-        int vfp_place[16];
+        int vfp_place[IR_CALL_MAX_ARGS];
         bool vfp_by_abi = false;
-        if (c->tgt.isa == ISA_AARCH32 && fp_count <= 16 && abi32_a32_fpslot_reg(meta.fp_kinds[0]) >= 0) {
+        if (c->tgt.isa == ISA_AARCH32 && abi32_a32_fpslot_reg(meta.fp_kinds[0]) >= 0) {
             vfp_by_abi = true;
             for (int f = 0; f < fp_count; f++) vfp_place[f] = abi32_a32_fpslot_reg(meta.fp_kinds[f]);
-        } else if (c->tgt.isa == ISA_AARCH32 && fp_count <= 16 && meta.fp_kinds[0] >= ZC_FPSLOT_F32) {
-            Abi32Arg aa[16];
+        } else if (c->tgt.isa == ISA_AARCH32 && meta.fp_kinds[0] >= ZC_FPSLOT_F32) {
+            Abi32Arg aa[ABI32_MAX_ARGS];
+            int aa_count = fp_count < ABI32_MAX_ARGS ? fp_count : ABI32_MAX_ARGS;
             Abi32Assign as;
             vfp_by_abi = true;
-            for (int f = 0; f < fp_count; f++) {
+            for (int f = 0; f < aa_count; f++) {
                 aa[f] = (Abi32Arg){ meta.fp_kinds[f] == ZC_FPSLOT_F32 ? ABI32_FP32 : ABI32_FP64, 0, 0 };
                 if (meta.fp_kinds[f] < ZC_FPSLOT_F32) vfp_by_abi = false;
             }
-            if (vfp_by_abi && abi32_assign(ABI32_ISA_AARCH32, aa, fp_count, 0, 0, &as) == 0) {
+            if (vfp_by_abi && abi32_assign(ABI32_ISA_AARCH32, aa, aa_count, 0, 0, &as) == 0) {
                 for (int f = 0; f < fp_count; f++) {
+                    if (f >= aa_count) { vfp_place[f] = -1; continue; }
                     if (as.locs[f].kind == ABI32_LOC_VFP_S) vfp_place[f] = 64 + as.locs[f].first;
                     else if (as.locs[f].kind == ABI32_LOC_VFP_D) vfp_place[f] = as.locs[f].first;
                     else vfp_place[f] = -1;
@@ -384,7 +386,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                  * arg's reload temp). */
                 if (have_fp_table) {
                     int f = stack_meta_fp[pos];
-                    int32_t fslot = meta.fp_offsets[f];
+                    int32_t fslot = (f >= 0 && f < meta.fp_count) ? meta.fp_offsets[f] : 0;
                     if (BE(c)->core.emit_load) BE(c)->core.emit_load(c, BE(c)->scratch_reg1, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -fslot, extra_sp));
                     r = BE(c)->scratch_reg1;
                 } else {
