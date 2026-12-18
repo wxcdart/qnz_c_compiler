@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-18: Sprint 727 IR spec refresh
+
+`docs/ir_text_format.md` audited against loader/printer/registry/backend: 702 JIT `--run`, 707 M3 noalias consumption, 710 typed lists, `!drop` validity and printer non-retention, hosted registry unchanged since 630 while internal opcodes grew 523→538 since 641. Docs only, no format or code change. See `ir-text-format.md`.
+
 ## 2026-12-18: Sprint 716 __int128 -> FP on 32-bit targets
 
 Address-form __int128 value model on AArch32/RISC-V32 (wide32.c word helpers), correctly rounded conversion to float/double. Div/mod and by-value ABI on 32-bit remain residuals. Regression test/isa_qemu/105_ilp32_int128_fp.c.

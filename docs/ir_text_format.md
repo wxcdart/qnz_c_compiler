@@ -2,7 +2,11 @@
 
 Status: **M1 slices 1–7 (Sprints 630–631, 634, 636, 639–641):
 specification, opcode registry, canonical printer, loader, backend
-entry, round-trip/parity gate, Python bindings, and hardening.**
+entry, round-trip/parity gate, Python bindings, and hardening;
+M2 Python frontend retarget (Sprint 644); single-input host JIT
+(Sprint 702); M3 ownership/noalias consumption (Sprint 707);
+typed `list[int]` in the Python frontend (Sprint 710). Refreshed
+against the implementation in Sprint 727.**
 The format is stable within major version 1 under the criteria in
 section 12.
 `zerocc file.zir -c|-S|-o exe` loads a module (`zc_zir_load_text`) and
@@ -11,10 +15,13 @@ compiles it through `zc_zir_compile_module`
 externs/functions, synthesizes parameter saves, call-argument streams,
 and the return convention from the declared signatures, and emits each
 function through the shared backend tail (`zero_cc_backend_emit_ir`,
-extracted from C lowering in Sprint 636). 64-bit targets only in this
-slice (x86-64, AArch64, RISC-V64); AArch32/RISC-V32, JIT (`--run`),
-`-E`, `-flto`, PE/Mach-O, sanitizers, stack protector, and profiling
-reject `.zir` input with a diagnostic. Producer `MOV_GLOBAL @g` loads
+extracted from C lowering in Sprint 636). 64-bit targets only
+(x86-64, AArch64, RISC-V64); AArch32/RISC-V32, `-E`, `-flto`,
+PE/Mach-O, sanitizers, stack protector, and profiling reject `.zir`
+input with a diagnostic. `zerocc --run file.zir` executes a
+single-input module in the host x86-64 JIT through the same
+loader+backend entry (Sprint 702); multi-input, `-flto`, and
+cross-target JIT invocations reject `.zir` input. Producer `MOV_GLOBAL @g` loads
 the 64-bit word at `@g`; `LEA_RIP @name` is the address of the named
 symbol; `FMOV_IMM` carries exact binary64 bits, interned in `.rodata`
 by the backend; `f32` temps hold doubles rounded to binary32, so
@@ -34,8 +41,10 @@ reject. Golden corpus: `test/unit/zir_print_test.c`, covering every
 producer opcode; the registry checker fails if a producer op is
 missing from printer or corpus. Execution fixtures:
 `test/driver/fib.zir` and `test/driver/mixed.zir` (stack arguments in
-both streams, f32 parameter/argument, private symbols), run by
-`make test-driver`.
+both streams, f32 parameter/argument, private symbols) and
+`test/driver/noalias.zir` (Sprint 707 param-group tagging, integer
+and FP forms), run by `make test-driver` in both AOT and `--run`
+modes.
 The M1 acceptance gate (round-trip + execution parity, Sprint 639)
 and the hardening slice (Sprint 641) have passed; section 12 states
 the stability promise and its limits. The machine-readable opcode
@@ -44,7 +53,15 @@ table is `tools/verify/hosted_ir_registry.tsv`, kept consistent with
 `tools/verify/hosted_ir_registry_check.py` (run by `make test-opcode-table`
 and CI). Where this prose and the registry disagree, the registry wins for
 operand shapes and this document wins for everything else; either way it is
-a bug to fix in the same commit.
+a bug to fix in the same commit. The hosted registry has not changed
+since Sprint 630: 68 HOSTED_V1 opcodes, 59 producer and 9
+loader-internal. The internal opcode enum has grown since (523 at
+Sprint 641, 538 at Sprint 727 — vectorizer and backend opcodes such
+as the Sprint 657 div/mod forms); none of those additions are
+producer ops, and producer text naming one is rejected like any
+other non-hosted opcode. Internal opcode growth does not expand
+the `zir 1.0` surface; only a registry addition does, as a
+minor-version construct (section 1).
 
 Design decisions recorded by Walter (2026-12-16): **the loader synthesizes
 the frame model** — parameter saves, frame slots, and the return convention
@@ -248,31 +265,57 @@ Metadata trails an instruction (or a parameter, for `!noalias`) as
 `!key` or `!key(value, ...)` items. Unknown keys are rejected, never
 ignored, so a newer producer cannot silently lose semantics on an older
 loader. Duplicate `!loc`/`!noalias` items on one instruction are
-rejected. Reserved in v1 syntax, consumed by later slices:
+rejected. Reserved in v1 syntax; `!loc` and `!noalias` are consumed
+(Sprints 634/707), `!drop` is still reserved:
 
 - `!loc("file", line, col)` — source provenance; the loader stamps
-  `Instr.line/col`. Producers should emit it from day one.
+  `Instr.line/col`. Producers should emit it from day one. All
+  `!loc` items in a module must name the same file (the module
+  source file); a second distinct file is rejected. Line must fit
+  signed 32-bit and col unsigned 16-bit.
 - `!noalias(group)` — on a `ptr` parameter, or trailing a load/store
-  instruction: the pointer does not alias pointers of other groups
-  (maps to the internal `alias_group`; group 0 means unconstrained and
-  is not written). Anywhere else it is rejected: on `CALL` the same
-  internal byte encodes call flags, so a producer assertion must never
-  reach the synthesized stream there. Sprint 707 consumes it: param
-  groups seed the backend's restrict alias tagging, instruction groups
-  are fill-only (explicit wins), and FP load/store forms tag like the
-  integer forms. It remains a trusted assertion with `restrict`
-  semantics.
+  instruction (`DEREF`, `LOAD_BYTE/16/32`, `STORE_BYTE/16/32/64`,
+  `VLOADSS/VLOADSD`, `VSTORESS/VSTORESD`): the pointer does not
+  alias pointers of other groups (maps to the internal
+  `alias_group`; group is 1..255, and group 0 means unconstrained
+  and is not written — writing `!noalias(0)` is rejected).
+  Anywhere else it is rejected: on `CALL` the same internal byte
+  encodes call flags, so a producer assertion must never reach the
+  synthesized stream there. Sprint 707 consumes it: param groups
+  seed the backend's restrict alias tagging (propagating through
+  pointer arithmetic in `ir_emit`), instruction groups are
+  fill-only (explicit wins), and FP load/store forms tag like the
+  integer forms. The Python frontend emits a distinct group per
+  `InOut` parameter. It remains a trusted assertion with
+  `restrict` semantics.
 - `!drop(%temp)` — ownership drop point for a handle temp, written as
-  its own pseudo-instruction line. Reserved now; M3 defines validity
-  (use-after-drop is an error there). A v1 loader accepts and records
-  it but performs no drop action.
+  its own pseudo-instruction line. Validity is enforced at load
+  (Sprint 641): the temp must be defined in the function (parameter
+  or instruction dest), must be integer-class (a handle, not FP),
+  and may be dropped at most once per function; violations are
+  rejected. Beyond that the loader only counts drop points
+  (`drop_count` on the loaded module) and performs no drop action,
+  and use-after-drop is not checked. M3 (Sprint 707) consumed
+  `!noalias`, not `!drop`: the Python frontend lowers checker drop
+  points to runtime drop calls (`py_zir_str_drop` /
+  `py_zir_list_drop`), so no producer currently emits `!drop`.
+  The canonical printer does not reproduce `!drop` lines — the
+  loaded model retains only the count — so `--emit-zir`
+  canonicalization drops them. That is safe only while they carry
+  no semantics; giving `!drop` semantics requires retaining the
+  points in the model and printer in the same change.
 - `!width(...)` is **not** metadata; width is an operand (section 5).
 
 ## 9. Targets and limits
 
 The format is target-neutral. An optional `target` declaration
 (`target x86_64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`) constrains
-which backends may compile the module; absent means any. ABI placement
+which backends may compile the module; absent means any. The loader
+accepts all five names, but the backend entry currently compiles
+only the 64-bit targets, so a module declaring `target aarch32` or
+`target riscv32` loads and is then rejected by the backend, as is
+any module compiled for a 32-bit target. `--run` further requires
+the host x86-64 target and a single input file. ABI placement
 differences (FP lanes, stack slots) are entirely the loader's synthesis
 problem. Loader resource limits are diagnostics, not aborts: module
 text 16 MiB, 100,000 declarations, 16,384 function declarations,
@@ -294,7 +337,7 @@ registry addition plus verifier-mode change — never as ad-hoc syntax.
 Indirect calls are the expected first addition (function pointers are
 already `ptr` values; only the call form is missing).
 
-## 11. M1 slice status
+## 11. Implementation status
 
 1. **Spec + registry — this document (Sprint 630).**
 2. **Canonical printer for the hosted subset, golden-file gated
@@ -317,7 +360,10 @@ already `ptr` values; only the call form is missing).
    `Module`/`Function` builder with one method per producer opcode
    (`and_`/`or_`/`not_` for the Python keywords), no methods for
    loader-internal ops, dest-override for variable temps, exact
-   `f64:` immediates, and `!loc` support. The checked-in module is
+   `f64:` immediates, `!loc` support, `!noalias` groups on
+   parameters and load/store methods, and a `drop()` method
+   emitting the reserved `!drop` pseudo-instruction. The
+   checked-in module is
    never hand-edited; `make test-zir-python`
    (`tools/verify/zir_python_gate.py`, CI) gates generator freshness,
    method coverage, and builder-vs-handwritten fib execution parity
@@ -337,6 +383,35 @@ already `ptr` values; only the call form is missing).
    (18 parameters, both streams past the register windows),
    backend mutation fuzz in `make test-zir-parity`, and the
    `test/driver/compat_v1.zir` version-compat fixture.
+8. **M2 Python frontend retarget (Sprint 644).** `pyc.py --emit-zir`
+   lowers the full v0 subset (int/float/bool/str, globals, f-strings,
+   builtins, short-circuit logic, ownership drops as runtime calls)
+   through the generated builder; the borrow checker runs ahead of
+   lowering. No format change: `str` crosses as an opaque `ptr`
+   handle, InOut targets live in runtime slots.
+9. **JIT execution (Sprint 702).** `zerocc --run file.zir` runs a
+   single-input module on the host x86-64 JIT through the same
+   loader+backend entry (`zc_zir_try_jit_tu`); globals/rodata land
+   in the JIT data layout. Multi-input, `-flto`, and cross-target
+   JIT reject `.zir`. No format change.
+10. **M3 ownership/noalias (Sprint 707).** Param `!noalias` groups
+    seed backend restrict alias tagging; instruction groups are
+    fill-only; FP load/store forms tag like integer forms; the
+    frontend emits a distinct group per `InOut` parameter.
+    `!drop` remains reserved and unconsumed (section 8). No format
+    change: this consumes syntax reserved in `zir 1.0`.
+11. **Typed lists (Sprint 710).** The Python frontend's `list[int]`
+    crosses as an opaque `ptr` handle to a heap `PyList` box, like
+    `str`; literal/len/index, negative-index wrap, out-of-range
+    `IndexError`, borrowed/owned/InOut, C/zir parity. No format
+    change.
+
+No post-M1 slice has changed the `zir 1.0` grammar, registry, or
+metadata syntax; Sprints 644/702/707/710 are consumers and drivers
+of the format as specified. The first format addition, when it
+comes (indirect calls are the expected candidate, section 10),
+arrives as a minor-version registry/metadata addition under
+section 12.
 
 ## 12. Stability criteria
 

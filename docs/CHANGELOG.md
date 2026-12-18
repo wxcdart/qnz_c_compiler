@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 727: refresh the textual IR specification (`docs/ir_text_format.md`) to the current implementation: single-input host JIT `--run` (Sprint 702), M3 `!noalias` consumption and still-reserved `!drop` (Sprint 707), typed `list[int]` handles (Sprint 710), and the hosted registry unchanged since Sprint 630 while internal opcodes grew. Docs only; no format or compiler change.
+
 - Sprint 722: make the project behavior gate report every selected AOT/JIT case once. Invalid setup, build or execution results do not silently disappear or count as matches. No compiler change.
 
 - Sprint 726: add an offline validator for an existing SQLite JIT version result. It checks declared revision, version/source ID, exit status and completed JIT phases; missing or simulated evidence never passes. No gate or compiler change.

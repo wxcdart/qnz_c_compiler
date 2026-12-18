@@ -98,8 +98,9 @@ dropped at statement end unless moved, `str(x)` and conditional
 strings clone, and checker drop points (exit/return/reassign) emit
 runtime drops. Gate: frontend `test_frontend.sh` 54/54 — CPython =
 C path = zir path on every example, annotated outputs on both
-paths, checker/refusal corpora rejected on both paths (lists are
-not in the frontend yet), ASan/UBSan clean on both paths.
+paths, checker/refusal corpora rejected on both paths, ASan/UBSan
+clean on both paths. Typed `list[int]` landed as Sprint 710 as
+another opaque `ptr` handle (PyList box), same pattern as `str`.
 
 ## Hardening (Sprint 641) and stability
 
@@ -123,3 +124,10 @@ criteria are normative in `docs/ir_text_format.md` §12: major-1
 grammar/semantics/limits stable, additions minor-only, tightening
 only for previously-undefined/miscompiled text. M1 and M2 are
 complete; M3 ownership/noalias consumption landed as Sprint 707.
+Sprint 727 refreshed the spec against the implementation: no
+post-M1 slice (644/702/707/710) changed the `zir 1.0` grammar,
+registry, or metadata syntax; the hosted registry is unchanged
+since Sprint 630 (68 ops) while the internal enum grew 523→538
+since Sprint 641, none of it producer surface. `!drop` remains
+reserved/unconsumed: loader-validated and counted, not retained
+by the printer, so `--emit-zir` canonicalization drops the lines.
