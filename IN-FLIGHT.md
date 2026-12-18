@@ -7,17 +7,18 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
-| Develop | 742 | Develop lead | Fix AArch32 legacy FP-competitor internal inconsistencies: __bf16 raw-emitter callee receive, _Complex _Float16 mixed placement; focused regression | `09c80cfb` | Implementing | Bugs first; preserve 712, 738, 739 |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | GNU asm parser | 743 | Instinct compiler lane | Restore pr43560.c for x86-64 empty GNU asm with a writable =r pointer output and explicit same-width numeric tied input differing only in pointee CV. Keep C qualifier diagnostics, other asm/ISAs, vendor fixture and baseline unchanged. | `b97bbd86` | Implementing | Independent of 738, 739 and Develop |
+| Develop | 744 | Develop lead | Fix remaining AArch32 legacy FP-competitor internal inconsistencies (vector, __int128, _Float128 exceed, nested FP shapes from Sprint 585 probe); focused regressions | `2ad7317f` | Implementing | Bugs first; preserve 712, 738, 739, 743 |
 
 <details>
-<summary>Landed history (112 rows)</summary>
+<summary>Landed history (113 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Decimal verification | 741 | Instinct verification lane | Add a separate required GCC 14 comparison for vendored Decimal64 signed-zero pr80692.c at O0 through O3 in ZeroCC JIT/AOT. No compiler, pinned Bootlin torture coverage, skip policy, or baseline changes. | `133f8ddc` | Landed as `e22927b7` | Landed |
+| Develop | 742 | Develop lead | Fix AArch32 legacy FP-competitor internal inconsistencies: __bf16 raw-emitter callee receive, _Complex _Float16 mixed placement; focused regression | `09c80cfb` | Landed as `2ad7317f` | Landed |
 | Scalar conversions | 493 | Sprint 493 lead | Float and complex to scalar conversions, including SROA | `1b5ccdb6` | Landed as `2fff57bd` | After 495 |
 | Compound assignment | 494 | Sprint 494 lead | Compound-assignment sibling fixes | `1b5ccdb6` | Landed as `158c641f` | After 493 |
 | Developer workflow | 495 | Sprint 495 lead | Parallel-work rules and this list | `f191df81` | Landed as `65505727` | Before 493 and 494 |
