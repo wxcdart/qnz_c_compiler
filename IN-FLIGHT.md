@@ -7,11 +7,10 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 707 | Develop lead | M3 ownership/noalias: seed temp_alias_group from zir param !noalias groups, ir_emit fill-only + FP load/store tagging, frontend InOut groups after borrowcheck duplicate-inout fix. | `6143b839` | Implementing | Next free after 706; preserve 696 |
-| Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Implementing | After 695; preserve 693 |
 | Vectorizer | 708 | Instinct verification lane | AVX-512BW unsigned-byte max only: proved disjoint unit-stride arrays, guarded tails, native raw/text parity, unchanged general narrow-select refusal. | `c2a8c11a` | Implementing | After 705; preserve Develop 707 and blocked 696 |
 
 <details>
-<summary>Landed history (80 rows)</summary>
+<summary>Landed history (81 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -99,6 +98,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Alpha | 704 | Instinct verification lane | A6 pre-1.0 support and stability expectations plus bug report requirements; docs only, no release or issue workflow changes. | `7a02d2e1` | Landed as `95861a20` | Independent of blocked 696 and Develop 702 |
 
 | Toolchain | 705 | Instinct verification lane | Fix 703 CI build break by moving the CMake-only fixture sources below the host GCC test glob; preserve CMake assertions and existing gates. | `7aa5c612` | Landed as `8967d80e` | CI fix after 704; independent of 696 and Develop 702 |
+| Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Landed as `158c8f99` | After 695; preserve 693 |
 
 </details>
 
