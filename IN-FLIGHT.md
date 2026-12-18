@@ -7,6 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 693 | Develop lead | RISC-V FP mixed-width vectorization behind explicit Zvfhmin opt-in (-mzvfhmin / -march +zvfhmin): scalable+fixed f32<->f64 widen/narrow raw+text twins; plain V stays refused, SVE scalable FP mix stays refused, RV32 refused. | `3deaaa2f` | Implementing | Next free after 692 |
+| Tools | 695 | Instinct verification lane | Fix scorecard R1 baseline summary and add focused regressions; no baseline or readiness policy changes. | `b2542deb` | Implementing | After 694; preserve 693 |
 
 <details>
 <summary>Landed history (69 rows)</summary>
