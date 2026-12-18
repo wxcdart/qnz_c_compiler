@@ -7,12 +7,12 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
-| Develop | 740 | Develop lead | Fix extern function-pointer variable defined in another TU segfaulting on call (all targets); focused regression | `8dbd6a78` | Implementing | Bugs first; preserve 712, 738, 739 |
+| Develop | 742 | Develop lead | Fix AArch32 legacy FP-competitor internal inconsistencies: __bf16 raw-emitter callee receive, _Complex _Float16 mixed placement; focused regression | `09c80cfb` | Implementing | Bugs first; preserve 712, 738, 739 |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 
 <details>
-<summary>Landed history (111 rows)</summary>
+<summary>Landed history (112 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -127,5 +127,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 734 | Develop lead | Fix x86-64 constant _Complex long double literal as variadic argument reading 0+0i; focused regression | `050538dc` | Landed as `1040bc64` | Landed |
 | Develop | 736 | Develop lead | Fix AArch32 indirect-call HFA struct argument marshalling (zerocc caller, both emitters; direct passes); focused regression | `1040bc64` | Landed as `6c53ed27` | Landed |
 | Develop | 737 | Develop lead | Fix RISC-V32 indirect variadic call tail after named FP arguments (zerocc caller; direct passes); focused regression | `6c53ed27` | Landed as `8dbd6a78` | Landed |
+
+| Develop | 740 | Develop lead | Fix extern function-pointer variable defined in another TU segfaulting on call (all targets); focused regression | `8dbd6a78` | Landed as `09c80cfb` | Landed |
 
 </details>
