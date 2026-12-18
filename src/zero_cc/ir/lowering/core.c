@@ -823,8 +823,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
             ZeroCCSym *sym = &c->loc.syms[p];
             if (!sym->is_param) continue;
-            if (a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx,
-                    &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) continue;
+            if (a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) {
+                xmm_idx += (int)zc_a32_vfp_shape(&sym->type).units; continue; /* 744 */
+            }
             /* Phase 3b: a by-ref capture's ABI param is a POINTER (GPR),
              * but sym->type is retyped to the pointee for body lowering -
              * a double/float capture would misclassify as an FP arg and
@@ -1162,6 +1163,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 stack_idx += 2;
                 xmm_idx++;
+            } else if (!cap_byref && a32_group_mode && sym->type.is_float128) {
+                zc_a32_group_save_f128(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
+                xmm_idx += 2;
             } else if (!cap_byref && sym->type.is_float128 && zc_f128_active(c) &&
                        xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 /* __float128 / _Float128 / _Float64x parameter (quad

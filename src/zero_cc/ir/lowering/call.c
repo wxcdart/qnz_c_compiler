@@ -2695,8 +2695,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * Any FP-stream competitor in the signature (complex,
              * vector, half, bf16, float128, decimal) or a nested callee
              * keeps the legacy placement both sides already agree on. */
-            bool a32_fp_plain = c->tgt.isa == ISA_AARCH32 && eff_param_count > 0 &&
-                                !(callee_fn && callee_fn->is_nested);
+            bool a32_fp_plain = c->tgt.isa == ISA_AARCH32 && eff_param_count > 0;
             uint32_t a32_fp_used = 0;
             int a32_fp_table_expect = 0;
             if (a32_fp_plain) {
@@ -3312,25 +3311,27 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                          * System V ABI. ZeroCC's value model holds the
                          * double value in the low 8 bytes; the high 8 bytes
                          * are zero. */
-                        for (int chunk = 0; chunk < 2; chunk++) {
-                            fp_spill_stack_pos[fp_arg_idx] =
-                                (fp_stream < fp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
+                        /* Sprint 744: claim four S lanes in group mode. */
+                        int a32_wide_lane = a32_group_mode ? abi32_a32_take_vfp(&a32_fp_used, 4, 2) : -2;
+                        if (a32_wide_lane == -1) {
+                            zc_a32_group_call_f128_stack(c, temp, &stack_arg_count, &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
+                            fp_stream += 2;
+                        } else for (int chunk = 0; chunk < 2; chunk++) {
+                            fp_spill_stack_pos[fp_arg_idx] = (a32_wide_lane >= 0 || (a32_wide_lane == -2 && fp_stream < fp_regs_avail)) ? 255 : (uint8_t)(stack_arg_count++);
                             fp_stream++;
                             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                             c->loc.stack_frame += 8;
                             fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
+                            if (a32_wide_lane >= 0) fp_spill_offsets[fp_arg_idx] |= (ABI32_A32_FPSLOT_D0 + a32_wide_lane / 2 + chunk) << 24;
                             if (chunk == 0) {
                                 ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE,
-                                               -fp_spill_offsets[fp_arg_idx]);
+                                               -(fp_spill_offsets[fp_arg_idx] & ZC_FPSLOT_OFF_MASK));
                             } else {
-                                /* High 8 bytes = zero (double value model
-                                 * doesn't use them for __float128). Store as
-                                 * integer 0 — callee loads as FP, giving
-                                 * +0.0. */
+                                /* High 8 bytes = zero. */
                                 int zero = zc_alloc_temp(c);
                                 ir_emit_mov_imm(c, zero, 0);
                                 ir_emit_store(c, (uint32_t)zero, BE(c)->fp_reg,
-                                               -fp_spill_offsets[fp_arg_idx]);
+                                               -(fp_spill_offsets[fp_arg_idx] & ZC_FPSLOT_OFF_MASK));
                             }
                             fp_arg_idx++;
                         }

@@ -5,6 +5,7 @@
 - Sprint 743: preserve the pointer bits of explicitly tied x86-64 register operands in empty GNU asm when only the immediate pointee CV qualifiers differ. Ordinary assignment diagnostics and the torture baseline are unchanged.
 
 - Sprint 745: generate the README’s current IR opcode counts from the validated opcode enum and hosted registry. `make test-opcode-table` and its CI step now reject count drift without writing. Update with `python3 tools/verify/readme_ir_counts.py --write`. No compiler, support-tier or baseline changes.
+- Sprint 744: fix remaining AArch32 legacy FP-competitor internal inconsistencies. Vector sizes without a VFP object shape, `_Float128`, and `__int128` are admitted as group-signature competitors so plain FP neighbours use S-lane placement; `_Float128` claims four lanes (two D registers) or four stack words past the lanes, mirrored in callee save. Nested functions use the full plain VFP lane placement (the legacy 8-slot window lost the 10th float). Regression: `test/isa_qemu/114_a32_competitor_nested.c`. Residual: large nested competitor signatures (12 floats + complex + HFA + double) still segfault.
 
 - Sprint 742: fix AArch32 `__bf16` arguments reading zero and `_Complex _Float16` mixed placement. `__bf16` now rides one VFP S lane like `_Float16` in group placement (it previously forced the legacy path whose raw callee receive dropped it); `_Complex _Float16` is admitted as a core-word competitor so plain FP neighbours use group S-lane placement on both sides. Regression: `test/isa_qemu/113_a32_bf16_chalf.c`.
 

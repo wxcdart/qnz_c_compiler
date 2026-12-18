@@ -121,8 +121,7 @@ static inline void zc_ilp32_call_spill_double(ZeroCCCompiler *c, int temp, int g
  * pair is free - vfp[k] is 64+s, d, or -1 for a stack argument). A
  * signature with exactly eight leading double slots can use the ILP32
  * overflow path even when a later non-plain parameter breaks the plain
- * sequence. Nested functions keep the legacy 8-slot window: their caller
- * side does not route plain arguments through this placement. */
+ * sequence. Nested functions use the same placement (Sprint 744). */
 #define ZC_A32_VFP_MAX ZERO_CC_MAX_PARAMS
 static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn,
                                    int vfp[ZC_A32_VFP_MAX],
@@ -132,7 +131,7 @@ static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn,
     uint32_t used = 0;
     int nfp = 0;
     bool plain = true, leading_doubles = true;
-    int cap = fn->is_nested ? 8 : ZC_A32_VFP_MAX;
+    int cap = ZC_A32_VFP_MAX;
     for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
         ZeroCCSym *ps = &c->loc.syms[p];
         if (!ps->is_param) continue;

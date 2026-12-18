@@ -62,6 +62,14 @@ static inline bool zc_a32_vfp_supported_param(const ZeroCCType *t, A32VfpShape s
      * window, whose callee FP counting disagreed with the caller. */
     if (zero_cc_type_is_complex(t) && t->base && t->base->is_half && t->size == 4)
         return true;
+    /* Sprint 744: vector sizes without a VFP object shape (4, 32),
+     * _Float128, and __int128 are core/stack competitors like
+     * _Complex _Float16: generic placement for the competitor itself,
+     * group S-lane placement for plain FP neighbours. The legacy
+     * window lost the plain float after such a competitor. */
+    if (zero_cc_type_is_vector(t) || t->is_float128 ||
+        (zero_cc_type_is_integer(t) && t->size == 16))
+        return true;
     return shape.kind != A32_VFP_NONE ||
            (!t->is_half && !t->is_bf16 && !t->is_decimal && !t->is_long_double && !t->is_float128 &&
             (zero_cc_type_is_pointer(t) || (zero_cc_type_is_integer(t) && t->size <= 8)));
@@ -73,7 +81,9 @@ static inline bool zc_a32_group_signature(const ZeroCCType *params, size_t n) {
     for (size_t i = 0; i < n; i++) {
         A32VfpShape shape = zc_a32_vfp_shape(&params[i]);
         if (!zc_a32_vfp_supported_param(&params[i], shape)) return false;
-        if (shape.kind > A32_VFP_SCALAR || zero_cc_type_is_complex(&params[i])) has_group = true;
+        if (shape.kind > A32_VFP_SCALAR || zero_cc_type_is_complex(&params[i]) ||
+            zero_cc_type_is_vector(&params[i]) || params[i].is_float128 ||
+            (zero_cc_type_is_integer(&params[i]) && params[i].size == 16)) has_group = true;
     }
     return has_group;
 }
@@ -252,6 +262,43 @@ static inline bool zc_a32_group_save_param(ZeroCCCompiler *c, const ZeroCCSym *s
         }
     }
     return true;
+}
+
+
+/* Sprint 744: _Float128 group placement, mirrored caller/callee:
+ * four S lanes (two D registers), else four stack words. */
+static inline bool zc_a32_group_save_f128(ZeroCCCompiler *c, const ZeroCCSym *sym,
+        uint32_t *used, int *stack, int *count, int32_t *src, int32_t *dst, uint8_t *mode) {
+    int lane = abi32_a32_take_vfp(used, 4, 2);
+    if (lane >= 0) {
+        ir_emit_param_save_fp(c, lane / 2, sym->stack_offset, 0);
+        ir_emit_param_save_fp(c, lane / 2 + 1, sym->stack_offset - 8, 0);
+        return true;
+    }
+    for (int chunk = 0; chunk < 2; chunk++) {
+        if (*count < ZERO_CC_MAX_PARAMS) {
+            src[*count] = zc_target_caller_arg_offset(c) + 4 * *stack;
+            dst[*count] = sym->stack_offset - 8 * chunk;
+            mode[(*count)++] = ZC_FPSTACK_WORD;
+        }
+        *stack += 2;
+    }
+    return true;
+}
+
+static inline void zc_a32_group_call_f128_stack(ZeroCCCompiler *c, int temp,
+        int *stack, int *ni, int32_t *ioff, uint8_t *ipos) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -slot);
+    int zero = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, zero, 0);
+    ir_emit_store(c, (uint32_t)zero, BE(c)->fp_reg, -(slot - 8));
+    ir_emit_store(c, (uint32_t)zero, BE(c)->fp_reg, -(slot - 12));
+    for (int w = 0; w < 4; w++) {
+        ipos[*ni] = (uint8_t)(*stack)++;
+        ioff[(*ni)++] = slot - 4 * w;
+    }
 }
 
 #endif
