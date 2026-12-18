@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 692: update the zero_rt documentation for all five Linux archives, the bare-metal variants, the bundled musl/math boundary, and AArch32/RV32 helper fixes. No behavior changes.
+
 - Sprint 690: compress the development plan and update the roadmap through Sprint 689. Move detailed Stream 7 and release-readiness criteria into the OKF bundle. No compiler or gate changes.
 
 - Sprint 689: tighten the nine x86-64 `-O2` runperf CI text ceilings to the measured current output (7,492 to 6,457 bytes total). Keep the Sprint 467 recovery baseline and checksum gate unchanged.
