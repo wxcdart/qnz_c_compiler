@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T15:09:44Z
+timestamp: 2026-12-18T16:37:24Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -19,6 +19,8 @@ Follow these workflows whenever modifying ZeroCC.
 
 Main-branch push CI ignores changes confined to `*.md` files (Sprint 615). A push that includes a non-Markdown path still runs CI. Pull-request CI, nightly schedules/manual dispatch, and release triggers are unchanged.
 ## 1. Building ZeroCC
+
+Hosted x86 emitter diff (Sprint 731) runs two workers across fixtures, one optimization level at a time. The serial level order prevents a fixture that reuses a filename from running alongside another level of itself. The push/PR gate still runs every level and the cross emitter gate is unchanged.
 
 The CLI first links with a bootstrap symbol table and regenerates it from the result. If the generator rewrites the table, Make compiles the new table into its own object before relinking, so embedded-only symbol lookup works on the initial build. A generator or relink failure must not leave the bootstrap binary at the final path.
 

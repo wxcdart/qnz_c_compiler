@@ -137,7 +137,15 @@ jobs:
           python3 tools/verify/zir_python_gate.py
 
       - name: Emitter diff (JIT vs -S)
-        run: make test-emitter-diff
+        # Keep optimization levels sequential: some fixtures reuse a fixed
+        # filename. Parallelize distinct fixtures within each level only.
+        run: |
+          failed=0
+          for level in 0 1 2 3; do
+            echo "x86 emitter diff -O${level} (2 workers)"
+            python3 tools/verify/emitter_diff.py -O "$level" --jobs 2 || failed=1
+          done
+          exit "$failed"
 
       - name: Differential fuzz (default 120 seeds)
         run: python3 tools/fuzz/fuzz_diff.py

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 731: run the hosted x86 emitter diff with two workers across distinct fixtures at each optimization level. Levels stay sequential to prevent fixed-filename races; the full gate still reports failures from any level. No corpus or baseline change.
+
 - Sprint 728: fix FP arguments past the 16th reading as zero/garbage on x86-64/AArch64. `IRCallMeta` and the `OP_CALL_FPSLOT` producer capped the FP stream at 16 entries while the MC stack-arg consumer indexed it by FP-stream position, an out-of-bounds read in the compiler itself. The metadata is now sized to `IR_CALL_MAX_ARGS`, producer/collector caps are lifted (including the zir backend), and AArch32 VFP placement keeps register args in s0..s15 with later plain FP args on the stack in both emitters. Regression: `test/isa_qemu/106_fp_args_past16.c`.
 
 - Sprint 727: refresh the textual IR specification (`docs/ir_text_format.md`) to the current implementation: single-input host JIT `--run` (Sprint 702), M3 `!noalias` consumption and still-reserved `!drop` (Sprint 707), typed `list[int]` handles (Sprint 710), and the hosted registry unchanged since Sprint 630 while internal opcodes grew. Docs only; no format or compiler change.
