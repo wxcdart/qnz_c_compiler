@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T00:15:58Z
+timestamp: 2026-12-18T00:20:39Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -13,6 +13,10 @@ status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-17: Sprint 694 refresh the architecture map
+
+Document the shared C/ZIR backend, selected optimizer pipeline, shipped verifier and SIMD gates, and the 680/693 board distinction. No compiler, gate or workflow changes.
 
 ## 2026-12-17: Sprint 692 refresh zero_rt
 

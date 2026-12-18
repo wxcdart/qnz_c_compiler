@@ -1,6 +1,6 @@
 # ZeroCC Development Plan
 
-Current through Sprint 689 (2026-12-17). ZeroCC is a C99/C11/C23 compiler with JIT and AOT paths for x86-64, AArch64, AArch32, RV64 and RV32. The C kernel stays the optimizer and code generator; the Python frontend produces textual IR.
+Current through Sprint 692 and the subsequent Develop 680 landing (2026-12-17). ZeroCC is a C99/C11/C23 compiler with JIT and AOT paths for x86-64, AArch64, AArch32, RV64 and RV32. The C kernel stays the optimizer and code generator; the Python frontend produces textual IR.
 
 [Live claims](../IN-FLIGHT.md) · [Changelog](./CHANGELOG.md) · [Architecture](./ARCHITECTURE.md) · [OKF](./okf/index.md) · [Support matrix](../README.md#support-matrix)
 
@@ -8,7 +8,8 @@ Current through Sprint 689 (2026-12-17). ZeroCC is a C99/C11/C23 compiler with J
 
 | Status | Work |
 | --- | --- |
-| Active claim | **Develop 680:** unit-stride mixed-width integer loads/stores on SVE and RVV. Track validation and landing in [IN-FLIGHT.md](../IN-FLIGHT.md); not shipped on `main`. |
+| Active claim | **Develop 693:** RISC-V FP mixed-width vectorization behind explicit Zvfhmin opt-in. See [IN-FLIGHT.md](../IN-FLIGHT.md); not shipped on `main`. |
+| Landed | **Develop 680:** unit-stride mixed-width integer loads/stores on SVE and RVV; shipped in `3deaaa2f`. Scalable FP mixtures are outside that change. |
 | Landed | **685–687:** x86-64 scalar `copy_loop`, `fib_calls` and `str_scan`. These three kernels are complete, not a queue. The [measurement record](./okf/perf-measurements.md#recent-generated-code-benchmarks) separates native timings, guest instructions and functional results. |
 | Landed | **679, 681–684:** LP64 struct cursor/field reuse; four-column SSE2 and alignment-safe NEON matmul; exact prior-spill reload removal; AArch64 struct `LDP` loads with stores unchanged. **676, 678** fixed raw AArch64 call alignment and AArch32 homogeneous local-aggregate arguments. |
 | Landed | **688–689:** README/OKF refresh, legacy graph archived without moving the live SIMD baseline, and nine x86-64 `-O2` text ceilings ratcheted to 6,457 bytes total. The Sprint 467 recovery baseline remains frozen. |
@@ -20,7 +21,7 @@ Finish and validate the active claim before opening overlapping work. Confirmed 
 
 | Lane | Next bounded option | Evidence required before calling it complete |
 | --- | --- | --- |
-| Vectorizer | Close 680 first; select the next measured SVE/RVV/NEON or AVX-512 gap from the [refusal notes](./okf/optimization-passes.md), not from a benchmark headline. | Positive and refusal cases, raw/text parity, target execution and preserved scalar semantics. |
+| Vectorizer | Close the 693 claim before overlapping work; select the next measured SVE/RVV/NEON or AVX-512 gap from the [refusal notes](./okf/optimization-passes.md), not from a benchmark headline. | Positive and refusal cases, raw/text parity, target execution and preserved scalar semantics. |
 | Frontend / IR | Pick a small M3 ownership-metadata slice (`!noalias` / `!drop`) or typed Python lists. M3 extends M2; neither slice is implementation work yet. | Show C/IR or CPython parity and independent tests before a pass consumes a new fact. |
 | Linux packaging / release | Finish the [Stream 7](./okf/hermetic-toolchain-roadmap.md) Alpha evidence: pick a real-world project smoke, close support-policy gaps, or refresh scorecard evidence. Keep 32-bit work opportunistic unless separately picked. | Run against installed artifacts and project tests; the scorecard is an evidence index, not a release decision. |
 | Portability / ABI | Select native Windows/macOS execution proof or AArch64 long-double external ABI work. Linux foreign-loader success is not native-host proof; AArch64 bundled binary128 libm calls are excluded today. | Native runtime or independent GCC/musl cross-call oracle, including the unsupported cases. |

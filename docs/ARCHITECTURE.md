@@ -1,145 +1,81 @@
 # ZeroCC Architecture Map
 
-A short map into the code. The OKF bundle (`docs/okf/index.md`) holds the
-detail; this file is hand-kept and must be updated in the same patch as any
-pass-order, directory or gate change. Items marked (planned) do not exist yet.
+This is the short map. The [OKF bundle](./okf/index.md) holds the details. Update this page when the pipeline, source layout or gate map changes; use the [live board](../IN-FLIGHT.md) for what is in progress.
 
 ## 1. Pipeline
 
-```
-source -> lexer -> preprocessor -> parser (AST arena) -> semantic (types, scopes)
-       -> AST lowering (IR, linear Instr stream) -> optimizer passes (-O1..-O3)
-       -> register allocation / spill -> emit: JIT machine code (--run),
-          AOT raw machine code (-c, -o), or text assembly (-S)
-       -> own ELF/PE/Mach-O writer and linker
+```text
+C source -> lexer/preprocessor -> parser -> semantic checks -> AST lowering -> IR
+Python v0 -> generated builder -> ZIR text -> verifier/ABI synthesis -------> IR
+
+Shared IR -> optimization -> register allocation and late lowering
+    |-> JIT machine code (--run)
+    |-> AOT machine code -> object writer (-c) -> linker (-o)
+    `-> target assembly text (-S)
 ```
 
-Machine-code emission and text-asm emission are two separate emitters per
-ISA, selected by the output mode. They implement the same IR operations.
+C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations. The AOT driver chooses the own or system linker as appropriate; object writing and linking are different stages. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
 
 ## 2. Directory map (src/zero_cc)
 
 | Directory | Role |
-| :--- | :--- |
-| `lexer/`, `core/` | tokens, preprocessor, pragma state, compiler state |
-| `parser/`, `semantic/`, `types/` | AST, declarations and initializers, type checking, type info |
-| `ir/` | `ir.h` opcodes and `Instr`, AST lowering (`lowering/**/*.c`), machine-code driver (`lowering/mc/mc.c`), asm driver (`asm_emitter.c`) |
-| `opt/` | one file per optimizer pass, plus `cfg.c`, `opt_pass.c` (driver) |
-| `isa/` | per-ISA backends: `x86_64*.c`, `aarch64*.c`, `aarch32*.c`, `riscv64.c`, `riscv32.c`, `riscv_asm.c`, vtable in `isa_backend.h`, registry in `backend_registry.c`; `*_asm.c` are the text emitters |
-| `jit/` | JIT driver, compile units, ELF object writer, PGO runtime |
-| `linker/` | own linker, ELF/PE/COFF/Mach-O readers and writers |
-| `dwarf/`, `driver/`, `common/` | debug info, CLI driver, arena and hash table helpers |
+| --- | --- |
+| `lexer/`, `core/` | Tokens, preprocessing, pragma and compiler state. |
+| `parser/`, `semantic/`, `types/` | AST, declarations and initializers, scopes and type checking. |
+| `ir/` | `Instr`, verifier, ZIR loader and ABI synthesis; `lowering/` handles the C AST and machine-code dispatch; `asm_emitter.c` drives text emission. |
+| `opt/`, `simd/` | Pass catalog and CFG, scalar passes, loop vectorizer/SLP and SIMD lowering. |
+| `isa/` | `x86/`, `aarch64/`, `aarch32/`, `riscv/`; backend registry, target traits, core and optional ISA vtables, raw and text implementations. |
+| `jit/`, `linker/` | JIT and ELF object writing in `jit/`; own ELF linker and PE/Mach-O paths in `linker/`. |
+| `dwarf/`, `driver/`, `common/` | Debug info, command-line parsing/link pipeline and shared data structures. |
 
-Outside src: `zero_rt/` (runtime library), `test/` (tests by category),
-`tools/` (gates and analysis), `docs/okf/` (knowledge bundle).
+Outside `src`: `zero_rt/` is the freestanding runtime, `python/` holds the generated ZIR builder, `test/` holds fixtures and baselines, and `tools/` holds gates and analyses.
 
 ## 3. Optimizer pass order
 
-The closed matrix-multiply producer uses ordinary pointer and branch IR for the proven nest. The x86 two-column path uses SSE2 packed multiply/add with a live exception-mask check, unaligned accesses, and a shared scalar dot for odd tails or an unmasked exception environment.
+[`g_opt_passes`](../src/zero_cc/opt/opt_pass.c) is the source of truth. `opt_pipeline_build` filters the catalog by level and target and validates its ordering contracts. The selected array retains catalog order; it is not sorted by priority number. The runner repeats only when instruction counts changed, up to ten rounds, and invalidates cached CFG data after each pass. `run_once` passes execute in the first round only.
 
-The last branch-shape pass runs after register allocation. `late_branch_tests.h` preserves the ordinary compare/branch fusion and lets x86 branch directly on an already loaded byte when the intermediate boolean has no other use.
+- `-O1` has early `promote_locals`, followed by the regular cleanup and promotion passes. `extend_elide` is available from `-O1` upward.
+- `-O2` and `-O3` use the late promotion path. `loop_collapse` runs from `-O2`; auto-vectorization and SLP run before `promote_locals_late` so they see the original slot-backed counters. The two vectorizers and late promotion are first-round-only.
+- `-O3` adds passes such as loop peeling/fusion and unrolling. Fusion precedes collapse when both are selected, and unrolling follows the vectorizers and late promotion.
 
-An instruction-selection fast path in `src/zero_cc/ir/lowering/x86_fib_loop.h` matches the exact signed Fibonacci body and emits an accumulator/backedge before the existing passes. It does not add a pass or change their order. The same lowering stage matches two closed scalar reductions in `x86_scalar_reduce.h`; the signed sum uses an internal x86 register select shared by the raw/JIT and text emitters. The scalar `x86_mul33.h` helper expands a typed 64-bit constant product into shift/add before the same passes. A closed unsigned hash recurrence lowers in `x86_hash_mix.h`, using explicit scalar IR and an internal x86 rotate in both emitters.
-
-`opt_run_passes` (`src/zero_cc/opt/opt_pass.c`) walks the table
-`g_opt_passes` in order and repeats the whole walk until no pass changes the
-instruction count, at most 10 iterations. A pass that depends on another
-pass's output therefore sees it on the next iteration, not necessarily in
-the same one (for example loop collapse can run after vectorization in a
-later iteration, which is why it must only merge unit-step loops). The CFG
-cache is invalidated after every pass.
-
-| Order | Pass | Level |
-| :--- | :--- | :--- |
-| 10 | constant_fold | O1 |
-| 15 | peephole | O1 |
-| 20 | flag_dce | O1 |
-| 30 | dce | O1 |
-| 35 | copy_prop | O1 |
-| 40 | mem2reg | O1 |
-| 42 | dse | O1 |
-| 43 | escape | O2 |
-| 45 | cse | O2 |
-| 48 | sccp | O2 |
-| 50 | gvn | O2 |
-| 52 | adce | O2 |
-| 55 | licm | O2 |
-| 56 | loop_unswitch | O3 |
-| 57 | loop_idiom | O2 |
-| 58 | branchless | O3 |
-| 59 | loop_delete | O3 |
-| 60 | strength_reduction | O3 |
-| 65 | branch_simplify | O3 |
-| 66 | loop_peel | O3 |
-| 67 | loop_fusion, loop_collapse | O3 |
-| 68 | auto_vectorize | O2 |
-| 69 | slp_vectorize, promote_locals_late | O2 |
-| 70 | loop_unroll | O3 |
-
-(The table in `opt_pass.c` is the source of truth. A generated version of
-this table with each pass's requires/preserves/refuses fields is planned,
-stage B.)
-
-After the table-driven passes, x86-64 `-O2`/`-O3` can reuse a proven
-same-element scalar struct address (`opt_struct_addr.c`) before scalar FP
-use isolation and register allocation. No memory operations move.
+Exact-pattern lowering is not a new pass. The landed scalar and matrix kernels use narrow recognizers with ordinary fallback. The x86-64 reused scalar struct address pass runs after the catalog and before register allocation; late branch shaping happens after register allocation. See the [pass details](./okf/optimization-passes.md) and [benchmark records](./okf/perf-measurements.md#recent-generated-code-benchmarks) rather than treating one fast path as the general optimizer.
 
 ## 4. IR invariants that have caused bugs
 
-- `ir_emit_je(cond)` jumps when `cond` is 0.
-- Pinned return registers (`VREG_0`, `VREG_2`) must be written last.
-- Integer values are kept sign-extended to 64 bits in temps.
-- Temps are heavily reused, so an analysis must be position-aware: a temp
-  number does not identify one value.
-- The scalar FP model holds float and double as doubles; float-typed results
-  are rounded to single precision where produced (section 7).
-- x86-64 emitters use r10 and r11 as scratch; a spilled operand may already
-  be in r10 (see `docs/coding_style.md` 4.5).
-- A pass that deletes branches must treat `OP_LONGJMP` functions
-  conservatively (ADCE skips them).
-- Backend optional groups (`simd128`, `simd256`, `avx512`, `sve`, `rvv`,
-  `int128`) are nullable pointers; guard with
-  `BE(c)->group && BE(c)->group->field`.
+- `Instr` is a flat non-SSA stream. Temps are reused, so a dataflow analysis needs the definition at the position where a temp is used. ZIR requires definite assignment on every path.
+- Producer text names typed values and symbols, not physical registers or stack offsets. The loader synthesizes frame, parameter, call and return layout for the target ABI. Stable opcode names and declared operand shapes are the compatibility surface, not ordinal numbers.
+- `ir_emit_je(cond)` jumps when `cond` is zero. Pinned return temps such as `VREG_0` and `VREG_2` must be written last at the return boundary.
+- Preserve width and signedness at arithmetic and call boundaries. For example, hosted ZIR canonicalizes `i8`/`i16`/`i32` signature values by sign extension; this is not a rule that every integer intermediate or every C conversion sign-extends.
+- x86-64's scratch registers include `r10`/`r11`; a spilled operand may already be loaded into `r10`. Treat `OP_LONGJMP` conservatively in control-flow cleanup (ADCE skips such functions).
+- Optional backend groups (`simd128`, `simd256`, `avx512`, `sve`, `rvv`, `int128`) are nullable. Guard both the group and the operation.
+
+See [IR and register allocation](./okf/ir-and-regalloc.md) and the [ZIR frame contract](./ir_text_format.md#4-function-model-and-frame-synthesis).
 
 ## 5. Vectorizer (`simd/vectorize/opt_vectorize.c`, `simd/slp/opt_slp.c`)
 
-Auto-vectorization handles, on x86-64: unit-stride loops with constant or
-runtime trip count, loop-invariant constant operands at 128/256/512 bits,
-integer sum reductions, some strided shapes, and gather loads (runtime trip
-count included). NEON, SVE (fixed 128-bit fallback) and RVV have their own op
-tables. Not vectorized: scatter and indexed stores in runtime-bound loops,
-dot and float reductions, int8/int16 constants. Anything not recognized is
-left scalar without a message (a reason-code facility is planned, stage B).
+Eligibility is target- and shape-specific. The compiler has fixed-width paths (x86 SIMD, NEON and RVV shapes) and scalable SVE/RVV paths; SVE is not merely a fixed 128-bit fallback. Use the [vectorizer notes](./okf/optimization-passes.md) and `ZC_VEC_DEBUG=1` for particular loops instead of a flat supported/unsupported list.
+
+Sprint 680 shipped unit-stride scalable integer mixed-width loads/stores: 8/16-bit inputs widen into 32-bit lanes and results narrow on store, in both raw and text paths. Scalable FP mixes, mixed div/mod and mixed indexed or reduction shapes are outside that change. The 693 RISC-V FP mix is a separate active claim, not part of the shipped 680 behavior. Closed four-column x86 SSE2 (681) and alignment-safe NEON (682) matmul are dedicated lowering paths, not blanket vectorizer support.
 
 ## 6. Backends
 
-Each ISA fills a `ZeroCCISABackend` vtable (`isa/isa_backend.h`): a core
-group plus optional groups. Every ISA has both machine-code emitters and
-text-asm emitters. Capability differences are expressed by NULL groups.
+The [backend registry](../src/zero_cc/isa/backend_registry.c) binds a target to `ZeroCCISABackend`, with a core vtable and optional groups. Target capability, calling convention, object format, and availability of a particular raw/text operation are distinct. Check both emitters when changing a shared IR operation.
 
 ## 7. Numeric model
 
-Scalar float arithmetic is evaluated in the double-width model and rounded to
-single precision for float-typed results and literals
-(`lower_round_float_result`, `ir/lowering/internal.h`). Open sites are
-listed in the refactor plan; centralizing them is stage B2.
+The common scalar float path represents `float` computations in double-width temps and rounds at float-typed boundaries. Wider and narrower formats have separate lowering, helper and ABI paths; the generic float rule is not proof of `long double`, binary16 or decimal ABI support. See [front end and types](./okf/frontend-and-types.md) and [runtime helpers](./okf/zero-rt.md).
 
 ## 8. Gate map
 
-See `AGENTS.md` section 6 (change class to gate). SIMD-specific gates today:
-`tools/verify/vec_corpus.py`, `vec_corpus_int.py`, `make test-avx512`,
-`make test-neon-qemu`, `make test-sve-qemu`, `make test-rvv-qemu`; a single
-`make test-simd` target is planned (stage B). Textual-IR M1 acceptance:
-`make test-zir-parity` (canonical round-trip + C/ZIR execution parity).
+Use the [change-to-gate table](../AGENTS.md#6-change-class-to-gate) and [verification guide](./okf/build-and-verification.md). `make test-simd` exists: it runs the float and integer vectorizer corpora plus the AVX-512, NEON, SVE and RVV gates when their prerequisites are available. `make test-zir-parity` covers canonical round trips and execution parity; `make test-zir-python` checks the generated builder; `make test-opcode-table` checks stable opcode names and the hosted registry. Use the appropriate raw/text differential and actual target execution for emitter changes. Do not count a skipped target as a pass.
 
 ## 9. Debugging
 
-- `tools/analysis/pytrace.py` for crashes (no gdb).
-- `zerocc -dump-ir` dumps the IR after the optimization passes (with `ZC_OPT_SKIP` listing every pass it is the lowering output); `--profile-opts` times passes.
-- `ZC_VEC_DEBUG=1` prints one `vec-refuse: function:line reason` line per loop the vectorizer refuses (analysis, reduction and transform stages). Use it before reading src/zero_cc/simd/vectorize/opt_vectorize.c to find why a loop stayed scalar.
-- Run the failing test at each `-O` level in JIT and AOT; compare with gcc.
-- Pass bisect: `ZC_OPT_SKIP=name[,name...]` disables the named passes (names from `g_opt_passes`). `-fverify-ir` is planned, stage B.
+- `-dump-ir` and `--profile-opts` expose IR and pass timing. Confirm a disputed lowering or emission with assembly and executable tests, not the dump alone.
+- `ZC_OPT_SKIP=name[,name...]` bisects selected catalog passes; it does not skip all non-catalog lowering. `ZC_VEC_DEBUG=1` prints refusal reasons for loops that stay scalar.
+- `-fverify-ir` exists. The default is internal mode; set `ZC_VERIFY_IR_MODE=aot` for the stricter AOT instruction checks or `hosted` for the hosted subset, not as interchangeable proof. Use the [verifier gates](../Makefile) to get the matching corpus.
+- Recheck affected optimization levels, JIT and AOT paths and independent GCC comparison as appropriate. [`pytrace.py`](../tools/analysis/pytrace.py) is available for crash triage.
 
 ## 10. Patch workflow
 
-See `AGENTS.md` section 7.
+See [AGENTS.md](../AGENTS.md#7-patch-conventions-and-run-limits).

@@ -129,7 +129,7 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the pipeline, the pass o
 
 ## 6. Change Class to Gate
 
-Run the gates that match what you touched. Until `make test-simd` exists (refactor stage B), run the SIMD items directly.
+Run the gates that match what you touched.
 
 | Change | Gates |
 | :--- | :--- |
