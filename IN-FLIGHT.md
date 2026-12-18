@@ -80,7 +80,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Docs | 690 | Instinct docs lane | Compress the development plan into a current board, decisions and unclaimed roadmap; preserve detailed Stream 7 criteria separately. Markdown only. | `68597578` | Landed as `a1d0723a` | After 689 |
 | Cleanup | 691 | Instinct cleanup lane | Remove four tracked tools/__pycache__ bytecode files; retain ignore and source. | `8ae624d5` | Landed as `0e3e7738` | After 690 |
 | Docs | 692 | Instinct docs lane | Refresh OKF zero-rt.md against current runtime, packaging and coverage; Markdown only. | `0e45be40` | Landed as `aec0a17e` | After 691 |
-
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization (SVE/RVV integer widen/narrow). | `ca960c98` | Landed as `3deaaa2f` | After 692 |
 | Docs | 694 | Instinct docs lane | Refresh architecture map and gate wording; reflect landed 680 and active 693 in the plan. Markdown only. | `f87d2e1b` | Landed as `c9363bb7` | Docs lane after 692; preserve 693 |
 | Tools | 695 | Instinct verification lane | Fix scorecard R1 baseline summary and add focused regressions; no baseline or readiness policy changes. | `b2542deb` | Landed as `a0c31ed1` | After 694; preserve 693 |
@@ -89,53 +88,29 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Fix | 699 | Instinct verification lane | Prefer bundled musl dirent.h and signal.h for alphasort and waitid/siginfo_t; preserve freestanding headers. | `c7230ec7` | Landed as `daa66785` | Before resuming 696; preserve 693 |
 | Fix | 700 | Instinct parser lane | Adjust typedef function parameters to pointers; verify direct and GCC mixed-TU calls. | `4787af4c` | Landed as `5f493ed5` | Before resuming 696; preserve 693 |
 | Fix | 701 | Instinct verification lane | Prefer bundled musl time, unistd, ioctl, poll, and stat headers for the QuickJS POSIX declarations. | `a1e24e9e` | Landed as `aac3da11` | After 700; before 696 |
-
 | Develop | 693 | Develop lead | RISC-V FP mixed-width vectorization behind explicit Zvfhmin opt-in: scalable+fixed f32<->f64 widen/narrow raw+text twins; plain V, SVE scalable FP mix, RV32 refused. | `3deaaa2f` | Landed as `050657ba` | After 701 |
-
 | Toolchain | 703 | Instinct verification lane | Opt-in native ZeroCC CMake toolchain and C dialect rules, with configure/build smoke; preserve GNU compatibility macros and existing vendor and workflow behavior. | `8556245e` | Landed as `276bffc3` | After 701; independent of Develop 702 and blocked 696 |
-
 | Alpha | 704 | Instinct verification lane | A6 pre-1.0 support and stability expectations plus bug report requirements; docs only, no release or issue workflow changes. | `7a02d2e1` | Landed as `95861a20` | Independent of blocked 696 and Develop 702 |
-
 | Toolchain | 705 | Instinct verification lane | Fix 703 CI build break by moving the CMake-only fixture sources below the host GCC test glob; preserve CMake assertions and existing gates. | `7aa5c612` | Landed as `8967d80e` | CI fix after 704; independent of 696 and Develop 702 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Landed as `158c8f99` | After 695; preserve 693 |
 | Alpha | 709 | Instinct verification lane | Vendored + upstream BearSSL 0.6 x86-64 O0/O2/O3 build + crypto/PEM/TLS/X.509 smoke gate; no vendor edits, release or hosted workflow changes. | `3ee7ca8f` | Landed as `76b19594` | After 696; preserve 707 and 708 |
 | Alpha | 711 | Instinct verification lane | Driver -L/-l own-linker archive resolution, object-to-fn macro alias rescan, and pinned bzip2 1.0.8 x86-64 O0/O2/O3 smoke gate (+ SQLite/zlib verification); no vendor/release/workflow changes. | `fb044925` | Landed as `7c9427ce` | After 709; preserve 708 and 710 |
-
 | Verification | 714 | Instinct verification lane | Type-tag I1/I2 missing-tag coverage: separate expected/unproven cases from evidence-backed producer tag losses; ratchet only the latter. | `d6dad906` | Landed as `399109f1` | Independent while 713 scope is reviewed; preserve other claims |
-
 | ABI | 718 | Instinct verification lane | RV32 mixed-argument nested function call: separate integer and FP save slots in raw/text twins; GCC/musl QEMU, existing regression. | `fd719d23` | Landed as `76e0b386` | Fixes first; before 713, preserving Develop 715-717 |
-
 | Build hygiene | 719 | Instinct verification lane | Clear six SIZ001 limits by moving whole functions; preserve behavior and baseline. Document the split rule in coding_style.md and AGENTS.md. Begin nonoverlapping parts; coordinate any shared files with 712 and Develop 715-717 before editing. | `094bc08e` | Landed as `a83dcfee` | After 718; preserve all active claims |
-
 | Develop | 710 | Develop lead | Python frontend `list[int]`: literals, len/index (negative indices wrap, out-of-range raises IndexError), borrowed/owned/InOut, PyList runtime, C/ZIR parity. Frontend results recorded in docs; no compiler changes. | `f17894d3` | Completed; documented in `df805722` | After 709 |
-
 | Build hygiene | 720 | Instinct verification lane | Make the driver gate stage its required x86_64 bundled sysroot on a clean build; preserve the Sprint 711 library-search test. Makefile and docs only, no workflow or compiler changes. | `9aa725db` | Landed as `aeb8ce84` | After 719; preserve active claims |
-
 | Build hygiene | 721 | Instinct verification lane | Recompile the generated embedded symbol table before the first CLI relink; verify a clean one-command driver suite and incremental no-op. Makefile and docs only, no runtime or fixture changes. | `d8033a88` | Landed as `e9eabf7c` | After 720; preserve active claims |
-
 | Verification | 723 | Instinct verification lane | Correct two invalid statements in the shared SQLite SQL fixture; retain numeric and XOR results; GCC and ZeroCC AOT parity on disk and in memory. Fixture and docs only, no SQLite JIT or skips. | `40fe5d6d` | Landed as `59468650` | After 721; 722 held, preserve active claims |
-
 | CI verification | 724 | Hosted driver build lane | Run the existing Linux driver suite before any compiler build, then require the ordinary compiler build to be a no-op; reuse output for later gates. CI and docs only; no compiler, Makefile, fixture, skip, SQLite or project-run harness changes. | `9bfa4f5b` | Landed as `3458c283` | After 721; independent of 722 and 723 |
-
-
 | Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Landed as `bbef422d` | Landed |
-
-
 | Develop | 702 | Develop lead | zir JIT gap: single-input host --run of .zir via loader+backend entry; multi-input/LTO/cross-target zir JIT stays refused. | `050657ba` | Landed as `88dbd5e0` | After 705 |
-
 | Develop | 706 | Develop lead | Compound-literal 9-16B FP-unit struct by value: address-form like Sprint 158 call results (narrow QuickJS-crash repro, no QuickJS code); conservative guard, regression both twins. | `88dbd5e0` | Landed as `6143b839` | After 705 |
-
 | Develop | 707 | Develop lead | M3 ownership/noalias: seed temp_alias_group from zir param !noalias groups, ir_emit fill-only + FP load/store tagging, frontend InOut groups after borrowcheck duplicate-inout fix. | `6143b839` | Landed as `f17894d3` | After 709 |
-
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Landed as `ba45c77a` | Landed |
-
 | Diagnostics | 725 | Instinct verification lane | Add verbose JIT phase boundaries and TU/function context to existing type-tag warning. Use passing fixtures only; no codegen, runtime semantics, CI, skips or SQLite JIT invocation. | `526fc1cf` | Landed as `06e3d9f2` | After 724; 722 stays held |
-
 | Verification | 726 | Instinct verification lane | Standalone offline validator for one SQLite JIT version result with revision, identity, exit and phase. No subprocess, fixture, gate, workflow, compiler change or SQLite JIT invocation; 722 stays intact and held. | `e60859c1` | Landed as `9d9edb83` | After 725; 722 stays held |
-
-
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32 via address-form ILP32 __int128 value model (wide32.c word helpers); correctly rounded signed/unsigned conversion, arithmetic/shifts/comparisons/assignment; div/mod and by-value ABI remain residuals. | `b14a5aca` | Landed as `f50296f0` | Landed |
-
 | Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Landed as `a81c8241` (one-time exception: SQLite JIT unverified) | After 721; preserve active claims |
 
 </details>
