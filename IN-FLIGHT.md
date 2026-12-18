@@ -8,10 +8,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | Develop | 734 | Develop lead | Fix x86-64 constant _Complex long double literal as variadic argument reading 0+0i; focused regression | `050538dc` | Implementing | Bugs first; preserve 712 and 730 |
-| Decimal width | 730 | Instinct compiler lane | Canonical `_Decimal32/64/128` width on scalar leaves through ZeroCCType/TypeInfo, arrays and pointers; decimal lowering and DWARF read that width. Preserve layout, alignment, ABI and BID bytes; focused tests and docs only. | `b7acf8cd` | Validating | After active fixes; preserve 712 and 732 |
 
 <details>
-<summary>Landed history (105 rows)</summary>
+<summary>Landed history (106 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -119,8 +118,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 729 | Develop lead | Fix va_start stream accounting for named _Complex parameters on 64-bit targets (FP-complex two slots, _Complex long long two GP slots); focused regression | `23ab37cc` | Landed as `7604655c` | Landed |
 | CI verification | 731 | Instinct verification lane | Trial two workers for hosted x86 emitter diff, same case/level inventory, baselines, timeouts and status. Keep cross emitter, optimizer and SDE unchanged. Measure comparable hosted steps. | `4926c7b1` | Landed as `8a2f52b1` | Independent of 712/729/730; before separate SDE decision |
 | CI verification | 733 | Instinct CI lane | Move advisory Intel SDE execution (icl, zen4, spr) to the scheduled nightly workflow plus SDE-only manual dispatch; preserve required push/PR AVX-512 codegen and other gates. Workflow and docs only. | `a5031a4e` | Landed as `4e2de1f7` | Independent of 730 and 732; preserve active claims |
-
 | Develop | 732 | Develop lead | Fix 32-bit _Complex va_arg/param shapes: riscv32 _Complex long double va_arg garbage/segfault, named _Complex float reads 0 on ILP32, riscv32 named cd late; focused regression | `7604655c` | Landed as `050538dc` | Landed |
+| Decimal width | 730 | Instinct compiler lane | Canonical `_Decimal32/64/128` width on scalar leaves through ZeroCCType/TypeInfo, arrays and pointers; decimal lowering and DWARF read that width. Preserve layout, alignment, ABI and BID bytes; focused tests and docs only. | `33ece6d7` | Landed as `34e2c60f` (one-time carry: four pre-existing c-torture failures and matching timeout; gate red) | After 732; baseline remediation separate |
 
 </details>
 
