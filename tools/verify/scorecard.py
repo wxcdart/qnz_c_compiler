@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ZeroCC Release Readiness Tiers (7.10) & Default-Readiness Scorecard (7.9).
 
-Prints the live status of Alpha (A1-A6) and Default-Readiness (R1-R10)
-criteria from repository artifacts and baselines.
+Summarizes Alpha (A1-A6) and Default-Readiness (R1-R10) evidence
+from repository artifacts and baselines. This does not run the gates.
 
 Usage:
   make scorecard
@@ -18,16 +18,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
 
 ROOT = find_repo_root()
-BUILD = os.environ.get("BUILD_DIR", "build")
-BUILD = BUILD if os.path.isabs(BUILD) else os.path.join(ROOT, BUILD)
+R1_BASELINE = Path(ROOT) / "test/torture/baseline.json"
 
 
-def load_json(rel):
-    p = os.path.join(ROOT, rel)
-    if not os.path.isfile(p):
-        return None
-    with open(p, "r", encoding="utf-8") as f:
-        return json.load(f)
+def summarize_r1(path):
+    """Report stored conformance counts, never a live gate result."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return "OPEN", "missing test/torture/baseline.json"
+    except (OSError, ValueError):
+        return "OPEN", "unreadable or invalid test/torture/baseline.json"
+
+    totals = data.get("totals") if isinstance(data, dict) else None
+    if (not isinstance(totals, dict) or "PASS" not in totals
+            or any(type(n) is not int or n < 0 for n in totals.values())):
+        return "OPEN", "invalid totals in test/torture/baseline.json"
+    # torture_run.py emits a sparse histogram, omitting absent classes.
+    pas = totals["PASS"]
+    rej = totals.get("REJECT", 0)
+    mis = totals.get("MISCOMPILE", 0)
+    detail = f"stored baseline: PASS={pas}, REJECT={rej}, MISCOMPILE={mis}; HEAD not tested"
+    status = "BASELINE OK" if pas > 0 and not (rej or mis) else "OPEN"
+    return status, detail
 
 
 def main():
@@ -36,17 +49,7 @@ def main():
                     help="Exit non-zero if any Default-Readiness row is not Green")
     args = ap.parse_args()
 
-    # Check R1 from test/torture/baseline.json
-    torture = load_json("test/torture/baseline.json")
-    r1_green = False
-    r1_detail = "missing test/torture/baseline.json"
-    if torture and "counts" in torture:
-        c = torture["counts"]
-        rej = c.get("REJECT", -1)
-        mis = c.get("MISCOMPILE", -1)
-        pas = c.get("PASS", 0)
-        r1_green = (rej == 0 and mis == 0 and pas > 0)
-        r1_detail = f"PASS={pas}, REJECT={rej}, MISCOMPILE={mis}"
+    r1_status, r1_detail = summarize_r1(R1_BASELINE)
 
     # Check A1/A2/R8/R10 artifacts
     a1_ok = all(os.path.isfile(os.path.join(ROOT, p)) for p in [
@@ -81,7 +84,7 @@ def main():
     print("Default-Readiness Scorecard (Task 7.9)")
     print("=" * 72)
     rows = [
-        ("R1", "c-torture conformance (x86-64)", r1_green, r1_detail),
+        ("R1", "c-torture conformance (x86-64)", False, r1_detail),
         ("R2", "c-torture conformance (non-x86 ISAs)", False, "Not green (16-case isa-qemu only)"),
         ("R3", "Real-world project builds (>= 8)", False, "Partial (3 projects: cJSON, zlib, sqlite3)"),
         ("R4", "Generated-code runtime perf vs gcc -O2", False, "Not green (compile-time budget only)"),
@@ -96,8 +99,8 @@ def main():
     for rid, desc, is_green, detail in rows:
         if is_green:
             green_cnt += 1
-        tag = "GREEN  " if is_green else "OPEN   "
-        print(f"  {rid:<4} [{tag}] {desc:<40} {detail}")
+        tag = r1_status if rid == "R1" else ("GREEN" if is_green else "OPEN")
+        print(f"  {rid:<4} [{tag:<11}] {desc:<40} {detail}")
 
     print("=" * 72)
     print(f"Scorecard: {green_cnt}/{len(rows)} Green")

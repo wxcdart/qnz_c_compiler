@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 695: make scorecard reads the c-torture `totals` histogram and reports R1 as stored evidence, not a current conformance result. No baseline or gate changes.
+
 - Sprint 694: refresh the architecture map, remove obsolete SIMD gate wording and record Develop 680 as landed and 693 as active in the development plan. Markdown only.
 
 - Sprint 692: update the zero_rt documentation for all five Linux archives, the bare-metal variants, the bundled musl/math boundary, and AArch32/RV32 helper fixes. No behavior changes.

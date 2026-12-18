@@ -4,7 +4,7 @@ title: Hermetic Toolchain and Release Roadmap
 description: Stream 7 status, release tiers, and default-readiness criteria.
 resource: roadmap/hermetic-toolchain
 tags: [toolchain, release, scorecard, sysroot, bootstrap]
-timestamp: 2026-12-18T00:10:31Z
+timestamp: 2026-12-18T00:51:23Z
 status: active
 ---
 
@@ -57,4 +57,4 @@ Goal: users can build and run supported static programs without system GCC or bi
 | R9 | Cross-toolchain GCC ABI interop on all required targets (aggregates, varargs, extended integers, TLS, weak/common symbols). |
 | R10 | Downloadable, hash-pinned reference tools sufficient to reproduce the agreed gates. |
 
-Run [`make scorecard`](../../tools/verify/scorecard.py) for the summary, then verify against the actual gates. As of Sprint 689 the helper looks for `counts` in the c-torture baseline, which now stores `totals`, and has hardcoded old descriptions in some other rows. Its R1 missing-baseline message is a reporting gap, not evidence that the baseline or its gate is missing. Repairing the evidence display is a candidate, not a release approval. [Verification guide](./build-and-verification.md).
+Run [`make scorecard`](../../tools/verify/scorecard.py) for the summary, then verify against the actual gates. R1 now reads the stored c-torture `totals` histogram. `BASELINE OK` means the saved baseline has passes and no `REJECT` or `MISCOMPILE`; it deliberately is not counted as a current Green gate. The helper does not run c-torture, and some other rows still use fixed descriptions. Treat this as an evidence summary, not release approval. [Verification guide](./build-and-verification.md).
