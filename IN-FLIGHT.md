@@ -7,10 +7,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 693 | Develop lead | RISC-V FP mixed-width vectorization behind explicit Zvfhmin opt-in (-mzvfhmin / -march +zvfhmin): scalable+fixed f32<->f64 widen/narrow raw+text twins; plain V stays refused, SVE scalable FP mix stays refused, RV32 refused. | `3deaaa2f` | Implementing | Next free after 692 |
-| Docs | 694 | Instinct docs lane | Refresh architecture map and gate wording; reflect landed 680 and active 693 in the plan. Markdown only. | `f87d2e1b` | Validating | Docs lane after 692; preserve 693 |
 
 <details>
-<summary>Landed history (68 rows)</summary>
+<summary>Landed history (69 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -83,5 +82,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Docs | 692 | Instinct docs lane | Refresh OKF zero-rt.md against current runtime, packaging and coverage; Markdown only. | `0e45be40` | Landed as `aec0a17e` | After 691 |
 
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization (SVE/RVV integer widen/narrow). | `ca960c98` | Landed as `3deaaa2f` | After 692 |
+| Docs | 694 | Instinct docs lane | Refresh architecture map and gate wording; reflect landed 680 and active 693 in the plan. Markdown only. | `f87d2e1b` | Landed as `c9363bb7` | Docs lane after 692; preserve 693 |
 
 </details>
