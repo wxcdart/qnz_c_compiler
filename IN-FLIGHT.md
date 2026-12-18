@@ -7,10 +7,10 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
-| Develop | 734 | Develop lead | Fix x86-64 constant _Complex long double literal as variadic argument reading 0+0i; focused regression | `050538dc` | Implementing | Bugs first; preserve 712 and 730 |
+| Develop | 736 | Develop lead | Fix AArch32 indirect-call HFA struct argument marshalling (zerocc caller, both emitters; direct passes); focused regression | `1040bc64` | Implementing | Bugs first; preserve 712 |
 
 <details>
-<summary>Landed history (107 rows)</summary>
+<summary>Landed history (108 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -121,6 +121,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 732 | Develop lead | Fix 32-bit _Complex va_arg/param shapes: riscv32 _Complex long double va_arg garbage/segfault, named _Complex float reads 0 on ILP32, riscv32 named cd late; focused regression | `7604655c` | Landed as `050538dc` | Landed |
 | Decimal width | 730 | Instinct compiler lane | Canonical `_Decimal32/64/128` width on scalar leaves through ZeroCCType/TypeInfo, arrays and pointers; decimal lowering and DWARF read that width. Preserve layout, alignment, ABI and BID bytes; focused tests and docs only. | `33ece6d7` | Landed as `34e2c60f` (one-time carry: four pre-existing c-torture failures and matching timeout; gate red) | After 732; baseline remediation separate |
 | Torture verification | 735 | Instinct compiler lane | Use the pinned GCC reference runtime for dynamic executables, fail on reference startup errors, and honor declared compile-only timeout factors. Harness, focused tests and docs only; no compiler, corpus, skips, workflow or baseline changes. | `883ecc4d` | Landed as `9b262de4` (3,940 cases accounted, no regressions vs unchanged baseline) | After 730; preserve active claims |
+
+| Develop | 734 | Develop lead | Fix x86-64 constant _Complex long double literal as variadic argument reading 0+0i; focused regression | `050538dc` | Landed as `1040bc64` | Landed |
 
 </details>
 
