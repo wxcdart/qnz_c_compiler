@@ -176,10 +176,13 @@ For AArch64 hosted cross-compilation from the x86-64 Linux release, extract the 
 ## Test Results
 
 The [changelog](docs/CHANGELOG.md) records per-sprint results. These are
-snapshots, not a claim that every suite passed on the current revision:
+snapshots, not a claim that every suite passed on the current revision. The
+Sprint 614 and 687 rows are pre-ledger snapshots; the native ledger row is
+generated from its pinned TAP transcript:
 
 | Verification | Verified result |
 | --- | --- |
+| Native regression (result ledger) | <!-- zc-native-result:start -->472/472 passed; local native run at `dc7ece19e396` ([evidence](docs/results/native/dc7ece19e39613befceed65cce27d538b593348e/run.json))<!-- zc-native-result:end --> |
 | Own linker and archiver (`make test-linker`) | 57/57 on the Sprint 614 base |
 | Native regression and driver | 454/454 native and 324/324 driver on Sprint 687 |
 | Strict AOT IR and five-ISA raw differential | 1,131/1,131 strict IR; 529/529 raw tests at each of `-O2` and `-O3` on Sprint 687 |

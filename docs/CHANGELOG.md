@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 755: generate one historical native result from a pinned, completed TAP run. Preserve the prior snapshot counts and existing verification and CI policies.
+
 - Sprint 754: report when a producer-tagged temp ID still feeds scalar FP arithmetic but has no final tag. Existing type-tag enforcement and compiler behavior are unchanged.
 
 - Sprint 752: keep the signed ZeroCC exit, signal and stderr for nonzero compile-only results in the local torture report. Classification, skips, timeouts, baseline and compiler are unchanged.

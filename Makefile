@@ -1489,6 +1489,8 @@ test-backend-capability: $(ZC_BIN) $(TEST_BIN_DIR)/unit/backend_capability_test 
 test-opcode-table:
 	@python3 tools/verify/readme_ir_counts.py --check
 	@python3 tools/verify/test_readme_ir_counts.py
+	@python3 tools/verify/readme_result_ledger.py --check
+	@python3 tools/verify/test_readme_result_ledger.py
 	@python3 tools/verify/ir_contract_check.py
 	@python3 tools/verify/test_ir_contract_check.py
 	@python3 tools/verify/backend_matrix.py --check

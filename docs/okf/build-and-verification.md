@@ -611,6 +611,8 @@ A uniform musl-static reference is used across all 5 ISAs so the differential
 baseline is consistent. The harness lists exactly what is missing if absent and
 prints the `setup_musl_cross.sh` command to build each reference.
 
+**README native result ledger (Sprint 755):** the row is a local-run snapshot, not a claim about HEAD. Its [capture instructions](../results/native/README.md) require a fresh build and unfiltered TAP output at one exact commit. Both the result digest and the full source commit are recorded; the offline check redraws only the generated README span. The Sprint 614/687 claims remain pre-ledger snapshots.
+
 **Sprint 687 snapshot (raw emitters):** the strict gate passed **529/529** cases at each of `-O2` and `-O3`, with zero mismatches, build failures or timeouts. Per level: x86-64 107, AArch64 106, AArch32 105, RV64 106, and RV32 105. Run `python3 tools/verify/isa_qemu_diff.py --strict --opt-level 2` (or `3`); add `--isa <arch>` for one target. This gate compares functional output and exit status, not performance. Native timing and guest instruction counts are recorded separately in [Performance Measurements](./perf-measurements.md#recent-generated-code-benchmarks).
 
 ### Cross-ISA __int128 Differential Gate (`make test-isa128`)

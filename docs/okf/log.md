@@ -3458,3 +3458,7 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-18: Sprint 754 scalar FP tag retention report
 
 - Count same-ID producer-tag retention at final scalar FP arithmetic source slots; report absent tags without changing existing enforcement. See `ir-and-regalloc.md`.
+
+## 2026-12-18: Sprint 755 native result ledger
+
+- Generate one historical README result from a completed TAP artifact bound to its source revision. Keep older claims labeled pre-ledger, without converting them into artifact-backed results.
