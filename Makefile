@@ -451,8 +451,8 @@ $(JIT_ASAN_OBJ): zero_rt/jit/asan_host.c zero_rt/core/asan.h $(ZC_CC)
 # Sprint 153 (Host Runtime #11 Phase 1): pre-baked .symtab for zero_rt's
 # dlfcn. The generated file takes every symbol's address as a link-time
 # relocation, so it is always valid for the binary it is linked into.
-# Two-pass link: link, regenerate from the fresh binary, relink if the
-# table changed (the generator exits 3 when it rewrites). A fresh build
+# Two-pass link: link, regenerate from the fresh binary, then recompile
+# the table and relink if it changed (generator exit 3). A fresh build
 # bootstraps with the sentinel-only table from --emit-empty.
 ZC_EMBED_SYMS := $(BUILD_DIR)/gen/embedded_syms.c
 $(ZC_EMBED_SYMS):
@@ -490,8 +490,11 @@ $(ZC_BIN): $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) 
 	$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS)
 	@rc=0; python3 tools/toolchain/embed_symtab.py --bin $@ --out $(ZC_EMBED_SYMS) || rc=$$?; \
 	if [ $$rc -eq 3 ]; then \
-		echo "$(ZC_BIN): embedded symtab changed; relinking"; \
-		$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS); \
+		echo "$(ZC_BIN): embedded symtab changed; recompiling and relinking"; \
+		$(ZC_CC) $(CFLAGS) -c $(ZC_EMBED_SYMS) -o $(EMBED_SYMS_OBJ) || { rc=$$?; rm -f "$@"; exit $$rc; }; \
+		$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS) || { rc=$$?; rm -f "$@"; exit $$rc; }; \
+	elif [ $$rc -ne 0 ]; then \
+		rm -f "$@"; exit $$rc; \
 	fi
 
 .PHONY: zerocc

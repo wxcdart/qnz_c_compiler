@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 721: compile the regenerated embedded symbol table before the first CLI relink. A clean `make test-driver` can now resolve `dlopen` in embedded-only mode without a second build. No runtime or test change.
+
 - Sprint 720: `make test-driver` stages the x86_64 bundled sysroot used by the existing `-L/-l` archive regression, without depending on earlier sysroot packaging. No fixture, compiler or CI workflow change.
 
 - Sprint 719: restore the SIZ001 style gate by moving whole macro, parser, initializer and SysV classification functions to purpose-named modules. No baseline or compiler behavior change.
