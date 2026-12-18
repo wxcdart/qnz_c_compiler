@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | Develop | 734 | Develop lead | Fix x86-64 constant _Complex long double literal as variadic argument reading 0+0i; focused regression | `050538dc` | Implementing | Bugs first; preserve 712 and 730 |
+| Torture verification | 735 | Instinct compiler lane | Use the pinned GCC reference runtime for dynamic executables, fail on reference startup errors, and honor declared compile-only timeout factors. Harness, focused tests and docs only; no compiler, corpus, skips, workflow or baseline changes. | `1096b897` | Implementing | After 730; independent of 712 and 734 |
 
 <details>
 <summary>Landed history (106 rows)</summary>
