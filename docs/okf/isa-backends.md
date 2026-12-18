@@ -132,6 +132,8 @@ Plain named FP placement (Sprint 585): AArch32 plain float/double argument seque
 
 Unnamed 8-byte GNU vectors (Sprint 577): AArch32 and RV32 pass both 32-bit words using the existing aligned variadic pair placement. `va_arg` advances the register or stack stream and returns the slot address. x86-64 SysV uses XMM for the normal vector class, and the overflow stack for a single-double vector or after XMM exhaustion. See [System V AMD64 ABI](./abi-sysv-x86_64.md).
 
+16-byte GNU vector `va_arg` (Sprint 717): on AArch64 and RISC-V64 the unnamed value keeps the named-vector placement — two consecutive GP chunks, each independently spilling to the overflow area — and `va_arg` materializes both chunks into a stack object and returns its address (the generic scalar path read chunk 0 as a value, so consumers dereferenced the vector bytes as a pointer). `va_start` counts a named 16-byte vector in its real stream: one XMM slot (or a 16-byte-aligned two-slot stack object) on x86-64 SysV, two GP chunks on AArch64/RISC-V64, one hidden-pointer slot on the 32-bit targets. Regression: `test/isa_qemu/100_va_arg_vector16.c` (prefix/straddle/overflow, multiple vectors, named vectors, `v2df`).
+
 ## Prologue & Epilogue Management
 
 ZeroCC manages function stack frames and register preservation symmetrically across JIT and AOT code paths:

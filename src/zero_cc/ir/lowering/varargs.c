@@ -125,6 +125,32 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     for (int w = 0; w < 2; w++) {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
+                } else if (!fn->is_nested && zero_cc_type_is_vector(&ps->type) &&
+                           ps->type.size == 16) {
+                    /* Sprint 717: a named 16-byte vector parameter is
+                     * not one GP slot. On x86-64 SysV it rides one XMM
+                     * register (or a 16-byte-aligned two-slot stack
+                     * object past the register window); on AArch64 /
+                     * RISC-V64 it rides the same two GP chunks as a
+                     * 16-byte struct (mirrors the caller and the
+                     * prologue param-save loop). The 32-bit targets
+                     * pass it by hidden pointer: one GP slot. Counting
+                     * one GP slot everywhere left va_start pointing at
+                     * the named vector's second chunk / first XMM slot. */
+                    if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !fn->is_ms_abi) {
+                        if (fp_idx < fp_regs) {
+                            fp_idx++;
+                        } else {
+                            if (stack_named & 1) stack_named++;
+                            stack_named += 2;
+                        }
+                    } else if (c->tgt.isa == ISA_AARCH64 || c->tgt.isa == ISA_RISCV64) {
+                        for (int ch = 0; ch < 2; ch++) {
+                            if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                        }
+                    } else {
+                        if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                    }
                 } else if (c->tgt.isa == ISA_AARCH32 &&
                            (zc_half_fp_abi(c, &ps->type) || zc_bf16_fp_abi(c, &ps->type))) {
                     /* AAPCS base PCS: a named _Float16/__bf16 parameter of
@@ -781,6 +807,41 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int ho2 = zc_alloc_temp(c); ir_emit_add(c, ho2, result_v, p16);
                 ir_emit_store_64(c, ho2, a_ov);
                 ir_emit_label(c, en_l);
+            }
+            c->expr.is_float = 0;
+            return result_v;
+        }
+        if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 &&
+            (c->tgt.isa == ISA_AARCH64 || c->tgt.isa == ISA_RISCV64)) {
+            /* Sprint 717: va_arg(ap, 16-byte vector) on AArch64 /
+             * RISC-V64. The caller marshals the value as the same two
+             * consecutive GP chunks as a named 16-byte vector (or a
+             * 16-byte struct), each chunk independently spilling to
+             * the overflow area once the GP register window is
+             * exhausted. Materialize both chunks into a stack object
+             * and return its ADDRESS (vector expressions are
+             * address-form). The generic scalar path below read only
+             * chunk 0 as a value, so the consumer dereferenced the
+             * vector's first eight bytes as a pointer and segfaulted;
+             * it also left chunk 1 in the stream for the next va_arg. */
+            int result_v = zc_alloc_temp(c);
+            int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+            if (ap_addr != TEMP_NONE) {
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame += 16;
+                ir_emit_lea(c, result_v, BE(c)->fp_reg, -c->loc.stack_frame);
+                for (int ch = 0; ch < 2; ch++) {
+                    int chunk = zc_alloc_temp(c);
+                    zc_va_read_unit(c, ap_addr, false, chunk);
+                    int dst = result_v;
+                    if (ch > 0) {
+                        int o8 = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, o8, 8);
+                        dst = zc_alloc_temp(c);
+                        ir_emit_add(c, dst, result_v, o8);
+                    }
+                    ir_emit_store_64(c, chunk, dst);
+                }
             }
             c->expr.is_float = 0;
             return result_v;

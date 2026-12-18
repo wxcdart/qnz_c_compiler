@@ -3367,3 +3367,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 724: run the hosted Linux driver gate cold, then check the incremental compiler build is a no-op.
 ## 2026-12-18 — Updated `ir-and-regalloc.md`
 - Sprint 715: ILP32 64-bit local struct member assignment (SROA exclusion) + struct32 multiword parity in plain-local member store
+
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 717: materialize 16-byte vector va_arg GP chunks on AArch64/RISC-V64; named-vector va_start accounting corrected.

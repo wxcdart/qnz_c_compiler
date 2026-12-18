@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 717: fix 16-byte vector `va_arg` segfault on AArch64/RISC-V64. Callers marshal unnamed 16-byte vectors as two GP chunks, but `va_arg` only had a 16-byte-vector path for x86-64 SysV; the generic scalar path consumed chunk 0 as a value, left chunk 1 in the argument stream, and the address-form consumer dereferenced the vector's first eight bytes as a pointer. Both chunks are now materialized into a 16-byte-aligned stack object (register-save-area vs overflow-stack placement handled per chunk, including straddles), and `va_start` accounting for named 16-byte vectors is corrected on all targets. Regression: `test/isa_qemu/100_va_arg_vector16.c`. External GCC/AAPCS64 q-register vector ABI compatibility remains a separate sprint.
+
 - Sprint 724: run the Linux CI driver suite from a clean checkout before any compiler build, then require the next compiler build to do no work. Later gates reuse the same build. No test skips or compiler changes.
 
 - Sprint 723: make the SQLite project SQL fixture valid on the default build. The same numeric and XOR results are computed with core SQLite operators; GCC and ZeroCC AOT complete both disk and in-memory runs without SQL errors. No JIT or harness change.
