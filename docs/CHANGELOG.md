@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 752: keep the signed ZeroCC exit, signal and stderr for nonzero compile-only results in the local torture report. Classification, skips, timeouts, baseline and compiler are unchanged.
+
 - Sprint 750: fix large nested AArch32 competitor signatures (744 residual: 12 floats + `_Complex float` + HFA + double + float + int). Nested callees were excluded from VFP group placement, nested HFA parameters lost struct members during registration so the group signature rejected them, by-ref FP captures were group-saved as S-lane values instead of GPR pointers, and trampoline stubs re-marshalled with legacy 8-byte units. Caller, callee, and both trampoline twins (raw/text) now share one word-level group placement, including capture/goto core words, stack padding, and the hidden sret word. Regression: `test/isa_qemu/115_a32_nested_competitor.c`.
 
 - Sprint 751: generate README support claims from one evidence-scoped manifest, independent of vtable-group presence. Keep existing release tiers and historical counts. Check the RV64 VSETVLI pilot in raw and text modes with initialized-slot controls and QEMU execution.

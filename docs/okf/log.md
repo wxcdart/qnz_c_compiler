@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T23:02:21Z
+timestamp: 2026-12-18T23:14:35Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3451,3 +3451,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 750: AArch32 nested competitor group placement in caller, callee and trampolines.
 
 - Sprint 751: generate evidence-scoped README support rows without promoting wired groups to support claims; verify the exact RV64 VSETVLI raw/text pilot and leave release policy unchanged.
+
+## 2026-12-18: Updated `c-torture-gate.md`
+- Sprint 752: report signed compile-only exit, signal and stderr without changing gate results or baseline rows.
