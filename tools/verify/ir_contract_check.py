@@ -24,7 +24,7 @@ VERIFY_C = REPO / "src/zero_cc/ir/ir_verify.c"
 # that moves a fact, and say in the commit which class it belongs to.
 BASELINE = {
     # structural
-    "opcode_count": 540,
+    "opcode_count": 538,
     "instr_packed_bytes": 39,
     "instr_field_count": 16,
     "temp_field_bits": 32,
@@ -35,10 +35,10 @@ BASELINE = {
                    "OP_CALL_FPSLOT", "OP_CALL_RANGE"],
     "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
     # cleanup (stale claims; Sprint 746 owns the ir.h comment fixes)
-    "stale_opcode_comment": None,
-    "stale_instr_bytes_comment": None,
+    "stale_opcode_comment": 51,
+    "stale_instr_bytes_comment": 32,
     "stale_temp_none_comments": 1,
-    "duplicate_macro_defs": [],
+    "duplicate_macro_defs": ["REG_FLAGS"],
 }
 
 FIELD_BYTES = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2, "int16_t": 2,

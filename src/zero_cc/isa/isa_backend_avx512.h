@@ -67,7 +67,6 @@ typedef struct ZeroCCBackendAVX512 {
     void (*emit_v512_pmaxsd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_pminud_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_pmaxud_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
-    void (*emit_v512_pmaxub_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_permd_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_permps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
     void (*emit_v512_minps_asm)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out);
@@ -232,7 +231,6 @@ typedef struct ZeroCCBackendAVX512 {
     void (*emit_v512_pmaxsd)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_pminud)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_pmaxud)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
-    void (*emit_v512_pmaxub)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_permd)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_permps)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
     void (*emit_v512_minps)(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);

@@ -471,10 +471,6 @@ void x86_emit_v512_pmaxud(ZeroCCCompiler *c, int dst, int src1, int src2, int ma
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x3F);
 }
 
-void x86_emit_v512_pmaxub(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
-    x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 1, 1, 0, 0xDE);
-}
-
 void x86_emit_v512_permd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode) {
     x86_emit_v512_int_binop(c, dst, src1, src2, mask_mode, 2, 1, 0, 0x36);
 }

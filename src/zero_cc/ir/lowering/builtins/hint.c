@@ -12,22 +12,6 @@
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
-/* GNU x86 PAUSE is a hint with a compiler memory barrier, not a hardware
- * fence. Reuse the operand-free asm anchor for both x86 emitters. */
-static void lower_x86_pause(ZeroCCCompiler *c, const ZeroCCASTNode *call) {
-    if (c->tgt.isa != ISA_X86_64 || call->right != AST_NULL) {
-        diag_report_error_at_token(c, "__builtin_ia32_pause requires x86-64 and no arguments");
-        c->diag.had_error = 1;
-        return;
-    }
-    static const char instruction[] = "pause";
-    ir_emit(c, (Instr){.op = OP_ASM, .temp_dest = 0,
-                       .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                       .cond = 1, /* memory clobber */
-                       .flags_out = 0xFF, .flags_in = 0xFF,
-                       .imm64 = (int64_t)(intptr_t)instruction});
-}
-
 /* Builtin lowering (expect, prefetch, shuffle, unreachable, trap): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
@@ -35,13 +19,6 @@ bool zc_lower_builtin_hint(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     (void)callee_is_ident;
     (void)callee;
     (void)name;
-
-    if (callee_is_ident && callee->s.str && strcmp(callee->s.str, "__builtin_ia32_pause") == 0) {
-        lower_x86_pause(c, node);
-        c->expr.is_float = 0;
-        *out_temp = VREG_0;
-        return true;
-    }
 
         /* __builtin_expect(cond, val) is a branch-hint builtin: it
          * evaluates to `cond` (the hint is ignored by ZeroCC's codegen).

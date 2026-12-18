@@ -59,15 +59,8 @@ typedef struct {
 
 typedef struct {
     char *paths[ZERO_CC_MAX_INCLUDE_PATHS];
-    bool system[ZERO_CC_MAX_INCLUDE_PATHS];
     size_t count;
 } ZeroCCIncludeDirs;
-
-typedef enum {
-    ZC_DEPS_NONE,
-    ZC_DEPS_USER, /* -MMD */
-    ZC_DEPS_ALL   /* -MD */
-} ZCDependencyMode;
 
 typedef struct {
     ZeroCCMacro *macros;
@@ -100,16 +93,6 @@ typedef struct {
      * line start in the argument text is a plain token (e.g. k(#),
      * k(#undef k) - c-torture compile/921227-1), NOT a directive. */
     int arg_expand_depth;
-    /* Sprint 781 (nginx siginfo si_pid): macro indices expanded while
-     * pre-expanding arguments. A self-referential residue in the
-     * expanded argument (si_pid -> __si_fields...si_pid) is blue
-     * during argument expansion but the text-based rescan of the
-     * substituted body would re-expand it; such residues are marked
-     * with a \x01 sentinel in the argument text and emitted literal
-     * (sentinel preserved while still inside argument expansion,
-     * stripped on final emission). */
-    int arg_expanded[128];
-    int arg_expanded_count;
     char *once_files[ONCE_FILES_MAX];
     size_t once_file_count;
 
@@ -144,9 +127,7 @@ typedef struct {
         int disabled_warning_count_stack[16];
     } diagnostic_state;
 
-    /* Dependency tracking for -MD/-MMD/-MF/-MT (Toolchain T0) */
-    ZCDependencyMode dep_mode;
-    bool dep_system_header;  /* Current include chain passes through a system header */
+    /* Dependency tracking for -MMD/-MF/-MT (Toolchain T0) */
     char **dep_files;         /* Array of included file paths */
     size_t dep_file_count;    /* Number of included files */
     size_t dep_file_capacity; /* Capacity of dep_files array */

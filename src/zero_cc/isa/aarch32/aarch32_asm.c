@@ -422,36 +422,56 @@ static void aarch32_emit_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *ou
     (void)c;
     fprintf(out, "\tcmp\t%s, %s\n", aarch32_get_hw_reg_name(src1), aarch32_get_hw_reg_name(src2));
 }
-static const char *aarch32_emit_64_cmp_flags_asm(ZeroCCCompiler *c, int cond, FILE *out) {
+static void aarch32_emit_64_pred_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {
     int alo = c->lowering.cmp64_s1_lo, ahi = c->lowering.cmp64_s1_hi;
     int blo = c->lowering.cmp64_s2_lo, bhi = c->lowering.cmp64_s2_hi;
-    static const char *const cc[] = {"eq", "ne", "cc", "ls", "hi", "cs"};
-    if (cond >= 4 && cond <= 9) {
+
+    if (cond == 4) { /* CC_EQ */
         fprintf(out, "\tcmp\t%s, %s\n", aarch32_get_hw_reg_name(ahi), aarch32_get_hw_reg_name(bhi));
         if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
         fprintf(out, "\tcmpeq\t%s, %s\n", aarch32_get_hw_reg_name(alo), aarch32_get_hw_reg_name(blo));
-        return cc[cond - 4];
+        fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
+        if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
+        fprintf(out, "\tmoveq\t%s, #1\n", aarch32_get_hw_reg_name(dst));
+        return;
     }
-    if (cond == 1 || cond == 2) {
-        int lo = alo, hi = ahi;
-        alo = blo; ahi = bhi; blo = lo; bhi = hi;
+    if (cond == 5) { /* CC_NE */
+        fprintf(out, "\tcmp\t%s, %s\n", aarch32_get_hw_reg_name(ahi), aarch32_get_hw_reg_name(bhi));
+        if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
+        fprintf(out, "\tcmpeq\t%s, %s\n", aarch32_get_hw_reg_name(alo), aarch32_get_hw_reg_name(blo));
+        fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
+        if (c->tgt.is_thumb) fprintf(out, "\tit\tne\n");
+        fprintf(out, "\tmovne\t%s, #1\n", aarch32_get_hw_reg_name(dst));
+        return;
     }
-    fprintf(out, "\tsubs\tr12, %s, %s\n", aarch32_get_hw_reg_name(alo), aarch32_get_hw_reg_name(blo));
-    fprintf(out, "\tsbcs\tr12, %s, %s\n", aarch32_get_hw_reg_name(ahi), aarch32_get_hw_reg_name(bhi));
-    return (cond == 1 || cond == 3) ? "ge" : "lt";
-}
-
-void aarch32_emit_pair_jcond_asm(ZeroCCCompiler *c, int cond, const char *label, FILE *out) {
-    c->lowering.cmp_is_64 = 0;
-    const char *cc = aarch32_emit_64_cmp_flags_asm(c, cond, out);
-    fprintf(out, "\tb%s\t%s\n", cc, label);
-}
-
-static void aarch32_emit_64_pred_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {
-    const char *cc = aarch32_emit_64_cmp_flags_asm(c, cond, out);
+    if (cond >= 6 && cond <= 9) { /* Unsigned */
+        fprintf(out, "\tcmp\t%s, %s\n", aarch32_get_hw_reg_name(ahi), aarch32_get_hw_reg_name(bhi));
+        if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
+        fprintf(out, "\tcmpeq\t%s, %s\n", aarch32_get_hw_reg_name(alo), aarch32_get_hw_reg_name(blo));
+        fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
+        const char *cc_str = (cond == 6) ? "cc" : (cond == 7) ? "ls" : (cond == 8) ? "hi" : "cs";
+        if (c->tgt.is_thumb) fprintf(out, "\tit\t%s\n", cc_str);
+        fprintf(out, "\tmov%s\t%s, #1\n", cc_str, aarch32_get_hw_reg_name(dst));
+        return;
+    }
+    int s_alo = alo, s_ahi = ahi, s_blo = blo, s_bhi = bhi;
+    const char *check_cc = "lt";
+    if (cond == 0) {
+        check_cc = "lt";
+    } else if (cond == 3) {
+        check_cc = "ge";
+    } else if (cond == 2) {
+        s_alo = blo; s_ahi = bhi; s_blo = alo; s_bhi = ahi;
+        check_cc = "lt";
+    } else if (cond == 1) {
+        s_alo = blo; s_ahi = bhi; s_blo = alo; s_bhi = ahi;
+        check_cc = "ge";
+    }
+    fprintf(out, "\tsubs\tr12, %s, %s\n", aarch32_get_hw_reg_name(s_alo), aarch32_get_hw_reg_name(s_blo));
+    fprintf(out, "\tsbcs\tr12, %s, %s\n", aarch32_get_hw_reg_name(s_ahi), aarch32_get_hw_reg_name(s_bhi));
     fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
-    if (c->tgt.is_thumb) fprintf(out, "\tit\t%s\n", cc);
-    fprintf(out, "\tmov%s\t%s, #1\n", cc, aarch32_get_hw_reg_name(dst));
+    if (c->tgt.is_thumb) fprintf(out, "\tit\t%s\n", check_cc);
+    fprintf(out, "\tmov%s\t%s, #1\n", check_cc, aarch32_get_hw_reg_name(dst));
 }
 
 static void aarch32_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {

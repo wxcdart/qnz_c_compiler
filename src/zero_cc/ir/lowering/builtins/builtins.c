@@ -172,7 +172,7 @@ bool zc_arg_is_f128(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (!zc_f128_active(c) || ref == AST_NULL) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     TypeInfo *ti = n ? ast_node_get_typeinfo(c, n) : NULL;
-    return zc_ti_is_quad(c, ti);
+    return ti && ti->is_float128;
 }
 
 bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
@@ -207,8 +207,7 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 ZeroCCASTNode *cx_node = zero_cc_ast_get(arena, node->right);
                 size_t esz = 8, result_esz = 8;
                 bool is_elem_fp = true, is_elem_u = false, cx_known = false;
-                int elem_half = 0;
-                zc_cx_elem_info(c, cx_node, node, name, &esz, &result_esz, &is_elem_fp, &is_elem_u, &cx_known, &elem_half);
+                zc_cx_elem_info(c, cx_node, node, name, &esz, &result_esz, &is_elem_fp, &is_elem_u, &cx_known);
                 if (!has_prefix && !cx_known) return false; /* not complex: ordinary call */
                 int addr = lower_expr(c, arena, node->right);
                 if (cx_kind != 1) {
@@ -223,7 +222,8 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                         ir_emit_add(c, base, addr, off);
                     }
                     if (is_elem_fp) {
-                        res = zc_cx_load_fp_part(c, base, esz, elem_half);
+                        if (esz == 4) ir_emit_vloadss(c, (uint32_t)res, (uint32_t)base);
+                        else ir_emit_vloadsd(c, (uint32_t)res, (uint32_t)base);
                         c->expr.is_float = 1;
                     } else {
                         if (esz == 1) ir_emit_load_byte(c, res, base);
@@ -247,8 +247,13 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 int la = zc_alloc_temp(c);
                 ir_emit_add(c, la, addr, off);
                 if (is_elem_fp) {
-                    rh = zc_cx_load_fp_part(c, addr, esz, elem_half);
-                    li = zc_cx_load_fp_part(c, la, esz, elem_half);
+                    if (esz == 4) {
+                        ir_emit_vloadss(c, (uint32_t)rh, (uint32_t)addr);
+                        ir_emit_vloadss(c, (uint32_t)li, (uint32_t)la);
+                    } else {
+                        ir_emit_vloadsd(c, (uint32_t)rh, (uint32_t)addr);
+                        ir_emit_vloadsd(c, (uint32_t)li, (uint32_t)la);
+                    }
                 } else {
                     if (esz == 1) {
                         ir_emit_load_byte(c, rh, addr);
@@ -286,10 +291,13 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int res_a2 = zc_alloc_temp(c);
             ir_emit_add(c, res_a2, res_addr, off_m);
             if (is_elem_fp) {
-                zc_cx_store_fp_part(c, res_addr, rh, result_esz,
-                                    result_esz == esz ? elem_half : 0);
-                zc_cx_store_fp_part(c, res_a2, neg_li, result_esz,
-                                    result_esz == esz ? elem_half : 0);
+                if (result_esz == 4) {
+                    ir_emit_vstoress(c, (uint32_t)res_addr, (uint32_t)rh);
+                    ir_emit_vstoress(c, (uint32_t)res_a2, (uint32_t)neg_li);
+                } else {
+                    ir_emit_vstoresd(c, (uint32_t)res_addr, (uint32_t)rh);
+                    ir_emit_vstoresd(c, (uint32_t)res_a2, (uint32_t)neg_li);
+                }
             } else {
                 if (esz == 1) {
                     ir_emit_store_byte(c, rh, res_addr);

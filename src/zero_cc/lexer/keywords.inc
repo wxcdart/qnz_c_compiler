@@ -9,7 +9,6 @@ typedef struct {
 
 static const KeywordEntry keyword_table[] = {
     {"auto",           TK_AUTO},
-    {"__auto_type",    TK_GNU_AUTO_TYPE},
     {"break",          TK_BREAK},
     {"case",           TK_CASE},
     {"char",           TK_CHAR},

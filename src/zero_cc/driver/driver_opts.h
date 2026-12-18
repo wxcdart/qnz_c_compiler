@@ -7,7 +7,6 @@
 #include <stdbool.h>
 
 #include "zero_cc/types/types.h"
-#include "zero_cc/core/compiler_state.h"
 
 #define VERSION "0.1.0-dev"
 #define ZERO_CC_MAX_INPUTS 512
@@ -19,7 +18,6 @@ typedef struct {
     int emit_object;      /* -c */
     int emit_asm;         /* -S */
     int emit_preproc;     /* -E */
-    bool dump_macros;    /* -E -dM: final macro definitions, not C text */
     int emit_zir;         /* --emit-zir: canonicalize .zir input */
     int run_mode;         /* --run */
     int verbose;          /* -v */
@@ -27,8 +25,7 @@ typedef struct {
     int dwarf_version;    /* 4 (default) or 5 (-gdwarf-5) */
     int opt_level;        /* 0-3 for -O0 to -O3 */
     int omit_frame_pointer; /* -1 = default (omit at -O1+), 0 = keep, 1 = omit */
-    char *include_dirs[32]; /* -I/-isystem and sysroot search paths */
-    bool include_is_system[32];
+    char *include_dirs[32]; /* -I directories (Sprint 41: real search paths) */
     int include_count;
     char *macro_opts[128];   /* -D/-U macro arguments, in command-line order */
     char macro_opt_kind[128];/* 'D' or 'U' per macro_opts entry */
@@ -64,8 +61,7 @@ typedef struct {
     const char *lib_paths[32]; /* -L<dir> */
     int lib_path_count;
     const char *target_arch; /* --target */
-    ZCDependencyMode gen_deps; /* -MD or -MMD dependency file */
-    bool dep_source_target; /* -Wp,-MD without a driver dependency mode: source basename */
+    int gen_deps;           /* -MMD: generate dependency file */
     int emit_phony;         /* -MP: emit phony targets for each dependency */
     const char *dep_file;   /* -MF: dependency output file */
     const char *dep_target; /* -MT: target name in dependency file */
@@ -160,7 +156,6 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  -c              Compile to object file (.o) only\n");
     fprintf(stderr, "  -S              Emit assembly\n");
     fprintf(stderr, "  -E              Preprocess only, to stdout (or -o file)\n");
-    fprintf(stderr, "  -dM             With -E, list final macro definitions\n");
     fprintf(stderr, "  -O0             No optimization\n");
     fprintf(stderr, "  -O1             Basic optimization (default)\n");
     fprintf(stderr, "  -O2             Standard optimization\n");
@@ -201,9 +196,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  --sysroot=<dir> Same with an explicit sysroot (<dir>/<arch> or <dir>); also $ZC_SYSROOT\n");
     fprintf(stderr, "  --ar [options]  Archive tool (create/update static archive, e.g. --ar rcs lib.a obj...)\n");
     fprintf(stderr, "  --zerocc-link-pie  Static-PIE (ET_DYN, self-relocating _start) variant of --zerocc-link (x86-64)\n");
-    fprintf(stderr, "  -MD             Generate dependency file, including system headers\n");
-    fprintf(stderr, "  -Wp,-MD,FILE    Send dependency output to FILE via the preprocessor\n");
-    fprintf(stderr, "  -MMD            Generate dependency file, excluding system headers\n");
+    fprintf(stderr, "  -MMD            Generate dependency file\n");
     fprintf(stderr, "  -MP             Emit phony targets for each dependency\n");
     fprintf(stderr, "  -MF <file>      Write dependency output to <file>\n");
     fprintf(stderr, "  -MT <target>    Set target name in dependency file\n");
@@ -227,9 +220,8 @@ static void add_macro_opt(CompileOptions *opts, char kind, const char *name) {
     }
 }
 
-static void add_include_dir_opt(CompileOptions *opts, const char *dir, bool system) {
+static void add_include_dir_opt(CompileOptions *opts, const char *dir) {
     if (opts->include_count < 32) {
-        opts->include_is_system[opts->include_count] = system;
         opts->include_dirs[opts->include_count++] = strdup(dir);
     } else {
         fprintf(stderr, "zerocc: warning: more than 32 -I options; ignoring '%s'\n", dir);
@@ -241,7 +233,6 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
     opts->opt_level = 1; /* Default -O1 */
     opts->omit_frame_pointer = -1; /* Default: omit for fixed frames at -O1+ */
     opts->std_dialect = ZC_STD_GNU11; /* Default: gnu11 (C11 + GNU extensions) */
-    const char *wp_dep_file = NULL;
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -257,9 +248,6 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-E") == 0) {
             opts->emit_preproc = 1;
-        }
-        else if (strcmp(arg, "-dM") == 0) {
-            opts->dump_macros = true;
         }
         else if (strcmp(arg, "-run") == 0 || strcmp(arg, "--run") == 0) {
             opts->run_mode = 1;
@@ -721,19 +709,8 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             if (opts->undefined_sym_count < 32)
                 opts->undefined_syms[opts->undefined_sym_count++] = arg + 7;
         }
-        else if (strncmp(arg, "-Wp,-MD,", 8) == 0) {
-            if (!arg[8] || strchr(arg + 8, ',')) {
-                fprintf(stderr, "zerocc: error: -Wp,-MD requires one dependency file name\n");
-                return -1;
-            }
-            wp_dep_file = arg + 8;
-        }
-        else if (strcmp(arg, "-MD") == 0) {
-            /* GCC chooses user-only when both switches are present. */
-            if (opts->gen_deps != ZC_DEPS_USER) opts->gen_deps = ZC_DEPS_ALL;
-        }
         else if (strcmp(arg, "-MMD") == 0) {
-            opts->gen_deps = ZC_DEPS_USER;
+            opts->gen_deps = 1;
         }
         else if (strcmp(arg, "-MP") == 0) {
             opts->emit_phony = 1;
@@ -751,21 +728,22 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             opts->dep_target = arg + 3;
         }
         else if (strcmp(arg, "-I") == 0 && i + 1 < argc) {
-            add_include_dir_opt(opts, argv[++i], false);
+            add_include_dir_opt(opts, argv[++i]);
         }
         else if (strncmp(arg, "-I", 2) == 0 && arg[2]) {
-            add_include_dir_opt(opts, arg + 2, false);
+            add_include_dir_opt(opts, arg + 2);
         }
         else if (strcmp(arg, "-I") == 0) {
             fprintf(stderr, "zerocc: error: '-I' requires a directory argument\n");
             return 1;
         }
         else if (strcmp(arg, "-isystem") == 0 && i + 1 < argc) {
-            /* Preserve search order and diagnostics; mark dependency kind. */
-            add_include_dir_opt(opts, argv[++i], true);
+            /* zerocc does not yet distinguish system headers in diagnostics;
+             * -isystem behaves like -I. */
+            add_include_dir_opt(opts, argv[++i]);
         }
         else if (strncmp(arg, "-isystem", 8) == 0 && arg[8]) {
-            add_include_dir_opt(opts, arg + 8, true);
+            add_include_dir_opt(opts, arg + 8);
         }
         else if (strcmp(arg, "-D") == 0 && i + 1 < argc) {
             add_macro_opt(opts, 'D', argv[++i]);
@@ -964,20 +942,6 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             fprintf(stderr, "Unknown option: %s\n", arg);
             return -1;
         }
-    }
-
-    if (opts->dump_macros && !opts->emit_preproc) {
-        fprintf(stderr, "zerocc: error: -dM requires -E\n");
-        return -1;
-    }
-
-    if (wp_dep_file) {
-        /* GCC forwards these preprocessor options after its own dependency
-         * options. In the absence of -MD/-MMD, cpp derives the target from
-         * the source, regardless of the driver's -o. Explicit -MT wins. */
-        opts->dep_source_target = opts->gen_deps == ZC_DEPS_NONE;
-        opts->gen_deps = ZC_DEPS_ALL;
-        opts->dep_file = wp_dep_file;
     }
 
     if (opts->output_file) {

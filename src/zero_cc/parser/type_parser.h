@@ -55,7 +55,6 @@ bool zero_cc_tok_is_type_start(ZeroCCCompiler *c, size_t pos);
 
 static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_relational(ZeroCCCompiler *c, size_t *pos);
-static inline ZeroCCType zc_type_arithmetic_result(ZeroCCType a, ZeroCCType b);
 static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_multiplicative(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos);
@@ -265,7 +264,584 @@ static inline bool zero_cc_generic_select_span(ZeroCCCompiler *c, size_t *pos,
                                                size_t *out_sel_pos, size_t *out_end_pos);
 static inline ZeroCCType zc_type_from_function(const ZeroCCFunction *fn);
 
-#include "zero_cc/parser/type_walker.h"
+static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos)
+{
+    ZeroCCType left = zero_cc_type_of_relational(c, pos);
+    while (true) {
+        ZeroCCTokType op = c->lex.tokens[*pos].type;
+        if (op == TK_EQ || op == TK_NE) {
+            (*pos)++;
+            zero_cc_type_of_relational(c, pos);
+            left = zero_cc_type_int(); /* comparison yields int */
+        } else {
+            break;
+        }
+    }
+    /* C99 6.5.15: conditional expression in a type context
+     * (`sizeof ((c ? a : b).c)`).  Both operands must be compatible;
+     * the result type is that of the (struct/union) operands. */
+    if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_QUESTION) {
+        (*pos)++;
+        ZeroCCType t = zero_cc_type_of_equality(c, pos);
+        if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COLON) (*pos)++;
+        ZeroCCType f = zero_cc_type_of_equality(c, pos);
+        if ((t.tag == TYPE_STRUCT && f.tag == TYPE_STRUCT) ||
+            (t.tag == TYPE_UNION && f.tag == TYPE_UNION)) {
+            left = t;
+        } else if (t.tag == f.tag) {
+            left = t;
+        } else {
+            left = zero_cc_type_int();
+        }
+    }
+    return left;
+}
+
+static inline ZeroCCType zero_cc_type_of_relational(ZeroCCCompiler *c, size_t *pos)
+{
+    ZeroCCType left = zero_cc_type_of_additive(c, pos);
+    while (true) {
+        ZeroCCTokType op = c->lex.tokens[*pos].type;
+        if (op == TK_LT || op == TK_GT || op == TK_LE || op == TK_GE) {
+            (*pos)++;
+            zero_cc_type_of_additive(c, pos);
+            left = zero_cc_type_int();
+        } else {
+            break;
+        }
+    }
+    return left;
+}
+
+/* The unevaluated-expression walker needs the complex domain and
+ * component width, even though it never emits complex arithmetic. */
+static inline ZeroCCType zc_type_complex_arithmetic(ZeroCCType a, ZeroCCType b) {
+    const ZeroCCType *l = a.is_complex ? a.base : &a;
+    const ZeroCCType *r = b.is_complex ? b.base : &b;
+    if (!zero_cc_type_is_arithmetic(l) || !zero_cc_type_is_arithmetic(r)) return zero_cc_type_int();
+    ZeroCCType elem;
+    if (l->tag == TYPE_DOUBLE || r->tag == TYPE_DOUBLE) elem = zero_cc_type_double();
+    else if (l->tag == TYPE_FLOAT || r->tag == TYPE_FLOAT) elem = zero_cc_type_float();
+    else if (l->size != r->size) elem = l->size > r->size ? *l : *r;
+    else elem = zero_cc_type_is_unsigned(l) ? *l : *r;
+    return zero_cc_type_complex(&elem);
+}
+
+static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos)
+{
+    ZeroCCType left = zero_cc_type_of_multiplicative(c, pos);
+    while (true) {
+        ZeroCCTokType op = c->lex.tokens[*pos].type;
+        if (op == TK_PLUS || op == TK_MINUS) {
+            (*pos)++;
+            ZeroCCType right = zero_cc_type_of_multiplicative(c, pos);
+            /* Pointer arithmetic: if left is ptr and right is int, result is ptr */
+            if (left.is_complex || right.is_complex) {
+                left = zc_type_complex_arithmetic(left, right);
+            } else if (left.tag == TYPE_PTR && (right.tag == TYPE_INT32 || right.tag == TYPE_INT64 ||
+                right.tag == TYPE_UINT32 || right.tag == TYPE_UINT64)) {
+                /* result is same pointer type */
+            } else {
+                left = zero_cc_type_int();
+            }
+        } else {
+            break;
+        }
+    }
+    return left;
+}
+
+static inline ZeroCCType zero_cc_type_of_multiplicative(ZeroCCCompiler *c, size_t *pos)
+{
+    ZeroCCType left = zero_cc_type_of_unary(c, pos);
+    while (true) {
+        ZeroCCTokType op = c->lex.tokens[*pos].type;
+        if (op == TK_STAR || op == TK_SLASH || op == TK_PERCENT) {
+            (*pos)++;
+            ZeroCCType right = zero_cc_type_of_unary(c, pos);
+            left = op != TK_PERCENT && (left.is_complex || right.is_complex) ?
+                   zc_type_complex_arithmetic(left, right) : zero_cc_type_int();
+        } else {
+            break;
+        }
+    }
+    return left;
+}
+
+static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
+{
+    ZeroCCTokType t = c->lex.tokens[*pos].type;
+    /* GNU part operators bind at unary precedence without evaluation here. */
+    if (t == TK_IDENT) {
+        const char *name = c->lex.tokens[*pos].str_val;
+        if (strcmp(name, "__real__") == 0 || strcmp(name, "__real") == 0 ||
+            strcmp(name, "__imag__") == 0 || strcmp(name, "__imag") == 0) {
+            (*pos)++;
+            ZeroCCType operand = zero_cc_type_of_unary(c, pos);
+            if (operand.is_complex && operand.base) return *operand.base;
+            diag_report_error_at_token(c, "'%s' applied to a non-complex value", name);
+            return zero_cc_type_int();
+        }
+    }
+    if (t == TK_INC || t == TK_DEC || t == TK_PLUS || t == TK_MINUS || t == TK_TILDE) {
+        (*pos)++;
+        ZeroCCType operand = zero_cc_type_of_unary(c, pos);
+        /* C11 6.5.3.3: unary + - ~ apply the integer promotions, so
+         * sizeof(~(unsigned char)1) == sizeof(int); ++/-- keep the
+         * operand type. Vector/complex operands keep theirs. */
+        if (t != TK_INC && t != TK_DEC && !operand.is_complex &&
+            !zero_cc_type_is_vector(&operand) &&
+            (operand.tag == TYPE_BOOL || operand.tag == TYPE_INT8 ||
+             operand.tag == TYPE_UINT8 || operand.tag == TYPE_INT16 ||
+             operand.tag == TYPE_UINT16)) {
+            return zero_cc_type_int();
+        }
+        return operand;
+    }
+    if (t == TK_BANG) {
+        (*pos)++;
+        return zero_cc_type_int();
+    }
+    if (t == TK_SIZEOF) {
+        /* sizeof expression is size_t (uint64_t) */
+        eval_sizeof(c, pos);
+        return zero_cc_type_uint64();
+    }
+    if (t == TK_ALIGNOF) {
+        eval_alignof(c, pos);
+        return zero_cc_type_uint64();
+    }
+    if (t == TK_STAR) { /* dereference */
+        (*pos)++;
+        ZeroCCType operand = zero_cc_type_of_unary(c, pos);
+        if ((operand.tag == TYPE_PTR || operand.tag == TYPE_ARRAY) && operand.base) {
+            return *operand.base;
+        }
+        return operand;
+    }
+    if (t == TK_AMP) { /* address-of */
+        (*pos)++;
+        if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_IDENT) {
+            const char *aname = c->lex.tokens[*pos].str_val;
+            if (!zero_cc_find_local(c, aname) && !find_global_var(c, aname) &&
+                !zero_cc_find_tls(c, aname)) {
+                ZeroCCFunction *fn = zero_cc_find_function(c, aname);
+                if (fn) {
+                    (*pos)++;
+                    return zc_type_from_function(fn);
+                }
+            }
+        }
+        ZeroCCType operand = zero_cc_type_of_unary(c, pos);
+        return zero_cc_type_ptr(&operand);
+    }
+    return zero_cc_type_of_primary(c, pos);
+}
+
+static inline ZeroCCType zc_type_integer_literal(ZeroCCCompiler *c, uint8_t suf, int64_t v) {
+    bool uns = (suf & 1) != 0;
+    ZeroCCType elem;
+    if (suf & (16 | 4)) elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
+    else if (suf & 2) {
+        if (zc_target_is_32bit(c)) elem = uns ? zero_cc_type_uint32() : zero_cc_type_int();
+        else elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
+    } else if (uns) elem = v > (int64_t)0xFFFFFFFF ? zero_cc_type_uint64() : zero_cc_type_uint32();
+    else if (v < 0) elem = zero_cc_type_uint64(); /* wrapped 64-bit hex literal */
+    else if (v > (int64_t)0xFFFFFFFF) elem = zero_cc_type_int64();
+    else if (v > INT32_MAX) elem = zero_cc_type_uint32();
+    else elem = zero_cc_type_int();
+    return elem;
+}
+
+/* Consume one unevaluated subscript after a known array/pointer operand. */
+static inline ZeroCCType zc_type_of_subscript(ZeroCCCompiler *c, size_t *pos, ZeroCCType ty) {
+    (*pos)++; /* '[' */
+    zero_cc_type_of_equality(c, pos);
+    while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COMMA) {
+        (*pos)++;
+        zero_cc_type_of_equality(c, pos);
+    }
+    if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
+    if ((ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR) && ty.base) return *ty.base;
+    return ty;
+}
+
+/* Locals and globals have the same suffix grammar in the type walker. */
+static inline ZeroCCType zc_type_symbol_postfix(ZeroCCCompiler *c, size_t *pos, ZeroCCType ty) {
+    while (true) {
+        ZeroCCTokType mt = c->lex.tokens[*pos].type;
+        if (mt == TK_INC || mt == TK_DEC) {
+            (*pos)++;
+            continue;
+        }
+        if (mt == TK_DOT || mt == TK_ARROW) {
+            (*pos)++;
+            if (c->lex.tokens[*pos].type == TK_IDENT) {
+                const char *mem_name = c->lex.tokens[*pos].str_val;
+                (*pos)++;
+                ty = zero_cc_type_find_member(c, ty, mem_name);
+            }
+            continue;
+        }
+        if (mt == TK_LBRACKET) { /* array indexing */
+            (*pos)++;
+            zero_cc_type_of_equality(c, pos); /* consume index */
+            if (c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
+            if (ty.tag == TYPE_ARRAY && ty.base) {
+                ty = *ty.base;
+            } else if (ty.tag == TYPE_PTR && ty.base) {
+                ty = *ty.base;
+            }
+            continue;
+        }
+        break;
+    }
+    return ty;
+}
+
+static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
+{
+    ZeroCCTokType t = c->lex.tokens[*pos].type;
+    if (t == TK_NUM) {
+        /* C99 6.4.4.1p6: the suffix (bit0=u, bit1=l, bit2=ll) fixes the
+         * literal's type and an unsuffixed constant takes the first type in
+         * which its value fits, so sizeof(0x12345678ABCDEF0LLU) is 8, not
+         * sizeof(int). */
+        uint8_t suf = c->lex.tokens[*pos].int_suffix;
+        int64_t v = c->lex.tokens[*pos].num_val;
+        (*pos)++;
+        ZeroCCType elem = zc_type_integer_literal(c, suf, v);
+        return suf & 8 ? zero_cc_type_complex(&elem) : elem;
+    }
+    if (t == TK_FLOAT) {
+        uint8_t suf = c->lex.tokens[*pos].int_suffix;
+        uint8_t dw = c->lex.tokens[*pos].dec_width;
+        (*pos)++;
+        if (dw == 32) return zero_cc_type_decimal32();
+        if (dw == 64) return zero_cc_type_decimal64();
+        if (dw == 128) return zero_cc_type_decimal128();
+        if (suf & 8) {
+            ZeroCCType elem = (suf & 1) ? zero_cc_type_float() : zero_cc_type_double();
+            return zero_cc_type_complex(&elem);
+        }
+        if (suf & 4) return zero_cc_type_bf16();
+        if (suf & 16) return zero_cc_type_half();
+        if (suf == 1) return zero_cc_type_float();
+        /* Q/q suffix (bit 5) or _Float128 width suffix (bit 7) -> __float128 */
+        if (suf & 32) return zero_cc_type_float128();
+        if (suf & 128) return zero_cc_type_float128();
+        return zero_cc_type_double();
+    }
+    if (t == TK_CHAR_LIT) {
+        (*pos)++;
+        return zero_cc_type_int();
+    }
+    if (t == TK_TRUE || t == TK_FALSE) {
+        (*pos)++;
+        return zero_cc_type_bool(); /* _Bool */
+    }
+    if (t == TK_NULLPTR) {
+        (*pos)++;
+        return zero_cc_type_nullptr();
+    }
+    if (t == TK_STRING) {
+        bool is_wide = c->lex.tokens[*pos].is_wide;
+        size_t slen = zero_cc_token_str_len(&c->lex.tokens[*pos]);
+        (*pos)++;
+        ZeroCCType ty;
+        if (is_wide) {
+            ZeroCCType elem = zero_cc_type_int();
+            size_t num_elems = (slen / 4) + 1;
+            ty = zero_cc_type_array(&elem, (ssize_t)num_elems);
+        } else {
+            size_t len = slen + 1;
+            ZeroCCType elem = zero_cc_type_plain_char(c);
+            ty = zero_cc_type_array(&elem, (ssize_t)len);
+        }
+        /* Postfix subscripts on a string literal (`""[__x]` - the glibc
+         * ctype.h element-size idiom; c-torture compile/split-path-5):
+         * consume the index chain and peel to the element type, exactly
+         * like the identifier-primary postfix loop. */
+        while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACKET) {
+            (*pos)++;
+            zero_cc_type_of_equality(c, pos); /* consume index */
+            if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
+            if (ty.tag == TYPE_ARRAY && ty.base) {
+                ty = *ty.base;
+            }
+        }
+        return ty;
+    }
+    /* Type keywords as primary (for sizeof(type)/_Alignof(type)) */
+    if (t == TK_STRUCT || t == TK_UNION) {
+        return zc_parse_struct_or_union_spec(c, pos, t);
+    } else if (t == TK_ENUM) {
+        return zc_parse_enum_spec(c, pos);
+    }
+    if (t == TK_GENERIC) {
+        size_t sel_pos = 0, end_pos = 0;
+        if (zero_cc_generic_select_span(c, pos, &sel_pos, &end_pos)) {
+            ZeroCCType gty = zero_cc_type_of_equality(c, &sel_pos);
+            *pos = end_pos;
+            return gty;
+        }
+        return zero_cc_type_int();
+    }
+    if (t == TK_INT) { (*pos)++; return zero_cc_type_int(); }
+    if (t == TK_CHAR) { (*pos)++; return zero_cc_type_plain_char(c); }
+    if (t == TK_VOID) { (*pos)++; return zero_cc_type_void(); }
+    if (t == TK_FLOAT_KW) { (*pos)++; return zero_cc_type_float(); }
+    if (t == TK_DOUBLE_KW) { (*pos)++; return zero_cc_type_double(); }
+    if (t == TK_BOOL_KW) { (*pos)++; return zero_cc_type_bool(); }
+    if (t == TK_TYPEOF || t == TK_TYPEOF_UNQUAL) {
+        return zero_cc_parse_type_name_at_pos(c, pos);
+    }
+    if (t == TK_SHORT || t == TK_LONG || t == TK_SIGNED || t == TK_UNSIGNED) {
+        /* Multi-word types (long long, unsigned long, signed short, ...) */
+        return zero_cc_parse_type_name_at_pos(c, pos);
+    }
+    if (t == TK_ATOMIC) { (*pos)++; if (c->lex.tokens[*pos].type == TK_LPAREN) { (*pos)++; } ZeroCCType ty = zero_cc_type_of_primary(c, pos); if (c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++; ty.is_atomic = true; return ty; }
+    if (t == TK_LPAREN) {
+        (*pos)++;
+        /* Could be cast, compound literal, or parenthesized expression */
+        if (*pos < c->lex.token_count && zero_cc_tok_is_type_start(c, *pos)) {
+            /* Cast: (type) expr, or Compound Literal: (type){ ... } */
+            ZeroCCType cast_ty = zero_cc_parse_type_name_at_pos(c, pos);
+            if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
+            if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACE) {
+                int bdepth = 1;
+                (*pos)++;
+                while (*pos < c->lex.token_count && bdepth > 0) {
+                    if (c->lex.tokens[*pos].type == TK_LBRACE) bdepth++;
+                    else if (c->lex.tokens[*pos].type == TK_RBRACE) bdepth--;
+                    (*pos)++;
+                }
+                while (*pos < c->lex.token_count) {
+                    ZeroCCTokType pt = c->lex.tokens[*pos].type;
+                    if (pt == TK_DOT || pt == TK_ARROW) {
+                        (*pos)++;
+                        if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_IDENT) {
+                            const char *mem_name = c->lex.tokens[*pos].str_val;
+                            (*pos)++;
+                            cast_ty = zero_cc_type_find_member(c, cast_ty, mem_name);
+                        }
+                        continue;
+                    }
+                    if (pt == TK_LBRACKET) {
+                        (*pos)++;
+                        zero_cc_type_of_equality(c, pos);
+                        if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
+                        if ((cast_ty.tag == TYPE_ARRAY || cast_ty.tag == TYPE_PTR) && cast_ty.base) {
+                            cast_ty = *cast_ty.base;
+                        }
+                        continue;
+                    }
+                    break;
+                }
+            } else {
+                ZeroCCType expr_ty = zero_cc_type_of_unary(c, pos);
+                (void)expr_ty; /* ignore - cast result is cast_ty */
+            }
+            return cast_ty;
+        }
+        /* Parenthesized expression: a comma keeps its last operand's type. */
+        ZeroCCType ty = zero_cc_type_of_equality(c, pos);
+        while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COMMA) {
+            (*pos)++;
+            ty = zero_cc_type_of_equality(c, pos);
+        }
+        if (c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
+        /* Grouping does not terminate a postfix operand: `(a)[i]`,
+         * `((c ? a : b).c)` or `(x)++` keep the suffix inside sizeof. */
+        while (*pos < c->lex.token_count) {
+            ZeroCCTokType pt = c->lex.tokens[*pos].type;
+            if (pt == TK_INC || pt == TK_DEC) { (*pos)++; continue; }
+            if (pt == TK_LBRACKET && (ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR)) {
+                ty = zc_type_of_subscript(c, pos, ty);
+                continue;
+            }
+            if (pt == TK_DOT || pt == TK_ARROW) {
+                (*pos)++;
+                if (c->lex.tokens[*pos].type == TK_IDENT) {
+                    const char *mem_name = c->lex.tokens[*pos].str_val;
+                    (*pos)++;
+                    ty = zero_cc_type_find_member(c, ty, mem_name);
+                }
+                continue;
+            }
+            break;
+        }
+        return ty;
+    }
+    if (t == TK_IDENT) {
+        const char *name = c->lex.tokens[*pos].str_val;
+        (*pos)++;
+        /* Check for function call: func(...) */
+        if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LPAREN) {
+            (*pos)++;
+            int pdepth = 1;
+            while (*pos < c->lex.token_count && pdepth > 0) {
+                if (c->lex.tokens[*pos].type == TK_LPAREN) pdepth++;
+                else if (c->lex.tokens[*pos].type == TK_RPAREN) pdepth--;
+                (*pos)++;
+            }
+            ZeroCCFunction *fn = zero_cc_find_function(c, name);
+            if (!fn) return zero_cc_type_int();
+            ZeroCCType ty = fn->return_type;
+            while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACKET &&
+                   (ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR)) {
+                ty = zc_type_of_subscript(c, pos, ty);
+            }
+            return ty;
+        }
+        ZeroCCSym *sym = zero_cc_find_local(c, name);
+        if (sym) return zc_type_symbol_postfix(c, pos, sym->type);
+        /* Check for thread-local variable */
+        void *tls = zero_cc_find_tls(c, name);
+        if (tls) {
+            /* Get type from TLS slots array */
+            for (size_t i = 0; i < c->thread_local_count; i++) {
+                if (strcmp(c->thread_locals[i].name, name) == 0) {
+                    ZeroCCType ty = c->thread_locals[i].type;
+                    /* Handle member access and postfix on TLS variable */
+                    while (true) {
+                        ZeroCCTokType mt = c->lex.tokens[*pos].type;
+                        if (mt == TK_INC || mt == TK_DEC) {
+                            (*pos)++;
+                            continue;
+                        }
+                        if (mt == TK_DOT || mt == TK_ARROW) {
+                            (*pos)++;
+                            if (c->lex.tokens[*pos].type == TK_IDENT) {
+                                const char *mem_name = c->lex.tokens[*pos].str_val;
+                                (*pos)++;
+                                ty = zero_cc_type_find_member(c, ty, mem_name);
+                            }
+                            continue;
+                        }
+                        if (mt == TK_LBRACKET) { /* array indexing */
+                            (*pos)++;
+                            zero_cc_type_of_equality(c, pos); /* consume index */
+                            if (c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
+                            if (ty.tag == TYPE_ARRAY && ty.base) {
+                                ty = *ty.base;
+                            } else if (ty.tag == TYPE_PTR && ty.base) {
+                                ty = *ty.base;
+                            }
+                            continue;
+                        }
+                        break;
+                    }
+                    return ty;
+                }
+            }
+        }
+        ZeroCCGlobalVar *gv = find_global_var(c, name);
+        if (gv) return zc_type_symbol_postfix(c, pos, gv->type);
+        /* Check for function: the operand decays to a function pointer
+         * (C99 6.3.2.1) - sizeof of a function name is the pointer size.
+         * Extern objects registered in the function table (is_object) carry
+         * the variable's type in return_type and may have postfix indexing
+         * or member access. */
+        ZeroCCFunction *fn = zero_cc_find_function(c, name);
+        if (fn) {
+            if (fn->is_object) {
+                ZeroCCType ty = fn->return_type;
+                while (true) {
+                    ZeroCCTokType mt = c->lex.tokens[*pos].type;
+                    if (mt == TK_INC || mt == TK_DEC) {
+                        (*pos)++;
+                        continue;
+                    }
+                    if (mt == TK_DOT || mt == TK_ARROW) {
+                        (*pos)++;
+                        if (c->lex.tokens[*pos].type == TK_IDENT) {
+                            const char *mem_name = c->lex.tokens[*pos].str_val;
+                            (*pos)++;
+                            ty = zero_cc_type_find_member(c, ty, mem_name);
+                        }
+                        continue;
+                    }
+                    if (mt == TK_LBRACKET) {
+                        (*pos)++;
+                        zero_cc_type_of_equality(c, pos);
+                        if (c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
+                        if (ty.tag == TYPE_ARRAY && ty.base) {
+                            ty = *ty.base;
+                        } else if (ty.tag == TYPE_PTR && ty.base) {
+                            ty = *ty.base;
+                        }
+                        continue;
+                    }
+                    break;
+                }
+                return ty;
+            }
+            return zc_type_from_function(fn);
+        }
+        /* Check for typedef/struct/enum */
+        ZeroCCType *tdef = zero_cc_find_typedef(c, name);
+        if (!tdef) tdef = zero_cc_find_struct(c, name);
+        if (!tdef) tdef = zero_cc_find_enum(c, name);
+        if (tdef) {
+            ZeroCCType ty = *tdef;
+            /* Handle member access on type name (e.g., S.x) */
+            while (c->lex.tokens[*pos].type == TK_DOT) {
+                (*pos)++;
+                if (c->lex.tokens[*pos].type == TK_IDENT) {
+                    const char *mem_name = c->lex.tokens[*pos].str_val;
+                    (*pos)++;
+                    ty = zero_cc_type_find_member(c, ty, mem_name);
+                }
+            }
+            return ty;
+        }
+        if (zero_cc_find_enum_const(c, name)) {
+            return zero_cc_type_int();
+        }
+        /* Unknown identifier */
+        diag_report_error_at_token(c, "unknown identifier '%s'", c->lex.tokens[*pos - 1].str_val);
+        ZeroCCType unknown_ty;
+        memset(&unknown_ty, 0, sizeof(unknown_ty));
+        return unknown_ty;
+    }
+    /* Should not reach here for valid constant expression */
+    diag_report_error_at_token(c, "invalid constant expression");
+    ZeroCCType unknown_ty;
+    memset(&unknown_ty, 0, sizeof(unknown_ty));
+    return unknown_ty;
+}
+
+static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, const char *member_name)
+{
+    (void)c;
+    if (base.tag == TYPE_PTR && base.base) {
+        base = *base.base;
+    }
+    if (!zero_cc_type_is_struct_or_union(&base)) {
+        return zero_cc_type_int();
+    }
+    const ZeroCCStructMember *m = zero_cc_type_find_member_info(&base, member_name);
+    if (m) {
+        if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base) {
+            return *m->base;
+        }
+        ZeroCCType member_ty;
+        memset(&member_ty, 0, sizeof(member_ty));
+        member_ty.tag = m->tag;
+        member_ty.size = m->size;
+        member_ty.align = m->align;
+        member_ty.base = m->base;
+        if (m->base && (m->base->tag == TYPE_STRUCT || m->base->tag == TYPE_UNION)) {
+            snprintf(member_ty.struct_name, sizeof(member_ty.struct_name), "%s", m->base->struct_name);
+        } else {
+            snprintf(member_ty.struct_name, sizeof(member_ty.struct_name), "%s", m->name);
+        }
+        return member_ty;
+    }
+    /* Member not found - return int */
+    return zero_cc_type_int();
+}
 
 /* C99 6.5.9: the basic type specifiers may appear in ANY order, so
  * `short int`, `short unsigned`, `unsigned short int`, `long unsigned`,
@@ -883,7 +1459,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
             if (zero_cc_tok_is_type_start(c, *pos)) {
                 ty = zero_cc_parse_type_name_at_pos(c, pos);
             } else {
-                ty = zero_cc_type_of_comma(c, pos);
+                ty = zero_cc_type_of_equality(c, pos);
             }
             if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RPAREN) {
                 (*pos)++;

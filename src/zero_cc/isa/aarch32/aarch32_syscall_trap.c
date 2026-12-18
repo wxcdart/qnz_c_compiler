@@ -543,23 +543,6 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     if (c->tgt.isa != ISA_AARCH32) return;
     size_t C = nf->nested_captured_count;
     size_t U = nf->param_count - C;
-    int entry_gpr_off = 4;
-    int entry_fp_off = 24;
-    int entry_st_off = 88;
-    /* Sprint 750: VFP-group signatures re-marshal at word level. */
-    ZeroCCTrampA32GroupPlan group_plan;
-    bool group = zero_cc_tramp_a32_group_build(nf, entry_gpr_off, entry_fp_off,
-                                               entry_st_off, &group_plan);
-    ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
-    int n = 0, copy_words = 0, entry_stack_n = 0, fin_stack_n = 0;
-    memset(u, 0, sizeof(u));
-    if (group) {
-        memcpy(u, group_plan.u, sizeof(u));
-        n = group_plan.n;
-        entry_stack_n = group_plan.entry_stack_n;
-        fin_stack_n = group_plan.fin_stack_n;
-        goto tramp_frame;
-    }
 
     /* ---- pass 1: entry geometry of USER call's units ---- */
     bool ue_isfp[ZERO_CC_TRAMP_MAX_UNITS];
@@ -585,10 +568,12 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
             ue_n++;
         }
     }
-    entry_stack_n = e_shared;
+    int entry_stack_n = e_shared;
 
     /* ---- pass 2: final unit list (captures first, then user params) ---- */
-    int gpr_run = 0, fp_run = 0, decl_stack_run = 0;
+    ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
+    int n = 0, gpr_run = 0, fp_run = 0, decl_stack_run = 0;
+    int copy_words = 0;
 
     for (size_t ci = 0; ci < C; ci++) {
         if (nf->nested_capture_byref[ci]) {
@@ -637,6 +622,10 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
             n++;
         }
     }
+    int entry_gpr_off = 4;
+    int entry_fp_off = 24;
+    int entry_st_off = 88;
+
     int j = 0;
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
@@ -667,14 +656,13 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
             j++;
         }
     }
-    fin_stack_n = decl_stack_run;
+    int fin_stack_n = decl_stack_run;
 
-tramp_frame:;
     size_t D = 88 + 4 * (size_t)entry_stack_n + 4 * (size_t)copy_words;
     int stack_bytes = 0;
     for (int i = 0; i < n; i++) {
         if (u[i].fin_stack >= 0)
-            stack_bytes += u[i].word ? 4 : u[i].is_fp ? 8 : 4;
+            stack_bytes += u[i].is_fp ? 8 : 4;
     }
     int stack_pad = ((stack_bytes + 7) & ~7) - stack_bytes;
     D += (size_t)stack_pad;
@@ -736,11 +724,7 @@ tramp_frame:;
     for (int i = 0; i < n; i++) {
         ZeroCCTrampUnit *a = &u[i];
         if (a->fin_slot < 0) continue;
-        if (a->word && a->is_fp) {
-            /* S-lane destination (64+lane selects VLDR.32). */
-            if (a->src == 0) aarch32_emit_load_fp(c, 64 + a->fin_slot, 14, a->src_off);
-            else aarch32_emit_load_fp(c, 64 + a->fin_slot, 11, -a->src_off);
-        } else if (a->is_fp) {
+        if (a->is_fp) {
             int dst = a->fin_slot;
             switch (a->src) {
             case 0:
@@ -759,7 +743,6 @@ tramp_frame:;
                 aarch32_emit_load(c, dst, 14, a->src_off);
                 break;
             case 1:
-            case 2:
             case 3:
                 aarch32_emit_load(c, dst, 11, -a->src_off);
                 break;
@@ -776,13 +759,7 @@ tramp_frame:;
         for (int i = 0; i < n; i++) {
             ZeroCCTrampUnit *a = &u[i];
             if (a->fin_stack != idx) continue;
-            if (a->word) {
-                if (a->src == 6) aarch32_emit_mov_imm(c, 12, 0);
-                else if (a->src == 0) aarch32_emit_load(c, 12, 14, a->src_off);
-                else aarch32_emit_load(c, 12, 11, -a->src_off);
-                arm32_emit_u32(c, 0xE24DD004u); /* SUB sp, sp, #4 */
-                arm32_emit_u32(c, 0xE58DC000u); /* STR r12, [sp, #0] */
-            } else if (a->is_fp) {
+            if (a->is_fp) {
                 switch (a->src) {
                 case 0:
                     aarch32_emit_load_fp(c, 7, 14, a->src_off);

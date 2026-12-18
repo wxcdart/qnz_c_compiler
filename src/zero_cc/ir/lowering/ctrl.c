@@ -21,9 +21,8 @@
 int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_temp) {
     const TypeInfo *cbase = cond_ti->details.array.base;
     size_t esz = cbase ? type_size(cbase) : 8;
-    int half = zc_cx_elem_half_ti(cbase);
-    bool is_fp = cbase ? zc_cx_elem_fp_ti(cbase) : true;
-    if (is_fp && half == 0 && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
+    bool is_fp = cbase ? type_is_floating(cbase) : true;
+    if (is_fp && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
     if (!is_fp && esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 4;
     zc_reject_wide_complex_op32(c, is_fp, esz);
     int rh = zc_alloc_temp(c);
@@ -41,8 +40,13 @@ int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_
         c->expr.is_64 = 0;
         return res;
     }
-    rh = zc_cx_load_fp_part(c, cond_temp, esz, half);
-    li = zc_cx_load_fp_part(c, a2, esz, half);
+    if (esz == 4) {
+        ir_emit_vloadss(c, rh, (uint32_t)cond_temp);
+        ir_emit_vloadss(c, li, (uint32_t)a2);
+    } else {
+        ir_emit_vloadsd(c, rh, (uint32_t)cond_temp);
+        ir_emit_vloadsd(c, li, (uint32_t)a2);
+    }
     int zf = zc_alloc_temp(c);
     ir_emit_fmov_imm(c, (uint32_t)zf, (int64_t)zc_rodata_double_offset(c, 0.0));
     int cr = zc_alloc_temp(c);
@@ -65,18 +69,18 @@ int zc_complex_to_scalar(ZeroCCCompiler *c, int addr, const TypeInfo *src_ti,
         /* For integer complex, the truth helper returns the OR of the
          * components. A C _Bool value must be exactly 0 or 1. */
         const TypeInfo *elem = src_ti->details.array.base;
-        if (elem && !zc_cx_elem_fp_ti(elem)) lower_bool_normalize(c, truth);
+        if (elem && !type_is_floating(elem)) lower_bool_normalize(c, truth);
         return truth;
     }
     const TypeInfo *cbase = src_ti ? src_ti->details.array.base : NULL;
     size_t esz = cbase ? type_size(cbase) : 8;
-    int half = zc_cx_elem_half_ti(cbase);
-    bool is_fp = cbase ? zc_cx_elem_fp_ti(cbase) : true;
+    bool is_fp = cbase ? type_is_floating(cbase) : true;
     if (!is_fp && esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 4;
     zc_reject_wide_complex_op32(c, is_fp, esz);
     int rh = zc_alloc_temp(c);
     if (is_fp) {
-        rh = zc_cx_load_fp_part(c, addr, esz, half);
+        if (esz == 4) ir_emit_vloadss(c, rh, (uint32_t)addr);
+        else ir_emit_vloadsd(c, rh, (uint32_t)addr);
     } else {
         if (esz == 1) ir_emit_load_byte(c, rh, addr);
         else if (esz == 2) ir_emit_load_16(c, rh, addr);
@@ -211,7 +215,7 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
 static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr_ref) {
     TypeInfo *cond_ti = (expr_ref != AST_NULL) ? ast_node_get_typeinfo(c, zero_cc_ast_get(arena, expr_ref)) : NULL;
     int cond_temp = lower_expr(c, arena, expr_ref);
-    if (zc_ti_is_quad(c, cond_ti)) {
+    if (cond_ti && cond_ti->is_float128 && zc_f128_active(c)) {
         /* __float128 condition (quad model): the lowered value is an
          * address-form object; truth is the exact nonzero test. */
         int b = zc_emit_f128_to_bool(c, cond_temp);
@@ -553,37 +557,4 @@ void lower_stmt_goto(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
 
     uint16_t lbl = get_or_create_user_ir_label(c, node->s.str);
     ir_emit_jmp(c, lbl);
-}
-
-/* Sprint 753: load/store one floating _Complex part. Parts run in the
- * double model; a 2-byte _Float16/__bf16 part converts through its
- * bits, a 4-byte float part widens/narrows, wider parts are doubles
- * (long double keeps its 16-byte stride slot). */
-int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
-    int r = zc_alloc_temp(c);
-    if (esz == 2 && half_kind != 0) {
-        int bits = zc_alloc_temp(c);
-        ir_emit_load_16(c, bits, addr);
-        if (half_kind == 1) zc_emit_cvth2d(c, (uint32_t)r, (uint32_t)bits);
-        else zc_emit_cvtbf2d(c, (uint32_t)r, (uint32_t)bits);
-    } else if (esz == 4) {
-        ir_emit_vloadss(c, (uint32_t)r, (uint32_t)addr);
-    } else {
-        ir_emit_vloadsd(c, (uint32_t)r, (uint32_t)addr);
-    }
-    return r;
-}
-
-void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
-                         int half_kind) {
-    if (esz == 2 && half_kind != 0) {
-        int bits = zc_alloc_temp(c);
-        if (half_kind == 1) zc_emit_cvtd2h(c, (uint32_t)bits, (uint32_t)val);
-        else zc_emit_cvtd2bf(c, (uint32_t)bits, (uint32_t)val);
-        ir_emit_store_16(c, bits, addr);
-    } else if (esz == 4) {
-        ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)val);
-    } else {
-        ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)val);
-    }
 }

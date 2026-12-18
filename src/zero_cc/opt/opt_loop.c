@@ -131,19 +131,6 @@ static void detect_loops(ZeroCCCompiler *c, LoopAnalysisState *state) {
         int h = cfg->loops[l].header;
         int u = cfg->loops[l].backedge_from;
         if (h < 0 || h >= cfg->block_count || u < 0 || u >= cfg->block_count) continue;
-        bool seen_hdr = false;
-        for (int l2 = 0; l2 < l; l2++) {
-            if (cfg->loops[l2].header == h) { seen_hdr = true; break; }
-        }
-        if (seen_hdr) continue;
-        for (int l2 = l + 1; l2 < nloops; l2++) {
-            if (cfg->loops[l2].header == h &&
-                cfg->loops[l2].backedge_from >= 0 &&
-                cfg->loops[l2].backedge_from < cfg->block_count &&
-                cfg->loops[l2].backedge_from > u) {
-                u = cfg->loops[l2].backedge_from;
-            }
-        }
 
         /* Verify loop entry cleanness: any predecessor from outside [h..u]
          * into a non-header block strictly inside (h..u], or an explicit jump

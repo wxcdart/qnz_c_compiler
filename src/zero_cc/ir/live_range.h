@@ -789,8 +789,6 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
                         } else if (last_def_before[s1] != SIZE_MAX &&
                                    lra->temp_def_pos[s1] == last_def_before[s1] &&
                                    temp_first_use[s1] >= lra->temp_def_pos[s1] &&
-                                   (last_def_before[d] == SIZE_MAX ||
-                                    last_def_before[d] <= last_def_before[s1]) &&
                                    (last_use_before[d] == SIZE_MAX ||
                                     last_use_before[d] <= last_def_before[s1])) {
                             regalloc_set_hint_temp(ra, ra->temp_to_interval[s1], (int)d);

@@ -14,6 +14,9 @@
 typedef struct ZeroCCCompiler ZeroCCCompiler;
 
 
+/* Special register constants */
+#define REG_FLAGS 255  /* Special flag register for explicit flag dependency tracking */
+
 /* Call argument tracking constants. Must stay >= ZERO_CC_MAX_PARAMS so a
  * call can pass every parameter of the largest representable function. */
 #define IR_CALL_MAX_ARGS 256
@@ -127,7 +130,7 @@ typedef struct {
 
 void ir_call_meta_collect(const ZeroCCCompiler *c, size_t call_idx, IRCallMeta *out);
 
-/* Opcode definitions; OP__COUNT is the sentinel, not an opcode. */
+/* Opcode definitions - 51 opcodes */
 typedef enum {
     /* Data Movement (10) */
     OP_NOP = 0,
@@ -376,7 +379,6 @@ typedef enum {
     OP_V512_PMAXSD,    /* Sprint 277 */
     OP_V512_PMINUD,    /* Sprint 277 */
     OP_V512_PMAXUD,    /* Sprint 277 */
-    OP_V512_PMAXUB,    /* Sprint 708 */
     OP_V512_PERMD,    /* Sprint 277 */
     OP_V512_PERMPS,    /* Sprint 277 */
     /* AVX-512 extensions: float/double min/max, 64-bit int min/max, CD, expand/compress (Sprint 278) */
@@ -817,7 +819,6 @@ typedef enum {
     OP_SVE_ST1_NARROW, /* Sprint 680: st1b/st1h {z.s}, p0: store low bytes of dword lanes (imm64=esz) */
     OP_RVV_VLE_WIDEN,  /* Sprint 680: fractional-LMUL vle8/vle16 + vsext/vzext.vf4/vf2 to dword lanes (imm64=esz|sign<<8) */
     OP_RVV_VSE_NARROW, /* Sprint 680: vnsrl narrowing + vse8/vse16 of dword lanes (imm64=esz) */
-    OP_AARCH64_LOOP_IDIOM, /* Internal byte fill/copy: dst base, optional src base, count, fill byte. */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -844,7 +845,7 @@ typedef enum {
 
 #include "zero_cc/ir/ir_opcode_class.h"
 
-/* Packed instruction structure (Sprint 151: temp fields widened to
+/* Instruction structure - 32 bytes packed (Sprint 151: temp fields widened to
  * uint32_t so a function may churn beyond the 16-bit id space during
  * lowering/optimization; opt_temp_renumber compacts them back to <=65534
  * before register allocation) */
@@ -866,13 +867,6 @@ typedef struct __attribute__((packed)) {
     uint32_t line;        /* 1-based source line */
     uint16_t col;         /* 1-based source column */
 } Instr;
-
-/* Late ILP32 JCOND consumes the adjacent CMP64's allocated operand pair
- * snapshot. Keep both temps in IR for analysis, but do not reload them as
- * scalar operands at the branch. No other JCOND uses the width field. */
-static inline bool ir_is_pair_jcond(const Instr *in) {
-    return in->op == OP_JCOND && in->width == 8;
-}
 
 /* IR Access Functions - Arena-based (per-compiler-instance) */
 
@@ -1081,7 +1075,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_ADD_IMM: case OP_SUB_IMM: case OP_INC: case OP_DEC:
             return 1;
         case OP_NOP: case OP_MOV_IMM: case OP_MOV_MEM: case OP_MOV: case OP_MOV_REG: case OP_LEA:
-        case OP_PUSH: case OP_POP: case OP_OVF_TRAP: case OP_LNOT: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2: case OP_AARCH64_LOOP_IDIOM:
+        case OP_PUSH: case OP_POP: case OP_OVF_TRAP: case OP_LNOT: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2:
         case OP_JMP: case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG:
         case OP_JCOND: case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE:
         case OP_EPILOGUE: case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL:
@@ -1111,7 +1105,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_V512_CMP_MASK: case OP_V512_PADDD: case OP_V512_PSUBD: case OP_V512_PMULLD: case OP_V512_PADDQ: case OP_V512_PSUBQ:
         case OP_V512_PMULLQ: case OP_V512_PANDD: case OP_V512_PORD: case OP_V512_PXORD: case OP_V512_PANDND: case OP_V512_PADDB:
         case OP_V512_PSUBB: case OP_V512_PADDW: case OP_V512_PSUBW: case OP_V512_PMULLW: case OP_V512_PMINSD: case OP_V512_PMAXSD:
-        case OP_V512_PMINUD: case OP_V512_PMAXUD: case OP_V512_PMAXUB: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS: case OP_V512_MAXPS:
+        case OP_V512_PMINUD: case OP_V512_PMAXUD: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS: case OP_V512_MAXPS:
         case OP_V512_MINPD: case OP_V512_MAXPD: case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ:
         case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ: case OP_V512_PSRAVQ:
         case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD: case OP_V512_PABSD:

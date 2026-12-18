@@ -425,22 +425,6 @@ int zc_w32_i128_unop(ZeroCCCompiler *c, uint32_t op, int a_addr) {
     return slot;
 }
 
-/* Sprint 809: 128-bit div/mod on 32-bit targets via the zero_rt helper
- * zc_divmod128_w32 (address-form operands/result, like the Sprint 769
- * FP conversion). Before this, binop lowering returned TEMP_NONE for
- * div/mod and the generic path reinterpreted the object addresses as
- * scalar values, segfaulting on AArch32/RISC-V32. */
-int zc_w32_i128_divmod(ZeroCCCompiler *c, uint32_t op, int l, int r,
-                       bool unsigned_) {
-    int slot = zc_w32_i128_slot(c);
-    int fl = w32_imm(c, (unsigned_ ? 1 : 0) | (op == TK_PERCENT ? 2 : 0));
-    int at[4] = {l, r, fl, slot};
-    zc_emit_rt_call_4int(c, "zc_divmod128_w32", at);
-    c->expr.is_128 = 1;
-    c->expr.is_float = 0;
-    return slot;
-}
-
 int zc_w32_i128_trunc64(ZeroCCCompiler *c, int addr) {
     int w[4];
     w32_i128_load_words(c, addr, w);
@@ -576,60 +560,5 @@ int zc_w32_i128_to_fp(ZeroCCCompiler *c, int addr, bool is_unsigned, bool to_f32
     c->expr.is_float = 1;
     c->expr.is_128 = 0;
     c->expr.is_64 = 0;
-    return res;
-}
-
-/* Sprint 769: double -> __int128 / unsigned __int128 (truncating), full
- * 128-bit range on every target, via the zero_rt helper
- * zc_fp_bits_to_i128 (bit decomposition in zero_rt/core/int128.c; the
- * old path converted through signed 64-bit first, so |d| >= 2^63
- * saturated/garbaged). The double bits move through a stack slot so
- * the helper needs no FP argument convention. Result uses the target's
- * value model: address-form slot on 32-bit (helper stores the words),
- * GPR128 pair on 64-bit. Out-of-range saturates, matching the <=64-bit
- * FP->int clamp in cast.c; NaN yields 0. */
-int zc_emit_fp_to_i128(ZeroCCCompiler *c, int d, bool is_unsigned) {
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t off = c->loc.stack_frame;
-    int addr = zc_alloc_temp(c);
-    ir_emit_lea(c, addr, BE(c)->fp_reg, -off);
-    ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)d);
-    int fl = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, fl, is_unsigned ? 1 : 0);
-    int dst = zc_alloc_temp(c);
-    if (zc_target_is_32bit(c)) {
-        int bits_lo = zc_alloc_temp(c);
-        ir_emit_load_32(c, (uint32_t)bits_lo, (uint32_t)addr);
-        int addr_hi = zc_alloc_temp(c);
-        int four = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, four, 4);
-        ir_emit_add(c, addr_hi, addr, four);
-        int bits_hi = zc_alloc_temp(c);
-        ir_emit_load_32(c, (uint32_t)bits_hi, (uint32_t)addr_hi);
-        int slot = zc_w32_i128_slot(c);
-        int at[4] = {bits_lo, bits_hi, fl, slot};
-        zc_emit_rt_call_4int(c, "zc_fp_bits_to_i128", at);
-        c->expr.is_float = 0;
-        c->expr.is_64 = 0;
-        c->expr.is_128 = 1;
-        return slot;
-    }
-    int bits = zc_alloc_temp(c);
-    ir_emit_deref(c, bits, addr);
-    ir_emit_mov_imm(c, dst, 0);
-    int z = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, z, 0);
-    int at[4] = {bits, fl, dst, z};
-    zc_emit_rt_call_4int(c, "zc_fp_bits_to_i128", at);
-    int lo = zc_alloc_temp(c);
-    ir_emit_mov_reg(c, lo, VREG_0);
-    int hi = zc_alloc_temp(c);
-    ir_emit_mov_reg(c, hi, VREG_2);
-    int res = zc_alloc_temp(c);
-    ir_emit_mk128(c, res, lo, hi);
-    c->expr.is_float = 0;
-    c->expr.is_64 = 0;
-    c->expr.is_128 = 1;
     return res;
 }

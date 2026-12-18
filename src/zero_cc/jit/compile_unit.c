@@ -22,7 +22,6 @@
 #include "zero_cc/parser/definitions.h"
 #include "zero_cc/parser/zero_cc_declarator_stack.h"
 #include "zero_cc/jit/const_ptr_eval.h"
-#include "zero_cc/jit/file_scope_probe.h"
 
 /* File-scope top-level decl helpers -> compile.c */
 
@@ -99,8 +98,7 @@ static void zero_cc_ipo_mark_gv_data(ZeroCCIPOCtx *ctx, ZeroCCGlobalVar *gv) {
                             zero_cc_ipo_mark_gv_data(ctx, &c->syms.global_vars[gi]);
                         }
                     }
-                } else if (dr->target_extern_name[0] && (dr->target_kind == 2 ||
-                           dr->target_kind == 3 || (dr->target_kind == 4 && c->asm_st.emit))) {
+                } else if ((dr->target_kind == 2 || dr->target_kind == 3) && dr->target_extern_name[0]) {
                     zero_cc_ipo_mark_sym(ctx, dr->target_extern_name);
                 } else if (dr->target_kind == 5 && dr->target_global_idx >= 0) {
                     zero_cc_ipo_push_fn(ctx, (size_t)dr->target_global_idx);
@@ -133,6 +131,7 @@ static void zero_cc_ipo_mark_sym(ZeroCCIPOCtx *ctx, const char *name) {
 
 static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     if (!c || c->lto_mode || c->opts.opt_level < OPT_LEVEL_O2) return;
+
     ZeroCCIPOCtx ctx;
     memset(&ctx, 0, sizeof(ctx));
     ctx.c = c;
@@ -239,6 +238,28 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     if (ctx.q) free(ctx.q);
 }
 
+static inline size_t zero_cc_find_decl_header_end(const ZeroCCCompiler *c, size_t dstart) {
+    int paren = 0, brace = 0;
+    bool is_aggregate = (c->lex.tokens[dstart].type == TK_STRUCT ||
+                         c->lex.tokens[dstart].type == TK_UNION ||
+                         c->lex.tokens[dstart].type == TK_ENUM);
+    for (size_t p = dstart; p < c->lex.token_count; p++) {
+        ZeroCCTokType tt = c->lex.tokens[p].type;
+        if (tt == TK_LPAREN) paren++;
+        else if (tt == TK_RPAREN) { if (paren > 0) paren--; }
+        else if (tt == TK_LBRACE) {
+            if (!is_aggregate && paren == 0 && brace == 0) return p;
+            brace++;
+        }
+        else if (tt == TK_RBRACE) {
+            if (brace > 0) brace--;
+            if (brace == 0 && paren == 0) return p + 1;
+        }
+        else if (tt == TK_SEMI && paren == 0 && brace == 0) return p + 1;
+    }
+    return c->lex.token_count;
+}
+
 /* Master Translation Unit Compiler */
 /* File-scope `extern` declaration (Sprint 416, split out of zero_cc_compile_c99).
  * Returns true when the declaration was handled and the caller moves on to
@@ -246,7 +267,24 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
  * top-level path (an initialized `extern int t = 0;`, or an extern function,
  * for which the position is reset to just after `extern`). */
 static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
-        if (!zc_file_scope_extern_has_init(c, c->lex.token_pos + 1)) {
+        /* Probe ahead: if there is an '=' before ';', this is an initialized
+         * definition (C99 6.9.2p2: "extern int t = 0;"), not an external
+         * declaration. Let the global variable parser handle it. */
+        size_t probe_eq = c->lex.token_pos + 1;
+        int p_paren = 0, p_brace = 0;
+        bool has_assign = false;
+        while (probe_eq < c->lex.token_count && (c->lex.tokens[probe_eq].type != TK_SEMI || p_paren > 0 || p_brace > 0)) {
+            if (c->lex.tokens[probe_eq].type == TK_LPAREN) p_paren++;
+            else if (c->lex.tokens[probe_eq].type == TK_RPAREN) { if (p_paren > 0) p_paren--; }
+            else if (c->lex.tokens[probe_eq].type == TK_LBRACE) p_brace++;
+            else if (c->lex.tokens[probe_eq].type == TK_RBRACE) { if (p_brace > 0) p_brace--; }
+            else if (c->lex.tokens[probe_eq].type == TK_ASSIGN && p_paren == 0 && p_brace == 0) {
+                has_assign = true;
+                break;
+            }
+            probe_eq++;
+        }
+        if (!has_assign) {
         c->lex.token_pos++; /* skip extern */
         if (c->lex.token_pos < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos].type == TK_THREAD_LOCAL) {
@@ -265,8 +303,8 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
             size_t probe = after_extern;
             for (int k = 0; k < 8 && probe < c->lex.token_count; k++) {
                 ZeroCCTokType pk = c->lex.tokens[probe].type;
-                if (pk == TK_INLINE || pk == TK_STATIC ||
-                    pk == TK_NORETURN || pk == TK_THREAD_LOCAL) probe++;
+                if (pk == TK_INLINE || pk == TK_STATIC || pk == TK_CONST ||
+                    pk == TK_VOLATILE || pk == TK_NORETURN || pk == TK_THREAD_LOCAL) probe++;
                 else break;
             }
             c->lex.token_pos = probe;
@@ -970,7 +1008,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     fn->return_type = ret_t;
                     fn->returns_struct = (ret_t.tag == TYPE_STRUCT || ret_t.tag == TYPE_UNION ||
                                           (ret_t.tag == TYPE_USER_0 && zero_cc_type_is_vector(&ret_t)));
-                    fn->is_object = false; fn->is_prototype = true;
+                    fn->is_object = false;
                 }
                 TypeInfo *ret_ti = zero_cc_type_to_typeinfo(perm, ret_t);
                 TypeInfo *fn_ti = type_function(perm, ret_ti, NULL, 0, false);
@@ -1202,8 +1240,8 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         it = TK_LBRACE;
                     }
                     if (gtype.is_complex && dim_count == 0) {
-                        uint8_t bits[32] = {0};
-                        if (!zc_encode_complex_init(c, &gtype, bits, sizeof(bits))) {
+                        uint8_t bits[16] = {0};
+                        if (!zc_encode_complex_init(c, &gtype, bits)) {
                             diag_report_error_at_token(c, "invalid constant complex initializer");
                             while (c->lex.token_pos < c->lex.token_count &&
                                    c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
@@ -1922,7 +1960,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             for (size_t i = elem_size; i < size; i++) {
                                 zero_cc_emit_u8(&c->out.data_section, 0);
                             }
-                        } else if (zc_zt_is_quad(c, &gtype)) {
+                        } else if (gtype.is_float128 && c->tgt.isa == ISA_X86_64) {
                             /* __float128 global (quad model): emit the
                              * exact binary128 pattern from the typed
                              * constant folder (literals and arithmetic

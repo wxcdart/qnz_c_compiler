@@ -328,10 +328,6 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 /* Sprint 579: captured aggregate mirror slot holds the
                  * enclosing object address - store through it. */
                 if (sym->is_capture_mirror && !base_is_ptr) base_is_ptr = true;
-                /* Sprint 780: an address-taken static local lives in the
-                 * data section (zc_sym_addr); a frame-relative member
-                 * store split the object from &member / struct copies. */
-                if (zc_sym_uses_data_section(sym) && !base_is_ptr) base_is_ptr = true;
                 if (sym->is_sroa && !base_is_ptr) {
                     int m_idx = -1;
                     if (innermost && innermost->member_name) {
@@ -411,7 +407,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 if (base_is_ptr) {
                     /* p->member = val: store through the pointer */
                     int ptr_temp = zc_alloc_temp(c);
-                    if ((sym->is_capture_mirror || zc_sym_uses_data_section(sym)) && sym->type.tag != TYPE_PTR)
+                    if (sym->is_capture_mirror && sym->type.tag != TYPE_PTR)
                         ptr_temp = zc_sym_addr(c, sym, 0);
                     else
                         ir_emit_load(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);

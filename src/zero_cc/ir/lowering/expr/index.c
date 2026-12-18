@@ -163,7 +163,7 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             ir_emit_add(c, addr_temp, array_temp, scaled_index);  /* addr = base + scaled_index */
         }
 
-        if (elem_ti && (type_is_array(elem_ti) || elem_ti->kind == TYPE_KIND_STRUCT || elem_ti->kind == TYPE_KIND_UNION || elem_ti->kind == TYPE_KIND_COMPLEX || type_is_vector(elem_ti) || (zc_ti_is_quad(c, elem_ti)) || (elem_ti->is_decimal && elem_ti->dec_width == 128 && zc_dec_active(c)))) {
+        if (elem_ti && (type_is_array(elem_ti) || elem_ti->kind == TYPE_KIND_STRUCT || elem_ti->kind == TYPE_KIND_UNION || elem_ti->kind == TYPE_KIND_COMPLEX || type_is_vector(elem_ti) || (elem_ti->is_float128 && zc_f128_active(c)) || (elem_ti->is_decimal && elem_ti->dec_width == 128 && zc_dec_active(c)))) {
             /* Array element is an array (e.g. a[i] in a[i][j]) or a struct/union/complex (e.g. p[i][j] in p[i][j].x).
              * In C, array expressions decay to pointers to their elements, and composite elements
              * in lvalue/member contexts need the address directly without loading. */

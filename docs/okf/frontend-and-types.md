@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T18:10:59Z
+timestamp: 2026-12-18T20:32:40Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -25,10 +25,6 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
    - `zero_cc_type_to_typeinfo(perm, t)` and `typeinfo_to_zero_cc_type(ti)`: Bidirectional conversion between `ZeroCCType` and `TypeInfo *`, preserving pointers, `nullptr_t` (`TYPE_NULLPTR`), function pointers (`is_func_ptr`), `long double` (`is_long_double`), GNU `__float128` (`is_float128`, Sprint 112), multi-dimensional arrays/VLAs, structs/unions (including bitfields and flexible array members `is_flexible`), enums, and qualifiers (`const`, `volatile`, `restrict`, `_Atomic`). The parser constructs `ZeroCCType` once per declarator and derives `TypeInfo *` via `zero_cc_type_to_typeinfo()` rather than building parallel type trees.
    - `zero_cc_type_matches_typeinfo(zt, ti)`: Cross-system structural compatibility check between `ZeroCCType` and `TypeInfo`.
    - `ast_node_set_typeinfo(c, node, ti)` and `ast_node_get_typeinfo(c, node)`: Canonical accessors for attaching and querying semantic `TypeInfo *` on `ZeroCCASTNode.aux.extra` across parser (`ast_expr.h`), semantic analyzer (`visitor.c`), and IR lowering (`lowering/expr.c`).
-   - **Constant array bounds (Sprint 784):** `zc_typedef_dim_is_const` recognizes a bare integer typedef in a cast type group and still scans its operand for runtime expressions, allowing fixed-size union members such as SQLite's `Bitvec` arrays.
-   - **Pointer-member qualifiers (Sprint 792):** Plain star runs preserve qualifiers in each pointee layer, and the final star supplies the member's own qualifiers. A nested function parameter list does not qualify the surrounding member.
-   - **Pointer conditionals (Sprint 799):** Both evaluated semantic paths share conditional result typing. Pairing a pointer with literal integer zero keeps the pointer type regardless of arm order, also in the unevaluated type walker.
-   - **Callback table parameters (Sprint 800):** The grouped pointer prescan accepts stars after qualifiers, then the canonical declarator stack records each qualifier and the actual callback prototype.
 4. **Symmetric Classification Predicates**:
    - `ZeroCCType` (`src/zero_cc/types/type_funcs.h`) and `TypeInfo` (`src/zero_cc/semantic/type.h`) share symmetric, inline classification predicates: `is_void`, `is_bool`, `is_integer`, `is_floating`, `is_arithmetic`, `is_pointer`, `is_array`, `is_struct`, `is_union`, `is_struct_or_union`, `is_unsigned`, `is_signed`, `is_scalar`, `is_aggregate`, `is_complex`, `is_vector`, `is_func_ptr`, and structural equality (`zero_cc_type_equal` vs `type_equal`).
    - Struct member lookup is unified via `zero_cc_type_find_member_info` / `zero_cc_type_get_member_offset` (`ZeroCCType`) and `type_find_field_info` / `type_get_field_offset` (`TypeInfo`).
@@ -40,41 +36,6 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
 A parameter named through a function typedef (`typedef void Hook(int); void set(Hook h);`) is adjusted to a pointer to the original function type before symbols or prototypes are recorded (Sprint 700). An already explicit pointer is not adjusted again.
 
 The unevaluated type walker handles postfix subscript chains after a grouped array/pointer expression or direct call result (Sprint 698). For example, `sizeof((a)[0])` and `sizeof(get_items()[0])` use the element type without evaluating the call or index.
-
-## Conditional directive comments
-
-Sprint 770 consumes multiline block comments on conditional directive lines
-before advancing past the directive, even when the conditional just made the
-following source active. The tail scanner counts physical newlines inside
-comments and splices for `__LINE__`. The GCC `-E` comparison covers active and
-inactive branches, nested-looking directive text in comments, and a spliced
-line comment.
-
-## Macro stringification of literals
-
-Sprint 802 preserves raw argument spelling for `#` and escapes the quotes and backslashes of literal tokens in the resulting string. Literal contents are not expanded, normalized, or decoded during stringification. The GCC `-E` and runtime checks cover string and character literal spellings and mixed expanded/raw occurrences.
-
-## Extern initializer probe boundaries
-
-Sprint 806 stops the file-scope extern initializer probe at the first function body or top-level semicolon. Only an equals sign in the current declaration, outside nested parentheses, brackets, and tag bodies, sends the declaration to the initialized-global path. Inline struct, union, and enum bodies still permit an initializer on their own declaration.
-
-## File-scope pointer-to-array typedefs
-
-Sprint 810 routes scalar-base file-scope typedefs such as `typedef int (*Row)[16];` to the declarator stack when the grouped pointer is followed by an array suffix. The stack attaches dimensions and qualifiers at their declaration layers instead of treating the grouped name as a function pointer. The legacy function-pointer typedef path is unchanged.
-
-## File-scope function typedef calls
-
-Sprint 816 records a file-scope scalar-base function typedef's parameter types even when the typedef name is parenthesized. A pointer parameter to that alias keeps the function identity and argument types in the `ZeroCCType` and semantic type paths. A call in a local initializer therefore receives the same type and ABI as a direct return call; a function-pointer typedef with an explicit star inside its group retains its existing spelling and behavior.
-
-## Static complex initializers
-
-Sprint 738 encodes static x86-64 `_Complex long double` using the existing
-scalar double model. Each 16-byte component slot holds the double payload
-in the low eight bytes and zero padding in the rest. The imaginary
-component starts at the element stride. Each caller supplies the available
-capacity, and the encoder checks it before writing. Sprint 713's native
-AArch64 binary128 model does not use this path. This restores `complex-7.c`
-without changing the calling convention, baseline or test selection.
 
 ## Decimal widths
 
@@ -182,7 +143,6 @@ ZeroCC supports first-class complex arithmetic for both C99 floating-point types
 - **Complex truth tests (Sprint 482)**: test whether either part is nonzero, not whether the address of the complex object is nonzero. Floating parts use floating comparisons (either signed zero is false); integer parts use width-correct loads. The ternary and both short-circuit operators use this truth conversion, and both semantic type paths give `&&` and `||` an `int` result. Arithmetic, comparisons, conjugation and truth tests on wide integer complex values are rejected on ILP32.
 - **Signed integer complex part reads (Sprint 481)**: the part-extractor lowering (`__real__`, `__imag__`, and the builtin spellings) sign-extends a loaded signed part with `ir_emit_sext`, whose width argument is bytes (1, 2, 4), not bits. Both call sites passed 8, 16 and 32, which all selected the byte form, so every signed `_Complex int` or `_Complex short` part came back as its low byte sign-extended.
 - **Complex unary minus (Sprint 480)**: the semantic pass keeps the complex type for unary `-` and `+`. Lowering copies the address-form operand into a fresh frame object and negates each part: float parts copy 32-bit words and flip the top bit of the last, which keeps `-0.0`; integer parts use `neg`. Eight-byte integer parts on ILP32 are rejected with a diagnostic, because the part math there still uses single 32-bit temps.
-- **`_Complex _Float16` arithmetic (Sprint 753)**: the `_Float16`/`__bf16` element kind is `TYPE_KIND_SHORT` with `is_half`/`is_bf16`, so `type_is_floating` is false and complex lowering treated the parts as integer complex: raw half bits were sign-extended, integer arithmetic ran on the bits, and construction from `_Complex float` truncated the parts to int (`2.5+3.5i` stored bits `0002/0003`). Element classification now goes through `zc_cx_elem_fp_ti/zt` + half kind (`ir/lowering/internal.h`), and every part load/store (binops, assignment/compound, casts, negation/conjugate, truth, `__real__`/`__imag__`, conj/creal/cimag builtins, local and brace initializers) converts through the double model via `zc_cx_load_fp_part`/`zc_cx_store_fp_part`. A `_Complex _Float16` struct member also records `is_complex` with doubled size (the identifier-spelled element missed `member_cx_scalar`), a typedef'd complex member brace-initializes as two half leaves, and the brace-init stamp carries the object's own size instead of a hardcoded 8. Regression: `test/isa_qemu/116_complex_float16_arith.c`. Residual: RISC-V64 text-asm scalar `_Float16` conversion through the external libgcc helper ABI was already broken before this sprint (raw path and x86-64/aarch64/aarch32 text pass).
 - **Wide integer complex object copies (Sprint 479)**: complex values stay in address form when read through a pointer, rather than taking the generic scalar or `__int128` load path. On ILP32 the assignment path excludes complex globals from its scalar-i64 shortcut, loads the two wide components as separate register pairs, then stores both. Both loads precede both stores, so self-copy is valid and the assignment expression returns the destination address. Regression: `test/isa_qemu/54_complex_wide_copy.c` covers global, array, member and pointer copies. Arithmetic and return ABI are separate.
 
 - **Wide integer complex component reads (Sprint 478)**: ILP32 file-scope objects can already hold two eight-byte integer components. `__real__` and `__imag__` load an eight-byte component as a register pair (`OP_LOAD64`) instead of native `DEREF`, which reads four bytes. Floating and LP64 part loads are unchanged. Regression: `test/isa_qemu/53_complex_wide_parts.c` reads signed and unsigned globals and a complex struct member. The local wide-complex and by-value call restrictions are unchanged.
@@ -323,16 +283,11 @@ Two width-marking invariants complete the picture (both in `lowering/expr.c`):
 - **`constexpr` (C23 6.7.2.4, Sprint 131)**: data declarations only, gcc-15 parity. Local scope: consumed as a storage specifier by `parser/decl_local.c` (behaves as `const`). File scope: `jit/compile_unit.c` top-of-loop handler — the pure probe `zc_constexpr_not_data()` skips the storage-specifier run + type name (via `is_type_specifier_at`, struct/union/enum tags + anonymous bodies, typedefs) and classifies the declarator; a function declarator (`IDENT (`) or `typedef` is rejected with the gcc diagnostic `'constexpr' requires an initialized data declaration` and the declaration is skipped (balanced `}`/`;`), otherwise the token is rewritten to `TK_CONST` in place and the normal dispatch handles it (TK_CONST is a full citizen of every path). The rewrite (not a `continue`) keeps the hang guard satisfied.
 - **`typeof` and `typeof_unqual`** (C23 6.7.2.5, GNU `__typeof__` / `__typeof`):
   - Supported everywhere type specifiers appear: local and global declarations, function return types, function parameters, struct/union members, typedefs, casts (`(typeof(T))val`), and `sizeof(typeof(...))`.
-  - Type names route through `zero_cc_parse_type_name_at_pos()`. Expression
-    operands use the unevaluated `zero_cc_type_of_comma()` in `type_walker.h`
-    (Sprint 803), also used for grouped expressions. The comma result takes the
-    last operand's type after array/function decay and removal of top-level
-    qualifiers; without a comma the walker preserves the original type.
-    A type-name operand does not enter the comma-expression parser.
+  - Deduced at parse-time via `zero_cc_parse_type_name_at_pos()` or `zero_cc_type_of_equality()` in `src/zero_cc/parser/const_eval.h`.
   - **Pure paren runs need matching closes (Sprint 310)**: `parse_primary` in `const_eval.c` collapses a run of k opening parens iteratively (c-torture limits-exprparen) only when the innermost opener closes exactly k-1 tokens before the outermost closer. `((a)+(b))` ends in `))` but wraps an operator, so it takes the recursive path. The old check only looked at the last k tokens and mis-folded such expressions, rejecting `fd_mask bits[((256)+((64)-1))/(64)]` (c-torture compile/920428-2).
   - Supports both type names (`typeof(int)`) and expressions (`typeof(a + b)`, `typeof(p.x)`, `typeof(*ptr)`, `typeof(fn(x))`).
   - `typeof_unqual` strips `const`, `volatile`, `restrict`, and `_Atomic` qualifiers from the evaluated type.
-  - **Dependent parameter types (Sprint 134)**: `typeof(int) f(typeof(int) a, typeof(a) b)` — the param list is not in the semantic scope until the whole list parses, so the declarator-stack param loop (`zero_cc_parse_param_list`, `zero_cc_declarator_stack.h`) records each param's name alongside its canonical type (`ZeroCCDeclarator.param_zt_names`, parallel heap table to `param_zt`) and a plain `typeof(NAME)` param operand resolves against the preceding params (chained/pointer/const/`typeof_unqual` forms included). Only the plain `typeof(NAME)` form (no postfix) takes this path; anything else falls through to the ordinary type walker.
+  - **Dependent parameter types (Sprint 134)**: `typeof(int) f(typeof(int) a, typeof(a) b)` — the param list is not in the semantic scope until the whole list parses, so the declarator-stack param loop (`zero_cc_parse_param_list`, `zero_cc_declarator_stack.h`) records each param's name alongside its canonical type (`ZeroCCDeclarator.param_zt_names`, parallel heap table to `param_zt`) and a plain `typeof(NAME)` param operand resolves against the preceding params (chained/pointer/const/`typeof_unqual` forms included). Only the plain `typeof(NAME)` form (no postfix) takes this path; anything else falls through to `zero_cc_type_of_equality`.
 - **Empty `{}` Initializers** (C23 6.7.10):
   - Standard zero-initialization syntax (`= {}`) supported across all storage classes: automatic locals (scalars, structs, arrays), static locals (`zero_cc_static_local_patch_init` in `ast_stmt.h`), and global variables (`compile_unit.h`).
 - **`_FloatN` type specifiers & float-literal width suffixes (C23 6.2.6, Sprint 160)**:
@@ -371,17 +326,6 @@ ZeroCC supports C11 core language features and standard concurrency primitives v
 - **C11 Atomics, `<stdatomic.h>`, `<stdnoreturn.h>` & `<threads.h>`**:
   - `_Atomic` qualifiers and `__sync_*` / `__atomic_*` builtins lower to hardware atomic IR opcodes (`OP_ATOMIC_XADD`, `OP_ATOMIC_CMPXCHG`, `OP_ATOMIC_XCHG`, `OP_MFENCE`).
   - The C11 standard headers are **virtual headers** served by `zero_cc_cpp_get_virtual_header` (`src/zero_cc/core/preprocessor.h`) before any filesystem search, so `#include <stdatomic.h>` / `<stdnoreturn.h>` / `<threads.h>` resolve in freestanding mode: `<stdatomic.h>` typedefs `atomic_*` as `_Atomic T` and maps the `atomic_*` macros onto the `__atomic_*` builtin family (the `__ATOMIC_*` order constants are preprocessor defines); `<stdnoreturn.h>` maps the standard `noreturn` keyword onto zerocc's native `_Noreturn` (TK_NORETURN); `<threads.h>` aliases `thrd_t`/`mtx_t` over the pthread surface. The embedded texts mirror the reference copies `include/stdatomic.h` / `include/threads.h` / `include/stdnoreturn.h` (kept in sync manually). **`math.h` (Sprint 69)** is likewise virtual and freestanding: double + float families (`sin`/`cos`/`tan`/`asin`/`acos`/`atan`/`atan2`/`pow`/`exp`/`log`/`floor`/`ceil`/`round`/`fmod`/`sqrt`/`cbrt`/`hypot`/`copysign`/`frexp`/`ldexp`/`modf`/`isinf`/`isnan`, `f` variants, `INFINITY`/`NAN`); it **deliberately omits the `long double` family** because ZeroCC models `long double` as `double` and the 16-byte libm entry points would ABI-mismatch. The built-in `<stdio.h>` carries the `vprintf`/`vfprintf`/`vscanf`/`vfscanf`/`remove`/`rewind` prototypes **and `freopen`** (`FILE *freopen(const char *, const char *, FILE *)`, Sprint 106) — a **missing `freopen` prototype was a latent segfault**: with an implicit-`int` declaration the 64-bit `FILE *` return is truncated to 32 bits at the call site (garbage pointer, crashes on first use); `feof`/`ferror`/`clearerr`/`ungetc` were added for stdio completeness (unblocked the `SKIP-TARGET:unwrapped` tests `printf-2`/`user-printf`). `<stdarg.h>`'s `va_end(ap)` is `((void)(ap))` — it must evaluate its argument (c-torture `va-arg-21` advances a pointer through `va_end(**ap_ptr++)`).
-  - Sprint 791 supports single-variable automatic block `__auto_type`
-    with an expression initializer, including GNU statement expressions.
-    The new name is not visible in its initializer; an early inferred type
-    makes later unevaluated uses possible and is checked semantically. No
-    change to ordinary C23 `auto` or file-scope type inference.
-  - File and block scope `typedef _Atomic struct/union` preserve the
-    qualifier on the alias base without qualifying the original tag
-    (Sprint 790), including pointer aliases in GCC-preprocessed headers.
-  - Both `stdatomic.h` copies expose C11 `memory_order` and its six
-    enumerators using the matching `__ATOMIC_*` constants (Sprint 776).
-    This is an API fix, not a change to atomic ordering in the backends.
   - `include/threads.h` maps C11 thread (`thrd_t`, `thrd_create`, `thrd_join`) and mutex (`mtx_t`, `mtx_init`, `mtx_lock`, `mtx_unlock`, `mtx_destroy`) primitives to POSIX threads (`-lpthread`).
   - Global variables (`src/zero_cc/types/global_vars.h`, instantiated in `src/zero_cc/ir/ir.c`) emit `ELF_STT_OBJECT` symbols in `.data` and support address-of (`&g`), scalar value loads, assignments, and increments (`g++`).
 - **ISO C23 Features & Standard `<stdbit.h>` (Sprint 273)**:
@@ -786,11 +730,6 @@ The declarator stack (`src/zero_cc/parser/zero_cc_declarator_stack.h`) construct
 - Follow-up from the investigation reports: `typedef struct Pt Pt2[2];` (tag form, no body) was a parse error (array suffix/comma declarators not consumed); `typedef double long` specifier order; _Bool brace-init leaves converted by truncation (`{0.5}` read 0, `{256}` read 0) instead of != 0 normalization in both local init paths.
 - Regression: `test/jit/array_member_typedef_init.c`, decimal array-member shapes in `test/jit/decimal128_test.c`.
 
-### Sprint 749: long-double literal sizing in unevaluated contexts
-- The parser type-of walker (`zero_cc_type_of_primary`) ignored the l/L float-literal suffix, so `sizeof(7.5L)` was 8 and `sizeof(1.0iL)` was 16 where long double is a 16-byte object; `_Alignof`/`typeof`/constant-expression sizing shared the walker. The imaginary element follows f/l like the real literal, target-aware via `zc_long_double_is_double`.
-- Sibling: additive/multiplicative/conditional walkers defaulted arithmetic results to `int` (`sizeof(7.5L + 1)` was 4, `sizeof(1LL + 1)` was 4). `zc_type_arithmetic_result` applies the usual arithmetic conversions (long double/float128/decimal/double/float rank, then integer width/signedness; complex element rank likewise); pointer +/- integer and pointer difference keep pointer/ptrdiff types.
-- Regression: `test/jit/sizeof_long_double_literal.c` (target-relative static asserts).
-
 ## Related Concepts
 - Return to [Root Index](./index.md)
 - See [Compilation Pipeline & Two-Pass Architecture](./architecture-pipeline.md)
@@ -809,9 +748,3 @@ the writable output before permitting the move; ordinary C assignments,
 other asm constraints, and other targets keep their previous checks.
 The original `execute/pr43560.c` and `test/jit/empty_asm_tied_pointer.c`
 exercise the transfer; driver tests guard against widening the exception.
-
-## GNU automatic-local cleanup
-
-Sprint 786 preserves `cleanup(F)` and `__cleanup__(F)` through preprocessing. An annotated block-local object with fixed size and an explicit type binds `F` at declaration. The callback receives the address of that exact object and its return value is ignored. The frontend makes the scope exits explicit as ordinary calls before semantic analysis and lowering; no backend-specific opcode is needed. Fallthrough, return, break, continue and direct goto run the exited callbacks in reverse declaration order. Returns save the result before callbacks. Direct jumps and switch dispatch that would skip a cleanup declaration are diagnosed.
-
-This slice targets normal C control flow. It does not add exception unwinding, cleanups for VLA or deduced locals, computed or asm goto in a cleanup function, cleanup declarations inside GNU statement expressions, or GNU nested-function combinations. The local-label declaration parser is kept in `src/zero_cc/parser/decl_label.c`.

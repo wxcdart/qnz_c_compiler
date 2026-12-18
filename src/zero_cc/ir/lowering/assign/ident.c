@@ -14,8 +14,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     int right_is_float = *right_is_float_p;
     (void)right_is_128;
 
-        if (!left_node || left_node->tag != NODE_IDENT) return false;
-        const char *var = left_node->s.str;
+        const char *var = left_node ? left_node->s.str : "";
         ZeroCCSym *sym = zero_cc_find_local(c, var);
         if (sym && !sym->is_extern) {
             if (sym->is_const || sym->type.is_const) {
@@ -664,18 +663,6 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     else ir_emit_vstoresd(c, xaddr, (uint32_t)flt_temp);
                     c->expr.is_float = 1;
                     { *res = flt_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
-                }
-                /* Sprint 781 (nginx ngx_event_actions = ctx.actions):
-                 * extern struct/union assignment is a byte copy, not a
-                 * pointer store; without this the destination's first
-                 * member received the source address. */
-                if (((xt->tag == TYPE_STRUCT || xt->tag == TYPE_UNION) ||
-                     (xt->tag == TYPE_USER_0 && zero_cc_type_is_vector(xt))) &&
-                    xsz > 8 && !is_compound) {
-                    zero_cc_emit_struct_copy_to_addr(c, arena, xaddr, xsz,
-                                                     node->right, right_temp);
-                    c->expr.is_float = 0;
-                    { *res = xaddr; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (is_compound) {
                     int curr_val = zc_alloc_temp(c);

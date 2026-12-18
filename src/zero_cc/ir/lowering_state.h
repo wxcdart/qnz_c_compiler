@@ -48,7 +48,6 @@ typedef struct {
     bool omit_frame_pointer;           /* Option 4: frame pointer omitted; frame slots are
                                           addressed from the stack pointer instead. Only set
                                           for functions with a fully static frame (no VLA). */
-    uint16_t aarch64_leaf_adjust;      /* Combined SP adjustment when x30 stays in its register; 0 otherwise */
     bool has_frame_address;            /* True when function uses __builtin_frame_address or
                                           __builtin_return_address; forces a real frame pointer */
     bool has_setjmp;                   /* True when function uses __builtin_setjmp/longjmp;
@@ -153,7 +152,6 @@ typedef struct {
         const char *param_fn_target[8];/* Target function name if known at call site (Sprint 225 Devirtualization) */
         bool param_is_float[8];        /* Sprint 225: param is a float/double scalar (FP temp) */
         void *perm_arena;              /* Semantic perm Arena * of inlined callee's TU */
-        uint64_t inline_count;
     } inlining;
 } LoweringState;
 

@@ -13,23 +13,12 @@ static inline size_t zc_asm_data_reloc_size(const ZeroCCCompiler *comp,
                                            const ZeroCCDataReloc *reloc) {
     /* A difference of two labels is an integer, not an absolute address. */
     if (reloc->target_kind == 6) return reloc->rodata_offset == 4 ? 4 : 8;
-    /* Match R_RISCV_32 on RV32 and pointer-address relocations on AArch32. */
+    /* Match R_RISCV_32 on RV32 and preserve the AArch32 function-address case. */
     if (comp->tgt.isa == ISA_RISCV32 ||
-        (comp->tgt.isa == ISA_AARCH32 &&
-         (reloc->target_kind == 3 || reloc->target_kind == 4))) {
+        (comp->tgt.isa == ISA_AARCH32 && reloc->target_kind == 3)) {
         return (size_t)zc_target_ptr_size(comp);
     }
     return 8;
-}
-
-static inline void zc_emit_asm_static_local_reloc(FILE *out, const char *directive,
-                                                 const ZeroCCDataReloc *reloc) {
-    if (reloc->target_extern_name[0]) {
-        fprintf(out, "\t%s\t%s+%zu\n", directive, reloc->target_extern_name,
-                reloc->rodata_offset); /* the addend for a kind-4 target */
-    } else {
-        fprintf(out, "\t%s\t.Lzc_data_start+%zu\n", directive, reloc->target_data_offset);
-    }
 }
 
 static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
@@ -163,10 +152,6 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                          * reloc against the function, not a literal 0. */
                         fprintf(comp->asm_st.out, "\t%s\t%s\n", directive,
                                 matching_reloc->target_extern_name);
-                    } else if (matching_reloc->target_kind == 4) {
-                        /* In-TU static local address, including an element addend.
-                         * Named data consumes this slot before the trailing scan. */
-                        zc_emit_asm_static_local_reloc(comp->asm_st.out, directive, matching_reloc);
                     } else if (matching_reloc->target_kind == 5 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* Code label symbol (&&label) */
@@ -195,7 +180,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
         /* Emit any remaining trailing data bytes */
         if (cur_offset < data_len) {
             for (size_t b = cur_offset; b < data_len; b++) {
-                /* Kind-4 pointer: emit a relocation instead of the raw placeholder. */
+                /* Kind-4 patch (address of an in-TU static local): emit a
+                 * section-relative reloc instead of the raw placeholder. */
                 ZeroCCDataReloc *mr4 = NULL;
                 for (size_t r = 0; r < comp->out.data_reloc_count; r++) {
                     if (comp->out.data_relocs[r].target_kind == 4 &&
@@ -206,8 +192,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                 }
                 size_t rel_sz = mr4 ? zc_asm_data_reloc_size(comp, mr4) : 0;
                 if (mr4 && b + rel_sz <= data_len) {
-                    zc_emit_asm_static_local_reloc(comp->asm_st.out,
-                                                   rel_sz == 4 ? ".long" : ".quad", mr4);
+                    fprintf(comp->asm_st.out, "\t%s\t.Lzc_data_start+%zu\n",
+                            rel_sz == 4 ? ".long" : ".quad", mr4->target_data_offset);
                     b += rel_sz - 1;
                     continue;
                 }

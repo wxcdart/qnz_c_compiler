@@ -27,14 +27,12 @@
 
 #include <stdint.h>
 #include "zero_cc/types/types.h"
-#include "zero_cc/ir/lowering/abi32.h"
 
-/* Hard cap on the total units (sret + captures + user params) a stub
- * can re-marshal; AArch32 VFP-group stubs count 4-byte words (Sprint
- * 750), other stubs 8-byte units. Checked at registration time so an
- * overflowing nested function falls back to the "no trampoline"
- * diagnostic instead of a truncated stub. */
-#define ZERO_CC_TRAMP_MAX_UNITS 64
+/* Hard cap on the total 8-byte units (sret + captures + user params) a
+ * stub can re-marshal. Checked at registration time so an overflowing
+ * nested function falls back to the "no trampoline" diagnostic instead
+ * of a truncated stub. */
+#define ZERO_CC_TRAMP_MAX_UNITS 24
 
 /* Eight entry GPR slots precede a full-width, eight-byte FP save. */
 static inline int zero_cc_riscv_tramp_fp_save_offset(int gpr_size) {
@@ -65,306 +63,12 @@ static inline int zero_cc_tramp_unit_slots(const ZeroCCType *t) {
     return zero_cc_tramp_unit_slots_isa(t, ISA_X86_64);
 }
 
-/* Value source of a stub unit:
- *   0 = ctx object (src_off = 32*ci + 8*w)
- *   1 = entry GPR-arg save in the stub frame
- *   2 = entry FP-arg save in the stub frame
- *   3 = entry stack-arg save in the stub frame
- *   5 = address of a >16B by-value capture copied into the stub frame
- *   6 = zero word (stack alignment padding, Sprint 750)
- */
-typedef struct {
-    bool is_fp;      /* FP stream vs GPR stream */
-    bool word;       /* Sprint 750: 4-byte AArch32 group word; fin_slot
-                      * is an S lane when is_fp, else a GPR */
-    int  fin_slot;   /* final register slot (0..cap-1), -1 = final stack */
-    int  fin_stack;  /* final stack unit index, -1 = final register */
-    int  src;        /* one of the TRAMP_UNIT_SRC_* values above */
-    int  src_off;    /* frame/ctx offset for the source */
-} ZeroCCTrampUnit;
-
-/* ---- AArch32 VFP group shapes (Sprint 750: shared by lowering and
- * trampolines so caller, callee and stub agree by construction) ---- */
-typedef enum { A32_VFP_NONE, A32_VFP_SCALAR, A32_VFP_HALF, A32_VFP_COMPLEX, A32_VFP_OBJECT } A32VfpKind;
-typedef struct {
-    A32VfpKind kind;
-    unsigned units;     /* number of contiguous registers, not independent args */
-    unsigned words;     /* S unit = 1, D unit = 2 */
-    unsigned align;     /* S-lane start alignment */
-} A32VfpShape;
-
-static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
-    if (t->is_long_double || t->is_decimal || t->is_float128)
-        return (A32VfpShape){0};
-    /* Sprint 742: __bf16 rides one S lane like _Float16; excluding it
-     * forced the legacy placement whose raw callee receive dropped it. */
-    if (t->is_half || t->is_bf16) return t->size == 2 ? (A32VfpShape){A32_VFP_HALF, 1, 1, 1} : (A32VfpShape){0};
-    if (zero_cc_type_is_complex(t)) {
-        if (t->base && !t->base->is_long_double &&
-            (t->base->tag == TYPE_FLOAT || t->base->tag == TYPE_DOUBLE)) {
-            unsigned w = t->base->tag == TYPE_FLOAT ? 1 : 2;
-            return (A32VfpShape){A32_VFP_COMPLEX, 2, w, w};
-        }
-        return (A32VfpShape){0};
-    }
-    if (zero_cc_type_is_vector(t)) {
-        if (t->size == 8 || t->size == 16)
-            return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->size / 8, 2, (unsigned)t->size / 4};
-        return (A32VfpShape){0};
-    }
-    if (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) {
-        unsigned w = t->tag == TYPE_FLOAT ? 1 : 2;
-        return (A32VfpShape){A32_VFP_SCALAR, 1, w, w};
-    }
-    if (t->tag == TYPE_STRUCT && t->members && !t->is_vla_struct &&
-        t->member_count >= 1 && t->member_count <= 4) {
-        const ZeroCCStructMember *m = t->members;
-        unsigned w = m[0].tag == TYPE_FLOAT ? 1 : m[0].tag == TYPE_DOUBLE ? 2 : 0;
-        if (!w || t->align != 4 * w || t->size != 4 * w * t->member_count) return (A32VfpShape){0};
-        for (size_t i = 0; i < t->member_count; i++) {
-            if (m[i].tag != m[0].tag || m[i].size != 4 * w || m[i].offset != 4 * w * i ||
-                m[i].is_complex || m[i].is_long_double || m[i].is_float128 || m[i].is_decimal ||
-                m[i].is_bitfield || m[i].sso_be || m[i].anon_depth) return (A32VfpShape){0};
-        }
-        return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->member_count, w, w};
-    }
-    return (A32VfpShape){0};
-}
-
-/* Mix only known VFP shapes and ordinary one/two-word integer or pointer
- * args, plus the core/stack competitors of Sprints 742/744. Variadic
- * functions are checked by the caller and do not enter this path;
- * nested functions do (Sprint 750). */
-static inline bool zc_a32_vfp_supported_param(const ZeroCCType *t, A32VfpShape shape) {
-    /* Sprint 742: _Complex _Float16 is a 4-byte core-word competitor
-     * (GCC placement); admitting it lets the plain FP neighbours use
-     * group S-lane placement on both sides instead of the legacy
-     * window, whose callee FP counting disagreed with the caller. */
-    if (zero_cc_type_is_complex(t) && t->base && t->base->is_half && t->size == 4)
-        return true;
-    /* Sprint 744: vector sizes without a VFP object shape (4, 32),
-     * _Float128, and __int128 are core/stack competitors like
-     * _Complex _Float16: generic placement for the competitor itself,
-     * group S-lane placement for plain FP neighbours. The legacy
-     * window lost the plain float after such a competitor. */
-    if (zero_cc_type_is_vector(t) || t->is_float128 ||
-        (zero_cc_type_is_integer(t) && t->size == 16))
-        return true;
-    return shape.kind != A32_VFP_NONE ||
-           (!t->is_half && !t->is_bf16 && !t->is_decimal && !t->is_long_double && !t->is_float128 &&
-            (zero_cc_type_is_pointer(t) || (zero_cc_type_is_integer(t) && t->size <= 8)));
-}
-
-static inline bool zc_a32_group_signature(const ZeroCCType *params, size_t n) {
-    bool has_group = false;
-    if (!params) return false;
-    for (size_t i = 0; i < n; i++) {
-        A32VfpShape shape = zc_a32_vfp_shape(&params[i]);
-        if (!zc_a32_vfp_supported_param(&params[i], shape)) return false;
-        if (shape.kind > A32_VFP_SCALAR || zero_cc_type_is_complex(&params[i]) ||
-            zero_cc_type_is_vector(&params[i]) || params[i].is_float128 ||
-            (zero_cc_type_is_integer(&params[i]) && params[i].size == 16)) has_group = true;
-    }
-    return has_group;
-}
-
-/* Sprint 750: word-level AArch32 group placement for trampoline stubs.
- * Entry geometry is the user signature alone (what an indirect caller
- * marshals); final geometry prepends capture/goto core words, exactly
- * as the direct caller and the callee parameter save place them. */
-typedef struct {
-    ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
-    int n;
-    int entry_stack_n;
-    int fin_stack_n;
-} ZeroCCTrampA32GroupPlan;
-
-typedef struct {
-    int lane;       /* first S lane, -1 = not lane-placed */
-    int gpr;        /* first GPR for core words, -1 = none in GPRs */
-    int stack;      /* first stack word, -1 = none on stack */
-    int words;
-    int gpr_words;  /* core words in GPRs (split competitors) */
-} ZcA32GroupPlace;
-
-static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
-        uint32_t *used, int *gpr, int *stack) {
-    A32VfpShape shape = zc_a32_vfp_shape(t);
-    ZcA32GroupPlace pl = { -1, -1, -1, 0, 0 };
-    if (shape.kind != A32_VFP_NONE || t->is_float128) {
-        pl.words = t->is_float128 ? 4 : (int)(shape.units * shape.words);
-        pl.lane = abi32_a32_take_vfp(used, (unsigned)pl.words,
-                                     t->is_float128 ? 2 : shape.align);
-        if (pl.lane < 0) {
-            if (!t->is_float128 && shape.words == 2) *stack = (*stack + 1) & ~1;
-            pl.stack = *stack;
-            *stack += pl.words;
-        }
-        return pl;
-    }
-    /* Core/stack competitor or ordinary integer/pointer: word stream.
-     * A 64-bit integer keeps its even pair together (registers or an
-     * aligned stack pair); wider competitors split word by word. */
-    /* Sprint 765: __int128 is one hidden-pointer word, like a
-     * >8B aggregate, not four value words. */
-    pl.words = (zero_cc_type_is_integer(t) && t->size == 16)
-                   ? 1 : (int)((t->size + 3) / 4);
-    if (pl.words < 1) pl.words = 1;
-    bool pair64 = zero_cc_type_is_integer(t) && t->size == 8;
-    if (pair64) {
-        if (*gpr & 1) (*gpr)++;
-        if (*gpr + 1 < 4) {
-            pl.gpr = *gpr; pl.gpr_words = 2; *gpr += 2;
-        } else {
-            *gpr = 4;
-            *stack = (*stack + 1) & ~1;
-            pl.stack = *stack; *stack += 2;
-        }
-        return pl;
-    }
-    for (int w = 0; w < pl.words; w++) {
-        if (*gpr < 4) {
-            if (pl.gpr < 0) pl.gpr = *gpr;
-            pl.gpr_words++;
-            (*gpr)++;
-        } else {
-            if (pl.stack < 0) pl.stack = *stack;
-            (*stack)++;
-        }
-    }
-    return pl;
-}
-
-static inline bool zc_tramp_a32_group_push(ZeroCCTrampA32GroupPlan *p,
-        bool is_fp, int fin_slot, int fin_stack, int src, int src_off) {
-    if (p->n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
-    ZeroCCTrampUnit *a = &p->u[p->n++];
-    a->is_fp = is_fp;
-    a->word = true;
-    a->fin_slot = fin_slot;
-    a->fin_stack = fin_stack;
-    a->src = src;
-    a->src_off = src_off;
-    return true;
-}
-
-/* Returns false when the signature is not a group signature (caller
- * keeps the legacy unit model) or the word count overflows. */
-static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
-        int entry_gpr_off, int entry_fp_off, int entry_st_off,
-        ZeroCCTrampA32GroupPlan *p) {
-    size_t C = nf->nested_captured_count;
-    if (nf->is_variadic || nf->param_count < C) return false;
-    if (!zc_a32_group_signature(nf->param_types + C, nf->param_count - C))
-        return false;
-    /* The callee places captures as leading params; a capture shape the
-     * group signature rejects would desync caller and callee. */
-    if (!zc_a32_group_signature(nf->param_types, nf->param_count))
-        return false;
-    p->n = 0;
-    p->entry_stack_n = 0;
-    p->fin_stack_n = 0;
-
-    /* Entry placements (user params only). */
-    ZcA32GroupPlace entry[ZERO_CC_MAX_PARAMS];
-    size_t U = nf->param_count - C;
-    if (U > ZERO_CC_MAX_PARAMS) return false;
-    /* Hidden sret pointer consumes r0 on both sides (AArch32 struct
-     * return >4B, vector return >8B; mirrors abi_classify). */
-    const ZeroCCType *rt = &nf->return_type;
-    bool has_sret = (rt->tag == TYPE_STRUCT && (rt->size > 4 || rt->size == 0)) ||
-                    (zero_cc_type_is_vector(rt) && rt->size > 8) ||
-                    rt->tag == TYPE_INT128 || rt->tag == TYPE_UINT128;
-    uint32_t used = 0;
-    int gpr = has_sret ? 1 : 0, stack = 0;
-    for (size_t ui = 0; ui < U; ui++)
-        entry[ui] = zc_a32_group_place(&nf->param_types[C + ui], &used, &gpr, &stack);
-    p->entry_stack_n = stack;
-
-    /* Final placements: sret, captures and goto pairs are core words
-     * first, matching the direct caller and callee save order. */
-    used = 0;
-    gpr = 0;
-    stack = 0;
-    if (has_sret) {
-        if (!zc_tramp_a32_group_push(p, false, gpr++, -1, 1, entry_gpr_off))
-            return false;
-    }
-    for (size_t ci = 0; ci < C; ci++) {
-        int fin_slot = gpr < 4 ? gpr++ : -1;
-        int fin_stack = fin_slot < 0 ? stack++ : -1;
-        if (!zc_tramp_a32_group_push(p, false, fin_slot, fin_stack, 0, (int)(32 * ci)))
-            return false;
-    }
-    for (int pi = 0; pi < nf->goto_pair_count; pi++)
-        for (int w = 0; w < 2; w++) {
-            int fin_slot = gpr < 4 ? gpr++ : -1;
-            int fin_stack = fin_slot < 0 ? stack++ : -1;
-            if (!zc_tramp_a32_group_push(p, false, fin_slot, fin_stack, 0,
-                                         (int)(32 * C + 16 * pi) + 4 * w))
-                return false;
-        }
-    for (size_t ui = 0; ui < U; ui++) {
-        ZcA32GroupPlace fin = zc_a32_group_place(&nf->param_types[C + ui],
-                                                 &used, &gpr, &stack);
-        const ZcA32GroupPlace *en = &entry[ui];
-        for (int w = 0; w < fin.words; w++) {
-            int src, src_off;
-            if (en->lane >= 0) {
-                int lane = en->lane + w;
-                src = 2;
-                src_off = entry_fp_off + 8 * (lane / 2) - 4 * (lane % 2); /* saves descend */
-            } else if (w < en->gpr_words) {
-                src = 1;
-                src_off = entry_gpr_off + 4 * (en->gpr + w);
-            } else {
-                src = 3;
-                src_off = entry_st_off + 4 * (en->stack + (w - en->gpr_words));
-            }
-            bool ok;
-            if (fin.lane >= 0)
-                ok = zc_tramp_a32_group_push(p, true, fin.lane + w, -1, src, src_off);
-            else if (w < fin.gpr_words)
-                ok = zc_tramp_a32_group_push(p, false, fin.gpr + w, -1, src, src_off);
-            else
-                ok = zc_tramp_a32_group_push(p, false, -1,
-                                             fin.stack + (w - fin.gpr_words),
-                                             src, src_off);
-            if (!ok) return false;
-        }
-    }
-    /* Stack alignment padding words the placements skipped. */
-    for (int s = 0; s < stack; s++) {
-        bool covered = false;
-        for (int i = 0; i < p->n; i++)
-            if (p->u[i].fin_stack == s) { covered = true; break; }
-        if (!covered &&
-            !zc_tramp_a32_group_push(p, false, -1, s, 6, 0))
-            return false;
-    }
-    p->fin_stack_n = stack;
-    return true;
-}
-
 /* Total units the function's trampoline stub would need: captures (by-ref
  * = 1 pointer word; by-value = unit slots of the captured type) plus the
  * user parameters. A >16B struct RETURN adds nothing (x86-64/RISC-V: the
  * sret pointer is a pass-through of the entry's first integer slot;
  * AArch64: it travels in x8 and never touches the streams). */
 static inline int zero_cc_tramp_total_units_isa(const ZeroCCFunction *nf, ZeroCCISA isa) {
-    /* Sprint 750: AArch32 group stubs count 4-byte words (plus stack
-     * padding), not legacy units; count the actual plan so registration
-     * rejects exactly the signatures the builder cannot emit. */
-    if (isa == ISA_AARCH32 && !nf->is_variadic &&
-        nf->param_count >= nf->nested_captured_count &&
-        zc_a32_group_signature(nf->param_types + nf->nested_captured_count,
-                               nf->param_count - nf->nested_captured_count) &&
-        zc_a32_group_signature(nf->param_types, nf->param_count)) {
-        ZeroCCTrampA32GroupPlan plan;
-        if (zero_cc_tramp_a32_group_build(nf, 4, 24, 88, &plan))
-            return plan.n;
-        return ZERO_CC_TRAMP_MAX_UNITS + 1;
-    }
     int n = 0;
     for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
         n += nf->nested_capture_byref[ci] ? 1 :
@@ -380,5 +84,19 @@ static inline int zero_cc_tramp_total_units(const ZeroCCFunction *nf) {
     return zero_cc_tramp_total_units_isa(nf, ISA_X86_64);
 }
 
+/* Value source of a stub unit:
+ *   0 = ctx object (src_off = 32*ci + 8*w)
+ *   1 = entry GPR-arg save in the stub frame
+ *   2 = entry FP-arg save in the stub frame
+ *   3 = entry stack-arg save in the stub frame
+ *   5 = address of a >16B by-value capture copied into the stub frame
+ */
+typedef struct {
+    bool is_fp;      /* FP stream vs GPR stream */
+    int  fin_slot;   /* final register slot (0..cap-1), -1 = final stack */
+    int  fin_stack;  /* final stack unit index, -1 = final register */
+    int  src;        /* one of the TRAMP_UNIT_SRC_* values above */
+    int  src_off;    /* frame/ctx offset for the source */
+} ZeroCCTrampUnit;
 
 #endif /* ZERO_CC_ISA_TRAMP_STUB_H */

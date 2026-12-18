@@ -171,21 +171,6 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
         fprintf(out, "\tadd\tsp, sp, #%d\n", alloc_bytes);
     }
 
-    /* Vector / 128-bit binary128 args (AAPCS64: whole 16B value in q0..q7). */
-    {
-        const IRCallMeta *meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
-        if (meta) {
-            int vcnt = meta->fp_count;
-            for (int f = 0; f < vcnt && f < 8; f++) {
-                if (meta->fp_kinds[f] != ZC_FPSLOT_V128) continue;
-                int vreg = backend_get_fp_arg_reg(BE(c), f);
-                if (vreg < 0) vreg = f;
-                aarch64_emit_vload_asm(c, vreg, zero_cc_frame_base_reg(c),
-                                       zero_cc_frame_disp_at(c, -meta->fp_offsets[f], stack_alloc), out);
-            }
-        }
-    }
-
     /* Parallel move of integer arguments via stack push/pop so x0..x7 don't clobber each other */
     if (int_arg_idx > 0) {
         int alloc_bytes = ((int_arg_idx * 8) + 15) & ~15;

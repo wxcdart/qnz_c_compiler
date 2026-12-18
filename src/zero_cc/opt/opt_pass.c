@@ -207,12 +207,12 @@ static const OptPass g_opt_passes[] = {
 
 #define OPT_PASS_COUNT (sizeof(g_opt_passes) / sizeof(g_opt_passes[0]))
 
-/* Every edge must name a catalog entry. Position and run-once closure
- * only apply when both ends are selected. pos == out->count means the
- * declaring pass is filtered out. */
+/* The same position check applies to both kinds of edge. A whole-run
+ * edge also needs run-once closure across fixpoint rounds (Sprint 488). */
 static int opt_pipeline_check_edge(const OptPass *catalog, size_t n, const OptPipeline *out,
-                                   const OptPass *pass, size_t pos, const char *target, int whole_run) {
-    for (size_t k = 0; pos < out->count && k < out->count; k++) {
+                                   size_t pos, const char *target, int whole_run) {
+    const OptPass *pass = out->passes[pos];
+    for (size_t k = 0; k < out->count; k++) {
         const OptPass *later = out->passes[k];
         if (strcmp(later->name, target) != 0) continue;
         if (k <= pos) {
@@ -228,7 +228,7 @@ static int opt_pipeline_check_edge(const OptPass *catalog, size_t n, const OptPi
         }
         return 0;
     }
-    /* One or both ends are filtered out, or the target name is unknown. */
+    /* Absent is valid only if a real catalog entry was filtered out. */
     for (size_t k = 0; k < n; k++)
         if (strcmp(catalog[k].name, target) == 0) return 0;
     fprintf(stderr, "zerocc: opt pipeline contract violation: pass '%s' names unknown pass '%s'\n",
@@ -260,15 +260,12 @@ int opt_pipeline_build_from(const OptPass *catalog, size_t n, OptLevel level, in
         out->passes[out->count] = pass;
         out->index[out->count++] = i;
     }
-    size_t selected = 0;
-    for (size_t i = 0; i < n; i++) {
-        const OptPass *pass = &catalog[i];
-        size_t pos = out->count;
-        if (selected < out->count && out->index[selected] == i) pos = selected++;
+    for (size_t k = 0; k < out->count; k++) {
+        const OptPass *pass = out->passes[k];
         if (pass->must_precede &&
-            opt_pipeline_check_edge(catalog, n, out, pass, pos, pass->must_precede, 1) != 0) return -1;
+            opt_pipeline_check_edge(catalog, n, out, k, pass->must_precede, 1) != 0) return -1;
         for (const char *const *p = pass->before_in_round; p && *p; p++)
-            if (opt_pipeline_check_edge(catalog, n, out, pass, pos, *p, 0) != 0) return -1;
+            if (opt_pipeline_check_edge(catalog, n, out, k, *p, 0) != 0) return -1;
     }
     return 0;
 }

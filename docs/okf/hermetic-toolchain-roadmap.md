@@ -4,7 +4,7 @@ title: Hermetic Toolchain and Release Roadmap
 description: Stream 7 status, release tiers, and default-readiness criteria.
 resource: roadmap/hermetic-toolchain
 tags: [toolchain, release, scorecard, sysroot, bootstrap]
-timestamp: 2026-12-19T18:42:36Z
+timestamp: 2026-12-18T02:00:21Z
 status: active
 ---
 
@@ -18,7 +18,7 @@ Goal: users can build and run supported static programs without system GCC or bi
 | --- | --- |
 | **7.1, no host libgcc during self-host** | `zero_rt` covers the required helpers. The own-linker fixed-point gate is `make test-self-host-ownlink`; see [own linker](./own-linker.md) and [zero_rt](./zero-rt.md). |
 | **7.2, ELF32 relocation audit** | AArch32 and RV32 own-linker static relocations are covered by the landed audit. Broader TLS and dynamic coverage are separate. |
-| **7.3, bundled sysroot** | x86-64 native package and separate version-matched AArch64 sysroot verified. Wider target distribution is not implied. Both bundled artifacts have math-only empty-PATH coverage (652); musl math is in `libc.a`, with empty compatibility `libm.a`. AArch64 `long double` is IEEE double (8 bytes), matching musl's `long double` model; external `long double` libm calls work correctly at the ABI boundary. |
+| **7.3, bundled sysroot** | x86-64 native package and separate version-matched AArch64 sysroot verified. Wider target distribution is not implied. Both bundled artifacts have math-only empty-PATH coverage (652); musl math is in `libc.a`, with empty compatibility `libm.a`. AArch64 external long-double math remains excluded. |
 | **7.4, driver fallback** | Installed sysroot and own linker can be selected when the system toolchain is absent. Leave GCC/ld available for requests the own linker cannot satisfy; do not promote ZeroCC above a present GCC on incomplete evidence. |
 | **7.5, no-toolchain gate** | [`no_toolchain_gate.py`](../../tools/verify/no_toolchain_gate.py) covers five target names, with sysroot/QEMU prerequisites and 64-bit-only cases. Track complete 32-bit packaged proof separately; a recognized target or a skip is not proof. |
 | **7.6, reproducible release packages** | [Release workflow](../../.github/workflows/release.yml), checksums and rootless installer exist. x86-64 release smoke and the AArch64 companion sysroot are separate paths. |
@@ -28,18 +28,6 @@ Goal: users can build and run supported static programs without system GCC or bi
 | **7.10, opt-in release tiers** | Alpha and Beta have separate gates below; support policy and full project-test evidence are not implied by a tarball. |
 | **7.11, hermetic driver edges** | Response files and toolchain queries are present. Track missing flag compatibility, TLS relocations and clean no-toolchain diagnostics from concrete build repros. The `-S` path deliberately needs an assembler to turn text into objects; the raw path does not. |
 | **7.12, pinned bootstrap** | [`bootstrap.sh`](../../tools/toolchain/bootstrap.sh) and its [seed manifest](../../tools/toolchain/bootstrap_seed.json) exist. A new seed needs hash verification plus self-host fixed-point proof. |
-
-The bundled header lookup prefers configured physical `fcntl.h` over the
-freestanding shim (Sprint 772), as it does for other explicitly covered
-hosted headers. The empty-PATH sysroot test checks the musl prototype,
-`F_GETFL` and `F_SETFL` both compile and run through zero_cc's own linker.
-Sprint 773 does the same for `sys/time.h`, allowing its musl `sys/select.h`
-include to supply the `fd_set`, `FD_*` and `select` interfaces. Both keep
-the original virtual headers outside bundled mode.
-
-### Preprocessed assembly inputs (Sprint 812)
-
-For an x86-64 ELF `-c file.S` input, the driver runs the ZeroCC preprocessor (`__ASSEMBLER__` plus command-line defines and includes) and explicitly invokes GNU `as --64` on the result. `-E` on `.S` uses the same assembler macro. This input mode needs the assembler on `PATH`; normal raw C object generation still does not. LuaJIT’s generated `lj_vm.S` is covered as an unmodified compile-only oracle.
 
 ## Release readiness tiers (task 7.10)
 

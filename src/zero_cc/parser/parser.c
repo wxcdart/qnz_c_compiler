@@ -25,7 +25,6 @@ ASTRef zero_cc_parse_expr_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
 void zero_cc_ast_arena_init(ZeroCCASTArena *arena, size_t initial_cap) {
     if (!arena) return;
     (void)initial_cap;
-    arena->first_cleanup_decl = AST_NULL;
     arena->chunk_capacity = 8;
     arena->chunks = (ZeroCCASTNode **)calloc(arena->chunk_capacity, sizeof(ZeroCCASTNode *));
     if (!arena->chunks) {
@@ -62,7 +61,6 @@ void zero_cc_ast_arena_free(ZeroCCASTArena *arena) {
 
 void zero_cc_ast_arena_reset(ZeroCCASTArena *arena) {
     if (!arena) return;
-    arena->first_cleanup_decl = AST_NULL;
     if (arena->chunk_count > 0 && arena->chunks && arena->chunks[0]) {
         memset(&arena->chunks[0][0], 0, sizeof(ZeroCCASTNode));
         arena->count = 1; /* Keep index 0 as AST_NULL, reuse allocated chunks */

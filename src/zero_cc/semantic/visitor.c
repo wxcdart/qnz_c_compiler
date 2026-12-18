@@ -8,14 +8,6 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/type_info.h"
 
-static bool zc_cleanup_param_compatible(TypeInfo *param, TypeInfo *object) {
-    if (!type_is_pointer(param) || !param->details.pointer.base) return false;
-    TypeInfo *base = param->details.pointer.base;
-    uint32_t cv = TYPE_MOD_CONST | TYPE_MOD_VOLATILE;
-    if ((object->modifiers & cv) & ~base->modifiers) return false;
-    return type_is_void(base) || (type_equal(base, object) && type_size(base) == type_size(object));
-}
-
 bool sem_context_init(SemContext *ctx, Arena *perm, Arena *tmp, DiagBuf *diags, ZeroCCASTArena *ast_arena, struct ZeroCCCompiler *compiler) {
     if (!ctx || !perm || !tmp || !diags) return false;
     ctx->perm_arena = perm;
@@ -383,29 +375,11 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
             res = type_pointer_to(ctx->perm_arena, v);
             break;
         }
-        case NODE_CLEANUP_ADDR: {
-            size_t slot = (size_t)node->int_val;
-            if (slot < ctx->compiler->loc.count) {
-                TypeInfo *obj = zero_cc_type_to_typeinfo(ctx->perm_arena, ctx->compiler->loc.syms[slot].type);
-                res = type_pointer_to(ctx->perm_arena, obj);
-            }
-            break;
-        }
         case NODE_IDENT: {
             const char *ident_name = node->s.str;
             if (ident_name) {
                 Symbol *sym = scope_lookup(ctx->current_scope, ident_name);
-                if (node->flags & NODE_IDENT_CLEANUP_FN) {
-                    /* The callback was bound at the declaration, before later
-                     * local variables could shadow the function. */
-                    for (Scope *sc = ctx->current_scope; sc; sc = sc->parent) {
-                        Symbol *candidate = scope_lookup_current(sc, ident_name);
-                        if (candidate && candidate->kind == SYMBOL_FUNC) {
-                            res = candidate->type;
-                            break;
-                        }
-                    }
-                } else if (sym) {
+                if (sym) {
                     res = sym->type;
                 } else if (strcmp(ident_name, "__func__") == 0 ||
                            strcmp(ident_name, "__PRETTY_FUNCTION__") == 0 ||
@@ -648,8 +622,29 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
             (void)sem_analyze_ref(ctx, node->left);
             TypeInfo *then_t = sem_analyze_ref(ctx, node->right);
             TypeInfo *else_t = sem_analyze_ref(ctx, node->aux.alt);
-            res = expr_conditional_type(ctx, zero_cc_ast_get(ctx->ast_arena, node->right), then_t,
-                                        zero_cc_ast_get(ctx->ast_arena, node->aux.alt), else_t);
+            /* C99 6.5.15: the result type is the usual-arithmetic-conversion
+             * common type of the two arms (with the compatible-type and
+             * void-pointer rules), NOT the then-arm's type.  Stamping the
+             * then-arm type made lowering read `c ? long_expr : 1.0f` as a
+             * long expression, so the int arm's conversion to float skipped
+             * the single-rounding jam in zc_emit_int_to_fp and double-rounded
+             * on the return/assignment paths (the decl-init path was spared
+             * because decl_eval_node re-stamps via expr_handle_ternary).
+             * Mirrors expr_handle_ternary in semantic/expr.c. */
+            if (then_t && else_t) {
+                if ((type_is_arithmetic(then_t) || then_t->kind == TYPE_KIND_COMPLEX) &&
+                    (type_is_arithmetic(else_t) || else_t->kind == TYPE_KIND_COMPLEX)) {
+                    res = type_common_arithmetic_type(ctx->perm_arena, then_t, else_t);
+                } else if (type_is_compatible(then_t, else_t)) {
+                    res = then_t;
+                } else if (type_is_pointer(then_t) && type_is_pointer(else_t) &&
+                           (type_is_void(then_t->details.pointer.base) ||
+                            type_is_void(else_t->details.pointer.base))) {
+                    res = type_pointer_to(ctx->perm_arena, type_void(ctx->perm_arena));
+                } else {
+                    res = then_t;
+                }
+            }
             if (!res) res = then_t ? then_t : else_t;
             break;
         }
@@ -701,7 +696,7 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
              * rejects it as undeclared. */
             {
                 ZeroCCASTNode *cn = sem_get_node(ctx, node->left);
-                if (cn && cn->tag == NODE_IDENT && cn->s.str && !(cn->flags & NODE_IDENT_CLEANUP_FN)) {
+                if (cn && cn->tag == NODE_IDENT && cn->s.str) {
                     (void)sem_implicit_fn_decl(ctx, cn->line, cn->col, cn->s.str);
                 }
             }
@@ -1076,20 +1071,7 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 res = decl_handle_function_proto(ctx, node);
             } else {
                 /* Variable declaration */
-                Symbol *handler = node->cleanup_fn ? scope_lookup(ctx->current_scope, node->cleanup_fn) : NULL;
                 res = decl_handle_var(ctx, node);
-                if (res && node->cleanup_fn) {
-                    if (!handler || handler->kind != SYMBOL_FUNC || !type_is_function(handler->type)) {
-                        sem_node_error(ctx, node, "cleanup callback '%s' must name a declared function", node->cleanup_fn);
-                    } else {
-                        TypeInfo *fn = handler->type;
-                        if (fn->details.function.is_prototype &&
-                            (fn->details.function.param_cnt != 1 ||
-                             !zc_cleanup_param_compatible(fn->details.function.params[0], res))) {
-                            sem_node_error(ctx, node, "cleanup callback '%s' must accept a pointer to the object", node->cleanup_fn);
-                        }
-                    }
-                }
             }
             break;
         }

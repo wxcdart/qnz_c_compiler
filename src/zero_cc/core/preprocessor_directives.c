@@ -41,13 +41,12 @@ char* zero_cc_read_file(const char *filepath) {
 }
 
 static char *zc_resolve_explicit_include(ZeroCCPreprocessor *cpp, const char *filename,
-                                         char *out_path, size_t out_cap, bool *out_system) {
+                                         char *out_path, size_t out_cap) {
     char path[PATH_MAX + 64];
     for (size_t i = 0; i < cpp->include_dirs.count; i++) {
         snprintf(path, sizeof(path), "%s/%s", cpp->include_dirs.paths[i], filename);
         if (access(path, R_OK) == 0) {
             if (out_path && out_cap) snprintf(out_path, out_cap, "%s", path);
-            if (out_system) *out_system = cpp->include_dirs.system[i];
             return zero_cc_read_file(path);
         }
     }
@@ -55,9 +54,8 @@ static char *zc_resolve_explicit_include(ZeroCCPreprocessor *cpp, const char *fi
 }
 
 char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename, bool is_system,
-                                  char *out_path, size_t out_cap, bool *out_system) {
+                                  char *out_path, size_t out_cap) {
     char path[PATH_MAX + 64];
-    if (out_system) *out_system = false;
     /* The bundled musl declarations are the coverage contract here.
      * The virtual headers below expose smaller freestanding surfaces or
      * different libc types. Prefer the configured
@@ -69,10 +67,8 @@ char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename,
          strcmp(filename, "signal.h") == 0 || strcmp(filename, "time.h") == 0 ||
          strcmp(filename, "unistd.h") == 0 || strcmp(filename, "sys/ioctl.h") == 0 ||
          strcmp(filename, "poll.h") == 0 || strcmp(filename, "sys/stat.h") == 0 ||
-         strcmp(filename, "fcntl.h") == 0 || strcmp(filename, "sys/time.h") == 0 ||
-         strcmp(filename, "limits.h") == 0 || strcmp(filename, "inttypes.h") == 0 || strcmp(filename, "string.h") == 0 ||
          strcmp(filename, "stdio.h") == 0 || strcmp(filename, "stdlib.h") == 0)) {
-        char *real = zc_resolve_explicit_include(cpp, filename, out_path, out_cap, out_system);
+        char *real = zc_resolve_explicit_include(cpp, filename, out_path, out_cap);
         if (real) return real;
     }
     /* 1. First check virtual freestanding system headers */
@@ -100,7 +96,7 @@ char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename,
     }
     /* 3. Check explicitly added include directories */
     {
-        char *real = zc_resolve_explicit_include(cpp, filename, out_path, out_cap, out_system);
+        char *real = zc_resolve_explicit_include(cpp, filename, out_path, out_cap);
         if (real) return real;
     }
     /* 4. Host fallback paths if needed (skipped with a bundled sysroot) */
@@ -119,7 +115,6 @@ char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename,
         snprintf(path, sizeof(path), "%s/%s", sys_paths[i], filename);
         if (access(path, R_OK) == 0) {
             if (out_path && out_cap) snprintf(out_path, out_cap, "%s", path);
-            if (out_system) *out_system = true;
             return zero_cc_read_file(path);
         }
     }
@@ -153,8 +148,7 @@ void zero_cc_cpp_pop_include_dir(ZeroCCPreprocessor *cpp, int saved_depth) {
 
 /* Record an included file for dependency generation (-MMD/-MF/-MT) */
 void zero_cc_cpp_add_dependency(ZeroCCPreprocessor *cpp, const char *path) {
-    if (!path || !path[0] || cpp->dep_mode == ZC_DEPS_NONE ||
-        (cpp->dep_mode == ZC_DEPS_USER && cpp->dep_system_header)) return;
+    if (!path || !path[0]) return;
     for (size_t i = 0; i < cpp->dep_file_count; i++) {
         if (strcmp(cpp->dep_files[i], path) == 0) return;
     }
@@ -598,7 +592,7 @@ int64_t zero_cc_cpp_eval_expr(ZeroCCPreprocessor *cpp, const char *expr) {
                         }
                         inc_name[inl] = '\0';
                         char res_path[PATH_MAX];
-                        char *content = zero_cc_cpp_resolve_include(cpp, inc_name, is_sys, res_path, sizeof(res_path), NULL);
+                        char *content = zero_cc_cpp_resolve_include(cpp, inc_name, is_sys, res_path, sizeof(res_path));
                         has_inc = (content != NULL);
                         if (content) free(content);
                     }
@@ -744,34 +738,6 @@ char *zero_cc_cpp_capture_define_value(ZeroCCPreprocessor *cpp, const char **pp)
     size_t vlen = 0, vcap = 1024;
     while (*p && *p != '\n') {
         if (*p == '\\' && p[1] == '\n') { p += 2; cpp->line_num++; continue; }
-        if (*p == '"' || *p == '\'') {
-            char q = *p;
-            do {
-                if (*p == '\\' && p[1] == '\n') { p += 2; cpp->line_num++; continue; }
-                if (vlen + 3 > vcap) {
-                    size_t nc = (vlen + 3) * 2;
-                    char *nv = (char *)realloc(val, nc);
-                    if (!nv) { free(val); *pp = p; return NULL; }
-                    val = nv; vcap = nc;
-                }
-                if (*p == '\\' && p[1]) {
-                    val[vlen++] = *p++;
-                    val[vlen++] = *p++;
-                } else {
-                    val[vlen++] = *p++;
-                }
-            } while (*p && *p != '\n' && *p != q);
-            if (*p == q) {
-                if (vlen + 2 > vcap) {
-                    size_t nc = (vlen + 2) * 2;
-                    char *nv = (char *)realloc(val, nc);
-                    if (!nv) { free(val); *pp = p; return NULL; }
-                    val = nv; vcap = nc;
-                }
-                val[vlen++] = *p++;
-            }
-            continue;
-        }
         if (*p == '/' && p[1] == '/') break;  /* line comment ends the value */
         if (*p == '/' && p[1] == '*') {
             p += 2;

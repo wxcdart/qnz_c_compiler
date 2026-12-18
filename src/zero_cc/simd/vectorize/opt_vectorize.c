@@ -9,8 +9,7 @@
  *             recorded indices stay valid; the remainder loop carries an
  *             OP_NOP marker (imm 0x5E5E) so it is not vectorized again.
  * REFUSES:    loops with calls, integer divide or modulo, mixed element
- *             widths, unsupported address stores, reductions with extra
- *             array stores or an unrecognized
+ *             widths, reductions with extra array stores or an unrecognized
  *             accumulator form, and loops too small to analyze. Set
  *             ZC_VEC_DEBUG=1 to print the refusal reason per loop.
  * ASSUMES:    the loop's arrays do not overlap in a way that changes the

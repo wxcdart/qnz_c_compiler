@@ -737,17 +737,10 @@ def run_one(rel_path):
             rc, _o, err = run(
                 [str(ZEROC), *fl, "-c", str(path), "-o", str(out)], compile_only_budget(d))
             keep_or_unlink(out)
-            cfg = "O%d-aot" % lvl
             if rc == "TIMEOUT":
-                res["configs"][cfg] = "TIMEOUT"
+                res["configs"]["O%d-aot" % lvl] = "TIMEOUT"
             else:
-                res["configs"][cfg] = "OK" if rc == 0 else "REJECT"
-                if rc != 0:
-                    res.setdefault("compile_failures", {})[cfg] = {
-                        "returncode": rc,
-                        "signal": -rc if rc < 0 else None,
-                        "stderr": err,
-                    }
+                res["configs"]["O%d-aot" % lvl] = "OK" if rc == 0 else "REJECT"
             if rc != 0 and rc != "TIMEOUT" and not res["note"]:
                 errl = [l for l in err.splitlines() if l.strip()]
                 res["note"] = "; ".join(errl[-2:])[:200]
@@ -776,17 +769,15 @@ def run_one(rel_path):
                     continue
             else:
                 binp = WORK / ("bin_%s_O%d" % (tid, lvl))
-                # The driver emits the link-stage marker only after object
-                # generation; its build output is separate from test stdout.
-                rc, build_out, err = run(
-                    [str(ZEROC), *fl, "-v", path, *extra, "-o", str(binp)], BUILD_TIMEOUT)
+                rc, _o, err = run(
+                    [str(ZEROC), *fl, path, *extra, "-o", str(binp)], BUILD_TIMEOUT)
                 if rc == "TIMEOUT":
                     keep_or_unlink(binp)
                     res["configs"][tag] = "TIMEOUT"
                     continue
                 if rc != 0:
                     keep_or_unlink(binp)
-                    res["configs"][tag] = _aot_failure_kind(rc, build_out, err)
+                    res["configs"][tag] = "REJECT"
                     if not res["note"]:
                         errl = [l for l in err.splitlines() if l.strip()]
                         res["note"] = "; ".join(errl[-2:])[:200]
@@ -824,19 +815,6 @@ def run_one(rel_path):
     return res
 
 
-def _aot_failure_kind(rc, build_out, err):
-    """Distinguish confirmed frontend rejects from failed AOT links/builds."""
-    link_markers = {"Linking with system linker...", "Linking with ZeroCC's own linker..."}
-    if any(line.strip() in link_markers for line in build_out.splitlines()) or any(
-            line == "Error: Linking failed" or line.startswith("Error: linking failed:")
-            for line in err.splitlines()):
-        return "LINK-FAIL"
-    if rc == 1 and any(line.startswith("Compile error:") for line in err.splitlines()):
-        return "REJECT"
-    # A silent or unknown AOT build error is not evidence of a C dialect gap.
-    return "AOT-FAIL"
-
-
 def _triage_reject(path, res):
     """Split conformance REJECTs from C89-obsolescent / GNU-extension files."""
     for std in ("c11", "c99"):
@@ -854,19 +832,11 @@ def _finalize(res, path):
     cfgs = res["configs"]
     bad = {k for k, v in cfgs.items() if v == "MISCOMPILE"}
     rej = {k for k, v in cfgs.items() if v == "REJECT"}
-    link = {k for k, v in cfgs.items() if v == "LINK-FAIL"}
-    aot = {k for k, v in cfgs.items() if v == "AOT-FAIL"}
     tout = {k for k, v in cfgs.items() if v == "TIMEOUT"}
     refbug = {k for k, v in cfgs.items() if v == "REFBUG"}
     if bad:
         res["class"] = "MISCOMPILE"
         res["note"] += " | cfgs: %s" % ",".join(sorted(bad))
-    elif link or aot:
-        # Reuse the existing gate-failing class without calling C89 triage.
-        res["class"] = "REJECT"
-        for label, failures in (("AOT link failed", link), ("AOT build failed (phase unconfirmed)", aot)):
-            if failures:
-                res["note"] += " | %s: %s" % (label, ",".join(sorted(failures)))
     elif rej:
         _triage_reject(path, res)
         res["note"] += " | cfgs: %s" % ",".join(sorted(rej))
@@ -1217,15 +1187,10 @@ def main():
         for p, r in results.items()
     }
 
-    compile_failures = {
-        p: r["compile_failures"] for p, r in results.items() if "compile_failures" in r
-    }
-
     # Persist this run's per-test results (same shape as the baseline) so a
     # "regression" can be diffed per-test against test/torture/baseline.json
     # (see .agents/skills/c-torture-gate/SKILL.md). Partial runs overwrite it
     # with a subset — compare classes only for tests present in both.
-    # Compile-failure telemetry is separate from the baseline/gate rows.
     last_run_path = BASELINE_PATH.with_name("last_run.json")
     last_run_path.parent.mkdir(parents=True, exist_ok=True)
     if args.chunk == "heavy" and last_run_path.exists():
@@ -1234,10 +1199,6 @@ def main():
         try:
             prev = json.loads(last_run_path.read_text())
             prev.setdefault("tests", {}).update(compact)
-            failure_report = prev.setdefault("compile_failures", {})
-            for p in compact:
-                failure_report.pop(p, None)
-            failure_report.update(compile_failures)
             last_run_path.write_text(json.dumps(prev, indent=1, sort_keys=True))
         except (json.JSONDecodeError, OSError):
             pass
@@ -1247,7 +1208,6 @@ def main():
             "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "totals": totals,
             "tests": compact,
-            "compile_failures": compile_failures,
         }, indent=1, sort_keys=True))
 
     ref_environment = [(p, r["note"]) for p, r in sorted(results.items())

@@ -77,8 +77,7 @@ static bool peep_resolve_const_local(ZeroCCCompiler *c, int pos, uint32_t t, int
 }
 
 /* Find last definition of temp before pos strictly within the same basic block */
-static Instr *peep_find_def_local(ZeroCCCompiler *c, int pos, uint32_t t, int *def_pos) {
-    if (def_pos) *def_pos = -1;
+static Instr *peep_find_def_local(ZeroCCCompiler *c, int pos, uint32_t t) {
     if (t == TEMP_NONE || t == 0) return NULL;
     for (int j = pos - 1; j >= 0; j--) {
         Instr *d = ir_get(c, j);
@@ -88,26 +87,9 @@ static Instr *peep_find_def_local(ZeroCCCompiler *c, int pos, uint32_t t, int *d
             d->op == OP_CALL || d->op == OP_CALL_INDIRECT) {
             break;
         }
-        if (d->temp_dest == t) {
-            if (def_pos) *def_pos = j;
-            return d;
-        }
+        if (d->temp_dest == t) return d;
     }
     return NULL;
-}
-
-/* True if temp is redefined strictly between def_pos and pos. The
- * double-NEG/NOT cancellation rewrites the outer op to a copy of the
- * inner op's source temp; that is only sound while the source temp
- * still holds the value the inner op read. Temp reuse breaks it:
- * NOT r17,r16; MOV_REG r16,r17 (peephole shift-by-0); NOT r17,r17
- * (copy_prop) must not cancel to a copy of r16, which now holds ~x. */
-static bool peep_temp_redefined_between(ZeroCCCompiler *c, int def_pos, int pos, uint32_t t) {
-    for (int j = def_pos + 1; j < pos; j++) {
-        Instr *d = ir_get(c, j);
-        if (d && d->temp_dest == t) return true;
-    }
-    return false;
 }
 
 static void peep_make_mov_imm(Instr *ins, int64_t val) {
@@ -331,10 +313,8 @@ bool opt_peephole_simplify(ZeroCCCompiler *c) {
 
             case OP_NEG: {
                 /* -(-x) -> x */
-                int def_pos = -1;
-                Instr *def = peep_find_def_local(c, (int)i, s1, &def_pos);
-                if (def && def->op == OP_NEG && def->temp_src1 != TEMP_NONE &&
-                    !peep_temp_redefined_between(c, def_pos, (int)i, def->temp_src1)) {
+                Instr *def = peep_find_def_local(c, (int)i, s1);
+                if (def && def->op == OP_NEG && def->temp_src1 != TEMP_NONE) {
                     peep_make_mov_reg(ins, def->temp_src1);
                     changed = true;
                     continue;
@@ -344,10 +324,8 @@ bool opt_peephole_simplify(ZeroCCCompiler *c) {
 
             case OP_NOT: {
                 /* ~(~x) -> x */
-                int def_pos = -1;
-                Instr *def = peep_find_def_local(c, (int)i, s1, &def_pos);
-                if (def && def->op == OP_NOT && def->temp_src1 != TEMP_NONE &&
-                    !peep_temp_redefined_between(c, def_pos, (int)i, def->temp_src1)) {
+                Instr *def = peep_find_def_local(c, (int)i, s1);
+                if (def && def->op == OP_NOT && def->temp_src1 != TEMP_NONE) {
                     peep_make_mov_reg(ins, def->temp_src1);
                     changed = true;
                     continue;

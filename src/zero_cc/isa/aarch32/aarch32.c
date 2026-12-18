@@ -448,32 +448,62 @@ void aarch32_emit_cmp(ZeroCCCompiler *c, int src1, int src2) {
                    ARM_RN(src1) | ARM_RM(src2));
 }
 
-/* Consume word pairs recorded by CMP64. The two compares give the
- * unsigned/equality flags; signed ordering uses a low-word borrow. */
-static uint32_t aarch32_emit_64_cmp_flags(ZeroCCCompiler *c, int cond) {
+static void aarch32_emit_64_pred(ZeroCCCompiler *c, int dst, int cond) {
     int alo = c->lowering.cmp64_s1_lo, ahi = c->lowering.cmp64_s1_hi;
     int blo = c->lowering.cmp64_s2_lo, bhi = c->lowering.cmp64_s2_hi;
-    static const uint32_t cc[] = {ARM_CC_EQ, ARM_CC_NE, ARM_CC_CC, ARM_CC_LS, ARM_CC_HI, ARM_CC_CS};
-    if (cond >= 4 && cond <= 9) {
+    int ip = 12;
+
+    if (cond == 4) { /* CC_EQ: == */
         arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_CMP) | ARM_S_BIT | ARM_RN(ahi) | ARM_RM(bhi));
         arm32_emit_u32(c, ARM_COND(ARM_CC_EQ) | ARM_OPCODE(ARM_OP_CMP) | ARM_S_BIT | ARM_RN(alo) | ARM_RM(blo));
-        return cc[cond - 4];
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 0);
+        arm32_emit_u32(c, ARM_COND(ARM_CC_EQ) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 1);
+        return;
     }
-    if (cond == 1 || cond == 2) {
-        int lo = alo, hi = ahi;
-        alo = blo; ahi = bhi; blo = lo; bhi = hi;
+    if (cond == 5) { /* CC_NE: != */
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_CMP) | ARM_S_BIT | ARM_RN(ahi) | ARM_RM(bhi));
+        arm32_emit_u32(c, ARM_COND(ARM_CC_EQ) | ARM_OPCODE(ARM_OP_CMP) | ARM_S_BIT | ARM_RN(alo) | ARM_RM(blo));
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 0);
+        arm32_emit_u32(c, ARM_COND(ARM_CC_NE) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 1);
+        return;
+    }
+    if (cond >= 6 && cond <= 9) { /* Unsigned: CC_FLT_LT(6), CC_FLT_LE(7), CC_FLT_GT(8), CC_FLT_GE(9) */
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_CMP) | ARM_S_BIT | ARM_RN(ahi) | ARM_RM(bhi));
+        arm32_emit_u32(c, ARM_COND(ARM_CC_EQ) | ARM_OPCODE(ARM_OP_CMP) | ARM_S_BIT | ARM_RN(alo) | ARM_RM(blo));
+        arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 0);
+        int cc;
+        switch (cond) {
+            case 6: cc = ARM_CC_CC; break; /* LO / CC: unsigned < */
+            case 7: cc = ARM_CC_LS; break; /* LS: unsigned <= */
+            case 8: cc = ARM_CC_HI; break; /* HI: unsigned > */
+            case 9: cc = ARM_CC_CS; break; /* HS / CS: unsigned >= */
+            default: cc = ARM_CC_AL; break;
+        }
+        arm32_emit_u32(c, ARM_COND(cc) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 1);
+        return;
+    }
+    /* Signed comparisons: CC_LT(0), CC_LE(1), CC_GT(2), CC_GE(3) */
+    int s_alo = alo, s_ahi = ahi, s_blo = blo, s_bhi = bhi;
+    int check_cc = ARM_CC_LT;
+    if (cond == 0) { /* a < b */
+        s_alo = alo; s_ahi = ahi; s_blo = blo; s_bhi = bhi;
+        check_cc = ARM_CC_LT;
+    } else if (cond == 3) { /* a >= b */
+        s_alo = alo; s_ahi = ahi; s_blo = blo; s_bhi = bhi;
+        check_cc = ARM_CC_GE;
+    } else if (cond == 2) { /* a > b <=> b < a */
+        s_alo = blo; s_ahi = bhi; s_blo = alo; s_bhi = ahi;
+        check_cc = ARM_CC_LT;
+    } else if (cond == 1) { /* a <= b <=> b >= a */
+        s_alo = blo; s_ahi = bhi; s_blo = alo; s_bhi = ahi;
+        check_cc = ARM_CC_GE;
     }
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_SUB) | ARM_S_BIT |
-                   ARM_RD(12) | ARM_RN(alo) | ARM_RM(blo));
+                   ARM_RD(ip) | ARM_RN(s_alo) | ARM_RM(s_blo));
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_SBC) | ARM_S_BIT |
-                   ARM_RD(12) | ARM_RN(ahi) | ARM_RM(bhi));
-    return (cond == 1 || cond == 3) ? ARM_CC_GE : ARM_CC_LT;
-}
-
-static void aarch32_emit_64_pred(ZeroCCCompiler *c, int dst, int cond) {
-    uint32_t cc = aarch32_emit_64_cmp_flags(c, cond);
+                   ARM_RD(ip) | ARM_RN(s_ahi) | ARM_RM(s_bhi));
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 0);
-    arm32_emit_u32(c, ARM_COND(cc) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 1);
+    arm32_emit_u32(c, ARM_COND(check_cc) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_MOV) | ARM_RD(dst) | 1);
 }
 
 static void aarch32_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
@@ -749,11 +779,6 @@ static size_t aarch32_emit_branch(ZeroCCCompiler *c, uint32_t cond, const char *
         }
     }
     return patch_pos;
-}
-
-size_t aarch32_emit_pair_jcond(ZeroCCCompiler *c, int cond) {
-    c->lowering.cmp_is_64 = 0;
-    return aarch32_emit_branch(c, aarch32_emit_64_cmp_flags(c, cond), "");
 }
 
 static size_t aarch32_emit_jmp(ZeroCCCompiler *c, const char *label) {

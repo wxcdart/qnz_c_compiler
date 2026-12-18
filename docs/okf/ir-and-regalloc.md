@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-19T18:08:45Z
+timestamp: 2026-12-18T12:30:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -118,10 +118,6 @@ ZeroCC IR historically carried type information only through side-channels (C99 
   - Functions print a `# temp tags:` summary line recording all non-zero tagged virtual registers.
 - **Verification Gate (`tools/type_tag_verifier.py`)**:
   - Cross-checks 148 corpus files at `-O0`, `-O2`, `-O3` across 8 invariants: I1 (width mark ↔ tag), I2 (`OP_OVF_TRAP` check width & ALU adjacency), I3 (FP ops & operands), I4 (128-bit ops & scalar views), I5 (in-place SEXT/ZEXT class consistency), I6 (tag ↔ defining-op class), I7 (`COND_SET` 0/1 int dest), I8 (unsigned DIV/MOD `[u]`).
-
-#### Report-only scalar FP tag retention (Sprint 754)
-
-`python3 tools/verify/type_tag_verifier.py --ci --jobs 4` reports per-level coverage for scalar FP add/sub/mul/div source slots on the existing strict corpus. It compares producer-tagged IDs captured after temp compaction with the final per-function tag table. A slot without an attested producer ID, an unverified snapshot, or an operand outside the user tag range does not count as retained. A missing final tag for an eligible ID is a finding, not a failure. Tag presence does not prove tag type, ID continuity, or a value lifetime. The existing I1/I2/I3 behavior is unchanged. A hard check would require a separate change after clean nonzero coverage at each level and proof of ID continuity for its enforced subset.
 
 ### Codegen Tag Readers (Sprint 119, Slice 2)
 
@@ -289,14 +285,6 @@ The IR is a flat, non-SSA linear array with implicit control flow (`OP_LABEL`/`O
 - **Compound assignment** (`v += x`, `*w += v`) is per-lane in place, int lanes via load/arith/store with width-correct extension, float lanes via the double FP model; the RHS is read per-lane (vector) or broadcast (scalar).
 - **Raw emitters**: `VLOADSS`/`VSTORESS`/`VLOADSD`/`VSTORESD`/`CVTSS2SD`/`CVTSD2SS` exist in both the asm and raw paths of all **five** ISAs. x86 encodings: `CVTSS2SD = F3 0F 5A /r`, `CVTSD2SS = F2 0F 5A /r` (`F3 0F 2A` is `CVTSI2SS` — an earlier mix-up silently converted int→float). The cvt emitters must **not** early-return on `dst == src`.
 
-### Bundled SSE2 rounded unsigned byte average (Sprint 801)
-
-The x86-64 `_mm_avg_epu8` wrapper lowers through the SIMD builtin path rather than GNU vector operators. It computes `(a | b) - ((a ^ b) / 2)` per byte, using a `0xfe` mask in each byte before the logical dword shift to prevent bits crossing lanes. Both raw and text emitters reuse existing vector ops, including `OP_V128_SHR_IMM` and `OP_VPSUBB`.
-
-### SSE2 word and byte compatibility (Sprint 808)
-
-The x86-64 virtual header lowers `_mm_cmplt_epi16`, `_mm_unpacklo_epi8`, `_mm_min_epi16`, and `_mm_packus_epi16` lane by lane. Word operands are explicitly sign-extended, compares return all-ones masks for true lanes, and packing saturates to unsigned byte range before narrowing. Low-byte interleave does not read the upper eight bytes. These paths use existing scalar IR and do not require packed instruction encoders.
-
 ## VLA Hybrid Rules, Goto-Crossing Rejection & Block-Scope Symbol Resolution (Sprint 61)
 
 VLAs use a **hybrid model**: each `int x[n];` at function scope emits its own `OP_VLA_ALLOC` (dynamic `sub rsp, aligned_size; mov ptr, rsp`) and the pointer is stored in the variable's stack slot; the epilogue (`leave`) unwinds them all. Consequences and guards, all in `src/zero_cc/ir/lowering/stmt.c`:
@@ -410,7 +398,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 715: assigning a 64-bit integer member of a plain local struct dropped the value on AArch32/RISC-V32 (plain, compound, ++, volatile and _Atomic forms; global/pointer/nested/array bases were fine). The struct was SROA'd into per-member slots, but the Sprint 170 ILP32 i64 assign path stores the (lo,hi) pair through the contiguous-object lvalue address while SROA member reads load one word from the slot. Local structs with a 64-bit integer member are now excluded from SROA on 32-bit targets (double members stay SROA: FLOAD/FSTORE move all 8 bytes), and the plain-local member store gained the `zc_struct32_multiword` check the other member paths already had, so a 5-8B struct member assignment moves both words. Regression: `test/isa_qemu/104_ilp32_i64_member_assign.c`.
 - Sprint 453: tools/verify/ilp32_fuzz.py is a seeded differential fuzzer for the 32-bit ISAs: random mixed-type expressions, long call signatures, varargs, bit-field structs and by-value structs, each diffed against musl-gcc under qemu. A failure is reproduced with the same --seed, --kind and index.
 - Sprint 445: long double comma declarators (long double a, b[3], *p;) keep the 16-byte type instead of falling to plain double (sizeof and stride were 8); aarch32 raw encoder had VCVT.F32.F64 and VCVT.F64.F32 opcodes swapped so float narrowing/widening produced 0 (printf of (double)(float)7.5); 32-bit sNaN fixup in vstoress/vloadss now tests the double high word; test 28_ld_declarators_float_cast on 5 ISAs
-- Sprint 444: AAPCS (32-bit Arm) and AAPCS64 (64-bit Arm) map long double to IEEE double: an 8-byte, 8-aligned object that is the same type as double. zc_long_double_is_double() in symbols.h gates the type parser, local/param/member declarators and __SIZEOF_LONG_DOUBLE__ for both AArch32 and AArch64. x86-64 keeps 16-byte 80-bit extended; RISC-V keeps 16-byte quad precision (checked against gcc); test 27_long_double_size on 5 ISAs
+- Sprint 444: aarch32 long double is the 8-byte, 8-aligned IEEE double (AAPCS), the same type as double: zc_long_double_is_double() in symbols.h gates the type parser, local/param/member declarators and __SIZEOF_LONG_DOUBLE__; riscv32 and 64-bit targets keep 16 bytes (checked against gcc); test 27_long_double_size on 5 ISAs
 - Sprint 443: riscv32/aarch32 predefines (__SIZEOF_POINTER__/LONG/SIZE_T/PTRDIFF_T, __LONG_MAX__, __SIZE_MAX__, INT*_FAST*, intmax types) were LP64; add_ilp32_defines in main.c fixes them, and the virtual limits.h/stdint.h now derive LONG_MAX, SIZE_MAX, INTPTR, PTRDIFF from those macros (plus intmax_t); test 26_type_size_macros on 5 ISAs
 - Sprint 442: by-value 5-8B struct arguments on 32-bit pass both words (caller second-word slot, callee saves both registers like the 32-bit integer complex); 5-8B struct stores through *p and members, and 9-16B local copies and call-result stores, move every word; the hidden-pointer parameter read past the register window uses the 32-bit caller offset and 4-byte slots. The struct copy matrix now runs every shape on all 5 ISAs.
 - Sprint 441: 5-8B structs on 32-bit (riscv32, aarch32) copied or returned only one word: return g/*p/local, init and assign from a local or *p, and assignment to a global now move both words; deref of a struct wider than one word yields its address (zc_struct_value_max); aarch32 return of a global no longer takes the register-pair path for sret-sized structs. By-value parameters of 5-8B structs are still wrong (covered by the matrix once fixed). Test 25_struct8_copy_ret.c.

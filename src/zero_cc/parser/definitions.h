@@ -5,23 +5,10 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/const_eval.h"
-#include "zero_cc/parser/zero_cc_declarator_stack.h"
 
 /* Forward declaration */
 #include "zero_cc/parser/decl_enum.h"
 #include "zero_cc/parser/decl_struct.h"
-
-/* Keep qualified aggregate typedefs out of the scalar typedef parser,
- * without reclassifying the distinct _Atomic(T) spelling. */
-static inline bool zc_typedef_has_aggregate_base(const ZeroCCCompiler *c, size_t pos) {
-    while (pos < c->lex.token_count) {
-        ZeroCCTokType t = c->lex.tokens[pos].type;
-        if (t != TK_ATOMIC && t != TK_CONST && t != TK_VOLATILE && t != TK_RESTRICT)
-            return t == TK_STRUCT || t == TK_UNION;
-        pos++;
-    }
-    return false;
-}
 
 /* Typedef or Standalone Struct/Union Definition */
 static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
@@ -37,24 +24,15 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
         else if (st == TK_INLINE || st == TK_CONST || st == TK_VOLATILE || st == TK_RESTRICT) c->lex.token_pos++;
         else break;
     }
-    bool is_typedef = false, td_atomic = false;
+    bool is_typedef = false;
     if (c->lex.tokens[c->lex.token_pos].type == TK_TYPEDEF) {
         is_typedef = true;
         c->lex.token_pos++; /* consume TK_TYPEDEF */
         while (c->lex.token_pos < c->lex.token_count &&
                (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                 c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-                c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
-                c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC ||
-                (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-                 strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_aligned__") == 0))) {
-            if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-                size_t dummy_align = 0;
-                (void)zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &dummy_align);
-            } else {
-                if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) td_atomic = true;
-                c->lex.token_pos++;
-            }
+                c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
+            c->lex.token_pos++;
         }
     }
     bool is_union = (c->lex.tokens[c->lex.token_pos].type == TK_UNION);
@@ -202,7 +180,6 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                         zero_cc_sync_typedefs_with_struct(c, st.struct_name, &st);
                         zero_cc_sync_globals_with_struct(c, st.struct_name, &st);
                         ZeroCCType tt = st;
-                        tt.is_atomic |= td_atomic;
                         for (int pd = 0; pd < dcl_ptr_depth; pd++) tt = zero_cc_type_ptr(&tt);
                         /* Array suffixes on the declarator (C99 6.7.5): the
                          * typedef names an array of the (pointer) type. */
@@ -573,7 +550,6 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                     c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
                 c->lex.token_pos++;
             }
-            st.is_atomic |= td_atomic;
             int ptr_depth = 0;
             while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                 ptr_depth++;
@@ -700,55 +676,8 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
 }
 
 /* Scalar Typedef */
-/* Keep the dedicated legacy function-pointer typedef path unchanged. */
-static inline bool zc_typedef_group_has_array_suffix(const ZeroCCCompiler *c) {
-    size_t p = c->lex.token_pos;
-    if (p + 1 >= c->lex.token_count || c->lex.tokens[p].type != TK_LPAREN ||
-        c->lex.tokens[p + 1].type != TK_STAR) return false;
-    for (int depth = 0; p < c->lex.token_count; p++) {
-        ZeroCCTokType t = c->lex.tokens[p].type;
-        if (t == TK_LPAREN) depth++;
-        else if (t == TK_RPAREN && --depth == 0)
-            return p + 1 < c->lex.token_count && c->lex.tokens[p + 1].type == TK_LBRACKET;
-        if (t == TK_SEMI || t == TK_EOF) break;
-    }
-    return false;
-}
-
-/* The alias name has already been consumed. Keep the canonical parameter
- * types in the type pool rather than retaining the parser's scratch table. */
-static inline ZeroCCType zc_apply_function_typedef_suffix(
-    ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCType result)
-{
-    ZeroCCDeclarator parsed;
-    zero_cc_declarator_init(&parsed);
-    ZeroCCDeclaratorChunk function = {.kind = ZERO_CC_DECL_CHUNK_FUNCTION};
-    function.is_ms_abi = c->pend.ms_abi == 1 || (c->pend.ms_abi == 0 && c->is_win64_abi);
-    c->pend.ms_abi = 0;
-    c->lex.token_pos++; /* '(' */
-    zero_cc_parse_param_list(c, arena, c->sem_ctx, &function, &parsed, true);
-    if (!function.param_list_complete) {
-        diag_report_error_at_token(c, "expected ')' closing function typedef parameters");
-    } else if (function.param_count && parsed.param_zt && parsed.param_zt_cap >= function.param_count) {
-        result.fn_params = zero_cc_type_pool_alloc_fn_params(function.param_count);
-        if (result.fn_params) {
-            memcpy(result.fn_params, parsed.param_zt, function.param_count * sizeof(*result.fn_params));
-            result.fn_param_count = function.param_count;
-        }
-    }
-    result.is_func = true;
-    result.fn_has_prototype = function.has_prototype;
-    result.fn_is_variadic = function.is_variadic;
-    result.fn_is_ms_abi = function.is_ms_abi;
-    zero_cc_declarator_free(&parsed);
-    return result;
-}
-
 static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     c->lex.token_pos++; /* consume TK_TYPEDEF */
-    size_t td_align = 0;
-    (void)zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &td_align);
-    (void)td_align;
     ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
     ZeroCCType ttype; memset(&ttype, 0, sizeof(ttype));
     bool is_unsigned = false;
@@ -1050,30 +979,6 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) { ttype_star_count++; c->lex.token_pos++; }
     for (int ts = 0; ts < ttype_star_count; ts++) ttype = zero_cc_type_ptr(&ttype);
 
-    if (arena == c->tu_ast_arena && zc_typedef_group_has_array_suffix(c)) {
-        ZeroCCDeclarator decl;
-        if (zero_cc_parse_declarator(c, arena, NULL, &decl, false) && decl.name &&
-            zero_cc_declarator_validate(c, &decl)) {
-            ZeroCCType result = zero_cc_declarator_apply(&decl, ttype);
-            zero_cc_register_typedef(c, decl.name, result);
-        }
-        zero_cc_declarator_free(&decl);
-        if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-        return;
-    }
-
-    size_t grouped = c->lex.token_pos;
-    if (arena == c->tu_ast_arena && grouped + 3 < c->lex.token_count &&
-        c->lex.tokens[grouped].type == TK_LPAREN && c->lex.tokens[grouped + 1].type == TK_IDENT &&
-        c->lex.tokens[grouped + 2].type == TK_RPAREN && c->lex.tokens[grouped + 3].type == TK_LPAREN) {
-        const char *alias = c->lex.tokens[grouped + 1].str_val;
-        c->lex.token_pos = grouped + 3;
-        ttype = zc_apply_function_typedef_suffix(c, arena, ttype);
-        zero_cc_register_typedef(c, alias, ttype);
-        if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-        return;
-    }
-
     /* Function pointer typedef: typedef RetType (*Alias)(params...);
      * C99 6.7.5.3 spiral rule: the stars BEFORE `(` belong to the RETURN
      * type - `T * (*f)(args)` is a pointer to a function returning T*.
@@ -1128,9 +1033,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
                 if (vec_attr_size == 0 && zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe)) {
                     vec_attr_size = probe;
                 }
-                size_t mbytes = 0;
-                if (zero_cc_parse_mode_attr(c, &c->lex.token_pos, &mbytes) && mbytes)
-                    ttype = zero_cc_type_apply_mode(ttype, mbytes);
+                zero_cc_skip_mode_attr(c);
             }
             /* C99 6.7.8: array typedef `typedef T name[N];` / `typedef char A28[28];`
              * Non-constant dimensions are VLA typedefs (C99 6.7.8p5):
@@ -1199,12 +1102,12 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
                 }
                 ttype = tt2;
             }
-            /* File-scope function typedefs retain their full signature.
-             * Keep the legacy block-scope typedef path unchanged. */
-            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
-                arena == c->tu_ast_arena) {
-                ttype = zc_apply_function_typedef_suffix(c, arena, ttype);
-            } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+            /* Function-type typedef (C99 6.7): `typedef int f(void);` or
+             * `typedef int binop(int, int);`.  Consume the balanced parameter
+             * list so the declarator is not left dangling at file scope, and
+             * mark the alias as a function type; `f *p` then yields a
+             * function pointer via zero_cc_chunk_apply. */
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                 int pdepth = 1;
                 c->lex.token_pos++;
                 while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {

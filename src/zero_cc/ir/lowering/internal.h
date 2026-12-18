@@ -53,7 +53,6 @@ void zc_emit_128_shift(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi,
  * not a compile-time constant. Defined in lowering/builtins/builtins.c. */
 bool zc_ast_const_eval(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                        ASTRef ref, int64_t *out);
-bool zc_is_libc_va_list_fn(const char *name);
 
 void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset);
 void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t fn_idx, bool is_ms_fn, const ISACallingConvention *orig_conv); /* Sprint 636 */
@@ -81,7 +80,6 @@ int zc_w32_i128_slot(ZeroCCCompiler *c);
 void zc_w32_i128_copy(ZeroCCCompiler *c, int dst, int src);
 int zc_w32_i128_from_scalar(ZeroCCCompiler *c, int src, bool src_is64, bool src_unsigned);
 int zc_w32_i128_binop(ZeroCCCompiler *c, uint32_t op, int l, int r, bool unsigned_);
-int zc_w32_i128_divmod(ZeroCCCompiler *c, uint32_t op, int l, int r, bool unsigned_);
 int zc_w32_i128_shift(ZeroCCCompiler *c, uint32_t op, int l, int count, bool unsigned_);
 int zc_w32_i128_unop(ZeroCCCompiler *c, uint32_t op, int a);
 int zc_w32_i128_to_fp(ZeroCCCompiler *c, int addr, bool is_unsigned, bool to_f32);
@@ -92,8 +90,6 @@ void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]);
 int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr, int rhs);
 int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, int res);
 int zc_emit_128_to_fp(ZeroCCCompiler *c, int src128, bool is_unsigned, bool to_f32);
-/* Sprint 769: double -> __int128 full range, all targets (wide32.c). */
-int zc_emit_fp_to_i128(ZeroCCCompiler *c, int d, bool is_unsigned);
 int lower_local_init_value(ZeroCCCompiler *c, int src, const ZeroCCType *type, int is128);
 /* True when AST node `n` has type float (single precision). */
 bool zc_node_is_f32(ZeroCCCompiler *c, const ZeroCCASTNode *n);
@@ -475,38 +471,15 @@ int zc_a32_reuse_half_store_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
 void zc_emit_cvtd2bf(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
 void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
 
-/* Sprint 753: _Complex element classification. _Float16/__bf16 elements
- * are TYPE_KIND_SHORT with is_half/is_bf16, so type_is_floating() is
- * false for them; complex lowering must still treat them as floating
- * parts of size 2 (half kind 1 = _Float16, 2 = __bf16, 0 = neither),
- * converting through the double model on load/store instead of doing
- * integer arithmetic on the raw bits. */
-static inline int zc_cx_elem_half_ti(const TypeInfo *el) {
-    return el ? (el->is_half ? 1 : el->is_bf16 ? 2 : 0) : 0;
-}
-static inline int zc_cx_elem_half_zt(const ZeroCCType *el) {
-    return el ? (el->is_half ? 1 : el->is_bf16 ? 2 : 0) : 0;
-}
-static inline bool zc_cx_elem_fp_ti(const TypeInfo *el) {
-    return el && (type_is_floating(el) || zc_cx_elem_half_ti(el) != 0);
-}
-static inline bool zc_cx_elem_fp_zt(const ZeroCCType *el) {
-    return el && (el->tag == TYPE_FLOAT || el->tag == TYPE_DOUBLE ||
-                  zc_cx_elem_half_zt(el) != 0);
-}
-int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind);
-void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
-                         int half_kind);
-
 /* __float128 quad model (x86-64 only): a __float128 / _Float128 /
-/* __float128 / AArch64 long double quad model: a binary128 rvalue is an
- * ADDRESS-FORM 16-byte object holding true IEEE binary128 bits (the
- * _Complex/large-struct flow), and every operation lowers to a libgcc-convention
- * helper call against zero_rt's soft_quad (__addtf3 & family).
- * Other targets keep the historical double model. */
-static inline bool zc_ti_is_quad(const ZeroCCCompiler *c, const TypeInfo *ti) {
-    return ti && ti->kind != TYPE_KIND_COMPLEX && zc_f128_active(c) &&
-           (ti->is_float128 || (zc_long_double_is_binary128(c) && ti->is_long_double));
+ * _Float64x rvalue is an ADDRESS-FORM 16-byte object holding true IEEE
+ * binary128 bits (the _Complex/large-struct flow), and every operation
+ * lowers to a libgcc-convention helper call against zero_rt's
+ * soft_quad (__addtf3 & family: values travel in FP register pairs).
+ * Other targets keep the historical double model (an 8-byte double in
+ * the low half of a 16-byte object). Defined in lowering/expr.c. */
+static inline bool zc_f128_active(ZeroCCCompiler *c) {
+    return c && c->tgt.isa == ISA_X86_64;
 }
 /* Address of a fresh 16-byte frame object holding the constant. */
 int zc_emit_f128_const(ZeroCCCompiler *c, uint64_t lo, uint64_t hi);
@@ -1343,7 +1316,7 @@ bool zc_objsize_fold(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *ca
 int zc_cx_builtin_kind(const char *name);
 void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *operand, const ZeroCCASTNode *call,
                      const char *name, size_t *out_esz, size_t *out_result_esz,
-                     bool *out_fp, bool *out_u, bool *out_known, int *out_half);
+                     bool *out_fp, bool *out_u, bool *out_known);
 bool zc_fp_special_suffix(const char *sfx);
 
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,

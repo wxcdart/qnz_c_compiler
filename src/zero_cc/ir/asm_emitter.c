@@ -20,7 +20,6 @@
 #include "zero_cc/ir/lowering/x86_fib_stage.h"
 #include "zero_cc/ir/lowering/x86_scan_byte.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
-#include "zero_cc/ir/lowering/emit_jcond_asm.h"
 /* Get physical register for a temporary */
 static inline int asm_get_phys_reg(RegAllocator *ra, int temp) {
     return regalloc_get_reg_for_temp(ra, temp);
@@ -629,9 +628,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_X86_CMOV_GT: x86_emit_cmov_gt_asm(c, phys_dst, phys_src1, phys_src2, out); return;
         case OP_X86_STMXCSR: x86_emit_stmxcsr_asm(c, phys_src1, out); return;
         case OP_X86_DUP_F64: x86_emit_dup_f64_asm(c, phys_dst, phys_src1, out); return;
-        case OP_AARCH64_LOOP_IDIOM: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2:
-            aarch64_emit_private_vec_asm(c, instr, phys_dst, phys_src1, phys_src2, out);
-            return;
+        case OP_AARCH64_READ_FPCR: aarch64_emit_read_fpcr_asm(c, phys_dst, out); return;
+        case OP_AARCH64_LD1_F64X2: aarch64_emit_ld1_f64x2_asm(c, phys_dst, phys_src1, instr->imm != 0, out); return;
+        case OP_AARCH64_ST1_F64X2: aarch64_emit_st1_f64x2_asm(c, phys_src2, phys_src1, out); return;
         case OP_COND_SET:
             if (BE(c)->core.emit_cond_set_asm) {
                 BE(c)->core.emit_cond_set_asm(c, phys_dst, instr->cond, out);
@@ -769,7 +768,38 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
 
         case OP_JCOND:
-            zc_emit_jcond_asm(c, instr, func_idx, phys_src1, phys_src2, out);
+            if (BE(c)->core.emit_jeq_asm || BE(c)->core.emit_jne_asm || BE(c)->core.emit_jlt_asm ||
+                BE(c)->core.emit_jle_asm || BE(c)->core.emit_jgt_asm || BE(c)->core.emit_jge_asm) {
+                char lbl_buf[64];
+                snprintf(lbl_buf, sizeof(lbl_buf), ".L%zu_%u", func_idx, (unsigned)instr->label_idx);
+                if (!x86_fib_emit_counter32(c, instr, phys_src1, out)) {
+                    if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_cmp_imm_asm)
+                        BE(c)->core.emit_cmp_imm_asm(c, phys_src1, instr->imm64, out);
+                    else emit_cmp_regs_asm(c, phys_src1, phys_src2, out);
+                }
+                switch (instr->cond) {
+                    case 0: if (BE(c)->core.emit_jlt_asm) BE(c)->core.emit_jlt_asm(c, lbl_buf, out); break;
+                    case 1: if (BE(c)->core.emit_jle_asm) BE(c)->core.emit_jle_asm(c, lbl_buf, out); break;
+                    case 2: if (BE(c)->core.emit_jgt_asm) BE(c)->core.emit_jgt_asm(c, lbl_buf, out); break;
+                    case 3: if (BE(c)->core.emit_jge_asm) BE(c)->core.emit_jge_asm(c, lbl_buf, out); break;
+                    case 4: if (BE(c)->core.emit_jeq_asm) BE(c)->core.emit_jeq_asm(c, lbl_buf, out); break;
+                    case 5: if (BE(c)->core.emit_jne_asm) BE(c)->core.emit_jne_asm(c, lbl_buf, out); break;
+                    default: { /* Sprint 525: unsigned 6-9, no backend hook */
+                        static const char *cc[4][4] = {{"jb","jbe","ja","jae"},
+                            {"b.lo","b.ls","b.hi","b.hs"}, {"bcc","bls","bhi","bcs"},
+                            {"bltu","bleu","bgtu","bgeu"}};
+                        int u = instr->cond - 6;
+                        int t = (c->tgt.isa == ISA_AARCH64) ? 1 : (c->tgt.isa == ISA_AARCH32) ? 2
+                              : (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) ? 3 : 0;
+                        if (u < 0 || u > 3) break;
+                        if (t == 3) fprintf(out, "\t%s\t%s, %s, %s\n", cc[t][u],
+                            BE(c)->core.get_hw_reg_name(phys_src1),
+                            BE(c)->core.get_hw_reg_name(phys_src2), lbl_buf);
+                        else fprintf(out, "\t%s\t%s\n", cc[t][u], lbl_buf);
+                        break;
+                    }
+                }
+            }
             return;
 
         case OP_LEA_RIP: {
@@ -1875,7 +1905,6 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         LOWER_V512_ASM(OP_V512_PMAXSD, v512_pmaxsd)
         LOWER_V512_ASM(OP_V512_PMINUD, v512_pminud)
         LOWER_V512_ASM(OP_V512_PMAXUD, v512_pmaxud)
-        LOWER_V512_ASM(OP_V512_PMAXUB, v512_pmaxub)
         LOWER_V512_ASM(OP_V512_PERMD, v512_permd)
         LOWER_V512_ASM(OP_V512_PERMPS, v512_permps)
         LOWER_V512_ASM(OP_V512_MINPS, v512_minps)
@@ -2672,8 +2701,8 @@ static void asm_emit_instruction_with_spill(ZeroCCCompiler *c, const Instr *inst
 
     /* Check for spilled temps that need reloading / storing */
     int32_t spill_base_offset = c->regalloc.spill_base_offset;
-    int spill_src1 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE || ir_is_pair_jcond(instr)) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src1);
-    int spill_src2 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE || ir_is_pair_jcond(instr)) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src2);
+    int spill_src1 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src1);
+    int spill_src2 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src2);
     int spill_dst  = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_dest);
 
     /* Sprint 574: 128-bit CAS, mirrors lowering/mc/mc.c. */

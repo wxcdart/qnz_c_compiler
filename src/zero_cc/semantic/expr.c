@@ -1071,31 +1071,6 @@ TypeInfo *expr_handle_index(SemContext *ctx, ZeroCCASTNode *node) {
     return elem_t;
 }
 
-static bool zc_conditional_zero(const ZeroCCASTNode *node, const TypeInfo *type) {
-    return node && node->tag == NODE_INT && node->int_val == 0 && type_is_integer(type);
-}
-
-TypeInfo *expr_conditional_type(SemContext *ctx, const ZeroCCASTNode *then_n,
-                                TypeInfo *then_t, const ZeroCCASTNode *else_n,
-                                TypeInfo *else_t) {
-    if (!then_t || !else_t) return then_t ? then_t : else_t;
-    /* C99 6.5.15: a pointer paired with a null pointer constant has the
-     * pointer's type, even when literal zero is the first operand. */
-    if (type_is_pointer(else_t) && zc_conditional_zero(then_n, then_t)) return else_t;
-    if (type_is_pointer(then_t) && zc_conditional_zero(else_n, else_t)) return then_t;
-    if ((type_is_arithmetic(then_t) || then_t->kind == TYPE_KIND_COMPLEX) &&
-        (type_is_arithmetic(else_t) || else_t->kind == TYPE_KIND_COMPLEX)) {
-        return type_common_arithmetic_type(ctx->perm_arena, then_t, else_t);
-    }
-    if (!type_is_compatible(then_t, else_t) &&
-        type_is_pointer(then_t) && type_is_pointer(else_t) &&
-        (type_is_void(then_t->details.pointer.base) ||
-         type_is_void(else_t->details.pointer.base))) {
-        return type_pointer_to(ctx->perm_arena, type_void(ctx->perm_arena));
-    }
-    return then_t;
-}
-
 TypeInfo *expr_handle_ternary(SemContext *ctx, ZeroCCASTNode *node) {
     if (!ctx || !node) return NULL;
 
@@ -1121,7 +1096,24 @@ TypeInfo *expr_handle_ternary(SemContext *ctx, ZeroCCASTNode *node) {
         return NULL;
     }
 
-    TypeInfo *res = expr_conditional_type(ctx, then_n, then_t, else_n, else_t);
+    /* If both are arithmetic, usual arithmetic conversions */
+    TypeInfo *res = NULL;
+    if ((type_is_arithmetic(then_t) || then_t->kind == TYPE_KIND_COMPLEX) &&
+        (type_is_arithmetic(else_t) || else_t->kind == TYPE_KIND_COMPLEX)) {
+        res = type_common_arithmetic_type(ctx->perm_arena, then_t, else_t);
+    } else if (type_is_compatible(then_t, else_t)) {
+        res = then_t;
+    } else if (type_is_pointer(then_t) && type_is_pointer(else_t)) {
+        /* If one is void* */
+        if (type_is_void(then_t->details.pointer.base) || type_is_void(else_t->details.pointer.base)) {
+            res = type_pointer_to(ctx->perm_arena, type_void(ctx->perm_arena));
+        } else {
+            res = then_t;
+        }
+    } else {
+        res = then_t;
+    }
+
     if (!res) {
         res = then_t;
     }

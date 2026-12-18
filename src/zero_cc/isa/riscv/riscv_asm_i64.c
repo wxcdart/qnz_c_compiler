@@ -7,7 +7,6 @@
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/isa/riscv/riscv_internal.h"
-#include "zero_cc/isa/riscv/riscv_pair_branch.h"
 /* =========================================================================
  * GNU __int128 (Sprint 109): 128-bit ops, RISC-V text forms. RISC-V has no
  * carry flag, so carry/borrow are computed with sltu into t0 (reg 5), mirroring
@@ -478,17 +477,4 @@ void riscv32_emit_udiv64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int 
 }
 void riscv32_emit_umod64_asm(ZeroCCCompiler *c, int dlo, int dhi, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out) {
     riscv32_emit_64div_asm(c, "__umoddi3", dlo, dhi, a_lo, a_hi, b_lo, b_hi, out);
-}
-
-void riscv_emit_pair_jcond_asm(ZeroCCCompiler *c, int cond, const char *label, FILE *out) {
-    static const char *const branch[] = {"beq", "bne", NULL, NULL, "blt", "bge", "bltu", "bgeu"};
-    RiscvPairBranch steps[3];
-    const int n = riscv_pair_branches(c, cond, steps);
-    c->lowering.cmp_is_64 = 0;
-    for (int i = 0; i < n; ++i) {
-        const RiscvPairBranch b = steps[i];
-        fprintf(out, "\t%s\t%s, %s, %df\n", branch[b.funct3],
-                riscv_get_hw_reg_name(b.lhs), riscv_get_hw_reg_name(b.rhs), b.taken ? 1 : 2);
-    }
-    fprintf(out, "1:\n\tj\t%s\n2:\n", label);
 }

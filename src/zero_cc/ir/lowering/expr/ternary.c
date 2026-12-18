@@ -189,11 +189,11 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
          * into a fresh result object. */
         {
             TypeInfo *qt_ti = ast_node_get_typeinfo(c, node);
-            if (qt_ti && zc_ti_is_quad(c, qt_ti)) {
+            if (qt_ti && qt_ti->is_float128 && zc_f128_active(c)) {
                 ZeroCCASTNode *qc_node = zero_cc_ast_get(arena, node->left);
                 TypeInfo *qc_ti = qc_node ? ast_node_get_typeinfo(c, qc_node) : NULL;
                 int cond_temp = lower_expr(c, arena, node->left);
-                if (qc_ti && zc_ti_is_quad(c, qc_ti)) {
+                if (qc_ti && qc_ti->is_float128 && zc_f128_active(c)) {
                     cond_temp = zc_emit_f128_to_bool(c, cond_temp);
                 } else if (qc_ti && qc_ti->kind == TYPE_KIND_COMPLEX) {
                     cond_temp = zc_lower_complex_truth(c, qc_ti, cond_temp);
@@ -286,7 +286,7 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
              * whatever the arms' type. */
             ZeroCCASTNode *qc_node = zero_cc_ast_get(arena, node->left);
             TypeInfo *qc_ti = qc_node ? ast_node_get_typeinfo(c, qc_node) : NULL;
-            if (qc_ti && zc_ti_is_quad(c, qc_ti)) {
+            if (qc_ti && qc_ti->is_float128 && zc_f128_active(c)) {
                 cond_temp = zc_emit_f128_to_bool(c, cond_temp);
                 c->expr.is_float = 0;
             }

@@ -28,15 +28,13 @@
  * class at ANY size - struct { long double x; } (16B) travels on the
  * stack / via sret, never in registers. */
 static inline bool zc_abi_type_has_ld_member(const ZeroCCType *t) {
-    if (!t || t->tag == TYPE_PTR) return false;
+    if (!t) return false;
     if (t->is_complex)
         return t->is_long_double || (t->base && t->base->is_long_double);
     if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         for (size_t i = 0; i < t->member_count; i++) {
             const ZeroCCStructMember *m = &t->members[i];
-            /* For pointer members base is the pointee (or function return),
-             * not stored aggregate data. It can lead back to this record. */
-            if (m->is_bitfield || m->tag == TYPE_PTR) continue;
+            if (m->is_bitfield) continue;
             if (m->is_long_double) return true;
             if (m->base && zc_abi_type_has_ld_member(m->base)) return true;
         }
@@ -60,7 +58,7 @@ static inline bool zc_abi_struct_x87_return(const ZeroCCType *t) {
         if (only) return false;
         only = m;
     }
-    if (!only || only->offset != 0 || only->tag == TYPE_PTR) return false;
+    if (!only || only->offset != 0) return false;
     if (only->is_long_double && !only->is_complex) return true;
     if (only->base) return zc_abi_struct_x87_return(only->base);
     return false;
@@ -251,13 +249,6 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         if (c && ((c->tgt.isa == ISA_RISCV32 && !c->tgt.has_rvv) || c->tgt.isa == ISA_AARCH32)) return type->size > 8;
         return type->size > 16;
     }
-    /* Sprint 765: __int128 on the 32-bit targets is address-form
-     * (Sprint 716) and gcc has no such type there, so the internal
-     * ABI follows the 16-byte aggregate convention: hidden sret
-     * pointer return, hidden-pointer argument. */
-    if (c && (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32) &&
-        (type->tag == TYPE_INT128 || type->tag == TYPE_UINT128))
-        return true;
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
         if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
             zc_abi_struct_x87_return(type))

@@ -289,10 +289,7 @@ static bool zc_assign_atomic_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
     } else {
         ZcExprVal rval = lower_expr_val(c, arena, node->right);
-        if (zc_ti_is_quad(c, rhs_ti)) {
-            int d = zc_emit_f128_to_double(c, rval.temp);
-            ir_emit_fmov(c, (uint32_t)rr, (uint32_t)d);
-        } else if (rval.is_float) {
+        if (rval.is_float) {
             ir_emit_fmov(c, (uint32_t)rr, (uint32_t)rval.temp);
         } else {
             ir_emit_cvtsi2sd(c, (uint32_t)rr, (uint32_t)rval.temp);
@@ -752,10 +749,7 @@ bool zc_assign_atomic_plain(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
     } else {
         ZcExprVal rval = lower_expr_val(c, arena, node->right);
-        if (zc_ti_is_quad(c, rhs_ti)) {
-            int d = zc_emit_f128_to_double(c, rval.temp);
-            ir_emit_fmov(c, (uint32_t)rr, (uint32_t)d);
-        } else if (rval.is_float) {
+        if (rval.is_float) {
             ir_emit_fmov(c, (uint32_t)rr, (uint32_t)rval.temp);
         } else {
             ir_emit_cvtsi2sd(c, (uint32_t)rr, (uint32_t)rval.temp);

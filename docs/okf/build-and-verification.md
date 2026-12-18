@@ -4,10 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-19T18:53:37Z
-timestamp: 2026-12-19T13:08:18Z
-timestamp: 2026-12-19T13:05:35Z
-timestamp: 2026-12-19T12:20:01Z
+timestamp: 2026-12-18T20:45:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -23,21 +20,13 @@ Follow these workflows whenever modifying ZeroCC.
 Main-branch push CI ignores changes confined to `*.md` files (Sprint 615). A push that includes a non-Markdown path still runs CI. Pull-request CI, nightly schedules/manual dispatch, and release triggers are unchanged.
 
 `make test-opcode-table` validates the opcode registries and the generated README IR counts. After changing the opcode registry, run `python3 tools/verify/readme_ir_counts.py --write` to refresh the two marked README spans, then run the gate. Run the gate locally for README-only changes too; CI triggers are unchanged.
-
-`python3 tools/verify/backend_matrix.py --write` refreshes backend wiring and evidence-scoped support docs. Run `make test-backend-capability` for the RV64 VSETVLI pilot: initialized RV64 slots plus x86-64/AArch64 negatives, raw/text codegen and QEMU execution at VLEN 128. It needs RVV 1.0 QEMU and RV64 GNU cross tools and fails if they are absent. The README lists coverage, not results for the current revision or claims of native Windows/macOS execution.
 ## 1. Building ZeroCC
 
 Hosted x86 emitter diff (Sprint 731) runs two workers across fixtures, one optimization level at a time. The serial level order prevents a fixture that reuses a filename from running alongside another level of itself. The push/PR gate still runs every level and the cross emitter gate is unchanged.
 
 The CLI first links with a bootstrap symbol table and regenerates it from the result. If the generator rewrites the table, Make compiles the new table into its own object before relinking, so embedded-only symbol lookup works on the initial build. A generator or relink failure must not leave the bootstrap binary at the final path.
 
-`-Wp,-MD,FILE` writes dependencies through the preprocessor, including physical system headers. With no driver `-MD` or `-MMD`, its default target is the source basename with `.o`, not the driver `-o` path; explicit `-MT` still wins.
-
-`-E -dM` prints the final active macro definitions after preprocessing, including target builtins, `-D`/`-U`, and header definitions. It suppresses ordinary C text and honors `-o`. It does not add assembly input support.
-
 The driver gate (`make test-driver`) stages the bundled x86_64 sysroot through `sysroot-x86_64` before running the archive-search regression. The full `make sysroot` target uses the same x86_64 target and additionally stages RV32. Linux CI runs the driver suite before any compiler build, with no `build` directory. It then verifies `build/bin/zerocc` is up to date and an ordinary build leaves the executable untouched. Later checks reuse that build.
-
-A link with no `-o` defaults to `a.out` (Sprint 712, autotools-probe parity). The default is link-mode only (Sprint 762): `-c`/`-S` derive one output name per input, `-E`/`--emit-zir` write to stdout, and `--run`/`--run-pe`/`--run-macho` execute in-process, so none of those modes may receive a synthetic `-o`. The driver gate pins both sides (`c-multi`, `s-multi`, `dep-mmd-default`, `link-no-o-aout`).
 
 Sprint 719 split predefined macros into `preprocessor_builtins.c`, expression operators into `ast_expr_ops.c`, constant-value primitives into `const_value.c`, scalar FP initializers into `init_scalar_fp.c`, and shared SysV eightbyte classification into `sysv_eightbyte.h`. The local initializer leaf-count helper lives with initializer declarations. The existing SIZ001 ceilings remain unchanged; see [size and structure](../coding_style.md#41-size-and-structure-adopted-by-the-refactor-program-stage-a).
 
@@ -138,7 +127,7 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 
 ## Native decimal fixture compiler (Sprint 547)
 
-- The GitHub `test` job checks the unchanged `test/jit/vector_member_test.c` with GCC 14 for decimal float and fixed-underlying enums. `make test` routes that fixture through `ZC_DFP_TEST_CC` with the existing static-musl specs. Sprint 819 uses the same route for `test/jit/decimal32_deref_bits.c`, which needs decimal float support for its reference executable. Neither change makes ordinary native test builds require a DFP-capable default compiler.
+- The GitHub `test` job checks the unchanged `test/jit/vector_member_test.c` with GCC 14 for decimal float and fixed-underlying enums. `make test` uses that compiler with the existing static-musl specs for the fixture only. The rest of the native test builds and the Bootlin reference setup are unchanged.
 
 ## Loop idiom coverage (Sprint 489)
 
@@ -179,8 +168,6 @@ keeps these buffers through compilation or execution, then releases them
 on both normal and early exits. The driver verifier exercises multiple
 files, argument-vector growth, and success and error exits. This keeps
 LeakSanitizer from failing the driver when `make asan` builds `zero_rt`.
-
-Host sanitizer development builds require GCC 14.4 or newer. Run `make asan HOST_GCC=/path/to/gcc` if your default GCC is older. GCC 14.3 failed some host-built AVX-512 FP16 fixtures under ASan; the same fixtures passed under GCC 14.4. This rule is for the instrumented host compiler, not for the normal build or GCC differential references.
 
 Sprint 545 runs the standalone SCCP nonlocal-goto source at `-O2` through an instrumented host JIT harness in `make asan`. The same source stays in the standalone optimizer and type-tag checks; no sanitizer skip or flag changes.
 
@@ -620,8 +607,6 @@ A uniform musl-static reference is used across all 5 ISAs so the differential
 baseline is consistent. The harness lists exactly what is missing if absent and
 prints the `setup_musl_cross.sh` command to build each reference.
 
-**README native result ledger (Sprint 755):** the row is a local-run snapshot, not a claim about HEAD. Its [capture instructions](../results/native/README.md) require a fresh build and unfiltered TAP output at one exact commit. Both the result digest and the full source commit are recorded; the offline check redraws only the generated README span. The Sprint 614/687 claims remain pre-ledger snapshots.
-
 **Sprint 687 snapshot (raw emitters):** the strict gate passed **529/529** cases at each of `-O2` and `-O3`, with zero mismatches, build failures or timeouts. Per level: x86-64 107, AArch64 106, AArch32 105, RV64 106, and RV32 105. Run `python3 tools/verify/isa_qemu_diff.py --strict --opt-level 2` (or `3`); add `--isa <arch>` for one target. This gate compares functional output and exit status, not performance. Native timing and guest instruction counts are recorded separately in [Performance Measurements](./perf-measurements.md#recent-generated-code-benchmarks).
 
 ### Cross-ISA __int128 Differential Gate (`make test-isa128`)
@@ -714,50 +699,8 @@ python3 tools/verify/bearssl_smoke.py --levels 0 2 3
 # Pinned bzip2 1.0.8 x86-64 O0/O2/O3 smoke gate (Sprint 711):
 make test-bzip2-smoke
 python3 tools/verify/bzip2_smoke.py --levels 0 2 3
-make test-xz-smoke
-python3 tools/verify/xz_smoke.py --levels 0
-make test-zstd-smoke
-python3 tools/verify/zstd_smoke.py --levels 0 1
 python3 tools/verify/project_runs.py
 python3 tools/verify/project_runs.py --jit
-
-# Pinned XZ Utils 5.6.4 x86-64 O0/O2/O3 smoke gate (Sprint 712):
-# builds liblzma with --bundled-sysroot at -O0, -O2, -O3 and links a small
-# consumer that exercises lzma_stream_buffer_bound and lzma_version_string.
-make test-xz-smoke
-python3 tools/verify/xz_smoke.py --levels 0 2 3
-
-# Pinned Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gate (Sprint 712):
-# builds the zstd command-line tool with --bundled-sysroot at -O0 and -O3
-# and runs a compress/decompress round-trip.  -O2 is skipped: a pre-existing
-# ZeroCC -O2 code-generation defect causes a SIGSEGV in zstd's file-reading
-# path (tracked separately).
-make test-zstd-smoke
-python3 tools/verify/zstd_smoke.py --levels 0 3
-
-# Pinned Lua 5.4.9 x86-64 O0/O2/O3 smoke gate (Sprint 778):
-# builds core+library sources and lua/luac with --bundled-sysroot
-# (LUA_USE_POSIX) at -O0, -O2, -O3 and runs a deterministic script
-# (strings/tables/metatables/coroutines/math/io/os) plus a luac
-# bytecode round-trip, exact-stdout compared.
-make test-lua-smoke
-python3 tools/verify/lua_smoke.py --levels 0 2 3
-
-# Pinned suckless sbase/ubase 0.1 x86-64 O0/O2/O3 smoke gate
-# (Sprint 780): builds every sbase tool except getconf (the 0.1
-# tarball omits scripts/getconf.sh) and every ubase tool with
-# --bundled-sysroot at -O0, -O2, -O3, then runs deterministic
-# utility checks (sort/grep/sed/tar/sha256sum, df/free/stat/...).
-make test-suckless-smoke
-python3 tools/verify/suckless_smoke.py --levels 0 2 3
-
-# Pinned nginx 1.28.3 x86-64 O0/O2/O3 smoke gate (Sprint 781):
-# nginx's own ./configure probes through a zerocc --bundled-sysroot
-# wrapper (http_rewrite/http_gzip disabled, no PCRE/OpenSSL/zlib,
-# stub_status enabled), make builds objs/nginx, then nginx -t plus
-# loopback HTTP checks (static file, stub_status, 404).
-make test-nginx-smoke
-python3 tools/verify/nginx_smoke.py --levels 0 2 3
 
 # External ABI interop gate (Verification & Scale #5, Sprint 158):
 # bidirectional zerocc.o <-> gcc.o linking over 13 calling-convention
@@ -873,12 +816,10 @@ Sprint 569: SIZ001 size baselines in `tools/verify/style_baseline.json` bumped (
 
 - Sprint 593: `make sysroot-aarch64` builds the separate AArch64 sysroot from vendored musl. Its `libzerort.a` carries ZeroCC's `soft_quad.c` and `complex.c` built with the producer's AAPCS64 binary128 `long double` ABI, not `libgcc.a`. Musl `libc.a` provides math; `libm.a` is an empty compatibility archive. `make test-release-neon` installs the native x86-64 tarball, verifies and unpacks the matching target companion, and passes it by `--sysroot`. CI and release use a clean container and require 12 NEON and four floating-`printf` runs. `make test-neon-qemu-gnu` remains the separate GNU cross-link interop check.
 
-- Sprint 785: bundled musl `limits.h` has precedence under a configured sysroot. Musl POSIX feature selection exposes `SSIZE_MAX` to callers such as sbase; the no-sysroot virtual header stays in place. The relocated sysroot gate checks the macro and signed size type at `-O0` and `-O2`.
-
 - Sprint 701: the relocated x86-64 sysroot builds and runs the hosted POSIX header fixture at `-O0` and `-O2` with no consumer GCC or binutils. It checks `tm_gmtoff`, `environ`, `_SC_OPEN_MAX`, `TIOCGWINSZ`, `POLLNVAL`, and the nanosecond `stat` fields.
 
 - Sprint 699: relocated x86-64 `make test-sysroot` builds and runs its `alphasort` and `waitid`/`siginfo_t` fixture with the bundled musl headers at `-O0`/`-O2` and no consumer toolchain. The virtual headers are unchanged outside sysroot mode.
 
 - Sprint 697: `make test-sysroot` exercises `pthread_attr_t` and init/destroy against the relocated x86-64 musl sysroot at `-O0` and `-O2` without GCC, ld or as on PATH. The musl `pthread.h` now has the same sysroot include precedence as `math.h` and `errno.h`.
 
-- Sprint 652: bundled musl math coverage. In sysroot mode the shipped musl `math.h`/`errno.h` win over the freestanding virtual headers (which omit hyperbolics, special functions, the long-double family, `FP_*` classes and `EDOM`); other virtual headers keep precedence. `make test-release-math` runs the installed-artifact gate, which now also compiles `test/sysroot/math_smoke.c` with `-lm` through the own linker and an empty PATH for the x86-64 native sysroot (64 checks, incl. long double) and the AArch64 companion (58 checks, incl. long double) at -O0..-O3, and prints a declared-vs-defined coverage matrix parsed from each sysroot's headers and `libc.a` symbol table (math.h 183/183, complex.h 66/66, fenv.h 11/11 on both targets; both `libm.a` files must be empty compatibility archives). AArch64 `long double` is IEEE double (8 bytes), matching musl's `long double` model; external `long double` libm calls work correctly at the ABI boundary. `__float128` (binary128) remains a separate type outside the claimed libm coverage. `make test-neon-qemu-gnu` remains the separate GNU interop check.
+- Sprint 652: bundled musl math coverage. In sysroot mode the shipped musl `math.h`/`errno.h` win over the freestanding virtual headers (which omit hyperbolics, special functions, the long-double family, `FP_*` classes and `EDOM`); other virtual headers keep precedence. `make test-release-math` runs the installed-artifact gate, which now also compiles `test/sysroot/math_smoke.c` with `-lm` through the own linker and an empty PATH for the x86-64 native sysroot (64 checks, incl. long double) and the AArch64 companion (58 checks) at -O0..-O3, and prints a declared-vs-defined coverage matrix parsed from each sysroot's headers and `libc.a` symbol table (math.h 183/183, complex.h 66/66, fenv.h 11/11 on both targets; both `libm.a` files must be empty compatibility archives). AArch64 long-double libm calls are a recorded exclusion: the internal value model is double-width while musl expects binary128. `make test-neon-qemu-gnu` remains the separate GNU interop check.

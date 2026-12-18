@@ -128,7 +128,6 @@ typedef struct RegAllocator {
      * Bit N is set if pool index N was assigned to some live interval. */
     uint32_t used_callee_saved_gpr_mask;
     uint32_t custom_callee_saved_gpr_mask;
-    uint32_t extra_reserved_vec_mask; /* Scratch reserved by private ops in this function only. */
 
     /* Cost-based allocation flag */
     bool use_cost_based;  /* If true, use spill cost priority instead of start position */
@@ -192,7 +191,6 @@ static void regalloc_init(RegAllocator *ra) {
     ra->instruction_count = 0;
     ra->used_callee_saved_gpr_mask = 0;
     ra->custom_callee_saved_gpr_mask = 0;
-    ra->extra_reserved_vec_mask = 0;
     ra->use_cost_based = true;   /* Enable cost-based allocation for better loop performance */
     ra->spill_across_calls = false;
     ra->asm_pressure_fail = false;
@@ -526,7 +524,7 @@ static int alloc_reg(RegAllocator *ra, LiveInterval *interval) {
         int num_fp = regs->num_fp_regs > 0 ? regs->num_fp_regs : 8;
         for (int i = 0; i < num_fp; i++) {
             if (i == regs->fp_scratch_reg1 || i == regs->fp_scratch_reg2) continue;
-            if (ra->xmm_free[i] && !(ra->extra_reserved_vec_mask & (1u << i))) {
+            if (ra->xmm_free[i]) {
                 ra->xmm_free[i] = false;
                 /* x86/AArch64: VEC index i (i<8) is the same physical
                  * register as xmm i - never double-allocate (C8). */
@@ -551,7 +549,7 @@ static int alloc_reg(RegAllocator *ra, LiveInterval *interval) {
             if (!ra->vec_free[i]) continue;
             /* Reserve scratch registers defined in TargetRegDesc */
             if (i == regs->fp_scratch_reg1 || i == regs->fp_scratch_reg2) continue;
-            if ((regs->reserved_vec_mask | ra->extra_reserved_vec_mask) & (1u << i)) continue;
+            if (regs->reserved_vec_mask & (1u << i)) continue;
             if (regs->vec_aliases_xmm) {
                 /* x86/AArch64: vec i is the same physical register as xmm i (C8).
                  * The alias can only collide where the FP class can actually
@@ -651,7 +649,7 @@ static int regalloc_try_hint(RegAllocator *ra, LiveInterval *interval) {
     } else if (interval->reg_class == REG_CLASS_XMM) {
         if (interval->spans_call) return -1;
         int num_fp = regs->num_fp_regs > 0 ? regs->num_fp_regs : 8;
-        if (reg < 0 || reg >= num_fp || (ra->extra_reserved_vec_mask & (1u << reg))) return -1;
+        if (reg < 0 || reg >= num_fp) return -1;
         if (reg == regs->fp_scratch_reg1 || reg == regs->fp_scratch_reg2) return -1;
     } else if (interval->reg_class == REG_CLASS_VEC) {
         if (interval->spans_call) return -1;
@@ -660,7 +658,7 @@ static int regalloc_try_hint(RegAllocator *ra, LiveInterval *interval) {
             vec_count = 16;
         if (reg < 0 || reg >= vec_count) return -1;
         if (reg == regs->fp_scratch_reg1 || reg == regs->fp_scratch_reg2) return -1;
-        if ((regs->reserved_vec_mask | ra->extra_reserved_vec_mask) & (1u << reg)) return -1;
+        if (regs->reserved_vec_mask & (1u << reg)) return -1;
     } else {
         return -1;
     }

@@ -282,9 +282,6 @@ void x86_emit_v512_pminud_asm(ZeroCCCompiler *c, int dst, int src1, int src2, in
 void x86_emit_v512_pmaxud_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpmaxud", dst, src1, src2, mask_mode, out);
 }
-void x86_emit_v512_pmaxub_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
-    x86_emit_v512_int_binop_asm(c, "vpmaxub", dst, src1, src2, mask_mode, out);
-}
 void x86_emit_v512_permd_asm(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode, FILE *out) {
     x86_emit_v512_int_binop_asm(c, "vpermd", dst, src1, src2, mask_mode, out);
 }
