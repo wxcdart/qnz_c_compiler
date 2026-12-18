@@ -49,6 +49,7 @@ ISAS = {
     "aarch64": dict(target="aarch64", ref="musl-gcc-aarch64", qemu="qemu-aarch64-static",
                     setup="--arch aarch64 --ccbin aarch64-linux-gnu-gcc"),
     "aarch32": dict(target="aarch32", ref="musl-gcc-aarch32", qemu="qemu-arm-static",
+                    ref_flags=["-mfp16-format=ieee"],
                     setup="--arch aarch32 --ccbin arm-linux-gnueabihf-gcc --host arm-linux-musleabihf"),
     "riscv64": dict(target="riscv64", ref="musl-gcc-riscv64", qemu="qemu-riscv64-static",
                     setup="--arch riscv64 --ccbin riscv64-linux-gnu-gcc"),
@@ -88,7 +89,7 @@ def build_zerocc(cfg, src, exe, opt_level, timeout=60):
 
 def build_ref(cfg, src, exe, timeout=60):
     """Build the reference static-musl executable with the musl-gcc-<arch> wrapper."""
-    return run([cfg["ref"], "-static", "-O2",
+    return run([cfg["ref"], "-static", "-O2", *cfg.get("ref_flags", []),
                 str(src), "-o", str(exe), "-lc"], timeout=timeout, text=True)
 
 

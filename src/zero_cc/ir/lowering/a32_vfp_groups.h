@@ -15,9 +15,11 @@ typedef struct {
 } A32VfpShape;
 
 static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
-    if (t->is_long_double || t->is_decimal || t->is_float128 || t->is_bf16)
+    if (t->is_long_double || t->is_decimal || t->is_float128)
         return (A32VfpShape){0};
-    if (t->is_half) return t->size == 2 ? (A32VfpShape){A32_VFP_HALF, 1, 1, 1} : (A32VfpShape){0};
+    /* Sprint 742: __bf16 rides one S lane like _Float16; excluding it
+     * forced the legacy placement whose raw callee receive dropped it. */
+    if (t->is_half || t->is_bf16) return t->size == 2 ? (A32VfpShape){A32_VFP_HALF, 1, 1, 1} : (A32VfpShape){0};
     if (zero_cc_type_is_complex(t)) {
         if (t->base && !t->base->is_long_double &&
             (t->base->tag == TYPE_FLOAT || t->base->tag == TYPE_DOUBLE)) {
@@ -54,6 +56,12 @@ static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
  * args. Variadic and nested functions are checked by the caller of this
  * predicate and do not enter the fixed-signature path. */
 static inline bool zc_a32_vfp_supported_param(const ZeroCCType *t, A32VfpShape shape) {
+    /* Sprint 742: _Complex _Float16 is a 4-byte core-word competitor
+     * (GCC placement); admitting it lets the plain FP neighbours use
+     * group S-lane placement on both sides instead of the legacy
+     * window, whose callee FP counting disagreed with the caller. */
+    if (zero_cc_type_is_complex(t) && t->base && t->base->is_half && t->size == 4)
+        return true;
     return shape.kind != A32_VFP_NONE ||
            (!t->is_half && !t->is_bf16 && !t->is_decimal && !t->is_long_double && !t->is_float128 &&
             (zero_cc_type_is_pointer(t) || (zero_cc_type_is_integer(t) && t->size <= 8)));

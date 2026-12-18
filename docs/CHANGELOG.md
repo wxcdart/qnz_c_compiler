@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 742: fix AArch32 `__bf16` arguments reading zero and `_Complex _Float16` mixed placement. `__bf16` now rides one VFP S lane like `_Float16` in group placement (it previously forced the legacy path whose raw callee receive dropped it); `_Complex _Float16` is admitted as a core-word competitor so plain FP neighbours use group S-lane placement on both sides. Regression: `test/isa_qemu/113_a32_bf16_chalf.c`.
+
 - Sprint 741: require the original Decimal64 signed-zero torture fixture to pass with GCC 14 and match ZeroCC JIT/AOT at `-O0` through `-O3`. The pinned Bootlin suite, skip policy and baseline are unchanged.
 - Sprint 740: fix calling through an extern function-pointer variable segfaulting on all targets. The extern object declaration registers in the function table with `is_object` set, and call lowering treated it as a direct callee (call to the variable address); it now lowers as an indirect call through the stored pointer. Regression: `test/isa_qemu/112_extern_fnptr_call.c`.
 
