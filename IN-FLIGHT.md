@@ -7,11 +7,10 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
-| Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Blocked: root cause is the ILP32 __int128 value model (GPR128 pair holds 64 bits on 32-bit; no AArch32 128-bit emitters, RISC-V32 emits RV64 encodings/SIGILL), so conversion cannot land alone; awaiting rescope (quad-register vs address-form model, or interim diagnostic reject) | Rescope decision needed; preserve other claims |
 | Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Implementing | After 721; preserve active claims |
 
 <details>
-<summary>Landed history (97 rows)</summary>
+<summary>Landed history (98 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -134,6 +133,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Diagnostics | 725 | Instinct verification lane | Add verbose JIT phase boundaries and TU/function context to existing type-tag warning. Use passing fixtures only; no codegen, runtime semantics, CI, skips or SQLite JIT invocation. | `526fc1cf` | Landed as `06e3d9f2` | After 724; 722 stays held |
 
 | Verification | 726 | Instinct verification lane | Standalone offline validator for one SQLite JIT version result with revision, identity, exit and phase. No subprocess, fixture, gate, workflow, compiler change or SQLite JIT invocation; 722 stays intact and held. | `e60859c1` | Landed as `9d9edb83` | After 725; 722 stays held |
+
+
+| Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32 via address-form ILP32 __int128 value model (wide32.c word helpers); correctly rounded signed/unsigned conversion, arithmetic/shifts/comparisons/assignment; div/mod and by-value ABI remain residuals. | `b14a5aca` | Landed as `c0a9da86` | Landed |
 
 </details>
 
