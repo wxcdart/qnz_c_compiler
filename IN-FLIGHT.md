@@ -8,10 +8,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 702 | Develop lead | zir JIT gap: single-input host --run of .zir via loader+backend entry; multi-input/LTO/cross-target zir JIT stays refused. | `050657ba` | Implementing | Next free after 701 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Implementing | After 695; preserve 693 |
-| Toolchain | 703 | Instinct verification lane | Opt-in native ZeroCC CMake toolchain and C dialect rules, with configure/build smoke; preserve GNU compatibility macros and existing vendor and workflow behavior. | `8556245e` | Validating | After 701; independent of Develop 702 and blocked 696 |
 
 <details>
-<summary>Landed history (75 rows)</summary>
+<summary>Landed history (76 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -93,5 +92,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Fix | 701 | Instinct verification lane | Prefer bundled musl time, unistd, ioctl, poll, and stat headers for the QuickJS POSIX declarations. | `a1e24e9e` | Landed as `aac3da11` | After 700; before 696 |
 
 | Develop | 693 | Develop lead | RISC-V FP mixed-width vectorization behind explicit Zvfhmin opt-in: scalable+fixed f32<->f64 widen/narrow raw+text twins; plain V, SVE scalable FP mix, RV32 refused. | `3deaaa2f` | Landed as `050657ba` | After 701 |
+
+| Toolchain | 703 | Instinct verification lane | Opt-in native ZeroCC CMake toolchain and C dialect rules, with configure/build smoke; preserve GNU compatibility macros and existing vendor and workflow behavior. | `8556245e` | Landed as `276bffc3` | After 701; independent of Develop 702 and blocked 696 |
 
 </details>
