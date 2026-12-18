@@ -8,7 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 702 | Develop lead | zir JIT gap: single-input host --run of .zir via loader+backend entry; multi-input/LTO/cross-target zir JIT stays refused. | `050657ba` | Implementing | Next free after 701 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Implementing | After 695; preserve 693 |
-| Alpha | 704 | Instinct verification lane | A6 pre-1.0 support and stability expectations plus bug report requirements; docs only, no release or issue workflow changes. | `7a02d2e1` | Implementing | Independent of blocked 696 and Develop 702 |
+| Alpha | 704 | Instinct verification lane | A6 pre-1.0 support and stability expectations plus bug report requirements; docs only, no release or issue workflow changes. | `7a02d2e1` | Validating | Independent of blocked 696 and Develop 702 |
 
 <details>
 <summary>Landed history (76 rows)</summary>
