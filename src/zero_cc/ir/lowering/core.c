@@ -488,6 +488,18 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 ok = false;
                 break;
             }
+            /* Sprint 715: a 64-bit integer member on a 32-bit target is
+             * a (lo,hi) pair value; its assign/compound/atomic paths
+             * (Sprint 170 guard) store through the contiguous-object
+             * lvalue address while SROA reads load one word from the
+             * member slot, so the stored value was dropped. Keep such
+             * structs contiguous on ILP32 (double members stay SROA:
+             * FLOAD/FSTORE move all 8 bytes). */
+            if (zc_target_is_32bit(c) &&
+                (tag == TYPE_INT64 || tag == TYPE_UINT64)) {
+                ok = false;
+                break;
+            }
         }
         if (!ok) continue;
 

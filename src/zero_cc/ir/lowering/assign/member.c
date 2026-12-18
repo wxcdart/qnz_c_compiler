@@ -671,7 +671,8 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                       ast_expr_is_struct_addr(c, arena, node->right)) ||
                      (type_is_vector(mc_ti2) &&
                       ast_expr_is_vector_addr(c, arena, node->right))));
-                if ((mc_size2 > 8 || mc_rhs_struct_addr) && !is_compound) {
+                if ((mc_size2 > 8 || mc_rhs_struct_addr ||
+                     zc_struct32_multiword(c, mc_ti2, mc_size2)) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, mc_addr2, mc_size2, node->right, right_temp);
                     c->expr.is_float = 0;
                     { *res = (mc_size2 > 8) ? mc_addr2 : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }

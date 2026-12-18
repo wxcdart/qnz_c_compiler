@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-16T14:28:37Z
+timestamp: 2026-12-18T12:30:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -395,6 +395,7 @@ An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result tem
 - Sprint 456: 64-bit and unsigned-32 int<->float/double conversions on 32-bit targets are composed from word ops (ir/lowering/wide32.c); aarch32 vcvt/vmov use reserved scratch s28 (d14) instead of s0, which aliased allocatable d0
 - Sprint 455: unary minus on double/float flips the sign bit in the HIGH word (slot+4) on 32-bit targets; it was a no-op on riscv32/aarch32
 - Sprint 454: the AST walkers (label collector, has_call, node_count, param checks, clone) no longer follow NODE_VLA_DIM_SLOT.left (a TU-arena dim ref, not a node of the function arena); a packed VLA struct made the label walk loop back and branch to the depth guard, hanging the -O0 compile of test/jit/vla_struct_members.c
+- Sprint 715: assigning a 64-bit integer member of a plain local struct dropped the value on AArch32/RISC-V32 (plain, compound, ++, volatile and _Atomic forms; global/pointer/nested/array bases were fine). The struct was SROA'd into per-member slots, but the Sprint 170 ILP32 i64 assign path stores the (lo,hi) pair through the contiguous-object lvalue address while SROA member reads load one word from the slot. Local structs with a 64-bit integer member are now excluded from SROA on 32-bit targets (double members stay SROA: FLOAD/FSTORE move all 8 bytes), and the plain-local member store gained the `zc_struct32_multiword` check the other member paths already had, so a 5-8B struct member assignment moves both words. Regression: `test/isa_qemu/104_ilp32_i64_member_assign.c`.
 - Sprint 453: tools/verify/ilp32_fuzz.py is a seeded differential fuzzer for the 32-bit ISAs: random mixed-type expressions, long call signatures, varargs, bit-field structs and by-value structs, each diffed against musl-gcc under qemu. A failure is reproduced with the same --seed, --kind and index.
 - Sprint 445: long double comma declarators (long double a, b[3], *p;) keep the 16-byte type instead of falling to plain double (sizeof and stride were 8); aarch32 raw encoder had VCVT.F32.F64 and VCVT.F64.F32 opcodes swapped so float narrowing/widening produced 0 (printf of (double)(float)7.5); 32-bit sNaN fixup in vstoress/vloadss now tests the double high word; test 28_ld_declarators_float_cast on 5 ISAs
 - Sprint 444: aarch32 long double is the 8-byte, 8-aligned IEEE double (AAPCS), the same type as double: zc_long_double_is_double() in symbols.h gates the type parser, local/param/member declarators and __SIZEOF_LONG_DOUBLE__; riscv32 and 64-bit targets keep 16 bytes (checked against gcc); test 27_long_double_size on 5 ISAs

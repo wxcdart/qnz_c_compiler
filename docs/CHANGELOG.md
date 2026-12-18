@@ -11,6 +11,7 @@
 - Sprint 720: `make test-driver` stages the x86_64 bundled sysroot used by the existing `-L/-l` archive regression, without depending on earlier sysroot packaging. No fixture, compiler or CI workflow change.
 
 - Sprint 719: restore the SIZ001 style gate by moving whole macro, parser, initializer and SysV classification functions to purpose-named modules. No baseline or compiler behavior change.
+- Sprint 715: fix 64-bit local struct member assignment dropping the value on AArch32/RISC-V32. The struct was SROA'd into per-member slots, but the ILP32 i64 assign path stores the (lo,hi) pair through the contiguous-object address while SROA reads load one word from the member slot; local structs with a 64-bit integer member now stay contiguous on 32-bit targets (double members keep SROA). The plain-local member store also gained the `zc_struct32_multiword` check the other member paths had, so a 5-8B struct member assignment moves both words. Regression: `test/isa_qemu/104_ilp32_i64_member_assign.c`.
 
 - Sprint 718: keep the RV32 nested-function adapter's incoming integer and FP save slots disjoint and align the FP saves in both raw and text emitters. RV64's layout is unchanged.
 
