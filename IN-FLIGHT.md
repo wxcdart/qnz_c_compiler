@@ -9,6 +9,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | Develop | 737 | Develop lead | Fix RISC-V32 indirect variadic call tail after named FP arguments (zerocc caller; direct passes); focused regression | `6c53ed27` | Implementing | Bugs first; preserve 712 |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Implementing | After 734; preserve 712 and 737 |
+| Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Implementing | Bugs first; independent of 738; preserve 712 and 737 |
 
 <details>
 <summary>Landed history (109 rows)</summary>
