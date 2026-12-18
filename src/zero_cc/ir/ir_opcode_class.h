@@ -63,7 +63,7 @@ static inline bool ir_opcode_is_float(Opcode op) {
         case OP_V512_MASK_DIVPD: case OP_V512_CMP_MASK: case OP_V512_PADDD: case OP_V512_PSUBD: case OP_V512_PMULLD: case OP_V512_PADDQ:
         case OP_V512_PSUBQ: case OP_V512_PMULLQ: case OP_V512_PANDD: case OP_V512_PORD: case OP_V512_PXORD: case OP_V512_PANDND:
         case OP_V512_PADDB: case OP_V512_PSUBB: case OP_V512_PADDW: case OP_V512_PSUBW: case OP_V512_PMULLW: case OP_V512_PMINSD:
-        case OP_V512_PMAXSD: case OP_V512_PMINUD: case OP_V512_PMAXUD: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS:
+        case OP_V512_PMAXSD: case OP_V512_PMINUD: case OP_V512_PMAXUD: case OP_V512_PMAXUB: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS:
         case OP_V512_MAXPS: case OP_V512_MINPD: case OP_V512_MAXPD: case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ:
         case OP_V512_PMAXUQ: case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ:
         case OP_V512_PSRAVQ: case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD:
@@ -171,6 +171,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_PMAXSD:
         case OP_V512_PMINUD:
         case OP_V512_PMAXUD:
+        case OP_V512_PMAXUB:
         case OP_V512_PERMD:
         case OP_V512_PERMPS:
         case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD: case OP_V512_MAXPD:
@@ -355,7 +356,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_V512_PADDQ: case OP_V512_PADDW: case OP_V512_PANDD: case OP_V512_PANDND:
         case OP_V512_PERMB: case OP_V512_PERMD: case OP_V512_PERMI2B: case OP_V512_PERMT2B: case OP_V512_PERMPS:
         case OP_V512_PGATHERDD: case OP_V512_PGATHERQQ: case OP_V512_PMAXSD: case OP_V512_PMAXSQ:
-        case OP_V512_PMAXUD: case OP_V512_PMAXUQ: case OP_V512_PMINSD: case OP_V512_PMINSQ:
+        case OP_V512_PMAXUD: case OP_V512_PMAXUB: case OP_V512_PMAXUQ: case OP_V512_PMINSD: case OP_V512_PMINSQ:
         case OP_V512_PMINUD: case OP_V512_PMINUQ: case OP_V512_PMULLD: case OP_V512_PMULLQ:
         case OP_V512_PMULLW: case OP_V512_POPCNTD: case OP_V512_POPCNTQ: case OP_V512_PORD:
         case OP_V512_PSCATTERDD: case OP_V512_PSCATTERQQ: case OP_V512_PSLLVD: case OP_V512_PSLLVQ:
@@ -609,7 +610,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_V512_PADDW: case OP_V512_PSUBW: case OP_V512_PMULLW: case OP_V512_PMINSD: case OP_V512_PMAXSD: case OP_V512_PMINUD:
 
-        case OP_V512_PMAXUD: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD:
+        case OP_V512_PMAXUD: case OP_V512_PMAXUB: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD:
 
         case OP_V512_MAXPD: case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ: case OP_V512_PSLLVD:
 

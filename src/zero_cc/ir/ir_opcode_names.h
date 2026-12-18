@@ -231,6 +231,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_PMAXSD: return "V512_PMAXSD";
         case OP_V512_PMINUD: return "V512_PMINUD";
         case OP_V512_PMAXUD: return "V512_PMAXUD";
+        case OP_V512_PMAXUB: return "V512_PMAXUB";
         case OP_V512_PERMD: return "V512_PERMD";
         case OP_V512_PERMPS: return "V512_PERMPS";
         case OP_V512_MINPS: return "V512_MINPS";

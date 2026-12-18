@@ -65,6 +65,7 @@ void x86_emit_v512_pminsd(ZeroCCCompiler *c, int dst, int src1, int src2, int ma
 void x86_emit_v512_pmaxsd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_pminud(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_pmaxud(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
+void x86_emit_v512_pmaxub(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_permd(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_permps(ZeroCCCompiler *c, int dst, int src1, int src2, int mask_mode);
 void x86_emit_v512_unop(ZeroCCCompiler *c, int dst, int src, int mask_mode, int mm, int pp, int w, uint8_t op, bool reg_is_src);

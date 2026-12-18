@@ -693,6 +693,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_V512_PMAXSD:
             case OP_V512_PMINUD:
             case OP_V512_PMAXUD:
+            case OP_V512_PMAXUB:
             case OP_V512_PERMD:
             case OP_V512_PERMPS:
             case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD: case OP_V512_MAXPD:

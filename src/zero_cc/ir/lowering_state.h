@@ -152,6 +152,7 @@ typedef struct {
         const char *param_fn_target[8];/* Target function name if known at call site (Sprint 225 Devirtualization) */
         bool param_is_float[8];        /* Sprint 225: param is a float/double scalar (FP temp) */
         void *perm_arena;              /* Semantic perm Arena * of inlined callee's TU */
+        uint64_t inline_count;
     } inlining;
 } LoweringState;
 

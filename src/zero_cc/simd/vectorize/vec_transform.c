@@ -65,7 +65,9 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
 
     int vec_width = vinfo->vector_width;
     int total_bytes = vec_width * vinfo->elem_size;
-    bool is_512 = !vinfo->is_scalable && !vinfo->is_int8 && !vinfo->is_int16 && (total_bytes >= 64);
+    bool is_512 = !vinfo->is_scalable &&
+                  (vinfo->is_avx512bw_ubmax || (!vinfo->is_int8 && !vinfo->is_int16)) &&
+                  (total_bytes >= 64);
     bool is_256 = !vinfo->is_scalable && !is_512 && (total_bytes >= 32);
     {
         int pre_defs[VEC_MAX_SPLATS];
@@ -834,6 +836,10 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             if (d_idx >= 0) {
                 LoopCondDiamond *d = &diamonds[d_idx];
                 if (i == d->cmp_idx) {
+                    if (vinfo->is_avx512bw_ubmax) {
+                        instr->op = OP_NOP;
+                        continue;
+                    }
                     Instr *cm = instr;
                     uint32_t s1 = cm->temp_src1;
                     uint32_t s2 = cm->temp_src2;
@@ -877,6 +883,19 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                         ((d->else_val < 65536 && scalar_to_vec_map[d->else_val] >= 0) ? scalar_to_vec_map[d->else_val] : v_zero);
                     int v_res = zc_alloc_temp(c);
                     d->vec_res = v_res;
+                    if (vinfo->is_avx512bw_ubmax) {
+                        instr->op = OP_V512_PMAXUB;
+                        instr->temp_dest = (uint32_t)v_res;
+                        instr->temp_src1 = (uint32_t)vec_then;
+                        instr->temp_src2 = (uint32_t)vec_else;
+                        instr->imm = 0;
+                        instr->imm64 = 0;
+                        instr->label_idx = 0;
+                        instr->cond = 0;
+                        instr->flags_out = 0xFF; instr->flags_in = 0xFF;
+                        if (d->res_temp < 65536) scalar_to_vec_map[d->res_temp] = v_res;
+                        continue;
+                    }
                     instr->op = OP_V128_SELECT;
                     instr->temp_dest = (uint32_t)v_res;
                     instr->temp_src1 = (uint32_t)vec_then;
