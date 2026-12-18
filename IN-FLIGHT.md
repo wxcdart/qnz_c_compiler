@@ -13,10 +13,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Implementing | Bugs first; preserve 708, 710, 712-714 |
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
-| ABI | 718 | Instinct verification lane | RV32 mixed-argument nested function call: separate integer and FP save slots in raw/text twins; GCC/musl QEMU, existing regression. | `fd719d23` | Validating | Fixes first; before 713, preserving Develop 715-717 |
 
 <details>
-<summary>Landed history (85 rows)</summary>
+<summary>Landed history (86 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -109,6 +108,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Alpha | 711 | Instinct verification lane | Driver -L/-l own-linker archive resolution, object-to-fn macro alias rescan, and pinned bzip2 1.0.8 x86-64 O0/O2/O3 smoke gate (+ SQLite/zlib verification); no vendor/release/workflow changes. | `fb044925` | Landed as `7c9427ce` | After 709; preserve 708 and 710 |
 
 | Verification | 714 | Instinct verification lane | Type-tag I1/I2 missing-tag coverage: separate expected/unproven cases from evidence-backed producer tag losses; ratchet only the latter. | `d6dad906` | Landed as `399109f1` | Independent while 713 scope is reviewed; preserve other claims |
+
+| ABI | 718 | Instinct verification lane | RV32 mixed-argument nested function call: separate integer and FP save slots in raw/text twins; GCC/musl QEMU, existing regression. | `fd719d23` | Landed as `76e0b386` | Fixes first; before 713, preserving Develop 715-717 |
 
 </details>
 
