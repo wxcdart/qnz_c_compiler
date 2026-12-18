@@ -3417,3 +3417,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18: Updated `c-torture-gate.md`
 - Sprint 741: required GCC 14 companion for the original Decimal64 signed-zero fixture; pinned Bootlin unchanged.
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 740: extern function-pointer callee lowers indirect (is_object).

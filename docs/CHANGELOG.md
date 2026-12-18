@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Sprint 741: require the original Decimal64 signed-zero torture fixture to pass with GCC 14 and match ZeroCC JIT/AOT at `-O0` through `-O3`. The pinned Bootlin suite, skip policy and baseline are unchanged.
+- Sprint 740: fix calling through an extern function-pointer variable segfaulting on all targets. The extern object declaration registers in the function table with `is_object` set, and call lowering treated it as a direct callee (call to the variable address); it now lowers as an indirect call through the stored pointer. Regression: `test/isa_qemu/112_extern_fnptr_call.c`.
 
 - Sprint 737: fix RISC-V32 indirect variadic call tails after named FP arguments. Pointee-signature variadic detection covered AArch32/RISC-V64 indirect calls but not RISC-V32, so the tail marshalled as named arguments. Regression: `test/isa_qemu/111_rv32_indirect_variadic.c`.
 
