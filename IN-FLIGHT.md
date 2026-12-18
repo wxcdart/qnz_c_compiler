@@ -11,10 +11,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
 | Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Implementing | After 721; preserve active claims |
-| CI verification | 724 | Hosted driver build lane | Run the existing Linux driver suite before any compiler build, then require the ordinary compiler build to be a no-op; reuse output for later gates. CI and docs only; no compiler, Makefile, fixture, skip, SQLite or project-run harness changes. | `9bfa4f5b` | Validating | After 721; independent of 722 and 723 |
 
 <details>
-<summary>Landed history (91 rows)</summary>
+<summary>Landed history (92 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -119,6 +118,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Build hygiene | 721 | Instinct verification lane | Recompile the generated embedded symbol table before the first CLI relink; verify a clean one-command driver suite and incremental no-op. Makefile and docs only, no runtime or fixture changes. | `d8033a88` | Landed as `e9eabf7c` | After 720; preserve active claims |
 
 | Verification | 723 | Instinct verification lane | Correct two invalid statements in the shared SQLite SQL fixture; retain numeric and XOR results; GCC and ZeroCC AOT parity on disk and in memory. Fixture and docs only, no SQLite JIT or skips. | `40fe5d6d` | Landed as `59468650` | After 721; 722 held, preserve active claims |
+
+| CI verification | 724 | Hosted driver build lane | Run the existing Linux driver suite before any compiler build, then require the ordinary compiler build to be a no-op; reuse output for later gates. CI and docs only; no compiler, Makefile, fixture, skip, SQLite or project-run harness changes. | `9bfa4f5b` | Landed as `3458c283` | After 721; independent of 722 and 723 |
 
 </details>
 
