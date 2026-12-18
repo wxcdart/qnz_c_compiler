@@ -6,14 +6,13 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Develop | 710 | Develop lead | Typed lists list[int] in Python frontend: literal/len/index, negative IndexError, borrowed/owned, PyList runtime, C+zir parity ASan. | `f17894d3` | Implementing | Next free after 709; preserve 708/709 |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Implementing | Bugs first; preserve 708, 710, 712-714 |
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
 
 <details>
-<summary>Landed history (87 rows)</summary>
+<summary>Landed history (88 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -110,6 +109,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | ABI | 718 | Instinct verification lane | RV32 mixed-argument nested function call: separate integer and FP save slots in raw/text twins; GCC/musl QEMU, existing regression. | `fd719d23` | Landed as `76e0b386` | Fixes first; before 713, preserving Develop 715-717 |
 
 | Build hygiene | 719 | Instinct verification lane | Clear six SIZ001 limits by moving whole functions; preserve behavior and baseline. Document the split rule in coding_style.md and AGENTS.md. Begin nonoverlapping parts; coordinate any shared files with 712 and Develop 715-717 before editing. | `094bc08e` | Landed as `a83dcfee` | After 718; preserve all active claims |
+
+| Develop | 710 | Develop lead | Python frontend `list[int]`: literals, len/index (negative indices wrap, out-of-range raises IndexError), borrowed/owned/InOut, PyList runtime, C/ZIR parity. Frontend results recorded in docs; no compiler changes. | `f17894d3` | Completed; documented in `df805722` | After 709 |
 
 </details>
 
