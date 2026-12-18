@@ -453,6 +453,52 @@ static inline ZeroCCType zc_type_integer_literal(ZeroCCCompiler *c, uint8_t suf,
     return elem;
 }
 
+/* Consume one unevaluated subscript after a known array/pointer operand. */
+static inline ZeroCCType zc_type_of_subscript(ZeroCCCompiler *c, size_t *pos, ZeroCCType ty) {
+    (*pos)++; /* '[' */
+    zero_cc_type_of_equality(c, pos);
+    while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COMMA) {
+        (*pos)++;
+        zero_cc_type_of_equality(c, pos);
+    }
+    if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
+    if ((ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR) && ty.base) return *ty.base;
+    return ty;
+}
+
+/* Locals and globals have the same suffix grammar in the type walker. */
+static inline ZeroCCType zc_type_symbol_postfix(ZeroCCCompiler *c, size_t *pos, ZeroCCType ty) {
+    while (true) {
+        ZeroCCTokType mt = c->lex.tokens[*pos].type;
+        if (mt == TK_INC || mt == TK_DEC) {
+            (*pos)++;
+            continue;
+        }
+        if (mt == TK_DOT || mt == TK_ARROW) {
+            (*pos)++;
+            if (c->lex.tokens[*pos].type == TK_IDENT) {
+                const char *mem_name = c->lex.tokens[*pos].str_val;
+                (*pos)++;
+                ty = zero_cc_type_find_member(c, ty, mem_name);
+            }
+            continue;
+        }
+        if (mt == TK_LBRACKET) { /* array indexing */
+            (*pos)++;
+            zero_cc_type_of_equality(c, pos); /* consume index */
+            if (c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
+            if (ty.tag == TYPE_ARRAY && ty.base) {
+                ty = *ty.base;
+            } else if (ty.tag == TYPE_PTR && ty.base) {
+                ty = *ty.base;
+            }
+            continue;
+        }
+        break;
+    }
+    return ty;
+}
+
 static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
 {
     ZeroCCTokType t = c->lex.tokens[*pos].type;
@@ -605,11 +651,15 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             ty = zero_cc_type_of_equality(c, pos);
         }
         if (c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
-        /* Postfix after the closing paren: `++/--` and member access
-         * (`((c ? a : b).c)` - c-torture compile/20011106-2). */
+        /* Grouping does not terminate a postfix operand: `(a)[i]`,
+         * `((c ? a : b).c)` or `(x)++` keep the suffix inside sizeof. */
         while (*pos < c->lex.token_count) {
             ZeroCCTokType pt = c->lex.tokens[*pos].type;
             if (pt == TK_INC || pt == TK_DEC) { (*pos)++; continue; }
+            if (pt == TK_LBRACKET && (ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR)) {
+                ty = zc_type_of_subscript(c, pos, ty);
+                continue;
+            }
             if (pt == TK_DOT || pt == TK_ARROW) {
                 (*pos)++;
                 if (c->lex.tokens[*pos].type == TK_IDENT) {
@@ -636,44 +686,16 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
                 (*pos)++;
             }
             ZeroCCFunction *fn = zero_cc_find_function(c, name);
-            if (fn) return fn->return_type;
-            return zero_cc_type_int();
-        }
-        /* Check for local variable */
-        ZeroCCSym *sym = zero_cc_find_local(c, name);
-        if (sym) {
-            ZeroCCType ty = sym->type;
-            /* Handle member access and postfix: sym->member, sym.member, sym[i], sym++, sym-- */
-            while (true) {
-                ZeroCCTokType mt = c->lex.tokens[*pos].type;
-                if (mt == TK_INC || mt == TK_DEC) {
-                    (*pos)++;
-                    continue;
-                }
-                if (mt == TK_DOT || mt == TK_ARROW) {
-                    (*pos)++;
-                    if (c->lex.tokens[*pos].type == TK_IDENT) {
-                        const char *mem_name = c->lex.tokens[*pos].str_val;
-                        (*pos)++;
-                        ty = zero_cc_type_find_member(c, ty, mem_name);
-                    }
-                    continue;
-                }
-                if (mt == TK_LBRACKET) { /* array indexing */
-                    (*pos)++;
-                    zero_cc_type_of_equality(c, pos); /* consume index */
-                    if (c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
-                    if (ty.tag == TYPE_ARRAY && ty.base) {
-                        ty = *ty.base;
-                    } else if (ty.tag == TYPE_PTR && ty.base) {
-                        ty = *ty.base;
-                    }
-                    continue;
-                }
-                break;
+            if (!fn) return zero_cc_type_int();
+            ZeroCCType ty = fn->return_type;
+            while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACKET &&
+                   (ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR)) {
+                ty = zc_type_of_subscript(c, pos, ty);
             }
             return ty;
         }
+        ZeroCCSym *sym = zero_cc_find_local(c, name);
+        if (sym) return zc_type_symbol_postfix(c, pos, sym->type);
         /* Check for thread-local variable */
         void *tls = zero_cc_find_tls(c, name);
         if (tls) {
@@ -714,40 +736,8 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
                 }
             }
         }
-        /* Check for global variable */
         ZeroCCGlobalVar *gv = find_global_var(c, name);
-        if (gv) {
-            ZeroCCType ty = gv->type;
-            while (true) {
-                ZeroCCTokType mt = c->lex.tokens[*pos].type;
-                if (mt == TK_INC || mt == TK_DEC) {
-                    (*pos)++;
-                    continue;
-                }
-                if (mt == TK_DOT || mt == TK_ARROW) {
-                    (*pos)++;
-                    if (c->lex.tokens[*pos].type == TK_IDENT) {
-                        const char *mem_name = c->lex.tokens[*pos].str_val;
-                        (*pos)++;
-                        ty = zero_cc_type_find_member(c, ty, mem_name);
-                    }
-                    continue;
-                }
-                if (mt == TK_LBRACKET) { /* array indexing */
-                    (*pos)++;
-                    zero_cc_type_of_equality(c, pos); /* consume index */
-                    if (c->lex.tokens[*pos].type == TK_RBRACKET) (*pos)++;
-                    if (ty.tag == TYPE_ARRAY && ty.base) {
-                        ty = *ty.base;
-                    } else if (ty.tag == TYPE_PTR && ty.base) {
-                        ty = *ty.base;
-                    }
-                    continue;
-                }
-                break;
-            }
-            return ty;
-        }
+        if (gv) return zc_type_symbol_postfix(c, pos, gv->type);
         /* Check for function: the operand decays to a function pointer
          * (C99 6.3.2.1) - sizeof of a function name is the pointer size.
          * Extern objects registered in the function table (is_object) carry

@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-15T12:55:10Z
+timestamp: 2026-12-18T01:05:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -31,6 +31,9 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
    - **StructField Allocation & Bitfield State (`src/zero_cc/semantic/type.c`)**: `type_add_field_ext()` appends fields to `TypeInfo.details.record.fields` allocated via `arena_alloc` (which does not zero-initialize). All struct field slots are explicitly zero-initialized (`memset(&fields[new_count - 1], 0, sizeof(struct StructField))` with `sso_be = false, sso_unit = 0`), guaranteeing uninitialized arena memory cannot spuriously set `sso_be` (which would trigger spurious byte-swapping on bitfield loads/stores, as previously exposed in SQLite view column flag evaluation).
 
    - **Bit-field layout (Sprint 450, `parser/decl_struct.c` `zc_bitfield_place`)**: gcc bit-position model — fields pack at the next free bit and move only to avoid straddling a boundary of their declared type; packed structs and any `#pragma pack` drop the straddle rule; zero-width fields align to the declared-type boundary; unnamed bit-fields contribute struct alignment on ARM targets only (x86/RISC-V: no). Access (`ir/lowering/bitfield.c`): a 64-bit container on a 32-bit target is a GPR64 pair end-to-end in the RMW; a field of at most 64 bits crossing the 64-bit boundary (packed) uses byte-window access touching only its own bytes.
+
+
+The unevaluated type walker handles postfix subscript chains after a grouped array/pointer expression or direct call result (Sprint 698). For example, `sizeof((a)[0])` and `sizeof(get_items()[0])` use the element type without evaluating the call or index.
 
 ## Function pointer member layout
 

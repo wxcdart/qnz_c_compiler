@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 698: parse postfix subscripts on grouped expressions and direct call results in `sizeof` operands. Fixed-size call and index operands remain unevaluated.
+
 - Sprint 697: prefer the bundled musl `pthread.h` in sysroot mode so POSIX attribute types and helper declarations match the linked libc. Preserve virtual pthread headers outside sysroot mode.
 
 - Sprint 695: make scorecard reads the c-torture `totals` histogram and reports R1 as stored evidence, not a current conformance result. No baseline or gate changes.

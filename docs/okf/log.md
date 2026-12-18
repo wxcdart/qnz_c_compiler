@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T00:57:39Z
+timestamp: 2026-12-18T01:05:31Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -13,6 +13,10 @@ status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-17: Sprint 698 keep subscripts inside sizeof operands
+
+The type-only walker consumes subscripts after a grouped expression or direct function call. The regression checks both constant and function-body operands and verifies that the index/call does not run.
 
 ## 2026-12-17: Sprint 697 use the bundled pthread header
 
