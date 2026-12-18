@@ -136,7 +136,7 @@ bool zc_type_offset_is_float128(const ZeroCCType *t, size_t off) {
  * _Decimal128 (a 16-byte leaf, address-form like __float128). */
 bool zc_type_offset_is_decimal128(const ZeroCCType *t, size_t off) {
     if (!t) return false;
-    if (t->is_decimal && t->size == 16) return true;
+    if (t->dec_width == 128) return true;
     if (t->tag == TYPE_ARRAY && t->base) {
         size_t el_sz = t->base->size ? t->base->size : 4;
         return zc_type_offset_is_decimal128(t->base, el_sz ? (off % el_sz) : 0);
@@ -145,7 +145,7 @@ bool zc_type_offset_is_decimal128(const ZeroCCType *t, size_t off) {
         for (size_t i = 0; i < t->member_count; i++) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
-                if (m->is_decimal && m->size == 16) return true;
+                if (m->dec_width == 128) return true;
                 if (m->tag == TYPE_ARRAY && m->base) return zc_type_offset_is_decimal128(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
                 if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
                     return zc_type_offset_is_decimal128(m->base, off - m->offset);
@@ -161,8 +161,7 @@ bool zc_type_offset_is_decimal128(const ZeroCCType *t, size_t off) {
  * stored via the FP path and lost the BID exponent field. */
 int zc_type_offset_decimal_width(const ZeroCCType *t, size_t off) {
     if (!t) return 0;
-    if (t->is_decimal && t->size >= 4 && t->size <= 16)
-        return (int)t->size * 8;
+    if (t->dec_width) return t->dec_width;
     if (t->tag == TYPE_ARRAY && t->base) {
         size_t el_sz = t->base->size ? t->base->size : 4;
         return zc_type_offset_decimal_width(t->base, el_sz ? (off % el_sz) : 0);
@@ -171,9 +170,7 @@ int zc_type_offset_decimal_width(const ZeroCCType *t, size_t off) {
         for (size_t i = 0; i < t->member_count; i++) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
-                if (m->is_decimal && m->tag != TYPE_ARRAY &&
-                    m->size >= 4 && m->size <= 16)
-                    return (int)m->size * 8;
+                if (m->dec_width) return m->dec_width;
                 if (m->tag == TYPE_ARRAY && m->base)
                     return zc_type_offset_decimal_width(m->base,
                         m->base->size ? ((off - m->offset) % m->base->size) : 0);
@@ -973,12 +970,11 @@ int zc_f128_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
  * ------------------------------------------------------------------- */
 
 int zc_dec_width_ti(const TypeInfo *ti) {
-    return (ti && ti->is_decimal) ? (int)ti->dec_width : 0;
+    return ti ? ti->dec_width : 0;
 }
 
 int zc_dec_width_zt(const ZeroCCType *zt) {
-    if (!zt || !zt->is_decimal) return 0;
-    return zt->size == 16 ? 128 : zt->size == 8 ? 64 : 32;
+    return zt ? zt->dec_width : 0;
 }
 
 static const char *zc_dec_sfx(int w) { return w == 32 ? "sd" : w == 128 ? "td" : "dd"; }

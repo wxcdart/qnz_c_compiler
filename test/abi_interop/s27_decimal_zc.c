@@ -7,6 +7,7 @@ typedef _Decimal64 d64;
 typedef _Decimal128 d128;
 struct D64S { d64 v; int n; };
 
+d32 zc_add32(d32 a, d32 b) { return a + b; }
 d64 zc_add64(d64 a, d64 b) { return a + b; }
 d128 zc_add128(d128 a, d128 b) { return a + b; }
 d64 zc_add9(d64 a, d64 b, d64 c, d64 d, d64 e, d64 f, d64 g, d64 h, d64 i) {

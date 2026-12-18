@@ -1945,7 +1945,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                              * folder rejects fall back to the
                              * evaluated double value, converted
                              * exactly. */
-                            int dw = gtype.size == 16 ? 128 : gtype.size == 8 ? 64 : 32;
+                            int dw = gtype.dec_width;
                             uint64_t dlo = 0, dhi = 0;
                             int dr = zc_dec_const_bits(c, dw, &dlo, &dhi);
                             if (!dr) {

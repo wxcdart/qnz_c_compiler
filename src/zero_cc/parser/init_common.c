@@ -86,7 +86,7 @@ ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m) {
         t.align = m->align;
         t.base = m->base;
         t.is_float128 = m->is_float128;
-        t.is_decimal = m->is_decimal;
+        zero_cc_type_set_decimal_width(&t, m->dec_width);
         t.is_plain_char = m->is_plain_char;
     }
     return t;
@@ -171,7 +171,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         out->val_type.is_half = el->is_half;
                         out->val_type.is_bf16 = el->is_bf16;
                         out->val_type.is_float128 = el->is_float128;
-                        out->val_type.is_decimal = el->is_decimal;
+                        zero_cc_type_set_decimal_width(&out->val_type, el->dec_width);
                     out->is_scalar = true;
                     out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
                     out->advance = 1;
@@ -248,7 +248,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         out->val_type.is_half = el->is_half;
                         out->val_type.is_bf16 = el->is_bf16;
                         out->val_type.is_float128 = el->is_float128;
-                        out->val_type.is_decimal = el->is_decimal;
+                        zero_cc_type_set_decimal_width(&out->val_type, el->dec_width);
                         out->is_scalar = true;
                         out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
                         out->advance = 1;
@@ -336,7 +336,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     out->val_type.is_half = m->is_half;
                     out->val_type.is_bf16 = m->is_bf16;
                     out->val_type.is_float128 = m->is_float128;
-                    out->val_type.is_decimal = m->is_decimal;
+                    zero_cc_type_set_decimal_width(&out->val_type, m->dec_width);
                     out->is_scalar = true;
                     out->scalar_sz = (m->size > 8) ? 8 : (m->size ? m->size : 4);
                     out->is_bitfield = m->is_bitfield;
@@ -365,7 +365,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         out->val_type.is_half = el->is_half;
                         out->val_type.is_bf16 = el->is_bf16;
                         out->val_type.is_float128 = el->is_float128;
-                        out->val_type.is_decimal = el->is_decimal;
+                        zero_cc_type_set_decimal_width(&out->val_type, el->dec_width);
             out->is_scalar = true;
             out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
             out->advance = 1;
@@ -450,7 +450,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         out->val_type.is_half = el->is_half;
                         out->val_type.is_bf16 = el->is_bf16;
                         out->val_type.is_float128 = el->is_float128;
-                        out->val_type.is_decimal = el->is_decimal;
+                        zero_cc_type_set_decimal_width(&out->val_type, el->dec_width);
             out->is_scalar = true;
             out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
             out->advance = 1;
@@ -1360,8 +1360,8 @@ static int zc_dv_nonzero(const zc_dval *v) {
 }
 
 static int zc_dv_cast(const ZeroCCType *t, zc_dval *v) {
-    if (t->is_decimal) {
-        int w = t->size == 16 ? 128 : t->size == 8 ? 64 : 32;
+    if (t->dec_width) {
+        int w = t->dec_width;
         ZcDfVal dv;
         zc_dv_to_dec(v, w, &dv);
         v->kind = ZC_DV_DEC; v->dec = dv; v->dec_width = w;
@@ -1599,7 +1599,7 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
             }
         } else {
             ZeroCCGlobalVar *gv = find_global_var(c, nm);
-            if (gv && gv->type.is_decimal &&
+            if (gv && gv->type.dec_width &&
                 gv->data_offset + gv->type.size <= c->out.data_section.length &&
                 (gv->type.size == 4 || gv->type.size == 8 || gv->type.size == 16)) {
                 /* Earlier decimal global: read its emitted pattern. */
@@ -1608,7 +1608,7 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
                 for (size_t i = 0; i < gv->type.size && i < 8; i++) lo |= (uint64_t)p[i] << (8 * i);
                 for (size_t i = 8; i < gv->type.size; i++) hi |= (uint64_t)p[i] << (8 * (i - 8));
                 v.kind = ZC_DV_DEC;
-                v.dec_width = gv->type.size == 16 ? 128 : gv->type.size == 8 ? 64 : 32;
+                v.dec_width = gv->type.dec_width;
                 if (v.dec_width == 32) v.dec = zc_df_decode32((uint32_t)lo);
                 else if (v.dec_width == 64) v.dec = zc_df_decode64(lo);
                 else {
@@ -2814,13 +2814,13 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 while (w < need && w < 8) w *= 2;
             }
             size_t wv = (w < 8) ? w : 8; /* value width actually written */
-            if (is_f && tgt.val_type.is_decimal && c->tgt.isa == ISA_X86_64 && tgt.is_scalar) {
+            if (is_f && tgt.val_type.dec_width && c->tgt.isa == ISA_X86_64 && tgt.is_scalar) {
                 /* C23 decimal leaf: the full BID pattern from the
                  * typed decimal constant folder (literals and
                  * arithmetic alike); shapes the folder rejects fall
                  * back to the evaluated double value, converted
                  * exactly. */
-                int dw = tgt.val_type.size == 16 ? 128 : tgt.val_type.size == 8 ? 64 : 32;
+                int dw = tgt.val_type.dec_width;
                 uint64_t dlo = 0, dhi = 0;
                 int dr = zc_dec_const_bits(c, dw, &dlo, &dhi);
                 if (!dr) {
@@ -3128,14 +3128,14 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         ZeroCCTokType t2 = c->lex.tokens[c->lex.token_pos].type;
         if (is_float) {
             if (t2 != TK_FLOAT && t2 != TK_NUM) return false;
-            if (sym->type.is_decimal && c->tgt.isa == ISA_X86_64) {
+            if (sym->type.dec_width && c->tgt.isa == ISA_X86_64) {
                 /* C23 decimal static local: a plain signed decimal
                  * literal takes its BID pattern here (the sign was
                  * consumed above and arrives as `neg`); anything
                  * else (integer literal, arithmetic) goes to the
                  * decimal constant folder, re-entering at the sign
                  * token. */
-                int dw = sym->type.size == 16 ? 128 : sym->type.size == 8 ? 64 : 32;
+                int dw = sym->type.dec_width;
                 ZeroCCTokType after_lit = (c->lex.token_pos + 1 < c->lex.token_count)
                     ? c->lex.tokens[c->lex.token_pos + 1].type : TK_EOF;
                 const ZeroCCToken *lt = &c->lex.tokens[c->lex.token_pos];
@@ -3621,12 +3621,12 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     }
     if (is_float) {
         size_t start = c->lex.token_pos;
-        if (sym->type.is_decimal && c->tgt.isa == ISA_X86_64) {
+        if (sym->type.dec_width && c->tgt.isa == ISA_X86_64) {
             /* C23 decimal static local: exact BID pattern from the
              * typed decimal constant folder (literals and arithmetic
              * alike); shapes the folder rejects keep the
              * evaluated-double fallback below. */
-            int dw = sym->type.size == 16 ? 128 : sym->type.size == 8 ? 64 : 32;
+            int dw = sym->type.dec_width;
             uint64_t dlo = 0, dhi = 0;
             int dr = zc_dec_const_bits(c, dw, &dlo, &dhi);
             if (dr > 0) {

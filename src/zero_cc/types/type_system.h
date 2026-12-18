@@ -59,7 +59,8 @@ typedef struct ZeroCCStructMember {
     bool is_float128;   /* GNU __float128 member (16B, value in low 8B as double) */
     bool is_half;       /* _Float16 member (2B binary16 bits) */
     bool is_bf16;       /* __bf16 member (2B bfloat16 bits) */
-    bool is_decimal;    /* C23 _Decimal32/64/128 member (BID bits; width from size) */
+    bool is_decimal;    /* Existing classification marker, including array members. */
+    uint8_t dec_width;  /* 0 on wrappers, 32/64/128 on scalar members. */
     bool is_float32;    /* _Float32 member: float object, distinct varargs convention */
     bool is_func_ptr;  /* Member is `T (*name)(args)` - base holds the RETURN
                         * type; the TypeInfo field must be pointer→function. */
@@ -140,9 +141,10 @@ typedef struct ZeroCCType {
     /* C23 _Decimal32/64/128: a TYPE_FLOAT (4B) or TYPE_DOUBLE (8/16B)
      * object carrying IEEE 754 BID bit patterns. All operations lower
      * to libgcc __bid_* helper calls (zero_rt/core/soft_decimal.c);
-     * the width is the object size. Mutually exclusive with the binary
-     * FP flags above. */
-    bool is_decimal;
+     * dec_width identifies the scalar independently of layout. Pointer
+     * and array types refer to the scalar through base. */
+    bool is_decimal; /* Existing classification marker. */
+    uint8_t dec_width; /* 0 for nondecimal, otherwise 32/64/128. */
     /* C99 6.2.5: _Complex T - a two-part object of element type
      * `*base` (re-tagged), size 2 * element.  Lowering intercepts
      * arithmetic/comparisons and the __real__/__imag__ operators. */

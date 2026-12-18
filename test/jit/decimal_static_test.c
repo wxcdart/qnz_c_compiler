@@ -40,6 +40,33 @@ static d64 negarr[2] = { -0.25dd, +4.5dd };
 static d64 sloc2(void) { static d64 s = -2.75dd; return s; }
 static d64 sloc3(void) { static d64 s = 1.5dd * 3.0dd; return s; }
 
+/* Wrapper byte counts deliberately differ from each scalar bit width. */
+typedef d32 row32[2];
+typedef d64 row64[2];
+typedef d128 row128[2];
+static row32 grid32[3];
+static row64 grid64[3];
+static row128 grid128[3];
+struct DecimalPointers {
+    _Decimal32 *p32;
+    _Decimal64 *p64;
+    _Decimal128 *p128;
+};
+static struct DecimalPointers pointers = {&b1, &g2, &c1};
+
+static int check_decimal_wrappers(void) {
+    row32 (*p32)[3] = &grid32;
+    row64 (*p64)[3] = &grid64;
+    row128 (*p128)[3] = &grid128;
+    (*p32)[1][1] = pointers.p32[0];
+    (*p64)[1][1] = *pointers.p64;
+    (*p128)[1][1] = *pointers.p128;
+    return sizeof(*p32) == 24 && sizeof(*p64) == 48 && sizeof(*p128) == 96 &&
+           memcmp(&grid32[1][1], &b1, sizeof(b1)) == 0 &&
+           memcmp(&grid64[1][1], &g2, sizeof(g2)) == 0 &&
+           memcmp(&grid128[1][1], &c1, sizeof(c1)) == 0;
+}
+
 static void run(void) {
     uint64_t w;
     memcpy(&w, &g1, 8); printf("g1 %016lx\n", (unsigned long)w);
@@ -93,6 +120,7 @@ static const char expected[] =
     "sloc3 31800000000001c2\n";
 
 int main(void) {
+    if (!check_decimal_wrappers()) return 2;
     run();
     int ok = (out_len == (int)strlen(expected)) && memcmp(out_buf, expected, out_len) == 0;
     if (!ok) {

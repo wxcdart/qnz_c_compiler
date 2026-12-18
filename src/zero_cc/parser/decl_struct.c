@@ -105,9 +105,23 @@ static ZeroCCType zc_member_array_elem_type(ZeroCCStructMember *m, size_t base_s
     if (m->is_long_double) elem_t.is_long_double = true;
     /* Sprint 531: float128/decimal flavor likewise (527: LD only). */
     if (m->is_float128) elem_t.is_float128 = true;
-    if (m->is_decimal) elem_t.is_decimal = true;
+    if (m->dec_width) zero_cc_type_set_decimal_width(&elem_t, m->dec_width);
     if (is_complex && !elem_t.is_complex) { elem_t = zero_cc_type_complex(&elem_t); m->is_complex = false; }
     return elem_t;
+}
+
+/* Synthesize a scalar pointee when there is no parsed typedef/base. */
+static ZeroCCType zc_member_pointee(const ZeroCCStructMember *m, ZeroCCTokType token,
+                                    size_t size, size_t align, bool is_const, bool is_volatile) {
+    ZeroCCType t = {0};
+    /* Preserve void * compatibility (c-torture pr42730/pta-1). */
+    t.tag = token == TK_VOID ? TYPE_VOID : m->tag;
+    t.size = m->dec_width ? m->dec_width / 8 : size;
+    t.align = m->dec_width ? m->dec_width / 8 : align;
+    t.is_const = is_const;
+    t.is_volatile = is_volatile;
+    zero_cc_type_set_decimal_width(&t, m->dec_width);
+    return t;
 }
 
 /* A pointer member `T **p` records only one TYPE_PTR level (tag=PTR, base=T).
@@ -1271,8 +1285,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 else if (strcmp(type_ident, "_Decimal128") == 0) member_decimal = 128;
                 else {
                     ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
-                    if (tdq && tdq->is_decimal)
-                        member_decimal = tdq->size == 16 ? 128 : tdq->size == 8 ? 64 : 32;
+                    if (tdq) member_decimal = tdq->dec_width;
                 }
                 /* GNU __int128 / __uint128_t member (Sprint 113): 16-byte
                  * scalar; __uint128_t is always unsigned. */
@@ -1796,6 +1809,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     else if (mt == TK_IDENT && member_decimal) {
                         m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
                         m->is_decimal = true;
+                        m->dec_width = (uint8_t)member_decimal;
                     }
                     else if (mt == TK_IDENT && member_int128_kind) {
                         m->tag = (member_int128_kind == 2 || is_unsigned) ? TYPE_UINT128 : TYPE_INT128;
@@ -1807,7 +1821,6 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         else m->tag = TYPE_STRUCT;
                         if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
                         if (td && td->is_bf16 && !is_ptr) { m->tag = TYPE_UINT16; m->is_bf16 = true; }
-                        if (td && td->is_decimal && !is_ptr) { m->tag = td->tag; m->is_decimal = true; }
                         /* By-value member: base = the struct itself. Pointer
                          * member (`t *p`): base = the pointee (C5) so the
                          * named struct's fields are available. */
@@ -1831,16 +1844,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     else m->tag = TYPE_INT32;
                     if (is_ptr) {
                         if (!m->base) {
-                            ZeroCCType dummy;
-                            memset(&dummy, 0, sizeof(dummy));
-                            dummy.tag = (mt == TK_VOID) ? TYPE_VOID : m->tag;
-                            /* `void *` (depth 1) has a VOID pointee too -
-                             * typing it int64 made `&g.pv` incompatible
-                             * with `void **` (c-torture pr42730/pta-1). */
-                            dummy.size = base_size;
-                            dummy.align = base_align;
-                            dummy.is_const = member_is_const;
-                            dummy.is_volatile = member_is_volatile;
+                            ZeroCCType dummy = zc_member_pointee(m, mt, base_size, base_align,
+                                                                 member_is_const, member_is_volatile);
                             if (member_is_complex &&
                                 (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW ||
                                  mt == TK_INT || mt == TK_SIGNED ||
@@ -1880,6 +1885,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->base = zero_cc_type_alloc_base(&elem_t);
                     }
                     zc_member_unwrap_typedef_array(m, is_ptr, is_array || is_flexible);
+                    if (m->tag == TYPE_ARRAY || m->tag == TYPE_PTR) m->dec_width = 0;
                     if (m->size > max_size) max_size = m->size;
                 }
             } else {
@@ -1977,6 +1983,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     else if (mt == TK_IDENT && member_decimal) {
                         m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
                         m->is_decimal = true;
+                        m->dec_width = (uint8_t)member_decimal;
                     }
                         else if (mt == TK_IDENT && member_int128_kind) {
                             m->tag = (member_int128_kind == 2 || is_unsigned) ? TYPE_UINT128 : TYPE_INT128;
@@ -1988,7 +1995,6 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             else m->tag = TYPE_STRUCT;
                             if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
                         if (td && td->is_bf16 && !is_ptr) { m->tag = TYPE_UINT16; m->is_bf16 = true; }
-                        if (td && td->is_decimal && !is_ptr) { m->tag = td->tag; m->is_decimal = true; }
                             /* By-value member: base = the struct itself. Pointer
                              * member (`t *p`): base = the pointee (C5). */
                             if (td) {
@@ -2027,16 +2033,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                         if (is_ptr) {
                             if (!m->base) {
-                                ZeroCCType dummy;
-                                memset(&dummy, 0, sizeof(dummy));
-                                dummy.tag = (mt == TK_VOID) ? TYPE_VOID : m->tag;
-                            /* `void *` (depth 1) has a VOID pointee too -
-                             * typing it int64 made `&g.pv` incompatible
-                             * with `void **` (c-torture pr42730/pta-1). */
-                                dummy.size = base_size;
-                                dummy.align = base_align;
-                                dummy.is_const = member_is_const;
-                                dummy.is_volatile = member_is_volatile;
+                                ZeroCCType dummy = zc_member_pointee(m, mt, base_size, base_align,
+                                                                     member_is_const, member_is_volatile);
                                 if (member_is_complex &&
                                     (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW ||
                                      mt == TK_INT || mt == TK_SIGNED ||
@@ -2076,6 +2074,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->base = zero_cc_type_alloc_base(&elem_t);
                         }
                         zc_member_unwrap_typedef_array(m, is_ptr, is_array || is_flexible);
+                        if (m->tag == TYPE_ARRAY || m->tag == TYPE_PTR) m->dec_width = 0;
                         if (!is_flexible) {
                             current_offset += m->size + (member_vla ? 2 * m->vla_elem_size : 0);
                             bf_bit_pos = current_offset * 8;
@@ -2238,6 +2237,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     else if (mt == TK_IDENT && member_decimal) {
                         m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
                         m->is_decimal = true;
+                        m->dec_width = (uint8_t)member_decimal;
                     }
                         else if (mt == TK_IDENT) {
                             ZeroCCType *td = zero_cc_find_typedef(c, type_ident);
@@ -2246,7 +2246,6 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             else m->tag = TYPE_STRUCT;
                             if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
                         if (td && td->is_bf16 && !is_ptr) { m->tag = TYPE_UINT16; m->is_bf16 = true; }
-                        if (td && td->is_decimal && !is_ptr) { m->tag = td->tag; m->is_decimal = true; }
                             if (td) {
                                 {
                             ZeroCCType pt = *td;
@@ -2274,13 +2273,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                              * with an anonymous struct broke `A *e, *f;`
                              * comma lists, c-torture pr113623). */
                             if (!m->base) {
-                                ZeroCCType dummy;
-                                memset(&dummy, 0, sizeof(dummy));
-                                dummy.tag = (mt == TK_VOID) ? TYPE_VOID : m->tag;
-                                dummy.size = base_size;
-                                dummy.align = base_align;
-                                dummy.is_const = member_is_const;
-                                dummy.is_volatile = member_is_volatile;
+                                ZeroCCType dummy = zc_member_pointee(m, mt, base_size, base_align,
+                                                                     member_is_const, member_is_volatile);
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
                             m->tag = TYPE_PTR;
@@ -2308,6 +2302,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->base = zero_cc_type_alloc_base(&elem_t);
                         }
                         zc_member_unwrap_typedef_array(m, c_is_ptr, c_is_array || c_is_flexible);
+                        if (m->tag == TYPE_ARRAY || m->tag == TYPE_PTR) m->dec_width = 0;
                         if (member_vec_size > 0 && !c_is_ptr && m->base == NULL &&
                             !c_is_array && !c_is_flexible && !c_is_bitfield) {
                             ZeroCCType elem;
@@ -2412,6 +2407,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     else if (mt == TK_IDENT && member_decimal) {
                         m->tag = member_decimal == 32 ? TYPE_FLOAT : TYPE_DOUBLE;
                         m->is_decimal = true;
+                        m->dec_width = (uint8_t)member_decimal;
                     }
                         else if (mt == TK_IDENT) {
                             ZeroCCType *td = zero_cc_find_typedef(c, type_ident);
@@ -2420,7 +2416,6 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             else m->tag = TYPE_STRUCT;
                             if (td && td->is_half && !is_ptr) { m->tag = TYPE_UINT16; m->is_half = true; }
                         if (td && td->is_bf16 && !is_ptr) { m->tag = TYPE_UINT16; m->is_bf16 = true; }
-                        if (td && td->is_decimal && !is_ptr) { m->tag = td->tag; m->is_decimal = true; }
                             if (td) {
                                 {
                             ZeroCCType pt = *td;
@@ -2448,13 +2443,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                              * with an anonymous struct broke `A *e, *f;`
                              * comma lists, c-torture pr113623). */
                             if (!m->base) {
-                                ZeroCCType dummy;
-                                memset(&dummy, 0, sizeof(dummy));
-                                dummy.tag = (mt == TK_VOID) ? TYPE_VOID : m->tag;
-                                dummy.size = base_size;
-                                dummy.align = base_align;
-                                dummy.is_const = member_is_const;
-                                dummy.is_volatile = member_is_volatile;
+                                ZeroCCType dummy = zc_member_pointee(m, mt, base_size, base_align,
+                                                                     member_is_const, member_is_volatile);
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
                             m->tag = TYPE_PTR;
@@ -2478,6 +2468,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->base = zero_cc_type_alloc_base(&elem_t);
                         }
                         zc_member_unwrap_typedef_array(m, c_is_ptr, c_is_array || c_is_flexible);
+                        if (m->tag == TYPE_ARRAY || m->tag == TYPE_PTR) m->dec_width = 0;
                         if (member_vec_size > 0 && !c_is_ptr && m->base == NULL &&
                             !c_is_array && !c_is_flexible && !c_is_bitfield) {
                             ZeroCCType elem;

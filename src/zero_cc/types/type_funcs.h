@@ -256,19 +256,25 @@ static inline ZeroCCType zero_cc_type_float32(void) {
 }
 /* C23 _Decimal32/64/128: BID bit patterns in float/double-shaped
  * objects (4/8/16 bytes, xmm ABI like float/double/__float128). */
+static inline void zero_cc_type_set_decimal_width(ZeroCCType *t, uint8_t width) {
+    t->dec_width = width;
+    t->is_decimal = width != 0;
+}
+
 static inline ZeroCCType zero_cc_type_decimal32(void) {
     ZeroCCType t = zero_cc_type_float();
-    t.is_decimal = true;
+    zero_cc_type_set_decimal_width(&t, 32);
     return t;
 }
 static inline ZeroCCType zero_cc_type_decimal64(void) {
     ZeroCCType t = zero_cc_type_double();
-    t.is_decimal = true;
+    zero_cc_type_set_decimal_width(&t, 64);
     return t;
 }
 static inline ZeroCCType zero_cc_type_decimal128(void) {
     ZeroCCType t = zero_cc_type_double();
-    t.size = 16; t.align = 16; t.is_decimal = true;
+    t.size = 16; t.align = 16;
+    zero_cc_type_set_decimal_width(&t, 128);
     return t;
 }
 static inline ZeroCCType zero_cc_type_nullptr(void) {

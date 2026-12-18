@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 730: preserve explicit `_Decimal32/64/128` width on scalar leaves through the semantic type bridge. Typedef, pointer and array paths keep the underlying width, including the pointee type of direct decimal pointer members. Object layout, ABI and encoding are unchanged.
 - Sprint 733: run advisory Intel SDE AVX-512 execution nightly and via manual dispatch, with an SDE-only option. The required push/PR codegen gate and its conditional hardware execution are unchanged.
 
 - Sprint 732: fix 32-bit `_Complex` va_arg/parameter shapes. RV32 `_Complex long double` va_arg read the wrong (64-bit FP) stream and returned zero/garbage or segfaulted with a pointer tail; named `_Complex float` read zero on ILP32 (AArch32 variadic core-word stream missing, RV32 halves marshalled as model doubles and param-saved with an 8-byte `fsd` that overwrote the next slot); a named `_Complex double` half past the FP window lost its high word in a single 4-byte caller-stack slot. Regression: `test/isa_qemu/108_complex32_va_shapes.c`; 107 cf/mix/late shapes unguarded.

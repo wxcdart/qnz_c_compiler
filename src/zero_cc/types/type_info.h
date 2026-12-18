@@ -129,8 +129,23 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
         case TYPE_UINT64: ti = type_ulong(perm); break;
         case TYPE_INT128: ti = type_int128(perm); break;
         case TYPE_UINT128: ti = type_uint128(perm); break;
-        case TYPE_FLOAT: ti = type_float(perm); if (t.is_float32) ti->is_float32 = true; if (t.is_decimal) { ti->is_decimal = true; ti->dec_width = 32; } break;
-        case TYPE_DOUBLE: ti = type_double(perm); if (t.is_long_double) ti->is_long_double = true; if (t.is_float128) ti->is_float128 = true; if (t.is_decimal) { ti->is_decimal = true; ti->dec_width = (uint8_t)(t.size == 16 ? 128 : 64); } break;
+        case TYPE_FLOAT:
+            ti = type_float(perm);
+            if (ti) {
+                ti->dec_width = t.dec_width;
+                ti->is_decimal = t.dec_width != 0;
+                ti->is_float32 = t.is_float32;
+            }
+            break;
+        case TYPE_DOUBLE:
+            ti = type_double(perm);
+            if (ti) {
+                ti->dec_width = t.dec_width;
+                ti->is_decimal = t.dec_width != 0;
+                ti->is_long_double = t.is_long_double;
+                ti->is_float128 = t.is_float128;
+            }
+            break;
         case TYPE_NULLPTR: ti = type_pointer_to(perm, type_void(perm)); break;
         case TYPE_PTR: {
             // FIX: Guard against NULL base pointer (incomplete types like FILE*)
@@ -303,7 +318,7 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
                     mt.is_long_double = t.members[i].is_long_double;
                     mt.is_half = t.members[i].is_half;
                     mt.is_bf16 = t.members[i].is_bf16;
-                    mt.is_decimal = t.members[i].is_decimal;
+                    zero_cc_type_set_decimal_width(&mt, t.members[i].dec_width);
                     mt.is_plain_char = t.members[i].is_plain_char;
                     mt.is_float32 = t.members[i].is_float32;
                     /* Complex scalar member (`_Complex double a;`): the
@@ -400,8 +415,17 @@ static inline ZeroCCType typeinfo_to_zero_cc_type(const TypeInfo *ti) {
         case TYPE_KIND_INT:     t = is_u ? zero_cc_type_uint32() : zero_cc_type_int(); break;
         case TYPE_KIND_LONG:    t = is_u ? zero_cc_type_uint64() : zero_cc_type_int64(); break;
         case TYPE_KIND_INT128: t = is_u ? zero_cc_type_uint128() : zero_cc_type_int128(); break;
-        case TYPE_KIND_FLOAT:   t = ti->is_decimal ? zero_cc_type_decimal32() : (ti->is_float32 ? zero_cc_type_float32() : zero_cc_type_float()); break;
-        case TYPE_KIND_DOUBLE:  t = ti->is_decimal ? (ti->dec_width == 128 ? zero_cc_type_decimal128() : zero_cc_type_decimal64()) : (ti->is_float128 ? zero_cc_type_float128() : (ti->is_long_double ? zero_cc_type_long_double() : zero_cc_type_double())); break;
+        case TYPE_KIND_FLOAT:
+            t = ti->dec_width == 32 ? zero_cc_type_decimal32()
+                : (ti->is_float32 ? zero_cc_type_float32() : zero_cc_type_float());
+            break;
+        case TYPE_KIND_DOUBLE:
+            if (ti->dec_width == 128) t = zero_cc_type_decimal128();
+            else if (ti->dec_width == 64) t = zero_cc_type_decimal64();
+            else if (ti->is_float128) t = zero_cc_type_float128();
+            else if (ti->is_long_double) t = zero_cc_type_long_double();
+            else t = zero_cc_type_double();
+            break;
         case TYPE_KIND_ENUM:    t = zero_cc_type_enum(ti->details.record.tag); break;
         case TYPE_KIND_FUNCTION: {
             ZeroCCType ret_t = typeinfo_to_zero_cc_type(ti->details.function.ret);

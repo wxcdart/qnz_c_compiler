@@ -9,6 +9,7 @@ struct D64S { d64 v; int n; };
 
 d64 gc_add64(d64 a, d64 b) { return a + b; }
 d32 gc_add32(d32 a, d32 b) { return a + b; }
+d128 gc_add128(d128 a, d128 b) { return a + b; }
 d64 gc_mix(int n, d64 a, double b, d32 c, d128 d) {
     return a + (d64)b + (d64)c + (d64)d + (d64)n;
 }

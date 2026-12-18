@@ -813,18 +813,16 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
      * base_defs table in dwarf_generate_info); without this, decimal
      * objects masqueraded as float/double, __float128 as long
      * double, _Float16/__bf16 as unsigned short and _Complex T as
-     * plain T. Width comes from the object size. */
+     * plain T. Decimal width comes from the scalar leaf. */
     if (type.tag != TYPE_ARRAY) {
         if (type.is_complex) {
             if (type.is_float128) return base_refs[25]; /* complex _Float128 */
             if (type.is_long_double) return base_refs[23];
             return base_refs[type.size <= 8 ? 21 : 22];
         }
-        if (type.is_decimal) {
-            if (type.size <= 4) return base_refs[15];  /* _Decimal32 */
-            if (type.size <= 8) return base_refs[16];  /* _Decimal64 */
-            return base_refs[17];                      /* _Decimal128 */
-        }
+        if (type.dec_width == 32) return base_refs[15];
+        if (type.dec_width == 64) return base_refs[16];
+        if (type.dec_width == 128) return base_refs[17];
         if (type.is_float128) return base_refs[18];    /* _Float128 */
         if (type.is_long_double) return base_refs[14]; /* long double */
         if (type.is_half) return base_refs[19];        /* _Float16 */
@@ -930,14 +928,13 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
         ZeroCCType elem = *type.base;
         if (!elem.is_decimal && !elem.is_float128 && !elem.is_long_double &&
             !elem.is_half && !elem.is_bf16 && !elem.is_complex) {
-            elem.is_decimal = type.is_decimal;
             elem.is_float128 = type.is_float128;
             elem.is_long_double = type.is_long_double;
             elem.is_half = type.is_half;
             elem.is_bf16 = type.is_bf16;
             elem.is_complex = type.is_complex;
             elem.is_float32 = type.is_float32;
-            if ((elem.is_decimal || elem.is_float128 || elem.is_long_double) &&
+            if ((elem.is_float128 || elem.is_long_double) &&
                 type.array_len > 0 && type.size > 0) {
                 elem.size = type.size / type.array_len;
             }
@@ -1037,7 +1034,7 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                 mtype.base = m->base;
                 mtype.is_long_double = m->is_long_double;
                 mtype.is_float128 = m->is_float128;
-                mtype.is_decimal = m->is_decimal;
+                zero_cc_type_set_decimal_width(&mtype, m->dec_width);
                 mtype.is_half = m->is_half;
                 mtype.is_bf16 = m->is_bf16;
                 mtype.is_complex = m->is_complex;

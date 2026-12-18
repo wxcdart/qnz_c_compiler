@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-18T01:15:00Z
+timestamp: 2026-12-18T17:57:04Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -12,15 +12,15 @@ status: active
 
 # Frontend, Type System & Semantic Analysis
 
-ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and semantic analyzer type representation (`TypeInfo`) through a single canonical bridge in `src/zero_cc/jit/type_info.h`:
+ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and semantic analyzer type representation (`TypeInfo`) through a single canonical bridge in `src/zero_cc/types/type_info.h`:
 
 1. **`ZeroCCType` (`src/zero_cc/types/type_system.h`)**:
    - Used by the parser, symbol tables (`ZeroCCSym`, `ZeroCCFunction`), and AST-to-IR lowering.
    - Tracks `tag` (`TYPE_INT32`, `TYPE_PTR`, `TYPE_STRUCT`, `TYPE_UNION`, `TYPE_ARRAY`, etc.), `size`, `align`, `base` pointer, `members` array, qualifiers (`is_const`, `is_volatile`, `is_restrict`, `is_atomic`), and `is_func_ptr`.
-2. **`TypeInfo` (`src/zero_cc/semantic/type.h`, bridged via `src/zero_cc/jit/type_info.h`)**:
+2. **`TypeInfo` (`src/zero_cc/semantic/type.h`, bridged via `src/zero_cc/types/type_info.h`)**:
    - Used by the semantic analysis pass (`src/zero_cc/semantic/`) to validate expressions and annotate `ZeroCCASTNode`.
    - **Scope Symbol Table (`src/zero_cc/semantic/scope.c`)**: Uses a dynamically resizing separate-chaining hash table with power-of-two bucket count (starts at 64 buckets, doubles when load factor exceeds 75%). Symbols and duplicated names are allocated in the compilation permanent arena (`perm_arena`), while bucket pointers are freed on `scope_leave()`. This completely replaced the fixed-capacity TPHT (Two-Phase Hash Table) in the semantic analyzer, removing the fixed ~3,000 / ~8,000 symbols-per-scope cap (M5) and eliminating TPHT collision insertion failures.
-3. **Canonical Type Bridge & AST Accessors (`src/zero_cc/jit/type_info.h`)**:
+3. **Canonical Type Bridge & AST Accessors (`src/zero_cc/types/type_info.h`)**:
    - `zero_cc_resolve_base_type(c, type_tok, type_name)`: Single source of truth for resolving base declaration, parameter, and return types (primitives, structs, unions, enums, and typedefs).
    - `zero_cc_type_to_typeinfo(perm, t)` and `typeinfo_to_zero_cc_type(ti)`: Bidirectional conversion between `ZeroCCType` and `TypeInfo *`, preserving pointers, `nullptr_t` (`TYPE_NULLPTR`), function pointers (`is_func_ptr`), `long double` (`is_long_double`), GNU `__float128` (`is_float128`, Sprint 112), multi-dimensional arrays/VLAs, structs/unions (including bitfields and flexible array members `is_flexible`), enums, and qualifiers (`const`, `volatile`, `restrict`, `_Atomic`). The parser constructs `ZeroCCType` once per declarator and derives `TypeInfo *` via `zero_cc_type_to_typeinfo()` rather than building parallel type trees.
    - `zero_cc_type_matches_typeinfo(zt, ti)`: Cross-system structural compatibility check between `ZeroCCType` and `TypeInfo`.
@@ -36,6 +36,10 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
 A parameter named through a function typedef (`typedef void Hook(int); void set(Hook h);`) is adjusted to a pointer to the original function type before symbols or prototypes are recorded (Sprint 700). An already explicit pointer is not adjusted again.
 
 The unevaluated type walker handles postfix subscript chains after a grouped array/pointer expression or direct call result (Sprint 698). For example, `sizeof((a)[0])` and `sizeof(get_items()[0])` use the element type without evaluating the call or index.
+
+## Decimal widths
+
+Sprint 730 carries `dec_width` (32, 64 or 128; zero for nondecimal) on scalar leaves in both type representations. A pointer or array owns no width: follow its base type to the scalar. Scalar record members carry the same width when they have no separate base record. Keep the existing decimal classification marker for ABI consumers, but do not reconstruct width from the marker, storage size or enclosing layout. Decimal lowering, static BID initializers and DWARF take the width from the leaf. Sizes, alignments, x86-64 ABI and BID encoding are unchanged.
 
 ## Function pointer member layout
 
@@ -168,7 +172,7 @@ ZeroCC supports first-class complex arithmetic for both C99 floating-point types
   - a multi-level pointer — `struct A **a;` — stored a single pointer because the star run was reduced to a bool (`is_ptr`). The named-member path now tracks `ptr_depth` and applies the extra levels via `zero_cc_member_wrap_ptr_levels(m, ptr_depth - 1)` (the funcptr and array cases are excluded from the wrap).
 - **Arrow (`->`) vs Dot (`.`) member access on an array base (Sprint 73, Sprint 123, Sprint 152)**: GCC accepts `d->m` on an array `struct S d[N]` (C99 6.5.2.1 array-to-pointer decay: `d->m` ≡ `(&d[0])->m`), and ZeroCC matches: the arrow semantic check (`src/zero_cc/semantic/expr.c`) decays the array base to its element type and the lowering's array-address handling materializes the base address (verified local + global arrays, read + write, subscripted base; regression `test/jit/arrow_array_base.c`). By contrast, `d.m` (dot on a direct array) violates C99 6.5.2.3p1 (first operand of `.` must have struct/union type) and is **rejected by both GCC and ZeroCC** (Sprint 152 removed the non-standard dot-on-array decay in `expr_handle_member`, pinned by `test/diag/17_dot_on_array.c`), just as `p->m` for `struct S (*p)[N]` is rejected by both (pointee is an array, not a struct).
 - Function and prototype `NODE_DECL` nodes attach a proper `TYPE_KIND_FUNCTION` `TypeInfo *` via `decl_node_set_type(ctx, func_node, fn_ti)`.
-- In `zero_cc_type_to_typeinfo()` (`src/zero_cc/jit/type_info.h`):
+- In `zero_cc_type_to_typeinfo()` (`src/zero_cc/types/type_info.h`):
   - If `zt.tag == TYPE_PTR && zt.is_func_ptr`, it constructs `TYPE_KIND_POINTER` → `TYPE_KIND_FUNCTION` whose `.details.function.ret` preserves the return `TypeInfo` (including `TYPE_STRUCT` with its full byte size).
 - In `sem_analyze_node()` (`src/zero_cc/semantic/visitor.c`):
   - `case NODE_CALL:` inspects the callee's `TypeInfo *fn_t` (supporting both direct `type_is_function(fn_t)` and indirect `type_is_pointer(fn_t)` to function) and annotates the `NODE_CALL` AST node with `res` via `expr_node_set_type(ctx, node, res)`. It additionally enforces the C99 6.7.5.3p6 argument-count constraint **only when the callee type is a prototype** (`fn_t->details.function.is_prototype`); variadic prototypes require at least the named parameters, and non-prototype (empty-paren / implicit) function types are unconstrained. Unprototyped/enum conversions remain accepted.
@@ -180,7 +184,7 @@ ZeroCC supports first-class complex arithmetic for both C99 floating-point types
 - **Floating-Point Member Tags**: `zero_cc_parse_struct_body` (`src/zero_cc/parser/definitions.h`) assigns `TYPE_FLOAT` for `TK_FLOAT_KW` and `TYPE_DOUBLE` for `TK_DOUBLE_KW` members (all six tag-assignment sites — union, bitfield, regular, and comma-continuation declarators). Do **not** collapse them to `TYPE_INT32`/`TYPE_INT64`: member floatness detection (global/local struct member loads/stores in `lowering/expr.c`, file-scope aggregate init in `compile_unit.h`) relies on these tags. Sizes/alignment still come from the token-based `base_size`/`base_align` tables, so layout is unaffected.
 - **`NODE_MEMBER` Payload Gotcha**: `ZeroCCASTNode` is a 32-byte node whose 8-byte payload union aliases `s.{str,len}` and `aux.{op,alt,step,extra}`. The parser stores the member name in `s.str`, but semantic analysis later writes `aux.alt` (member offset) into the **same bytes** on `NODE_MEMBER`/`NODE_ARROW` nodes. Therefore lowering code must read member identity from `aux.alt` (offset) or the semantic `TypeInfo` — never from `s.str` on member nodes after semantic analysis (garbage pointer → SIGSEGV).
 - **Fixed-Size Array Members & Nested Brace Initializers**:
-  - Struct members with `[N]` array dimensions (`elem_count > 1`) set `m->tag = TYPE_ARRAY` with `m->base` pointing to the element `ZeroCCType` (`src/zero_cc/parser/definitions.h`), which `zero_cc_type_to_typeinfo` converts into `TYPE_KIND_ARRAY` (`src/zero_cc/jit/type_info.h`).
+  - Struct members with `[N]` array dimensions (`elem_count > 1`) set `m->tag = TYPE_ARRAY` with `m->base` pointing to the element `ZeroCCType` (`src/zero_cc/parser/definitions.h`), which `zero_cc_type_to_typeinfo` converts into `TYPE_KIND_ARRAY` (`src/zero_cc/types/type_info.h`).
   - `NODE_MEMBER` in `src/zero_cc/ir/lowering/expr.c` emits `ir_emit_lea` (address decay) when accessing an array member (`b.arr[i]`).
   - Brace initializers (local, compound literal, and file-scope) all resolve through the shared C99 6.7.8/6.7.9 designator engine in `src/zero_cc/parser/init_common.h` — see "Unified C99 aggregate-initializer engine" below.
 - **Multi-Level Pointers, Opaque Struct Typedefs & Multi-Declarator `extern`**:

@@ -1410,6 +1410,9 @@ def main():
                 "            _Decimal64 arr[3]; D64 td; __float128 f128;\n"
                 "            _Float16 f16; __bf16 bf; _Complex double cx; };\n"
                 "_Decimal32 g32; _Decimal128 g128; struct DS gs;\n"
+                "typedef _Decimal32 Row32[2];\n"
+                "struct DecimalPtrs { _Decimal128 *direct128; Row32 (*nested32)[3]; };\n"
+                "struct DecimalPtrs debug_ptrs;\n"
                 "_Complex float gcf; _Complex long double gcld;\n"
                 "int df(_Decimal32 p32, _Decimal128 p128, _Decimal64 *pp) {\n"
                 "    _Decimal64 l64 = *pp;\n"
@@ -1483,6 +1486,25 @@ def main():
                     ptr_elem = dies.get(int(ref.group(1), 16), {})
             check("dwarf-decimal-pointer",
                   die_name(ptr_elem) == "_Decimal64", pi.stdout)
+            def referenced_type(d):
+                ref = re.search(r"<0x([0-9a-f]+)>", d.get("DW_AT_type", ""))
+                return dies.get(int(ref.group(1), 16), {}) if ref else {}
+
+            def decimal_chain(name, wrappers, width):
+                die = type_of(name)
+                for wrapper in wrappers:
+                    if die.get("tag") != "DW_TAG_" + wrapper:
+                        return False
+                    die = referenced_type(die)
+                return (die.get("tag") == "DW_TAG_base_type" and
+                        die_name(die) == f"_Decimal{width}" and
+                        die.get("DW_AT_byte_size") == str(width // 8) and
+                        die.get("DW_AT_encoding", "").split("\t")[0].strip() == "15")
+
+            check("dwarf-decimal-wrapper-leaves",
+                  decimal_chain("direct128", ("pointer_type",), 128) and
+                  decimal_chain("nested32", ("pointer_type", "array_type", "array_type"), 32),
+                  pi.stdout)
             exotic_ok = (
                 base_ok("f128", "_Float128", 16, 4) and
                 base_ok("f16", "_Float16", 2, 4) and

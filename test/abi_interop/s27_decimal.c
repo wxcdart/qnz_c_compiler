@@ -19,6 +19,8 @@
  * expect: 303e000000000000 0000000000000041
  * expect: 3160000000003931
  * expect: 41.2 2
+ * expect: 31800177
+ * expect: 303c000000000000 0000000000000177
  */
 #include <stdio.h>
 #include <string.h>
@@ -33,6 +35,8 @@ d64 zc_add64(d64, d64);
 d64 gc_add64(d64, d64);
 d128 zc_add128(d128, d128);
 d32 gc_add32(d32, d32);
+d32 zc_add32(d32, d32);
+d128 gc_add128(d128, d128);
 d64 zc_add9(d64, d64, d64, d64, d64, d64, d64, d64, d64);
 d64 gc_mix(int, d64, double, d32, d128);
 struct D64S zc_mks(d64, int);
@@ -74,5 +78,7 @@ int main(void) {
         p64("", s.v * (d64)s.n);
     }
     printf("%.1f %d\n", zc_cvt(1.25dd, 40), (int)zc_cvt(0.5dd, 2));
+    p32(zc_add32(1.5df, 2.25df));
+    p128(gc_add128(1.5dl, 2.25dl));
     return 0;
 }
