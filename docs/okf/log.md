@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 707 M3 ownership/noalias
+
+Param `!noalias` groups seed backend alias tagging; `ir_emit` fill-only + FP load/store tagging; frontend InOut groups after duplicate-inout borrowcheck fix. See `ir-text-format.md`.
+
 ## 2026-12-17: Sprint 706 compound-literal FP struct value
 
 9-16B compound literals with an FP/SSE eightbyte are address-form like Sprint 158 call results; the GPR pair dropped the SSE unit (0.0 FP member, pointer-unit segfault, duplicated return unit). See `abi-sysv-x86_64.md`.

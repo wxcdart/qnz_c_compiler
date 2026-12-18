@@ -257,9 +257,11 @@ rejected. Reserved in v1 syntax, consumed by later slices:
   (maps to the internal `alias_group`; group 0 means unconstrained and
   is not written). Anywhere else it is rejected: on `CALL` the same
   internal byte encodes call flags, so a producer assertion must never
-  reach the synthesized stream there. M3 consumes it for
-  ownership/noalias checking; until then it is a trusted assertion
-  with `restrict` semantics.
+  reach the synthesized stream there. Sprint 707 consumes it: param
+  groups seed the backend's restrict alias tagging, instruction groups
+  are fill-only (explicit wins), and FP load/store forms tag like the
+  integer forms. It remains a trusted assertion with `restrict`
+  semantics.
 - `!drop(%temp)` — ownership drop point for a handle temp, written as
   its own pseudo-instruction line. Reserved now; M3 defines validity
   (use-after-drop is an error there). A v1 loader accepts and records

@@ -736,6 +736,15 @@ static bool zir_compile_func(ZirBackend *b, size_t decl_idx) {
     }
     c->ir.next_temp_id = (int)max_temp;
     c->ir.next_label = (int)max_label;
+    /* Sprint 707 (M3): seed restrict alias groups from producer param
+     * !noalias metadata; ir_emit propagates through pointer arithmetic
+     * and fills load/store alias_group (explicit instr groups win). */
+    memset(c->lowering.temp_alias_group, 0, sizeof(c->lowering.temp_alias_group));
+    for (size_t p = 0; p < d->param_count; p++) {
+        if (d->params[p].noalias_group != 0 && d->params[p].temp < 256)
+            c->lowering.temp_alias_group[d->params[p].temp] =
+                d->params[p].noalias_group;
+    }
     f.epilogue_label = (uint32_t)c->ir.next_label++;
     c->lowering.epilogue_label = f.epilogue_label;
     ir_emit_label(c, (uint32_t)c->ir.next_label++);

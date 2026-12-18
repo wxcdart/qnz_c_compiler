@@ -1,0 +1,54 @@
+zir 1.0
+module "noalias"
+private global @src : f64 = 2.5
+private global @dst : f64 = 0.0
+private global @isrc : i64 = 41
+private global @idst : i64 = 0
+
+private func @copy_f(ptr %p !noalias(1), ptr %q !noalias(2)) -> i64 {
+entry:
+  %v = VLOADSD %p
+  %w = FADD %v, %v
+  VSTORESD %q, %w
+  %r = MOV_IMM 0
+  RET %r
+}
+
+private func @copy_i(ptr %p !noalias(1), ptr %q !noalias(2)) -> i64 {
+entry:
+  %v = DEREF %p
+  %one = MOV_IMM 1
+  %w = ADD %v, %one
+  STORE_64 %q, %w
+  RET %w
+}
+
+func @main() -> i32 {
+entry:
+  %sp = LEA_RIP @src
+  %dp = LEA_RIP @dst
+  %z = CALL @copy_f(%sp, %dp)
+  %got = VLOADSD %dp
+  %want = FMOV_IMM 5.0
+  %diff = FSUB %got, %want
+  %di = CVTTSD2SI %diff
+  CMP_ZERO %di
+  %eq = COND_SET eq
+  JNE %eq, step2
+  %one = MOV_IMM 1
+  RET %one
+step2:
+  %isp = LEA_RIP @isrc
+  %idp = LEA_RIP @idst
+  %iv = CALL @copy_i(%isp, %idp)
+  %iwant = MOV_IMM 42
+  %ibad = SUB %iv, %iwant
+  CMP_ZERO %ibad
+  %ieq = COND_SET eq
+  JNE %ieq, done
+  %two = MOV_IMM 2
+  RET %two
+done:
+  %zero = MOV_IMM 0
+  RET %zero
+}

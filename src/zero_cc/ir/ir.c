@@ -239,14 +239,22 @@ void ir_emit(ZeroCCCompiler *c, Instr instr) {
     }
 
     /* restrict alias-group tagging: loads/stores inherit the group of their
-     * address temp; pointer arithmetic propagates the group to its result. */
+     * address temp; pointer arithmetic propagates the group to its result.
+     * Sprint 707: fill-only (an explicit producer !noalias wins) and FP
+     * load/store forms tag like the integer forms. */
     uint8_t *tg = c->lowering.temp_alias_group;
     switch (instr.op) {
         case OP_DEREF: case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
-            if (zc_temp_is_user(instr.temp_src1) && instr.temp_src1 < 256) instr.alias_group = tg[instr.temp_src1];
+        case OP_VLOADSS: case OP_VLOADSD: case OP_VLOADSS_RAW:
+        case OP_VSTORESS: case OP_VSTORESD:
+        case OP_FLOAD:
+            if (instr.alias_group == 0 && zc_temp_is_user(instr.temp_src1) && instr.temp_src1 < 256)
+                instr.alias_group = tg[instr.temp_src1];
             break;
         case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32: case OP_STORE_64:
-            if (zc_temp_is_user(instr.temp_src2) && instr.temp_src2 < 256) instr.alias_group = tg[instr.temp_src2];
+        case OP_FSTORE: case OP_VSTORESS_RAW:
+            if (instr.alias_group == 0 && zc_temp_is_user(instr.temp_src2) && instr.temp_src2 < 256)
+                instr.alias_group = tg[instr.temp_src2];
             break;
         case OP_MOV_REG: case OP_ADD_IMM: case OP_SUB_IMM:
             if (zc_temp_is_user(instr.temp_dest) && zc_temp_is_user(instr.temp_src1) &&
@@ -463,7 +471,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
                          break;
             case OP_FLOAD: fprintf(f, "FLOAD xmm%u, [fp%+lld]", instr->temp_dest, (long long)instr->imm64);
                            break;
-            case OP_FSTORE: fprintf(f, "FSTORE [fp%+lld], xmm%u", (long long)instr->imm64, instr->temp_src1);
+            case OP_FSTORE: case OP_VSTORESS_RAW: fprintf(f, "FSTORE [fp%+lld], xmm%u", (long long)instr->imm64, instr->temp_src1);
                             break;
             case OP_FADD: fprintf(f, "FADD xmm%u, xmm%u, xmm%u", instr->temp_dest, instr->temp_src1, instr->temp_src2);
                           break;

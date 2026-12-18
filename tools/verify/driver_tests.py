@@ -2030,6 +2030,9 @@ def main():
                   f"rc={rc} out={out!r} err={err!r}")
             rc, out, err = run_zerocc([opt, "--run", src("mixed.zir")])
             check("zir-jit-mixed" + opt, rc == 0, f"rc={rc} err={err!r}")
+            # Sprint 707: param !noalias groups seed alias tagging.
+            rc, out, err = run_zerocc([opt, "--run", src("noalias.zir")])
+            check("zir-noalias" + opt, rc == 0, f"rc={rc} err={err!r}")
         for name, args in (
                 ("zir-jit-multi-rejected",
                  ["--run", src("fib.zir"), src("mixed.zir")]),

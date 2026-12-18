@@ -71,7 +71,9 @@ Machine-readable table: `tools/verify/hosted_ir_registry.tsv`, checked by
   globals/rodata, rich objects as runtime `ptr` handles).
 - **Reserved metadata**: `!loc(file,line,col)` provenance,
   `!noalias(group)` (maps to internal `alias_group`), `!drop(%temp)`
-  ownership drop points — syntax fixed now, M3 consumes noalias/drop.
+  ownership drop points — Sprint 707 consumes noalias (param groups seed
+  backend alias tagging, fill-only instruction groups, FP load/store
+  tagging); drop remains reserved.
 - **Exactness beyond the sig table**: registry operands are all required
   (sig `OPT` slots record lowering shapes); `ADD_IMM`/`SUB_IMM` in-place
   same-temp rule; `CMP`+`COND_SET` adjacency; call/return class checks
@@ -120,4 +122,4 @@ checks stay in the loader (they need declared signatures). Gates:
 criteria are normative in `docs/ir_text_format.md` §12: major-1
 grammar/semantics/limits stable, additions minor-only, tightening
 only for previously-undefined/miscompiled text. M1 and M2 are
-complete; M3 (ownership/noalias facts in the IR) remains.
+complete; M3 ownership/noalias consumption landed as Sprint 707.
