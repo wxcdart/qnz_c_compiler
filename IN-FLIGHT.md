@@ -135,7 +135,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Verification | 726 | Instinct verification lane | Standalone offline validator for one SQLite JIT version result with revision, identity, exit and phase. No subprocess, fixture, gate, workflow, compiler change or SQLite JIT invocation; 722 stays intact and held. | `e60859c1` | Landed as `9d9edb83` | After 725; 722 stays held |
 
 
-| Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32 via address-form ILP32 __int128 value model (wide32.c word helpers); correctly rounded signed/unsigned conversion, arithmetic/shifts/comparisons/assignment; div/mod and by-value ABI remain residuals. | `b14a5aca` | Landed as `c0a9da86` | Landed |
+| Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32 via address-form ILP32 __int128 value model (wide32.c word helpers); correctly rounded signed/unsigned conversion, arithmetic/shifts/comparisons/assignment; div/mod and by-value ABI remain residuals. | `b14a5aca` | Landed as `f50296f0` | Landed |
 
 </details>
 
