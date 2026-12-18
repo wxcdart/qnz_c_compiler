@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T16:37:24Z
+timestamp: 2026-12-18T17:26:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -365,7 +365,7 @@ Sprint 661 adds an IFMA-only fixture to the AVX-512 gate. It compiles with IFMA 
 
 ### AVX-512 execution under Intel SDE (`make test-avx512-sde`, Sprint 344)
 
-`tools/verify/avx512_sde.py` builds every `test/jit/avx512_*.c` with zerocc using real `-mavx512*` flags (so the EVEX emitters run, not the C fallback) and runs it inside Intel SDE with a CPU model, diffing stdout and rc against the same source built by gcc and run under the same model. SDE enforces the model's feature set, so an instruction outside it faults even on a bigger host. Profiles: `icl` (`-icl`), `spr` (`-spr`, adds BF16 and FP16) and `zen4`. SDE has no AMD model, so `zen4` runs the Ice Lake model and skips tests that mention `avx512bf16` or `avx512fp16` (Zen 4 = Ice Lake features + BF16, no FP16). SDE is found via `--sde`, `$SDE`, `$SDE_HOME`, `~/.cache/sde` or `build/sde`; the script skips with exit 0 when it is absent (`--require` makes that an error). SDE is free, runs rootless, and needs `kernel.yama.ptrace_scope=0` on Yama hosts. CI has a non-blocking step (`continue-on-error`) that caches the 38 MB tarball. First results: -O0 to -O3, icl and spr, 0 diffs (icl runs 18 tests and skips 10 that need BF16/FP16; spr runs all 28).
+`tools/verify/avx512_sde.py` builds every `test/jit/avx512_*.c` with zerocc using real `-mavx512*` flags (so the EVEX emitters run, not the C fallback) and runs it inside Intel SDE with a CPU model, diffing stdout and rc against the same source built by gcc and run under the same model. SDE enforces the model's feature set, so an instruction outside it faults even on a bigger host. Profiles: `icl` (`-icl`), `spr` (`-spr`, adds BF16 and FP16) and `zen4`. SDE has no AMD model, so `zen4` runs the Ice Lake model and skips tests that mention `avx512bf16` or `avx512fp16` (Zen 4 = Ice Lake features + BF16, no FP16). SDE is found via `--sde`, `$SDE`, `$SDE_HOME`, `~/.cache/sde` or `build/sde`; the script skips with exit 0 when it is absent (`--require` makes that an error). SDE is free, runs rootless, and needs `kernel.yama.ptrace_scope=0` on Yama hosts. Since Sprint 733, the hosted SDE run is a separate job in [Nightly heavy tier](../../.github/workflows/nightly.yml), scheduled at 07:17 UTC and available through **Run workflow**. Check **Run Intel SDE only** to run it without the torture and fuzz jobs. The same three profiles run at -O2 with `--require`; an SDE setup or execution failure marks the job red, but SDE is not a required push/PR check. The separate `make test-avx512` codegen gate and its conditional hardware execution still run on pushes and PRs. First results: -O0 to -O3, icl and spr, 0 diffs (icl runs 18 tests and skips 10 that need BF16/FP16; spr runs all 28).
 
 ### Compile-performance budget gate (`make test-perf`, Sprint 178)
 

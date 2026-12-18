@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 733: run advisory Intel SDE AVX-512 execution nightly and via manual dispatch, with an SDE-only option. The required push/PR codegen gate and its conditional hardware execution are unchanged.
+
 - Sprint 729: fix `va_start` stream accounting for named `_Complex` parameters on 64-bit targets. The named-parameter walk counted one GP slot for every complex type; floating complex rides one FP slot per half (one total for `_Complex float` in a single FP register) and integer complex one GP slot per 8 bytes, so the first variadic read after a named `_Complex double`/`long double` returned the named value's second half and after `_Complex long long` skipped a GP slot. Regression: `test/isa_qemu/107_named_complex_va_start.c`.
 - Sprint 731: run the hosted x86 emitter diff with two workers across distinct fixtures at each optimization level. Levels stay sequential to prevent fixed-filename races; the full gate still reports failures from any level. No corpus or baseline change.
 

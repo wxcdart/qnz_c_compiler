@@ -7,7 +7,9 @@ name: Nightly heavy tier
 #   - differential fuzz with a rotating base seed (per-PR CI runs the
 #     fixed 120-seed smoke, base seed 20261114, unchanged);
 #   - ILP32 differential fuzz with a rotating seed and a wider sweep
-#     (per-PR CI runs --seed 1 --n 8, unchanged).
+#     (per-PR CI runs --seed 1 --n 8, unchanged);
+#   - advisory Intel SDE execution (the required push/PR AVX-512
+#     codegen and conditional hardware execution are unchanged).
 # A red nightly is a real gate failure: no continue-on-error anywhere in
 # this workflow.  Failing seeds/cases are printed in the job log and the
 # step summary, and repro logs are uploaded as artifacts.
@@ -33,12 +35,16 @@ on:
         description: "Fuzz base seed override (empty = derive from UTC date)"
         required: false
         type: string
+      sde_only:
+        description: "Run Intel SDE only (skip torture and fuzz)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: nightly-heavy-tier
+  group: ${{ inputs.sde_only && 'nightly-sde-only' || 'nightly-heavy-tier' }}
   cancel-in-progress: false
 
 env:
@@ -48,6 +54,7 @@ env:
 
 jobs:
   torture:
+    if: ${{ !inputs.sde_only }}
     name: Full c-torture vs baseline
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -135,6 +142,7 @@ jobs:
           retention-days: 30
 
   fuzz:
+    if: ${{ !inputs.sde_only }}
     name: Rotating-seed differential fuzz
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -226,6 +234,7 @@ jobs:
           retention-days: 30
 
   ilp32-fuzz:
+    if: ${{ !inputs.sde_only }}
     name: Rotating-seed ILP32 fuzz
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -307,3 +316,66 @@ jobs:
           path: nightly-artifacts/
           if-no-files-found: ignore
           retention-days: 30
+
+  avx512-sde:
+    name: Intel SDE AVX-512 execution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+
+      - name: Build
+        # Same DFP-object workaround as ci.yml (Bootlin is
+        # --disable-decimal-float).
+        run: make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+
+      - name: AVX-512 execution under Intel SDE (icl, zen4, spr)
+        # SDE enforces the CPU model, so an instruction outside the Ice Lake or
+        # Sapphire Rapids feature set faults even on a bigger host. SDE has no AMD
+        # model: the zen4 profile runs Ice Lake with BF16 tests skipped.
+        env:
+          SDE_URL: https://downloadmirror.intel.com/924984/sde-external-10.13.1-2026-07-28-lin.tar.xz
+        run: |
+          mkdir -p ~/.cache/sde
+          if ! ls ~/.cache/sde/*/sde64 >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/sde.tar.xz "$SDE_URL"
+            tar -xJf /tmp/sde.tar.xz -C ~/.cache/sde
+          fi
+          sudo sysctl kernel.yama.ptrace_scope=0 || true
+          # Same glibc mismatch as the optimizer sweep: link with the system gcc.
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          export PATH="$HOME/bin-sys:$PATH"
+          python3 tools/verify/avx512_sde.py --require --level 2

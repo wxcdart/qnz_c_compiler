@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T16:37:24Z
+timestamp: 2026-12-18T17:26:21Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3395,3 +3395,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 729: named _Complex parameters consume their real GP/FP stream slots in va_start accounting.
 ## 2026-12-18 — Updated `build-and-verification.md`
 - Sprint 731: parallelize distinct x86 emitter fixtures in hosted CI without overlapping optimization levels.
+
+## 2026-12-18 — Updated `build-and-verification.md`
+- Sprint 733: Schedule Intel SDE nightly with an SDE-only manual option; preserve required push/PR AVX-512 checks.
