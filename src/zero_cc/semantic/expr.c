@@ -136,6 +136,8 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
             } else if (fsuf & 8) {
                 TypeInfo *el = (fsuf & 1) ? type_float(ctx->perm_arena) :
                                             type_double(ctx->perm_arena);
+                if (el && (fsuf & 2) && !zc_long_double_is_double(ctx->compiler))
+                    el->is_long_double = true; /* 734: 1.0iL is _Complex long double */
                 res = type_new(ctx->perm_arena);
                 if (res) {
                     res->kind = TYPE_KIND_COMPLEX;

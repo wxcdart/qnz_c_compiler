@@ -320,6 +320,8 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
             } else if (vsuf & 8) {
                 TypeInfo *el = (vsuf & 1) ? type_float(ctx->perm_arena) :
                                             type_double(ctx->perm_arena);
+                if (el && (vsuf & 2) && !zc_long_double_is_double(ctx->compiler))
+                    el->is_long_double = true; /* 734: 1.0iL is _Complex long double */
                 res = type_new(ctx->perm_arena);
                 if (res) {
                     res->kind = TYPE_KIND_COMPLEX;
@@ -486,12 +488,9 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     if (is_comparison) {
                         res = type_int(ctx->perm_arena);
                     } else {
-                        const TypeInfo *le = lt->kind == TYPE_KIND_COMPLEX ? lt->details.array.base : lt;
-                        const TypeInfo *re = rt->kind == TYPE_KIND_COMPLEX ? rt->details.array.base : rt;
-                        if (type_get_target_ptr_size() == 8 && type_is_integer(le) && type_is_integer(re) &&
-                            (type_size(le) == 8 || type_size(re) == 8)) {
-                            res = promote_binary(op, lt, rt, ctx->perm_arena, NULL);
-                        }
+                        /* 734: usual arithmetic conversions, not the
+                         * complex operand's type (1.0L + cd is cld). */
+                        res = promote_binary(op, lt, rt, ctx->perm_arena, NULL);
                         if (!res) res = (lt->kind == TYPE_KIND_COMPLEX) ? lt : rt;
                     }
                 } else if (type_is_vector(lt) || type_is_vector(rt)) {

@@ -153,7 +153,10 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
          * complex value 0 + v*i (value in the imaginary part).
          * Materialize an address-form complex object: (0.0, val). */
         if (node->flags & 8u) {
-            size_t cesz = (node->flags & 1u) ? 4 : 8; /* l/L: double model */
+            /* 734: 1.0iL is _Complex long double (16B stride) except
+             * where long double is double (AAPCS32). */
+            size_t cesz = (node->flags & 1u) ? 4 :
+                          ((node->flags & 2u) && !zc_long_double_is_double(c)) ? 16 : 8;
             c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
             c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
             int32_t coff = c->loc.stack_frame;
@@ -180,6 +183,10 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             } else {
                 ir_emit_fstore(c, (uint32_t)zr, TEMP_NONE, -coff);
                 ir_emit_fstore(c, (uint32_t)vv, TEMP_NONE, -coff + (int)cesz);
+                if (cesz == 16) { /* zero the 16B halves' padding */
+                    ir_emit_fstore(c, (uint32_t)zr, TEMP_NONE, -coff + 8);
+                    ir_emit_fstore(c, (uint32_t)zr, TEMP_NONE, -coff + 24);
+                }
             }
             c->expr.is_float = 0;
             return ca;

@@ -594,7 +594,19 @@ TypeInfo *promote_binary(uint32_t op, const TypeInfo *l, const TypeInfo *r, Aren
                 const TypeInfo *l_base = (lp->kind == TYPE_KIND_COMPLEX) ? lp->details.array.base : lp;
                 const TypeInfo *r_base = (rp->kind == TYPE_KIND_COMPLEX) ? rp->details.array.base : rp;
                 TypeInfo *base = NULL;
-                if ((l_base && type_is_floating(l_base) && type_size(l_base) == 8) ||
+                if ((l_base && (l_base->is_long_double || l_base->is_float128)) ||
+                    (r_base && (r_base->is_long_double || r_base->is_float128))) {
+                    /* 734: a long-double operand widens the complex
+                     * result (1.0L + _Complex double is cld); dropping
+                     * it marshalled variadic args in the FP stream. */
+                    base = type_double(perm);
+                    if (base) {
+                        if ((l_base && l_base->is_float128) || (r_base && r_base->is_float128))
+                            base->is_float128 = true;
+                        else
+                            base->is_long_double = true;
+                    }
+                } else if ((l_base && type_is_floating(l_base) && type_size(l_base) == 8) ||
                     (r_base && type_is_floating(r_base) && type_size(r_base) == 8)) {
                     base = type_double(perm);
                 } else if ((l_base && type_is_floating(l_base) && type_size(l_base) == 4) ||
