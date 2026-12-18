@@ -7,7 +7,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
-| Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Implementing | Bugs first; preserve 708, 710, 712-714 |
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
 | Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Implementing | After 721; preserve active claims |
@@ -120,6 +119,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Verification | 723 | Instinct verification lane | Correct two invalid statements in the shared SQLite SQL fixture; retain numeric and XOR results; GCC and ZeroCC AOT parity on disk and in memory. Fixture and docs only, no SQLite JIT or skips. | `40fe5d6d` | Landed as `59468650` | After 721; 722 held, preserve active claims |
 
 | CI verification | 724 | Hosted driver build lane | Run the existing Linux driver suite before any compiler build, then require the ordinary compiler build to be a no-op; reuse output for later gates. CI and docs only; no compiler, Makefile, fixture, skip, SQLite or project-run harness changes. | `9bfa4f5b` | Landed as `3458c283` | After 721; independent of 722 and 723 |
+
+
+| Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Landed as `4bc01def` | Landed |
 
 </details>
 
