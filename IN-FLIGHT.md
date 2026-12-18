@@ -10,14 +10,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | IR and optimizer contracts | 746 | Instinct contract lane | Check every catalog dependency name even when its declaring pass is filtered out; keep selected order, run-once rules, and convergence unchanged. Fold in three ir.h comment/redundancy fixes in a separate commit. Optimizer catalog, focused tests and docs only; no IR layout, ABI, baseline or support-tier change. | `667622f6` | Implementing | Independent of current correctness claims |
-| Develop | 748 | Develop lead | Declarative backend capabilities matrix generated/checked from backend registry and capability sub-vtables; documentation support claims checked against matrix; focused checker/tests/docs | `56742469` | Implementing | Preserve 712, 738, 739, 746 |
 
 <details>
-<summary>Landed history (117 rows)</summary>
+<summary>Landed history (118 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | GNU asm parser | 743 | Instinct compiler lane | Restore pr43560.c for x86-64 empty GNU asm with a writable =r pointer output and explicit same-width numeric tied input differing only in pointee CV. Keep C qualifier diagnostics, other asm/ISAs, vendor fixture and baseline unchanged. | `b97bbd86` | Landed as `94c2a96c` | Landed |
+| Develop | 748 | Develop lead | Declarative backend capabilities matrix generated/checked from backend registry and capability sub-vtables; documentation support claims checked against matrix; focused checker/tests/docs | `56742469` | Landed as `bcc9e29f` | Landed |
 | Develop | 747 | Develop lead | Quantify stale IR contracts and add machine-checkable IR invariant checks (opcode schema/payload, pseudo-instruction adjacency, temp-tag width, sentinels); structural vs cleanup separation, focused checker/tests/docs | `21f84a2c` | Landed as `56742469` | Landed |
 | Develop | 744 | Develop lead | Fix remaining AArch32 legacy FP-competitor internal inconsistencies (vector, __int128, _Float128 exceed, nested FP shapes from Sprint 585 probe); focused regressions | `2ad7317f` | Landed as `21f84a2c` | Landed |
 | Documentation automation | 745 | Instinct documentation lane | Generate the two README IR opcode count passages from the validated opcode enum/frozen names and hosted registry; deterministic write/check and stale-output tests, wired beside existing opcode checks. No compiler, optimizer, backend, ABI, support-tier, baseline or CI trigger changes. | `ba8fe0f9` | Landed as `b268319b` | Landed |
