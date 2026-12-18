@@ -11,7 +11,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
 | Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Implementing | After 721; preserve active claims |
-| Verification | 723 | Instinct verification lane | Correct two invalid statements in the shared SQLite SQL fixture; retain numeric and XOR results; GCC and ZeroCC AOT parity on disk and in memory. Fixture and docs only, no SQLite JIT or skips. | `40fe5d6d` | Implementing | After 721; 722 held, preserve active claims |
+| Verification | 723 | Instinct verification lane | Correct two invalid statements in the shared SQLite SQL fixture; retain numeric and XOR results; GCC and ZeroCC AOT parity on disk and in memory. Fixture and docs only, no SQLite JIT or skips. | `40fe5d6d` | Validating | After 721; 722 held, preserve active claims |
 
 <details>
 <summary>Landed history (90 rows)</summary>
