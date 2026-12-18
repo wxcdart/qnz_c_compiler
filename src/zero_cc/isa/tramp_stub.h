@@ -34,6 +34,11 @@
  * of a truncated stub. */
 #define ZERO_CC_TRAMP_MAX_UNITS 24
 
+/* Eight entry GPR slots precede a full-width, eight-byte FP save. */
+static inline int zero_cc_riscv_tramp_fp_save_offset(int gpr_size) {
+    return 8 * gpr_size + 8;
+}
+
 static inline bool zero_cc_tramp_unit_is_fp(const ZeroCCType *t) {
     return (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE);
 }

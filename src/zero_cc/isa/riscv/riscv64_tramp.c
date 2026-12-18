@@ -118,7 +118,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
         }
     }
     int entry_gpr_off = gpr_sz;   /* first entry GPR save: [s0-gpr_sz] */
-    int entry_fp_off = entry_gpr_off + 8 * gpr_sz;    /* first entry FP save: [s0-fp_off] */
+    int entry_fp_off = zero_cc_riscv_tramp_fp_save_offset(gpr_sz);    /* first entry FP save: [s0-fp_off] */
     int entry_st_off = entry_fp_off + 8 * 16;  /* first entry stack save */
 
     int j = 0;

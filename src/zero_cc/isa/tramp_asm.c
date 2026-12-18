@@ -76,7 +76,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         p->fp_stride = 8;
     } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
         p->entry_gpr_off = p->word;
-        p->entry_fp_off = p->entry_gpr_off + 8 * p->word;
+        p->entry_fp_off = zero_cc_riscv_tramp_fp_save_offset(p->word);
         p->entry_st_off = p->entry_fp_off + 8 * 16;
         p->fp_stride = 16;
     } else {   /* x86-64: src_off values are rbp-relative (negative) */

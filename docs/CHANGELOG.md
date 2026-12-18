@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 718: keep the RV32 nested-function adapter's incoming integer and FP save slots disjoint and align the FP saves in both raw and text emitters. RV64's layout is unchanged.
+
 - Sprint 714: attribute missing I1/I2 IR type tags with a post-compaction producer snapshot. The strict gate fails when a surviving audited operand loses an observed producer tag; untracked and unattributed absences remain counts. Normal compilation and dumps are unchanged.
 
 - Sprint 711: add driver `-L`/`-l` own-linker archive resolution (`driver_opts.h`, `link_pipeline.c`), object-to-function macro alias expansion (`preprocessor.c`), and pinned `bzip2` 1.0.8 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/bzip2_smoke.py`, `make test-bzip2-smoke`); verified `zlib` (`2/2`) and `sqlite` (`3/3`) in `project_runs.py`.

@@ -9,7 +9,8 @@
  */
 #include <stdio.h>
 
-/* FP capture + FP + many-int user args (stack overflow both ways). */
+/* The distinct eighth integer and first double verify the incoming
+ * integer and FP save slots stay separate, including on RV32. */
 static int mixed(int x, int *out)
 {
     int cap = x;
