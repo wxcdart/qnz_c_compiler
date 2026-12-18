@@ -84,6 +84,33 @@ def expect_program(name, sources, expect_out=None, expect_rc=0):
 
 
 
+def check_jit_phase_reporting():
+    """The verbose trace must be ordered and kept out of ordinary output."""
+    single = os.path.join(DRIVER, "dlopen_embedded.c")
+    main = os.path.join(DRIVER, "hello_main.c")
+    helper = os.path.join(DRIVER, "hello_impl.c")
+    execution = ["JIT phase: execute begin", "JIT phase: execute end"]
+    cases = (
+        ("single", [single], "dlopen-embedded ok", [
+            f"JIT phase: compile begin: {single}", f"JIT phase: compile end: {single}",
+        ]),
+        ("multi", [main, helper], "result=42", [
+            f"JIT phase: compile begin: {main}", f"JIT phase: compile end: {main}",
+            f"JIT phase: compile begin: {helper}", f"JIT phase: compile end: {helper}",
+            f"JIT phase: merge begin: {helper}", f"JIT phase: merge end: {helper}",
+        ]),
+    )
+    for name, files, result, phases in cases:
+        rc, out, err = run_zerocc(["--run", *files])
+        check(f"jit-phase-quiet-{name}", rc == 0 and result in out and
+              "JIT phase:" not in out + err, f"rc={rc} out={out!r} err={err!r}")
+        rc, out, err = run_zerocc(["-v", "--run", *files])
+        found = [line for line in err.splitlines() if line.startswith("JIT phase:")]
+        check(f"jit-phase-verbose-{name}", rc == 0 and result in out and
+              "JIT phase:" not in out and found == phases + execution,
+              f"rc={rc} out={out!r} trace={found!r}")
+
+
 def check_member_load_width(scratch):
     """Compare x86-64 memory widths in raw and GNU-assembled member reads."""
     fixture = os.path.join(ROOT, "test", "isa_qemu", "88_scalar_member_load_width.c")
@@ -818,6 +845,7 @@ def main():
         # @file storage must survive argument parsing, vector growth and
         # dispatch; help and parse-error exits must release it too.
         scratch = Path(tmp)
+        check_jit_phase_reporting()
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)

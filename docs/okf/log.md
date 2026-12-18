@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T13:59:55Z
+timestamp: 2026-12-18T14:22:45Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3370,3 +3370,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `isa-backends.md`
 - Sprint 717: materialize 16-byte vector va_arg GP chunks on AArch64/RISC-V64; named-vector va_start accounting corrected.
+
+## 2026-12-18 — Updated `build-and-verification.md`
+- Sprint 725: add verbose native JIT phase boundaries and TU/function context to type-tag warnings.

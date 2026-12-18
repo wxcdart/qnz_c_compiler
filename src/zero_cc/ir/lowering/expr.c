@@ -1582,11 +1582,14 @@ static void zc_temp_tag_check_flags(ZeroCCCompiler *c, uint32_t t) {
     size_t p = 1;
     while (p < n) p *= 10;
     if (p == n) {
+        const ZeroCCFunction *fn = zero_cc_get_current_fn(c);
+        const char *tu = c->lex.source_filename;
         fprintf(stderr,
             "type-tag check: %zu flag/type mismatches so far "
-            "(temp r%u: class=%u float=%d t128=%d)\n",
+            "(temp r%u: class=%u float=%d t128=%d) [tu=%s function=%s]\n",
             n, (unsigned)t, (unsigned)cls, (int)c->expr.is_float,
-            (int)c->expr.is_128);
+            (int)c->expr.is_128, tu && *tu ? tu : "<unknown>",
+            fn && fn->name[0] ? fn->name : "<unknown>");
     }
 }
 

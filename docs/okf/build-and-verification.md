@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T13:59:55Z
+timestamp: 2026-12-18T14:22:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -266,6 +266,10 @@ python3 tools/verify/macho_tests.py
 `tools/verify/lto_tests.py` verifies ZeroCC's cross-translation-unit Link-Time Optimization (`-flto`):
 - Direct multi-TU AOT compilation across `-O0..-O3`.
 - Direct multi-TU in-memory JIT execution (`--run -O0..-O3`).
+  In native non-LTO `--run -v`, stderr shows per-input compile and merge
+  boundaries and the start/end of execution (including JIT preparation).
+  Existing `type-tag check:` warnings retain their counters and name the
+  translation unit and function where known; they do not locate a later exit.
 - Separate object compilation (`-flto -c`) with Fat-LTO embedded `.zc.lto` ELF sections, linked via `-flto`.
 - Static archive (`.a`) Fat-LTO member resolution and whole-program cross-TU analysis.
 - Cross-TU dead-code elimination (verified by checking dropped unreferenced static/global symbols via `nm`).
