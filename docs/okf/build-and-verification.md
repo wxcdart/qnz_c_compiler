@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T14:22:45Z
+timestamp: 2026-12-18T14:52:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -270,6 +270,25 @@ python3 tools/verify/macho_tests.py
   boundaries and the start/end of execution (including JIT preparation).
   Existing `type-tag check:` warnings retain their counters and name the
   translation unit and function where known; they do not locate a later exit.
+
+**Offline SQLite JIT evidence (Sprint 726).** The companion validator reads
+only existing artifacts. Supply a JSON array with exactly one object for
+`sqlite --version [jit]`: `case`, `capture_kind` (`observed` or `simulated`),
+`compiler_revision` (full Git SHA), `exit_status`, `stdout`, and `stderr`.
+Supply the expected revision and a separately trusted SQLite version-output
+file. The JSON result records one named row and the last completed phase.
+
+```sh
+python3 tools/verify/sqlite_jit_evidence.py --records RECORDS.json \
+    --oracle TRUSTED_VERSION.txt --revision EXPECTED_FULL_COMMIT
+python3 -m unittest tools.verify.test_sqlite_jit_evidence
+```
+
+Missing, duplicate, malformed, incomplete, mismatched, or simulated records
+exit 1. The validator checks consistency, not who collected an artifact or
+which binary was actually installed. It does not launch a subprocess and is
+not wired into or a replacement for the project gate. A passing unit test
+or a valid trace from another program is not a SQLite JIT pass.
 - Separate object compilation (`-flto -c`) with Fat-LTO embedded `.zc.lto` ELF sections, linked via `-flto`.
 - Static archive (`.a`) Fat-LTO member resolution and whole-program cross-TU analysis.
 - Cross-TU dead-code elimination (verified by checking dropped unreferenced static/global symbols via `nm`).

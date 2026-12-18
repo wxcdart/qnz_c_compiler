@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 726: add an offline validator for an existing SQLite JIT version result. It checks declared revision, version/source ID, exit status and completed JIT phases; missing or simulated evidence never passes. No gate or compiler change.
+
 - Sprint 725: native non-LTO JIT verbose mode reports compile, merge, and execution boundaries on stderr. Existing type-tag warnings now identify the translation unit and function. No code generation or runtime behavior change.
 
 - Sprint 717: fix 16-byte vector `va_arg` segfault on AArch64/RISC-V64. Callers marshal unnamed 16-byte vectors as two GP chunks, but `va_arg` only had a 16-byte-vector path for x86-64 SysV; the generic scalar path consumed chunk 0 as a value, left chunk 1 in the argument stream, and the address-form consumer dereferenced the vector's first eight bytes as a pointer. Both chunks are now materialized into a 16-byte-aligned stack object (register-save-area vs overflow-stack placement handled per chunk, including straddles), and `va_start` accounting for named 16-byte vectors is corrected on all targets. Regression: `test/isa_qemu/100_va_arg_vector16.c`. External GCC/AAPCS64 q-register vector ABI compatibility remains a separate sprint.
