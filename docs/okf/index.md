@@ -4,7 +4,7 @@ title: ZeroCC Knowledge Graph (OKF Bundle)
 description: Root navigator and knowledge graph entry point for AI coding agents working on ZeroCC, a multi-ISA C99/C11 compiler targeting x86-64, AArch64, and RISC-V.
 resource: okf/index
 tags: [zerocc, compiler, index, navigation, okf]
-timestamp: 2026-12-16T14:28:37Z
+timestamp: 2026-12-18T00:00:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -16,6 +16,7 @@ Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural 
 
 - **Changelog / Evolution**: [Bundle Log](./log.md) | [Full Project Changelog](../CHANGELOG.md)
 - **Project Roadmap**: [Development Plan](../ZEROCC_Development_Plan.md)
+- **Recent results**: [Landed kernel measurements](./perf-measurements.md#recent-generated-code-benchmarks) | [Live sprint claims](../../IN-FLIGHT.md)
 
 ---
 
@@ -77,7 +78,7 @@ Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural 
 - **[GCC c-torture Conformance Gate](./c-torture-gate.md)**
   - Differential conformance gate against the vendored 3,940-test `gcc.c-torture` corpus (`tools/torture_run.py`, `make test-torture`), scope/skip rules, `-std=c99/-c11 -pedantic-errors` `REJECT` triage, and the ratcheting [`test/torture/baseline.json`](../../test/torture/baseline.json) (Sprint 247: `PASS: 3,811` of 3,940; non-PASS buckets `EXPECTED-REJECT: 4`, `SKIP-TARGET: 14`, `SKIP-SUPPORT: 87`, `SKIP-REFSEM: 9`, `REF-BUG: 11`, `SKIP-BOGUS: 1`, `SKIP-UB: 1`, `NO-REF: 1`, `SKIP-PTR: 1`).
 - **[Performance Measurements & the JIT-vs-GCC Claim](./perf-measurements.md)**
-  - Measured per-pass optimizer costs (`--profile-opts`) before/after the Sprint 35 CFG migration, the retracted "~78× faster than GCC" claim with the re-measured JIT-vs-GCC matrix, the mem2reg cost analysis, and the 16-bit temp-id OOB bugs the measurement exposed.
+  - Measured per-pass optimizer costs (`--profile-opts`) before/after the Sprint 35 CFG migration, the retracted "~78× faster than GCC" claim with the re-measured JIT-vs-GCC matrix, the mem2reg cost analysis, the 16-bit temp-id OOB bugs, and recent generated-code measurements with separate native and guest-instruction readouts.
 
 ---
 

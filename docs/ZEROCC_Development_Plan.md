@@ -8,7 +8,7 @@ ZeroCC is a multi-ISA C99/C11/C23 compiler targeting x86-64, AArch64, AArch32, R
 - **Full Changelog**: [`docs/CHANGELOG.md`](./CHANGELOG.md) — per-sprint entries, current through the latest landed sprint
 - **In-flight claims**: [`IN-FLIGHT.md`](../IN-FLIGHT.md) — the shared sprint registry; this plan is the board, not the claim list
 
-## Current board (2026-12-16, Sprint 644)
+## Current board (2026-12-17, through Sprint 687)
 
 This section records where the project stands and which items are
 decisions versus open menu choices. It makes no new commitments:
@@ -16,6 +16,23 @@ anything under "Menu" needs an explicit maintainer pick before it is
 claimed in `IN-FLIGHT.md`.
 
 ### Landed recently
+
+- **Three x86-64 benchmark kernels (685–687)**: `copy_loop` uses
+  one index and dword arithmetic with forward overlap order intact;
+  `fib_calls` returns signed base cases before frame setup and stages
+  the remaining self-call directly; `str_scan` holds cursor/end and the
+  full separator in registers, preserving its word state and hash.
+  All three are landed, not queued. Native `-O3` before/after raw medians:
+  276.0 → 137.4 ms, 303.4 → 226.3 ms, and 171.7 → 105.5 ms respectively.
+  See the [results and limits](./okf/perf-measurements.md#recent-generated-code-benchmarks).
+- **Closed matmul and struct loops (679, 681–684)**: shared LP64 scalar
+  struct cursor and field offsets; four-column SSE2/NEON matmul with
+  scalar tails and FP-state fallbacks; exact adjacent LP64 compiler
+  spill reload removal; AArch64 `LDP` for the two adjacent struct reads,
+  with stores untouched and an eight-byte-only alignment regression.
+- **ABI corrections (676, 678)**: raw AArch64 call staging preserves
+  SP alignment, and AArch32 passes homogeneous local aggregates from
+  their storage address. See the [changelog](./CHANGELOG.md).
 
 - **SIMD tranches**: NEON (Sprint 567), SVE core math (578/580), and
   RVV LMUL/masking/widening/narrowing (582) landed with their
@@ -50,6 +67,10 @@ claimed in `IN-FLIGHT.md`.
   the full v0 subset through the generated builder (str as opaque
   runtime handles, InOut slots, borrow checker ahead); frontend gate
   54/54 with CPython/C/zir parity and ASan on both paths.
+
+### Open work
+
+- **Develop 680** remains an active claim for scalable SVE/RVV mixed-width integer loads and stores, limited to unit stride. It has not landed on `main`; use [IN-FLIGHT.md](../IN-FLIGHT.md) for live claims. This is distinct from the finished runtime kernels above.
 
 ### Decisions (standing)
 
@@ -122,7 +143,7 @@ ZeroCC is feature-complete for a freestanding C99/C11/C23 compiler with GNU exte
 - GNU extensions: statement expressions, labels-as-values/computed goto, nested functions + trampolines, K&R definitions, `__builtin_*`, `__attribute__((aligned/section/alias/vector_size/ms_abi/sysv_abi))`, asm labels, digit separators
 
 ### IR, optimization & codegen
-- 523-opcode flat `Instr` IR (non-SSA, lazy versioned CFG + dominators), call args and inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL` (side tables removed); opcode names frozen append-only (see Current board)
+- 534-opcode flat `Instr` IR (non-SSA, lazy versioned CFG + dominators), call args and inline-asm operands carried in-stream via `OP_CALL_ARG`/`OP_ASM_ARG`/`OP_ASM_LABEL` (side tables removed); opcode names frozen append-only (see Current board)
 - `-O0`…`-O3` (default `-O1`): constant folding, DCE, copy propagation, mem2reg, CSE, GVN (TBAA), SCCP, LICM, branchless, strength reduction, branch simplify, loop unroll (full + partial w/ remainder peel), auto-vectorize, small-function inlining
 - `-flto`: cross-TU inlining, IPCP, global constant propagation, dead branch/function/global elimination
 - SIMD auto-vectorization & vendor intrinsics: SSE2/SSE4.1, AVX2, AVX-512 (F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16, incl. scalar `_sh` EVEX, complex, conversions, compares, embedded rounding), NEON, SVE/SVE2, RVV 1.0; SysV `__m128`/`__m256`/`__m512` pass/return + stack-overflow + `va_arg` (16/32/64B), size-aligned vector frames, per-function `vzeroupper`; `<immintrin.h>`, `<arm_neon.h>`
@@ -143,39 +164,39 @@ ZeroCC is feature-complete for a freestanding C99/C11/C23 compiler with GNU exte
 
 ## 📊 Test & Verification Coverage
 
-Exact per-case counts ratchet in baseline files (`test/*/baseline.json`); status here is the current HEAD state.
+Exact per-case counts ratchet in `test/*/baseline.json`. These are established gates, not an all-green claim for HEAD. On Sprint 687 the landing runs recorded 454/454 native tests, 324/324 driver tests, 1,131/1,131 strict AOT IR tests, 529/529 raw five-ISA tests per optimization level (`-O2`, `-O3`), and zero mismatches in the optimizer sweep. See the [verification guide](./okf/build-and-verification.md#cross-isa-raw-binary-emitter-differential-test-make-test-isa-qemu) for scope and commands.
 
-| Suite | Command | Status |
-|-------|---------|--------|
-| Main regression (unit, semantic, ABI, JIT, AOT, asm) | `make test` | ✅ Pass |
-| Optimizer sweep (`-O0..-O3` × JIT + AOT) | `make test-opt` | ✅ Pass |
-| zero_san soundness + cross-ISA qemu | `make test-san` | ✅ Pass |
-| Baremetal CPU (linker scripts, LMA/VMA) | `make test-baremetal` | ✅ Pass |
-| Own linker & archiver (`--zerocc-link`/`--ar`) | `make test-linker` | ✅ Pass |
-| Multi-TU driver | `make test-driver` | ✅ Pass |
-| GCC c-torture conformance (gcc-15 ref) | `make test-torture` | ✅ Pass |
-| C23 differential vs gcc-15 | `make test-c23` | ✅ Pass |
-| Preprocessor (-E) differential vs gcc | `make test-preproc` | ✅ Pass |
-| Differential fuzzing vs gcc | `make test-fuzz` | ✅ Pass |
-| Compile-performance budget | `make test-perf` | ✅ Pass |
-| Inline assembly (`-S`/JIT/raw AOT) | `make test-asm` | ✅ Pass |
-| Project diff (cJSON/zlib/sqlite3.c) | `make test-project-diff` | ✅ Pass |
-| Cross-ISA raw-emitter QEMU (5 ISAs) | `make test-isa-qemu` | ✅ Pass |
-| Cross-ISA `__int128` QEMU | `make test-isa128` | ✅ Pass |
-| SVE execution (aarch64, VL 128/256/512) | `make test-sve-qemu` | ✅ Pass |
-| Cross-ISA dynamic loading (`dlopen`) | `make test-dlfcn-isa` | ✅ Pass |
-| Self-hosting bootstrap (Stage 1 == Stage 2) | `make test-self-host*` | ✅ Pass |
-| Self-hosting audit (103 TUs) | `make audit-self-host` | ✅ Pass |
-| PE/COFF battery | `make test-pe` | ✅ Pass |
-| Mach-O battery | `make test-macho` | ✅ Pass |
-| AVX-512 encoding differential | `make test-avx512` | ✅ Pass |
-| ABI interop (zerocc.o ↔ gcc.o) | `make test-abi-interop` | ✅ Pass |
-| Loop unroll verifier | `make test-loop-unroll` | ✅ Pass |
-| Type-tag verifier (I1–I10) | `tools/verify/type_tag_verifier.py --verify-all` | ✅ Pass |
-| Opcode table + hosted registry | `make test-opcode-table` | ✅ Pass |
-| Nightly heavy tier (full c-torture vs baseline + rotating fuzz) | `.github/workflows/nightly.yml` | ✅ Green on Sprint 627 tree |
-| C style checker | `tools/verify/style_check.py` | ✅ Pass |
-| OKF graph lint | `tools/okf/okf.py lint` | ✅ Pass |
+| Suite | Command |
+|-------|---------|
+| Main regression (unit, semantic, ABI, JIT, AOT, asm) | `make test` |
+| Optimizer sweep (`-O0..-O3` × JIT + AOT) | `make test-opt` |
+| zero_san soundness + cross-ISA qemu | `make test-san` |
+| Baremetal CPU (linker scripts, LMA/VMA) | `make test-baremetal` |
+| Own linker & archiver (`--zerocc-link`/`--ar`) | `make test-linker` |
+| Multi-TU driver | `make test-driver` |
+| GCC c-torture conformance (gcc-15 ref) | `make test-torture` |
+| C23 differential vs gcc-15 | `make test-c23` |
+| Preprocessor (-E) differential vs gcc | `make test-preproc` |
+| Differential fuzzing vs gcc | `make test-fuzz` |
+| Compile-performance budget | `make test-perf` |
+| Inline assembly (`-S`/JIT/raw AOT) | `make test-asm` |
+| Project diff (cJSON/zlib/sqlite3.c) | `make test-project-diff` |
+| Cross-ISA raw-emitter QEMU (5 ISAs) | `make test-isa-qemu` |
+| Cross-ISA `__int128` QEMU | `make test-isa128` |
+| SVE execution (aarch64, VL 128/256/512) | `make test-sve-qemu` |
+| Cross-ISA dynamic loading (`dlopen`) | `make test-dlfcn-isa` |
+| Self-hosting bootstrap (Stage 1 == Stage 2) | `make test-self-host*` |
+| Self-hosting audit (103 TUs) | `make audit-self-host` |
+| PE/COFF battery | `make test-pe` |
+| Mach-O battery | `make test-macho` |
+| AVX-512 encoding differential | `make test-avx512` |
+| ABI interop (zerocc.o ↔ gcc.o) | `make test-abi-interop` |
+| Loop unroll verifier | `make test-loop-unroll` |
+| Type-tag verifier (I1–I10) | `tools/verify/type_tag_verifier.py --verify-all` |
+| Opcode table + hosted registry | `make test-opcode-table` |
+| Nightly heavy tier (full c-torture vs baseline + rotating fuzz) | `.github/workflows/nightly.yml` |
+| C style checker | `tools/verify/style_check.py` |
+| OKF graph lint | `tools/okf/okf.py lint` |
 
 See [`docs/okf/build-and-verification.md`](./okf/build-and-verification.md) for how to run each gate, and `AGENTS.md` for build/verification rules (including: never rebuild `build/bin/zerocc` while a long gate runs).
 

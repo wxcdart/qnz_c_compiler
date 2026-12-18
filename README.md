@@ -1,6 +1,6 @@
 # zero_cc — Standalone Embeddable C99/C11/C23 Compiler
 
-ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, 524-opcode IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
+ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, 534-opcode IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
 
 **Developing ZeroCC?** Start with [Contributing](#contributing).
 
@@ -162,11 +162,25 @@ snapshots, not a claim that every suite passed on the current revision:
 | Verification | Verified result |
 | --- | --- |
 | Own linker and archiver (`make test-linker`) | 57/57 on the Sprint 614 base |
-| IR opcode registry (`make test-opcode-table`) | 524 opcodes; each has a frozen name and reviewed operand signature |
+| Native regression and driver | 454/454 native and 324/324 driver on Sprint 687 |
+| Strict AOT IR and five-ISA raw differential | 1,131/1,131 strict IR; 529/529 raw tests at each of `-O2` and `-O3` on Sprint 687 |
+| IR opcode registry (`make test-opcode-table`) | 534 frozen opcode names and operand signatures; 68 hosted, including 59 producer ops |
 
 See [the workflow definitions](.github/workflows/) for the hosted gates.
 Main push CI skips `.md`-only changes; PR CI, nightly and release triggers
 keep their existing behavior.
+
+## Recent kernel benchmarks
+
+These are native x86-64 `-O3` runtime medians for the named kernels, not compiler speed or a general GCC comparison. Each change is compared to its own previous landed compiler.
+
+| Kernel | ZeroCC raw, before → after | GCC 15.3 reference |
+| --- | ---: | ---: |
+| `copy_loop` (685) | 276.0 → 137.4 ms | 121.6 ms default; 136.5 ms scalar |
+| `fib_calls` (686) | 303.4 → 226.3 ms | 216.6 ms |
+| `str_scan` (687) | 171.7 → 105.5 ms | 103.8 ms default; 103.9 ms with `-fwrapv` |
+
+Both ZeroCC emitters improved, with the same observed checksums. The scan timing uses the existing benchmark, whose signed hash can overflow; correctness was tested separately on defined inputs. [Measurement details and AArch64 results](docs/okf/perf-measurements.md#recent-generated-code-benchmarks) distinguish native timings from guest instruction counts.
 
 ## C23 Support
 
@@ -220,7 +234,7 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | `docs/okf/c-torture-gate.md` | GCC `c-torture` differential conformance gate |
 | `docs/okf/target-abstraction-roadmap.md` | Multi-ISA target modularity refactoring roadmap |
 | `docs/okf/inline-assembly-roadmap.md` | Integrated inline assembly roadmap |
-| `docs/okf/perf-measurements.md` | Measured optimizer costs & JIT-vs-GCC data |
+| `docs/okf/perf-measurements.md` | Measured compiler costs and named generated-code benchmarks |
 | `docs/okf/sanitizer-roadmap.md` | Target-side sanitizer roadmap |
 | `docs/CHANGELOG.md` | Full release notes |
 | `docs/ZEROCC_Development_Plan.md` | Project development roadmap |

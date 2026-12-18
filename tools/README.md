@@ -1,6 +1,6 @@
 # ZeroCC Verification & Tooling Suite
 
-This directory contains the active verification suites, test runners, and knowledge-graph tools for ZeroCC. Historical one-off debugging scripts and migration helpers are preserved in [`tools/archive/`](./archive/).
+This directory contains the active verification suites, test runners, and knowledge-graph tools for ZeroCC. Historical one-off debugging scripts and migration helpers are preserved in [`tools/archive/`](./archive/). The [legacy dependency graph snapshot](./archive/deps_graph.json) is archived there alongside its old query scripts. It predates the current `src/zero_cc/` layout and is not used by a build or gate.
 
 All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt)) — run them with `python3 tools/<subdir>/<script>.py` from the repository root. No virtualenv or third-party packages are required.
 

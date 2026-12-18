@@ -1,10 +1,10 @@
 ---
 type: Concept
 title: Performance Measurements & the JIT-vs-GCC Claim
-description: Measured per-pass optimizer costs (--profile-opts) before/after the Sprint 35 CFG migration, the re-measured JIT-vs-GCC compile-time comparison (the old "~78x faster than GCC" figure is retracted), the dominant mem2reg cost analysis, and the 16-bit temp-id OOB bugs the measurement exposed.
+description: Historical compiler-cost measurements and retracted JIT speed claim, plus recent named-kernel native runtimes and AArch64 guest instruction counts.
 resource: concepts/perf-measurements
 tags: [performance, profiling, jit, gcc, benchmark, opt-profile, mem2reg, temp-id]
-timestamp: 2026-12-07T10:30:38Z
+timestamp: 2026-12-18T00:00:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -12,7 +12,7 @@ status: active
 
 # Performance Measurements & the JIT-vs-GCC Claim (Sprint 35 Phase 4)
 
-All numbers on this page were measured on the project host (x86-64 Linux, gcc 13.3.0
+The historical compiler-cost measurements in sections 1–6 were collected on the project host (x86-64 Linux, gcc 13.3.0
 available as reference) with **median of 5 runs** unless noted. The workload is
 `test/bench/synth_large.c` (861 lines, ~40 functions, ~122 loops, IR well past the
 1024-instruction mark — deliberately larger than the regression-suite corpus).
@@ -163,6 +163,28 @@ The ratcheted compile-time budget (`tools/verify/perf_budget.py`, `test/perf/bas
 # JIT-vs-GCC compile-time matrix (median of 5, compile+run)
 for i in 1 2 3 4 5; do t0=$(date +%s%N); ./build/bin/zerocc --run -O0 test/bench/synth_large.c >/dev/null; t1=$(date +%s%N); echo $(( (t1-t0)/1000000 )); done | sort -n | sed -n 3p
 ```
+
+## Recent generated-code benchmarks
+
+### x86-64 native kernel runtime (Sprints 685–687)
+
+Elapsed milliseconds for the executable, not compiler execution time. Each sprint compares to the immediately preceding landed compiler on the same benchmark source. These are same-host medians of eight randomized paired runs per cell after warmup; all paired arms had matching benchmark checksums. GCC reference is 15.3.0. Other platforms, JIT performance and unrelated programs are not represented by these measurements.
+
+| Landed kernel | Level | ZeroCC raw, before → after | ZeroCC GNU, before → after | GCC default | Separate GCC control |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [`copy_loop` (685)](https://github.com/wxcdart/qnz_c_compiler/commit/24e185200b45710dcbaee205d5dc00df4bba2857) | `-O2` | 275.3 → 138.3 | 276.1 → 137.6 | 137.0 | 139.3 `-fno-tree-vectorize` |
+| `copy_loop` | `-O3` | 276.0 → 137.4 | 276.1 → 137.9 | 121.6 | 136.5 `-fno-tree-vectorize` |
+| [`fib_calls` (686)](https://github.com/wxcdart/qnz_c_compiler/commit/30b3f660b6817acd5f17d547edc050b68c7f459b) | `-O2` | 304.3 → 225.9 | 357.2 → 224.7 | 216.3 | |
+| `fib_calls` | `-O3` | 303.4 → 226.3 | 357.0 → 225.0 | 216.6 | |
+| [`str_scan` (687)](https://github.com/wxcdart/qnz_c_compiler/commit/0c21d029c3df56bfc8360b0f7fe351d937b7b840) | `-O2` | 170.8 → 105.4 | 167.7 → 105.5 | 103.9 | 104.0 `-fwrapv` |
+| `str_scan` | `-O3` | 171.7 → 105.5 | 167.4 → 105.7 | 103.8 | 103.9 `-fwrapv` |
+
+`copy_loop` stays scalar and preserves forward overlap behavior. The Fibonacci implementation keeps the existing recurrence; GCC remained faster on the measured executable. `str_scan` uses the unchanged benchmark, where the signed hash and aggregate can overflow. Its timing and matching observed checksum are not a correctness oracle: the independent [bounded signed and modulo fixture](../../test/isa_qemu/103_scan_cursor.c) checked 354,960 defined cases across both emitters and levels, plus separate boundary and refusal checks. The [optimization notes](./optimization-passes.md) document each matcher and its fallbacks.
+
+### AArch64: native matmul time versus struct guest instructions
+
+- [`matmul` (682)](https://github.com/wxcdart/qnz_c_compiler/commit/b7512f8fdc78f85bc8215d1c40f203e60419e873): the alignment-safe four-column NEON tile took 38.1 ms versus 55.7 ms for the prior ZeroCC path on native Neoverse V3. The [native comparison](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50172566472) includes the separate GCC controls. This tile uses structured LP64 element accesses, not the discarded alignment-sensitive vector load.
+- [`struct_update` (684)](https://github.com/wxcdart/qnz_c_compiler/commit/4e03249797afd5e17bca4cb480ba0eef6762996f): replacing two adjacent reads with non-writeback `LDP` reduced the measured QEMU guest trace from 3,984 to 3,728 instructions (6.4%) in both emitters at `-O2`/`-O3`. Stores did not move. This is **not** native wall-clock timing; the separate system-mode test enabled strict alignment and checked buffers aligned to eight bytes but not sixteen.
 
 ## Related
 

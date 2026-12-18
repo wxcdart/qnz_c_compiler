@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-17T13:13:55Z
+timestamp: 2026-12-18T00:00:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -473,7 +473,7 @@ python3 tools/verify/sret_verifier.py --target-all
 # width-4 (sxtw/uxtw) case.
 # Cross-target output defaults to direct RAW binary object emission via
 # elf_writer (ELF64/ELF32), with ZC_TEXT_AOT=1 available as a text escape hatch.
-# All **5 target ISAs** pass **80/80** cleanly under QEMU (see isa-backends.md).
+# Coverage for recent revisions is recorded below; this command runs the raw five-ISA gate.
 
 # Differential-test EVERY target ISA's RAW binary emitter under QEMU (make target below).
 make test-isa-qemu
@@ -554,7 +554,7 @@ A uniform musl-static reference is used across all 5 ISAs so the differential
 baseline is consistent. The harness lists exactly what is missing if absent and
 prints the `setup_musl_cross.sh` command to build each reference.
 
-**Current state** (raw emitters): **All 5 target ISAs (80/80 runs)** pass cleanly with 0 failures, 0 timeouts, 0 mismatches, and 0 skips: **x86-64 16/16**, **aarch64 16/16**, **aarch32 16/16**, **riscv64 16/16**, and **riscv32 16/16** (16 tests in `test/isa_qemu/`, including `15_nested_tramp.c` across all 5 architectures). For aarch64, stack frame setup, relocation pairing (`ADR_PREL_PG_HI21`/`ADD_ABS_LO12_NC`), byte/halfword stores, variable shifts, and FP instruction encodings are green. For aarch32, AAPCS frames, register saving, and nested trampolines are green. For riscv32, true ELF32 object generation, frame setup, shift/extension width fixups, struct return registers, and RV32 nested trampolines are green. Run a single ISA with `python3 tools/verify/isa_qemu_diff.py --isa <arch>`.
+**Sprint 687 snapshot (raw emitters):** the strict gate passed **529/529** cases at each of `-O2` and `-O3`, with zero mismatches, build failures or timeouts. Per level: x86-64 107, AArch64 106, AArch32 105, RV64 106, and RV32 105. Run `python3 tools/verify/isa_qemu_diff.py --strict --opt-level 2` (or `3`); add `--isa <arch>` for one target. This gate compares functional output and exit status, not performance. Native timing and guest instruction counts are recorded separately in [Performance Measurements](./perf-measurements.md#recent-generated-code-benchmarks).
 
 ### Cross-ISA __int128 Differential Gate (`make test-isa128`)
 
