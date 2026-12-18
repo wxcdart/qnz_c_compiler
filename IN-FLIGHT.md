@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 707 | Develop lead | M3 ownership/noalias: seed temp_alias_group from zir param !noalias groups, ir_emit fill-only + FP load/store tagging, frontend InOut groups after borrowcheck duplicate-inout fix. | `6143b839` | Implementing | Next free after 706; preserve 696 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Implementing | After 695; preserve 693 |
+| Vectorizer | 708 | Instinct verification lane | AVX-512BW unsigned-byte max only: proved disjoint unit-stride arrays, guarded tails, native raw/text parity, unchanged general narrow-select refusal. | `c2a8c11a` | Implementing | After 705; preserve Develop 707 and blocked 696 |
 
 <details>
 <summary>Landed history (80 rows)</summary>
