@@ -12,7 +12,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Implementing | Bugs first; preserve 708, 710, 712-714 |
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
-| Build hygiene | 719 | Instinct verification lane | Clear six SIZ001 limits by moving whole functions; preserve behavior and baseline. Document the split rule in coding_style.md and AGENTS.md. Begin nonoverlapping parts; coordinate any shared files with 712 and Develop 715-717 before editing. | `094bc08e` | Implementing | After 718; preserve all active claims |
+| Build hygiene | 719 | Instinct verification lane | Clear six SIZ001 limits by moving whole functions; preserve behavior and baseline. Document the split rule in coding_style.md and AGENTS.md. Begin nonoverlapping parts; coordinate any shared files with 712 and Develop 715-717 before editing. | `094bc08e` | Validating | After 718; preserve all active claims |
 
 <details>
 <summary>Landed history (86 rows)</summary>
