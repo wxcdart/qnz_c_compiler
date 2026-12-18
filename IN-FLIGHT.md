@@ -9,14 +9,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
-| Develop | 750 | Develop lead | Fix large nested AArch32 competitor signature segfault residual from Sprint 744 (12 floats, _Complex float, HFA, double, float, int; direct and indirect); focused regression | `40ae1b44` | Implementing | Bugs first; preserve 712, 738 and 739 |
 | Backend support evidence | 751 | Instinct contract lane | Extend the existing 748 matrix generator with a single manifest for README support claims and typed evidence; label vtable-group wiring separately. Pilot RV64 VSETVLI raw/text and x86-64/AArch64 negative controls. Keep release tiers and historical counts, dispatch, emitters, ABI, baselines, and CI triggers unchanged. | `d1a6b36` | Implementing | Independent of current correctness claims |
 
 <details>
-<summary>Landed history (120 rows)</summary>
+<summary>Landed history (121 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 750 | Develop lead | Fix large nested AArch32 competitor signature segfault residual from Sprint 744 (12 floats, _Complex float, HFA, double, float, int; direct and indirect); focused regression | `40ae1b44` | Landed as `05553057` | Landed |
 | Develop | 749 | Develop lead | Fix sizeof long-double literal sizing (sizeof(7.5L), sizeof(1.0iL)); sibling probe, focused regression | `a1c3bc04` | Landed as `0c0fc67e` | Landed |
 | IR and optimizer contracts | 746 | Instinct contract lane | Check every catalog dependency name even when its declaring pass is filtered out; keep selected order, run-once rules, and convergence unchanged. Fold in three ir.h comment/redundancy fixes in a separate commit. Also sync those three 747 cleanup expectations and require GCC 14.4+ for host ASan/UBSan. No IR layout, ABI, structural/workload baseline or support-tier change. | `667622f6` | Landed as `3018100b` | Landed |
 | GNU asm parser | 743 | Instinct compiler lane | Restore pr43560.c for x86-64 empty GNU asm with a writable =r pointer output and explicit same-width numeric tied input differing only in pointee CV. Keep C qualifier diagnostics, other asm/ISAs, vendor fixture and baseline unchanged. | `b97bbd86` | Landed as `94c2a96c` | Landed |
