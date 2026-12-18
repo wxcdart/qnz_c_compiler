@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 703: add an opt-in native CMake toolchain for ZeroCC C99, C11 and C23 dialects, including dependency-file rules and a configure/build smoke. GNU compatibility macros are unchanged.
+
 - Sprint 701: prefer bundled musl `time.h`, `unistd.h`, `sys/ioctl.h`, `poll.h` and `sys/stat.h` for the hosted declarations used by QuickJS. Non-sysroot virtual headers remain unchanged.
 
 - Sprint 700: adjust typedef-named function parameters to pointers to their original function type, preserving the callback prototype.

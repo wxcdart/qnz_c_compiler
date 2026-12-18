@@ -1,0 +1,6 @@
+# Opt-in toolchain for native hosted C builds with ZeroCC.
+find_program(ZEROCC_EXECUTABLE NAMES zerocc REQUIRED)
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES ZEROCC_EXECUTABLE)
+set(CMAKE_C_COMPILER "${ZEROCC_EXECUTABLE}")
+set(CMAKE_USER_MAKE_RULES_OVERRIDE_C
+    "${CMAKE_CURRENT_LIST_DIR}/zerocc-c-rules.cmake")

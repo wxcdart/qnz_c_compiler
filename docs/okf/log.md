@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T01:23:19Z
+timestamp: 2026-12-18T01:47:25Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3310,3 +3310,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-17 — Updated `optimization-passes.md`
 - Sprint 680 scalable mixed-width vectorization
+
+## 2026-12-18 — Updated `build-and-verification.md`
+- Sprint 703: documented the opt-in native ZeroCC CMake toolchain and dialect smoke.

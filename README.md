@@ -37,6 +37,24 @@ make stage1-ownlink                  # build self-hosted stage 1 with ZeroCC's o
 make test-self-host-ownlink          # verify 100% bit-for-bit identity across bootstrap cycle
 ```
 
+### Using ZeroCC with CMake
+
+For a native Linux C project, use CMake 3.22 or later and a fresh build directory:
+
+```sh
+cmake -S /path/to/project -B build-zerocc \
+  -DCMAKE_TOOLCHAIN_FILE=/path/to/zero_cc/tools/toolchain/zerocc.cmake \
+  -DZEROCC_EXECUTABLE=/path/to/zerocc
+cmake --build build-zerocc
+```
+
+Omit `ZEROCC_EXECUTABLE` if `zerocc` is on `PATH`. The opt-in toolchain maps
+`C_STANDARD` and `c_std_*` to ZeroCC's C99, C11 and C23 modes. It leaves
+CMake's reported GNU 4.2 identity and the GNU compatibility macros alone.
+`C_EXTENSIONS` picks the `c` or `gnu` spelling; it does not add stricter
+language checks. C17 is a C11 alias in the driver and is not advertised as a
+separate mode. This toolchain is for native hosted C, not C++ or cross builds.
+
 ### CLI
 
 ```

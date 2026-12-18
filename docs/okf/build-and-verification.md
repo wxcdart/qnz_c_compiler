@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T01:23:19Z
+timestamp: 2026-12-18T01:47:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -21,6 +21,24 @@ Main-branch push CI ignores changes confined to `*.md` files (Sprint 615). A pus
 ## 1. Building ZeroCC
 
 > **Note**: The Makefile target is `make all` or `make build/bin/zerocc` (there is no `make build` target). Incremental builds track header dependencies automatically via `-MMD -MP`.
+
+### Opt-in native CMake toolchain (Sprint 703)
+
+`tools/toolchain/zerocc.cmake` locates `zerocc` on `PATH` or accepts an absolute
+`ZEROCC_EXECUTABLE` path and passes it into `try_compile`. Its C-only rules map
+C99, C11 and C23 to driver dialect flags and use `-MMD` for project header
+tracking. They neither advertise granular GNU features nor alter the compiler
+ID or predefined macros. C17 remains a driver alias with the C11 macro value.
+
+Run the stand-alone configure, build and execution smoke with a fresh compiler:
+
+```sh
+cmake -S test/cmake -B build/cmake-smoke \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/tools/toolchain/zerocc.cmake" \
+  -DZEROCC_EXECUTABLE="$PWD/build/bin/zerocc"
+cmake --build build/cmake-smoke
+ctest --test-dir build/cmake-smoke --output-on-failure
+```
 
 ### Vendored Static-Musl Host Toolchain (Sprint 143)
 
