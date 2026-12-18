@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T00:06:05Z
+timestamp: 2026-12-18T00:57:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -740,5 +740,7 @@ Sprint 569: SIZ001 size baselines in `tools/verify/style_baseline.json` bumped (
 - Sprint 576: the hosted AArch64 NEON execution step uses a step-local cross GCC driver with static target libm. The freestanding archive alone does not provide the rounding and square-root libc functions the NEON fixtures reference.
 
 - Sprint 593: `make sysroot-aarch64` builds the separate AArch64 sysroot from vendored musl. Its `libzerort.a` carries ZeroCC's `soft_quad.c` and `complex.c` built with the producer's AAPCS64 binary128 `long double` ABI, not `libgcc.a`. Musl `libc.a` provides math; `libm.a` is an empty compatibility archive. `make test-release-neon` installs the native x86-64 tarball, verifies and unpacks the matching target companion, and passes it by `--sysroot`. CI and release use a clean container and require 12 NEON and four floating-`printf` runs. `make test-neon-qemu-gnu` remains the separate GNU cross-link interop check.
+
+- Sprint 697: `make test-sysroot` exercises `pthread_attr_t` and init/destroy against the relocated x86-64 musl sysroot at `-O0` and `-O2` without GCC, ld or as on PATH. The musl `pthread.h` now has the same sysroot include precedence as `math.h` and `errno.h`.
 
 - Sprint 652: bundled musl math coverage. In sysroot mode the shipped musl `math.h`/`errno.h` win over the freestanding virtual headers (which omit hyperbolics, special functions, the long-double family, `FP_*` classes and `EDOM`); other virtual headers keep precedence. `make test-release-math` runs the installed-artifact gate, which now also compiles `test/sysroot/math_smoke.c` with `-lm` through the own linker and an empty PATH for the x86-64 native sysroot (64 checks, incl. long double) and the AArch64 companion (58 checks) at -O0..-O3, and prints a declared-vs-defined coverage matrix parsed from each sysroot's headers and `libc.a` symbol table (math.h 183/183, complex.h 66/66, fenv.h 11/11 on both targets; both `libm.a` files must be empty compatibility archives). AArch64 long-double libm calls are a recorded exclusion: the internal value model is double-width while musl expects binary128. `make test-neon-qemu-gnu` remains the separate GNU interop check.

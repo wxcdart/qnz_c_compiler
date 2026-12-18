@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-18T00:15:58Z
+timestamp: 2026-12-18T00:57:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -46,6 +46,8 @@ status: active
 - `dlfcn/dlfcn.c` (Sprint 143, host side) — self-hosting `dlopen`/`dlsym`/`dlclose`/`dlerror` for static musl builds: resolves symbols by parsing the running executable's own ELF `.symtab` via `/proc/self/exe`. Not part of target `zero_rt.a` archives; linked into `zerocc` ahead of whole-archived musl `libc.a`. See [host-runtime-and-portability.md](./host-runtime-and-portability.md) for the in-process dynamic loader architecture (`dynlink.c` adaptation) and baremetal/non-Linux porting model.
 
 ## Threading Architecture (Dual-Path & C11 `<threads.h>`)
+
+Bundled sysroot mode uses its musl `pthread.h` rather than the virtual subset (Sprint 697). This keeps types such as `pthread_attr_t` and their functions paired with the linked libc. Non-sysroot resolution is unchanged.
 
 ZeroCC follows a **runtime-follows-link-mode** dual-path model for multithreading:
 1. **Full POSIX Path (musl / host link)**: Programs requiring full POSIX compliance (cancellation points, thread-specific keys, signal masks, robust mutexes) link against musl `libc.a` / host libc, providing complete `pthreads` functionality.

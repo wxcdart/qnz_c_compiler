@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 697: prefer the bundled musl `pthread.h` in sysroot mode so POSIX attribute types and helper declarations match the linked libc. Preserve virtual pthread headers outside sysroot mode.
+
 - Sprint 695: make scorecard reads the c-torture `totals` histogram and reports R1 as stored evidence, not a current conformance result. No baseline or gate changes.
 
 - Sprint 694: refresh the architecture map, remove obsolete SIMD gate wording and record Develop 680 as landed and 693 as active in the development plan. Markdown only.

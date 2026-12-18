@@ -56,14 +56,14 @@ static char *zc_resolve_explicit_include(ZeroCCPreprocessor *cpp, const char *fi
 char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename, bool is_system,
                                   char *out_path, size_t out_cap) {
     char path[PATH_MAX + 64];
-    /* Sprint 652: in bundled-sysroot mode the shipped musl math/errno
-     * declarations are the coverage contract.  The freestanding virtual
-     * headers omit much of that surface (hyperbolics, special functions,
-     * long-double family, FP_* classes, EDOM), so an explicit include
-     * directory -- the sysroot, after any user -I -- wins for these two
-     * headers.  Other virtual headers keep their existing precedence. */
+    /* The bundled musl declarations are the coverage contract here.
+     * The virtual math/errno headers omit parts of libm (Sprint 652),
+     * and virtual pthread.h lacks musl's attribute types and declarations.
+     * Prefer the configured include dirs (user -I, then sysroot) for
+     * these headers only. Freestanding mode keeps its virtual headers. */
     if (g_zc_no_host_includes &&
-        (strcmp(filename, "math.h") == 0 || strcmp(filename, "errno.h") == 0)) {
+        (strcmp(filename, "math.h") == 0 || strcmp(filename, "errno.h") == 0 ||
+         strcmp(filename, "pthread.h") == 0)) {
         char *real = zc_resolve_explicit_include(cpp, filename, out_path, out_cap);
         if (real) return real;
     }
