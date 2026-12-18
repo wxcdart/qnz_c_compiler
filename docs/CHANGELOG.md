@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 700: adjust typedef-named function parameters to pointers to their original function type, preserving the callback prototype.
+
 - Sprint 699: use bundled musl `dirent.h` and `signal.h` for `alphasort` and the `waitid`/`siginfo_t` boundary, keeping the virtual headers outside sysroot mode.
 
 - Sprint 698: parse postfix subscripts on grouped expressions and direct call results in `sizeof` operands. Fixed-size call and index operands remain unevaluated.

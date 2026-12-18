@@ -1117,9 +1117,8 @@ static inline void zc_parse_paren_declarator_ex(ZeroCCCompiler *c, size_t *pos,
                     pt = zero_cc_type_normalize_array_qualifiers(pt);
                     ZeroCCType pelem = *pt.base;
                     pt = zero_cc_type_ptr(&pelem);
-                } else if (pt.is_func) {
-                    pt = zero_cc_type_ptr(&pt);
-                    pt.is_func_ptr = true;
+                } else {
+                    pt = zero_cc_type_adjust_function_param(pt);
                 }
                 if (*pos == before) {
                     zc_skip_balanced_expr_tokens(c, pos);

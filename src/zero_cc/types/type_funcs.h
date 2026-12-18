@@ -342,6 +342,15 @@ static inline ZeroCCType zero_cc_type_ptr(ZeroCCType *base) {
     return t;
 }
 
+/* C99 6.7.6.3: a parameter declared with function type is adjusted
+ * to a pointer to that same function type, preserving its prototype. */
+static inline ZeroCCType zero_cc_type_adjust_function_param(ZeroCCType type) {
+    if (!type.is_func) return type;
+    ZeroCCType ptr = zero_cc_type_ptr(&type);
+    ptr.is_func_ptr = true;
+    return ptr;
+}
+
 /* GNU vector type (`__attribute__((__vector_size__(N)))`). Reuses the
  * reserved TYPE_USER_0 tag with `base` pointing at the heap-allocated
  * element type and `array_len` holding the lane count (N / elem_size).

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T01:09:57Z
+timestamp: 2026-12-18T01:15:00Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -13,6 +13,10 @@ status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-17: Sprint 700 adjust typedef function parameters
+
+Handle callback parameters declared using function-type aliases by applying the C parameter adjustment before declaring parameter symbols or recording the prototype.
 
 ## 2026-12-17: Sprint 699 use bundled directory and signal headers
 

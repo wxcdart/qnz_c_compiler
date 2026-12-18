@@ -822,8 +822,7 @@ static inline void zero_cc_parse_param_list(
             break;
         }
         if (pname == NULL) pname = "";
-        /* GNU vector_size trailing the parameter declarator
-         * (Sprint 569): `int f(int v __attribute__((vector_size(16))))`. */
+        /* GNU vector_size may follow the parameter declarator. */
         {
             size_t probe = 0;
             if (zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe) &&
@@ -858,6 +857,7 @@ static inline void zero_cc_parse_param_list(
             }
         }
 
+        ptype = zero_cc_type_adjust_function_param(ptype);
         ASTRef p_ref = zero_cc_ast_alloc_node(arena, NODE_DECL);
         ZeroCCASTNode *p_node = zero_cc_ast_get(arena, p_ref);
         p_node->line = c->lex.tokens[c->lex.token_pos].line;
@@ -1701,7 +1701,7 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
             dt.is_volatile = d_volatile;
         }
         out_names[count] = dn;
-        out_types[count] = dt;
+        out_types[count] = zero_cc_type_adjust_function_param(dt);
         count++;
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
             c->lex.token_pos++;
