@@ -173,8 +173,12 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
                      c->out.relocs[i].target_symbol + 7);
             ZeroCCGlobalVar *gv = find_global_var(c, var_name);
             if (gv) {
-                size_t target_addr = gv->is_bss ? (bss_offset + gv->data_offset)
-                                                : (data_offset + gv->data_offset);
+                /* Sprint 702: rodata globals (zir rodata decls) live
+                 * after text, not in the data page. */
+                size_t target_addr = gv->is_rodata
+                    ? (c->out.text_section.length + gv->data_offset)
+                    : gv->is_bss ? (bss_offset + gv->data_offset)
+                                 : (data_offset + gv->data_offset);
                 int32_t rel = (int32_t)(target_addr - (c->out.relocs[i].text_patch_offset + 4));
                 memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &rel, 4);
             }
@@ -186,7 +190,8 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
             ZeroCCGlobalVar *gv = find_global_var(c, c->out.relocs[i].target_symbol);
             if (gv) {
                 uintptr_t gv_addr = (uintptr_t)((char *)mem +
-                    (gv->is_bss ? bss_offset : data_offset) + gv->data_offset);
+                    (gv->is_rodata ? c->out.text_section.length
+                     : gv->is_bss ? bss_offset : data_offset) + gv->data_offset);
                 memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &gv_addr, 8);
             } else {
                 ZeroCCFunction *target_fn = zero_cc_find_function_by_symbol(c, c->out.relocs[i].target_symbol);

@@ -806,32 +806,62 @@ bool zc_zir_compile_module(ZeroCCCompiler *c, const ZcZirModule *module,
     return ok;
 }
 
-int zc_zir_compile_input(ZeroCCCompiler *comp, CompileOptions *opts, const char *input,
-                         const char *asm_path, const char *output_path, char *source, ZcZirWriteFn write_fn) {
+/* Shared driver core: unsupported-option gate, load, backend entry.
+ * Frees source; comp stays caller-owned on both paths. */
+static int zir_compile_source(ZeroCCCompiler *comp, CompileOptions *opts, const char *input,
+                              const char *asm_path, char *source) {
     if (opts->lto || opts->is_pe || opts->is_macho || opts->sanitize_address || opts->sanitize_overflow ||
         opts->sanitize_null || opts->sanitize_vla_bound || opts->sanitize_ptr_overflow || opts->sanitize_bool ||
         opts->stack_protector || opts->profile_generate || opts->profile_use) {
         fprintf(stderr, "zerocc: error: %s: textual IR input does not support LTO, PE/Mach-O, "
                         "sanitizers, stack protector, or profiling yet\n", input);
-        free(source); zero_cc_compiler_free(comp); return 1;
+        free(source); return 1;
     }
     if (opts->dump_ir) comp->opts.dump_ir = 1;
     if (asm_path) {
         comp->asm_st.emit = 1; comp->asm_st.out = fopen(asm_path, "w");
-        if (!comp->asm_st.out) { perror("fopen"); free(source); zero_cc_compiler_free(comp); return 1; }
+        if (!comp->asm_st.out) { perror("fopen"); free(source); return 1; }
         if (comp->tgt.isa == ISA_AARCH32) fprintf(comp->asm_st.out, "\t.syntax\tunified\n\t.thumb\n");
     }
     ZcZirLoadedModule loaded; char err[512];
     bool ok = zc_zir_load_text(source, strlen(source), input, &loaded, err, sizeof(err));
     free(source);
     if (ok) { ok = zc_zir_compile_module(comp, &loaded.module, err, sizeof(err)); zc_zir_loaded_free(&loaded); }
-    if (!ok) { fprintf(stderr, "zerocc: error: %s\n", err); zero_cc_compiler_free(comp); return 1; }
+    if (!ok) { fprintf(stderr, "zerocc: error: %s\n", err); return 1; }
     if (comp->diag.had_error) {
         fprintf(stderr, "Compile error: %s\n", comp->diag.error_msg);
+        return 1;
+    }
+    return 0;
+}
+
+int zc_zir_compile_input(ZeroCCCompiler *comp, CompileOptions *opts, const char *input,
+                         const char *asm_path, const char *output_path, char *source, ZcZirWriteFn write_fn) {
+    if (zir_compile_source(comp, opts, input, asm_path, source)) {
         zero_cc_compiler_free(comp); return 1;
     }
     int rc = write_fn(comp, opts, output_path, NULL);
     zero_cc_compiler_free(comp); return rc;
+}
+
+/* Sprint 702: JIT entry. Same load+backend core with comp->jit.mode
+ * already set by the caller, so globals/rodata/TLS land in the JIT
+ * data layout and zero_cc_execute_jit runs the registered main.
+ * Frees source; on failure also frees comp. */
+int zc_zir_try_jit_tu(ZeroCCCompiler *comp, CompileOptions *opts,
+                      const char *input, char *source) {
+    size_t n = input ? strlen(input) : 0;
+    if (n < 4 || strcmp(input + n - 4, ".zir") != 0) return 0;
+    if (comp->tgt.isa != ISA_X86_64) {
+        fprintf(stderr, "zerocc: error: %s: textual IR JIT requires the host "
+                        "x86-64 target\n", input);
+        free(source); zero_cc_compiler_free(comp); return -1;
+    }
+    comp->jit.mode = 1;
+    if (zir_compile_source(comp, opts, input, NULL, source)) {
+        zero_cc_compiler_free(comp); return -1;
+    }
+    return 1;
 }
 
 /* ---- --emit-zir canonicalizer (M1 slice 5, Sprint 639) ---- */

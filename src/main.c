@@ -478,7 +478,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     if (getcwd(cwd_buf, sizeof(cwd_buf))) {
         comp->lex.comp_dir = cwd_buf;
     }
-
+    { int zr = zc_zir_try_jit_tu(comp, opts, input, source); if (zr) return zr > 0 ? comp : NULL; } /* Sprint 702 */
     char *prep = preprocess_with_options(source, opts, input, opts->dep_target);
     free(source);
     if (getenv("ZERO_CC_DUMP_CPP") && prep) {
@@ -597,7 +597,7 @@ static int reject_zir(CompileOptions *o, const char *what) {
         fprintf(stderr, "zerocc: error: %s: textual IR input %s\n", o->input_files[i], what); return 1; } return 0; }
 
 static int compile_jit(CompileOptions *opts) {
-    if (reject_zir(opts, "is not supported in JIT mode; use -c, -S, or -o")) return 1;
+    if ((opts->input_count > 1 || opts->lto) && reject_zir(opts, "is not supported in multi-input or LTO JIT mode; run a single .zir input")) return 1; /* Sprint 702 */
     if (opts->lto) {
         ZeroCCLTOContext lto;
         zero_cc_lto_init(&lto);

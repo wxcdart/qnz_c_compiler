@@ -2022,8 +2022,20 @@ def main():
                 text = fh.read()
             ok = "fib:" in text and "main:" in text
         check("zir-asm", ok, f"rc={rc} err={err!r}")
+        # Sprint 702: single-input host .zir JIT runs; multi-input,
+        # LTO and cross-target JIT stay refused.
+        for opt in ("-O0", "-O2"):
+            rc, out, err = run_zerocc([opt, "--run", src("fib.zir")])
+            check("zir-jit-fib" + opt, rc == 0 and "fib(20) = 6765" in out,
+                  f"rc={rc} out={out!r} err={err!r}")
+            rc, out, err = run_zerocc([opt, "--run", src("mixed.zir")])
+            check("zir-jit-mixed" + opt, rc == 0, f"rc={rc} err={err!r}")
         for name, args in (
-                ("zir-jit-rejected", [src("fib.zir"), "--run"]),
+                ("zir-jit-multi-rejected",
+                 ["--run", src("fib.zir"), src("mixed.zir")]),
+                ("zir-jit-lto-rejected", ["-flto", "--run", src("fib.zir")]),
+                ("zir-jit-cross-rejected",
+                 ["--target", "aarch64", "--run", src("fib.zir")]),
                 ("zir-preprocess-rejected", ["-E", src("fib.zir")]),
                 ("zir-lto-rejected", ["-flto", src("fib.zir"), "-o",
                                       os.path.join(tmp, "zir_lto")]),

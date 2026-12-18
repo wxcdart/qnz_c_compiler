@@ -8,6 +8,8 @@
 
 - Sprint 703: add an opt-in native CMake toolchain for ZeroCC C99, C11 and C23 dialects, including dependency-file rules and a configure/build smoke. GNU compatibility macros are unchanged.
 
+- Sprint 702: zir JIT gap. A single `.zir` input now runs under `--run` on the host x86-64 target through the same loader+backend entry as `-c`/`-S`/`-o` (`zc_zir_try_jit_tu`, shared `zir_compile_source` core), instead of being rejected in JIT mode; multi-input, LTO and cross-target `.zir` JIT stay refused with diagnostics, as do sanitizers/profiling/PE/Mach-O. Bugs-first: JIT relocation patching resolved rodata globals into the data page, so a zir rodata string printed garbage; `is_rodata` globals now patch to the text+rodata region in both the `__data_` and `OP_MOV_GLOBAL` paths. Driver tests flip `zir-jit-rejected` to fib/mixed JIT runs at -O0/-O2 plus multi/LTO/cross refusals.
+
 - Sprint 701: prefer bundled musl `time.h`, `unistd.h`, `sys/ioctl.h`, `poll.h` and `sys/stat.h` for the hosted declarations used by QuickJS. Non-sysroot virtual headers remain unchanged.
 
 - Sprint 700: adjust typedef-named function parameters to pointers to their original function type, preserving the callback prototype.

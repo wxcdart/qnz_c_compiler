@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 702 zir JIT gap
+
+Single-input host `--run` of `.zir` via the loader+backend entry; multi-input/LTO/cross-target JIT refused. JIT reloc patching now resolves `is_rodata` globals to the text+rodata region (was data page, garbling zir rodata strings). See `ir-text-format.md`.
+
 ## 2026-12-17: Sprint 701 use bundled hosted headers
 
 Verify time, environment, window-size ioctl, poll and stat declarations with the same linked musl that defines the ABI. No change to non-sysroot resolution.

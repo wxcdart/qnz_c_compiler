@@ -49,6 +49,13 @@ int zc_zir_compile_input(struct ZeroCCCompiler *comp, CompileOptions *opts,
                          const char *input, const char *asm_path,
                          const char *output_path, char *source, ZcZirWriteFn write_fn);
 
+/* Driver entry for JIT (--run, Sprint 702): if input is .zir,
+ * load+compile it into comp with jit.mode set (host x86-64 only).
+ * Returns 1 handled (caller executes+frees comp), 0 not .zir
+ * (source untouched), -1 error (source and comp freed). */
+int zc_zir_try_jit_tu(struct ZeroCCCompiler *comp, CompileOptions *opts,
+                      const char *input, char *source);
+
 /* Driver entry for --emit-zir: load one .zir input and print its
  * canonical printer form to opts->output_file (or stdout).  This is
  * the external round-trip surface used by the M1 parity gate; C

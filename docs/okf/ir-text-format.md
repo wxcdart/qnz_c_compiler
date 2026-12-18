@@ -30,7 +30,7 @@ first, caller-stack positions in signature order, RISC-V64 named-FP
 overflow into the integer stream), and return staging, then emits
 through the shared backend tail extracted from C lowering
 (`zero_cc_backend_emit_ir`). Driver: `zerocc file.zir -c|-S|-o exe`,
-64-bit targets only; JIT/`-E`/LTO/PE/Mach-O/sanitizers reject `.zir`
+64-bit targets only; `-E`/LTO/PE/Mach-O/sanitizers reject `.zir`; Sprint 702: single-input host x86-64 `--run` executes `.zir` in the JIT (multi-input/LTO/cross-target JIT refused)
 with a diagnostic. Rodata blobs are `is_rodata` globals whose symbol
 lands in `.rodata`. Fixtures `test/driver/fib.zir`/`mixed.zir` execute
 under `make test-driver`. Normative spec: `docs/ir_text_format.md`.
