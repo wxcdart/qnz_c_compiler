@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T01:47:25Z
+timestamp: 2026-12-18T02:11:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -30,7 +30,8 @@ C99, C11 and C23 to driver dialect flags and use `-MMD` for project header
 tracking. They neither advertise granular GNU features nor alter the compiler
 ID or predefined macros. C17 remains a driver alias with the C11 macro value.
 
-Run the stand-alone configure, build and execution smoke with a fresh compiler:
+The sources under `test/cmake/src/` belong to the stand-alone CMake smoke,
+not the host-GCC `test/*/*.c` gate. Run it with a fresh compiler:
 
 ```sh
 cmake -S test/cmake -B build/cmake-smoke \

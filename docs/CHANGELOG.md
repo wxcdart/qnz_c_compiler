@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 705: isolate the CMake dialect smoke sources from the host-GCC `make test` glob. The CMake assertions and the native gate are unchanged.
+
 - Sprint 704: document Alpha A6 pre-1.0 support and stability expectations and the evidence needed in compiler bug reports. No release or gate changes.
 
 - Sprint 703: add an opt-in native CMake toolchain for ZeroCC C99, C11 and C23 dialects, including dependency-file rules and a configure/build smoke. GNU compatibility macros are unchanged.
