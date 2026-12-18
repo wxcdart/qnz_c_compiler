@@ -11,10 +11,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 
 <details>
-<summary>Landed history (119 rows)</summary>
+<summary>Landed history (120 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 749 | Develop lead | Fix sizeof long-double literal sizing (sizeof(7.5L), sizeof(1.0iL)); sibling probe, focused regression | `a1c3bc04` | Landed as `0c0fc67e` | Landed |
 | IR and optimizer contracts | 746 | Instinct contract lane | Check every catalog dependency name even when its declaring pass is filtered out; keep selected order, run-once rules, and convergence unchanged. Fold in three ir.h comment/redundancy fixes in a separate commit. Also sync those three 747 cleanup expectations and require GCC 14.4+ for host ASan/UBSan. No IR layout, ABI, structural/workload baseline or support-tier change. | `667622f6` | Landed as `3018100b` | Landed |
 | GNU asm parser | 743 | Instinct compiler lane | Restore pr43560.c for x86-64 empty GNU asm with a writable =r pointer output and explicit same-width numeric tied input differing only in pointee CV. Keep C qualifier diagnostics, other asm/ISAs, vendor fixture and baseline unchanged. | `b97bbd86` | Landed as `94c2a96c` | Landed |
 | Develop | 748 | Develop lead | Declarative backend capabilities matrix generated/checked from backend registry and capability sub-vtables; documentation support claims checked against matrix; focused checker/tests/docs | `56742469` | Landed as `bcc9e29f` | Landed |
