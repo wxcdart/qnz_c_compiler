@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 702 | Develop lead | zir JIT gap: single-input host --run of .zir via loader+backend entry; multi-input/LTO/cross-target zir JIT stays refused. | `050657ba` | Implementing | Next free after 701 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Implementing | After 695; preserve 693 |
+| Toolchain | 705 | Instinct verification lane | Fix 703 CI build break by moving the CMake-only fixture sources below the host GCC test glob; preserve CMake assertions and existing gates. | `7aa5c612` | Implementing | CI fix after 704; independent of 696 and Develop 702 |
 
 <details>
 <summary>Landed history (77 rows)</summary>
