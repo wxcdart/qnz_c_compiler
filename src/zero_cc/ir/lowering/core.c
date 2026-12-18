@@ -484,6 +484,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
              * their loads/stores use the contiguous-object paths. */
             if (tag == TYPE_INT128 || tag == TYPE_UINT128 ||
                 s->type.members[m].is_float128 ||
+                (zc_long_double_is_binary128(c) && s->type.members[m].is_long_double) ||
                 (s->type.members[m].is_decimal && s->type.members[m].size == 16)) {
                 ok = false;
                 break;
@@ -602,7 +603,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                      * passed in 2 consecutive XMM registers. The promoted
                      * vreg model has no (lo,hi) pair form for FP registers
                      * - use the frame path (PARAM_SAVE_FP x2) like __int128. */
-                    if (sym->type.is_float128) {
+                    if (zc_zt_is_quad(c, &sym->type)) {
                         can_promote_params = false; break;
                     }
                     /* Sprint 526: fixed long double arrives in a SysV
@@ -1166,7 +1167,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             } else if (!cap_byref && a32_group_mode && sym->type.is_float128) {
                 zc_a32_group_save_f128(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
                 xmm_idx += 2;
-            } else if (!cap_byref && sym->type.is_float128 && zc_f128_active(c) &&
+            } else if (!cap_byref && zc_zt_is_quad(c, &sym->type) &&
                        xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 /* __float128 / _Float128 / _Float64x parameter (quad
                  * model, x86-64): under gcc's System V ABI the whole
@@ -1175,7 +1176,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * frame object, the same placement as a __m128 param. */
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
                 xmm_idx++;
-            } else if (!cap_byref && sym->type.is_float128 && zc_f128_active(c)) {
+            } else if (!cap_byref && zc_zt_is_quad(c, &sym->type)) {
                 /* Quad model, past the FP register window: 2 stack
                  * slots at a 16-byte-aligned position in the shared
                  * stack stream (mirrors the caller's stack placement). */

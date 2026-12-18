@@ -1181,9 +1181,11 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             /* __float128 (quad model, x86-64): helper-call lowering on
              * address-form objects. Intercepts before the complex and
              * scalar paths, which would read the low double half. */
-            if (zc_f128_active(c) &&
-                ((cl_ti && cl_ti->is_float128) || (cr_ti && cr_ti->is_float128) ||
-                 (cres_ti && cres_ti->is_float128))) {
+            if (!(cl_ti && cl_ti->kind == TYPE_KIND_COMPLEX) &&
+                !(cr_ti && cr_ti->kind == TYPE_KIND_COMPLEX) &&
+                !(cres_ti && cres_ti->kind == TYPE_KIND_COMPLEX) &&
+                (zc_ti_is_quad(c, cl_ti) || zc_ti_is_quad(c, cr_ti) ||
+                 zc_ti_is_quad(c, cres_ti))) {
                 int qr = zc_lower_binop_f128(c, arena, node);
                 if (qr != TEMP_NONE) return qr;
             }
@@ -1312,7 +1314,11 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                         else if (l_esz < 8) { ir_emit_sext(c, ar, (int)l_esz); ir_emit_sext(c, ai, (int)l_esz); }
                     }
                 } else {
-                    if (left_is_float) {
+                    if (zc_ti_is_quad(c, cl_ti)) {
+                        int d = zc_emit_f128_to_double(c, clv);
+                        ir_emit_fmov(c, ar, (uint32_t)d);
+                        ir_emit_fmov_imm(c, (uint32_t)ai, (int64_t)zero_f_off);
+                    } else if (left_is_float) {
                         ir_emit_fmov(c, ar, (uint32_t)clv);
                         ir_emit_fmov_imm(c, (uint32_t)ai, (int64_t)zero_f_off);
                     } else {
@@ -1352,7 +1358,11 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                         else if (r_esz < 8) { ir_emit_sext(c, br, (int)r_esz); ir_emit_sext(c, bi, (int)r_esz); }
                     }
                 } else {
-                    if (right_is_float) {
+                    if (zc_ti_is_quad(c, cr_ti)) {
+                        int d = zc_emit_f128_to_double(c, crv);
+                        ir_emit_fmov(c, br, (uint32_t)d);
+                        ir_emit_fmov_imm(c, (uint32_t)bi, (int64_t)zero_f_off);
+                    } else if (right_is_float) {
                         ir_emit_fmov(c, br, (uint32_t)crv);
                         ir_emit_fmov_imm(c, (uint32_t)bi, (int64_t)zero_f_off);
                     } else {

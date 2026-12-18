@@ -140,7 +140,7 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
          * rvalue is the address of a rodata object holding it. */
         {
             TypeInfo *fl_ti = ast_node_get_typeinfo(c, node);
-            if (fl_ti && fl_ti->is_float128 && zc_f128_active(c) && node->quad_idx != 0 &&
+            if (fl_ti && zc_ti_is_quad(c, fl_ti) && node->quad_idx != 0 &&
                 node->quad_idx <= c->quad_const_count) {
                 uint64_t lo = c->quad_consts[node->quad_idx - 1][0];
                 uint64_t hi = c->quad_consts[node->quad_idx - 1][1];

@@ -89,12 +89,12 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
          * paths would read the low double half of a quad object. */
         if (zc_f128_active(c)) {
             TypeInfo *src_ti_c = cast_src ? ast_node_get_typeinfo(c, cast_src) : NULL;
-            if (cast_ti && cast_ti->is_float128) {
+            if (zc_ti_is_quad(c, cast_ti)) {
                 int r = zc_f128_lower_value(c, arena, node->left);
                 c->expr.is_float = 0;
                 return r;
             }
-            if (src_ti_c && src_ti_c->is_float128) {
+            if (zc_ti_is_quad(c, src_ti_c)) {
                 int addr = lower_expr(c, arena, node->left);
                 c->expr.is_float = 0;
                 if (!cast_ti) return addr;

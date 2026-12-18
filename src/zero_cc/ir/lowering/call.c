@@ -379,10 +379,10 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 bool p_is128 = (ipt->tag == TYPE_INT128 || ipt->tag == TYPE_UINT128);
                 bool p_is_fp = (ipt->tag == TYPE_FLOAT || ipt->tag == TYPE_DOUBLE);
                 bool a_is_f128 = false;
-                if (zc_f128_active(c) && !ipt->is_float128) {
+                if (zc_f128_active(c) && !zc_zt_is_quad(c, ipt)) {
                     ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
                     TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
-                    a_is_f128 = qti && qti->is_float128;
+                    a_is_f128 = zc_ti_is_quad(c, qti);
                 }
                 int a_dec_w = 0, p_dec_w = 0;
                 TypeInfo *a_dec_ti = NULL;
@@ -436,7 +436,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)a_temp);
                     a_temp = hb;
                     c->expr.is_float = 0;
-                } else if (ipt->is_float128 && zc_f128_active(c)) {
+                } else if (zc_zt_is_quad(c, ipt)) {
                     /* __float128 param (quad model): the body
                      * reads the ADDRESS of a 16-byte object. The scalar chain below would cvtsi2sd the
                      * address; convert like the real call path (a no-op for an address-form argument). */
@@ -486,7 +486,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                  * not an FP value: body reads must not see the
                  * float flag. Same for _Decimal32 (GPR bits) and _Decimal128 (object address) params;
                  * _Decimal64 params ARE FP temps (raw bits). */
-                inlined_param_is_float[p_idx] = ((ipt->is_float128 && zc_f128_active(c)) ||
+                inlined_param_is_float[p_idx] = ((zc_zt_is_quad(c, ipt)) ||
                                                  (p_dec_w && p_dec_w != 64)) ? false : p_is_fp;
                 inlined_param_temps[p_idx++] = a_temp;
                 ZeroCCASTNode *an = zero_cc_ast_get(arena, a_ref);
@@ -588,7 +588,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                  * non-inlined case; dead code when every path returns a value. */
                 if ((callee_fn->return_type.tag == TYPE_FLOAT ||
                      callee_fn->return_type.tag == TYPE_DOUBLE) &&
-                    !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
+                    !(zc_zt_is_quad(c, &callee_fn->return_type)) &&
                     !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
                       zc_dec_width_zt(&callee_fn->return_type) != 64)) {
                     ir_emit_fmov(c, (uint32_t)inline_res_temp, (uint32_t)VREG_F0);
@@ -619,7 +619,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
 
                 c->expr.is_float = (callee_fn->return_type.tag == TYPE_FLOAT ||
                                          callee_fn->return_type.tag == TYPE_DOUBLE) &&
-                                        !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
+                                        !(zc_zt_is_quad(c, &callee_fn->return_type)) &&
                                         !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
                                           zc_dec_width_zt(&callee_fn->return_type) != 64);
                 /* Sprint 110: an inlined 128-bit return yields a
@@ -2662,7 +2662,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 eff_param_count = nf;
             }
-            bool builtin_x87_ret = false; /* __builtin_<fn>l: long double in ST0 */
+            bool builtin_x87_ret = false;
+            bool builtin_quad_ret = false; /* __builtin_<fn>l: long double in ST0 */
             /* Same for the long double aliases (sqrtl, floorl, powl, ...):
              * without a prototype the long double argument would be passed
              * as a double in xmm0 instead of 80-bit on the stack. */
@@ -2680,15 +2681,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 for (int li = 0; li < nl && li < IR_CALL_MAX_ARGS; li++) {
                     memset(&eff_params[li], 0, sizeof(eff_params[li]));
                     eff_params[li].tag = TYPE_DOUBLE;
-                    /* On AArch64 (AAPCS64) long double is IEEE double (8 bytes),
-                     * not 16-byte 80-bit extended like x86-64 SysV. */
                     if (!zc_long_double_is_double(c)) {
                         eff_params[li].size = 16;
                         eff_params[li].is_long_double = true;
                     }
                 }
                 eff_param_count = nl;
-                builtin_x87_ret = (nl > 0 && !zc_long_double_is_double(c));
+                builtin_x87_ret = (nl > 0 && c->tgt.isa == ISA_X86_64);
+                builtin_quad_ret = (nl > 0 && zc_long_double_is_binary128(c));
             }
             int gp_regs_avail = BE(c)->conv->int_arg_reg_count;
             int fp_regs_avail = BE(c)->conv->fp_arg_reg_count;
@@ -2853,10 +2853,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 bool arg_is_f128 = false; /* quad-model __float128 arg: address-form, 2 FP slots */
                 if (!callee_is_ms_abi && !(callee_fn && callee_fn->is_nested) && zc_f128_active(c)) {
                     if (eff_param_count > 0 && param_idx < eff_param_count) {
-                        arg_is_f128 = eff_params[param_idx].is_float128;
+                        arg_is_f128 = zc_zt_is_quad(c, &eff_params[param_idx]);
                     } else {
                         TypeInfo *qati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        arg_is_f128 = qati && qati->is_float128;
+                        arg_is_f128 = zc_ti_is_quad(c, qati);
                     }
                 }
                 int arg_dec_width = 0; /* decimal parameter width, if any */
@@ -2877,7 +2877,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (eff_param_count > 0 && param_idx < eff_param_count) {
                     const ZeroCCType *pt = &eff_params[param_idx];
                     bool param_is_fp = (pt->tag == TYPE_FLOAT || pt->tag == TYPE_DOUBLE);
-                    bool arg_is_wide_fp_local = pt->is_float128; /* __float128 takes 2 FP slots */
+                    bool arg_is_wide_fp_local = pt->is_float128 || (zc_long_double_is_binary128(c) && pt->is_long_double); /* __float128 takes 2 FP slots */
                     arg_is_long_double = pt->is_long_double;
                     /* Sprint 115m: a NON-variadic `float` parameter must be
                      * marshalled as a real 32-bit float in the low half of
@@ -2891,7 +2891,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     bool arg_src_is_f128 = false;
                     if (zc_f128_active(c)) {
                         TypeInfo *sati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        arg_src_is_f128 = sati && sati->is_float128;
+                        arg_src_is_f128 = zc_ti_is_quad(c, sati);
                     }
                     int arg_src_dec_width = 0;
                     if (zc_dec_active(c)) {
@@ -3678,8 +3678,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return hres;
             }
 
-            if (call_ret_type.is_float128 &&
-                c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi &&
+            if ((zc_zt_is_quad(c, &call_ret_type) || builtin_quad_ret) &&
+                !callee_is_ms_abi &&
                 !(callee_fn && callee_fn->is_nested)) {
                 /* __float128 / _Float128 / _Float64x return (x86-64, gcc
                  * xmm ABI): the whole 16-byte value arrives in xmm0

@@ -660,7 +660,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
              * double cannot hold the value, so intern the binary128
              * pattern the lexer computed into the token. */
             if (((tok->int_suffix & 32) && !(tok->int_suffix & 1)) ||
-                (tok->int_suffix & 128)) {
+                (tok->int_suffix & 128) || (tok->int_suffix & 2)) {
                 uint64_t qlo = tok->quad_lo, qhi = tok->quad_hi;
                 {
                     uint32_t found = 0;

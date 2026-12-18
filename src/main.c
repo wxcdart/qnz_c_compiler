@@ -133,9 +133,12 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
 
-        /* AAPCS64: long double is IEEE double (8 bytes), same as double. */
+        /* AAPCS64 (Linux): long double is IEEE binary128 (16 bytes). */
         defines.defs[defines.count].name = strdup("__SIZEOF_LONG_DOUBLE__");
-        defines.defs[defines.count].value = strdup("8");
+        defines.defs[defines.count].value = strdup("16");
+        defines.undef[defines.count++] = 0;
+        defines.defs[defines.count].name = strdup("__LDBL_MANT_DIG__");
+        defines.defs[defines.count].value = strdup("113");
         defines.undef[defines.count++] = 0;
     } else if (target_isa == ISA_AARCH32) {
         add_ilp32_defines(&defines);

@@ -108,7 +108,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
         }
         /* A __float128 member (quad model) is an address-form value,
          * like a complex member. */
-        if (member_ti && member_ti->is_float128 && zc_f128_active(c)) {
+        if (member_ti && zc_ti_is_quad(c, member_ti)) {
             int q_addr = zero_cc_lower_lvalue_addr(c, arena, ref);
             if (q_addr != TEMP_NONE) {
                 c->expr.is_float = 0;

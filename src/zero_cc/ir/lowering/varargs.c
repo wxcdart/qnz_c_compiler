@@ -803,7 +803,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * below (one FP stream slot per register; the overflow area is
          * 16-byte aligned). The result is the ADDRESS of the value,
          * which is exactly the address form quad consumers expect. */
-        if (t_t && (t_t->is_float128 || (t_t->is_decimal && t_t->dec_width == 128)) &&
+        if (t_t && (zc_ti_is_quad(c, t_t) || (t_t->is_decimal && t_t->dec_width == 128)) &&
             zc_f128_active(c) &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
             !(c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&

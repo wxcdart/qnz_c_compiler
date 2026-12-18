@@ -810,7 +810,7 @@ int zc_quad_bits_from_token(const ZeroCCToken *t, uint64_t *lo_out, uint64_t *hi
     if (!t) return 0;
     if (t->type == TK_FLOAT) {
         uint8_t suf = t->int_suffix;
-        if (((suf & 32) && !(suf & 1)) || (suf & 128)) {
+        if (((suf & 32) && !(suf & 1)) || (suf & 128) || (suf & 2)) {
             *lo_out = t->quad_lo;
             *hi_out = t->quad_hi;
         } else {
@@ -940,7 +940,7 @@ static double zc_qv_half_bits_to_double(uint16_t h) {
  * a scalar constant folder cannot produce (pointers, __int128,
  * aggregates). */
 static int zc_qv_cast(const ZeroCCType *t, zc_qval *v) {
-    if (t->is_float128) {
+    if (t->is_float128 || t->is_long_double) {
         uint64_t lo, hi;
         zc_qv_to_quad(v, &lo, &hi);
         v->kind = ZC_QV_QUAD; v->lo = lo; v->hi = hi;
@@ -1134,7 +1134,7 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
         const ZeroCCToken *t = &c->lex.tokens[c->lex.token_pos];
         uint8_t suf = t->int_suffix;
         if (suf & 8) { c->lex.token_pos = save; return 0; } /* imaginary */
-        if (((suf & 32) && !(suf & 1)) || (suf & 128)) {
+        if (((suf & 32) && !(suf & 1)) || (suf & 128) || (zc_long_double_is_binary128(c) && (suf & 2))) {
             v.kind = ZC_QV_QUAD; v.lo = t->quad_lo; v.hi = t->quad_hi;
         } else if ((suf & 1) && !(suf & 64)) {
             v.kind = ZC_QV_FLOAT; v.f = (float)t->float_val;
@@ -1169,7 +1169,7 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
             }
         } else {
             ZeroCCGlobalVar *gv = find_global_var(c, nm);
-            if (gv && gv->type.is_float128 && gv->size >= 16 &&
+            if (gv && zc_zt_is_quad(c, &gv->type) && gv->size >= 16 &&
                 gv->data_offset + 16 <= c->out.data_section.length) {
                 /* Earlier __float128 global: read its emitted bits. */
                 const uint8_t *p = (const uint8_t *)c->out.data_section.data + gv->data_offset;
@@ -1631,7 +1631,7 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
                     v.dec = zc_df_decode128(bits);
                 }
                 c->lex.token_pos++;
-            } else if (gv && gv->type.is_float128 && gv->size >= 16 &&
+            } else if (gv && zc_zt_is_quad(c, &gv->type) && gv->size >= 16 &&
                        gv->data_offset + 16 <= c->out.data_section.length) {
                 const uint8_t *p = (const uint8_t *)c->out.data_section.data + gv->data_offset;
                 uint64_t lo = 0, hi = 0;
@@ -2849,7 +2849,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         buf[eo + i] = (uint8_t)(w64 >> (8 * (i & 7)));
                     }
                 }
-            } else if (is_f && tgt.val_type.is_float128 && c->tgt.isa == ISA_X86_64 && tgt.is_scalar) {
+            } else if (is_f && zc_zt_is_quad(c, &tgt.val_type) && tgt.is_scalar) {
                 /* __float128 leaf (quad model): the full 16-byte
                  * binary128 pattern from the typed constant folder
                  * (literals and arithmetic alike); shapes the folder
@@ -3182,7 +3182,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 }
                 return true;
             }
-            if (sym->type.is_float128 && c->tgt.isa == ISA_X86_64) {
+            if (zc_zt_is_quad(c, &sym->type)) {
                 /* __float128 static local (quad model): a plain signed
                  * literal takes its exact binary128 pattern here (the
                  * sign was consumed above and arrives as `neg`); an
@@ -3660,7 +3660,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 return true;
             }
         }
-        if (sym->type.is_float128 && c->tgt.isa == ISA_X86_64) {
+        if (zc_zt_is_quad(c, &sym->type)) {
             /* __float128 static local (quad model): exact binary128
              * pattern from the typed constant folder (literals and
              * arithmetic alike); shapes the folder rejects keep the

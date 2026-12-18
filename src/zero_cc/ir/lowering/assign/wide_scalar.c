@@ -310,9 +310,9 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             TypeInfo *lhs_ti_q = ast_node_get_typeinfo(c, left_node);
             ZeroCCSym *lhs_sym_q = (left_node->tag == NODE_IDENT) ? zero_cc_find_local(c, left_node->s.str) : NULL;
             ZeroCCGlobalVar *lhs_gv_q = (left_node->tag == NODE_IDENT && left_node->s.str) ? find_global_var(c, left_node->s.str) : NULL;
-            bool lhs_is_q = (lhs_ti_q && lhs_ti_q->is_float128) ||
-                            (lhs_sym_q && lhs_sym_q->type.is_float128) ||
-                            (lhs_gv_q && lhs_gv_q->type.is_float128);
+            bool lhs_is_q = zc_ti_is_quad(c, lhs_ti_q) ||
+                            (lhs_sym_q && zc_zt_is_quad(c, &lhs_sym_q->type)) ||
+                            (lhs_gv_q && zc_zt_is_quad(c, &lhs_gv_q->type));
             if (lhs_is_q) {
                 uint32_t cop_q = 0;
                 if (is_compound) {
@@ -356,13 +356,13 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             ZeroCCASTNode *rhs_nq = zero_cc_ast_get(arena, node->right);
             TypeInfo *rhs_ti_q = rhs_nq ? ast_node_get_typeinfo(c, rhs_nq) : NULL;
             TypeInfo *lhs_ti_s = ast_node_get_typeinfo(c, left_node);
-            bool lhs_scalar = lhs_ti_s && !lhs_ti_s->is_float128 &&
+            bool lhs_scalar = lhs_ti_s && !zc_ti_is_quad(c, lhs_ti_s) &&
                 !lhs_ti_s->is_half && !lhs_ti_s->is_bf16 &&
                 (lhs_ti_s->kind == TYPE_KIND_BOOL || lhs_ti_s->kind == TYPE_KIND_CHAR ||
                  lhs_ti_s->kind == TYPE_KIND_SHORT || lhs_ti_s->kind == TYPE_KIND_INT ||
                  lhs_ti_s->kind == TYPE_KIND_LONG || lhs_ti_s->kind == TYPE_KIND_ENUM ||
                  lhs_ti_s->kind == TYPE_KIND_FLOAT || lhs_ti_s->kind == TYPE_KIND_DOUBLE);
-            if (rhs_ti_q && rhs_ti_q->is_float128 && lhs_scalar) {
+            if (zc_ti_is_quad(c, rhs_ti_q) && lhs_scalar) {
                 uint32_t cop_q = 0;
                 if (is_compound) {
                     cop_q = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :

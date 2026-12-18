@@ -85,7 +85,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 c->expr.is_float = 0;
                 return temp;
             }
-            if (sym->type.is_float128 && zc_f128_active(c)) {
+            if (zc_zt_is_quad(c, &sym->type)) {
                 /* __float128 (quad model): address-form value (the
                  * 16-byte object in its frame slot) - consumers read
                  * the halves from this address. */
@@ -229,7 +229,7 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
 
                 int addr_temp = zc_alloc_temp(c);
                 ir_emit_global_addr(c, addr_temp, gv);
-                if (gv->type.is_float128 && zc_f128_active(c)) {
+                if (zc_zt_is_quad(c, &gv->type)) {
                     /* __float128 global (quad model): address-form
                      * value - consumers read the halves from the
                      * object's address. */

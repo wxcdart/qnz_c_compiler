@@ -51,7 +51,7 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     const char *sfx = fn159 + (is_signaling ? 14 : 13);
                     TypeInfo *rti = ast_node_get_typeinfo(c, node);
                     if (zc_f128_active(c) &&
-                        ((rti && rti->is_float128) || strcmp(sfx, "f128") == 0)) {
+                        (zc_ti_is_quad(c, rti) || strcmp(sfx, "f128") == 0)) {
                         uint64_t hi = !is_nan ? 0x7FFF000000000000ULL
                                     : is_signaling ? 0x7FFF400000000000ULL
                                                    : 0x7FFF800000000000ULL;
@@ -179,7 +179,7 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
              strcmp(callee->s.str, "__builtin_huge_valf128") == 0 ||
              strcmp(callee->s.str, "__builtin_huge_vall") == 0)) {
             TypeInfo *rti = ast_node_get_typeinfo(c, node);
-            if (rti && rti->is_float128 && zc_f128_active(c)) {
+            if (zc_ti_is_quad(c, rti)) {
                 int qa = zc_emit_f128_const(c, 0, 0x7FFF000000000000ULL);
                 c->expr.is_float = 0;
                 *out_temp = qa;

@@ -471,7 +471,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     continue;
                 }
                 if (zc_f128_active(c) &&
-                    zc_type_offset_is_float128(&sym->type, abs_off)) {
+                    zc_type_offset_is_float128(c, &sym->type, abs_off)) {
                     /* __float128 element (quad model): the ABS size
                      * code caps at 8, so a quad member arrives here
                      * as an 8-byte "double" element; convert the
@@ -782,7 +782,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             if (elem_size == 2 && zc_type_offset_is_bf16(&sym->type, elem_offset))
                 val_temp = zc_bf16_init_bits(c, val_temp);
             bool elem_is_f128 = elem_size == 16 && zc_f128_active(c) &&
-                                zc_type_offset_is_float128(&sym->type, elem_offset);
+                                zc_type_offset_is_float128(c, &sym->type, elem_offset);
             int elem_dec_w = zc_dec_active(c)
                 ? zc_type_offset_decimal_width(&sym->type, elem_offset) : 0;
             bool elem_is_d128 = elem_dec_w == 128;

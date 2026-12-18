@@ -566,6 +566,11 @@ static void aarch64_emit_param_save_int_asm(ZeroCCCompiler *c, int reg_idx, int3
 static void aarch64_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t offset, int is_single, FILE *out) {
     if (reg_idx < 0 || reg_idx >= 8) return;
     int32_t disp = zero_cc_frame_disp(c, -offset);
+    if (is_single == 2) {
+        /* 128-bit vector / binary128 parameter: save all 16 bytes from qN. */
+        aarch64_emit_vstore_asm(c, reg_idx, zero_cc_frame_base_reg(c), disp, out);
+        return;
+    }
     if (is_single == 5 || is_single) {
         /* _Float16 (low 16 bits) / float (Sprint 115m raw low-32: the
          * incoming register's low bits ARE the ABI pattern, no fcvt).

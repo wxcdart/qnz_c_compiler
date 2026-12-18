@@ -54,10 +54,20 @@ void aarch64_emit_private_vec_asm(ZeroCCCompiler *c, const Instr *instr, int dst
 void aarch64_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
     const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
-    if (offset != 0) {
+    if (offset == 0) {
+        fprintf(out, "\tldr\tq%s, [%s]\n", dst_name + 1, base_name);
+    } else if ((offset >= -256 && offset <= 255) ||
+               (offset >= 0 && offset <= 65520 && (offset % 16) == 0)) {
         fprintf(out, "\tldr\tq%s, [%s, #%d]\n", dst_name + 1, base_name, offset);
     } else {
-        fprintf(out, "\tldr\tq%s, [%s]\n", dst_name + 1, base_name);
+        int32_t abs_off = (offset < 0) ? -offset : offset;
+        if (abs_off <= 4095) {
+            fprintf(out, "\t%s\tx16, %s, #%d\n", (offset < 0) ? "sub" : "add", base_name, (int)abs_off);
+        } else {
+            fprintf(out, "\tmov\tx16, #0x%X\n", (unsigned int)abs_off);
+            fprintf(out, "\t%s\tx16, %s, x16\n", (offset < 0) ? "sub" : "add", base_name);
+        }
+        fprintf(out, "\tldr\tq%s, [x16]\n", dst_name + 1);
     }
 }
 
@@ -65,10 +75,20 @@ void aarch64_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset
 void aarch64_emit_vstore_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
     const char *src_name = BE(c)->core.get_vec_reg_name(src);
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
-    if (offset != 0) {
+    if (offset == 0) {
+        fprintf(out, "\tstr\tq%s, [%s]\n", src_name + 1, base_name);
+    } else if ((offset >= -256 && offset <= 255) ||
+               (offset >= 0 && offset <= 65520 && (offset % 16) == 0)) {
         fprintf(out, "\tstr\tq%s, [%s, #%d]\n", src_name + 1, base_name, offset);
     } else {
-        fprintf(out, "\tstr\tq%s, [%s]\n", src_name + 1, base_name);
+        int32_t abs_off = (offset < 0) ? -offset : offset;
+        if (abs_off <= 4095) {
+            fprintf(out, "\t%s\tx16, %s, #%d\n", (offset < 0) ? "sub" : "add", base_name, (int)abs_off);
+        } else {
+            fprintf(out, "\tmov\tx16, #0x%X\n", (unsigned int)abs_off);
+            fprintf(out, "\t%s\tx16, %s, x16\n", (offset < 0) ? "sub" : "add", base_name);
+        }
+        fprintf(out, "\tstr\tq%s, [x16]\n", src_name + 1);
     }
 }
 

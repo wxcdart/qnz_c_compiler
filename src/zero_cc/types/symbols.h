@@ -620,12 +620,25 @@ static inline bool zc_target_is_32bit(const ZeroCCCompiler *c) {
 extern bool zc_reject_complex_ll32(ZeroCCCompiler *c, const ZeroCCType *t);
 extern bool zc_reject_wide_complex_op32(ZeroCCCompiler *c, bool elem_is_fp, size_t elem_size);
 
-/* Sprint 444: AAPCS (32-bit Arm) and AAPCS64 (64-bit Arm) map long double to
- * IEEE double: an 8-byte, 8-aligned object that is the same type as double.
- * x86-64 keeps the 16-byte 80-bit extended object; RISC-V keeps 16-byte
- * quad precision. */
+/* Sprint 444: AAPCS (32-bit Arm) maps long double to IEEE double: an 8-byte,
+ * 8-aligned object that is the same type as double.  x86-64 keeps 16-byte
+ * 80-bit extended; AArch64 (AAPCS64 Linux) and RISC-V use 16-byte IEEE
+ * binary128. */
 static inline bool zc_long_double_is_double(const ZeroCCCompiler *c) {
-    return c && (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_AARCH64);
+    return c && c->tgt.isa == ISA_AARCH32;
+}
+
+static inline bool zc_long_double_is_binary128(const ZeroCCCompiler *c) {
+    return c && c->tgt.isa == ISA_AARCH64;
+}
+
+static inline bool zc_f128_active(const ZeroCCCompiler *c) {
+    return c && (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64);
+}
+
+static inline bool zc_zt_is_quad(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    return t && !t->is_complex && t->tag == TYPE_DOUBLE && zc_f128_active(c) &&
+           (t->is_float128 || (zc_long_double_is_binary128(c) && t->is_long_double));
 }
 
 /* Sprint 452: plain-char signedness is per-ABI (unsigned on

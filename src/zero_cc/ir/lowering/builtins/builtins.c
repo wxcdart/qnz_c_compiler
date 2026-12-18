@@ -172,7 +172,7 @@ bool zc_arg_is_f128(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (!zc_f128_active(c) || ref == AST_NULL) return false;
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     TypeInfo *ti = n ? ast_node_get_typeinfo(c, n) : NULL;
-    return ti && ti->is_float128;
+    return zc_ti_is_quad(c, ti);
 }
 
 bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,

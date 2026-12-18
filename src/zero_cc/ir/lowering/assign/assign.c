@@ -215,7 +215,7 @@ int lower_half_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * address-form object is not an integer source). */
         ZeroCCASTNode *rnq = zero_cc_ast_get(arena, node->right);
         TypeInfo *rtiq = rnq ? ast_node_get_typeinfo(c, rnq) : NULL;
-        if (rtiq && rtiq->is_float128) {
+        if (zc_ti_is_quad(c, rtiq)) {
             rv = zc_emit_f128_to_double(c, rv);
             c->expr.is_float = 1;
         }
@@ -279,7 +279,7 @@ int lower_bf16_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * address-form object is not an integer source). */
         ZeroCCASTNode *rnq = zero_cc_ast_get(arena, node->right);
         TypeInfo *rtiq = rnq ? ast_node_get_typeinfo(c, rnq) : NULL;
-        if (rtiq && rtiq->is_float128) {
+        if (zc_ti_is_quad(c, rtiq)) {
             rv = zc_emit_f128_to_double(c, rv);
             c->expr.is_float = 1;
         }

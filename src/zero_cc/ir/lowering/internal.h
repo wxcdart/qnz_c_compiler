@@ -495,14 +495,14 @@ void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
                          int half_kind);
 
 /* __float128 quad model (x86-64 only): a __float128 / _Float128 /
- * _Float64x rvalue is an ADDRESS-FORM 16-byte object holding true IEEE
- * binary128 bits (the _Complex/large-struct flow), and every operation
- * lowers to a libgcc-convention helper call against zero_rt's
- * soft_quad (__addtf3 & family: values travel in FP register pairs).
- * Other targets keep the historical double model (an 8-byte double in
- * the low half of a 16-byte object). Defined in lowering/expr.c. */
-static inline bool zc_f128_active(ZeroCCCompiler *c) {
-    return c && c->tgt.isa == ISA_X86_64;
+/* __float128 / AArch64 long double quad model: a binary128 rvalue is an
+ * ADDRESS-FORM 16-byte object holding true IEEE binary128 bits (the
+ * _Complex/large-struct flow), and every operation lowers to a libgcc-convention
+ * helper call against zero_rt's soft_quad (__addtf3 & family).
+ * Other targets keep the historical double model. */
+static inline bool zc_ti_is_quad(const ZeroCCCompiler *c, const TypeInfo *ti) {
+    return ti && ti->kind != TYPE_KIND_COMPLEX && zc_f128_active(c) &&
+           (ti->is_float128 || (zc_long_double_is_binary128(c) && ti->is_long_double));
 }
 /* Address of a fresh 16-byte frame object holding the constant. */
 int zc_emit_f128_const(ZeroCCCompiler *c, uint64_t lo, uint64_t hi);

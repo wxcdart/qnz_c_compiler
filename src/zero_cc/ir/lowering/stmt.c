@@ -260,12 +260,16 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
         }
 
         size_t before_count = ir_get_count(c);
+        uint64_t before_inlines = c->lowering.inlining.inline_count;
         uint32_t val_temp = lower_expr(c, arena, call_ref);
         size_t after_count = ir_get_count(c);
 
-        /* Mark the outermost OP_CALL as sibling tail call (search backward) */
+        /* Mark the outermost OP_CALL as sibling tail call (search backward),
+         * but NEVER when lower_expr inlined the call (an internal call inside
+         * the inlined body would be hijacked into a sibling jmp). */
         bool found = false;
-        for (size_t i = after_count; i > before_count; i--) {
+        if (c->lowering.inlining.inline_count == before_inlines) {
+            for (size_t i = after_count; i > before_count; i--) {
             Instr *ins = (Instr*)&ir_get_buffer(c)[i - 1];
             if (ins->op == OP_CALL) {
                 ins->alias_group |= ZC_CALL_FLAG_SIBLING;
@@ -285,6 +289,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
                 found = true;
                 break;
             }
+        }
         }
         if (!found) {
             /* Call was inlined! Emit the return of the inlined result */
@@ -601,6 +606,19 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             }
             if ((BE(c)->isa == ISA_RISCV64 || BE(c)->isa == ISA_RISCV32) && cb[0] == 'x' && atoi(cb + 1) == r) {
                 pool = r; break;
+            }
+            if (BE(c)->isa == ISA_X86_64 && hw_n) {
+                if (cb[0] == 'e' && hw_n[0] == 'r' && strcmp(cb + 1, hw_n + 1) == 0) {
+                    pool = r; break;
+                }
+                if (cb[0] == 'r' && hw_n[0] == 'r') {
+                    size_t hlen = strlen(hw_n);
+                    if (strncmp(cb, hw_n, hlen) == 0 &&
+                        (cb[hlen] == 'd' || cb[hlen] == 'w' || cb[hlen] == 'b') &&
+                        cb[hlen + 1] == '\0') {
+                        pool = r; break;
+                    }
+                }
             }
         }
         if (pool < 0) {
@@ -1309,7 +1327,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 result_is128 = 0;
             }
         }
-        if (zc_f128_active(c) && sym && !sym->type.is_float128 &&
+        if (zc_f128_active(c) && sym && !zc_zt_is_quad(c, &sym->type) &&
             !zero_cc_type_is_complex(&sym->type) && node->left != AST_NULL) {
             /* Quad source, non-quad local: convert the address-form
              * object to the declared type's value form before the
@@ -1317,7 +1335,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
              * the object's address as the value). */
             ZeroCCASTNode *init_nq = zero_cc_ast_get(arena, node->left);
             TypeInfo *init_tiq = init_nq ? ast_node_get_typeinfo(c, init_nq) : NULL;
-            if (init_tiq && init_tiq->is_float128) {
+            if (zc_ti_is_quad(c, init_tiq)) {
                 result_temp = zc_f128_convert_from_zt(c, result_temp, &sym->type);
                 result_is128 = 0;
             }
@@ -1479,7 +1497,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 c->expr.is_float = 0;
                 return;
             }
-            if (sym->type.is_float128 && zc_f128_active(c)) {
+            if (zc_zt_is_quad(c, &sym->type)) {
                 /* __float128 scalar initializer (quad model): convert
                  * the initializer to an address-form quad object and
                  * copy its 16 bytes into the local's slot. */
@@ -1901,13 +1919,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
             }
             if (zc_f128_active(c) && res != TEMP_NONE &&
-                !c->lowering.inlining.return_type.is_float128) {
+                !zc_zt_is_quad(c, &c->lowering.inlining.return_type)) {
                 /* Quad source, non-quad inlined return type: convert
                  * before the half/bf16/int handling below (which would
                  * read the object's address as the value). */
                 ZeroCCASTNode *req = zero_cc_ast_get(arena, node->left);
                 TypeInfo *req_ti = req ? ast_node_get_typeinfo(c, req) : NULL;
-                if (req_ti && req_ti->is_float128) {
+                if (zc_ti_is_quad(c, req_ti)) {
                     res = zc_f128_convert_from_zt(c, res, &c->lowering.inlining.return_type);
                     c->expr.half_value_temp = TEMP_NONE;
                 }
@@ -1978,8 +1996,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * of its 16-byte object (res already holds it); it moves
                  * with a plain integer move, never an FMOV, and takes no
                  * int extension. */
-                bool retf128 = (c->lowering.inlining.return_type.is_float128 &&
-                                zc_f128_active(c));
+                bool retf128 = zc_zt_is_quad(c, &c->lowering.inlining.return_type);
                 /* Decimal returns: _Decimal64 moves by FMOV (raw bits
                  * in an FP temp); _Decimal32 (GPR bits) and _Decimal128
                  * (object address) move by integer move and take no
@@ -2682,13 +2699,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         int result_temp = lower_expr(c, arena, node->left);
         ZeroCCFunction *cur_fn = zero_cc_get_current_fn(c);
         TypeInfo *ret_expr_ti = ast_node_get_typeinfo(c, ret_expr);
-        if (zc_f128_active(c) && cur_fn && cur_fn->return_type.is_float128) {
+        if (cur_fn && zc_zt_is_quad(c, &cur_fn->return_type)) {
             /* __float128 return (quad model): the whole 16-byte value
              * rides in xmm0 alone (SSE+SSEUP, gcc's System V ABI). An
              * address-form result loads directly; a scalar result
              * converts through the tf helpers first. */
             int qaddr;
-            if (ret_expr_ti && ret_expr_ti->is_float128) {
+            if (zc_ti_is_quad(c, ret_expr_ti)) {
                 qaddr = result_temp;
             } else if (c->expr.is_float) {
                 qaddr = (ret_expr_ti && ret_expr_ti->kind == TYPE_KIND_FLOAT)
@@ -2702,7 +2719,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             ir_emit_jmp(c, c->lowering.epilogue_label);
             return;
         }
-        if (zc_f128_active(c) && ret_expr_ti && ret_expr_ti->is_float128) {
+        if (zc_ti_is_quad(c, ret_expr_ti)) {
             /* Quad source, non-quad return type (the quad-return case
              * returned above): convert to the return type's value
              * form; the generic tail then moves it like any scalar
@@ -2990,7 +3007,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * the low 32 bits of xmm0 (the ABI float pattern). Valid
                  * in-place (final_float_temp == VREG_F0) too. */
                 ir_emit_cvttsd2ss(c, (uint32_t)VREG_F0, (uint32_t)final_float_temp);
-            } else if (fn_ret_type.is_float128) {
+            } else if (zc_zt_is_quad(c, &fn_ret_type)) {
                 /* __float128 / _Float128 / _Float64x return: 16 bytes in
                  * xmm0:xmm1 (VREG_F0:VREG_F1), matching gcc's System V ABI.
                  * Low 8 bytes (the double value model) in xmm0, high 8

@@ -110,21 +110,21 @@ bool zc_type_offset_is_float(const ZeroCCType *t, size_t off) {
 
 /* True when the scalar leaf at byte offset `off` of aggregate `t` is
  * __float128 (a 16-byte leaf under the quad model). */
-bool zc_type_offset_is_float128(const ZeroCCType *t, size_t off) {
+bool zc_type_offset_is_float128(const ZeroCCCompiler *c, const ZeroCCType *t, size_t off) {
     if (!t) return false;
-    if (t->is_float128 && t->size == 16) return true;
+    if ((t->is_float128 || (zc_long_double_is_binary128(c) && t->is_long_double)) && t->size == 16) return true;
     if (t->tag == TYPE_ARRAY && t->base) {
         size_t el_sz = t->base->size ? t->base->size : 4;
-        return zc_type_offset_is_float128(t->base, el_sz ? (off % el_sz) : 0);
+        return zc_type_offset_is_float128(c, t->base, el_sz ? (off % el_sz) : 0);
     }
     if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         for (size_t i = 0; i < t->member_count; i++) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
-                if (m->is_float128) return true;
-                if (m->tag == TYPE_ARRAY && m->base) return zc_type_offset_is_float128(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if (m->is_float128 || (zc_long_double_is_binary128(c) && m->is_long_double)) return true;
+                if (m->tag == TYPE_ARRAY && m->base) return zc_type_offset_is_float128(c, m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
                 if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
-                    return zc_type_offset_is_float128(m->base, off - m->offset);
+                    return zc_type_offset_is_float128(c, m->base, off - m->offset);
                 return false;
             }
         }
@@ -685,6 +685,7 @@ int zc_emit_f128_cmp_call(ZeroCCCompiler *c, const char *fn, int a_addr, int b_a
     zc_f128_note_call(c, slots, 2);
     int res = zc_alloc_temp(c);
     ir_emit_mov_reg(c, (uint32_t)res, VREG_0);
+    ir_emit_sext(c, res, 4);
     return res;
 }
 
@@ -832,7 +833,7 @@ int zc_emit_f128_from_int(ZeroCCCompiler *c, int int_temp, const TypeInfo *src_t
 }
 
 int zc_f128_convert_temp(ZeroCCCompiler *c, int t, const TypeInfo *ti) {
-    if (ti && ti->is_float128) {
+    if (zc_ti_is_quad(c, ti)) {
         c->expr.is_float = 0;
         return t;
     }
@@ -1299,7 +1300,7 @@ int zc_dec_from_value(ZeroCCCompiler *c, int t, const TypeInfo *src_ti, int widt
         return zc_dec_call_1d(c, zc_dec_width_fn(sw, width, buf, sizeof buf),
                               sw, t, width);
     }
-    if (src_ti && src_ti->is_float128 && zc_f128_active(c)) {
+    if (src_ti && zc_ti_is_quad(c, src_ti)) {
         /* Via the exact double value (a correctly-rounded quad ->
          * decimal conversion composes through double here; the direct
          * path is a follow-up). */
@@ -1351,7 +1352,7 @@ int zc_dec_to_value_ti(ZeroCCCompiler *c, int t, int width, const TypeInfo *dst_
         return zc_dec_call_1d(c, zc_dec_width_fn(width, dw, buf, sizeof buf),
                               width, t, dw);
     }
-    if (dst_ti->is_float128 && zc_f128_active(c)) {
+    if (zc_ti_is_quad(c, dst_ti)) {
         int d = zc_emit_dec_to_double(c, t, width);
         int r = zc_emit_f128_from_double(c, d);
         c->expr.is_float = 0;
@@ -1412,7 +1413,7 @@ int zc_dec_to_value_zt(ZeroCCCompiler *c, int t, int width, const ZeroCCType *ds
         return zc_dec_call_1d(c, zc_dec_width_fn(width, dw, buf, sizeof buf),
                               width, t, dw);
     }
-    if (dst_zt->is_float128 && zc_f128_active(c)) {
+    if (zc_zt_is_quad(c, dst_zt)) {
         int d = zc_emit_dec_to_double(c, t, width);
         int r = zc_emit_f128_from_double(c, d);
         c->expr.is_float = 0;
@@ -1527,7 +1528,7 @@ static inline uint8_t zc_tag_from_typeinfo(ZeroCCCompiler *c, const TypeInfo *ti
         case TYPE_KIND_DOUBLE:
             /* Under the quad model a __float128 rvalue is address-form
              * (a pointer to the 16-byte object), not an FP temp. */
-            if (ti->is_float128 && c && zc_f128_active(c)) return ZC_TAG_PTR;
+            if (zc_ti_is_quad(c, ti)) return ZC_TAG_PTR;
             /* A _Decimal128 rvalue is likewise address-form. */
             if (ti->is_decimal && ti->dec_width == 128 && c && zc_dec_active(c)) return ZC_TAG_PTR;
             return ZC_TAG_FLOAT(ti->is_float128 || ti->is_long_double

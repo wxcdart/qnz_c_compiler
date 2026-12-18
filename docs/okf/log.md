@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T00:18:42Z
+timestamp: 2026-12-18T13:20:33Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3474,3 +3474,7 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 758: separate AOT link/build failures from frontend dialect triage without changing the baseline.
 ## 2026-12-18 — Updated `frontend-and-types.md`
 - Sprint 753 _Complex _Float16 arithmetic part conversion
+- Sprint 712: XZ Utils 5.6.4 (-O0) and Zstandard 1.5.7 (-O0/-O1) smoke gates + 12 compiler/sysroot fixes
+
+## 2026-12-18 — Updated `ir-and-regalloc.md`
+- Sprint 713: AArch64 long double as bit-preserving scalar binary128 with q0-q7/stack boundary ABI

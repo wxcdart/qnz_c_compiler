@@ -211,7 +211,7 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
 static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr_ref) {
     TypeInfo *cond_ti = (expr_ref != AST_NULL) ? ast_node_get_typeinfo(c, zero_cc_ast_get(arena, expr_ref)) : NULL;
     int cond_temp = lower_expr(c, arena, expr_ref);
-    if (cond_ti && cond_ti->is_float128 && zc_f128_active(c)) {
+    if (zc_ti_is_quad(c, cond_ti)) {
         /* __float128 condition (quad model): the lowered value is an
          * address-form object; truth is the exact nonzero test. */
         int b = zc_emit_f128_to_bool(c, cond_temp);

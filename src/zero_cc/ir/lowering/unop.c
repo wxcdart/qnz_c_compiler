@@ -38,7 +38,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         return res;
                     }
                 }
-                if (hti && hti->is_float128 && zc_f128_active(c)) {
+                if (zc_ti_is_quad(c, hti)) {
                     /* __float128 ++/-- (quad model): helper-call binop of
                      * the object with 1.0, copied back into the lvalue.
                      * Postfix returns a copy of the old value; prefix
@@ -837,7 +837,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         if (zc_f128_active(c) &&
             (node->aux.op == TK_MINUS || node->aux.op == TK_PLUS || node->aux.op == TK_BANG)) {
             TypeInfo *qo_ti = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, node->left));
-            if (qo_ti && qo_ti->is_float128) {
+            if (zc_ti_is_quad(c, qo_ti)) {
                 if (node->aux.op == TK_BANG) {
                     int b = zc_emit_f128_to_bool(c, operand_temp);
                     int one = zc_alloc_temp(c);
@@ -947,7 +947,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     c->expr.is_float = 0;
                     return operand_temp;
                 }
-                if (ti && ti->is_float128 && zc_f128_active(c)) {
+                if (zc_ti_is_quad(c, ti)) {
                     /* Dereference of a pointer-to-quad (quad model): the
                      * value is address-form - the pointer itself. */
                     c->expr.is_float = 0;

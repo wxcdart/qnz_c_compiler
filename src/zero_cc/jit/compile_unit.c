@@ -1960,7 +1960,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             for (size_t i = elem_size; i < size; i++) {
                                 zero_cc_emit_u8(&c->out.data_section, 0);
                             }
-                        } else if (gtype.is_float128 && c->tgt.isa == ISA_X86_64) {
+                        } else if (zc_zt_is_quad(c, &gtype)) {
                             /* __float128 global (quad model): emit the
                              * exact binary128 pattern from the typed
                              * constant folder (literals and arithmetic

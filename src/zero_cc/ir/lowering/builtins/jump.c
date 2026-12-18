@@ -295,7 +295,12 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             c->expr.is_64 = 0;
             if (is_elem_fp) {
                 res = zc_cx_load_fp_part(c, la, esz, elem_half);
-                c->expr.is_float = 1;
+                if (zc_long_double_is_binary128(c) && esz == 16) {
+                    res = zc_emit_f128_from_double(c, res);
+                    c->expr.is_float = 0;
+                } else {
+                    c->expr.is_float = 1;
+                }
             } else {
                 bool is_u = el_ti ? type_is_unsigned(el_ti) :
                             (el_zt ? zero_cc_type_is_unsigned(el_zt) : false);
