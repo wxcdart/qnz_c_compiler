@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 690: compress the development plan and update the roadmap through Sprint 689. Move detailed Stream 7 and release-readiness criteria into the OKF bundle. No compiler or gate changes.
+
 - Sprint 689: tighten the nine x86-64 `-O2` runperf CI text ceilings to the measured current output (7,492 to 6,457 bytes total). Keep the Sprint 467 recovery baseline and checksum gate unchanged.
 
 - Sprint 688: refresh the README, OKF verification and benchmark records, and the development plan through Sprint 687. Move the old dependency graph snapshot beside its retired tooling. No compiler or build changes.

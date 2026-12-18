@@ -4,7 +4,7 @@ title: ZeroCC Knowledge Graph (OKF Bundle)
 description: Root navigator and knowledge graph entry point for AI coding agents working on ZeroCC, a multi-ISA C99/C11 compiler targeting x86-64, AArch64, and RISC-V.
 resource: okf/index
 tags: [zerocc, compiler, index, navigation, okf]
-timestamp: 2026-12-18T00:00:25Z
+timestamp: 2026-12-18T00:10:12Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -83,6 +83,9 @@ Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural 
 ---
 
 ## 5. Design Notes & Planned Work
+
+- **[Hermetic Toolchain & Release Roadmap](./hermetic-toolchain-roadmap.md)**
+  - Stream 7 task map, opt-in Alpha/Beta criteria, and the separate scorecard for replacing installed GCC.
 
 - **[Target-Side Sanitizer (`zero_san`) — Design & Roadmap](./sanitizer-roadmap.md)**
   - Analysis & phased roadmap for an *optional, parked* target-side safety feature: codegen-first UBSan-lite **signed-integer-overflow** checks (`OP_OVF_TRAP`, both x86-64 emitters), the traced clean-value / REX.W soundness invariants, the `zero_san/` + `src/zero_cc/san/` layout, runtime-follows-link-mode trap targets, and why bounds / leaks / ASan / LSan are scoped out.

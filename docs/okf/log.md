@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T00:06:05Z
+timestamp: 2026-12-18T00:10:12Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -13,6 +13,10 @@ status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-17: Sprint 690 compress the development roadmap
+
+Separate the active claim, completed work and unpicked options. Move Stream 7 task IDs and the release/default criteria into an indexed OKF page, and flag the scorecard evidence gap without changing the gate.
 
 ## 2026-12-17: Sprint 689 ratchet the x86 runperf text ceilings
 

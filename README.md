@@ -328,7 +328,7 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 ## Future Roadmap
 
-Tracked in [`docs/ZEROCC_Development_Plan.md`](docs/ZEROCC_Development_Plan.md): tail-call refinements, SROA, extended `zmm16–zmm31` register allocation, `<arm_neon.h>`/RVV intrinsic parity and the remaining SVE builtins, and the standalone GPU compiler repository (`zero_gpu`, PTX & SPIR-V).
+See the [development plan](docs/ZEROCC_Development_Plan.md) for active claims and unpicked roadmap options, and the [toolchain roadmap](docs/okf/hermetic-toolchain-roadmap.md) for release criteria.
 
 ## Self-Hosting
 
