@@ -8,10 +8,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 693 | Develop lead | RISC-V FP mixed-width vectorization behind explicit Zvfhmin opt-in (-mzvfhmin / -march +zvfhmin): scalable+fixed f32<->f64 widen/narrow raw+text twins; plain V stays refused, SVE scalable FP mix stays refused, RV32 refused. | `3deaaa2f` | Implementing | Next free after 692 |
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Implementing | After 695; preserve 693 |
-| Fix | 698 | Instinct parser lane | Fix sizeof postfix operand parsing (grouped array and call result indexing); GCC-backed tests. | `16e54d9b` | Validating | Before resuming 696; preserve 693 |
 
 <details>
-<summary>Landed history (71 rows)</summary>
+<summary>Landed history (72 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -87,5 +86,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Docs | 694 | Instinct docs lane | Refresh architecture map and gate wording; reflect landed 680 and active 693 in the plan. Markdown only. | `f87d2e1b` | Landed as `c9363bb7` | Docs lane after 692; preserve 693 |
 | Tools | 695 | Instinct verification lane | Fix scorecard R1 baseline summary and add focused regressions; no baseline or readiness policy changes. | `b2542deb` | Landed as `a0c31ed1` | After 694; preserve 693 |
 | Fix | 697 | Instinct verification lane | Prefer bundled musl pthread.h in sysroot mode; preserve freestanding headers and add no-toolchain fixture. | `76fd370e` | Landed as `5bec4154` | Before resuming 696; preserve 693 |
+| Fix | 698 | Instinct parser lane | Fix sizeof postfix operand parsing (grouped array and call result indexing); GCC-backed tests. | `16e54d9b` | Landed as `627f5fb2` | Before resuming 696; preserve 693 |
 
 </details>
