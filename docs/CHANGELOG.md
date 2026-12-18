@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 699: use bundled musl `dirent.h` and `signal.h` for `alphasort` and the `waitid`/`siginfo_t` boundary, keeping the virtual headers outside sysroot mode.
+
 - Sprint 698: parse postfix subscripts on grouped expressions and direct call results in `sizeof` operands. Fixed-size call and index operands remain unevaluated.
 
 - Sprint 697: prefer the bundled musl `pthread.h` in sysroot mode so POSIX attribute types and helper declarations match the linked libc. Preserve virtual pthread headers outside sysroot mode.

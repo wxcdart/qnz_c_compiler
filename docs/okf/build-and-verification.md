@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T00:57:39Z
+timestamp: 2026-12-18T01:09:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -740,6 +740,8 @@ Sprint 569: SIZ001 size baselines in `tools/verify/style_baseline.json` bumped (
 - Sprint 576: the hosted AArch64 NEON execution step uses a step-local cross GCC driver with static target libm. The freestanding archive alone does not provide the rounding and square-root libc functions the NEON fixtures reference.
 
 - Sprint 593: `make sysroot-aarch64` builds the separate AArch64 sysroot from vendored musl. Its `libzerort.a` carries ZeroCC's `soft_quad.c` and `complex.c` built with the producer's AAPCS64 binary128 `long double` ABI, not `libgcc.a`. Musl `libc.a` provides math; `libm.a` is an empty compatibility archive. `make test-release-neon` installs the native x86-64 tarball, verifies and unpacks the matching target companion, and passes it by `--sysroot`. CI and release use a clean container and require 12 NEON and four floating-`printf` runs. `make test-neon-qemu-gnu` remains the separate GNU cross-link interop check.
+
+- Sprint 699: relocated x86-64 `make test-sysroot` builds and runs its `alphasort` and `waitid`/`siginfo_t` fixture with the bundled musl headers at `-O0`/`-O2` and no consumer toolchain. The virtual headers are unchanged outside sysroot mode.
 
 - Sprint 697: `make test-sysroot` exercises `pthread_attr_t` and init/destroy against the relocated x86-64 musl sysroot at `-O0` and `-O2` without GCC, ld or as on PATH. The musl `pthread.h` now has the same sysroot include precedence as `math.h` and `errno.h`.
 

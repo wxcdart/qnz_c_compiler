@@ -117,15 +117,15 @@ def main():
                 check("hello_stdio: static executable, no interpreter",
                       "statically linked" in kind or "static-pie" in kind, kind)
 
-        # The installed musl header, not the virtual subset, must declare
-        # pthread_attr_t and pair it with the runtime that implements it.
-        for level in ("-O0", "-O2"):
-            exe = os.path.join(work, "pthread_attr" + level)
-            rc, o, e = sh([Z, "--bundled-sysroot", level, "-pthread",
-                          src("pthread_attr.c"), "-o", exe], env=env, cwd=work)
-            if rc == 0:
-                rc, o, e = sh([exe], env=env, cwd=work, timeout=30)
-            check(f"pthread_attr {level}: bundled musl compile/link/run", rc == 0, o + e)
+        # Pair each hosted header's declarations with the installed runtime.
+        for name, flags in (("pthread_attr", ["-pthread"]), ("posix_headers", [])):
+            for level in ("-O0", "-O2"):
+                exe = os.path.join(work, name + level)
+                rc, o, e = sh([Z, "--bundled-sysroot", level] + flags +
+                              [src(name + ".c"), "-o", exe], env=env, cwd=work)
+                if rc == 0:
+                    rc, o, e = sh([exe], env=env, cwd=work, timeout=30)
+                check(f"{name} {level}: bundled musl compile/link/run", rc == 0, o + e)
 
         # 3. header isolation
         rc, o, e = sh([Z, "--bundled-sysroot", src("glibc_only.c"), "-o", os.path.join(work, "g")],
