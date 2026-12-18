@@ -37,6 +37,9 @@ Read the current sparse `totals` schema; distinguish missing and invalid data fr
 ## 2026-12-17: Sprint 694 refresh the architecture map
 
 Document the shared C/ZIR backend, selected optimizer pipeline, shipped verifier and SIMD gates, and the 680/693 board distinction. No compiler, gate or workflow changes.
+## 2026-12-17: Sprint 693 RISC-V FP mixed-width vectorization (Zvfhmin opt-in)
+
+Float<->double widen/narrow loops vectorize on RV64 only behind `-mzvfhmin` / `-march=...+zvfhmin` (plain V, RV32 and SVE scalable FP mix stay refused). Scalable widen/narrow reuse `OP_RVV_VLE_WIDEN`/`OP_RVV_VSE_NARROW` with an esz=4 FP branch in both twins: ratio-preserving e64/m1 <-> e32/mf2 `vsetvli zero,zero` keeps vl, `vle32.v`/`vse32.v` through reserved v31, `vfwcvt.f.f.v`/`vfncvt.f.f.w`. `-march=` parsing is token-wise (the old substring `v` match enabled RVV for `rv64gc`). See `optimization-passes.md` and `isa-backends.md`.
 
 ## 2026-12-17: Sprint 692 refresh zero_rt
 

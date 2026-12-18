@@ -90,6 +90,7 @@ typedef struct {
     int has_sve2;           /* -msve2: enable ARM SVE2 */
     int no_sve_fallback_warn; /* -Wno-sve-fallback: silence the fixed-width SVE fallback warning */
     int has_rvv;            /* -mrvv: enable RISC-V Vector Extension (RVV 1.0) */
+    int has_zvfhmin;        /* -mzvfhmin: Zvfhmin FP widen/narrow converts (Sprint 693; alone = fixed-width, with -mrvv = scalable) */
     int is_pe;              /* --pe / -mpe / Windows PE32+ output */
     int is_macho;           /* --macho / -mmacho / macOS Mach-O 64-bit output */
     int is_fat;             /* --fat / --macho-fat / --universal: package Mach-O slices into universal binary (Sprint 270) */
@@ -499,6 +500,18 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-mno-rvv") == 0) {
             opts->has_rvv = 0;
+            opts->has_zvfhmin = 0;
+        }
+        else if (strcmp(arg, "-mzvfhmin") == 0) {
+            /* Sprint 693: like GCC, Zvfhmin does not imply V
+             * (__riscv_vector stays undefined for rv64gc_zvfhmin).
+             * Alone it enables the fixed-width convert twins; with
+             * -mrvv the scalable path. Plain V alone never enables
+             * the converts. */
+            opts->has_zvfhmin = 1;
+        }
+        else if (strcmp(arg, "-mno-zvfhmin") == 0) {
+            opts->has_zvfhmin = 0;
         }
         else if (strncmp(arg, "-march=", 7) == 0) {
             if (strstr(arg, "+sve2")) {
@@ -507,8 +520,36 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             } else if (strstr(arg, "+sve")) {
                 opts->has_sve = 1;
             }
-            if (strstr(arg, "v") || strstr(arg, "+v") || strstr(arg, "gcv")) {
-                opts->has_rvv = 1;
+            /* Sprint 693: token-wise RISC-V extension parsing. The old
+             * strstr(arg, "v") matched the 'v' in "rv64gc" itself (and
+             * would match "zvfhmin"), enabling RVV for plain marches.
+             * Base token: single-letter extensions after rv32/rv64,
+             * up to '_' or a version digit; then '+'-separated
+             * multi-letter tokens matched whole. */
+            {
+                const char *m = arg + 7;
+                const char *plus = strchr(m, '+');
+                size_t blen = plus ? (size_t)(plus - m) : strlen(m);
+                if (blen > 4 && m[0] == 'r' && m[1] == 'v' &&
+                    m[2] >= '0' && m[2] <= '9' && m[3] >= '0' && m[3] <= '9') {
+                    for (size_t i = 4; i < blen; i++) {
+                        if (m[i] == '_' || (m[i] >= '0' && m[i] <= '9')) break;
+                        if (m[i] == 'v') opts->has_rvv = 1;
+                    }
+                }
+                /* Multi-letter tokens follow '_' in the base
+                 * (rv64gcv_zvfhmin) or '+' (rv64gcv+zvfhmin). */
+                for (const char *tok = m; *tok; tok++) {
+                    if (*tok != '_' && *tok != '+') continue;
+                    const char *s = tok + 1;
+                    size_t tlen = 0;
+                    while (s[tlen] && s[tlen] != '_' && s[tlen] != '+') tlen++;
+                    if (tlen == 1 && s[0] == 'v') {
+                        opts->has_rvv = 1;
+                    } else if (tlen == 7 && strncmp(s, "zvfhmin", 7) == 0) {
+                        opts->has_zvfhmin = 1;
+                    }
+                }
             }
         }
         else if (strcmp(arg, "--pe") == 0 || strcmp(arg, "-mpe") == 0) {

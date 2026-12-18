@@ -299,7 +299,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.defs[defines.count].name = strdup("__riscv_vector");
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
-    }
+    } if (opts->has_zvfhmin) { defines.defs[defines.count].name = strdup("__riscv_zvfhmin"); defines.defs[defines.count].value = strdup("1"); defines.undef[defines.count++] = 0; }
 
     for (int d = 0; d < opts->macro_opt_count; d++) {
         if (defines.count >= 128) break;
@@ -466,7 +466,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->tgt.has_avx512dq = opts->has_avx512dq != 0;
     comp->tgt.has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->tgt.has_sve2 = opts->has_sve2 != 0;
-    comp->tgt.has_rvv = opts->has_rvv != 0;
+    comp->tgt.has_rvv = opts->has_rvv != 0; comp->tgt.has_zvfhmin = opts->has_zvfhmin != 0;
     comp->opts.profile_generate = opts->profile_generate;
     comp->opts.profile_use = opts->profile_use;
     comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
@@ -554,7 +554,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->tgt.has_avx512dq = opts->has_avx512dq != 0;
     comp->tgt.has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->tgt.has_sve2 = opts->has_sve2 != 0;
-    comp->tgt.has_rvv = opts->has_rvv != 0;
+    comp->tgt.has_rvv = opts->has_rvv != 0; comp->tgt.has_zvfhmin = opts->has_zvfhmin != 0;
     comp->opts.profile_generate = opts->profile_generate;
     comp->opts.profile_use = opts->profile_use;
     comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;
@@ -1003,7 +1003,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->tgt.has_avx512dq = opts->has_avx512dq != 0;
     comp->tgt.has_sve = zc_sve_enabled(opts, target_isa == ISA_AARCH64);
     comp->tgt.has_sve2 = opts->has_sve2 != 0;
-    comp->tgt.has_rvv = opts->has_rvv != 0;
+    comp->tgt.has_rvv = opts->has_rvv != 0; comp->tgt.has_zvfhmin = opts->has_zvfhmin != 0;
     comp->opts.profile_generate = opts->profile_generate;
     comp->opts.profile_use = opts->profile_use;
     comp->opts.profile_file = opts->profile_generate ? opts->profile_generate_path : opts->profile_use_path;

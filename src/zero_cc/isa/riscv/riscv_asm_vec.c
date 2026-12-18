@@ -408,7 +408,14 @@ void riscv_emit_rvv_vle_widen_asm(ZeroCCCompiler *c, int vd, int rs1, int esz_si
     int sign = (esz_sign >> 8) & 1;
     const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
     const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
-    if (esz == 2) {
+    if (esz == 4) {
+        /* Sprint 693 FP mix text twin (Zvfhmin; assembling needs
+         * -march=...+zvfhmin). Ratio-preserving e64/m1 <-> e32/mf2. */
+        fprintf(out, "\tvsetvli\tzero, zero, e32, mf2, ta, ma\n");
+        fprintf(out, "\tvle32.v\tv31, (%s)\n", rs1_name);
+        fprintf(out, "\tvfwcvt.f.f.v\t%s, v31\n", vd_name);
+        fprintf(out, "\tvsetvli\tzero, zero, e64, m1, ta, ma\n");
+    } else if (esz == 2) {
         fprintf(out, "\tvsetvli\tzero, zero, e16, mf2, ta, ma\n");
         fprintf(out, "\tvle16.v\tv31, (%s)\n", rs1_name);
         fprintf(out, "\tvsetvli\tzero, zero, e32, m1, ta, ma\n");
@@ -421,9 +428,18 @@ void riscv_emit_rvv_vle_widen_asm(ZeroCCCompiler *c, int vd, int rs1, int esz_si
     }
 }
 
-void riscv_emit_rvv_vse_narrow_asm(ZeroCCCompiler *c, int vs3, int rs1, int esz, FILE *out) {
+void riscv_emit_rvv_vse_narrow_asm(ZeroCCCompiler *c, int vs3, int rs1, int esz_in, FILE *out) {
+    int esz = esz_in & 0xFF;
     const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
     const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
+    if (esz == 4) {
+        /* Sprint 693 FP mix text twin (Zvfhmin). */
+        fprintf(out, "\tvsetvli\tzero, zero, e32, mf2, ta, ma\n");
+        fprintf(out, "\tvfncvt.f.f.w\tv31, %s\n", vs3_name);
+        fprintf(out, "\tvse32.v\tv31, (%s)\n", rs1_name);
+        fprintf(out, "\tvsetvli\tzero, zero, e64, m1, ta, ma\n");
+        return;
+    }
     fprintf(out, "\tvor.vv\tv16, %s, %s\n", vs3_name, vs3_name);
     fprintf(out, "\tvsetvli\tzero, zero, e16, mf2, ta, ma\n");
     fprintf(out, "\tvnsrl.wi\tv31, v16, 0\n");
@@ -608,7 +624,6 @@ void riscv_emit_v128_load_widen_asm(ZeroCCCompiler *c, int dst, int base, int st
         } else {
             fprintf(out, "\tvle32.v\tv31, (%s)\n", base_name);
         }
-        fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
         fprintf(out, "\tvfwcvt.f.f.v\t%s, v31\n", dst_name);
         riscv_emit_rvv_vsetivli_default(c, 2, out);
         return;
@@ -642,9 +657,8 @@ void riscv_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int 
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
     int esz = esz_in & 0xFF;
     if (esz == 4) {
-        fprintf(out, "\tvsetivli\tzero, 2, e64, m1, ta, ma\n");
-        fprintf(out, "\tvfncvt.f.f.w\tv31, %s\n", src_name);
         fprintf(out, "\tvsetivli\tzero, 2, e32, mf2, ta, ma\n");
+        fprintf(out, "\tvfncvt.f.f.w\tv31, %s\n", src_name);
         if (stride != 4) {
             fprintf(out, "\tli\tt5, %d\n", stride);
             fprintf(out, "\tvsse32.v\tv31, (%s), t5\n", base_name);

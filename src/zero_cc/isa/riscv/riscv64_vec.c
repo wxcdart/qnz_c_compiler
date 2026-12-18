@@ -50,7 +50,20 @@ void riscv64_emit_rvv_vse(ZeroCCCompiler *c, int vs3, int rs1, int esz) {
 void riscv64_emit_rvv_vle_widen(ZeroCCCompiler *c, int vd, int rs1, int esz_sign) {
     int esz = esz_sign & 0xFF;
     int sign = (esz_sign >> 8) & 1;
-    if (esz == 2) {
+    if (esz == 4) {
+        /* Sprint 693 FP mix (Zvfhmin opt-in only, gated in analysis):
+         * the loop runs e64/m1; e32/mf2 is the same SEW/LMUL ratio,
+         * so vsetvli zero,zero keeps vl, vle32 fills exactly the
+         * active float lanes into v31, then vfwcvt.f.f.v widens to
+         * double lanes under restored e64/m1. */
+        riscv_emit_u32(c, 0x0d707057u); /* vsetvli zero,zero,e32,mf2,ta,ma */
+        riscv_emit_u32(c, 0x02006007u | ((RV_REG(rs1) & 0x1Fu) << 15) | (31u << 7)); /* vle32.v v31,(rs1) */
+        /* vfwcvt SEW is the source width: convert under e32/mf2
+         * (dest group m1), then restore the loop e64/m1. Converting
+         * under e64 is an illegal f64->f128 widening. */
+        riscv_emit_u32(c, 0x4A061057u | (31u << 20) | ((RV_REG(vd) & 0x1Fu) << 7)); /* vfwcvt.f.f.v vd,v31 */
+        riscv_emit_u32(c, 0x0d807057u); /* vsetvli zero,zero,e64,m1,ta,ma */
+    } else if (esz == 2) {
         riscv_emit_u32(c, 0x0cf07057u); /* vsetvli zero,zero,e16,mf2,ta,ma */
         riscv_emit_u32(c, 0x02005007u | ((RV_REG(rs1) & 0x1Fu) << 15) | (31u << 7)); /* vle16.v v31,(rs1) */
         riscv_emit_u32(c, 0x0d007057u); /* vsetvli zero,zero,e32,m1,ta,ma */
@@ -67,7 +80,21 @@ void riscv64_emit_rvv_vle_widen(ZeroCCCompiler *c, int vd, int rs1, int esz_sign
  * reserved even v16 (vnsrl source group), narrow through v31 with
  * vsetvli x0,x0 ratio-preserving vtype changes (vl kept), store the
  * narrow elements, restore e32/m1. Byte stores narrow twice. */
-void riscv64_emit_rvv_vse_narrow(ZeroCCCompiler *c, int vs3, int rs1, int esz) {
+void riscv64_emit_rvv_vse_narrow(ZeroCCCompiler *c, int vs3, int rs1, int esz_in) {
+    int esz = esz_in & 0xFF;
+    if (esz == 4) {
+        /* Sprint 693 FP mix (Zvfhmin opt-in only): narrow the e64/m1
+         * double lanes through v31 with vfncvt.f.f.w, store the
+         * active float lanes at the ratio-preserving e32/mf2 (vl
+         * kept by vsetvli zero,zero), restore e64/m1. */
+        /* vfncvt SEW is the destination width: switch to e32/mf2
+         * first (source group m1), narrow, store, restore e64/m1. */
+        riscv_emit_u32(c, 0x0d707057u); /* vsetvli zero,zero,e32,mf2,ta,ma */
+        riscv_emit_u32(c, 0x4A0A1057u | ((RV_REG(vs3) & 0x1Fu) << 20) | (31u << 7)); /* vfncvt.f.f.w v31,vs3 */
+        riscv_emit_u32(c, 0x02006027u | ((RV_REG(rs1) & 0x1Fu) << 15) | (31u << 7)); /* vse32.v v31,(rs1) */
+        riscv_emit_u32(c, 0x0d807057u); /* vsetvli zero,zero,e64,m1,ta,ma */
+        return;
+    }
     riscv_emit_u32(c, 0x2A000057u | ((RV_REG(vs3) & 0x1Fu) << 20) | ((RV_REG(vs3) & 0x1Fu) << 15) | (16u << 7)); /* vor.vv v16,vs3,vs3 */
     riscv_emit_u32(c, 0x0cf07057u); /* vsetvli zero,zero,e16,mf2,ta,ma */
     riscv_emit_u32(c, 0xB2003057u | (16u << 20) | (31u << 7)); /* vnsrl.wi v31,v16,0 */
@@ -248,7 +275,9 @@ void riscv64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stri
             riscv_emit_u32(c, 0x0A006007u | (30u << 20) | ((base & 0x1Fu) << 15) | (31u << 7)); /* vlse32 */
         else
             riscv_emit_u32(c, 0x02006007u | ((base & 0x1Fu) << 15) | (31u << 7)); /* vle32 */
-        riscv_emit_u32(c, 0xcd817057u); /* vsetivli zero,2,e64,m1 */
+        /* Sprint 693: vfwcvt SEW is the source width, so convert
+         * under the e32/mf2 set above (the old e64 switch made it
+         * an illegal f64->f128 widening; unreachable before 693). */
         riscv_emit_u32(c, 0x4A061057u | (31u << 20) | ((RV_REG(dst) & 0x1Fu) << 7)); /* vfwcvt.f.f.v */
         riscv64_emit_rvv_vsetivli_default(c, 2);
         return;
@@ -283,9 +312,10 @@ void riscv64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int st
     int esz = esz_in & 0xFF;
     if (esz == 4) { /* Sprint 646 FP: vfncvt via v31 */
         if (stride != 4) riscv64_emit_mov_imm(c, 30, stride);
-        riscv_emit_u32(c, 0xcd817057u); /* vsetivli zero,2,e64,m1 */
-        riscv_emit_u32(c, 0x4A0A1057u | ((RV_REG(src) & 0x1Fu) << 20) | (31u << 7)); /* vfncvt.f.f.w v31,src */
+        /* Sprint 693: vfncvt SEW is the destination width (e32/mf2,
+         * source group m1); the old e64-first order was illegal. */
         riscv_emit_u32(c, 0xcd717057u); /* vsetivli zero,2,e32,mf2 */
+        riscv_emit_u32(c, 0x4A0A1057u | ((RV_REG(src) & 0x1Fu) << 20) | (31u << 7)); /* vfncvt.f.f.w v31,src */
         if (stride != 4)
             riscv_emit_u32(c, 0x0A006027u | (30u << 20) | ((base & 0x1Fu) << 15) | (31u << 7)); /* vsse32 */
         else

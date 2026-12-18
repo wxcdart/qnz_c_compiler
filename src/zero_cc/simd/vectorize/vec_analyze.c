@@ -1090,18 +1090,20 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * promotion forwarding across it). The transform now renames temps
      * first defined in the clone to fresh ids, so the shape is admitted. */
     (void)has_narrow_store;
-    /* Sprint 680: integer mixed widths vectorize scalable too; FP mixes refuse (lane count halves). */
-    if (fp_mixed && vinfo->is_scalable) {
+    /* Sprint 680/693: FP mixes vectorize on RISC-V only behind the
+     * explicit Zvfhmin opt-in (-mzvfhmin / -march=..._zvfhmin):
+     * vfwcvt/vfncvt are Zvfhmin, not base V, so plain V stays
+     * refused; RV32 and the SVE scalable FP mix stay refused. */
+    if (fp_mixed && (state->target_isa == ISA_RISCV64 || state->target_isa == ISA_RISCV32)) {
+        bool zvfhmin = state->comp && state->comp->tgt.has_zvfhmin && state->target_isa == ISA_RISCV64;
+        if (!zvfhmin) {
+            if (skip_mask != skip_buf) free(skip_mask);
+            ZC_VEC_REFUSE("analysis: FP mix needs Zvfhmin on RISC-V");
+            return;
+        }
+    } else if (fp_mixed && vinfo->is_scalable) {
         if (skip_mask != skip_buf) free(skip_mask);
         ZC_VEC_REFUSE("analysis: FP mixed widths on scalable path");
-        return;
-    }
-    if (fp_mixed && (state->target_isa == ISA_RISCV64 ||
-                     state->target_isa == ISA_RISCV32)) {
-        /* vfwcvt.f.f.v / vfncvt.f.f.w are Zvfhmin, not base V: they
-         * SIGILL on a plain RVV target (QEMU 8.2 verified). */
-        if (skip_mask != skip_buf) free(skip_mask);
-        ZC_VEC_REFUSE("analysis: FP mix needs Zvfhmin on RISC-V");
         return;
     }
     if (fp_mixed && (vinfo->is_reduction || diamond_count > 0)) {

@@ -52,7 +52,10 @@ CROSS = {
                          "-mfpu=vfpv3-d16", "-mfloat-abi=hard"]),
     "riscv64": dict(target="riscv64", qemu="qemu-riscv64-static",
                     asm=["riscv64-linux-gnu-gcc", "-mabi=lp64d",
-                         "-march=rv64gcv"]),
+                         # Sprint 693: superset march so text twins
+                         # using Zvfhmin converts assemble; corpus
+                         # builds pass no -mzvfhmin, so none emit.
+                         "-march=rv64gcv_zvfhmin"]),
     "riscv32": dict(target="riscv32", qemu="qemu-riscv32-static",
                     asm=["riscv64-linux-gnu-gcc", "-march=rv32gc",
                          "-mabi=ilp32"]),

@@ -1025,7 +1025,13 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         static_flag = "-static";
     } else if (target_isa == ISA_RISCV64) {
         linker = "riscv64-linux-gnu-gcc";
-        abi_flags = "-mabi=lp64d -march=rv64gc";
+        /* Sprint 693: assembling/linking inputs that use RVV or the
+         * Zvfhmin converts needs the matching -march, or GNU as
+         * rejects vfwcvt/vfncvt in text inputs. */
+        abi_flags = (opts->has_zvfhmin && opts->has_rvv) ? "-mabi=lp64d -march=rv64gcv_zvfhmin"
+                  : opts->has_zvfhmin ? "-mabi=lp64d -march=rv64gc_zvfhmin"
+                  : opts->has_rvv     ? "-mabi=lp64d -march=rv64gcv"
+                                      : "-mabi=lp64d -march=rv64gc";
         static_flag = "-static";
     } else if (target_isa == ISA_AARCH32) {
         linker = "arm-linux-gnueabihf-gcc";
