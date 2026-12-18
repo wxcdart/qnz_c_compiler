@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-18T23:36:11Z
+timestamp: 2026-12-19T01:32:33Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -36,6 +36,16 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
 A parameter named through a function typedef (`typedef void Hook(int); void set(Hook h);`) is adjusted to a pointer to the original function type before symbols or prototypes are recorded (Sprint 700). An already explicit pointer is not adjusted again.
 
 The unevaluated type walker handles postfix subscript chains after a grouped array/pointer expression or direct call result (Sprint 698). For example, `sizeof((a)[0])` and `sizeof(get_items()[0])` use the element type without evaluating the call or index.
+
+## Static complex initializers
+
+Sprint 738 encodes static x86-64 `_Complex long double` using the existing
+scalar double model. Each 16-byte component slot holds the double payload
+in the low eight bytes and zero padding in the rest. The imaginary
+component starts at the element stride. Each caller supplies the available
+capacity, and the encoder checks it before writing. Sprint 713's native
+AArch64 binary128 model does not use this path. This restores `complex-7.c`
+without changing the calling convention, baseline or test selection.
 
 ## Decimal widths
 

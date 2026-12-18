@@ -1240,8 +1240,8 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         it = TK_LBRACE;
                     }
                     if (gtype.is_complex && dim_count == 0) {
-                        uint8_t bits[16] = {0};
-                        if (!zc_encode_complex_init(c, &gtype, bits)) {
+                        uint8_t bits[32] = {0};
+                        if (!zc_encode_complex_init(c, &gtype, bits, sizeof(bits))) {
                             diag_report_error_at_token(c, "invalid constant complex initializer");
                             while (c->lex.token_pos < c->lex.token_count &&
                                    c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;

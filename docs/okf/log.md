@@ -3492,3 +3492,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 761: pinned libffi 3.4.6 x86-64 O0/O2/O3 smoke gate + trailing typedef __mode__ fix
+
+## 2026-12-18: Updated `frontend-and-types.md`
+- Sprint 738: bound and encode static x86-64 complex long-double component slots; keep AArch64 binary128 unchanged.

@@ -1914,11 +1914,14 @@ static bool zc_cx_const_expr(ZeroCCCompiler *c, ZcConstComplex *v, int min_prec)
 
 /* Encode both static-duration components to the target data layout.
  * A success consumes one scalar initializer, optionally grouped in braces. */
-bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *dst) {
+bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *dst, size_t dst_cap) {
     size_t save = c->lex.token_pos;
     if (!type->base || c->lex.token_pos >= c->lex.token_count) return false;
     const size_t half = type->base->size;
-    if ((half != 1 && half != 2 && half != 4 && half != 8) || type->size != half * 2) return false;
+    const bool padded_ld = c->tgt.isa == ISA_X86_64 && half == 16 &&
+                           type->base->is_long_double && !zc_zt_is_quad(c, type->base);
+    if ((!padded_ld && half != 1 && half != 2 && half != 4 && half != 8) ||
+        type->size != half * 2 || type->size > dst_cap) return false;
     unsigned braces = 0;
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
         c->lex.token_pos++;
@@ -1951,7 +1954,12 @@ bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *
     zc_qval parts[2] = {v.re, two_parts ? imag.re : v.im};
     for (size_t i = 0; i < 2; i++) {
         uint64_t bits;
-        if (parts[i].kind == ZC_QV_FLOAT) {
+        if (padded_ld) {
+            /* The constant folder may now represent long double as quad;
+             * this x86-64 storage path still writes the double model. */
+            double payload = zc_qv_to_double(&parts[i]);
+            memcpy(&bits, &payload, sizeof(bits));
+        } else if (parts[i].kind == ZC_QV_FLOAT) {
             uint32_t word;
             memcpy(&word, &parts[i].f, sizeof(word));
             bits = word;
@@ -1960,7 +1968,10 @@ bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *
         } else {
             bits = zc_qv_to_u64(&parts[i]);
         }
-        for (size_t byte = 0; byte < half; byte++) dst[i * half + byte] = (uint8_t)(bits >> (byte * 8));
+        /* A wide long-double component has the scalar double-model
+         * payload in its low 8 bytes and zero-filled slot padding. */
+        for (size_t byte = 0; byte < half; byte++)
+            dst[i * half + byte] = byte < 8 ? (uint8_t)(bits >> (byte * 8)) : 0;
     }
     return true;
 fail:
@@ -2201,7 +2212,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
         }
 
         if (tgt.val_type.is_complex && tgt.abs_off <= buf_cap && tgt.val_type.size <= buf_cap - tgt.abs_off &&
-            zc_encode_complex_init(c, &tgt.val_type, buf + tgt.abs_off)) {
+            zc_encode_complex_init(c, &tgt.val_type, buf + tgt.abs_off, buf_cap - tgt.abs_off)) {
             size_t count = is_range ? (size_t)(desig_hi - desig_lo) + 1 : 1;
             for (size_t i = 1; i < count && step && i <= (buf_cap - tgt.abs_off - tgt.val_type.size) / step; i++) {
                 memcpy(buf + tgt.abs_off + i * step, buf + tgt.abs_off, tgt.val_type.size);
@@ -3088,7 +3099,9 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (sym->type.is_complex) {
         size_t off = sym->static_data_offset;
         if (off > c->out.data_section.length || sym->type.size > c->out.data_section.length - off) return false;
-        return zc_encode_complex_init(c, &sym->type, (uint8_t *)c->out.data_section.data + off);
+        return zc_encode_complex_init(c, &sym->type,
+                                     (uint8_t *)c->out.data_section.data + off,
+                                     c->out.data_section.length - off);
     }
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE &&
         (sym->type.tag == TYPE_ARRAY || sym->type.tag == TYPE_STRUCT ||
