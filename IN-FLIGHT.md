@@ -10,6 +10,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Develop | 753 | Develop lead | Fix _Complex _Float16 arithmetic construction wrong locals residual; sibling probe, focused regression | `289553b5` | Implementing | Bugs first; preserve 712, 738, 739 |
+| IR tag retention | 754 | Instinct contract lane | Report-only check for final scalar FP arithmetic source IDs with a producer tag but no final tag; extend existing type-tag verifier, tests and docs. No hard gate, compiler, ABI, inventory, baseline or CI changes. | `239061a9` | Implementing | Independent; follows 747 |
 
 <details>
 <summary>Landed history (123 rows)</summary>
