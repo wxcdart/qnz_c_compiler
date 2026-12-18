@@ -57,14 +57,16 @@ char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename,
                                   char *out_path, size_t out_cap) {
     char path[PATH_MAX + 64];
     /* The bundled musl declarations are the coverage contract here.
-     * Virtual math/errno, pthread, dirent and signal headers expose smaller
-     * freestanding surfaces or different libc types. Prefer the configured
+     * The virtual headers below expose smaller freestanding surfaces or
+     * different libc types. Prefer the configured
      * include dirs (user -I, then sysroot) for these headers only. Other
      * headers and non-sysroot include resolution retain their precedence. */
     if (g_zc_no_host_includes &&
         (strcmp(filename, "math.h") == 0 || strcmp(filename, "errno.h") == 0 ||
          strcmp(filename, "pthread.h") == 0 || strcmp(filename, "dirent.h") == 0 ||
-         strcmp(filename, "signal.h") == 0)) {
+         strcmp(filename, "signal.h") == 0 || strcmp(filename, "time.h") == 0 ||
+         strcmp(filename, "unistd.h") == 0 || strcmp(filename, "sys/ioctl.h") == 0 ||
+         strcmp(filename, "poll.h") == 0 || strcmp(filename, "sys/stat.h") == 0)) {
         char *real = zc_resolve_explicit_include(cpp, filename, out_path, out_cap);
         if (real) return real;
     }

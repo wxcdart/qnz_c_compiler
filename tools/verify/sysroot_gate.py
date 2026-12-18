@@ -118,7 +118,8 @@ def main():
                       "statically linked" in kind or "static-pie" in kind, kind)
 
         # Pair each hosted header's declarations with the installed runtime.
-        for name, flags in (("pthread_attr", ["-pthread"]), ("posix_headers", [])):
+        for name, flags in (("pthread_attr", ["-pthread"]), ("posix_headers", []),
+                            ("posix_host_headers", [])):
             for level in ("-O0", "-O2"):
                 exe = os.path.join(work, name + level)
                 rc, o, e = sh([Z, "--bundled-sysroot", level] + flags +
