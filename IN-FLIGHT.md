@@ -7,7 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 680 | Develop lead | Scalable mixed-width vectorization: integer 8/16-bit widening loads and narrowing stores in 32-bit lanes on SVE (ld1b/ld1sb/ld1h/ld1sh, st1b/st1h) and RVV (fractional-LMUL vle + vsext/vzext, vnsrl + vse), new appended opcodes, raw+text twins; unit-stride only, FP mix/divmod/indexed-narrow stay refused; guard pre-existing scalable strided and SVE indexed/cond-select 4-lane miscompiles at VL>128. | `ca960c98` | Implementing | Next free after 679 |
-| Docs | 688 | Instinct docs lane | Refresh README, OKF bundle and development plan to reflect recent landed work and separate current measurements from open roadmap items; Include relevant JSON maintenance and archive stale metadata; no compiler changes. | `5413003d` | Implementing | After 687 |
+| Docs | 688 | Instinct docs lane | Refresh README, OKF bundle and development plan to reflect recent landed work and separate current measurements from open roadmap items; Archive the stale dependency graph; keep live baselines and compiler unchanged. | `5413003d` | Validating | After 687 |
 
 <details>
 <summary>Landed history (62 rows)</summary>
