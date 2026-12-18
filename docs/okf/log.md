@@ -3430,3 +3430,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 743: narrow x86-64 tied pointer register transfer in empty GNU asm.
 ## 2026-12-18 — Updated `isa-backends.md`
 - Sprint 744: AArch32 competitor admission, _Float128 lane claim, nested plain FP placement.
+
+## 2026-12-18 — Updated `ir-and-regalloc.md`
+- Sprint 747: machine-checkable IR contract ratchet, structural vs cleanup separation.

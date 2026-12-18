@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Machine-checkable IR contract inventory (Sprint 747).
+
+Quantifies the structural IR contracts Walter flagged and ratchets them:
+any drift from BASELINE fails, so a fix (or a regression) must update the
+baseline in the same commit. Structural items are layout/encoding facts
+that need a redesign to change; cleanup items are stale comments and
+duplicate definitions that a comment pass can remove.
+
+Usage: python3 tools/verify/ir_contract_check.py [--json]
+"""
+import json, re, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools import find_repo_root
+
+REPO = find_repo_root()
+IR_H = REPO / "src/zero_cc/ir/ir.h"
+IR_C = REPO / "src/zero_cc/ir/ir.c"
+VERIFY_C = REPO / "src/zero_cc/ir/ir_verify.c"
+
+# Ratchet baseline: exact current facts. Update only with the change
+# that moves a fact, and say in the commit which class it belongs to.
+BASELINE = {
+    # structural
+    "opcode_count": 538,
+    "instr_packed_bytes": 39,
+    "instr_field_count": 16,
+    "temp_field_bits": 32,
+    "temp_tag_cap": 65535,
+    "reg_flags_value": 255,
+    "flags_none_value": 255,  # REG_FLAGS == 0xFF: set/none indistinguishable
+    "pseudo_ops": ["OP_ASM_ARG", "OP_ASM_LABEL", "OP_CALL_ARG",
+                   "OP_CALL_FPSLOT", "OP_CALL_RANGE"],
+    "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
+    # cleanup (stale claims; Sprint 746 owns the ir.h comment fixes)
+    "stale_opcode_comment": 51,
+    "stale_instr_bytes_comment": 32,
+    "stale_temp_none_comments": 1,
+    "duplicate_macro_defs": ["REG_FLAGS"],
+}
+
+FIELD_BYTES = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2, "int16_t": 2,
+               "uint32_t": 4, "int32_t": 4, "uint64_t": 8, "int64_t": 8}
+
+
+def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C):
+    h = ir_h.read_text()
+    c = ir_c.read_text()
+    v = verify_c.read_text()
+    enum = re.search(r"typedef enum \{(.*?)\n\} Opcode;", h, re.S)
+    body_enum = re.sub(r"/\*.*?\*/", "", enum.group(1), flags=re.S) if enum else ""
+    ops = re.findall(r"\b(OP_[A-Z0-9_]+)\b", body_enum)
+    ops = [o for o in ops if o != "OP__COUNT"]
+    body = re.search(r"typedef struct __attribute__\(\(packed\)\) \{(.*?)\n\} Instr;", h, re.S)
+    fields = re.findall(r"^\s+(\w+_t)\s+(\w+);", body.group(1), re.M) if body else []
+    macros = re.findall(r"^#define\s+([A-Z0-9_]+)\s", h, re.M)
+    dup = sorted({m for m in macros if macros.count(m) > 1})
+    pseudo = sorted(o for o in ops if o in BASELINE["pseudo_ops"])
+    def grab(pat, text, cast=int):
+        m = re.search(pat, text)
+        return cast(m.group(1)) if m else None
+    return {
+        "opcode_count": len(ops),
+        "instr_packed_bytes": sum(FIELD_BYTES[t] for t, _ in fields),
+        "instr_field_count": len(fields),
+        "temp_field_bits": 8 * FIELD_BYTES[dict((n, t) for t, n in fields)["temp_dest"]],
+        "temp_tag_cap": grab(r"ids >= (\d+) have no tag", h),
+        "reg_flags_value": grab(r"#define REG_FLAGS (\d+)", h),
+        "flags_none_value": 0xFF,
+        "pseudo_ops": pseudo,
+        "verifier_adjacency_refs": sum(1 for o in pseudo if o in v),
+        "stale_opcode_comment": grab(r"Opcode definitions - (\d+) opcodes", h),
+        "stale_instr_bytes_comment": grab(r"Instruction structure - (\d+) bytes", h),
+        "stale_temp_none_comments": len(re.findall(r"TEMP_NONE \(0xFFFF\)", h)),
+        "duplicate_macro_defs": dup,
+    }
+
+
+def main():
+    got = facts()
+    if "--json" in sys.argv:
+        print(json.dumps(got, indent=2, sort_keys=True))
+    problems = []
+    for k, want in BASELINE.items():
+        if got.get(k) != want:
+            problems.append("%s: baseline %r, found %r" % (k, want, got.get(k)))
+    for k in sorted(got):
+        print("%-28s %r" % (k, got[k]))
+    if problems:
+        print("ir_contract_check: contract drift (update BASELINE with the change):")
+        for p in problems:
+            print("  " + p)
+        return 1
+    print("ir_contract_check: %d contracts at baseline" % len(BASELINE))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
