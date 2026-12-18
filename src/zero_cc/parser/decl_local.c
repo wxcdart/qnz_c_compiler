@@ -34,15 +34,6 @@
 
 int64_t decl_align_spec = 0;
 
-/* Sprint 750: nested user params come from TypeInfo; reattach struct
- * members so the function table carries the same HFA layout ordinary
- * functions have (direct caller and callee group placement). */
-static ZeroCCType zc_nested_param_type(ZeroCCCompiler *c, TypeInfo *ti) {
-    ZeroCCType t = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
-    zero_cc_reattach_struct_members(c, &t);
-    return t;
-}
-
 /* K&R parameter-declaration parser - defined in zero_cc_declarator_stack.h
  * (included above); reused by the nested K&R path below. */
 static int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_names, ZeroCCType *out_types, int max);
@@ -924,7 +915,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         for (size_t ui = 0; ui < fc->param_count && ui < (size_t)kr_nested_count; ui++, pi++) {
                                             nf->param_names[pi] = zero_cc_intern_string(c, kr_nested_names[ui]);
                                             TypeInfo *ti = (ui < sizeof(fc->param_tis) / sizeof(fc->param_tis[0])) ? fc->param_tis[ui] : NULL;
-                                            nf->param_types[pi] = zc_nested_param_type(c, ti);
+                                            nf->param_types[pi] = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
                                         }
                                     } else {
                                     ASTRef pl = param_list;
@@ -933,7 +924,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         nf->param_names[pi] = (pn && pn->s.str && pn->s.str[0])
                                             ? zero_cc_intern_string(c, pn->s.str) : "";
                                         TypeInfo *ti = (ui < sizeof(fc->param_tis) / sizeof(fc->param_tis[0])) ? fc->param_tis[ui] : NULL;
-                                        nf->param_types[pi] = zc_nested_param_type(c, ti);
+                                        nf->param_types[pi] = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
                                     }
                                     }
                                 }
@@ -949,7 +940,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         for (size_t pi2 = 0; pi2 < fc->param_count && pi2 < (size_t)kr_nested_count; pi2++) {
                                             nf->param_names[pi2] = zero_cc_intern_string(c, kr_nested_names[pi2]);
                                             TypeInfo *ti = (pi2 < sizeof(fc->param_tis) / sizeof(fc->param_tis[0])) ? fc->param_tis[pi2] : NULL;
-                                            nf->param_types[pi2] = zc_nested_param_type(c, ti);
+                                            nf->param_types[pi2] = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
                                         }
                                     } else {
                                     ASTRef pl = param_list;
@@ -958,7 +949,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         nf->param_names[pi] = (pn && pn->s.str && pn->s.str[0])
                                             ? zero_cc_intern_string(c, pn->s.str) : "";
                                         TypeInfo *ti = (pi < sizeof(fc->param_tis) / sizeof(fc->param_tis[0])) ? fc->param_tis[pi] : NULL;
-                                        nf->param_types[pi] = zc_nested_param_type(c, ti);
+                                        nf->param_types[pi] = ti ? typeinfo_to_zero_cc_type(ti) : zero_cc_type_int();
                                         pl = pn ? pn->next : AST_NULL;
                                     }
                                     }

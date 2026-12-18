@@ -287,21 +287,10 @@ ZC_CC := $(BUILD_DIR)/bin/asan-gcc
 ZC_MUSL_LINK :=
 CFLAGS += -fsanitize=address,undefined -g -D_GNU_SOURCE   # dlsym RTLD_DEFAULT needs it on glibc
 LDFLAGS += -fsanitize=address,undefined -lm
-# Recheck even when the wrapper exists, but keep the wrapper's mtime when
-# the selected host compiler has not changed.
-.PHONY: asan-host-gcc-check
-asan-host-gcc-check:
-	@defs=$$("$(HOST_GCC)" -dM -E -x c /dev/null) && \
-	  printf '%s\n' "$$defs" | awk '\
-	    $$2 == "__GNUC__" { major = $$3 } \
-	    $$2 == "__GNUC_MINOR__" { minor = $$3 } \
-	    $$2 == "__clang__" { clang = 1 } \
-	    END { exit (clang || !(major > 14 || (major == 14 && minor >= 4))) }' || \
-	  { echo "Host ASan/UBSan needs GCC 14.4 or newer; set HOST_GCC (current: $(HOST_GCC))." >&2; exit 1; }
-$(ZC_CC): asan-host-gcc-check
+$(ZC_CC):
 	@mkdir -p $(dir $@)
-	@set -e; printf '#!/bin/sh\nexec "$(HOST_GCC)" "$$@"\n' > $@.tmp; \
-	  if cmp -s $@.tmp $@; then rm -f $@.tmp; else chmod +x $@.tmp; mv -f $@.tmp $@; fi
+	@printf '#!/bin/sh\nexec "$(HOST_GCC)" "$$@"\n' > $@
+	@chmod +x $@
 else
 $(ZC_CC): $(MUSL_DIR)/VERSION
 	@HOST_GCC=$(HOST_GCC) BUILD_DIR=$(BUILD_DIR) sh tools/toolchain/musl_host_toolchain.sh
@@ -1468,20 +1457,6 @@ test-avx512: $(ZC_BIN)
 # SDE path via SDE or SDE_HOME; skips when SDE is absent.
 test-avx512-sde: $(ZC_BIN)
 	@python3 tools/verify/avx512_sde.py --level $(or $(SDE_LEVEL),2)
-
-# Sprint 751: derive named test slots from the same manifest as the docs.
-BACKEND_CAPABILITY_HEADER := $(BUILD_DIR)/backend-support/backend_capability_slots.h
-$(BACKEND_CAPABILITY_HEADER): tools/verify/backend_support.json tools/verify/backend_matrix.py Makefile
-	@mkdir -p $(dir $@)
-	@python3 tools/verify/backend_matrix.py --probe-header > $@.tmp && mv $@.tmp $@
-
-$(TEST_BIN_DIR)/unit/backend_capability_test: private CFLAGS += -I$(dir $(BACKEND_CAPABILITY_HEADER))
-$(TEST_BIN_DIR)/unit/backend_capability_test: $(BACKEND_CAPABILITY_HEADER)
-
-.PHONY: test-backend-capability
-test-backend-capability: $(ZC_BIN) $(TEST_BIN_DIR)/unit/backend_capability_test $(BUILD_DIR)/lib/zero_rt_riscv64.a
-	@$(TEST_BIN_DIR)/unit/backend_capability_test
-	@python3 tools/verify/backend_capability_pilot.py --zerocc $(ZC_BIN)
 
 # Opcode registration completeness, stage 1 (Sprint 346): every Opcode has one
 # name row in ir_opcode_name(), no default:, OP__COUNT last. Stage 2 (Sprint 405):

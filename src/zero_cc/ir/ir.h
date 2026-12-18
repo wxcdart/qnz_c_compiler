@@ -14,6 +14,9 @@
 typedef struct ZeroCCCompiler ZeroCCCompiler;
 
 
+/* Special register constants */
+#define REG_FLAGS 255  /* Special flag register for explicit flag dependency tracking */
+
 /* Call argument tracking constants. Must stay >= ZERO_CC_MAX_PARAMS so a
  * call can pass every parameter of the largest representable function. */
 #define IR_CALL_MAX_ARGS 256
@@ -127,7 +130,7 @@ typedef struct {
 
 void ir_call_meta_collect(const ZeroCCCompiler *c, size_t call_idx, IRCallMeta *out);
 
-/* Opcode definitions; OP__COUNT is the sentinel, not an opcode. */
+/* Opcode definitions - 51 opcodes */
 typedef enum {
     /* Data Movement (10) */
     OP_NOP = 0,
@@ -842,7 +845,7 @@ typedef enum {
 
 #include "zero_cc/ir/ir_opcode_class.h"
 
-/* Packed instruction structure (Sprint 151: temp fields widened to
+/* Instruction structure - 32 bytes packed (Sprint 151: temp fields widened to
  * uint32_t so a function may churn beyond the 16-bit id space during
  * lowering/optimization; opt_temp_renumber compacts them back to <=65534
  * before register allocation) */

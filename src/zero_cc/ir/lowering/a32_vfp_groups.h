@@ -5,7 +5,88 @@
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
-#include "zero_cc/isa/tramp_stub.h" /* A32VfpShape + group signature (750) */
+
+typedef enum { A32_VFP_NONE, A32_VFP_SCALAR, A32_VFP_HALF, A32_VFP_COMPLEX, A32_VFP_OBJECT } A32VfpKind;
+typedef struct {
+    A32VfpKind kind;
+    unsigned units;     /* number of contiguous registers, not independent args */
+    unsigned words;     /* S unit = 1, D unit = 2 */
+    unsigned align;     /* S-lane start alignment */
+} A32VfpShape;
+
+static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
+    if (t->is_long_double || t->is_decimal || t->is_float128)
+        return (A32VfpShape){0};
+    /* Sprint 742: __bf16 rides one S lane like _Float16; excluding it
+     * forced the legacy placement whose raw callee receive dropped it. */
+    if (t->is_half || t->is_bf16) return t->size == 2 ? (A32VfpShape){A32_VFP_HALF, 1, 1, 1} : (A32VfpShape){0};
+    if (zero_cc_type_is_complex(t)) {
+        if (t->base && !t->base->is_long_double &&
+            (t->base->tag == TYPE_FLOAT || t->base->tag == TYPE_DOUBLE)) {
+            unsigned w = t->base->tag == TYPE_FLOAT ? 1 : 2;
+            return (A32VfpShape){A32_VFP_COMPLEX, 2, w, w};
+        }
+        return (A32VfpShape){0};
+    }
+    if (zero_cc_type_is_vector(t)) {
+        if (t->size == 8 || t->size == 16)
+            return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->size / 8, 2, (unsigned)t->size / 4};
+        return (A32VfpShape){0};
+    }
+    if (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) {
+        unsigned w = t->tag == TYPE_FLOAT ? 1 : 2;
+        return (A32VfpShape){A32_VFP_SCALAR, 1, w, w};
+    }
+    if (t->tag == TYPE_STRUCT && t->members && !t->is_vla_struct &&
+        t->member_count >= 1 && t->member_count <= 4) {
+        const ZeroCCStructMember *m = t->members;
+        unsigned w = m[0].tag == TYPE_FLOAT ? 1 : m[0].tag == TYPE_DOUBLE ? 2 : 0;
+        if (!w || t->align != 4 * w || t->size != 4 * w * t->member_count) return (A32VfpShape){0};
+        for (size_t i = 0; i < t->member_count; i++) {
+            if (m[i].tag != m[0].tag || m[i].size != 4 * w || m[i].offset != 4 * w * i ||
+                m[i].is_complex || m[i].is_long_double || m[i].is_float128 || m[i].is_decimal ||
+                m[i].is_bitfield || m[i].sso_be || m[i].anon_depth) return (A32VfpShape){0};
+        }
+        return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->member_count, w, w};
+    }
+    return (A32VfpShape){0};
+}
+
+/* Mix only known VFP shapes and ordinary one/two-word integer or pointer
+ * args. Variadic and nested functions are checked by the caller of this
+ * predicate and do not enter the fixed-signature path. */
+static inline bool zc_a32_vfp_supported_param(const ZeroCCType *t, A32VfpShape shape) {
+    /* Sprint 742: _Complex _Float16 is a 4-byte core-word competitor
+     * (GCC placement); admitting it lets the plain FP neighbours use
+     * group S-lane placement on both sides instead of the legacy
+     * window, whose callee FP counting disagreed with the caller. */
+    if (zero_cc_type_is_complex(t) && t->base && t->base->is_half && t->size == 4)
+        return true;
+    /* Sprint 744: vector sizes without a VFP object shape (4, 32),
+     * _Float128, and __int128 are core/stack competitors like
+     * _Complex _Float16: generic placement for the competitor itself,
+     * group S-lane placement for plain FP neighbours. The legacy
+     * window lost the plain float after such a competitor. */
+    if (zero_cc_type_is_vector(t) || t->is_float128 ||
+        (zero_cc_type_is_integer(t) && t->size == 16))
+        return true;
+    return shape.kind != A32_VFP_NONE ||
+           (!t->is_half && !t->is_bf16 && !t->is_decimal && !t->is_long_double && !t->is_float128 &&
+            (zero_cc_type_is_pointer(t) || (zero_cc_type_is_integer(t) && t->size <= 8)));
+}
+
+static inline bool zc_a32_group_signature(const ZeroCCType *params, size_t n) {
+    bool has_group = false;
+    if (!params) return false;
+    for (size_t i = 0; i < n; i++) {
+        A32VfpShape shape = zc_a32_vfp_shape(&params[i]);
+        if (!zc_a32_vfp_supported_param(&params[i], shape)) return false;
+        if (shape.kind > A32_VFP_SCALAR || zero_cc_type_is_complex(&params[i]) ||
+            zero_cc_type_is_vector(&params[i]) || params[i].is_float128 ||
+            (zero_cc_type_is_integer(&params[i]) && params[i].size == 16)) has_group = true;
+    }
+    return has_group;
+}
 
 static inline int zc_a32_vfp_stack_word(int pos, A32VfpShape shape) {
     return shape.words == 2 ? (pos + 1) & ~1 : pos;

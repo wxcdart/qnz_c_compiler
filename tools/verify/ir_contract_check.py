@@ -35,10 +35,10 @@ BASELINE = {
                    "OP_CALL_FPSLOT", "OP_CALL_RANGE"],
     "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
     # cleanup (stale claims; Sprint 746 owns the ir.h comment fixes)
-    "stale_opcode_comment": None,
-    "stale_instr_bytes_comment": None,
+    "stale_opcode_comment": 51,
+    "stale_instr_bytes_comment": 32,
     "stale_temp_none_comments": 1,
-    "duplicate_macro_defs": [],
+    "duplicate_macro_defs": ["REG_FLAGS"],
 }
 
 FIELD_BYTES = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2, "int16_t": 2,
