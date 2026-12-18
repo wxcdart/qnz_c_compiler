@@ -10,13 +10,12 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Vectorizer | 708 | Instinct verification lane | AVX-512BW unsigned-byte max only: proved disjoint unit-stride arrays, guarded tails, native raw/text parity, unchanged general narrow-select refusal. | `c2a8c11a` | Implementing | After 705; preserve Develop 707 and blocked 696 |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | ABI | 713 | Instinct verification lane | AArch64 fixed-prototype external double/long double/int mixed argument mismatch; independent GCC/musl, raw/text, local emulation; text echo is separate unless same fix. | `0b3912f1` | Investigating | Fixes first; preserve 708, 710 and 712 |
-| Verification | 714 | Instinct verification lane | Type-tag I1/I2 missing-tag coverage: separate expected/unproven cases from evidence-backed producer tag losses; ratchet only the latter. | `d6dad906` | Validating | Independent while 713 scope is reviewed; preserve other claims |
 | Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Implementing | Bugs first; preserve 708, 710, 712-714 |
 | Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
 | Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
 
 <details>
-<summary>Landed history (84 rows)</summary>
+<summary>Landed history (85 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -107,6 +106,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Alpha | 696 | Instinct verification lane | Pinned QuickJS-NG 0.16.2 first-party x86-64 O0/O2 smoke; no test262, vendor, release or hosted workflow changes. | `757aa6e9` | Landed as `158c8f99` | After 695; preserve 693 |
 | Alpha | 709 | Instinct verification lane | Vendored + upstream BearSSL 0.6 x86-64 O0/O2/O3 build + crypto/PEM/TLS/X.509 smoke gate; no vendor edits, release or hosted workflow changes. | `3ee7ca8f` | Landed as `76b19594` | After 696; preserve 707 and 708 |
 | Alpha | 711 | Instinct verification lane | Driver -L/-l own-linker archive resolution, object-to-fn macro alias rescan, and pinned bzip2 1.0.8 x86-64 O0/O2/O3 smoke gate (+ SQLite/zlib verification); no vendor/release/workflow changes. | `fb044925` | Landed as `7c9427ce` | After 709; preserve 708 and 710 |
+
+| Verification | 714 | Instinct verification lane | Type-tag I1/I2 missing-tag coverage: separate expected/unproven cases from evidence-backed producer tag losses; ratchet only the latter. | `d6dad906` | Landed as `399109f1` | Independent while 713 scope is reviewed; preserve other claims |
 
 </details>
 
