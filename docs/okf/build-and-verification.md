@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T13:23:23Z
+timestamp: 2026-12-18T13:49:13Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -650,6 +650,10 @@ python3 tools/verify/project_diff.py --levels 0 2 3
 # with 100% byte-for-byte fidelity with host GCC.
 # All 51/51 runs pass with 0 failures and 0 skipped.
 make test-project-runs
+
+# Sprint 723: SQLite SQL inputs use only core expressions. Check the GCC
+# reference and ZeroCC AOT both exit zero and reach DONE, on disk and in RAM.
+python3 tools/verify/project_runs.py --projects sqlite
 
 # Pinned QuickJS-NG 0.16.2 x86-64 O0/O2 smoke gate (Sprint 696):
 # builds QuickJS-NG v0.16.2 with --bundled-sysroot at -O0 and -O2 and runs

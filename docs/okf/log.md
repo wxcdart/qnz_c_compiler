@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T13:23:23Z
+timestamp: 2026-12-18T13:49:13Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3359,3 +3359,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `build-and-verification.md`
 - Sprint 721: recompile regenerated embedded symbol table before the initial CLI relink.
+
+## 2026-12-18 — Updated `build-and-verification.md`
+- Sprint 723: valid core SQLite SQL expressions in the disk and memory project fixture.

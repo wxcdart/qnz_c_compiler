@@ -1,6 +1,6 @@
 -- ZeroCC runs/matches gate: deterministic SQLite shell suite.
--- In-memory data only, explicit ORDER BY everywhere, no wall-clock or
--- randomness, so the gcc and zerocc builds must produce identical output.
+-- Run the same deterministic queries on disk and in memory. Use core
+-- SQLite expressions so no optional math build flag is required.
 CREATE TABLE t1(id INTEGER PRIMARY KEY, name TEXT, val REAL, tag TEXT DEFAULT 'x');
 INSERT INTO t1(name, val) VALUES ('alpha', 1.5), ('beta', 2.25), ('gamma', -3.75), ('', NULL);
 INSERT INTO t1(name, val) VALUES ('delta', 10.125);
@@ -22,7 +22,7 @@ DELETE FROM t2 WHERE t1id = 99;
 SELECT tag, COUNT(*) FROM t1 GROUP BY tag;
 SELECT typeof(id), typeof(name), typeof(val) FROM t1 WHERE id = 1;
 SELECT hex(X'1B2C3D'), char(65, 66, 67), quote('it''s'), round(3.14159, 2);
-SELECT abs(-5), max(3, 7), min(3, 7), sqrt(16), power(2, 10);
+SELECT abs(-5), max(3, 7), min(3, 7), 16.0 / 4, CAST(1 << 10 AS REAL);
 BEGIN; INSERT INTO t1(name) VALUES ('tx'); ROLLBACK;
 BEGIN; INSERT INTO t1(name) VALUES ('committed'); COMMIT;
 SELECT COUNT(*) FROM t1;
@@ -36,7 +36,7 @@ SELECT sqlite_version();
 SELECT name, val, val * 2 AS doubled, val / 2 AS halved FROM t1 WHERE id <= 3 ORDER BY id;
 SELECT id, SUM(val) OVER (ORDER BY id) AS runsum FROM t1 WHERE id <= 4 ORDER BY id;
 SELECT substr('hello world', 7), replace('a-b-c', '-', '+'), trim('  pad  '), lower('MiXeD');
-SELECT 1+2*3, 10/4, 10%4, -7/2, 2<<3, 5&3, 5|3, 5^3, ~1;
+SELECT 1+2*3, 10/4, 10%4, -7/2, 2<<3, 5&3, 5|3, ((5 | 3) & ~(5 & 3)), ~1;
 SELECT CAST(3.7 AS INTEGER), CAST(42 AS REAL), CAST('123' AS INTEGER);
 SELECT NULLIF(1, 1), COALESCE(NULL, NULL, 'fallback'), IIF(1 > 2, 'no', 'yes');
 SELECT CASE WHEN 1 THEN 'one' WHEN 2 THEN 'two' ELSE 'other' END;

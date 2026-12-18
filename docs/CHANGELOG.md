@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 723: make the SQLite project SQL fixture valid on the default build. The same numeric and XOR results are computed with core SQLite operators; GCC and ZeroCC AOT complete both disk and in-memory runs without SQL errors. No JIT or harness change.
+
 - Sprint 721: compile the regenerated embedded symbol table before the first CLI relink. A clean `make test-driver` can now resolve `dlopen` in embedded-only mode without a second build. No runtime or test change.
 
 - Sprint 720: `make test-driver` stages the x86_64 bundled sysroot used by the existing `-L/-l` archive regression, without depending on earlier sysroot packaging. No fixture, compiler or CI workflow change.
