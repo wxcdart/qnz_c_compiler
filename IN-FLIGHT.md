@@ -7,6 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
+| Develop | 728 | Develop lead | Fix 17+ FP argument cap: IRCallMeta/producer 16-entry limit drops FP args 17+ on x86-64/AArch64 raw path (host OOB read in mc/call.c); focused regression, preserve AArch32 VFP window | `29c5bec2` | Implementing | Bugs first; preserve 712 |
 
 <details>
 <summary>Landed history (100 rows)</summary>
