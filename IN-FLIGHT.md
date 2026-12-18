@@ -7,12 +7,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
-| Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Implementing | After 715; preserve other claims |
-| Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Implementing | After 716; preserve other claims |
+| Develop | 716 | Develop lead | Fix __int128 to float/double conversion on AArch32/RISC-V32; focused regression and conversion gates. | `b14a5aca` | Blocked: root cause is the ILP32 __int128 value model (GPR128 pair holds 64 bits on 32-bit; no AArch32 128-bit emitters, RISC-V32 emits RV64 encodings/SIGILL), so conversion cannot land alone; awaiting rescope (quad-register vs address-form model, or interim diagnostic reject) | Rescope decision needed; preserve other claims |
 | Verification | 722 | Instinct verification lane | Project-run harness must account for every selected case and fail on missing/duplicate results, build/setup failure or timeout. Explicit skips only. Harness tests and docs, no compiler or workflow change. | `ba110dc6` | Implementing | After 721; preserve active claims |
 
 <details>
-<summary>Landed history (92 rows)</summary>
+<summary>Landed history (95 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -121,12 +120,18 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | CI verification | 724 | Hosted driver build lane | Run the existing Linux driver suite before any compiler build, then require the ordinary compiler build to be a no-op; reuse output for later gates. CI and docs only; no compiler, Makefile, fixture, skip, SQLite or project-run harness changes. | `9bfa4f5b` | Landed as `3458c283` | After 721; independent of 722 and 723 |
 
 
-| Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Landed as `4bc01def` | Landed |
+| Develop | 715 | Develop lead | Fix 64-bit local struct member assignment dropping value on AArch32/RISC-V32; focused regression and ILP32 gates. | `b14a5aca` | Landed as `bbef422d` | Landed |
 
-</details>
 
 | Develop | 702 | Develop lead | zir JIT gap: single-input host --run of .zir via loader+backend entry; multi-input/LTO/cross-target zir JIT stays refused. | `050657ba` | Landed as `88dbd5e0` | After 705 |
 
 | Develop | 706 | Develop lead | Compound-literal 9-16B FP-unit struct by value: address-form like Sprint 158 call results (narrow QuickJS-crash repro, no QuickJS code); conservative guard, regression both twins. | `88dbd5e0` | Landed as `6143b839` | After 705 |
 
 | Develop | 707 | Develop lead | M3 ownership/noalias: seed temp_alias_group from zir param !noalias groups, ir_emit fill-only + FP load/store tagging, frontend InOut groups after borrowcheck duplicate-inout fix. | `6143b839` | Landed as `f17894d3` | After 709 |
+
+| Develop | 717 | Develop lead | Fix 16-byte vector va_arg segfault on AArch64/RISC-V64; focused regression and ABI gates. | `b14a5aca` | Landed as `4b958c1e` | Landed |
+
+</details>
+
+
+
