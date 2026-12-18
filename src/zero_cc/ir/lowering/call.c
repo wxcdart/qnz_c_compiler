@@ -543,6 +543,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 /* Setup new inlining context */
                 c->loc.lookup_bound = 0;
                 c->lowering.inlining.active_depth = prev_depth + 1;
+                c->lowering.inlining.inline_count++;
                 c->lowering.inlining.perm_arena = callee_fn->perm_arena ? callee_fn->perm_arena : c->lto_perm_arena;
                 c->lowering.inlining.return_target_temp = inline_res_temp;
                 c->lowering.inlining.return_target_label = inline_exit_label;
@@ -2026,7 +2027,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     TypeInfo *vati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
     bool arg_is_vl = (vati && vati->kind == TYPE_KIND_STRUCT &&
                       vati->details.record.tag &&
-                      strcmp(vati->details.record.tag, "va_list") == 0 &&
+                      (strcmp(vati->details.record.tag, "va_list") == 0 ||
+                       strcmp(vati->details.record.tag, "__builtin_va_list") == 0) &&
                       vati->details.record.size > 16);
     bool callee_extern_vl = (callee_fn != NULL && callee_fn->is_prototype);
     bool emit_vl_shadow = (arg_is_vl && callee_extern_vl && zc_target_traits(c)->has_sysv_va_list);
@@ -2678,11 +2680,15 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 for (int li = 0; li < nl && li < IR_CALL_MAX_ARGS; li++) {
                     memset(&eff_params[li], 0, sizeof(eff_params[li]));
                     eff_params[li].tag = TYPE_DOUBLE;
-                    eff_params[li].size = 16;
-                    eff_params[li].is_long_double = true;
+                    /* On AArch64 (AAPCS64) long double is IEEE double (8 bytes),
+                     * not 16-byte 80-bit extended like x86-64 SysV. */
+                    if (!zc_long_double_is_double(c)) {
+                        eff_params[li].size = 16;
+                        eff_params[li].is_long_double = true;
+                    }
                 }
                 eff_param_count = nl;
-                builtin_x87_ret = (nl > 0);
+                builtin_x87_ret = (nl > 0 && !zc_long_double_is_double(c));
             }
             int gp_regs_avail = BE(c)->conv->int_arg_reg_count;
             int fp_regs_avail = BE(c)->conv->fp_arg_reg_count;

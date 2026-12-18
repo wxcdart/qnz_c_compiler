@@ -705,6 +705,10 @@ python3 tools/verify/bearssl_smoke.py --levels 0 2 3
 # Pinned bzip2 1.0.8 x86-64 O0/O2/O3 smoke gate (Sprint 711):
 make test-bzip2-smoke
 python3 tools/verify/bzip2_smoke.py --levels 0 2 3
+make test-xz-smoke
+python3 tools/verify/xz_smoke.py --levels 0
+make test-zstd-smoke
+python3 tools/verify/zstd_smoke.py --levels 0 1
 python3 tools/verify/project_runs.py
 python3 tools/verify/project_runs.py --jit
 
@@ -842,4 +846,4 @@ Sprint 569: SIZ001 size baselines in `tools/verify/style_baseline.json` bumped (
 
 - Sprint 697: `make test-sysroot` exercises `pthread_attr_t` and init/destroy against the relocated x86-64 musl sysroot at `-O0` and `-O2` without GCC, ld or as on PATH. The musl `pthread.h` now has the same sysroot include precedence as `math.h` and `errno.h`.
 
-- Sprint 652: bundled musl math coverage. In sysroot mode the shipped musl `math.h`/`errno.h` win over the freestanding virtual headers (which omit hyperbolics, special functions, the long-double family, `FP_*` classes and `EDOM`); other virtual headers keep precedence. `make test-release-math` runs the installed-artifact gate, which now also compiles `test/sysroot/math_smoke.c` with `-lm` through the own linker and an empty PATH for the x86-64 native sysroot (64 checks, incl. long double) and the AArch64 companion (58 checks) at -O0..-O3, and prints a declared-vs-defined coverage matrix parsed from each sysroot's headers and `libc.a` symbol table (math.h 183/183, complex.h 66/66, fenv.h 11/11 on both targets; both `libm.a` files must be empty compatibility archives). AArch64 long-double libm calls are a recorded exclusion: the internal value model is double-width while musl expects binary128. `make test-neon-qemu-gnu` remains the separate GNU interop check.
+- Sprint 652: bundled musl math coverage. In sysroot mode the shipped musl `math.h`/`errno.h` win over the freestanding virtual headers (which omit hyperbolics, special functions, the long-double family, `FP_*` classes and `EDOM`); other virtual headers keep precedence. `make test-release-math` runs the installed-artifact gate, which now also compiles `test/sysroot/math_smoke.c` with `-lm` through the own linker and an empty PATH for the x86-64 native sysroot (64 checks, incl. long double) and the AArch64 companion (58 checks, incl. long double) at -O0..-O3, and prints a declared-vs-defined coverage matrix parsed from each sysroot's headers and `libc.a` symbol table (math.h 183/183, complex.h 66/66, fenv.h 11/11 on both targets; both `libm.a` files must be empty compatibility archives). AArch64 `long double` is IEEE double (8 bytes), matching musl's `long double` model; external `long double` libm calls work correctly at the ABI boundary. `__float128` (binary128) remains a separate type outside the claimed libm coverage. `make test-neon-qemu-gnu` remains the separate GNU interop check.

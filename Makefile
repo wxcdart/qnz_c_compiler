@@ -853,11 +853,9 @@ test-bearssl-smoke: sysroot
 test-bzip2-smoke: sysroot
 	@python3 tools/verify/bzip2_smoke.py
 
-# Pinned XZ Utils 5.6.4 x86-64 O0/O2/O3 build + liblzma smoke gate (Sprint 712).
 test-xz-smoke: sysroot
 	@python3 tools/verify/xz_smoke.py
 
-# Pinned Zstandard 1.5.7 x86-64 O0/O2/O3 build + self-test smoke gate (Sprint 712).
 test-zstd-smoke: sysroot
 	@python3 tools/verify/zstd_smoke.py
 
