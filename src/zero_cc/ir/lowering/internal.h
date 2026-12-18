@@ -697,11 +697,9 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
              * 16 on 64-bit, 8 on RISC-V ILP32, 4 on AAPCS32. */
             if (type_size(ti) > (size_t)zc_target_ret_struct_max_regs_size(c)) return true;
         }
-        /* Sprint 158 (x86-64): a 9-16B struct call with any SSE unit
-         * (float/double member) is materialized into a stack object by
-         * the call lowering (the value travels XMM0/XMM1 or the SSEup
-         * RAX+XMM0 pair, not the VREG_0/VREG_2 GPR pair) - consumers
-         * see the object's ADDRESS, like the >16B sret form. */
+        /* Sprint 158: a 9-16B struct call with any SSE unit is
+         * materialized into a stack object; consumers see its ADDRESS,
+         * like the >16B sret form (value travels XMM, not GPR pair). */
         if (zc_target_traits(c)->struct_units_split_fp && type_is_struct_or_union(ti) &&
             type_size(ti) > 8 && type_size(ti) <= 16 &&
             (zc_typeinfo_unit_is_fp(ti, 0) || zc_typeinfo_unit_is_fp(ti, 1)))
@@ -715,7 +713,9 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
         }
     } else if (node->tag == NODE_COMPOUND_LIT) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti) && type_size(ti) > (size_t)zc_target_ret_struct_max_regs_size(c)) return true;
+        /* Sprint 706: 9-16B FP-unit literals are address-form too (158). */
+        if (type_is_struct_or_union(ti) && (type_size(ti) > (size_t)zc_target_ret_struct_max_regs_size(c) ||
+            (type_size(ti) > 8 && type_size(ti) <= 16 && (zc_abi_unit_is_fp(c, ti, 0) || zc_abi_unit_is_fp(c, ti, 1))))) return true;
     } else if (node->tag == NODE_UNOP && (node->aux.op == '*' || node->aux.op == TK_STAR)) {
         /* A multi-chunk struct deref (p_size > 8) yields the ADDRESS (see
          * lower_expr_unop), so consumers read chunks from ptr + i*8. */

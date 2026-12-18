@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 706: a 9-16B compound literal with an FP/SSE eightbyte is address-form, like the Sprint 158 call result. The value+VREG_2 GPR pair could not carry the SSE unit, so a by-value argument read 0.0 for the FP member (`f((struct{double,long}){2.5,4})`), a pointer in the second unit read the FP bits and segfaulted, and a returned literal duplicated the first unit. `ast_expr_is_struct_addr` and compound-literal lowering now agree on the address form when `struct_units_split_fp` and either unit is FP; all-integer literals keep the register-pair form. Regression: `test/jit/compound_literal_fp_struct.c`.
+
 - Sprint 705: isolate the CMake dialect smoke sources from the host-GCC `make test` glob. The CMake assertions and the native gate are unchanged.
 
 - Sprint 704: document Alpha A6 pre-1.0 support and stability expectations and the evidence needed in compiler bug reports. No release or gate changes.

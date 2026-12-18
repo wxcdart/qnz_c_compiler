@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-17: Sprint 706 compound-literal FP struct value
+
+9-16B compound literals with an FP/SSE eightbyte are address-form like Sprint 158 call results; the GPR pair dropped the SSE unit (0.0 FP member, pointer-unit segfault, duplicated return unit). See `abi-sysv-x86_64.md`.
+
 ## 2026-12-17: Sprint 702 zir JIT gap
 
 Single-input host `--run` of `.zir` via the loader+backend entry; multi-input/LTO/cross-target JIT refused. JIT reloc patching now resolves `is_rodata` globals to the text+rodata region (was data page, garbling zir rodata strings). See `ir-text-format.md`.
