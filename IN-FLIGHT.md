@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Alpha | 712 | Instinct verification lane | NODE_CAST constant array-dim eval, typedef __zc_aligned__ support, and pinned XZ Utils 5.6.4 + Zstandard 1.5.7 x86-64 O0/O2/O3 smoke gates; no vendor/release/workflow changes. | `a3dd542c` | Implementing | After 711; preserve 708 and 710 |
 | Develop | 729 | Develop lead | Fix va_start stream accounting for named _Complex parameters on 64-bit targets (FP-complex two slots, _Complex long long two GP slots); focused regression | `23ab37cc` | Implementing | Bugs first; preserve 712 |
+| CI verification | 731 | Instinct verification lane | Trial two workers for hosted x86 emitter diff, same case/level inventory, baselines, timeouts and status. Keep cross emitter, optimizer and SDE unchanged. Measure comparable hosted steps. | `4926c7b1` | Implementing | Independent of 712/729/730; before separate SDE decision |
 
 <details>
 <summary>Landed history (101 rows)</summary>
