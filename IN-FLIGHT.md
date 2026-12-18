@@ -10,13 +10,13 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 740 | Develop lead | Fix extern function-pointer variable defined in another TU segfaulting on call (all targets); focused regression | `8dbd6a78` | Implementing | Bugs first; preserve 712, 738, 739 |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Implementing | Bugs first; independent of 738; preserve 712 and 737 |
-| Decimal verification | 741 | Instinct verification lane | Add a separate required GCC 14 comparison for vendored Decimal64 signed-zero pr80692.c at O0 through O3 in ZeroCC JIT/AOT. No compiler, pinned Bootlin torture coverage, skip policy, or baseline changes. | `133f8ddc` | Implementing | Independent additive check; preserve 738, 739, and 740 |
 
 <details>
-<summary>Landed history (110 rows)</summary>
+<summary>Landed history (111 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Decimal verification | 741 | Instinct verification lane | Add a separate required GCC 14 comparison for vendored Decimal64 signed-zero pr80692.c at O0 through O3 in ZeroCC JIT/AOT. No compiler, pinned Bootlin torture coverage, skip policy, or baseline changes. | `133f8ddc` | Landed as `e22927b7` | Landed |
 | Scalar conversions | 493 | Sprint 493 lead | Float and complex to scalar conversions, including SROA | `1b5ccdb6` | Landed as `2fff57bd` | After 495 |
 | Compound assignment | 494 | Sprint 494 lead | Compound-assignment sibling fixes | `1b5ccdb6` | Landed as `158c641f` | After 493 |
 | Developer workflow | 495 | Sprint 495 lead | Parallel-work rules and this list | `f191df81` | Landed as `65505727` | Before 493 and 494 |
