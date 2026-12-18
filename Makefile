@@ -287,10 +287,21 @@ ZC_CC := $(BUILD_DIR)/bin/asan-gcc
 ZC_MUSL_LINK :=
 CFLAGS += -fsanitize=address,undefined -g -D_GNU_SOURCE   # dlsym RTLD_DEFAULT needs it on glibc
 LDFLAGS += -fsanitize=address,undefined -lm
-$(ZC_CC):
+# Recheck even when the wrapper exists, but keep the wrapper's mtime when
+# the selected host compiler has not changed.
+.PHONY: asan-host-gcc-check
+asan-host-gcc-check:
+	@defs=$$("$(HOST_GCC)" -dM -E -x c /dev/null) && \
+	  printf '%s\n' "$$defs" | awk '\
+	    $$2 == "__GNUC__" { major = $$3 } \
+	    $$2 == "__GNUC_MINOR__" { minor = $$3 } \
+	    $$2 == "__clang__" { clang = 1 } \
+	    END { exit (clang || !(major > 14 || (major == 14 && minor >= 4))) }' || \
+	  { echo "Host ASan/UBSan needs GCC 14.4 or newer; set HOST_GCC (current: $(HOST_GCC))." >&2; exit 1; }
+$(ZC_CC): asan-host-gcc-check
 	@mkdir -p $(dir $@)
-	@printf '#!/bin/sh\nexec "$(HOST_GCC)" "$$@"\n' > $@
-	@chmod +x $@
+	@set -e; printf '#!/bin/sh\nexec "$(HOST_GCC)" "$$@"\n' > $@.tmp; \
+	  if cmp -s $@.tmp $@; then rm -f $@.tmp; else chmod +x $@.tmp; mv -f $@.tmp $@; fi
 else
 $(ZC_CC): $(MUSL_DIR)/VERSION
 	@HOST_GCC=$(HOST_GCC) BUILD_DIR=$(BUILD_DIR) sh tools/toolchain/musl_host_toolchain.sh

@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T20:45:01Z
+timestamp: 2026-12-18T21:30:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -168,6 +168,8 @@ keeps these buffers through compilation or execution, then releases them
 on both normal and early exits. The driver verifier exercises multiple
 files, argument-vector growth, and success and error exits. This keeps
 LeakSanitizer from failing the driver when `make asan` builds `zero_rt`.
+
+Host sanitizer development builds require GCC 14.4 or newer. Run `make asan HOST_GCC=/path/to/gcc` if your default GCC is older. GCC 14.3 failed some host-built AVX-512 FP16 fixtures under ASan; the same fixtures passed under GCC 14.4. This rule is for the instrumented host compiler, not for the normal build or GCC differential references.
 
 Sprint 545 runs the standalone SCCP nonlocal-goto source at `-O2` through an instrumented host JIT harness in `make asan`. The same source stays in the standalone optimizer and type-tag checks; no sanitizer skip or flag changes.
 

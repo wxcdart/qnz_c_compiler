@@ -160,6 +160,7 @@ Every miscompile fix lands with a regression test named for the bug.
 
 ## 8. Host Toolchain Notes
 
+- **Host ASan/UBSan development builds require GCC 14.4 or newer.** Set `HOST_GCC=/path/to/gcc` when running `make asan` and its category targets. GCC 14.3 failed some host-built AVX-512 FP16 fixtures with ASan; the same fixtures passed under GCC 14.4. Normal/reference compiler requirements are unchanged.
 - `make test-avx512` and `make test-torture` need a `gcc-15` reference. A host gcc without `_Float16` or `__bf16` support cannot build `zero_rt`; put a newer gcc first in `PATH`.
 - On hosts without AVX-512 FP16, tests that need it skip their execution step (the encoding diff still runs).
 - RVV qemu runs need a qemu-user that implements the vector extension (qemu 7.2 or newer); the NEON, SVE and RVV scripts skip cleanly when qemu is missing.

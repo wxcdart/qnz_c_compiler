@@ -165,7 +165,7 @@ make test-opcode-table  # Check IR registries and generated README counts
 make audit-self-host    # Self-hosting compilation audit of stage-1 source TUs with zerocc -c
 make test-self-host     # 3-stage self-hosting fixed-point bootstrap gate
 make test-self-host-ownlink # Own-linker 3-stage self-hosting fixed-point bootstrap gate
-make asan               # ASan+UBSan build of the compiler itself (run after core-pipeline changes)
+make asan               # ASan+UBSan build of the compiler itself (host GCC 14.4+; core-pipeline changes)
 ```
 
 For AArch64 hosted cross-compilation from the x86-64 Linux release, extract the separately checksummed, version-matched AArch64 sysroot and run `zerocc --target aarch64 --sysroot=/path/to/extracted/sysroot input.c -o output`. The native tarball does not carry the target sysroot. The companion uses musl `libc.a` for math (`libm.a` is an empty compatibility archive) and includes no `libgcc.a`. Sprint 652 gates bundled musl math coverage on both shipped artifacts: a math-only smoke through the own linker with an empty PATH, plus a declared-vs-defined matrix for `math.h`/`complex.h`/`fenv.h` (183/183, 66/66, 11/11 on x86-64 and AArch64). AArch64 long-double libm calls are excluded (double-width internal model vs musl binary128 ABI); the GNU cross-link check remains separate.
