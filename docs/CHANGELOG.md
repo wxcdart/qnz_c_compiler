@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 737: fix RISC-V32 indirect variadic call tails after named FP arguments. Pointee-signature variadic detection covered AArch32/RISC-V64 indirect calls but not RISC-V32, so the tail marshalled as named arguments. Regression: `test/isa_qemu/111_rv32_indirect_variadic.c`.
+
 - Sprint 736: fix AArch32 indirect-call HFA struct arguments reading garbage. Indirect-call parameter types come from the function-pointer pointee TypeInfo, whose struct conversion drops the member list, so VFP group placement never fired for the caller; `zero_cc_effective_call_params` now reattaches the registered struct/typedef layout. Regression: `test/isa_qemu/110_a32_indirect_hfa.c`.
 
 - Sprint 735: launch dynamic c-torture references from the pinned GCC with its matching glibc, fail explicitly on reference startup errors, and honor declared compile-only timeout factors. No corpus, compiler, test exclusions or baseline change.

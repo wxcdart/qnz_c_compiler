@@ -2779,11 +2779,16 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  (name && (strcmp(name, "sprintf") == 0 || strcmp(name, "fprintf") == 0) ? 2 :
                   (name && strcmp(name, "snprintf") == 0 ? 3 : 0)));
 
+            /* Sprint 737: RISC-V32 indirect variadic calls need the
+             * pointee signature too - without it the tail marshalled
+             * as named arguments and va_arg read the wrong stream. */
             const TypeInfo *abi_sig = (c->tgt.isa == ISA_AARCH32 ||
-                                      (c->tgt.isa == ISA_RISCV64 && is_indirect_call && !callee_fn))
+                                      ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) &&
+                                       is_indirect_call && !callee_fn))
                 ? zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left)) : NULL;
             bool abi_sig_variadic = abi_sig && abi_sig->details.function.is_variadic;
-            if ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_AARCH32) && abi_sig_variadic) {
+            if ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32 ||
+                 c->tgt.isa == ISA_AARCH32) && abi_sig_variadic) {
                 is_callee_variadic = true;
                 named_params = eff_param_count;
             }

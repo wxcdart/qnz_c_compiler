@@ -3411,3 +3411,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `isa-backends.md`
 - Sprint 736: AArch32 indirect-call HFA placement via reattached struct members in effective call params.
+
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 737: RISC-V32 indirect variadic pointee-signature detection.
