@@ -6,12 +6,12 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Develop | 707 | Develop lead | M3 ownership/noalias: seed temp_alias_group from zir param !noalias groups, ir_emit fill-only + FP load/store tagging, frontend InOut groups after borrowcheck duplicate-inout fix. | `6143b839` | Implementing | Next free after 706; preserve 696 |
+| Develop | 710 | Develop lead | Typed lists list[int] in Python frontend: literal/len/index, negative IndexError, borrowed/owned, PyList runtime, C+zir parity ASan. | `f17894d3` | Implementing | Next free after 709; preserve 708/709 |
 | Vectorizer | 708 | Instinct verification lane | AVX-512BW unsigned-byte max only: proved disjoint unit-stride arrays, guarded tails, native raw/text parity, unchanged general narrow-select refusal. | `c2a8c11a` | Implementing | After 705; preserve Develop 707 and blocked 696 |
 | Alpha | 709 | Instinct verification lane | Vendored BearSSL x86-64 O0/O2/O3 build + crypto/PEM/TLS smoke gate; no vendor edits, release or hosted workflow changes. | `3ee7ca8f` | Implementing | After 696; preserve 707 and 708 |
 
 <details>
-<summary>Landed history (81 rows)</summary>
+<summary>Landed history (82 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -106,3 +106,5 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 702 | Develop lead | zir JIT gap: single-input host --run of .zir via loader+backend entry; multi-input/LTO/cross-target zir JIT stays refused. | `050657ba` | Landed as `88dbd5e0` | After 705 |
 
 | Develop | 706 | Develop lead | Compound-literal 9-16B FP-unit struct by value: address-form like Sprint 158 call results (narrow QuickJS-crash repro, no QuickJS code); conservative guard, regression both twins. | `88dbd5e0` | Landed as `6143b839` | After 705 |
+
+| Develop | 707 | Develop lead | M3 ownership/noalias: seed temp_alias_group from zir param !noalias groups, ir_emit fill-only + FP load/store tagging, frontend InOut groups after borrowcheck duplicate-inout fix. | `6143b839` | Landed as `f17894d3` | After 709 |
