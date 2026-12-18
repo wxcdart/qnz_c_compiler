@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 704: document Alpha A6 pre-1.0 support and stability expectations and the evidence needed in compiler bug reports. No release or gate changes.
+
 - Sprint 703: add an opt-in native CMake toolchain for ZeroCC C99, C11 and C23 dialects, including dependency-file rules and a configure/build smoke. GNU compatibility macros are unchanged.
 
 - Sprint 701: prefer bundled musl `time.h`, `unistd.h`, `sys/ioctl.h`, `poll.h` and `sys/stat.h` for the hosted declarations used by QuickJS. Non-sysroot virtual headers remain unchanged.

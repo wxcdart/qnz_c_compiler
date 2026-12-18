@@ -4,7 +4,7 @@ title: Hermetic Toolchain and Release Roadmap
 description: Stream 7 status, release tiers, and default-readiness criteria.
 resource: roadmap/hermetic-toolchain
 tags: [toolchain, release, scorecard, sysroot, bootstrap]
-timestamp: 2026-12-18T00:51:23Z
+timestamp: 2026-12-18T02:00:21Z
 status: active
 ---
 
@@ -38,7 +38,7 @@ Goal: users can build and run supported static programs without system GCC or bi
 3. **A3:** Keep the support matrix explicit about which platforms have native, cross-execution, or structural evidence.
 4. **A4:** Select three to five additional smoke projects and run upstream tests at `-O0` and `-O2`. The compile-only cJSON/zlib/SQLite gate does not establish this; the original menu lists QuickJS, zstd, bzip2, jq and libpng as possible additions.
 5. **A5:** State linker, ABI, musl-header and other current limitations in the README and release notes.
-6. **A6:** State pre-1.0 stability and support expectations and ask bug reporters for the exact invocation and GCC control.
+6. **A6:** The README records [pre-1.0 support and stability](../../README.md#pre-10-support-and-stability) and [bug report requirements](../../README.md#reporting-a-compiler-bug), including exact commands, version/target and a GCC comparison (Sprint 704). This meets the documentation criterion, not the Alpha release decision.
 
 **Beta** additionally needs non-x86 c-torture evidence for AArch64 and RV64, the full project-test set (at least eight), audited diagnostics and debug gaps, and extended GCC ABI interop. **Default** means replacing installed GCC: all required x86-64 scorecard rows and AArch64/RV64 R1/R2 coverage must be green. This is not the same decision as an opt-in release. Dynamic ELF output, exhaustive non-x86 C conformance, and runtime ratio cutoffs are not Alpha blockers by themselves.
 

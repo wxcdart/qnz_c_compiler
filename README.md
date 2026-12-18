@@ -337,6 +337,37 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 | **RISC-V 32 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-dlfcn-isa`, `make test-linker` | Static ELF32 output; see [cross-target verification](docs/okf/build-and-verification.md) for coverage |
 | **Windows PE/COFF & macOS Mach-O** | **Experimental** | `make test-pe`, `make test-macho` | Dedicated writers; not in ZeroCC's generic linker |
 
+## Pre-1.0 support and stability
+
+ZeroCC is opt-in before 1.0. The first Alpha target is native x86-64 Linux
+with the bundled musl sysroot and static linking. The [support matrix](#support-matrix)
+distinguishes native execution, cross-target tests, and output-format checks.
+A listed target or passing smoke test is not a promise that every program
+works, and ZeroCC is not yet a drop-in replacement for GCC.
+
+Pin a release or commit and its matching sysroot for reproducible builds. The
+CLI, library API, IR formats, and implementation-specific behavior can change
+before 1.0. Rebuild and rerun your tests when upgrading, especially if you
+mix ZeroCC and GCC objects. Reports are welcome, but there is no guaranteed
+response time, support window, or backport schedule.
+
+### Reporting a compiler bug
+
+Include enough for someone else to run the same test:
+
+1. **Version and target:** `zerocc --version` and the commit or package version,
+   the host OS/architecture, and the target architecture/ABI. Note the sysroot,
+   libc, linker, or emulator if it affects the result.
+2. **Exact commands and inputs:** Paste the build and run commands, including
+   the language mode, optimization level, target flags, and whether you used
+   JIT, assembly, or object output. Include the smallest shareable source and
+   input that still shows the problem. Remove secrets and private paths.
+3. **Expected and actual results:** Include the relevant output or diagnostics
+   and the exit status. Say which step gives the wrong result.
+4. **GCC comparison:** Give the GCC version, equivalent command with the same
+   dialect, target and optimization level, and its result on the same input.
+   If a comparable GCC run is not possible, say why.
+
 ## Known Limitations (summary)
 
 - **Shared-library output (ELF)**: ZeroCC's own ELF linker produces static `ET_EXEC` and x86-64 static PIE (`ET_DYN`), but not ELF shared libraries (PE `.dll` and Mach-O `.dylib` writers exist, and runtime `dlopen` works via `dynlink.c`).
