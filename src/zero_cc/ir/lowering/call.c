@@ -2796,8 +2796,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 is_callee_variadic = true;
                 named_params = eff_param_count;
             }
-            bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && !is_callee_variadic && !abi_sig_variadic &&
-                !(callee_fn && callee_fn->is_nested) && zc_a32_group_signature(eff_params, (size_t)eff_param_count);
+            bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && !is_callee_variadic && !abi_sig_variadic && /* 750: nested too, full sig incl. captures */
+                zc_a32_group_signature(eff_params, (size_t)eff_param_count) && !(callee_fn && callee_fn->is_nested && !zc_a32_group_signature(callee_fn->param_types, callee_fn->param_count));
             while (arg != AST_NULL) {
                 ZeroCCASTNode *arg_node = zero_cc_ast_get(arena, arg);
                 if (int_arg_idx + fp_arg_idx >= IR_CALL_MAX_ARGS &&

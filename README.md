@@ -159,13 +159,14 @@ make test-neon-qemu-gnu # Separate GNU cross-link NEON interop check
 make test-release-neon  # Package, install and test NEON with an empty compiler PATH
 make test-release-math  # Same installed artifacts: bundled musl math smoke + coverage matrix
 make test-sve-qemu      # SVE execution gate (hardware predicate path, VL 128/256/512 under qemu-user)
+make test-backend-capability # RV64 VSETVLI raw/text checks and execution
 make test-rvv-qemu      # RVV execution gate under qemu-riscv64 (VLEN 128/256/512)
 make test-dlfcn-isa     # Cross-ISA dynamic loading gate (all ISAs under QEMU)
 make test-opcode-table  # Check IR registries and generated README counts
 make audit-self-host    # Self-hosting compilation audit of stage-1 source TUs with zerocc -c
 make test-self-host     # 3-stage self-hosting fixed-point bootstrap gate
 make test-self-host-ownlink # Own-linker 3-stage self-hosting fixed-point bootstrap gate
-make asan               # ASan+UBSan build of the compiler itself (run after core-pipeline changes)
+make asan               # ASan+UBSan build of the compiler itself (host GCC 14.4+; core-pipeline changes)
 ```
 
 For AArch64 hosted cross-compilation from the x86-64 Linux release, extract the separately checksummed, version-matched AArch64 sysroot and run `zerocc --target aarch64 --sysroot=/path/to/extracted/sysroot input.c -o output`. The native tarball does not carry the target sysroot. The companion uses musl `libc.a` for math (`libm.a` is an empty compatibility archive) and includes no `libgcc.a`. Sprint 652 gates bundled musl math coverage on both shipped artifacts: a math-only smoke through the own linker with an empty PATH, plus a declared-vs-defined matrix for `math.h`/`complex.h`/`fenv.h` (183/183, 66/66, 11/11 on x86-64 and AArch64). AArch64 long-double libm calls are excluded (double-width internal model vs musl binary128 ABI); the GNU cross-link check remains separate.
@@ -328,14 +329,20 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 ## Support Matrix
 
-| Target ISA | Status | How Verified | Notes |
-|------------|--------|--------------|-------|
-| **x86-64 (Linux)** | **Verified (Alpha)** | [GCC c-torture](docs/okf/c-torture-gate.md), `make test-opt`, `make test-abi-interop`, `make test-self-host`, `make test-sysroot`, `make test-no-toolchain` | Static ELF (`ET_EXEC` / static-PIE) via own linker + bundled musl sysroot; system linker fallback for `-shared` / dynamic glibc |
-| **AArch64 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` | Static ELF64 output via the own linker |
-| **RISC-V 64 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-isa128`, `make test-dlfcn-isa`, `make test-linker`, `make test-no-toolchain` | Static ELF64 output via the own linker |
-| **AArch32 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-dlfcn-isa`, `make test-linker`, [GCC ABI interop](test/abi_interop/aarch32/README.md) | Static ELF32 output; AAPCS core-register and VFP interop coverage |
-| **RISC-V 32 (Linux)** | **Experimental** | `make test-isa-qemu`, `make test-dlfcn-isa`, `make test-linker` | Static ELF32 output; see [cross-target verification](docs/okf/build-and-verification.md) for coverage |
-| **Windows PE/COFF & macOS Mach-O** | **Experimental** | `make test-pe`, `make test-macho` | Dedicated writers; not in ZeroCC's generic linker |
+<!-- zc-backend-support:start -->
+The checks below describe coverage, not pass results for this revision. A skipped check is not a pass. Cross execution under QEMU is not execution on a native OS or device.
+
+| Target | ABI | Tier | Checks | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **x86-64 (Linux)** | SysV AMD64 | **Verified (Alpha)** | Execution: `make test-torture`; Execution: `make test-opt`; Execution: `make test-abi-interop`; Execution: `make test-self-host`; Execution: `make test-sysroot`; Execution: `make test-no-toolchain` | Bundled musl and static ELF (`ET_EXEC` / static PIE) via own linker. System linker fallback for `-shared` / dynamic glibc. |
+| **AArch64 (Linux)** | AAPCS64 | **Experimental** | Execution: `make test-isa-qemu`; Execution: `make test-isa128`; Execution: `make test-no-toolchain` | Static ELF64 via own linker. |
+| **RISC-V 64 (Linux)** | LP64D | **Experimental** | Execution: `make test-isa-qemu`; Execution: `make test-isa128`; Execution: `make test-no-toolchain`; Execution: `make test-backend-capability` | Static ELF64 via own linker. The RVV pilot covers VSETVLI only. |
+| **AArch32 (Linux)** | AAPCS-VFP | **Experimental** | Execution: `make test-isa-qemu` | Static ELF32; the AArch32 [GCC ABI interop fixtures](test/abi_interop/aarch32/README.md) describe core-register and VFP coverage. |
+| **RISC-V 32 (Linux)** | ILP32 | **Experimental** | Execution: `make test-isa-qemu` | Static ELF32; see [cross-target verification](docs/okf/build-and-verification.md). |
+| **Windows PE/COFF (x86-64)** | Microsoft x64 | **Experimental** | Structural: `make test-pe` | Dedicated writer. Output-format checks do not establish native Windows execution. |
+| **macOS Mach-O (x86-64)** | Darwin x86-64 | **Experimental** | Structural: `make test-macho` | Dedicated writer. Output-format checks do not establish native macOS execution. |
+| **macOS Mach-O (arm64)** | Darwin arm64 | **Experimental** | Structural: `make test-macho` | Dedicated writer. Output-format checks do not establish native macOS execution. |
+<!-- zc-backend-support:end -->
 
 ## Pre-1.0 support and stability
 

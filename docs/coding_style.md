@@ -292,7 +292,10 @@ on.
 - **Interface segregation — capability sub-vtables.** Backend features
   group by capability (core, simd128, simd512, sve, ...) so a backend
   without a feature omits the group instead of carrying hundreds of
-  unrelated NULLs. A new backend capability is a member of the matching
+  unrelated NULLs. A wired group or inherited pointer is not a feature or
+  platform support claim. Declare named slots and checks in
+  `tools/verify/backend_support.json`; keep structural, codegen and
+  execution evidence distinct. A new backend capability is a member of the matching
   group, not another field on the fat vtable.
 - **Dependency inversion — go through the registry.** Lowering reaches
   backends only through the `backend_registry.c` interface, never a

@@ -737,10 +737,17 @@ def run_one(rel_path):
             rc, _o, err = run(
                 [str(ZEROC), *fl, "-c", str(path), "-o", str(out)], compile_only_budget(d))
             keep_or_unlink(out)
+            cfg = "O%d-aot" % lvl
             if rc == "TIMEOUT":
-                res["configs"]["O%d-aot" % lvl] = "TIMEOUT"
+                res["configs"][cfg] = "TIMEOUT"
             else:
-                res["configs"]["O%d-aot" % lvl] = "OK" if rc == 0 else "REJECT"
+                res["configs"][cfg] = "OK" if rc == 0 else "REJECT"
+                if rc != 0:
+                    res.setdefault("compile_failures", {})[cfg] = {
+                        "returncode": rc,
+                        "signal": -rc if rc < 0 else None,
+                        "stderr": err,
+                    }
             if rc != 0 and rc != "TIMEOUT" and not res["note"]:
                 errl = [l for l in err.splitlines() if l.strip()]
                 res["note"] = "; ".join(errl[-2:])[:200]
@@ -1187,10 +1194,15 @@ def main():
         for p, r in results.items()
     }
 
+    compile_failures = {
+        p: r["compile_failures"] for p, r in results.items() if "compile_failures" in r
+    }
+
     # Persist this run's per-test results (same shape as the baseline) so a
     # "regression" can be diffed per-test against test/torture/baseline.json
     # (see .agents/skills/c-torture-gate/SKILL.md). Partial runs overwrite it
     # with a subset — compare classes only for tests present in both.
+    # Compile-failure telemetry is separate from the baseline/gate rows.
     last_run_path = BASELINE_PATH.with_name("last_run.json")
     last_run_path.parent.mkdir(parents=True, exist_ok=True)
     if args.chunk == "heavy" and last_run_path.exists():
@@ -1199,6 +1211,10 @@ def main():
         try:
             prev = json.loads(last_run_path.read_text())
             prev.setdefault("tests", {}).update(compact)
+            failure_report = prev.setdefault("compile_failures", {})
+            for p in compact:
+                failure_report.pop(p, None)
+            failure_report.update(compile_failures)
             last_run_path.write_text(json.dumps(prev, indent=1, sort_keys=True))
         except (json.JSONDecodeError, OSError):
             pass
@@ -1208,6 +1224,7 @@ def main():
             "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "totals": totals,
             "tests": compact,
+            "compile_failures": compile_failures,
         }, indent=1, sort_keys=True))
 
     ref_environment = [(p, r["note"]) for p, r in sorted(results.items())

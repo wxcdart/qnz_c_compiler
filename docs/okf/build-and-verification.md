@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T20:45:01Z
+timestamp: 2026-12-18T21:30:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -20,6 +20,8 @@ Follow these workflows whenever modifying ZeroCC.
 Main-branch push CI ignores changes confined to `*.md` files (Sprint 615). A push that includes a non-Markdown path still runs CI. Pull-request CI, nightly schedules/manual dispatch, and release triggers are unchanged.
 
 `make test-opcode-table` validates the opcode registries and the generated README IR counts. After changing the opcode registry, run `python3 tools/verify/readme_ir_counts.py --write` to refresh the two marked README spans, then run the gate. Run the gate locally for README-only changes too; CI triggers are unchanged.
+
+`python3 tools/verify/backend_matrix.py --write` refreshes backend wiring and evidence-scoped support docs. Run `make test-backend-capability` for the RV64 VSETVLI pilot: initialized RV64 slots plus x86-64/AArch64 negatives, raw/text codegen and QEMU execution at VLEN 128. It needs RVV 1.0 QEMU and RV64 GNU cross tools and fails if they are absent. The README lists coverage, not results for the current revision or claims of native Windows/macOS execution.
 ## 1. Building ZeroCC
 
 Hosted x86 emitter diff (Sprint 731) runs two workers across fixtures, one optimization level at a time. The serial level order prevents a fixture that reuses a filename from running alongside another level of itself. The push/PR gate still runs every level and the cross emitter gate is unchanged.
@@ -168,6 +170,8 @@ keeps these buffers through compilation or execution, then releases them
 on both normal and early exits. The driver verifier exercises multiple
 files, argument-vector growth, and success and error exits. This keeps
 LeakSanitizer from failing the driver when `make asan` builds `zero_rt`.
+
+Host sanitizer development builds require GCC 14.4 or newer. Run `make asan HOST_GCC=/path/to/gcc` if your default GCC is older. GCC 14.3 failed some host-built AVX-512 FP16 fixtures under ASan; the same fixtures passed under GCC 14.4. This rule is for the instrumented host compiler, not for the normal build or GCC differential references.
 
 Sprint 545 runs the standalone SCCP nonlocal-goto source at `-O2` through an instrumented host JIT harness in `make asan`. The same source stays in the standalone optimizer and type-tag checks; no sanitizer skip or flag changes.
 

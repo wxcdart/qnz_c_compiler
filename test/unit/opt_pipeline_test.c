@@ -136,6 +136,33 @@ int main(void) {
           opt_pipeline_build_from(round, 2, OPT_LEVEL_O2, ISA_X86_64, &p) == -1);
     check("missing whole-run target is not a filtered target",
           opt_pipeline_build_from(ordered, 2, OPT_LEVEL_O2, ISA_X86_64, &p) == -1);
+    /* Sprint 746: spelling is a catalog rule, order a scheduling rule. */
+    OptPass filtered_source[] = { cat[0], cat[2] };
+    filtered_source[1].must_precede = "missing";
+    check("unknown whole-run target rejected when source disabled",
+          opt_pipeline_build_from(filtered_source, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
+    filtered_source[1] = cat[5];
+    filtered_source[1].before_in_round = (const char *const[]){ "a", "missing", NULL };
+    check("unknown same-round target rejected when source below its minimum level",
+          opt_pipeline_build_from(filtered_source, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
+    check("unknown same-round target rejected with no selected passes",
+          opt_pipeline_build_from(filtered_source, 2, OPT_LEVEL_NONE, ISA_X86_64, &p) == -1);
+    filtered_source[1] = cat[3];
+    filtered_source[1].must_precede = "missing";
+    check("unknown whole-run target rejected when source excluded by ISA",
+          opt_pipeline_build_from(filtered_source, 2, OPT_LEVEL_O2, ISA_X86_64, &p) == -1);
+    filtered_source[1] = cat[6];
+    filtered_source[1].before_in_round = (const char *const[]){ "missing", NULL };
+    check("unknown same-round target rejected when source above its maximum level",
+          opt_pipeline_build_from(filtered_source, 2, OPT_LEVEL_O3, ISA_X86_64, &p) == -1);
+    filtered_source[0].run_once = 1;
+    filtered_source[1].must_precede = "a";
+    filtered_source[1].before_in_round = (const char *const[]){ "a", NULL };
+    check("known references do not enforce order or cadence for a filtered source",
+          opt_pipeline_build_from(filtered_source, 2, OPT_LEVEL_O3, ISA_X86_64, &p) == 0);
+    expect("O3 filtered-source schedule unchanged", &p, (const char *const[]){ "a" }, 1);
+    check("same references enforce order with both passes selected",
+          opt_pipeline_build_from(filtered_source, 2, OPT_LEVEL_O1, ISA_X86_64, &p) == -1);
     OptPass overflow[OPT_PIPELINE_MAX + 1];
     static char overflow_names[OPT_PIPELINE_MAX + 1][16];
     for (size_t k = 0; k < sizeof overflow / sizeof overflow[0]; k++) {

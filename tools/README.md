@@ -34,6 +34,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`torture_run.py`](./verify/torture_run.py) | GCC `gcc.c-torture` differential conformance gate | `python3 tools/verify/torture_run.py --quick` |
 | [`diag_battery.py`](./verify/diag_battery.py) | Differential diagnostics vs gcc on `test/diag/*.c` | `python3 tools/verify/diag_battery.py` |
 | [`driver_tests.py`](./verify/driver_tests.py) | Multi-file driver tests (JIT, AOT, duplicate-def, missing-main) | `python3 tools/verify/driver_tests.py` |
+| [`backend_matrix.py`](./verify/backend_matrix.py) | Check/regenerate wiring and manifest-backed support docs | `python3 tools/verify/backend_matrix.py --write` / `make test-backend-capability` for the RV64 pilot |
 | [`readme_ir_counts.py`](./verify/readme_ir_counts.py) | Generate README IR opcode counts from the validated opcode registries | `python3 tools/verify/readme_ir_counts.py --write` / `make test-opcode-table` |
 | [`ir_contract_check.py`](./verify/ir_contract_check.py) | Ratchet structural IR contracts (opcode count, Instr layout, pseudo ops, temp-tag cap) and stale-claim cleanup items | `python3 tools/verify/ir_contract_check.py` / `make test-opcode-table` |
 | [`backend_matrix.py`](./verify/backend_matrix.py) | Generate/check the declarative backend capabilities matrix and README target claims from the backend registry | `python3 tools/verify/backend_matrix.py --write` / `make test-opcode-table` |

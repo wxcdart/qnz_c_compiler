@@ -4,7 +4,7 @@ title: GCC c-torture Conformance Gate
 description: Differential conformance gate against the vendored GCC gcc.c-torture corpus (~3,940 tests), sweeping execute tests across -O0..-O3 in JIT and AOT and compile tests at -O0/-O2 with a ratcheting baseline.
 resource: workflows/c-torture-gate
 tags: [testing, verification, conformance, c-torture, gcc, differential, baseline]
-timestamp: 2026-12-18T19:32:54Z
+timestamp: 2026-12-18T23:14:35Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -68,6 +68,14 @@ Recorded in [`test/torture/baseline.json`](../../test/torture/baseline.json) acr
 When `tools/verify/torture_run.py` runs against `test/torture/baseline.json`:
 1. **Bad count may never increase**: `bad = MISCOMPILE + REJECT` tests; the current run's bad count must be ≤ the baseline's.
 2. **No per-test regression**: any test recorded as `PASS` in `baseline.json` that becomes `MISCOMPILE` or `REJECT` fails the gate immediately, even if aggregate counts improved elsewhere. `PASS → TIMEOUT` is *not* a gate failure (per-config budgets are load-sensitive; see the `dg-timeout-factor` note in the TIMEOUT row) — verify a TIMEOUT against an idle machine before treating it as a real regression, using the `last_run.json` per-test diff.
+
+`test/torture/last_run.json` reports nonzero compile-only exits separately in
+`compile_failures`, keyed by test path and configuration. Each entry records
+the signed `returncode`, a numeric `signal` for signal termination (otherwise
+`null`), and `stderr` including an empty string if the compiler printed
+nothing. Build timeouts do not have a process exit record. These fields are
+not used for classification or gating and are never written to the baseline.
+A merged heavy run refreshes this report only for tests it ran.
 
 The aggregate `PASS` count is intentionally **not** enforced: a borderline JIT compile (e.g. `memclr.c`) can flip `PASS ⇄ TIMEOUT` between runs under load, and a strict count check would make the gate flaky.
 

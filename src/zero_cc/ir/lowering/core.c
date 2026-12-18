@@ -698,7 +698,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && lowering_fn &&
-                          !lowering_fn->is_variadic && !lowering_fn->is_nested &&
+                          !lowering_fn->is_variadic &&
                           zc_a32_group_signature(lowering_fn->param_types, lowering_fn->param_count);
     if (a32_group_mode) can_promote_params = false;
     bool struct_loop_unsigned = false;
@@ -823,15 +823,15 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
             ZeroCCSym *sym = &c->loc.syms[p];
             if (!sym->is_param) continue;
-            if (a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) {
-                xmm_idx += (int)zc_a32_vfp_shape(&sym->type).units; continue; /* 744 */
-            }
             /* Phase 3b: a by-ref capture's ABI param is a POINTER (GPR),
              * but sym->type is retyped to the pointee for body lowering -
-             * a double/float capture would misclassify as an FP arg and
-             * the stub's GPR-pointer placement would not match. */
+             * a double/float capture would misclassify as an FP arg (750:
+             * group save included) and the stub placement would not match. */
             bool cap_byref = (p < fn->nested_captured_count && fn->nested_capture_byref &&
                               fn->nested_capture_byref[p]);
+            if (!cap_byref && a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) {
+                xmm_idx += (int)zc_a32_vfp_shape(&sym->type).units; continue; /* 744 */
+            }
             bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
                                !cap_byref && zc_a32_base_fp_scalar(&sym->type);
             bool is_fp = !cap_byref && !a32_base_fp &&

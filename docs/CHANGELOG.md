@@ -2,9 +2,19 @@
 
 ## [Unreleased]
 
+- Sprint 752: keep the signed ZeroCC exit, signal and stderr for nonzero compile-only results in the local torture report. Classification, skips, timeouts, baseline and compiler are unchanged.
+
+- Sprint 750: fix large nested AArch32 competitor signatures (744 residual: 12 floats + `_Complex float` + HFA + double + float + int). Nested callees were excluded from VFP group placement, nested HFA parameters lost struct members during registration so the group signature rejected them, by-ref FP captures were group-saved as S-lane values instead of GPR pointers, and trampoline stubs re-marshalled with legacy 8-byte units. Caller, callee, and both trampoline twins (raw/text) now share one word-level group placement, including capture/goto core words, stack padding, and the hidden sret word. Regression: `test/isa_qemu/115_a32_nested_competitor.c`.
+
+- Sprint 751: generate README support claims from one evidence-scoped manifest, independent of vtable-group presence. Keep existing release tiers and historical counts. Check the RV64 VSETVLI pilot in raw and text modes with initialized-slot controls and QEMU execution.
+
+- Sprint 749: size long-double literals correctly in unevaluated contexts. The type-of walker ignored the l/L suffix, so `sizeof(7.5L)` was 8 and `sizeof(1.0iL)` was 16 on x86-64 (want 16/32); additive/multiplicative/conditional walkers also defaulted arithmetic results to `int` (`sizeof(7.5L + 1)` was 4). Usual arithmetic conversions now apply in the walker. Regression: `test/jit/sizeof_long_double_literal.c`.
+
 - Sprint 748: declarative backend capabilities matrix. `tools/verify/backend_matrix.py` derives core/simd128/simd256/avx512/sve/rvv/int128 group presence for the five backends from their initializer/assignment sites (riscv32 inherits riscv64), generates the marked matrix block in `docs/okf/isa-backends.md`, and checks it plus the README target list against the registry. Wired into `make test-opcode-table` with focused tests.
 
 - Sprint 747: add `tools/verify/ir_contract_check.py`, a ratcheted machine-checkable inventory of structural IR contracts (538 opcodes, 39-byte packed `Instr` with 16 fields, 32-bit temp fields vs 65535 temp-tag cap, `REG_FLAGS` == flags-none 255, five pseudo-instructions with verifier adjacency references) separated from cleanup items (stale 51-opcode and 32-byte comments, one stale `TEMP_NONE (0xFFFF)` comment, duplicate `REG_FLAGS` definition). Wired into `make test-opcode-table` with focused tests; no IR layout change.
+
+- Sprint 746: reject unknown optimizer dependency names even on filtered-out passes. Pass selection, order and convergence are unchanged. Correct three stale or redundant declarations/comments in `ir.h` without changing IR layout. Development host ASan/UBSan builds now require GCC 14.4 or newer.
 
 - Sprint 743: preserve the pointer bits of explicitly tied x86-64 register operands in empty GNU asm when only the immediate pointee CV qualifiers differ. Ordinary assignment diagnostics and the torture baseline are unchanged.
 
