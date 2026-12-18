@@ -3398,3 +3398,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `build-and-verification.md`
 - Sprint 733: Schedule Intel SDE nightly with an SDE-only manual option; preserve required push/PR AVX-512 checks.
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 732: 32-bit _Complex va_arg/parameter shapes (RV32 cld va_arg, ILP32 named cf, complex double stack half word pair).

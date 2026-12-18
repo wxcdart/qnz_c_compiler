@@ -97,6 +97,49 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                            ps->type.base && ps->type.base->is_long_double) {
                     if (stack_named & 1) stack_named++;
                     stack_named += 4;
+                } else if (zc_target_traits(c)->is_32bit &&
+                           zero_cc_type_is_complex(&ps->type) && ps->type.base &&
+                           (ps->type.base->tag == TYPE_FLOAT ||
+                            ps->type.base->tag == TYPE_DOUBLE ||
+                            ps->type.base->is_long_double)) {
+                    /* Sprint 732: 32-bit named FP-complex accounting.
+                     * AArch32 _Complex float rides two core words in a
+                     * variadic signature; _Complex double/long double
+                     * stay in the VFP stream (no GP/stack consumption
+                     * before the register window). RV32 halves ride fa
+                     * registers first, then the GP/stack word stream
+                     * like scalar float/double overflow, so a named
+                     * _Complex double past fa7 pushes the overflow
+                     * base. */
+                    if (c->tgt.isa == ISA_AARCH32) {
+                        if (ps->type.base->size == 4) {
+                            for (int w = 0; w < 2; w++) {
+                                if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                            }
+                        } else {
+                            for (int half = 0; half < 2; half++) {
+                                if (fp_idx < fp_regs) { fp_idx++; continue; }
+                                if (stack_named & 1) stack_named++;
+                                stack_named += 2;
+                            }
+                        }
+                    } else {
+                        /* RV32 complex halves past the fa window ride
+                         * the caller stack directly (an aligned word
+                         * pair per double/long double half in
+                         * lower_call_arg_complex), unlike scalar
+                         * float/double overflow which takes GP words. */
+                        for (int half = 0; half < 2; half++) {
+                            if (fp_idx < fp_regs) { fp_idx++; continue; }
+                            if (ps->type.base->size == 4) {
+                                if (gp_idx < gp_regs) gp_idx++;
+                                else stack_named++;
+                            } else {
+                                if (stack_named & 1) stack_named++;
+                                stack_named += 2;
+                            }
+                        }
+                    }
                 } else if (!zc_target_traits(c)->is_32bit &&
                            zero_cc_type_is_complex(&ps->type) && ps->type.base) {
                     /* Sprint 729: a named _Complex parameter consumes its
@@ -492,7 +535,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                  * csz/4 plain words. Materialize the halves into a
                  * 16-byte stack object and return its address. */
                 size_t csz32 = el_sz * 2;
-                bool ok32 = el_fp ? (el_sz == 4 || el_sz == 8)
+                bool ok32 = el_fp ? (el_sz == 4 || el_sz == 8 || el_sz == 16)
                                   : (csz32 == 2 || csz32 == 4 || csz32 == 8 || csz32 == 16);
                 if (ok32) {
                     int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
@@ -508,7 +551,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         int gp_save_bytes =
                             (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) ? 32 : 16;
                         c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                        c->loc.stack_frame += 16;
+                        c->loc.stack_frame += (int32_t)(csz32 > 16 ? csz32 : 16);
                         int obj = zc_alloc_temp(c);
                         ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
                         if (el_fp) {
@@ -539,7 +582,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                                         int wv = zc_alloc_temp(c);
                                         ir_emit_load_32(c, (uint32_t)wv, (uint32_t)wa);
                                         int od = zc_alloc_temp(c);
-                                        ir_emit_mov_imm(c, od, half * 8 + w * 4);
+                                        /* Sprint 732: RV32 _Complex long
+                                         * double halves are model doubles
+                                         * in even pairs, stored at the
+                                         * 16-byte element stride. */
+                                        ir_emit_mov_imm(c, od, half * (int)el_sz + w * 4);
                                         int dstw = zc_alloc_temp(c);
                                         ir_emit_add(c, dstw, obj, od);
                                         ir_emit_store_32(c, wv, dstw);

@@ -22,7 +22,6 @@ __attribute__((noinline)) double f_cd_only(_Complex double z, ...) {
     va_end(ap);
     return __real__ z + __imag__ z + t + d;
 }
-#if __SIZEOF_POINTER__ == 8
 __attribute__((noinline)) double f_cf(_Complex float z, ...) {
     va_list ap; va_start(ap, z);
     int t = va_arg(ap, int);
@@ -30,7 +29,6 @@ __attribute__((noinline)) double f_cf(_Complex float z, ...) {
     va_end(ap);
     return __real__ z + __imag__ z + t + d;
 }
-#endif
 __attribute__((noinline)) double f_cl(_Complex long double z, ...) {
     va_list ap; va_start(ap, z);
     _Complex double w = va_arg(ap, _Complex double);
@@ -38,7 +36,6 @@ __attribute__((noinline)) double f_cl(_Complex long double z, ...) {
     va_end(ap);
     return (double)(__real__ z + __imag__ z) + __real__ w + __imag__ w + t;
 }
-#if __SIZEOF_POINTER__ == 8
 __attribute__((noinline)) double f_mix(double d0, _Complex float cf,
                                       _Complex long double cl, ...) {
     va_list ap; va_start(ap, cl);
@@ -49,7 +46,6 @@ __attribute__((noinline)) double f_mix(double d0, _Complex float cf,
          + (double)(__real__ cl + __imag__ cl)
          + __real__ w + __imag__ w + t;
 }
-#endif
 #if __SIZEOF_POINTER__ == 8
 __attribute__((noinline)) double f_cll(_Complex long long z, int n, ...) {
     va_list ap; va_start(ap, n);
@@ -84,20 +80,14 @@ int main(void) {
     _Complex int ci = 7 + 8i;
     printf("%g\n", f_cd(z, 3, w, 5));
     printf("%g\n", f_cd_only(z, 7, 8.5));
-#if __SIZEOF_POINTER__ == 8
     printf("%g\n", f_cf(cf, 7, 8.5));
-#endif
     printf("%g\n", f_cl(cl, w, 250LL));
-#if __SIZEOF_POINTER__ == 8
     printf("%g\n", f_mix(0.5, cf, cl, w, 9));
-#endif
 #if __SIZEOF_POINTER__ == 8
     _Complex long long cll = 1000 + 2000i;
     printf("%g\n", f_cll(cll, 3, 7, 8.5, w));
 #endif
     printf("%g\n", f_ci(ci, 7, 8.5));
-#if __SIZEOF_POINTER__ == 8 || defined(__arm__)
     printf("%g\n", f_late(1,2,4,8,16,32,64, z, 128.5, 9));
-#endif
     return 0;
 }

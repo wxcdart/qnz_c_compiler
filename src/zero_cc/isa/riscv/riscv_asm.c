@@ -747,7 +747,7 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
     int int_arg_idx = 0;
     int fp_arg_idx = 0;
     int indirect_temp = -1;
-    int int_src_regs[8];
+    int int_src_regs[8], int_reg_temps[8];
     int fp_arg_temps[8];
     int int_arg_temps[IR_CALL_MAX_ARGS];
     int total_int_count = 0;
@@ -770,8 +770,8 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             fp_arg_temps[fp_arg_idx++] = temp;
         } else if (arg_is_fp == 0) {
             int_arg_temps[total_int_count++] = temp;
-            if (int_arg_idx < 8) {
-                int_src_regs[int_arg_idx++] = phys_reg;
+            if ((!stack_pos || stack_pos[i] >= 255) && int_arg_idx < 8) { /* 732: stack words aren't reg args */
+                int_reg_temps[int_arg_idx] = temp; int_src_regs[int_arg_idx++] = phys_reg;
             }
         }
     }
@@ -920,7 +920,7 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
         int alloc_bytes = ((int_arg_idx * ptr_slot) + 15) & ~15;
         fprintf(out, "\taddi\tsp, sp, -%d\n", alloc_bytes);
         for (int a = 0; a < int_arg_idx; a++) {
-            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_arg_temps[a]);
+            int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, int_reg_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
                 BE(c)->core.emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc + alloc_bytes), out);

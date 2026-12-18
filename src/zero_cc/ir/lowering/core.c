@@ -1033,16 +1033,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
+            } else if (is_fp && zero_cc_type_is_complex(&sym->type) && c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
+                       sym->type.base && sym->type.base->size == 4) { /* 732: core words */
+                for (int half = 0; half < 2; half++) zc_cx32_save_word(c, sym->stack_offset - half * 4, &int_idx, &stack_idx);
             } else if (is_fp && zero_cc_type_is_complex(&sym->type)) {
-                /* C99 complex parameter.
-                 * psABI (x86-64/AArch64/RV64): _Complex float arrives in
-                 * ONE FP register - real in the low 32 bits, imaginary in
-                 * the HIGH 32 bits - and the 8-byte bit pattern matches the
-                 * {real, imag} object layout, so one 8-byte param save
-                 * captures both halves. _Complex double (and RV32
-                 * _Complex float) use TWO consecutive FP slots, one per
-                 * half: registers first, then the shared caller-stack
-                 * stream in argument order. */
+                /* C99 complex: psABI _Complex float in ONE FP register;
+                 * _Complex double (RV32 _Complex float) in TWO FP slots. */
                 int32_t esz = sym->type.base ? (int32_t)sym->type.base->size : 8; if (esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
                 bool is_flt = (esz == 4);
                 if (is_flt && zc_target_complex_float_in_single_fp_reg(c)) {
@@ -1063,7 +1059,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         int32_t half_off = sym->stack_offset - (int32_t)half * esz;
                         if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                             ir_emit_param_save_fp(c, xmm_idx, half_off, is_flt);
-                        } else {
+                        } else if (c->tgt.isa == ISA_RISCV32 && is_flt) zc_cx32_save_word(c, half_off, &int_idx, &stack_idx);
+                        else if (zc_target_is_32bit(c) && !is_flt)
+                            zc_cx32_save_stack_pair(c, half_off, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
+                        else {
                             /* Stack half: defer the load until after the
                              * variadic spill (see fpstack_* above). */
                             if (fpstack_copy_count < 64) {

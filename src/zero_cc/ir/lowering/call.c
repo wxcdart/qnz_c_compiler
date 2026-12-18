@@ -1250,8 +1250,12 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
                     int_spill_offsets[(*int_arg_idx)] = arg_slot - ch * 8; (*int_arg_idx)++; }
                 c->expr.is_float = 0; return true; }
-            if (is_var_arg && zc_target_is_32bit(c) &&
+            if ((is_var_arg || (c->tgt.isa == ISA_AARCH32 && cesz == 4 &&
+                                *callee_fn && (*callee_fn)->is_variadic)) &&
+                zc_target_is_32bit(c) &&
                 zc_target_traits(c)->vararg_floats_in_gpr) {
+                /* Sprint 732: named AArch32 variadic _Complex float
+                 * also rides the core-word stream (base PCS). */
                 /* Sprint 472: variadic floating complex on AAPCS32/
                  * ILP32 - the callee's 32-bit va_list has no FP
                  * stream, so the halves travel in the GP stream.
@@ -1307,6 +1311,11 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                  * one 8-byte slot per half, model doubles. */
                 for (int half = 0; half < 2; half++) {
                     int hv = (half == 0) ? r_val : i_val;
+                    if (zc_cx32_call_half(c, cesz, hv, fp_regs_avail, fp_stream,
+                            fp_arg_idx, fp_spill_offsets, fp_spill_stack_pos,
+                            gp_regs_avail, gp_stream, int_arg_idx,
+                            int_spill_offsets, int_spill_stack_pos,
+                            stack_arg_count)) continue;
                     fp_spill_stack_pos[(*fp_arg_idx)] = ((*fp_stream) < fp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
                     (*fp_stream)++;
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;

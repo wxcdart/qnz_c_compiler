@@ -1068,10 +1068,10 @@ static void riscv64_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int slot,
         }
         return;
     }
-    if (is_single && c->tgt.isa != ISA_RISCV32) {
-        /* Sprint 115m: raw low-32 store - an external caller's float param
-         * arrives as a float pattern in the low 32; the old fcvt-narrowing
-         * store destroyed it. */
+    if (is_single) {
+        /* Sprint 115m/732: raw low-32 store (external float pattern;
+         * RV32 _Complex float halves have a 4-byte object stride, so
+         * an 8-byte fsd overwrote the next slot with 0xffffffff). */
         riscv64_emit_vstoress_raw(c, src_reg, base, disp);
     } else {
         riscv64_emit_store_fp(c, src_reg, base, disp);

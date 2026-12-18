@@ -178,4 +178,61 @@ static inline void zc_reload_fpstack_params(ZeroCCCompiler *c, int count,
     }
 }
 
+/* Sprint 732: 32-bit _Complex parameter/argument halves past the FP
+ * window. Caller: RV32 _Complex float halves are float bits in fa
+ * registers (flw reload), past the window the scalar-float GP/stack
+ * word stream; a _Complex double/long double half past the window is
+ * an aligned pair of caller-stack words (a single FP stack position
+ * pushed only the low word in the raw emitter). Callee mirrors both,
+ * plus AArch32 variadic _Complex float as two core words (base PCS). */
+static inline bool zc_cx32_call_half(ZeroCCCompiler *c, size_t cesz, int hv,
+        int fp_cap, int *fp_stream, int *fp_idx, int32_t *fp_off, uint8_t *fp_pos,
+        int gp_cap, int *gp_stream, int *int_idx, int32_t *int_off,
+        uint8_t *int_pos, int *stack_count) {
+    if (cesz == 4 && c->tgt.isa == ISA_RISCV32) {
+        if (*fp_stream < fp_cap)
+            zc_call_spill_fp(c, hv, true, false, fp_idx, fp_stream, fp_cap,
+                             stack_count, fp_off, fp_pos);
+        else {
+            zc_ilp32_call_spill_float(c, hv, gp_cap, gp_stream, stack_count,
+                                      int_idx, int_off, int_pos);
+            (*fp_stream)++;
+        }
+        return true;
+    }
+    if (!zc_target_is_32bit(c) || *fp_stream < fp_cap) return false;
+    if (*stack_count & 1) (*stack_count)++;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_fstore(c, (uint32_t)hv, TEMP_NONE, -slot);
+    for (int w = 0; w < 2; w++) {
+        int_pos[*int_idx] = (uint8_t)((*stack_count)++);
+        int_off[(*int_idx)++] = slot - 4 * w;
+    }
+    (*fp_stream)++;
+    return true;
+}
+
+static inline void zc_cx32_save_word(ZeroCCCompiler *c, int32_t half_off,
+                                     int *int_idx, int *stack_idx) {
+    if (*int_idx < BE(c)->conv->int_arg_reg_count) {
+        ir_emit_param_save_int(c, (*int_idx)++, half_off);
+    } else {
+        int32_t caller_off = zc_target_caller_arg_offset(c) + 4 * (*stack_idx)++;
+        ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
+        ir_emit_store(c, VREG_0, BE(c)->fp_reg, -half_off);
+    }
+}
+
+static inline void zc_cx32_save_stack_pair(ZeroCCCompiler *c, int32_t half_off,
+        int *stack_idx, int *count, int32_t *src, int32_t *dst, uint8_t *flt) {
+    if (*stack_idx & 1) (*stack_idx)++;
+    if (*count < 64) {
+        src[*count] = zc_target_caller_arg_offset(c) + 4 * *stack_idx;
+        dst[*count] = half_off;
+        flt[(*count)++] = 0;
+    }
+    *stack_idx += 2;
+}
+
 #endif
