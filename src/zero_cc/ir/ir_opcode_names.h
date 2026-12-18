@@ -318,6 +318,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_X86_STMXCSR: return "X86_STMXCSR";
         case OP_X86_DUP_F64: return "X86_DUP_F64";
         case OP_AARCH64_READ_FPCR: return "AARCH64_READ_FPCR";
+        case OP_AARCH64_LOOP_IDIOM: return "AARCH64_LOOP_IDIOM";
         case OP_AARCH64_LD1_F64X2: return "AARCH64_LD1_F64X2";
         case OP_AARCH64_ST1_F64X2: return "AARCH64_ST1_F64X2";
         case OP_V512_MADD52LO: return "V512_MADD52LO";

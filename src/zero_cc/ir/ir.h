@@ -816,6 +816,7 @@ typedef enum {
     OP_SVE_ST1_NARROW, /* Sprint 680: st1b/st1h {z.s}, p0: store low bytes of dword lanes (imm64=esz) */
     OP_RVV_VLE_WIDEN,  /* Sprint 680: fractional-LMUL vle8/vle16 + vsext/vzext.vf4/vf2 to dword lanes (imm64=esz|sign<<8) */
     OP_RVV_VSE_NARROW, /* Sprint 680: vnsrl narrowing + vse8/vse16 of dword lanes (imm64=esz) */
+    OP_AARCH64_LOOP_IDIOM, /* Internal byte fill/copy: dst base, optional src base, count, fill byte. */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -1072,7 +1073,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_ADD_IMM: case OP_SUB_IMM: case OP_INC: case OP_DEC:
             return 1;
         case OP_NOP: case OP_MOV_IMM: case OP_MOV_MEM: case OP_MOV: case OP_MOV_REG: case OP_LEA:
-        case OP_PUSH: case OP_POP: case OP_OVF_TRAP: case OP_LNOT: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2:
+        case OP_PUSH: case OP_POP: case OP_OVF_TRAP: case OP_LNOT: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2: case OP_AARCH64_LOOP_IDIOM:
         case OP_JMP: case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG:
         case OP_JCOND: case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE:
         case OP_EPILOGUE: case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL:

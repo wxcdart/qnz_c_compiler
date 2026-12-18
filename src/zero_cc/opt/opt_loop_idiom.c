@@ -1,6 +1,6 @@
 /* PASS: loop_idiom   FILE: src/zero_cc/opt/opt_loop_idiom.c
- * On x86-64, replace a proven large constant-trip fill or copy with
- * an inline string operation. Keep any live final counter value.
+ * Replace a proven large constant-trip fill or copy with a target inline
+ * operation. AArch64 initially handles only complete 16-byte chunks. Keep any live final counter value.
  * Restrict the matcher to direct access to fixed internal-linkage arrays;
  * unknown aliasing, qualified access and noncanonical loops are left alone.
  */
@@ -11,6 +11,7 @@
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/isa/aarch64/aarch64_internal.h"
 
 typedef enum {
     IDIOM_NONE = 0,
@@ -315,6 +316,7 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, const LoopInfo *loop, IdiomPla
     /* Skip small loops and do not widen the known address footprint. */
     uint64_t bytes = (uint64_t)p->bound_const * p->elem_size;
     if (bytes < IDIOM_MIN_BYTES || bytes > dst->size) return false;
+    if (c->tgt.isa == ISA_AARCH64 && (p->elem_size != 1 || bytes % 16)) return false;
     if (dst->type.is_const || dst->type.base->is_const) return false;
     if (load >= 0) {
         Instr *l = ir_get(c, load);
@@ -366,6 +368,32 @@ static void idiom_imm(IRArena *ir, int temp, int64_t n) {
 }
 
 static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *p) {
+    if (c->tgt.isa == ISA_AARCH64) {
+        size_t count = ir_get_count(c);
+        IRArena ir;
+        ir_arena_init(&ir, count + 4);
+        for (int i = 0; i <= p->H; ++i) ir_arena_emit(&ir, *ir_get(c, i));
+        Instr dst = *ir_get(c, p->dest_base_def);
+        dst.temp_dest = zc_alloc_temp(c);
+        zc_temp_tag_set(c, dst.temp_dest, ZC_TAG_PTR);
+        ir_arena_emit(&ir, dst);
+        uint32_t src = TEMP_NONE;
+        if (p->kind == IDIOM_MEMCPY) {
+            Instr base = *ir_get(c, p->src_base_def);
+            src = base.temp_dest = zc_alloc_temp(c);
+            zc_temp_tag_set(c, src, ZC_TAG_PTR);
+            ir_arena_emit(&ir, base);
+        }
+        ir_arena_emit(&ir, (Instr){.op = OP_AARCH64_LOOP_IDIOM, .temp_dest = TEMP_NONE,
+            .temp_src1 = dst.temp_dest, .temp_src2 = src, .imm = (uint8_t)p->val_const,
+            .imm64 = p->bound_const, .flags_in = 0xff, .flags_out = 0xff});
+        if (p->counter_live) idiom_imm(&ir, p->counter_temp, p->bound_const);
+        for (size_t i = p->E + 1; i < count; ++i) ir_arena_emit(&ir, *ir_get(c, i));
+        ir_arena_free(&c->ir.arena);
+        c->ir.arena = ir;
+        c->regalloc.extra_reserved_vec_mask |= 1u << ZC_AARCH64_IDIOM_VEC;
+        return true;
+    }
     if (c->asm_st.operand_count + 3 > c->asm_st.operand_cap) {
         if (c->asm_st.operand_count) return false;
         int *temps = malloc(16 * sizeof(int)), *regs = malloc(16 * sizeof(int));
@@ -411,7 +439,8 @@ static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *p) {
 }
 
 static bool idiom_enabled(const ZeroCCCompiler *c) {
-    return c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !c->lowering.has_setjmp &&
+    return c && (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64) &&
+           !c->is_win64_abi && !c->lowering.has_setjmp &&
            !c->label_patcher.user_label_count && !c->opts.no_builtin_all && !c->opts.sanitize_address &&
            !c->opts.sanitize_overflow && !c->opts.sanitize_null && !c->opts.sanitize_ptr_overflow &&
            !c->opts.profile_generate;
@@ -420,10 +449,18 @@ static bool idiom_enabled(const ZeroCCCompiler *c) {
 bool opt_loop_idiom_byte_copy_candidate(ZeroCCCompiler *c, const char *src_name,
                                        const char *dst_name, uint64_t bytes) {
     if (!idiom_enabled(c) || bytes < IDIOM_MIN_BYTES || bytes > INT32_MAX) return false;
+    if (c->tgt.isa == ISA_AARCH64 && bytes % 16) return false;
     ZeroCCGlobalVar *src = idiom_array_named(c, src_name, 1);
     ZeroCCGlobalVar *dst = idiom_array_named(c, dst_name, 1);
     return src && dst && src != dst && !dst->type.base->is_const && bytes <= src->size &&
            bytes <= dst->size && idiom_unqualified_source(c);
+}
+
+bool opt_loop_idiom_a64_byte_fill_candidate(ZeroCCCompiler *c, const char *dst_name, uint64_t bytes) {
+    if (!idiom_enabled(c) || c->tgt.isa != ISA_AARCH64 || bytes < IDIOM_MIN_BYTES ||
+        bytes > INT32_MAX || bytes % 16) return false;
+    ZeroCCGlobalVar *dst = idiom_array_named(c, dst_name, 1);
+    return dst && !dst->type.base->is_const && bytes <= dst->size && idiom_unqualified_source(c);
 }
 
 void opt_loop_idiom(ZeroCCCompiler *c) {

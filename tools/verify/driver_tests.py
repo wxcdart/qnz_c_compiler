@@ -1902,6 +1902,8 @@ def main():
                     text = f.read()
                 expected = 1 if target == "x86-64" else 0
                 ok &= text.count("rep stosb") == expected and text.count("rep movsb") == expected
+                if target == "aarch64":
+                    ok &= text.count("st1\t{v31.16b}") == 2 and text.count("ld1\t{v31.16b}") == 1
                 ok &= all(name not in text for name in ("memcpy", "memset"))
         # Sprint 613: the idiom should take priority without turning off
         # unrelated single-load loops (including fixed and runtime copies).
@@ -1941,6 +1943,24 @@ def main():
                 if not ok:
                     break
         check("loop_idiom_inline_shape", ok, detail)
+
+    # AArch64 keeps incomplete chunks, both overlap directions and runtime
+    # counts on the ordinary path. Only aligned-size (not aligned-address)
+    # proved loops are allowed to carry the dedicated byte-lane sequence.
+    with tempfile.TemporaryDirectory(prefix="zc_a64_idiom_") as tmp:
+        idiom_source = Path(ROOT) / "test" / "isa_qemu" / "116_a64_byte_idiom.c"
+        asm = Path(tmp) / "loops.s"
+        for level in range(4):
+            rc, _, err = run_zerocc(["--target", "aarch64", f"-O{level}", "-S", str(idiom_source), "-o", str(asm)])
+            text = asm.read_text() if rc == 0 else ""
+            want = {"exact_fill": (0, 1), "exact_copy": (1, 1)} if level >= 2 else {}
+            ok = rc == 0
+            for fn in ("exact_fill", "exact_copy", "tail_copy", "fixed_forward_overlap",
+                       "fixed_reverse_overlap", "variable_copy"):
+                body = re.search(rf"^{fn}:\n(.*?)(?=^[A-Za-z_]\w*:|\Z)", text, re.M | re.S)
+                ok &= bool(body) and (body[1].count("ld1\t{v31.16b}"),
+                                      body[1].count("st1\t{v31.16b}")) == want.get(fn, (0, 0))
+            check(f"aarch64_loop_idiom_shape_O{level}", ok, err or "unexpected byte-lane shape")
 
     # Exercise the same proven idioms through native execution, not just -S.
     source = Path(ROOT) / "test" / "isa_qemu" / "62_loop_idiom_proof.c"

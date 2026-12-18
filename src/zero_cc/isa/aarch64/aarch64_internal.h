@@ -15,6 +15,9 @@ static inline void arm64_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
     me_emit_u8(c, (insn >> 24) & 0xFF);
 }
 
+#define ZC_AARCH64_IDIOM_VEC 31
+void aarch64_emit_loop_idiom(ZeroCCCompiler *c, int dst, int src, uint64_t bytes, uint8_t fill);
+void aarch64_emit_private_vec_asm(ZeroCCCompiler *c, const Instr *instr, int dst, int src1, int src2, FILE *out);
 void aarch64_emit_read_fpcr(ZeroCCCompiler *c, int dst);
 void aarch64_emit_read_fpcr_asm(ZeroCCCompiler *c, int dst, FILE *out);
 void aarch64_emit_ld1_f64x2(ZeroCCCompiler *c, int dst, int base, bool replicate);

@@ -628,9 +628,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_X86_CMOV_GT: x86_emit_cmov_gt_asm(c, phys_dst, phys_src1, phys_src2, out); return;
         case OP_X86_STMXCSR: x86_emit_stmxcsr_asm(c, phys_src1, out); return;
         case OP_X86_DUP_F64: x86_emit_dup_f64_asm(c, phys_dst, phys_src1, out); return;
-        case OP_AARCH64_READ_FPCR: aarch64_emit_read_fpcr_asm(c, phys_dst, out); return;
-        case OP_AARCH64_LD1_F64X2: aarch64_emit_ld1_f64x2_asm(c, phys_dst, phys_src1, instr->imm != 0, out); return;
-        case OP_AARCH64_ST1_F64X2: aarch64_emit_st1_f64x2_asm(c, phys_src2, phys_src1, out); return;
+        case OP_AARCH64_LOOP_IDIOM: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2:
+            aarch64_emit_private_vec_asm(c, instr, phys_dst, phys_src1, phys_src2, out);
+            return;
         case OP_COND_SET:
             if (BE(c)->core.emit_cond_set_asm) {
                 BE(c)->core.emit_cond_set_asm(c, phys_dst, instr->cond, out);

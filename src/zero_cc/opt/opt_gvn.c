@@ -292,7 +292,7 @@ static void opt_restrict_memory_forward(ZeroCCCompiler *c) {
             case OP_ATOMIC_XADD: case OP_ATOMIC_OR: case OP_ATOMIC_AND: case OP_ATOMIC_XOR:
             case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:
             case OP_ATOMIC_XCHG: case OP_MFENCE: case OP_TRAP:
-            case OP_ASM:
+            case OP_ASM: case OP_AARCH64_LOOP_IDIOM:
             case OP_FSTORE: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
             case OP_VSTORE: case OP_V256_STORE: case OP_V512_STORE: case OP_V512_MASK_STORE: case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: case OP_VSTORESS: case OP_VSTORESD:
                 mf_reset();

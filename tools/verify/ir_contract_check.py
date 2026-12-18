@@ -24,7 +24,7 @@ VERIFY_C = REPO / "src/zero_cc/ir/ir_verify.c"
 # that moves a fact, and say in the commit which class it belongs to.
 BASELINE = {
     # structural
-    "opcode_count": 538,
+    "opcode_count": 539,
     "instr_packed_bytes": 39,
     "instr_field_count": 16,
     "temp_field_bits": 32,

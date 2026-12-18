@@ -454,6 +454,11 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 x86_emit_dup_f64(c, phys_dst, phys_src1);
                 break;
 
+            case OP_AARCH64_LOOP_IDIOM:
+                aarch64_emit_loop_idiom(c, phys_src1, instr->temp_src2 == TEMP_NONE ? -1 : phys_src2,
+                                       instr->imm64, instr->imm);
+                break;
+
             case OP_AARCH64_READ_FPCR:
                 if (c->asm_st.emit) aarch64_emit_read_fpcr_asm(c, phys_dst, c->asm_st.out);
                 else aarch64_emit_read_fpcr(c, phys_dst);

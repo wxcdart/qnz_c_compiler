@@ -12,6 +12,18 @@
  * Vector Instruction Emission (NEON)
  * ========================================================================= */
 
+static void aarch64_emit_loop_idiom_asm(ZeroCCCompiler *c, int dst, int src, uint64_t bytes, uint8_t fill, FILE *out) {
+    const char *d = BE(c)->core.get_hw_reg_name(dst);
+    const char *v = BE(c)->core.get_vec_reg_name(ZC_AARCH64_IDIOM_VEC);
+    fprintf(out, "\tmov\tx16, %s\n", d);
+    if (src >= 0) fprintf(out, "\tmov\tx17, %s\n", BE(c)->core.get_hw_reg_name(src));
+    else fprintf(out, "\tmovi\t%s.16b, #%u\n", v, (unsigned)fill);
+    BE(c)->core.emit_mov_imm_asm(c, 15, bytes / 16, out);
+    fprintf(out, "1:\n");
+    if (src >= 0) fprintf(out, "\tld1\t{%s.16b}, [x17], #16\n", v);
+    fprintf(out, "\tst1\t{%s.16b}, [x16], #16\n\tsub\tx15, x15, #1\n\tcbnz\tx15, 1b\n", v);
+}
+
 void aarch64_emit_read_fpcr_asm(ZeroCCCompiler *c, int dst, FILE *out) {
     fprintf(out, "\tmrs\t%s, fpcr\n", BE(c)->core.get_hw_reg_name(dst));
 }
@@ -23,6 +35,19 @@ void aarch64_emit_ld1_f64x2_asm(ZeroCCCompiler *c, int dst, int base, bool repli
 
 void aarch64_emit_st1_f64x2_asm(ZeroCCCompiler *c, int src, int base, FILE *out) {
     fprintf(out, "\tst1\t{%s.2d}, [%s]\n", BE(c)->core.get_vec_reg_name(src), BE(c)->core.get_hw_reg_name(base));
+}
+
+void aarch64_emit_private_vec_asm(ZeroCCCompiler *c, const Instr *instr, int dst, int src1, int src2, FILE *out) {
+    switch (instr->op) {
+    case OP_AARCH64_LOOP_IDIOM:
+        aarch64_emit_loop_idiom_asm(c, src1, instr->temp_src2 == TEMP_NONE ? -1 : src2,
+                                  instr->imm64, instr->imm, out);
+        break;
+    case OP_AARCH64_READ_FPCR: aarch64_emit_read_fpcr_asm(c, dst, out); break;
+    case OP_AARCH64_LD1_F64X2: aarch64_emit_ld1_f64x2_asm(c, dst, src1, instr->imm != 0, out); break;
+    case OP_AARCH64_ST1_F64X2: aarch64_emit_st1_f64x2_asm(c, src2, src1, out); break;
+    default: break;
+    }
 }
 
 /* Vector load (128-bit) - ldr q */

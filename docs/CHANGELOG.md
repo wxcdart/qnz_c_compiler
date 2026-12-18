@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 756: AArch64 emits an inline structured byte loop for proven fixed-trip byte fill/copy with complete 16-byte chunks. The existing bounds, alias, and forward-overlap rules remain in force. Both emitters handle the same internal operation; other ISAs and hosted ZIR are unchanged.
+
 - Sprint 758: keep ZeroCC AOT link failures and unconfirmed AOT build failures out of `SKIP-C89`. They fail through the existing `REJECT` gate; compile-only telemetry and baseline schema/data are unchanged.
 
 - Sprint 757: provision the existing x86-64 runtime archive before a cold `make test-torture` so AOT links can resolve compiler support such as `zc_udiv128`. Compiler, runtime math, classifier and baseline are unchanged.

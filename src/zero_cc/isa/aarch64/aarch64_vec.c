@@ -5,6 +5,20 @@
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
 
+/* Structured byte lanes require no extra alignment. x16/x17 and x15 are
+ * existing GPR scratch, and the producer reserves the caller-saved v31. */
+void aarch64_emit_loop_idiom(ZeroCCCompiler *c, int dst, int src, uint64_t bytes, uint8_t fill) {
+    arm64_emit_u32(c, 0xaa0003f0u | ((uint32_t)dst << 16)); /* mov x16, dst */
+    if (src >= 0) arm64_emit_u32(c, 0xaa0003f1u | ((uint32_t)src << 16));
+    else arm64_emit_u32(c, 0x4f00e400u | ((fill & 0xe0u) << 11) |
+                         ((fill & 0x1fu) << 5) | ZC_AARCH64_IDIOM_VEC);
+    aarch64_emit_mov_imm(c, 15, bytes / 16);
+    if (src >= 0) arm64_emit_u32(c, 0x4cdf7220u | ZC_AARCH64_IDIOM_VEC); /* ld1, post +16 */
+    arm64_emit_u32(c, 0x4c9f7200u | ZC_AARCH64_IDIOM_VEC); /* st1, post +16 */
+    arm64_emit_u32(c, 0xd10005efu); /* sub x15, x15, #1, preserve flags */
+    arm64_emit_u32(c, src >= 0 ? 0xb5ffffafu : 0xb5ffffcfu); /* cbnz x15, loop */
+}
+
 void aarch64_emit_read_fpcr(ZeroCCCompiler *c, int dst) {
     arm64_emit_u32(c, 0xd53b4400u | (dst & 31));  /* mrs xD, fpcr */
 }

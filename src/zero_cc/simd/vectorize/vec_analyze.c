@@ -1,171 +1,7 @@
-/* vec_analyze.c: loop analysis for the auto-vectorizer (diamond detection, per-loop legality, vectorization_analyze_full), split out of opt_vectorize.c */
+/* vec_analyze.c: per-loop legality analysis for the auto-vectorizer, split out of opt_vectorize.c */
 #include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/opt/opt_loop_idiom.h"
-
-int detect_loop_diamonds(ZeroCCCompiler *c, int start, int end, int test_idx,
-                                const uint8_t *skip_mask, LoopCondDiamond *diamonds, int max_diamonds) {
-    int count = 0;
-    for (int i = start + 1; i < end; i++) {
-        if (i == test_idx || (skip_mask && skip_mask[i - start])) continue;
-        Instr *je = ir_get(c, i);
-        if (!je || je->op != OP_JE) continue;
-        uint32_t cond_t = je->temp_src1;
-        if (!zc_temp_is_user(cond_t)) continue;
-
-        int condset_idx = -1;
-        for (int k = i - 1; k >= start; k--) {
-            if (skip_mask && skip_mask[k - start]) continue;
-            Instr *ins = ir_get(c, k);
-            if (ins && ins->op == OP_COND_SET && ins->temp_dest == cond_t) {
-                condset_idx = k;
-                break;
-            }
-        }
-        if (condset_idx < 0) continue;
-
-        int cmp_idx = -1;
-        for (int k = condset_idx - 1; k >= start; k--) {
-            if (skip_mask && skip_mask[k - start]) continue;
-            Instr *ins = ir_get(c, k);
-            if (ins && (ins->op == OP_CMP || ins->op == OP_VCMPSS || ins->op == OP_VCMPSD)) {
-                cmp_idx = k;
-                break;
-            }
-        }
-        if (cmp_idx < 0) continue;
-
-        int else_lid = (int)je->label_idx;
-        int target_pos = -1;
-        for (int k = start; k <= end; k++) {
-            Instr *ins = ir_get(c, k);
-            if (ins && ins->op == OP_LABEL && (int)ins->label_idx == else_lid) {
-                target_pos = k;
-                break;
-            }
-        }
-        if (target_pos <= i || target_pos >= end) continue;
-
-        Instr *before_target = ir_get(c, target_pos - 1);
-        if (before_target && before_target->op == OP_JMP) {
-            int end_lid = (int)before_target->label_idx;
-            int end_pos = -1;
-            for (int k = target_pos + 1; k <= end; k++) {
-                Instr *ins = ir_get(c, k);
-                if (ins && ins->op == OP_LABEL && (int)ins->label_idx == end_lid) {
-                    end_pos = k;
-                    break;
-                }
-            }
-            if (end_pos <= target_pos || end_pos > end) continue;
-
-            int then_last = target_pos - 2;
-            int then_val = -1;
-            int res_t = -1;
-            for (int k = i + 1; k <= then_last; k++) {
-                if (skip_mask && skip_mask[k - start]) continue;
-                Instr *ins = ir_get(c, k);
-                if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
-                if (ins->op == OP_MOV_REG || ins->op == OP_FMOV) {
-                    res_t = (int)ins->temp_dest;
-                    then_val = (int)ins->temp_src1;
-                }
-            }
-            if (res_t < 0 || then_val < 0) continue;
-
-            int else_last = end_pos - 1;
-            int else_val = -1;
-            for (int k = target_pos + 1; k <= else_last; k++) {
-                if (skip_mask && skip_mask[k - start]) continue;
-                Instr *ins = ir_get(c, k);
-                if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
-                if ((ins->op == OP_MOV_REG || ins->op == OP_FMOV) && (int)ins->temp_dest == res_t) {
-                    else_val = (int)ins->temp_src1;
-                }
-            }
-            if (else_val < 0) continue;
-
-            Instr *cmp_ins = ir_get(c, cmp_idx);
-            Instr *cs_ins = ir_get(c, condset_idx);
-            bool is_fp = (cmp_ins->op == OP_VCMPSS || cmp_ins->op == OP_VCMPSD ||
-                          (cmp_ins->flags_out == 0xFE) ||
-                          ((zc_temp_tag(c, cmp_ins->temp_src1) & 0x0F) == ZC_TAGCLS_FLOAT));
-
-            if (count < max_diamonds) {
-                LoopCondDiamond *d = &diamonds[count++];
-                d->cmp_idx = cmp_idx;
-                d->condset_idx = condset_idx;
-                d->je_idx = i;
-                d->then_start = i + 1;
-                d->then_end = then_last;
-                d->jmp_idx = target_pos - 1;
-                d->else_label_idx = target_pos;
-                d->else_start = target_pos + 1;
-                d->else_end = else_last;
-                d->end_label_idx = end_pos;
-                d->res_temp = res_t;
-                d->then_val = then_val;
-                d->else_val = else_val;
-                d->cond = (int)cs_ins->cond;
-                d->is_fp = is_fp;
-                d->esz = is_fp ? (cmp_ins->op == OP_VCMPSD ? 8 : 4) : 4;
-                d->vec_mask = -1;
-                d->vec_res = -1;
-                d->vec_then = -1;
-                d->vec_else = -1;
-            }
-            i = end_pos;
-        } else {
-            /* Single-arm if without else */
-            int end_pos = target_pos;
-            int then_last = end_pos - 1;
-            int then_val = -1;
-            int res_t = -1;
-            for (int k = i + 1; k <= then_last; k++) {
-                if (skip_mask && skip_mask[k - start]) continue;
-                Instr *ins = ir_get(c, k);
-                if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
-                if (ins->op == OP_MOV_REG || ins->op == OP_FMOV) {
-                    res_t = (int)ins->temp_dest;
-                    then_val = (int)ins->temp_src1;
-                }
-            }
-            if (res_t < 0 || then_val < 0) continue;
-
-            Instr *cmp_ins = ir_get(c, cmp_idx);
-            Instr *cs_ins = ir_get(c, condset_idx);
-            bool is_fp = (cmp_ins->op == OP_VCMPSS || cmp_ins->op == OP_VCMPSD ||
-                          (cmp_ins->flags_out == 0xFE) ||
-                          ((zc_temp_tag(c, cmp_ins->temp_src1) & 0x0F) == ZC_TAGCLS_FLOAT));
-
-            if (count < max_diamonds) {
-                LoopCondDiamond *d = &diamonds[count++];
-                d->cmp_idx = cmp_idx;
-                d->condset_idx = condset_idx;
-                d->je_idx = i;
-                d->then_start = i + 1;
-                d->then_end = then_last;
-                d->jmp_idx = -1;
-                d->else_label_idx = -1;
-                d->else_start = -1;
-                d->else_end = -1;
-                d->end_label_idx = end_pos;
-                d->res_temp = res_t;
-                d->then_val = then_val;
-                d->else_val = res_t;
-                d->cond = (int)cs_ins->cond;
-                d->is_fp = is_fp;
-                d->esz = is_fp ? (cmp_ins->op == OP_VCMPSD ? 8 : 4) : 4;
-                d->vec_mask = -1;
-                d->vec_res = -1;
-                d->vec_then = -1;
-                d->vec_else = -1;
-            }
-            i = end_pos;
-        }
-    }
-    return count;
-}
 
 /* Sprint 603: base identity of an indexed address, for the single-load
  * overlap check. kind: 0 unknown temp, 1 global/rodata, 2 stack array
@@ -1302,15 +1138,16 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                                      skip_mask, sl_store_addr[si],
                                                      loop_var, counter_slot);
                     rel = vec_base_relation(lb, sb);
-                    /* Sprint 613: leave provable fixed-trip x86 byte copies
-                     * for the post-promotion rep movsb idiom matcher. */
+                    /* Sprint 613: leave fixed-trip byte copies for the
+                     * target-aware post-promotion loop-idiom matcher. */
                     if (sl_pure_copy && store_count == 1 && elem_size == 1 && byte_idiom_trip > 0 &&
+                        (state->target_isa != ISA_AARCH64 || !nested) &&
                         !vinfo->has_cond_select && !vinfo->has_strided_access && !has_indexed_store &&
                         end - start <= 64 && ir_get(c, end)->op == OP_JMP &&
                         lb.kind == 1 && sb.kind == 1 && !lb.off && !sb.off &&
                         opt_loop_idiom_byte_copy_candidate(c, lb.name, sb.name, (uint64_t)byte_idiom_trip)) {
                         if (skip_mask != skip_buf) free(skip_mask);
-                        ZC_VEC_REFUSE("analysis: preserve x86 byte-copy loop idiom");
+                        ZC_VEC_REFUSE("analysis: preserve target byte-copy loop idiom");
                         return;
                     }
                 }
@@ -1321,6 +1158,21 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             }
         }
         if (sl_pure_copy && store_count > sl_store_n) strides_ok = false;
+    }
+    int64_t fill_constant;
+    if (!nested && strides_ok && chains_ok && state->target_isa == ISA_AARCH64 && is_store_const &&
+        elem_size == 1 && byte_idiom_trip > 0 && sl_store_n == 1 &&
+        resolve_const(c, sl_store_pos[0], sl_store_val[0], &fill_constant) &&
+        !vinfo->has_cond_select && !vinfo->has_strided_access && !has_indexed_store &&
+        end - start <= 64 && ir_get(c, end)->op == OP_JMP) {
+        VecBaseId sb = vec_base_identity(c, start, end, sl_store_pos[0], skip_mask,
+                                         sl_store_addr[0], loop_var, counter_slot);
+        if (sb.kind == 1 && !sb.off &&
+            opt_loop_idiom_a64_byte_fill_candidate(c, sb.name, (uint64_t)byte_idiom_trip)) {
+            if (skip_mask != skip_buf) free(skip_mask);
+            ZC_VEC_REFUSE("analysis: preserve AArch64 byte-fill loop idiom");
+            return;
+        }
     }
     if (skip_mask != skip_buf) free(skip_mask);
 

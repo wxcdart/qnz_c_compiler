@@ -186,6 +186,10 @@ Elapsed milliseconds for the executable, not compiler execution time. Each sprin
 - [`matmul` (682)](https://github.com/wxcdart/qnz_c_compiler/commit/b7512f8fdc78f85bc8215d1c40f203e60419e873): the alignment-safe four-column NEON tile took 38.1 ms versus 55.7 ms for the prior ZeroCC path on native Neoverse V3. The [native comparison](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50172566472) includes the separate GCC controls. This tile uses structured LP64 element accesses, not the discarded alignment-sensitive vector load.
 - [`struct_update` (684)](https://github.com/wxcdart/qnz_c_compiler/commit/4e03249797afd5e17bca4cb480ba0eef6762996f): replacing two adjacent reads with non-writeback `LDP` reduced the measured QEMU guest trace from 3,984 to 3,728 instructions (6.4%) in both emitters at `-O2`/`-O3`. Stores did not move. This is **not** native wall-clock timing; the separate system-mode test enabled strict alignment and checked buffers aligned to eight bytes but not sixteen.
 
+### AArch64 fixed byte loops (Sprint 756)
+
+The [native arm64 comparison](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50413992881) timed verified byte fills and copies of 128 B, 4 KiB and 64 KiB at `-O2` and `-O3`, in raw and GNU-assembled output. Across 24 cells, median paired time was 0.321–0.453× the previous generated loop (55–68% less time). All 216 pairs passed their footprint checks. Both object paths saved 72 bytes of text in this benchmark. The baseline was `4e73b29d`; the measured compiler tree was `789ca7eb38596086562b04913fa4ea1d611960d3`. The runner pinned one native CPU, warmed both arms and randomized their order. These are measurements of repeated fixed-array operations only, not speed claims for runtime trip counts, overlapping buffers or whole programs.
+
 ## Related
 
 - [Optimization Passes](./optimization-passes.md) — pass pipeline & safety invariants.

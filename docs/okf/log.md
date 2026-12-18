@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-18: Sprint 756 AArch64 fixed byte loop idioms
+
+Use paired raw/text structured byte-lane emission for proven whole-chunk fixed internal arrays; keep the existing overlap and bounds proofs and the ordinary path for incomplete chunks or dynamic sizes. See [Optimization Passes](./optimization-passes.md#loop-idiom-recognition-sprints-232-486-474-489-756).
+
 ## 2026-12-18: Sprint 749 sizeof long-double literal sizing
 
 Type-of walker honors l/L literal suffix and usual arithmetic conversions; see `frontend-and-types.md`.
