@@ -10,7 +10,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Alpha | 768 | Instinct verification lane | Pinned expat 2.6.4 x86-64 O0/O2/O3 build + XML_ParserCreate/element/cdata smoke gate (`tools/verify/expat_smoke.py`, `make test-expat-smoke`); no vendor/release/workflow changes. | `e475bce1` | Implementing | Independent; preserve 738, 739, 765 |
 | Develop | 769 | Develop lead | Fix FP to __int128 conversion beyond signed-64 range on all targets; focused regression | `77409e04` | Implementing | Bugs first; preserve 738, 739, 768 |
-| Preprocessor | 770 | Instinct compiler lane | Fix block comments spanning physical lines after conditional directives; focused GCC preprocessor and compile controls for active/inactive branches. No driver, header, or workflow changes. | `0fc77791` | Implementing | First libcurl blocker; independent of 768/769 |
+| Preprocessor | 770 | Instinct compiler lane | Fix block comments spanning physical lines after conditional directives; focused GCC preprocessor and compile controls for active/inactive branches. No driver, header, or workflow changes. | `0fc77791` | Landed as `e6716389` | First libcurl blocker; independent of 768/769 |
 
 <details>
 <summary>Landed history (140 rows)</summary>
