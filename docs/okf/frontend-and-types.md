@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T17:16:17Z
+timestamp: 2026-12-19T17:18:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -53,6 +53,10 @@ line comment.
 ## Macro stringification of literals
 
 Sprint 802 preserves raw argument spelling for `#` and escapes the quotes and backslashes of literal tokens in the resulting string. Literal contents are not expanded, normalized, or decoded during stringification. The GCC `-E` and runtime checks cover string and character literal spellings and mixed expanded/raw occurrences.
+
+## Extern initializer probe boundaries
+
+Sprint 806 stops the file-scope extern initializer probe at the first function body or top-level semicolon. Only an equals sign in the current declaration, outside nested parentheses, brackets, and tag bodies, sends the declaration to the initialized-global path. Inline struct, union, and enum bodies still permit an initializer on their own declaration.
 
 ## Static complex initializers
 

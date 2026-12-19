@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 806: stop the file-scope extern initializer probe at a function body, preventing an initializer on the next declaration from misclassifying the preceding function.
 - Sprint 802: escape quotes and backslashes in macro-stringified string and character literal tokens, preserving raw argument spelling.
 - Sprint 798: resolve named GNU inline-asm template operands to existing slots 0–9. Diagnose unknown, duplicate, or out-of-range names; preserve numeric operands, escaped percent signs, and named `asm goto` labels.
 
