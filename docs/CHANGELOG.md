@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 764: fix riscv32 `ll_holes` named `long long` placement. Caller, callee save and `va_start` accounting applied the AAPCS32 even-register-pair/no-split rule to named riscv32 arguments, so zerocc agreed with itself but not GCC ilp32d (`int,long long,...` arg2 wrong in both interop directions). Named riscv32 64-bit integers now pack into the next two a-registers and split between a7 and the stack; anonymous variadic arguments keep the even-pair rule. Regression: `test/isa_qemu/119_rv32_ll_holes.c`.
+
 - Sprint 738: encode both slots of static x86-64 `_Complex long double` initializers with destination bounds, restoring execution of `complex-7.c`. The AArch64 binary128 model, calling conventions, test selection, and baseline are unchanged.
 
 - Sprint 762: fix test-driver `c-multi`/`s-multi`/`dep-mmd-default` regressions from Sprint 712. The no-`-o` `a.out` default applied to every non-`--run` mode, so `-c`/`-S` with multiple inputs errored as if `-o` had been given and a single `-c -MMD` wrote `a.out`/`a.d` instead of the derived `main.o`/`main.d` (likewise `-E`/`--emit-zir` stdout was diverted to `a.out`). The default is now link-mode only, preserving the autotools-probe `a.out` link. Regression: driver `link-no-o-aout` plus the restored derived-name cases.

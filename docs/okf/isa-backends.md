@@ -143,6 +143,8 @@ AArch32 indirect HFA (Sprint 736): indirect-call parameter types are converted f
 
 RISC-V32 indirect variadic (Sprint 737): pointee-signature variadic detection in call lowering covers AArch32, RISC-V64, and RISC-V32 indirect calls; without the RV32 case the variadic tail marshalled as named arguments and `va_arg` read the wrong stream. Regression: isa_qemu 111.
 
+RISC-V32 named long long (Sprint 764): a named 64-bit integer argument packs into the next two a-registers with no even-pair rule (`int,ll` -> a0,a1:a2) and splits between a7 and the stack; all-stack placement stays 8-byte aligned. Only anonymous variadic arguments take the even-pair/no-split rule. Caller (`lower_call_arg_by_value` t64 path), callee parameter save, and `va_start` named accounting mirror this; AAPCS32 keeps even/no-split. Regression: isa_qemu 119; GCC ilp32d interop probe (ll_holes direct/indirect, odd pair, a7 split, stack alignment, variadic tail) both directions raw/text O0/O2.
+
 Extern function pointer (Sprint 740): an extern object declaration (`extern double (*fp)(double, double);`) registers in the function table with `is_object`; call lowering now treats such a callee as an indirect call through the stored pointer instead of a direct call to the variable address. Regression: isa_qemu 112.
 
 AArch32 bf16/chalf competitors (Sprint 742): `__bf16` has the same one-S-lane VFP group shape as `_Float16`; `_Complex _Float16` is a supported 4-byte core-word competitor in group signatures, so mixed plain FP neighbours place by S lane in caller and callee instead of the legacy window. Regression: isa_qemu 113. Residual: `_Complex _Float16` arithmetic construction (`(_Float16)2.5f + (_Float16)3.5f * 1.0iF`) still produces wrong local values.

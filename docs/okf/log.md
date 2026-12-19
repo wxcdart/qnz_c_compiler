@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-18: Sprint 764 riscv32 named long long placement
+
+Named riscv32 `long long` arguments pack with no even-pair rule and may split a7/stack (caller, callee save, `va_start` accounting); anonymous variadic arguments keep even-pair placement. See [ISA Backends](./isa-backends.md).
+
 ## 2026-12-18: Sprint 762 link-mode-only a.out default
 
 The Sprint 712 no-`-o` `a.out` default now applies only to link mode; `-c`/`-S` derived output names, `-E`/`--emit-zir` stdout, and `--run`/`--run-pe`/`--run-macho` no longer receive a synthetic `-o` (driver `c-multi`/`s-multi`/`dep-mmd-default`, new `link-no-o-aout`). See [Build and Verification](./build-and-verification.md).

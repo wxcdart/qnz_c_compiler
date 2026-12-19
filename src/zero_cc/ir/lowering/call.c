@@ -2261,60 +2261,44 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         int hi_temp = zc_alloc_temp(c);
         ir_emit_trunc64_32(c, lo_temp, (*temp));
         ir_emit_hi64(c, hi_temp, (*temp));
-        if ((*gp_stream) + 1 < gp_regs_avail) {
-            /* RISC-V psABI: 2*XLEN arg aligns to an even argument register. */
-            if ((*gp_stream) & 1) {
-                int dummy = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, dummy, 0);
-                int_spill_stack_pos[(*int_arg_idx)] = 255;
-                (*gp_stream)++;
-                if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                    c->loc.stack_frame += 8;
-                    int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                    ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                    (*int_arg_idx)++;
-                }
+        /* Sprint 764: a NAMED riscv32 long long packs into the next
+         * two a-registers with no even-pair rule and splits between
+         * a7 and the stack (psABI named placement, matching GCC
+         * ilp32d). The even-pair / no-split rule is only for
+         * anonymous variadic arguments (and AAPCS32). */
+        bool rv32_named = c->tgt.isa == ISA_RISCV32 &&
+                          !(is_callee_variadic && param_idx > named_params);
+        if (!rv32_named && (*gp_stream) + 1 < gp_regs_avail && ((*gp_stream) & 1)) {
+            int dummy = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, dummy, 0);
+            int_spill_stack_pos[(*int_arg_idx)] = 255;
+            (*gp_stream)++;
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+                ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                (*int_arg_idx)++;
             }
         }
-        if ((*gp_stream) + 1 < gp_regs_avail) {
-            /* Pass in register pair (gp_stream, gp_stream + 1) */
-            int_spill_stack_pos[(*int_arg_idx)] = 255;
-            (*gp_stream)++;
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                (*int_arg_idx)++;
-            }
-            int_spill_stack_pos[(*int_arg_idx)] = 255;
-            (*gp_stream)++;
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                (*int_arg_idx)++;
-            }
-        } else {
-            /* Fewer than 2 registers remain: pass entirely on stack. */
+        bool pair_reg = (*gp_stream) + 1 < gp_regs_avail;
+        if (!rv32_named && !pair_reg) {
             (*gp_stream) = gp_regs_avail;
             if ((*stack_arg_count) & 1) (*stack_arg_count)++; /* 8-byte align */
-            int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
+        }
+        if (rv32_named && (*gp_stream) >= gp_regs_avail &&
+            ((*stack_arg_count) & 1)) (*stack_arg_count)++; /* 8-byte align */
+        for (int w = 0; w < 2; w++) {
+            bool in_reg = rv32_named ? (*gp_stream) < gp_regs_avail : pair_reg;
+            int_spill_stack_pos[(*int_arg_idx)] =
+                in_reg ? 255 : (uint8_t)((*stack_arg_count)++);
+            if (in_reg) (*gp_stream)++;
             if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
                 c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                 c->loc.stack_frame += 8;
                 int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                (*int_arg_idx)++;
-            }
-            int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                ir_emit_store(c, w ? hi_temp : lo_temp, BE(c)->fp_reg,
+                              -int_spill_offsets[(*int_arg_idx)]);
                 (*int_arg_idx)++;
             }
         }

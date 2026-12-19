@@ -859,21 +859,22 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 stack_idx += cx ? 4 : 2;
             } else if (is_64_scalar || (a32_base_fp && sym->type.tag == TYPE_DOUBLE)) {
-                if (int_idx & 1) int_idx++; /* 2*XLEN arg aligns to an even argument register */
-                if (int_idx + 1 < BE(c)->conv->int_arg_reg_count) {
-                    ir_emit_param_save_int(c, int_idx, sym->stack_offset);
-                    ir_emit_param_save_int(c, int_idx + 1, sym->stack_offset - 4);
-                    int_idx += 2;
-                } else {
-                    int_idx = BE(c)->conv->int_arg_reg_count;
-                    if (stack_idx & 1) stack_idx++; /* 8-byte aligned on stack */
-                    int32_t caller_off_lo = zc_target_caller_arg_offset(c) + 4 * stack_idx;
-                    int32_t caller_off_hi = zc_target_caller_arg_offset(c) + 4 * (stack_idx + 1);
-                    ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off_lo);
-                    ir_emit_store(c, VREG_0, BE(c)->fp_reg, -sym->stack_offset);
-                    ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off_hi);
-                    ir_emit_store(c, VREG_0, BE(c)->fp_reg, -(sym->stack_offset - 4));
-                    stack_idx += 2;
+                /* 764: named rv32 ll packs/splits; AAPCS32 even/no-split. */
+                bool rv32_named = is_64_scalar && c->tgt.isa == ISA_RISCV32;
+                int nreg = BE(c)->conv->int_arg_reg_count;
+                if (!rv32_named && (int_idx & 1)) int_idx++;
+                if (rv32_named && int_idx >= nreg && (stack_idx & 1)) stack_idx++;
+                for (int w = 0; w < 2; w++) {
+                    int32_t dst = sym->stack_offset - 4 * w;
+                    if (int_idx < nreg && (rv32_named || w || int_idx + 1 < nreg)) {
+                        ir_emit_param_save_int(c, int_idx++, dst);
+                    } else {
+                        if (!rv32_named) { int_idx = nreg;
+                            if (w == 0 && (stack_idx & 1)) stack_idx++; }
+                        int32_t off = zc_target_caller_arg_offset(c) + 4 * stack_idx++;
+                        ir_emit_load(c, VREG_0, BE(c)->fp_reg, off);
+                        ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
+                    }
                 }
             } else if (!cap_byref && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
                 zc_type_is_vla_struct_obj(&sym->type)) {

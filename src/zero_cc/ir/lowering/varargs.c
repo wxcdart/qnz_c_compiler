@@ -271,13 +271,25 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else {
                     if (zc_target_traits(c)->is_32bit && ps->type.size == 8) {
-                        if (gp_idx & 1) gp_idx++;
-                        if (gp_idx + 2 <= gp_regs) {
-                            gp_idx += 2;
+                        if (c->tgt.isa == ISA_RISCV32) {
+                            /* Sprint 764: named riscv32 long long packs
+                             * (no even rule) and may split a7/stack. */
+                            for (int w = 0; w < 2; w++) {
+                                if (gp_idx < gp_regs) gp_idx++;
+                                else {
+                                    if (w == 0 && (stack_named & 1)) stack_named++;
+                                    stack_named++;
+                                }
+                            }
                         } else {
-                            gp_idx = gp_regs;
-                            if (stack_named & 1) stack_named++;
-                            stack_named += 2;
+                            if (gp_idx & 1) gp_idx++;
+                            if (gp_idx + 2 <= gp_regs) {
+                                gp_idx += 2;
+                            } else {
+                                gp_idx = gp_regs;
+                                if (stack_named & 1) stack_named++;
+                                stack_named += 2;
+                            }
                         }
                     } else {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
