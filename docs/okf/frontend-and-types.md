@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T21:30:12Z
+timestamp: 2026-12-19T21:58:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -844,3 +844,7 @@ The floating constant parser accepts enumerators as numeric operands for static 
 ## Atomic typedefs and array members
 
 A local declarator preserves an atomic qualifier already present on its typedef base. An array member declared with an atomic element type retains the qualifier on its elements, including when used through array-to-pointer conversion.
+
+## File-scope alignment specifier order
+
+File-scope object declarations like `_Alignas(8) static const unsigned char a[8]` accept alignment before or between storage and type qualifiers, retaining the requested alignment, object size and linkage.

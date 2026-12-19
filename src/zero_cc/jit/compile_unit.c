@@ -464,52 +464,32 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
 static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_p, Arena *perm) {
     /* Save position before parsing - needed to back up for function definitions */
     size_t global_start = c->lex.token_pos;
-    /* Check for static / inline / register keywords
-     * (`register` at file scope is accepted and ignored -
-     * c-torture execute/pr51447: `register void *ptr asm ("rbx");`) */
-    bool is_static = false;
-    bool is_thread_local = false;
-    bool gq_const = false, gq_volatile = false;
-    while (c->lex.token_pos < c->lex.token_count && (c->lex.tokens[c->lex.token_pos].type == TK_STATIC ||
-           c->lex.tokens[c->lex.token_pos].type == TK_INLINE ||
-           c->lex.tokens[c->lex.token_pos].type == TK_REGISTER ||
-           c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
-           c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-           c->lex.tokens[c->lex.token_pos].type == TK_EXTERN ||
-           c->lex.tokens[c->lex.token_pos].type == TK_THREAD_LOCAL)) {
-        if (c->lex.tokens[c->lex.token_pos].type == TK_STATIC) {
-            is_static = true;
-        }
-        if (c->lex.tokens[c->lex.token_pos].type == TK_THREAD_LOCAL) {
+    /* File-scope storage, type qualifiers, and alignment specifiers
+     * may interleave. C11 alignment changes object alignment, not size;
+     * the legacy GNU aligned marker keeps its existing padding behavior. */
+    bool is_static = false, is_thread_local = false;
+    bool gq_const = false, gq_volatile = false, global_align_c11 = false;
+    size_t global_align = 0;
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType tk = c->lex.tokens[c->lex.token_pos].type;
+        if (tk == TK_STATIC) is_static = true;
+        else if (tk == TK_THREAD_LOCAL && !global_align_c11 && global_align == 0)
             is_thread_local = true;
+        else if (tk == TK_CONST) gq_const = true;
+        else if (tk == TK_VOLATILE) gq_volatile = true;
+        else if (tk != TK_INLINE && tk != TK_REGISTER && tk != TK_EXTERN) {
+            if (is_thread_local) break; /* Keep the separate TLS parser. */
+            size_t probe = 0;
+            if (!zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) break;
+            global_align_c11 |= tk == TK_ALIGNAS;
+            if (probe > global_align) global_align = probe;
+            continue;
         }
-        if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) gq_const = true;
-        if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) gq_volatile = true;
         c->lex.token_pos++;
     }
     if (is_thread_local) {
         zero_cc_decl_thread_local(c, shared_ctx_p, perm, is_static);
         return true;
-    }
-    /* C11 `_Alignas(N)` / GNU aligned(N) leading a global:
-     * `__attribute__((aligned(8))) unsigned long long ll;` or
-     * `_Alignas(16) int x;` - consume the marker/keyword now
-     * (otherwise it is read as the type name) and remember the
-     * value; it is applied to the base type once parsed. The
-     * C11 form (a real TK_ALIGNAS token) aligns without padding
-     * the scalar's size (C11 6.7.5); the GNU attribute pads. */
-    size_t global_align = 0;
-    bool global_align_c11 = false;
-    {
-        size_t probe = 0;
-        while (c->lex.token_pos < c->lex.token_count &&
-               (c->lex.tokens[c->lex.token_pos].type == TK_ALIGNAS ||
-                (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-                 strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_aligned__") == 0))) {
-            if (c->lex.tokens[c->lex.token_pos].type == TK_ALIGNAS) global_align_c11 = true;
-            if (!zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) break;
-            if (probe > global_align) global_align = probe;
-        }
     }
     if (global_align > 0 &&
         (c->lex.tokens[c->lex.token_pos].type != TK_INT && c->lex.tokens[c->lex.token_pos].type != TK_CHAR &&
