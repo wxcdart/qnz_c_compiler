@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 768: add pinned `expat` 2.6.4 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/expat_smoke.py`, `make test-expat-smoke`: bundled-sysroot build + `XML_Parse`/element/attribute/CDATA smoke test) and fix three compiler bugs: (1) `typedef enum E Name(params);` function-type typedefs now set `et.is_func = true` (`src/zero_cc/parser/decl_enum.h`, `test/jit/typedef_enum_fn.c`); (2) forward-declaring a static function via a function-type typedef (`static Processor prologProcessor;`) sets `fn->is_prototype = true` so no stray global `T` symbol is emitted (`src/zero_cc/jit/compile_unit.c`); (3) reverse copy-coalescing hint in `src/zero_cc/ir/live_range.h` now requires `last_def_before[d] <= last_def_before[s1]` so a dead definition of `d` cannot clobber `s1`'s shared register (`test/jit/regalloc_reverse_hint_dead_def.c`).
+
 - Sprint 782: keep x30 in the register for proved small AArch64 integer leaves at O2/O3. Both emitters remove the link-register save/restore while keeping the same final stack pointer and slot offsets. Nonleaf and unsupported frames are unchanged.
 
 - Sprint 789: support `-E -dM` to emit the final macro definitions after command-line options and includes. Ordinary `-E` remains unchanged.

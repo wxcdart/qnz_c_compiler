@@ -63,6 +63,16 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
                 char alias[128];
                 snprintf(alias, sizeof(alias), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                 c->lex.token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                    int pdepth = 1;
+                    c->lex.token_pos++;
+                    while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pdepth++;
+                        else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pdepth--;
+                        c->lex.token_pos++;
+                    }
+                    et.is_func = true;
+                }
                 zero_cc_register_typedef(c, alias, et);
             }
             skip_c23_attributes(c);
@@ -88,6 +98,16 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
                 char alias[128];
                 snprintf(alias, sizeof(alias), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                 c->lex.token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                    int pdepth = 1;
+                    c->lex.token_pos++;
+                    while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pdepth++;
+                        else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pdepth--;
+                        c->lex.token_pos++;
+                    }
+                    et.is_func = true;
+                }
                 zero_cc_register_typedef(c, alias, et);
             }
             skip_c23_attributes(c);

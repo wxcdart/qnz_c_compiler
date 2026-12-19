@@ -1008,7 +1008,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     fn->return_type = ret_t;
                     fn->returns_struct = (ret_t.tag == TYPE_STRUCT || ret_t.tag == TYPE_UNION ||
                                           (ret_t.tag == TYPE_USER_0 && zero_cc_type_is_vector(&ret_t)));
-                    fn->is_object = false;
+                    fn->is_object = false; fn->is_prototype = true;
                 }
                 TypeInfo *ret_ti = zero_cc_type_to_typeinfo(perm, ret_t);
                 TypeInfo *fn_ti = type_function(perm, ret_ti, NULL, 0, false);

@@ -3564,6 +3564,7 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 786: expand GNU automatic-local cleanup calls on C scope exits and preserve evaluated returns.
 
+<<<<<<< HEAD
 ## 2026-12-19 — Updated `optimization-passes.md`
 - Sprint 787: use the shared epilogue for inlined sibling-return fallbacks.
 
@@ -3574,3 +3575,7 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 782: use a single stack adjustment on small proved AArch64 integer leaves; keep the original slot geometry without saving or restoring x30. Both emitters share the final-IR eligibility decision.
+=======
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 768: expat 2.6.4 pinned x86-64 smoke gate and 3 compiler fixes
+>>>>>>> e229f371 (feat: complete Sprint 768 expat 2.6.4 smoke gate and 3 compiler fixes)
