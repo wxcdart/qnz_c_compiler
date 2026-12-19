@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T04:45:59Z
+timestamp: 2026-12-19T12:05:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3539,3 +3539,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-18: Sprint 775 ILP32 pair compare branches
 
 - AArch32 ARM mode and RV32 branch on 64-bit word pairs without making a separate boolean when no other use reaches the definition. Both emitters use the existing allocated pair snapshot; Thumb and LP64 are unchanged.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 784: distinguish typedef cast types from runtime values in array bounds.

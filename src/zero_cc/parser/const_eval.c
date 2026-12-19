@@ -1668,6 +1668,19 @@ bool zc_typedef_dim_is_const(ZeroCCCompiler *c, size_t start) {
     while (p < c->lex.token_count) {
         ZeroCCTokType t = c->lex.tokens[p].type;
         if (t == TK_LPAREN) {
+            /* A bare integer typedef in a cast is a type, not a value.
+             * Skip only the type group; still scan the operand for VLAs. */
+            if (p + 3 < c->lex.token_count &&
+                c->lex.tokens[p + 1].type == TK_IDENT &&
+                c->lex.tokens[p + 2].type == TK_RPAREN &&
+                c->lex.tokens[p + 3].type != TK_LBRACE) {
+                const char *name = c->lex.tokens[p + 1].str_val;
+                ZeroCCType *type = zero_cc_find_typedef(c, name);
+                if (type && zero_cc_type_is_integer(type) && !zero_cc_find_local(c, name)) {
+                    p += 3;
+                    continue;
+                }
+            }
             pd++;
         } else if (t == TK_RPAREN) {
             if (pd == 0) break;
