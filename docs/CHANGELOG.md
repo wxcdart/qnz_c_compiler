@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 822: add pinned `c-ares` 1.34.4 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/cares_smoke.py`, `make test-cares-smoke`: bundled-sysroot `cmake` build + `ares_dns_record_create`/`ares_dns_write`/`ares_dns_parse` round-trip smoke test).
+
 - Sprint 821: add pinned `jansson` 2.14 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/jansson_smoke.py`, `make test-jansson-smoke`: bundled-sysroot `libjansson.a` build + `json_loads`/`json_auto_t`/`json_dumps` smoke test).
 
 - Sprint 820: add pinned `lz4` 1.10.0 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/lz4_smoke.py`, `make test-lz4-smoke`: bundled-sysroot `liblz4.a` build + `LZ4_compress_default`/`LZ4_decompress_safe`/`LZ4_compress_HC` smoke test) and fix `zero_cc_operand_int_width` in `src/zero_cc/ir/lowering/binop.c` (`NODE_IDENT`) to resolve AST-inlined parameter widths via `ast_node_get_typeinfo` so 32-bit unsigned arithmetic inside inlined functions keeps its `[w=12]` width mark before `>>` (`test/jit/inline_param_mul32_shr.c`).
