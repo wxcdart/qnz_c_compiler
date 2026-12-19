@@ -3569,3 +3569,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 792: preserve pointer-member qualifier scope in struct and union declarators.
+
+- Sprint 791: document automatic block-scope GNU auto type

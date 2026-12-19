@@ -89,6 +89,7 @@ typedef enum {
                                              * must be inferred from the
                                              * initializer expression during
                                              * semantic analysis */
+#define NODE_DECL_GNU_AUTO    (1u << 4)  /* GNU __auto_type: name starts after initializer */
     NODE_TYPEDEF_DECL,/* struct/enum/scalar typedef */
     NODE_STATIC_ASSERT/* left = cond */,
     NODE_COMMA,       /* left = lhs, right = rhs (comma operator) */

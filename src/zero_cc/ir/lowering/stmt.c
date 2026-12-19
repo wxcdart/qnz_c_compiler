@@ -3109,18 +3109,17 @@ void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
             if (!(node->flags & NODE_DECL_IS_VLA) && node->right != AST_NULL) {
                 lower_stmt_block(c, arena, node->right);
             } else {
-                /* Make this declaration's own symbol visible while lowering
-                 * its initializer: self-referential aggregate initializers
-                 * like `struct xx s = {0, &s, 23};` must resolve `&s` to
-                 * the NEW object (C99 6.7.9), and `int x = x;` reads the
-                 * new indeterminate object, not a shadowed outer x.  The
-                 * bound is raised again after the lowering regardless. */
+                /* C initializers see their own declaration. GNU __auto_type
+                 * instead keeps the new name out of its initializer. */
                 int32_t pre_bound = c->loc.lookup_bound;
-                if (pre_bound >= 0 && node->aux.step != 0 &&
+                if ((node->flags & NODE_DECL_GNU_AUTO) && node->aux.step != 0) {
+                    c->loc.lookup_bound = (int32_t)node->aux.step - 1;
+                } else if (pre_bound >= 0 && node->aux.step != 0 &&
                     (int32_t)node->aux.step > pre_bound) {
                     c->loc.lookup_bound = (int32_t)node->aux.step;
                 }
                 lower_stmt_decl(c, arena, node);
+                if (node->flags & NODE_DECL_GNU_AUTO) c->loc.lookup_bound = pre_bound;
                 if (c->loc.lookup_bound >= 0 && node->aux.step != 0) {
                     if ((int32_t)node->aux.step > c->loc.lookup_bound) {
                         c->loc.lookup_bound = (int32_t)node->aux.step;

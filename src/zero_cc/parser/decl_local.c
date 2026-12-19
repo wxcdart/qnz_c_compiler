@@ -32,6 +32,7 @@
 #include "zero_cc/parser/decl_local.h"
 #include "zero_cc/parser/init_common.h"
 #include "zero_cc/parser/zero_cc_declarator_stack.h"
+#include "zero_cc/parser/decl_gnu_auto.h"
 
 int64_t decl_align_spec = 0;
 
@@ -48,8 +49,6 @@ static ZeroCCType zc_nested_param_type(ZeroCCCompiler *c, TypeInfo *ti) {
  * (included above); reused by the nested K&R path below. */
 static int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_names, ZeroCCType *out_types, int max);
 
-/* Static local registration & initializer patching -> init_common.c */
-
 bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl_local.c, called from ast_stmt.h (parser.c TU) */
                                             ZeroCCASTArena *arena,
                                             SemContext *ctx,
@@ -58,6 +57,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                             ASTRef *out_ref)
 {
     if (!c || !arena || c->lex.token_pos >= c->lex.token_count) return false;
+    if (zc_parse_gnu_auto_decl(c, arena, ctx, line, col, out_ref)) return true;
     size_t decl_save_pos = c->lex.token_pos;
     ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
     if (t == TK_LABEL) return zero_cc_parse_local_labels(c, arena, ctx, line, col, out_ref);
