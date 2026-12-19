@@ -7,7 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Own assembly driver | 821 | Instinct compiler lane | Replace Sprint 812 GNU as invocation for preprocessed x86-64 ELF .S with ZeroCC in-process assembly and no external fallback. Scope and test the pinned LuaJIT lj_vm.S object, including ELF and relocation parity against its exact reference. | `032bc7d0` | Scoping | Fix forward on 812; preserve 817 inline alignment and queue product via maintainer. |
-| Alpha | 822 | Instinct verification lane | Pinned c-ares 1.34.4 x86-64 O0/O2/O3 build + DNS record write/parse round-trip smoke gate (`tools/verify/cares_smoke.py`, `make test-cares-smoke`); no vendor/release/workflow changes. | `95480f83` | Claimed | Independent; preserve active claims |
+| Alpha | 823 | Instinct verification lane | Pinned libpng 1.6.44 x86-64 O0/O2/O3 build + PNG encode/decode pixel-parity smoke gate (`tools/verify/libpng_smoke.py`, `make test-libpng-smoke`); no vendor/release/workflow changes. | `5ae90a8e` | Claimed | Independent; preserve active claims |
 | Integrated assembler | 817 | Instinct compiler lane | Honor bare function-scope x86-64 `.p2align 5` with NOP padding. Preserve 32-byte alignment in JIT TU placement and default/named ELF text object sections. Verify GCC, JIT, text, raw object placement, and unchanged zstd lazy TU. No fill/max-skip forms, other ISAs, or non-ELF extensions. | `eba5a2f1` | Implementing | Independent of Sprint 812; no other assembler syntax changes. |
 | GNU inline assembly | 814 | Instinct compiler lane | Respect x86-64 fixed-register asm operand reservations when assigning a callee-saved GPR across a call; fix the four asm_basic text diagnostics with focused three-path GCC parity. No new constraints. | `aaecd136` | Claimed | Product push after gates in maintainer window. |
 | Assembly debug line tables | 815 | Instinct compiler lane | Register the source file before the first text assembly location row whether the first emitted definition has a prior declaration or a nonzero symbol index. Preserve raw DWARF. | `aaecd136` | Claimed | Product push after gates in maintainer window. |
@@ -15,10 +15,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Own-linker archive identity | 818 | Instinct compiler lane | Coalesce repeated references to the same physical archive during the existing greedy extraction fixpoint. Preserve distinct object/archive duplicate errors and verify stock PCRE2 tools link. No order-sensitive redesign or partial linking. | `5f051022` | Implementing | Independent of the separate pcre2grep CLI behavior. |
 
 <details>
-<summary>Landed history (194 rows)</summary>
+<summary>Landed history (195 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Alpha | 822 | Instinct verification lane | Pinned c-ares 1.34.4 x86-64 O0/O2/O3 build + DNS record write/parse round-trip smoke gate (`tools/verify/cares_smoke.py`, `make test-cares-smoke`). | `95480f83` | Landed as `5ae90a8e` | Landed |
 | Alpha | 821 | Instinct verification lane | Pinned jansson 2.14 x86-64 O0/O2/O3 build + json_loads/json_auto_t/json_dumps smoke gate (`tools/verify/jansson_smoke.py`, `make test-jansson-smoke`). | `3e6e1696` | Landed as `95480f83` | Landed |
 | Alpha | 820 | Instinct verification lane | Pinned lz4 1.10.0 x86-64 O0/O2/O3 build + compress/decompress/HC smoke gate (`tools/verify/lz4_smoke.py`, `make test-lz4-smoke`) + inlined-param binop width fix. | `c58f87b1` | Landed as `3e6e1696` | Landed |
 | Driver | 812 | Instinct compiler lane | Route x86-64 ELF `-c file.S` through ZeroCC preprocessing and explicit GNU assembly; preserve macro/include flags and object naming. Check a reduced GCC oracle and untouched LuaJIT lj_vm.S. No cross assembler expansion, JIT changes, bswap fix, or partial linking. | `83be112f` | Landed as `cc57552c` | Native 525/525, driver 382/382, preproc 22/22; untouched LuaJIT lj_vm.o matches GNU as. Full build still hits bswap. |
