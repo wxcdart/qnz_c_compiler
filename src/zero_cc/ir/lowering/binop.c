@@ -1248,35 +1248,40 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                         if (g && zero_cc_type_is_complex(&g->type)) { r_zt = g->type.base; right_cx = true; }
                     }
                 }
-                bool l_is_fp = left_cx ? (l_el ? type_is_floating(l_el) : (l_zt ? (l_zt->tag == TYPE_FLOAT || l_zt->tag == TYPE_DOUBLE) : true)) :
-                               (cl_ti ? type_is_floating(cl_ti) : left_is_float);
+                int l_half = left_cx ? (l_el ? zc_cx_elem_half_ti(l_el) : zc_cx_elem_half_zt(l_zt)) :
+                             zc_cx_elem_half_ti(cl_ti);
+                bool l_is_fp = left_cx ? (l_el ? zc_cx_elem_fp_ti(l_el) : (l_zt ? zc_cx_elem_fp_zt(l_zt) : true)) :
+                               (cl_ti ? (type_is_floating(cl_ti) || l_half != 0) : left_is_float);
                 size_t l_esz = left_cx ? (l_el ? type_size(l_el) : (l_zt ? l_zt->size : 8)) :
                                (cl_ti ? type_size(cl_ti) :
                                 (cl_node && cl_node->tag == NODE_FLOAT ? ((cl_node->flags & 1) && !(cl_node->flags & 0xC0) ? 4 : 8) :
                                  (left_is_float ? 8 : 4)));
                 if (l_esz == 0) l_esz = 8;
-                if (l_is_fp && l_esz != 4 && l_esz != 8 && l_esz != 16) l_esz = 8; /* LD stride 16 */
+                if (l_is_fp && l_half == 0 && l_esz != 4 && l_esz != 8 && l_esz != 16) l_esz = 8; /* LD stride 16 */
 
-                bool r_is_fp = right_cx ? (r_el ? type_is_floating(r_el) : (r_zt ? (r_zt->tag == TYPE_FLOAT || r_zt->tag == TYPE_DOUBLE) : true)) :
-                               (cr_ti ? type_is_floating(cr_ti) : right_is_float);
+                int r_half = right_cx ? (r_el ? zc_cx_elem_half_ti(r_el) : zc_cx_elem_half_zt(r_zt)) :
+                             zc_cx_elem_half_ti(cr_ti);
+                bool r_is_fp = right_cx ? (r_el ? zc_cx_elem_fp_ti(r_el) : (r_zt ? zc_cx_elem_fp_zt(r_zt) : true)) :
+                               (cr_ti ? (type_is_floating(cr_ti) || r_half != 0) : right_is_float);
                 size_t r_esz = right_cx ? (r_el ? type_size(r_el) : (r_zt ? r_zt->size : 8)) :
                                (cr_ti ? type_size(cr_ti) :
                                 (cr_node && cr_node->tag == NODE_FLOAT ? ((cr_node->flags & 1) && !(cr_node->flags & 0xC0) ? 4 : 8) :
                                  (right_is_float ? 8 : 4)));
                 if (r_esz == 0) r_esz = 8;
-                if (r_is_fp && r_esz != 4 && r_esz != 8 && r_esz != 16) r_esz = 8; /* LD stride 16 */
+                if (r_is_fp && r_half == 0 && r_esz != 4 && r_esz != 8 && r_esz != 16) r_esz = 8; /* LD stride 16 */
 
                 bool cflt;
                 size_t cesz;
+                int c_half = cel ? zc_cx_elem_half_ti(cel) : zc_cx_elem_half_zt(czt);
                 if (cel) {
-                    cflt = type_is_floating(cel);
+                    cflt = zc_cx_elem_fp_ti(cel);
                     cesz = type_size(cel);
-                    if (cflt && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
+                    if (cflt && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                     if (!cflt && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
                 } else if (czt) {
-                    cflt = (czt->tag == TYPE_FLOAT || czt->tag == TYPE_DOUBLE);
+                    cflt = zc_cx_elem_fp_zt(czt);
                     cesz = czt->size;
-                    if (cflt && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
+                    if (cflt && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                     if (!cflt && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
                 } else {
                     cflt = l_is_fp || r_is_fp;
@@ -1291,17 +1296,10 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int ar = zc_alloc_temp(c), ai = zc_alloc_temp(c);
                 if (left_cx) {
                     if (l_is_fp) {
-                        if (l_esz == 4) {
-                            ir_emit_vloadss(c, ar, (uint32_t)clv);
-                            int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, 4);
-                            int ai2 = zc_alloc_temp(c); ir_emit_add(c, ai2, clv, a2);
-                            ir_emit_vloadss(c, ai, (uint32_t)ai2);
-                        } else {
-                            ir_emit_vloadsd(c, ar, (uint32_t)clv);
-                            int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, (int)l_esz);
-                            int ai2 = zc_alloc_temp(c); ir_emit_add(c, ai2, clv, a2);
-                            ir_emit_vloadsd(c, ai, (uint32_t)ai2);
-                        }
+                        int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, (int)l_esz);
+                        int ai2 = zc_alloc_temp(c); ir_emit_add(c, ai2, clv, a2);
+                        ar = zc_cx_load_fp_part(c, clv, l_esz, l_half);
+                        ai = zc_cx_load_fp_part(c, ai2, l_esz, l_half);
                     } else {
                         int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, (int)l_esz);
                         int ai2 = zc_alloc_temp(c); ir_emit_add(c, ai2, clv, a2);
@@ -1338,17 +1336,10 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int br = zc_alloc_temp(c), bi = zc_alloc_temp(c);
                 if (right_cx) {
                     if (r_is_fp) {
-                        if (r_esz == 4) {
-                            ir_emit_vloadss(c, br, (uint32_t)crv);
-                            int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, 4);
-                            int bi2 = zc_alloc_temp(c); ir_emit_add(c, bi2, crv, a2);
-                            ir_emit_vloadss(c, bi, (uint32_t)bi2);
-                        } else {
-                            ir_emit_vloadsd(c, br, (uint32_t)crv);
-                            int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, (int)r_esz);
-                            int bi2 = zc_alloc_temp(c); ir_emit_add(c, bi2, crv, a2);
-                            ir_emit_vloadsd(c, bi, (uint32_t)bi2);
-                        }
+                        int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, (int)r_esz);
+                        int bi2 = zc_alloc_temp(c); ir_emit_add(c, bi2, crv, a2);
+                        br = zc_cx_load_fp_part(c, crv, r_esz, r_half);
+                        bi = zc_cx_load_fp_part(c, bi2, r_esz, r_half);
                     } else {
                         int a2 = zc_alloc_temp(c); ir_emit_mov_imm(c, a2, (int)r_esz);
                         int bi2 = zc_alloc_temp(c); ir_emit_add(c, bi2, crv, a2);
@@ -1583,19 +1574,14 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     }
                 }
                 if (cflt) {
-                    if (cesz == 4) {
-                        int sa = zc_alloc_temp(c);
-                        ir_emit_lea(c, sa, BE(c)->fp_reg, -croff);
-                        ir_emit_vstoress(c, sa, (uint32_t)rr);
-                        int sa2 = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, sa2, 4);
-                        int sa3 = zc_alloc_temp(c);
-                        ir_emit_add(c, sa3, sa, sa2);
-                        ir_emit_vstoress(c, sa3, (uint32_t)ri);
-                    } else {
-                        ir_emit_fstore(c, (uint32_t)rr, TEMP_NONE, -croff);
-                        ir_emit_fstore(c, (uint32_t)ri, TEMP_NONE, -(croff - (int)cesz));
-                    }
+                    int sa = zc_alloc_temp(c);
+                    ir_emit_lea(c, sa, BE(c)->fp_reg, -croff);
+                    int sa2 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, sa2, (int)cesz);
+                    int sa3 = zc_alloc_temp(c);
+                    ir_emit_add(c, sa3, sa, sa2);
+                    zc_cx_store_fp_part(c, sa, rr, cesz, c_half);
+                    zc_cx_store_fp_part(c, sa3, ri, cesz, c_half);
                 } else {
                     int sa = zc_alloc_temp(c);
                     ir_emit_lea(c, sa, BE(c)->fp_reg, -croff);

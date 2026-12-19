@@ -12,6 +12,8 @@
 
 - Sprint 754: report when a producer-tagged temp ID still feeds scalar FP arithmetic but has no final tag. Existing type-tag enforcement and compiler behavior are unchanged.
 
+- Sprint 753: fix `_Complex _Float16` arithmetic. The half element kind is `TYPE_KIND_SHORT` with `is_half`, so complex lowering treated the parts as integer complex (integer arithmetic on raw half bits; construction truncated parts to int). Parts now classify as floating and convert through the double model on load/store across binops, assignment, casts, negation/conjugate, truth, part access, builtins and initializers; `_Complex _Float16` members record `is_complex` with doubled size and typedef'd complex members brace-initialize as two half leaves. Regression: `test/isa_qemu/117_complex_float16_arith.c`.
+
 - Sprint 752: keep the signed ZeroCC exit, signal and stderr for nonzero compile-only results in the local torture report. Classification, skips, timeouts, baseline and compiler are unchanged.
 
 - Sprint 750: fix large nested AArch32 competitor signatures (744 residual: 12 floats + `_Complex float` + HFA + double + float + int). Nested callees were excluded from VFP group placement, nested HFA parameters lost struct members during registration so the group signature rejected them, by-ref FP captures were group-saved as S-lane values instead of GPR pointers, and trampoline stubs re-marshalled with legacy 8-byte units. Caller, callee, and both trampoline twins (raw/text) now share one word-level group placement, including capture/goto core words, stack padding, and the hidden sret word. Regression: `test/isa_qemu/115_a32_nested_competitor.c`.

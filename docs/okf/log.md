@@ -3472,3 +3472,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18: Updated `c-torture-gate.md`
 - Sprint 758: separate AOT link/build failures from frontend dialect triage without changing the baseline.
+## 2026-12-18 — Updated `frontend-and-types.md`
+- Sprint 753 _Complex _Float16 arithmetic part conversion

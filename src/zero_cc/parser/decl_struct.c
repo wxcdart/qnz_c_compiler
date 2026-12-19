@@ -1521,10 +1521,18 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             if (member_is_complex && member_decimal) {
                 diag_report_error_at_token(c, "both 'complex' and '_Decimal%d' in declaration specifiers", member_decimal);
             }
+            /* Sprint 753: identifier-spelled complex elements
+             * (_Float16/__bf16/_Float32/64) count as cx scalars too. */
+            ZeroCCType *ctd = mt == TK_IDENT ? zero_cc_find_typedef(c, type_ident) : NULL;
+            bool member_cx_ident = mt == TK_IDENT &&
+                (!strcmp(type_ident, "_Float16") || !strcmp(type_ident, "__bf16") ||
+                 !strcmp(type_ident, "_Float32") || !strcmp(type_ident, "_Float64") ||
+                 (ctd && (ctd->is_half || ctd->is_bf16)));
             bool member_cx_scalar = member_is_complex && !is_ptr &&
                 (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW || mt == TK_INT ||
                  mt == TK_SIGNED || mt == TK_UNSIGNED || mt == TK_SHORT ||
-                 mt == TK_CHAR || mt == TK_BOOL_KW || mt == TK_LONG);
+                 mt == TK_CHAR || mt == TK_BOOL_KW || mt == TK_LONG ||
+                 member_cx_ident);
             if (is_ptr) {
                 int ptr_sz = zc_target_ptr_size(c);
                 base_align = (size_t)ptr_sz;

@@ -1367,8 +1367,9 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
              * value (converted to (val, 0)). */
             if (zero_cc_type_is_complex(&sym->type)) {
                 size_t cesz = (sym->type.base && sym->type.base->size > 0) ? sym->type.base->size : 8;
-                bool is_elem_fp = sym->type.base && (sym->type.base->tag == TYPE_FLOAT || sym->type.base->tag == TYPE_DOUBLE);
-                if (is_elem_fp && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
+                int c_half = zc_cx_elem_half_zt(sym->type.base);
+                bool is_elem_fp = sym->type.base && zc_cx_elem_fp_zt(sym->type.base);
+                if (is_elem_fp && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                 int32_t soff = -sym->stack_offset;
                 /* Brace initializer (`z = { re, im }`): the compound-lit
                  * lowering already zeroed the object and stamped both
@@ -1393,26 +1394,20 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                         if (rg && zero_cc_type_is_complex(&rg->type)) { r_zt = rg->type.base; rhs_is_cx = true; }
                     }
                 }
-                bool r_is_fp = r_el ? type_is_floating(r_el) :
-                               (r_zt ? (r_zt->tag == TYPE_FLOAT || r_zt->tag == TYPE_DOUBLE) : true);
+                int r_half = r_el ? zc_cx_elem_half_ti(r_el) : zc_cx_elem_half_zt(r_zt);
+                bool r_is_fp = r_el ? zc_cx_elem_fp_ti(r_el) :
+                               (r_zt ? zc_cx_elem_fp_zt(r_zt) : true);
                 size_t r_esz = r_el ? type_size(r_el) : (r_zt ? r_zt->size : 8);
                 if (r_esz == 0) r_esz = 8;
-                if (r_is_fp && r_esz != 4 && r_esz != 8 && r_esz != 16) r_esz = 8; /* LD stride 16 */
+                if (r_is_fp && r_half == 0 && r_esz != 4 && r_esz != 8 && r_esz != 16) r_esz = 8; /* LD stride 16 */
 
                 int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
                 if (rhs_is_cx) {
                     if (r_is_fp) {
-                        if (r_esz == 4) {
-                            ir_emit_vloadss(c, rh, (uint32_t)result_temp);
-                            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);
-                            int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, result_temp, o2);
-                            ir_emit_vloadss(c, li, (uint32_t)a2);
-                        } else {
-                            ir_emit_vloadsd(c, rh, (uint32_t)result_temp);
-                            int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)r_esz);
-                            int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, result_temp, o2);
-                            ir_emit_vloadsd(c, li, (uint32_t)a2);
-                        }
+                        int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)r_esz);
+                        int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, result_temp, o2);
+                        rh = zc_cx_load_fp_part(c, result_temp, r_esz, r_half);
+                        li = zc_cx_load_fp_part(c, a2, r_esz, r_half);
                     } else {
                         int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)r_esz);
                         int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, result_temp, o2);
@@ -1463,17 +1458,12 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
 
                 /* Store (rh, li) to destination */
                 if (is_elem_fp) {
-                    if (cesz == 4) {
-                        int a1 = zc_alloc_temp(c);
-                        ir_emit_lea(c, a1, BE(c)->fp_reg, soff);
-                        ir_emit_vstoress(c, (uint32_t)a1, (uint32_t)rh);
-                        int a1b = zc_alloc_temp(c);
-                        ir_emit_lea(c, a1b, BE(c)->fp_reg, soff + 4);
-                        ir_emit_vstoress(c, (uint32_t)a1b, (uint32_t)li);
-                    } else {
-                        ir_emit_fstore(c, (uint32_t)rh, TEMP_NONE, soff);
-                        ir_emit_fstore(c, (uint32_t)li, TEMP_NONE, soff + (int)cesz);
-                    }
+                    int a1 = zc_alloc_temp(c);
+                    ir_emit_lea(c, a1, BE(c)->fp_reg, soff);
+                    int a1b = zc_alloc_temp(c);
+                    ir_emit_lea(c, a1b, BE(c)->fp_reg, soff + (int)cesz);
+                    zc_cx_store_fp_part(c, a1, rh, cesz, c_half);
+                    zc_cx_store_fp_part(c, a1b, li, cesz, c_half);
                 } else {
                     int sa = zc_alloc_temp(c);
                     ir_emit_lea(c, sa, BE(c)->fp_reg, soff);

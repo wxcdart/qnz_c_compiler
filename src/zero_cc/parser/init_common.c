@@ -69,6 +69,32 @@ bool zc_probe_clit_init(ZeroCCCompiler *c, size_t pos,
  * sub-aggregates).  A struct/union member keeps its full type in m->base;
  * an array member's element type in m->base with array_len derived from
  * the stored size. */
+/* Sprint 753: a complex member spelled through a typedef
+ * (`typedef _Complex _Float16 chalf; struct { chalf z; }`) records
+ * is_complex on m->base (the typedef type), not on the member;
+ * brace init must still see two half leaves. The element type is
+ * m->base->base then, else the member tag with its half/bf16 flags
+ * (keyword `_Complex _Float16` member: tag UINT16, is_half set). */
+static bool zc_init_member_is_complex(const ZeroCCStructMember *m) {
+    return m->is_complex ||
+           (m->base && m->base->is_complex && m->tag != TYPE_ARRAY &&
+            m->tag != TYPE_PTR);
+}
+static ZeroCCType zc_init_member_cx_elem(const ZeroCCStructMember *m) {
+    ZeroCCType el;
+    memset(&el, 0, sizeof(el));
+    if (m->base && m->base->is_complex && m->base->base) {
+        el = *m->base->base;
+    } else {
+        el.tag = m->tag;
+        el.is_half = m->is_half;
+        el.is_bf16 = m->is_bf16;
+    }
+    el.size = m->size / 2;
+    el.align = m->align;
+    return el;
+}
+
 ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m) {
     ZeroCCType t;
     memset(&t, 0, sizeof(t));
@@ -103,7 +129,7 @@ bool zc_init_member_leaf_count(const ZeroCCStructMember *m, size_t *out) {
         *out = m->base->array_len ? m->base->array_len : 1;
         return true;
     }
-    if (m->is_complex) {
+    if (zc_init_member_is_complex(m)) {
         /* C99 6.7.9: a complex member initializes from two scalar leaves
          * ({ re, im }); a single scalar sets (value, 0). */
         *out = 2;
@@ -305,7 +331,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     out->scalar_sz = 0;
                     out->local_leaf = local;
                     out->advance = leaves_m;
-                } else if (m->is_complex) {
+                } else if (zc_init_member_is_complex(m)) {
                     /* C99 6.7.9: complex member = two scalar halves.
                      * The value target is the whole member modeled as an
                      * array of two element scalars, so `{ re, im }` iterates
@@ -317,11 +343,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     out->val_type.align = m->align;
                     out->val_type.array_len = 2;
                     out->val_type.is_complex = true;
-                    ZeroCCType cx_el;
-                    memset(&cx_el, 0, sizeof(cx_el));
-                    cx_el.tag = m->tag;
-                    cx_el.size = m->size / 2;
-                    cx_el.align = m->align;
+                    ZeroCCType cx_el = zc_init_member_cx_elem(m);
                     out->val_type.base = zero_cc_type_alloc_base(&cx_el);
                     out->is_scalar = false;
                     out->scalar_sz = 0;
@@ -587,7 +609,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                         tgt->is_bitfield = tgt->is_scalar && m->is_bitfield;
                         tgt->bit_offset = tgt->is_bitfield ? m->bit_offset : 0;
                         tgt->bit_width = tgt->is_bitfield ? m->bit_width : 0;
-                        if (m->is_complex) {
+                        if (zc_init_member_is_complex(m)) {
                             /* C99 6.7.9: complex member = two scalar halves
                              * (`.a = { re, im }`), same as positional path. */
                             memset(&tgt->val_type, 0, sizeof(tgt->val_type));
@@ -596,11 +618,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                             tgt->val_type.align = m->align;
                             tgt->val_type.array_len = 2;
                             tgt->val_type.is_complex = true;
-                            ZeroCCType cx_el;
-                            memset(&cx_el, 0, sizeof(cx_el));
-                            cx_el.tag = m->tag;
-                            cx_el.size = m->size / 2;
-                            cx_el.align = m->align;
+                            ZeroCCType cx_el = zc_init_member_cx_elem(m);
                             tgt->val_type.base = zero_cc_type_alloc_base(&cx_el);
                             tgt->is_scalar = false;
                             tgt->scalar_sz = 0;
@@ -705,7 +723,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                         tgt->is_bitfield = tgt->is_scalar && m->is_bitfield;
                         tgt->bit_offset = tgt->is_bitfield ? m->bit_offset : 0;
                         tgt->bit_width = tgt->is_bitfield ? m->bit_width : 0;
-                        if (m->is_complex) {
+                        if (zc_init_member_is_complex(m)) {
                             /* C99 6.7.9: complex member = two scalar halves
                              * (`.a = { re, im }`), same as positional path. */
                             memset(&tgt->val_type, 0, sizeof(tgt->val_type));
@@ -714,11 +732,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                             tgt->val_type.align = m->align;
                             tgt->val_type.array_len = 2;
                             tgt->val_type.is_complex = true;
-                            ZeroCCType cx_el;
-                            memset(&cx_el, 0, sizeof(cx_el));
-                            cx_el.tag = m->tag;
-                            cx_el.size = m->size / 2;
-                            cx_el.align = m->align;
+                            ZeroCCType cx_el = zc_init_member_cx_elem(m);
                             tgt->val_type.base = zero_cc_type_alloc_base(&cx_el);
                             tgt->is_scalar = false;
                             tgt->scalar_sz = 0;

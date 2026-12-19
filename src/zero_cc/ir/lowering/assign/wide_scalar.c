@@ -12,11 +12,38 @@
 bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res) {
         if (left_node && node->right != AST_NULL && !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
             TypeInfo *half_ti = ast_node_get_typeinfo(c, left_node);
-            if (half_ti && half_ti->is_half && half_ti->kind == TYPE_KIND_SHORT) {
+            /* Sprint 753: a _Complex _Float16 member's typeinfo is its
+             * element, so this scalar-half path would intercept the
+             * complex assignment and convert the RHS object's address.
+             * A complex RHS belongs to the complex assign path (which
+             * also handles scalar-half LHS = complex RHS). */
+            ZeroCCASTNode *half_rhs = zero_cc_ast_get(arena, node->right);
+            TypeInfo *half_rhs_ti = half_rhs ? ast_node_get_typeinfo(c, half_rhs) : NULL;
+            bool half_rhs_cx = half_rhs_ti && half_rhs_ti->kind == TYPE_KIND_COMPLEX;
+            if (!half_rhs_cx && half_rhs && half_rhs->tag == NODE_IDENT) {
+                ZeroCCSym *hs = zero_cc_find_local(c, half_rhs->s.str);
+                ZeroCCGlobalVar *hg = hs ? NULL : find_global_var(c, half_rhs->s.str);
+                if ((hs && zero_cc_type_is_complex(&hs->type)) ||
+                    (hg && zero_cc_type_is_complex(&hg->type)))
+                    half_rhs_cx = true;
+            }
+            if (!half_rhs_cx && left_node->tag == NODE_MEMBER && left_node->member_name) {
+                ZeroCCASTNode *hb = zero_cc_ast_get(arena, left_node->left);
+                if (hb && hb->tag == NODE_IDENT) {
+                    ZeroCCSym *bs = zero_cc_find_local(c, hb->s.str);
+                    ZeroCCGlobalVar *bg = bs ? NULL : find_global_var(c, hb->s.str);
+                    const ZeroCCType *st = bs ? &bs->type : bg ? &bg->type : NULL;
+                    if (st && st->tag == TYPE_PTR) st = st->base;
+                    const ZeroCCStructMember *hm =
+                        st ? zero_cc_type_find_member_info(st, left_node->member_name) : NULL;
+                    if (hm && hm->is_complex) half_rhs_cx = true;
+                }
+            }
+            if (!half_rhs_cx && half_ti && half_ti->is_half && half_ti->kind == TYPE_KIND_SHORT) {
                 int hr = lower_half_assign(c, arena, node, is_compound);
                 if (hr != TEMP_NONE) { *res = hr; return true; }
             }
-            if (half_ti && half_ti->is_bf16 && half_ti->kind == TYPE_KIND_SHORT) {
+            if (!half_rhs_cx && half_ti && half_ti->is_bf16 && half_ti->kind == TYPE_KIND_SHORT) {
                 int hr = lower_bf16_assign(c, arena, node, is_compound);
                 if (hr != TEMP_NONE) { *res = hr; return true; }
             }

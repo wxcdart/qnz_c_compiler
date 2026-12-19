@@ -559,6 +559,7 @@ void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
     c->expr.half_value_temp = (int)dst;
 }
 
+
 /* ---------------------------------------------------------------------
  * __float128 quad model (x86-64): address-form 16-byte objects holding
  * true IEEE binary128 bits; every operation is a libgcc-convention

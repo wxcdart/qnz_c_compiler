@@ -471,6 +471,29 @@ int zc_a32_reuse_half_store_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
 void zc_emit_cvtd2bf(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
 void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
 
+/* Sprint 753: _Complex element classification. _Float16/__bf16 elements
+ * are TYPE_KIND_SHORT with is_half/is_bf16, so type_is_floating() is
+ * false for them; complex lowering must still treat them as floating
+ * parts of size 2 (half kind 1 = _Float16, 2 = __bf16, 0 = neither),
+ * converting through the double model on load/store instead of doing
+ * integer arithmetic on the raw bits. */
+static inline int zc_cx_elem_half_ti(const TypeInfo *el) {
+    return el ? (el->is_half ? 1 : el->is_bf16 ? 2 : 0) : 0;
+}
+static inline int zc_cx_elem_half_zt(const ZeroCCType *el) {
+    return el ? (el->is_half ? 1 : el->is_bf16 ? 2 : 0) : 0;
+}
+static inline bool zc_cx_elem_fp_ti(const TypeInfo *el) {
+    return el && (type_is_floating(el) || zc_cx_elem_half_ti(el) != 0);
+}
+static inline bool zc_cx_elem_fp_zt(const ZeroCCType *el) {
+    return el && (el->tag == TYPE_FLOAT || el->tag == TYPE_DOUBLE ||
+                  zc_cx_elem_half_zt(el) != 0);
+}
+int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind);
+void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
+                         int half_kind);
+
 /* __float128 quad model (x86-64 only): a __float128 / _Float128 /
  * _Float64x rvalue is an ADDRESS-FORM 16-byte object holding true IEEE
  * binary128 bits (the _Complex/large-struct flow), and every operation
@@ -1316,7 +1339,7 @@ bool zc_objsize_fold(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *ca
 int zc_cx_builtin_kind(const char *name);
 void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *operand, const ZeroCCASTNode *call,
                      const char *name, size_t *out_esz, size_t *out_result_esz,
-                     bool *out_fp, bool *out_u, bool *out_known);
+                     bool *out_fp, bool *out_u, bool *out_known, int *out_half);
 bool zc_fp_special_suffix(const char *sfx);
 
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,

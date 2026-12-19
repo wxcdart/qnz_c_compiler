@@ -417,7 +417,9 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                     /* Sprint 522: a whole-complex initializer (complex
                      * or scalar) consumes both leaves; see OKF. */
-                    if (tgt.val_type.is_complex && tgt.local_leaf == 0) { off = tgt.abs_off; sz = 8; adv = 2; }
+                    /* Sprint 753: stamp the complex object's own size
+                     * (4 for _Complex _Float16), not a hardcoded 8. */
+                    if (tgt.val_type.is_complex && tgt.local_leaf == 0) { off = tgt.abs_off; sz = tgt.val_type.size; adv = 2; }
                     if (sz > 8) sz = 8; if (sz == 0) sz = 4;
                     /* Sprint 450: the stamped access width must cover
                      * the whole field within its container - a packed
