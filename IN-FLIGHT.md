@@ -17,6 +17,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Frame/prologue | 774 | Instinct compiler lane | x86-64 SysV first slice: measure leaf and early-return frame overhead, then land one guarded prologue improvement with raw/text and runtime parity. Preserve debug and hardening paths, calling conventions, and other targets; general inlining is separate. | `74cddfba` | Investigating | After eligible correctness fixes; independent of M1 pair fusion and RV64 loop idioms |
 | M1 ILP32 pair branches | 775 | Instinct contract lane | Fuse eligible 64-bit integer pair compare/branch on AArch32 and RV32 only. Preserve value-producing comparisons, operand effects and ABI. Focused execution and raw/text parity; x86-64/AArch64/RV64 output byte-identical. No baseline or gate policy changes. | `440300fe` | Implementing | After Sprint 525; independent of atomics and LP64 performance |
 | Atomics | 776 | Instinct compiler lane | Add standard memory_order type and enumerators to both ZeroCC stdatomic.h copies, verify explicit operations and stock libcurl. Foreign GCC preprocessed compatibility kept separate. | `cb9bef9f` | Implementing | After Sprint 773; independent of parallel performance scopes |
+| Develop | 778 | Develop lead | Pinned Lua 5.4.9 x86-64 O0/O2/O3 build + interpreter smoke gate (`tools/verify/lua_smoke.py`, `make test-lua-smoke`); bugs-first compiler fixes if exposed; no vendor/release/workflow changes. | `8f7318e0` | Implementing | Independent; preserve 739, 768 |
 
 <details>
 <summary>Landed history (141 rows)</summary>
