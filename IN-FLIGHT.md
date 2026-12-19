@@ -6,7 +6,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Bundled sysroot | 785 | Instinct compiler lane | Prefer bundled musl limits.h when a sysroot is requested so its POSIX SSIZE_MAX is visible to sbase. Preserve non-sysroot fallback and other header precedence; focused GCC/musl and relocated sysroot checks. | `81c3b871` | Implementing | Independently fixes a header prerequisite for Develop 780; no smoke-harness edits |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Landed as `f16b24f4` | Independent full torture passed on the pre-rebase candidate; final complex-7.c passes 8/8. Sprint 762 cleared the pre-existing -E regression; final preprocessor gate passes 19/19. |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Alpha | 768 | Instinct verification lane | Pinned expat 2.6.4 x86-64 O0/O2/O3 build + XML_ParserCreate/element/cdata smoke gate (`tools/verify/expat_smoke.py`, `make test-expat-smoke`); no vendor/release/workflow changes. | `e475bce1` | Implementing | Independent; preserve 738, 739, 765 |
@@ -24,10 +23,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | QuickJS runtime | 787 | Instinct compiler lane | Reduce and fix the O2 QuickJS-NG UTF-16 API failure exposed by quickjs.c; keep the fix to the proven compiler cause with a focused regression and the pinned smoke gate. | `35c4a972` | Investigating | After Sprint 784; independent of smoke-gate additions |
 
 <details>
-<summary>Landed history (146 rows)</summary>
+<summary>Landed history (147 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Bundled sysroot | 785 | Instinct compiler lane | Prefer bundled musl limits.h when a sysroot is requested so its POSIX SSIZE_MAX is visible to sbase. Preserve non-sysroot fallback and other header precedence; focused GCC/musl and relocated sysroot checks. | `81c3b871` | Landed as `b00b6c23` | Native, preprocessor, diagnostics and relocated sysroot green; untouched sbase parseoffset.c compiles. |
 | Constant array bounds | 784 | Instinct compiler lane | Preserve typedef-name integer casts in fixed array bounds; keep runtime operands variable. SQLite Bitvec and runtime-VLA regression. | `7821000` | Landed as `0658d144` | Native 493/493; focused GCC/JIT/AOT O0-O3, preprocessor 20/20 and diagnostics coverage 9/9. |
 | Develop | 778 | Develop lead | Pinned Lua 5.4.9 x86-64 O0/O2/O3 build + interpreter/luac smoke gate (`tools/verify/lua_smoke.py`, `make test-lua-smoke`); bugs-first fixes: sizeof walker array decay, array-param element qualifiers, peephole double-NOT redefined source. | `8f7318e0` | Landed as `79b191ec` | Lua PASS O0/O2/O3, native 492/492, driver 360/360, test-opt 363 ok 0 failed |
 | M1 ILP32 pair branches | 775 | Instinct contract lane | Fuse eligible 64-bit integer pair compare/branch on AArch32 and RV32 only. Preserve value-producing comparisons, operand effects and ABI. Focused execution and raw/text parity; x86-64/AArch64/RV64 output byte-identical. No baseline or gate policy changes. | `440300fe` | Landed as `40fd116f` | Native 489/489, driver 360/360, five-ISA raw 633/633, 3,172 LP64 object matches |
