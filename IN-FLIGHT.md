@@ -24,6 +24,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | QuickJS runtime | 787 | Instinct compiler lane | Reduce and fix the O2 QuickJS-NG UTF-16 API failure exposed by quickjs.c; keep the fix to the proven compiler cause with a focused regression and the pinned smoke gate. | `35c4a972` | Investigating | After Sprint 784; independent of smoke-gate additions |
 | Atomics parser | 790 | Instinct compiler lane | Recognize _Atomic struct or union qualifier in typedef declarations as used by GCC stdatomic.h. Preserve atomic qualifier on aliases/pointees and test named and unnamed prototypes. No __auto_type or backend atomic changes. | `0eefe1b8` | Landed as `b2b686e1` | After Sprint 783; first foreign GCC header gap |
 | GNU auto type | 791 | Instinct compiler lane | Support initialized block-scope GNU __auto_type declarations used by GCC atomic macros, with single declarator and initializer scope checks. Keep C23 auto and typeof/comma parsing unchanged. | `36a3e8f4` | Implementing | After Sprint 790; second foreign GCC header gap |
+| Struct member qualifiers | 792 | Instinct compiler lane | Keep each pointer-level and nested function-parameter qualifier in its own declarator context. Fix valid SQLite xDlSym and libjpeg message-table member assignments while preserving truly const member rejection. Focused GCC controls; no ABI, optimizer, vendor or gate-policy changes. | `ad66c9ed` | Implementing | After 786 and 787; correctness before frame changes |
 
 <details>
 <summary>Landed history (148 rows)</summary>
