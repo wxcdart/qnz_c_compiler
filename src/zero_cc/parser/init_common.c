@@ -2167,6 +2167,16 @@ static bool zc_probe_cast_fn_elem(ZeroCCCompiler *c, size_t start, size_t *out_c
  * from another static local's brace initializer (`static uint32_t
  * *map[] = { uri, args, ... }`) is not a global var; resolve it to
  * its data-section slot for a kind-4 reloc. */
+static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, const ZeroCCSym *sym,
+                                      size_t addend) {
+    dr->target_kind = 4;
+    dr->rodata_offset = addend; /* kind 4: addend for text, not a .rodata offset */
+    dr->target_data_offset = sym->static_data_offset + addend;
+    dr->target_global_idx = -1;
+    snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s",
+             sym->static_global_name);
+}
+
 static ZeroCCSym *zc_find_static_local(ZeroCCCompiler *c, const char *name) {
     for (size_t li = c->loc.count; li > 0; li--) {
         ZeroCCSym *ls = &c->loc.syms[li - 1];
@@ -2532,10 +2542,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                         ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                         dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                        dr->target_kind = 4; /* static local data slot */
-                        dr->rodata_offset = 0;
-                        dr->target_data_offset = rsl->static_data_offset + addoff;
-                        dr->target_global_idx = -1;
+                        zc_static_local_data_reloc(dr, rsl, addoff);
                     }
                 } else if (rgv) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
@@ -2608,10 +2615,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     if (strcmp(c->syms.global_vars[gi].name, refn) == 0) { gidx = (int)gi; break; }
                 }
                 if (rsl) {
-                    dr->target_kind = 4; /* static local data slot */
-                    dr->rodata_offset = 0;
-                    dr->target_data_offset = rsl->static_data_offset + addoff;
-                    dr->target_global_idx = -1;
+                    zc_static_local_data_reloc(dr, rsl, addoff);
                 } else {
                     dr->target_kind = 1; /* global variable target */
                     dr->rodata_offset = 0;
@@ -3634,8 +3638,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     ZeroCCSym *ls = &c->loc.syms[li - 1];
                     if (strcmp(ls->name, nm) == 0 && ls->is_static_local) {
                         if (dr) {
-                            dr->target_kind = 4;
-                            dr->target_data_offset = ls->static_data_offset;
+                            zc_static_local_data_reloc(dr, ls, 0);
                         }
                         ok = true;
                         break;

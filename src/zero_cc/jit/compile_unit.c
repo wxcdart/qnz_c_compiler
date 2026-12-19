@@ -98,7 +98,8 @@ static void zero_cc_ipo_mark_gv_data(ZeroCCIPOCtx *ctx, ZeroCCGlobalVar *gv) {
                             zero_cc_ipo_mark_gv_data(ctx, &c->syms.global_vars[gi]);
                         }
                     }
-                } else if ((dr->target_kind == 2 || dr->target_kind == 3) && dr->target_extern_name[0]) {
+                } else if (dr->target_extern_name[0] && (dr->target_kind == 2 ||
+                           dr->target_kind == 3 || (dr->target_kind == 4 && c->asm_st.emit))) {
                     zero_cc_ipo_mark_sym(ctx, dr->target_extern_name);
                 } else if (dr->target_kind == 5 && dr->target_global_idx >= 0) {
                     zero_cc_ipo_push_fn(ctx, (size_t)dr->target_global_idx);
@@ -131,7 +132,6 @@ static void zero_cc_ipo_mark_sym(ZeroCCIPOCtx *ctx, const char *name) {
 
 static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     if (!c || c->lto_mode || c->opts.opt_level < OPT_LEVEL_O2) return;
-
     ZeroCCIPOCtx ctx;
     memset(&ctx, 0, sizeof(ctx));
     ctx.c = c;
