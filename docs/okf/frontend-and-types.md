@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T17:23:07Z
+timestamp: 2026-12-19T18:10:59Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -61,6 +61,10 @@ Sprint 806 stops the file-scope extern initializer probe at the first function b
 ## File-scope pointer-to-array typedefs
 
 Sprint 810 routes scalar-base file-scope typedefs such as `typedef int (*Row)[16];` to the declarator stack when the grouped pointer is followed by an array suffix. The stack attaches dimensions and qualifiers at their declaration layers instead of treating the grouped name as a function pointer. The legacy function-pointer typedef path is unchanged.
+
+## File-scope function typedef calls
+
+Sprint 816 records a file-scope scalar-base function typedef's parameter types even when the typedef name is parenthesized. A pointer parameter to that alias keeps the function identity and argument types in the `ZeroCCType` and semantic type paths. A call in a local initializer therefore receives the same type and ABI as a direct return call; a function-pointer typedef with an explicit star inside its group retains its existing spelling and behavior.
 
 ## Static complex initializers
 

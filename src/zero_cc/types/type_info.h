@@ -151,7 +151,7 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
             // FIX: Guard against NULL base pointer (incomplete types like FILE*)
             if (!t.base) {
                 ti = type_pointer_to(perm, type_void(perm));
-            } else if (t.is_func_ptr) {
+            } else if (t.is_func_ptr || t.base->is_func) {
                 TypeInfo *ret_ti = zero_cc_type_to_typeinfo(perm, *t.base);
                 /* Rebuild the pointee's declared parameter list when the
                  * function-pointer type carries it (parsed prototype);

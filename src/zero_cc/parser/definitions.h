@@ -715,6 +715,35 @@ static inline bool zc_typedef_group_has_array_suffix(const ZeroCCCompiler *c) {
     return false;
 }
 
+/* The alias name has already been consumed. Keep the canonical parameter
+ * types in the type pool rather than retaining the parser's scratch table. */
+static inline ZeroCCType zc_apply_function_typedef_suffix(
+    ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCType result)
+{
+    ZeroCCDeclarator parsed;
+    zero_cc_declarator_init(&parsed);
+    ZeroCCDeclaratorChunk function = {.kind = ZERO_CC_DECL_CHUNK_FUNCTION};
+    function.is_ms_abi = c->pend.ms_abi == 1 || (c->pend.ms_abi == 0 && c->is_win64_abi);
+    c->pend.ms_abi = 0;
+    c->lex.token_pos++; /* '(' */
+    zero_cc_parse_param_list(c, arena, c->sem_ctx, &function, &parsed, true);
+    if (!function.param_list_complete) {
+        diag_report_error_at_token(c, "expected ')' closing function typedef parameters");
+    } else if (function.param_count && parsed.param_zt && parsed.param_zt_cap >= function.param_count) {
+        result.fn_params = zero_cc_type_pool_alloc_fn_params(function.param_count);
+        if (result.fn_params) {
+            memcpy(result.fn_params, parsed.param_zt, function.param_count * sizeof(*result.fn_params));
+            result.fn_param_count = function.param_count;
+        }
+    }
+    result.is_func = true;
+    result.fn_has_prototype = function.has_prototype;
+    result.fn_is_variadic = function.is_variadic;
+    result.fn_is_ms_abi = function.is_ms_abi;
+    zero_cc_declarator_free(&parsed);
+    return result;
+}
+
 static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     c->lex.token_pos++; /* consume TK_TYPEDEF */
     size_t td_align = 0;
@@ -1033,6 +1062,18 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         return;
     }
 
+    size_t grouped = c->lex.token_pos;
+    if (arena == c->tu_ast_arena && grouped + 3 < c->lex.token_count &&
+        c->lex.tokens[grouped].type == TK_LPAREN && c->lex.tokens[grouped + 1].type == TK_IDENT &&
+        c->lex.tokens[grouped + 2].type == TK_RPAREN && c->lex.tokens[grouped + 3].type == TK_LPAREN) {
+        const char *alias = c->lex.tokens[grouped + 1].str_val;
+        c->lex.token_pos = grouped + 3;
+        ttype = zc_apply_function_typedef_suffix(c, arena, ttype);
+        zero_cc_register_typedef(c, alias, ttype);
+        if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+        return;
+    }
+
     /* Function pointer typedef: typedef RetType (*Alias)(params...);
      * C99 6.7.5.3 spiral rule: the stars BEFORE `(` belong to the RETURN
      * type - `T * (*f)(args)` is a pointer to a function returning T*.
@@ -1158,12 +1199,12 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
                 }
                 ttype = tt2;
             }
-            /* Function-type typedef (C99 6.7): `typedef int f(void);` or
-             * `typedef int binop(int, int);`.  Consume the balanced parameter
-             * list so the declarator is not left dangling at file scope, and
-             * mark the alias as a function type; `f *p` then yields a
-             * function pointer via zero_cc_chunk_apply. */
-            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+            /* File-scope function typedefs retain their full signature.
+             * Keep the legacy block-scope typedef path unchanged. */
+            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                arena == c->tu_ast_arena) {
+                ttype = zc_apply_function_typedef_suffix(c, arena, ttype);
+            } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                 int pdepth = 1;
                 c->lex.token_pos++;
                 while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {

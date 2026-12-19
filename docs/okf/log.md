@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T18:04:55Z
+timestamp: 2026-12-19T18:10:59Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3642,3 +3642,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `optimization-passes.md`
 - Sprint 811: refuse loops with unsupported address stores before vectorization.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 816: retain file-scope function typedef prototypes in indirect calls.

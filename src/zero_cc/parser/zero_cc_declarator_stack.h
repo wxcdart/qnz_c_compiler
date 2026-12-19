@@ -838,7 +838,9 @@ static inline void zero_cc_parse_param_list(
 
         if (!ptype_full) {
             for (int pd = 0; pd < param_ptr_depth; pd++) {
+                bool points_to_function = ptype.is_func;
                 ptype = zero_cc_type_ptr(&ptype);
+                ptype.is_func_ptr = points_to_function;
                 ptype.is_const = (pd < 16) ? ppc_const[pd] : false;
                 ptype.is_volatile = (pd < 16) ? ppc_vol[pd] : false;
                 ptype.is_restrict = (pd < 16) ? ppc_restr[pd] : false;
