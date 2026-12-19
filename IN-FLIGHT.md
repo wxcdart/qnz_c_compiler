@@ -10,6 +10,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | ADCE reachability | 827 | Instinct compiler lane | Skip ADCE for functions with a reachable block that has no CFG path to a modeled exit. Preserve live branches before non-returning backedges. Verify the clean standalone reduction and stock PCRE2 grep. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
 | File-scope array bound inference | 828 | Instinct compiler lane | Ignore commas inside parenthesized or bracketed subexpressions when counting unsized brace elements; preserve trailing commas and designator behavior. Verify offsetof reduction and stock PCRE2 error table API. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
 | Static floating initializers | 832 | Instinct compiler lane | Accept enum constants in the static floating-constant parser. Verify designated and positional aggregate fields and untouched FFmpeg buffersrc.c. No broader constant-expression rewrite. | `2ddb442a` | Implementing | Product follows maintainer landing window. |
+| Preprocessor driver compatibility | 833 | Instinct compiler lane | Accept GCC-style -P for marker-free -E output without changing default preprocessing. Verify the untouched FFmpeg 9.0.3 configure header probe and libavformat/file.o. | `b12e716d` | Implementing | Product follows maintainer landing window. |
 
 <details>
 <summary>Landed history (206 rows)</summary>
