@@ -18,6 +18,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 780 | Develop lead | Pinned suckless sbase/ubase x86-64 O0/O2/O3 build + utility smoke gate (`tools/verify/suckless_smoke.py`, `make test-suckless-smoke`); bugs-first compiler fixes if exposed; no vendor/release/workflow changes. | `28f6066f` | Implementing | After 778 (779 released); preserve 739, 768 |
 | Develop | 781 | Develop lead | Pinned nginx x86-64 O0/O2/O3 build + config/HTTP smoke gate (`tools/verify/nginx_smoke.py`, `make test-nginx-smoke`); bugs-first compiler fixes if exposed; no vendor/release/workflow changes. | `28f6066f` | Claimed | After 780; preserve 739, 768 |
 | AArch64 leaf frames | 782 | Instinct compiler lane | O2/O3 only: omit the x30 save/restore for small fixed SP-based frames on proved scalar leaves. Keep stack geometry, ABI and debug/hardened paths. Paired raw/text emitters and focused GCC/QEMU regressions; other ISAs unchanged and no inlining changes. | `c23d054c` | Implementing | After eligible correctness fixes; independent of libcurl, parser, GNU cleanup and smoke lanes |
+| x86-64 builtins | 783 | Instinct compiler lane | Implement zero-argument GNU __builtin_ia32_pause with existing PAUSE inline-assembly lowering; preserve its compiler memory barrier. Focused raw/text and unmodified atomics-enabled libcurl link/run. No new IR opcode or unrelated target changes. | `32fd1497` | Implementing | After Sprint 776; before foreign GCC header work |
 
 <details>
 <summary>Landed history (145 rows)</summary>
