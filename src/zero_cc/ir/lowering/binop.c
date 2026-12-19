@@ -119,6 +119,20 @@ int zero_cc_operand_int_width(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             return 0;
         }
         case NODE_IDENT: {
+            if (c->lowering.inlining.active_depth > 0) {
+                for (int p = 0; p < c->lowering.inlining.param_count; p++) {
+                    if (c->lowering.inlining.param_names[p] &&
+                        strcmp(n->s.str, c->lowering.inlining.param_names[p]) == 0) {
+                        TypeInfo *pti = ast_node_get_typeinfo(c, n);
+                        if (pti && type_is_integer(pti)) {
+                            size_t sz = type_size(pti);
+                            if (sz < 4) { *sign = 1; return 4; }
+                            if (sz == 4) { *sign = type_is_unsigned(pti) ? 0 : 1; return 4; }
+                        }
+                        return 0;
+                    }
+                }
+            }
             ZeroCCSym *sym = zero_cc_find_local(c, n->s.str);
             if (sym) return zero_cc_narrow_int_width(&sym->type, sign);
             ZeroCCGlobalVar *gv = find_global_var(c, n->s.str);

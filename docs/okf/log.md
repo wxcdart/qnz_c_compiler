@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T18:42:36Z
+timestamp: 2026-12-19T18:49:30Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3651,3 +3651,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
 - Sprint 812: route x86-64 ELF .S compilation through the preprocessor and GNU assembler.
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 820: lz4 1.10.0 pinned x86-64 smoke gate and inlined-param binop width fix

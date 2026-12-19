@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 820: add pinned `lz4` 1.10.0 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/lz4_smoke.py`, `make test-lz4-smoke`: bundled-sysroot `liblz4.a` build + `LZ4_compress_default`/`LZ4_decompress_safe`/`LZ4_compress_HC` smoke test) and fix `zero_cc_operand_int_width` in `src/zero_cc/ir/lowering/binop.c` (`NODE_IDENT`) to resolve AST-inlined parameter widths via `ast_node_get_typeinfo` so 32-bit unsigned arithmetic inside inlined functions keeps its `[w=12]` width mark before `>>` (`test/jit/inline_param_mul32_shr.c`).
+
 - Sprint 812: x86-64 ELF `-c file.S` preprocesses GNU assembly and invokes GNU `as --64` for the object. Ordinary C still uses ZeroCC's raw emitter.
 
 - Sprint 819: build the Sprint 739 `_Decimal32` regression with the existing decimal-capable native test compiler so it remains in the Bootlin-based native suite.
