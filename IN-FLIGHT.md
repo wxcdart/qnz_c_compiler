@@ -26,6 +26,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | C conformance | 807 | Instinct compiler lane | Diagnose and fix the AOT compiler crash on GCC c-torture compile/pr113616.c. Keep the case active; narrow fix, focused JIT/AOT/text checks and optimizer sweep. | `55549929` | Investigating | After Sprint 803; product landing via maintainer queue |
 | C macro stringification | 802 | Instinct compiler lane | Escape quotes and backslashes inside character and string tokens during C macro stringification; verify GCC preprocessor/runtime parity and untouched FFmpeg avfilter.c and avfiltergraph.c. | `28a36797` | Implementing | Separate from Sprint 795 and Sprint 800; maintainer landing window. |
 | Extern declaration probe | 806 | Instinct compiler lane | Keep the extern initializer probe inside the current declaration or function definition; preserve initialized extern objects and verify untouched PCRE2 context TU. | `75c58728` | Implementing | Focused PCRE2 parser correctness; maintainer landing window. |
+| SSE2 scalar compatibility | 808 | Instinct compiler lane | Add bundled-header _mm_cmplt_epi16, _mm_unpacklo_epi8, _mm_min_epi16 and _mm_packus_epi16 using exact per-lane scalar lowering. No new opcode or encoder; packed SSE2 is a separate sprint. | `c439ab7c` | Implementing | Verify GCC parity and stock libjpeg spng.c; maintainer landing window. |
 
 <details>
 <summary>Landed history (161 rows)</summary>
