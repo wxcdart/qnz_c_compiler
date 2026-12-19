@@ -1305,6 +1305,18 @@ def main():
             ok = "int answer = 42;" in i_content and "int main(void)" in i_content
         check("e-output-file", ok, f"rc={rc} err={err!r}")
 
+        # GCC-style configure probes use -E -P -o; ordinary -E is marker-free too.
+        p_args = ["-Iinclude", "main.c"]
+        p0_rc, p0_out, p0_err = run_zerocc(["-E"] + p_args, cwd=dep_dir)
+        rc, out, err = run_zerocc(["-P", "-E"] + p_args, cwd=dep_dir)
+        check("e-p-stdout", rc == p0_rc == 0 and out == p0_out and
+              "int answer = 42;" in out and not re.search(r"^\s*#\s*(?:line\s+)?[0-9]+", out, re.M),
+              f"rc={rc} err={err!r} plain_rc={p0_rc} plain_err={p0_err!r}")
+        rc, out, err = run_zerocc(["-E", "-P", "-o", "probe.i"] + p_args, cwd=dep_dir)
+        probe_file = dep_root / "probe.i"
+        check("e-p-output-file", rc == 0 and not out and probe_file.exists() and
+              probe_file.read_text() == p0_out, f"rc={rc} err={err!r}")
+
         # -dM dumps the final table after includes and -D/-U, not C text.
         (dep_root / "dm_header.h").write_text("#define ZC_DM_HEADER 7\n")
         (dep_root / "dm.c").write_text(

@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-19T19:52:57Z
+timestamp: 2026-12-19T20:49:19Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:20:01Z
@@ -32,6 +32,8 @@ Hosted x86 emitter diff (Sprint 731) runs two workers across fixtures, one optim
 The CLI first links with a bootstrap symbol table and regenerates it from the result. If the generator rewrites the table, Make compiles the new table into its own object before relinking, so embedded-only symbol lookup works on the initial build. A generator or relink failure must not leave the bootstrap binary at the final path.
 
 `-Wp,-MD,FILE` writes dependencies through the preprocessor, including physical system headers. With no driver `-MD` or `-MMD`, its default target is the source basename with `.o`, not the driver `-o` path; explicit `-MT` still wins.
+
+`-E -P` accepts the usual GCC option for preprocessing without line markers. ZeroCC already omits line markers with plain `-E`; both forms honor `-o`.
 
 `-E -dM` prints the final active macro definitions after preprocessing, including target builtins, `-D`/`-U`, and header definitions. It suppresses ordinary C text and honors `-o`. It does not add assembly input support.
 

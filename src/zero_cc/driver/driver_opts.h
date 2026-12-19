@@ -160,6 +160,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  -c              Compile to object file (.o) only\n");
     fprintf(stderr, "  -S              Emit assembly\n");
     fprintf(stderr, "  -E              Preprocess only, to stdout (or -o file)\n");
+    fprintf(stderr, "  -P              Suppress preprocessor line markers (the default)\n");
     fprintf(stderr, "  -dM             With -E, list final macro definitions\n");
     fprintf(stderr, "  -O0             No optimization\n");
     fprintf(stderr, "  -O1             Basic optimization (default)\n");
@@ -257,6 +258,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-E") == 0) {
             opts->emit_preproc = 1;
+        }
+        else if (strcmp(arg, "-P") == 0) {
+            /* GCC compatibility: the preprocessor emits no line markers. */
         }
         else if (strcmp(arg, "-dM") == 0) {
             opts->dump_macros = true;
