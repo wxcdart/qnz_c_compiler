@@ -44,8 +44,9 @@ typedef struct OptContext {
  *    why its position is order-insensitive (fixpoint reruns plus
  *    shape refusal); the unit test enforces a non-empty note so a
  *    new pass cannot join the catalog unclassified.
- * A target may be filtered out by level, ISA or enablement, but its
- * name must exist in the catalog. A violation aborts the compilation.
+ * A dependency must name a catalog pass, even when its declaring pass
+ * is filtered out by level, ISA or enablement. Order is checked only if
+ * both passes are selected. A violation aborts the compilation.
  */
 typedef struct OptPass {
     const char *name;

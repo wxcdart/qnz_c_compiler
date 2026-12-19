@@ -89,12 +89,12 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
          * paths would read the low double half of a quad object. */
         if (zc_f128_active(c)) {
             TypeInfo *src_ti_c = cast_src ? ast_node_get_typeinfo(c, cast_src) : NULL;
-            if (cast_ti && cast_ti->is_float128) {
+            if (zc_ti_is_quad(c, cast_ti)) {
                 int r = zc_f128_lower_value(c, arena, node->left);
                 c->expr.is_float = 0;
                 return r;
             }
-            if (src_ti_c && src_ti_c->is_float128) {
+            if (zc_ti_is_quad(c, src_ti_c)) {
                 int addr = lower_expr(c, arena, node->left);
                 c->expr.is_float = 0;
                 if (!cast_ti) return addr;
@@ -148,6 +148,7 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
         }
         if (cast_src && cast_src->tag == NODE_FLOAT && !target_is_float &&
+            !(cast_ti && cast_ti->kind == TYPE_KIND_INT128) &&
             !(cast_ti && cast_ti->is_half) &&
             !(cast_ti && cast_ti->is_bf16) &&
             !(cast_ti && cast_ti->kind == TYPE_KIND_COMPLEX)) {
@@ -276,8 +277,9 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (cast_ti && cast_ti->kind == TYPE_KIND_COMPLEX) {
                 const TypeInfo *cel = cast_ti->details.array.base;
                 size_t cesz = cel ? type_size(cel) : 8;
-                bool is_target_fp = cel ? type_is_floating(cel) : true;
-                if (is_target_fp && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
+                int c_half = zc_cx_elem_half_ti(cel);
+                bool is_target_fp = cel ? zc_cx_elem_fp_ti(cel) : true;
+                if (is_target_fp && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
                 c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
                 int32_t coff = c->loc.stack_frame;
@@ -288,14 +290,15 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (cst2 && cst2->kind == TYPE_KIND_COMPLEX) {
                     const TypeInfo *src_el = cst2->details.array.base;
                     size_t sesz = src_el ? type_size(src_el) : 8;
-                    bool is_src_fp = src_el ? type_is_floating(src_el) : true;
-                    if (is_src_fp && sesz != 4 && sesz != 8 && sesz != 16) sesz = 8; /* LD stride 16 */
+                    int s_half = zc_cx_elem_half_ti(src_el);
+                    bool is_src_fp = src_el ? zc_cx_elem_fp_ti(src_el) : true;
+                    if (is_src_fp && s_half == 0 && sesz != 4 && sesz != 8 && sesz != 16) sesz = 8; /* LD stride 16 */
                     int sr = zc_alloc_temp(c), si = zc_alloc_temp(c);
                     int so2 = zc_alloc_temp(c); ir_emit_mov_imm(c, so2, (int)sesz);
                     int sa2 = zc_alloc_temp(c); ir_emit_add(c, sa2, result, so2);
                     if (is_src_fp) {
-                        if (sesz == 4) { ir_emit_vloadss(c, (uint32_t)sr, (uint32_t)result); ir_emit_vloadss(c, (uint32_t)si, (uint32_t)sa2); }
-                        else { ir_emit_vloadsd(c, (uint32_t)sr, (uint32_t)result); ir_emit_vloadsd(c, (uint32_t)si, (uint32_t)sa2); }
+                        sr = zc_cx_load_fp_part(c, result, sesz, s_half);
+                        si = zc_cx_load_fp_part(c, sa2, sesz, s_half);
                     } else {
                         if (sesz == 1) { ir_emit_load_byte(c, sr, result); ir_emit_load_byte(c, si, sa2); }
                         else if (sesz == 2) { ir_emit_load_16(c, sr, result); ir_emit_load_16(c, si, sa2); }
@@ -311,8 +314,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ti = zc_alloc_temp(c); ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = ti, .temp_src1 = si, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
                     }
                     if (is_target_fp) {
-                        if (cesz == 4) { ir_emit_vstoress(c, (uint32_t)ca, (uint32_t)tr); ir_emit_vstoress(c, (uint32_t)a2, (uint32_t)ti); }
-                        else { ir_emit_vstoresd(c, (uint32_t)ca, (uint32_t)tr); ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)ti); }
+                        zc_cx_store_fp_part(c, ca, tr, cesz, c_half);
+                        zc_cx_store_fp_part(c, a2, ti, cesz, c_half);
                     } else {
                         if (cesz == 1) { ir_emit_store_byte(c, tr, ca); ir_emit_store_byte(c, ti, a2); }
                         else if (cesz == 2) { ir_emit_store_16(c, tr, ca); ir_emit_store_16(c, ti, a2); }
@@ -330,8 +333,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (is_target_fp) {
                         int zr = zc_alloc_temp(c);
                         ir_emit_fmov_imm(c, (uint32_t)zr, (int64_t)zc_rodata_double_offset(c, 0.0));
-                        if (cesz == 4) { ir_emit_vstoress(c, (uint32_t)ca, (uint32_t)tr); ir_emit_vstoress(c, (uint32_t)a2, (uint32_t)zr); }
-                        else { ir_emit_vstoresd(c, (uint32_t)ca, (uint32_t)tr); ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)zr); }
+                        zc_cx_store_fp_part(c, ca, tr, cesz, c_half);
+                        zc_cx_store_fp_part(c, a2, zr, cesz, c_half);
                     } else {
                         int zi = zc_alloc_temp(c); ir_emit_mov_imm(c, zi, 0);
                         if (cesz == 1) { ir_emit_store_byte(c, tr, ca); ir_emit_store_byte(c, zi, a2); }
@@ -550,6 +553,9 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 c->expr.is_float = 0;
                 return b;
             }
+            if (cast_ti && cast_ti->kind == TYPE_KIND_INT128)
+                return zc_emit_fp_to_i128(c, result,
+                    (cast_ti->modifiers & TYPE_MOD_UNSIGNED) != 0);
             bool is_u64 = cast_ti && type_size(cast_ti) == 8 &&
                           (cast_ti->modifiers & TYPE_MOD_UNSIGNED) != 0;
             if (is_u64 && !zc_target_is_32bit(c)) {

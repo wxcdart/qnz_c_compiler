@@ -74,6 +74,8 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/semantic/semantic.o \
 	src/zero_cc/parser/decl_struct.o \
 	src/zero_cc/parser/decl_local.o \
+	src/zero_cc/parser/decl_label.o \
+	src/zero_cc/parser/cleanup.o \
 	src/zero_cc/parser/init_measure.o \
 	src/zero_cc/parser/const_eval.o \
 	src/zero_cc/parser/const_value.o \
@@ -242,7 +244,9 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 .PHONY: all test clean golden_test test-unit test-semantic test-abi test-jit test-tap benchmark \
 	asan asan-unit asan-semantic asan-abi asan-jit \
 	test-asan test-target-asan test-asan-unit test-asan-semantic test-asan-abi test-asan-jit \
-	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke \
+	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-libxml2-smoke test-libuv-smoke test-lz4-smoke test-jansson-smoke test-cares-smoke test-lua-smoke \
+	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-libxml2-smoke test-lua-smoke \
+	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-lua-smoke test-suckless-smoke test-nginx-smoke \
 	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon test-release-math doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
@@ -287,10 +291,21 @@ ZC_CC := $(BUILD_DIR)/bin/asan-gcc
 ZC_MUSL_LINK :=
 CFLAGS += -fsanitize=address,undefined -g -D_GNU_SOURCE   # dlsym RTLD_DEFAULT needs it on glibc
 LDFLAGS += -fsanitize=address,undefined -lm
-$(ZC_CC):
+# Recheck even when the wrapper exists, but keep the wrapper's mtime when
+# the selected host compiler has not changed.
+.PHONY: asan-host-gcc-check
+asan-host-gcc-check:
+	@defs=$$("$(HOST_GCC)" -dM -E -x c /dev/null) && \
+	  printf '%s\n' "$$defs" | awk '\
+	    $$2 == "__GNUC__" { major = $$3 } \
+	    $$2 == "__GNUC_MINOR__" { minor = $$3 } \
+	    $$2 == "__clang__" { clang = 1 } \
+	    END { exit (clang || !(major > 14 || (major == 14 && minor >= 4))) }' || \
+	  { echo "Host ASan/UBSan needs GCC 14.4 or newer; set HOST_GCC (current: $(HOST_GCC))." >&2; exit 1; }
+$(ZC_CC): asan-host-gcc-check
 	@mkdir -p $(dir $@)
-	@printf '#!/bin/sh\nexec "$(HOST_GCC)" "$$@"\n' > $@
-	@chmod +x $@
+	@set -e; printf '#!/bin/sh\nexec "$(HOST_GCC)" "$$@"\n' > $@.tmp; \
+	  if cmp -s $@.tmp $@; then rm -f $@.tmp; else chmod +x $@.tmp; mv -f $@.tmp $@; fi
 else
 $(ZC_CC): $(MUSL_DIR)/VERSION
 	@HOST_GCC=$(HOST_GCC) BUILD_DIR=$(BUILD_DIR) sh tools/toolchain/musl_host_toolchain.sh
@@ -542,6 +557,8 @@ $(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonloca
 ZC_DFP_TEST_CC ?= $(ZC_DFP_CC)
 ZC_TEST_CC = $(ZC_CC)
 $(TEST_BIN_DIR)/jit/vector_member_test: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
+# Sprint 819: the Sprint 739 BID regression also needs decimal support.
+$(TEST_BIN_DIR)/jit/decimal32_deref_bits: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
 # Sprint 539: host-compiled _Atomic float/double compound needs libatomic,
 # which the Bootlin static toolchain does not ship; build this fixture with
 # the runner's system gcc (same route as vector_member_test above).
@@ -742,7 +759,8 @@ test-baremetal: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_baremetal.a $(BUILD_DIR)/lib/
 # GCC c-torture conformance gate (Sprint 57): runs the vendored gcc.c-torture
 # corpus (third_party/vendor/c-torture) against a gcc -O1 reference and checks
 # against the ratcheting baseline in test/torture/baseline.json.
-test-torture: $(ZC_BIN)
+# Cold AOT links need the existing compiler-support runtime archive.
+test-torture: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 	@python3 tools/verify/torture_run.py
 	@# Heavy sub-sweep: the 6 `run_expensive_tests` tests, sequential, merged
 	@# into last_run.json (kept out of the parallel main sweep - their gcc
@@ -840,6 +858,57 @@ test-bearssl-smoke: sysroot
 # Pinned bzip2 1.0.8 x86-64 O0/O2/O3 build + self-test smoke gate.
 test-bzip2-smoke: sysroot
 	@python3 tools/verify/bzip2_smoke.py
+
+test-xz-smoke: sysroot
+	@python3 tools/verify/xz_smoke.py
+
+test-zstd-smoke: sysroot
+	@python3 tools/verify/zstd_smoke.py
+
+test-libffi-smoke: $(BIN)
+	@python3 tools/verify/libffi_smoke.py
+
+test-ncurses-smoke: sysroot
+	@python3 tools/verify/ncurses_smoke.py
+
+test-readline-smoke: sysroot
+	@python3 tools/verify/readline_smoke.py
+
+test-libuuid-smoke: sysroot
+	@python3 tools/verify/libuuid_smoke.py
+
+test-expat-smoke: sysroot
+	@python3 tools/verify/expat_smoke.py
+
+test-libmpdec-smoke: sysroot
+	@python3 tools/verify/libmpdec_smoke.py
+
+test-libxml2-smoke: sysroot
+	@python3 tools/verify/libxml2_smoke.py
+
+test-libuv-smoke: sysroot
+	@python3 tools/verify/libuv_smoke.py
+
+test-lz4-smoke: sysroot
+	@python3 tools/verify/lz4_smoke.py
+
+test-jansson-smoke: sysroot
+	@python3 tools/verify/jansson_smoke.py
+
+test-cares-smoke: sysroot
+	@python3 tools/verify/cares_smoke.py
+
+# Pinned Lua 5.4.9 x86-64 O0/O2/O3 build + interpreter/luac smoke gate.
+test-lua-smoke: sysroot
+	@python3 tools/verify/lua_smoke.py
+
+# Pinned suckless sbase/ubase 0.1 x86-64 O0/O2/O3 build + utility smoke gate.
+test-suckless-smoke: sysroot
+	@python3 tools/verify/suckless_smoke.py
+
+# Pinned nginx 1.28.3 x86-64 O0/O2/O3 configure+build + config/HTTP smoke gate.
+test-nginx-smoke: sysroot
+	@python3 tools/verify/nginx_smoke.py
 
 
 test-libpng-smoke: sysroot
@@ -1461,12 +1530,28 @@ test-avx512: $(ZC_BIN)
 test-avx512-sde: $(ZC_BIN)
 	@python3 tools/verify/avx512_sde.py --level $(or $(SDE_LEVEL),2)
 
+# Sprint 751: derive named test slots from the same manifest as the docs.
+BACKEND_CAPABILITY_HEADER := $(BUILD_DIR)/backend-support/backend_capability_slots.h
+$(BACKEND_CAPABILITY_HEADER): tools/verify/backend_support.json tools/verify/backend_matrix.py Makefile
+	@mkdir -p $(dir $@)
+	@python3 tools/verify/backend_matrix.py --probe-header > $@.tmp && mv $@.tmp $@
+
+$(TEST_BIN_DIR)/unit/backend_capability_test: private CFLAGS += -I$(dir $(BACKEND_CAPABILITY_HEADER))
+$(TEST_BIN_DIR)/unit/backend_capability_test: $(BACKEND_CAPABILITY_HEADER)
+
+.PHONY: test-backend-capability
+test-backend-capability: $(ZC_BIN) $(TEST_BIN_DIR)/unit/backend_capability_test $(BUILD_DIR)/lib/zero_rt_riscv64.a
+	@$(TEST_BIN_DIR)/unit/backend_capability_test
+	@python3 tools/verify/backend_capability_pilot.py --zerocc $(ZC_BIN)
+
 # Opcode registration completeness, stage 1 (Sprint 346): every Opcode has one
 # name row in ir_opcode_name(), no default:, OP__COUNT last. Stage 2 (Sprint 405):
 # tools/verify/opcode_names_baseline.txt freezes the names; removal or rename fails.
 test-opcode-table:
 	@python3 tools/verify/readme_ir_counts.py --check
 	@python3 tools/verify/test_readme_ir_counts.py
+	@python3 tools/verify/readme_result_ledger.py --check
+	@python3 tools/verify/test_readme_result_ledger.py
 	@python3 tools/verify/ir_contract_check.py
 	@python3 tools/verify/test_ir_contract_check.py
 	@python3 tools/verify/backend_matrix.py --check

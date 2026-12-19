@@ -13,22 +13,17 @@
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
 
-/* Sprint 158 (System V memory args, x86-64): a >16B by-value struct arg
- * occupies ceil(size/8) contiguous call-stack slots. Up to this many
- * chunks are emitted as ordinary per-chunk stack args (reusing the
- * existing push machinery); larger values use a single range entry
- * (is_fp=4) that the call emitters block-copy (c-torture execute/pr23135
- * passes a 128KB struct = 16K chunks). 32 chunks = 256B. */
+/* Sprint 158 (System V memory args, x86-64): a >16B by-value struct arg occupies ceil(size/8) contiguous
+ * call-stack slots. Up to this many chunks are emitted as ordinary per-chunk stack args (reusing the
+ * existing push machinery); larger values use a single range entry (is_fp=4) that the call emitters block-
+ * copy (c-torture execute/pr23135 passes a 128KB struct = 16K chunks). 32 chunks = 256B. */
 #define ABI_MAX_INLINE_MEM_CHUNKS 32
 
-/* GNU nested functions are block-scoped: several enclosing functions in
- * the same TU may each define a nested function with the same source
- * name (e.g. three `nested` fns in c-torture execute/20061220-1.c).
- * Resolve a call name by walking the ENCLOSING CHAIN from the function
- * currently being lowered: at each level, a nested function defined in
- * that function with the given name is the callee (innermost level wins,
- * per C block scoping). Falls back to the global function table for
- * top-level names. */
+/* GNU nested functions are block-scoped: several enclosing functions in the same TU may each define a
+ * nested function with the same source name (e.g. three `nested` fns in c-torture execute/20061220-1.c).
+ * Resolve a call name by walking the ENCLOSING CHAIN from the function currently being lowered: at each
+ * level, a nested function defined in that function with the given name is the callee (innermost level
+ * wins, per C block scoping). Falls back to the global function table for top-level names. */
 ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name) {
     if (c->lowering.current_func_idx < c->syms.function_count) {
         size_t lvl = c->lowering.current_func_idx;
@@ -54,9 +49,8 @@ ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name) {
     return fn;
 }
 
-/* Splice caller's trailing variadic argument AST list in place of
- * __builtin_va_arg_pack() and replace __builtin_va_arg_pack_len() with
- * va_pack_len inside an inlined variadic function body. */
+/* Splice caller's trailing variadic argument AST list in place of __builtin_va_arg_pack() and replace
+ * __builtin_va_arg_pack_len() with va_pack_len inside an inlined variadic function body. */
 static void zc_ast_splice_va_arg_pack(ZeroCCASTArena *arena, ASTRef ref,
                                       ASTRef va_pack_head, int va_pack_len, int depth) {
 again:
@@ -220,17 +214,13 @@ static const char *lower_call_builtin_alias(ZeroCCCompiler *c, ZeroCCASTArena *a
             if (n1 && n3) n1->next = n3->next;
         }
     } else if (base_fn[0] == '_' && base_fn[1] == '_') {
-        /* FORTIFY-family __builtin___X_chk(args..., bos): when bos
-         * (the LAST argument of this fixed-arity family) folds to
-         * the constant -1, GCC rewrites the call to the plain
-         * X(args...) - no object-size checking is possible. The bos
-         * argument is the __builtin_object_size placeholder and is
-         * dropped unevaluated (GCC computes bos from the dst
-         * argument itself, so the placeholder's side effects do
-         * not run twice - c-torture execute/builtins *chk.c). When
-         * bos is a known size the chk call is kept. The printf
-         * family keeps its existing handling (the __snprintf_chk
-         * branch above; the rest via the general alias below). */
+        /* FORTIFY-family __builtin___X_chk(args..., bos): when bos (the LAST argument of this fixed-arity
+         * family) folds to the constant -1, GCC rewrites the call to the plain X(args...) - no object-size
+         * checking is possible. The bos argument is the __builtin_object_size placeholder and is dropped
+         * unevaluated (GCC computes bos from the dst argument itself, so the placeholder's side effects do
+         * not run twice - c-torture execute/builtins *chk.c). When bos is a known size the chk call is
+         * kept. The printf family keeps its existing handling (the __snprintf_chk branch above; the rest
+         * via the general alias below). */
         static const char *const chk_names[] = {
             "__memcpy_chk", "__mempcpy_chk", "__memmove_chk",
             "__memset_chk", "__strcpy_chk", "__stpcpy_chk",
@@ -245,11 +235,9 @@ static const char *lower_call_builtin_alias(ZeroCCCompiler *c, ZeroCCASTArena *a
             char plain_name[128];
             snprintf(plain_name, sizeof(plain_name), "%s", base_fn + 2);
             plain_name[strlen(plain_name) - 4] = '\0'; /* strip _chk */
-            /* The plain name must be a known function (declared or
-             * defined); its function-table entry provides STABLE
-             * name storage - the call IR records the name pointer
-             * during lowering and only copies it into the reloc at
-             * codegen time, so a stack-local would dangle. */
+            /* The plain name must be a known function (declared or defined); its function-table entry
+             * provides STABLE name storage - the call IR records the name pointer during lowering and only
+             * copies it into the reloc at codegen time, so a stack-local would dangle. */
             ZeroCCFunction *plain_fn = zero_cc_find_function(c, plain_name);
             ZeroCCASTNode *prev_n = NULL;
             ASTRef last_ref = AST_NULL;
@@ -304,7 +292,11 @@ static const char *lower_call_builtin_alias(ZeroCCCompiler *c, ZeroCCASTArena *a
 static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
                                   ZeroCCFunction *callee_fn, int *out_temp) {
     bool same_tu_inline = (!c->lto_mode || !callee_fn || callee_fn->owner_tu == c->tu_index);
+    /* Sprint 813: nested variadic param_types lead with hidden capture/goto
+     * params; inliner argument mapping would shift every user argument. */
     if (callee_fn && callee_fn->can_inline && callee_fn->inline_body != AST_NULL &&
+        !(callee_fn->is_nested && callee_fn->is_variadic &&
+          (callee_fn->nested_captured_count > 0 || callee_fn->goto_pair_count > 0)) &&
         (same_tu_inline || callee_fn->lto_can_cross_inline) &&
         c->lowering.inlining.active_depth < 4 &&
         (c->opts.opt_level >= OPT_LEVEL_O2 || (c->lto_mode && c->opts.opt_level >= OPT_LEVEL_O1) || callee_fn->is_variadic)) {
@@ -364,25 +356,22 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 inlined_param_fn_target[p_idx] = arg_fn_target;
 
                 int a_temp = lower_expr(c, arena, a_ref);
-                /* Sprint 110: normalize 128-bit argument width. The
-                 * inlined body substitutes the param temp directly,
-                 * so the temp must carry the callee parameter's value
-                 * representation: a narrow argument to a 128-bit param
-                 * must be zext/sext to GPR128 (an in-place narrow
-                 * extend would drop nothing here but the inlined body
-                 * would read a garbage high half), and a 128-bit
-                 * argument to a 64-bit param must truncate to the low
-                 * half. `zero_cc_emit_int_extend` below only handles 1/2/4-byte params. */
+                /* Sprint 110: normalize 128-bit argument width. The inlined body substitutes the param
+                 * temp directly, so the temp must carry the callee parameter's value representation: a
+                 * narrow argument to a 128-bit param must be zext/sext to GPR128 (an in-place narrow
+                 * extend would drop nothing here but the inlined body would read a garbage high half), and
+                 * a 128-bit argument to a 64-bit param must truncate to the low half.
+                 * `zero_cc_emit_int_extend` below only handles 1/2/4-byte params. */
                 bool a_is128 = c->expr.is_128;
                 c->expr.is_128 = 0;
                 const ZeroCCType *ipt = &callee_fn->param_types[p_idx];
                 bool p_is128 = (ipt->tag == TYPE_INT128 || ipt->tag == TYPE_UINT128);
                 bool p_is_fp = (ipt->tag == TYPE_FLOAT || ipt->tag == TYPE_DOUBLE);
                 bool a_is_f128 = false;
-                if (zc_f128_active(c) && !ipt->is_float128) {
+                if (zc_f128_active(c) && !zc_zt_is_quad(c, ipt)) {
                     ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
                     TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
-                    a_is_f128 = qti && qti->is_float128;
+                    a_is_f128 = zc_ti_is_quad(c, qti);
                 }
                 int a_dec_w = 0, p_dec_w = 0;
                 TypeInfo *a_dec_ti = NULL;
@@ -401,9 +390,8 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     a_temp = zc_complex_to_scalar(c, a_temp, ca_ti, p_is_fp,
                         ipt->tag == TYPE_BOOL, ipt->size, zero_cc_type_is_unsigned(ipt));
                 } else if (a_dec_w && !p_dec_w) {
-                    /* Decimal argument, non-decimal param
-                     * (inlined): convert the BID value to the param's value form, like the real call
-                     * path. */
+                    /* Decimal argument, non-decimal param (inlined): convert the BID value to the param's
+                     * value form, like the real call path. */
                     a_temp = zc_dec_to_value_zt(c, a_temp, a_dec_w, ipt);
                 } else if (p_dec_w) {
                     /* Decimal param (inlined): the body reads
@@ -436,10 +424,8 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)a_temp);
                     a_temp = hb;
                     c->expr.is_float = 0;
-                } else if (ipt->is_float128 && zc_f128_active(c)) {
-                    /* __float128 param (quad model): the body
-                     * reads the ADDRESS of a 16-byte object. The scalar chain below would cvtsi2sd the
-                     * address; convert like the real call path (a no-op for an address-form argument). */
+                } else if (zc_zt_is_quad(c, ipt)) {
+                    /* __float128 param: body reads 16B object address. */
                     ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
                     TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
                     a_temp = zc_f128_convert_temp(c, a_temp, qti);
@@ -459,13 +445,13 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                                           k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
                                          !(ati->modifiers & TYPE_MOD_UNSIGNED);
                         }
-                        if (src_signed) ir_emit_sext64_128(c, t128, a_temp);
-                        else ir_emit_zext64_128(c, t128, a_temp);
-                        a_temp = t128;
+                        if (zc_target_is_32bit(c)) a_temp = zc_w32_i128_from_scalar(c, a_temp, c->expr.is_64 != 0, !src_signed);
+                        else { if (src_signed) ir_emit_sext64_128(c, t128, a_temp); else ir_emit_zext64_128(c, t128, a_temp); a_temp = t128; }
                         a_is128 = true;
                     } else if (!p_is128 && a_is128) {
                         int t64 = zc_alloc_temp(c);
-                        ir_emit_trunc128_64(c, t64, a_temp);
+                        t64 = zc_target_is_32bit(c) ? zc_w32_i128_trunc64(c, a_temp) : t64;
+                        if (!zc_target_is_32bit(c)) ir_emit_trunc128_64(c, t64, a_temp);
                         a_temp = t64;
                         a_is128 = false;
                     }
@@ -474,7 +460,8 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                         zero_cc_emit_int_extend(c, a_temp, ipt);
                     }
                 } else if (!p_is_fp) {
-                    if (ipt && ipt->tag == TYPE_BOOL) a_temp = lower_bool_from_double(c, a_temp);
+                    if (p_is128) { a_temp = zc_emit_fp_to_i128(c, a_temp, ipt && ipt->tag == TYPE_UINT128); a_is128 = true; }
+                    else if (ipt && ipt->tag == TYPE_BOOL) a_temp = lower_bool_from_double(c, a_temp);
                     else {
                         int it = zc_alloc_temp(c);
                         ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)a_temp);
@@ -482,12 +469,8 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     }
                     zero_cc_emit_int_extend(c, a_temp, ipt);
                 }
-                /* A quad-model param temp is an object ADDRESS,
-                 * not an FP value: body reads must not see the
-                 * float flag. Same for _Decimal32 (GPR bits) and _Decimal128 (object address) params;
-                 * _Decimal64 params ARE FP temps (raw bits). */
-                inlined_param_is_float[p_idx] = ((ipt->is_float128 && zc_f128_active(c)) ||
-                                                 (p_dec_w && p_dec_w != 64)) ? false : p_is_fp;
+                /* Quad/decimal32/128 params are addresses/GPR bits; _Decimal64 is FP. */
+                inlined_param_is_float[p_idx] = ((zc_zt_is_quad(c, ipt)) || (p_dec_w && p_dec_w != 64)) ? false : p_is_fp;
                 inlined_param_temps[p_idx++] = a_temp;
                 ZeroCCASTNode *an = zero_cc_ast_get(arena, a_ref);
                 a_ref = an ? an->next : AST_NULL;
@@ -543,6 +526,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 /* Setup new inlining context */
                 c->loc.lookup_bound = 0;
                 c->lowering.inlining.active_depth = prev_depth + 1;
+                c->lowering.inlining.inline_count++;
                 c->lowering.inlining.perm_arena = callee_fn->perm_arena ? callee_fn->perm_arena : c->lto_perm_arena;
                 c->lowering.inlining.return_target_temp = inline_res_temp;
                 c->lowering.inlining.return_target_label = inline_exit_label;
@@ -587,7 +571,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                  * non-inlined case; dead code when every path returns a value. */
                 if ((callee_fn->return_type.tag == TYPE_FLOAT ||
                      callee_fn->return_type.tag == TYPE_DOUBLE) &&
-                    !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
+                    !(zc_zt_is_quad(c, &callee_fn->return_type)) &&
                     !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
                       zc_dec_width_zt(&callee_fn->return_type) != 64)) {
                     ir_emit_fmov(c, (uint32_t)inline_res_temp, (uint32_t)VREG_F0);
@@ -618,13 +602,11 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
 
                 c->expr.is_float = (callee_fn->return_type.tag == TYPE_FLOAT ||
                                          callee_fn->return_type.tag == TYPE_DOUBLE) &&
-                                        !(callee_fn->return_type.is_float128 && zc_f128_active(c)) &&
+                                        !(zc_zt_is_quad(c, &callee_fn->return_type)) &&
                                         !(callee_fn->return_type.is_decimal && zc_dec_active(c) &&
                                           zc_dec_width_zt(&callee_fn->return_type) != 64);
-                /* Sprint 110: an inlined 128-bit return yields a
-                 * GPR128 temp - tell the caller its value is 128-bit
-                 * so consuming ops (binops, assigns, casts) classify
-                 * it correctly. */
+                /* Sprint 110: an inlined 128-bit return yields a GPR128 temp - tell the caller its value
+                 * is 128-bit so consuming ops (binops, assigns, casts) classify it correctly. */
                 c->expr.is_128 = (callee_fn->return_type.tag == TYPE_INT128 ||
                                        callee_fn->return_type.tag == TYPE_UINT128) ? 1 : 0;
                 c->expr.is_64 = (zc_target_is_32bit(c) &&
@@ -665,9 +647,8 @@ static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
         while (a_cur != AST_NULL && p_i < callee_fn->param_count && p_i < 8) {
             const ZeroCCType *ipt = &callee_fn->param_types[p_i];
             int64_t cv = 0;
-            /* A param that the body writes to or takes the address of is not a
-             * constant: specializing it would freeze every read at the call-site
-             * value (`while (n > 0) n -= 1;` never terminates). */
+            /* A param that the body writes to or takes the address of is not a constant: specializing it
+             * would freeze every read at the call-site value (`while (n > 0) n -= 1;` never terminates). */
             bool p_written = false;
             if (callee_fn->param_names && callee_fn->param_names[p_i] && callee_fn->ast_arena) {
                 const char *pn = callee_fn->param_names[p_i];
@@ -800,10 +781,9 @@ static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
 
 /* Sprint 400: complex return: materialize the {real, imag} pair into an aligned stack object and hand back its address. Stores the result temp in *out_temp and returns true when the call returns a _Complex value. */
 static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, int *out_temp) {
-    /* C99 complex return: real in xmm0 (VREG_F0), imaginary in
-    * xmm1 (VREG_F1) for floating, or VREG_0 / (VREG_0, VREG_2) for integer.
-    * Materialize into an aligned stack object
-    * and hand back its ADDRESS (like vector returns). */
+    /* C99 complex return: real in xmm0 (VREG_F0), imaginary in xmm1 (VREG_F1) for floating, or VREG_0 /
+     * (VREG_0, VREG_2) for integer. Materialize into an aligned stack object and hand back its ADDRESS
+     * (like vector returns). */
     if (call_ret_type.is_complex) {
         bool is_fp = (call_ret_type.base && (call_ret_type.base->tag == TYPE_FLOAT || call_ret_type.base->tag == TYPE_DOUBLE));
         size_t cesz = (call_ret_type.base && call_ret_type.base->size > 0) ? call_ret_type.base->size : (is_fp ? 8 : 4);
@@ -815,9 +795,8 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
         ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
 
         if (is_fp) {
-            /* _Complex long double returns in x87 ST0:ST1 (SysV
-             * AMD64 ABI) for internal and external callees alike
-             * (Sprint 526; internal xmm0:xmm1 before). */
+            /* _Complex long double returns in x87 ST0:ST1 (SysV AMD64 ABI) for internal and external
+             * callees alike (Sprint 526; internal xmm0:xmm1 before). */
             if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
                 c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
                 int32_t scr_off = c->loc.stack_frame;
@@ -833,11 +812,9 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
                 li->call_ret_size = (uint8_t)(csz & 0xFF);
             }
             if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
-                /* psABI: a _Complex float return arrives in ONE
-                 * register: real in the low 32 bits, imaginary in
-                 * the HIGH 32 bits. The 8-byte bit pattern matches
-                 * the {real, imag} object layout, so one 8-byte
-                 * store captures both halves. */
+                /* psABI: a _Complex float return arrives in ONE register: real in the low 32 bits,
+                 * imaginary in the HIGH 32 bits. The 8-byte bit pattern matches the {real, imag} object
+                 * layout, so one 8-byte store captures both halves. */
                 ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
             } else if (cesz == 4) {
                 /* RV32: two registers, float in each low 32. */
@@ -853,10 +830,9 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
             }
         } else {
             /* Integer complex return */
-            /* Sprint 425: an 8-byte integer complex on a 32-bit target (_Complex
-             * long, two 4-byte halves) returns in the register pair like a
-             * 16-byte one on 64-bit; the single-register path lost the imaginary
-             * half. The second word sits at +4 there, +8 on 64-bit. */
+            /* Sprint 425: an 8-byte integer complex on a 32-bit target (_Complex long, two 4-byte halves)
+             * returns in the register pair like a 16-byte one on 64-bit; the single-register path lost the
+             * imaginary half. The second word sits at +4 there, +8 on 64-bit. */
             if (csz > 8 || (csz == 8 && zc_target_is_32bit(c))) {
                 const int pair_off = (csz > 8) ? 8 : 4;
                 if (call_ir_idx < ir_get_count(c)) {
@@ -910,17 +886,13 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
         bool u0fp = zc_typeinfo_unit_is_fp(ret_unit_ti, 0);
         bool u1fp = zc_typeinfo_unit_is_fp(ret_unit_ti, 1);
         if (zc_target_traits(c)->struct_units_split_fp && (u0fp || u1fp)) {
-            /* Sprint 158 (x86-64): an SSE/SSEup 9-16B struct return
-             * arrives in the class register pair - SSE class
-             * (both units FP): XMM0+XMM1; SSEup: the single FP
-             * unit in XMM0 and the integral unit in RAX (System
-             * V: the integer half of a return is always RAX).
-             * Materialize into a stack object and hand back its
-             * ADDRESS (address form, like the >16B sret buffer -
-             * ast_expr_is_struct_addr recognizes the class) so
-             * every consumer (assign/arg/return/member) copies
-             * from memory. The pre-158 all-GPR-pair model broke
-             * gcc interop (test/abi_interop s03_struct16). */
+            /* Sprint 158 (x86-64): an SSE/SSEup 9-16B struct return arrives in the class register pair -
+             * SSE class (both units FP): XMM0+XMM1; SSEup: the single FP unit in XMM0 and the integral
+             * unit in RAX (System V: the integer half of a return is always RAX). Materialize into a stack
+             * object and hand back its ADDRESS (address form, like the >16B sret buffer -
+             * ast_expr_is_struct_addr recognizes the class) so every consumer (assign/arg/return/member)
+             * copies from memory. The pre-158 all-GPR-pair model broke gcc interop (test/abi_interop
+             * s03_struct16). */
             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
             c->loc.stack_frame += (int32_t)((call_ret_type.size + 7) & ~(size_t)7);
             int32_t res_off = c->loc.stack_frame;
@@ -937,12 +909,10 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
                 int a2 = zc_alloc_temp(c);
                 ir_emit_lea(c, a2, BE(c)->fp_reg, -res_off + 8);
                 if (u1fp) {
-                    /* SSE class: second unit in XMM1; SSEup:
-                     * the FP unit (whatever position) in XMM0. */
+                    /* SSE class: second unit in XMM1; SSEup: the FP unit (whatever position) in XMM0. */
                     ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)(u0fp ? VREG_F1 : VREG_F0));
                 } else {
-                    /* SSEup return: the integral unit arrives in
-                     * RAX (VREG_0) - System V return rule. */
+                    /* SSEup return: the integral unit arrives in RAX (VREG_0) - System V return rule. */
                     int t1 = zc_alloc_temp(c);
                     ir_emit_mov_reg(c, t1, VREG_0);
                     size_t rem = call_ret_type.size - 8;
@@ -972,10 +942,9 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
 
 /* Sprint 400: vector return: materialize into an aligned stack temp and hand back its address. Stores the result temp in *out_temp and returns true when it applies. */
 static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, bool callee_is_ms_abi, int *out_temp) {
-    /* Vector return: materialize into an aligned stack temp
-    * object and hand back its ADDRESS (consumers - subscript,
-    * assignment, nested ops - load through it). 9-16B vectors
-    * arrive in the VREG_0/VREG_2 pair; <=8B in VREG_0 alone. */
+    /* Vector return: materialize into an aligned stack temp object and hand back its ADDRESS (consumers -
+     * subscript, assignment, nested ops - load through it). 9-16B vectors arrive in the VREG_0/VREG_2
+     * pair; <=8B in VREG_0 alone. */
     if (!callee_uses_sret && call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
         ((call_ret_type.size >= 1 && call_ret_type.size <= 16) ||
          zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||
@@ -1010,8 +979,7 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
         }
         if (vsz == 16 && !callee_is_ms_abi &&
             zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
-            /* SysV x86-64: a 16-byte vector (__m128 & co) is
-             * returned whole in XMM0 (SSE class). */
+            /* SysV x86-64: a 16-byte vector (__m128 & co) is returned whole in XMM0 (SSE class). */
             c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
             res_off = c->loc.stack_frame;
             int va = zc_alloc_temp(c);
@@ -1112,10 +1080,9 @@ static void lower_call_cx_word_slot(ZeroCCCompiler *c, int val, int gp_regs_avai
     }
 }
 
-/* Sprint 472: place an 8-byte spill slot as an even-aligned GP
- * register pair (or 8-byte-aligned stack slot) - the AAPCS32/ILP32
- * convention for a variadic 8-byte argument on a 32-bit target.
- * Mirrors the scalar double var-arg path below. */
+/* Sprint 472: place an 8-byte spill slot as an even-aligned GP register pair (or 8-byte-aligned stack
+ * slot) - the AAPCS32/ILP32 convention for a variadic 8-byte argument on a 32-bit target. Mirrors the
+ * scalar double var-arg path below. */
 static void lower_call_arg32_va_pair(ZeroCCCompiler *c, int32_t slot, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count) {
     if ((*gp_stream) < gp_regs_avail && ((*gp_stream) & 1)) {
         int dummy = zc_alloc_temp(c);
@@ -1151,8 +1118,13 @@ static void lower_call_arg32_va_pair(ZeroCCCompiler *c, int32_t slot, int gp_reg
 
 /* Sprint 401: C99 complex argument: loads the real and imaginary halves and spills them to the FP or GPR argument streams. Returns true when the argument was handled and the loop advances. */
 static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, ZeroCCFunction **callee_fn, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int param_idx, bool is_var_arg, int *stack_arg_count, int *temp, bool x87_ext) {
-    bool param_is_cx = ((*callee_fn) && (param_idx - 1) < (int)(*callee_fn)->param_count &&
-                        zero_cc_type_is_complex(&(*callee_fn)->param_types[param_idx - 1]));
+    /* Sprint 813: anonymous variadic args have no declared parameter type
+     * (promotions keep them complex); nested param_types lead with captures. */
+    int pti = param_idx - 1;
+    if ((*callee_fn) && (*callee_fn)->is_nested)
+        pti += (int)(*callee_fn)->nested_captured_count + 2 * (*callee_fn)->goto_pair_count;
+    bool param_is_cx = (!is_var_arg && (*callee_fn) && (*callee_fn)->param_types && pti >= 0 && pti < (int)(*callee_fn)->param_count &&
+                        zero_cc_type_is_complex(&(*callee_fn)->param_types[pti]));
     ZeroCCASTNode *cx_an = arg_node;
     TypeInfo *cx_ati = cx_an ? ast_node_get_typeinfo(c, cx_an) : NULL;
     bool arg_is_cx = (cx_ati && cx_ati->kind == TYPE_KIND_COMPLEX);
@@ -1164,35 +1136,27 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
             if (ag && zero_cc_type_is_complex(&ag->type)) arg_is_cx = true;
         }
     }
-    /* Real-part extraction (C99 6.3.1.7) applies only when
-     * the declaration actually names a non-complex parameter
-     * at this position - a no-prototype / old-style decl
-     * (`void f();`) says nothing about the parameter, and
-     * default argument promotions keep _Complex T complex,
-     * so the complex value must be marshalled as complex
-     * (c-torture execute/20010605-2). */
-    bool param_declared = (*callee_fn) && (param_idx - 1) < (int)(*callee_fn)->param_count;
+    /* Real-part extraction (C99 6.3.1.7) applies only when the declaration actually names a non-complex
+     * parameter at this position - a no-prototype / old-style decl (`void f();`) says nothing about the
+     * parameter, and default argument promotions keep _Complex T complex, so the complex value must be
+     * marshalled as complex (c-torture execute/20010605-2). */
+    bool param_declared = !is_var_arg && (*callee_fn) && (*callee_fn)->param_types && pti >= 0 && pti < (int)(*callee_fn)->param_count;
     if (param_declared && !param_is_cx && arg_is_cx) {
         /* C99 6.3.1.7: complex to scalar parameter conversion. */
-        const ZeroCCType *pt_cx = &(*callee_fn)->param_types[param_idx - 1];
+        const ZeroCCType *pt_cx = &(*callee_fn)->param_types[pti];
         (*temp) = zc_complex_to_scalar(c, *temp, cx_ati,
             pt_cx->tag == TYPE_FLOAT || pt_cx->tag == TYPE_DOUBLE,
             pt_cx->tag == TYPE_BOOL, pt_cx->size, zero_cc_type_is_unsigned(pt_cx));
     } else if (param_is_cx || arg_is_cx) {
-        /* Sprint 115m: the callee's DECLARED parameter type
-         * is the ABI truth for the marshalled width - an
-         * external callee (glibc csinf) and a zerocc callee
-         * both expect the parameter's element width in the
-         * low half of each FP register. The argument's own
-         * element type is the fallback for no-prototype
-         * calls. (Before this, the argument's element won,
-         * so `float _Complex` args were always marshalled as
-         * 4-byte floats even when the callee declared
-         * `double _Complex` - and vice versa.) */
+        /* Sprint 115m: the callee's DECLARED parameter type is the ABI truth for the marshalled width - an
+         * external callee (glibc csinf) and a zerocc callee both expect the parameter's element width in
+         * the low half of each FP register. The argument's own element type is the fallback for no-
+         * prototype calls. (Before this, the argument's element won, so `float _Complex` args were always
+         * marshalled as 4-byte floats even when the callee declared `double _Complex` - and vice versa.) */
         size_t cesz = 8;
-        if (param_is_cx && (*callee_fn)->param_types[param_idx - 1].base &&
-            (*callee_fn)->param_types[param_idx - 1].base->size > 0) {
-            cesz = (*callee_fn)->param_types[param_idx - 1].base->size;
+        if (param_is_cx && (*callee_fn)->param_types[pti].base &&
+            (*callee_fn)->param_types[pti].base->size > 0) {
+            cesz = (*callee_fn)->param_types[pti].base->size;
         } else if (cx_ati && cx_ati->details.array.base) {
             cesz = type_size(cx_ati->details.array.base);
         }
@@ -1203,13 +1167,34 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
         size_t read_esz = cesz;
         if (arg_is_cx && cx_ati && cx_ati->details.array.base)
             read_esz = type_size(cx_ati->details.array.base);
-        bool el_is_fp = (param_is_cx && (*callee_fn)->param_types[param_idx - 1].base) ?
-                        ((*callee_fn)->param_types[param_idx - 1].base->tag == TYPE_FLOAT ||
-                         (*callee_fn)->param_types[param_idx - 1].base->tag == TYPE_DOUBLE) :
+        bool el_is_fp = (param_is_cx && (*callee_fn)->param_types[pti].base) ?
+                        ((*callee_fn)->param_types[pti].base->tag == TYPE_FLOAT ||
+                         (*callee_fn)->param_types[pti].base->tag == TYPE_DOUBLE) :
                         ((cx_ati && cx_ati->details.array.base) ? type_is_floating(cx_ati->details.array.base) : true);
         if (el_is_fp && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
         if (!el_is_fp && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
         size_t csz = cesz * 2;
+        if (is_var_arg && arg_is_cx && el_is_fp && cesz >= 8 && c->tgt.isa == ISA_RISCV32) {
+            /* Sprint 813: psABI aggregate > 2*XLEN is by reference: anonymous
+             * _Complex double marshals one GP word pointing at a caller copy,
+             * not even-aligned half pairs (AAPCS32 shape below). Named still
+             * rides fa pairs. Copy so the callee cannot alias caller storage. */
+            c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (int32_t)csz;
+            int copy_addr = zc_alloc_temp(c);
+            ir_emit_lea(c, copy_addr, BE(c)->fp_reg, -c->loc.stack_frame);
+            for (size_t w = 0; w < csz / 4; w++) {
+                int src = (*temp), dst = copy_addr;
+                if (w > 0) {
+                    int wo = zc_alloc_temp(c); ir_emit_mov_imm(c, wo, (int)(4 * w));
+                    src = zc_alloc_temp(c); ir_emit_add(c, src, (*temp), wo);
+                    dst = zc_alloc_temp(c); ir_emit_add(c, dst, copy_addr, wo);
+                }
+                int wv = zc_alloc_temp(c); ir_emit_load_32(c, wv, src); ir_emit_store_32(c, wv, dst);
+            }
+            lower_call_cx_word_slot(c, copy_addr, gp_regs_avail, gp_stream, int_arg_idx,
+                                    int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+            c->expr.is_float = 0; return true;
+        }
         if (el_is_fp) {
             int r_val = TEMP_NONE, i_val = TEMP_NONE;
             if (!arg_is_cx) {
@@ -2026,9 +2011,10 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     TypeInfo *vati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
     bool arg_is_vl = (vati && vati->kind == TYPE_KIND_STRUCT &&
                       vati->details.record.tag &&
-                      strcmp(vati->details.record.tag, "va_list") == 0 &&
+                      (strcmp(vati->details.record.tag, "va_list") == 0 ||
+                       strcmp(vati->details.record.tag, "__builtin_va_list") == 0) &&
                       vati->details.record.size > 16);
-    bool callee_extern_vl = (callee_fn != NULL && callee_fn->is_prototype);
+    bool callee_extern_vl = (callee_fn != NULL && callee_fn->is_prototype && zc_is_libc_va_list_fn(callee_fn->name));
     bool emit_vl_shadow = (arg_is_vl && callee_extern_vl && zc_target_traits(c)->has_sysv_va_list);
     bool mem_arg_range_done = false;  /* range entry covers all chunks */
     int mem_arg_chunk_src = TEMP_NONE; /* per-chunk source address (x86-64 mem arg) */
@@ -2139,6 +2125,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                   eff_params[param_idx - 1].tag == TYPE_UINT128));
     bool t128 = c->expr.is_128;
     c->expr.is_128 = 0;
+    /* Sprint 765: unnamed variadic __int128 keeps 128 form; only a known narrower param truncates. */
+    bool p128_known = (eff_param_count > 0 && (param_idx - 1) < eff_param_count);
+    if (!p128_known && t128) p128 = true;
     if (p128 && !t128) {
         int t128_new = zc_alloc_temp(c);
         bool src_signed = false;
@@ -2149,13 +2138,19 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                           k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
                          !(ati128->modifiers & TYPE_MOD_UNSIGNED);
         }
-        if (src_signed) ir_emit_sext64_128(c, t128_new, (*temp));
-        else ir_emit_zext64_128(c, t128_new, (*temp));
-        (*temp) = t128_new;
+        if (c->expr.is_float) {
+            (*temp) = zc_emit_fp_to_i128(c, (*temp),
+                eff_params[param_idx - 1].tag == TYPE_UINT128);
+            c->expr.is_128 = 0;
+        } else if (zc_target_is_32bit(c)) { /* address-form: fresh 16-byte slot */
+            (*temp) = zc_w32_i128_from_scalar(c, (*temp), c->expr.is_64 != 0, !src_signed);
+            c->expr.is_64 = 0; c->expr.is_128 = 0;
+        } else { if (src_signed) ir_emit_sext64_128(c, t128_new, (*temp)); else ir_emit_zext64_128(c, t128_new, (*temp)); (*temp) = t128_new; }
         t128 = true;
     } else if (!p128 && t128) {
         int t64 = zc_alloc_temp(c);
-        ir_emit_trunc128_64(c, t64, (*temp));
+        if (zc_target_is_32bit(c)) t64 = zc_w32_i128_trunc64(c, (*temp));
+        else ir_emit_trunc128_64(c, t64, (*temp));
         (*temp) = t64;
         if (eff_param_count > 0 && (param_idx - 1) < eff_param_count) {
             zero_cc_emit_int_extend(c, (*temp), &eff_params[param_idx - 1]);
@@ -2239,7 +2234,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     } else if (mem_arg_range_done) {
         /* Sprint 158 x86-64: a range entry (is_fp=4) covers
          * ALL of this arg's chunks - no per-chunk spill. */
-    } else if (t128) {
+    } else if (t128 && !zc_target_is_32bit(c)) {
         int hi_temp = zc_alloc_temp(c);
         ir_emit_hi128(c, hi_temp, (*temp));
         int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
@@ -2265,60 +2260,44 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         int hi_temp = zc_alloc_temp(c);
         ir_emit_trunc64_32(c, lo_temp, (*temp));
         ir_emit_hi64(c, hi_temp, (*temp));
-        if ((*gp_stream) + 1 < gp_regs_avail) {
-            /* RISC-V psABI: 2*XLEN arg aligns to an even argument register. */
-            if ((*gp_stream) & 1) {
-                int dummy = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, dummy, 0);
-                int_spill_stack_pos[(*int_arg_idx)] = 255;
-                (*gp_stream)++;
-                if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                    c->loc.stack_frame += 8;
-                    int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                    ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                    (*int_arg_idx)++;
-                }
+        /* Sprint 764: a NAMED riscv32 long long packs into the next
+         * two a-registers with no even-pair rule and splits between
+         * a7 and the stack (psABI named placement, matching GCC
+         * ilp32d). The even-pair / no-split rule is only for
+         * anonymous variadic arguments (and AAPCS32). */
+        bool rv32_named = c->tgt.isa == ISA_RISCV32 &&
+                          !(is_callee_variadic && param_idx > named_params);
+        if (!rv32_named && (*gp_stream) + 1 < gp_regs_avail && ((*gp_stream) & 1)) {
+            int dummy = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, dummy, 0);
+            int_spill_stack_pos[(*int_arg_idx)] = 255;
+            (*gp_stream)++;
+            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += 8;
+                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+                ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                (*int_arg_idx)++;
             }
         }
-        if ((*gp_stream) + 1 < gp_regs_avail) {
-            /* Pass in register pair (gp_stream, gp_stream + 1) */
-            int_spill_stack_pos[(*int_arg_idx)] = 255;
-            (*gp_stream)++;
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                (*int_arg_idx)++;
-            }
-            int_spill_stack_pos[(*int_arg_idx)] = 255;
-            (*gp_stream)++;
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                (*int_arg_idx)++;
-            }
-        } else {
-            /* Fewer than 2 registers remain: pass entirely on stack. */
+        bool pair_reg = (*gp_stream) + 1 < gp_regs_avail;
+        if (!rv32_named && !pair_reg) {
             (*gp_stream) = gp_regs_avail;
             if ((*stack_arg_count) & 1) (*stack_arg_count)++; /* 8-byte align */
-            int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
+        }
+        if (rv32_named && (*gp_stream) >= gp_regs_avail &&
+            ((*stack_arg_count) & 1)) (*stack_arg_count)++; /* 8-byte align */
+        for (int w = 0; w < 2; w++) {
+            bool in_reg = rv32_named ? (*gp_stream) < gp_regs_avail : pair_reg;
+            int_spill_stack_pos[(*int_arg_idx)] =
+                in_reg ? 255 : (uint8_t)((*stack_arg_count)++);
+            if (in_reg) (*gp_stream)++;
             if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
                 c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                 c->loc.stack_frame += 8;
                 int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, lo_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                (*int_arg_idx)++;
-            }
-            int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, hi_temp, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+                ir_emit_store(c, w ? hi_temp : lo_temp, BE(c)->fp_reg,
+                              -int_spill_offsets[(*int_arg_idx)]);
                 (*int_arg_idx)++;
             }
         }
@@ -2660,7 +2639,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 eff_param_count = nf;
             }
-            bool builtin_x87_ret = false; /* __builtin_<fn>l: long double in ST0 */
+            bool builtin_x87_ret = false;
+            bool builtin_quad_ret = false; /* __builtin_<fn>l: long double in ST0 */
             /* Same for the long double aliases (sqrtl, floorl, powl, ...):
              * without a prototype the long double argument would be passed
              * as a double in xmm0 instead of 80-bit on the stack. */
@@ -2678,11 +2658,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 for (int li = 0; li < nl && li < IR_CALL_MAX_ARGS; li++) {
                     memset(&eff_params[li], 0, sizeof(eff_params[li]));
                     eff_params[li].tag = TYPE_DOUBLE;
-                    eff_params[li].size = 16;
-                    eff_params[li].is_long_double = true;
+                    if (!zc_long_double_is_double(c)) {
+                        eff_params[li].size = 16;
+                        eff_params[li].is_long_double = true;
+                    }
                 }
                 eff_param_count = nl;
-                builtin_x87_ret = (nl > 0);
+                builtin_x87_ret = (nl > 0 && c->tgt.isa == ISA_X86_64);
+                builtin_quad_ret = (nl > 0 && zc_long_double_is_binary128(c));
             }
             int gp_regs_avail = BE(c)->conv->int_arg_reg_count;
             int fp_regs_avail = BE(c)->conv->fp_arg_reg_count;
@@ -2782,6 +2765,12 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 (name && strcmp(name, "printf") == 0 ? 1 :
                  (name && (strcmp(name, "sprintf") == 0 || strcmp(name, "fprintf") == 0) ? 2 :
                   (name && strcmp(name, "snprintf") == 0 ? 3 : 0)));
+            /* Sprint 813: nested param_count leads with hidden capture/goto
+             * params; user args count from the first source parameter. */
+            if (callee_fn && callee_fn->is_nested) {
+                named_params -= (int)callee_fn->nested_captured_count + 2 * callee_fn->goto_pair_count;
+                if (named_params < 0) named_params = 0;
+            }
 
             /* Sprint 737: RISC-V32 indirect variadic calls need the
              * pointee signature too - without it the tail marshalled
@@ -2796,8 +2785,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 is_callee_variadic = true;
                 named_params = eff_param_count;
             }
-            bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && !is_callee_variadic && !abi_sig_variadic &&
-                !(callee_fn && callee_fn->is_nested) && zc_a32_group_signature(eff_params, (size_t)eff_param_count);
+            bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && !is_callee_variadic && !abi_sig_variadic && /* 750: nested too, full sig incl. captures */
+                zc_a32_group_signature(eff_params, (size_t)eff_param_count) && !(callee_fn && callee_fn->is_nested && !zc_a32_group_signature(callee_fn->param_types, callee_fn->param_count));
             while (arg != AST_NULL) {
                 ZeroCCASTNode *arg_node = zero_cc_ast_get(arena, arg);
                 if (int_arg_idx + fp_arg_idx >= IR_CALL_MAX_ARGS &&
@@ -2847,10 +2836,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 bool arg_is_f128 = false; /* quad-model __float128 arg: address-form, 2 FP slots */
                 if (!callee_is_ms_abi && !(callee_fn && callee_fn->is_nested) && zc_f128_active(c)) {
                     if (eff_param_count > 0 && param_idx < eff_param_count) {
-                        arg_is_f128 = eff_params[param_idx].is_float128;
+                        arg_is_f128 = zc_zt_is_quad(c, &eff_params[param_idx]);
                     } else {
                         TypeInfo *qati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        arg_is_f128 = qati && qati->is_float128;
+                        arg_is_f128 = zc_ti_is_quad(c, qati);
                     }
                 }
                 int arg_dec_width = 0; /* decimal parameter width, if any */
@@ -2871,7 +2860,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (eff_param_count > 0 && param_idx < eff_param_count) {
                     const ZeroCCType *pt = &eff_params[param_idx];
                     bool param_is_fp = (pt->tag == TYPE_FLOAT || pt->tag == TYPE_DOUBLE);
-                    bool arg_is_wide_fp_local = pt->is_float128; /* __float128 takes 2 FP slots */
+                    bool arg_is_wide_fp_local = pt->is_float128 || (zc_long_double_is_binary128(c) && pt->is_long_double); /* __float128 takes 2 FP slots */
                     arg_is_long_double = pt->is_long_double;
                     /* Sprint 115m: a NON-variadic `float` parameter must be
                      * marshalled as a real 32-bit float in the low half of
@@ -2885,7 +2874,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     bool arg_src_is_f128 = false;
                     if (zc_f128_active(c)) {
                         TypeInfo *sati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                        arg_src_is_f128 = sati && sati->is_float128;
+                        arg_src_is_f128 = zc_ti_is_quad(c, sati);
                     }
                     int arg_src_dec_width = 0;
                     if (zc_dec_active(c)) {
@@ -2948,6 +2937,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         conv_temp = zc_emit_int_to_double_node(c, arena, arg, temp, pt->tag == TYPE_FLOAT);
                         temp = conv_temp;
                         c->expr.is_float = 1;
+                    } else if (!param_is_fp && c->expr.is_float &&
+                               pt && (pt->tag == TYPE_INT128 || pt->tag == TYPE_UINT128)) {
+                        temp = zc_emit_fp_to_i128(c, temp, pt->tag == TYPE_UINT128);
+                        c->expr.is_128 = 1;
                     } else if (!param_is_fp && c->expr.is_float) {
                         if (pt && pt->tag == TYPE_BOOL) temp = lower_bool_from_double(c, temp);
                         else {
@@ -3672,8 +3665,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return hres;
             }
 
-            if (call_ret_type.is_float128 &&
-                c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi &&
+            if ((zc_zt_is_quad(c, &call_ret_type) || builtin_quad_ret) &&
+                !callee_is_ms_abi &&
                 !(callee_fn && callee_fn->is_nested)) {
                 /* __float128 / _Float128 / _Float64x return (x86-64, gcc
                  * xmm ABI): the whole 16-byte value arrives in xmm0
@@ -3803,6 +3796,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 } else {
                     ir_emit_mov_reg(c, call_res_temp, VREG_0);
                 }
+                /* Sprint 765: 32-bit __int128 sret result is the buffer address. */
+                if (call_ret_type.tag == TYPE_INT128 || call_ret_type.tag == TYPE_UINT128) c->expr.is_128 = 1;
                 return call_res_temp;
             }
 

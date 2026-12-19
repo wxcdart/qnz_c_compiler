@@ -205,11 +205,24 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
         return type_pointer_to(perm, type_char(perm));
     }
     if (strcmp(base, "abort") == 0 || strcmp(base, "exit") == 0 ||
-        strcmp(base, "free") == 0) {
+        strcmp(base, "free") == 0 || strcmp(base, "ia32_pause") == 0) {
         return type_void(perm);
     }
     if (strcmp(base, "sqrtf") == 0) return type_float(perm);
-    if (strcmp(base, "sqrt") == 0 || strcmp(base, "sqrtl") == 0) return type_double(perm); /* long double: double model */
+    if (strcmp(base, "sqrt") == 0) return type_double(perm);
+    if (strcmp(base, "sqrtl") == 0 || strcmp(base, "floorl") == 0 ||
+        strcmp(base, "ceill") == 0 || strcmp(base, "roundl") == 0 ||
+        strcmp(base, "truncl") == 0 || strcmp(base, "expl") == 0 ||
+        strcmp(base, "logl") == 0 || strcmp(base, "log2l") == 0 ||
+        strcmp(base, "log10l") == 0 || strcmp(base, "sinl") == 0 ||
+        strcmp(base, "cosl") == 0 || strcmp(base, "tanl") == 0 ||
+        strcmp(base, "fmaxl") == 0 || strcmp(base, "fminl") == 0 ||
+        strcmp(base, "fmodl") == 0 || strcmp(base, "powl") == 0 ||
+        strcmp(base, "atan2l") == 0) {
+        TypeInfo *ld = type_double(perm);
+        if (ld && !long_double_is_double) ld->is_long_double = true;
+        return ld;
+    }
     /* C23 FP special constants (Sprint 160): __builtin_inf{,f,l,f16,f32,
      * f64,f128,f32x,f64x,f128x,f16b} / __builtin_nan.../ __builtin_nans...
      * return the indicated floating type (the lowering emits a double-model
@@ -227,8 +240,11 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
         if (spfx) {
             const char *sfx = spfx + splen;
             if (*sfx == 0) return type_double(perm);
-            if (strcmp(sfx, "f") == 0 || strcmp(sfx, "l") == 0) {
-                return *sfx == 'f' ? type_float(perm) : type_double(perm);
+            if (strcmp(sfx, "f") == 0) return type_float(perm);
+            if (strcmp(sfx, "l") == 0) {
+                TypeInfo *ld = type_double(perm);
+                if (ld && !long_double_is_double) ld->is_long_double = true;
+                return ld;
             }
             /* C23 width spellings: `16/16b/32` and the `f`-led forms
              * (the builtin names carry the full `f16/f32/f64/f128` suffix). */

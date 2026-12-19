@@ -3,6 +3,8 @@
 #include <stdarg.h>
 #include <string.h>
 
+#include "zero_cc/types/type_info.h"
+
 /* Forward declaration for expression handler when analyzing initializers */
 TypeInfo *expr_handle_expression(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node);
@@ -78,6 +80,7 @@ TypeInfo *decl_handle_var(SemContext *ctx, ZeroCCASTNode *node) {
     /* C23 `auto` type deduction: the declared type is a void placeholder.
      * The real type is inferred from the initializer expression below. */
     bool is_auto_deduce = node && (node->flags & NODE_DECL_AUTO_DEDUCE);
+    bool is_gnu_auto = node && (node->flags & NODE_DECL_GNU_AUTO);
 
     /* C99 6.7.9p11: the identifier is in scope within its own
      * initializer (`double b = b;` compiles; reading b is UB but the
@@ -85,7 +88,7 @@ TypeInfo *decl_handle_var(SemContext *ctx, ZeroCCASTNode *node) {
      * evaluating the initializer when the declared type is known;
      * remove it again if the declaration is then rejected. */
     Symbol *sym = NULL;
-    if (var_t && !type_is_void(var_t)) {
+    if (var_t && !type_is_void(var_t) && !is_gnu_auto) {
         sym = scope_put_symbol(ctx->current_scope, name, SYMBOL_VAR, var_t);
         if (!sym) {
             decl_error(ctx, node, "failed to insert symbol '%s' into scope", name);
@@ -153,6 +156,19 @@ TypeInfo *decl_handle_var(SemContext *ctx, ZeroCCASTNode *node) {
         /* Update the symbol's type and the node's type annotation. */
         sym->type = var_t;
         decl_node_set_type(ctx, node, var_t);
+    }
+
+    if (is_gnu_auto) {
+        TypeInfo *value = init_t;
+        if (value && type_is_array(value))
+            value = type_pointer_to(ctx->perm_arena, value->details.array.base);
+        else if (value && type_is_function(value))
+            value = type_pointer_to(ctx->perm_arena, value);
+        if (!value || !var_t || !zero_cc_types_compatible(typeinfo_to_zero_cc_type(var_t),
+                                                          typeinfo_to_zero_cc_type(value))) {
+            decl_error(ctx, node, "cannot deduce the initializer type for '__auto_type' variable '%s'", name);
+            return NULL;
+        }
     }
 
     /* If no explicit type was specified, infer from initializer or default to int */

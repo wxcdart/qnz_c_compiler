@@ -4,7 +4,7 @@ title: Multi-Translation-Unit Driver (T1) & JIT Image Merge
 description: How zerocc compiles multiple .c inputs - per-TU compile, the multi-TU JIT image merge (zero_cc_tu_merge), the global-registry snapshot discipline, and the extern-object store/load paths that make cross-TU globals work.
 resource: driver/multi-tu
 tags: [driver, multi-tu, jit, merge, relocations, globals, linker]
-timestamp: 2026-12-07T10:30:38Z
+timestamp: 2026-12-19T03:41:35Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -34,17 +34,18 @@ Newly **implemented** flags: `-U<macro>` (command-line undefine, applied in orde
 Driver gate: `make test-driver` (`tools/driver_tests.py`, 40 cases in
 `test/driver/` — multi-TU JIT/AOT, cross-TU globals & doubles, 3-file call
 chains, per-input `-c`/`-S`, duplicate-definition & missing-`main` errors,
-plus `-MMD/-MF/-MT` dependency generation, `-E` preprocess-only, and the
+plus `-MD/-MMD/-MF/-MT` dependency generation, `-E` preprocess-only, and the
 Sprint 52 build-system compatibility flags).
 `test/driver/%` is excluded from the `make test` glob like `test/diag/%`.
 
-## Dependency Generation (Toolchain T0: `-MMD`, `-MF`, `-MT`, `-MP`)
+## Dependency Generation (Toolchain T0: `-MD`, `-MMD`, `-MF`, `-MT`, `-MP`)
 
 ZeroCC supports Makefile-compatible dependency generation:
-- `-MMD`: Emits dependency rule `<target>: <main_file> <inc1> <inc2> ...` tracking non-virtual included files.
-- `-MP`: Emits phony targets (empty rules with no prerequisites) for each dependency, so `make` does not fail when a header file is deleted. Requires `-MMD`.
+- `-MD`: Emits a dependency rule with all physical includes, including headers found in `-isystem`, the bundled sysroot or host system search paths. A virtual header has no file prerequisite.
+- `-MMD`: Emits the same rule for user headers only. Includes reached through a system header also drop out. If both flags appear, `-MMD` wins.
+- `-MP`: Emits phony targets (empty rules with no prerequisites) for each dependency, so `make` does not fail when a header file is deleted. Requires `-MD` or `-MMD`.
 - `-MF <file>`: Specifies destination `.d` dependency file path (defaults to output file with `.d` extension, e.g. `main.d` from `main.o`).
-- `-MT <target>`: Specifies target name in the dependency rule (defaults to output file basename, e.g. `main.o` from `main.c`, or `main.s` under `-S`).
+- `-MT <target>`: Specifies target name in the dependency rule (normally `main.o` from `main.c`, or `main.s` under `-S`). With `-MD`, an explicit output path is preserved in the target; `-MMD` retains the historical basename default.
 - `-E`: Preprocess-only mode — writes the preprocessed source to stdout (or to the `-o` file; `-o` with multiple inputs is an error, as in gcc). Under `-E` the default dep target/file are derived from the **input** name (`main.c` → `main.d`, target `main.o`), matching gcc — not from `-o`.
 - Included files are automatically deduplicated.
 - Verified in `make test-driver` (`tools/driver_tests.py`), confirming valid GNU Make parsing.

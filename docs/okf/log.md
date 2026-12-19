@@ -4,15 +4,63 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T20:45:01Z
-timestamp: 2026-12-15T22:50:05Z
-timestamp: 2026-12-15T20:53:10Z
+timestamp: 2026-12-19T18:53:37Z
+timestamp: 2026-12-19T13:08:18Z
+timestamp: 2026-12-19T13:05:35Z
+timestamp: 2026-12-19T12:43:38Z
+timestamp: 2026-12-19T12:37:30Z
+timestamp: 2026-12-19T12:24:05Z
+timestamp: 2026-12-19T12:20:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-19: Sprint 793 x86-64 inline register cmova
+
+Encode the register-only unsigned-above conditional move used by zstd, preserving existing text-assembler behavior. See [ISA Backends](./isa-backends.md).
+
+## 2026-12-19: Sprint 789 preprocessor macro dump
+
+Expose the active macro table with `-E -dM`; ordinary preprocessed text and the existing preprocessing API remain unchanged. See [Build and Verification](./build-and-verification.md).
+
+## 2026-12-19: Sprint 788 preprocessor dependency forwarding
+
+Route `-Wp,-MD,FILE` to the dependency tracker, using the source basename by default and keeping GCC target overrides. See [Build and Verification](./build-and-verification.md).
+
+## 2026-12-19: Sprint 785 bundled POSIX limits
+
+Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; preserve the virtual fallback. See [Build and Verification](./build-and-verification.md).
+
+## 2026-12-18: Sprint 777 RV64 fixed byte loops
+
+Use ordinary aligned eight-byte loads/stores for proven full chunks on RV64. Keep untouched paths for overlap, unknown alignment, tails and runtime counts. See [Optimization Passes](./optimization-passes.md#loop-idiom-recognition-sprints-232-486-474-489-756).
+
+## 2026-12-18: Sprint 769 FP to __int128 full range
+
+FP→`__int128` conversion uses the zero_rt `zc_fp_bits_to_i128` helper at every conversion site; compound assignment with an FP RHS follows the usual arithmetic conversions. See [ISA Backends](./isa-backends.md).
+
+## 2026-12-18: Sprint 764 riscv32 named long long placement
+
+Named riscv32 `long long` arguments pack with no even-pair rule and may split a7/stack (caller, callee save, `va_start` accounting); anonymous variadic arguments keep even-pair placement. See [ISA Backends](./isa-backends.md).
+
+## 2026-12-18: Sprint 762 link-mode-only a.out default
+
+The Sprint 712 no-`-o` `a.out` default now applies only to link mode; `-c`/`-S` derived output names, `-E`/`--emit-zir` stdout, and `--run`/`--run-pe`/`--run-macho` no longer receive a synthetic `-o` (driver `c-multi`/`s-multi`/`dep-mmd-default`, new `link-no-o-aout`). See [Build and Verification](./build-and-verification.md).
+
+## 2026-12-18: Sprint 760 RISC-V text _Float16 helper argument
+
+Kind-0 fpslot helper arguments load from the recorded frame slot in the RISC-V text call emitter, matching the raw emitter; scalar `_Float16`/`__bf16` conversion no longer returns 0 in text mode. See [ISA Backends](./isa-backends.md).
+
+## 2026-12-18: Sprint 756 AArch64 fixed byte loop idioms
+
+Use paired raw/text structured byte-lane emission for proven whole-chunk fixed internal arrays; keep the existing overlap and bounds proofs and the ordinary path for incomplete chunks or dynamic sizes. See [Optimization Passes](./optimization-passes.md#loop-idiom-recognition-sprints-232-486-474-489-756).
+
+## 2026-12-18: Sprint 749 sizeof long-double literal sizing
+
+Type-of walker honors l/L literal suffix and usual arithmetic conversions; see `frontend-and-types.md`.
 
 ## 2026-12-18: Sprint 727 IR spec refresh
 
@@ -3436,3 +3484,181 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `isa-backends.md`
 - Sprint 748: generated backend capabilities matrix, README target claims checked against registry.
+
+## 2026-12-18 — Updated `optimization-passes.md`
+- Sprint 746: validate all optimizer dependency names independently of filtering; preserve pass order and convergence. Fold in three nonfunctional ir.h cleanups.
+
+## 2026-12-18 — Updated `build-and-verification.md`
+- Sprint 746: require GCC 14.4 or newer for development host ASan/UBSan; refuse older GCC before building.
+
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 750: AArch32 nested competitor group placement in caller, callee and trampolines.
+
+- Sprint 751: generate evidence-scoped README support rows without promoting wired groups to support claims; verify the exact RV64 VSETVLI raw/text pilot and leave release policy unchanged.
+
+## 2026-12-18: Updated `c-torture-gate.md`
+- Sprint 752: report signed compile-only exit, signal and stderr without changing gate results or baseline rows.
+
+## 2026-12-18: Sprint 754 scalar FP tag retention report
+
+- Count same-ID producer-tag retention at final scalar FP arithmetic source slots; report absent tags without changing existing enforcement. See `ir-and-regalloc.md`.
+
+## 2026-12-18: Sprint 755 native result ledger
+
+- Generate one historical README result from a completed TAP artifact bound to its source revision. Keep older claims labeled pre-ledger, without converting them into artifact-backed results.
+
+## 2026-12-18: Updated `c-torture-gate.md`
+- Sprint 757: make the existing x86-64 runtime archive a cold torture-gate prerequisite.
+
+## 2026-12-18: Updated `c-torture-gate.md`
+- Sprint 758: separate AOT link/build failures from frontend dialect triage without changing the baseline.
+## 2026-12-18 — Updated `frontend-and-types.md`
+- Sprint 753 _Complex _Float16 arithmetic part conversion
+- Sprint 712: XZ Utils 5.6.4 (-O0) and Zstandard 1.5.7 (-O0/-O1) smoke gates + 12 compiler/sysroot fixes
+
+## 2026-12-18 — Updated `ir-and-regalloc.md`
+- Sprint 713: AArch64 long double as bit-preserving scalar binary128 with q0-q7/stack boundary ABI
+
+## 2026-12-18 — Updated `optimization-passes.md`
+- Sprint 708: AVX-512BW unsigned-byte max (OP_V512_PMAXUB) for proved-disjoint unit-stride arrays
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 761: pinned libffi 3.4.6 x86-64 O0/O2/O3 smoke gate + trailing typedef __mode__ fix
+
+## 2026-12-18: Updated `frontend-and-types.md`
+- Sprint 738: bound and encode static x86-64 complex long-double component slots; keep AArch64 binary128 unchanged.
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 763: ncurses 6.5 pinned x86-64 smoke gate and 5 compiler fixes
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 766: GNU readline 8.2 pinned x86-64 smoke gate and 3 compiler fixes
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 767: util-linux 2.40.2 libuuid pinned x86-64 smoke gate, parenthesized fn-type param fix, sys/file.h LOCK_* constants
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 765: by-value `__int128` argument/return ABI on AArch32/RISC-V32 (hidden pointer + sret), nested `__int128` parameter parse, raw `cmp_is_64` flag-state clear.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 770: document multiline conditional directive comments and physical line tracking
+
+## 2026-12-19 — Updated `multi-tu.md`
+- Sprint 771: document -MD system-inclusive and -MMD user-only dependency output
+
+## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
+- Sprint 772: document bundled fcntl.h precedence and hosted POSIX coverage
+
+## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
+- Sprint 773: document bundled sys/time.h and its select interface
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 778: Lua 5.4.9 pinned x86-64 smoke gate; sizeof array-decay walker, array-param element qualifiers, peephole double-NOT redefined-source fixes
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 776: document the standard memory_order API in stdatomic.h
+
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 774: x86-64 SysV signed argument guards can return an immediate before frame setup on both emitters. Keep the framed call arm and ABI, with no change for debug, hardening, and unsupported guard shapes.
+## 2026-12-18: Sprint 775 ILP32 pair compare branches
+
+- AArch32 ARM mode and RV32 branch on 64-bit word pairs without making a separate boolean when no other use reaches the definition. Both emitters use the existing allocated pair snapshot; Thumb and LP64 are unchanged.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 784: distinguish typedef cast types from runtime values in array bounds.
+
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 783: document the x86-64 PAUSE builtin and compiler barrier
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 790: document qualified aggregate typedef dispatch
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 786: expand GNU automatic-local cleanup calls on C scope exits and preserve evaluated returns.
+
+## 2026-12-19 — Updated `optimization-passes.md`
+- Sprint 787: use the shared epilogue for inlined sibling-return fallbacks.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 792: preserve pointer-member qualifier scope in struct and union declarators.
+
+- Sprint 791: document automatic block-scope GNU auto type
+
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 782: use a single stack adjustment on small proved AArch64 integer leaves; keep the original slot geometry without saving or restoring x30. Both emitters share the final-IR eligibility decision.
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 768: expat 2.6.4 pinned x86-64 smoke gate and 3 compiler fixes
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 794: libmpdec (mpdecimal 4.0.0) pinned x86-64 smoke gate
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 795: libxml2 2.13.5 pinned x86-64 smoke gate and #define string-literal comment fix
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 796: libuv 1.49.2 pinned x86-64 smoke gate and 3 compiler fixes
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 780: document pinned suckless sbase/ubase smoke gate
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 781: document pinned nginx smoke gate
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 799: preserve pointer type in conditionals with a literal-zero arm.
+- Sprint 803: type unevaluated comma operands in GNU and C23 typeof
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 800: accept correctly qualified callback table parameters.
+
+## 2026-12-19 — Updated `ir-and-regalloc.md`
+- Sprint 801: lower the bundled SSE2 unsigned byte average with existing vector IR.
+
+## 2026-12-19 — Updated `abi-sysv-x86_64.md`
+- Sprint 807: classify stored aggregate fields without following pointer referents.
+
+## 2026-12-19 — Updated `optimization-passes.md`
+- Sprint 804: normalize a proved single signed-int local and immediate return in the inlining copy of same-TU x86-64 static inline helpers. No new caller local or LTO behavior.
+
+## 2026-12-19 — Updated `global-data-relocs.md`
+- Sprint 797: keep and emit text data targets reached through kind-4 static-local initializers.
+
+## 2026-12-19 — Updated `inline-assembly-roadmap.md`
+- Sprint 798: normalize named inline-asm operands to existing slots 0–9 before emission.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 802: quote literal spellings in macro stringification.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 806: keep the extern initializer probe inside one declaration.
+
+## 2026-12-19 — Updated `ir-and-regalloc.md`
+- Sprint 808: verify scalar lowering for four bundled SSE2 compatibility intrinsics.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 810: use the declarator stack for file-scope pointer-to-array aliases.
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 809: 128-bit div/mod on 32-bit targets via zero_rt address-form helper
+
+## 2026-12-19 — Updated `optimization-passes.md`
+- Sprint 805: reuse proven canonical halfwords for separate destinations on x86-64 O2/O3.
+
+## 2026-12-19 — Updated `optimization-passes.md`
+- Sprint 811: refuse loops with unsupported address stores before vectorization.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 816: retain file-scope function typedef prototypes in indirect calls.
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 819: build the Sprint 739 decimal dereference fixture through ZC_DFP_TEST_CC.
+
+## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
+- Sprint 812: route x86-64 ELF .S compilation through the preprocessor and GNU assembler.
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 820: lz4 1.10.0 pinned x86-64 smoke gate and inlined-param binop width fix
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 821: jansson 2.14 pinned x86-64 smoke gate
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 822: c-ares 1.34.4 pinned x86-64 smoke gate
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 813: RV32 anonymous _Complex double by reference; nested variadic capture accounting.

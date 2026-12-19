@@ -417,7 +417,9 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                     /* Sprint 522: a whole-complex initializer (complex
                      * or scalar) consumes both leaves; see OKF. */
-                    if (tgt.val_type.is_complex && tgt.local_leaf == 0) { off = tgt.abs_off; sz = 8; adv = 2; }
+                    /* Sprint 753: stamp the complex object's own size
+                     * (4 for _Complex _Float16), not a hardcoded 8. */
+                    if (tgt.val_type.is_complex && tgt.local_leaf == 0) { off = tgt.abs_off; sz = tgt.val_type.size; adv = 2; }
                     if (sz > 8) sz = 8; if (sz == 0) sz = 4;
                     /* Sprint 450: the stamped access width must cover
                      * the whole field within its container - a packed
@@ -658,7 +660,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
              * double cannot hold the value, so intern the binary128
              * pattern the lexer computed into the token. */
             if (((tok->int_suffix & 32) && !(tok->int_suffix & 1)) ||
-                (tok->int_suffix & 128)) {
+                (tok->int_suffix & 128) || (tok->int_suffix & 2)) {
                 uint64_t qlo = tok->quad_lo, qhi = tok->quad_hi;
                 {
                     uint32_t found = 0;
@@ -869,7 +871,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 return va_start_ref;
             }
 
-            ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, tok->str_val);
+            ZeroCCEnumConst *ec = zero_cc_find_local(c, tok->str_val) ? NULL : zero_cc_find_enum_const(c, tok->str_val);
             if (ec) {
                 ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
                 ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);

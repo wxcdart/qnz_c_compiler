@@ -803,7 +803,7 @@ int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr
 int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, int res) {
     const ZeroCCType *t = &c->lowering.inlining.return_type;
     bool fp = (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) && !t->is_half && !t->is_bf16 &&
-              !t->is_float128 && !(t->is_decimal && zc_dec_active(c));
+              !zc_zt_is_quad(c, t) && !(t->is_decimal && zc_dec_active(c));
     if (fp && res != TEMP_NONE && !c->expr.is_float)
         return zc_emit_int_to_double_node(c, arena, expr, res, t->tag == TYPE_FLOAT);
     if (!fp && res != TEMP_NONE && c->expr.is_float &&

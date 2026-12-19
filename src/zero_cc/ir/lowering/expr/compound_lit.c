@@ -20,6 +20,9 @@ static bool zc_type_offset_is_complex(const ZeroCCType *t, size_t off) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
                 if (m->is_complex) return true;
+                /* Typedef'd complex member: is_complex on m->base. */
+                if (m->base && m->base->is_complex && m->tag != TYPE_ARRAY &&
+                    m->tag != TYPE_PTR) return true;
                 if (m->tag == TYPE_ARRAY && m->base)
                     return zc_type_offset_is_complex(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
                 if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
@@ -43,11 +46,44 @@ static size_t zc_type_offset_complex_esz(const ZeroCCType *t, size_t off) {
         for (size_t i = 0; i < t->member_count; i++) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
-                if (m->is_complex) return m->base ? m->base->size : (m->size ? m->size / 2 : 8);
+                if (m->is_complex) return m->size ? m->size / 2 : 8;
+                if (m->base && m->base->is_complex && m->tag != TYPE_ARRAY &&
+                    m->tag != TYPE_PTR)
+                    return m->base->base ? m->base->base->size : (m->size ? m->size / 2 : 8);
                 if (m->tag == TYPE_ARRAY && m->base)
                     return zc_type_offset_complex_esz(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
                 if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
                     return zc_type_offset_complex_esz(m->base, off - m->offset);
+                return 0;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Sprint 753: half kind (1=_Float16, 2=__bf16) of the _Complex leaf
+ * at `off`, or 0. Keyword member carries is_half on the member;
+ * typedef'd member on m->base / its element. */
+static int zc_type_offset_complex_half(const ZeroCCType *t, size_t off) {
+    if (!t) return 0;
+    if (t->is_complex) return zc_cx_elem_half_zt(t->base);
+    if (t->tag == TYPE_ARRAY && t->base) {
+        size_t el_sz = t->base->size ? t->base->size : 4;
+        return zc_type_offset_complex_half(t->base, el_sz ? (off % el_sz) : 0);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (off >= m->offset && off < m->offset + m->size) {
+                if (m->is_complex)
+                    return m->is_half ? 1 : (m->is_bf16 ? 2 : 0);
+                if (m->base && m->base->is_complex && m->tag != TYPE_ARRAY &&
+                    m->tag != TYPE_PTR)
+                    return zc_cx_elem_half_zt(m->base->base);
+                if (m->tag == TYPE_ARRAY && m->base)
+                    return zc_type_offset_complex_half(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
+                    return zc_type_offset_complex_half(m->base, off - m->offset);
                 return 0;
             }
         }
@@ -435,7 +471,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     continue;
                 }
                 if (zc_f128_active(c) &&
-                    zc_type_offset_is_float128(&sym->type, abs_off)) {
+                    zc_type_offset_is_float128(c, &sym->type, abs_off)) {
                     /* __float128 element (quad model): the ABS size
                      * code caps at 8, so a quad member arrives here
                      * as an 8-byte "double" element; convert the
@@ -490,6 +526,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     bool elem_cx = elem_ti_cx && elem_ti_cx->kind == TYPE_KIND_COMPLEX;
                     bool leaf_cx = zc_type_offset_is_complex(&sym->type, abs_off);
                     if (leaf_cx) {
+                        int dst_half = zc_type_offset_complex_half(&sym->type, abs_off);
+                        if (dst_half) abs_is_float = true;
                         size_t dst_esz = zc_type_offset_complex_esz(&sym->type, abs_off);
                         if (dst_esz == 0) dst_esz = abs_sz / 2;
                         if (dst_esz == 0) dst_esz = 8;
@@ -497,18 +535,14 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         if (elem_cx) {
                             const TypeInfo *el = elem_ti_cx->details.array.base;
                             size_t src_esz = el ? type_size(el) : 8;
-                            bool src_fp = el ? type_is_floating(el) : true;
+                            int src_half = zc_cx_elem_half_ti(el);
+                            bool src_fp = el ? zc_cx_elem_fp_ti(el) : true;
                             rh = zc_alloc_temp(c); li = zc_alloc_temp(c);
                             int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)src_esz);
                             int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, val_temp, o2);
                             if (src_fp) {
-                                if (src_esz == 4) {
-                                    ir_emit_vloadss(c, rh, (uint32_t)val_temp);
-                                    ir_emit_vloadss(c, li, (uint32_t)a2);
-                                } else {
-                                    ir_emit_vloadsd(c, rh, (uint32_t)val_temp);
-                                    ir_emit_vloadsd(c, li, (uint32_t)a2);
-                                }
+                                rh = zc_cx_load_fp_part(c, val_temp, src_esz, src_half);
+                                li = zc_cx_load_fp_part(c, a2, src_esz, src_half);
                             } else {
                                 if (src_esz == 1) { ir_emit_load_byte(c, rh, val_temp); ir_emit_load_byte(c, li, a2); }
                                 else if (src_esz == 2) { ir_emit_load_16(c, rh, val_temp); ir_emit_load_16(c, li, a2); }
@@ -566,13 +600,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)dst_esz);
                         int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, dst_addr, o2);
                         if (abs_is_float) {
-                            if (dst_esz == 4) {
-                                ir_emit_vstoress(c, (uint32_t)dst_addr, (uint32_t)rh);
-                                ir_emit_vstoress(c, (uint32_t)a2, (uint32_t)li);
-                            } else {
-                                ir_emit_vstoresd(c, (uint32_t)dst_addr, (uint32_t)rh);
-                                ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)li);
-                            }
+                            zc_cx_store_fp_part(c, dst_addr, rh, dst_esz, dst_half);
+                            zc_cx_store_fp_part(c, a2, li, dst_esz, dst_half);
                         } else {
                             if (dst_esz == 1) { ir_emit_store_byte(c, rh, dst_addr); ir_emit_store_byte(c, li, a2); }
                             else if (dst_esz == 2) { ir_emit_store_16(c, rh, dst_addr); ir_emit_store_16(c, li, a2); }
@@ -753,7 +782,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             if (elem_size == 2 && zc_type_offset_is_bf16(&sym->type, elem_offset))
                 val_temp = zc_bf16_init_bits(c, val_temp);
             bool elem_is_f128 = elem_size == 16 && zc_f128_active(c) &&
-                                zc_type_offset_is_float128(&sym->type, elem_offset);
+                                zc_type_offset_is_float128(c, &sym->type, elem_offset);
             int elem_dec_w = zc_dec_active(c)
                 ? zc_type_offset_decimal_width(&sym->type, elem_offset) : 0;
             bool elem_is_d128 = elem_dec_w == 128;

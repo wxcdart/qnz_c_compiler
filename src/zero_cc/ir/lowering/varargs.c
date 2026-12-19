@@ -15,17 +15,13 @@
 int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* va_start(ap, last) - initialize the ABI-correct va_list.
          *
-         * The callee prologue spilled ALL argument registers into a
-         * 16-slot save area above the locals (see the variadic spill in
-         * zero_cc_lower_ast): slots 0..5 = integer arg regs in order,
-         * slots 6..13 = FP arg regs in order. Named parameters consume
-         * the streams in order, so the streams start just past the
-         * named count. Once a stream is exhausted (ptr == end) reads
-         * continue from ovf - the shared stack-overflow area (the
-         * caller's stack args, in argument order).
+         * The callee prologue spilled ALL argument registers into a 16-slot save area above the locals
+         * (see the variadic spill in zero_cc_lower_ast): slots 0..5 = integer arg regs in order, slots
+         * 6..13 = FP arg regs in order. Named parameters consume the streams in order, so the streams
+         * start just past the named count. Once a stream is exhausted (ptr == end) reads continue from ovf
+         * - the shared stack-overflow area (the caller's stack args, in argument order).
          *
-         * va_list layout (5 x 8-byte pointers):
-         *   +0 gp, +8 gp_end, +16 fp, +24 fp_end, +32 ovf. */
+         * va_list layout (5 x 8-byte pointers): +0 gp, +8 gp_end, +16 fp, +24 fp_end, +32 ovf. */
         int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
         ZeroCCFunction *fn = zero_cc_get_current_fn(c);
 
@@ -40,18 +36,16 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
             int slot_sz = zc_target_traits(c)->is_32bit ? 4 : 8;
             int32_t save_base = top_local + slot_sz;
 
-            /* Named params consume the GP/FP streams in order (mirror
-             * the prologue's param-save loop, incl. the hidden sret
-             * pointer and multi-chunk struct params). */
+            /* Named params consume the GP/FP streams in order (mirror the prologue's param-save loop,
+             * incl. the hidden sret pointer and multi-chunk struct params). */
             int gp_regs = BE(c)->conv->int_arg_reg_count;
             int fp_regs = BE(c)->conv->fp_arg_reg_count;
             int gp_idx = (zero_cc_abi_type_uses_sret(c, &fn->return_type) && zc_target_traits(c)->sret_consumes_arg0) ? 1 : 0;
             int fp_idx = 0;
             int stack_named = 0;  /* stack-passed named params (ovf base) */
-            /* Sprint 585: mirror the caller's plain AAPCS-VFP placement
-             * so named arguments in s8..s15 do not push the overflow
-             * base, and stacked plain arguments count their real word
-             * slots (float 1, double an aligned pair). */
+            /* Sprint 585: mirror the caller's plain AAPCS-VFP placement so named arguments in s8..s15 do
+             * not push the overflow base, and stacked plain arguments count their real word slots (float
+             * 1, double an aligned pair). */
             uint32_t a32_used = 0;
             bool a32_plain = c->tgt.isa == ISA_AARCH32 && !fn->is_nested;
             for (size_t p = 0; p < fn->param_count && p < c->loc.count; p++) {
@@ -65,31 +59,35 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     a32_plain = false;
                 bool pfp = (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE) ||
                            (!fn->is_ms_abi && !c->is_win64_abi && zc_half_fp_abi(c, &ps->type));
-                /* (the zc_half_fp_abi term: a named _Float16 parameter
-                 * consumes an SSE register slot under the x86-64 gcc
-                 * ABI, so the FP stream starts past it - matching the
-                 * prologue's param-save loop.) */
+                /* (the zc_half_fp_abi term: a named _Float16 parameter consumes an SSE register slot under
+                 * the x86-64 gcc ABI, so the FP stream starts past it - matching the prologue's param-save
+                 * loop.) */
                 if (c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
                     zc_a32_base_fp_scalar(&ps->type)) pfp = false; /* use core-word accounting */
-                /* Aggregates above the reference threshold take ONE
-                 * hidden-pointer slot (psABI; 9-16B on the 32-bit
-                 * targets, >16B elsewhere), not one slot per chunk. */
+                /* Aggregates above the reference threshold take ONE hidden-pointer slot (psABI; 9-16B on
+                 * the 32-bit targets, >16B elsewhere), not one slot per chunk. */
                 bool phidden = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                                ps->type.size > zero_cc_abi_agg_ref_threshold(c, false);
                 bool pmulti = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) && ps->type.size > 8 && !phidden;
-                /* Sprint 451: a 5-8B struct/union param on a 32-bit
-                 * target is two word slots with no even-pair alignment
-                 * (mirrors the caller and the prologue param-save loop;
-                 * the 8-byte scalar alignment below does not apply). */
+                /* Sprint 451: a 5-8B struct/union param on a 32-bit target is two word slots with no even-
+                 * pair alignment (mirrors the caller and the prologue param-save loop; the 8-byte scalar
+                 * alignment below does not apply). */
                 bool pword2 = zc_target_traits(c)->is_32bit &&
                               (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                               ps->type.size > 4 && ps->type.size <= 8;
-                if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
+                bool cap_byref = fn->is_nested && p < fn->nested_captured_count &&
+                                 fn->nested_capture_byref && fn->nested_capture_byref[p];
+                bool goto_pair = fn->is_nested && p >= fn->nested_captured_count &&
+                                 p < fn->nested_captured_count + 2 * (size_t)fn->goto_pair_count;
+                if (cap_byref || goto_pair) {
+                    /* Sprint 813: hidden nested params ride one GP word each,
+                     * whatever the captured object's type. */
+                    if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                } else if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
                     ps->type.is_long_double &&
                     !zero_cc_type_is_complex(&ps->type)) {
-                    /* Sprint 524: named LD variadic param is a 16B
-                     * SysV stack slot; overflow base skips it (with
-                     * its alignment pad). */
+                    /* Sprint 524: named LD variadic param is a 16B SysV stack slot; overflow base skips it
+                     * (with its alignment pad). */
                     if (stack_named & 1) stack_named++;
                     stack_named += 2;
                 } else if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
@@ -102,15 +100,11 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                            (ps->type.base->tag == TYPE_FLOAT ||
                             ps->type.base->tag == TYPE_DOUBLE ||
                             ps->type.base->is_long_double)) {
-                    /* Sprint 732: 32-bit named FP-complex accounting.
-                     * AArch32 _Complex float rides two core words in a
-                     * variadic signature; _Complex double/long double
-                     * stay in the VFP stream (no GP/stack consumption
-                     * before the register window). RV32 halves ride fa
-                     * registers first, then the GP/stack word stream
-                     * like scalar float/double overflow, so a named
-                     * _Complex double past fa7 pushes the overflow
-                     * base. */
+                    /* Sprint 732: 32-bit named FP-complex accounting. AArch32 _Complex float rides two
+                     * core words in a variadic signature; _Complex double/long double stay in the VFP
+                     * stream (no GP/stack consumption before the register window). RV32 halves ride fa
+                     * registers first, then the GP/stack word stream like scalar float/double overflow, so
+                     * a named _Complex double past fa7 pushes the overflow base. */
                     if (c->tgt.isa == ISA_AARCH32) {
                         if (ps->type.base->size == 4) {
                             for (int w = 0; w < 2; w++) {
@@ -124,11 +118,9 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                             }
                         }
                     } else {
-                        /* RV32 complex halves past the fa window ride
-                         * the caller stack directly (an aligned word
-                         * pair per double/long double half in
-                         * lower_call_arg_complex), unlike scalar
-                         * float/double overflow which takes GP words. */
+                        /* RV32 complex halves past the fa window ride the caller stack directly (an
+                         * aligned word pair per double/long double half in lower_call_arg_complex), unlike
+                         * scalar float/double overflow which takes GP words. */
                         for (int half = 0; half < 2; half++) {
                             if (fp_idx < fp_regs) { fp_idx++; continue; }
                             if (ps->type.base->size == 4) {
@@ -142,17 +134,12 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else if (!zc_target_traits(c)->is_32bit &&
                            zero_cc_type_is_complex(&ps->type) && ps->type.base) {
-                    /* Sprint 729: a named _Complex parameter consumes its
-                     * real stream slots, mirroring the caller marshal
-                     * (lower_call_arg_complex): floating complex rides
-                     * one FP slot per half (one total for _Complex float
-                     * in a single FP register), integer complex rides
-                     * one GP slot per 8 bytes. Counting one GP slot
-                     * left va_start one slot early for _Complex
-                     * double/long double and _Complex long long, so the
-                     * first variadic read returned the named value's
-                     * second half. x86-64 _Complex long double is the
-                     * stack case above. */
+                    /* Sprint 729: a named _Complex parameter consumes its real stream slots, mirroring the
+                     * caller marshal (lower_call_arg_complex): floating complex rides one FP slot per half
+                     * (one total for _Complex float in a single FP register), integer complex rides one GP
+                     * slot per 8 bytes. Counting one GP slot left va_start one slot early for _Complex
+                     * double/long double and _Complex long long, so the first variadic read returned the
+                     * named value's second half. x86-64 _Complex long double is the stack case above. */
                     const ZeroCCType *el = ps->type.base;
                     bool el_fp = el->tag == TYPE_FLOAT || el->tag == TYPE_DOUBLE ||
                                  el->is_long_double;
@@ -170,13 +157,11 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else if (phidden) {
                     if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
-                        /* Sprint 158 (System V): a >16B named struct
-                         * param is a MEMORY argument - it consumes NO
-                         * register and occupies ceil(size/8) caller-stack
-                         * slots, so the overflow base must skip all of
-                         * them (c-torture execute/va-arg-4: f(big, s, ...) -
-                         * counting the old hidden-pointer slot made
-                         * va_start skip the first variadic register). */
+                        /* Sprint 158 (System V): a >16B named struct param is a MEMORY argument - it
+                         * consumes NO register and occupies ceil(size/8) caller-stack slots, so the
+                         * overflow base must skip all of them (c-torture execute/va-arg-4: f(big, s, ...)
+                         * - counting the old hidden-pointer slot made va_start skip the first variadic
+                         * register). */
                         stack_named += (int)((ps->type.size + 7) / 8);
                     } else {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
@@ -184,10 +169,9 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 } else if (pmulti) {
                     int chunks = (int)((ps->type.size + 7) / 8);
                     for (int ch = 0; ch < chunks; ch++) {
-                        /* Sprint 158 (x86-64): per-unit class merge - a
-                         * 9-16B unit holding an FP member rides the SSE
-                         * stream, the rest ride the GPR stream (mirrors
-                         * the prologue param-save loop). */
+                        /* Sprint 158 (x86-64): per-unit class merge - a 9-16B unit holding an FP member
+                         * rides the SSE stream, the rest ride the GPR stream (mirrors the prologue param-
+                         * save loop). */
                         bool unit_fp = zc_abi_struct_unit_is_fp(c, &ps->type, ch);
                         if (unit_fp) { if (fp_idx < fp_regs) fp_idx++; else stack_named++; }
                         else { if (gp_idx < gp_regs) gp_idx++; else stack_named++; }
@@ -198,16 +182,12 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else if (!fn->is_nested && zero_cc_type_is_vector(&ps->type) &&
                            ps->type.size == 16) {
-                    /* Sprint 717: a named 16-byte vector parameter is
-                     * not one GP slot. On x86-64 SysV it rides one XMM
-                     * register (or a 16-byte-aligned two-slot stack
-                     * object past the register window); on AArch64 /
-                     * RISC-V64 it rides the same two GP chunks as a
-                     * 16-byte struct (mirrors the caller and the
-                     * prologue param-save loop). The 32-bit targets
-                     * pass it by hidden pointer: one GP slot. Counting
-                     * one GP slot everywhere left va_start pointing at
-                     * the named vector's second chunk / first XMM slot. */
+                    /* Sprint 717: a named 16-byte vector parameter is not one GP slot. On x86-64 SysV it
+                     * rides one XMM register (or a 16-byte-aligned two-slot stack object past the register
+                     * window); on AArch64 / RISC-V64 it rides the same two GP chunks as a 16-byte struct
+                     * (mirrors the caller and the prologue param-save loop). The 32-bit targets pass it by
+                     * hidden pointer: one GP slot. Counting one GP slot everywhere left va_start pointing
+                     * at the named vector's second chunk / first XMM slot. */
                     if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !fn->is_ms_abi) {
                         if (fp_idx < fp_regs) {
                             fp_idx++;
@@ -271,13 +251,25 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else {
                     if (zc_target_traits(c)->is_32bit && ps->type.size == 8) {
-                        if (gp_idx & 1) gp_idx++;
-                        if (gp_idx + 2 <= gp_regs) {
-                            gp_idx += 2;
+                        if (c->tgt.isa == ISA_RISCV32) {
+                            /* Sprint 764: named riscv32 long long packs
+                             * (no even rule) and may split a7/stack. */
+                            for (int w = 0; w < 2; w++) {
+                                if (gp_idx < gp_regs) gp_idx++;
+                                else {
+                                    if (w == 0 && (stack_named & 1)) stack_named++;
+                                    stack_named++;
+                                }
+                            }
                         } else {
-                            gp_idx = gp_regs;
-                            if (stack_named & 1) stack_named++;
-                            stack_named += 2;
+                            if (gp_idx & 1) gp_idx++;
+                            if (gp_idx + 2 <= gp_regs) {
+                                gp_idx += 2;
+                            } else {
+                                gp_idx = gp_regs;
+                                if (stack_named & 1) stack_named++;
+                                stack_named += 2;
+                            }
                         }
                     } else {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
@@ -554,7 +546,22 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         c->loc.stack_frame += (int32_t)(csz32 > 16 ? csz32 : 16);
                         int obj = zc_alloc_temp(c);
                         ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
-                        if (el_fp) {
+                        if (el_fp && el_sz >= 8 && zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
+                            /* Sprint 813: anonymous _Complex double arrives by
+                             * reference: one GP word pointing at the caller copy. */
+                            int ptr = zc_alloc_temp(c);
+                            zc_va32_read_word(c, ap_addr, addr_gp_end, addr_ovf, ptr);
+                            for (size_t w = 0; w < csz32 / 4; w++) {
+                                int src = ptr, dst = obj;
+                                if (w > 0) {
+                                    int wo = zc_alloc_temp(c); ir_emit_mov_imm(c, wo, (int)(4 * w));
+                                    src = zc_alloc_temp(c); ir_emit_add(c, src, ptr, wo);
+                                    dst = zc_alloc_temp(c); ir_emit_add(c, dst, obj, wo);
+                                }
+                                int wv = zc_alloc_temp(c);
+                                ir_emit_load_32(c, (uint32_t)wv, (uint32_t)src); ir_emit_store_32(c, wv, dst);
+                            }
+                        } else if (el_fp) {
                             for (int half = 0; half < 2; half++) {
                                 if (el_sz == 4) {
                                     /* _Complex float: one 4-byte word
@@ -803,7 +810,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * below (one FP stream slot per register; the overflow area is
          * 16-byte aligned). The result is the ADDRESS of the value,
          * which is exactly the address form quad consumers expect. */
-        if (t_t && (t_t->is_float128 || (t_t->is_decimal && t_t->dec_width == 128)) &&
+        if (t_t && (zc_ti_is_quad(c, t_t) || (t_t->is_decimal && t_t->dec_width == 128)) &&
             zc_f128_active(c) &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
             !(c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
@@ -976,7 +983,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 size_t struct_sz = (t_t && (t_t->kind == TYPE_KIND_STRUCT ||
                                             t_t->kind == TYPE_KIND_UNION))
                                        ? type_size(t_t) : 0;
-                if (struct_sz > 8) {
+                /* Sprint 765: __int128 rides the same hidden-pointer
+                 * word as a >8B aggregate; the result is the object
+                 * address (address-form). */
+                bool is_i128_va = t_t && t_t->kind == TYPE_KIND_INT128;
+                if (struct_sz > 8 || is_i128_va) {
                     zc_va32_read_word(c, addr_gp, addr_gp_end, addr_ovf, result_temp);
                 } else if (struct_sz > 4) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
@@ -1124,6 +1135,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             }
             c->expr.is_float = is_fp ? 1 : 0;
             c->expr.is_64 = (is_8byte && !is_fp && !is_vec8) ? 1 : 0;
+            c->expr.is_128 = (t_t && t_t->kind == TYPE_KIND_INT128) ? 1 : 0;
             return result_temp;
         }
         /* x86-64 System V / AAPCS64: va_arg(ap, _Float16) reads the FP
@@ -1189,7 +1201,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 struct_ld_mem = lst && lst->tag == TYPE_STRUCT && zc_type_has_ld_member(lst);
             }
             bool is_struct_hidden = (!is_fp && (struct_sz > 16 || struct_ld_mem));
-            bool is_struct2 = (!is_fp && struct_sz > 8 && struct_sz <= 16 && !struct_ld_mem);
+            /* Sprint 765: va_arg(ap, __int128) on 64-bit targets is
+             * two GP chunks like a 16-byte struct; the generic path
+             * read only the low chunk. */
+            bool is_i128_va64 = t_t && t_t->kind == TYPE_KIND_INT128;
+            bool is_struct2 = (!is_fp && struct_sz > 8 && struct_sz <= 16 && !struct_ld_mem) ||
+                              is_i128_va64;
             if (is_struct_hidden) {
                 if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* Sprint 158 (System V): a >16B variadic struct
@@ -1276,6 +1293,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_store_64(c, ho2, addr_ovf_field);
                 ir_emit_label(c, ha_lbl);
             } else if (is_struct2) {
+                int i128_hi_temp = TEMP_NONE;
                 /* 16B (or 9-16B) struct va_arg: two 8-byte chunks, but
                  * each chunk needs its OWN GP-exhaustion check - the
                  * chunks can straddle the register-stack boundary (the
@@ -1307,7 +1325,9 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     uint16_t o_lbl = c->ir.next_label++;
                     uint16_t a_lbl = c->ir.next_label++;
                     ir_emit_je(c, (uint32_t)cd, o_lbl);
-                    int dst = (ch == 0) ? result_temp : VREG_2;
+                    int dst = (ch == 0) ? result_temp
+                                : (is_i128_va64 ? zc_alloc_temp(c) : VREG_2);
+                    if (is_i128_va64 && ch == 1) i128_hi_temp = dst;
                     ir_emit_deref(c, dst, cp);
                     int n8 = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, n8, -8);
@@ -1325,6 +1345,13 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_add(c, co2, co, p8);
                     ir_emit_store_64(c, co2, addr_ovf_field);
                     ir_emit_label(c, a_lbl);
+                }
+                if (is_i128_va64 && i128_hi_temp != TEMP_NONE) {
+                    /* Consumer expects a GPR128 pair temp, not the
+                     * struct convention (chunk1 in VREG_2). */
+                    int pair = zc_alloc_temp(c);
+                    ir_emit_mk128(c, pair, result_temp, i128_hi_temp);
+                    result_temp = pair;
                 }
             } else {
             int t_ptr = zc_alloc_temp(c);
@@ -1432,6 +1459,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             /* _Decimal32's result is a BID pattern in an integer temp,
              * not an FP value (its kind is FLOAT, so is_fp is set). */
             c->expr.is_float = is_fp && !is_dec32_va;
+            c->expr.is_128 = (t_t && t_t->kind == TYPE_KIND_INT128) ? 1 : 0;
+            c->expr.is_64 = 0;
         } else {
             /* No identifiable va_list - legacy single-pointer
              * behaviour (dereference and bump) as a fallback. */
@@ -1444,4 +1473,23 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             c->expr.is_float = is_fp;
         }
         return result_temp;
+}
+
+bool zc_is_libc_va_list_fn(const char *name) {
+    if (!name) return false;
+    static const char *const fns[] = {
+        "vprintf", "vfprintf", "vsprintf", "vsnprintf", "vdprintf", "vasprintf",
+        "vscanf", "vfscanf", "vsscanf",
+        "vwprintf", "vfwprintf", "vswprintf",
+        "vwscanf", "vfwscanf", "vswscanf",
+        "vsyslog", "verr", "verrx", "vwarn", "vwarnx", "verrc", "vwarnc",
+        "__vprintf_chk", "__vfprintf_chk", "__vsprintf_chk", "__vsnprintf_chk",
+        "__vdprintf_chk", "__vasprintf_chk", "__vsyslog_chk",
+        "__isoc99_vscanf", "__isoc99_vfscanf", "__isoc99_vsscanf",
+        "__isoc99_vwscanf", "__isoc99_vfwscanf", "__isoc99_vswscanf",
+    };
+    for (size_t i = 0; i < sizeof(fns) / sizeof(fns[0]); i++) {
+        if (strcmp(name, fns[i]) == 0) return true;
+    }
+    return false;
 }

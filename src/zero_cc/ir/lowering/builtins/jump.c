@@ -279,9 +279,10 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             }
             size_t esz = el_ti ? type_size(el_ti) : (el_zt ? el_zt->size : 8);
             if (esz == 0) esz = 8;
-            bool is_elem_fp = el_ti ? type_is_floating(el_ti) :
-                              (el_zt ? (el_zt->tag == TYPE_FLOAT || el_zt->tag == TYPE_DOUBLE) : true);
-            if (is_elem_fp && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
+            int elem_half = el_ti ? zc_cx_elem_half_ti(el_ti) : zc_cx_elem_half_zt(el_zt);
+            bool is_elem_fp = el_ti ? zc_cx_elem_fp_ti(el_ti) :
+                              (el_zt ? zc_cx_elem_fp_zt(el_zt) : true);
+            if (is_elem_fp && elem_half == 0 && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
             int addr = lower_expr(c, arena, node->right);
             int res = zc_alloc_temp(c);
             int la = addr;
@@ -293,9 +294,13 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             }
             c->expr.is_64 = 0;
             if (is_elem_fp) {
-                if (esz == 4) ir_emit_vloadss(c, res, (uint32_t)la);
-                else ir_emit_vloadsd(c, res, (uint32_t)la);
-                c->expr.is_float = 1;
+                res = zc_cx_load_fp_part(c, la, esz, elem_half);
+                if (zc_long_double_is_binary128(c) && esz == 16) {
+                    res = zc_emit_f128_from_double(c, res);
+                    c->expr.is_float = 0;
+                } else {
+                    c->expr.is_float = 1;
+                }
             } else {
                 bool is_u = el_ti ? type_is_unsigned(el_ti) :
                             (el_zt ? zero_cc_type_is_unsigned(el_zt) : false);

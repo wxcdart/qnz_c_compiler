@@ -47,6 +47,7 @@ void __zc_pgo_dump(void);
 #include "zero_cc/driver/driver_sysroot.h"
 #include "zero_cc/driver/driver_asm.h"
 #include "zero_cc/driver/link_pipeline.h"
+#include "zero_cc/driver/driver_asm_input.h"
 #include "zero_cc/dwarf/dwarf.h"
 
 
@@ -106,7 +107,7 @@ char *read_file(const char *path) {
 /* Run the preprocessor with the CLI-provided -I include dirs and -D
  * defines (Sprint 41).  Both are optional; with neither present this
  * is exactly the old `zero_cc_preprocess(source, NULL)` behavior.
- * Also handles dependency generation for -MMD/-MF/-MT (Toolchain T0). */
+ * Also handles dependency generation for -MD/-MMD/-MF/-MT (Toolchain T0). */
 char *preprocess_with_options(const char *source, const CompileOptions *opts,
                                      const char *main_file, const char *dep_target) {
     ZeroCCIncludeDirs inc_dirs;
@@ -114,10 +115,16 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     memset(&inc_dirs, 0, sizeof(inc_dirs));
     for (int d = 0; d < opts->include_count; d++) {
         if (inc_dirs.count < ZERO_CC_MAX_INCLUDE_PATHS) {
+            inc_dirs.system[inc_dirs.count] = opts->include_is_system[d];
             inc_dirs.paths[inc_dirs.count++] = opts->include_dirs[d];
         }
     }
     memset(&defines, 0, sizeof(defines));
+    if (main_file && zc_is_asm_cpp_input(main_file)) {
+        defines.defs[defines.count].name = strdup("__ASSEMBLER__");
+        defines.defs[defines.count].value = strdup("1");
+        defines.undef[defines.count++] = 0;
+    }
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     if (target_isa == ISA_AARCH64) {
@@ -131,6 +138,14 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
 
         defines.defs[defines.count].name = strdup("__LP64__");
         defines.defs[defines.count].value = strdup("1");
+        defines.undef[defines.count++] = 0;
+
+        /* AAPCS64 (Linux): long double is IEEE binary128 (16 bytes). */
+        defines.defs[defines.count].name = strdup("__SIZEOF_LONG_DOUBLE__");
+        defines.defs[defines.count].value = strdup("16");
+        defines.undef[defines.count++] = 0;
+        defines.defs[defines.count].name = strdup("__LDBL_MANT_DIG__");
+        defines.defs[defines.count].value = strdup("113");
         defines.undef[defines.count++] = 0;
     } else if (target_isa == ISA_AARCH32) {
         add_ilp32_defines(&defines);
@@ -326,10 +341,10 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     }
     char default_target_buf[512];
     if (!final_dep_target || !final_dep_target[0]) {
-        const char *ref = opts->output_file;
+        const char *ref = opts->dep_source_target ? NULL : opts->output_file;
         if (ref) {
             const char *slash = strrchr(ref, '/');
-            final_dep_target = slash ? slash + 1 : ref;
+            final_dep_target = slash && opts->gen_deps != ZC_DEPS_ALL ? slash + 1 : ref;
         } else if (main_file) {
             const char *slash = strrchr(main_file, '/');
             const char *base = slash ? slash + 1 : main_file;
@@ -383,14 +398,14 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         opts->std_dialect == ZC_STD_C23 || opts->std_dialect == ZC_STD_GNU23 ? "202311L" :
         /* ZC_STD_C11/ZC_STD_GNU11/ZC_STD_C17/ZC_STD_GNU17 */
         "201112L";
-    char *out = zero_cc_preprocess_ext3(source, &inc_dirs, &defines,
+    char *out = zero_cc_preprocess_ext4(source, &inc_dirs, &defines,
                                         main_file, include_err, sizeof(include_err),
                                         final_dep_target, final_dep_file, opts->gen_deps,
                                         opts->emit_phony,
                                         opts->force_include_count > 0 ? (const char **)opts->force_includes : NULL,
                                         opts->force_include_count,
                                         std_version,
-                                        opts->emit_preproc);
+                                        opts->emit_preproc, opts->dump_macros);
     if (!out && include_err[0]) {
         fprintf(stderr, "%s\n", include_err);
     }
@@ -751,6 +766,9 @@ static inline void resolve_data_reloc_loc(ZeroCCCompiler *comp,
     *out_sec_offset = patch_offset;
 }
 
+static const char *derive_default_output(const char *input, const char *output,
+                                         const char *ext, char *buf, size_t cap);
+
 static int compile_object(CompileOptions *opts) {
     if (opts->output_file && opts->input_count > 1) {
         fprintf(stderr, "zerocc: error: cannot specify -o with -c/-S and multiple input files\n");
@@ -760,8 +778,23 @@ static int compile_object(CompileOptions *opts) {
      * input does not stop the rest (matching gcc's batch behavior). */
     int rc = 0;
     for (int i = 0; i < opts->input_count; i++) {
-        int r = compile_object_single(opts, opts->input_files[i],
-                                      opts->output_file);
+        const char *input = opts->input_files[i];
+        int r;
+        if (opts->emit_object && zc_is_asm_cpp_input(input)) {
+            char output_buf[512];
+            const char *base = strrchr(input, '/');
+            base = base ? base + 1 : input;
+            const char *output = derive_default_output(base, opts->output_file, ".o",
+                                                       output_buf, sizeof(output_buf));
+            const char *dep_target = opts->dep_target;
+            if (!dep_target && !opts->dep_source_target) {
+                const char *slash = strrchr(output, '/');
+                dep_target = slash && opts->gen_deps != ZC_DEPS_ALL ? slash + 1 : output;
+            }
+            r = zc_assemble_cpp_input(opts, input, output, dep_target);
+        } else {
+            r = compile_object_single(opts, input, opts->output_file);
+        }
         if (r != 0) rc = r;
     }
     return rc;
@@ -802,17 +835,17 @@ int compile_object_single(CompileOptions *opts, const char *input,
                opts->target_arch ? opts->target_arch : "x86-64");
     }
 
-    /* Determine dep_target for -MMD/-MF/-MT: defaults to the output
-     * basename, ".s" under -S (matching gcc's default target). */
+    /* Preserve the output path for -MD; keep the historical basename for
+     * the other dependency modes. Both use ".s" under -S. */
     const char *dep_target = opts->dep_target;
-    if (!dep_target) {
+    if (!dep_target && !opts->dep_source_target) {
         static char dep_target_buf[512];
         const char *ref = derive_default_output(input, output,
                                                 opts->emit_asm ? ".s" : ".o",
                                                 dep_target_buf,
                                                 sizeof(dep_target_buf));
         const char *slash = strrchr(ref, '/');
-        dep_target = slash ? slash + 1 : ref;
+        dep_target = slash && opts->gen_deps != ZC_DEPS_ALL ? slash + 1 : ref;
     }
 
     /* Create compiler */
@@ -889,6 +922,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
         return 1;
     }
 
+    comp->opts.lto_requested = opts->lto != 0;
     char *lto_prep_copy = (opts->lto && !opts->emit_asm) ? strdup(prep) : NULL;
 
     /* Tokenize */
@@ -2064,13 +2098,24 @@ int main(int argc, char **argv) {
         }
         char inc[1100];
         snprintf(inc, sizeof inc, "%s/include", opts.sysroot_path);
-        add_include_dir_opt(&opts, inc);
+        add_include_dir_opt(&opts, inc, true);
         zero_cc_cpp_set_no_host_includes(1);
         if (!opts.emit_object && !opts.emit_asm && !opts.emit_preproc && !opts.run_mode)
             opts.zerocc_link = 1;
         if (opts.verbose)
             fprintf(stderr, "zerocc: using sysroot %s\n", opts.sysroot_path);
     }
+
+    /* gcc parity (Sprint 712): a link with no -o defaults to a.out, so
+     * autotools-style configure probes produce an executable instead of
+     * entering JIT mode.  Link mode only: -c/-S derive one output name per
+     * input, -E/--emit-zir write to stdout, and --run/--run-pe/--run-macho
+     * execute in-process; giving those modes a synthetic -o broke the
+     * driver c-multi/s-multi/dep-mmd-default cases (Sprint 762). */
+    if (!opts.output_file && !opts.run_mode && !opts.emit_object &&
+        !opts.emit_asm && !opts.emit_preproc && !opts.emit_zir &&
+        !opts.run_pe && !opts.run_macho)
+        opts.output_file = "a.out";
 
     /* Determine mode: -E -> preprocess only, -c -> object file,
      * -S -> assembly, -o without -c -> executable, else JIT */

@@ -517,7 +517,7 @@ static void pipeline_init(CompileOptions *opts, ZcLinkPipeline *pipe) {
     obj_opts.verbose = 0;  /* Suppress verbose during object generation */
 
     if (opts->gen_deps) {
-        if (!obj_opts.dep_target && opts->output_file) {
+        if (!obj_opts.dep_target && !opts->dep_source_target && opts->output_file) {
             obj_opts.dep_target = opts->output_file;
         }
         if (!obj_opts.dep_file) {

@@ -69,6 +69,32 @@ bool zc_probe_clit_init(ZeroCCCompiler *c, size_t pos,
  * sub-aggregates).  A struct/union member keeps its full type in m->base;
  * an array member's element type in m->base with array_len derived from
  * the stored size. */
+/* Sprint 753: a complex member spelled through a typedef
+ * (`typedef _Complex _Float16 chalf; struct { chalf z; }`) records
+ * is_complex on m->base (the typedef type), not on the member;
+ * brace init must still see two half leaves. The element type is
+ * m->base->base then, else the member tag with its half/bf16 flags
+ * (keyword `_Complex _Float16` member: tag UINT16, is_half set). */
+static bool zc_init_member_is_complex(const ZeroCCStructMember *m) {
+    return m->is_complex ||
+           (m->base && m->base->is_complex && m->tag != TYPE_ARRAY &&
+            m->tag != TYPE_PTR);
+}
+static ZeroCCType zc_init_member_cx_elem(const ZeroCCStructMember *m) {
+    ZeroCCType el;
+    memset(&el, 0, sizeof(el));
+    if (m->base && m->base->is_complex && m->base->base) {
+        el = *m->base->base;
+    } else {
+        el.tag = m->tag;
+        el.is_half = m->is_half;
+        el.is_bf16 = m->is_bf16;
+    }
+    el.size = m->size / 2;
+    el.align = m->align;
+    return el;
+}
+
 ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m) {
     ZeroCCType t;
     memset(&t, 0, sizeof(t));
@@ -103,7 +129,7 @@ bool zc_init_member_leaf_count(const ZeroCCStructMember *m, size_t *out) {
         *out = m->base->array_len ? m->base->array_len : 1;
         return true;
     }
-    if (m->is_complex) {
+    if (zc_init_member_is_complex(m)) {
         /* C99 6.7.9: a complex member initializes from two scalar leaves
          * ({ re, im }); a single scalar sets (value, 0). */
         *out = 2;
@@ -305,7 +331,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     out->scalar_sz = 0;
                     out->local_leaf = local;
                     out->advance = leaves_m;
-                } else if (m->is_complex) {
+                } else if (zc_init_member_is_complex(m)) {
                     /* C99 6.7.9: complex member = two scalar halves.
                      * The value target is the whole member modeled as an
                      * array of two element scalars, so `{ re, im }` iterates
@@ -317,11 +343,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                     out->val_type.align = m->align;
                     out->val_type.array_len = 2;
                     out->val_type.is_complex = true;
-                    ZeroCCType cx_el;
-                    memset(&cx_el, 0, sizeof(cx_el));
-                    cx_el.tag = m->tag;
-                    cx_el.size = m->size / 2;
-                    cx_el.align = m->align;
+                    ZeroCCType cx_el = zc_init_member_cx_elem(m);
                     out->val_type.base = zero_cc_type_alloc_base(&cx_el);
                     out->is_scalar = false;
                     out->scalar_sz = 0;
@@ -587,7 +609,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                         tgt->is_bitfield = tgt->is_scalar && m->is_bitfield;
                         tgt->bit_offset = tgt->is_bitfield ? m->bit_offset : 0;
                         tgt->bit_width = tgt->is_bitfield ? m->bit_width : 0;
-                        if (m->is_complex) {
+                        if (zc_init_member_is_complex(m)) {
                             /* C99 6.7.9: complex member = two scalar halves
                              * (`.a = { re, im }`), same as positional path. */
                             memset(&tgt->val_type, 0, sizeof(tgt->val_type));
@@ -596,11 +618,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                             tgt->val_type.align = m->align;
                             tgt->val_type.array_len = 2;
                             tgt->val_type.is_complex = true;
-                            ZeroCCType cx_el;
-                            memset(&cx_el, 0, sizeof(cx_el));
-                            cx_el.tag = m->tag;
-                            cx_el.size = m->size / 2;
-                            cx_el.align = m->align;
+                            ZeroCCType cx_el = zc_init_member_cx_elem(m);
                             tgt->val_type.base = zero_cc_type_alloc_base(&cx_el);
                             tgt->is_scalar = false;
                             tgt->scalar_sz = 0;
@@ -705,7 +723,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                         tgt->is_bitfield = tgt->is_scalar && m->is_bitfield;
                         tgt->bit_offset = tgt->is_bitfield ? m->bit_offset : 0;
                         tgt->bit_width = tgt->is_bitfield ? m->bit_width : 0;
-                        if (m->is_complex) {
+                        if (zc_init_member_is_complex(m)) {
                             /* C99 6.7.9: complex member = two scalar halves
                              * (`.a = { re, im }`), same as positional path. */
                             memset(&tgt->val_type, 0, sizeof(tgt->val_type));
@@ -714,11 +732,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                             tgt->val_type.align = m->align;
                             tgt->val_type.array_len = 2;
                             tgt->val_type.is_complex = true;
-                            ZeroCCType cx_el;
-                            memset(&cx_el, 0, sizeof(cx_el));
-                            cx_el.tag = m->tag;
-                            cx_el.size = m->size / 2;
-                            cx_el.align = m->align;
+                            ZeroCCType cx_el = zc_init_member_cx_elem(m);
                             tgt->val_type.base = zero_cc_type_alloc_base(&cx_el);
                             tgt->is_scalar = false;
                             tgt->scalar_sz = 0;
@@ -796,7 +810,7 @@ int zc_quad_bits_from_token(const ZeroCCToken *t, uint64_t *lo_out, uint64_t *hi
     if (!t) return 0;
     if (t->type == TK_FLOAT) {
         uint8_t suf = t->int_suffix;
-        if (((suf & 32) && !(suf & 1)) || (suf & 128)) {
+        if (((suf & 32) && !(suf & 1)) || (suf & 128) || (suf & 2)) {
             *lo_out = t->quad_lo;
             *hi_out = t->quad_hi;
         } else {
@@ -926,7 +940,7 @@ static double zc_qv_half_bits_to_double(uint16_t h) {
  * a scalar constant folder cannot produce (pointers, __int128,
  * aggregates). */
 static int zc_qv_cast(const ZeroCCType *t, zc_qval *v) {
-    if (t->is_float128) {
+    if (t->is_float128 || t->is_long_double) {
         uint64_t lo, hi;
         zc_qv_to_quad(v, &lo, &hi);
         v->kind = ZC_QV_QUAD; v->lo = lo; v->hi = hi;
@@ -1120,7 +1134,7 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
         const ZeroCCToken *t = &c->lex.tokens[c->lex.token_pos];
         uint8_t suf = t->int_suffix;
         if (suf & 8) { c->lex.token_pos = save; return 0; } /* imaginary */
-        if (((suf & 32) && !(suf & 1)) || (suf & 128)) {
+        if (((suf & 32) && !(suf & 1)) || (suf & 128) || (zc_long_double_is_binary128(c) && (suf & 2))) {
             v.kind = ZC_QV_QUAD; v.lo = t->quad_lo; v.hi = t->quad_hi;
         } else if ((suf & 1) && !(suf & 64)) {
             v.kind = ZC_QV_FLOAT; v.f = (float)t->float_val;
@@ -1155,7 +1169,7 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
             }
         } else {
             ZeroCCGlobalVar *gv = find_global_var(c, nm);
-            if (gv && gv->type.is_float128 && gv->size >= 16 &&
+            if (gv && zc_zt_is_quad(c, &gv->type) && gv->size >= 16 &&
                 gv->data_offset + 16 <= c->out.data_section.length) {
                 /* Earlier __float128 global: read its emitted bits. */
                 const uint8_t *p = (const uint8_t *)c->out.data_section.data + gv->data_offset;
@@ -1617,7 +1631,7 @@ static int zc_eval_const_dec_primary(ZeroCCCompiler *c, zc_dval *out) {
                     v.dec = zc_df_decode128(bits);
                 }
                 c->lex.token_pos++;
-            } else if (gv && gv->type.is_float128 && gv->size >= 16 &&
+            } else if (gv && zc_zt_is_quad(c, &gv->type) && gv->size >= 16 &&
                        gv->data_offset + 16 <= c->out.data_section.length) {
                 const uint8_t *p = (const uint8_t *)c->out.data_section.data + gv->data_offset;
                 uint64_t lo = 0, hi = 0;
@@ -1900,11 +1914,14 @@ static bool zc_cx_const_expr(ZeroCCCompiler *c, ZcConstComplex *v, int min_prec)
 
 /* Encode both static-duration components to the target data layout.
  * A success consumes one scalar initializer, optionally grouped in braces. */
-bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *dst) {
+bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *dst, size_t dst_cap) {
     size_t save = c->lex.token_pos;
     if (!type->base || c->lex.token_pos >= c->lex.token_count) return false;
     const size_t half = type->base->size;
-    if ((half != 1 && half != 2 && half != 4 && half != 8) || type->size != half * 2) return false;
+    const bool padded_ld = c->tgt.isa == ISA_X86_64 && half == 16 &&
+                           type->base->is_long_double && !zc_zt_is_quad(c, type->base);
+    if ((!padded_ld && half != 1 && half != 2 && half != 4 && half != 8) ||
+        type->size != half * 2 || type->size > dst_cap) return false;
     unsigned braces = 0;
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
         c->lex.token_pos++;
@@ -1937,7 +1954,12 @@ bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *
     zc_qval parts[2] = {v.re, two_parts ? imag.re : v.im};
     for (size_t i = 0; i < 2; i++) {
         uint64_t bits;
-        if (parts[i].kind == ZC_QV_FLOAT) {
+        if (padded_ld) {
+            /* The constant folder may now represent long double as quad;
+             * this x86-64 storage path still writes the double model. */
+            double payload = zc_qv_to_double(&parts[i]);
+            memcpy(&bits, &payload, sizeof(bits));
+        } else if (parts[i].kind == ZC_QV_FLOAT) {
             uint32_t word;
             memcpy(&word, &parts[i].f, sizeof(word));
             bits = word;
@@ -1946,7 +1968,10 @@ bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *
         } else {
             bits = zc_qv_to_u64(&parts[i]);
         }
-        for (size_t byte = 0; byte < half; byte++) dst[i * half + byte] = (uint8_t)(bits >> (byte * 8));
+        /* A wide long-double component has the scalar double-model
+         * payload in its low 8 bytes and zero-filled slot padding. */
+        for (size_t byte = 0; byte < half; byte++)
+            dst[i * half + byte] = byte < 8 ? (uint8_t)(bits >> (byte * 8)) : 0;
     }
     return true;
 fail:
@@ -2137,6 +2162,29 @@ static bool zc_probe_cast_fn_elem(ZeroCCCompiler *c, size_t start, size_t *out_c
     return true;
 }
 
+
+/* Sprint 781 (nginx ngx_escape_uri map): a static local referenced
+ * from another static local's brace initializer (`static uint32_t
+ * *map[] = { uri, args, ... }`) is not a global var; resolve it to
+ * its data-section slot for a kind-4 reloc. */
+static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, const ZeroCCSym *sym,
+                                      size_t addend) {
+    dr->target_kind = 4;
+    dr->rodata_offset = addend; /* kind 4: addend for text, not a .rodata offset */
+    dr->target_data_offset = sym->static_data_offset + addend;
+    dr->target_global_idx = -1;
+    snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s",
+             sym->static_global_name);
+}
+
+static ZeroCCSym *zc_find_static_local(ZeroCCCompiler *c, const char *name) {
+    for (size_t li = c->loc.count; li > 0; li--) {
+        ZeroCCSym *ls = &c->loc.syms[li - 1];
+        if (strcmp(ls->name, name) == 0 && ls->is_static_local) return ls;
+    }
+    return NULL;
+}
+
 void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                                                   uint8_t *buf, size_t buf_off, size_t buf_cap,
                                                   size_t data_patch_off, size_t *cursor,
@@ -2187,7 +2235,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
         }
 
         if (tgt.val_type.is_complex && tgt.abs_off <= buf_cap && tgt.val_type.size <= buf_cap - tgt.abs_off &&
-            zc_encode_complex_init(c, &tgt.val_type, buf + tgt.abs_off)) {
+            zc_encode_complex_init(c, &tgt.val_type, buf + tgt.abs_off, buf_cap - tgt.abs_off)) {
             size_t count = is_range ? (size_t)(desig_hi - desig_lo) + 1 : 1;
             for (size_t i = 1; i < count && step && i <= (buf_cap - tgt.abs_off - tgt.val_type.size) / step; i++) {
                 memcpy(buf + tgt.abs_off + i * step, buf + tgt.abs_off, tgt.val_type.size);
@@ -2445,12 +2493,20 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 char refn[128];
                 snprintf(refn, sizeof(refn), "%s", c->lex.tokens[ap].str_val);
                 ZeroCCGlobalVar *rgv = find_global_var(c, refn);
-                ZeroCCFunction *rfn = rgv ? NULL : zero_cc_find_function(c, refn);
+                ZeroCCSym *rsl = rgv ? NULL : zc_find_static_local(c, refn);
+                ZeroCCFunction *rfn = (rgv || rsl) ? NULL : zero_cc_find_function(c, refn);
                 ap++; /* past the ident */
                 size_t addoff = 0;
-                ZeroCCType cur_t = rgv ? rgv->type : (rfn ? rfn->return_type : zero_cc_type_plain_char(c));
-                while (ap < c->lex.token_count && (c->lex.tokens[ap].type == TK_DOT || c->lex.tokens[ap].type == TK_LBRACKET)) {
-                    if (c->lex.tokens[ap].type == TK_DOT) {
+                ZeroCCType cur_t = rgv ? rgv->type : (rsl ? rsl->type : (rfn ? rfn->return_type : zero_cc_type_plain_char(c)));
+                /* Parentheses may close before a member/index step:
+                 * &(head).first (TAILQ_HEAD_INITIALIZER) as well as
+                 * &(head.first). Consume ')' interleaved with steps. */
+                while (ap < c->lex.token_count && (c->lex.tokens[ap].type == TK_DOT || c->lex.tokens[ap].type == TK_LBRACKET ||
+                       (pdepth > 0 && c->lex.tokens[ap].type == TK_RPAREN))) {
+                    if (c->lex.tokens[ap].type == TK_RPAREN) {
+                        pdepth--;
+                        ap++;
+                    } else if (c->lex.tokens[ap].type == TK_DOT) {
                         ap++; /* past '.' */
                         if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_IDENT) {
                             const char *mn = c->lex.tokens[ap].str_val;
@@ -2482,7 +2538,13 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     ap++;
                 }
                 c->lex.token_pos = ap;
-                if (rgv) {
+                if (rsl) {
+                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
+                        dr->data_patch_offset = data_patch_off + tgt.abs_off;
+                        zc_static_local_data_reloc(dr, rsl, addoff);
+                    }
+                } else if (rgv) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                         ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                         dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2518,9 +2580,13 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             }
         } else if (c->lex.token_pos < c->lex.token_count &&
                    ((c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-                     find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val) &&
+                     (find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val) ||
+                      zc_find_static_local(c, c->lex.tokens[c->lex.token_pos].str_val)) &&
                      (tgt.val_type.tag == TYPE_PTR || tgt.scalar_sz == 8 ||
-                      find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val)->type.tag == TYPE_ARRAY)) ||
+                      (find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val) &&
+                       find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val)->type.tag == TYPE_ARRAY) ||
+                      (zc_find_static_local(c, c->lex.tokens[c->lex.token_pos].str_val) &&
+                       zc_find_static_local(c, c->lex.tokens[c->lex.token_pos].str_val)->type.tag == TYPE_ARRAY))) ||
                     (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
                      !zc_probe_clit_init(c, c->lex.token_pos, NULL, NULL) &&
                      (tgt.val_type.tag == TYPE_PTR || tgt.scalar_sz == 8) &&
@@ -2529,10 +2595,11 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             char refn[128];
             snprintf(refn, sizeof(refn), "%s", c->lex.tokens[c->lex.token_pos].str_val);
             ZeroCCGlobalVar *rgv = find_global_var(c, refn);
+            ZeroCCSym *rsl = rgv ? NULL : zc_find_static_local(c, refn);
             c->lex.token_pos++;
             size_t addoff = 0;
-            if (rgv && c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
-                ZeroCCType rtt = rgv->type;
+            if ((rgv || rsl) && c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+                ZeroCCType rtt = rgv ? rgv->type : rsl->type;
                 int64_t resz = (rtt.tag == TYPE_ARRAY && rtt.base && rtt.base->size > 0) ?
                     (int64_t)rtt.base->size : (int64_t)(rtt.size > 0 ? rtt.size : 8);
                 c->lex.token_pos++; /* past '[' */
@@ -2547,10 +2614,14 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
                     if (strcmp(c->syms.global_vars[gi].name, refn) == 0) { gidx = (int)gi; break; }
                 }
-                dr->target_kind = 1; /* global variable target */
-                dr->rodata_offset = 0;
-                dr->target_data_offset = rgv->data_offset + addoff;
-                dr->target_global_idx = gidx;
+                if (rsl) {
+                    zc_static_local_data_reloc(dr, rsl, addoff);
+                } else {
+                    dr->target_kind = 1; /* global variable target */
+                    dr->rodata_offset = 0;
+                    dr->target_data_offset = rgv->data_offset + addoff;
+                    dr->target_global_idx = gidx;
+                }
             }
             if (cursor) {
                 if (has_desig) {
@@ -2835,7 +2906,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         buf[eo + i] = (uint8_t)(w64 >> (8 * (i & 7)));
                     }
                 }
-            } else if (is_f && tgt.val_type.is_float128 && c->tgt.isa == ISA_X86_64 && tgt.is_scalar) {
+            } else if (is_f && zc_zt_is_quad(c, &tgt.val_type) && tgt.is_scalar) {
                 /* __float128 leaf (quad model): the full 16-byte
                  * binary128 pattern from the typed constant folder
                  * (literals and arithmetic alike); shapes the folder
@@ -3052,34 +3123,22 @@ bool zero_cc_static_local_register(ZeroCCCompiler *c, ZeroCCSym *sym) {
     return true;
 }
 
-static bool zc_static_array_has_addr_elem(ZeroCCCompiler *c) {
-    size_t q = c->lex.token_pos + 1;
-    int depth = 0;
-    while (q < c->lex.token_count) {
-        ZeroCCTokType tt = c->lex.tokens[q].type;
-        if (tt == TK_LBRACE) { depth++; q++; continue; }
-        if (tt == TK_RBRACE) {
-            if (depth == 0) return false;
-            depth--;
-            q++;
-            continue;
-        }
-        if (depth == 0 && tt == TK_AMP) return true;
-        q++;
-    }
-    return false;
-}
-
 bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (sym->type.is_complex) {
         size_t off = sym->static_data_offset;
         if (off > c->out.data_section.length || sym->type.size > c->out.data_section.length - off) return false;
-        return zc_encode_complex_init(c, &sym->type, (uint8_t *)c->out.data_section.data + off);
+        return zc_encode_complex_init(c, &sym->type,
+                                     (uint8_t *)c->out.data_section.data + off,
+                                     c->out.data_section.length - off);
     }
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE &&
         (sym->type.tag == TYPE_ARRAY || sym->type.tag == TYPE_STRUCT ||
-         sym->type.tag == TYPE_UNION) &&
-        !(sym->type.tag == TYPE_ARRAY && zc_static_array_has_addr_elem(c))) {
+         sym->type.tag == TYPE_UNION)) {
+        /* Sprint 781: address elements (&a[1], &head.first) go through
+         * the brace emitter too; the old zc_static_array_has_addr_elem
+         * exclusion fell back to the scalar path, which only handled
+         * a single element and left multi-element address arrays
+         * zeroed. */
         size_t total = (sym->type.size > 0) ? sym->type.size : 8;
         if (sym->static_data_offset + total > c->out.data_section.length) return false;
         size_t cursor = 0;
@@ -3168,7 +3227,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 }
                 return true;
             }
-            if (sym->type.is_float128 && c->tgt.isa == ISA_X86_64) {
+            if (zc_zt_is_quad(c, &sym->type)) {
                 /* __float128 static local (quad model): a plain signed
                  * literal takes its exact binary128 pattern here (the
                  * sign was consumed above and arrives as `neg`); an
@@ -3579,8 +3638,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     ZeroCCSym *ls = &c->loc.syms[li - 1];
                     if (strcmp(ls->name, nm) == 0 && ls->is_static_local) {
                         if (dr) {
-                            dr->target_kind = 4;
-                            dr->target_data_offset = ls->static_data_offset;
+                            zc_static_local_data_reloc(dr, ls, 0);
                         }
                         ok = true;
                         break;
@@ -3646,7 +3704,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 return true;
             }
         }
-        if (sym->type.is_float128 && c->tgt.isa == ISA_X86_64) {
+        if (zc_zt_is_quad(c, &sym->type)) {
             /* __float128 static local (quad model): exact binary128
              * pattern from the typed constant folder (literals and
              * arithmetic alike); shapes the folder rejects keep the

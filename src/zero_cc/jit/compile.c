@@ -15,6 +15,7 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/const_eval.h"
+#include "zero_cc/parser/cleanup.h"
 #include "zero_cc/semantic/decl.h"
 #include "zero_cc/semantic/type.h"
 #include "zero_cc/semantic/scope.h"
@@ -28,6 +29,7 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/jit/compile.h"
+#include "zero_cc/jit/inline_candidate.h"
 
 static inline void zero_cc_ensure_param_cap(SemContext *ctx, ZeroCCType **types, const char ***names, size_t *cap, size_t needed) {
     if (needed <= *cap) return;
@@ -1255,11 +1257,19 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             scope_put_symbol(fn_param_scope, param_names[p], SYMBOL_VAR, pti);
         }
 
-        // Set current function return type for validation in return statements
         TypeInfo *fn_ret_ti = zero_cc_type_to_typeinfo(perm, fn_ret_type);
         ctx->current_fn_ret_type = fn_ret_ti;
 
+        bool has_nested = false;
+        for (size_t ni = c->syms.nested_fn_base; ni < c->syms.function_count; ni++) {
+            ZeroCCFunction *nf = &c->syms.functions[ni];
+            if (nf->is_nested && nf->text_offset == 0 && !nf->is_tramp_stub) {
+                has_nested = true;
+                break;
+            }
+        }
         size_t err_count_before = ctx->diags ? diag_error_count(ctx->diags) : 0;
+        bool cleanup_ok = zero_cc_expand_cleanups(c, ctx, body, fn_ret_type, has_nested);
         /* Pre-collect user labels so goto targets validate in one pass
          * (a label may textually follow its goto). */
         sem_collect_labels(ctx, body);
@@ -1272,109 +1282,16 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 fn->nl_label_count++;
             }
         }
-        (void)sem_analyze_ref(ctx, body);
+        if (cleanup_ok) (void)sem_analyze_ref(ctx, body);
         /* Only ERRORS fail the semantic pass: warnings (e.g. the gnu89
          * implicit-function-declaration warning) are advisory and must not
          * abort lowering of the function. */
-        bool sem_ok = (!ctx->diags ||
-                       diag_error_count(ctx->diags) == err_count_before);
+        bool sem_ok = cleanup_ok && (!ctx->diags ||
+                                     diag_error_count(ctx->diags) == err_count_before);
 
         if (sem_ok) {
-            bool has_nested = false;
-            for (size_t ni = c->syms.nested_fn_base; ni < c->syms.function_count; ni++) {
-                ZeroCCFunction *nf = &c->syms.functions[ni];
-                if (nf->is_nested && nf->text_offset == 0 && !nf->is_tramp_stub) {
-                    has_nested = true;
-                    break;
-                }
-            }
-
-            /* Record small static/inline (or LTO-visible) function body in translation-unit arena for inlining.
-             * Sprint 35 Phase 1 (inline audit) conservative candidate filters - the
-             * call-site expander re-lowers the body in the CALLER's context, where the
-             * callee's parse-time state is unavailable or collides:
-             *  - no float/double params or return (param temps carry no FP class; the
-             *    param-substitution path forces expr.is_float=0, so FP params/
-             *    returns miscompile at -O2),
-             *  - no local declarations in the body (locals are registered at parse
-             *    time in the callee's per-function table; at the call site they lower
-             *    to TEMP_NONE and corrupt the caller),
-             *  - no labels/goto (user labels resolve through a global name-based map;
-             *    a same-named caller label would alias the inlined body's target),
-             *  - no &param (value params bind to virtual registers with no address).
-             *  Real calls from the inlined body, struct params/returns <=8B, multiple
-             *  returns, and nested inlining (depth < 2) are verified safe.
-             *  Sprint 110: 128-bit scalar params/returns are safe to inline - the
-             *  inlined param substitution sets expr.is_128, the arg loop
-             *  normalizes 128-bit width, and the inlined return widens + MOV128s
-             *  into the target temp. */
-            bool uses_va_arg_pack = fn->is_variadic && fn_inline &&
-                (zero_cc_ast_has_call(&arena, body, "__builtin_va_arg_pack") ||
-                 zero_cc_ast_has_call(&arena, body, "__builtin_va_arg_pack_len"));
-            bool ret_is_128_scalar = (fn_ret_type.tag == TYPE_INT128 ||
-                                      fn_ret_type.tag == TYPE_UINT128);
-            if (c->tu_ast_arena && (fn_inline || fn_static || (c->lto_mode && !fn->is_weak)) &&
-                (!fn->is_variadic || uses_va_arg_pack) &&
-                !fn->returns_struct && (fn->ret_struct_sz <= 8 || ret_is_128_scalar)) {
-                ZeroCCASTArena *tu_arena = (ZeroCCASTArena *)c->tu_ast_arena;
-                size_t node_count = zero_cc_ast_node_count(&arena, body);
-                size_t max_nodes = (fn_inline || c->opts.opt_level >= OPT_LEVEL_O3) ? 100 : 60;
-                if (c->opts.profile_use && c->opts.pgo_profile && fn->name[0]) {
-                    uint64_t fn_hits = zc_pgo_get_fn_count(c->opts.pgo_profile, fn->name);
-                    if (fn_hits == 0 && !fn_inline) {
-                        max_nodes = 0; /* Cold function: avoid inlining */
-                    } else if (fn_hits >= 10) {
-                        max_nodes = 250; /* Hot function: expand inline budget */
-                    }
-                }
-                bool inline_ok = (node_count > 0 && node_count <= max_nodes &&
-                                  !zero_cc_ast_has_call(&arena, body, fn->name));
-                if (inline_ok) {
-                    if (fn->param_count > 8)
-                        inline_ok = false;
-                    if (fn->returns_struct || fn->return_type.tag == TYPE_STRUCT ||
-                        fn->return_type.tag == TYPE_UNION || fn->return_type.is_complex ||
-                        (fn->return_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&fn->return_type)))
-                        inline_ok = false;
-                    for (size_t p = 0; inline_ok && p < fn->param_count; p++) {
-                        if (fn->param_types[p].tag == TYPE_STRUCT || fn->param_types[p].tag == TYPE_UNION ||
-                            fn->param_types[p].tag == TYPE_ARRAY || fn->param_types[p].is_complex ||
-                            (fn->param_types[p].tag == TYPE_USER_0 && zero_cc_type_is_vector(&fn->param_types[p])))
-                            inline_ok = false;
-                    }
-                }
-                if (inline_ok) {
-                    if (zero_cc_ast_has_local_decl(&arena, body) ||
-                        zero_cc_ast_has_label_goto(&arena, body) ||
-                        zero_cc_ast_has_asm(&arena, body) ||
-                        /* __builtin_apply_args snapshots the CURRENT
-                         * function's parameters - an inlined body would
-                         * capture the caller's table (or none) instead of
-                         * the callee's, so such functions keep their own
-                         * frame and are never inlined. */
-                        zero_cc_ast_has_call(&arena, body, "__builtin_apply_args"))
-                        inline_ok = false;
-                }
-                if (inline_ok && fn->param_count > 0) {
-                    if (zero_cc_ast_addr_of_param(&arena, body, fn->param_names, (int)fn->param_count))
-                        inline_ok = false;
-                    /* (Sprint 41) A write to a value param (x = / x op=) has no
-                     * stack slot in the inlined body, so the store is dropped and
-                     * later reads see the stale argument. Do not inline such fns. */
-                    if (inline_ok && zero_cc_ast_assigns_to_param(&arena, body, fn->param_names, (int)fn->param_count))
-                        inline_ok = false;
-                }
-                if (inline_ok) {
-                    ASTRef cloned_body = zero_cc_ast_clone(&arena, body, tu_arena);
-                    if (cloned_body != AST_NULL) {
-                        fn->can_inline = true;
-                        fn->inline_body = cloned_body;
-                        fn->ast_arena = tu_arena;
-                        fn->perm_arena = perm;
-                        fn->lto_can_cross_inline = true;
-                    }
-                }
-            }
+            zc_record_inline_candidate(c, ctx, &arena, body, fn, &fn_ret_type,
+                                       perm, fn_static, fn_inline);
             /* No LTO/IPCP clone of GNU asm bodies: asm operand refs name the source arena. */
             if ((c->lto_mode || c->opts.opt_level >= OPT_LEVEL_O2) && !has_nested && c->tu_ast_arena &&
                 (fn_static || c->lto_mode) && !zero_cc_ast_has_asm(&arena, body)) {
@@ -1586,6 +1503,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                     scope_put_symbol(n_param_scope, nf->param_names[p], SYMBOL_VAR, pti);
                 }
                 ctx->current_fn_ret_type = zero_cc_type_to_typeinfo(perm, nf->return_type);
+                bool nested_cleanup_ok = zero_cc_expand_cleanups(c, ctx, n_body, nf->return_type, true);
                 sem_collect_labels(ctx, n_body);
                 /* Sprint 99: record this nested function's labels (a deeper
                  * nesting level may nonlocal-goto into it). */
@@ -1611,13 +1529,12 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                     }
                     ctx->ancestor_label_count = al;
                 }
-                (void)sem_analyze_ref(ctx, n_body);
+                if (nested_cleanup_ok) (void)sem_analyze_ref(ctx, n_body);
                 ctx->ancestor_label_count = 0;
 
-                /* Lower and emit */
                 c->syms.has_pending_lowering_fn = true;
                 c->syms.pending_lowering_fn_idx = ni;
-                zero_cc_lower_ast(c, &n_arena, n_body);
+                if (nested_cleanup_ok) zero_cc_lower_ast(c, &n_arena, n_body);
 
                 nf->text_size = c->out.text_section.length - nf->text_offset;
                 if (c->loc.count > 0) {
@@ -1969,15 +1886,13 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
 
     if (t == TK_TYPEDEF) {
         size_t tp = c->lex.token_pos + 1;
-        while (tp < c->lex.token_count &&
-               (c->lex.tokens[tp].type == TK_CONST ||
-                c->lex.tokens[tp].type == TK_VOLATILE ||
-                c->lex.tokens[tp].type == TK_RESTRICT)) {
-            tp++;
+        while (tp < c->lex.token_count && (c->lex.tokens[tp].type == TK_CONST || c->lex.tokens[tp].type == TK_VOLATILE || c->lex.tokens[tp].type == TK_RESTRICT || (c->lex.tokens[tp].type == TK_IDENT && strcmp(c->lex.tokens[tp].str_val, "__zc_aligned__") == 0))) {
+            if (c->lex.tokens[tp++].type == TK_IDENT && tp < c->lex.token_count && c->lex.tokens[tp].type == TK_LPAREN) {
+                int pd = 1; tp++;
+                while (tp < c->lex.token_count && pd > 0) { pd += (c->lex.tokens[tp].type == TK_LPAREN) - (c->lex.tokens[tp].type == TK_RPAREN); tp++; }
+            }
         }
-        if (tp < c->lex.token_count &&
-            (c->lex.tokens[tp].type == TK_STRUCT ||
-             c->lex.tokens[tp].type == TK_UNION)) {
+        if (zc_typedef_has_aggregate_base(c, tp)) {
             zero_cc_stmt_typedef_struct(c);
             return true;
         } else if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_ENUM) {

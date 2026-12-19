@@ -84,6 +84,46 @@ def expect_program(name, sources, expect_out=None, expect_rc=0):
 
 
 
+def check_preprocessed_assembly(tmp):
+    """Build GNU assembly through ZeroCC, then link and run its object."""
+    work = Path(tmp) / "assembly input with spaces"
+    work.mkdir()
+    fixture = src("asm_stage.S")
+    options = ["-I", src("asm_include"), "-DASM_ADD=2", "-DUNUSED_MACRO=1", "-UUNUSED_MACRO"]
+    rc, _, err = run_zerocc(["-c", fixture, *options], cwd=work)
+    default = work / "asm_stage.o"
+    check("asm-S-default-object", rc == 0 and default.is_file(), f"rc={rc} err={err!r}")
+
+    obj = work / "explicit output.o"
+    dep = work / "assembly.d"
+    rc, _, err = run_zerocc(["-c", fixture, *options, "-MD", "-MF", str(dep), "-o", str(obj)], cwd=work)
+    ok = rc == 0 and obj.is_file() and dep.is_file()
+    if ok:
+        ok = obj.read_bytes()[:4] == b"\x7fELF" and "asm_stage_value.h" in dep.read_text()
+    check("asm-S-flags-and-output", ok, f"rc={rc} err={err!r}")
+
+    main_c = Path(tmp) / "asm_stage_main.c"
+    main_c.write_text("extern int zc_asm_stage_value(void);\n"
+                      "int main(void) { return zc_asm_stage_value() != 42; }\n")
+    exe = Path(tmp) / "asm_stage"
+    link_obj = Path(tmp) / "asm-stage-link.o"
+    if default.is_file():
+        shutil.copyfile(default, link_obj)
+    rc, _, err = run_zerocc(["--bundled-sysroot", "-static", str(main_c), str(link_obj), "-o", str(exe)])
+    check("asm-S-object-runs", rc == 0 and run_exe(exe).returncode == 0, f"rc={rc} err={err!r}")
+
+    empty_path = str(work / "empty-path")
+    env = dict(os.environ, PATH=empty_path)
+    unavailable = subprocess.run([BIN, "-c", fixture, *options, "-o", str(work / "missing.o")],
+                                 env=env, capture_output=True, text=True, timeout=10)
+    check("asm-S-missing-assembler", unavailable.returncode == 1 and
+          "cannot run GNU assembler" in unavailable.stderr, unavailable.stderr)
+    ordinary = work / "ordinary C.o"
+    raw = subprocess.run([BIN, "-c", str(main_c), "-o", str(ordinary)],
+                         env=env, capture_output=True, text=True, timeout=10)
+    check("asm-S-no-new-C-assembler-dependency", raw.returncode == 0 and ordinary.is_file(), raw.stderr)
+
+
 def check_jit_phase_reporting():
     """The verbose trace must be ordered and kept out of ordinary output."""
     single = os.path.join(DRIVER, "dlopen_embedded.c")
@@ -305,6 +345,41 @@ def check_scan_byte_mul33(scratch):
                     shape_ok &= sext == signed_load == 1 and loads == 0
                 if p.returncode or f"<{fn}>:" not in text or not shape_ok:
                     errors.append(f"{fn}: shift5={shifts}, mul={mul}, byte extensions={sext}, loads={loads}")
+            check(name, not errors, "; ".join(errors))
+
+
+def check_halfword_extends(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "x86_halfword_extend.c")
+    obj, asm = str(scratch / "halfword.o"), str(scratch / "halfword.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("halfword-extend-tools", False, "requires gcc and GNU objdump")
+        return
+    for level in (2, 3):
+        for path in ("raw", "text"):
+            name = f"halfword-extend-{path}-O{level}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([f"-O{level}", "-fverify-ir", *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for suffix in ("signed_reuse", "unsigned_reuse", "change_kind", "mixed_join"):
+                fn = f"halfword_{suffix}"
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={fn}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                signed = len(re.findall(r"\bmovsw[lq]\s", p.stdout))
+                zero_reg = len(re.findall(r"\bmovzw[lq]\s+%", p.stdout))
+                word_load = len(re.findall(r"\bmovzw[lq]\s+[^%,]*\(", p.stdout))
+                if suffix in ("signed_reuse", "unsigned_reuse"):
+                    ok = signed == int(suffix == "signed_reuse") and zero_reg == 0 and word_load == 1
+                else:
+                    ok = zero_reg > 0  # sign-to-zero or full-width join still needs truncation
+                if p.returncode or f"<{fn}>:" not in p.stdout or not ok:
+                    errors.append(f"{fn}: sext={signed}, reg zext={zero_reg}, word loads={word_load}")
             check(name, not errors, "; ".join(errors))
 
 
@@ -846,10 +921,12 @@ def main():
         # dispatch; help and parse-error exits must release it too.
         scratch = Path(tmp)
         check_jit_phase_reporting()
+        check_preprocessed_assembly(tmp)
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)
         check_scan_byte_mul33(scratch)
+        check_halfword_extends(scratch)
         check_scan_cursor_oracle(scratch)
         check_unsigned_mix(scratch)
         check_byte_zero_branch(scratch)
@@ -930,6 +1007,21 @@ def main():
         ok = rc == 0 and os.path.exists(os.path.join(tmp, "hello_main.s")) \
             and os.path.exists(os.path.join(tmp, "hello_impl.s"))
         check("s-multi", ok, f"rc={rc} err={err!r} ls={os.listdir(tmp)!r}")
+
+        # -- link with no -o: a.out (Sprint 712), not JIT -----------------------
+        # Sprint 762: the a.out default is link-mode only; c-multi/s-multi/
+        # dep-mmd-default above pin the -c/-S derived names it must not
+        # hijack, and this pins the autotools-probe behavior it exists for.
+        aout = os.path.join(tmp, "a.out")
+        if os.path.exists(aout):
+            os.unlink(aout)
+        rc, out, err = run_zerocc(["hello_main.c", "hello_impl.c"], cwd=tmp)
+        ok = rc == 0 and os.path.exists(aout) and "result=42" not in out
+        if ok:
+            rr = run_exe(aout)
+            ok = rr.returncode == 0 and "result=42" in rr.stdout
+        check("link-no-o-aout", ok,
+              f"rc={rc} out={out!r} err={err!r} ls={os.listdir(tmp)!r}")
 
         # -- error cases ---------------------------------------------------------
         # Sprint 432: _Complex long long is rejected on 32-bit targets, accepted on 64-bit.
@@ -1047,6 +1139,74 @@ def main():
             ok = "main.s:" in d_content and "main.c" in d_content
         check("dep-mmd-asm", ok, f"rc={rc} err={err!r} d={d_content!r}")
 
+        # Sprint 771: system dependency classification follows where the
+        # file was found (not quote/angle spelling) and the include chain.
+        for dirname in ("system", "obj"):
+            os.makedirs(os.path.join(dep_dir, dirname))
+        dep_root = Path(dep_dir)
+        (dep_root / "system/system_dep.h").write_text("#include <nested_dep.h>\n")
+        (dep_root / "include/nested_dep.h").write_text("#define NESTED_DEP 6\n")
+        (dep_root / "dep_modes.c").write_text(
+            '#include <dep_hdr.h>\n#include "system_dep.h"\n'
+            'int dep_probe(void) { return answer + NESTED_DEP; }\n'
+        )
+        dep_compile = ["-Iinclude", "-isystem", "system", "-c", "dep_modes.c",
+                       "-o", "obj/dep_modes.o"]
+        for label, flags, want_system in (
+            ("md", ["-MD"], True),
+            ("mmd", ["-MMD"], False),
+            ("md-mmd", ["-MD", "-MMD"], False),
+            ("mmd-md", ["-MMD", "-MD"], False),
+        ):
+            dep_path = dep_root / (label + ".d")
+            rc, out, err = run_zerocc(
+                dep_compile + flags + ["-MT", "obj/dep_modes.o", "-MF", dep_path.name, "-MP"],
+                cwd=dep_dir,
+            )
+            actual = dep_path.read_text().replace("\\\n", " ").splitlines() if dep_path.exists() else []
+            expected = ["dep_modes.c", "include/dep_hdr.h"]
+            if want_system:
+                expected += ["system/system_dep.h", "include/nested_dep.h"]
+            ok = (rc == 0 and bool(actual) and
+                  actual[0].split() == ["obj/dep_modes.o:", *expected] and
+                  actual[1:] == [d + ":" for d in expected[1:]])
+            check(f"dep-system-{label}", ok, f"rc={rc} err={err!r} d={actual!r}")
+        rc, out, err = run_zerocc(dep_compile + ["-MD"], cwd=dep_dir)
+        dep_path = dep_root / "obj/dep_modes.d"
+        actual = dep_path.read_text() if dep_path.exists() else ""
+        check("dep-md-default-output", rc == 0 and actual.startswith("obj/dep_modes.o:") and
+              "system/system_dep.h" in actual, f"rc={rc} err={err!r} d={actual!r}")
+
+        # GCC's preprocessor option does not inherit the -o target unless
+        # the driver dependency mode is also present. It overrides -MF and
+        # -MMD's system-header filter, while still honoring explicit -MT.
+        for label, extra, want_target in (
+            ("source-target", [], "dep_modes.o"),
+            ("explicit-mt", ["-MT", "explicit"], "explicit"),
+            ("mixed-mmd-mf", ["-MMD", "-MF", "ignored.d"], "obj/dep_modes.o"),
+        ):
+            dep_path = dep_root / ("wp-" + label + ".d")
+            rc, out, err = run_zerocc(dep_compile + extra + ["-Wp,-MD," + dep_path.name], cwd=dep_dir)
+            actual = dep_path.read_text().replace("\\\n", " ").split() if dep_path.exists() else []
+            expected = [want_target + ":", "dep_modes.c", "include/dep_hdr.h",
+                        "system/system_dep.h", "include/nested_dep.h"]
+            check(f"dep-wp-md-{label}", rc == 0 and actual == expected and not (dep_root / "ignored.d").exists(),
+                  f"rc={rc} err={err!r} d={actual!r}")
+        rc, out, err = run_zerocc(dep_compile + ["-Wp,-MD,"], cwd=dep_dir)
+        check("dep-wp-md-missing-file", rc != 0 and "requires one dependency file name" in err,
+              f"rc={rc} err={err!r}")
+
+        for flag in ("-MD", "-MMD"):
+            name = flag[1:].lower() + "-sysroot.d"
+            (dep_root / "dep_sysroot.c").write_text('#include <errno.h>\nint dep_errno(void) { return errno; }\n')
+            rc, out, err = run_zerocc(["--bundled-sysroot", flag, "-MF", name,
+                                       "-c", "dep_sysroot.c"], cwd=dep_dir)
+            dep_path = dep_root / name
+            actual = dep_path.read_text() if dep_path.exists() else ""
+            check("dep-sysroot-" + flag[1:].lower(), rc == 0 and "dep_sysroot.c" in actual and
+                  ("/include/errno.h" in actual) == (flag == "-MD"),
+                  f"rc={rc} err={err!r} d={actual!r}")
+
         # -- -E preprocess-only ------------------------------------------------
         # 7. -E to stdout: includes expanded, no #include lines remain
         rc, out, err = run_zerocc(["-E", "-Iinclude", "main.c"], cwd=dep_dir)
@@ -1063,6 +1223,32 @@ def main():
                 i_content = f.read()
             ok = "int answer = 42;" in i_content and "int main(void)" in i_content
         check("e-output-file", ok, f"rc={rc} err={err!r}")
+
+        # -dM dumps the final table after includes and -D/-U, not C text.
+        (dep_root / "dm_header.h").write_text("#define ZC_DM_HEADER 7\n")
+        (dep_root / "dm.c").write_text(
+            '#include "dm_header.h"\n#define ZC_DM_GONE 1\n#undef ZC_DM_GONE\n'
+            '#define ZC_DM_EMPTY\n#define ZC_DM_FUNC(x) ((x) + 1)\n'
+            '#define ZC_DM_VA(x,...) x\n#define ZC_DM_GNU(args...) args\n'
+            '#if 0\n#define ZC_DM_INACTIVE 1\n#endif\nint zc_dm_code;\n')
+        dm_args = ["-E", "-dM", "-DZC_DM_CMD=12", "-DZC_DM_UNDONE", "-UZC_DM_UNDONE", "dm.c"]
+        rc, out, err = run_zerocc(dm_args, cwd=dep_dir)
+        definitions = {line.rstrip() for line in out.splitlines()}
+        expected = {"#define ZC_DM_HEADER 7", "#define ZC_DM_CMD 12", "#define ZC_DM_EMPTY",
+                    "#define ZC_DM_FUNC(x) ((x) + 1)", "#define ZC_DM_VA(x,...) x",
+                    "#define ZC_DM_GNU(args...) args"}
+        ok = (rc == 0 and expected <= definitions and all(line.startswith("#define ") for line in definitions) and
+              not any(name in out for name in ("ZC_DM_GONE", "ZC_DM_UNDONE", "ZC_DM_INACTIVE", "zc_dm_code")))
+        check("e-dm-final-macro-table", ok, f"rc={rc} err={err!r} missing={expected - definitions}")
+        rc, out, err = run_zerocc(dm_args + ["-o", "macros.out"], cwd=dep_dir)
+        dm_file = dep_root / "macros.out"
+        check("e-dm-output-file", rc == 0 and out == "" and dm_file.exists() and
+              expected <= {line.rstrip() for line in dm_file.read_text().splitlines()}, f"rc={rc} err={err!r}")
+        rc, out, err = run_zerocc(["--target", "riscv32", "-dM", "-E", "dm.c"], cwd=dep_dir)
+        check("e-dm-target-builtins", rc == 0 and "#define __riscv_xlen 32" in out.splitlines() and
+              "#define __x86_64__" not in out, f"rc={rc} err={err!r}")
+        rc, out, err = run_zerocc(["-dM", "-c", "dm.c"], cwd=dep_dir)
+        check("dm-requires-e", rc != 0 and "-dM requires -E" in err, f"rc={rc} err={err!r}")
 
         # 9. -E -MMD: dep file derived from the input name, target <base>.o
         os.unlink(d_path) if os.path.exists(d_path) else None
@@ -1902,6 +2088,8 @@ def main():
                     text = f.read()
                 expected = 1 if target == "x86-64" else 0
                 ok &= text.count("rep stosb") == expected and text.count("rep movsb") == expected
+                if target == "aarch64":
+                    ok &= text.count("st1\t{v31.16b}") == 2 and text.count("ld1\t{v31.16b}") == 1
                 ok &= all(name not in text for name in ("memcpy", "memset"))
         # Sprint 613: the idiom should take priority without turning off
         # unrelated single-load loops (including fixed and runtime copies).
@@ -1942,6 +2130,48 @@ def main():
                     break
         check("loop_idiom_inline_shape", ok, detail)
 
+    # AArch64 keeps incomplete chunks, both overlap directions and runtime
+    # counts on the ordinary path. Only aligned-size (not aligned-address)
+    # proved loops are allowed to carry the dedicated byte-lane sequence.
+    with tempfile.TemporaryDirectory(prefix="zc_a64_idiom_") as tmp:
+        idiom_source = Path(ROOT) / "test" / "isa_qemu" / "116_a64_byte_idiom.c"
+        asm = Path(tmp) / "loops.s"
+        for level in range(4):
+            rc, _, err = run_zerocc(["--target", "aarch64", f"-O{level}", "-S", str(idiom_source), "-o", str(asm)])
+            text = asm.read_text() if rc == 0 else ""
+            want = {"exact_fill": (0, 1), "exact_copy": (1, 1)} if level >= 2 else {}
+            ok = rc == 0
+            for fn in ("exact_fill", "exact_copy", "tail_copy", "fixed_forward_overlap",
+                       "fixed_reverse_overlap", "variable_copy"):
+                body = re.search(rf"^{fn}:\n(.*?)(?=^[A-Za-z_]\w*:|\Z)", text, re.M | re.S)
+                ok &= bool(body) and (body[1].count("ld1\t{v31.16b}"),
+                                      body[1].count("st1\t{v31.16b}")) == want.get(fn, (0, 0))
+            check(f"aarch64_loop_idiom_shape_O{level}", ok, err or "unexpected byte-lane shape")
+
+    # RV64's widened loop uses ordinary integer accesses, not RVV. Stack
+    # save/restore also uses ld/sd, so check only zero-offset data operands.
+    with tempfile.TemporaryDirectory(prefix="zc_rv64_idiom_") as tmp:
+        source = Path(ROOT) / "test" / "isa_qemu" / "122_rv64_byte_idiom.c"
+        asm = Path(tmp) / "loops.s"
+        for level in range(4):
+            rc, _, err = run_zerocc(["--target", "riscv64", f"-O{level}", "-S", str(source), "-o", str(asm)])
+            text = asm.read_text() if rc == 0 else ""
+            want = {"aligned_fill": (0, 1), "aligned_copy": (1, 1)} if level >= 2 else {}
+            ok = rc == 0
+            for fn in ("aligned_fill", "aligned_copy", "partial_copy", "forward_overlap",
+                       "reverse_overlap", "variable_copy", "unproven_alignment"):
+                body = re.search(rf"^{fn}:\n(.*?)(?=^[A-Za-z_]\w*:|\Z)", text, re.M | re.S)
+                if not body:
+                    ok = False
+                    continue
+                mem = r"\s+\w+,\s*0\((?!sp\)|s0\)|fp\))\w+\)"
+                counts = tuple(len(re.findall(rf"^\s*{op}" + mem, body[1], re.M)) for op in ("ld", "sd"))
+                ok &= counts == want.get(fn, (0, 0))
+                if fn in want:
+                    ok &= bool(re.search(r"^\s*addi\s+\w+,\s*\w+,\s*8\s*$", body[1], re.M))
+                    ok &= not re.search(r"^\s+v(?:set|le|se)", body[1], re.M)
+            check(f"rv64_loop_idiom_shape_O{level}", ok, err or "unexpected RV64 byte-loop shape")
+
     # Exercise the same proven idioms through native execution, not just -S.
     source = Path(ROOT) / "test" / "isa_qemu" / "62_loop_idiom_proof.c"
     expected = "4103 | 23 59 23 23\n0 0 1000 | 7 505 | 5 31 7 7 47 8 33\n"
@@ -1949,6 +2179,20 @@ def main():
         rc, out, err = run_zerocc([level, str(source), "--run"])
         check(f"loop_idiom_jit_{level[1:]}", rc == 0 and out == expected,
               f"rc={rc} out={out!r} err={err!r}")
+
+    # Sprint 775: the late pair branch is visible in IR only at optimized
+    # levels and on the two admitted targets. This check needs no cross GCC.
+    with tempfile.TemporaryDirectory(prefix="zc_pair_fuse_") as tmp:
+        pair_source = Path(ROOT) / "test" / "isa_qemu" / "123_ilp32_i64_cmp_branch.c"
+        assembly = Path(tmp) / "pair.s"
+        for target in ("aarch32", "riscv32"):
+            opt_ok = True
+            for level in (0, 2):
+                rc, _, ir = run_zerocc(["--target", target, f"-O{level}", "-dump-ir", "-S",
+                                         str(pair_source), "-o", str(assembly)])
+                marked = bool(re.search(r"(?m)^\s*\d+: JCOND [^\n]*\[w=8\]", ir))
+                opt_ok &= rc == 0 and marked == (level == 2)
+            check(f"{target}_pair_branch_shape", opt_ok, "unexpected late CMP64 branch shape")
 
     # Sprint 525: unsigned relational compares fuse to a direct branch on
     # every target - no setb/cset/sltu materialization for the selu shape.
@@ -2159,6 +2403,29 @@ def main():
             case.write_text(source + "\n")
             rc, _, err = run_zerocc(["-fsyntax-only", str(case)])
             check(name, rc == 1 and message in err, f"rc={rc} err={err!r}")
+
+    # Sprint 798: symbolic asm names are resolved before emitter selection.
+    with tempfile.TemporaryDirectory(prefix="zerocc-asm-names-") as tmp:
+        case = Path(tmp) / "bad.c"
+        for name, source, message in (
+            ("asm-name-unknown", 'void f(int a) { __asm__("nop # %[missing]" : : "r"(a)); }',
+             "unknown asm operand name 'missing'"),
+            ("asm-name-duplicate", 'void f(int a) { int b; __asm__("" : [x] "=r"(b) : [x] "r"(a)); }',
+             "duplicate asm operand name 'x'"),
+            ("asm-name-missing-bracket", 'void f(int a) { __asm__("nop # %[x" : : [x] "r"(a)); }',
+             "unclosed named asm operand reference"),
+            ("asm-name-slot-10",
+             'void f(int a) { int x, y, z; __asm__("nop # %[last]" : "=r"(x), "=r"(y), "=r"(z)'
+             ' : "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), [last] "m"(a)); }',
+             "named asm operand 'last' has slot 10; only slots 0-9 are supported"),
+        ):
+            case.write_text(source + "\n")
+            rc, _, err = run_zerocc(["-S", str(case), "-o", str(case.with_suffix(".s"))])
+            check(name, rc == 1 and message in err, f"rc={rc} err={err!r}")
+        case.write_text('void f(int a) { int x, y; __asm__("nop # %[last]" : "=r"(x), "=r"(y)'
+                        ' : "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), [last] "m"(a)); }\n')
+        rc, _, err = run_zerocc(["-S", str(case), "-o", str(case.with_suffix(".s"))])
+        check("asm-name-slot-9", rc == 0, f"rc={rc} err={err!r}")
 
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")

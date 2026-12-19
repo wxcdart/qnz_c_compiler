@@ -231,6 +231,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_V512_PMAXSD: return "V512_PMAXSD";
         case OP_V512_PMINUD: return "V512_PMINUD";
         case OP_V512_PMAXUD: return "V512_PMAXUD";
+        case OP_V512_PMAXUB: return "V512_PMAXUB";
         case OP_V512_PERMD: return "V512_PERMD";
         case OP_V512_PERMPS: return "V512_PERMPS";
         case OP_V512_MINPS: return "V512_MINPS";
@@ -318,6 +319,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_X86_STMXCSR: return "X86_STMXCSR";
         case OP_X86_DUP_F64: return "X86_DUP_F64";
         case OP_AARCH64_READ_FPCR: return "AARCH64_READ_FPCR";
+        case OP_AARCH64_LOOP_IDIOM: return "AARCH64_LOOP_IDIOM";
         case OP_AARCH64_LD1_F64X2: return "AARCH64_LD1_F64X2";
         case OP_AARCH64_ST1_F64X2: return "AARCH64_ST1_F64X2";
         case OP_V512_MADD52LO: return "V512_MADD52LO";

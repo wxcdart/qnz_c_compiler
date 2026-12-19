@@ -880,7 +880,7 @@ int zc_cx_builtin_kind(const char *name) {
 
 void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *operand, const ZeroCCASTNode *call,
                      const char *name, size_t *out_esz, size_t *out_result_esz,
-                     bool *out_fp, bool *out_u, bool *out_known) {
+                     bool *out_fp, bool *out_u, bool *out_known, int *out_half) {
     *out_known = false;
     TypeInfo *cx_ti = operand ? ast_node_get_typeinfo(c, operand) : NULL;
     const TypeInfo *el_ti = (cx_ti && cx_ti->kind == TYPE_KIND_COMPLEX) ? cx_ti->details.array.base : NULL;
@@ -895,14 +895,15 @@ void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *operand, const Zero
     }
     size_t esz;
     bool is_fp, is_u;
+    *out_half = el_ti ? zc_cx_elem_half_ti(el_ti) : zc_cx_elem_half_zt(el_zt);
     if (el_ti) {
         esz = type_size(el_ti);
-        is_fp = type_is_floating(el_ti);
+        is_fp = zc_cx_elem_fp_ti(el_ti);
         is_u = type_is_unsigned(el_ti);
         *out_known = true;
     } else if (el_zt) {
         esz = el_zt->size;
-        is_fp = (el_zt->tag == TYPE_FLOAT || el_zt->tag == TYPE_DOUBLE);
+        is_fp = zc_cx_elem_fp_zt(el_zt);
         is_u = zero_cc_type_is_unsigned(el_zt);
         *out_known = true;
     } else {
@@ -912,7 +913,7 @@ void zc_cx_elem_info(ZeroCCCompiler *c, const ZeroCCASTNode *operand, const Zero
         is_u = false;
     }
     if (esz == 0) esz = 8;
-    if (is_fp && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16, double model value */
+    if (is_fp && esz != 2 && esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16, double model value */
     if (!is_fp && esz != 1 && esz != 2 && esz != 4 && esz != 8) esz = 4;
     *out_esz = esz;
     *out_result_esz = esz;

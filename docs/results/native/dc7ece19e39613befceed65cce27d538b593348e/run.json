@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "commit": "dc7ece19e39613befceed65cce27d538b593348e",
+  "tree": "c107856da0d571aa499931570e7462cd94bf9aec",
+  "captured_at_utc": "2026-12-18T23:43:12Z",
+  "host": "Linux x86_64",
+  "toolchain": "normal build: x86_64-linux-gcc.br_real (toolchains.bootlin.com 2026.08-1) 15.3.0; DFP runtime compiler: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0; DFP test compiler (GCC14): x86_64-linux-gnu-gcc-14 (Ubuntu 14.3.0-12ubuntu1~22~ppa2) 14.3.0; Python 3.10.12; GNU Make 4.3",
+  "build_command": "make -j2 test ZC_DFP_CC=\"/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs\" ZC_DFP_TEST_CC=\"$GCC14 -specs $PWD/build/musl/lib/musl-gcc.specs\"",
+  "test_command": "python3 tools/verify/test_runner.py --tap",
+  "build_exit": 0,
+  "test_exit": 0,
+  "tap_sha256": "83072611a57bfd0ac1b7b3926b446e9737674e2b4db149f4584f3442e90ab211",
+  "compiler_sha256": "2861dc50cdc86cdc555fe5debdd22bd85bc292d2f1557893da749f94b303d9ea"
+}

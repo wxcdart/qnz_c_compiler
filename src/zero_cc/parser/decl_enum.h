@@ -63,6 +63,16 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
                 char alias[128];
                 snprintf(alias, sizeof(alias), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                 c->lex.token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                    int pdepth = 1;
+                    c->lex.token_pos++;
+                    while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pdepth++;
+                        else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pdepth--;
+                        c->lex.token_pos++;
+                    }
+                    et.is_func = true;
+                }
                 zero_cc_register_typedef(c, alias, et);
             }
             skip_c23_attributes(c);
@@ -88,6 +98,16 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
                 char alias[128];
                 snprintf(alias, sizeof(alias), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                 c->lex.token_pos++;
+                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                    int pdepth = 1;
+                    c->lex.token_pos++;
+                    while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {
+                        if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pdepth++;
+                        else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pdepth--;
+                        c->lex.token_pos++;
+                    }
+                    et.is_func = true;
+                }
                 zero_cc_register_typedef(c, alias, et);
             }
             skip_c23_attributes(c);
@@ -189,5 +209,37 @@ static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
     if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
 }
 
+
+
+/* Sprint 781 (nginx): block-scope inline enum definition with a
+ * declarator (`enum { ... } state;`): parse the body at the current
+ * token (TK_LBRACE or C23 TK_COLON underlying), register the enum,
+ * and return its type via *out. False when no body follows. */
+static inline bool zero_cc_parse_inline_enum_body(ZeroCCCompiler *c,
+                                                  size_t type_start_pos,
+                                                  ZeroCCType *out) {
+    ZCEnumUnderlying und = zero_cc_parse_enum_underlying(c);
+    skip_c23_attributes(c);
+    if (c->lex.token_pos >= c->lex.token_count ||
+        c->lex.tokens[c->lex.token_pos].type != TK_LBRACE) return false;
+    c->lex.token_pos++;
+    char tag[128];
+    if (c->lex.tokens[type_start_pos].type == TK_IDENT) {
+        snprintf(tag, sizeof(tag), "%s", c->lex.tokens[type_start_pos].str_val);
+    } else {
+        snprintf(tag, sizeof(tag), "__anon_enum_%zu", c->anon_struct_seq++);
+    }
+    ZeroCCType et;
+    memset(&et, 0, sizeof(et));
+    et.tag = TYPE_ENUM;
+    et.size = 4;
+    et.align = 4;
+    snprintf(et.struct_name, sizeof(et.struct_name), "%s", tag);
+    zc_enum_apply_underlying(&et, &und);
+    zero_cc_parse_enum_members(c, &und, tag);
+    zero_cc_register_enum(c, tag, et);
+    *out = et;
+    return true;
+}
 
 #endif /* ZERO_CC_PARSER_DECL_ENUM_H */

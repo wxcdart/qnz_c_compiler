@@ -78,10 +78,67 @@ void zero_cc_cpp_destroy(ZeroCCPreprocessor *cpp) {
     if (cpp->dep_target) free(cpp->dep_target);
 }
 
-void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path) {
+void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path, bool system) {
     if (cpp->include_dirs.count < ZERO_CC_MAX_INCLUDE_PATHS && path) {
+        cpp->include_dirs.system[cpp->include_dirs.count] = system;
         cpp->include_dirs.paths[cpp->include_dirs.count++] = strdup(path);
     }
+}
+
+
+/* Sprint 781: record a macro expanded during argument pre-expansion
+ * so self-referential residues in the expanded argument can be
+ * blue-painted for the substituted-body rescan. */
+static void cpp_record_arg_expanded(ZeroCCPreprocessor *cpp, int idx) {
+    if (cpp->arg_expand_depth <= 0) return;
+    /* Append duplicates: paint ranges are [from, count) slices, and a
+     * macro expanded by an earlier sibling argument must still be in
+     * a later argument's slice. The list resets per top-level
+     * argument, bounding growth. */
+    if (cpp->arg_expanded_count < 128)
+        cpp->arg_expanded[cpp->arg_expanded_count++] = idx;
+}
+
+/* Insert a \x01 sentinel before every identifier in `text` naming a
+ * macro recorded in arg_expanded[from..count). Returns malloc'd text. */
+static char *cpp_paint_arg_residues(ZeroCCPreprocessor *cpp, const char *text,
+                                    int from) {
+    if (from >= cpp->arg_expanded_count) return strdup(text);
+    ZeroCCBuffer out;
+    zero_cc_buf_init(&out, strlen(text) + 16);
+    const char *p = text;
+    while (*p) {
+        if (*p == '"' || *p == '\'') {
+            char q = *p;
+            zero_cc_buf_putc(&out, *p++);
+            while (*p && *p != q) {
+                if (*p == '\\' && p[1]) zero_cc_buf_putc(&out, *p++);
+                zero_cc_buf_putc(&out, *p++);
+            }
+            if (*p) zero_cc_buf_putc(&out, *p++);
+            continue;
+        }
+        if (isalpha((unsigned char)*p) || *p == '_') {
+            const char *st = p;
+            while (*p && (isalnum((unsigned char)*p) || *p == '_')) p++;
+            size_t len = (size_t)(p - st);
+            bool paint = false;
+            for (int i = from; i < cpp->arg_expanded_count && !paint; i++) {
+                const char *name = cpp->macros[cpp->arg_expanded[i]].name;
+                if (strlen(name) == len && memcmp(name, st, len) == 0)
+                    paint = true;
+            }
+            if (paint && !(st > text && st[-1] == 1))
+                zero_cc_buf_putc(&out, 1);
+            for (size_t k = 0; k < len; k++) zero_cc_buf_putc(&out, st[k]);
+            continue;
+        }
+        zero_cc_buf_putc(&out, *p++);
+    }
+    zero_cc_buf_putc(&out, 0);
+    char *r = strdup(out.data ? out.data : "");
+    zero_cc_buf_free(&out);
+    return r;
 }
 
 ZeroCCMacro* zero_cc_cpp_find_macro(ZeroCCPreprocessor *cpp, const char *name) {
@@ -416,6 +473,30 @@ static void cpp_scan_hash_params(const ZeroCCMacro *m, bool *used, int max_param
     }
 }
 
+/* C11 6.10.3.2: escape double quotes and backslashes in the spelling
+ * of literal tokens, including inside character constants. */
+static void cpp_stringify_arg(ZeroCCBuffer *out, const char *arg) {
+    char quote = 0;
+    zero_cc_buf_putc(out, '"');
+    for (const char *p = arg; *p; p++) {
+        char ch = *p;
+        if (ch == '"' || (ch == '\\' && quote)) zero_cc_buf_putc(out, '\\');
+        zero_cc_buf_putc(out, ch);
+        if (quote) {
+            if (ch == '\\' && p[1]) {
+                ch = *++p;
+                if (ch == '"' || ch == '\\') zero_cc_buf_putc(out, '\\');
+                zero_cc_buf_putc(out, ch);
+            } else if (ch == quote) {
+                quote = 0;
+            }
+        } else if (ch == '"' || ch == '\'') {
+            quote = ch;
+        }
+    }
+    zero_cc_buf_putc(out, '"');
+}
+
 /* A char that can JOIN with an adjacent char into one token: identifier
  * chars, pp-number chars (digit . e E p P x X suffixes), plus '/' to
  * block accidental // and / * comment starts. Used to keep substitution
@@ -423,6 +504,39 @@ static void cpp_scan_hash_params(const ZeroCCMacro *m, bool *used, int max_param
 static bool cpp_fusion_char(char ch) {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
            (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' || ch == '/';
+}
+
+/* Conditional arguments can contain block comments that span physical
+ * lines. Consume the whole comment before deciding where the directive ends,
+ * even when the branch just became active and its tail would emit tokens. */
+static const char *cpp_skip_conditional_tail(ZeroCCPreprocessor *cpp, const char *p) {
+    char quote = 0;
+    bool line_comment = false;
+    while (*p && *p != '\n') {
+        if (*p == '\\' && p[1] == '\n') {
+            p += 2;
+            cpp->line_num++;
+        } else if (line_comment) {
+            p++;
+        } else if (quote) {
+            if (*p == '\\' && p[1]) p += 2;
+            else if (*p++ == quote) quote = 0;
+        } else if (*p == '\'' || *p == '"') {
+            quote = *p++;
+        } else if (*p == '/' && p[1] == '/') {
+            line_comment = true;
+            p += 2;
+        } else if (*p == '/' && p[1] == '*') {
+            p += 2;
+            while (*p && !(*p == '*' && p[1] == '/')) {
+                if (*p++ == '\n') cpp->line_num++;
+            }
+            if (*p) p += 2;
+        } else {
+            p++;
+        }
+    }
+    return p;
 }
 
 void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBuffer *out) {
@@ -474,7 +588,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
             while (*look && isspace((unsigned char)*look) && *look != '\n') look++;
             if (*look == '#') {
                 p = look + 1;
-                while (*p && isspace((unsigned char)*p)) p++;
+                while (*p && isspace((unsigned char)*p) && *p != '\n') p++;
                 char directive[32]; size_t dl = 0;
                 while (*p && isalpha((unsigned char)*p) && dl < 31) directive[dl++] = *p++;
                 directive[dl] = '\0';
@@ -483,6 +597,8 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                 while (*p && isspace((unsigned char)*p) && *p != '\n') p++;
 
                 bool active = (cpp->cond_depth == 0 || cpp->cond_true[cpp->cond_depth]);
+                const char *conditional_arg = p;
+                bool conditional = true;
 
                 if (strcmp(directive, "ifdef") == 0) {
                     char macro_name[128]; size_t ml = 0;
@@ -548,6 +664,12 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     }
                 } else if (strcmp(directive, "endif") == 0) {
                     if (cpp->cond_depth > 0) cpp->cond_depth--;
+                } else {
+                    conditional = false;
+                }
+
+                if (conditional) {
+                    p = cpp_skip_conditional_tail(cpp, conditional_arg);
                 } else if (active && strcmp(directive, "define") == 0) {
                     char macro_name[128]; size_t ml = 0;
                     while (*p && (isalnum((unsigned char)*p) || *p == '_') && ml < 127) macro_name[ml++] = *p++;
@@ -660,10 +782,14 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
 
                     char resolved_path[PATH_MAX];
                     int saved_inc_depth = 0;
-                    char *inc_content = zero_cc_cpp_resolve_include(cpp, inc_name, is_sys, resolved_path, sizeof(resolved_path));
+                    bool inc_system;
+                    char *inc_content = zero_cc_cpp_resolve_include(cpp, inc_name, is_sys,
+                                                                     resolved_path, sizeof(resolved_path), &inc_system);
                     if (inc_content) {
                         saved_inc_depth = zero_cc_cpp_push_include_dir(cpp, resolved_path);
-                        /* Track dependency for -MMD/-MF/-MT */
+                        /* -MMD drops system headers and everything included by them. */
+                        bool saved_system = cpp->dep_system_header;
+                        cpp->dep_system_header = saved_system || inc_system;
                         zero_cc_cpp_add_dependency(cpp, resolved_path);
                         /* Track the file being processed (Sprint 41):
                          * #pragma once dedup and __FILE__ expansion both
@@ -676,6 +802,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                         cpp->line_num = 1; /* included file starts at line 1 */
                         zero_cc_cpp_process_text(cpp, inc_content, out);
                         cpp->line_num = saved_line;
+                        cpp->dep_system_header = saved_system;
                         cpp->filename = saved_filename;
                         zero_cc_cpp_pop_include_dir(cpp, saved_inc_depth);
                         free(inc_content);
@@ -997,6 +1124,18 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
             continue;
         }
 
+        /* Sprint 781: blue-painted residue from argument expansion:
+         * emit the identifier literal; keep the sentinel while still
+         * inside argument pre-expansion so outer rescans stay painted,
+         * strip it on final emission. */
+        if (*p == 1 && (isalpha((unsigned char)p[1]) || p[1] == '_')) {
+            while (*p == 1) p++;
+            if (cpp->arg_expand_depth > 0) zero_cc_buf_putc(out, 1);
+            while (*p && (isalnum((unsigned char)*p) || *p == '_'))
+                zero_cc_buf_putc(out, *p++);
+            continue;
+        }
+
         /* Identifiers or macro substitutions */
         if (isalpha((unsigned char)*p) || *p == '_') {
             char ident[128]; size_t il = 0;
@@ -1209,6 +1348,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     }
                 }
                 if (m->param_count < 0) {
+                    cpp_record_arg_expanded(cpp, (int)(m - cpp->macros));
                     if (cpp->expanding_top < 39) cpp->expanding_stack[++cpp->expanding_top] = (int)(m - cpp->macros);
                     cpp->expand_depth++;
                     {
@@ -1248,27 +1388,28 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                             const char *arg_s = p;
                             int paren_nest = 0;
                             bool in_str = false, in_chr = false;
-                            /* A comma INSIDE a string/char literal is not an
-                             * argument separator (c-torture-style F("a, b");
-                             * sqlite3.c's OpHelp("...NULL, goto P2")). The old
-                             * scan counted only parens, so the comma ended the
-                             * argument early, the arg count mismatched the
-                             * parameter count, and the invocation was left
-                             * unexpanded. The separator check must run BEFORE
-                             * the paren count is updated: the closing `)` of
-                             * the call drives a top-level nest from 0 to -1. */
+                            /* Skip string/char literals and comments before checking ',' / ')'. */
                             while (*p) {
                                 char ch = *p;
                                 if (in_str) {
                                     if (ch == '\\' && p[1]) { p += 2; continue; }
                                     if (ch == '"') in_str = false;
-                                    p++;
-                                    continue;
+                                    p++; continue;
                                 }
                                 if (in_chr) {
                                     if (ch == '\\' && p[1]) { p += 2; continue; }
                                     if (ch == '\'') in_chr = false;
-                                    p++;
+                                    p++; continue;
+                                }
+                                if (ch == '/' && p[1] == '*') {
+                                    p += 2;
+                                    while (*p && !(p[0] == '*' && p[1] == '/')) p++;
+                                    if (*p) p += 2;
+                                    continue;
+                                }
+                                if (ch == '/' && p[1] == '/') {
+                                    p += 2;
+                                    while (*p && *p != '\n') p++;
                                     continue;
                                 }
                                 if (ch == '"') { in_str = true; p++; continue; }
@@ -1304,6 +1445,9 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                     hash_pi >= m->param_count - 1)
                                     hash_pi = m->param_count - 1;
                                 if (arg_l > 0 && hash_pi < 32 && !hash_used[hash_pi]) {
+                                    if (cpp->arg_expand_depth == 0)
+                                        cpp->arg_expanded_count = 0;
+                                    int paint_from = cpp->arg_expanded_count;
                                     ZeroCCBuffer arg_src, arg_out;
                                     zero_cc_buf_init(&arg_src, arg_l + 2);
                                     zero_cc_buf_init(&arg_out, arg_l + 16);
@@ -1320,10 +1464,10 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                     cpp->expand_depth--;
                                     zero_cc_buf_putc(&arg_out, 0);
                                     free(arg_str);
-                                    arg_str = (char *)malloc(arg_out.length + 1);
-                                    if (arg_str) {
-                                        memcpy(arg_str, arg_out.data, arg_out.length + 1);
-                                    } else {
+                                    arg_str = cpp_paint_arg_residues(
+                                        cpp, arg_out.data ? arg_out.data : "",
+                                        paint_from);
+                                    if (!arg_str) {
                                         arg_str = (char *)malloc(1);
                                         if (arg_str) arg_str[0] = 0;
                                     }
@@ -1467,6 +1611,8 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                             const char *ex = NULL;
                             size_t el = 0;
                             int ex_marker = 0; /* 1 = vector_size, 2 = aligned, 3 = alias, 4 = mode, 5 = scalar_storage_order, 7 = weak */
+                            const char *cleanup_arg = NULL;
+                            size_t cleanup_len = 0;
                             int depth = 0;
                             for (const char *q = it; q < it + il; q++) {
                                 if (*q == '(') {
@@ -1500,7 +1646,11 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                                      (namelen == 10 && strncmp(nam, "__ms_abi__", 10) == 0);
                                         bool is_sysv = (namelen == 8 && strncmp(nam, "sysv_abi", 8) == 0) ||
                                                        (namelen == 12 && strncmp(nam, "__sysv_abi__", 12) == 0);
-                                        if (is_vs || is_al || is_as || is_md || is_sso || is_sec || is_wk || is_pk || is_intr || is_ms || is_sysv) {
+                                        bool is_cleanup = (strcmp(m->name, "__attribute__") == 0 || strcmp(m->name, "__attribute") == 0) &&
+                                            ((namelen == 7 && strncmp(nam, "cleanup", 7) == 0) ||
+                                             (namelen == 11 && strncmp(nam, "__cleanup__", 11) == 0));
+                                        if (is_cleanup || (!ex && (is_vs || is_al || is_as || is_md ||
+                                                is_sso || is_sec || is_wk || is_pk || is_intr || is_ms || is_sysv))) {
                                             /* find the matching ')' */
                                             int nest = 0;
                                             const char *close = NULL;
@@ -1508,12 +1658,18 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                                 if (*r == '(') nest++;
                                                 else if (*r == ')' && --nest == 0) { close = r; break; }
                                             }
-                                            if (close) {
+                                            if (close && is_cleanup) {
+                                                cleanup_arg = q + 1;
+                                                cleanup_len = (size_t)(close - cleanup_arg);
+                                            } else if (close) {
                                                 ex = q + 1;
                                                 el = (size_t)(close - ex);
                                                 ex_marker = is_vs ? 1 : (is_al ? 2 : (is_as ? 3 : (is_md ? 4 : (is_sso ? 5 : (is_sec ? 6 : (is_wk ? 7 : (is_pk ? 8 : (is_intr ? 9 : (is_ms ? 10 : 11)))))))));
                                             }
-                                            break;
+                                            if (close) {
+                                                q = close;
+                                                continue;
+                                            }
                                         }
                                     }
                                     depth++;
@@ -1589,6 +1745,19 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                     if (q == start) q++;
                                 }
                             }
+                            /* Preserve cleanup independently of the legacy marker. */
+                            if (cleanup_arg) {
+                                char cleanup_text[512];
+                                if (cleanup_len >= sizeof(cleanup_text)) cleanup_len = sizeof(cleanup_text) - 1;
+                                memcpy(cleanup_text, cleanup_arg, cleanup_len);
+                                cleanup_text[cleanup_len] = '\0';
+                                size_t saved_line = cpp->line_num;
+                                zero_cc_buf_puts(out, "__zc_cleanup__(");
+                                zero_cc_cpp_process_text(cpp, cleanup_text, out);
+                                cpp->line_num = saved_line;
+                                zero_cc_buf_puts(out, ")");
+                                vec_marker_done = true;
+                            }
                             if (!ex) continue;
                             char expr_text[512];
                             if (el > sizeof(expr_text) - 1) el = sizeof(expr_text) - 1;
@@ -1638,6 +1807,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                 snprintf(marker, sizeof(marker), "%s(%.*s)", mk, (int)el2, et2);
                             }
                             zero_cc_buf_free(&expr_buf);
+                            if (vec_marker_done) zero_cc_buf_puts(out, " ");
                             zero_cc_buf_puts(out, marker);
                             vec_marker_done = true;
                         }
@@ -1653,6 +1823,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     /* Blue from here - AFTER argument pre-expansion, so
                      * call-site arguments that mention M still expand -
                      * through the rescan of the substituted result. */
+                    cpp_record_arg_expanded(cpp, (int)(m - cpp->macros));
                     if (cpp->expanding_top < 39) cpp->expanding_stack[++cpp->expanding_top] = (int)(m - cpp->macros);
                     cpp->expand_depth++;
                     while (*b) {
@@ -1797,17 +1968,13 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                 if (pending_paste) {
                                     /* Paste then stringify */
                                     paste_len += snprintf(paste_buf + paste_len, sizeof(paste_buf) - paste_len, "%s", args[match]);
-                                    zero_cc_buf_putc(&temp_buf, '"');
-                                    zero_cc_buf_puts(&temp_buf, paste_buf);
-                                    zero_cc_buf_putc(&temp_buf, '"');
+                                    cpp_stringify_arg(&temp_buf, paste_buf);
                                     paste_len = 0;
                                     paste_buf[0] = '\0';
                                     pending_paste = false;
                                 } else {
                                     /* Stringification: emit a string literal */
-                                    zero_cc_buf_putc(&temp_buf, '"');
-                                    zero_cc_buf_puts(&temp_buf, args[match]);
-                                    zero_cc_buf_putc(&temp_buf, '"');
+                                    cpp_stringify_arg(&temp_buf, args[match]);
                                 }
                             } else {
                                 if (pending_paste) {
@@ -1969,17 +2136,53 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
     }
 }
 
+/* Emit the active table, not preprocessed C text. A variadic slot named
+ * __VA_ARGS__ stands for standard `...`; GNU named slots keep their name. */
+static void cpp_dump_macro_definition(ZeroCCBuffer *out, const ZeroCCMacro *m) {
+    zero_cc_buf_puts(out, "#define ");
+    zero_cc_buf_puts(out, m->name);
+    if (m->param_count >= 0) {
+        zero_cc_buf_putc(out, '(');
+        for (int pi = 0; pi < m->param_count; ++pi) {
+            if (pi) zero_cc_buf_putc(out, ',');
+            bool last_vararg = m->is_variadic && pi == m->param_count - 1;
+            const char *param = m->params[pi] ? m->params[pi] : "";
+            if (!last_vararg || strcmp(param, "__VA_ARGS__") != 0) {
+                zero_cc_buf_puts(out, param);
+            }
+            if (last_vararg) zero_cc_buf_puts(out, "...");
+        }
+        zero_cc_buf_putc(out, ')');
+    }
+    if (m->replacement && m->replacement[0]) {
+        zero_cc_buf_putc(out, ' ');
+        zero_cc_buf_puts(out, m->replacement);
+    }
+    zero_cc_buf_putc(out, '\n');
+}
+
+static void cpp_dump_macros(ZeroCCPreprocessor *cpp, ZeroCCBuffer *out) {
+    out->length = 0;
+    if (out->data) out->data[0] = '\0';
+    for (size_t i = 0; i < cpp->macro_count; ++i) {
+        const ZeroCCMacro *m = &cpp->macros[i];
+        if (m->name[0] && zero_cc_cpp_find_macro(cpp, m->name) == m) {
+            cpp_dump_macro_definition(out, m);
+        }
+    }
+}
+
 /* Full-control entry point with dependency generation support
  * (-MMD/-MF/-MT) and -include force-includes. */
-char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
+char* zero_cc_preprocess_ext4(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             ZeroCCDefines *defines, const char *main_file,
                                             char *err_out, size_t err_cap,
                                             const char *dep_target, const char *dep_file,
-                                            int gen_deps, int emit_phony,
+                                            ZCDependencyMode gen_deps, int emit_phony,
                                             const char **force_includes,
                                             int force_include_count,
                                             const char *std_version,
-                                            bool preproc_only) {
+                                            bool preproc_only, bool dump_macros) {
     ZeroCCPreprocessor *cpp = (ZeroCCPreprocessor *)calloc(1, sizeof(ZeroCCPreprocessor));
     if (!cpp) return strdup(source ? source : "");
     zero_cc_cpp_init(cpp);
@@ -1999,6 +2202,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
         cpp->dep_target = strdup(dep_target);
     }
     cpp->emit_phony = emit_phony;
+    cpp->dep_mode = gen_deps;
     if (defines) {
         for (size_t i = 0; i < defines->count; i++) {
             if (defines->defs[i].name) {
@@ -2012,7 +2216,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
     }
     if (inc_dirs) {
         for (size_t i = 0; i < inc_dirs->count; i++) {
-            zero_cc_cpp_add_include_dir(cpp, inc_dirs->paths[i]);
+            zero_cc_cpp_add_include_dir(cpp, inc_dirs->paths[i], inc_dirs->system[i]);
         }
     }
     if (main_file && main_file[0]) {
@@ -2031,10 +2235,12 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
      * freestanding headers resolve first, so '-include stdarg.h' works. */
     for (int fi = 0; force_includes && fi < force_include_count; fi++) {
         char resolved_path[PATH_MAX];
+        bool inc_system;
         char *inc_content = zero_cc_cpp_resolve_include(cpp, force_includes[fi], false,
-                                                        resolved_path, sizeof(resolved_path));
+                                                        resolved_path, sizeof(resolved_path), &inc_system);
         if (inc_content) {
             int saved_inc_depth = zero_cc_cpp_push_include_dir(cpp, resolved_path);
+            cpp->dep_system_header = inc_system;
             zero_cc_cpp_add_dependency(cpp, resolved_path);
             char *saved_filename = cpp->filename;
             size_t finc_saved_line = cpp->line_num;
@@ -2042,6 +2248,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
             cpp->line_num = 1; /* forced include: main file still starts at 1 */
             zero_cc_cpp_process_text(cpp, inc_content, &out);
             cpp->line_num = finc_saved_line;
+            cpp->dep_system_header = false;
             cpp->filename = saved_filename;
             zero_cc_cpp_pop_include_dir(cpp, saved_inc_depth);
             free(inc_content);
@@ -2061,6 +2268,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
     if (!include_failed && gen_deps && dep_file && dep_file[0]) {
         zero_cc_cpp_write_dep_file(cpp, dep_file, emit_phony);
     }
+    if (!include_failed && dump_macros) cpp_dump_macros(cpp, &out);
     zero_cc_cpp_publish_diag_state(cpp);
     zero_cc_cpp_destroy(cpp);
     free(cpp);
@@ -2069,6 +2277,19 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
         return NULL;
     }
     return out.data;
+}
+
+char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
+                              ZeroCCDefines *defines, const char *main_file,
+                              char *err_out, size_t err_cap,
+                              const char *dep_target, const char *dep_file,
+                              ZCDependencyMode gen_deps, int emit_phony,
+                              const char **force_includes, int force_include_count,
+                              const char *std_version, bool preproc_only) {
+    return zero_cc_preprocess_ext4(source, inc_dirs, defines, main_file, err_out, err_cap,
+                                   dep_target, dep_file, gen_deps, emit_phony,
+                                   force_includes, force_include_count, std_version,
+                                   preproc_only, false);
 }
 
 /* Full-control entry point (Sprint 42): `main_file` names the command-line
@@ -2083,7 +2304,7 @@ char* zero_cc_preprocess_ext2(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             char *err_out, size_t err_cap,
                                             const char *std_version) {
     return zero_cc_preprocess_ext3(source, inc_dirs, defines, main_file, err_out, err_cap,
-                                   NULL, NULL, 0, 0, NULL, 0, std_version, false);
+                                   NULL, NULL, ZC_DEPS_NONE, 0, NULL, 0, std_version, false);
 }
 
 char* zero_cc_preprocess_ext(const char *source, ZeroCCIncludeDirs *inc_dirs, ZeroCCDefines *defines,

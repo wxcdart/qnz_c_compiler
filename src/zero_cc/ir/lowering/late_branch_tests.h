@@ -28,12 +28,15 @@ static void zc_finalize_branch_tests(ZeroCCCompiler *c) {
     static const uint8_t invert_cc[10] = {CC_GE, CC_GT, CC_LE, CC_LT, CC_NE, CC_EQ, CC_FLT_GE, CC_FLT_GT, CC_FLT_LE, CC_FLT_LT};
     size_t irn = ir_get_count(c);
     size_t fused = 0;
+    const bool pair_target = c->tgt.isa == ISA_RISCV32 ||
+                             (c->tgt.isa == ISA_AARCH32 && !c->tgt.is_thumb);
     /* Sprint 523: boolean-dies-at-branch is proven by reaching-use
      * counting; this is the same guard as late immediate folding. */
     for (size_t i = 0; i < irn; i++) {
         Instr *cmp = ir_get(c, i);
         bool byte_zero = cmp && x86_byte_zero_test(c, i, cmp);
-        if (!cmp || (cmp->op != OP_CMP && !byte_zero)) continue;
+        bool pair = pair_target && cmp && cmp->op == OP_CMP64;
+        if (!cmp || (cmp->op != OP_CMP && !byte_zero && !pair)) continue;
         size_t j = i + 1;
         while (j < irn && (ir_get(c, j)->op == OP_NOP || ir_get(c, j)->op == OP_DEAD)) j++;
         if (j >= irn) break;
@@ -67,6 +70,7 @@ static void zc_finalize_branch_tests(ZeroCCCompiler *c) {
         br->temp_src2 = cmp->temp_src2;
         br->imm64 = cmp->imm64; /* Sprint 492: keep a folded compare immediate */
         br->flags_in = REG_FLAGS;
+        if (pair) br->width = 8;
         cs->op = OP_DEAD;
         fused++;
     }

@@ -37,7 +37,7 @@ static inline bool ir_opcode_is_float(Opcode op) {
         case OP_PUSH: case OP_POP: case OP_ADD_IMM: case OP_SUB_IMM: case OP_ADD: case OP_SUB:
         case OP_MUL: case OP_OVF_TRAP: case OP_DIV: case OP_MOD: case OP_NEG: case OP_INC:
         case OP_DEC: case OP_AND: case OP_OR: case OP_XOR: case OP_NOT: case OP_LNOT:
-        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2: case OP_JMP:
+        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2: case OP_AARCH64_LOOP_IDIOM: case OP_JMP:
         case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG: case OP_JCOND:
         case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE: case OP_EPILOGUE:
         case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL: case OP_LABEL:
@@ -63,7 +63,7 @@ static inline bool ir_opcode_is_float(Opcode op) {
         case OP_V512_MASK_DIVPD: case OP_V512_CMP_MASK: case OP_V512_PADDD: case OP_V512_PSUBD: case OP_V512_PMULLD: case OP_V512_PADDQ:
         case OP_V512_PSUBQ: case OP_V512_PMULLQ: case OP_V512_PANDD: case OP_V512_PORD: case OP_V512_PXORD: case OP_V512_PANDND:
         case OP_V512_PADDB: case OP_V512_PSUBB: case OP_V512_PADDW: case OP_V512_PSUBW: case OP_V512_PMULLW: case OP_V512_PMINSD:
-        case OP_V512_PMAXSD: case OP_V512_PMINUD: case OP_V512_PMAXUD: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS:
+        case OP_V512_PMAXSD: case OP_V512_PMINUD: case OP_V512_PMAXUD: case OP_V512_PMAXUB: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS:
         case OP_V512_MAXPS: case OP_V512_MINPD: case OP_V512_MAXPD: case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ:
         case OP_V512_PMAXUQ: case OP_V512_PSLLVD: case OP_V512_PSRLVD: case OP_V512_PSRAVD: case OP_V512_PSLLVQ: case OP_V512_PSRLVQ:
         case OP_V512_PSRAVQ: case OP_V512_CVTDQ2PS: case OP_V512_CVTPS2DQ: case OP_V512_CVTTPS2DQ: case OP_V512_SQRTPS: case OP_V512_SQRTPD:
@@ -171,6 +171,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_V512_PMAXSD:
         case OP_V512_PMINUD:
         case OP_V512_PMAXUD:
+        case OP_V512_PMAXUB:
         case OP_V512_PERMD:
         case OP_V512_PERMPS:
         case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD: case OP_V512_MAXPD:
@@ -273,7 +274,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_PUSH: case OP_POP: case OP_ADD_IMM: case OP_SUB_IMM: case OP_ADD: case OP_SUB:
         case OP_MUL: case OP_OVF_TRAP: case OP_DIV: case OP_MOD: case OP_NEG: case OP_INC:
         case OP_DEC: case OP_AND: case OP_OR: case OP_XOR: case OP_NOT: case OP_LNOT:
-        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_AARCH64_READ_FPCR: case OP_JMP:
+        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LOOP_IDIOM: case OP_JMP:
         case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG: case OP_JCOND:
         case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE: case OP_EPILOGUE:
         case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL: case OP_LABEL:
@@ -355,7 +356,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_V512_PADDQ: case OP_V512_PADDW: case OP_V512_PANDD: case OP_V512_PANDND:
         case OP_V512_PERMB: case OP_V512_PERMD: case OP_V512_PERMI2B: case OP_V512_PERMT2B: case OP_V512_PERMPS:
         case OP_V512_PGATHERDD: case OP_V512_PGATHERQQ: case OP_V512_PMAXSD: case OP_V512_PMAXSQ:
-        case OP_V512_PMAXUD: case OP_V512_PMAXUQ: case OP_V512_PMINSD: case OP_V512_PMINSQ:
+        case OP_V512_PMAXUD: case OP_V512_PMAXUB: case OP_V512_PMAXUQ: case OP_V512_PMINSD: case OP_V512_PMINSQ:
         case OP_V512_PMINUD: case OP_V512_PMINUQ: case OP_V512_PMULLD: case OP_V512_PMULLQ:
         case OP_V512_PMULLW: case OP_V512_POPCNTD: case OP_V512_POPCNTQ: case OP_V512_PORD:
         case OP_V512_PSCATTERDD: case OP_V512_PSCATTERQQ: case OP_V512_PSLLVD: case OP_V512_PSLLVQ:
@@ -371,7 +372,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_PUSH: case OP_POP: case OP_ADD_IMM: case OP_SUB_IMM: case OP_ADD: case OP_SUB:
         case OP_MUL: case OP_OVF_TRAP: case OP_DIV: case OP_MOD: case OP_NEG: case OP_INC:
         case OP_DEC: case OP_AND: case OP_OR: case OP_XOR: case OP_NOT: case OP_LNOT:
-        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2: case OP_JMP:
+        case OP_SHL: case OP_SHR: case OP_SAR: case OP_CMP: case OP_COND_SET: case OP_X86_ROL64_IMM: case OP_X86_CMOV_GT: case OP_X86_STMXCSR: case OP_X86_DUP_F64: case OP_AARCH64_READ_FPCR: case OP_AARCH64_LD1_F64X2: case OP_AARCH64_ST1_F64X2: case OP_AARCH64_LOOP_IDIOM: case OP_JMP:
         case OP_JE: case OP_JNE: case OP_JL: case OP_JLE: case OP_JG: case OP_JCOND:
         case OP_JMP_LABEL: case OP_CALL: case OP_CALL_INDIRECT: case OP_RET: case OP_PROLOGUE: case OP_EPILOGUE:
         case OP_DEAD: case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_PARAM_LOAD: case OP_VARIADIC_SPILL: case OP_LABEL:
@@ -555,6 +556,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
         case OP_AARCH64_READ_FPCR: return 0;
         case OP_AARCH64_LD1_F64X2: return IR_OPF_MEM_READ;
         case OP_AARCH64_ST1_F64X2: return IR_OPF_MEM_WRITE_EXT;
+        case OP_AARCH64_LOOP_IDIOM: return IR_OPF_MEM_READ | IR_OPF_MEM_WRITE_EXT;
         case OP_DEAD: return IR_OPF_DEAD;
 
 
@@ -608,7 +610,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_V512_PADDW: case OP_V512_PSUBW: case OP_V512_PMULLW: case OP_V512_PMINSD: case OP_V512_PMAXSD: case OP_V512_PMINUD:
 
-        case OP_V512_PMAXUD: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD:
+        case OP_V512_PMAXUD: case OP_V512_PMAXUB: case OP_V512_PERMD: case OP_V512_PERMPS: case OP_V512_MINPS: case OP_V512_MAXPS: case OP_V512_MINPD:
 
         case OP_V512_MAXPD: case OP_V512_PMINSQ: case OP_V512_PMAXSQ: case OP_V512_PMINUQ: case OP_V512_PMAXUQ: case OP_V512_PSLLVD:
 

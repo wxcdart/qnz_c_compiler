@@ -30,7 +30,7 @@
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
-#include "zero_cc/ir/lowering/x86_recursive_base.h"
+#include "zero_cc/ir/lowering/emit_allocated_ir.h"
 #include "zero_cc/ir/lowering/x86_fib_loop.h"
 #include "zero_cc/ir/lowering/x86_scalar_reduce.h"
 #include "zero_cc/ir/lowering/struct_scalar_loop.h"
@@ -484,6 +484,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
              * their loads/stores use the contiguous-object paths. */
             if (tag == TYPE_INT128 || tag == TYPE_UINT128 ||
                 s->type.members[m].is_float128 ||
+                (zc_long_double_is_binary128(c) && s->type.members[m].is_long_double) ||
                 (s->type.members[m].is_decimal && s->type.members[m].size == 16)) {
                 ok = false;
                 break;
@@ -602,9 +603,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                      * passed in 2 consecutive XMM registers. The promoted
                      * vreg model has no (lo,hi) pair form for FP registers
                      * - use the frame path (PARAM_SAVE_FP x2) like __int128. */
-                    if (sym->type.is_float128) {
-                        can_promote_params = false; break;
-                    }
+                    if (zc_zt_is_quad(c, &sym->type)) { can_promote_params = false; break; }
                     /* Sprint 526: fixed long double arrives in a SysV
                      * memory-class stack slot, not an FP register - the
                      * promoted-vreg model has no stack-slot form. */
@@ -698,7 +697,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && lowering_fn &&
-                          !lowering_fn->is_variadic && !lowering_fn->is_nested &&
+                          !lowering_fn->is_variadic &&
                           zc_a32_group_signature(lowering_fn->param_types, lowering_fn->param_count);
     if (a32_group_mode) can_promote_params = false;
     bool struct_loop_unsigned = false;
@@ -823,15 +822,15 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
             ZeroCCSym *sym = &c->loc.syms[p];
             if (!sym->is_param) continue;
-            if (a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) {
-                xmm_idx += (int)zc_a32_vfp_shape(&sym->type).units; continue; /* 744 */
-            }
             /* Phase 3b: a by-ref capture's ABI param is a POINTER (GPR),
              * but sym->type is retyped to the pointee for body lowering -
-             * a double/float capture would misclassify as an FP arg and
-             * the stub's GPR-pointer placement would not match. */
+             * a double/float capture would misclassify as an FP arg (750:
+             * group save included) and the stub placement would not match. */
             bool cap_byref = (p < fn->nested_captured_count && fn->nested_capture_byref &&
                               fn->nested_capture_byref[p]);
+            if (!cap_byref && a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) {
+                xmm_idx += (int)zc_a32_vfp_shape(&sym->type).units; continue; /* 744 */
+            }
             bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
                                !cap_byref && zc_a32_base_fp_scalar(&sym->type);
             bool is_fp = !cap_byref && !a32_base_fp &&
@@ -860,21 +859,22 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 stack_idx += cx ? 4 : 2;
             } else if (is_64_scalar || (a32_base_fp && sym->type.tag == TYPE_DOUBLE)) {
-                if (int_idx & 1) int_idx++; /* 2*XLEN arg aligns to an even argument register */
-                if (int_idx + 1 < BE(c)->conv->int_arg_reg_count) {
-                    ir_emit_param_save_int(c, int_idx, sym->stack_offset);
-                    ir_emit_param_save_int(c, int_idx + 1, sym->stack_offset - 4);
-                    int_idx += 2;
-                } else {
-                    int_idx = BE(c)->conv->int_arg_reg_count;
-                    if (stack_idx & 1) stack_idx++; /* 8-byte aligned on stack */
-                    int32_t caller_off_lo = zc_target_caller_arg_offset(c) + 4 * stack_idx;
-                    int32_t caller_off_hi = zc_target_caller_arg_offset(c) + 4 * (stack_idx + 1);
-                    ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off_lo);
-                    ir_emit_store(c, VREG_0, BE(c)->fp_reg, -sym->stack_offset);
-                    ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off_hi);
-                    ir_emit_store(c, VREG_0, BE(c)->fp_reg, -(sym->stack_offset - 4));
-                    stack_idx += 2;
+                /* 764: named rv32 ll packs/splits; AAPCS32 even/no-split. */
+                bool rv32_named = is_64_scalar && c->tgt.isa == ISA_RISCV32;
+                int nreg = BE(c)->conv->int_arg_reg_count;
+                if (!rv32_named && (int_idx & 1)) int_idx++;
+                if (rv32_named && int_idx >= nreg && (stack_idx & 1)) stack_idx++;
+                for (int w = 0; w < 2; w++) {
+                    int32_t dst = sym->stack_offset - 4 * w;
+                    if (int_idx < nreg && (rv32_named || w || int_idx + 1 < nreg)) {
+                        ir_emit_param_save_int(c, int_idx++, dst);
+                    } else {
+                        if (!rv32_named) { int_idx = nreg;
+                            if (w == 0 && (stack_idx & 1)) stack_idx++; }
+                        int32_t off = zc_target_caller_arg_offset(c) + 4 * stack_idx++;
+                        ir_emit_load(c, VREG_0, BE(c)->fp_reg, off);
+                        ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
+                    }
                 }
             } else if (!cap_byref && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
                 zc_type_is_vla_struct_obj(&sym->type)) {
@@ -1166,7 +1166,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             } else if (!cap_byref && a32_group_mode && sym->type.is_float128) {
                 zc_a32_group_save_f128(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
                 xmm_idx += 2;
-            } else if (!cap_byref && sym->type.is_float128 && zc_f128_active(c) &&
+            } else if (!cap_byref && zc_zt_is_quad(c, &sym->type) &&
                        xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 /* __float128 / _Float128 / _Float64x parameter (quad
                  * model, x86-64): under gcc's System V ABI the whole
@@ -1175,7 +1175,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * frame object, the same placement as a __m128 param. */
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
                 xmm_idx++;
-            } else if (!cap_byref && sym->type.is_float128 && zc_f128_active(c)) {
+            } else if (!cap_byref && zc_zt_is_quad(c, &sym->type)) {
                 /* Quad model, past the FP register window: 2 stack
                  * slots at a 16-byte-aligned position in the shared
                  * stack stream (mirrors the caller's stack placement). */
@@ -2143,24 +2143,7 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
         x86_fib_finish_entry(c);
         x86_fib_finalize(c, lowering_fn);
     }
-    int32_t recursive_base_bound = fib_loop ? 2 : 0;
-    bool recursive_base = fib_loop || x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound);
-    if (c->asm_st.emit) {
-        emit_function_label_asm(c);
-        if (recursive_base) x86_emit_recursive_base(c, recursive_base_bound);
-        emit_prologue_asm(c, alloc_frame_size);
-        emit_ir_to_asm(c, spill_base_offset);
-    } else {
-        if (c->dwarf.enabled && lowering_fn && lowering_fn->line > 0) {
-            zero_cc_dwarf_add_line(c, c->out.text_section.length, lowering_fn->line, lowering_fn->col, true);
-        }
-        if (recursive_base) x86_emit_recursive_base(c, recursive_base_bound);
-        emit_prologue_mc(c, alloc_frame_size);
-        if (c->dwarf.enabled) {
-            zero_cc_dwarf_mark_prologue_end(c);
-        }
-        emit_ir_to_machine_code(c, spill_base_offset);
-    }
+    zc_emit_allocated_ir(c, lowering_fn, is_ms_fn, fib_loop, alloc_frame_size, spill_base_offset);
 
     /* Emit return jumps after IR-to-MC */
     emit_return_jumps(c);

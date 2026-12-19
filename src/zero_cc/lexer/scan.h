@@ -546,7 +546,7 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
          * proceeds, leaving the pointer dangling. */
         tok->quad_lo = 0;
         tok->quad_hi = 0;
-        if (((suf & 32) && !(suf & 1)) || (suf & 128)) {
+        if (((suf & 32) && !(suf & 1)) || (suf & 128) || (suf & 2)) {
             zc_binary128_from_literal(parse_str, (size_t)(endptr_d - parse_str),
                                       &tok->quad_lo, &tok->quad_hi);
         }

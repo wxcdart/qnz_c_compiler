@@ -262,6 +262,7 @@ int zc_mc_emit_avx512(ZeroCCCompiler *c, MCEmitCtx *m) {
             LOWER_V512_BINOP(OP_V512_PMAXSD, v512_pmaxsd)
             LOWER_V512_BINOP(OP_V512_PMINUD, v512_pminud)
             LOWER_V512_BINOP(OP_V512_PMAXUD, v512_pmaxud)
+            LOWER_V512_BINOP(OP_V512_PMAXUB, v512_pmaxub)
             LOWER_V512_BINOP(OP_V512_PERMD, v512_permd)
             LOWER_V512_BINOP(OP_V512_PERMPS, v512_permps)
             LOWER_V512_BINOP(OP_V512_MINPS, v512_minps)

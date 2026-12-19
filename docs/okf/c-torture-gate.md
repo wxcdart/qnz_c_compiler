@@ -4,7 +4,7 @@ title: GCC c-torture Conformance Gate
 description: Differential conformance gate against the vendored GCC gcc.c-torture corpus (~3,940 tests), sweeping execute tests across -O0..-O3 in JIT and AOT and compile tests at -O0/-O2 with a ratcheting baseline.
 resource: workflows/c-torture-gate
 tags: [testing, verification, conformance, c-torture, gcc, differential, baseline]
-timestamp: 2026-12-18T19:32:54Z
+timestamp: 2026-12-19T00:18:42Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -41,6 +41,13 @@ An early `gcc -std=c11 -Wpedantic` pre-filter was rejected because GCC's pedanti
    - If the file has a `dg-error` directive, it is classified as **`EXPECTED-REJECT`**.
    - Otherwise it remains **`REJECT` (`[clean -std=c11]`)** — a true C99/C11 frontend/semantic gap.
 
+A failed ZeroCC AOT link is recorded as `LINK-FAIL` per configuration. A
+nonzero AOT build without clear phase evidence is `AOT-FAIL`. Both stay in
+the gate-failing `REJECT` class unless an execution mismatch already takes
+precedence; neither reaches C99/C11 skip triage. Genuine front-end rejects
+still reach the same triage. Compile-only `compile_failures` reporting is
+unchanged.
+
 ---
 
 ## 2. Classification Buckets & Baseline (Sprint 115l: m5 `complex-1.c` fixed, MISCOMPILE 1 → 0 — m5 eliminated)
@@ -69,6 +76,14 @@ When `tools/verify/torture_run.py` runs against `test/torture/baseline.json`:
 1. **Bad count may never increase**: `bad = MISCOMPILE + REJECT` tests; the current run's bad count must be ≤ the baseline's.
 2. **No per-test regression**: any test recorded as `PASS` in `baseline.json` that becomes `MISCOMPILE` or `REJECT` fails the gate immediately, even if aggregate counts improved elsewhere. `PASS → TIMEOUT` is *not* a gate failure (per-config budgets are load-sensitive; see the `dg-timeout-factor` note in the TIMEOUT row) — verify a TIMEOUT against an idle machine before treating it as a real regression, using the `last_run.json` per-test diff.
 
+`test/torture/last_run.json` reports nonzero compile-only exits separately in
+`compile_failures`, keyed by test path and configuration. Each entry records
+the signed `returncode`, a numeric `signal` for signal termination (otherwise
+`null`), and `stderr` including an empty string if the compiler printed
+nothing. Build timeouts do not have a process exit record. These fields are
+not used for classification or gating and are never written to the baseline.
+A merged heavy run refreshes this report only for tests it ran.
+
 The aggregate `PASS` count is intentionally **not** enforced: a borderline JIT compile (e.g. `memclr.c`) can flip `PASS ⇄ TIMEOUT` between runs under load, and a strict count check would make the gate flaky.
 
 ---
@@ -91,6 +106,17 @@ python3 tools/verify/decimal64_signed_zero.py --gcc /usr/bin/gcc-14
 ```
 
 ### Pinned Bootlin corpus
+
+`make test-torture` builds both ZeroCC and the existing x86-64 `zero_rt.a`
+archive before any AOT test links. If you run the Python gate directly in a
+cold checkout, stage the same prerequisites first:
+
+```bash
+make build/bin/zerocc build/lib/zero_rt.a
+```
+
+The archive provides compiler support such as `zc_udiv128`; a compiler-only
+build does not supply that support to a separately linked executable.
 
 ```bash
 # Full sweep (~3.5 minutes at the adaptive parallel default), gated against test/torture/baseline.json

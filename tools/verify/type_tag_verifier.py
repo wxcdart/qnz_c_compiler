@@ -60,6 +60,11 @@ the backend's type conventions against the frontend's tags:
       resolved (float complex = 4, double complex = 8, vector lane =
       1/2/4/8/16), so the esz side channel is now a checkable tag.
 
+  FP retention pilot (Sprint 754, report only): at final scalar FP
+      add/sub/mul/div source slots, count producer-attested user temp IDs
+      that still have a tag and report eligible IDs without a final tag.
+      This compares IDs, not value lifetimes; it does not change the gate.
+
 A tag that disagrees with its producer is a violation. Missing I1/I2 tags
 are split into IDs outside the tag table, producer-backed losses, and
 unattributed user temps (including optimizer-generated or untyped temps).
@@ -83,6 +88,7 @@ local investigation.
 """
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 # Make the tools package importable so we can use find_repo_root.
@@ -133,6 +139,14 @@ OVF_OP_ANN = re.compile(r"\[ovf=(\d+)\]")
 OVF_PREOP_GUARD = {3: ("DIV",), 4: ("MOD",), 5: ("SHL", "SHR", "SAR")}
 REG_TOKEN = re.compile(r"\b(?:r|xmm)(\d+)\b")
 FIRST_REG = re.compile(r"^(?:r|xmm)(\d+)")
+FP_RETENTION_OPS = frozenset((
+    "FADD", "FSUB", "FMUL", "FDIV",
+    "VADDSS", "VSUBSS", "VMULSS", "VDIVSS",
+    "VADDSD", "VSUBSD", "VMULSD", "VDIVSD",
+))
+FP_RETENTION_ARGS = re.compile(r"xmm[0-9]+, xmm([0-9]+), xmm([0-9]+)")
+REPORT_TAG_ITEM = re.compile(r"r([0-9]+)=(?:[a-z0-9_]+|\?)(?:,[0-9]+)?")
+
 
 # --- opcode operand semantics (from ir.h / the emitters) -------------------
 
@@ -237,23 +251,38 @@ def parse_dump(text):
     fns = []
     cur = None
     pending = None
+    report_pending = None
     for line in text.splitlines():
         m = PRODUCER_LINE.match(line)
         if m:
             pending = (m.group(1), frozenset(map(int, m.group(2).split())))
+            report_pending = pending
             continue
+        if line.startswith("# producer temp IDs"):
+            report_pending = None
         m = FN_LINE.match(line)
         if m:
             name = m.group(1)
             provenance = pending[1] if pending and pending[0] == name else None
             pending = None
-            cur = {"fn": name, "ins": [], "tags": {}, "producer_tags": provenance}
+            report_ids = report_pending[1] if report_pending and report_pending[0] == name else None
+            if report_ids is not None and any(not 16 <= t < 65535 for t in report_ids):
+                report_ids = None
+            report_pending = None
+            cur = {"fn": name, "ins": [], "tags": {}, "producer_tags": provenance,
+                   "fp_report_producer": report_ids, "fp_report_final": set()}
             fns.append(cur)
             continue
         if cur is None:
             continue
         m = TAG_LINE.match(line)
         if m:
+            if cur["fp_report_final"] is not None:
+                items = [REPORT_TAG_ITEM.fullmatch(t) for t in m.group(1).split()]
+                if any(t is None for t in items):
+                    cur["fp_report_final"] = None
+                else:
+                    cur["fp_report_final"].update(int(t.group(1)) for t in items)
             for t in TAG_ITEM.finditer(m.group(1)):
                 cur["tags"][int(t.group(1))] = (t.group(2),
                                                 int(t.group(3) or 0))
@@ -569,6 +598,38 @@ def check_function(fn, ins, tags, stats, producer_tags=None):
     return v
 
 
+def fp_tag_retention(fn):
+    """Report same-ID retention only, counting live printed source slots."""
+    producer = fn["fp_report_producer"]
+    final = fn["fp_report_final"]
+    counts = Counter()
+    findings = []
+    for idx, op, rest, _, _ in fn["ins"]:
+        if op not in FP_RETENTION_OPS:
+            continue
+        args = FP_RETENTION_ARGS.fullmatch(FLAGS_ANN.split(rest, 1)[0].strip())
+        if args is None:
+            counts["unparsed"] += 1
+            continue
+        for slot, t in enumerate(map(int, args.groups()), 1):
+            # The runtime table has 65536 cells; 65535 is TEMP_NONE.
+            if not 16 <= t < 65535:
+                counts["out_of_range"] += 1
+            elif producer is None or final is None:
+                counts["unverified"] += 1
+            elif t not in producer:
+                counts["unattested"] += 1
+            else:
+                counts["eligible"] += 1
+                if t in final:
+                    counts["retained"] += 1
+                else:
+                    counts["absent"] += 1
+                    findings.append(f"{fn['fn']} #{idx} {op} src{slot} xmm{t}: "
+                                    "producer-tagged ID has no final tag")
+    return counts, findings
+
+
 def run_one(src, level, zero_san, timeout=60, strict=False):
     with tempfile.TemporaryDirectory(prefix="zc-tag-") as tmp:
         cmd = [ZEROCC, "-dump-ir", "-O%d" % level, "-Iinclude", "-Isrc", src,
@@ -626,23 +687,28 @@ def _empty_stats():
 def _check_one(task):
     """One (src, level, zero_san, timeout, strict) compile+check.
 
-    Returns (src, level, zero_san, error, violations, stats); error is
+    Returns (src, level, zero_san, error, violations, stats, fp_counts, fp_findings); error is
     the compile/strict failure text or None."""
     src, level, zero_san, timeout, strict = task
     stats = _empty_stats()
     try:
         fns = run_one(src, level, zero_san, timeout, strict=strict)
     except (RuntimeError, subprocess.TimeoutExpired) as e:
-        return (src, level, zero_san, str(e), [], stats)
+        return (src, level, zero_san, str(e), [], stats, Counter(), [])
     fviol = []
+    fp_counts = Counter()
+    fp_findings = []
     for fn in fns:
+        counts, findings = fp_tag_retention(fn)
+        fp_counts.update(counts)
+        fp_findings.extend(findings)
         stats["fns"] += 1
         stats["tags"] += len(fn["tags"])
         stats["i10_cxvec"] += sum(1 for t in fn["tags"].values()
                                   if t[0] in ("complex", "vector"))
         fviol += check_function(fn["fn"], fn["ins"], fn["tags"], stats,
                                 producer_tags=fn["producer_tags"])
-    return (src, level, zero_san, None, fviol, stats)
+    return (src, level, zero_san, None, fviol, stats, fp_counts, fp_findings)
 
 
 def main():
@@ -694,7 +760,10 @@ def main():
     failed = 0
     unverified = 0
     skipped = 0
-    for src, level, zero_san, error, fviol, one in results:
+    fp_by_level = {level: Counter() for level in levels}
+    for src, level, zero_san, error, fviol, one, fp_counts, fp_findings in results:
+        fp_total = fp_by_level[level]
+        fp_total["attempted"] += 1
         for k in stats:
             stats[k] += one[k]
         if error is not None:
@@ -706,6 +775,11 @@ def main():
                   % ("FAIL" if args.ci else "SKIP", src, level,
                      " +san" if zero_san else "", error), flush=True)
             continue
+        fp_total["observed"] += 1
+        fp_total.update(fp_counts)
+        for finding in fp_findings:
+            print(f"FP retention REPORT {os.path.relpath(src, ROOT)} -O{level}"
+                  f"{' +san' if zero_san else ''}: {finding}")
         if fviol:
             failed += 1
             total_v += len(fviol)
@@ -730,6 +804,10 @@ def main():
         print(f"{check.upper()} missing tags: {stats[check + '_untracked']} outside table, "
               f"{stats[check + '_unattributed']} without producer evidence, "
               f"{stats[check + '_lost']} producer-backed losses")
+    for level, counts in fp_by_level.items():
+        print(f"FP retention REPORT -O{level}: " + ", ".join(f"{key}={counts[key]}" for key in (
+            "attempted", "observed", "eligible", "retained", "absent", "unattested",
+            "out_of_range", "unverified", "unparsed")))
     if failed or unverified:
         print("RESULT: FAIL (%d violations in %d file-runs, %d unverified)"
               % (total_v, failed, unverified))

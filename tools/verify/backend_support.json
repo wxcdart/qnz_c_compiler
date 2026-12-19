@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "profiles": [
+    {"id":"linux-x86-64","backend":"x86-64","platform":"linux","abi":"SysV AMD64","label":"x86-64 (Linux)","tier":"alpha","checks":["torture","optimizer","abi-interop","self-host","sysroot","no-toolchain"],"notes":"Bundled musl and static ELF (`ET_EXEC` / static PIE) via own linker. System linker fallback for `-shared` / dynamic glibc."},
+    {"id":"linux-aarch64","backend":"aarch64","platform":"linux","abi":"AAPCS64","label":"AArch64 (Linux)","tier":"experimental","checks":["isa-qemu","isa128","no-toolchain"],"notes":"Static ELF64 via own linker."},
+    {"id":"linux-riscv64","backend":"riscv64","platform":"linux","abi":"LP64D","label":"RISC-V 64 (Linux)","tier":"experimental","checks":["isa-qemu","isa128","no-toolchain","vsetvli-raw-run","vsetvli-text-run"],"notes":"Static ELF64 via own linker. The RVV pilot covers VSETVLI only."},
+    {"id":"linux-aarch32","backend":"aarch32","platform":"linux","abi":"AAPCS-VFP","label":"AArch32 (Linux)","tier":"experimental","checks":["isa-qemu"],"notes":"Static ELF32; the AArch32 [GCC ABI interop fixtures](test/abi_interop/aarch32/README.md) describe core-register and VFP coverage."},
+    {"id":"linux-riscv32","backend":"riscv32","platform":"linux","abi":"ILP32","label":"RISC-V 32 (Linux)","tier":"experimental","checks":["isa-qemu"],"notes":"Static ELF32; see [cross-target verification](docs/okf/build-and-verification.md)."},
+    {"id":"windows-x86-64","backend":"x86-64","platform":"windows","abi":"Microsoft x64","label":"Windows PE/COFF (x86-64)","tier":"experimental","checks":["pe-format"],"notes":"Dedicated writer. Output-format checks do not establish native Windows execution."},
+    {"id":"darwin-x86-64","backend":"x86-64","platform":"darwin","abi":"Darwin x86-64","label":"macOS Mach-O (x86-64)","tier":"experimental","checks":["macho-format"],"notes":"Dedicated writer. Output-format checks do not establish native macOS execution."},
+    {"id":"darwin-aarch64","backend":"aarch64","platform":"darwin","abi":"Darwin arm64","label":"macOS Mach-O (arm64)","tier":"experimental","checks":["macho-format"],"notes":"Dedicated writer. Output-format checks do not establish native macOS execution."}
+  ],
+  "checks": [
+    {"id":"torture","kind":"executed","target":"test-torture","profiles":["linux-x86-64"],"modes":["jit","raw"],"environment":"Linux native; pinned GCC reference","requires":"Pinned reference compiler and its matching runtime"},
+    {"id":"optimizer","kind":"executed","target":"test-opt","profiles":["linux-x86-64"],"modes":["jit","raw"],"environment":"Linux native","requires":"Host linker; some fixtures do not have an external GCC reference"},
+    {"id":"abi-interop","kind":"executed","target":"test-abi-interop","profiles":["linux-x86-64"],"modes":["raw"],"environment":"Linux native; GCC object interop","requires":"Host GCC; some shapes require specific CPU features"},
+    {"id":"self-host","kind":"executed","target":"test-self-host","profiles":["linux-x86-64"],"modes":["raw"],"environment":"Linux native bootstrap","requires":"Bootstrap toolchain and supported host"},
+    {"id":"sysroot","kind":"executed","target":"test-sysroot","profiles":["linux-x86-64"],"modes":["raw"],"environment":"Linux native smoke tests","requires":"Built and staged sysroot"},
+    {"id":"no-toolchain","kind":"executed","target":"test-no-toolchain","profiles":["linux-x86-64","linux-aarch64","linux-riscv64"],"modes":["raw"],"environment":"Linux native or QEMU user mode","requires":"Staged target sysroot, plus QEMU on cross targets; the non-strict check can skip"},
+    {"id":"isa-qemu","kind":"executed","target":"test-isa-qemu","profiles":["linux-aarch64","linux-aarch32","linux-riscv64","linux-riscv32"],"modes":["raw"],"environment":"Linux QEMU user mode","requires":"Matching QEMU and cross reference toolchain; the default invocation can skip"},
+    {"id":"isa128","kind":"executed","target":"test-isa128","profiles":["linux-aarch64","linux-riscv64"],"modes":["raw","text"],"environment":"Linux QEMU user mode","requires":"Matching QEMU and cross reference toolchain"},
+    {"id":"pe-format","kind":"structural","target":"test-pe","profiles":["windows-x86-64"],"modes":["format"],"environment":"Output inspection on Linux","requires":"Host tools; this claim is limited to the PE format checks"},
+    {"id":"macho-format","kind":"structural","target":"test-macho","profiles":["darwin-x86-64","darwin-aarch64"],"modes":["format"],"environment":"Output inspection on Linux","requires":"Host tools; this claim is limited to the Mach-O format checks"},
+    {"id":"vsetvli-wiring","kind":"structural","target":"test-backend-capability","profiles":["linux-riscv64"],"modes":["raw","text"],"environment":"Initialized backend probe on host","requires":"Built host probe"},
+    {"id":"vsetvli-codegen","kind":"codegen","target":"test-backend-capability","profiles":["linux-riscv64"],"modes":["raw","text"],"environment":"RV64 binary disassembly and emitted assembly","requires":"RISC-V binutils"},
+    {"id":"vsetvli-raw-run","kind":"executed","target":"test-backend-capability","profiles":["linux-riscv64"],"modes":["raw"],"environment":"Linux QEMU user mode, VLEN 128","requires":"QEMU RVV 1.0 and RV64 cross static linker"},
+    {"id":"vsetvli-text-run","kind":"executed","target":"test-backend-capability","profiles":["linux-riscv64"],"modes":["text"],"environment":"Linux QEMU user mode, VLEN 128","requires":"QEMU RVV 1.0 and an RVV-capable GNU assembler/static linker"}
+  ],
+  "capabilities": [
+    {"profile":"linux-riscv64","feature":"rvv-vsetvli","mode":"raw","slot":"rvv.emit_rvv_vsetvli","flag":"-mrvv","checks":["vsetvli-wiring","vsetvli-codegen","vsetvli-raw-run"]},
+    {"profile":"linux-riscv64","feature":"rvv-vsetvli","mode":"text","slot":"rvv.emit_rvv_vsetvli_asm","flag":"-mrvv","checks":["vsetvli-wiring","vsetvli-codegen","vsetvli-text-run"]}
+  ]
+}
