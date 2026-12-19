@@ -486,6 +486,7 @@ ZEROCCLIB_OBJS = $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS)
 # file's deps, silently dropping all main.c header deps (stale-build Root Cause 1).
 MAIN_OBJ = $(OBJ_DIR)/src/main.o
 LINK_PIPELINE_OBJ = $(OBJ_DIR)/src/zero_cc/driver/link_pipeline.o
+ASM_SOURCE_OBJ = $(OBJ_DIR)/src/zero_cc/driver/asm_source.o
 EMBED_SYMS_OBJ = $(BUILD_DIR)/obj/embedded_syms.o
 $(MAIN_OBJ): src/main.c $(ZC_CC)
 	@mkdir -p $(dir $@)
@@ -496,18 +497,21 @@ $(MAIN_OBJ): src/main.c $(ZC_CC)
 $(LINK_PIPELINE_OBJ): src/zero_cc/driver/link_pipeline.c $(ZC_CC)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -c $< -o $@
+$(ASM_SOURCE_OBJ): src/zero_cc/driver/asm_source.c $(ZC_CC)
+	@mkdir -p $(dir $@)
+	$(ZC_CC) $(CFLAGS) -c $< -o $@
 $(EMBED_SYMS_OBJ): $(ZC_EMBED_SYMS) $(ZC_CC)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -c $< -o $@
 
-$(ZC_BIN): $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(ZC_CC)
+$(ZC_BIN): $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(ZC_CC)
 	@mkdir -p $(dir $@)
-	$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS)
+	$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS)
 	@rc=0; python3 tools/toolchain/embed_symtab.py --bin $@ --out $(ZC_EMBED_SYMS) || rc=$$?; \
 	if [ $$rc -eq 3 ]; then \
 		echo "$(ZC_BIN): embedded symtab changed; recompiling and relinking"; \
 		$(ZC_CC) $(CFLAGS) -c $(ZC_EMBED_SYMS) -o $(EMBED_SYMS_OBJ) || { rc=$$?; rm -f "$@"; exit $$rc; }; \
-		$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS) || { rc=$$?; rm -f "$@"; exit $$rc; }; \
+		$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS) || { rc=$$?; rm -f "$@"; exit $$rc; }; \
 	elif [ $$rc -ne 0 ]; then \
 		rm -f "$@"; exit $$rc; \
 	fi
@@ -1668,7 +1672,7 @@ golden_test: $(TEST_BIN_DIR)/unit/golden_error_test
 # Root Cause 4: orphaned .d files after branch switches/renames used to
 # trigger "No rule to make target" errors, forcing make clean). Track all
 # compiler objects plus the per-test binary .d files.
-ALL_OBJS = $(ZEROCCLIB_OBJS) $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ)
+ALL_OBJS = $(ZEROCCLIB_OBJS) $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ)
 -include $(ALL_OBJS:.o=.d)
 -include $(TESTS:=.d)
 

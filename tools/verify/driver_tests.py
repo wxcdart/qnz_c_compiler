@@ -16,6 +16,7 @@ from pathlib import Path
 # Make the tools package importable so we can use find_repo_root.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
+import hashlib
 import os
 import re
 import shutil
@@ -85,7 +86,7 @@ def expect_program(name, sources, expect_out=None, expect_rc=0):
 
 
 def check_preprocessed_assembly(tmp):
-    """Build GNU assembly through ZeroCC, then link and run its object."""
+    """Build assembly through ZeroCC without a host assembler and run its object."""
     work = Path(tmp) / "assembly input with spaces"
     work.mkdir()
     fixture = src("asm_stage.S")
@@ -114,10 +115,34 @@ def check_preprocessed_assembly(tmp):
 
     empty_path = str(work / "empty-path")
     env = dict(os.environ, PATH=empty_path)
-    unavailable = subprocess.run([BIN, "-c", fixture, *options, "-o", str(work / "missing.o")],
-                                 env=env, capture_output=True, text=True, timeout=10)
-    check("asm-S-missing-assembler", unavailable.returncode == 1 and
-          "cannot run GNU assembler" in unavailable.stderr, unavailable.stderr)
+    own = work / "own.o"
+    assembled = subprocess.run([BIN, "-c", fixture, *options, "-o", str(own)],
+                               env=env, capture_output=True, text=True, timeout=10)
+    check("asm-S-own-assembler", assembled.returncode == 0 and default.is_file() and
+          own.is_file() and own.read_bytes() == default.read_bytes(), assembled.stderr)
+
+    # Compact independent reference with relocations, CIE-style label
+    # differences, LEBs, suffix-sharing section names, and a hidden symbol.
+    rel = work / "relocs.o"
+    assembled = subprocess.run([BIN, "-c", src("asm_relocs.S"), "-o", str(rel)],
+                               env=env, capture_output=True, text=True, timeout=10)
+    # GNU binutils 2.38, `as --64` on ZeroCC's -E output, verification only.
+    expected = "d22de3820d8626f7ed768fb5402fe87c766b07b46933718943b6c963bb7c8212"
+    check("asm-S-relocatable-object-parity", assembled.returncode == 0 and rel.is_file() and
+          hashlib.sha256(rel.read_bytes()).hexdigest() == expected, assembled.stderr)
+
+    rejected_source = work / "unsupported.S"
+    rejected_output = work / "unsupported.o"
+    for name, text, message in (
+        ("unsupported", ".text\n.unimplemented 123\n", "unsupported assembly directive"),
+        ("missing-local", ".text\ncall .Lmissing\n", "undefined local assembly label"),
+        ("bad-size", ".text\nfoo:\n.size foo, .-\n", "expected assembly symbol"),
+    ):
+        rejected_source.write_text(text)
+        denied = subprocess.run([BIN, "-c", str(rejected_source), "-o", str(rejected_output)],
+                                env=env, capture_output=True, text=True, timeout=10)
+        check(f"asm-S-{name}", denied.returncode == 1 and not rejected_output.exists() and
+              message in denied.stderr, denied.stderr)
     ordinary = work / "ordinary C.o"
     raw = subprocess.run([BIN, "-c", str(main_c), "-o", str(ordinary)],
                          env=env, capture_output=True, text=True, timeout=10)

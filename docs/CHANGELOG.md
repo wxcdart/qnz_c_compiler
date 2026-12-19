@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 824: assemble supported x86-64 ELF `.S` inputs entirely in ZeroCC, with no GNU assembler fallback. The pinned LuaJIT `lj_vm.S` object matches its reference byte-for-byte.
+
 - Sprint 829: preserve every word when a compound literal initializes a nested aggregate from a by-value local struct or union, including a parameter.
 
 - Sprint 828: count only top-level initializer commas when inferring file-scope array bounds, so commas inside offsetof calls do not add elements.

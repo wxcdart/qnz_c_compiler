@@ -4,7 +4,7 @@ title: Hermetic Toolchain and Release Roadmap
 description: Stream 7 status, release tiers, and default-readiness criteria.
 resource: roadmap/hermetic-toolchain
 tags: [toolchain, release, scorecard, sysroot, bootstrap]
-timestamp: 2026-12-19T18:42:36Z
+timestamp: 2026-12-19T19:49:08Z
 status: active
 ---
 
@@ -37,9 +37,11 @@ Sprint 773 does the same for `sys/time.h`, allowing its musl `sys/select.h`
 include to supply the `fd_set`, `FD_*` and `select` interfaces. Both keep
 the original virtual headers outside bundled mode.
 
-### Preprocessed assembly inputs (Sprint 812)
+### Preprocessed assembly inputs (Sprints 812 and 824)
 
-For an x86-64 ELF `-c file.S` input, the driver runs the ZeroCC preprocessor (`__ASSEMBLER__` plus command-line defines and includes) and explicitly invokes GNU `as --64` on the result. `-E` on `.S` uses the same assembler macro. This input mode needs the assembler on `PATH`; normal raw C object generation still does not. LuaJIT’s generated `lj_vm.S` is covered as an unmodified compile-only oracle.
+For x86-64 ELF `-c file.S`, ZeroCC preprocesses with `__ASSEMBLER__`, the requested include/define options, and the usual dependency rules. Sprint 824 replaces Sprint 812's GNU assembler launch with an in-process assembler. No external assembler is needed for this path, and there is no fallback. `-E` still only preprocesses.
+
+The own `.S` path supports the subset used by the pinned LuaJIT `lj_vm.S`: direct `call` and `jmp` (including `@PLT`), the `movl` immediate-to-legacy-register, `nop` and `ret` forms, basic ELF section and symbol directives, integer lists and simple additive expressions, alignment, strings, and numeric LEB128. It writes an x86-64 ET_REL object with the source's text, symbols, relocations and unwind sections. Unknown syntax fails with a diagnostic rather than being skipped. The compatibility oracle compares the full LuaJIT object byte-for-byte to its pinned reference with an empty `PATH`. This is not general GNU assembly coverage, new inline-asm support, or support for other object formats or targets.
 
 ## Release readiness tiers (task 7.10)
 

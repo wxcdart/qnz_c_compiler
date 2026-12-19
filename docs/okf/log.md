@@ -3679,3 +3679,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 829: copy value-form locals into whole nested compound-literal members.
+
+## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
+- Sprint 824: assemble preprocessed x86-64 ELF input inside ZeroCC without an external assembler.
