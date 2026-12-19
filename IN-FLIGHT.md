@@ -13,6 +13,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Driver | 771 | Instinct compiler lane | Support GCC-style -MD dependency output including physical system headers; preserve -MMD user-only mode and test -MF/-MT/-MP with CMake-style compilation. No header precedence or workflow changes. | `d26018a9` | Landed as `388267d7` | After Sprint 770; independent of 768/769 |
 | Bundled sysroot | 772 | Instinct compiler lane | Prefer configured musl fcntl.h under a bundled sysroot, preserving non-sysroot virtual fallback; focused fcntl declaration/link control and libcurl feature probes. No other header or workflow changes. | `37ce3b19` | Landed as `fd293f52` | After Sprint 771; independent of 768/769 |
 | Bundled sysroot | 773 | Instinct compiler lane | Prefer configured musl sys/time.h under a bundled sysroot so its sys/select.h chain supplies fd_set and FD_*; focused POSIX run and unmodified libcurl cshutdn.c repro. No atomics, other headers or workflow changes. | `33909e6b` | Landed as `f732867c` | After Sprint 772; independent of 768/769 |
+| Frame/prologue | 774 | Instinct compiler lane | x86-64 SysV first slice: measure leaf and early-return frame overhead, then land one guarded prologue improvement with raw/text and runtime parity. Preserve debug and hardening paths, calling conventions, and other targets; general inlining is separate. | `74cddfba` | Investigating | After eligible correctness fixes; independent of M1 pair fusion and RV64 loop idioms |
 
 <details>
 <summary>Landed history (141 rows)</summary>
