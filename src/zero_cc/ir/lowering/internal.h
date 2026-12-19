@@ -81,6 +81,7 @@ int zc_w32_i128_slot(ZeroCCCompiler *c);
 void zc_w32_i128_copy(ZeroCCCompiler *c, int dst, int src);
 int zc_w32_i128_from_scalar(ZeroCCCompiler *c, int src, bool src_is64, bool src_unsigned);
 int zc_w32_i128_binop(ZeroCCCompiler *c, uint32_t op, int l, int r, bool unsigned_);
+int zc_w32_i128_divmod(ZeroCCCompiler *c, uint32_t op, int l, int r, bool unsigned_);
 int zc_w32_i128_shift(ZeroCCCompiler *c, uint32_t op, int l, int count, bool unsigned_);
 int zc_w32_i128_unop(ZeroCCCompiler *c, uint32_t op, int a);
 int zc_w32_i128_to_fp(ZeroCCCompiler *c, int addr, bool is_unsigned, bool to_f32);

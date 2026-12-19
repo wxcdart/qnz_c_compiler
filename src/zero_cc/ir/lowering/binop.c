@@ -572,9 +572,8 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     bool unsigned_ = common ? type_is_unsigned(common) : false;
 
     if (zc_target_is_32bit(c)) {
-        /* Sprint 716: address-form __int128 (wide32.c). Div/mod has no
-         * 32-bit helper linkage yet and stays on the old path. */
-        if (divmod) return TEMP_NONE;
+        /* Sprint 716: address-form __int128 (wide32.c); Sprint 809:
+         * div/mod routes to the zero_rt address-form helper. */
         ZcExprVal lv = lower_expr_val(c, arena, node->left);
         int l = lv.temp;
         if (!lv.is_128)
@@ -589,6 +588,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (!rv.is_128)
             r = zc_w32_i128_from_scalar(c, r, rv.is_64 != 0,
                                         cr_ti ? type_is_unsigned(cr_ti) : unsigned_);
+        if (divmod) return zc_w32_i128_divmod(c, op, l, r, unsigned_);
         return zc_w32_i128_binop(c, op, l, r, unsigned_);
     }
 

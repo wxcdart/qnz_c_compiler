@@ -7,6 +7,7 @@
 - Sprint 806: stop the file-scope extern initializer probe at a function body, preventing an initializer on the next declaration from misclassifying the preceding function.
 - Sprint 802: escape quotes and backslashes in macro-stringified string and character literal tokens, preserving raw argument spelling.
 - Sprint 798: resolve named GNU inline-asm template operands to existing slots 0–9. Diagnose unknown, duplicate, or out-of-range names; preserve numeric operands, escaped percent signs, and named `asm goto` labels.
+- Sprint 809: fix 128-bit div/mod on 32-bit targets. `__int128` `/`, `%`, `/=`, and `%=` on AArch32/RISC-V32 now route to the zero_rt address-form helper `zc_divmod128_w32` instead of falling through to the generic scalar path, which reinterpreted object addresses as values and segfaulted.
 
 - Sprint 797: make `-S` retain static-local data reached through pointer initializers and emit the correct symbol and element offsets. JIT and raw object output are unchanged.
 

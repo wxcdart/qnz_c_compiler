@@ -425,6 +425,22 @@ int zc_w32_i128_unop(ZeroCCCompiler *c, uint32_t op, int a_addr) {
     return slot;
 }
 
+/* Sprint 809: 128-bit div/mod on 32-bit targets via the zero_rt helper
+ * zc_divmod128_w32 (address-form operands/result, like the Sprint 769
+ * FP conversion). Before this, binop lowering returned TEMP_NONE for
+ * div/mod and the generic path reinterpreted the object addresses as
+ * scalar values, segfaulting on AArch32/RISC-V32. */
+int zc_w32_i128_divmod(ZeroCCCompiler *c, uint32_t op, int l, int r,
+                       bool unsigned_) {
+    int slot = zc_w32_i128_slot(c);
+    int fl = w32_imm(c, (unsigned_ ? 1 : 0) | (op == TK_PERCENT ? 2 : 0));
+    int at[4] = {l, r, fl, slot};
+    zc_emit_rt_call_4int(c, "zc_divmod128_w32", at);
+    c->expr.is_128 = 1;
+    c->expr.is_float = 0;
+    return slot;
+}
+
 int zc_w32_i128_trunc64(ZeroCCCompiler *c, int addr) {
     int w[4];
     w32_i128_load_words(c, addr, w);

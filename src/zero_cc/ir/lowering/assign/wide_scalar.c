@@ -217,8 +217,8 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     shift_const = (rc && rc->tag == NODE_INT);
                 }
                 bool supported = !is_compound || cop != 0;
-                if (zc_target_is_32bit(c) && (cop == TK_SLASH || cop == TK_PERCENT))
-                    supported = false;  /* no 32-bit div128 helper linkage yet */
+                /* Sprint 809: 32-bit div/mod compounds route to the
+                 * zero_rt address-form helper below. */
                 if (supported && zc_target_is_32bit(c)) {
                     /* Sprint 716: address-form __int128 store. */
                     int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
@@ -242,7 +242,9 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                                 int r = rv.is_float ? zc_emit_fp_to_i128(c, rv.temp, unsigned_)
                                     : rv.is_128 ? rv.temp
                                     : zc_w32_i128_from_scalar(c, rv.temp, rv.is_64 != 0, unsigned_);
-                                val = zc_w32_i128_binop(c, cop, target, r, unsigned_);
+                                val = (cop == TK_SLASH || cop == TK_PERCENT)
+                                    ? zc_w32_i128_divmod(c, cop, target, r, unsigned_)
+                                    : zc_w32_i128_binop(c, cop, target, r, unsigned_);
                             }
                         }
                         if (val != TEMP_NONE) {

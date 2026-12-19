@@ -185,6 +185,34 @@ uint64_t zc_fp_bits_to_i128(uint32_t bits_lo, uint32_t bits_hi, uint32_t flags, 
 #endif
 }
 
+#if !ZERO_RT_USE_INT128_TYPE
+/* Sprint 809: 128-bit div/mod for 32-bit targets, where __int128 is
+ * address-form (the temp holds the address of a 16-byte object) and the
+ * four-64-bit-halves wrappers above do not exist. Operands and result
+ * move through object addresses; flags bit0: unsigned, bit1: remainder
+ * (else quotient). Same restoring division and C99 truncation as the
+ * 64-bit wrappers; division by zero yields quotient all-ones and
+ * remainder = dividend, matching zc_udivmod128 with V == 0. */
+uint32_t zc_divmod128_w32(uint32_t a_addr, uint32_t b_addr,
+                          uint32_t flags, uint32_t dst_addr) {
+    const uint32_t *a = (const uint32_t *)(uintptr_t)a_addr;
+    const uint32_t *b = (const uint32_t *)(uintptr_t)b_addr;
+    uint32_t *dst = (uint32_t *)(uintptr_t)dst_addr;
+    uint64_t a0 = (uint64_t)a[0] | ((uint64_t)a[1] << 32);
+    uint64_t a1 = (uint64_t)a[2] | ((uint64_t)a[3] << 32);
+    uint64_t b0 = (uint64_t)b[0] | ((uint64_t)b[1] << 32);
+    uint64_t b1 = (uint64_t)b[2] | ((uint64_t)b[3] << 32);
+    uint64_t q0, q1, r0, r1;
+    if (flags & 1u) zc_udivmod128(a0, a1, b0, b1, &q0, &q1, &r0, &r1);
+    else zc_sdivmod128(a0, a1, b0, b1, &q0, &q1, &r0, &r1);
+    uint64_t lo = (flags & 2u) ? r0 : q0;
+    uint64_t hi = (flags & 2u) ? r1 : q1;
+    dst[0] = (uint32_t)lo; dst[1] = (uint32_t)(lo >> 32);
+    dst[2] = (uint32_t)hi; dst[3] = (uint32_t)(hi >> 32);
+    return 0;
+}
+#endif
+
 #if ZERO_RT_USE_INT128_TYPE
 
 unsigned __int128 zc_udiv128(uint64_t a0, uint64_t a1, uint64_t b0, uint64_t b1) {

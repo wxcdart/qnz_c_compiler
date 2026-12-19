@@ -3634,3 +3634,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 810: use the declarator stack for file-scope pointer-to-array aliases.
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 809: 128-bit div/mod on 32-bit targets via zero_rt address-form helper
